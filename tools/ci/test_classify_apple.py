@@ -6,6 +6,7 @@ from classify_apple import is_apple_input, touches_apple
 class ClassifyAppleTest(unittest.TestCase):
     def test_apple_specific_paths_select_the_macos_jobs(self):
         for path in (".github/workflows/apple.yml", "tools/apple/simulator_ci.py",
+                     "tools/ci/classify_apple.py", "tools/ci/require_apple_jobs.py",
                      "penumbra/apple/Sources/Player.swift",
                      "antumbra/generated/apple/icon_tokens.json",
                      "antumbra/generated/Strings.swift", "docs/api/swift/bindings.md",

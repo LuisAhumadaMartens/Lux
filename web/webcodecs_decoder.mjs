@@ -712,8 +712,8 @@ export function createFrameOutputs(module, api = globalThis) {
           || typeof demand !== "function" || typeof state !== "function") return false;
       audioOutputs.set(core, new AudioOutput({
         api,
-        onDemand: ({ epoch, framesWanted, framesQueued, contextTime, baseLatency, outputLatency }) =>
-          demand(core, epoch, framesWanted, framesQueued, contextTime, baseLatency, outputLatency),
+        onDemand: ({ epoch, framesWanted, framesQueued, contextTime, outputDelay }) =>
+          demand(core, epoch, framesWanted, framesQueued, contextTime, outputDelay),
         onState: (value, message) => withString(module, message, (pointer) => state(core, value, pointer)),
       }));
       return true;

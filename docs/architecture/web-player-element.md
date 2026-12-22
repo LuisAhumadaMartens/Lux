@@ -310,6 +310,10 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   Two more cases run on `test/fixtures/web/hls_switch` (one-second
   segments) and judge a quality or language chosen in the menu while playing by what the element shows and plays, see
   [the web port tests](web-port.md#tests). It needs `LUX_TEST_WASM_BINDINGS=1`.
+  When the Chromium quality-switch case fails, `LUX_MSE_TRACE_DIR` receives `chromium-quality-switch.json`.
+  Compare consecutive samples around the width change. A jump in the presented-frame counter shows callbacks
+  the page missed. An increase in the dropped-frame counter shows that the browser reported drops in that
+  interval. Dropped frames have no individual timestamp in the report.
 - The Web MSE conformance matrix starts with a `<lux-player>` with `src` and `controls` before custom element
   registration. Attaching the SDK player starts the load. The cases play progressive MP4, HLS TS, HLS fMP4, and DASH
   in Chromium, Firefox, WebKit, and Chrome on Android. They check playback from the visible Play button and require

@@ -66,8 +66,7 @@ picture. The pattern needs a second, much smaller copy of each frame, which is t
 ## 2. Ambient fill and glass measurements
 
 The spike sources are in [ambient-fill-spike](ambient-fill-spike/README.md). All runs used an Apple M5 Max with
-macOS 27.2. This is a fast desktop machine, so the absolute numbers are a floor and only the differences between
-approaches carry over to other hardware.
+macOS 27.2. The comparisons apply to the tested configurations on that Mac.
 
 ### 2.1 Web
 
@@ -99,9 +98,33 @@ Findings:
 - With a generated media stream as the source instead of decoded video, the copy cost 1 ms to 2 ms in Chromium
   and up to 5.5 ms in WebKit, so the source of the frames matters as much as the filter.
 
-Limits of this run: the browsers are Playwright's headless builds, not Chrome and Safari; WebKit's timer
-resolution is 1 ms; no phone, tablet or television was measured; and the cached Firefox build did not start on
-this Mac, so Firefox has no result.
+These numbers come from Playwright's headless builds. WebKit's timer resolution is 1 ms. The runs cover desktop
+browsers only.
+
+#### Firefox on macOS
+
+Playwright Firefox 162 ran on the same Apple M5 Max and macOS 27.2 with a fresh profile directory. It used the
+same VP9 clip recipe, viewport, pixel ratio, one-second warm-up and ten-second measurement window as Chromium.
+With solid fill, Firefox delivered about 120 animation callbacks per second. Compare each effect with that
+baseline. The probe counts animation callbacks while the decoded 60 frames per second clip loops.
+
+The table gives the range of each statistic across three headless runs.
+
+| Variant | Mean interval (ms) | 95th-percentile interval (ms) |
+|---------|--------------------|-------------------------------|
+| Solid fill | 8.33–8.34 | 9.70–10.16 |
+| Glass dock with 24 px backdrop blur | 8.33–8.34 | 9.92–10.02 |
+| 64 by 36 two-dimensional canvas with 24 px blur | 14.41–16.06 | 17.88–24.98 |
+| Same canvas redrawn every sixth callback | 8.33 | 9.68–9.96 |
+| 64 by 36 WebGL canvas with 24 px blur | 13.49–18.53 | 17.98–31.68 |
+| 256 by 144 two-dimensional canvas with 32 px blur | 14.48–18.26 | 17.86–25.24 |
+| 1280 by 720 two-dimensional canvas with 48 px blur | 15.89–18.03 | 24.96–25.10 |
+| Small two-dimensional canvas with glass dock | 14.48–15.48 | 24.36–25.00 |
+
+Redrawing the small two-dimensional canvas every sixth callback gave about 20 updates per second and kept
+callback intervals near the solid-fill baseline. The WebGL variant averaged 0.04–0.05 ms per drawing call on
+the main thread, with longer callback intervals than solid fill in all three runs. The production GPU time
+and power cost in Firefox remain open.
 
 ### 2.2 Metal, for Apple platforms and the macOS desktop presenter
 
@@ -129,7 +152,7 @@ a full-resolution blur scales.
 | iPhone, iPad and Apple TV | No device; a simulator renders with the Mac's GPU | The Apple implementation issue, with `metal_spike.swift` built for the device |
 | Android and Google TV | No SDK, emulator or device on this Mac | The Android implementation issue, on API 28 and on API 31 or later |
 | Linux desktop (Vulkan) | No Linux machine | The desktop implementation issue |
-| Firefox | The cached build did not start | The web implementation issue, on CI |
+| Firefox production GPU time | The headless browser spike measures callback cadence and CPU submission time | The web implementation issue |
 | Protected content | No protected stream in the spike | Each renderer must switch from a clear ad to protected content with a sample pending. The first protected frame shows solid fill and a solid glass backdrop. A late ad sample changes neither. On return to clear content, decoration resumes only with a fresh sample |
 
 The budget in ADR-0070 is therefore provisional, and no ambient fill ships on a platform before its row here has
@@ -155,7 +178,7 @@ ADR-0069 gives each a budget to check.
 
 ## 4. Draft theme manifest
 
-[theme-format-draft](theme-format-draft/README.md) holds a draft JSON Schema for `theme.json` and three example
+[The theme contract](../../design/contract/README.md) holds the JSON Schema for `theme.json` and three example
 manifests under neutral names. Between them they express every variant the prototype explores:
 
 | Prototype dimension | Variant | Example |
@@ -181,7 +204,7 @@ the looks themselves are the maintainer's design work. The names Slate, Thread a
 All three manifests pass Ajv's draft 2020-12 validator. Sixteen stack cases cover ordering, fallback substitution
 and the eight-operation limit, including an effect with an eight-operation fallback. Sixty-two more cases cover fit
 and sizing, versions, animations and fonts. The
-[draft format notes](theme-format-draft/README.md) list the boundary cases and the default-layout round trip.
+[format notes](../../design/contract/README.md) list the boundary cases and the default-layout round trip.
 Slate and Harbour show animations, Harbour bundles a font, and Thread has neither.
 
 The maintainer's blue for the classic two-row look, `oklch(66.2% 0.187 249.8)`, converts to red −2.4, green 149.9

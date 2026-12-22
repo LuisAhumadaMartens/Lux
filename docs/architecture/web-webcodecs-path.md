@@ -322,7 +322,7 @@ change.
 
 ```text
 worklet                                   main thread (control sequence)
-queue < low watermark ──demand{frames wanted, frames queued, context time, latencies}──▶
+queue < low watermark ──demand{frames wanted, frames queued, context time}──▶
                                           WebAudioSink reads the AudioRing (records the read time)
               ◀──samples{interleaved f32, transferred}──                     AudioOutputDriver.Write
 ```
@@ -343,16 +343,32 @@ queue < low watermark ──demand{frames wanted, frames queued, context time, l
 
 ### Latency and the clock
 
-For each read the sink computes the output latency of the samples it just read:
+The driver estimates when the demand's context time reaches the device relative to now.
+The following equation applies when
+[`getOutputTimestamp()`](https://www.w3.org/TR/webaudio-1.1/#dom-audiocontext-getoutputtimestamp)
+reports a finite timestamp with a positive performance time.
 
 ```text
-queued_now   = demand.frames_queued − (context_time_now − demand.context_time) × sample_rate
-latency      = max(queued_now, 0) / sample_rate + base_latency + output_latency
+output_delay = demand.context_time − timestamp.context_time
+               + (timestamp.performance_time − performance.now()) / 1000
 ```
 
-`output_latency` is the context's `outputLatency` where the browser reports it, and zero otherwise. The reference
-player feeds the latency to its clock with the read time the ring recorded, as on the desktop, and slews changes
-larger than its threshold.
+If the timestamp is unavailable, the driver subtracts elapsed context time from
+`baseLatency + outputLatency`, treating missing latency values as zero. The delay can
+be negative when the device has already played past the demand's context time.
+
+The sink adds the queued duration to the delay and floors it at zero.
+When the queue has drained, the calculation uses the current render position as the earliest
+start for the next sample.
+
+```text
+elapsed      = max(context_time_now − demand.context_time, 0)
+queued       = max(demand.frames_queued, 0) / sample_rate
+latency      = max(output_delay + max(queued, elapsed), 0)
+```
+
+The reference player feeds the latency to its clock with the read time the ring
+recorded and slews changes larger than its threshold.
 
 When the sink resumes an audible context with an empty worklet queue, the reference player holds the clock
 until the first demand for samples in the current epoch. The canvas can show the frame at the held position and

@@ -8,7 +8,7 @@ const brand = new URL('../../../design/brand/', import.meta.url);
 const background = '#10131A';
 const info = { author: 'xcode', version: 1 };
 const mark = await readFile(new URL('lux-mark.svg', brand), 'utf8');
-const badge = await readFile(new URL('lux-badge.svg', brand), 'utf8');
+const outlinedMark = await readFile(new URL('lux-mark-light-outline.svg', brand), 'utf8');
 const mono = await readFile(new URL('lux-mark-mono.svg', brand), 'utf8');
 
 function icon(svg, width = 690, height = width, plate = 'square', scale = 1) {
@@ -158,6 +158,16 @@ ${paths.join('\n')}
 
 async function androidIcons(page, root) {
   const res = join(root, 'android/res');
+  const listingIcon = await page.evaluate(async svg => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 512;
+    const image = new Image();
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    await image.decode();
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png').split(',')[1];
+  }, icon(mark));
+  await output(root, 'android/play-store-icon.png', Buffer.from(listingIcon, 'base64'));
   await output(res, 'drawable/lux_foreground.xml', await androidVector(page, mark));
   await output(res, 'drawable/lux_monochrome.xml', await androidVector(page, mono));
   await output(res, 'values/lux_icon.xml', `<resources><color name="lux_icon_background">${background}</color></resources>\n`);
@@ -191,7 +201,7 @@ function ico(images) {
 async function desktopIcons(page, root) {
   const images = [];
   for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
-    const data = await png(page, badge, size);
+    const data = await png(page, outlinedMark, size);
     await output(root, `linux/hicolor/${size}x${size}/apps/lux.png`, data);
     if (size <= 256) {
       images.push({ size, data });
@@ -236,7 +246,7 @@ async function main() {
       await androidIcons(page, root);
       await desktopIcons(page, root);
       await webIcons(page, join(root, 'web'));
-      await output(root, 'web/favicon.svg', badge);
+      await output(root, 'web/favicon.svg', outlinedMark);
     }
   });
 }

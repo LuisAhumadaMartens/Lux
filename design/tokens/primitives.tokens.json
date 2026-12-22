@@ -5,103 +5,103 @@
     "neutral": {
       "0": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [1, 1, 1],
+          "colorSpace": "oklch",
+          "components": [1, 0, 0],
           "hex": "#ffffff"
         },
         "$description": "Neutral palette shade 0 (#ffffff) for role-based surfaces, text and borders."
       },
       "50": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [0.973, 0.98, 0.988],
+          "colorSpace": "oklch",
+          "components": [0.9842, 0.0034, 247.85],
           "hex": "#f8fafc"
         },
         "$description": "Neutral palette shade 50 (#f8fafc) for role-based surfaces, text and borders."
       },
       "100": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [0.945, 0.961, 0.976],
+          "colorSpace": "oklch",
+          "components": [0.9683, 0.0068, 247.89],
           "hex": "#f1f5f9"
         },
         "$description": "Neutral palette shade 100 (#f1f5f9) for role-based surfaces, text and borders."
       },
       "200": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [0.886, 0.91, 0.941],
+          "colorSpace": "oklch",
+          "components": [0.9288, 0.0126, 255.5],
           "hex": "#e2e8f0"
         },
         "$description": "Neutral palette shade 200 (#e2e8f0) for role-based surfaces, text and borders."
       },
       "300": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [0.796, 0.835, 0.882],
+          "colorSpace": "oklch",
+          "components": [0.869, 0.0198, 252.88],
           "hex": "#cbd5e1"
         },
         "$description": "Neutral palette shade 300 (#cbd5e1) for role-based surfaces, text and borders."
       },
       "400": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [0.58, 0.639, 0.722],
+          "colorSpace": "oklch",
+          "components": [0.7107, 0.0351, 256.78],
           "hex": "#94a3b8"
         },
         "$description": "Neutral palette shade 400 (#94a3b8) for role-based surfaces, text and borders."
       },
       "500": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [0.392, 0.455, 0.545],
+          "colorSpace": "oklch",
+          "components": [0.5544, 0.0407, 257.41],
           "hex": "#64748b"
         },
         "$description": "Neutral palette shade 500 (#64748b) for role-based surfaces, text and borders."
       },
       "600": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [0.278, 0.333, 0.412],
+          "colorSpace": "oklch",
+          "components": [0.4455, 0.0375, 257.29],
           "hex": "#475569"
         },
         "$description": "Neutral palette shade 600 (#475569) for role-based surfaces, text and borders."
       },
       "700": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [0.2, 0.255, 0.333],
+          "colorSpace": "oklch",
+          "components": [0.3717, 0.0392, 257.28],
           "hex": "#334155"
         },
         "$description": "Neutral palette shade 700 (#334155) for role-based surfaces, text and borders."
       },
       "800": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [0.118, 0.161, 0.231],
+          "colorSpace": "oklch",
+          "components": [0.2795, 0.0368, 260.03],
           "hex": "#1e293b"
         },
         "$description": "Neutral palette shade 800 (#1e293b) for role-based surfaces, text and borders."
       },
       "900": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [0.059, 0.09, 0.165],
+          "colorSpace": "oklch",
+          "components": [0.2077, 0.0398, 265.74],
           "hex": "#0f172a"
         },
         "$description": "Neutral palette shade 900 (#0f172a) for role-based surfaces, text and borders."
       },
       "950": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [0.035, 0.055, 0.094],
+          "colorSpace": "oklch",
+          "components": [0.164, 0.0227, 263.53],
           "hex": "#090e18"
         },
         "$description": "Neutral palette shade 950 (#090e18) for role-based surfaces, text and borders."
       },
       "1000": {
         "$value": {
-          "colorSpace": "srgb",
+          "colorSpace": "oklch",
           "components": [0, 0, 0],
           "hex": "#000000"
         },
@@ -111,24 +111,24 @@
     "blue": {
       "500": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [0.055, 0.647, 0.914],
+          "colorSpace": "oklch",
+          "components": [0.6848, 0.1479, 237.32],
           "hex": "#0ea5e9"
         },
         "$description": "Blue palette shade 500 (#0ea5e9) for accent and interactive roles."
       },
       "600": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [0.008, 0.518, 0.78],
+          "colorSpace": "oklch",
+          "components": [0.5876, 0.1389, 241.98],
           "hex": "#0284c7"
         },
         "$description": "Blue palette shade 600 (#0284c7) for accent and interactive roles."
       },
       "700": {
         "$value": {
-          "colorSpace": "srgb",
-          "components": [0.012, 0.412, 0.631],
+          "colorSpace": "oklch",
+          "components": [0.5, 0.1193, 242.75],
           "hex": "#0369a1"
         },
         "$description": "Blue palette shade 700 (#0369a1) for accent and interactive roles."
@@ -137,7 +137,7 @@
     "scrim": {
       "media": {
         "$value": {
-          "colorSpace": "srgb",
+          "colorSpace": "oklch",
           "components": [0, 0, 0],
           "alpha": 0.72,
           "hex": "#000000"
@@ -244,8 +244,8 @@
         },
         "focus": {
           "$value": {
-            "colorSpace": "srgb",
-            "components": [1, 1, 0],
+            "colorSpace": "oklch",
+            "components": [0.9679, 0.211, 109.78],
             "hex": "#ffff00"
           },
           "$description": "Default dark-theme high-contrast keyboard and D-pad focus-ring color."
