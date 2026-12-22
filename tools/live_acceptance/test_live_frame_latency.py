@@ -1,8 +1,10 @@
+import subprocess
 import unittest
 from unittest.mock import patch
 
 from live_acceptance import CheckFailed
-from live_frame_latency import (HEIGHT, STREAM, WIDTH, frame_latencies, stamped_frame)
+from live_frame_latency import (HEIGHT, STREAM, WIDTH, check_live_playback,
+                                check_udp_playback, frame_latencies, stamped_frame)
 
 
 def presented(frame, time):
@@ -58,3 +60,20 @@ class FrameLatenciesTest(unittest.TestCase):
     def test_rejects_incomplete_measurements(self):
         with self.assertRaisesRegex(CheckFailed, "found 0"):
             frame_latencies([], {})
+
+
+class PlaybackEvidenceTest(unittest.TestCase):
+    def test_udp_uses_playing_event_without_adaptive_live_timeline(self):
+        result = subprocess.CompletedProcess(["lux-cli"], 0)
+        records = [{"kind": "media_event", "event": "playing"}]
+        check_udp_playback(result, records)
+        with self.assertRaisesRegex(CheckFailed, "live presentation"):
+            check_live_playback(result, records)
+
+    def test_udp_requires_playing_and_successful_exit(self):
+        with self.assertRaisesRegex(CheckFailed, "did not reach playing"):
+            check_udp_playback(subprocess.CompletedProcess(["lux-cli"], 0), [])
+        with self.assertRaisesRegex(CheckFailed, "exited 1"):
+            check_udp_playback(subprocess.CompletedProcess(["lux-cli"], 1), [
+                {"kind": "media_event", "event": "playing"},
+            ])

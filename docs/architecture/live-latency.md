@@ -132,25 +132,29 @@ can be checked against what the controller actually uses.
 
 ## Tests
 
-The live acceptance workflow also measures per-frame latency for desktop HLS over loopback. Run the same
+The live acceptance workflow also measures per-frame latency for desktop HLS and UDP over loopback. Run the same
 measurement locally after building `lux-cli`.
 
 ```sh
 python3 tools/live_acceptance/live_frame_latency.py \
   build/debug/antumbra/apps/lux-cli/lux-cli /tmp/lux-live-frame-latency
+python3 tools/live_acceptance/live_frame_latency.py \
+  build/debug/antumbra/apps/lux-cli/lux-cli /tmp/lux-udp-frame-latency --protocol udp
 ```
 
 The producer draws a frame ID in the existing complementary luma grid and records the host monotonic time
-immediately before sending the frame to FFmpeg. FFmpeg publishes a sliding HLS transport-stream playlist. Lux
-reads the stamp from the frame taken by the headless video sink. The harness joins the two logs by frame ID and
-subtracts the source time from the sink observation time, so the measurement includes encoding, segment
-publication, fetching, decoding, and queuing. The workflow keeps both logs and `latency.json` with the measured
-frame ages and their median and maximum.
+immediately before sending the frame to FFmpeg. FFmpeg publishes either a sliding HLS transport-stream playlist
+or a continuous MPEG transport stream over unicast UDP. Lux reads the stamp from the frame taken by the headless
+video sink. The harness joins the two logs by frame ID and subtracts the source time from the sink observation time.
+The measurement includes encoding, transport, decoding, and queuing. HLS transport includes the time to publish
+and fetch segments. The workflow keeps both logs and `latency.json` with the measured
+frame ages and their median and maximum in separate directories for each protocol.
 
 The check requires at least 240 measured frames, intact evidence, increasing frame IDs and timestamps, and
-ages between zero and 20 seconds. That range detects clock and correlation errors against the seven-segment,
-two-second playlist. The measurement uses a 100% rate band and a shared host clock. It ends at the software
-sink and leaves the catch-up tolerance and physical display timing to their own experiments.
+ages between zero and 20 seconds. That range detects clock and correlation errors. The HLS origin keeps up to
+seven two-second segments, and its measurement uses a 100% rate band. The UDP observation runs for 24 seconds to allow
+for stream probing, buffering, and playback recovery. Both use a shared host clock and end at the software sink. Catch-up tolerance
+and physical display timing use separate experiments.
 
 `LiveCatchUpTest` in `test/umbra/pipeline/playback_state_machine_test.cc` covers the wiring. The controller tests live in
 `test/umbra/pipeline/live_latency_controller_test.cc`.

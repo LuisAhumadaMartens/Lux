@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lux.cat/schemas/theme/1/theme.schema.json",
   "title": "Lux theme manifest",
-  "description": "theme.json, the manifest at the root of a Lux theme folder, for format 1 and contract 1. ADR-0069 and ADR-0070 define the format and contract.json lists the vocabulary this schema repeats.",
+  "description": "The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contract 1. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"],
@@ -108,7 +108,7 @@
       "additionalProperties": { "$ref": "#/$defs/svgPath" }
     },
     "fonts": {
-      "description": "Font families the theme bundles, with at most four faces in total. A fontFamily token names one by its key, followed by inherit and system.",
+      "description": "Font families the theme bundles, with at most four faces in total. A `fontFamily` token can use a bundled family key or `inherit`, and must end with `system`.",
       "type": "object",
       "maxProperties": 2,
       "propertyNames": { "$ref": "#/$defs/name", "not": { "enum": ["inherit", "system"] } },
@@ -364,7 +364,7 @@
       }
     },
     "target": {
-      "description": "What a track animates: a target the slot allows, such as icon, icon.<part>, decoration.<name>, region.<name>, items, knob, track or preview.",
+      "description": "A target the slot can animate, such as `icon`, `icon.<part>`, `decoration.<name>`, `region.<name>`, `items`, `knob`, `track`, or `preview`.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,2}$",
       "maxLength": 96
@@ -424,7 +424,7 @@
           "$ref": "#/$defs/pair",
           "items": { "type": "number", "minimum": 0, "maximum": 1 }
         },
-        "stop": { "description": "Index of the gradient stop, for stop_color and stop_offset.", "type": "integer", "minimum": 0, "maximum": 7 },
+        "stop": { "description": "Index of the gradient stop, for `stop_color` and `stop_offset`.", "type": "integer", "minimum": 0, "maximum": 7 },
         "stagger_ms": {
           "description": "Target n starts n times this later, up to 400 ms.",
           "type": "integer",

@@ -235,6 +235,7 @@ TEST_F(WebAudioSinkTest, EmptyDemandsKeepTheLatencyOfTheLastRead) {
   Send(MakeDemand(0, 4'800, 2'400, 1.0, -0.003));
 
   Send(MakeDemand(0, 4'800, 0, 2.0));
+  EXPECT_TRUE(sink_->OutputLatencyIncludesQueue());
   EXPECT_EQ(sink_->GetOutputLatency()->InMicroseconds(), 47'000);
   Send(MakeDemand(0, 0, 4'800, 2.0));
   EXPECT_EQ(sink_->GetOutputLatency()->InMicroseconds(), 47'000);
@@ -626,6 +627,7 @@ TEST_F(WebAudioSinkTest, DrainingReadsTheElapsedFramesAndDiscardsThem) {
   EXPECT_EQ(source_->LastRequest(), size_t{960} * kChannels * sizeof(float));
   EXPECT_EQ(source_->QueuedFrames(), static_cast<size_t>(kRate) - 960U);
   EXPECT_TRUE(state_->writes.empty());
+  EXPECT_FALSE(sink_->OutputLatencyIncludesQueue());
   EXPECT_EQ(*sink_->GetOutputLatency(), TimeDelta::Zero());
 }
 

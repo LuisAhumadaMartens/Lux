@@ -18,6 +18,19 @@ namespace umbra::theme {
 
 namespace {
 
+std::filesystem::path FolderRoot(std::filesystem::path root) {
+  while (root.has_relative_path() && root.has_parent_path() &&
+         (root.filename().empty() || root.filename() == ".")) {
+    root = root.parent_path();
+  }
+  return root;
+}
+
+bool IsThemeDirectory(const std::string& name) {
+  return name == "tokens" || name == "icons" || name == "decorations" ||
+         name == "fonts";
+}
+
 bool ReadFile(const std::filesystem::path& path, size_t size,
               std::string& content) {
   std::ifstream stream(path, std::ios::binary);
@@ -38,7 +51,14 @@ bool ReadFile(const std::filesystem::path& path, size_t size,
 std::optional<ThemeFiles> ReadFolder(const std::filesystem::path& folder,
                                      std::vector<Diagnostic>& diagnostics) {
   std::error_code error;
-  if (!std::filesystem::is_directory(folder, error)) {
+  const auto root = FolderRoot(folder);
+  const auto root_status = std::filesystem::symlink_status(root, error);
+  if (std::filesystem::is_symlink(root_status)) {
+    Report(diagnostics, Severity::kError, "theme.path.symlink", "", "",
+           "the theme folder cannot be a symbolic link");
+    return std::nullopt;
+  }
+  if (error || !std::filesystem::is_directory(root_status)) {
     Report(diagnostics, Severity::kError, "theme.folder.missing", "", "",
            "the theme folder does not exist");
     return std::nullopt;
@@ -46,9 +66,8 @@ std::optional<ThemeFiles> ReadFolder(const std::filesystem::path& folder,
   ThemeFiles files;
   size_t budget = kMaxTotalBytes + kMaxFontBytes;
   size_t count = 0;
-  bool failed = false;
   std::filesystem::recursive_directory_iterator iterator(
-      folder, std::filesystem::directory_options::none, error);
+      root, std::filesystem::directory_options::none, error);
   const std::filesystem::recursive_directory_iterator end;
   for (; !error && iterator != end; iterator.increment(error)) {
     const std::filesystem::directory_entry& entry = *iterator;
@@ -56,28 +75,30 @@ std::optional<ThemeFiles> ReadFolder(const std::filesystem::path& folder,
     const std::filesystem::file_status status =
         entry.symlink_status(status_error);
     const std::filesystem::path relative =
-        std::filesystem::relative(entry.path(), folder, status_error);
+        entry.path().lexically_relative(root);
     const std::string name = relative.generic_string();
     if (status_error) {
       Report(diagnostics, Severity::kError, "theme.folder.read", name, "",
              "the entry cannot be read");
-      failed = true;
-      continue;
+      return std::nullopt;
     }
     if (std::filesystem::is_symlink(status)) {
       Report(diagnostics, Severity::kError, "theme.path.symlink", name, "",
              "a theme folder cannot hold a symbolic link");
-      failed = true;
-      continue;
+      return std::nullopt;
     }
     if (std::filesystem::is_directory(status)) {
+      if (!IsThemeDirectory(name)) {
+        Report(diagnostics, Severity::kError, "theme.path.directory", name, "",
+               "unexpected directory in the theme folder");
+        return std::nullopt;
+      }
       continue;
     }
     if (!std::filesystem::is_regular_file(status)) {
       Report(diagnostics, Severity::kError, "theme.path.special", name, "",
              "a theme folder holds regular files only");
-      failed = true;
-      continue;
+      return std::nullopt;
     }
     if (++count > kMaxFiles) {
       Report(diagnostics, Severity::kError, "theme.limit.files", "", "",
@@ -95,8 +116,7 @@ std::optional<ThemeFiles> ReadFolder(const std::filesystem::path& folder,
     if (!ReadFile(entry.path(), static_cast<size_t>(size), content)) {
       Report(diagnostics, Severity::kError, "theme.folder.read", name, "",
              "the file cannot be read");
-      failed = true;
-      continue;
+      return std::nullopt;
     }
     files.emplace(name, std::move(content));
   }
@@ -105,12 +125,7 @@ std::optional<ThemeFiles> ReadFolder(const std::filesystem::path& folder,
            "the folder cannot be listed");
     return std::nullopt;
   }
-  const size_t before = diagnostics.size();
-  CheckFiles(files, diagnostics);
-  const std::vector<Diagnostic> added(
-      diagnostics.begin() + static_cast<std::ptrdiff_t>(before),
-      diagnostics.end());
-  if (failed || HasErrors(added)) {
+  if (!CheckFiles(files, diagnostics)) {
     return std::nullopt;
   }
   return files;

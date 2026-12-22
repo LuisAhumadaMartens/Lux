@@ -32,6 +32,7 @@ class WebAudioSink final : public AudioSink {
   absl::Status Start(AudioInfo format,
                      std::shared_ptr<AudioSource> audio) override;
   [[nodiscard]] absl::StatusOr<TimeDelta> GetOutputLatency() const override;
+  [[nodiscard]] bool OutputLatencyIncludesQueue() const override;
   absl::Status Stop() override;
 
   void Resume();
@@ -62,6 +63,7 @@ class WebAudioSink final : public AudioSink {
   std::vector<float> scratch_;
   uint64_t epoch_ = 0;
   TimeDelta latency_ = TimeDelta::Unknown();
+  bool latency_includes_queue_ = false;
   bool paused_ = true;
   std::optional<double> drained_at_ms_;
   double drain_remainder_frames_ = 0.0;

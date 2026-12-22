@@ -1206,6 +1206,26 @@ TEST_F(ReferenceAudioPlayerTest,
   Stop();
 }
 
+TEST_F(ReferenceAudioPlayerTest, DeviceLatencyFiltersALateCallback) {
+  port_.latency = TimeDelta::Zero();
+  Create();
+  WriteAudioSeconds(0, 10);
+  ASSERT_EQ(ReadFrames(4'800), 4'800U);
+  const MediaTime start = MediaTimeNow();
+  Advance(130);
+  ASSERT_EQ(ReadFrames(4'800), 4'800U);
+  static_cast<void>(MediaTimeNow());
+  Advance(70);
+  const TimeDelta elapsed = MediaTimeNow() - start;
+  EXPECT_LT(elapsed, TimeDelta::FromMilliseconds(200));
+  EXPECT_GE(elapsed, TimeDelta::FromMicroseconds(199'500));
+  ASSERT_EQ(ReadFrames(4'800), 4'800U);
+  static_cast<void>(MediaTimeNow());
+  Advance(100);
+  EXPECT_EQ(MediaTimeNow() - start, TimeDelta::FromMilliseconds(300));
+  Stop();
+}
+
 TEST_F(ReferenceAudioPlayerTest, SlewsTheClockWhenTheOutputLatencyChanges) {
   Create();
   WriteAudioSeconds(0, 10);

@@ -125,6 +125,10 @@ absl::StatusOr<TimeDelta> WebAudioSink::GetOutputLatency() const {
   return latency_;
 }
 
+bool WebAudioSink::OutputLatencyIncludesQueue() const {
+  return latency_includes_queue_;
+}
+
 absl::Status WebAudioSink::Stop() {
   Release();
   return absl::OkStatus();
@@ -137,6 +141,7 @@ void WebAudioSink::Release() {
   }
   source_.reset();
   latency_ = TimeDelta::Unknown();
+  latency_includes_queue_ = false;
   StopDraining();
   unmuted_without_sound_ = false;
   resume_requested_ = false;
@@ -196,6 +201,7 @@ void WebAudioSink::Flush() {
   epoch_ = driver_->Discard();
   awaiting_first_demand_ = true;
   latency_ = TimeDelta::Unknown();
+  latency_includes_queue_ = false;
   drain_remainder_frames_ = 0.0;
 }
 
@@ -279,6 +285,7 @@ void WebAudioSink::Drain(double timestamp_ms) {
   }
   if (read_frames) {
     latency_ = TimeDelta::Zero();
+    latency_includes_queue_ = false;
   }
 }
 
@@ -312,9 +319,11 @@ void WebAudioSink::OnDemand(const AudioDemand& demand) {
                              frames_read * static_cast<size_t>(channels)));
   if (written.ok()) {
     latency_ = DemandOutputLatency(demand, read_time, format_.sample_rate);
+    latency_includes_queue_ = latency_.is_finite();
     return;
   }
   latency_ = TimeDelta::Unknown();
+  latency_includes_queue_ = false;
   if (on_error_ != nullptr) {
     on_error_(PortError{.status = written,
                         .category = PortErrorCategory::kOutput,

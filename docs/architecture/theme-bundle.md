@@ -2,23 +2,26 @@
 
 `umbra::theme` is the first step of the resolver in [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): it
 reads a theme folder or a `.luxtheme` bundle, applies the limits and the content rules, and reports what it found. It
-does not yet validate a theme against the contract, resolve tokens or publish a theme. Those steps follow in later
+does not yet validate a theme against the contract, resolve tokens, or publish a theme. Those steps follow in later
 issues. The headers are engine-internal and are not installed.
 
 ## Reading and writing
 
 | Function | Does |
 |----------|------|
-| `ReadFolder(folder, diagnostics)` | Reads every file under `folder` and checks it. Symbolic links are never followed and are rejected. |
+| `ReadFolder(folder, diagnostics)` | Reads a stable build input directory. Rejects symbolic links at the root and inside the folder. |
 | `UnpackBundle(bundle, diagnostics)` | Reads a bundle into the same set of files and checks it. |
 | `PackBundle(files, diagnostics)` | Checks a set of files and writes the canonical bundle. |
 | `BundleDigest(provider, bundle)` | Returns the SHA-256 digest of the bundle bytes as lower-case hexadecimal, through the port's `CryptoProvider`. |
-| `CheckFiles(files, diagnostics)` | Runs the checks alone on a set of files. |
+| `CheckFiles(files, diagnostics)` | Returns true when the set of files passes validation. |
+
+Build tooling reads a folder from a checkout that stays fixed during the read. At runtime the player receives bundle
+bytes. The folder reader visits only the root and its four declared subdirectories.
 
 A set of files is a map from relative path to content. A diagnostic has a severity, a rule name such as
-`theme.limit.files`, the file, the member inside the file when there is one, and a message. A function that returns an
-empty result has put at least one error in `diagnostics`. At most 100 diagnostics are kept, followed by one warning
-`theme.diagnostics.truncated`.
+`theme.limit.files`, the file, the member inside the file when there is one, and a message. The reader keeps up to 100
+diagnostics, followed by one warning, `theme.diagnostics.truncated`. The return value reports validation failure even
+when the diagnostic list is full.
 
 ## The bundle format
 
@@ -32,11 +35,12 @@ A bundle is one JSON document in the canonical form of [RFC 8785](https://www.rf
 - `files` maps each relative path to its content. A JSON file (`theme.json` and every `tokens/*.tokens.json`) is
   stored as the JSON value itself. A font (`fonts/*.woff2`, `.otf` or `.ttf`) is a padded base64 string. Every other
   file is a string of UTF-8 text.
-- Because JSON files are stored as values, two folders that differ only in the order of keys, in whitespace or in the
+- Because JSON files are stored as values, two folders that differ only in the order of keys, in whitespace, or in the
   spelling of a number produce the same bundle and the same digest. A JSON file read back from a bundle is its
   canonical text.
-- Numbers must be exactly representable in the canonical spelling: at most 15 significant digits and a decimal
-  exponent between -300 and 308. A theme with another number is rejected with `theme.json.number`.
+- Numbers are rounded to IEEE 754 binary64 and written with the shortest decimal significand that rounds back to
+  the same value. Overflow is rejected with `theme.json.number`. The byte limit applies to both the source and
+  canonical file contents.
 - A bundle that is valid but not canonical unpacks with the warning `theme.bundle.canonical`, because its digest
   does not identify the theme's content.
 
@@ -84,9 +88,9 @@ caught.
 ## Shared JSON reader
 
 `umbra::base::ParseJson` is the reader behind the theme module and the content steering manifest. It enforces the
-nesting and member limits, rejects duplicate member names and text that is not UTF-8, and keeps numbers as text so
-nothing is lost to rounding. `SerializeCanonicalJson` writes the RFC 8785 form: members ordered by UTF-16 code units,
-numbers in the shortest form, and strings escaped only where JSON requires it.
+nesting and member limits, rejects duplicate member names and text that is not UTF-8, and retains numeric literals for
+exact integer reads by content steering. `SerializeCanonicalJson` sorts members by UTF-16 code unit, writes numbers
+in their canonical form, and escapes strings only where JSON requires it.
 
 ## Tests
 

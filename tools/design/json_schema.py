@@ -5,6 +5,9 @@ IGNORED = frozenset({
     "$schema", "$id", "$defs", "title", "description", "default", "examples",
 })
 UNEVALUATED = "unevaluatedProperties"
+SCHEMA_MAPS = frozenset({"properties", "$defs", "patternProperties"})
+SCHEMA_LISTS = frozenset({"allOf", "anyOf", "oneOf", "prefixItems"})
+SCHEMA_VALUES = frozenset({"additionalProperties", "items", "not", "propertyNames", UNEVALUATED})
 
 
 class SchemaError(Exception):
@@ -54,7 +57,9 @@ PATTERNS = {}
 def compile_pattern(text):
     compiled = PATTERNS.get(text)
     if compiled is None:
-        compiled = re.compile(re.sub(r"(?<!\\)\$", r"\\Z", text))
+        literal_or_anchor = r"(\\.|\[\^?\]?(?:\\.|[^\\\]])*\])|\$"
+        pattern = re.sub(literal_or_anchor, lambda match: match[1] or r"\Z", text, flags=re.DOTALL)
+        compiled = re.compile(pattern)
         PATTERNS[text] = compiled
     return compiled
 
@@ -62,6 +67,43 @@ def compile_pattern(text):
 class Validator:
     def __init__(self, schema):
         self.root = schema
+        self.check_keywords(schema, ())
+
+    def handler(self, keyword, path):
+        if keyword == "$ref":
+            return self.check_ref
+        handler = getattr(self, "keyword_" + keyword, None)
+        if handler is None:
+            raise SchemaError(f"{pointer(path + (keyword,))}: unsupported keyword {keyword}")
+        return handler
+
+    def check_keywords(self, schema, path):
+        if isinstance(schema, bool):
+            return
+        if not isinstance(schema, dict):
+            raise SchemaError(f"{pointer(path) or '/'}: expected a schema object or boolean")
+        for keyword, argument in schema.items():
+            if keyword not in IGNORED and keyword != UNEVALUATED:
+                self.handler(keyword, path)
+            subpath = path + (keyword,)
+            if keyword in SCHEMA_MAPS:
+                if not isinstance(argument, dict):
+                    raise SchemaError(f"{pointer(subpath)}: expected a map of schemas")
+                for name, subschema in argument.items():
+                    location = subpath + (name,)
+                    if keyword == "patternProperties":
+                        try:
+                            compile_pattern(name)
+                        except re.error as error:
+                            raise SchemaError(f"{pointer(location)}: {error}") from error
+                    self.check_keywords(subschema, location)
+            elif keyword in SCHEMA_LISTS:
+                if not isinstance(argument, list):
+                    raise SchemaError(f"{pointer(subpath)}: expected a list of schemas")
+                for index, subschema in enumerate(argument):
+                    self.check_keywords(subschema, subpath + (index,))
+            elif keyword in SCHEMA_VALUES:
+                self.check_keywords(argument, subpath)
 
     def resolve(self, reference):
         if not reference.startswith("#"):
@@ -98,9 +140,7 @@ class Validator:
         for keyword, argument in schema.items():
             if keyword in IGNORED or keyword == UNEVALUATED:
                 continue
-            handler = getattr(self, "keyword_" + keyword.replace("$", "").replace("-", "_"), None)
-            if handler is None:
-                raise SchemaError(f"unsupported keyword {keyword}")
+            handler = self.handler(keyword, path)
             errors, names = handler(instance, argument, schema, path)
             found.extend(errors)
             evaluated |= names
@@ -115,7 +155,7 @@ class Validator:
                     evaluated.add(name)
         return found, evaluated
 
-    def keyword_ref(self, instance, argument, schema, path):
+    def check_ref(self, instance, argument, schema, path):
         return self.check(instance, self.resolve(argument), path)
 
     def keyword_type(self, instance, argument, schema, path):
@@ -205,14 +245,29 @@ class Validator:
                 names.add(name)
         return found, names
 
+    def keyword_patternProperties(self, instance, argument, schema, path):
+        if not isinstance(instance, dict):
+            return [], set()
+        found = []
+        names = set()
+        for pattern, subschema in argument.items():
+            regex = compile_pattern(pattern)
+            for name, value in instance.items():
+                if regex.search(name):
+                    errors, _ = self.check(value, subschema, path + (name,))
+                    found.extend(errors)
+                    names.add(name)
+        return found, names
+
     def keyword_additionalProperties(self, instance, argument, schema, path):
         if not isinstance(instance, dict):
             return [], set()
         declared = set(schema.get("properties", {}))
+        patterns = [compile_pattern(pattern) for pattern in schema.get("patternProperties", {})]
         found = []
         names = set()
         for name, value in instance.items():
-            if name in declared:
+            if name in declared or any(pattern.search(name) for pattern in patterns):
                 continue
             names.add(name)
             if argument is False:
