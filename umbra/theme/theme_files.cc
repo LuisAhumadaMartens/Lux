@@ -18,6 +18,7 @@
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_split.h"
 #include "umbra/base/json.h"
+#include "umbra/theme/svg_icon.h"
 
 namespace umbra::theme {
 
@@ -268,6 +269,21 @@ class Checker {
       CheckJson(path, content);
     } else {
       canonical_bytes_ += content.size();
+      if (EndsWith(path, ".svg")) {
+        if (Contains({"icons/airplay.svg", "icons/cast.svg",
+                      "decorations/airplay.svg", "decorations/cast.svg"},
+                     path)) {
+          Error("theme.svg.invalid", path, "",
+                "this glyph belongs to the platform");
+          return;
+        }
+        const auto icon = ReadSvgIcon(content);
+        if (!icon.ok()) {
+          Error(absl::IsResourceExhausted(icon.status()) ? "theme.svg.limit"
+                                                         : "theme.svg.invalid",
+                path, "", std::string(icon.status().message()));
+        }
+      }
     }
   }
 
