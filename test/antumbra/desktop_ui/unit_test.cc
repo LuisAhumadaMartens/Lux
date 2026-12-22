@@ -578,9 +578,9 @@ TEST(InputTranslatorTest, SeeksOnlyForAnEnabledDoubleClickOnTheVideo) {
       event.button.clicks = count;
       event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
       static_cast<void>(
-          translator.Translate(event, layout, false, false, devices));
+          translator.Translate(event, layout, true, false, devices));
       event.type = SDL_EVENT_MOUSE_BUTTON_UP;
-      return translator.Translate(event, layout, false, false, devices);
+      return translator.Translate(event, layout, true, false, devices);
     };
     const auto initial = click(first, 1);
     const auto result = click(second, 2);
@@ -600,6 +600,35 @@ TEST(InputTranslatorTest, SeeksOnlyForAnEnabledDoubleClickOnTheVideo) {
   check({"desktop"}, 1U, 480.0F, 480.0F, 1);
   check({"desktop"}, 1U, 319.0F, 321.0F, 0);
   check({}, SDL_TOUCH_MOUSEID, 30.0F, 30.0F, 0);
+}
+
+TEST(InputTranslatorTest, SurfacePressKeepsHiddenControlsShown) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  const std::vector<std::string> devices{"touch"};
+  const auto tap = [&](bool chrome_visible) {
+    InputTranslator translator;
+    SDL_Event event{};
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.which = SDL_TOUCH_MOUSEID;
+    event.button.x = 30.0F;
+    event.button.y = 30.0F;
+    event.button.clicks = 1;
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    auto inputs =
+        translator.Translate(event, layout, chrome_visible, false, devices);
+    event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    auto released =
+        translator.Translate(event, layout, chrome_visible, false, devices);
+    inputs.insert(inputs.end(), released.begin(), released.end());
+    return std::ranges::any_of(inputs, [](const umbra::ui::Input& input) {
+      const auto* intent = std::get_if<umbra::ui::Intent>(&input);
+      return intent != nullptr &&
+             std::holds_alternative<umbra::ui::ToggleControls>(*intent);
+    });
+  };
+  EXPECT_FALSE(tap(false));
+  EXPECT_TRUE(tap(true));
 }
 
 TEST(StringsTest, PseudoLocalesAccentAndExpandButKeepPlaceholders) {

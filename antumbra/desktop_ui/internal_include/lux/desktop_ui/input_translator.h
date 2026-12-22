@@ -50,6 +50,12 @@ class InputTranslator {
                   std::span<const std::string> seek_devices,
                   std::vector<umbra::ui::Input>& out);
 
+  void OnSurfaceRelease(const SDL_MouseButtonEvent& button, Point point,
+                        const Layout& layout,
+                        const std::optional<SurfaceClick>& previous,
+                        std::span<const std::string> seek_devices,
+                        std::vector<umbra::ui::Input>& out);
+
   static void OnWheel(const SDL_MouseWheelEvent& wheel, const Layout& layout,
                       std::vector<umbra::ui::Input>& out);
   bool OnMenuButton(Point point, const Layout& layout, bool pressed,
@@ -62,6 +68,7 @@ class InputTranslator {
   Drag drag_ = Drag::kNone;
   bool pointer_in_band_ = false;
   bool press_started_on_video_ = false;
+  bool chrome_visible_at_press_ = false;
 };
 
 }

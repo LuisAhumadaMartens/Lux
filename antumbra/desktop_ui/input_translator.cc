@@ -131,6 +131,7 @@ void InputTranslator::OnButtonDown(Point point, const Layout& layout,
   out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
   interaction_.pressed = std::nullopt;
   press_started_on_video_ = false;
+  chrome_visible_at_press_ = chrome_visible;
   if (OnMenuButton(point, layout, true, out)) {
     return;
   }
@@ -155,6 +156,32 @@ void InputTranslator::OnButtonDown(Point point, const Layout& layout,
         umbra::ui::SetVolume{.volume = SliderFraction(*control, point.x)}});
   } else {
     interaction_.pressed = hit;
+  }
+}
+
+void InputTranslator::OnSurfaceRelease(
+    const SDL_MouseButtonEvent& button, Point point, const Layout& layout,
+    const std::optional<SurfaceClick>& previous,
+    std::span<const std::string> seek_devices, std::vector<Input>& out) {
+  const bool touch = button.which == SDL_TOUCH_MOUSEID;
+  const bool enabled =
+      std::ranges::find(seek_devices, "desktop") != seek_devices.end() ||
+      (touch && std::ranges::find(seek_devices, "touch") != seek_devices.end());
+  const SurfaceClick click{
+      .device = button.which,
+      .step = point.x < layout.viewport.width / 2.0F ? -1 : 1};
+  if (enabled && button.clicks == 2 && previous == click) {
+    out.emplace_back(
+        umbra::ui::Intent{umbra::ui::SeekSteps{.steps = click.step}});
+  } else if (touch || enabled) {
+    if (enabled && button.clicks == 1) {
+      surface_click_ = click;
+    }
+    if (chrome_visible_at_press_) {
+      out.emplace_back(umbra::ui::Intent{umbra::ui::ToggleControls{}});
+    }
+  } else {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::TogglePlay{}});
   }
 }
 
@@ -183,25 +210,7 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
         umbra::ui::Intent{umbra::ui::Activate{.id = *interaction_.pressed}});
   } else if (press_started_on_video_ && !hit.has_value() &&
              !(chrome_visible && layout.InBand(point))) {
-    const bool touch = button.which == SDL_TOUCH_MOUSEID;
-    const bool enabled =
-        std::ranges::find(seek_devices, "desktop") != seek_devices.end() ||
-        (touch &&
-         std::ranges::find(seek_devices, "touch") != seek_devices.end());
-    const SurfaceClick click{
-        .device = button.which,
-        .step = point.x < layout.viewport.width / 2.0F ? -1 : 1};
-    if (enabled && button.clicks == 2 && previous == click) {
-      out.emplace_back(
-          umbra::ui::Intent{umbra::ui::SeekSteps{.steps = click.step}});
-    } else if (touch || enabled) {
-      if (enabled && button.clicks == 1) {
-        surface_click_ = click;
-      }
-      out.emplace_back(umbra::ui::Intent{umbra::ui::ToggleControls{}});
-    } else {
-      out.emplace_back(umbra::ui::Intent{umbra::ui::TogglePlay{}});
-    }
+    OnSurfaceRelease(button, point, layout, previous, seek_devices, out);
   }
   drag_ = Drag::kNone;
   interaction_.pressed = std::nullopt;
