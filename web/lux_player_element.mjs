@@ -338,7 +338,7 @@ video, canvas, .poster {
   pointer-events: auto;
 }
 .root[data-ad] {
-  --lux-ad-reserved: calc(var(--lux-ad-controls-inset, 0px) + var(--lux-target-minimum));
+  --lux-ad-reserved: calc(var(--lux-ad-controls-inset) + var(--lux-target-minimum));
 }
 .root[data-ad] .ad-container {
   inset: 0 0 var(--lux-ad-reserved) 0;
@@ -362,7 +362,7 @@ video, canvas, .poster {
   top: auto;
   right: 0;
   left: 0;
-  bottom: var(--lux-ad-controls-inset, 0px);
+  bottom: var(--lux-ad-controls-inset);
   box-sizing: border-box;
   height: var(--lux-target-minimum);
   align-items: center;
