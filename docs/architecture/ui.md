@@ -226,12 +226,13 @@ them in order as the clock advances. Nothing sleeps.
 
 ## ViewModel and snapshots
 
-`ViewModel` has six sections, each with a `version` that increases whenever the section changes: **controls**,
+`ViewModel` has six sections for renderers, each with a `version` that increases whenever the section changes: **controls**,
 **menu**, **seek bar** (with the playhead), **focus** (target, restore target and the edges in each direction),
 **announcements** and **modes** (the playback phase, the spinner, the error panel with its catalogue code, the
 chrome, ad mode with its phase, input owner, skip owner and state, countdown and pod position, presentation, the PiP state (`suspended`, `held`, `restore`,
 `captions_mirrored`), layout direction). It holds no display text.
-Labels, value text and announcements are string keys with typed arguments.
+Labels, value text and announcements are string keys with typed arguments. A seventh, **layout**, carries the theme's
+regions, rows and items when the configuration names one; see [Theme layouts](#theme-layouts).
 
 - A step builds the next ViewModel and compares it with the published one. Nothing is published when nothing
   changed. When something changed, the machine calls the renderer's frame-request hook once, and the renderer calls
@@ -324,6 +325,33 @@ the leading controls and then the trailing controls.
   no focus on TV, any direction wakes the chrome and focuses the restore target, or the play button if there is none.
 - A focus change the platform makes itself arrives as `FocusControl{id}`. The machine accepts it for a focusable
   control and otherwise keeps its own target.
+
+### Theme layouts
+
+`UiConfig::theme_layout` holds the layout a theme selected for the active class (ADR-0069, "Layout"). It is null when no
+theme is active, and every rule above applies unchanged. When it is set, `umbra::ui` consumes it:
+
+- The **layout section** lists the layout's regions in the order `top`, `centre`, `bottom`, `edge`. Each row holds its
+  items, and a `slot` item carries the ordered control names the slot resolves to. The `progress` item carries
+  `seek_bar`. `time_primary`, `time_secondary`, `title` and `spacer` carry no controls. The section also lists the ad
+  band, `ad_learn_more` and `skip_ad`, which every layout leaves to the player.
+- A slot holds the controls it lists that exist and are not hidden. The `rest` slot also receives every custom control
+  and every placeable built-in that no slot of the layout lists, in the order of `ui.controls.order`. A control that
+  two slots list is placed where the layout reaches it first.
+- The controls section follows the layout order: row by row and item by item, then the ad band. Tab and Shift+Tab
+  therefore walk the layout.
+- Left and right move along a row, and swap in a right-to-left control bar. Up and down move to the nearest focusable
+  item at the same position in the row above or below, so a renderer never reports geometry for focus. Rows without a
+  focusable item are skipped, and the ad band is the last row. A volume slider consumes up and down, so it has no
+  vertical edges and no vertical edge lands on it while another item of the row can take it.
+- A control the layout does not place has no edges. The seek bar is placed only by a `progress` item, so a layout that
+  omits it leaves the seek bar out of the graph and the controls order places it last.
+
+`LayoutSelector` in `umbra/theme/layout.h` chooses the layout. An empty `ui.layout.<class>` selects the manifest's
+`layoutDefaults` entry for the class, whatever the key order of `layouts`. A named layout must exist and serve the class.
+A failed selection returns a diagnostic with the rule `theme.layout.select` and keeps the previous layout. The settings
+keys that feed it arrive with the theme settings layer. The layout section is not yet one of the sections the C ABI
+projects; the projection belongs to the theming programme's C ABI issue.
 
 ### Right-to-left controls
 

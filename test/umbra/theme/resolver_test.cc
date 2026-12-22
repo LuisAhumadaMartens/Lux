@@ -624,5 +624,14 @@ TEST_F(ResolverTest, ReportsAColourThatIsOutOfRange) {
       << Describe(diagnostics);
 }
 
+TEST_F(ResolverTest, ExposesTheLayoutsOfTheManifest) {
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  const LayoutSet& layouts = resolver->Layouts();
+  EXPECT_EQ(layouts.layouts.size(), 2u);
+  EXPECT_NE(layouts.Find("hybrid"), nullptr);
+  EXPECT_EQ(layouts.defaults.at("mobile"), "hybrid");
+}
+
 }
 }

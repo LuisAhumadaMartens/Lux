@@ -3,6 +3,7 @@ add_executable(umbra_theme_unittests
   colour_test.cc
   default_icons_test.cc
   folder_test.cc
+  layout_test.cc
   limits_test.cc
   manifest_test.cc
   resolver_test.cc

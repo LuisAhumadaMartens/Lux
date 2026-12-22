@@ -114,6 +114,14 @@ mapping and contrast are checked by the resolver described below. The test corpu
 `tools/design/theme_contract_cases.json` also drives the validator: every case the schema accepts must produce no
 error, apart from a layout that declares a rest slot and never places it, which the validator rejects by design.
 
+## Reading layouts
+
+`ReadLayouts` in `umbra/theme/layout.h` turns the validated `layouts` and `layoutDefaults` members into a `LayoutSet`:
+each layout's classes, slots, rest slot and regions in the contract order `top`, `centre`, `bottom`, `edge`.
+`ThemeResolver::Layouts` returns the set of the theme it loaded. `LayoutSelector::Select` picks a layout for a class
+and keeps the previous one when it fails. `umbra::ui` places controls in the selected layout; see
+[Theme layouts](ui.md#theme-layouts).
+
 ## Resolving a theme
 
 `ThemeResolver` in `umbra/theme/resolver.h` implements steps 3 and 4 of ADR-0069's "One resolver" for tokens.
