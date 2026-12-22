@@ -107,6 +107,31 @@ sizes. The `enqueue_ahead` setting key waits for the maintainer to name it (deci
 `CreateSystemSampleBufferSession(has_video, has_audio)` builds the real session. It joins the display layer to the audio
 output's synchroniser, or creates its own for a video-only stream, and exposes `DisplayLayer` for the UI to host.
 
+## Port
+
+`CreateApplePort` (`penumbra/apple/apple_port.h`) assembles the Apple `Port` from the pieces above. `CreateDefaultPort`
+builds it for the C API, and Umbra's `Player::Create` selects it when `LUX_PORT=apple`, so the Swift SDK reaches it
+through the C ABI.
+
+| Part | Behaviour |
+| --- | --- |
+| Players | One player at a time. `CreatePlayer` builds a `SampleBufferSession` for the streams of the configuration (video, audio or both) with the session factory, hands it to `CreateSampleBufferPlayer` and wraps the result in a lease. A second player fails with `ResourceExhausted` until the first is destroyed. |
+| Display layer | `GetApplePlayerDisplayLayer(player)` returns the `AVSampleBufferDisplayLayer` of a player of this port, or null. The player retains it, so it outlives the session. |
+| Control runner | The embedder's runner, set with `SetControlTaskRunner`. A port with none creates a serial dispatch queue on demand. A player cannot be created before one exists. |
+| Capabilities | The `AppleCapabilityProvider` answers, except that a supported video stream offers punch-out only, as ADR-0067 requires. `CanChangeType` is false for punch-out video, so Umbra recreates the player when the codec parameters change. |
+| Components | There are no decoder candidates, and the decoder and sink factories return `Unimplemented`: the renderers are the decoder and the output. |
+| Transport | `UrlSessionHttpTransport`, and an HTTP byte-stream provider on top of it for progressive media. The provider is a copy of the web port's, because ports never depend on each other. |
+| URL player | The AVPlayer provider, so the path selection of [ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md) finds it. |
+| Other | No fallback demuxer and no elementary-stream providers. Log lines go to `os_log`. Caption preferences express no preference. The device memory signals report the physical memory from `hw.memsize`. |
+
+`ApplePortOptions` replaces each of these with a fake in tests: the session factory, the transport, the platform probe,
+the URL player provider, the player options and the log function.
+
+`penumbra_apple_port_test` covers the table above with the real renderers and the H.264 and AAC clips: the player
+lease, the stream types reaching the session factory, the punch-out answers, the dispatch runner's ordering and
+delays, delegation to the URL player provider, and the HTTP byte-stream provider's range, length and content-type
+rules. Build and run it as above with the target `penumbra_apple_port_test`.
+
 ## Audio
 
 [Apple audio](apple-audio.md) describes the audio conversions, the renderer output, and the audio session.
@@ -140,7 +165,9 @@ error and every sample enqueued. Build and run it the same way with the target `
 
 ## Not covered yet
 
-The Apple `Port` class that builds one session per player, the software fallback for AV1, the settings key for
-`enqueue_ahead`, the port conformance kit on a simulator and the device, background and foreground runs remain in
-[#204](https://github.com/LuisAhumadaMartens/Lux/issues/204). The audio path is
-[#205](https://github.com/LuisAhumadaMartens/Lux/issues/205), described in [Apple audio](apple-audio.md).
+The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead`, the port conformance kit on a
+simulator, and the device, background and foreground runs remain in
+[#204](https://github.com/LuisAhumadaMartens/Lux/issues/204). The port does not yet activate the audio session or read
+the audio settings into it, and does not yet hand the display layer to a UI; both belong to #205 and the SwiftUI
+renderer. The audio path is [#205](https://github.com/LuisAhumadaMartens/Lux/issues/205), described in
+[Apple audio](apple-audio.md).

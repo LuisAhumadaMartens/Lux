@@ -40,8 +40,13 @@ playback; this policy reports that software decoding is required.
 
 An unavailable explicit path preference falls back to the other browser path with a warning code. The result
 contains the selected path, reason code, device class, per-stream probe results, eligible renditions, warning codes
-and add-on requirements. The optional log callback receives the selected path, reason, probes, eligible renditions
+and add-on requirements. The optional log callback receives the selected path, reason, probes, eligible renditions,
 and warnings. This result is the input for the future web stats surface and device compatibility record.
+
+After the web port creates a playback backend, it writes an informational message to the browser console. For
+example, `web_output_selected path=mse reason=committed` means the engine had already chosen MSE when it asked
+the port to create the backend. When the port chooses the path itself, the reason records the rule it applied.
+For example, `only_path_that_plays` means that only one path could play all the supplied streams.
 
 ## Tests and integration
 
@@ -54,8 +59,7 @@ node --test web/output_selection.test.mjs
 The tests cover the selection branches, explicit preference fallback, real frame-rate probing, per-session cache,
 mixed-codec rendition filtering and the add-on height limit.
 
-The [Web MSE conformance suite](web-port.md#tests) runs the JavaScript policy with real browser probes for the six
-H.264/AAC and AAC playback fixtures in Chromium, Firefox, and WebKit. It uses the MIME types observed on the player's
-source buffers, including the fMP4 output of the TS remuxer. Each case checks the policy log for `mse` and
-`mse_supports_rendition` and verifies that the player presents the stream through MSE. Reporting the playback
-engine's own selection and reason remains part of [#151](https://github.com/LuisAhumadaMartens/Lux/issues/151).
+The [Web MSE conformance suite](web-port.md#tests) exercises supported playback fixtures in Chromium, Firefox,
+and WebKit. It checks the port's log for the expected path and reason and verifies that the stream plays through
+MSE. It also runs the JavaScript policy against the MIME types observed on the player's source buffers, including
+the fMP4 output of the TS remuxer, and checks that the policy reports `mse_supports_rendition`.

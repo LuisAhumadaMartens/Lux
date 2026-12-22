@@ -1,12 +1,20 @@
 #include "penumbra/desktop/openssl_crypto_provider.h"
 
+#include <openssl/bio.h>
+#include <openssl/core_names.h>
+#include <openssl/err.h>
 #include <openssl/evp.h>
+#include <openssl/types.h>
+#include <openssl/x509.h>
 
+#include <array>
 #include <climits>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -135,6 +143,127 @@ EVP_CIPHER_CTX* NewKeyedContext(const EVP_CIPHER* cipher,
   return context;
 }
 
+struct PublicKeyDeleter {
+  void operator()(EVP_PKEY* key) const { EVP_PKEY_free(key); }
+};
+
+struct DigestContextDeleter {
+  void operator()(EVP_MD_CTX* context) const { EVP_MD_CTX_free(context); }
+};
+
+struct MemoryBioDeleter {
+  void operator()(BIO* bio) const { BIO_free(bio); }
+};
+
+using MemoryBio = std::unique_ptr<BIO, MemoryBioDeleter>;
+using PublicKey = std::unique_ptr<EVP_PKEY, PublicKeyDeleter>;
+using DigestContext = std::unique_ptr<EVP_MD_CTX, DigestContextDeleter>;
+
+constexpr size_t kEd25519SignatureSize = 64;
+
+PublicKey ParsePublicKey(std::span<const std::uint8_t> encoded) {
+  if (encoded.empty() || encoded.size() > static_cast<size_t>(INT_MAX)) {
+    return nullptr;
+  }
+  const MemoryBio bio(
+      BIO_new_mem_buf(encoded.data(), static_cast<int>(encoded.size())));
+  if (bio == nullptr) {
+    return nullptr;
+  }
+  PublicKey key(d2i_PUBKEY_bio(bio.get(), nullptr));
+  if (key == nullptr || BIO_ctrl_pending(bio.get()) != 0) {
+    return nullptr;
+  }
+  return key;
+}
+
+bool HasNamedCurve(const EVP_PKEY* key, std::string_view first,
+                   std::string_view second) {
+  if (EVP_PKEY_is_a(key, "EC") != 1) {
+    return false;
+  }
+  std::array<char, 64> name{};
+  size_t name_size = 0;
+  if (EVP_PKEY_get_utf8_string_param(key, OSSL_PKEY_PARAM_GROUP_NAME,
+                                     name.data(), name.size(),
+                                     &name_size) != 1) {
+    return false;
+  }
+  const std::string_view actual(name.data(), name_size);
+  return actual == first || actual == second;
+}
+
+bool KeyMatchesAlgorithm(const EVP_PKEY* key, SignatureAlgorithm algorithm) {
+  switch (algorithm) {
+    case SignatureAlgorithm::kEcdsaP256Sha256:
+      return HasNamedCurve(key, "prime256v1", "P-256");
+    case SignatureAlgorithm::kEcdsaP384Sha384:
+      return HasNamedCurve(key, "secp384r1", "P-384");
+    case SignatureAlgorithm::kEd25519:
+      return EVP_PKEY_is_a(key, "ED25519") == 1;
+  }
+  return false;
+}
+
+int RunVerification(EVP_MD_CTX* context, EVP_PKEY* key, const EVP_MD* digest,
+                    const std::uint8_t* message_data,
+                    std::span<const std::uint8_t> message,
+                    std::span<const std::uint8_t> signature) {
+  if (EVP_DigestVerifyInit(context, nullptr, digest, nullptr, key) != 1) {
+    return -1;
+  }
+  if (digest == nullptr) {
+    return EVP_DigestVerify(context, signature.data(), signature.size(),
+                            message_data, message.size());
+  }
+  if (EVP_DigestVerifyUpdate(context, message_data, message.size()) != 1) {
+    return -1;
+  }
+  return EVP_DigestVerifyFinal(context, signature.data(), signature.size());
+}
+
+}
+
+SignatureVerdict OpenSslCryptoProvider::VerifySignature(
+    SignatureAlgorithm algorithm, std::span<const std::uint8_t> public_key,
+    std::span<const std::uint8_t> message,
+    std::span<const std::uint8_t> signature) {
+  const EVP_MD* digest = nullptr;
+  switch (algorithm) {
+    case SignatureAlgorithm::kEcdsaP256Sha256:
+      digest = EVP_sha256();
+      break;
+    case SignatureAlgorithm::kEcdsaP384Sha384:
+      digest = EVP_sha384();
+      break;
+    case SignatureAlgorithm::kEd25519:
+      break;
+  }
+  const bool is_ed25519 = algorithm == SignatureAlgorithm::kEd25519;
+  if (!is_ed25519 && digest == nullptr) {
+    return SignatureVerdict::kUnsupported;
+  }
+  const PublicKey key = ParsePublicKey(public_key);
+  if (key == nullptr || !KeyMatchesAlgorithm(key.get(), algorithm)) {
+    ERR_clear_error();
+    return SignatureVerdict::kInvalidKey;
+  }
+  if (message.size() > static_cast<size_t>(INT_MAX) || signature.empty() ||
+      (is_ed25519 && signature.size() != kEd25519SignatureSize)) {
+    return SignatureVerdict::kInvalidSignature;
+  }
+  const DigestContext context(EVP_MD_CTX_new());
+  if (context == nullptr) {
+    ERR_clear_error();
+    return SignatureVerdict::kInvalidSignature;
+  }
+  constexpr std::uint8_t kEmpty = 0;
+  const std::uint8_t* message_data = message.empty() ? &kEmpty : message.data();
+  const int result = RunVerification(context.get(), key.get(), digest,
+                                     message_data, message, signature);
+  ERR_clear_error();
+  return result == 1 ? SignatureVerdict::kValid
+                     : SignatureVerdict::kInvalidSignature;
 }
 
 std::unique_ptr<Aes128CbcDecryptor>
@@ -179,6 +308,9 @@ CryptoResult OpenSslCryptoProvider::ComputeHash(
       break;
     case HashAlgorithm::kSha256:
       digest = EVP_sha256();
+      break;
+    case HashAlgorithm::kSha384:
+      digest = EVP_sha384();
       break;
   }
   if (digest == nullptr) {

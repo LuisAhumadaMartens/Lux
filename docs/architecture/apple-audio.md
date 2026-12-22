@@ -106,5 +106,5 @@ would exercise it are the job of [#202](https://github.com/LuisAhumadaMartens/Lu
 - The A/V offset at rates from 0.5 to 2.0 needs the measurement tool of #93 on a device.
 - The enqueue loop with back-pressure, seek flushes and the wiring of the output to the playback state machine
   belong with the renderer work in [#204](https://github.com/LuisAhumadaMartens/Lux/issues/204).
-- Reading the settings into `AudioSessionConfig` belongs with the Apple port class, which does not exist yet.
+- The Apple port (see [Apple sample buffers](apple-sample-buffers.md#port)) does not yet read the settings into `AudioSessionConfig` or activate the audio session; that wiring is the remaining part of #205.
 - Passthrough on an HDMI receiver is a manual check on an Apple TV.

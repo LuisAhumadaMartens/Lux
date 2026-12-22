@@ -23,13 +23,8 @@
 namespace penumbra {
 namespace {
 
-EM_JS(void, LogWebPortMessage, (int error, const char* message), {
-  const text = UTF8ToString(message);
-  if (error)
-    console.error(text);
-  else
-    console.warn(text);
-});
+EM_JS(void, LogWebPortMessage, (const char* method, const char* message),
+      { console[UTF8ToString(method)](UTF8ToString(message)); });
 
 EM_JS(double, ReadDeviceMemoryGib, (), {
   const memory =
@@ -57,10 +52,16 @@ absl::StatusOr<std::unique_ptr<Port>> CreateDefaultPort(
   options.transport = *std::move(transport);
   options.now = [] { return absl::Milliseconds(emscripten_get_now()); };
   options.log = [](LogLevel level, std::string_view message) {
-    if (level >= LogLevel::kWarning) {
-      LogWebPortMessage(level == LogLevel::kError ? 1 : 0,
-                        std::string(message).c_str());
+    if (level < LogLevel::kInfo) {
+      return;
     }
+    const char* method = "info";
+    if (level == LogLevel::kError) {
+      method = "error";
+    } else if (level == LogLevel::kWarning) {
+      method = "warn";
+    }
+    LogWebPortMessage(method, std::string(message).c_str());
   };
   if (const double gib = ReadDeviceMemoryGib(); gib > 0) {
     options.device_memory.device_memory_gib = gib;
