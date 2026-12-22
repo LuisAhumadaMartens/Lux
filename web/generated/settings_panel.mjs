@@ -473,6 +473,39 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ads.ima.omid_access_mode",
+    "group": "ads",
+    "kind": "enum",
+    "control": "select",
+    "default": "limited",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "limited",
+        "description": "Run Open Measurement verification scripts sandboxed, without access to the creative or the page."
+      },
+      {
+        "value": "creative",
+        "description": "Give the viewability partner full access, for a player that runs inside a sandboxed iframe. Outside an iframe the player falls back to limited and reports one warning."
+      },
+      {
+        "value": "full",
+        "description": "Give verification scripts direct access to the creative and the publisher page."
+      }
+    ],
+    "description": "Open Measurement access mode that the IMA ad request carries as `omidAccessModeRules`, with `OmidVerificationVendor.OTHER` as the default for every vendor. The default is `limited`. Changes apply on the next ad request.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ads.ima.ppid",
     "group": "ads",
     "kind": "string",
