@@ -120,6 +120,13 @@ struct ProviderProgress {
   std::string message;
 };
 
+struct ProviderMediaProgress {
+  ProviderProgress progress;
+  penumbra::TimeDelta media_time = penumbra::TimeDelta::Unknown();
+  bool paused = false;
+  bool resumed = false;
+};
+
 struct ScheduleResult {
   bool ok = true;
   std::string message;
@@ -142,6 +149,10 @@ class AdProvider {
   virtual ProviderResult Prepare(const AdBreak& ad_break) = 0;
   virtual ProviderResult Start(const Ad& ad) = 0;
   virtual ProviderProgress Advance(penumbra::MediaTime now) = 0;
+  virtual ProviderResult StartScheduledAd(const AdBreak& ad_break,
+                                          std::size_t pod_index);
+  virtual std::optional<ProviderMediaProgress> AdvanceMedia(
+      penumbra::MediaTime now);
 };
 
 struct AdManagerOptions {
@@ -190,6 +201,8 @@ class AdManager {
   };
 
   bool BeginBreak(std::size_t index, penumbra::MediaTime now);
+  bool StartCurrentAd(const AdBreak& ad_break, penumbra::MediaTime now);
+  bool ExpireIfTimedOut(penumbra::MediaTime now);
   void FinishBreak();
   void FailBreak(ProviderStage stage, const ProviderResult& status);
   void FinishAd(penumbra::MediaTime now);
@@ -200,7 +213,9 @@ class AdManager {
                                         penumbra::MediaTime target);
   [[nodiscard]] bool ActiveBreakRestrictsSkip() const;
   void ReportRestriction(RestrictionKind kind) const;
-  void ReportProgress(penumbra::MediaTime now) const;
+  void ReportProgress(
+      penumbra::MediaTime now,
+      std::optional<penumbra::TimeDelta> media_elapsed = std::nullopt) const;
   [[nodiscard]] bool IsPlayed(const ScheduledBreak& scheduled) const;
 
   AdManagerOptions options_;
@@ -212,7 +227,11 @@ class AdManager {
   std::optional<std::size_t> active_break_;
   std::size_t active_ad_ = 0;
   std::optional<ContentSnapshot> snapshot_;
-  penumbra::MediaTime stage_started_ = penumbra::MediaTime::Unknown();
+  penumbra::MediaTime watchdog_since_ = penumbra::MediaTime::Unknown();
+  penumbra::TimeDelta creative_time_ = penumbra::TimeDelta::Zero();
+  penumbra::TimeDelta completed_ads_time_ = penumbra::TimeDelta::Zero();
+  bool ad_paused_ = false;
+  bool provider_ready_ = false;
   penumbra::MediaTime break_started_ = penumbra::MediaTime::Unknown();
   penumbra::MediaTime last_now_ = penumbra::MediaTime::Zero();
   penumbra::TimeDelta content_duration_ = penumbra::TimeDelta::Unknown();
