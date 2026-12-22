@@ -22,6 +22,8 @@ CONTAINERS = {
 
 def command(args):
     rate, event_frames = RATES[args.fps]
+    width = args.width
+    height = width * 9 // 16
     video_codec, audio_codec, muxer = CONTAINERS[args.container]
     if args.vorbis_encoder is not None:
         audio_codec = args.vorbis_encoder
@@ -30,11 +32,26 @@ def command(args):
         else ["-deadline", "realtime", "-cpu-used", "8"]
     )
     frame_period = event_frames / (float(rate.split("/")[0]) / float(rate.split("/")[1]))
-    beep = f"if(lt(mod(t\\,{frame_period:.12g})\\,{args.beep_ms / 1000:.12g})\\,0.5*sin(2*PI*1000*t)\\,0)"
+    if args.marker_hz is None:
+        audio_phase = f"mod(t\\,{frame_period:.12g})"
+        beep_length = args.beep_ms / 1000
+        patch = "x=0:y=0:w=iw:h=ih"
+        backing = ""
+        flash_frames = 1
+        keyframe_interval = event_frames
+    else:
+        keyframe_interval = event_frames * 2
+        event_frames //= args.marker_hz
+        audio_phase = f"mod(n\\,{args.sample_rate // args.marker_hz})"
+        beep_length = args.beep_ms * args.sample_rate // 1000
+        patch = "x=iw*0.45:y=ih*0.45:w=iw*0.1:h=ih*0.1"
+        backing = f"drawbox={patch}:color=black:t=fill,"
+        flash_frames = min(2, event_frames - 1)
+    beep = f"if(lt({audio_phase}\\,{beep_length:.12g})\\,0.5*sin(2*PI*1000*t)\\,0)"
     video = (
-        f"testsrc=size=640x360:rate={rate}:duration={args.duration},"
-        f"format=yuv420p,drawbox=x=0:y=0:w=iw:h=ih:color=white:t=fill:"
-        f"enable='eq(mod(n,{event_frames}),0)'"
+        f"testsrc=size={width}x{height}:rate={rate}:duration={args.duration},"
+        f"format=yuv420p,{backing}drawbox={patch}:color=white:t=fill:"
+        f"enable='lt(mod(n,{event_frames}),{flash_frames})'"
     )
     audio = (
         f"aevalsrc=exprs='{beep}|{beep}':sample_rate={args.sample_rate}:"
@@ -46,7 +63,7 @@ def command(args):
         "-f", "lavfi", "-i", audio,
         "-map", "0:v", "-map", "1:a", "-t", str(args.duration),
         "-c:v", video_codec, *video_options,
-        "-threads", "1", "-g", str(event_frames), "-bf", "0",
+        "-threads", "1", "-g", str(keyframe_interval), "-bf", "0",
         "-c:a", audio_codec, "-ar", str(args.sample_rate), "-b:a", "128k",
         "-map_metadata", "-1", "-f", muxer, str(args.output),
     ]
@@ -57,9 +74,13 @@ def command(args):
     if args.container == "ts":
         result[-1:-1] = ["-muxdelay", "0", "-muxpreload", "0"]
     if args.container == "hls":
+        x264_params = "scenecut=0:open-gop=0"
+        if args.hls_segment_type == "fmp4":
+            x264_params += ":repeat-headers=1"
+            result[-3:-3] = ["-tag:v", "avc3"]
         result[-3:-3] = [
-            "-x264-params", "scenecut=0:open-gop=0",
-            "-hls_time", "2", "-hls_segment_type", "mpegts",
+            "-x264-params", x264_params,
+            "-hls_time", "2", "-hls_segment_type", args.hls_segment_type,
             "-hls_playlist_type", "vod", "-hls_flags", "independent_segments",
         ]
     return result
@@ -73,6 +94,9 @@ def main(argv=None):
     parser.add_argument("--sample-rate", choices=(44100, 48000), type=int, required=True)
     parser.add_argument("--duration", type=int, default=600)
     parser.add_argument("--beep-ms", type=int, default=10)
+    parser.add_argument("--marker-hz", type=int)
+    parser.add_argument("--width", type=int, choices=(320, 640), default=640)
+    parser.add_argument("--hls-segment-type", choices=("mpegts", "fmp4"), default="mpegts")
     parser.add_argument("--ffmpeg", default="ffmpeg")
     parser.add_argument("--vorbis-encoder", choices=("libvorbis", "vorbis"))
     args = parser.parse_args(argv)
@@ -80,6 +104,16 @@ def main(argv=None):
         parser.error("duration must be positive")
     if not 1 <= args.beep_ms <= 500:
         parser.error("beep length must be between 1 and 500 ms")
+    if args.marker_hz is not None:
+        rate, frames = RATES[args.fps]
+        numerator, denominator = map(int, rate.split("/"))
+        if (args.marker_hz < 1 or numerator != frames * denominator
+                or frames % args.marker_hz or frames // args.marker_hz < 2
+                or args.sample_rate % args.marker_hz
+                or args.beep_ms * args.marker_hz >= 1000):
+            parser.error("marker frequency must divide both integral rates and leave a gap after each beep")
+    if args.hls_segment_type == "fmp4" and args.container != "hls":
+        parser.error("--hls-segment-type fmp4 requires --container hls")
     if args.vorbis_encoder is not None and args.container != "webm":
         parser.error("--vorbis-encoder requires --container webm")
     if args.container == "hls" and args.output.suffix != ".m3u8":

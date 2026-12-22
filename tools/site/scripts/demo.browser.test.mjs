@@ -19,6 +19,7 @@ if (!["chromium", "firefox", "webkit"].includes(browserName)) {
   throw new Error(`Unsupported browser: ${browserName}`);
 }
 const withWasm = process.env.LUX_TEST_WASM_BINDINGS === "1";
+const presetCount = JSON.parse(await readFile(new URL("../demo/presets.json", import.meta.url), "utf8")).length;
 
 const types = new Map([
   [".html", "text/html"],
@@ -338,6 +339,20 @@ test("a preset permalink loads the preset without playing it", async () => {
   });
 });
 
+test("an A/V marker permalink loads media from the demo's origin", async () => {
+  await withDemo("?preset=av-markers", {}, async ({ page }) => {
+    assert.deepEqual(await calls(page), [
+      ["setSetting", "engine.output_path", "mse"],
+      ["src", `${origin}/demo/media/av-markers/index.m3u8`],
+    ]);
+    await page.locator('button[data-preset="av-markers-switch"]').click();
+    assert.deepEqual((await calls(page)).slice(-2), [
+      ["src", `${origin}/demo/media/av-markers/switch.m3u8`],
+      ["play"],
+    ]);
+  });
+});
+
 test("an unknown preset and an invalid source in a permalink are reported", async () => {
   await withDemo("?preset=nothing", {}, async ({ page }) => {
     assert.match(await page.locator("#message").innerText(), /no preset called nothing/);
@@ -624,7 +639,7 @@ test("the post-deploy smoke test plays a preset through the ready engine on ever
   mode = "fake";
   for (const profile of ["desktop", "iphone", "android"]) {
     const result = await runSmoke({ url: `${origin}/demo/`, playwright, profile, browserName, timeoutMs: 10000 });
-    assert.deepEqual(result, { profile, engine: "ready", presets: 7, played: true });
+    assert.deepEqual(result, { profile, engine: "ready", presets: presetCount, played: true });
   }
 });
 
@@ -639,7 +654,7 @@ test("the smoke test fails when the engine is ready but playback never advances"
 test("the smoke test reports a missing engine without playing", { skip: withWasm }, async () => {
   mode = "real";
   const result = await runSmoke({ url: `${origin}/demo/`, playwright, browserName, timeoutMs: 10000 });
-  assert.deepEqual(result, { profile: "desktop", engine: "unavailable", presets: 7, played: false });
+  assert.deepEqual(result, { profile: "desktop", engine: "unavailable", presets: presetCount, played: false });
 });
 
 test("the smoke test can require the engine", { skip: withWasm }, async () => {

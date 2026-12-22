@@ -218,6 +218,11 @@ jobs:
             args+=(--engine "$RUNNER_TEMP/engine")
           fi
           node demo/build.mjs "${args[@]}"
+      - name: Generate demo calibration media
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          python3 ../av_sync/generate_demo.py "$RUNNER_TEMP/demo/media/av-markers"
       - name: Build the design token playground
         run: node playground/build.mjs --output "$RUNNER_TEMP/playground"
       - name: Download the conformance dashboard
