@@ -32,7 +32,13 @@ test('generate platform resources from the brand vectors', async t => {
       assert.equal(image[25], 2, 'app icons are opaque RGB PNGs');
     }
     assert.deepEqual(dimensions(await read('web/apple-touch-icon.png')), [180, 180]);
-    assert.deepEqual(await read('web/favicon.svg'), await readFile(new URL('../../../design/brand/lux-badge.svg', import.meta.url)));
+  });
+
+  await t.test('publish the outlined cat mark as a transparent favicon', async () => {
+    const favicon = await read('web/favicon.svg');
+    const mark = await readFile(new URL('../../../design/brand/lux-mark-light-outline.svg', import.meta.url));
+    assert.deepEqual(favicon, mark);
+    assert.doesNotMatch(favicon.toString('utf8'), /<(?:circle|ellipse|rect)\b/);
   });
 
   await t.test('encode a multi-resolution Windows icon from the Linux PNG set', async () => {
@@ -48,6 +54,14 @@ test('generate platform resources from the brand vectors', async t => {
       assert.deepEqual(dimensions(image), [size, size]);
       assert.deepEqual(image, await read(`linux/hicolor/${size}x${size}/apps/lux.png`));
     }
+  });
+
+  await t.test('generate a 32-bit Google Play listing icon within the size limit', async () => {
+    const icon = await read('android/play-store-icon.png');
+    assert.deepEqual(dimensions(icon), [512, 512]);
+    assert.equal(icon[24], 8);
+    assert.equal(icon[25], 6);
+    assert.ok(icon.length <= 1024 * 1024);
   });
 
   await t.test('keep the Android themed layer separate from the API 26 icon', async () => {
