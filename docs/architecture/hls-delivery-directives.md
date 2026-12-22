@@ -127,10 +127,11 @@ cache and delivery directives.
 If the cache has no matching report or the directed request fails, the loader
 requests the plain playlist.
 Each subtitle track still loads one snapshot. Subtitle requests run
-independently of the audio and video refresh schedule. When rendition
-reports, low-latency mode or blocking reloads are disabled, subtitle playlists
-load during track discovery. With those settings enabled, on-demand streams
-load subtitle playlists once the player identifies the presentation as static.
+independently of the audio and video refresh schedule. If any of the settings
+for rendition reports, low-latency mode or blocking reloads are off, subtitle
+playlists load during track discovery. With all three settings on, on-demand
+streams load subtitle playlists once the player identifies the presentation as
+static.
 
 Which rendition to switch to, and when, stays with the ABR rules. Switching
 only at `INDEPENDENT=YES` part boundaries needs part fetching, which belongs to
