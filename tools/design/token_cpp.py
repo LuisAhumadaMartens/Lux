@@ -146,11 +146,18 @@ def render_cpp(catalogue):
     for modifier in modifiers:
         values = ", ".join("k" + camel(context, True) for context in modifier.contexts)
         lines.append(f"enum class {modifier.type_name} {{ {values} }};")
-    lines += ["", "struct Context {"]
+    lines += ['using Theme [[deprecated("Use Scheme")]] = Scheme;', "", "struct Context {"]
     for modifier in modifiers:
         default = "k" + camel(modifier.default, True)
-        lines.append(f"  {modifier.type_name} {modifier.snake} = {modifier.type_name}::{default};")
-    lines += ["};", ""]
+        field = "theme" if modifier.name == "scheme" else modifier.snake
+        lines.append(f"  {modifier.type_name} {field} = {modifier.type_name}::{default};")
+    lines += [
+        "",
+        "  [[nodiscard]] constexpr Scheme GetScheme() const { return theme; }",
+        "  constexpr void SetScheme(Scheme value) { theme = value; }",
+        "};",
+        "",
+    ]
     for modifier in modifiers:
         values = [f"{modifier.type_name}::k{camel(context, True)}" for context in modifier.contexts]
         head = (
@@ -160,6 +167,10 @@ def render_cpp(catalogue):
             lines.append(f"{head}{', '.join(values)}}}}};")
         else:
             lines += [head, *[f"    {value}," for value in values], "}};"]
+    lines += [
+        '[[deprecated("Use kSchemeValues")]] inline constexpr auto kThemeValues =',
+        "    kSchemeValues;",
+    ]
     for modifier in modifiers:
         lines += [
             "",
@@ -194,7 +205,8 @@ def render_cpp(catalogue):
     ]
     for modifier in modifiers:
         scale = f"    index = (index * {len(modifier.contexts)}) +"
-        offset = f"static_cast<std::size_t>(context.{modifier.snake});"
+        field = "GetScheme()" if modifier.name == "scheme" else modifier.snake
+        offset = f"static_cast<std::size_t>(context.{field});"
         lines.append(f"  if ((modifiers & k{modifier.type_name}) != 0U) {{")
         if fits(f"{scale} {offset}"):
             lines.append(f"{scale} {offset}")

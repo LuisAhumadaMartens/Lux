@@ -4,7 +4,7 @@ import test from "node:test";
 import { editableTokens, editHints, parseEdit, propertyName, readEdits, writeEdits } from "../playground/theme.mjs";
 
 function tokenDocument(name) {
-  return JSON.parse(readFileSync(new URL(`../../../design/tokens/${name}.tokens.json`, import.meta.url), "utf8"));
+  return JSON.parse(readFileSync(new URL(`../../../themes/classic/tokens/${name}.tokens.json`, import.meta.url), "utf8"));
 }
 
 const catalog = editableTokens(tokenDocument("semantic"), tokenDocument("components"));

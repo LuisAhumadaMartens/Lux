@@ -36,7 +36,7 @@ test('generate platform resources from the brand vectors', async t => {
 
   await t.test('publish the outlined cat mark as a transparent favicon', async () => {
     const favicon = await read('web/favicon.svg');
-    const mark = await readFile(new URL('../../../design/brand/lux-mark-light-outline.svg', import.meta.url));
+    const mark = await readFile(new URL('../../../brand/lux-mark-light-outline.svg', import.meta.url));
     assert.deepEqual(favicon, mark);
     assert.doesNotMatch(favicon.toString('utf8'), /<(?:circle|ellipse|rect)\b/);
   });

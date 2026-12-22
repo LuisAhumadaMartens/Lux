@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 
-const brand = new URL('../../../design/brand/', import.meta.url);
+const brand = new URL('../../../brand/', import.meta.url);
 const background = '#10131A';
 const info = { author: 'xcode', version: 1 };
 const mark = await readFile(new URL('lux-mark.svg', brand), 'utf8');

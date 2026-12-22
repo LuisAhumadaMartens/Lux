@@ -1,7 +1,7 @@
 \file lux/design_tokens/design_tokens.h
 Design tokens as constexpr values, resolved for a context.
 
-Generated from design/tokens/ by `python3 tools/design/generate_tokens.py`; do not edit it by hand.
+Generated from themes/classic/tokens/ by `python3 tools/design/generate_tokens.py`; do not edit it by hand.
 
 \namespace lux
 Lux's top-level namespace for design tokens.
@@ -13,13 +13,13 @@ Resolve() evaluates every token for a Context, applying aliases and optional Ove
 [design token reference](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/reference/design-tokens.md)
 lists every token, its type and its default.
 
-\enum lux::design_tokens::Theme
-Values of the theme modifier of a Context.
+\enum lux::design_tokens::Scheme
+Values of the scheme modifier of a Context.
 
-\var lux::design_tokens::Theme::kDark
+\var lux::design_tokens::Scheme::kDark
 The dark context. This is the default.
 
-\var lux::design_tokens::Theme::kLight
+\var lux::design_tokens::Scheme::kLight
 The light context.
 
 \enum lux::design_tokens::Contrast
@@ -64,11 +64,24 @@ The sdr context. This is the default.
 \var lux::design_tokens::DynamicRange::kHdr
 The hdr context.
 
+\typedef lux::design_tokens::Theme
+Deprecated spelling of Scheme, retained for one minor release.
+
 \struct lux::design_tokens::Context
 One value of every modifier, which selects the resolved value of each token.
 
-\var Theme lux::design_tokens::Context::theme
-The theme context; dark by default.
+\fn void lux::design_tokens::Context::SetScheme(Scheme value)
+Sets the selected scheme.
+
+\fn Scheme lux::design_tokens::Context::GetScheme() const
+Returns the selected scheme.
+
+\var Scheme lux::design_tokens::Context::theme
+Legacy aggregate member holding the scheme. During the one-minor-release grace period,
+use GetScheme() and SetScheme() to read and write it. Existing designated initialisers can still use theme.
+
+\var lux::design_tokens::kThemeValues
+Deprecated spelling of kSchemeValues, retained for one minor release.
 
 \var Contrast lux::design_tokens::Context::contrast
 The contrast context; normal by default.
@@ -82,11 +95,11 @@ The motion context; full by default.
 \var DynamicRange lux::design_tokens::Context::dynamic_range
 The dynamic-range context; sdr by default.
 
-\var lux::design_tokens::kThemeValues
-Every Theme value, in declaration order.
+\var lux::design_tokens::kSchemeValues
+Every Scheme value, in declaration order.
 
-\fn std::string_view lux::design_tokens::Name(Theme value)
-Returns the name of a Theme value as written in the token files and the CSS selectors.
+\fn std::string_view lux::design_tokens::Name(Scheme value)
+Returns the name of a Scheme value as written in the token files and the CSS selectors.
 
 \var lux::design_tokens::kContrastValues
 Every Contrast value, in declaration order.

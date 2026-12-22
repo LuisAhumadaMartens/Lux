@@ -33,9 +33,11 @@ test("publishes the playground and its assets beside the demo under a project ba
   assert.match(readFileSync(join(page, "export.mjs"), "utf8"), /export function exportOverrides/);
   assert.deepEqual(readFileSync(join(page, "preview.mp4")),
     readFileSync(join(repositoryRoot, "test/umbra/demux/fixtures/abr_baseline_160x90.mp4")));
-  for (const path of ["resolver.json", "primitives.tokens.json", "semantic.tokens.json", "components.tokens.json", "contexts/theme-light.tokens.json"]) {
+  for (const path of ["resolver.json", "primitives.tokens.json", "semantic.tokens.json", "components.tokens.json", "contexts/scheme-light.tokens.json"]) {
     assert.equal(readFileSync(join(page, "tokens", path), "utf8"),
-      readFileSync(join(repositoryRoot, "design/tokens", path), "utf8"));
+      readFileSync(join(repositoryRoot, "themes/classic/tokens", path), "utf8"));
   }
+  assert.equal(readFileSync(join(page, "tokens/contract.json"), "utf8"),
+    readFileSync(join(repositoryRoot, "design/contract/contract.json"), "utf8"));
   assert.match(readFileSync(join(page, "../demo/design-tokens.css"), "utf8"), /--lux-player-/);
 });

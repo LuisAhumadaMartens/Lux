@@ -1,8 +1,8 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="design/brand/banner-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="design/brand/banner-light.svg">
-    <img src="design/brand/banner-light.svg" width="1280" alt="Lux">
+    <source media="(prefers-color-scheme: dark)" srcset="brand/banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="brand/banner-light.svg">
+    <img src="brand/banner-light.svg" width="1280" alt="Lux">
   </picture>
 </h1>
 

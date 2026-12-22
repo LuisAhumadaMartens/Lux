@@ -433,7 +433,7 @@ builds there; to do so locally, run `vcpkg install --triplet=x64-windows-clang
 
 ### Design tokens
 
-The design tokens in `design/tokens/` generate CSS, TypeScript, Swift, Kotlin
+The design tokens in `themes/classic/tokens/` generate CSS, TypeScript, Swift, Kotlin
 and C++ outputs, which are committed. After editing a token, regenerate them
 with `python3 tools/design/generate_tokens.py` (Python 3.9+, standard library
 only); never edit a generated file. The C++ header is the header-only target

@@ -289,7 +289,7 @@ Only the test executable loads the font.
 | Field | Record |
 |-------|--------|
 | Licence | SIL Open Font License 1.1, with no reserved font name |
-| Files | [`design/brand/banner-dark.svg`](design/brand/banner-dark.svg) and [`design/brand/banner-light.svg`](design/brand/banner-light.svg), with the licence in [`OFL-OpenSans.txt`](design/brand/OFL-OpenSans.txt), from [Open Sans](https://github.com/googlefonts/opensans/tree/bd7e37632246368c60fdcbd374dbf9bad11969b6) |
+| Files | [`brand/banner-dark.svg`](brand/banner-dark.svg) and [`brand/banner-light.svg`](brand/banner-light.svg), with the licence in [`OFL-OpenSans.txt`](brand/OFL-OpenSans.txt), from [Open Sans](https://github.com/googlefonts/opensans/tree/bd7e37632246368c60fdcbd374dbf9bad11969b6) |
 | Use | The "Lux" wordmark in the README banners is Open Sans at 75% width and weight 600, converted to vector outlines. No font file is shipped or embedded in the player. The copyright line is "Copyright 2020 The Open Sans Project Authors" |
 
 ## Text algorithm review
