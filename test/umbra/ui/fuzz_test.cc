@@ -359,6 +359,7 @@ UiConfig RandomConfig(Rng& rng, const UiConfig& base) {
   config.spinner_delay_ms = kDelays.at(rng.Below(kDelays.size()));
   config.layout = static_cast<Layout>(rng.Below(3));
   config.rtl = rng.Below(2) == 0;
+  config.mirror_control_bar = rng.Below(2) == 0;
   config.default_seek_mode = static_cast<DefaultSeekMode>(rng.Below(2));
   config.pip_auto_enter = rng.Below(2) == 0;
   config.pip_mirror_captions = rng.Below(2) == 0;
@@ -379,6 +380,7 @@ FuzzRun RunSeed(std::uint64_t seed, int steps) {
   UiConfig config;
   config.layout = static_cast<Layout>(rng.Below(3));
   config.rtl = rng.Below(2) == 0;
+  config.mirror_control_bar = rng.Below(2) == 0;
   config.pip_auto_enter = rng.Below(2) == 0;
   config.pip_mirror_captions = rng.Below(2) == 0;
   Harness harness(config);

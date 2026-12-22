@@ -117,13 +117,18 @@ test("a mirror creates one native captions track on start and shows it", () => {
 
 test("showing cues become native cues with the document times and alignment", () => {
   const { video, source, mirror, tick } = harness();
-  source.publish([cue("7", "Hello"), cue("8", "Right", { text_align: "right", writing_mode: "vertical_rl", start_us: 0 })]);
+  source.publish([
+    cue("7", "Hello"),
+    cue("8", "Right", { text_align: "right", writing_mode: "vertical_rl", start_us: 0 }),
+    cue("9", "Grows right", { writing_mode: "vertical_lr" }),
+  ]);
   mirror.start();
   const [track] = video.textTracks;
-  assert.equal(track.cues.length, 2);
+  assert.equal(track.cues.length, 3);
   assert.deepEqual(track.cues.map((native) => [native.id, native.startTime, native.endTime, native.text, native.align, native.vertical]), [
     ["0:7", 1.5, 4, "Hello", "center", ""],
     ["0:8", 0, 4, "Right", "right", "rl"],
+    ["0:9", 1.5, 4, "Grows right", "center", "lr"],
   ]);
   source.publish([cue("8", "Right")]);
   tick();

@@ -2025,6 +2025,7 @@ const richCue = Object.freeze({
   fadeInSeconds: 0.2,
   fadeOutSeconds: 0.3,
   vertical: true,
+  verticalGrowingRight: true,
   sizeIsRegionExtent: true,
   rightToLeft: true,
   rubyAnnotation: "ふりがな",
@@ -2046,13 +2047,29 @@ test("styled cues round trip every field through the flat record", () => {
   assert.ok(Object.isFrozen(stored.runs[0].classes));
   const header = new DataView(module.tracks.get(track.handle).stored[0].header.buffer);
   assert.equal(header.getUint32(0, true), 112);
-  assert.equal(header.getUint32(4, true), 4 | 8 | 16 | 32);
+  assert.equal(header.getUint32(4, true), 4 | 8 | 16 | 32 | 128);
   assert.equal(header.getUint32(84, true), 56);
   assert.equal(header.getUint32(88, true), 2);
   assert.equal(module.allocations.size, 0);
   track.removeCue(richCue.id);
   assert.deepEqual(module.cueCalls, [["remove", richCue.id]]);
   assert.deepEqual(track.cues, []);
+  player.dispose();
+});
+
+test("a complete cue written before the growing-right member keeps right-to-left lines", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const track = player.addTextTrack(0, "English", "en");
+  const { verticalGrowingRight, ...legacyCue } = richCue;
+  assert.equal(verticalGrowingRight, true);
+  assert.equal(Object.hasOwn(legacyCue, "verticalGrowingRight"), false);
+  assert.equal(track.addCue(legacyCue), richCue.id);
+  const [stored] = track.getCues();
+  assert.equal(stored.verticalGrowingRight, false);
+  assert.deepEqual(stored, { ...legacyCue, verticalGrowingRight: false });
+  const header = new DataView(module.tracks.get(track.handle).stored[0].header.buffer);
+  assert.equal(header.getUint32(4, true), 4 | 8 | 16 | 32);
   player.dispose();
 });
 
@@ -2083,6 +2100,7 @@ test("omitted cue fields take the native defaults and an omitted id is assigned 
     fadeInSeconds: 0,
     fadeOutSeconds: 0,
     vertical: false,
+    verticalGrowingRight: false,
     sizeIsRegionExtent: false,
     rightToLeft: false,
     rubyAnnotation: "",
