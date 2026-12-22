@@ -193,6 +193,31 @@ class CaptionGoldenTest : public UiGpuTest {
     Golden(name, ActiveAt(*track, seconds), seconds);
   }
 
+  static void ImscImageGolden(TextTrack& track,
+                              const std::string& artefact_suffix = {}) {
+    ASSERT_TRUE(track.cues().empty());
+    ASSERT_EQ(track.bitmap_cues().size(), 1U);
+    constexpr double kBeginSeconds = 1.0;
+    constexpr double kShownSeconds = 2.0;
+    constexpr double kEndSeconds = 3.0;
+    EXPECT_TRUE(track.ActiveBitmapCues(0.999).empty());
+    EXPECT_EQ(track.ActiveBitmapCues(kBeginSeconds).size(), 1U);
+    auto bitmaps = track.ActiveBitmapCues(kShownSeconds);
+    ASSERT_EQ(bitmaps.size(), 1U);
+    EXPECT_EQ(track.ActiveBitmapCues(2.999).size(), 1U);
+    EXPECT_TRUE(track.ActiveBitmapCues(kEndSeconds).empty());
+    auto rig = CaptionRig({}, kShownSeconds);
+    if (rig == nullptr) {
+      return;
+    }
+    const auto blank = rig->Render();
+    rig->ui->SetCaptionBitmaps(std::move(bitmaps));
+    testing::ExpectGolden("caption_imsc_image", rig->Render(), artefact_suffix);
+    rig->ui->SetCaptionBitmaps(track.ActiveBitmapCues(kEndSeconds));
+    rig->ui->SetCaptionCues({}, static_cast<std::int64_t>(kEndSeconds * 1.0e6));
+    EXPECT_EQ(rig->Render().pixels, blank.pixels);
+  }
+
   static void CeaGoldenSequence(std::initializer_list<CeaStep> steps) {
     auto track = NewTrack(TextTrackKind::kCaptions);
     umbra::player::internal::CaptionCueTimeline timeline;
@@ -407,23 +432,27 @@ TEST_P(CaptionGoldenTest, ImscImageSidecar) {
   auto track = NewTrack(TextTrackKind::kSubtitles);
   ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
       *track, Fixture("imsc_image.ttml"), "", false));
-  ASSERT_EQ(track->bitmap_cues().size(), 1U);
-  constexpr double kShownSeconds = 2.0;
-  track->Update(kShownSeconds);
-  auto bitmaps = track->ActiveBitmapCues(kShownSeconds);
-  ASSERT_EQ(bitmaps.size(), 1U);
-  std::unique_ptr<Rig> rig = CaptionRig({}, kShownSeconds);
-  if (rig == nullptr) {
-    return;
+  ImscImageGolden(*track);
+}
+
+TEST_P(CaptionGoldenTest, ImscImageFromMp4) {
+  const std::string document = Fixture("imsc_image.ttml");
+  for (const auto& [container, name] :
+       {std::pair{Container::kProgressiveMp4, "mp4"},
+        std::pair{Container::kFragmentedMp4, "fmp4"}}) {
+    SCOPED_TRACE(name);
+    auto tracks =
+        umbra::player::internal::test::DecodeMp4Imsc(container, document);
+    ASSERT_EQ(tracks.size(), 1U);
+    ASSERT_TRUE(tracks.contains("stpp"));
+    auto& decoded = tracks.at("stpp");
+    ASSERT_TRUE(decoded.text_cues.empty());
+    auto track = NewTrack(TextTrackKind::kSubtitles);
+    for (auto& cue : decoded.bitmap_cues) {
+      ASSERT_TRUE(track->AddBitmapCue(std::move(cue)));
+    }
+    ImscImageGolden(*track, std::string("-") + name);
   }
-  rig->ui->SetCaptionBitmaps(bitmaps);
-  testing::ExpectGolden("caption_imsc_image", rig->Render());
-  constexpr double kEndedSeconds = 3.5;
-  rig->ui->SetCaptionBitmaps(track->ActiveBitmapCues(kEndedSeconds));
-  rig->ui->SetCaptionCues({}, static_cast<std::int64_t>(kEndedSeconds * 1.0e6));
-  const auto after = rig->Render();
-  rig->ui->SetCaptionBitmaps({});
-  EXPECT_EQ(rig->Render().pixels, after.pixels);
 }
 
 TEST_P(CaptionGoldenTest, ImscTextRegionsAtFixedTimes) {
@@ -453,7 +482,7 @@ TEST_P(CaptionGoldenTest, ImscTextFromMp4) {
         umbra::player::internal::test::DecodeMp4Imsc(container, document);
     ASSERT_EQ(tracks.size(), 1U);
     ASSERT_TRUE(tracks.contains("stpp"));
-    auto& cues = tracks.at("stpp");
+    auto& cues = tracks.at("stpp").text_cues;
     ASSERT_EQ(cues.size(), 2U);
     auto track = NewTrack(TextTrackKind::kSubtitles);
     for (auto& cue : cues) {
