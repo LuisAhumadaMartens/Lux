@@ -12,8 +12,8 @@ import tempfile
 import threading
 import time
 
-from live_acceptance import (Case, CheckFailed, expect_exit, media_events, read_evidence,
-                             require, run_case)
+from live_acceptance import (Case, CheckFailed, check_rtmp_play, expect_exit, media_events,
+                             read_evidence, require, run_case)
 
 WIDTH = 320
 HEIGHT = 192
@@ -22,6 +22,8 @@ STREAM = 42
 SEGMENT_SECONDS = 2
 PLAY_SECONDS = 12
 UDP_PLAY_SECONDS = 24
+RTMP_PLAY_SECONDS = 20
+RTMP_LATENCY_URL = "rtmp://127.0.0.1:1935/live/frame-latency"
 MIN_PRESENTED_FRAMES = FPS * (PLAY_SECONDS - 4)
 MAX_LATENCY_NS = 20_000_000_000
 
@@ -172,6 +174,35 @@ def udp_origin(directory):
         yield f"udp://@127.0.0.1:{port}"
 
 
+def rtmp_has_output(progress):
+    try:
+        lines = progress.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return False
+    for line in lines:
+        key, _, value = line.partition("=")
+        value = value.strip()
+        if key == "frame" and value.isdecimal() and int(value) > 0:
+            return True
+    return False
+
+
+@contextlib.contextmanager
+def rtmp_origin(directory):
+    progress = directory / "encoder-progress.txt"
+    progress.unlink(missing_ok=True)
+    output = ["-progress", str(progress), "-f", "flv", "-flvflags", "no_duration_filesize",
+              "-flush_packets", "1", RTMP_LATENCY_URL]
+    with live_encoder(directory, output) as (encoder, stop):
+        deadline = time.monotonic() + 10
+        while encoder.poll() is None and time.monotonic() < deadline:
+            if rtmp_has_output(progress):
+                yield RTMP_LATENCY_URL
+                return
+            stop.wait(0.05)
+        raise CheckFailed(f"FFmpeg did not start publishing to {RTMP_LATENCY_URL}; see encoder.log")
+
+
 def check_live_playback(result, records):
     expect_exit(result, 0)
     require(any(record.get("kind") == "live" and record.get("trigger") == "playing"
@@ -183,16 +214,24 @@ def check_udp_playback(result, records):
     require(media_events(records, "playing"), "UDP playback did not reach playing")
 
 
-ORIGINS = {"hls": hls_origin, "udp": udp_origin}
+def check_rtmp_playback(result, records):
+    expect_exit(result, 0)
+    check_rtmp_play(records)
+
+
+PROTOCOLS = {
+    "hls": (hls_origin, PLAY_SECONDS + 1, check_live_playback),
+    "udp": (udp_origin, UDP_PLAY_SECONDS, check_udp_playback),
+    "rtmp": (rtmp_origin, RTMP_PLAY_SECONDS, check_rtmp_playback),
+}
 
 
 def run(lux_cli, directory, protocol="hls"):
     directory.mkdir(parents=True, exist_ok=True)
     report = directory / "latency.json"
     report.unlink(missing_ok=True)
-    is_udp = protocol == "udp"
-    play_seconds = UDP_PLAY_SECONDS if is_udp else PLAY_SECONDS + 1
-    with ORIGINS[protocol](directory) as url:
+    origin, play_seconds, check_playback = PROTOCOLS[protocol]
+    with origin(directory) as url:
         case = Case(
             name=f"{protocol}-frame-latency", url=url, timeout_s=30,
             steps=[{"do": "play"},
@@ -200,7 +239,7 @@ def run(lux_cli, directory, protocol="hls"):
             settings={"decode.prefer_hardware": "never", "live.low_latency.enabled": "false",
                       "live.catchup.min_rate_percent": "100",
                       "live.catchup.max_rate_percent": "100"},
-            check=check_udp_playback if is_udp else check_live_playback,
+            check=check_playback,
         )
         outcome = run_case(lux_cli, case, directory)
         require(outcome["passed"], outcome.get("reason", "live playback failed"))
@@ -224,7 +263,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Measure desktop live frame latency.")
     parser.add_argument("lux_cli")
     parser.add_argument("output", type=pathlib.Path)
-    parser.add_argument("--protocol", choices=ORIGINS, default="hls")
+    parser.add_argument("--protocol", choices=PROTOCOLS, default="hls")
     args = parser.parse_args(argv)
     try:
         print(run(args.lux_cli, args.output, args.protocol))

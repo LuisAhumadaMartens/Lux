@@ -84,6 +84,9 @@ class AudioSink {
   virtual absl::Status Start(AudioInfo format,
                              std::shared_ptr<AudioSource> audio) = 0;
   [[nodiscard]] virtual absl::StatusOr<TimeDelta> GetOutputLatency() const = 0;
+  [[nodiscard]] virtual bool OutputLatencyIncludesQueue() const {
+    return false;
+  }
   virtual absl::Status Stop() = 0;
 };
 
