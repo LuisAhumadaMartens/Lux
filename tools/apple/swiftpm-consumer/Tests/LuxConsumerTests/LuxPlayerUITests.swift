@@ -307,11 +307,87 @@ final class LuxUIRenderingTests: XCTestCase {
 
     @MainActor
     private func renderOverlay(_ model: LuxUIModel, at destination: Destination, scheme: ColorScheme) throws -> UIImage {
-        try render(
-            LuxPlayerControls(model: model, density: destination.density)
+        let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
+        return try render(
+            LuxPlayerControls(model: model, icons: icons, density: destination.density)
                 .environment(\.colorScheme, scheme)
                 .dynamicTypeSize(.accessibility5),
             size: destination.size)
+    }
+
+    @MainActor
+    private func renderPlayback(
+        _ model: LuxUIModel, icons: LuxUIIcons, at destination: Destination, scheme: ColorScheme
+    ) throws -> UIImage {
+        try render(
+            ZStack {
+                LinearGradient(colors: [.indigo, .teal], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LuxPlayerControls(model: model, icons: icons, density: destination.density)
+            }
+            .environment(\.colorScheme, scheme)
+            .dynamicTypeSize(.accessibility5),
+            size: destination.size)
+    }
+
+    @MainActor
+    func testPlaybackAndScrubSnapshotsOverMediaAtTheLargestAccessibilityTextSize() throws {
+        let destination = Destination.current
+        let model = try controls(layout: destination.layout)
+        let frame = LuxUIFrame(changedSections: [.controls, .seekBar], nowMicroseconds: 0, versions: [])
+        let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
+        XCTAssertTrue(icons.contains("icon.play"))
+        XCTAssertTrue(icons.contains("icon.pause"))
+
+        func updateTransport(playing: Bool, scrubbing: Bool, labelAction: String? = nil) {
+            let action = playing ? "pause" : "play"
+            let scrub = scrubbing ? #"{"fraction":0.75,"position_us":45000000}"# : "null"
+            model.apply(frame) { section in
+                switch section {
+                case .controls:
+                    Data("""
+                        {"version":1,"items":[
+                          {"control_id":2,"name":"seek_bar","kind":"slider","role":"slider","slot":"progress",
+                           "visible":true,"enabled":true,"focusable":true,"label_key":"control.seek",
+                           "icon_token":"icon.seek"},
+                          {"control_id":1,"name":"play_pause","kind":"button","role":"button","slot":"leading",
+                           "visible":true,"enabled":true,"focusable":true,"label_key":"control.\(labelAction ?? action)",
+                           "icon_token":"icon.\(action)"}
+                        ]}
+                        """.utf8)
+                default:
+                    Data("""
+                        {"version":1,"playhead":{"position_us":15000000,"rate":\(playing ? 1 : 0),"anchor_us":0},
+                         "duration_us":60000000,"duration_known":true,"live":false,"at_live_edge":false,
+                         "window_us":[0,60000000],"buffered_us":[[0,30000000]],"ad_markers":[],"scrub":\(scrub)}
+                        """.utf8)
+                }
+            }
+        }
+
+        func capture(_ name: String, scheme: ColorScheme) throws -> Data {
+            let image = try renderPlayback(model, icons: icons, at: destination, scheme: scheme)
+            try attach(image, at: destination, scheme: scheme, name: name)
+            return try XCTUnwrap(image.pngData())
+        }
+
+        for scheme in [ColorScheme.light, .dark] {
+            updateTransport(playing: false, scrubbing: false)
+            XCTAssertEqual(model.viewModel.control(named: "play_pause")?.iconToken, "icon.play")
+            XCTAssertEqual(model.viewModel.seekBar.fraction, 0.25)
+            let paused = try capture("paused", scheme: scheme)
+
+            updateTransport(playing: true, scrubbing: false, labelAction: "play")
+            let pauseGlyph = try renderPlayback(model, icons: icons, at: destination, scheme: scheme)
+            XCTAssertNotEqual(try XCTUnwrap(pauseGlyph.pngData()), paused)
+
+            updateTransport(playing: true, scrubbing: false)
+            XCTAssertEqual(model.viewModel.control(named: "play_pause")?.iconToken, "icon.pause")
+            let playing = try capture("playing", scheme: scheme)
+
+            updateTransport(playing: true, scrubbing: true)
+            XCTAssertEqual(model.viewModel.seekBar.fraction, 0.75)
+            XCTAssertNotEqual(try capture("scrubbing", scheme: scheme), playing)
+        }
     }
 
     @MainActor
@@ -366,6 +442,72 @@ final class LuxUIRenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testLongCaptionMenuScrollsWithinThePlayerAtTheLargestAccessibilityTextSize() throws {
+        let destination = Destination.current
+        let model = try controls(layout: destination.layout)
+        let choices = (1...24).map { number in
+            """
+            {"id":"text:\(number)","label_key":"menu.literal",
+             "label_args":{"text":"Caption track \(number) — English audio descriptions"},
+             "kind":"choice","selected":\(number == 24),"children":[]}
+            """
+        }.joined(separator: ",")
+        model.apply(LuxUIFrame(changedSections: [.menu], nowMicroseconds: 0, versions: [])) { _ in
+            Data("""
+                {"version":1,"open":true,"path":[0],"highlighted":0,
+                 "root":{"id":"root","label_key":"control.settings","kind":"submenu","selected":false,"children":[
+                   {"id":"captions","label_key":"menu.captions","kind":"submenu","selected":false,"children":[
+                     {"id":"text:off","label_key":"menu.captions.off","kind":"choice","selected":false,"children":[]},
+                     \(choices)]}]}}
+                """.utf8)
+        }
+        XCTAssertEqual(model.viewModel.menu.currentLevel?.children.count, 25)
+
+        func scrollView(in view: UIView) -> UIScrollView? {
+            if let scroll = view as? UIScrollView { return scroll }
+            return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+        }
+
+        let bounds = CGRect(origin: .zero, size: destination.size)
+        let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
+        for scheme in [ColorScheme.light, .dark] {
+            let host = UIHostingController(rootView:
+                LuxPlayerControls(model: model, icons: icons, density: destination.density)
+                    .environment(\.colorScheme, scheme)
+                    .dynamicTypeSize(.accessibility5)
+                    .frame(width: bounds.width, height: bounds.height)
+                    .background(Color.gray)
+                    .ignoresSafeArea())
+            let window = UIWindow(frame: bounds)
+            window.rootViewController = host
+            window.isHidden = false
+            defer { window.isHidden = true }
+            host.view.layoutIfNeeded()
+
+            let scroll = try XCTUnwrap(scrollView(in: host.view))
+            let viewport = scroll.convert(scroll.bounds, to: host.view)
+            XCTAssertTrue(bounds.contains(viewport))
+            XCTAssertGreaterThan(viewport.height, 0)
+            XCTAssertGreaterThan(scroll.contentSize.height, viewport.height)
+            XCTAssertEqual(scroll.contentOffset.y, -scroll.adjustedContentInset.top, accuracy: 1)
+
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let renderer = UIGraphicsImageRenderer(bounds: bounds, format: format)
+            let start = renderer.image { host.view.layer.render(in: $0.cgContext) }
+            try attach(start, at: destination, scheme: scheme, name: "captions-start")
+
+            let endOffset = scroll.contentSize.height + scroll.adjustedContentInset.bottom - viewport.height
+            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: endOffset), animated: false)
+            host.view.layoutIfNeeded()
+            XCTAssertEqual(scroll.contentOffset.y, endOffset, accuracy: 1)
+            let end = renderer.image { host.view.layer.render(in: $0.cgContext) }
+            try attach(end, at: destination, scheme: scheme, name: "captions-end")
+            XCTAssertNotEqual(try XCTUnwrap(start.pngData()), try XCTUnwrap(end.pngData()))
+        }
+    }
+
+    @MainActor
     func testBufferingAndErrorSnapshotsAtTheLargestAccessibilityTextSize() throws {
         let destination = Destination.current
         let model = try controls(layout: destination.layout)
@@ -373,8 +515,9 @@ final class LuxUIRenderingTests: XCTestCase {
 
         func renderHosted(scheme: ColorScheme, name: String? = nil) throws -> UIImage {
             let bounds = CGRect(origin: .zero, size: destination.size)
+            let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
             let host = UIHostingController(rootView:
-                LuxPlayerControls(model: model, density: destination.density)
+                LuxPlayerControls(model: model, icons: icons, density: destination.density)
                     .environment(\.colorScheme, scheme)
                     .dynamicTypeSize(.accessibility5)
                     .frame(width: destination.size.width, height: destination.size.height)

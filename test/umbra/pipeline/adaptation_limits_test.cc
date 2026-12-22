@@ -37,6 +37,11 @@
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 
+#ifdef LUX_TEST_APPLE_CAPABILITIES
+#include "penumbra/apple/capability_provider.h"
+#include "umbra/manifest/dash_mpd_parser.h"
+#endif
+
 namespace umbra::pipeline::test {
 namespace {
 
@@ -848,6 +853,68 @@ TEST(AdaptationLimitsTest, AnUnsupportedCodecInAMixedSetIsNeverChosen) {
   EXPECT_FALSE(Requested(harness.Renditions(), "p1080"));
   EXPECT_FALSE(Requested(harness.Renditions(), "p2160"));
 }
+
+#ifdef LUX_TEST_APPLE_CAPABILITIES
+class H264OnlyAppleProbe final : public penumbra::apple::PlatformProbe {
+ public:
+  [[nodiscard]] bool IsHardwareDecodeSupported(
+      penumbra::CodecId codec) const override {
+    return codec == penumbra::CodecId::kH264;
+  }
+
+  [[nodiscard]] penumbra::apple::DecodeSessionKind ProbeDecodeSession(
+      const penumbra::StreamInfo& stream) const override {
+    static_cast<void>(stream);
+    return penumbra::apple::DecodeSessionKind::kUnknown;
+  }
+
+  [[nodiscard]] int32_t MaximumOutputChannels() const override { return 2; }
+  [[nodiscard]] bool EligibleForHdrPlayback() const override { return false; }
+};
+
+TEST(AppleAdaptationLimitsTest, MixedDashManifestSkipsAv1WithoutHardware) {
+  auto presentation =
+      manifest::ParseDashMpd(R"(
+    <MPD type="static" mediaPresentationDuration="PT96S">
+      <Period>
+        <AdaptationSet id="video" mimeType="video/mp4" frameRate="30">
+          <SegmentTemplate timescale="1" duration="4" startNumber="0"
+              media="$RepresentationID$/$Number$.m4s"/>
+          <Representation id="p360" bandwidth="800000" width="640"
+              height="360" codecs="avc1.64001f"/>
+          <Representation id="p720" bandwidth="2500000" width="1280"
+              height="720" codecs="avc1.64001f"/>
+          <Representation id="p1080" bandwidth="5000000" width="1920"
+              height="1080" codecs="av01.0.08M.08"/>
+          <Representation id="p2160" bandwidth="12000000" width="3840"
+              height="2160" codecs="av01.0.12M.08"/>
+        </AdaptationSet>
+      </Period>
+    </MPD>)",
+                             "https://cdn.example/manifest.mpd");
+  ASSERT_TRUE(presentation.ok()) << presentation.status();
+
+  LadderHarness harness(HarnessOptions{
+      .snapshot = std::nullopt,
+      .forward_goal_ms = 60'000,
+      .capabilities =
+          std::make_shared<penumbra::apple::AppleCapabilityProvider>(
+              std::make_shared<H264OnlyAppleProbe>()),
+      .codecs = {},
+      .presentation = std::make_shared<const manifest::Presentation>(
+          *std::move(presentation))});
+  harness.Start();
+  harness.Steps(8);
+
+  ASSERT_TRUE(harness.Sink().opened);
+  EXPECT_GT(harness.Sink().delivered, 0U);
+  EXPECT_FALSE(harness.Sink().error.has_value());
+  EXPECT_EQ(harness.Source().SelectedVideoTrackId(), "dash/video/p720");
+  ExpectSettledOn(harness, "p720");
+  EXPECT_FALSE(Requested(harness.Renditions(), "p1080"));
+  EXPECT_FALSE(Requested(harness.Renditions(), "p2160"));
+}
+#endif
 
 TEST(AdaptationLimitsTest, TheProviderIsAskedOncePerRenditionNotPerDecision) {
   auto capabilities = std::make_shared<LadderCapabilities>();

@@ -5,6 +5,17 @@ import { contextOptions, profiles } from "./profiles.mjs";
 
 export const defaultPreset = "big-buck-bunny-webm";
 
+function recordDiagnostic(entries, message) {
+  if (entries.length < 8) {
+    entries.push(message.slice(0, 500));
+  }
+}
+
+function reportUrl(url) {
+  const { origin, pathname, protocol } = new URL(url);
+  return origin === "null" ? protocol : origin + pathname;
+}
+
 export async function runSmoke({
   url,
   playwright,
@@ -16,15 +27,27 @@ export async function runSmoke({
 }) {
   const browser = await playwright[browserName].launch({ headless: true });
   const context = await browser.newContext(contextOptions(profile));
+  const pageErrors = [];
+  const requestErrors = [];
   try {
     const page = await context.newPage();
-    const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("pageerror", (error) => recordDiagnostic(pageErrors, error.message));
+    page.on("requestfailed", (request) => {
+      recordDiagnostic(requestErrors, `${request.failure().errorText} ${reportUrl(request.url())}`);
+    });
+    page.on("response", (response) => {
+      if (response.status() >= 400) {
+        recordDiagnostic(requestErrors, `HTTP ${response.status()} ${reportUrl(response.url())}`);
+      }
+    });
     const target = new URL(url);
-    await page.goto(target.href, { waitUntil: "load", timeout: timeoutMs });
+    const response = await page.goto(target.href, { waitUntil: "load", timeout: timeoutMs });
+    if (response?.status() >= 400) {
+      throw new Error(`The demo document returned HTTP ${response.status()}`);
+    }
     await page.waitForSelector("html[data-demo=ready]", { timeout: timeoutMs });
-    if (errors.length > 0) {
-      throw new Error(`The page raised errors: ${errors.join("; ")}`);
+    if (pageErrors.length > 0) {
+      throw new Error("The page raised errors");
     }
     const presets = await page.locator("#preset-list button[data-preset]").count();
     if (presets === 0) {
@@ -44,6 +67,15 @@ export async function runSmoke({
       { timeout: timeoutMs },
     );
     return { profile, engine, presets, played: true };
+  } catch (error) {
+    const details = [
+      ...pageErrors.map((message) => `Page error: ${message}`),
+      ...requestErrors.map((message) => `Request error: ${message}`),
+    ];
+    if (details.length === 0) {
+      throw error;
+    }
+    throw new Error([error.message.trimEnd(), ...details].join("\n"), { cause: error });
   } finally {
     await context.close();
     await browser.close();
@@ -84,7 +116,13 @@ async function main() {
       }
     } catch (error) {
       failed = true;
-      console.log(`::error::The ${profile} profile failed: ${error.message}`);
+      const message = `The ${profile} profile failed: ${error.message}`;
+      if (process.env.GITHUB_ACTIONS === "true") {
+        const escaped = message.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+        console.log(`::error::${escaped}`);
+      } else {
+        console.error(message);
+      }
     }
   }
   if (failed) {

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lux.cat/schemas/theme/1/theme.schema.json",
-  "title": "Lux theme manifest (draft)",
-  "description": "Draft of theme.json, the manifest at the root of a Lux theme folder. ADR-0069 and ADR-0070 define the format; this draft is not normative until the implementation issues land.",
+  "title": "Lux theme manifest",
+  "description": "theme.json, the manifest at the root of a Lux theme folder, for format 1 and contract 1. ADR-0069 and ADR-0070 define the format and contract.json lists the vocabulary this schema repeats.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"],
@@ -44,7 +44,8 @@
         "contract": {
           "description": "Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against.",
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 1
         }
       }
     },
@@ -68,8 +69,7 @@
     },
     "aspectRatio": {
       "description": "The preferred ratio in fixed sizing and the placeholder in dynamic sizing. The theme layer's value of ui.size.aspect_ratio.",
-      "type": "string",
-      "pattern": "^([1-9][0-9]{0,3}|10000):([1-9][0-9]{0,3}|10000)$",
+      "$ref": "#/$defs/aspectRatio",
       "default": "16:9"
     },
     "tokens": { "$ref": "#/$defs/tokenSources" },
@@ -84,7 +84,7 @@
       "description": "One SVG for each replaceable icon the theme draws. The embedded Lux artwork supplies omitted icons with a warning. The platform supplies airplay and cast.",
       "type": "object",
       "maxProperties": 256,
-      "propertyNames": { "$ref": "#/$defs/themeAssetName" },
+      "propertyNames": { "$ref": "#/$defs/iconName" },
       "additionalProperties": { "$ref": "#/$defs/svgPath" }
     },
     "routeControls": {
@@ -161,20 +161,79 @@
       "additionalProperties": { "$ref": "#/$defs/layout" }
     },
     "settings": {
-      "description": "Values for the theme layer of the settings registry. Only keys the schema marks themeable are accepted.",
+      "description": "Values for the theme layer of the settings registry. Only themeable keys are accepted, and fit, sizing and aspectRatio set the other three themeable keys.",
       "type": "object",
       "maxProperties": 128,
-      "propertyNames": {
-        "pattern": "^ui\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$",
-        "not": { "enum": ["ui.video.fit", "ui.size.mode", "ui.size.aspect_ratio"] }
-      },
+      "required": [
+        "ui.progress.rest",
+        "ui.progress.wake",
+        "ui.progress.knob",
+        "ui.progress.segments",
+        "ui.progress.preview",
+        "ui.time.mode",
+        "ui.video.fill.mode",
+        "ui.video.fill.color"
+      ],
+      "propertyNames": { "$ref": "#/$defs/themeableSetting" },
+      "allOf": [{ "$ref": "#/$defs/typedSettings" }],
       "additionalProperties": { "$ref": "#/$defs/settingValue" }
     },
     "preview": { "$ref": "#/$defs/svgPath" }
   },
   "$defs": {
     "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+    "aspectRatio": {
+      "type": "string",
+      "pattern": "^([1-9][0-9]{0,3}|10000):([1-9][0-9]{0,3}|10000)(?![\\s\\S])"
+    },
     "routeId": { "enum": ["airplay", "cast"] },
+    "iconName": {
+      "enum": [
+        "captions",
+        "dot",
+        "error",
+        "fullscreen_enter",
+        "fullscreen_exit",
+        "open_external",
+        "pause",
+        "pip",
+        "play",
+        "seek",
+        "seek_back",
+        "seek_forward",
+        "settings",
+        "skip_ad",
+        "spinner",
+        "volume_low",
+        "volume_off",
+        "volume_on"
+      ]
+    },
+    "memberSetting": { "enum": ["ui.video.fit", "ui.size.mode", "ui.size.aspect_ratio"] },
+    "themeableSetting": {
+      "enum": [
+        "ui.controls.auto_hide_ms",
+        "ui.controls.idle",
+        "ui.layout.desktop",
+        "ui.layout.mobile",
+        "ui.layout.tv",
+        "ui.progress.knob",
+        "ui.progress.preview",
+        "ui.progress.proximity_px",
+        "ui.progress.rest",
+        "ui.progress.segments",
+        "ui.progress.wake",
+        "ui.size.dynamic.follow_ads",
+        "ui.size.dynamic.max_aspect_ratio",
+        "ui.size.dynamic.min_aspect_ratio",
+        "ui.surface.glass.enabled",
+        "ui.time.mode",
+        "ui.time.toggle",
+        "ui.video.fill.color",
+        "ui.video.fill.filter",
+        "ui.video.fill.mode"
+      ]
+    },
     "themeAssetName": { "$ref": "#/$defs/name", "not": { "$ref": "#/$defs/routeId" } },
     "relativePath": {
       "description": "A path inside the theme folder: forward slashes, no empty, dot or dot-dot segments, no leading slash.",
@@ -525,10 +584,26 @@
           "propertyNames": { "$ref": "#/$defs/name" },
           "additionalProperties": {
             "type": "object",
-            "propertyNames": { "pattern": "^ui\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$" },
+            "propertyNames": {
+              "anyOf": [{ "$ref": "#/$defs/themeableSetting" }, { "$ref": "#/$defs/memberSetting" }]
+            },
+            "allOf": [{ "$ref": "#/$defs/typedSettings" }],
             "additionalProperties": { "$ref": "#/$defs/settingValue" }
           }
         }
+      }
+    },
+    "typedSettings": {
+      "properties": {
+        "ui.size.mode": { "$ref": "#/properties/sizing" },
+        "ui.size.aspect_ratio": { "$ref": "#/$defs/aspectRatio" },
+        "ui.size.dynamic.follow_ads": { "type": "boolean" },
+        "ui.size.dynamic.max_aspect_ratio": { "anyOf": [{ "const": "" }, { "$ref": "#/$defs/aspectRatio" }] },
+        "ui.size.dynamic.min_aspect_ratio": { "anyOf": [{ "const": "" }, { "$ref": "#/$defs/aspectRatio" }] },
+        "ui.video.fit": { "$ref": "#/properties/fit" },
+        "ui.video.fill.mode": { "enum": ["solid", "ambient"] },
+        "ui.video.fill.color": { "type": "string" },
+        "ui.video.fill.filter": { "type": "string" }
       }
     },
     "settingValue": {
@@ -769,8 +844,9 @@
       "type": "array",
       "maxItems": 32,
       "uniqueItems": true,
-      "items": { "$ref": "#/$defs/name" }
+      "items": { "$ref": "#/$defs/controlName" }
     },
+    "controlName": { "enum": ["play_pause", "mute", "volume", "settings", "fullscreen", "live"] },
     "region": {
       "type": "object",
       "additionalProperties": false,

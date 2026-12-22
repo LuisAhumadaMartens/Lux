@@ -286,7 +286,7 @@ test("frame output copies PCM, forwards latency, and acknowledges empty demands"
   assert.deepEqual(nodes[0].port.messages.shift(), { type: "resume" });
   assert.equal(output.audioContextTime(9), 2);
   nodes[0].port.receive(demand(1));
-  assert.deepEqual(calls.shift(), [9, 1, 2, 1, 1.5, 0.012, 0]);
+  assert.deepEqual(calls.shift(), [9, 1, 2, 1, 1.5, 0.012 - 0.5]);
   assert.deepEqual(nodes[0].port.messages.shift().samples, floats);
   assert.equal(invoke("hasPendingAudioFrames", 9), true);
   assert.equal(memory.byteLength, 128);
@@ -299,11 +299,43 @@ test("frame output copies PCM, forwards latency, and acknowledges empty demands"
   assert.deepEqual(nodes[0].port.messages, []);
   contexts[0].outputLatency = 0.02;
   nodes[0].port.receive(demand(2));
-  assert.deepEqual(calls.shift(), [9, 2, 2, 1, 1.5, 0.012, 0.02]);
+  assert.deepEqual(calls.shift(), [9, 2, 2, 1, 1.5, 0.012 + 0.02 - 0.5]);
   assert.deepEqual(nodes[0].port.messages.shift().samples, new Float32Array());
   invoke("destroyAudio", 9);
   assert.equal(contexts[0].closed, true);
   assert.equal(output.audioContextTime(9), 0);
+});
+
+test("audio demands use an output timestamp when it maps to the performance clock", async () => {
+  const { api, contexts, nodes, userActivation } = fakeBrowser();
+  api.performance = { now: () => 750 };
+  userActivation.hasBeenActive = true;
+  const calls = [];
+  const audio = new AudioOutput({
+    api,
+    onState() {},
+    onDemand: (message) => calls.push(message),
+  });
+  audio.open(48_000, 2, 1);
+  audio.resume();
+  const [context] = contexts;
+  context.outputLatency = 0.02;
+  context.load.resolve();
+  context.start.resolve();
+  await tick();
+
+  context.getOutputTimestamp = () => ({ contextTime: 1.25, performanceTime: 625 });
+  nodes[0].port.receive(demand(1));
+  assert.equal(calls.shift().outputDelay, 0.125);
+
+  context.getOutputTimestamp = () => ({ contextTime: 0, performanceTime: 0 });
+  nodes[0].port.receive(demand(1));
+  assert.equal(calls.shift().outputDelay, 0.012 + 0.02 - 0.5);
+
+  context.getOutputTimestamp = () => ({ contextTime: NaN, performanceTime: 625 });
+  nodes[0].port.receive(demand(1));
+  assert.equal(calls.shift().outputDelay, 0.012 + 0.02 - 0.5);
+  audio.close();
 });
 
 test("pausing preserves queued PCM and resume renders the remaining tail once", async () => {

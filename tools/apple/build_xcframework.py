@@ -99,6 +99,7 @@ def create_framework(source, build_root, slice_name, preset, sdk, platform, arch
         "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
         "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
         "<plist version=\"1.0\"><dict>"
+        "<key>CFBundleExecutable</key><string>Lux</string>"
         "<key>CFBundleIdentifier</key><string>cat.lux.sdk</string>"
         "<key>CFBundleName</key><string>Lux</string>"
         "<key>CFBundlePackageType</key><string>FMWK</string>"
@@ -151,6 +152,11 @@ def main():
     generated.mkdir(parents=True)
     for name in GENERATED_SWIFT:
         shutil.copy2(args.source / "antumbra/generated" / name, generated / name)
+    icons = args.source / "antumbra/generated/apple"
+    test_resources = consumer / "Tests/LuxConsumerTests/Resources"
+    test_resources.mkdir()
+    shutil.copytree(icons / "LuxIcons.xcassets", test_resources / "LuxIcons.xcassets")
+    shutil.copy2(icons / "icon_tokens.json", test_resources)
     shutil.copytree(xcframework, consumer / "Frameworks/Lux.xcframework")
     swift_cache = args.build_root / "swiftpm-cache"
     swift_config = args.build_root / "swiftpm-config"
