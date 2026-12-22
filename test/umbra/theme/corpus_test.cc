@@ -97,7 +97,9 @@ std::vector<CorpusCase> LoadCorpus() {
 std::filesystem::path Materialise(const CorpusCase& corpus_case) {
   const std::filesystem::path folder =
       std::filesystem::path(::testing::TempDir()) /
-      ("lux_theme_corpus_" + corpus_case.name);
+      (std::string("lux_theme_corpus_") +
+       ::testing::UnitTest::GetInstance()->current_test_info()->name() + "_" +
+       corpus_case.name);
   std::error_code error;
   std::filesystem::remove_all(folder, error);
   const auto options = std::filesystem::copy_options::recursive |
