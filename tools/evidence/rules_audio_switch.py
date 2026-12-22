@@ -12,7 +12,7 @@ STABLE_WINDOWS = 3
 FRAME = struct.Struct("<ff")
 
 
-def tone(window):
+def tone(window, windows_per_second=100):
     crossings = [0, 0]
     armed = [False, False]
     for frame in window:
@@ -22,7 +22,7 @@ def tone(window):
             elif sample > 0.015 and armed[channel]:
                 crossings[channel] += 1
                 armed[channel] = False
-    return tuple(count * 100 for count in crossings)
+    return tuple(count * windows_per_second for count in crossings)
 
 
 def matches(observed, expected):
@@ -42,7 +42,7 @@ def spans_by_frame(spans, ticket):
     return ends[1:]
 
 
-def capture_windows(data, frames):
+def align_capture(data, frames):
     if not data or len(data) % (FRAME.size * DEVICE_FRAMES):
         raise ValueError("the PCM capture has no complete device buffers")
     samples = memoryview(data)
@@ -62,10 +62,14 @@ def capture_windows(data, frames):
         if silent and previous_silent:
             raise ValueError("consecutive silent PCM frames inside the rendered audio")
         previous_silent = silent
+    return samples[start * FRAME.size:end * FRAME.size]
+
+
+def capture_windows(data, frames):
+    samples = align_capture(data, frames)
     window_bytes = WINDOW_FRAMES * FRAME.size
     return [tone(FRAME.iter_unpack(samples[offset:offset + window_bytes]))
-            for offset in range(start * FRAME.size, end * FRAME.size - window_bytes + 1,
-                                window_bytes)]
+            for offset in range(0, len(samples) - window_bytes + 1, window_bytes)]
 
 
 def manual_audio_switch_latency(log, expectation, *, capture=None):

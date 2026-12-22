@@ -60,9 +60,9 @@ reduction resolves authored durations to zero.
 
 HDR uses the standard numeric reference-white token at 203 cd/m2; the authored highlight ceiling is 203 cd/m2
 in SDR and 600 cd/m2 in HDR. The DTCG Color module does not define an HDR colour space. Colours in this base set
-are sRGB. The generator also accepts Display P3 and Rec. 2020 colours and emits gamut-mapped sRGB fallbacks
-([colour spaces](#color-spaces)); renderer-specific HDR compositing remains later platform work, and this set
-makes no claim that those capabilities are verified.
+are authored in OKLCH and all lie inside sRGB. The generator also accepts sRGB, Display P3 and Rec. 2020 colours
+and emits gamut-mapped sRGB fallbacks ([colour spaces](#colour-spaces)); renderer-specific HDR compositing remains
+later platform work, and this set makes no claim that those capabilities are verified.
 
 ## Generated outputs
 
@@ -130,22 +130,69 @@ animations take seconds, so Swift renderers divide durations by 1000.
 
 ### Colour spaces
 
-sRGB is the baseline: every colour carries its authored `colorSpace`, `components` and `alpha`, plus `srgb`
-fallback components. sRGB colours are emitted exactly as authored. A colour authored in `display-p3` or `rec2020`
-is converted to sRGB with the [CSS Colour 4 gamut-mapping algorithm](https://www.w3.org/TR/css-color-4/#gamut-mapping)
-(chroma reduction in OKLCh until the clipped colour is within a ΔEOK of 0.02), and the result is rounded to five
-decimal places so that every output carries the same fallback. Alpha is never gamut mapped.
+OKLCH is the default authoring space ([ADR-0068](../docs/adr/0068-author-token-colours-in-oklch-and-map-gamuts-in-the-generator.md)).
+Write a colour as:
 
-- **CSS** declares the fallback as `rgb()` and redeclares the authored colour as `color(display-p3 …)` or
-  `color(rec2020 …)` inside `@media (color-gamut: p3)` or `(color-gamut: rec2020)` and an `@supports` check for
-  that syntax, so a browser without either keeps the sRGB value.
+```json
+{ "colorSpace": "oklch", "components": [0.6848, 0.1479, 237.32], "hex": "#0ea5e9" }
+```
+
+- `components` are lightness from 0 to 1, chroma from 0 to 1 and hue in degrees from 0 up to, but not including,
+  360. Write lightness and chroma to four decimal places and hue to two. An achromatic colour has chroma 0 and
+  hue 0; the `none` keyword is rejected.
+- Raise the chroma to make a colour more vivid. A colour may lie outside sRGB or outside Display P3; the generator
+  maps it for each display.
+- `alpha` is optional and defaults to 1.
+- `hex` is optional. When present it must be the generated sRGB fallback rounded to 8 bits per channel, and the
+  validator prints the expected value when it is not.
+- A lightness of 0 is black and a lightness of 1 is white: chroma and hue are ignored there, and every output
+  carries chroma 0 and hue 0.
+- `srgb`, `display-p3` and `rec2020` remain accepted, with components from 0 to 1. `rec2020` components use the
+  reference transfer function of ITU-R BT.2020 (the piecewise curve with an exponent of 0.45), so
+  `[0.5, 0.5, 0.5]` has the sRGB fallback `#8b8b8b`.
+
+The generator converts OKLCH through Oklab and CIE XYZ with the CSS Colour 4 matrices. A colour outside a
+destination gamut is mapped with the
+[CSS Colour 4 gamut-mapping algorithm](https://www.w3.org/TR/css-color-4/#gamut-mapping) (chroma reduction in
+OKLCH until the clipped colour is within a ΔEOK of 0.02), and the result is rounded to five decimal places so
+that every output carries the same values. A colour mapped into Rec. 2020 is written as OKLCH, with lightness and
+chroma rounded to six decimal places and hue to three. Alpha is never gamut mapped.
+
+Every generated colour carries a `colorSpace`, `components` and `alpha`, plus `srgb` fallback components:
+
+| Authored colour | Generated colour space | Components | sRGB fallback |
+|-----------------|------------------------|------------|---------------|
+| OKLCH inside sRGB | sRGB | The converted colour | The same values |
+| OKLCH inside Display P3 | Display P3 | The converted colour | Gamut mapped |
+| OKLCH outside Display P3 | Display P3 | Gamut mapped | Gamut mapped |
+| sRGB | sRGB | As authored | As authored |
+| Display P3 or Rec. 2020 | As authored | As authored | Gamut mapped |
+
+- **CSS** declares the fallback as `rgb()` and then redeclares the colour for the displays that can show more:
+
+  | Authored colour | Redeclared as | Inside |
+  |-----------------|---------------|--------|
+  | OKLCH inside sRGB | `oklch(…)` | `@supports (color: oklch(0 0 0))` |
+  | OKLCH inside Display P3 | `oklch(…)` | `@media (color-gamut: p3)` and the `oklch()` check |
+  | OKLCH outside Display P3 | `color(display-p3 …)`, gamut mapped | `@media (color-gamut: p3)` and a `color(display-p3 …)` check |
+  | OKLCH inside Rec. 2020 but outside Display P3 | `oklch(…)` | `@media (color-gamut: rec2020)` and the `oklch()` check |
+  | OKLCH outside Rec. 2020 | `oklch(…)`, gamut mapped into Rec. 2020 | `@media (color-gamut: rec2020)` and the `oklch()` check |
+  | Display P3 | `color(display-p3 …)` | `@media (color-gamut: p3)` and a `color(display-p3 …)` check |
+  | Rec. 2020 | `oklch(…)`, converted | `@media (color-gamut: rec2020)` and the `oklch()` check |
+
+  The stylesheet never contains `color(rec2020 …)`: browsers disagree about its transfer function while they move
+  from the BT.2020 reference curve to the power of 2.4 that CSS Colour 4 now specifies, and `oklch()` names the
+  same colour in all of them.
+  A browser without the syntax keeps the previous declaration. A shadow with several colours is redeclared once
+  per display class and needs every syntax its literal colours use. An aliased colour or shadow layer follows
+  the declarations of its own custom property independently.
 - **Swift** exposes `swiftUIColor`, which uses SwiftUI's Display P3 colour space for Display P3 colours, leaving the
   mapping for sRGB displays to the system's colour management. Rec. 2020 colours use the sRGB fallback there until
   the Apple renderer maps them (#210, M11).
-- **TypeScript, Kotlin and C++** expose both forms; each renderer uses the authored form only where the display
+- **TypeScript, Kotlin and C++** expose both forms; each renderer uses the wide-gamut form only where the display
   and the platform support it (for example Compose's Display P3 colour space on a wide-colour-gamut window) and
   the fallback elsewhere. The desktop renderer uses the fallback until D-19 (#19) and M11 define wide-gamut and
-  HDR compositing.
+  HDR compositing. None of these outputs has an OKLCH type: an OKLCH colour arrives as sRGB or Display P3.
 
 HDR has no colour space in the DTCG Color module; it is expressed through the luminance number tokens and the
 `dynamic-range` context described above.
@@ -158,10 +205,9 @@ in C++, `resolveTokens(context, overrides)` in TypeScript, `DesignTokens.Tokens(
 context. Every component that aliases an overridden token is re-resolved from it, and an override on the
 component itself wins over the value derived through its alias. An override of a `$deprecated` alias applies to
 its replacement unless the replacement is overridden too. In CSS, setting a semantic custom property on the
-element that carries the stylesheet re-resolves the components declared there in the same way. The versioned
-JSON theme format that the SDKs and the playground will load is not part of this change; its schema, context
-selectors and error reporting await review under the
-[implementation contract](../docs/architecture/adr-0017-0019-implementation-contract.md#runtime-theme-contract-proposal-for-59).
+element that carries the stylesheet re-resolves the components declared there in the same way.
+[ADR-0069](../docs/adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)
+defines the runtime theme format and resolver.
 
 ### Verification
 
@@ -192,8 +238,10 @@ sources, and calculates every pair declared in semantic token metadata. It also 
 resting, hover, focus and pressed foreground/background pairs in every permutation at 4.5:1 or higher; the
 disabled state is explicitly exempt. The focused button fill uses the accessible control foreground/background
 pair, while the separate `player.focus.ring` token supplies the focus indicator. Focus-ring pairs require 3:1.
-Colours are converted to their sRGB fallbacks (unchanged for sRGB colours) and composited source-over in sRGB
-before WCAG relative-luminance calculation. Declared backgrounds are opaque, so those checks do not assume a
+Each pair is measured as authored, with native wide-gamut outputs and with the web outputs for sRGB, Display P3
+and Rec. 2020. Web checks include the fallbacks selected when a browser lacks a colour syntax. The lowest ratio
+must meet the threshold. Colours are
+composited source-over in sRGB encoding before WCAG relative-luminance calculation. Declared backgrounds are opaque, so those checks do not assume a
 video backdrop. The translucent scrim is intentionally not declared as a fixed-background contrast pair; its
 documented backdrop is the changing video frame. The `tokens_validate` CI job runs these checks on every pull request that touches tokens or the generator.
 
@@ -227,5 +275,6 @@ The lint for primitive-token references and raw colour or dimension values in re
 until the renderers exist; the generated outputs already expose only semantic and component tokens.
 
 The taxonomy and pipeline are defined by [ADR-0019](../docs/adr/0019-design-tokens.md), under the UI architecture
-in [ADR-0007](../docs/adr/0007-ui-architecture.md). The implementation contract and its reviewed decisions are
+in [ADR-0007](../docs/adr/0007-ui-architecture.md). Colour authoring and gamut mapping are defined by
+[ADR-0068](../docs/adr/0068-author-token-colours-in-oklch-and-map-gamuts-in-the-generator.md). The implementation contract and its reviewed decisions are
 in [the ADR-0017/0019 contract](../docs/architecture/adr-0017-0019-implementation-contract.md).

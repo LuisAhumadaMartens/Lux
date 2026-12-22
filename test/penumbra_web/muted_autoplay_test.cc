@@ -158,8 +158,7 @@ class MutedAutoplayTest : public testing::Test {
             std::llround((kTargetSeconds * kRate) - worklet_frames_),
         .frames_queued = std::llround(worklet_frames_),
         .context_time_s = audio_->context_time_s,
-        .base_latency_s = kBaseLatencySeconds,
-        .output_latency_s = kOutputLatencySeconds});
+        .output_delay_s = kBaseLatencySeconds + kOutputLatencySeconds});
     if (audio_->writes.size() > writes) {
       worklet_frames_ +=
           static_cast<double>(audio_->writes.back().second.size()) / kChannels;

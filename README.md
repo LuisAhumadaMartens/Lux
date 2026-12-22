@@ -1,4 +1,10 @@
-# Lux
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="design/brand/banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="design/brand/banner-light.svg">
+    <img src="design/brand/banner-light.svg" width="1280" alt="Lux">
+  </picture>
+</h1>
 
 **Lux is a portable C++ media player engine designed around an HTML5-shaped
 (`HTMLMediaElement`) API.** It targets the web, Android and Google TV, iOS, iPadOS and tvOS, and
