@@ -37,7 +37,7 @@ running. The element never creates or disposes a player.
 | `autoplay`, `muted` | Reflect the boolean attributes onto the player. |
 | `controls` | Shows the control bar. Without it the surface is bare, and the machine still runs. |
 | `poster` | Shown while the machine's phase is `idle` or `loading`. |
-| `lang` | Selects the interface language from the shared UI string catalogue. Right-to-left locales mirror the menu. Changing the direction creates a new UI, because the machine reads it at creation. |
+| `lang` | Selects the interface language from the shared UI string catalogue. The requested locale determines direction even when strings fall back to English. Right-to-left locales mirror menus and the control bar. Set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right. Changing the locale direction creates a new UI. |
 | `cueMarkers` | Times in seconds drawn as markers on the seek bar. |
 | `statsExtras` | Extra rows for the statistics overlay, such as the output path and WASM variant. |
 | `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics and picture-in-picture controls and the rotate hint. |
@@ -104,7 +104,8 @@ The element translates input into intents and keys and does not decide what they
 - A seek bar click sends `SEEK_TO_FRACTION`. A drag of at least three pixels sends `SCRUB_BEGIN` from where
   the pointer went down, followed by `SCRUB_MOVE` for each move and `SCRUB_END` on release. The first pointer
   keeps control of the gesture until release, cancellation, loss of capture, or player disconnection.
-  An interrupted drag sends `SCRUB_CANCEL`. The bar uses the same left-to-right scale in every locale.
+  An interrupted drag sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at
+  the left edge otherwise.
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
   `POINTER_ENTERED` and `POINTER_LEFT`. Touch pointers send neither.
 - Clicking a menu row or pressing Space or Enter on it sends `MENU_PICK` with its index. The back button sends
@@ -281,7 +282,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   in all three modes, an iPhone profile with the rotate hint, the orientation lock, picture-in-picture and its
   automatic entry,
   token restyling, `::part()` styling, slots, registered controls and their replay, localisation and detaching. `LUX_BROWSER` selects Firefox or WebKit
-  locally.
+  locally. Chromium compares screenshots of Arabic and Hebrew track menus and the controls in both direction
+  modes against `test/web/ui_rtl/`. Run the element tests with `LUX_UPDATE_RTL_GOLDENS=1` to record them.
 - `tools/site/scripts/player-element-golden.browser.test.mjs` feeds the `view_model` of every file in
   `test/umbra/ui/golden/` to the element and compares its ARIA snapshot with the recorded one in
   `test/web/ui_aria/`, so every machine state has a web rendering under test. `LUX_UPDATE_ARIA=1` records the

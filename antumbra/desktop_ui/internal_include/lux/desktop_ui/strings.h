@@ -30,6 +30,8 @@ class StringCatalogue {
   Locale locale_;
 };
 
+[[nodiscard]] bool IsRightToLeftLanguage(std::string_view language);
+
 [[nodiscard]] std::string FormatClock(std::int64_t microseconds,
                                       bool with_hours);
 [[nodiscard]] std::string FormatPattern(

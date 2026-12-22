@@ -386,7 +386,8 @@ the argument `text`.
 `{code, retryable}` with the catalogue code), `chrome_visible`, `ad` (`{active, owner, skip, phase,
 provider_owns_skip, show_countdown, show_pod_position, countdown_seconds, pod_index, pod_size}`), `presentation`
 (`inline`, `fullscreen` or `picture_in_picture`), `pip` (`{suspended, held, restore, captions_mirrored}`), `layout`
-(`desktop`, `mobile` or `tv`) and `rtl`.
+(`desktop`, `mobile` or `tv`), `rtl` (locale and menu direction) and `control_bar_rtl` (control and timeline
+direction). Both direction fields are booleans. A true value means right to left.
 
 ### Text safety
 

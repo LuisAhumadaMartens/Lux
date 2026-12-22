@@ -176,6 +176,7 @@ export const settingKinds = Object.freeze({
   "ui.controls.auto_hide_ms": "duration",
   "ui.controls.hidden": "string_list",
   "ui.controls.order": "string_list",
+  "ui.controls.rtl_layout": "enum",
   "ui.controls.seek_step_ms": "duration",
   "ui.controls.volume_step": "double",
   "ui.fullscreen.lock_orientation": "enum",

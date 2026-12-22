@@ -17,7 +17,8 @@ private final class FakeRemoteTarget: LuxRemoteTarget {
 
     func showSeekBar(
         focused: Bool = true, chrome: Bool = true, enabled: Bool = true, menuOpen: Bool = false,
-        durationKnown: Bool = true, positionMicroseconds: Int64 = 50_000_000
+        durationKnown: Bool = true, positionMicroseconds: Int64 = 50_000_000,
+        rtl: Bool = false, controlBarRightToLeft: Bool = false
     ) throws {
         let control = """
             {"control_id":1,"name":"seek_bar","kind":"seek","role":"slider","slot":"progress","visible":true,
@@ -42,7 +43,7 @@ private final class FakeRemoteTarget: LuxRemoteTarget {
                    "show_countdown":false,"show_pod_position":false,"countdown_seconds":0,"pod_index":0,"pod_size":0},
              "presentation":"fullscreen",
              "pip":{"suspended":false,"held":false,"restore":"inline","captions_mirrored":false},
-             "layout":"tv","rtl":false}
+             "layout":"tv","rtl":\(rtl),"control_bar_rtl":\(controlBarRightToLeft)}
             """)
     }
 }
@@ -103,6 +104,16 @@ final class LuxRemoteControllerTests: XCTestCase {
         XCTAssertEqual(target.sent.last, .scrubEnd)
         XCTAssertFalse(controller.isPreviewingSeek)
         XCTAssertEqual(scheduler.delays, Array(repeating: .milliseconds(500), count: 3))
+    }
+
+    func testRemoteSeekFollowsTheControlBarDirectionInBothRightToLeftModes() throws {
+        for mirrored in [true, false] {
+            let (target, _, controller) = try make()
+            try target.showSeekBar(rtl: true, controlBarRightToLeft: mirrored)
+            controller.handle(.move(.left))
+            controller.handle(.move(.right))
+            XCTAssertEqual(target.sent, [.scrubBegin(fraction: mirrored ? 0.6 : 0.4), .scrubMove(fraction: 0.5)])
+        }
     }
 
     func testLeftStepsBackwardsAndClampsAtTheStart() throws {

@@ -176,6 +176,7 @@ export interface LuxSettingValues {
   "ui.controls.auto_hide_ms": number;
   "ui.controls.hidden": readonly string[];
   "ui.controls.order": readonly string[];
+  "ui.controls.rtl_layout": "mirror" | "menus-only";
   "ui.controls.seek_step_ms": number;
   "ui.controls.volume_step": number;
   "ui.fullscreen.lock_orientation": "none" | "landscape";

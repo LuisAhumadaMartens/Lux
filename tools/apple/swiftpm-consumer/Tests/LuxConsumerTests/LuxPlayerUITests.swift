@@ -62,6 +62,15 @@ final class LuxUIMessagesTests: XCTestCase {
         XCTAssertTrue(messages("ar-XB").isRightToLeft)
     }
 
+    func testArabicAndHebrewKeepTheirDirectionWhenLabelsFallBackToEnglish() {
+        for identifier in ["ar-EG", "he-IL"] {
+            let catalogue = messages(identifier)
+            XCTAssertEqual(catalogue.string(for: "control.play"), "Play")
+            XCTAssertTrue(catalogue.isRightToLeft)
+        }
+        XCTAssertFalse(messages("ar-Latn").isRightToLeft)
+    }
+
     func testTextValueUsesItsKeyAndArguments() {
         let text = LuxUIText(key: "ad.pod_position", args: ["index": .integer(1), "count": .integer(4)])
         XCTAssertEqual(messages("en").string(for: text), "Ad 1 of 4")
@@ -156,6 +165,7 @@ final class LuxUIViewModelTests: XCTestCase {
         XCTAssertEqual(modes.ad.countdownSeconds, 4)
         XCTAssertTrue(modes.pip.held)
         XCTAssertTrue(modes.rtl)
+        XCTAssertFalse(modes.controlBarRightToLeft)
     }
 }
 
@@ -277,9 +287,9 @@ final class LuxUIRenderingTests: XCTestCase {
         return colours.count
     }
 
-    private func edgeColumns(_ image: UIImage) throws -> [Data] {
+    private func edgeColumns(_ image: UIImage, inset: Int = 0) throws -> [Data] {
         let pixels = try XCTUnwrap(image.cgImage)
-        return try [0, pixels.width - 1].map { x in
+        return try [inset, pixels.width - 1 - inset].map { x in
             let column = try XCTUnwrap(pixels.cropping(to: CGRect(x: x, y: 0, width: 1, height: pixels.height)))
             return try XCTUnwrap(UIImage(cgImage: column).pngData())
         }
@@ -290,6 +300,73 @@ final class LuxUIRenderingTests: XCTestCase {
         let player = try LuxPlayer()
         let ui = try LuxUI(player: player, layout: layout, rightToLeft: rightToLeft)
         return LuxUIModel(ui: ui, messages: LuxUIMessages(locale: Locale(identifier: "en")))
+    }
+
+    @MainActor
+    func testPlaybackGlyphsKeepTheirOrientationInBothDirections() throws {
+        struct ButtonGlyph: View {
+            let control: LuxUIControl
+            let model: LuxUIModel
+            let icons: LuxUIIcons
+            @FocusState var focus: String?
+
+            var body: some View {
+                let theme = LuxUITheme(context: LuxUITheme.context(
+                    colorScheme: .dark, contrast: .standard, reduceMotion: false, density: .phone))
+                LuxUIControlView(control: control, model: model, icons: icons, theme: theme,
+                                 remote: LuxRemoteController(target: model), focus: $focus)
+            }
+        }
+        let model = try controls()
+        let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
+        let size = CGSize(width: 64, height: 64)
+        for name in ["play", "seek_forward", "seek_back", "skip_ad"] {
+            XCTAssertTrue(icons.contains("icon.\(name)"))
+            let data = Data("""
+                {"control_id":1,"name":"\(name)","kind":"button","role":"button","slot":"leading",
+                 "visible":true,"enabled":true,"focusable":true,"label_key":"control.play","icon_token":"icon.\(name)"}
+                """.utf8)
+            let glyph = ButtonGlyph(control: try JSONDecoder().decode(LuxUIControl.self, from: data),
+                                    model: model, icons: icons)
+            let ltr = try render(glyph.environment(\.layoutDirection, .leftToRight), size: size)
+            let rtl = try render(glyph.environment(\.layoutDirection, .rightToLeft), size: size)
+            XCTAssertGreaterThan(distinctColours(try XCTUnwrap(ltr.cgImage)), 1)
+            XCTAssertEqual(try XCTUnwrap(ltr.pngData()), try XCTUnwrap(rtl.pngData()), name)
+        }
+    }
+
+    @MainActor
+    func testPlayedRangeStartsAtTheEffectiveLeadingEdge() throws {
+        let player = try LuxPlayer()
+        let ui = try LuxUI(player: player, layout: .mobile, rightToLeft: true)
+        let model = LuxUIModel(ui: ui)
+        model.apply(LuxUIFrame(changedSections: [.controls, .seekBar], nowMicroseconds: 0, versions: [])) { section in
+            if section == .controls {
+                return Data("""
+                    {"version":1,"items":[{"control_id":2,"name":"seek_bar","kind":"slider","role":"slider",
+                     "slot":"progress","visible":true,"enabled":true,"focusable":true,
+                     "label_key":"control.seek","icon_token":"icon.seek"}]}
+                    """.utf8)
+            }
+            return Data("""
+                {"version":1,"playhead":{"position_us":15000000,"rate":0,"anchor_us":0},
+                 "duration_us":60000000,"duration_known":true,"live":false,"at_live_edge":false,
+                 "window_us":[0,60000000],"buffered_us":[],"ad_markers":[],"scrub":null}
+                """.utf8)
+        }
+        let bar = ControlBar(model: model)
+        var modes = try XCTUnwrap(JSONSerialization.jsonObject(with: ui.sectionJSON(.modes)) as? [String: Any])
+        func columns(mirrored: Bool) throws -> [Data] {
+            modes["control_bar_rtl"] = mirrored
+            let data = try JSONSerialization.data(withJSONObject: modes)
+            model.apply(LuxUIFrame(changedSections: [.modes], nowMicroseconds: 0, versions: [])) { _ in data }
+            let image = try render(bar, size: CGSize(width: 320, height: 64))
+            return try edgeColumns(image, inset: 40)
+        }
+        let menusOnly = try columns(mirrored: false)
+        let mirrored = try columns(mirrored: true)
+        XCTAssertNotEqual(menusOnly.first, menusOnly.last)
+        XCTAssertEqual(mirrored, Array(menusOnly.reversed()))
     }
 
     @MainActor
