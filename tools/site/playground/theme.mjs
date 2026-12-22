@@ -239,3 +239,18 @@ export function writeEdits(edits) {
   }
   return params.size === 0 ? "" : `#${params}`;
 }
+
+export function compositeOver([r, g, b, alpha], background) {
+  return [r, g, b].map((channel, index) => alpha * channel + (1 - alpha) * background[index]);
+}
+
+export function relativeLuminance(rgb) {
+  const linear = rgb.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+}
+
+export function contrastRatio(foreground, background) {
+  const first = relativeLuminance(compositeOver(foreground, background));
+  const second = relativeLuminance(background);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
