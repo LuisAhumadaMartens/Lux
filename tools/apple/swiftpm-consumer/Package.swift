@@ -16,6 +16,10 @@ let package = Package(
         .binaryTarget(name: "Lux", path: "Frameworks/Lux.xcframework"),
         .target(name: "LuxConsumer", dependencies: ["Lux"]),
         .target(name: "LuxPlayerUI", dependencies: ["LuxConsumer", "Lux"]),
-        .testTarget(name: "LuxConsumerTests", dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux"])
+        .testTarget(
+            name: "LuxConsumerTests",
+            dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux"],
+            resources: [.process("Resources")]
+        )
     ]
 )

@@ -40,6 +40,12 @@ target_include_directories(umbra_pipeline_unittests PRIVATE
 target_link_libraries(umbra_pipeline_unittests PRIVATE
   umbra::pipeline lux_test::fake_sample_source lux_test::fake_port
   GTest::gtest_main)
+if(TARGET penumbra::apple_capability)
+  target_link_libraries(umbra_pipeline_unittests PRIVATE
+    penumbra::apple_capability)
+  target_compile_definitions(umbra_pipeline_unittests PRIVATE
+    LUX_TEST_APPLE_CAPABILITIES)
+endif()
 lux_target_options(umbra_pipeline_unittests)
 lux_disable_exceptions(umbra_pipeline_unittests)
 target_compile_definitions(umbra_pipeline_unittests PRIVATE

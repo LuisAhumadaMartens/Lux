@@ -134,8 +134,7 @@ struct AudioDemand {
   int64_t frames_wanted = 0;
   int64_t frames_queued = 0;
   double context_time_s = 0.0;
-  double base_latency_s = 0.0;
-  double output_latency_s = 0.0;
+  double output_delay_s = 0.0;
 };
 
 enum class AudioOutputState : uint8_t {

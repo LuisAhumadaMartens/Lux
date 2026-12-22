@@ -30,6 +30,11 @@ Every decision carries a reason that the caller can log or report in the statist
 Pitch preservation is the port's job under [ADR-0024](../adr/0024-media-clock-and-av-sync.md). The controller only
 chooses the rate. The reference player's time-stretcher tests hold a 1 kHz tone within 2 Hz at fixed rates across the default catch-up band (0.97 to 1.03) and within 3 Hz while the rate ramps up and back down in small steps.
 
+The desktop conformance test `conformance.evidence.live_pitch` starts behind the target on a local live HLS
+stream carrying a 440 Hz tone. It compares the media duration and sample count in the rendered audio evidence
+to identify samples delivered at 1.03 times normal speed. At least two quarter-second windows of those samples
+must stay within 5 Hz of the source tone in both channels of the SDL disk capture.
+
 ## Wiring
 
 The state machine builds the configuration from the live timeline: the target, the latency band and the rate band are
@@ -126,6 +131,26 @@ for the timeline, whenever they change and clears them on a new load. They appea
 can be checked against what the controller actually uses.
 
 ## Tests
+
+The live acceptance workflow also measures per-frame latency for desktop HLS over loopback. Run the same
+measurement locally after building `lux-cli`.
+
+```sh
+python3 tools/live_acceptance/live_frame_latency.py \
+  build/debug/antumbra/apps/lux-cli/lux-cli /tmp/lux-live-frame-latency
+```
+
+The producer draws a frame ID in the existing complementary luma grid and records the host monotonic time
+immediately before sending the frame to FFmpeg. FFmpeg publishes a sliding HLS transport-stream playlist. Lux
+reads the stamp from the frame taken by the headless video sink. The harness joins the two logs by frame ID and
+subtracts the source time from the sink observation time, so the measurement includes encoding, segment
+publication, fetching, decoding, and queuing. The workflow keeps both logs and `latency.json` with the measured
+frame ages and their median and maximum.
+
+The check requires at least 240 measured frames, intact evidence, increasing frame IDs and timestamps, and
+ages between zero and 20 seconds. That range detects clock and correlation errors against the seven-segment,
+two-second playlist. The measurement uses a 100% rate band and a shared host clock. It ends at the software
+sink and leaves the catch-up tolerance and physical display timing to their own experiments.
 
 `LiveCatchUpTest` in `test/umbra/pipeline/playback_state_machine_test.cc` covers the wiring. The controller tests live in
 `test/umbra/pipeline/live_latency_controller_test.cc`.
