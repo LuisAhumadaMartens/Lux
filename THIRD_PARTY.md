@@ -130,7 +130,7 @@ The vcpkg `pkgconf` port reports `LicenseRef-vcpkg-null` in
 | Use | Runs on the build host only: FFmpeg's port declares `vcpkg-pkgconfig-get-modules` as a host dependency, and that helper runs `tools/pkgconf/pkgconf` to query module flags while FFmpeg builds. Lux's own build does not use pkg-config. |
 | Obligations | None for Lux while no pkgconf executable, `libpkgconf` or `pkg.m4` file is linked into or distributed with an Lux artefact |
 | Decision | Accepted under ADR-0014 by LuisAhumadaMartens on 2026-11-01 |
-| Evidence | [Port, source and build-use evidence on #300](https://github.com/LuisAhumadaMartens/lux/pull/300#issuecomment-6555339318) |
+| Evidence | [Port, source and build-use evidence on #300](https://github.com/LuisAhumadaMartens/Lux/pull/300#issuecomment-6555339318) |
 
 ```text
 Copyright (c) 2011-2026 pkgconf authors (see AUTHORS file in source directory).

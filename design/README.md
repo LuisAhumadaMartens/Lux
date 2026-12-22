@@ -38,7 +38,7 @@ with a letter or is numeric; dots and hyphens separate path components. The chos
 The resting value beside interaction states uses DTCG's `$root` token. Its DTCG reference path retains the
 `$root` segment; the public output mapping treats `$root` as structural and maps it to the enclosing group path.
 These mapping choices follow the companion contract selected for #58 and are recorded for owner review in the
-[issue discussion](https://github.com/LuisAhumadaMartens/lux/issues/58#issuecomment-6554797534); they do not
+[issue discussion](https://github.com/LuisAhumadaMartens/Lux/issues/58#issuecomment-6554797534); they do not
 amend accepted ADRs.
 
 ## Contexts and rollout

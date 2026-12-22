@@ -485,7 +485,7 @@ The issue's proposal is also corrected in three places:
 
 ## References
 
-- [D-28 discussion](https://github.com/LuisAhumadaMartens/lux/issues/28)
+- [D-28 discussion](https://github.com/LuisAhumadaMartens/Lux/issues/28)
 - [WAI-ARIA Authoring Practices Guide](https://www.w3.org/WAI/ARIA/apg/):
   [slider](https://www.w3.org/WAI/ARIA/apg/patterns/slider/) ·
   [menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) ·

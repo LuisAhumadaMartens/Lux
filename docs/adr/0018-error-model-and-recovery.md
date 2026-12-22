@@ -144,7 +144,7 @@ provisional keys are `abr.rendition_exclusion_ms`, `network.pathway_exclusion_ms
 
 ## References
 
-- [D-09 discussion](https://github.com/LuisAhumadaMartens/lux/issues/9)
+- [D-09 discussion](https://github.com/LuisAhumadaMartens/Lux/issues/9)
 - [Abseil: Status guide](https://abseil.io/docs/cpp/guides/status)
 - [Chromium: media/base/status.h (TypedStatus)](https://github.com/chromium/chromium/blob/main/media/base/status.h)
 - [Media3: PlaybackException](https://developer.android.com/reference/androidx/media3/common/PlaybackException)

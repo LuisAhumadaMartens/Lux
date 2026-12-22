@@ -30,7 +30,7 @@ rendition. The result marks eligible renditions so the caller can filter them be
 For an IMA request, the policy keeps playable MSE unless the integrator explicitly prefers playable WebCodecs.
 If the final choice is WebCodecs, whether by preference or fallback, the policy reports
 `ima_unavailable_on_webcodecs`. The IMA adapter needs the committed output to skip loading the SDK and emit one
-ad error while content plays. See the [IMA decision in #173](https://github.com/LuisAhumadaMartens/lux/issues/173).
+ad error while content plays. See the [IMA decision in #173](https://github.com/LuisAhumadaMartens/Lux/issues/173).
 
 The policy keeps audio and video on one output path. A missing browser decoder may use the FFmpeg add-on only when
 `decode.addon_enabled` is true, an add-on URL is configured, and the video height is within
