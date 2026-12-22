@@ -186,12 +186,21 @@ export interface LuxSettingValues {
   "ui.fullscreen.mode": "auto" | "element" | "pseudo" | "native_video";
   "ui.fullscreen.swipe_gesture": boolean;
   "ui.keyboard_shortcuts.enabled": boolean;
+  "ui.layout.desktop": string;
+  "ui.layout.mobile": string;
+  "ui.layout.tv": string;
   "ui.motion.reduce": "platform" | "always" | "never";
   "ui.pip.auto_enter": boolean;
   "ui.pip.enabled": boolean;
   "ui.pip.mirror_captions": boolean;
   "ui.spatial_navigation": "auto" | "on" | "off";
   "ui.spinner.delay_ms": number;
+  "ui.theme.id": string;
+  "ui.theme.options": readonly string[];
+  "ui.theme.publishers": readonly string[];
+  "ui.theme.signature": "optional" | "required";
+  "ui.theme.trust.max_age_days": number;
+  "ui.theme.trust.update_url": string;
 }
 
 export type LuxSettingKey = keyof LuxSettingValues;

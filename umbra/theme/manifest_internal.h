@@ -2,6 +2,8 @@
 #define UMBRA_THEME_MANIFEST_INTERNAL_H_
 
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -59,6 +61,10 @@ void CheckOptions(ManifestContext& context,
                   const base::JsonValue::Object& manifest);
 
 [[nodiscard]] bool CheckColour(const base::JsonValue& value);
+
+[[nodiscard]] std::optional<std::string> TokenValueProblem(
+    std::string_view path, std::string_view type, const base::JsonValue* value,
+    int64_t max_duration_ms);
 
 }
 
