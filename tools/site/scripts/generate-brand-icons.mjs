@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -8,16 +8,13 @@ const brand = new URL('../../../design/brand/', import.meta.url);
 const background = '#10131A';
 const info = { author: 'xcode', version: 1 };
 const mark = await readFile(new URL('lux-mark.svg', brand), 'utf8');
-const badge = await readFile(new URL('lux-badge.svg', brand), 'utf8');
+const outlinedMark = await readFile(new URL('lux-mark-light-outline.svg', brand), 'utf8');
 const mono = await readFile(new URL('lux-mark-mono.svg', brand), 'utf8');
 
 function icon(svg, width = 690, height = width, plate = 'square', scale = 1) {
-  const inset = 24;
   const artwork = svg ? svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>')) : '';
   const markPosition = `translate(${width / 2} ${height / 2}) scale(${height * scale / 690}) translate(-483.5 -498)`;
-  const rectangle = plate === 'mac'
-    ? `<rect x="${inset}" y="${inset}" width="${width - 2 * inset}" height="${height - 2 * inset}" rx="145" fill="${background}"/>`
-    : `<rect width="${width}" height="${height}" fill="${background}"/>`;
+  const rectangle = `<rect width="${width}" height="${height}" fill="${background}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">${plate === 'none' ? '' : rectangle}<g transform="${markPosition}">${artwork}</g></svg>`;
 }
 
@@ -68,27 +65,6 @@ async function webIcons(page, root) {
 
 export function generateWebIcons(root) {
   return withPage(page => webIcons(page, root));
-}
-
-async function appleIcons(page, root) {
-  const ios = join(root, 'ios/Assets.xcassets');
-  const mac = join(root, 'macos/Assets.xcassets');
-  await json(ios, 'Contents.json', { info });
-  await json(mac, 'Contents.json', { info });
-  await output(ios, 'AppIcon.appiconset/icon-1024.png', await png(page, icon(mark), 1024, 1024, true));
-  await json(ios, 'AppIcon.appiconset/Contents.json', {
-    images: [{ idiom: 'universal', platform: 'ios', size: '1024x1024', filename: 'icon-1024.png' }], info,
-  });
-  const images = [];
-  for (const size of [16, 32, 128, 256, 512]) {
-    for (const scale of [1, 2]) {
-      const pixels = size * scale;
-      const filename = `icon-${size}@${scale}x.png`;
-      await output(mac, `AppIcon.appiconset/${filename}`, await png(page, icon(mark, 690, 690, 'mac'), pixels));
-      images.push({ idiom: 'mac', size: `${size}x${size}`, scale: `${scale}x`, filename });
-    }
-  }
-  await json(mac, 'AppIcon.appiconset/Contents.json', { images, info });
 }
 
 async function tvImages(page, root, sizes, svg, opaque) {
@@ -158,6 +134,16 @@ ${paths.join('\n')}
 
 async function androidIcons(page, root) {
   const res = join(root, 'android/res');
+  const listingIcon = await page.evaluate(async svg => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 512;
+    const image = new Image();
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    await image.decode();
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png').split(',')[1];
+  }, icon(mark));
+  await output(root, 'android/play-store-icon.png', Buffer.from(listingIcon, 'base64'));
   await output(res, 'drawable/lux_foreground.xml', await androidVector(page, mark));
   await output(res, 'drawable/lux_monochrome.xml', await androidVector(page, mono));
   await output(res, 'values/lux_icon.xml', `<resources><color name="lux_icon_background">${background}</color></resources>\n`);
@@ -191,7 +177,7 @@ function ico(images) {
 async function desktopIcons(page, root) {
   const images = [];
   for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
-    const data = await png(page, badge, size);
+    const data = await png(page, outlinedMark, size);
     await output(root, `linux/hicolor/${size}x${size}/apps/lux.png`, data);
     if (size <= 256) {
       images.push({ size, data });
@@ -231,12 +217,12 @@ async function main() {
     }
     if (values.output) {
       const root = resolve(values.output);
-      await appleIcons(page, root);
+      await cp(new URL('AppIcon.icon', brand), join(root, 'apple/AppIcon.icon'), { recursive: true });
       await tvIcons(page, root);
       await androidIcons(page, root);
       await desktopIcons(page, root);
       await webIcons(page, join(root, 'web'));
-      await output(root, 'web/favicon.svg', badge);
+      await output(root, 'web/favicon.svg', outlinedMark);
     }
   });
 }

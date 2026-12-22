@@ -1725,6 +1725,16 @@ text_golden_cases:
     source: sidecar
     golden: caption_ass_mixed_direction.png
     style_keys: []
+  - id: text-golden-ass-japanese
+    format: ass
+    source: sidecar
+    golden: caption_ass_japanese.png
+    style_keys: []
+  - id: text-golden-ass-inline-font-switch
+    format: ass
+    source: sidecar
+    golden: caption_ass_inline_font_switch.png
+    style_keys: []
   - id: text-golden-ass-underline
     format: ass
     source: sidecar

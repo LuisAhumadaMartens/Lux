@@ -442,6 +442,72 @@ final class LuxUIRenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testLongCaptionMenuScrollsWithinThePlayerAtTheLargestAccessibilityTextSize() throws {
+        let destination = Destination.current
+        let model = try controls(layout: destination.layout)
+        let choices = (1...24).map { number in
+            """
+            {"id":"text:\(number)","label_key":"menu.literal",
+             "label_args":{"text":"Caption track \(number) — English audio descriptions"},
+             "kind":"choice","selected":\(number == 24),"children":[]}
+            """
+        }.joined(separator: ",")
+        model.apply(LuxUIFrame(changedSections: [.menu], nowMicroseconds: 0, versions: [])) { _ in
+            Data("""
+                {"version":1,"open":true,"path":[0],"highlighted":0,
+                 "root":{"id":"root","label_key":"control.settings","kind":"submenu","selected":false,"children":[
+                   {"id":"captions","label_key":"menu.captions","kind":"submenu","selected":false,"children":[
+                     {"id":"text:off","label_key":"menu.captions.off","kind":"choice","selected":false,"children":[]},
+                     \(choices)]}]}}
+                """.utf8)
+        }
+        XCTAssertEqual(model.viewModel.menu.currentLevel?.children.count, 25)
+
+        func scrollView(in view: UIView) -> UIScrollView? {
+            if let scroll = view as? UIScrollView { return scroll }
+            return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+        }
+
+        let bounds = CGRect(origin: .zero, size: destination.size)
+        let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
+        for scheme in [ColorScheme.light, .dark] {
+            let host = UIHostingController(rootView:
+                LuxPlayerControls(model: model, icons: icons, density: destination.density)
+                    .environment(\.colorScheme, scheme)
+                    .dynamicTypeSize(.accessibility5)
+                    .frame(width: bounds.width, height: bounds.height)
+                    .background(Color.gray)
+                    .ignoresSafeArea())
+            let window = UIWindow(frame: bounds)
+            window.rootViewController = host
+            window.isHidden = false
+            defer { window.isHidden = true }
+            host.view.layoutIfNeeded()
+
+            let scroll = try XCTUnwrap(scrollView(in: host.view))
+            let viewport = scroll.convert(scroll.bounds, to: host.view)
+            XCTAssertTrue(bounds.contains(viewport))
+            XCTAssertGreaterThan(viewport.height, 0)
+            XCTAssertGreaterThan(scroll.contentSize.height, viewport.height)
+            XCTAssertEqual(scroll.contentOffset.y, -scroll.adjustedContentInset.top, accuracy: 1)
+
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let renderer = UIGraphicsImageRenderer(bounds: bounds, format: format)
+            let start = renderer.image { host.view.layer.render(in: $0.cgContext) }
+            try attach(start, at: destination, scheme: scheme, name: "captions-start")
+
+            let endOffset = scroll.contentSize.height + scroll.adjustedContentInset.bottom - viewport.height
+            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: endOffset), animated: false)
+            host.view.layoutIfNeeded()
+            XCTAssertEqual(scroll.contentOffset.y, endOffset, accuracy: 1)
+            let end = renderer.image { host.view.layer.render(in: $0.cgContext) }
+            try attach(end, at: destination, scheme: scheme, name: "captions-end")
+            XCTAssertNotEqual(try XCTUnwrap(start.pngData()), try XCTUnwrap(end.pngData()))
+        }
+    }
+
+    @MainActor
     func testBufferingAndErrorSnapshotsAtTheLargestAccessibilityTextSize() throws {
         let destination = Destination.current
         let model = try controls(layout: destination.layout)

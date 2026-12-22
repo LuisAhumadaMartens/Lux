@@ -335,6 +335,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             HEALTH_JOB: "github.ref == 'refs/heads/main'",
             REPORT_JOB: "github.ref == 'refs/heads/main'",
             ("pages.yml", "external-links"):
+                "!cancelled() && needs.site.result == 'success' && "
                 "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && "
                 "(github.event_name == 'schedule' || inputs.external-links || "
                 "(github.event_name == 'workflow_dispatch' && "

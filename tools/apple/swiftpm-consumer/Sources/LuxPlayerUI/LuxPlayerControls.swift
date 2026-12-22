@@ -207,12 +207,15 @@ struct LuxUISlider: View {
         let tokens = theme.tokens
         let seek = model.viewModel.seekBar
         let fraction = isSeekBar ? seek.fraction : normalised
+        let target = max(44, tokens.lux_token_target_sminimum)
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(tokens.lux_token_color_stext_sdisabled.luxColor)
                 Capsule().fill(tokens.lux_token_color_saccent_splayed.luxColor)
                     .frame(width: max(0, proxy.size.width * fraction))
             }
+            .frame(height: max(tokens.lux_token_spacing_smedium, 8))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
             .modifier(
                 LuxUIScrubGesture(
@@ -220,8 +223,8 @@ struct LuxUISlider: View {
                     onChange: { drag(to: $0) },
                     onEnd: { finishDrag() }))
         }
-        .frame(height: max(tokens.lux_token_spacing_smedium, 8))
-        .padding(.vertical, tokens.lux_token_spacing_ssmall)
+        .frame(minWidth: target)
+        .frame(height: target)
         .disabled(!control.enabled)
         .modifier(LuxUISliderRemote(remote: remote, enabled: control.isFocusTarget))
         .modifier(LuxUIFocusBinding(focus: focus, name: control.isFocusTarget ? control.name : nil))
@@ -301,29 +304,18 @@ struct LuxUIMenuView: View {
     var body: some View {
         let tokens = theme.tokens
         let menu = model.viewModel.menu
-        let level = menu.currentLevel
         VStack(alignment: .leading, spacing: 0) {
             if !menu.path.isEmpty {
                 Button(model.messages.string(for: "control.settings")) { model.send(.menuBack) }
                     .accessibilityIdentifier("lux.menu.back")
             }
-            ForEach(Array((level?.children ?? []).enumerated()), id: \.element.id) { index, node in
-                Button {
-                    model.send(.menuPick(index: Int32(index)))
-                } label: {
-                    HStack {
-                        Text(model.messages.string(for: node.labelKey, args: node.labelArgs))
-                        Spacer(minLength: 0)
-                        if node.selected {
-                            Image(systemName: "checkmark").accessibilityHidden(true)
-                        }
-                    }
-                    .padding(tokens.lux_token_spacing_smedium)
+            ViewThatFits(in: .vertical) {
+                choices(menu).fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    choices(menu)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(node.selected ? .isSelected : [])
-                .accessibilityIdentifier("lux.menu.item.\(node.id)")
             }
+            .id(menu.path)
         }
         .foregroundStyle(tokens.lux_token_color_stext_sprimary.luxColor)
         .background(
@@ -332,6 +324,30 @@ struct LuxUIMenuView: View {
         .padding(tokens.lux_token_spacing_smedium)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lux.menu")
+    }
+
+    private func choices(_ menu: LuxUIMenu) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array((menu.currentLevel?.children ?? []).enumerated()), id: \.element.id) { index, node in
+                Button {
+                    model.send(.menuPick(index: Int32(index)))
+                } label: {
+                    HStack {
+                        Text(model.messages.string(for: node.labelKey, args: node.labelArgs))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        if node.selected {
+                            Image(systemName: "checkmark").accessibilityHidden(true)
+                        }
+                    }
+                    .padding(theme.tokens.lux_token_spacing_smedium)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(node.selected ? .isSelected : [])
+                .accessibilityIdentifier("lux.menu.item.\(node.id)")
+            }
+        }
     }
 }
 
