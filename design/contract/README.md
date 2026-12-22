@@ -12,9 +12,9 @@ these files yet; the validator in `umbra::theme` and the generators read them as
 |------|----------|
 | [`contract.json`](contract.json) | The contract: token names and types, icon identifiers, control identifiers, layout vocabulary, animation slots with their targets, animation properties and limits, filter operations and limits, themeable settings |
 | [`theme.schema.json`](theme.schema.json) | JSON Schema, draft 2020-12, for `theme.json`, the manifest at the root of a theme folder. It repeats the vocabulary of the contract |
-| [`fixtures/slate.theme.json`](fixtures/slate.theme.json) | Two rows, a visible track with a buffer bar, elapsed and total time on the left; animations for showing and hiding the controls, a play and pause morph and a spinner, each with a reduced-motion variant where it moves |
-| [`fixtures/thread.theme.json`](fixtures/thread.theme.json) | One inline row, a track that rests invisible and wakes on proximity, split time, dynamic sizing; no animation and no font, which is the smallest valid theme |
-| [`fixtures/harbour.theme.json`](fixtures/harbour.theme.json) | An edge-flush scrubber under a glass dock, chapter segments, remaining time on the right, an ambient fill, a hybrid mobile layout and two options; `cover` fit at 21:9, a bundled font, and animations that use a spring, a stagger, a morph between `from` and `to`, a dash offset, a clip morph, a token colour and gradient stops |
+| [`fixtures/slate.theme.json`](../../tools/design/fixtures/slate.theme.json) | Two rows, a visible track with a buffer bar, elapsed and total time on the left; animations for showing and hiding the controls, a play and pause morph and a spinner, each with a reduced-motion variant where it moves |
+| [`fixtures/thread.theme.json`](../../tools/design/fixtures/thread.theme.json) | One inline row, a track that rests invisible and wakes on proximity, split time, dynamic sizing; no animation and no font, which is the smallest valid theme |
+| [`fixtures/harbour.theme.json`](../../tools/design/fixtures/harbour.theme.json) | An edge-flush scrubber under a glass dock, chapter segments, remaining time on the right, an ambient fill, a hybrid mobile layout and two options; `cover` fit at 21:9, a bundled font, and animations that use a spring, a stagger, a morph between `from` and `to`, a dash offset, a clip morph, a token colour and gradient stops |
 
 In a real theme each manifest is named `theme.json` and sits beside the `tokens`, `icons`, `decorations` and
 `fonts` folders it refers to. Those files are not part of the fixtures, and the three names, like the font name
@@ -29,15 +29,33 @@ Example Sans, are placeholders.
 - The contract only grows within a major Lux release. A new token, control, icon, slot or operation raises the
   version and the schema and contract change together in one pull request.
 
+## Token contract
+
+`tokens` lists the public semantic and component names and their DTCG types. Each entry in `tokenMetadata`
+holds a description and stability. Component entries also carry the default semantic alias. The staged
+[classic sources](../../themes/classic/tokens/) repeat these fields as standalone DTCG documents. The design
+check compares their base metadata and default aliases with the contract. A theme owns its private primitives.
+
+`dimensionRanges` gives inclusive bounds in logical pixels for each density. The `default` entry applies
+to every public dimension without an explicit range. An omitted upper or lower bound leaves that end open.
+`target.minimum` has its own lower bound for each density.
+
+Each entry in `contrastPairs` names its foreground, background, optional backdrop and one role. Text requires
+4.5 to 1, graphics require 3 to 1 and disabled controls are exempt. A `large_text` pair names the `fontSize`
+and `fontWeight` tokens that determine whether it qualifies for 3 to 1 under ADR-0069.
+
 ## Checks
 
-`python3 tools/design/check_theme_contract.py` runs in the design-token job whenever `design/` or `tools/design/`
-changes. It fails when:
+`python3 tools/design/check_theme_contract.py` runs in the design-token job whenever `design/`, `tools/design/`
+or `themes/` changes. It fails when:
 
 - the schema and the contract disagree about the format and contract versions, schemes, icons, route
   identifiers, placeable controls, layout classes, slots, regions and items, animation slots, properties and
   limits, filter operations, parameter ranges and limits, or themeable settings;
-- the contract lists a token or a type that `design/tokens` does not, or the other way round;
+- a staged token disagrees with its contract name, type, description, stability or default alias;
+- a contrast pair omits its role, repeats another pair or refers to tokens of the wrong type;
+- a dimension range omits a density or gives its bounds in the wrong order;
+- an authored token value or a theme asset appears under `design/`;
 - the contract's icon list differs from `design/icons/icons.json`;
 - an example manifest fails the schema or the cross-reference rules below;
 - a case in [`tools/design/theme_contract_cases.json`](../../tools/design/theme_contract_cases.json) gives a

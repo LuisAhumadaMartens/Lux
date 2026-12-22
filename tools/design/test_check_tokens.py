@@ -6,10 +6,11 @@ import shutil
 import tempfile
 import unittest
 
+import generate_tokens
+import token_model
+from token_contract import contrast_threshold
 from check_tokens import (
-    BUTTON_ENABLED_STATES,
     CSS_SYNTAX,
-    check_button_contrast,
     check_contrast,
     contrast_ratio,
     form_contrast,
@@ -98,45 +99,19 @@ class DesignTokenChecksTest(unittest.TestCase):
         white = {"colorSpace": "srgb", "components": [1, 1, 1]}
         self.assertAlmostEqual(contrast_ratio(black, white), 21)
 
-    def test_button_focus_pairs_fail_then_pass_in_both_high_contrast_themes(self):
+    def test_button_focus_pairs_fail_then_pass_in_both_high_contrast_schemes(self):
         black = {"colorSpace": "srgb", "components": [0, 0, 0]}
         white = {"colorSpace": "srgb", "components": [1, 1, 1]}
         yellow = {"colorSpace": "srgb", "components": [1, 1, 0]}
-
-        def check(theme, focus_background, focus_foreground):
-            button = {
-                layer: {"$type": "color"}
-                for layer in ("background", "foreground")
-            }
-            values = {
-                "dark": (black, white),
-                "light": (white, black),
-            }[theme]
-            backgrounds = dict.fromkeys(BUTTON_ENABLED_STATES, values[0])
-            foregrounds = dict.fromkeys(BUTTON_ENABLED_STATES, values[1])
-            backgrounds["focus"] = focus_background
-            foregrounds["focus"] = focus_foreground
-            for layer, states in (
-                ("background", backgrounds),
-                ("foreground", foregrounds),
-            ):
-                group = button[layer]
-                for state, value in states.items():
-                    name = "$root" if state == "$root" else state
-                    group[name] = {"$value": value}
-            resolved = resolve_tokens({"player": {"button": button}})
-            return check_button_contrast(
-                resolved,
-                {"theme": theme, "contrast": "high"},
-                {},
-            )
-
-        with self.assertRaisesRegex(ValueError, "player.button.focus"):
-            check("dark", yellow, white)
-        with self.assertRaisesRegex(ValueError, "player.button.focus"):
-            check("light", black, black)
-        check("dark", black, white)
-        check("light", white, black)
+        foreground = "player.button.foreground.focus"
+        background = "player.button.background.focus"
+        pair = {"foreground": foreground, "background": background, "role": "text"}
+        for scheme, surface, text, failing in [("dark", white, black, yellow), ("light", black, white, black)]:
+            with self.subTest(scheme=scheme):
+                selection = {"scheme": scheme, "contrast": "high"}
+                with self.assertRaisesRegex(ValueError, "player.button.foreground.focus"):
+                    check_contrast({foreground: failing, background: surface}, selection, {}, [pair])
+                check_contrast({foreground: text, background: surface}, selection, {}, [pair])
 
     def test_translucent_foreground_is_composited_over_opaque_background(self):
         half_black = {
@@ -189,10 +164,13 @@ class TokenTree:
     def __init__(self):
         self.directory = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.directory.name)
-        shutil.copytree(REPOSITORY / "design/tokens", self.root / "design/tokens")
+        shutil.copytree(REPOSITORY / "themes/classic/tokens", self.root / "themes/classic/tokens")
+        contract = pathlib.Path("design/contract/contract.json")
+        (self.root / contract.parent).mkdir(parents=True)
+        shutil.copyfile(REPOSITORY / contract, self.root / contract)
 
     def edit(self, name, change):
-        path = self.root / "design/tokens" / name
+        path = self.root / "themes/classic/tokens" / name
         data = json.loads(path.read_text(encoding="utf-8"))
         change(data)
         path.write_text(json.dumps(data, indent=2), encoding="utf-8")
@@ -217,6 +195,32 @@ class TokenFailureFixturesTest(unittest.TestCase):
 
     def test_unmodified_base_set_passes(self):
         self.tree().run()
+
+    def test_legacy_modifier_warns_once_per_file_and_generates_identical_outputs(self):
+        tree = self.tree()
+        tokens = tree.root / "themes/classic/tokens"
+        expected = generate_tokens.render(token_model.load(tokens))
+        path = tokens / "resolver.json"
+        path.write_text(path.read_text().replace('"scheme"', '"theme"').replace(
+            "#/modifiers/scheme", "#/modifiers/theme"), encoding="utf-8")
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            self.assertEqual(generate_tokens.render(token_model.load(tokens)), expected)
+        self.assertEqual(len(errors.getvalue().splitlines()), 1)
+        self.assertIn(str(path), errors.getvalue())
+        self.assertIn("deprecated", errors.getvalue())
+
+    def test_declaring_the_modifier_twice_is_ambiguous(self):
+        tree = self.tree()
+        tree.edit("resolver.json", lambda doc: doc["modifiers"].update(theme=doc["modifiers"]["scheme"]))
+        self.assert_fails(tree, "theme and scheme name the same modifier")
+
+    def test_target_range_is_checked_per_density(self):
+        tree = self.tree()
+        def shrink(data):
+            data["target"]["size"]["minimum"]["$value"] = {"value": 47, "unit": "px"}
+        tree.edit("contexts/density-phone.tokens.json", shrink)
+        self.assert_fails(tree, r"target.minimum is 47 px, outside the bounds .*phone")
 
     def test_broken_alias_names_the_missing_target(self):
         tree = self.tree()
@@ -367,6 +371,19 @@ class TokenFailureFixturesTest(unittest.TestCase):
         self.assert_fails(tree, r"declares tier 'component' but lives in the semantic tier file")
 
 
+class RoleTest(unittest.TestCase):
+    def test_large_text_uses_the_resolved_size_and_weight(self):
+        pair = {"role": "large_text", "fontSize": "size", "fontWeight": "weight"}
+        for unit, size, weight, minimum in [
+            ("px", 24, 400, 3), ("px", 18.66, "bold", 3),
+            ("px", 18.65, 700, 4.5), ("px", 23, "regular", 4.5), ("rem", 1.5, 400, 3)
+        ]:
+            with self.subTest(size=size, weight=weight):
+                self.assertEqual(contrast_threshold(pair, {
+                    "size": {"value": size, "unit": unit}, "weight": weight,
+                }), minimum)
+
+
 class ScrimContrastTest(unittest.TestCase):
     def resolved(self, scrim_alpha):
         def color(components, alpha=None):
@@ -375,25 +392,19 @@ class ScrimContrastTest(unittest.TestCase):
                 value["alpha"] = alpha
             return value
 
-        meta = {"contrast": {"against": ["scrim"], "minimum": 4.5, "backdrop": "frame"}}
-        return resolve_tokens({
-            "$type": "color",
-            "text": {"$value": color([1, 1, 1]), "$extensions": {"com.lux": meta}},
-            "scrim": {"$value": color([0, 0, 0], scrim_alpha)},
-            "frame": {"$value": color([1, 1, 1])},
-        })
+        return {"text": color([1, 1, 1]), "scrim": color([0, 0, 0], scrim_alpha), "frame": color([1, 1, 1])}
 
     def test_scrim_is_composited_over_its_declared_backdrop(self):
-        pairs = {("text",): ({"scrim"}, 4.5)}
+        pairs = [{"foreground": "text", "background": "scrim", "backdrop": "frame", "role": "text"}]
         measured = {}
-        check_contrast(self.resolved(0.72), {"theme": "dark", "contrast": "normal"}, measured, pairs)
+        check_contrast(self.resolved(0.72), {"scheme": "dark", "contrast": "normal"}, measured, pairs)
         self.assertAlmostEqual(next(iter(measured.values())), 9.23, places=2)
 
     def test_scrim_too_translucent_for_its_backdrop_fails(self):
-        pairs = {("text",): ({"scrim"}, 4.5)}
+        pairs = [{"foreground": "text", "background": "scrim", "backdrop": "frame", "role": "text"}]
         with self.assertRaisesRegex(ValueError, r"text on scrim is 1\.\d+:1, below the 4\.5:1"):
             check_contrast(
-                self.resolved(0.1), {"theme": "dark", "contrast": "high"}, {}, pairs)
+                self.resolved(0.1), {"scheme": "dark", "contrast": "high"}, {}, pairs)
 
 
 if __name__ == "__main__":

@@ -45,7 +45,7 @@ decision, not a guarantee.
 | axe-core | Accessibility checks of the player element | Deque, continuously released | Itself | Keep: continuously improved rule set |
 | TypeScript | Type checks in the site, design tokens and web type declarations | Microsoft, continuously released | 1 package in the site; 21 in `tools/web/types` with the native compiler builds | Keep |
 | Stylelint | Lints the generated token sheet and the player element style sheet | Continuously released | 53 packages in `tools/design` with the configs below | Keep: its property, function and unit tables stay current upstream |
-| stylelint-config-standard | Style preset extended by the token sheet config only | Maintained | 2 packages | **Replaced** by explicit rules in `tools/design/stylelint.config.json`: [#1350](https://github.com/LuisAhumadaMartens/lux/issues/1350) |
+| stylelint-config-standard | Style preset extended by the token sheet config only | Maintained | 2 packages | **Replaced** by explicit rules in `tools/design/stylelint.config.json`: [#1350](https://github.com/LuisAhumadaMartens/Lux/issues/1350) |
 
 ## Python
 
@@ -67,14 +67,14 @@ decision, not a guarantee.
 | actionlint, typos, lychee, Vale with the Google style | Workflow, spelling, link and prose checks | Continuously released | Pinned release archives | Keep: each is clearly better than an internal checker |
 | Homebrew and Ubuntu packages (CMake, Ninja, NASM, pkg-config, Autotools, X11, Wayland, Vulkan, FFmpeg command-line tools) | Build hosts and test media tools | Distribution maintained | Runner packages | Keep |
 | `actions/*` (checkout, cache, artefacts, setup-node, setup-java, Pages) and `github/codeql-action` | Workflow plumbing and code scanning | GitHub, continuously released | Pinned by commit | Keep |
-| ilammy/msvc-dev-cmd | Loaded the MSVC x64 environment for the two Windows jobs | No tagged releases on its repository page | Pinned by commit; ran third-party code with the workflow token | **Replaced** by [`tools/ci/msvc_env.py`](../tools/ci/msvc_env.py) ([#1351](https://github.com/LuisAhumadaMartens/lux/issues/1351)) |
+| ilammy/msvc-dev-cmd | Loaded the MSVC x64 environment for the two Windows jobs | No tagged releases on its repository page | Pinned by commit; ran third-party code with the workflow token | **Replaced** by [`tools/ci/msvc_env.py`](../tools/ci/msvc_env.py) ([#1351](https://github.com/LuisAhumadaMartens/Lux/issues/1351)) |
 
 The Swift consumer package and the Android bindings have no third-party dependencies, and the repository has no
 git submodules or Gradle builds.
 
 ## Follow-up order
 
-1. [#1350](https://github.com/LuisAhumadaMartens/lux/issues/1350): drop `stylelint-config-standard` (done).
-2. [#1351](https://github.com/LuisAhumadaMartens/lux/issues/1351): replace `ilammy/msvc-dev-cmd` (done).
+1. [#1350](https://github.com/LuisAhumadaMartens/Lux/issues/1350): drop `stylelint-config-standard` (done).
+2. [#1351](https://github.com/LuisAhumadaMartens/Lux/issues/1351): replace `ilammy/msvc-dev-cmd` (done).
 
 Repeat this audit when a dependency is added, and at least before each release.

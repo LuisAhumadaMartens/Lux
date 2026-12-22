@@ -26,6 +26,7 @@ function walk(node, visit) {
 export function remarkRepositoryLinks({ base, repository, branch }) {
   const blobPrefix = `${repository}/blob/${branch}/`;
   const treePrefix = `${repository}/tree/${branch}/`;
+  const repositoryLower = repository.toLowerCase();
 
   function repositoryUrl(repositoryPath, suffix) {
     const prefix = repositoryPath === '' || repositoryPathIsDirectory(repositoryPath) ? treePrefix : blobPrefix;
@@ -55,8 +56,9 @@ export function remarkRepositoryLinks({ base, repository, branch }) {
   }
 
   function resolveLink(url, source) {
+    const repositoryMatches = url.slice(0, repository.length).toLowerCase() === repositoryLower;
     for (const prefix of [blobPrefix, treePrefix]) {
-      if (url.startsWith(prefix)) {
+      if (repositoryMatches && url.startsWith(prefix.slice(repository.length), repository.length)) {
         const [path, suffix] = splitTarget(url.slice(prefix.length));
         const repositoryPath = decodeURIComponent(path).replace(/\/$/, '');
         return repositoryPath === 'docs' || repositoryPath.startsWith('docs/') ? rewrite(repositoryPath, suffix) : { url };

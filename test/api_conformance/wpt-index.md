@@ -1,6 +1,6 @@
 # WPT index
 
-Maps every web-platform-tests case under `html/semantics/embedded-content/media-elements` to what the API conformance suite does with it ([#100](https://github.com/LuisAhumadaMartens/lux/issues/100), [ADR-0023](../../docs/adr/0023-public-api-surface-and-media-error.md)). Paths are relative to that directory. `tools/api_conformance/check_wpt_index.py` runs as a ctest and fails when a row names a test that does not exist, when a ported test is missing from this page, or when a not-applicable or deferred row has no reason.
+Maps every web-platform-tests case under `html/semantics/embedded-content/media-elements` to what the API conformance suite does with it ([#100](https://github.com/LuisAhumadaMartens/Lux/issues/100), [ADR-0023](../../docs/adr/0023-public-api-surface-and-media-error.md)). Paths are relative to that directory. `tools/api_conformance/check_wpt_index.py` runs as a ctest and fails when a row names a test that does not exist, when a ported test is missing from this page, or when a not-applicable or deferred row has no reason.
 
 Pinned to web-platform-tests `master` as read on 2 November 2026. Files that are not tests (`WEB_FEATURES.yml`, `pitch-detector.js`, `resources/`, `*.headers`) are left out. A directory ending in `/*` stands for every test inside it.
 

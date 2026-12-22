@@ -471,7 +471,7 @@ blocklisted candidate or give a secure stream a non-secure decoder.
 
 ## References
 
-- [D-06 discussion](https://github.com/LuisAhumadaMartens/lux/issues/6)
+- [D-06 discussion](https://github.com/LuisAhumadaMartens/Lux/issues/6)
 - [ADR-0004](0004-web-output-hybrid-mse-webcodecs.md), [ADR-0014](0014-dependency-and-licensing-policy.md),
   [ADR-0016](0016-penumbra-port-contract.md), [ADR-0017](0017-settings-schema-and-configuration.md),
   [ADR-0018](0018-error-model-and-recovery.md), [ADR-0020](0020-observability-logging-tracing-qoe-metrics.md),

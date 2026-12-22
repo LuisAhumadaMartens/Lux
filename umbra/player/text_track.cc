@@ -18,6 +18,7 @@
 #include "umbra/player/events.h"
 #include "umbra/player/srt_parser.h"
 #include "umbra/player/text_cue_id_allocator.h"
+#include "umbra/player/text_track_routing.h"
 
 namespace umbra::player {
 namespace {
@@ -138,6 +139,7 @@ class TextTrack::Impl {
   std::vector<uint64_t> batch_initial_active_ids;
   size_t cue_batch_depth = 0;
   std::vector<std::shared_ptr<Listener>> listeners;
+  std::function<void()> mode_observer;
   std::string subrip_bytes;
   std::string fallback_encoding;
   std::string text_encoding;
@@ -165,6 +167,7 @@ void TextTrack::set_mode(TextTrackMode mode) {
   }
   const bool had_active = !impl_->active_ids.empty();
   impl_->mode = mode;
+  const auto observer = impl_->mode_observer;
   if (mode == TextTrackMode::kDisabled) {
     impl_->active_ids.clear();
     if (had_active && impl_->cue_batch_depth == 0) {
@@ -173,6 +176,14 @@ void TextTrack::set_mode(TextTrackMode mode) {
   } else {
     Update(impl_->playhead);
   }
+  if (observer) {
+    observer();
+  }
+}
+
+void internal::TextTrackModeObserver::Set(TextTrack& track,
+                                          std::function<void()> observer) {
+  track.impl_->mode_observer = std::move(observer);
 }
 
 bool TextTrack::LoadSubRip(std::string bytes, std::string fallback_encoding,

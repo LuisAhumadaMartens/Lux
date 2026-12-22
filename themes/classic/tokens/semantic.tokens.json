@@ -48,11 +48,7 @@
         "$description": "Primary text on base and elevated surfaces.",
         "$extensions": {
           "com.lux": {
-            "tier": "semantic",
-            "contrast": {
-              "against": ["color.surface.base", "color.surface.elevated"],
-              "minimum": 4.5
-            }
+            "tier": "semantic"
           }
         }
       },
@@ -61,11 +57,7 @@
         "$description": "Secondary text on base and elevated surfaces.",
         "$extensions": {
           "com.lux": {
-            "tier": "semantic",
-            "contrast": {
-              "against": ["color.surface.base", "color.surface.elevated"],
-              "minimum": 4.5
-            }
+            "tier": "semantic"
           }
         }
       },
@@ -97,11 +89,7 @@
         "$description": "Control label and icon color on control.background.",
         "$extensions": {
           "com.lux": {
-            "tier": "semantic",
-            "contrast": {
-              "against": ["color.control.background"],
-              "minimum": 4.5
-            }
+            "tier": "semantic"
           }
         }
       }
@@ -120,11 +108,7 @@
         "$description": "Visible keyboard and D-pad focus indicator on base and elevated surfaces.",
         "$extensions": {
           "com.lux": {
-            "tier": "semantic",
-            "contrast": {
-              "against": ["color.surface.base", "color.surface.elevated"],
-              "minimum": 3
-            }
+            "tier": "semantic"
           }
         }
       }

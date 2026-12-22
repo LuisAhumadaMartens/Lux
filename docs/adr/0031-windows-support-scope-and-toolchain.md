@@ -239,8 +239,8 @@ Windows playback milestone is scheduled.
 
 ## References
 
-- [D-35 discussion](https://github.com/LuisAhumadaMartens/lux/issues/35) and
-  [D-19: desktop graphics, audio and UI renderer](https://github.com/LuisAhumadaMartens/lux/issues/19)
+- [D-35 discussion](https://github.com/LuisAhumadaMartens/Lux/issues/35) and
+  [D-19: desktop graphics, audio and UI renderer](https://github.com/LuisAhumadaMartens/Lux/issues/19)
 - [ADR-0001](0001-record-architecture-decisions.md), [ADR-0006](0006-platform-order.md),
   [ADR-0009](0009-toolchain.md), [ADR-0012](0012-repository-topology-and-packaging.md),
   [ADR-0013](0013-cpp-language-standard.md), [ADR-0014](0014-dependency-and-licensing-policy.md),
