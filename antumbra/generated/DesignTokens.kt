@@ -1,6 +1,6 @@
 package cat.lux.designtokens
 
-enum class Theme(val id: String) {
+enum class Scheme(val id: String) {
     DARK("dark"),
     LIGHT("light"),
 }
@@ -27,13 +27,38 @@ enum class DynamicRange(val id: String) {
     HDR("hdr"),
 }
 
+@Deprecated("Use Scheme", ReplaceWith("Scheme"))
+typealias Theme = Scheme
+
 data class Context(
-    val theme: Theme = Theme.DARK,
+    val scheme: Scheme = Scheme.DARK,
     val contrast: Contrast = Contrast.NORMAL,
     val density: Density = Density.DESKTOP,
     val motion: Motion = Motion.FULL,
     val dynamicRange: DynamicRange = DynamicRange.SDR,
-)
+) {
+    @Deprecated("Use scheme", ReplaceWith("scheme"))
+    val theme: Scheme get() = scheme
+
+    @Deprecated("Use the scheme parameter")
+    constructor(
+        contrast: Contrast = Contrast.NORMAL,
+        density: Density = Density.DESKTOP,
+        motion: Motion = Motion.FULL,
+        dynamicRange: DynamicRange = DynamicRange.SDR,
+        theme: Scheme,
+    ) : this(theme, contrast, density, motion, dynamicRange)
+
+    @Deprecated("Use the scheme parameter")
+    fun copy(
+        contrast: Contrast = this.contrast,
+        density: Density = this.density,
+        motion: Motion = this.motion,
+        dynamicRange: DynamicRange = this.dynamicRange,
+        theme: Scheme,
+    ): Context = copy(scheme = theme, contrast = contrast, density = density,
+                      motion = motion, dynamicRange = dynamicRange)
+}
 
 enum class ColorSpace(val id: String) {
     SRGB("srgb"),
@@ -161,34 +186,34 @@ class Tokens(context: Context = Context(), overrides: Overrides = Overrides()) {
             ?: select(Defaults.lux_token_color_saccent_splayed, context)
     val lux_token_color_sborder_ssubtle: Color =
         overrides.lux_token_color_sborder_ssubtle
-            ?: select(Defaults.lux_token_color_sborder_ssubtle, context, Modifier.THEME, Modifier.CONTRAST)
+            ?: select(Defaults.lux_token_color_sborder_ssubtle, context, Modifier.SCHEME, Modifier.CONTRAST)
     val lux_token_color_scontrol_sbackground: Color =
         overrides.lux_token_color_scontrol_sbackground
-            ?: select(Defaults.lux_token_color_scontrol_sbackground, context, Modifier.THEME, Modifier.CONTRAST)
+            ?: select(Defaults.lux_token_color_scontrol_sbackground, context, Modifier.SCHEME, Modifier.CONTRAST)
     val lux_token_color_scontrol_sdisabled: Color =
         overrides.lux_token_color_scontrol_sdisabled
-            ?: select(Defaults.lux_token_color_scontrol_sdisabled, context, Modifier.THEME, Modifier.CONTRAST)
+            ?: select(Defaults.lux_token_color_scontrol_sdisabled, context, Modifier.SCHEME, Modifier.CONTRAST)
     val lux_token_color_scontrol_sforeground: Color =
         overrides.lux_token_color_scontrol_sforeground
-            ?: select(Defaults.lux_token_color_scontrol_sforeground, context, Modifier.THEME, Modifier.CONTRAST)
+            ?: select(Defaults.lux_token_color_scontrol_sforeground, context, Modifier.SCHEME, Modifier.CONTRAST)
     val lux_token_color_scontrol_shover: Color =
         overrides.lux_token_color_scontrol_shover
-            ?: select(Defaults.lux_token_color_scontrol_shover, context, Modifier.THEME, Modifier.CONTRAST)
+            ?: select(Defaults.lux_token_color_scontrol_shover, context, Modifier.SCHEME, Modifier.CONTRAST)
     val lux_token_color_scontrol_spressed: Color =
         overrides.lux_token_color_scontrol_spressed
-            ?: select(Defaults.lux_token_color_scontrol_spressed, context, Modifier.THEME, Modifier.CONTRAST)
+            ?: select(Defaults.lux_token_color_scontrol_spressed, context, Modifier.SCHEME, Modifier.CONTRAST)
     val lux_token_color_sfocus_sring: Color =
         overrides.lux_token_color_sfocus_sring
-            ?: select(Defaults.lux_token_color_sfocus_sring, context, Modifier.THEME, Modifier.CONTRAST)
+            ?: select(Defaults.lux_token_color_sfocus_sring, context, Modifier.SCHEME, Modifier.CONTRAST)
     val lux_token_color_ssurface_sbase: Color =
         overrides.lux_token_color_ssurface_sbase
-            ?: select(Defaults.lux_token_color_ssurface_sbase, context, Modifier.THEME, Modifier.CONTRAST)
+            ?: select(Defaults.lux_token_color_ssurface_sbase, context, Modifier.SCHEME, Modifier.CONTRAST)
     val lux_token_color_ssurface_selevated: Color =
         overrides.lux_token_color_ssurface_selevated
-            ?: select(Defaults.lux_token_color_ssurface_selevated, context, Modifier.THEME, Modifier.CONTRAST)
+            ?: select(Defaults.lux_token_color_ssurface_selevated, context, Modifier.SCHEME, Modifier.CONTRAST)
     val lux_token_color_ssurface_soverlay: Color =
         overrides.lux_token_color_ssurface_soverlay
-            ?: select(Defaults.lux_token_color_ssurface_soverlay, context, Modifier.THEME, Modifier.CONTRAST)
+            ?: select(Defaults.lux_token_color_ssurface_soverlay, context, Modifier.SCHEME, Modifier.CONTRAST)
     val lux_token_color_ssurface_sscrim: Color =
         overrides.lux_token_color_ssurface_sscrim
             ?: select(Defaults.lux_token_color_ssurface_sscrim, context)
@@ -197,10 +222,10 @@ class Tokens(context: Context = Context(), overrides: Overrides = Overrides()) {
             ?: select(Defaults.lux_token_color_stext_sdisabled, context)
     val lux_token_color_stext_sprimary: Color =
         overrides.lux_token_color_stext_sprimary
-            ?: select(Defaults.lux_token_color_stext_sprimary, context, Modifier.THEME, Modifier.CONTRAST)
+            ?: select(Defaults.lux_token_color_stext_sprimary, context, Modifier.SCHEME, Modifier.CONTRAST)
     val lux_token_color_stext_ssecondary: Color =
         overrides.lux_token_color_stext_ssecondary
-            ?: select(Defaults.lux_token_color_stext_ssecondary, context, Modifier.THEME, Modifier.CONTRAST)
+            ?: select(Defaults.lux_token_color_stext_ssecondary, context, Modifier.SCHEME, Modifier.CONTRAST)
     val lux_token_elevation_smodal: List<ShadowLayer> =
         overrides.lux_token_elevation_smodal
             ?: select(Defaults.lux_token_elevation_smodal, context)
@@ -455,7 +480,7 @@ class Tokens(context: Context = Context(), overrides: Overrides = Overrides()) {
 }
 
 private enum class Modifier {
-    THEME,
+    SCHEME,
     CONTRAST,
     DENSITY,
     MOTION,
@@ -466,7 +491,7 @@ private fun <T> select(values: List<T>, context: Context, vararg modifiers: Modi
     var index = 0
     for (modifier in modifiers) {
         index = when (modifier) {
-            Modifier.THEME -> index * Theme.entries.size + context.theme.ordinal
+            Modifier.SCHEME -> index * Scheme.entries.size + context.scheme.ordinal
             Modifier.CONTRAST -> index * Contrast.entries.size + context.contrast.ordinal
             Modifier.DENSITY -> index * Density.entries.size + context.density.ordinal
             Modifier.MOTION -> index * Motion.entries.size + context.motion.ordinal

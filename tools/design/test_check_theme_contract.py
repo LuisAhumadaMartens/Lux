@@ -2,6 +2,7 @@ import contextlib
 import copy
 import io
 import pathlib
+import tempfile
 import unittest
 
 import check_theme_contract as check
@@ -354,7 +355,7 @@ class AgreementTest(unittest.TestCase):
 
 
 class TokenAndIconTest(unittest.TestCase):
-    catalogue = token_model.load(ROOT / "design" / "tokens")
+    catalogue = token_model.load(ROOT / "themes/classic/tokens")
 
     def test_the_contract_lists_every_token_with_its_type(self):
         self.assertEqual(check.token_errors(CONTRACT, self.catalogue), [])
@@ -371,6 +372,57 @@ class TokenAndIconTest(unittest.TestCase):
         retyped = copy.deepcopy(CONTRACT)
         retyped["tokens"]["semantic"]["color.surface.base"] = "dimension"
         self.assertTrue(any("type dimension" in m for m in check.token_errors(retyped, self.catalogue)))
+
+    def test_pairs_require_one_role_and_known_colours(self):
+        for edit, expected in [
+            (lambda pairs: pairs[0].pop("role"), "one recognised role"),
+            (lambda pairs: pairs[0].update(role=["graphic", "text"]), "one recognised role"),
+            (lambda pairs: pairs.append({**pairs[0], "role": "exempt"}), "duplicate contrast pair"),
+            (lambda pairs: pairs[0].update(background="radius.medium"), "must name a color"),
+        ]:
+            contract = copy.deepcopy(CONTRACT)
+            edit(contract["contrastPairs"])
+            self.assertTrue(any(expected in msg for msg in check.token_errors(contract, self.catalogue)))
+
+    def test_the_reviewed_pairs_and_their_roles(self):
+        pairs = {(pair["foreground"], pair["background"]): pair["role"] for pair in CONTRACT["contrastPairs"]}
+        expected = {(text, surface): role
+                    for text, role in [("color.text.primary", "text"), ("color.text.secondary", "text"),
+                                       ("color.focus.ring", "graphic")]
+                    for surface in ["color.surface.base", "color.surface.elevated"]}
+        expected["color.control.foreground", "color.control.background"] = "text"
+        for suffix in ["", ".hover", ".focus", ".pressed", ".disabled"]:
+            expected["player.button.foreground" + suffix, "player.button.background" + suffix] = (
+                "exempt" if suffix == ".disabled" else "text")
+        self.assertEqual(pairs, expected)
+
+    def test_dimension_ranges_cover_each_density_with_ordered_bounds(self):
+        for edit, expected in [
+            (lambda densities: densities.pop("tablet"), "every density"),
+            (lambda densities: densities["tv"].update(maximum=1), "invalid bounds"),
+        ]:
+            contract = copy.deepcopy(CONTRACT)
+            edit(contract["dimensionRanges"]["target.minimum"])
+            self.assertTrue(any(expected in msg for msg in check.token_errors(contract, self.catalogue)))
+
+    def test_metadata_and_default_aliases_match_the_staged_sources(self):
+        for field, value in [
+            ("description", ""), ("stability", "new"), ("defaultAlias", "player.focus.ring"),
+        ]:
+            contract = copy.deepcopy(CONTRACT)
+            contract["tokenMetadata"]["player.button.background"][field] = value
+            self.assertTrue(any("player.button.background" in m for m in check.token_errors(contract, self.catalogue)))
+
+    def test_design_rejects_authored_values_even_under_an_unexpected_filename(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = pathlib.Path(temporary)
+            contract = directory / "contract"
+            contract.mkdir()
+            data = contract / "extra.json"
+            for value in ['{"token": {"$value": ["Avenir Next"]}}', '{"size": {"value": 44, "unit": "px"}}',
+                          '{"palette": [{"colorSpace": "srgb", "components": [0,0,0]}]}']:
+                data.write_text(value, encoding="utf-8")
+                self.assertTrue(any("authored theme values" in m for m in check.design_value_errors(directory)))
 
     def test_the_icon_set_matches_the_contract(self):
         document = check.load_json(ROOT / "design/icons/icons.json")
