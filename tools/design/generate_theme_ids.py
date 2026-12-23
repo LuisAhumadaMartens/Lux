@@ -218,9 +218,6 @@ def render_reference(families):
         "The identifiers carry names and types and no values. A renderer reads the value of an identifier",
         "from the resolved theme that the engine publishes beside the view model.",
         "",
-        f"\\namespace {NAMESPACE}",
-        "Design tokens for C++ renderers: contexts, value types and identifiers.",
-        "",
         f"\\enum {NAMESPACE}::TokenType",
         "The type of a token value.",
     ]

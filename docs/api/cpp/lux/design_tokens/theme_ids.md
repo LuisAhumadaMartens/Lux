@@ -5,9 +5,6 @@ Generated from design/contract/contract.json by `python3 tools/design/generate_t
 The identifiers carry names and types and no values. A renderer reads the value of an identifier
 from the resolved theme that the engine publishes beside the view model.
 
-\namespace lux::design_tokens
-Design tokens for C++ renderers: contexts, value types and identifiers.
-
 \enum lux::design_tokens::TokenType
 The type of a token value.
 
