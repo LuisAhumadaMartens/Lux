@@ -14,6 +14,10 @@ std::string_view ThemeSectionName(ThemeSection section) {
       return "theme_tokens";
     case ThemeSection::kIcons:
       return "theme_icons";
+    case ThemeSection::kAnimations:
+      return "theme_animations";
+    case ThemeSection::kSurfaces:
+      return "theme_surfaces";
   }
   return {};
 }
