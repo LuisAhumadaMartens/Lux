@@ -246,7 +246,9 @@ jobs:
           adb shell getconf PAGE_SIZE | tee "$RUNNER_TEMP/page-size.txt"
           test "$(tr -d '\r\n' < "$RUNNER_TEMP/page-size.txt")" = 16384
           adb logcat -c
-          adb install packages/antumbra/apps/android-sample/build/outputs/apk/release/android-sample-release.apk
+          apk="$(find packages -name android-sample-release.apk -print -quit)"
+          test -n "$apk"
+          adb install "$apk"
           adb shell am start -W -n cat.lux.sample/.MainActivity
           for _ in $(seq 1 30); do
             adb logcat -d -s LuxSample:I > "$RUNNER_TEMP/sample.log"
