@@ -52,6 +52,20 @@ private final class PlayLog {
 }
 
 @MainActor
+private final class LoadProbe {
+    var outcome: String?
+    var task: Task<Void, Never>?
+
+    func cancel() {
+        task?.cancel()
+    }
+
+    func finish() async {
+        await task?.value
+    }
+}
+
+@MainActor
 private final class ConformanceHarness {
     static let source = "https://example.test/media.mp4"
 
@@ -78,6 +92,27 @@ private final class ConformanceHarness {
         self.driver = driver
         self.player = player
         (finishedPlays, finishedPlay) = AsyncStream<Void>.makeStream()
+    }
+
+    func startLoad(_ source: String) async -> LoadProbe {
+        let player = self.player
+        let probe = LoadProbe()
+        await withCheckedContinuation { (started: CheckedContinuation<Void, Never>) in
+            probe.task = Task { @MainActor in
+                started.resume()
+                do {
+                    try await player.load(source)
+                    probe.outcome = "ok"
+                } catch let error as LuxMediaError {
+                    probe.outcome = "media:\(error.code)"
+                } catch is CancellationError {
+                    probe.outcome = "cancelled"
+                } catch {
+                    probe.outcome = "\(error)"
+                }
+            }
+        }
+        return probe
     }
 
     @discardableResult
@@ -449,6 +484,244 @@ final class EventTraceConformanceTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? LuxError, .invalidHandle)
         }
+    }
+
+    @MainActor
+    func testLoadReturnsOnceTheMetadataIsLoaded() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        let load = await harness.startLoad(ConformanceHarness.source)
+        harness.player.drainEvents()
+        XCTAssertNil(load.outcome)
+        XCTAssertEqual(try harness.player.source, ConformanceHarness.source)
+        try harness.driver.step("open")
+        harness.player.drainEvents()
+        await load.finish()
+        XCTAssertEqual(load.outcome, "ok")
+        XCTAssertGreaterThan(try harness.player.readyState, 0)
+        await harness.finish()
+    }
+
+    @MainActor
+    func testLoadThrowsTheMediaErrorWhenTheSourceFailsToOpen() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        let load = await harness.startLoad(ConformanceHarness.source)
+        try harness.driver.step("fail_open")
+        harness.player.drainEvents()
+        await load.finish()
+        XCTAssertEqual(load.outcome, "media:4")
+        await harness.finish()
+    }
+
+    @MainActor
+    func testLoadingAnEmptySourceThrowsSourceNotSupported() async throws {
+        let player = try LuxPlayer()
+        do {
+            try await player.load("")
+            XCTFail("An empty source loaded")
+        } catch let error as LuxMediaError {
+            XCTAssertEqual(error.code, 4)
+        }
+        try player.close()
+    }
+
+    @MainActor
+    func testANewLoadAbortsThePendingOneAndWaitsForItsOwnMetadata() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        let first = await harness.startLoad(ConformanceHarness.source)
+        let second = await harness.startLoad("https://example.test/replacement.mp4")
+        await first.finish()
+        XCTAssertEqual(first.outcome, "media:1")
+        XCTAssertNil(second.outcome)
+        try harness.driver.step("open")
+        harness.player.drainEvents()
+        await second.finish()
+        XCTAssertEqual(second.outcome, "ok")
+        await harness.finish()
+    }
+
+    @MainActor
+    func testSettingTheSourceAbortsAPendingLoad() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        let load = await harness.startLoad(ConformanceHarness.source)
+        try harness.player.setSource("https://example.test/replacement.mp4")
+        await load.finish()
+        XCTAssertEqual(load.outcome, "media:1")
+        await harness.finish()
+    }
+
+    @MainActor
+    func testReloadingAbortsAPendingLoad() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        let load = await harness.startLoad(ConformanceHarness.source)
+        try harness.player.load()
+        await load.finish()
+        XCTAssertEqual(load.outcome, "media:1")
+        await harness.finish()
+    }
+
+    @MainActor
+    func testALoadThatReachedMetadataSucceedsEvenIfReplacedBeforeItsEventsAreRead() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        let load = await harness.startLoad(ConformanceHarness.source)
+        try harness.driver.step("open")
+        try harness.player.setSource("https://example.test/replacement.mp4")
+        await load.finish()
+        XCTAssertEqual(load.outcome, "ok")
+        await harness.finish()
+    }
+
+    @MainActor
+    func testClosingThePlayerAbortsAPendingLoad() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        let load = await harness.startLoad(ConformanceHarness.source)
+        try harness.player.close()
+        await load.finish()
+        XCTAssertEqual(load.outcome, "media:1")
+        await harness.finish()
+    }
+
+    @MainActor
+    func testCancellingTheWaitLeavesTheLoadRunning() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.driver.step("set_src", 3000)
+        let load = await harness.startLoad(ConformanceHarness.source)
+        load.cancel()
+        await load.finish()
+        XCTAssertEqual(load.outcome, "cancelled")
+        try harness.driver.step("open")
+        harness.player.drainEvents()
+        XCTAssertGreaterThan(try harness.player.readyState, 0)
+        await harness.finish()
+    }
+
+    @MainActor
+    func testLoadWithoutPreloadReturnsWhenTheFetchIsSuspended() async throws {
+        let harness = try ConformanceHarness.make()
+        try harness.player.setPreload(.none)
+        try harness.driver.step("set_src", 3000)
+        let load = await harness.startLoad(ConformanceHarness.source)
+        harness.player.drainEvents()
+        await load.finish()
+        XCTAssertEqual(load.outcome, "ok")
+        XCTAssertEqual(try harness.player.readyState, 0)
+        await harness.finish()
+    }
+
+    @MainActor
+    func testLoadOnAClosedPlayerThrowsInvalidHandle() async throws {
+        let player = try LuxPlayer()
+        try player.close()
+        do {
+            try await player.load(ConformanceHarness.source)
+            XCTFail("A closed player loaded")
+        } catch let error as LuxError {
+            XCTAssertEqual(error, .invalidHandle)
+        }
+    }
+
+    @MainActor
+    func testAudioAndVideoTracksAreReadAndSelectedAsValues() async throws {
+        let harness = try ConformanceHarness.make()
+        let player = harness.player
+        XCTAssertEqual(try player.audioTracks, [])
+        XCTAssertEqual(try player.videoTracks, [])
+        try harness.driver.step("set_src", 3000)
+        try player.setSource(ConformanceHarness.source)
+        try harness.driver.step("open")
+        player.drainEvents()
+        let audio = try player.audioTracks
+        XCTAssertEqual(audio.map(\.id), ["audio-en", "audio-es"])
+        XCTAssertEqual(audio.map(\.kind), [.main, .alternative])
+        XCTAssertEqual(audio.map(\.label), ["English", "Spanish"])
+        XCTAssertEqual(audio.map(\.language), ["en", "es"])
+        XCTAssertEqual(audio.map(\.isEnabled), [true, false])
+        let video = try player.videoTracks
+        XCTAssertEqual(video.map(\.id), ["video-low", "video-high"])
+        XCTAssertEqual(video.map(\.kind), [.main, .alternative])
+        XCTAssertEqual(video.map(\.label), ["360p", "720p"])
+        XCTAssertEqual(video.map(\.language), ["", ""])
+        XCTAssertEqual(video.map(\.isSelected), [true, false])
+        XCTAssertEqual(video.map(\.height), [360, 720])
+        XCTAssertEqual(video.map(\.bitrateBitsPerSecond), [500_000, 1_500_000])
+        XCTAssertEqual(video.map(\.codec), ["avc1.64001f", "avc1.64001f"])
+        XCTAssertFalse(try player.selectAudioTrack("missing"))
+        XCTAssertFalse(try player.selectVideoTrack("missing"))
+        XCTAssertTrue(try player.selectAudioTrack("audio-es"))
+        XCTAssertEqual(try player.audioTracks.map(\.isEnabled), [false, true])
+        XCTAssertTrue(try player.selectVideoTrack("video-high"))
+        XCTAssertEqual(try player.videoTracks.map(\.isSelected), [false, true])
+        XCTAssertTrue(try player.clearVideoTrackSelection())
+        await harness.finish()
+        XCTAssertThrowsError(try player.audioTracks) { error in
+            XCTAssertEqual(error as? LuxError, .invalidHandle)
+        }
+    }
+
+    @MainActor
+    func testTextTracksAreReadAsValuesAndTheirModeIsSet() throws {
+        let player = try LuxPlayer()
+        XCTAssertEqual(try player.textTracks, [])
+        try addTextTrack(to: player, kind: LUX_TEXT_TRACK_CAPTIONS, label: "English", language: "en")
+        try addTextTrack(to: player, kind: LUX_TEXT_TRACK_SUBTITLES, label: "Español", language: "es")
+        let added = try player.textTracks
+        XCTAssertEqual(added.map(\.kind), [.captions, .subtitles])
+        XCTAssertEqual(added.map(\.label), ["English", "Español"])
+        XCTAssertEqual(added.map(\.language), ["en", "es"])
+        XCTAssertEqual(added.map(\.mode), [.disabled, .disabled])
+        try player.setTextTrackMode(.showing, at: 1)
+        XCTAssertEqual(try player.textTracks.map(\.mode), [.disabled, .showing])
+        try player.setTextTrackMode(.hidden, at: 0)
+        XCTAssertEqual(try player.textTracks.map(\.mode), [.hidden, .showing])
+        for index in [-1, 2] {
+            XCTAssertThrowsError(try player.setTextTrackMode(.showing, at: index)) { error in
+                XCTAssertEqual(error as? LuxError, .invalidArgument)
+            }
+        }
+        XCTAssertThrowsError(try player.setTextTrackMode(.unknown(99), at: 0)) { error in
+            XCTAssertEqual(error as? LuxError, .invalidArgument)
+        }
+        try player.close()
+    }
+
+    @MainActor
+    func testStatisticsReportOnlyWhatThePlayerHasMeasured() async throws {
+        let harness = try ConformanceHarness.make()
+        let player = harness.player
+        try harness.driver.step("set_src", 3000)
+        try player.setSource(ConformanceHarness.source)
+        try harness.driver.step("open")
+        player.drainEvents()
+        let statistics = try player.statistics
+        XCTAssertEqual(statistics.unstableDebug.playbackPath, .pipeline)
+        XCTAssertEqual(statistics.unstableDebug.playbackPathReason, .default)
+        XCTAssertNil(statistics.unstableDebug.renditionCapHeight)
+        XCTAssertNil(statistics.unstableDebug.renditionCapReason)
+        XCTAssertNil(statistics.averageInitialStartupTime)
+        XCTAssertNil(statistics.liveLatencyMilliseconds)
+        await harness.finish()
+        XCTAssertThrowsError(try player.statistics) { error in
+            XCTAssertEqual(error as? LuxError, .invalidHandle)
+        }
+    }
+
+    @MainActor
+    private func addTextTrack(to player: LuxPlayer, kind: Int32, label: String, language: String) throws {
+        var track: lux_track_handle = 0
+        let status = label.withCString { labelBytes in
+            language.withCString { languageBytes in
+                lux_player_add_text_track(player.rawHandle, UInt32(kind), labelBytes, label.utf8.count,
+                                          languageBytes, language.utf8.count, &track)
+            }
+        }
+        XCTAssertEqual(status, LUX_STATUS_OK)
+        XCTAssertEqual(lux_text_track_release(track), LUX_STATUS_OK)
     }
 
     @MainActor

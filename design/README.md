@@ -149,7 +149,7 @@ OKLCH is the default authoring space ([ADR-0068](../docs/adr/0068-author-token-c
 Write a colour as:
 
 ```json
-{ "colorSpace": "oklch", "components": [0.6848, 0.1479, 237.32], "hex": "#0ea5e9" }
+{ "colorSpace": "oklch", "components": [0.662, 0.187, 249.8], "hex": "#0096ff" }
 ```
 
 - `components` are lightness from 0 to 1, chroma from 0 to 1 and hue in degrees from 0 up to, but not including,
