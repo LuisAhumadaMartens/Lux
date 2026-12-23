@@ -103,7 +103,7 @@ public class LuxAudioCodec private constructor(
         }
     }
 
-    override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) = Unit
+    override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat): Unit = Unit
 
     override fun onError(codec: MediaCodec, error: MediaCodec.CodecException) {
         Log.w(TAG, "codec error " + error.diagnosticInfo, error)
