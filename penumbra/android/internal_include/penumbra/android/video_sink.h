@@ -43,6 +43,7 @@ class AndroidVideoSink final : public VideoSink {
   const std::unique_ptr<VsyncSource> vsync_;
   std::mutex mutex_;
   std::shared_ptr<VideoFrameSource> frames_;
+  bool stopped_ = false;
   std::array<int64_t, kIntervals> intervals_{};
   size_t interval_count_ = 0;
   int64_t previous_frame_ns_ = 0;

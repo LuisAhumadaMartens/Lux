@@ -220,6 +220,28 @@ TEST_F(VideoDecoderTest, FlushStartsANewGeneration) {
   EXPECT_EQ(decoder_->Flush(2).code(), absl::StatusCode::kInvalidArgument);
 }
 
+TEST_F(VideoDecoderTest, IgnoresStaleTicketsAndRefusesFutureOnes) {
+  Create();
+  ASSERT_TRUE(decoder_->Flush(2).ok());
+  sequence_->Drain();
+  EXPECT_TRUE(Write({Sample(0, true)}, 1).ok());
+  EXPECT_TRUE(decoder_->EndOfStream(1).ok());
+  EXPECT_EQ(Write({Sample(0, true)}, 3).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(decoder_->EndOfStream(3).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_TRUE(Write({Sample(0, true)}, 2).ok());
+}
+
+TEST_F(VideoDecoderTest, ReportsAnEventThatCouldNotBeDelivered) {
+  Create();
+  callbacks_->delivery = absl::ResourceExhaustedError("the runner is full");
+  ASSERT_TRUE(Write({Sample(1, true)}).ok());
+  Input(0);
+  Output(9, kFrameUs);
+  EXPECT_EQ(Write({Sample(2)}).code(), absl::StatusCode::kResourceExhausted);
+}
+
 TEST_F(VideoDecoderTest, DrainsToEndOfStream) {
   Create();
   ASSERT_TRUE(decoder_->EndOfStream(1).ok());

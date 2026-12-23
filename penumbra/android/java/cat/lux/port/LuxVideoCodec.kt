@@ -20,9 +20,9 @@ class LuxVideoCodec private constructor(
 ) : MediaCodec.Callback() {
     private val handler = Handler(thread.looper)
     private val lock = Any()
+    private val restartLock = Any()
     private var epoch = 0L
 
-    @Volatile
     private var requestedEpoch = 0L
 
     fun start(): Int = guard { codec.start() }
@@ -57,8 +57,10 @@ class LuxVideoCodec private constructor(
     fun setSurface(surface: Surface): Int = guard { codec.setOutputSurface(surface) }
 
     fun flush(next: Long): Int = guard {
-        requestedEpoch = next
-        codec.flush()
+        synchronized(restartLock) {
+            requestedEpoch = next
+            codec.flush()
+        }
         handler.post { resume(next) }
     }
 
@@ -95,11 +97,14 @@ class LuxVideoCodec private constructor(
     }
 
     private fun resume(next: Long) {
-        if (next != requestedEpoch) {
-            return
+        val status = synchronized(restartLock) {
+            if (next != requestedEpoch) {
+                return
+            }
+            epoch = next
+            guard { codec.start() }
         }
-        epoch = next
-        if (guard { codec.start() } == FATAL) {
+        if (status == FATAL) {
             report { nativeOnError(it, false) }
         }
     }
