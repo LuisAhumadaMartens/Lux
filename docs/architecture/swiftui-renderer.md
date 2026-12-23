@@ -75,6 +75,9 @@ in the headless UI and match the D-pad model on Google TV.
   `@FocusState` mirrors `focus.target` in both directions: the machine's choice moves the system focus, and a focus
   change from the focus engine is sent back as `focus(controlID:)`. Controls that are hidden or disabled never take
   focus.
+- The system focus engine moves focus between controls. Only the scrubber also passes left and right to the machine,
+  because there they seek. The volume control leaves them to the focus engine: if the machine handled the same press,
+  focus would sometimes move twice and skip the next control.
 - When the overlay appears with nothing focused, `focusChrome` puts focus on the machine's default control, which is
   play/pause.
 - While the overlay is hidden, a full-screen remote surface takes the input so that any press or move shows the
@@ -93,8 +96,8 @@ The commit delay and the scheduler are injectable, so the tests drive them witho
 exercise the remote controller and the headless machine. On Apple TV simulators, the `LuxRemote` Xcode scheme uses
 [XCUIRemote](https://developer.apple.com/documentation/xcuiautomation/xcuiremote) to traverse the idle control
 row in both directions. It checks that directional input skips unavailable controls and keeps focus on visible,
-enabled controls at the edges of the row. A second test verifies that three presses of Back close Settings, hide
-the controls, and return to the host. The Apple workflow publishes both cases in `Remote.xcresult` and
+enabled controls at the edges of the row, and crosses the volume control repeatedly. A second test verifies that three
+presses of Back close Settings, hide the controls, and return to the host. The Apple workflow publishes both cases in `Remote.xcresult` and
 `remote-junit.xml`.
 
 To repeat the UI test after packaging the tvOS simulator slice, run the following from the repository root.
