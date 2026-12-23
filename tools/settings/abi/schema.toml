@@ -413,6 +413,8 @@ values = [
   { name = "ToggleCaptions", c_name = "TOGGLE_CAPTIONS", value = 41 },
   { name = "SeekToLive", c_name = "SEEK_TO_LIVE", value = 42 },
   { name = "AdClickThrough", c_name = "AD_CLICK_THROUGH", value = 43 },
+  { name = "PointerTrackDistance", c_name = "POINTER_TRACK_DISTANCE", value = 44 },
+  { name = "CycleTimeMode", c_name = "CYCLE_TIME_MODE", value = 45 },
 ]
 
 [event_struct]

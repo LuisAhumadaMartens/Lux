@@ -1,0 +1,328 @@
+{
+  "$schema": "https://lux.cat/schemas/theme/1/theme.schema.json",
+  "format": 1,
+  "id": "cat.lux.theme.edge",
+  "name": "Edge",
+  "version": "1.0.0",
+  "description": "A scrubber flush with the bottom edge under a glass dock, a segmented track with chapter marks, remaining time on the right and an ambient fill.",
+  "licence": "Apache-2.0",
+  "requires": { "contract": 1 },
+  "schemes": ["dark", "light"],
+  "fit": "cover",
+  "sizing": "fixed",
+  "aspectRatio": "21:9",
+  "tokens": {
+    "base": [
+      "tokens/primitives.tokens.json",
+      "tokens/semantic.tokens.json",
+      "tokens/components.tokens.json"
+    ],
+    "contexts": {
+      "scheme": { "light": ["tokens/scheme-light.tokens.json"] },
+      "contrast": { "high": ["tokens/contrast-high.tokens.json"] },
+      "density": {
+        "phone": ["tokens/density-phone.tokens.json"],
+        "tablet": ["tokens/density-tablet.tokens.json"],
+        "tv": ["tokens/density-tv.tokens.json"]
+      },
+      "motion": { "reduced": ["tokens/motion-reduced.tokens.json"] },
+      "dynamic-range": { "hdr": ["tokens/dynamic-range-hdr.tokens.json"] }
+    }
+  },
+  "options": {
+    "accent": {
+      "description": "Accent colour of the played track.",
+      "values": ["blue", "amber"],
+      "default": "blue",
+      "tokens": { "amber": ["tokens/accent-amber.tokens.json"] }
+    },
+    "dock": {
+      "description": "Whether the buttons sit in a floating dock or directly over the picture.",
+      "values": ["floating", "bare"],
+      "default": "floating",
+      "settings": { "bare": { "ui.surface.glass.enabled": false } }
+    }
+  },
+  "routeControls": {
+    "airplay": { "tint": "{color.control.foreground}", "size": "{target.minimum}" },
+    "cast": { "tint": "{color.control.foreground}" }
+  },
+  "icons": {
+    "play": "icons/play.svg",
+    "pause": "icons/pause.svg",
+    "volume_on": "icons/volume-on.svg",
+    "volume_low": "icons/volume-low.svg",
+    "volume_off": "icons/volume-off.svg",
+    "fullscreen_enter": "icons/fullscreen-enter.svg",
+    "fullscreen_exit": "icons/fullscreen-exit.svg",
+    "settings": "icons/settings.svg",
+    "skip_ad": "icons/skip-ad.svg",
+    "error": "icons/error.svg",
+    "dot": "icons/dot.svg",
+    "seek": "icons/seek.svg",
+    "seek_back": "icons/seek-back.svg",
+    "seek_forward": "icons/seek-forward.svg",
+    "pip": "icons/pip.svg",
+    "captions": "icons/captions.svg",
+    "spinner": "icons/spinner.svg",
+    "open_external": "icons/open-external.svg"
+  },
+  "decorations": {
+    "dock_edge": "decorations/dock-edge.svg",
+    "seek_ripple": "decorations/seek-ripple.svg",
+    "seek_ripple_wide": "decorations/seek-ripple-wide.svg"
+  },
+  "animations": {
+    "controls.show": {
+      "duration_ms": 220,
+      "tracks": [
+        {
+          "target": "region.bottom",
+          "property": "opacity",
+          "keyframes": [{ "at": 0, "value": 0 }, { "at": 1, "value": 1 }]
+        },
+        {
+          "target": "items",
+          "property": "scale",
+          "stagger_ms": 24,
+          "keyframes": [
+            {
+              "at": 0,
+              "value": [0.8, 0.8],
+              "easing": { "spring": { "stiffness": 320, "damping": 24, "mass": 1 } }
+            },
+            { "at": 1, "value": [1, 1] }
+          ]
+        }
+      ],
+      "reduced": {
+        "duration_ms": 120,
+        "tracks": [
+          {
+            "target": "region.bottom",
+            "property": "opacity",
+            "keyframes": [{ "at": 0, "value": 0 }, { "at": 1, "value": 1 }]
+          }
+        ]
+      }
+    },
+    "fullscreenToggle": {
+      "duration_ms": 260,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "path",
+          "keyframes": [
+            { "at": 0, "value": "fullscreen_enter", "easing": [0.2, 0, 0, 1] },
+            { "at": 1, "value": "fullscreen_exit" }
+          ]
+        }
+      ]
+    },
+    "captionsToggle": {
+      "duration_ms": 200,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "scale",
+          "keyframes": [
+            { "at": 0, "value": [1, 1], "easing": "{motion.easing.standard}" },
+            { "at": 0.5, "value": [1.15, 1.15], "easing": "{motion.easing.standard}" },
+            { "at": 1, "value": [1, 1] }
+          ]
+        }
+      ]
+    },
+    "volume": {
+      "duration_ms": 180,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "scale",
+          "keyframes": [
+            { "at": 0, "value": [1, 1], "easing": "{motion.easing.standard}" },
+            { "at": 0.5, "value": [1.15, 1.15], "easing": "{motion.easing.standard}" },
+            { "at": 1, "value": [1, 1] }
+          ]
+        }
+      ]
+    },
+    "seek": {
+      "duration_ms": 480,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "translate",
+          "keyframes": [
+            { "at": 0, "value": [0, 0], "easing": "{motion.easing.emphasized}" },
+            { "at": 0.4, "value": [0.2, 0], "easing": "{motion.easing.standard}" },
+            { "at": 1, "value": [0, 0] }
+          ]
+        },
+        {
+          "target": "decoration.seek_ripple",
+          "property": "clip",
+          "keyframes": [
+            { "at": 0, "value": "seek_ripple", "easing": "{motion.easing.standard}" },
+            { "at": 1, "value": "seek_ripple_wide" }
+          ]
+        },
+        {
+          "target": "decoration.seek_ripple",
+          "property": "opacity",
+          "keyframes": [{ "at": 0, "value": 0.6 }, { "at": 1, "value": 0 }]
+        }
+      ]
+    },
+    "scrub": {
+      "duration_ms": 160,
+      "tracks": [
+        {
+          "target": "preview",
+          "property": "opacity",
+          "keyframes": [{ "at": 0, "value": 0 }, { "at": 1, "value": 1 }]
+        },
+        {
+          "target": "preview",
+          "property": "scale",
+          "origin": [0.5, 1],
+          "keyframes": [
+            {
+              "at": 0,
+              "value": [0.8, 0.8],
+              "easing": { "spring": { "stiffness": 320, "damping": 24, "mass": 1 } }
+            },
+            { "at": 1, "value": [1, 1] }
+          ]
+        }
+      ],
+      "reduced": {
+        "duration_ms": 100,
+        "tracks": [
+          {
+            "target": "preview",
+            "property": "opacity",
+            "keyframes": [{ "at": 0, "value": 0 }, { "at": 1, "value": 1 }]
+          }
+        ]
+      }
+    },
+    "error": {
+      "duration_ms": 320,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "opacity",
+          "keyframes": [{ "at": 0, "value": 0 }, { "at": 1, "value": 1 }]
+        }
+      ]
+    }
+  },
+  "filters": {
+    "ambient": [
+      { "op": "blur", "radius_percent": 6 },
+      { "op": "saturate", "amount": 1.4 },
+      { "op": "brightness", "amount": 0.6 },
+      { "op": "vignette", "amount": 0.3 }
+    ],
+    "frost": [
+      { "op": "blur", "radius_px": 24 },
+      { "op": "saturate", "amount": 1.6 },
+      { "op": "noise", "amount": 0.03 }
+    ],
+    "frost_refracted": [
+      {
+        "op": "effect",
+        "name": "cat.lux.effect.refraction",
+        "parameters": { "strength": 0.4 },
+        "fallback": [{ "op": "blur", "radius_px": 24 }, { "op": "saturate", "amount": 1.6 }]
+      }
+    ]
+  },
+  "surfaces": {
+    "dock": {
+      "kind": "glass",
+      "filter": "frost",
+      "tint": "{color.surface.overlay}",
+      "fallback": "{color.surface.elevated}",
+      "decoration": "dock_edge"
+    },
+    "bare": { "kind": "none" }
+  },
+  "layoutDefaults": { "desktop": "edge", "mobile": "hybrid", "tv": "edge" },
+  "layouts": {
+    "edge": {
+      "description": "Buttons in a dock, scrubber flush with the bottom edge.",
+      "classes": ["desktop", "mobile", "tv"],
+      "slots": {
+        "leading": ["play_pause", "mute", "volume", "live"],
+        "trailing": ["settings", "fullscreen"]
+      },
+      "rest": "trailing",
+      "regions": {
+        "bottom": {
+          "surface": "dock",
+          "rows": [
+            [
+              { "item": "slot", "slot": "leading" },
+              { "item": "spacer", "grow": true },
+              { "item": "time_secondary" },
+              { "item": "slot", "slot": "trailing" }
+            ]
+          ]
+        },
+        "edge": { "surface": "bare", "rows": [[{ "item": "progress", "grow": true }]] }
+      }
+    },
+    "hybrid": {
+      "description": "Transport in the centre, the rest in a top bar, time over an edge-flush scrubber.",
+      "classes": ["mobile"],
+      "slots": {
+        "centre": ["play_pause"],
+        "top_trailing": ["settings"],
+        "trailing": ["mute", "fullscreen"],
+        "leading": ["live"]
+      },
+      "rest": "top_trailing",
+      "regions": {
+        "top": {
+          "rows": [
+            [
+              { "item": "title" },
+              { "item": "spacer", "grow": true },
+              { "item": "slot", "slot": "top_trailing" }
+            ]
+          ]
+        },
+        "centre": { "rows": [[{ "item": "slot", "slot": "centre" }]] },
+        "bottom": {
+          "rows": [
+            [
+              { "item": "slot", "slot": "leading" },
+              { "item": "spacer", "grow": true },
+              { "item": "time_secondary" },
+              { "item": "slot", "slot": "trailing" }
+            ]
+          ]
+        },
+        "edge": { "rows": [[{ "item": "progress", "grow": true }]] }
+      }
+    }
+  },
+  "settings": {
+    "ui.progress.rest": "line",
+    "ui.progress.wake": "hover",
+    "ui.progress.knob": "never",
+    "ui.progress.segments": "chapters",
+    "ui.progress.preview": "thumbnail",
+    "ui.time.mode": "remaining",
+    "ui.time.toggle": ["remaining", "elapsed_total"],
+    "ui.controls.auto_hide_ms": 3000,
+    "ui.controls.idle": "progress",
+    "ui.surface.glass.enabled": true,
+    "ui.video.fill.mode": "ambient",
+    "ui.video.fill.filter": "ambient",
+    "ui.video.fill.color": "{player.video.backdrop}"
+  },
+  "preview": "preview.svg"
+}
