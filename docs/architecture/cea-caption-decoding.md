@@ -72,9 +72,14 @@ the user layer. Integrators can enable `text.follow_system_preference` to use th
 preference at the next media load. It defaults to `false`. An explicit viewer choice takes precedence,
 and `text.auto_select=none` turns off automatic selection.
 
-The macOS desktop port supplies the system preference through Media Accessibility. When a port
-reports no preference, the viewer must explicitly enable captions for automatic selection. The web
-port currently reports no system caption preference. The Apple and Android ports do not supply one yet.
+The macOS desktop port supplies the system preference, with the caption appearance, through Media
+Accessibility. The Apple port for iOS, iPadOS and tvOS supplies the same display type, and reports
+captions as requested only when the user's setting is Always On. The Automatic and Forced Only
+settings express no preference, because the platform leaves the decision to the content. Changes to
+the setting reach the player through the port's caption preferences observer. When a port reports
+no preference, the viewer must explicitly enable captions for automatic selection. The web port
+currently reports no system caption preference, because browsers expose none. The Android port does
+not supply one yet.
 
 Subtitle renditions that the manifest declares are candidates for the same default. These are HLS
 `SUBTITLES` renditions (forced when `FORCED=YES`) and DASH text adaptation sets (forced when they carry the
