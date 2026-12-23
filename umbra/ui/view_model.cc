@@ -116,6 +116,7 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   section.layout = config.layout;
   section.rtl = config.rtl;
   section.control_bar_rtl = config.ControlBarRtl();
+  section.video_fit = config.video_fit;
   return section;
 }
 

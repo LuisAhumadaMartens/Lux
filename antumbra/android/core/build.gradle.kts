@@ -38,6 +38,17 @@ android {
         }
     }
 
+    buildTypes {
+        named("debug") {
+            externalNativeBuild {
+                cmake {
+                    targets += "lux_android_audio_test"
+                    targets += "lux_android_video_test"
+                }
+            }
+        }
+    }
+
     externalNativeBuild {
         cmake {
             path = repositoryRoot.resolve("CMakeLists.txt")
@@ -47,6 +58,10 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    sourceSets.named("main") {
+        kotlin.directories.add(repositoryRoot.resolve("penumbra/android/java").path)
     }
 
     publishing {
