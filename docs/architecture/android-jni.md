@@ -1,0 +1,84 @@
+# Android JNI bindings
+
+The Kotlin SDK reaches Umbra through one boundary: the public C ABI in `umbra/c_api`
+([ADR-0038](../adr/0038-sdk-bindings-through-a-public-c-abi.md)). The JNI layer in
+[`antumbra/android/core/src/main/cpp`](../../antumbra/android/core/src/main/cpp) is handwritten, has no
+fbjni dependency and adds no behaviour of its own. Each native method forwards to one `lux_*` function and turns a
+failed status into a Kotlin exception.
+
+## Registration
+
+`JNI_OnLoad` caches the `JavaVM`, the `LuxException` class and constructor, and `Runnable.run`, then registers
+every native method of `cat.lux.core.LuxNative` with `RegisterNatives`. No `Java_*` symbol is exported, so the
+library keeps hidden visibility apart from `JNI_OnLoad`. A failure in any step makes `System.loadLibrary` throw.
+
+The consumer R8 rules keep `LuxNative`, its native methods and the `LuxException(int)` constructor, because
+native code looks them up by name.
+
+## Threads
+
+The C ABI binds a player to the thread that created it, and every call from another thread returns
+`LUX_STATUS_WRONG_THREAD`. `cat.lux.core.LuxPlayer` therefore requires a `Looper` (the main looper by default)
+and must be created, used and closed on that thread.
+
+The notify hook of ADR-0015 may fire on any Umbra thread and carries no payload. The JNI layer attaches the
+calling thread on demand, calls `Runnable.run` on a global reference to the listener, and detaches the thread
+when it exits through a `pthread` key destructor. `LuxPlayer` coalesces notifications into one posted drain on
+its looper. A pending Java exception raised by the listener is described, cleared and logged, so it never
+unwinds into Umbra. A timer on the same looper (16 ms by default) also drains the queue, because Umbra tasks
+with a delay only run inside C ABI calls.
+
+## References and ownership
+
+- The listener global reference belongs to a native notifier that lives in a registry keyed by an opaque number,
+  not by a pointer. The number is the `user_data` given to the C ABI, so a late notification for a destroyed
+  player finds nothing and returns, and a reused address can never reach the wrong listener.
+- `LuxPlayer.close()` destroys the native player first and then releases the notifier, which deletes the global
+  reference. Closing twice is harmless. Using a closed player throws `IllegalStateException` before any native
+  call.
+- No JNI call creates local references in a loop; temporary references are deleted straight away.
+- `LuxNative.diagnostics()` returns the number of live native players and live global references, which the
+  instrumented leak test compares before and after creating and closing 200 players. Leaked handles are
+  reported, never used for cleanup.
+
+## Data crossing the boundary
+
+- Strings cross as UTF-8 `ByteArray`s, never as modified UTF-8, so supplementary characters and NUL survive.
+- Calls that fill a caller buffer (`get_source`, settings, errors, event detail) ask for the size, allocate and
+  retry up to four times if the value grew in between.
+- Values that may be absent return `NaN` (live latency) or a two-element array (dates); Kotlin exposes them as
+  nullable properties.
+- The event queue is drained with `lux_player_poll_entry_with_detail` into two reusable primitive arrays, and
+  Kotlin builds the generated `LuxEvent` classes from them. Unknown event types are skipped.
+
+## Errors
+
+A status other than `LUX_STATUS_OK` becomes `cat.lux.core.LuxException`, which carries the numeric status and the
+generated `LuxStatus`. Kotlin throws only for programmer errors (a bad argument, a stale handle, the wrong
+thread). Playback errors arrive as `LuxErrorEvent`s and through `LuxPlayer.error`.
+
+`LuxPlayerError.code` is the media error code of HTML's `MediaError`: aborted, network, decode or source not
+supported. `detail` is the catalogue code, read from the `LUX-` number that starts the message, and `rawCode` is the
+number that the C API reports.
+
+`cat.lux.ErrorCode` is generated from `errors/catalogue.toml`, like the C header. The instrumented tests compare
+the native list of `LUX_ERROR_*` codes with the Kotlin enumeration, so a catalogue entry missing from either side
+fails CI.
+
+## Tests
+
+[`LuxPlayerBindingsTest`](../../antumbra/android/core/src/androidTest/kotlin/cat/lux/core/LuxPlayerBindingsTest.kt)
+runs with CheckJNI enabled on every image of the [emulator matrix](android-packaging.md#emulator-tests). CheckJNI
+aborts the process on a JNI error, which fails the run. The tests cover the version handshake, status and error
+code parity, property and settings round trips, exception mapping (wrong thread, bad index, stale handle), use
+after close, the leak check and event delivery on the main looper.
+
+The `androidTest` dependencies (`androidx.test:runner`, `androidx.test.ext:junit` and `junit`) are
+test-only and are not packaged into the AAR.
+
+## Not bound yet
+
+Part of #182 is still open. The C ABI functions for audio and video tracks, text tracks and cues, ad breaks and
+restrictions, timed metadata, the UI view model and captions, and the `Surface` lifetime
+(`ANativeWindow_fromSurface`) have no JNI binding. The `Surface` work waits for the Android Penumbra port, because
+the build uses `LUX_PORT=none`.
