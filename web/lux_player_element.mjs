@@ -4,6 +4,7 @@ import { LuxCaptions } from "./lux_captions.mjs";
 import { LuxUi, LuxUiEffect, luxUiSectionNames } from "./lux_ui.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
 import { SwipeGesture } from "./swipe_gesture.mjs";
+import { measureDigitCell, renderTimecode } from "./timecode.mjs";
 import { formatClock, resolveUiLocale, uiDirection, uiString } from "./ui_format.mjs";
 
 export const FORWARDED_EVENTS = Object.freeze([
@@ -128,7 +129,6 @@ const STYLE = `
   position: relative;
   contain: content;
   color: var(--lux-color-text-primary);
-  font-family: var(--lux-typography-font_family-ui);
   font-size: var(--lux-typography-font_size-body);
   line-height: var(--lux-typography-line_height-compact);
   background: var(--lux-color-surface-base);
@@ -404,6 +404,17 @@ button[data-control="live"][data-live-edge="true"] .icon {
   min-width: calc(var(--lux-target-minimum) * 2);
   font-variant-numeric: tabular-nums;
   color: var(--lux-color-text-secondary);
+}
+.time .digit {
+  display: inline-block;
+  text-align: center;
+}
+.time-probe {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
 }
 .seekbar {
   position: relative;
@@ -682,6 +693,10 @@ export class LuxPlayerElement extends HTMLElement {
   #swallowSpaceKeyUp = false;
   #menuWasOpen = false;
   #menuOpener = null;
+  #timeText = null;
+  #timeCells = null;
+  #timeProbe = null;
+  #timeObserver = null;
   #frameListener = (event) => this.#applyFrame(event.detail);
   #effectListener = (event) => this.#onEffect(event.detail);
   #tick = () => {
@@ -701,10 +716,15 @@ export class LuxPlayerElement extends HTMLElement {
     this.#applyLanguage();
     this.#syncPlayheadLoop();
     this.#render();
+    this.#remeasureTimeCells();
+    this.#timeObserver = new ResizeObserver(() => this.#remeasureTimeCells());
+    this.#timeObserver.observe(this.#timeProbe);
   }
 
   disconnectedCallback() {
     this.#connected = false;
+    this.#timeObserver?.disconnect();
+    this.#timeObserver = null;
     this.#cancelSeek();
     this.#presentationController.release();
     this.#syncPlayheadLoop();
@@ -1378,6 +1398,9 @@ export class LuxPlayerElement extends HTMLElement {
     shadow.append(sheet, frame);
     this.#root = root;
     this.#frame = frame;
+    this.#timeProbe = element("span", { class: "time-probe", "aria-hidden": "true" },
+      [..."0123456789"].map((digit) => element("span", {}, [digit])));
+    root.append(this.#timeProbe);
     this.#parts = {
       video, canvas, poster, captions, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton, pipButton,
       rotateHint, buffered, played, markers, seek, seekbar, track, controls, menu, menuList, politeLive,
@@ -1663,6 +1686,44 @@ export class LuxPlayerElement extends HTMLElement {
     return { bar, start, end: Math.max(end, start), length: Math.max(end - start, 0) };
   }
 
+  #renderTime(text) {
+    if (this.#timeCells === null) {
+      this.#timeCells = this.#measureTimeCells();
+    }
+    if (text === this.#timeText) {
+      return;
+    }
+    this.#timeText = text;
+    renderTimecode(this.#parts.time, text, this.#timeCells, (character, cell) => {
+      if (cell === null) {
+        return document.createTextNode(character);
+      }
+      const node = element("span", { class: "digit" }, [character]);
+      node.style.width = `${cell}em`;
+      return node;
+    });
+  }
+
+  #measureTimeCells() {
+    const probe = this.#timeProbe;
+    if (probe === null || !this.#connected) {
+      return null;
+    }
+    const size = Number.parseFloat(getComputedStyle(probe).fontSize);
+    if (!Number.isFinite(size) || size <= 0) {
+      return null;
+    }
+    const cells = measureDigitCell((digit) => probe.children[Number(digit)].getBoundingClientRect().width);
+    return cells.cell > 0 ? { cell: cells.cell / size, uniform: cells.uniform } : null;
+  }
+
+  #remeasureTimeCells() {
+    const text = this.#timeText;
+    this.#timeCells = null;
+    this.#timeText = null;
+    this.#renderTime(text ?? "");
+  }
+
   #renderSeek() {
     const range = this.#seekWindow();
     const parts = this.#parts;
@@ -1670,7 +1731,7 @@ export class LuxPlayerElement extends HTMLElement {
       parts.buffered.replaceChildren();
       parts.markers.replaceChildren();
       parts.played.style.width = "0%";
-      parts.time.textContent = "";
+      this.#renderTime("");
       return;
     }
     parts.buffered.replaceChildren(...range.bar.buffered_us.map(([from, to]) => {
@@ -1745,9 +1806,7 @@ export class LuxPlayerElement extends HTMLElement {
     } else {
       text = formatClock(seconds);
     }
-    if (parts.time.textContent !== text) {
-      parts.time.textContent = text;
-    }
+    this.#renderTime(text);
   }
 
   #syncPlayheadLoop() {

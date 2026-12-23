@@ -94,6 +94,17 @@ captions.
 The element has no timer. The auto-hide, the spinner delay and the value-text sampling are timers inside the
 machine, and the element only draws what the next frame says.
 
+## Fonts and the time display
+
+The element sets no `font-family`, so its text uses the font of the host page, which is the inherited font of
+[ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md); characters the page font lacks fall through to the browser's
+system fonts. The time display always requests tabular figures. A hidden probe made of the ten digits sits in the
+shadow root and a `ResizeObserver` watches it, so a change of font, whether the page font loads late or the page
+changes it, measures the digits again. When their widths differ with tabular figures on, the font has none, and
+`web/timecode.mjs` writes each digit of the time into an inline box as wide as the widest digit, in `em`. The time
+display then keeps its width from `0:00` to `9:59` and from `10:00` to `59:59`. A theme's bundled font arrives with the
+font sanitiser and is not used on the web yet.
+
 ## Input
 
 The element translates input into intents and keys and does not decide what they mean.
@@ -317,6 +328,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `web/presentation.test.mjs` (CTest `web_presentation_test`) drives `PresentationController` against a fake document,
   frame and video: mode selection, scroll lock and restore, the orientation lock for each value and for phones and
   other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.
+- `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
+  time with and without cells.
 - `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,
   dominance, duration, the edge guard, second fingers and cancellation.
 - `web/ui_format.test.mjs` (CTest `web_ui_format_test`) covers the formatter, locale resolution and every catalogue
@@ -327,7 +340,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   keys with the setting on and off, focus in both directions, the settings menu, announcements, the modes, fullscreen
   in all three modes, an iPhone profile with the rotate hint, the orientation lock, picture-in-picture and its
   automatic entry,
-  token restyling, `::part()` styling, slots, registered controls and their replay, localisation and detaching. `LUX_BROWSER` selects Firefox or WebKit
+  the host page font and the constant width of the time display from `0:00` to `59:59` with a font that has tabular
+  figures and with one whose `GSUB` table is stripped, token restyling, `::part()` styling, slots, registered controls and their replay, localisation and detaching. `LUX_BROWSER` selects Firefox or WebKit
   locally. Chromium compares screenshots of Arabic and Hebrew track menus and the controls in both direction
   modes against `test/web/ui_rtl/`. Run the element tests with `LUX_UPDATE_RTL_GOLDENS=1` to record them.
 - `tools/site/scripts/player-element-golden.browser.test.mjs` feeds the `view_model` of every file in

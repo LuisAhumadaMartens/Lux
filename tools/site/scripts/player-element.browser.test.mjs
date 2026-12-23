@@ -19,6 +19,7 @@ const types = new Map([
   [".css", "text/css"],
   [".svg", "image/svg+xml"],
   [".json", "application/json"],
+  [".ttf", "font/ttf"],
 ]);
 const routes = [
   ["/web/", "web/"],
@@ -26,6 +27,39 @@ const routes = [
   ["/fake-ui.mjs", "tools/site/scripts/fake-ui.mjs"],
   ["/tokens.css", "antumbra/generated/design-tokens.css"],
 ];
+
+function withoutTables(font, tags) {
+  const count = font.readUInt16BE(4);
+  const records = [];
+  for (let index = 0; index < count; index += 1) {
+    const at = 12 + (index * 16);
+    const tag = font.toString("latin1", at, at + 4);
+    if (!tags.includes(tag)) {
+      records.push({ tag, checksum: font.readUInt32BE(at + 4), offset: font.readUInt32BE(at + 8), length: font.readUInt32BE(at + 12) });
+    }
+  }
+  let offset = 12 + (records.length * 16);
+  const header = Buffer.alloc(offset);
+  font.copy(header, 0, 0, 12);
+  header.writeUInt16BE(records.length, 4);
+  const searchRange = 2 ** Math.floor(Math.log2(records.length)) * 16;
+  header.writeUInt16BE(searchRange, 6);
+  header.writeUInt16BE(Math.floor(Math.log2(records.length)), 8);
+  header.writeUInt16BE((records.length * 16) - searchRange, 10);
+  const bodies = [];
+  records.forEach((record, index) => {
+    const at = 12 + (index * 16);
+    header.write(record.tag, at, "latin1");
+    header.writeUInt32BE(record.checksum, at + 4);
+    header.writeUInt32BE(offset, at + 8);
+    header.writeUInt32BE(record.length, at + 12);
+    const body = Buffer.alloc(Math.ceil(record.length / 4) * 4);
+    font.copy(body, 0, record.offset, record.offset + record.length);
+    bodies.push(body);
+    offset += body.length;
+  });
+  return Buffer.concat([header, ...bodies]);
+}
 
 let browser;
 let server;
@@ -46,6 +80,11 @@ before(async () => {
           }
         }
       }
+    }
+    if (path === "/inter.ttf" || path === "/inter-without-tnum.ttf") {
+      const bytes = await readFile(resolve(repositoryRoot, "antumbra/desktop_ui/fonts/Inter-Regular.ttf"));
+      response.writeHead(200, { "content-type": "font/ttf" }).end(path === "/inter.ttf" ? bytes : withoutTables(bytes, ["GSUB"]));
+      return;
     }
     if (path === "/poster.svg") {
       response.writeHead(200, { "content-type": "image/svg+xml" }).end("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2\" height=\"2\"/>");
@@ -1731,3 +1770,49 @@ test("ui.motion.reduce decides whether the controls fade, whatever the system pr
     assert.equal(await transition(page), "none");
   });
 });
+
+const fontFace = (name, url) => `@font-face { font-family: "${name}"; src: url("${url}"); }`;
+const useFont = (page, css) => page.addStyleTag({ content: css });
+const timeWidth = (page) => page.locator("lux-player .time").evaluate((node) => {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  return range.getBoundingClientRect().width;
+});
+
+test("the player text uses the font of the host page with the default token", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await useFont(page, `${fontFace("Host Inter", "/inter.ttf")} body { font-family: "Host Inter", serif; }`);
+    await page.evaluate(() => document.fonts.ready);
+    const families = await page.evaluate(() => {
+      const element = document.querySelector("lux-player");
+      const time = element.shadowRoot.querySelector(".time");
+      return [getComputedStyle(document.body).fontFamily, getComputedStyle(element).fontFamily, getComputedStyle(time).fontFamily];
+    });
+    assert.equal(families[1], families[0]);
+    assert.equal(families[2], families[0]);
+    assert.match(families[2], /Host Inter/);
+  });
+});
+
+for (const [name, url] of [["with", "/inter.ttf"], ["without", "/inter-without-tnum.ttf"]]) {
+  test(`the time display keeps its width from 0:00 to 59:59 with a font ${name} tabular figures`, async () => {
+    await withPlayer({}, { settings: defaults, state: { ...playing, duration: 3600 }, sections: { duration: 3_600_000_000 } }, async (page) => {
+      await useFont(page, `${fontFace("Clock Face", url)} body { font-family: "Clock Face", serif; }`);
+      await page.evaluate(() => document.fonts.load('16px "Clock Face"'));
+      const measure = async (seconds) => {
+        await update(page, { seek_bar: { playhead: { position_us: seconds * 1_000_000, rate: 0, anchor_us: 0 } } });
+        return timeWidth(page);
+      };
+      const short = new Set();
+      for (const seconds of [0, 71, 284, 427, 488, 599]) {
+        short.add(Math.round((await measure(seconds)) * 100));
+      }
+      const long = new Set();
+      for (const seconds of [600, 671, 1668, 2706, 3599]) {
+        long.add(Math.round((await measure(seconds)) * 100));
+      }
+      assert.equal(short.size, 1, [...short].join());
+      assert.equal(long.size, 1, [...long].join());
+    });
+  });
+}
