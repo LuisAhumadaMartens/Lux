@@ -17,7 +17,7 @@ Version 2 replaced the decoder factory calls with decoder candidates and added t
 Version 27 adds `AudioSink::OutputLatencyIncludesQueue` so the reference player can recognise queue timing for an audio read.
 Version 28 adds `HashAlgorithm::kSha384` and `CryptoProvider::VerifySignature`, an optional strict verification of ECDSA P-256, ECDSA P-384 and Ed25519 signatures.
 Version 29 adds `PlaybackRequested`, the event with which a port asks Umbra to pause or resume playback.
-Version 30 adds `SubtitleCharsetConverter` and `Port::GetSubtitleCharsetConverter`, an optional strict conversion of Shift_JIS and GB18030 subtitle bytes to UTF-8.
+Version 30 adds `SubtitleCharsetConverter` and `Port::GetSubtitleCharsetConverter`, an optional strict conversion of Shift_JIS and GB18030 subtitle bytes to UTF-8. Version 31 adds `PlaybackRateSupport` and `PortLimits::playback_rates`.
 PlayerConfig::api_version, UrlPlayerConfig::api_version and PortLimits::api_version must equal it, and a port rejects a mismatch with
 `kInvalidArgument` instead of guessing a compatible layout. A source-incompatible change, such as a new pure
 virtual method, changed ownership or thread semantics, or a changed enumerator meaning, increments it. There is

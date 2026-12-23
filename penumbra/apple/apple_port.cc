@@ -239,7 +239,8 @@ class ApplePort final : public Port {
     return PortLimits{.api_version = kApiVersion,
                       .max_players = 1,
                       .truncation_guard = std::nullopt,
-                      .may_refuse_start = false};
+                      .may_refuse_start = false,
+                      .playback_rates = {}};
   }
 
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(
