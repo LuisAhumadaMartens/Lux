@@ -6084,10 +6084,11 @@ TEST_F(LiveCatchUpTest, APortWithoutRateControlOnlySeeksToLive) {
   Advance(250);
   EXPECT_EQ(PortRate(), 1.0);
   EXPECT_EQ(CatchUpRate(), 1.0);
-  EXPECT_TRUE(Fake()->Seeks().empty());
+  EXPECT_TRUE(SeeksAfterJoin().empty());
   ToLivePlayingAt(6000);
   Advance(250);
-  EXPECT_FALSE(Fake()->Seeks().empty());
+  EXPECT_EQ(SeeksAfterJoin(),
+            std::vector<MediaTime>{MediaTime::FromSeconds(14)});
 }
 
 TEST_F(LiveCatchUpTest, AnUnusableRateDeclarationCountsAsNoRateControl) {
