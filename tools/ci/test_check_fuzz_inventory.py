@@ -2,6 +2,7 @@ import contextlib
 import io
 import pathlib
 import unittest
+from unittest import mock
 
 import check_fuzz_inventory
 
@@ -156,6 +157,43 @@ class CheckFuzzInventoryTest(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertIn("test/fuzz/b_fuzzer/regressions is not a CORPUS",
                       problems[0])
+
+    def test_a_target_the_build_lacks_is_reported(self):
+        problems = check_fuzz_inventory.build_problems(inventory(), {})
+        self.assertEqual(problems, [
+            "module 'HLS' has no fuzz_build_gap, but the fuzz build does not "
+            "register hls_playlist_fuzzer"])
+
+    def test_a_registered_target_passes(self):
+        built = {"hls_playlist_fuzzer": {}}
+        self.assertEqual(
+            check_fuzz_inventory.build_problems(inventory(), built), [])
+
+    def test_a_declared_gap_allows_a_missing_target(self):
+        inv = inventory()
+        inv["modules"][0]["fuzz_build_gap"] = "Needs libsrt."
+        self.assertEqual(check_fuzz_inventory.build_problems(inv, {}), [])
+
+    def test_a_stale_gap_is_reported(self):
+        inv = inventory()
+        inv["modules"][0]["fuzz_build_gap"] = "Needs libsrt."
+        built = {"hls_playlist_fuzzer": {}}
+        self.assertEqual(
+            check_fuzz_inventory.build_problems(inv, built),
+            ["module 'HLS' has a fuzz_build_gap, but the fuzz build registers "
+             "all of its targets; remove the gap"])
+
+    def test_the_build_directory_is_compared_with_the_inventory(self):
+        err = io.StringIO()
+        out = io.StringIO()
+        with mock.patch.object(check_fuzz_inventory.fuzz_batch,
+                               "discover_targets", return_value={}):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(
+                    err):
+                result = check_fuzz_inventory.main(
+                    ["--root", str(ROOT), "--build-dir", "unused"])
+        self.assertEqual(result, 1)
+        self.assertIn("crypto_signature_fuzzer", err.getvalue())
 
     def test_repository_inventory_is_complete(self):
         err = io.StringIO()
