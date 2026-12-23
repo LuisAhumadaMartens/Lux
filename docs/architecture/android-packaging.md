@@ -10,7 +10,7 @@ dependency rule and the vcpkg baseline apply to Android exactly as they do to ev
 
 | Module | Artefact | Content |
 |--------|----------|---------|
-| `:core` | `cat.lux:lux-core` | The native library `liblux.so` for every ABI, `libc++_shared.so`, the Kotlin entry point `cat.lux.core.Lux` and the consumer R8 rules |
+| `:core` | `cat.lux:lux-core` | The native library `liblux.so` for every ABI, `libc++_shared.so`, the Kotlin entry points `cat.lux.core.Lux` and `cat.lux.core.LuxPlayer`, the JNI layer ([Android JNI bindings](android-jni.md)) and the consumer R8 rules |
 | `:compose` | `cat.lux:lux-compose` | Compose UI renderer; depends on `:core`. No code yet |
 | `:ima` | `cat.lux:lux-ima` | Google IMA ad provider; depends on `:core`. No code yet |
 | `:sample` | none | The reference embedder in [`antumbra/apps/android-sample`](../../antumbra/apps/android-sample), built with R8 enabled |
@@ -99,7 +99,7 @@ python3 tools/android/check_elf_alignment.py path/to/lux-core-release.aar \
 
 ## Consumer R8 rules
 
-`core/consumer-rules.pro` is packaged into the AAR. It keeps every `native` method name under `cat.lux` and the
+`core/consumer-rules.pro` is packaged into the AAR. It keeps every `native` method name under `cat.lux`, the `LuxNative` class, the `LuxException(int)` constructor and the
 public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still resolves its JNI symbols.
 
 ## Continuous integration
@@ -109,8 +109,8 @@ public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still reso
 | Job | What it checks |
 |-----|----------------|
 | `gate` | Decides from the changed paths whether the Android jobs run; `main`, the schedule and the `full-ci` label always run them |
-| `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, and an upload of the AARs and the sample APK |
-| `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator and waits for it to log the C API version from `liblux.so` |
+| `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the instrumented test APK for x86_64, and an upload of the AARs, the sample APK and the test APK |
+| `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator and waits for it to log the C API version from `liblux.so`, then runs the instrumented JNI binding tests with CheckJNI enabled |
 | `android-ok` | Summarises the results against the gate, so a skipped job passes only when the gate skipped it |
 
 Engine changes (`umbra/`, `penumbra/interface/`, `cmake/`, `vcpkg.json`) also run these jobs, because a portable
@@ -128,7 +128,7 @@ ABI's build directory and CI runs the checker on all of them.
 
 ## What is not here yet
 
-- JNI bindings beyond the version call (#182).
+- JNI bindings for tracks, text tracks, ads, timed metadata, the UI view model and surfaces; see [Android JNI bindings](android-jni.md).
 - A Penumbra Android port: the build uses `LUX_PORT=none` until MediaCodec and AudioTrack land
   ([ADR-0044](../adr/0044-use-surfaceview-java-mediacodec-and-audiotrack-on-android.md)).
 - Code in `:compose` and `:ima`.

@@ -5,6 +5,14 @@ plugins {
 base.archivesName.set("lux-core")
 
 val repositoryRoot = rootDir.resolve("../..").canonicalFile
+val generatedKotlin = layout.buildDirectory.dir("generated/lux/kotlin")
+
+val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
+    from(repositoryRoot.resolve("antumbra/generated")) {
+        include("Abi.kt", "ErrorCode.kt")
+    }
+    into(generatedKotlin)
+}
 
 android {
     namespace = "cat.lux.core"
@@ -14,6 +22,7 @@ android {
     defaultConfig {
         minSdk = providers.gradleProperty("lux.minSdk").get().toInt()
         consumerProguardFiles("consumer-rules.pro")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += providers.gradleProperty("lux.abis").get().split(",")
         }
@@ -48,7 +57,23 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    sourceSets.named("main") {
+        kotlin.directories.add("build/generated/lux/kotlin")
+    }
+
     publishing {
         singleVariant("release")
     }
+}
+
+tasks.configureEach {
+    if (name != syncGeneratedKotlin.name && !name.startsWith("clean")) {
+        dependsOn(syncGeneratedKotlin)
+    }
+}
+
+dependencies {
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.junit)
 }

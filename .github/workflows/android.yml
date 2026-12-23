@@ -186,13 +186,21 @@ jobs:
           test -s antumbra/apps/android-sample/build/outputs/apk/release/android-sample-release.apk
           ls -l antumbra/android/*/build/outputs/aar antumbra/apps/android-sample/build/outputs/apk/release
 
-      - name: Upload the AARs and the R8 sample app
+      - name: Build the instrumented binding tests for x86_64
+        working-directory: antumbra/android
+        run: ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64 :core:assembleDebugAndroidTest
+
+      - name: Check the instrumented test package
+        run: test -s antumbra/android/core/build/outputs/apk/androidTest/debug/core-debug-androidTest.apk
+
+      - name: Upload the AARs, the R8 sample app and the instrumented tests
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: android-packages
           path: |
             antumbra/android/*/build/outputs/aar/*-release.aar
             antumbra/apps/android-sample/build/outputs/apk/release/android-sample-release.apk
+            antumbra/android/core/build/outputs/apk/androidTest/debug/core-debug-androidTest.apk
           retention-days: 7
           if-no-files-found: error
 
@@ -235,7 +243,7 @@ jobs:
           echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
-      - name: Load the native library through the R8 sample app
+      - name: Load the native library through the R8 sample app and run the JNI binding tests
         run: |
           set -euo pipefail
           adb start-server
@@ -250,17 +258,37 @@ jobs:
           test -n "$apk"
           adb install "$apk"
           adb shell am start -W -n cat.lux.sample/.MainActivity
+          reported=false
           for _ in $(seq 1 30); do
             adb logcat -d -s LuxSample:I > "$RUNNER_TEMP/sample.log"
             if grep -q 'C API version [0-9]' "$RUNNER_TEMP/sample.log"; then
               cat "$RUNNER_TEMP/sample.log"
-              exit 0
+              reported=true
+              break
             fi
             sleep 1
           done
-          adb logcat -d | tail -80
-          echo "::error::The sample app did not report the C API version"
-          exit 1
+          if [[ "$reported" != true ]]; then
+            adb logcat -d | tail -80
+            echo "::error::The sample app did not report the C API version"
+            exit 1
+          fi
+          adb root || true
+          adb wait-for-device
+          adb shell setprop dalvik.vm.checkjni true || true
+          adb logcat -c
+          test_apk="$(find packages -name core-debug-androidTest.apk -print -quit)"
+          test -n "$test_apk"
+          adb install -t "$test_apk"
+          adb shell am instrument -w cat.lux.core.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/instrument.log"
+          adb logcat -d > "$RUNNER_TEMP/logcat.log"
+          grep -i 'xcheck:jni\|checkjni' "$RUNNER_TEMP/logcat.log" | head -5 || true
+          if grep -q 'JNI DETECTED ERROR' "$RUNNER_TEMP/logcat.log"; then
+            grep -B2 -A12 'JNI DETECTED ERROR' "$RUNNER_TEMP/logcat.log" | head -60
+            echo "::error::CheckJNI reported an error"
+            exit 1
+          fi
+          grep -Eq '^OK \([0-9]+ tests?\)' "$RUNNER_TEMP/instrument.log"
 
   android-ok:
     name: ${{ (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && 'android-ok' || 'Android check unchanged' }}
