@@ -240,7 +240,9 @@ def check_collisions(tokens):
 
 def load(token_root):
     token_root = token_root.resolve()
-    resolver = source.read_resolver(token_root / "resolver.json")
+    resolver_path = source.resolver_file(token_root)
+    resolver = source.read_resolver(resolver_path)
+    base = resolver_path.parent
     if (
         resolver.get("$schema") != "https://www.designtokens.org/schemas/2025.10/resolver.json"
         or resolver.get("version") != "2025.10"
@@ -251,7 +253,7 @@ def load(token_root):
         fail("base Resolver set must reference primitive, semantic and component sources")
     tiers = {}
     for tier, reference in zip(TIERS, base_sources):
-        for path, _, _ in source.tokens_in(source.load_source(token_root, reference)):
+        for path, _, _ in source.tokens_in(source.load_source(base, reference)):
             if path in tiers:
                 fail(f"{display(path)} is defined in more than one tier")
             tiers[path] = tier
@@ -263,7 +265,7 @@ def load(token_root):
     defaults = {modifier.name: modifier.default for modifier in modifiers}
     tokens = {}
     for selection in selections:
-        tree = source.resolve_tree(token_root, resolver, selection)
+        tree = source.resolve_tree(base, resolver, selection)
         entries = {path: (kind, token) for path, kind, token in source.tokens_in(tree)}
         if set(entries) != set(tiers):
             fail(f"Resolver contexts must not add or remove tokens: {selection}")

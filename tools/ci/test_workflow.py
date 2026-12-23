@@ -463,7 +463,7 @@ class WorkflowTest(unittest.TestCase):
         jobs = self.workflow["jobs"]
         self.assertEqual(jobs["changes"]["outputs"]["tokens"],
                          "${{ steps.classify.outputs.tokens }}")
-        for name in ("tokens", "tokens_swift", "tokens_validate"):
+        for name in ("tokens", "tokens_swift", "tokens_validate", "themes_official"):
             with self.subTest(job=name):
                 self.assertEqual(jobs[name]["needs"], "changes")
                 self.assertIn(name, jobs["ci-ok"]["needs"])
