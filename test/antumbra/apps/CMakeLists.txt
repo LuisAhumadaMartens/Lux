@@ -14,6 +14,7 @@ add_executable(lux_theme_tool_test lux_theme_tool_test.cc)
 target_include_directories(lux_theme_tool_test PRIVATE
   "${PROJECT_SOURCE_DIR}/test/umbra/theme")
 target_compile_definitions(lux_theme_tool_test PRIVATE
+  LUX_THEME_CORPUS="${PROJECT_SOURCE_DIR}/design/contract/corpus"
   LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures")
 target_link_libraries(lux_theme_tool_test PRIVATE
   GTest::gtest_main lux_theme_tool umbra::theme penumbra::desktop_crypto
