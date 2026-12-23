@@ -68,6 +68,7 @@ struct ResolvedTheme {
   Contexts contexts;
   std::map<std::string, std::string> options;
   std::map<std::string, ResolvedToken> tokens;
+  std::map<std::string, base::JsonValue> settings;
   std::map<std::string, ResolvedAnimation> animations;
   std::map<std::string, ResolvedFilterStack> filters;
   std::map<std::string, ResolvedSurface> surfaces;
