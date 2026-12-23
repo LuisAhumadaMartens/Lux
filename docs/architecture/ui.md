@@ -355,6 +355,12 @@ theme is active, and every rule above applies unchanged. When it is set, `umbra:
   item at the same position in the row above or below, so a renderer never reports geometry for focus. Rows without a
   focusable item are skipped, and the ad band is the last row. A volume slider consumes up and down, so it has no
   vertical edges and no vertical edge lands on it while another item of the row can take it.
+- The seek bar consumes left and right, so it forms a focus row of its own, directly above the other controls of its
+  layout row. In an inline layout, left and right therefore pass from the controls before the progress item to the
+  controls after it, and up reaches the seek bar. Tab keeps the left-to-right order of the layout.
+- A volume slider that would be alone in its row joins the end of the nearest row above that is not the seek bar, or
+  the start of the nearest one below, so that left or right can leave it. When the seek bar is the only other row,
+  left and right on the volume slider move to the seek bar.
 - A control the layout does not place has no edges. The seek bar is placed only by a `progress` item, so a layout that
   omits it leaves the seek bar out of the graph and the controls order places it last.
 
