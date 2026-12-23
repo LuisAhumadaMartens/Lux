@@ -320,5 +320,29 @@ TEST(ThemeContentTest, DiagnosticsAreCappedWithANotice) {
       HasRule(diagnostics, "theme.diagnostics.truncated", Severity::kWarning));
 }
 
+TEST(ThemeContentTest, AnErrorTakesTheLastWarningsPlaceInAFullList) {
+  std::vector<Diagnostic> diagnostics;
+  for (size_t index = 0; index < kMaxDiagnostics + 1; ++index) {
+    Report(diagnostics, Severity::kWarning, "theme.test.warning", "", "", "");
+  }
+  Report(diagnostics, Severity::kError, "theme.test.first", "", "", "");
+  Report(diagnostics, Severity::kError, "theme.test.second", "", "", "");
+  ASSERT_EQ(diagnostics.size(), kMaxDiagnostics + 1);
+  EXPECT_EQ(diagnostics[kMaxDiagnostics - 2].rule, "theme.test.first");
+  EXPECT_EQ(diagnostics[kMaxDiagnostics - 1].rule, "theme.test.second");
+  EXPECT_EQ(diagnostics[kMaxDiagnostics].rule, "theme.diagnostics.truncated");
+}
+
+TEST(ThemeContentTest, AListFullOfErrorsKeepsTheEarliest) {
+  std::vector<Diagnostic> diagnostics;
+  for (size_t index = 0; index < kMaxDiagnostics; ++index) {
+    Report(diagnostics, Severity::kError, "theme.test.early", "", "", "");
+  }
+  Report(diagnostics, Severity::kError, "theme.test.late", "", "", "");
+  ASSERT_EQ(diagnostics.size(), kMaxDiagnostics + 1);
+  EXPECT_FALSE(HasRule(diagnostics, "theme.test.late"));
+  EXPECT_EQ(diagnostics[kMaxDiagnostics].rule, "theme.diagnostics.truncated");
+}
+
 }
 }
