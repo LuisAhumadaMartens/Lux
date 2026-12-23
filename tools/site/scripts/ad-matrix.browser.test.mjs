@@ -507,7 +507,7 @@ const reattach = (page, values) => page.evaluate(async (next) => {
 const adFrames = (page) => page.evaluate(() => {
   const roots = [document, globalThis.matrix.element.shadowRoot];
   return roots.flatMap((root) => [...root.querySelectorAll("iframe")])
-    .filter((frame) => frame.src.includes("imasdk.googleapis.com")).length;
+    .filter((frame) => new URL(frame.src, document.baseURI).hostname === "imasdk.googleapis.com").length;
 });
 
 describe(`${browserName} IMA loader`, { skip: skip || (live && "live sample tags run instead") }, () => {
