@@ -273,6 +273,7 @@ if(LUX_PORT STREQUAL "desktop")
   add_subdirectory(antumbra/apps/lux-theme)
 elseif(LUX_FUZZING)
   add_subdirectory(antumbra/apps/lux-cli/scenario_fuzz)
+  add_subdirectory(antumbra/apps/lux-theme)
 endif()
 
 if(LUX_BUILD_APPLE_XCFRAMEWORK)

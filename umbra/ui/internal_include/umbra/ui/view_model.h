@@ -134,6 +134,23 @@ struct LayoutSection {
   friend bool operator==(const LayoutSection&, const LayoutSection&) = default;
 };
 
+struct ProgressSection {
+  std::uint64_t version = 0;
+  bool visible = false;
+  bool awake = false;
+  ProgressRest rest = ProgressRest::kBuffered;
+  ProgressWake wake = ProgressWake::kAlways;
+  std::int64_t proximity_px = 24;
+  ProgressKnob knob = ProgressKnob::kAlways;
+  ProgressSegments segments = ProgressSegments::kNone;
+  ProgressPreview preview = ProgressPreview::kTime;
+  IdleMode idle = IdleMode::kHidden;
+  TimeMode time_mode = TimeMode::kElapsedTotal;
+  bool time_toggle = false;
+  friend bool operator==(const ProgressSection&,
+                         const ProgressSection&) = default;
+};
+
 enum class PlaybackPhase {
   kIdle,
   kLoading,
@@ -185,6 +202,7 @@ struct ViewModel {
   AnnouncementsSection announcements;
   ModesSection modes;
   LayoutSection layout;
+  ProgressSection progress;
 };
 
 [[nodiscard]] std::vector<ControlView> DeriveControls(const UiState& state,
@@ -193,8 +211,11 @@ struct ViewModel {
     const std::vector<ControlView>& controls, bool control_bar_rtl);
 [[nodiscard]] std::vector<FocusEdges> BuildFocusEdges(
     const std::vector<ControlView>& controls, const UiConfig& config);
+[[nodiscard]] std::size_t ControlOrderIndex(
+    const std::vector<std::string>& control_order, std::string_view name);
 [[nodiscard]] LayoutSection PlaceLayout(
-    const theme::ThemeLayout& layout, const std::vector<ControlView>& controls);
+    const theme::ThemeLayout& layout, const std::vector<ControlView>& controls,
+    const std::vector<std::string>& control_order);
 [[nodiscard]] std::vector<FocusEdges> BuildLayoutFocusEdges(
     const LayoutSection& layout, const std::vector<ControlView>& controls,
     bool control_bar_rtl);

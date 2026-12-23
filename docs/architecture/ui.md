@@ -353,6 +353,12 @@ theme is active, and every rule above applies unchanged. When it is set, `umbra:
   item at the same position in the row above or below, so a renderer never reports geometry for focus. Rows without a
   focusable item are skipped, and the ad band is the last row. A volume slider consumes up and down, so it has no
   vertical edges and no vertical edge lands on it while another item of the row can take it.
+- The seek bar consumes left and right, so it forms a focus row of its own, directly above the other controls of its
+  layout row. In an inline layout, left and right therefore pass from the controls before the progress item to the
+  controls after it, and up reaches the seek bar. Tab keeps the left-to-right order of the layout.
+- A volume slider that would be alone in its row joins the end of the nearest row above that is not the seek bar, or
+  the start of the nearest one below, so that left or right can leave it. When the seek bar is the only other row,
+  left and right on the volume slider move to the seek bar.
 - A control the layout does not place has no edges. The seek bar is placed only by a `progress` item, so a layout that
   omits it leaves the seek bar out of the graph and the controls order places it last.
 
@@ -361,6 +367,30 @@ theme is active, and every rule above applies unchanged. When it is set, `umbra:
 A failed selection returns a diagnostic with the rule `theme.layout.select` and keeps the previous layout. The settings
 keys that feed it arrive with the theme settings layer. The layout section is not yet one of the sections the C ABI
 projects; the projection belongs to the theming programme's C ABI issue.
+
+### Progress track, time display and idle state
+
+The theme layer sets the parameters of the progress track and the time display, and `umbra::ui` implements the
+behaviour once (ADR-0069, "Themes are a settings layer"). The **progress section** of the ViewModel carries the result
+and is not yet one of the sections the C ABI projects.
+
+- `ui.progress.rest`, `ui.progress.knob`, `ui.progress.segments` and `ui.progress.preview` pass through as parameters
+  for the renderer. `visible` says whether the track is drawn at all and `awake` says whether it takes its awake look
+  instead of the `rest` look.
+- `ui.progress.wake` decides what wakes the track. `always` keeps it awake whenever it is visible. `hover` wakes it
+  while the pointer is over it, and `proximity` while the pointer is within `ui.progress.proximity_px` logical pixels.
+  The renderer reports the distance from the pointer to the track with `PointerTrackDistance`, and `PointerLeft`
+  forgets it. A distance of zero or less means the pointer is over the track. A scrub, or focus on the seek bar, also
+  wakes the track.
+- On the mobile and television layouts no pointer hovers, so a track that wakes on `hover` or `proximity` is awake
+  whenever the controls are visible.
+- `ui.controls.idle` decides what is left when the controls hide. `hidden` hides the track with them. `progress` keeps
+  the track visible, in its resting look unless something wakes it. The track is never visible in an ad break or in
+  picture-in-picture, because the seek bar is not.
+- `ui.time.mode` is the time display's mode until the viewer clicks it. `CycleTimeMode` then moves to the entry of
+  `ui.time.toggle` after the current mode, wraps from the last entry to the first, and starts at the first entry when
+  the current mode is not in the list. An empty list makes the intent a no-op. The viewer's choice lasts until
+  `ui.time.mode` changes. Names in `ui.time.toggle` that are not time modes are ignored when the settings are read.
 
 ### Right-to-left controls
 
