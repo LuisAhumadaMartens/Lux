@@ -1679,6 +1679,14 @@ class FuzzContinuousWorkflowTest(unittest.TestCase):
         self.assertIn("--prune", runs)
         self.assertIn("--changed-files", runs)
 
+    def test_both_fuzz_jobs_compare_the_preset_with_the_inventory(self):
+        for name in ("ci.yml", "fuzz-continuous.yml"):
+            _, workflow = load(name)
+            runs = [step.get("run", "") for step in workflow["jobs"]["fuzz"]["steps"]]
+            self.assertTrue(
+                any("check_fuzz_inventory.py --build-dir build/fuzz" in run
+                    for run in runs), name)
+
     def test_checkouts_do_not_persist_credentials(self):
         for job in self.workflow["jobs"].values():
             for step in job["steps"]:

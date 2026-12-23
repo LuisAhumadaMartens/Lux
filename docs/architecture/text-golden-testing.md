@@ -90,7 +90,8 @@ text opacity, background colour, background opacity, window colour, window
 opacity, the four edge styles, font size scale, position offset and captions
 disabled. The edge goldens enlarge the text to 2.5 times and clear the
 background so that the edge is several pixels wide and visible against the
-frame. A right-to-left cue covers direction handling.
+frame. A right-to-left cue covers direction handling, and two vertical cues, one in each direction, cover
+sideways text drawn in columns.
 
 Two style-source goldens resolve preferences through `ResolveCaptionPreferences`
 with a platform text colour and size scale and an explicit user text colour.
@@ -188,8 +189,10 @@ The following cases remain outside the golden corpus.
 
 - Caption font family preference beyond replacing the author's face: only
   Inter Regular is bundled, so every family value paints the same bundled face.
-- Vertical text. The Japanese golden covers horizontal text, and unit tests
-  cover wrapping at character boundaries.
+- Upright vertical text. The vertical goldens cover sideways Latin text in both
+  directions. The Japanese golden covers horizontal text, because the desktop
+  has no fallback font for the bundled face, and unit tests cover upright
+  advances, orientation runs and wrapping at character boundaries.
 - Right-to-left scripts other than Arabic and Hebrew.
 - Animated ASS karaoke and transforms.
 

@@ -1625,6 +1625,8 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Build fuzz targets and corpus replays
         run: cmake --build --preset fuzz
+      - name: Require every fuzz target of the parser inventory in the fuzz preset
+        run: python3 tools/ci/check_fuzz_inventory.py --build-dir build/fuzz
       - name: Replay corpora and run every registered target in parallel with the fixed budget
         id: fuzz-smoke
         env:
