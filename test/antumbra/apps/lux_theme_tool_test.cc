@@ -222,7 +222,7 @@ TEST_F(ThemeToolTest,
                      .hinting_tables = true,
                      .glyph_instructions = true,
                      .composite_instructions = true});
-  const std::string output = (root_ / "font.luxtheme").string();
+  const std::string output = (root_ / "font.lux").string();
   const Outcome packed =
       Run({"pack", Folder("fontpack", files).string(), "-o", output});
   ASSERT_EQ(packed.status, kExitOk) << packed.err;
@@ -246,7 +246,7 @@ TEST_F(ThemeToolTest, CheckingABundleWithAHintedFontRejectsIt) {
   std::vector<theme::Diagnostic> diagnostics;
   const auto read = theme::PackBundle(files, diagnostics);
   ASSERT_TRUE(read.has_value());
-  const std::string bundle = (root_ / "handmade.luxtheme").string();
+  const std::string bundle = (root_ / "handmade.lux").string();
   std::ofstream(bundle, std::ios::binary) << *read;
   const Outcome outcome = Run({"check", bundle});
   EXPECT_EQ(outcome.status, kExitRejected);
@@ -259,7 +259,7 @@ TEST_F(ThemeToolTest, PackRefusesAFontOverTheLimitsAndWritesNothing) {
   theme::ThemeFiles files = Files(PassingColours());
   files["fonts/example-sans-variable.woff2"] =
       Woff2(FontSpec{.glyphs = theme::kMaxFontGlyphs + 1});
-  const std::string output = (root_ / "never-font.luxtheme").string();
+  const std::string output = (root_ / "never-font.lux").string();
   const Outcome outcome =
       Run({"pack", Folder("glyphs", files).string(), "-o", output});
   EXPECT_EQ(outcome.status, kExitRejected);
@@ -314,8 +314,8 @@ TEST_F(ThemeToolTest, StrictAcceptsAContrastWarning) {
 
 TEST_F(ThemeToolTest, PackIsByteIdenticalAcrossRunsAndPrintsTheDigest) {
   const std::string folder = Valid("pack").string();
-  const std::string first = (root_ / "first.luxtheme").string();
-  const std::string second = (root_ / "second.luxtheme").string();
+  const std::string first = (root_ / "first.lux").string();
+  const std::string second = (root_ / "second.lux").string();
   const Outcome one = Run({"pack", folder, "-o", first});
   const Outcome two = Run({"pack", "--output", second, folder});
   ASSERT_EQ(one.status, kExitOk) << one.err;
@@ -339,7 +339,7 @@ TEST_F(ThemeToolTest, PackWritesTheCanonicalBundleWithNormalisedSvg) {
   theme::ThemeFiles files = Files(PassingColours());
   files["icons/play.svg"] =
       R"(<svg viewBox="0 0 24 24"><rect x="1" y="1" width="2" height="2"/></svg>)";
-  const std::string output = (root_ / "play.luxtheme").string();
+  const std::string output = (root_ / "play.lux").string();
   const Outcome outcome =
       Run({"pack", Folder("svg", files).string(), "-o", output});
   ASSERT_EQ(outcome.status, kExitOk) << outcome.err;
@@ -359,14 +359,14 @@ TEST_F(ThemeToolTest, PackNamesTheBundleAfterTheThemeWhenGivenNoOutput) {
   std::filesystem::current_path(previous);
   ASSERT_EQ(outcome.status, kExitOk) << outcome.err;
   EXPECT_TRUE(
-      std::filesystem::exists(root_ / "cat.lux.theme.harbour-0.1.0.luxtheme"));
+      std::filesystem::exists(root_ / "cat.lux.theme.harbour-0.1.0.lux"));
 }
 
 TEST_F(ThemeToolTest, CheckingAPackedBundleGivesTheFolderDiagnostics) {
   Edit(manifest_, "remove", "/icons/play", base::JsonValue{});
   const std::string folder =
       Folder("both", Files(ContrastWarningColours())).string();
-  const std::string bundle = (root_ / "both.luxtheme").string();
+  const std::string bundle = (root_ / "both.lux").string();
   ASSERT_EQ(Run({"pack", folder, "-o", bundle}).status, kExitOk);
   const Outcome from_folder = Run({"check", folder});
   const Outcome from_bundle = Run({"check", bundle});
@@ -378,7 +378,7 @@ TEST_F(ThemeToolTest, CheckingAPackedBundleGivesTheFolderDiagnostics) {
 
 TEST_F(ThemeToolTest, PackRefusesARejectedThemeAndWritesNothing) {
   Edit(manifest_, "remove", "/id", base::JsonValue{});
-  const std::string output = (root_ / "never.luxtheme").string();
+  const std::string output = (root_ / "never.lux").string();
   const Outcome outcome = Run(
       {"pack", Folder("bad", Files(PassingColours())).string(), "-o", output});
   EXPECT_EQ(outcome.status, kExitRejected);
@@ -388,7 +388,7 @@ TEST_F(ThemeToolTest, PackRefusesARejectedThemeAndWritesNothing) {
 TEST_F(ThemeToolTest, StrictPackRefusesAWarningTheLooseCheckAllows) {
   Edit(manifest_, "remove", "/icons/play", base::JsonValue{});
   const std::string folder = Folder("loose", Files(PassingColours())).string();
-  const std::string output = (root_ / "loose.luxtheme").string();
+  const std::string output = (root_ / "loose.lux").string();
   EXPECT_EQ(Run({"pack", "--strict", folder, "-o", output}).status,
             kExitRejected);
   EXPECT_FALSE(std::filesystem::exists(output));
@@ -397,7 +397,7 @@ TEST_F(ThemeToolTest, StrictPackRefusesAWarningTheLooseCheckAllows) {
 }
 
 TEST_F(ThemeToolTest, PackTakesAFolderNotABundle) {
-  const std::string bundle = (root_ / "in.luxtheme").string();
+  const std::string bundle = (root_ / "in.lux").string();
   ASSERT_EQ(Run({"pack", Valid("source").string(), "-o", bundle}).status,
             kExitOk);
   const Outcome outcome = Run({"pack", bundle, "-o", (root_ / "out").string()});
@@ -407,7 +407,7 @@ TEST_F(ThemeToolTest, PackTakesAFolderNotABundle) {
 
 TEST_F(ThemeToolTest, CompileWritesTheSameDataForAFolderAndItsBundle) {
   const std::string folder = Valid("compile").string();
-  const std::string bundle = (root_ / "compile.luxtheme").string();
+  const std::string bundle = (root_ / "compile.lux").string();
   const std::string first = (root_ / "folder.luxc").string();
   const std::string second = (root_ / "bundle.luxc").string();
   ASSERT_EQ(Run({"pack", folder, "-o", bundle}).status, kExitOk);
@@ -462,7 +462,7 @@ TEST_F(ThemeToolTest, CompileRefusesMoreCombinationsThanAPlayerEmbeds) {
 }
 
 TEST_F(ThemeToolTest, ACorruptBundleIsRejected) {
-  const std::string bundle = (root_ / "corrupt.luxtheme").string();
+  const std::string bundle = (root_ / "corrupt.lux").string();
   std::ofstream(bundle, std::ios::binary) << R"({"bundle":1,"files":)";
   const Outcome outcome = Run({"check", bundle});
   EXPECT_EQ(outcome.status, kExitRejected);
@@ -521,7 +521,7 @@ TEST_F(ThemeToolTest, JsonOutputReportsARejectionAndAPackedDigest) {
 
   Edit(manifest_, "set", "/id",
        base::JsonValue{std::string("cat.lux.theme.harbour")});
-  const std::string output = (root_ / "json.luxtheme").string();
+  const std::string output = (root_ / "json.lux").string();
   const Outcome packed = Run({"pack", "--json", "-o", output,
                               Folder("jp", Files(PassingColours())).string()});
   ASSERT_EQ(packed.status, kExitOk) << packed.out;

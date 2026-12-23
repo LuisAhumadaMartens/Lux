@@ -89,7 +89,7 @@ def check_unlisted(root, entries):
     ]
 
 
-OUTPUTS = (("pack", ".luxtheme"), ("compile", ".luxc"))
+OUTPUTS = (("pack", ".lux"), ("compile", ".luxc"))
 
 
 def output_path(root, folder, suffix):

@@ -11,7 +11,7 @@ lux-theme import-lottie [--json] --slot <slot> [--colour <#rrggbb>=<token>]... -
 
 ## check
 
-`check` accepts a theme folder or a `.luxtheme` bundle. It validates the files and the manifest against the contract, resolves the theme in every context combination and tests every contrast pair in the sRGB, Display P3 and Rec. 2020 palettes.
+`check` accepts a theme folder or a `.lux` bundle. It validates the files and the manifest against the contract, resolves the theme in every context combination and tests every contrast pair in the sRGB, Display P3 and Rec. 2020 palettes.
 
 - An error rejects the theme and the exit status is 1.
 - A warning is reported and the exit status is 0.
@@ -27,7 +27,7 @@ Checking a packed bundle and checking its folder give the same diagnostics.
 - JSON files are written in the canonical form of RFC 8785;
 - the bundle is one canonical JSON document, so packing a folder twice gives byte-identical files.
 
-`pack` prints the SHA-256 digest of the bundle as `sha256:<hex>`, followed by the output path. Without `-o`, it writes `<id>-<version>.luxtheme` in the current directory. Nothing is written when the theme is rejected.
+`pack` prints the SHA-256 digest of the bundle as `sha256:<hex>`, followed by the output path. Without `-o`, it writes `<id>-<version>.lux` in the current directory. Nothing is written when the theme is rejected.
 
 ## compile
 

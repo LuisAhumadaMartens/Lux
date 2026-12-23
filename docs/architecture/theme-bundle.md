@@ -1,7 +1,7 @@
 # Theme folders and bundles
 
 `umbra::theme` is the first step of the resolver in [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): it
-reads a theme folder or a `.luxtheme` bundle, applies the limits and the content rules, and reports what it found.
+reads a theme folder or a `.lux` bundle, applies the limits and the content rules, and reports what it found.
 `ValidateTheme` then checks the manifest against the theme contract, `ThemeResolver` resolves the tokens, and
 `umbra/theme/projection.h` turns the resolved theme into the sections that the C ABI publishes. The headers are
 engine-internal and are not installed.
@@ -27,6 +27,10 @@ place of the newest warning in it, so a rejected theme always lists an error. Th
 even when the diagnostic list is full.
 
 ## The bundle format
+
+A bundle file has the extension `.lux`, which stands for Lux User eXperience: it carries the whole look and feel of
+the player, from tokens and layouts to icons, fonts and animations. GitHub Linguist maps `.lux` to the Lux programming
+language, so `.gitattributes` leaves these files out of the language statistics and never converts their line endings.
 
 A bundle is one JSON document in the canonical form of [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785):
 
@@ -179,7 +183,7 @@ A sanitiser call takes the stored bytes and a mode. The checks run in this order
 The pack mode, used by `lux-theme`, does not reject hinting. It drops the three tables through OTS's table action, then
 removes the instructions of every simple and composite glyph, rewrites `glyf` and `loca` in the long format, and runs
 the result through OTS again, so the stored font is the sanitiser's own output. `lux-theme check` applies the pack
-rules to a folder and the run-time rules to a `.luxtheme` bundle, because a bundle is what a player registers. The
+rules to a folder and the run-time rules to a `.lux` bundle, because a bundle is what a player registers. The
 stored size of all faces together is limited by `theme.limit.fonts`, and the packer reports `theme.font.size` when a
 rewritten face grows past its limit.
 
@@ -361,7 +365,7 @@ a theme twice, or disagrees with the `id` in a manifest. It also rejects a folde
 does not list. With `--tool` it runs `lux-theme check --strict` on every listed theme and fails on any error. A
 contrast warning does not fail the check.
 
-Each official theme also has a committed bundle, `themes/<name>.luxtheme`, which is what `lux-theme pack --strict`
+Each official theme also has a committed bundle, `themes/<name>.lux`, which is what `lux-theme pack --strict`
 writes for the folder, and a committed compiled theme, `themes/<name>.luxc`, which is what `lux-theme compile --strict`
 writes. `check_themes.py` fails when a listed theme has no such file or a file has no listed folder, and with `--tool`
 it packs and compiles every folder again and fails when the committed bytes differ, as the generated settings and

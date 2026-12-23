@@ -70,11 +70,11 @@ constexpr std::string_view kUsage =
     "                               [--colour <#rrggbb>=<token>]...\n"
     "                               -o <folder> <file.json>\n"
     "\n"
-    "check validates a theme folder or a .luxtheme bundle, including the\n"
+    "check validates a theme folder or a .lux bundle, including the\n"
     "contrast of every colour pair in every context. With --strict every\n"
     "warning except a contrast warning is an error. pack writes the canonical\n"
     "bundle and prints its SHA-256 digest; without -o it writes\n"
-    "<id>-<version>.luxtheme in the current directory. compile resolves every\n"
+    "<id>-<version>.lux in the current directory. compile resolves every\n"
     "option and palette of a theme ahead of time and writes the data a player\n"
     "embeds; without -o it writes <id>-<version>.luxc. With --json the result\n"
     "is one JSON document on standard output.\n"
@@ -368,7 +368,7 @@ bool WriteFileBytes(const std::string& path, std::string_view bytes) {
 void Pack(const Options& options, theme::ThemeFiles files,
           const Environment& env, Result& result) {
   const std::optional<std::string> name =
-      options.output.empty() ? DefaultOutput(files, ".luxtheme")
+      options.output.empty() ? DefaultOutput(files, ".lux")
                              : std::optional<std::string>(options.output);
   if (!name.has_value()) {
     Fail(result, kExitRejected, "theme.manifest.required", "theme.json",
