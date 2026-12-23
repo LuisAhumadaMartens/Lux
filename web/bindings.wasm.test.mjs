@@ -327,6 +327,9 @@ assert.equal(module.HEAPU8.buffer.byteLength, warmedHeapBytes);
 
 {
   const player = LuxPlayer.create(module);
+  const warmed = LuxCaptions.create(player);
+  warmed.take();
+  warmed.release();
   const heapBefore = heapInUse();
   const bufferBefore = module.HEAPU8.buffer.byteLength;
   for (let index = 0; index < 500; index += 1) {
