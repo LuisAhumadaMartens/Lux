@@ -142,11 +142,41 @@ enum class VideoFit : uint8_t {
   kStretch,
 };
 
+enum class VideoFillMode : uint8_t {
+  kSolid,
+  kAmbient,
+};
+
+struct VideoColour {
+  uint8_t red = 0;
+  uint8_t green = 0;
+  uint8_t blue = 0;
+  uint8_t alpha = 255;
+
+  friend constexpr bool operator==(const VideoColour&,
+                                   const VideoColour&) = default;
+};
+
+struct VideoFill {
+  VideoFillMode mode = VideoFillMode::kSolid;
+  VideoColour colour = {};
+
+  friend constexpr bool operator==(const VideoFill&,
+                                   const VideoFill&) = default;
+};
+
+enum class FrameSampling : uint8_t {
+  kNone,
+  kThrottled,
+  kEveryFrame,
+};
+
 struct DisplaySettings {
   DisplayRateMatch rate_match = DisplayRateMatch::kSeamless;
   HdrOutputMode hdr_output = HdrOutputMode::kAuto;
   ToneMappingAlgorithm tone_mapping = ToneMappingAlgorithm::kBt2390;
   VideoFit fit = VideoFit::kContain;
+  VideoFill fill = {};
 
   friend constexpr bool operator==(const DisplaySettings&,
                                    const DisplaySettings&) = default;
@@ -269,6 +299,7 @@ struct PlaybackSnapshot {
   TimeDelta audio_output_latency = TimeDelta::Unknown();
   FrameCounters frames;
   OutputConditions output;
+  FrameSampling frame_sampling = FrameSampling::kNone;
 };
 
 }

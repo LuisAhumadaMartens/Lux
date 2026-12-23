@@ -314,7 +314,11 @@ and the viewport or the 2D clip crops it. Under `stretch` it is the box. `Canvas
 `DisplaySettings::fit`, `Canvas::Draw` sends it to the presenter with the operation `setCanvasFit` when it changes,
 and a change redraws the frame on screen at once, so a paused player follows a user's choice. WebGL2 uploads the frame
 to a single reusable texture. If WebGL2 is unavailable, the 2D context draws the same rectangle. Both fill the
-surrounding area with black. The presenter borrows frames from the
+surrounding area with the fill colour, which is opaque black until Umbra sends another: `DisplaySettings::fill`
+reaches the sink with the fit, `Canvas::Draw` sends the colour to the presenter with the operation `setCanvasFill`
+when it changes as four bytes packed into one number, and the presenter clears with it, premultiplied for WebGL2, and
+fills it with the 2D context. A change redraws the held frame, as a fit change does. The canvas output reports
+`FrameSampling::kEveryFrame`. The presenter borrows frames from the
 registry for each draw, and the sink retains the frame needed for redraw after context restoration.
 
 The canvas sits in the same box as the `<video>` element of `<lux-player>`. The element shows the canvas and hides the
@@ -495,6 +499,7 @@ adding up over successive device buffers.
 | The clock follows the audio heard, within the D-02 threshold | the evidence play-through test on the WebCodecs path; the browser A/V sync test, which plays a twelve-second flash and beep clip, records the luminance and upload time of each `VideoFrame` and the level of each worklet render quantum against the context's output timestamp, and passes the capture to `tools/av_sync/av_sync.py` with `--enforce` |
 | A tick draws at most one frame and never a frame that is not due | `CanvasVideoSinkTest` |
 | A 4:3 and a 21:9 picture in a 16:9 box look right under `contain`, `cover` and `stretch`, and a fit change redraws the frame on screen | `web/canvas_presenter.test.mjs`; `CanvasVideoSinkTest`; `video-fit.browser.test.mjs`, which reads the pixels of a real canvas in Chromium |
+| The area that the picture does not cover shows the fill colour in WebGL2 and in the 2D context, a colour change redraws the frame on screen, and the canvas reports every-frame sampling | `web/canvas_presenter.test.mjs`; `CanvasVideoSinkTest`; `video-fill.browser.test.mjs`, which reads the pixels of a real canvas in Chromium |
 | A context loss and restore resumes drawing without a reload | `web/canvas_presenter.test.mjs`; the browser context-loss test |
 | A play without user activation is rejected with `NotAllowedError`, holds the clock, and a later one with activation plays | `WebAudioSinkTest`; `WebCodecsPortTest`; `RefusedStartTest`; `web/audio_output.test.mjs`; the browser refused-play tests of `player-element-engine.browser.test.mjs` on both paths |
 | A whole AAC or Opus conformance stream plays with no worklet underrun between its first and last quarter second | the browser underrun tests of `player-element-engine.browser.test.mjs`, which read the cumulative underrun count from each worklet demand |

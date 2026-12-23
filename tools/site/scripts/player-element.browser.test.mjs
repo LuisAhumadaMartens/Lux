@@ -838,6 +838,24 @@ test("the video fit from the modes section sets how the picture fills the player
   });
 });
 
+test("the video fill from the modes section paints the box behind the picture", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const fillOf = () => page.evaluate(() => {
+      const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
+      return {
+        property: root.style.getPropertyValue("--lux-video-fill"),
+        background: getComputedStyle(root).backgroundColor,
+      };
+    });
+    await update(page, { modes: { video_fill_color: "#336699", video_fill_mode: "solid" } });
+    assert.deepEqual(await fillOf(), { property: "#336699", background: "rgb(51, 102, 153)" });
+    await update(page, { modes: { video_fill_color: "{player.video.backdrop}" } });
+    assert.equal((await fillOf()).property, "var(--lux-player-video-backdrop)");
+    await update(page, { modes: { video_fill_color: "not a colour" } });
+    assert.equal((await fillOf()).property, "");
+  });
+});
+
 test("Tab goes to the machine only while the chrome is hidden", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await update(page, { modes: { chrome_visible: false } });

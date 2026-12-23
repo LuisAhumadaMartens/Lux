@@ -352,6 +352,57 @@ The picture fills the output box, and what falls outside the box is cropped.
 \var penumbra::VideoFit::kStretch
 The picture is distorted to the output box.
 
+\enum penumbra::VideoFillMode
+Value of the setting `ui.video.fill.mode`.
+
+\var penumbra::VideoFillMode::kSolid
+The area that the picture does not cover is drawn with the fill colour.
+
+\var penumbra::VideoFillMode::kAmbient
+The area is drawn with a filtered copy of the picture where `FrameSampling` allows it, and with the fill colour otherwise. A presenter without the ambient pass draws the fill colour.
+
+\struct penumbra::VideoColour
+An 8-bit sRGB colour with straight alpha.
+
+\var uint8_t penumbra::VideoColour::red
+Red channel; zero by default.
+
+\var uint8_t penumbra::VideoColour::green
+Green channel; zero by default.
+
+\var uint8_t penumbra::VideoColour::blue
+Blue channel; zero by default.
+
+\var uint8_t penumbra::VideoColour::alpha
+Opacity; 255 by default.
+
+\fn constexpr bool penumbra::VideoColour::operator==(const VideoColour&, const VideoColour&)
+Compares the four channels.
+
+\struct penumbra::VideoFill
+What shows where the picture does not: the resolved value of `ui.video.fill.mode` and `ui.video.fill.color`.
+
+\var VideoFillMode penumbra::VideoFill::mode
+Solid or ambient fill; VideoFillMode::kSolid by default.
+
+\var VideoColour penumbra::VideoFill::colour
+The colour of the solid fill and the fallback of the ambient fill, resolved by Umbra from the theme; opaque black until Umbra sends a value.
+
+\fn constexpr bool penumbra::VideoFill::operator==(const VideoFill&, const VideoFill&)
+Compares the mode and the colour.
+
+\enum penumbra::FrameSampling
+Whether Umbra can read the presented picture back for an ambient fill or a glass surface, for the current load.
+
+\var penumbra::FrameSampling::kNone
+The picture cannot be read back. Every protected load reports it.
+
+\var penumbra::FrameSampling::kThrottled
+The picture can be read back at a low rate only.
+
+\var penumbra::FrameSampling::kEveryFrame
+Every presented frame can be read back.
+
 \struct penumbra::DisplaySettings
 Resolved display settings that a player applies from creation and that `Player::SetDisplaySettings` replaces later.
 
@@ -369,8 +420,11 @@ How PQ and HLG video is tone-mapped to SDR; ToneMappingAlgorithm::kBt2390 by def
 \var VideoFit penumbra::DisplaySettings::fit
 How the picture sits in the output box; VideoFit::kContain by default.
 
+\var VideoFill penumbra::DisplaySettings::fill
+What shows where the picture does not; a solid opaque black by default.
+
 \fn constexpr bool penumbra::DisplaySettings::operator==(const DisplaySettings&, const DisplaySettings&)
-Compares the rate-matching, HDR and fit policies.
+Compares the rate-matching, HDR, fit and fill policies.
 
 \enum penumbra::AudioSessionCategory
 Value of the setting `audio.session.category`.
@@ -641,3 +695,6 @@ Video frame counters.
 
 \var OutputConditions penumbra::PlaybackSnapshot::output
 Display size and decode overload of the video output, kept across Seek and Flush.
+
+\var FrameSampling penumbra::PlaybackSnapshot::frame_sampling
+Whether the presented picture can be read back for the current load; FrameSampling::kNone by default and for every protected load.

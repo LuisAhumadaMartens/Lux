@@ -1,9 +1,11 @@
 #include "umbra/settings/store.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -26,6 +28,24 @@ namespace {
 
 using base::TaskPriority;
 using base::TestTaskEnvironment;
+
+std::vector<Store::ThemeSetting> Themed(
+    std::span<const Store::ThemeSetting> settings) {
+  std::vector<Store::ThemeSetting> themed(settings.begin(), settings.end());
+  const auto has = [&themed](std::string_view key) {
+    return std::ranges::any_of(themed, [key](const Store::ThemeSetting& entry) {
+      return entry.first == key;
+    });
+  };
+  if (!has("ui.video.fill.mode")) {
+    themed.emplace_back("ui.video.fill.mode", std::string("solid"));
+  }
+  if (!has("ui.video.fill.color")) {
+    themed.emplace_back("ui.video.fill.color",
+                        std::string("{player.video.backdrop}"));
+  }
+  return themed;
+}
 
 class StoreTest : public ::testing::Test {
  protected:
@@ -119,7 +139,7 @@ TEST_F(StoreTest, ThemeLayerResolvesEachKeyInPrecedenceOrder) {
 
   const std::array theme{
       Store::ThemeSetting{"ui.layout.desktop", std::string("theme")}};
-  ASSERT_TRUE(store_.ReplaceTheme(theme).ok());
+  ASSERT_TRUE(store_.ReplaceTheme(Themed(theme)).ok());
   EXPECT_EQ(store_.Get(desktop), "theme");
   EXPECT_EQ(store_.Get(mobile), "mobile-port");
   EXPECT_FALSE(store_.TakeSnapshot().IsOverridden(desktop.Index()));
@@ -147,7 +167,7 @@ TEST_F(StoreTest, VideoFitFollowsTheThemeUntilAnIntegratorOrUserValueWins) {
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kContain);
 
   const std::array cover{Setting{"ui.video.fit", std::string("cover")}};
-  ASSERT_TRUE(store_.ReplaceTheme(cover).ok());
+  ASSERT_TRUE(store_.ReplaceTheme(Themed(cover)).ok());
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kCover);
 
   ASSERT_TRUE(
@@ -157,7 +177,7 @@ TEST_F(StoreTest, VideoFitFollowsTheThemeUntilAnIntegratorOrUserValueWins) {
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kCover);
 
   const std::array bad{Setting{"ui.video.fit", std::string("fill")}};
-  EXPECT_TRUE(absl::IsInvalidArgument(store_.ReplaceTheme(bad)));
+  EXPECT_TRUE(absl::IsInvalidArgument(store_.ReplaceTheme(Themed(bad))));
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kCover);
 }
 
@@ -165,17 +185,17 @@ TEST_F(StoreTest, AUserChoiceOfFitSurvivesAThemeSwitchAndALockBlocksIt) {
   using Setting = Store::ThemeSetting;
   const std::array first{Setting{"ui.video.fit", std::string("cover")}};
   const std::array second{Setting{"ui.video.fit", std::string("stretch")}};
-  ASSERT_TRUE(store_.ReplaceTheme(first).ok());
+  ASSERT_TRUE(store_.ReplaceTheme(Themed(first)).ok());
   ASSERT_TRUE(store_.Set(Layer::kUser, kUiVideoFit, UiVideoFit::kContain).ok());
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kContain);
 
-  ASSERT_TRUE(store_.ReplaceTheme(second).ok());
+  ASSERT_TRUE(store_.ReplaceTheme(Themed(second)).ok());
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kContain);
   store_.ClearTheme();
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kContain);
 
   store_.Reset(Layer::kUser, kUiVideoFit);
-  ASSERT_TRUE(store_.ReplaceTheme(second).ok());
+  ASSERT_TRUE(store_.ReplaceTheme(Themed(second)).ok());
   ASSERT_TRUE(
       store_.Set(Layer::kIntegrator, kUiVideoFit, UiVideoFit::kCover).ok());
   store_.SetUserLocked(kUiVideoFit, true);
@@ -184,15 +204,84 @@ TEST_F(StoreTest, AUserChoiceOfFitSurvivesAThemeSwitchAndALockBlocksIt) {
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kCover);
 }
 
+TEST_F(StoreTest, AThemeMustSetTheFillModeAndTheFillColour) {
+  using Setting = Store::ThemeSetting;
+  const std::array complete{
+      Setting{"ui.video.fill.mode", std::string("solid")},
+      Setting{"ui.video.fill.color", std::string("#102030")}};
+  ASSERT_TRUE(store_.ReplaceTheme(complete).ok());
+  EXPECT_EQ(store_.Get(kUiVideoFillMode), UiVideoFillMode::kSolid);
+  EXPECT_EQ(store_.Get(kUiVideoFillColor), "#102030");
+
+  const std::array without_colour{
+      Setting{"ui.video.fill.mode", std::string("ambient")}};
+  const absl::Status no_colour = store_.ReplaceTheme(without_colour);
+  EXPECT_TRUE(absl::IsInvalidArgument(no_colour));
+  EXPECT_NE(no_colour.message().find("ui.video.fill.color"),
+            std::string_view::npos);
+
+  const std::array without_mode{
+      Setting{"ui.video.fill.color", std::string("#405060")}};
+  const absl::Status no_mode = store_.ReplaceTheme(without_mode);
+  EXPECT_TRUE(absl::IsInvalidArgument(no_mode));
+  EXPECT_NE(no_mode.message().find("ui.video.fill.mode"),
+            std::string_view::npos);
+
+  EXPECT_EQ(store_.Get(kUiVideoFillMode), UiVideoFillMode::kSolid);
+  EXPECT_EQ(store_.Get(kUiVideoFillColor), "#102030");
+}
+
+TEST_F(StoreTest, TheFillFilterIsOptionalAndEmptyByDefault) {
+  EXPECT_EQ(store_.Get(kUiVideoFillFilter), "");
+  const std::array theme{
+      Store::ThemeSetting{"ui.video.fill.filter", std::string("frost")}};
+  ASSERT_TRUE(store_.ReplaceTheme(Themed(theme)).ok());
+  EXPECT_EQ(store_.Get(kUiVideoFillFilter), "frost");
+  ASSERT_TRUE(store_.ReplaceTheme(Themed({})).ok());
+  EXPECT_EQ(store_.Get(kUiVideoFillFilter), "");
+}
+
+TEST_F(StoreTest, TheFillDefaultsToSolidAndTheBackdropToken) {
+  EXPECT_EQ(store_.Get(kUiVideoFillMode), UiVideoFillMode::kSolid);
+  EXPECT_EQ(store_.Get(kUiVideoFillColor), "{player.video.backdrop}");
+}
+
+TEST_F(StoreTest, TheFillColourTakesATokenReferenceOrAHexColour) {
+  for (const char* valid : {"{player.video.backdrop}", "{color.surface.base}",
+                            "#000000", "#aBcDeF", "#11223344"}) {
+    EXPECT_TRUE(store_.Set(Layer::kIntegrator, kUiVideoFillColor, valid).ok())
+        << valid;
+  }
+  for (const char* invalid :
+       {"", "black", "#fff", "#12345", "#1234567", "#123456789", "#gg0000",
+        "{player}", "{}", "{Player.video}", "{player..video}",
+        "{player.video.}", "player.video.backdrop", "{player.video.backdrop"}) {
+    EXPECT_TRUE(absl::IsInvalidArgument(
+        store_.Set(Layer::kIntegrator, kUiVideoFillColor, invalid)))
+        << invalid;
+  }
+  EXPECT_EQ(store_.Get(kUiVideoFillColor), "#11223344");
+}
+
+TEST_F(StoreTest, AUserFillColourWinsOverTheTheme) {
+  const std::array theme{
+      Store::ThemeSetting{"ui.video.fill.mode", std::string("solid")},
+      Store::ThemeSetting{"ui.video.fill.color", std::string("#102030")}};
+  ASSERT_TRUE(store_.ReplaceTheme(theme).ok());
+  EXPECT_EQ(store_.Get(kUiVideoFillColor), "#102030");
+  ASSERT_TRUE(store_.Set(Layer::kUser, kUiVideoFillColor, "#abcdef").ok());
+  EXPECT_EQ(store_.Get(kUiVideoFillColor), "#abcdef");
+}
+
 TEST_F(StoreTest, RejectsNonThemeableSettingsWithoutChangingActiveTheme) {
   using Setting = Store::ThemeSetting;
   const std::array active{Setting{"ui.layout.desktop", std::string("active")}};
-  ASSERT_TRUE(store_.ReplaceTheme(active).ok());
+  ASSERT_TRUE(store_.ReplaceTheme(Themed(active)).ok());
   const std::array invalid{
       Setting{"ui.layout.desktop", std::string("new")},
       Setting{"network.retry.max_attempts", std::int64_t{9}}};
 
-  const absl::Status result = store_.ReplaceTheme(invalid);
+  const absl::Status result = store_.ReplaceTheme(Themed(invalid));
   EXPECT_TRUE(absl::IsInvalidArgument(result));
   EXPECT_NE(result.message().find("network.retry.max_attempts"),
             std::string_view::npos);
@@ -207,8 +296,8 @@ TEST_F(StoreTest, ReplacingThemeDropsOmittedOptionalValues) {
       Setting{"ui.layout.desktop", std::string("desktop-theme")}};
   const std::array replacement{
       Setting{"ui.layout.mobile", std::string("mobile-theme")}};
-  ASSERT_TRUE(store_.ReplaceTheme(initial).ok());
-  ASSERT_TRUE(store_.ReplaceTheme(replacement).ok());
+  ASSERT_TRUE(store_.ReplaceTheme(Themed(initial)).ok());
+  ASSERT_TRUE(store_.ReplaceTheme(Themed(replacement)).ok());
   const Snapshot snapshot = store_.TakeSnapshot();
   EXPECT_EQ(snapshot.Get(kUiLayoutDesktop), "port");
   EXPECT_EQ(snapshot.Get(kUiLayoutMobile), "mobile-theme");
@@ -224,13 +313,13 @@ TEST_F(StoreTest, ThemeChangesNotifyOnlyWhenTheEffectiveValueChanges) {
       [&seen](const std::string& value) { seen.push_back(value); });
   ASSERT_TRUE(subscription.ok());
   const std::array theme{Setting{"ui.layout.desktop", std::string("theme")}};
-  ASSERT_TRUE(store_.ReplaceTheme(theme).ok());
+  ASSERT_TRUE(store_.ReplaceTheme(Themed(theme)).ok());
   ASSERT_TRUE(store_.Set(Layer::kUser, kUiLayoutDesktop, "user").ok());
   const std::array shadowed{
       Setting{"ui.layout.desktop", std::string("next-theme")}};
   const std::array repeated{shadowed.front(), shadowed.front()};
-  ASSERT_TRUE(store_.ReplaceTheme(shadowed).ok());
-  EXPECT_TRUE(absl::IsInvalidArgument(store_.ReplaceTheme(repeated)));
+  ASSERT_TRUE(store_.ReplaceTheme(Themed(shadowed)).ok());
+  EXPECT_TRUE(absl::IsInvalidArgument(store_.ReplaceTheme(Themed(repeated))));
   store_.Reset(Layer::kUser, kUiLayoutDesktop);
   store_.ClearTheme();
 

@@ -67,6 +67,11 @@ absl::Status DesktopVideoSink::Stop() {
   return absl::OkStatus();
 }
 
+FrameSampling DesktopVideoSink::GetFrameSampling() const {
+  return presenter_ == nullptr ? FrameSampling::kNone
+                               : presenter_->Capabilities().frame_sampling;
+}
+
 DisplayBox DesktopVideoSink::GetDisplayBox() const {
   if (presenter_ == nullptr) {
     return DisplayBox{};
@@ -109,6 +114,7 @@ void DesktopVideoSink::SetDisplaySettings(const DisplaySettings& display) {
   hdr_output_ = display.hdr_output;
   tone_mapping_ = display.tone_mapping;
   fit_ = display.fit;
+  fill_ = display.fill;
   presenter_->SetDisplayRateMatch(display.rate_match);
 }
 
@@ -129,6 +135,7 @@ absl::Status DesktopVideoSink::RunFrame(MediaTime media_time) {
   request.hdr_output = hdr_output_;
   request.tone_mapping = tone_mapping_;
   request.fit = fit_;
+  request.fill = fill_;
   if (!due.has_value()) {
     return presenter_->Present(request);
   }

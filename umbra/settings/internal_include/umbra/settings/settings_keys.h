@@ -320,6 +320,11 @@ enum class UiThemeSignature {
   kRequired,
 };
 
+enum class UiVideoFillMode {
+  kSolid,
+  kAmbient,
+};
+
 enum class UiVideoFit {
   kContain,
   kCover,
@@ -596,9 +601,12 @@ inline constexpr Key<UiThemeSignature> kUiThemeSignature{246};
 inline constexpr Key<std::int64_t> kUiThemeTrustMaxAgeDays{247};
 inline constexpr Key<std::string> kUiThemeTrustUpdateUrl{248};
 inline constexpr Key<absl::Duration> kUiTvSeekStepMs{249};
-inline constexpr Key<UiVideoFit> kUiVideoFit{250};
-inline constexpr Key<VideoHdrMode> kVideoHdrMode{251};
-inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{252};
+inline constexpr Key<std::string> kUiVideoFillColor{250};
+inline constexpr Key<std::string> kUiVideoFillFilter{251};
+inline constexpr Key<UiVideoFillMode> kUiVideoFillMode{252};
+inline constexpr Key<UiVideoFit> kUiVideoFit{253};
+inline constexpr Key<VideoHdrMode> kVideoHdrMode{254};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{255};
 
 [[nodiscard]] Registry GetRegistry();
 
@@ -1013,6 +1021,13 @@ struct EnumNames<UiThemeSignature> {
   static constexpr std::string_view kNames =
       "optional\n"
       "required\n";
+};
+
+template <>
+struct EnumNames<UiVideoFillMode> {
+  static constexpr std::string_view kNames =
+      "solid\n"
+      "ambient\n";
 };
 
 template <>

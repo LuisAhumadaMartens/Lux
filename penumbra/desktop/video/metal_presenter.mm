@@ -1570,7 +1570,11 @@ PixelRect MetalPresenter::Impl::EncodeVideoPass(id<MTLCommandBuffer> commands,
   pass.colorAttachments[0].texture = target;
   pass.colorAttachments[0].loadAction = MTLLoadActionClear;
   pass.colorAttachments[0].storeAction = MTLStoreActionStore;
-  pass.colorAttachments[0].clearColor = MTLClearColorMake(0.0, 0.0, 0.0, 1.0);
+  constexpr double kMaxChannel = 255.0;
+  const VideoColour& fill = request.fill.colour;
+  pass.colorAttachments[0].clearColor =
+      MTLClearColorMake(fill.red / kMaxChannel, fill.green / kMaxChannel, fill.blue / kMaxChannel,
+                        fill.alpha / kMaxChannel);
   id<MTLRenderCommandEncoder> const encoder = [commands renderCommandEncoderWithDescriptor:pass];
   VideoPlacement placement;
   if (current_.has_value()) {

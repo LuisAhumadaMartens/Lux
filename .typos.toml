@@ -23,6 +23,7 @@ extend-ignore-re = [
   "\\bColor (?:[Mm]odule|\\(colour)",
   "\\bdocumentation catalog\\b",
   '<h1 align="center">',
+  '<a id="[^"\n]*"></a>',
   'media="\(prefers-color-scheme: (?:dark|light)\)"',
   "(?m)^\\\\(?:var|fn|enum|class|struct|typedef|file|namespace|def)\\b.*$",
 ]

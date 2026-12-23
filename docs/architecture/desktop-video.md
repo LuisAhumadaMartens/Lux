@@ -157,6 +157,14 @@ the box, centred, so it can reach outside the box. The `visible` part is the pic
 is the picture, the scissor is the visible part clipped to the target, and the presenters report the visible part as
 `PresentRecord::video_rect` and `WindowPresenter::VideoRect`. The desktop UI lays captions out in that rectangle, so
 under `kCover` it is the box and a caption never leaves it.
+
+`PresentRequest::fill` (`VideoFill`, from `DisplaySettings::fill`) is what shows where the picture does not. The
+presenters clear the target to `fill.colour` at the start of the video pass, in the same pass that draws the picture,
+so the letterbox of `kContain` and the pillars of a narrow box show the colour and a frame that covers the box
+overwrites it. Both the SDL_GPU and the Metal presenter honour the alpha of the colour on an offscreen target.
+Ambient fill is not drawn yet: `kAmbient` shows the solid colour, which is also the fallback that ADR-0070 requires.
+Every presenter declares `PresenterCapabilities::frame_sampling`, which is `kEveryFrame` because each one composites
+the picture itself, and `DesktopVideoSink::GetFrameSampling` returns it.
 With a window, the pixel size comes from the swapchain texture, so HiDPI follows the window's pixel density.
 `GpuPresenter::HandleEvent` re-reads the density and the refresh rate on `SDL_EVENT_WINDOW_DISPLAY_CHANGED`,
 `SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED` and the pixel-size and scale events.

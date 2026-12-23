@@ -316,20 +316,24 @@ constexpr std::string_view kAllowed246 =
     "optional\n"
     "required\n";
 
-constexpr std::string_view kAllowed250 =
+constexpr std::string_view kAllowed252 =
+    "solid\n"
+    "ambient\n";
+
+constexpr std::string_view kAllowed253 =
     "contain\n"
     "cover\n"
     "stretch\n";
 
-constexpr std::string_view kAllowed251 =
+constexpr std::string_view kAllowed254 =
     "auto\n"
     "sdr\n";
 
-constexpr std::string_view kAllowed252 =
+constexpr std::string_view kAllowed255 =
     "bt2390\n"
     "clip\n";
 
-constexpr std::array<SettingInfo, 253> kSettings{
+constexpr std::array<SettingInfo, 256> kSettings{
     {
         SettingInfo{
             .name = "abr.bandwidth.min_sample_bytes",
@@ -8926,6 +8930,99 @@ constexpr std::array<SettingInfo, 253> kSettings{
             .default_list = "",
         },
         SettingInfo{
+            .name = "ui.video.fill.color",
+            .type = ValueType::kString,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kIntegrator,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kRequired,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 0,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = "",
+            .string_format = "fill_colour",
+            .default_boolean = false,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "{player.video.backdrop}",
+            .default_list = "",
+        },
+        SettingInfo{
+            .name = "ui.video.fill.filter",
+            .type = ValueType::kString,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kIntegrator,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kOptional,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 0,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = "",
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "",
+            .default_list = "",
+        },
+        SettingInfo{
+            .name = "ui.video.fill.mode",
+            .type = ValueType::kEnum,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kIntegrator,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kRequired,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 0,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = kAllowed252,
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "solid",
+            .default_list = "",
+        },
+        SettingInfo{
             .name = "ui.video.fit",
             .type = ValueType::kEnum,
             .apply = ApplyMode::kLive,
@@ -8948,7 +9045,7 @@ constexpr std::array<SettingInfo, 253> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed250,
+            .allowed = kAllowed253,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -8978,7 +9075,7 @@ constexpr std::array<SettingInfo, 253> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed251,
+            .allowed = kAllowed254,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -9008,7 +9105,7 @@ constexpr std::array<SettingInfo, 253> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed252,
+            .allowed = kAllowed255,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,

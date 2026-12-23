@@ -196,6 +196,7 @@ public enum DesignTokens {
     public var lux_token_color_scontrol_shover: Color?
     public var lux_token_color_scontrol_spressed: Color?
     public var lux_token_color_sfocus_sring: Color?
+    public var lux_token_color_ssurface_sbackdrop: Color?
     public var lux_token_color_ssurface_sbase: Color?
     public var lux_token_color_ssurface_selevated: Color?
     public var lux_token_color_ssurface_soverlay: Color?
@@ -261,6 +262,7 @@ public enum DesignTokens {
     public var lux_token_player_sfocus_sring: Color?
     public var lux_token_player_sseekbar_splayed: Color?
     public var lux_token_player_sseekbar_strack: Color?
+    public var lux_token_player_svideo_sbackdrop: Color?
 
     public init() {}
   }
@@ -274,6 +276,7 @@ public enum DesignTokens {
     public let lux_token_color_scontrol_shover: Color
     public let lux_token_color_scontrol_spressed: Color
     public let lux_token_color_sfocus_sring: Color
+    public let lux_token_color_ssurface_sbackdrop: Color
     public let lux_token_color_ssurface_sbase: Color
     public let lux_token_color_ssurface_selevated: Color
     public let lux_token_color_ssurface_soverlay: Color
@@ -339,6 +342,7 @@ public enum DesignTokens {
     public let lux_token_player_sfocus_sring: Color
     public let lux_token_player_sseekbar_splayed: Color
     public let lux_token_player_sseekbar_strack: Color
+    public let lux_token_player_svideo_sbackdrop: Color
 
     public init(context: Context = Context(), overrides: Overrides = Overrides()) {
       lux_token_color_saccent_splayed =
@@ -365,6 +369,9 @@ public enum DesignTokens {
       lux_token_color_sfocus_sring =
         overrides.lux_token_color_sfocus_sring
         ?? select(Defaults.lux_token_color_sfocus_sring, context, [.scheme, .contrast])
+      lux_token_color_ssurface_sbackdrop =
+        overrides.lux_token_color_ssurface_sbackdrop
+        ?? select(Defaults.lux_token_color_ssurface_sbackdrop, context, [])
       lux_token_color_ssurface_sbase =
         overrides.lux_token_color_ssurface_sbase
         ?? select(Defaults.lux_token_color_ssurface_sbase, context, [.scheme, .contrast])
@@ -560,6 +567,9 @@ public enum DesignTokens {
       lux_token_player_sseekbar_strack =
         overrides.lux_token_player_sseekbar_strack
         ?? lux_token_color_sborder_ssubtle
+      lux_token_player_svideo_sbackdrop =
+        overrides.lux_token_player_svideo_sbackdrop
+        ?? lux_token_color_ssurface_sbackdrop
     }
 
     public var entries: [(name: String, value: Value)] {
@@ -572,6 +582,7 @@ public enum DesignTokens {
         ("color.control.hover", .color(lux_token_color_scontrol_shover)),
         ("color.control.pressed", .color(lux_token_color_scontrol_spressed)),
         ("color.focus.ring", .color(lux_token_color_sfocus_sring)),
+        ("color.surface.backdrop", .color(lux_token_color_ssurface_sbackdrop)),
         ("color.surface.base", .color(lux_token_color_ssurface_sbase)),
         ("color.surface.elevated", .color(lux_token_color_ssurface_selevated)),
         ("color.surface.overlay", .color(lux_token_color_ssurface_soverlay)),
@@ -637,6 +648,7 @@ public enum DesignTokens {
         ("player.focus.ring", .color(lux_token_player_sfocus_sring)),
         ("player.seekbar.played", .color(lux_token_player_sseekbar_splayed)),
         ("player.seekbar.track", .color(lux_token_player_sseekbar_strack)),
+        ("player.video.backdrop", .color(lux_token_player_svideo_sbackdrop)),
       ]
     }
   }
@@ -743,6 +755,9 @@ public enum DesignTokens {
         srgb(0.05468, 0.64721, 0.91393),
         srgb(0.99978, 0.99993, 0.0001),
         srgb(0.01172, 0.41178, 0.63142),
+        srgb(0.0, 0.0, 0.0),
+      ]
+    static let lux_token_color_ssurface_sbackdrop: [Color] = [
         srgb(0.0, 0.0, 0.0),
       ]
     static let lux_token_color_ssurface_sbase: [Color] = [

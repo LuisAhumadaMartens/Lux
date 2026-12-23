@@ -16,6 +16,7 @@
 #include <variant>
 #include <vector>
 
+#include "penumbra/interface/port_types.h"
 #include "umbra/base/tick_clock.h"
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/c_api.h"
@@ -23,9 +24,11 @@
 #include "umbra/c_api/ui_testing.h"
 #include "umbra/c_api/ui_theme.h"
 #include "umbra/player/events.h"
+#include "umbra/player/video_fill.h"
 #include "umbra/player_ui/player_ui_adapter.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/projection.h"
+#include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
@@ -440,6 +443,44 @@ void PublishTheme(ThemeState& theme) {
   }
 }
 
+uint8_t ToChannel(double value) {
+  constexpr double kMaxChannel = 255.0;
+  return static_cast<uint8_t>(
+      std::lround(std::clamp(value, 0.0, 1.0) * kMaxChannel));
+}
+
+umbra::player::internal::ColourTokens ColourTokensOf(
+    const umbra::theme::ResolvedTheme& theme) {
+  umbra::player::internal::ColourTokens tokens;
+  for (const auto& [name, token] : theme.tokens) {
+    if (token.type != "color" || token.colours.empty()) {
+      continue;
+    }
+    const umbra::theme::Rgba rgba =
+        umbra::theme::ToExtendedSrgb(token.colours.front(), theme.palette);
+    tokens.emplace(name, penumbra::VideoColour{.red = ToChannel(rgba.red),
+                                               .green = ToChannel(rgba.green),
+                                               .blue = ToChannel(rgba.blue),
+                                               .alpha = ToChannel(rgba.alpha)});
+  }
+  return tokens;
+}
+
+void ShareColourTokens(lux_handle player, const ThemeState& theme) {
+  if (theme.feed == nullptr) {
+    return;
+  }
+  const std::shared_ptr<const umbra::theme::ResolvedTheme> current =
+      theme.feed->Current();
+  umbra::c_api::internal::PlayerBridge bridge;
+  if (current == nullptr ||
+      umbra::c_api::internal::AcquirePlayer(player, &bridge) != LUX_STATUS_OK) {
+    return;
+  }
+  umbra::player::internal::SetColourTokens(*bridge.player,
+                                           ColourTokensOf(*current));
+}
+
 uint32_t PinTheme(ThemeState& theme, std::size_t covered) {
   uint32_t changed = 0;
   for (std::size_t index = 0; index < theme.versions.size(); ++index) {
@@ -488,6 +529,7 @@ lux_status AttachUiTheme(lux_ui_handle ui,
   }
   context->theme.feed = std::move(feed);
   PublishTheme(context->theme);
+  ShareColourTokens(context->player, context->theme);
   return LUX_STATUS_OK;
 }
 
@@ -649,6 +691,7 @@ lux_status lux_ui_report_gamut(lux_ui_handle ui, uint32_t gamut) {
       return LUX_STATUS_UNSUPPORTED;
     }
     PublishTheme(context.theme);
+    ShareColourTokens(context.player, context.theme);
   }
   context.gamut = gamut;
   return LUX_STATUS_OK;

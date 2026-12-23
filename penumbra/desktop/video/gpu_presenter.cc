@@ -193,12 +193,20 @@ bool SupportsColourTarget(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
                                       SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
 }
 
+SDL_FColor ClearColourOf(const VideoColour& colour) {
+  constexpr float kMaxChannel = 255.0F;
+  return SDL_FColor{.r = static_cast<float>(colour.red) / kMaxChannel,
+                    .g = static_cast<float>(colour.green) / kMaxChannel,
+                    .b = static_cast<float>(colour.blue) / kMaxChannel,
+                    .a = static_cast<float>(colour.alpha) / kMaxChannel};
+}
+
 SDL_GPURenderPass* BeginClearedPass(SDL_GPUCommandBuffer* commands,
-                                    SDL_GPUTexture* texture, bool cycle) {
+                                    SDL_GPUTexture* texture, bool cycle,
+                                    const VideoColour& fill) {
   SDL_GPUColorTargetInfo color_target{};
   color_target.texture = texture;
-  color_target.clear_color =
-      SDL_FColor{.r = 0.0F, .g = 0.0F, .b = 0.0F, .a = 1.0F};
+  color_target.clear_color = ClearColourOf(fill);
   color_target.load_op = SDL_GPU_LOADOP_CLEAR;
   color_target.store_op = SDL_GPU_STOREOP_STORE;
   color_target.cycle = cycle;
@@ -206,9 +214,11 @@ SDL_GPURenderPass* BeginClearedPass(SDL_GPUCommandBuffer* commands,
 }
 
 void SubmitFailedPresentation(SDL_GPUCommandBuffer* commands,
-                              SDL_GPUTexture* swapchain) {
+                              SDL_GPUTexture* swapchain,
+                              const VideoColour& fill) {
   if (swapchain != nullptr) {
-    if (SDL_GPURenderPass* pass = BeginClearedPass(commands, swapchain, false);
+    if (SDL_GPURenderPass* pass =
+            BeginClearedPass(commands, swapchain, false, fill);
         pass != nullptr) {
       SDL_EndGPURenderPass(pass);
     }
@@ -1034,7 +1044,7 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
 
   SDL_GPURenderPass* pass = BeginClearedPass(
       commands, compose_hdr10 ? hdr10_scene_.get() : target.texture,
-      compose_hdr10);
+      compose_hdr10, request.fill.colour);
   if (pass == nullptr) {
     return SdlError("SDL_BeginGPURenderPass");
   }
@@ -1218,14 +1228,14 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
   const absl::StatusOr<OverlayFrame> overlay =
       BuildOverlayFrame(commands, *target);
   if (!overlay.ok()) {
-    SubmitFailedPresentation(commands, swapchain);
+    SubmitFailedPresentation(commands, swapchain, request.fill.colour);
     CountDrop(request);
     return overlay.status();
   }
   const absl::StatusOr<PixelRect> video_rect =
       RecordVideoPass(commands, *target, request, *overlay);
   if (!video_rect.ok()) {
-    SubmitFailedPresentation(commands, swapchain);
+    SubmitFailedPresentation(commands, swapchain, request.fill.colour);
     CountDrop(request);
     return video_rect.status();
   }

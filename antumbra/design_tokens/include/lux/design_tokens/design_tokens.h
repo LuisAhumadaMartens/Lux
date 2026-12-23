@@ -153,6 +153,7 @@ struct Tokens {
   Color lux_token_color_scontrol_shover;
   Color lux_token_color_scontrol_spressed;
   Color lux_token_color_sfocus_sring;
+  Color lux_token_color_ssurface_sbackdrop;
   Color lux_token_color_ssurface_sbase;
   Color lux_token_color_ssurface_selevated;
   Color lux_token_color_ssurface_soverlay;
@@ -218,6 +219,7 @@ struct Tokens {
   Color lux_token_player_sfocus_sring;
   Color lux_token_player_sseekbar_splayed;
   Color lux_token_player_sseekbar_strack;
+  Color lux_token_player_svideo_sbackdrop;
 };
 
 struct Overrides {
@@ -229,6 +231,7 @@ struct Overrides {
   std::optional<Color> lux_token_color_scontrol_shover;
   std::optional<Color> lux_token_color_scontrol_spressed;
   std::optional<Color> lux_token_color_sfocus_sring;
+  std::optional<Color> lux_token_color_ssurface_sbackdrop;
   std::optional<Color> lux_token_color_ssurface_sbase;
   std::optional<Color> lux_token_color_ssurface_selevated;
   std::optional<Color> lux_token_color_ssurface_soverlay;
@@ -294,6 +297,7 @@ struct Overrides {
   std::optional<Color> lux_token_player_sfocus_sring;
   std::optional<Color> lux_token_player_sseekbar_splayed;
   std::optional<Color> lux_token_player_sseekbar_strack;
+  std::optional<Color> lux_token_player_svideo_sbackdrop;
 };
 
 namespace internal {
@@ -465,6 +469,7 @@ struct Defaults {
   std::array<Color, 4> lux_token_color_scontrol_shover;
   std::array<Color, 4> lux_token_color_scontrol_spressed;
   std::array<Color, 4> lux_token_color_sfocus_sring;
+  std::array<Color, 1> lux_token_color_ssurface_sbackdrop;
   std::array<Color, 4> lux_token_color_ssurface_sbase;
   std::array<Color, 4> lux_token_color_ssurface_selevated;
   std::array<Color, 4> lux_token_color_ssurface_soverlay;
@@ -556,6 +561,9 @@ inline constexpr Defaults kDefaults = {
         Srgb(0.05468, 0.64721, 0.91393),
         Srgb(0.99978, 0.99993, 0.0001),
         Srgb(0.01172, 0.41178, 0.63142),
+        Srgb(0.0, 0.0, 0.0),
+    }},
+    .lux_token_color_ssurface_sbackdrop = {{
         Srgb(0.0, 0.0, 0.0),
     }},
     .lux_token_color_ssurface_sbase = {{
@@ -744,7 +752,7 @@ inline constexpr Defaults kDefaults = {
     }},
 };
 
-inline constexpr ValueTable<Color, 15> kColorValues = {{
+inline constexpr ValueTable<Color, 16> kColorValues = {{
     {
         .name = "color.accent.played",
         .token = &Tokens::lux_token_color_saccent_splayed,
@@ -802,6 +810,13 @@ inline constexpr ValueTable<Color, 15> kColorValues = {{
         .modifiers = kScheme | kContrast,
     },
     {
+        .name = "color.surface.backdrop",
+        .token = &Tokens::lux_token_color_ssurface_sbackdrop,
+        .value = &Overrides::lux_token_color_ssurface_sbackdrop,
+        .defaults = kDefaults.lux_token_color_ssurface_sbackdrop,
+        .modifiers = 0U,
+    },
+    {
         .name = "color.surface.base",
         .token = &Tokens::lux_token_color_ssurface_sbase,
         .value = &Overrides::lux_token_color_ssurface_sbase,
@@ -852,7 +867,7 @@ inline constexpr ValueTable<Color, 15> kColorValues = {{
     },
 }};
 
-inline constexpr AliasTable<Color, 18> kColorAliases = {{
+inline constexpr AliasTable<Color, 19> kColorAliases = {{
     {
         .name = "player.ad.band.background",
         .token = &Tokens::lux_token_player_sad_sband_sbackground,
@@ -960,6 +975,12 @@ inline constexpr AliasTable<Color, 18> kColorAliases = {{
         .token = &Tokens::lux_token_player_sseekbar_strack,
         .value = &Overrides::lux_token_player_sseekbar_strack,
         .target = &Tokens::lux_token_color_sborder_ssubtle,
+    },
+    {
+        .name = "player.video.backdrop",
+        .token = &Tokens::lux_token_player_svideo_sbackdrop,
+        .value = &Overrides::lux_token_player_svideo_sbackdrop,
+        .target = &Tokens::lux_token_color_ssurface_sbackdrop,
     },
 }};
 

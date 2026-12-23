@@ -44,6 +44,7 @@ add_executable(umbra_player_unittests
   ass_parser_test.cc
   events_test.cc
   language_preferences_test.cc
+  video_fill_test.cc
   output_limits_statistics_player_test.cc
   player_evidence_test.cc
   player_caption_preferences_test.cc

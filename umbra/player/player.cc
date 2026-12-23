@@ -89,6 +89,7 @@
 #include "umbra/player/time_ranges.h"
 #include "umbra/player/timed_metadata.h"
 #include "umbra/player/tracks.h"
+#include "umbra/player/video_fill.h"
 #include "umbra/settings/platform.h"
 #include "umbra/settings/setting_types.h"
 #include "umbra/settings/setting_value.h"
@@ -1105,7 +1106,8 @@ class Player::Impl {
          .hdr_output = ToHdrOutputMode(settings.Get(settings::kVideoHdrMode)),
          .tone_mapping = ToToneMappingAlgorithm(
              settings.Get(settings::kVideoToneMappingAlgorithm)),
-         .fit = ToVideoFit(settings.Get(settings::kUiVideoFit))});
+         .fit = ToVideoFit(settings.Get(settings::kUiVideoFit)),
+         .fill = ReadVideoFill(settings)});
     machine_.SetAudioSessionSettings(ReadAudioSessionSettings(settings));
     ConfigureDecryption(settings);
     if (!src_set_) {
@@ -2660,6 +2662,35 @@ class Player::Impl {
 
   Settings& settings() { return settings_; }
   const Settings& settings() const { return settings_; }
+
+  penumbra::VideoFill ReadVideoFill(const settings::Snapshot& snapshot) const {
+    return internal::ResolveVideoFill(snapshot.Get(settings::kUiVideoFillMode),
+                                      snapshot.Get(settings::kUiVideoFillColor),
+                                      colour_tokens_);
+  }
+
+  void RefreshVideoFill() {
+    penumbra::DisplaySettings display = machine_.GetDisplaySettings();
+    display.fill = ReadVideoFill(settings_.impl_->Store().TakeSnapshot());
+    machine_.SetDisplaySettings(display);
+  }
+
+  void SetColourTokens(internal::ColourTokens tokens) {
+    if (control_ == nullptr) {
+      colour_tokens_ = std::move(tokens);
+      return;
+    }
+    auto shared = std::make_shared<internal::ColourTokens>(std::move(tokens));
+    static_cast<void>(control_->PostTask(
+        [this, alive = std::weak_ptr<int>(alive_), shared] {
+          if (!alive.expired()) {
+            colour_tokens_ = *shared;
+            RefreshVideoFill();
+          }
+        },
+        absl::ZeroDuration()));
+  }
+
   penumbra::MediaTime PresentationTime() const {
     return ad_machine_ ? ad_machine_->PresentationTime()
                        : machine_.PresentationTime();
@@ -2814,6 +2845,10 @@ class Player::Impl {
       display.fit =
           ToVideoFit(settings_.impl_->Store().Get(settings::kUiVideoFit));
       machine_.SetDisplaySettings(display);
+      return true;
+    }
+    if (key == "ui.video.fill.mode" || key == "ui.video.fill.color") {
+      RefreshVideoFill();
       return true;
     }
     if (key == "audio.resume_after_interruption" ||
@@ -3021,6 +3056,7 @@ class Player::Impl {
   std::function<bool()> qoe_enabled_;
   observability::StatisticsModel statistics_;
   Settings settings_;
+  internal::ColourTokens colour_tokens_;
   std::shared_ptr<penumbra::ControlTaskRunner> control_;
   std::uint64_t decryption_generation_ = 0;
   std::unique_ptr<EvidenceStream> evidence_;
@@ -3187,6 +3223,10 @@ bool RunsOnControlSequence(Player& player) {
 bool PostControlTask(Player& player, std::function<void()> task,
                      absl::Duration delay) {
   return PlayerAccess::PostControlTask(player, std::move(task), delay);
+}
+
+void SetColourTokens(Player& player, ColourTokens tokens) {
+  PlayerAccess::Internals(player).SetColourTokens(std::move(tokens));
 }
 
 }

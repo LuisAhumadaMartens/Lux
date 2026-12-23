@@ -59,6 +59,9 @@ class ThemeFeed {
                              std::vector<Diagnostic>& diagnostics) = 0;
 
   [[nodiscard]] virtual const SectionBodies& Bodies() const = 0;
+
+  [[nodiscard]] virtual std::shared_ptr<const ResolvedTheme> Current()
+      const = 0;
 };
 
 [[nodiscard]] std::unique_ptr<ThemeFeed> MakeThemeFeed(

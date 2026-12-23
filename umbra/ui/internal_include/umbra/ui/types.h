@@ -47,6 +47,7 @@ enum class Role {
 enum class Slot { kProgress, kLeading, kTrailing };
 enum class Layout { kDesktop, kMobile, kTv };
 enum class VideoFit { kContain, kCover, kStretch };
+enum class VideoFillMode { kSolid, kAmbient };
 enum class Politeness { kPolite, kAssertive };
 enum class AdInputOwner { kUi, kProvider };
 enum class AdKeyboardShortcuts { kNone, kMediaKeysOnly, kAll };
@@ -101,6 +102,8 @@ struct UiConfig {
   bool rtl = false;
   bool mirror_control_bar = true;
   VideoFit video_fit = VideoFit::kContain;
+  VideoFillMode video_fill_mode = VideoFillMode::kSolid;
+  std::string video_fill_color;
   std::vector<std::string> hidden_controls;
   std::vector<std::string> control_order;
   bool pip_auto_enter = false;

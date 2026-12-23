@@ -4,7 +4,7 @@ import { LuxCaptions } from "./lux_captions.mjs";
 import { LuxUi, LuxUiEffect, luxUiSectionNames } from "./lux_ui.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
 import { SwipeGesture } from "./swipe_gesture.mjs";
-import { formatClock, resolveUiLocale, uiDirection, uiString } from "./ui_format.mjs";
+import { formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
 
 export const FORWARDED_EVENTS = Object.freeze([
   "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled", "loadedmetadata",
@@ -205,6 +205,9 @@ const STYLE = `
   content: "";
   grid-area: 1 / 1;
   aspect-ratio: 16 / 9;
+}
+.root {
+  background: var(--lux-video-fill, var(--lux-player-video-backdrop));
 }
 .surface {
   position: absolute;
@@ -1541,6 +1544,9 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.setAttribute("data-layout", modes.layout);
     this.#root.setAttribute("data-presentation", modes.presentation);
     this.#root.setAttribute("data-fit", modes.video_fit ?? "contain");
+    const fill = videoFillCss(modes.video_fill_color);
+    if (fill === null) this.#root.style.removeProperty("--lux-video-fill");
+    else this.#root.style.setProperty("--lux-video-fill", fill);
     this.#root.toggleAttribute("data-pip-suspended", suspended);
     this.#root.toggleAttribute("data-swipe", this.#setting("ui.fullscreen.swipe_gesture") === true);
     this.#root.toggleAttribute("data-ad", modes.ad.active);

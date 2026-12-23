@@ -70,6 +70,9 @@ class VideoSink {
   [[nodiscard]] virtual DisplayBox GetDisplayBox() const {
     return DisplayBox{};
   }
+  [[nodiscard]] virtual FrameSampling GetFrameSampling() const {
+    return FrameSampling::kNone;
+  }
 };
 
 class AudioSource {

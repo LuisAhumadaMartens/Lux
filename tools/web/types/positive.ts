@@ -251,6 +251,10 @@ ui.addEventListener("frame", (event) => {
     void phase;
     const fit: "contain" | "cover" | "stretch" | undefined = modes.video_fit;
     void fit;
+    const fillMode: "solid" | "ambient" | undefined = modes.video_fill_mode;
+    void fillMode;
+    const fillColor: string | undefined = modes.video_fill_color;
+    void fillColor;
   }
 });
 const sectionName: LuxUiSectionName = "seek_bar";

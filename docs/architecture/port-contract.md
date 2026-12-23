@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **31**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **32**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -27,6 +27,7 @@ stream-provider interfaces below, whose new pure virtual methods on `Port` are s
 Version 27 adds `AudioSink::OutputLatencyIncludesQueue` for sinks that measure the delay to the first frame of the latest read. Version 28 (#1769, ADR-0069) adds `HashAlgorithm::kSha384`, `CryptoProvider::VerifySignature`, `SignatureAlgorithm` and `SignatureVerdict`, an optional strict verification of ECDSA P-256, ECDSA P-384 and Ed25519 signatures that theme-bundle signature checking calls; it reports `kUnsupported` by default, so a port that checks no signatures needs no code, and a signed bundle then loads as unverified there.
 Version 29 (#205, ADR-0074) adds `PlaybackRequested`, the `PlayerEvent::detail` alternative with which a port asks Umbra to pause or resume playback, `AudioSessionSettings`, `PlayerConfig::audio_session` and `PlaybackControl::SetAudioSessionSettings` ([platform playback requests](#platform-playback-requests)); the call has a default that returns OK and a port that never asks needs no code beyond following the wider event variant where it spells that type. Version 30 (#134, maintainer decision 10) adds `SubtitleCharsetConverter` and `Port::GetSubtitleCharsetConverter`, an optional [subtitle character conversion](#subtitle-character-conversion) for Shift_JIS and GB18030; the call returns null by default, so a port without a converter needs no code, and Umbra then decodes SubRip tracks with its own encodings only.
 Version 31 (#1742, ADR-0070) adds `VideoFit` and `DisplaySettings::fit`, the value of `ui.video.fit` that a presenter applies to the picture ([display settings](#display-settings)); the field defaults to `kContain`, which is the earlier behaviour, so a port that never fits a picture differently needs no code beyond following the wider structure.
+Version 32 (#1743, ADR-0070) adds `VideoFill`, `VideoColour` and `DisplaySettings::fill`, which a presenter draws where the picture does not ([display settings](#display-settings)), and the port capability `FrameSampling` with `VideoSink::GetFrameSampling` and `PlaybackSnapshot::frame_sampling` ([frame sampling](#frame-sampling)); the fill defaults to opaque black and the capability to `kNone`, so a port that draws no fill and offers no sampling needs no code beyond following the wider structures.
 Reject a mismatch with `kInvalidArgument`; never guess a compatible layout. A source-incompatible change (including a new pure virtual method, changed ownership/thread semantics or changed enum meaning) increments the integer. Additive optional value fields may keep the version only when their defaults preserve old behaviour. Enum values cannot be reused or silently reinterpreted. There is no
 stable binary ABI: core and ports rebuild together with one toolchain. An out-of-tree installed port contract
 requires a separately reviewed packaging/ABI decision.
@@ -282,6 +283,38 @@ picture to the box. The box is the `OutputBounds` of the sink, or the whole targ
 ADR-0070 raises the contract version for this field, which is version 31. A port that cannot honour a fit keeps
 showing the picture contained.
 
+`fill` (`VideoFill`) is the resolved value of `ui.video.fill.mode` and `ui.video.fill.color`, and it makes the
+contract version 32. Umbra resolves the colour: a token reference such as `{player.video.backdrop}` is looked up in the
+active theme and a literal colour is parsed, so a port only ever receives an 8-bit sRGB `VideoColour` with straight
+alpha. With `kSolid`, the presenter draws that colour in the part of the output box that the picture does not
+cover, behind the picture, in the same pass that draws it. `kAmbient` asks for a filtered copy of the picture there
+instead. A presenter without the ambient pass draws the solid colour, which is also what every presenter does where
+[frame sampling](#frame-sampling) is `kNone`, so a port may ignore the mode and still be correct. The default
+is opaque black, the colour that presenters drew before the field existed; Umbra overwrites it with the colour
+of the theme when a theme is active. The fill is `live`: a change reaches the presenter with the next
+`SetDisplaySettings`, and a sink that holds a frame redraws it with the new colour at once.
+
+### Frame sampling
+
+`FrameSampling` says whether Umbra can read the presented picture back for the current load, which an ambient fill
+and a glass surface over the picture need ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md#fill)).
+`PlaybackSnapshot::frame_sampling` carries it, answered from cached values like the rest of the snapshot:
+
+| Value | Meaning |
+|-------|---------|
+| `kEveryFrame` | Every presented frame can be read back. The desktop presenters and the web canvas output report it. |
+| `kThrottled` | The picture can be read back at a low rate only. No port reports it until a device measurement allows it. |
+| `kNone` | The picture cannot be read back. This is the default, so a port that composites nothing needs no code. |
+
+- A load is protected when any of its streams declares an `encryption_scheme`. The reference player then reports
+  `kNone` whatever its video sink says, from the first protected frame, so no port can make protected pictures
+  sampleable by accident.
+- The reference player takes the value from the first video sink, through `VideoSink::GetFrameSampling`. The
+  desktop sink answers with `PresenterCapabilities::frame_sampling`, which every presenter sets to `kEveryFrame`
+  unless it cannot read back the target. The web canvas sink answers `kEveryFrame`.
+- A sample-buffer layer, an `AVPlayerLayer` and a `SurfaceView` can at best be read back at a low rate, and that
+  needs a device measurement, so the Apple ports report `kNone` until one is recorded.
+
 - Umbra calls `SetDisplaySettings` on the control sequence, at any time after creation, only when the value
   changed. It never changes the ticket, the media clock or a grant. A recreated player receives the current value
   in its configuration.
@@ -496,6 +529,7 @@ presentation. Direct players are allowed to return `kUnimplemented` from all com
 | `VideoSink::SetVideoInfo` | Optional, defaulted to nothing. Control; the `VideoInfo` of the stream by value, before `Start` and again when a configuration change reaches presentation ([display settings](#display-settings)). The sink uses the frame rate for display rate matching and the sample aspect ratio for its geometry. No return value: a sink that cannot use a value ignores it. Has no effect after `Stop`. |
 | `VideoSink::SetDisplaySettings` | Optional, defaulted to nothing. Control; a `DisplaySettings` by value, before `Start` and at every later change. No return value: the sink reports what it could honour with its display state. Has no effect after `Stop`. |
 | `VideoSink::SetBounds` | Control; value bounds/z-order applied in presentation order, nonnegative extent. Same extent errors as Player; composition policy is D-19/D-23. |
+| `VideoSink::GetFrameSampling` | Optional, defaulted to `kNone`. Control; answered from atomics and never blocks. Whether the picture that the sink presents can be read back for the current load ([frame sampling](#frame-sampling)). The reference player copies it into `PlaybackSnapshot::frame_sampling` unless a stream is protected. |
 | `VideoSink::GetDisplayBox` | Optional, defaulted to a zero box, so the contract version stays the same. Control; answered from atomics and never blocks. The box in pixels that the sink's video is fitted into (the drawable or the bounds of `SetBounds`, not the letterboxed rectangle), or zero by zero while unknown. The reference player copies it into `OutputConditions::display_width` and `display_height`. |
 | `VideoSink::Stop` | Control; common terminal barrier, including all source invocations; release source only after quiescence. |
 | `AudioSink::Start` | Control; valid positive sample rate/channel count and supported sample format; retains shared preallocated SPSC source. Invalid/null gives `kInvalidArgument`, unsupported gives `kUnimplemented`, started/stopped gives `kFailedPrecondition`. |

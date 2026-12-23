@@ -201,6 +201,9 @@ export interface LuxSettingValues {
   "ui.theme.signature": "optional" | "required";
   "ui.theme.trust.max_age_days": number;
   "ui.theme.trust.update_url": string;
+  "ui.video.fill.color": string;
+  "ui.video.fill.filter": string;
+  "ui.video.fill.mode": "solid" | "ambient";
   "ui.video.fit": "contain" | "cover" | "stretch";
 }
 

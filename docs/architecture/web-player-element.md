@@ -393,6 +393,9 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   The layer itself is tested in `caption-layer.browser.test.mjs`.
 - `player-element.browser.test.mjs` also covers the video fit: `modes.video_fit` sets `data-fit` on the root and the
   `object-fit` of the video, the canvas and the poster. The canvas path is tested in `video-fit.browser.test.mjs`.
+- `player-element.browser.test.mjs` also covers the video fill: `modes.video_fill_color` sets `--lux-video-fill` on the
+  root, which paints the box behind the picture, and a value that is neither a token reference nor a hex colour leaves
+  it unset. The canvas path is tested in `video-fill.browser.test.mjs`.
 - `tools/web/types` compiles a consumer of the declarations.
 
 ## Not yet covered

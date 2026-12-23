@@ -325,6 +325,10 @@ class ResolverFeed final : public ThemeFeed {
 
   [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
 
+  [[nodiscard]] std::shared_ptr<const ResolvedTheme> Current() const override {
+    return resolver_->Current();
+  }
+
  private:
   std::unique_ptr<ThemeResolver> resolver_;
   Selection selection_;

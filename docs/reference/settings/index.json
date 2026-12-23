@@ -1257,6 +1257,24 @@
       "type": "duration",
       "url": "reference/settings/ui/#ui.tv.seek_step_ms"
     },
+    "ui.video.fill.color": {
+      "default": "{player.video.backdrop}",
+      "themeable": "required",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.video.fill.color"
+    },
+    "ui.video.fill.filter": {
+      "default": "",
+      "themeable": "optional",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.video.fill.filter"
+    },
+    "ui.video.fill.mode": {
+      "default": "solid",
+      "themeable": "required",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.video.fill.mode"
+    },
     "ui.video.fit": {
       "default": "contain",
       "themeable": "optional",

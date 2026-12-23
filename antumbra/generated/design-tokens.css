@@ -93,6 +93,7 @@
   --lux-color-control-hover: var(--lux-color-scheme-normal-control_hover);
   --lux-color-control-pressed: var(--lux-color-scheme-normal-control_pressed);
   --lux-color-focus-ring: var(--lux-color-scheme-normal-focus);
+  --lux-color-surface-backdrop: var(--lux-color-neutral-1000);
   --lux-color-surface-base: var(--lux-color-scheme-normal-surface);
   --lux-color-surface-elevated: var(--lux-color-scheme-normal-surface_elevated);
   --lux-color-surface-overlay: var(--lux-color-scheme-normal-surface_overlay);
@@ -158,6 +159,7 @@
   --lux-player-focus-ring: var(--lux-color-focus-ring);
   --lux-player-seekbar-played: var(--lux-color-accent-played);
   --lux-player-seekbar-track: var(--lux-color-border-subtle);
+  --lux-player-video-backdrop: var(--lux-color-surface-backdrop);
 }
 
 @supports (color: oklch(0 0 0)) {

@@ -396,6 +396,12 @@ direction) and `video_fit` (`contain`, `cover` or `stretch`, the value of `ui.vi
 booleans. A true value means right to left. A renderer that draws the picture itself applies `video_fit`; the layout
 of captions and controls does not depend on it, because they sit in the player box and not in the cropped picture.
 `video_fit` is absent from sections written before the key existed, and a renderer then takes `contain`.
+`video_fill_mode` (`solid` or `ambient`) and `video_fill_color` are the values of `ui.video.fill.mode` and
+`ui.video.fill.color`, and they are absent from older sections too. The colour is the setting as written, a token
+reference such as `{player.video.backdrop}` or a colour in `#RRGGBB` or `#RRGGBBAA` form, so a renderer that draws the
+picture in the DOM resolves a token reference through its own style variables, as the web element does, while Umbra
+resolves the same value for the native presenters. A renderer without an ambient pass shows the solid colour for both
+modes.
 
 ### Text safety
 

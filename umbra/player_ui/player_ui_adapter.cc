@@ -67,6 +67,12 @@ ui::VideoFit ToVideoFit(settings::UiVideoFit value) {
   return ui::VideoFit::kContain;
 }
 
+ui::VideoFillMode ToVideoFillMode(settings::UiVideoFillMode value) {
+  return value == settings::UiVideoFillMode::kAmbient
+             ? ui::VideoFillMode::kAmbient
+             : ui::VideoFillMode::kSolid;
+}
+
 bool IsMenuTrack(const player::TextTrack& track) {
   return track.kind() == player::TextTrackKind::kSubtitles ||
          track.kind() == player::TextTrackKind::kCaptions;
@@ -108,6 +114,9 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.hidden_controls = snapshot.Get(settings::kUiControlsHidden);
   config.control_order = snapshot.Get(settings::kUiControlsOrder);
   config.video_fit = ToVideoFit(snapshot.Get(settings::kUiVideoFit));
+  config.video_fill_mode =
+      ToVideoFillMode(snapshot.Get(settings::kUiVideoFillMode));
+  config.video_fill_color = snapshot.Get(settings::kUiVideoFillColor);
   config.pip_auto_enter = snapshot.Get(settings::kUiPipAutoEnter);
   config.pip_mirror_captions = snapshot.Get(settings::kUiPipMirrorCaptions);
   config.ads_show_countdown = snapshot.Get(settings::kAdsUiShowCountdown);
