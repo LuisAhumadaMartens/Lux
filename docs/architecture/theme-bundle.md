@@ -21,9 +21,10 @@ Build tooling reads a folder from a checkout that stays fixed during the read. A
 bytes. The folder reader visits only the root and its four declared subdirectories.
 
 A set of files is a map from relative path to content. A diagnostic has a severity, a rule name such as
-`theme.limit.files`, the file, the member inside the file when there is one, and a message. The reader keeps up to 100
-diagnostics, followed by one warning, `theme.diagnostics.truncated`. The return value reports validation failure even
-when the diagnostic list is full.
+`theme.limit.files`, the file, the member inside the file when there is one, and a message. A list holds up to 100
+diagnostics, followed by one warning, `theme.diagnostics.truncated`. An error found after the list is full takes the
+place of the newest warning in it, so a rejected theme always lists an error. The return value reports validation failure
+even when the diagnostic list is full.
 
 ## The bundle format
 
@@ -343,6 +344,19 @@ replaceable icon in `icons/`, a two-row layout for desktop and mobile and a TV v
 contract marks as required. `python3 tools/design/generate_theme_icons.py` writes the icon files from
 `design/icons/icons.json`, so the embedded fallback artwork and the theme's own icons cannot differ.
 
+Two more folders carry the other layouts of the prototype. Both began as the example manifests in
+`tools/design/fixtures/` and are starting points whose looks are free to change. Their token files and icons began as
+copies of those in `themes/classic/`; the icon generator does not rewrite them.
+
+| Folder | Layouts | Look |
+|--------|---------|------|
+| `themes/inline/` | `inline` on every layout class | One row with the track between the two times. The track is hidden until the pointer comes near, and the frame follows the picture's aspect ratio |
+| `themes/edge/` | `edge` on every class and `hybrid`, the mobile default | A track flush with the bottom edge under a glass dock, chapter segments, remaining time, a 21:9 frame that the picture covers, an ambient filter, and the `accent` and `dock` options |
+
+The official icons have no named parts and the volume icons differ in shape, so `themes/edge/` animates neither the
+parts of the error icon nor a morph between volume icons, unlike the example manifest it began from. It also bundles no
+font. `official_themes_test.cc` holds the rows and items of every layout.
+
 A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
 the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
 
@@ -402,7 +416,8 @@ fonts in memory, validate the `fonts` section, and run the real sanitiser on the
 tests (`umbra_theme_font_sanitiser_tests`). The manifest tests validate the three example manifests of the contract,
 each rule above, and the schema case corpus. The corpus tests read every case from a folder on disk, compare its
 diagnostics with the expected ones, and pack and unpack each valid case. The `lux-theme` tests run `check --json` on
-every case and compare the diagnostics the same way. The colour tests compare the mapping with reference vectors, and
-the resolver tests cover every rule in the sections above. The `theme_bundle_fuzzer`,
-`theme_colour_fuzzer`, `theme_font_fuzzer`, `theme_manifest_fuzzer` and `theme_svg_fuzzer` targets are described in
-the [fuzz README](../../test/fuzz/README.md).
+every case and compare the diagnostics the same way. The corpus tests also give every case that is not an official one to
+`ThemeResolver::Create`, which must accept exactly the cases without diagnostics. The colour tests compare the mapping
+with reference vectors, and the resolver tests cover every rule in the sections above. The `theme_bundle_fuzzer`,
+`theme_colour_fuzzer`, `theme_font_fuzzer`, `theme_manifest_fuzzer`, `theme_resolver_fuzzer` and `theme_svg_fuzzer`
+targets are described in the [fuzz README](../../test/fuzz/README.md).
