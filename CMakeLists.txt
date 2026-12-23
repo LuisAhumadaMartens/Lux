@@ -301,6 +301,8 @@ install(FILES
 if(LUX_BUILD_TESTS)
   if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     add_subdirectory(test/wasm)
+  elseif(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    add_subdirectory(test/android)
   else()
     add_subdirectory(test)
   endif()

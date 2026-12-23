@@ -14,6 +14,7 @@ android {
     defaultConfig {
         minSdk = providers.gradleProperty("lux.minSdk").get().toInt()
         consumerProguardFiles("consumer-rules.pro")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += providers.gradleProperty("lux.abis").get().split(",")
         }
@@ -51,4 +52,10 @@ android {
     publishing {
         singleVariant("release")
     }
+}
+
+dependencies {
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.junit)
 }

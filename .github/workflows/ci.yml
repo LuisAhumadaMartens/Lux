@@ -885,6 +885,61 @@ jobs:
         run: python3 tools/design/generate_theme_reference.py --check
       - name: Check the theme identifier outputs for drift
         run: python3 tools/design/generate_theme_ids.py --check
+      - name: Check the official theme icons against the catalogue
+        run: python3 tools/design/generate_theme_icons.py --check
+      - name: Check the official theme index
+        run: python3 tools/design/check_themes.py
+
+  themes_official:
+    name: Check official themes strictly
+    needs: changes
+    if: needs.changes.outputs.tokens == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      CC: gcc-15
+      CXX: g++-15
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,read
+      VCPKG_DISABLE_METRICS: "1"
+    steps:
+      - name: Check out Lux
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the vcpkg baseline
+        run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
+      - name: Check out vcpkg at the baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/vcpkg
+          ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
+          path: vcpkg
+          persist-credentials: false
+      - name: Install Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm autoconf autoconf-archive automake libtool libx11-dev libxext-dev libxrandr-dev libwayland-dev \
+            wayland-protocols libxkbcommon-dev libegl1-mesa-dev \
+            mesa-vulkan-drivers libvulkan1
+      - name: Bootstrap vcpkg
+        run: ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - name: Restore the vcpkg binary cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}
+          restore-keys: |
+            vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
+      - name: Configure debug
+        run: cmake --preset debug
+      - name: Build lux-theme
+        run: cmake --build --preset debug --target lux-theme
+      - name: Check every official theme with the strict rules
+        run: |
+          tool="$(find build/debug -type f -name lux-theme -perm -u+x | head -n 1)"
+          test -n "$tool"
+          python3 tools/design/check_themes.py --tool "$tool"
 
   tokens_swift:
     name: Check Swift design-token output
@@ -1841,6 +1896,7 @@ jobs:
       - tokens
       - tokens_swift
       - tokens_validate
+      - themes_official
       - cpp-reference
       - prose
       - site
