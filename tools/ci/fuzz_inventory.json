@@ -356,6 +356,15 @@
       ]
     },
     {
+      "name": "Lottie animation import",
+      "sources": [
+        "antumbra/apps/lux-theme/lottie_import.cc"
+      ],
+      "targets": [
+        "lottie_import_fuzzer"
+      ]
+    },
+    {
       "name": "Theme colours",
       "sources": [
         "umbra/theme/colour.cc"

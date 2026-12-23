@@ -26,7 +26,7 @@ EXTENDED_UNIX = [
     {"id": "arm64-linux", "triplet": "arm64-linux", "host": "arm64-linux",
      "runner": "ubuntu-26.04-arm", "features": "desktop tests"},
     {"id": "x64-linux-asan-fuzz", "triplet": "x64-linux-asan", "host": "x64-linux",
-     "runner": "ubuntu-26.04", "features": "desktop tests decoder-fuzz", "clang": True},
+     "runner": "ubuntu-26.04", "features": "desktop tests port-fuzz", "clang": True},
     {"id": "x64-linux-tsan", "triplet": "x64-linux-tsan", "host": "x64-linux",
      "runner": "ubuntu-26.04", "features": "desktop tests", "clang": True},
 ]
