@@ -13,7 +13,8 @@ function(lux_target_options target)
       if(CMAKE_CXX_COMPILER_ID MATCHES "Clang$")
         target_compile_options(${target} PRIVATE
           -Wthread-safety -Wmissing-designated-field-initializers
-          -Wunused-member-function)
+          -Wunused-member-function -Wrange-loop-construct
+          -Wrange-loop-bind-reference)
       endif()
     endif()
     if(LUX_WARNINGS_AS_ERRORS)
