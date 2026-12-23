@@ -141,6 +141,7 @@ function createApi({ cuePoints = [0, 120, -1], failManager = false } = {}) {
       pause() { this.calls.push(["pause"]); }
       resume() { this.calls.push(["resume"]); }
       skip() { this.calls.push(["skip"]); }
+      focus() { this.calls.push(["focus"]); }
       setVolume(volume) { this.calls.push(["volume", volume]); }
       resize(...args) { this.calls.push(["resize", ...args]); }
       destroy() { this.calls.push(["destroy"]); }
@@ -393,6 +394,52 @@ test("maps the pause and resume requests to break events with a stable break id"
     { type: "adbreakend", breakId: "ima-break-1" },
     { type: "adbreakstart", breakId: "ima-break-2" },
   ]);
+});
+
+test("focus moves into the SDK UI only while a break is active", async () => {
+  const { manager, ads } = await loadAds();
+  const requests = () => manager.calls.filter(([name]) => name === "focus").length;
+  assert.equal(ads.focus(), false);
+  manager.emit(AdEventType.CONTENT_PAUSE_REQUESTED);
+  assert.equal(ads.focus(), true);
+  assert.equal(requests(), 1);
+  manager.emit(AdEventType.CONTENT_RESUME_REQUESTED);
+  assert.equal(ads.focus(), false);
+  assert.equal(requests(), 1);
+  assert.equal(createAds().ads.focus(), false);
+});
+
+test("the ad frame takes focus first and the SDK is asked again while the frame keeps it", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const steps = [];
+  const root = { activeElement: null };
+  const frame = {
+    getRootNode: () => root,
+    focus: (options) => {
+      steps.push(["frame", options]);
+      root.activeElement = frame;
+    },
+  };
+  const { manager, ads, container } = await loadAds();
+  container.querySelector = (selector) => (selector === "iframe" ? frame : null);
+  manager.focus = () => steps.push(["sdk"]);
+  manager.emit(AdEventType.CONTENT_PAUSE_REQUESTED);
+  assert.equal(ads.focus(), true);
+  assert.deepEqual(steps, [["frame", { preventScroll: true }], ["sdk"]]);
+  context.mock.timers.tick(50);
+  assert.equal(steps.length, 3);
+  context.mock.timers.tick(200);
+  assert.equal(steps.length, 4);
+
+  ads.focus();
+  root.activeElement = null;
+  context.mock.timers.tick(250);
+  assert.equal(steps.length, 6);
+
+  ads.focus();
+  manager.emit(AdEventType.CONTENT_RESUME_REQUESTED);
+  context.mock.timers.tick(250);
+  assert.equal(steps.length, 8);
 });
 
 test("maps an ad's lifecycle with pod metadata, quartiles and progress", async () => {

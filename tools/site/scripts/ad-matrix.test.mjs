@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import {
-  AD_HOST, applicable, browsers, knownFailure, profiles, resultReport, scenarios, thrownByImaSdk,
+  AD_HOST, applicable, browsers, profiles, resultReport, scenarios, thrownByImaSdk,
   vast, vmap, writeReport,
 } from "./ad-matrix.mjs";
 
@@ -33,15 +33,10 @@ test("a playlist places each break at its offset", () => {
 test("touch profiles leave out the keyboard scenarios", () => {
   for (const [name, { touch }] of Object.entries(profiles)) {
     assert.equal(applicable("keyboard", name), !touch, name);
+    assert.equal(applicable("remote", name), !touch, name);
     assert.equal(applicable("shortcut", name), !touch, name);
     assert.equal(applicable("skip", name), true, name);
   }
-});
-
-test("the canary is never a known failure", () => {
-  assert.equal(knownFailure("canary"), false);
-  assert.match(knownFailure("shortcut"), /#1912/);
-  assert.equal(knownFailure("skip"), false);
 });
 
 test("only an error thrown by the IMA SDK itself is set aside", () => {

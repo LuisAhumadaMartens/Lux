@@ -39,6 +39,34 @@ forwards every provider event listed under [Events](#events), and the same `ader
 once. A new source (`emptied`) destroys the provider and starts the session again. `destroy()` removes every listener
 and the provider.
 
+### Ad mode in the player
+
+With the element, a linear break puts `<lux-player>` into ad mode: the ad container ends above the ad band and the
+control bar, the band shows the pod position and countdown, and the play button and the play and pause keys pause and
+resume the creative through the provider. The content stays paused. `ads.ui.keyboard_shortcuts_during_ads` chooses which
+keys work, and by default those are play, pause and mute. The session carries the player's volume and mute to the
+creative. A creative that plays beside the content does not change the player's mode. A page that passes its own
+`adContainer` without the element can feed its own UI with the session's events and `LuxUi.reportAdEvent`.
+
+### Keyboard and remote focus
+
+IMA draws the Skip button inside its own frame, so the session moves focus there with `AdsManager.focus()` when a linear
+ad becomes skippable. It does so only when the viewer is driving the player by keyboard or remote: a control of
+`<lux-player>` shows its focus ring, or the player uses the TV layout and either holds focus or nothing on the page does.
+A viewer who clicks or taps, or who is working elsewhere on the page, keeps their focus. When the ad is skipped or ends,
+focus returns to the control it came from.
+
+A page can ask for the same move at any point in a break with `session.focusAd()`, which returns `false` when there is no
+break to focus. On the TV layout the up arrow asks for it while the ad can be skipped, so a viewer who has moved down to
+the ad band can get back to Skip.
+
+While focus is on IMA's button, key presses go to IMA's frame and not to the player. Enter and Space press Skip,
+`Escape` does not skip, and the player's pause and mute keys work again after Tab or Shift+Tab leaves the frame. A remote
+whose arrow keys cannot leave a frame gets focus back when the ad is skipped or ends.
+
+The session focuses IMA's frame itself before it calls `AdsManager.focus()`, and asks again 50 ms and 250 ms later while
+the frame still has focus. Without this Safari leaves focus where it was.
+
 ### The first tap
 
 IMA needs a user gesture to initialise its display container on browsers that restrict audible ads. The session
@@ -282,7 +310,8 @@ The [Web ad matrix workflow](../process.md#continuous-integration) runs
 | Skip | Skip is offered only after the skip offset, a real click on it ends the break, and the content plays |
 | Learn more | A real click opens the landing page, the break stays usable, and the content resumes |
 | Fullscreen | A break that starts in fullscreen fills it, can be skipped, and leaving fullscreen keeps the content playing |
-| Keyboard | Play and Skip work with the keyboard alone |
+| Keyboard | Play and Skip work with the keyboard alone: focus moves to Skip, `Escape` does not skip and focus returns |
+| Remote | On the TV layout the up arrow brings focus back to Skip and Enter presses it |
 | Shortcut | `k` during a break does not start the content |
 | Breaks | A mid-roll and a post-roll hold the content, and the content ends after the post-roll |
 | Canary | An invisible overlay is reported, and a painted one takes the click, so the matrix cannot miss a masked ad |
@@ -301,12 +330,6 @@ iPhone emulation. Set `LUX_AD_MATRIX_CANARY=1` to mask the ad in the scenarios, 
 cd tools/site
 LUX_TEST_WASM_BINDINGS=1 LUX_BROWSER=chromium node --test scripts/ad-matrix.browser.test.mjs
 ```
-
-One known failure runs as a Node `todo` test, so it reports without failing the run. `knownFailure` in
-`tools/site/scripts/ad-matrix.mjs` lists it; remove the entry with its fix.
-
-- A session does not yet put the element into ad mode ([#1912](https://github.com/LuisAhumadaMartens/lux/issues/1912)).
-  Until it does, the band stays hidden, the ad container covers the controls, and `k` starts the content under the ad.
 
 The iPhone profile is emulation, not evidence about an iPhone. With `ads.ima.custom_playback.enabled` on, IMA raises
 `Illegal constructor` inside its own script there and the content element keeps playing during the break, so that path

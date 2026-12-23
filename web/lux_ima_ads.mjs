@@ -13,6 +13,7 @@ export const IMA_DEBUG_SDK_URL = "https://imasdk.googleapis.com/js/sdkloader/ima
 
 const DEFAULT_TIMEOUT_MS = 5000;
 const PLAYER_TYPE = "lux";
+const FOCUS_RETRY_DELAYS_MS = Object.freeze([50, 250]);
 
 export const IMA_ADS_CAPABILITIES = Object.freeze({
   rendersOwnUi: true,
@@ -353,6 +354,26 @@ export class LuxImaAds extends EventTarget {
 
   skip() {
     this.#manager?.skip();
+  }
+
+  focus() {
+    const manager = this.#manager;
+    if (!this.#adBreakActive || typeof manager?.focus !== "function") {
+      return false;
+    }
+    const frame = this.#adContainer.querySelector?.("iframe") ?? null;
+    frame?.focus({ preventScroll: true });
+    manager.focus();
+    if (frame !== null) {
+      for (const delay of FOCUS_RETRY_DELAYS_MS) {
+        setTimeout(() => {
+          if (this.#adBreakActive && this.#manager === manager && frame.getRootNode().activeElement === frame) {
+            manager.focus();
+          }
+        }, delay);
+      }
+    }
+    return true;
   }
 
   setVolume(volume) {

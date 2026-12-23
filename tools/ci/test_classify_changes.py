@@ -62,7 +62,7 @@ class ClassifyChangesTest(unittest.TestCase):
 
     def output(self):
         return "".join(line + "\n" for line in self.raw_output().splitlines()
-                       if not line.startswith(("site=", "wasm=")))
+                       if not line.startswith(("site=", "wasm=", "gcc=")))
 
     def decisions(self):
         return dict(line.split("=") for line in self.raw_output().splitlines())
@@ -85,7 +85,7 @@ class ClassifyChangesTest(unittest.TestCase):
         self.write("README.md")
         self.compare(self.commit(), "push")
         self.assertEqual(self.decisions(), dict.fromkeys(
-            ("cxx", "wasm", "tokens", "cpp_reference", "site", "av_sync"), "true"))
+            ("cxx", "wasm", "tokens", "cpp_reference", "site", "av_sync", "gcc"), "true"))
         self.assertEqual(classify_changes.changed_markdown(), ["README.md"])
 
     def test_literal_unicode_and_newline_documentation_paths(self):
@@ -134,6 +134,29 @@ class ClassifyChangesTest(unittest.TestCase):
         self.write("CMakeLists.txt")
         self.compare(self.commit())
         self.assertEqual(self.output(), CODE)
+
+    def test_gcc_classifier_selects_native_sources_including_tests(self):
+        for path in ("test/umbra/theme/animation_test.cc", "umbra/base/example.h",
+                     "antumbra/desktop_ui/generated/icon_names.inc",
+                     "penumbra/desktop/video/shaders/ui.frag.hlsl",
+                     "penumbra/desktop/video/shaders/generated/ui.frag.msl",
+                     "antumbra/apps/lux-cli/settings_index.h.in", "cmake/LuxTargetOptions.cmake",
+                     ".github/workflows/ci.yml"):
+            with self.subTest(path=path), mock.patch.object(
+                    classify_changes, "changed_files", return_value=[path]):
+                self.assertEqual(self.decisions()["gcc"], "true")
+
+    def test_gcc_classifier_skips_other_paths(self):
+        for path in ("docs/api/cpp/example.h", "umbra/README.md", "tools/ci/example.py",
+                     "settings/schema/engine.toml", "web/wasm-loader.mjs"):
+            with self.subTest(path=path), mock.patch.object(
+                    classify_changes, "changed_files", return_value=[path]):
+                self.assertEqual(self.decisions()["gcc"], "false")
+
+    def test_gcc_classifier_selects_a_change_to_only_a_cpp_test(self):
+        self.write("test/umbra/theme/manifest_test.cc")
+        self.compare(self.commit())
+        self.assertEqual(self.decisions()["gcc"], "true")
 
     def test_wasm_classifier_selects_build_and_loader_inputs(self):
         for path in ("CMakePresets.json", "cmake/emsdk-version.txt",

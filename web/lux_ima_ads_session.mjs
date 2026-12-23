@@ -1,3 +1,5 @@
+import { LuxUiEffect } from "./lux_ui.mjs";
+
 const DEFAULT_TIMEOUT_MS = 5000;
 const MIN_TIMEOUT_MS = 1000;
 const MAX_TIMEOUT_MS = 30000;
@@ -12,6 +14,7 @@ const FORWARDED_EVENTS = [
   "admute", "adunmute", "adbuffering",
 ];
 
+const BREAK_EVENTS = ["adstart", "adprogress", "adskippablestatechange", "adpause", "adresume"];
 const OMID_MODES = ["limited", "creative", "full"];
 const VPAID_MODES = ["disabled", "enabled", "insecure"];
 const DEFAULT_VPAID_MODE = "enabled";
@@ -95,6 +98,8 @@ export function createImaAdsSession(deps, options) {
   let started = false;
   let managerLoaded = false;
   let errorReported = false;
+  let inBreak = false;
+  let skippable = false;
   const releasers = [];
   let observer = null;
   let fullscreen = false;
@@ -116,6 +121,94 @@ export function createImaAdsSession(deps, options) {
     adContainer.toggleAttribute?.("data-active", active);
   };
 
+  const reportToUi = (type, detail = {}) => {
+    const capabilities = ads?.capabilities;
+    element?.reportAdEvent?.({
+      type,
+      currentTime: detail.currentTime,
+      skipOffset: detail.skipOffset,
+      podPosition: detail.podPosition,
+      podSize: detail.podSize,
+      skippable: detail.skippable,
+      providerRendersUi: capabilities?.rendersOwnUi === true,
+      providerOwnsSkip: capabilities?.ownsSkipControl === true,
+    });
+  };
+
+  const focusAdUi = (requested) => {
+    if (!inBreak || !ads) {
+      return false;
+    }
+    const provider = ads;
+    const move = () => provider.focus?.() === true;
+    if (typeof element?.handFocusToAd === "function") {
+      return element.handFocusToAd(move, { requested });
+    }
+    return requested && move();
+  };
+
+  const releaseAdFocus = () => {
+    skippable = false;
+    element?.returnFocusFromAd?.();
+  };
+
+  const trackAdFocus = (type, detail) => {
+    if (type === "adstart") {
+      releaseAdFocus();
+    } else if (type === "adskippablestatechange") {
+      const offered = detail.skippable === true;
+      if (offered && !skippable) {
+        focusAdUi(false);
+      }
+      skippable = offered;
+    }
+  };
+
+  const onFocusRequest = (event) => {
+    if (skippable && focusAdUi(true)) {
+      event.preventDefault();
+    }
+  };
+
+  const enterBreak = () => {
+    inBreak = true;
+    setBreakActive(true);
+    reportToUi("adbreakstart");
+  };
+
+  const leaveBreak = () => {
+    setBreakActive(false);
+    if (inBreak) {
+      inBreak = false;
+      reportToUi("adbreakend");
+      releaseAdFocus();
+    }
+  };
+
+  const syncVolume = () => {
+    ads?.setVolume?.(player.muted === true ? 0 : (player.volume ?? 1));
+  };
+
+  const onVolumeChange = () => {
+    if (inBreak) {
+      syncVolume();
+    }
+  };
+
+  const onUiEffect = (event) => {
+    if (!inBreak) {
+      return;
+    }
+    const kind = event.detail?.kind;
+    if (kind === LuxUiEffect.AD_PAUSE) {
+      ads?.pause();
+    } else if (kind === LuxUiEffect.AD_RESUME) {
+      ads?.resume();
+    } else if (kind === LuxUiEffect.SKIP_AD) {
+      ads?.skip();
+    }
+  };
+
   const probe = (trigger) => {
     if (probeOptions === null || typeof deps.probeAdLayering !== "function") {
       return;
@@ -133,6 +226,7 @@ export function createImaAdsSession(deps, options) {
   };
 
   const teardownProvider = () => {
+    leaveBreak();
     observer?.disconnect();
     observer = null;
     bridge?.destroy();
@@ -142,7 +236,6 @@ export function createImaAdsSession(deps, options) {
     initialized = false;
     started = false;
     managerLoaded = false;
-    setBreakActive(false);
     if (element) {
       element.cueMarkers = [];
     }
@@ -187,6 +280,7 @@ export function createImaAdsSession(deps, options) {
       return;
     }
     started = true;
+    syncVolume();
     if (ads.start() === true) {
       setState("playing");
     }
@@ -266,8 +360,26 @@ export function createImaAdsSession(deps, options) {
       observer = new ResizeObserverClass(() => fit("resize"));
       observer.observe(adContainer);
     }
-    provider.addEventListener("adbreakstart", () => setBreakActive(true));
-    provider.addEventListener("adbreakend", () => setBreakActive(false));
+    provider.addEventListener("adbreakstart", enterBreak);
+    provider.addEventListener("adbreakend", leaveBreak);
+    for (const type of BREAK_EVENTS) {
+      provider.addEventListener(type, (event) => {
+        if (inBreak && token === generation) {
+          reportToUi(type, event.detail);
+          if (type === "adstart") {
+            syncVolume();
+          }
+          trackAdFocus(type, event.detail);
+        }
+      });
+    }
+    for (const type of ["adskip", "adcomplete"]) {
+      provider.addEventListener(type, () => {
+        if (token === generation) {
+          releaseAdFocus();
+        }
+      });
+    }
     provider.addEventListener("aderror", (event) => {
       setBreakActive(false);
       errorReported = true;
@@ -346,6 +458,8 @@ export function createImaAdsSession(deps, options) {
   };
 
   if (typeof element?.addEventListener === "function") {
+    listen(element, "uieffect", onUiEffect);
+    listen(element, "adfocusrequest", onFocusRequest);
     listen(element, "presentationresize", (event) => {
       fullscreen = event.detail?.presentation === "fullscreen";
       fit("presentation");
@@ -353,6 +467,7 @@ export function createImaAdsSession(deps, options) {
   }
   listen(player, "outputcommitted", onCommitted);
   listen(player, "play", onPlay);
+  listen(player, "volumechange", onVolumeChange);
   listen(player, "emptied", onEmptied);
   for (const type of COMMIT_FALLBACK_EVENTS) {
     listen(player, type, onUncommitted);
@@ -368,6 +483,7 @@ export function createImaAdsSession(deps, options) {
     state: { get: () => state },
     ads: { get: () => ads },
     bridge: { get: () => bridge },
+    focusAd: { value: () => focusAdUi(true) },
     destroy: {
       value() {
         if (state === "destroyed") {
