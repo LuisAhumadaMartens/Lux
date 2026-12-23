@@ -304,9 +304,8 @@ class HybridAbrPolicy final : public AbrPolicy {
       return *emergency;
     }
     return SteadyDecision(
-        snapshot,
-        BoundedByLiveEdge(config_, snapshot.live_target_latency_ms), current,
-        eligible, filtered.excluded);
+        snapshot, BoundedByLiveEdge(config_, snapshot.live_target_latency_ms),
+        current, eligible, filtered.excluded);
   }
 
  private:

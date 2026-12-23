@@ -149,8 +149,7 @@ LowLatencyRun RunLowLatency(const Trace& trace, LowLatencyProtocol protocol,
   estimator_config.min_sample_bytes = 16384;
   const std::unique_ptr<BandwidthEstimator> estimator =
       CreateBandwidthEstimator(estimator_config);
-  const std::unique_ptr<AbrPolicy> policy =
-      CreateAbrPolicy(AbrPolicyConfig{});
+  const std::unique_ptr<AbrPolicy> policy = CreateAbrPolicy(AbrPolicyConfig{});
   const std::int64_t origin_ms = trace.points.front().time_ms;
   const std::int64_t request_ms =
       protocol == LowLatencyProtocol::kDash ? kSegmentMs : kHlsPartMs;
