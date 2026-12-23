@@ -154,6 +154,13 @@
         "rule": "The CLI links the public Lux player and desktop UI targets and its own scenario library directly.",
         "direct_only": true,
         "allow": ["lux-player-target", "lux-desktop-ui-target", "lux-cli-scenario-target"]
+      },
+      {
+        "name": "lux android jni",
+        "targets": ["lux_android_jni"],
+        "rule": "The Android native library links Umbra's public C API directly and no port, platform library or other Umbra target.",
+        "direct_only": true,
+        "allow": ["umbra-c-api-target"]
       }
     ],
     "ports": {
@@ -224,6 +231,12 @@
         "names": ["lux_cli_scenario"],
         "traverse": false,
         "rationale": "The scenario parser is a static library of the CLI itself, split out so that unit tests and the fuzzer link it without the player; it links only Abseil strings."
+      },
+      {
+        "id": "umbra-c-api-target",
+        "names": ["umbra::c_api"],
+        "traverse": false,
+        "rationale": "The Android JNI library is the Antumbra binding of Umbra's public C API; the C API target encapsulates the Umbra modules behind it."
       }
     ]
   }

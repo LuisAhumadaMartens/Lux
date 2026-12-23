@@ -130,6 +130,18 @@ class ElfTest(unittest.TestCase):
                     checker.check_elf(data[:-1])
 
 
+class LegacyAbiTest(unittest.TestCase):
+    def test_32_bit_libraries_need_only_4_kib_alignment(self):
+        self.assertEqual(checker.check_elf(elf(32, segments=[(1, 0, 0, 0, 0, 4096)])), [])
+        errors = checker.check_elf(elf(32, segments=[(1, 0, 0, 0, 0, 2048)]))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("less than 4096", errors[0])
+
+    def test_64_bit_libraries_still_need_16_kib_alignment(self):
+        errors = checker.check_elf(elf(64, segments=[(1, 0, 0, 0, 0, 4096)]))
+        self.assertIn("less than 16384", errors[0])
+
+
 class AarTest(unittest.TestCase):
     def check(self, entries):
         out, err = io.StringIO(), io.StringIO()
@@ -139,7 +151,7 @@ class AarTest(unittest.TestCase):
     def test_all_entries_checked_including_duplicate_names(self):
         result, out, err = self.check([
             ("jni/arm64-v8a/libgood.so", elf()),
-            ("jni/armeabi-v7a/libbad.so", elf(32, segments=[(1, 0, 0, 0, 0, 4096)])),
+            ("jni/armeabi-v7a/libbad.so", elf(32, segments=[(1, 0, 0, 0, 0, 2048)])),
             ("jni/arm64-v8a/libgood.so", b"not an elf" + bytes(20)),
             ("other/libalso.so", elf()),
             ("classes.jar", b"ignored"),
@@ -195,6 +207,61 @@ class AarTest(unittest.TestCase):
                 [sys.executable, str(script)], capture_output=True, text=True, check=False
             )
             self.assertEqual(result.returncode, 2)
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                path.unlink()
+
+
+class RequiredLibrariesTest(unittest.TestCase):
+    def check(self, entries, abis, libraries):
+        out, err = io.StringIO(), io.StringIO()
+        passed = checker.check_aar(
+            aar(entries), out, err, required_abis=abis, required_libraries=libraries
+        )
+        return passed, err.getvalue()
+
+    def test_every_abi_must_package_every_required_library(self):
+        entries = [
+            (f"jni/{abi}/{name}", elf())
+            for abi in ("arm64-v8a", "x86_64")
+            for name in ("liblux.so", "libc++_shared.so")
+        ]
+        passed, errors = self.check(
+            entries, ["arm64-v8a", "x86_64"], ["liblux.so", "libc++_shared.so"]
+        )
+        self.assertTrue(passed, errors)
+
+    def test_missing_abi_or_library_fails_even_when_alignment_passes(self):
+        entries = [("jni/arm64-v8a/liblux.so", elf())]
+        passed, errors = self.check(entries, ["arm64-v8a", "x86_64"], ["liblux.so"])
+        self.assertFalse(passed)
+        self.assertIn("missing jni/x86_64/liblux.so", errors)
+        self.assertNotIn("missing jni/arm64-v8a/liblux.so", errors)
+        passed, errors = self.check(entries, ["arm64-v8a"], ["liblux.so", "libc++_shared.so"])
+        self.assertFalse(passed)
+        self.assertIn("missing jni/arm64-v8a/libc++_shared.so", errors)
+
+    def test_misaligned_library_still_fails_when_all_are_present(self):
+        entries = [("jni/arm64-v8a/liblux.so", elf(segments=[(1, 0, 0, 0, 0, 4096)]))]
+        passed, errors = self.check(entries, ["arm64-v8a"], ["liblux.so"])
+        self.assertFalse(passed)
+        self.assertIn("alignment 4096", errors)
+
+    def test_cli_options_select_the_required_libraries(self):
+        script = pathlib.Path(checker.__file__)
+        path = pathlib.Path(__file__).with_name(f"required-{uuid.uuid4().hex}.aar")
+        try:
+            path.write_bytes(aar([("jni/arm64-v8a/liblux.so", elf())]).getvalue())
+            for extra, expected in (
+                (["--abi", "arm64-v8a", "--library", "liblux.so"], 0),
+                (["--abi", "arm64-v8a", "--abi", "x86_64", "--library", "liblux.so"], 1),
+            ):
+                with self.subTest(extra=extra):
+                    result = subprocess.run(
+                        [sys.executable, str(script), str(path), *extra],
+                        capture_output=True, text=True, check=False
+                    )
+                    self.assertEqual(result.returncode, expected, result.stderr)
         finally:
             with contextlib.suppress(FileNotFoundError):
                 path.unlink()
