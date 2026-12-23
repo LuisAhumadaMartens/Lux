@@ -110,11 +110,10 @@ final class SmokeTests: XCTestCase {
         closeMenu(app)
 
         choose(app, submenu: "captions", itemPrefix: "captions:track:", label: "English")
-        waitForPlayback(app, "captions") { $0.captions == "en" }
         closeMenu(app)
 
         tap(app, "lux.control.play_pause")
-        waitForPlayback(app, "resumed playback") { $0.position > seeked + 1 }
+        waitForPlayback(app, "captions") { $0.captions == "en" && $0.position > seeked + 1 }
 
         tap(app, "sample.statistics")
         XCTAssertTrue(element(app, "sample.statistics.overlay").waitForExistence(timeout: 10))
