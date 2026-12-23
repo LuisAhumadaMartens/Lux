@@ -252,6 +252,18 @@ AbrDecision SteadyDecision(const AbrSnapshot& snapshot,
       false, excluded);
 }
 
+AbrPolicyConfig BoundedByLiveEdge(AbrPolicyConfig config,
+                                  std::int64_t live_target_latency_ms) {
+  if (live_target_latency_ms > 0) {
+    const std::int64_t reachable_ms = live_target_latency_ms / 2;
+    config.switch_buffer_ms = std::min(config.switch_buffer_ms, reachable_ms);
+    config.low_buffer_ms = std::min(config.low_buffer_ms, reachable_ms);
+    config.minimum_switch_interval_ms =
+        std::min(config.minimum_switch_interval_ms, reachable_ms);
+  }
+  return config;
+}
+
 class HybridAbrPolicy final : public AbrPolicy {
  public:
   explicit HybridAbrPolicy(AbrPolicyConfig config) : config_(config) {}
@@ -291,8 +303,10 @@ class HybridAbrPolicy final : public AbrPolicy {
         emergency.has_value()) {
       return *emergency;
     }
-    return SteadyDecision(snapshot, config_, current, eligible,
-                          filtered.excluded);
+    return SteadyDecision(
+        snapshot,
+        BoundedByLiveEdge(config_, snapshot.live_target_latency_ms), current,
+        eligible, filtered.excluded);
   }
 
  private:

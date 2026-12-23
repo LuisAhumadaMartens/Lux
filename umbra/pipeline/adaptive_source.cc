@@ -2693,6 +2693,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     snapshot.last_switch_ms = last_video_switch_ms_;
     snapshot.segment_duration_ms = NextVideoSegmentDurationMs();
     snapshot.force_frame_rate_change = true;
+    if (published_live_.has_value() &&
+        published_live_->target_latency.is_finite()) {
+      snapshot.live_target_latency_ms =
+          published_live_->target_latency.InMicroseconds() / 1000;
+    }
     AbrCandidates found =
         CollectAbrCandidates(*active_set, video_track_.get(), audio_track_);
     const std::uint64_t current_id = found.current_id;

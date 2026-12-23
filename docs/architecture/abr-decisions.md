@@ -116,6 +116,19 @@ a lower rung there, so the baseline records the new result rather than the polic
 `step_drop` switches more often because the buffer rule lifts the rung above a 1 Mbit/s link while the buffer is
 above 20 s, then returns to the rung the link carries as the buffer falls.
 
+### Live streams
+
+The buffer of a live stream cannot grow past the live edge, so it stays below the target latency. The thresholds
+that suit on-demand playback are then out of reach: a low-latency stream four seconds behind the edge never buffers
+the eight seconds that `abr.switch_buffer_ms` asks for, and it would stay on its first rendition on any link.
+
+While the source publishes a live timeline, it puts the target latency in the snapshot
+(`live_target_latency_ms`), and the policy caps three thresholds at half of it: `abr.switch_buffer_ms`,
+`low_buffer_ms` and the minimum switch interval. A smaller configured value still applies. At a four-second target
+that is a two-second up-switch gate and two seconds between switches. A target of 16 seconds or more leaves the
+default up-switch gate as it is. The minimum switch interval keeps its three seconds from a target of six seconds
+upwards. The startup rule and the emergency rule do not change.
+
 ## Forward depth
 
 The source's fetch window for each stream ends at the playhead plus `buffer.forward_goal_ms`. The playhead is the

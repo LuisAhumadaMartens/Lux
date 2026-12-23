@@ -149,11 +149,8 @@ LowLatencyRun RunLowLatency(const Trace& trace, LowLatencyProtocol protocol,
   estimator_config.min_sample_bytes = 16384;
   const std::unique_ptr<BandwidthEstimator> estimator =
       CreateBandwidthEstimator(estimator_config);
-  AbrPolicyConfig policy_config;
-  policy_config.switch_buffer_ms = 1000;
-  policy_config.low_buffer_ms = 500;
-  policy_config.minimum_switch_interval_ms = 2000;
-  const std::unique_ptr<AbrPolicy> policy = CreateAbrPolicy(policy_config);
+  const std::unique_ptr<AbrPolicy> policy =
+      CreateAbrPolicy(AbrPolicyConfig{});
   const std::int64_t origin_ms = trace.points.front().time_ms;
   const std::int64_t request_ms =
       protocol == LowLatencyProtocol::kDash ? kSegmentMs : kHlsPartMs;
@@ -178,7 +175,8 @@ LowLatencyRun RunLowLatency(const Trace& trace, LowLatencyProtocol protocol,
                     .candidates = ladder,
                     .filter_policy = {},
                     .rendition_capabilities = {},
-                    .force_frame_rate_change = false});
+                    .force_frame_rate_change = false,
+                    .live_target_latency_ms = kTargetLatencyMs});
     if (current != 0 && decision.rendition_id != current) {
       last_switch_ms = start_ms;
     }
