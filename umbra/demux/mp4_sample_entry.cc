@@ -70,6 +70,7 @@ constexpr uint32_t kHvcC = FourCc('h', 'v', 'c', 'C');
 constexpr uint32_t kVpcC = FourCc('v', 'p', 'c', 'C');
 constexpr uint32_t kAv1C = FourCc('a', 'v', '1', 'C');
 constexpr uint32_t kEsds = FourCc('e', 's', 'd', 's');
+constexpr uint32_t kWave = FourCc('w', 'a', 'v', 'e');
 constexpr uint32_t kDOps = FourCc('d', 'O', 'p', 's');
 constexpr uint32_t kDac3 = FourCc('d', 'a', 'c', '3');
 constexpr uint32_t kDec3 = FourCc('d', 'e', 'c', '3');
@@ -455,13 +456,26 @@ penumbra::AudioInfo EntryAudioInfo(const AudioEntry& entry) {
   return info;
 }
 
-absl::StatusOr<SampleEntryInfo> BuildMp4a(const AudioEntry& audio,
-                                          const SampleEntryContext& context) {
+absl::StatusOr<EsdsInfo> ReadEsdsChild(const AudioEntry& audio) {
+  std::vector<ChildBox> wave_children;
   const ChildBox* box = FindChild(audio.children, kEsds);
+  if (box == nullptr) {
+    if (const ChildBox* wave = FindChild(audio.children, kWave);
+        wave != nullptr) {
+      LUX_ASSIGN_OR_RETURN(wave_children,
+                           SplitChildren(wave->payload, kSampleEntryDepth + 1));
+      box = FindChild(wave_children, kEsds);
+    }
+  }
   if (box == nullptr) {
     return codec::Corrupt("mp4a sample entry has no esds box");
   }
-  LUX_ASSIGN_OR_RETURN(const EsdsInfo esds, ParseEsds(box->payload));
+  return ParseEsds(box->payload);
+}
+
+absl::StatusOr<SampleEntryInfo> BuildMp4a(const AudioEntry& audio,
+                                          const SampleEntryContext& context) {
+  LUX_ASSIGN_OR_RETURN(const EsdsInfo esds, ReadEsdsChild(audio));
   if (esds.object_type_indication == kObjectTypeMp3Layer3 ||
       esds.object_type_indication == kObjectTypeMp3Layer2) {
     codec::Mp4aCodec description;
