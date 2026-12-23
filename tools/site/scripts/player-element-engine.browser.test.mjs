@@ -2660,6 +2660,7 @@ function tapSyncCapture() {
 }
 
 const syncMarkers = 11;
+const maximumClockSpreadMs = 5;
 
 test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser within the D-02 bounds", {
   skip: skipChromium,
@@ -2682,8 +2683,13 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
           const { contextTime, performanceTime } = capture.context.getOutputTimestamp();
           if (performanceTime > 0) {
             offsets.push(performanceTime - contextTime * 1000);
+            const before = performance.now();
+            const position = player.currentTime;
+            const rendered = capture.context.currentTime;
+            if (performance.now() - before < 1) {
+              clockSamples.push([before, position, rendered, contextTime + (before - performanceTime) / 1000]);
+            }
           }
-          clockSamples.push([performance.now(), player.currentTime, capture.context.currentTime]);
         }
         if (sampling) {
           requestAnimationFrame(sample);
@@ -2704,10 +2710,12 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
       const rate = (index) => clockSamples.length > 1
         ? (clockSamples.at(-1)[index] - clockSamples[0][index]) * 1000 / (clockSamples.at(-1)[0] - clockSamples[0][0])
         : null;
+      const ahead = clockSamples.map(([, position, , heard]) => (position - heard) * 1000);
       return {
         frames: capture.frames,
         windows: capture.windows,
-        series: clockSamples.filter((_, i) => i % 30 === 0).map(([w, c, x]) => [Math.round(w), Math.round((c - x) * 1000)]),
+        series: clockSamples.map(([w], i) => [Math.round(w), Math.round(ahead[i])]).filter((_, i) => i % 30 === 0),
+        clockSpread: ahead.length > 1 ? Math.max(...ahead) - Math.min(...ahead) : null,
         clockRate: rate(1),
         contextRate: rate(2),
         videoRate,
@@ -2733,7 +2741,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
     const reversed = run.windows.flatMap((window, index) => index > 0 && window.sample_position <= run.windows[index - 1].sample_position
       ? [[index, run.windows[index - 1].sample_position, window.sample_position]] : []);
     const summary = JSON.stringify({
-      series: run.series, clockRate: run.clockRate, contextRate: run.contextRate,
+      series: run.series, clockSpread: run.clockSpread, clockRate: run.clockRate, contextRate: run.contextRate,
       audioSpacing: spacing(audioOnsets), videoSpacing: spacing(videoOnsets),
       reversedWindows: reversed.length, firstReversed: reversed.slice(0, 4),
       frames: run.frames.length, windows: run.windows.length, sampleRate: run.sampleRate,
@@ -2747,6 +2755,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
       t.diagnostic(`display refreshes below ${minimumTickRate} Hz, so late flash frames are dropped by design and the analyser is not enforced ${summary}`);
       return;
     }
+    assert.ok(run.clockSpread !== null && run.clockSpread <= maximumClockSpreadMs, summary);
     const directory = await mkdtemp(join(tmpdir(), "lux-webcodecs-av-sync-"));
     try {
       const capture = join(directory, "capture.json");
