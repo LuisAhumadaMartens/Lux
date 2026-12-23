@@ -11,6 +11,7 @@
 #include "penumbra/desktop/video/plane_layout.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/decoded_frame.h"
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
 #include "test_frames.h"
@@ -246,6 +247,87 @@ TEST(FitVideoInTargetTest, FallsBackToThePixelAspectForAnInvalidRatio) {
   EXPECT_EQ(FitVideoInTarget(testing::Size(160, 90), testing::Size(320, 320),
                              Rational(), std::nullopt),
             (testing::Rect(0, 70, 320, 180)));
+}
+
+TEST(PlaceVideoInTargetTest, ContainLeavesTheWholePictureInsideTheBox) {
+  const VideoPlacement placement =
+      PlaceVideoInTarget(testing::Size(640, 480), testing::Size(1600, 900),
+                         Rational::Of(1, 1), std::nullopt, VideoFit::kContain);
+  EXPECT_EQ(placement.picture, (testing::Rect(200, 0, 1200, 900)));
+  EXPECT_EQ(placement.visible, placement.picture);
+}
+
+TEST(PlaceVideoInTargetTest, CoverFillsTheBoxAndCropsTheOverflow) {
+  const VideoPlacement narrow =
+      PlaceVideoInTarget(testing::Size(640, 480), testing::Size(1600, 900),
+                         Rational::Of(1, 1), std::nullopt, VideoFit::kCover);
+  EXPECT_EQ(narrow.picture, (testing::Rect(0, -150, 1600, 1200)));
+  EXPECT_EQ(narrow.visible, (testing::Rect(0, 0, 1600, 900)));
+
+  const VideoPlacement wide =
+      PlaceVideoInTarget(testing::Size(2560, 1080), testing::Size(1600, 900),
+                         Rational::Of(1, 1), std::nullopt, VideoFit::kCover);
+  EXPECT_EQ(wide.picture, (testing::Rect(-267, 0, 2133, 900)));
+  EXPECT_EQ(wide.visible, (testing::Rect(0, 0, 1600, 900)));
+}
+
+TEST(PlaceVideoInTargetTest, StretchTakesTheWholeBox) {
+  for (const PixelSize frame :
+       {testing::Size(640, 480), testing::Size(2560, 1080)}) {
+    const VideoPlacement placement =
+        PlaceVideoInTarget(frame, testing::Size(1600, 900), Rational::Of(1, 1),
+                           std::nullopt, VideoFit::kStretch);
+    EXPECT_EQ(placement.picture, (testing::Rect(0, 0, 1600, 900)));
+    EXPECT_EQ(placement.visible, placement.picture);
+  }
+}
+
+TEST(PlaceVideoInTargetTest, TheBoundsAreTheBoxForEveryFit) {
+  const std::optional<PixelRect> bounds = testing::Rect(100, 50, 800, 450);
+  EXPECT_EQ(
+      PlaceVideoInTarget(testing::Size(640, 480), testing::Size(1600, 900),
+                         Rational::Of(1, 1), bounds, VideoFit::kCover)
+          .visible,
+      (testing::Rect(100, 50, 800, 450)));
+  EXPECT_EQ(
+      PlaceVideoInTarget(testing::Size(640, 480), testing::Size(1600, 900),
+                         Rational::Of(1, 1), bounds, VideoFit::kStretch)
+          .visible,
+      (testing::Rect(100, 50, 800, 450)));
+  EXPECT_EQ(
+      PlaceVideoInTarget(testing::Size(640, 480), testing::Size(1600, 900),
+                         Rational::Of(1, 1), bounds, VideoFit::kContain)
+          .visible,
+      (testing::Rect(200, 50, 600, 450)));
+}
+
+TEST(PlaceVideoInTargetTest, CoverUsesTheSampleAspectRatio) {
+  const VideoPlacement placement =
+      PlaceVideoInTarget(testing::Size(720, 480), testing::Size(800, 480),
+                         Rational::Of(8, 9), std::nullopt, VideoFit::kCover);
+  EXPECT_EQ(placement.picture, (testing::Rect(0, -60, 800, 600)));
+  EXPECT_EQ(placement.visible, (testing::Rect(0, 0, 800, 480)));
+}
+
+TEST(PlaceVideoInTargetTest, AnEmptyBoxHasNothingToShow) {
+  for (const VideoFit fit :
+       {VideoFit::kContain, VideoFit::kCover, VideoFit::kStretch}) {
+    const VideoPlacement placement =
+        PlaceVideoInTarget(testing::Size(640, 480), testing::Size(0, 900),
+                           Rational::Of(1, 1), std::nullopt, fit);
+    EXPECT_EQ(placement.visible.width, 0);
+    EXPECT_EQ(placement.visible.height, 0);
+  }
+}
+
+TEST(IntersectTest, ClipsToTheOverlapAndReportsNoOverlapAsEmpty) {
+  EXPECT_EQ(IntersectPixelRects(testing::Rect(-10, -10, 50, 50),
+                                testing::Rect(0, 0, 100, 100)),
+            (testing::Rect(0, 0, 40, 40)));
+  const PixelRect apart = IntersectPixelRects(testing::Rect(0, 0, 10, 10),
+                                              testing::Rect(20, 20, 10, 10));
+  EXPECT_EQ(apart.width, 0);
+  EXPECT_EQ(apart.height, 0);
 }
 
 TEST(PixelDensityTest, ScalesLogicalSizeToPixels) {

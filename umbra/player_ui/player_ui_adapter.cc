@@ -57,6 +57,18 @@ ui::AdKeyboardShortcuts ToAdShortcuts(
   return ui::AdKeyboardShortcuts::kMediaKeysOnly;
 }
 
+ui::VideoFit ToVideoFit(settings::UiVideoFit value) {
+  switch (value) {
+    case settings::UiVideoFit::kContain:
+      return ui::VideoFit::kContain;
+    case settings::UiVideoFit::kCover:
+      return ui::VideoFit::kCover;
+    case settings::UiVideoFit::kStretch:
+      return ui::VideoFit::kStretch;
+  }
+  return ui::VideoFit::kContain;
+}
+
 ui::TimeMode ToTimeMode(settings::UiTimeMode value) {
   switch (value) {
     case settings::UiTimeMode::kElapsedTotal:
@@ -186,6 +198,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
                               settings::UiControlsRtlLayout::kMirror;
   config.hidden_controls = snapshot.Get(settings::kUiControlsHidden);
   config.control_order = snapshot.Get(settings::kUiControlsOrder);
+  config.video_fit = ToVideoFit(snapshot.Get(settings::kUiVideoFit));
   config.progress_rest =
       ToProgressRest(snapshot.Get(settings::kUiProgressRest));
   config.progress_wake =

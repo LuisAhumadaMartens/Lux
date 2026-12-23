@@ -386,19 +386,74 @@ TEST(CanvasVideoSinkTest, ARestoreRedrawsWithTheCurrentAspectRatio) {
   EXPECT_EQ(fixture.canvas->draws[1].display_width, 960);
 }
 
+TEST(CanvasVideoSinkTest, EveryDrawCarriesTheFitInForce) {
+  Fixture fixture;
+  fixture.Queue(900);
+  fixture.Queue(910);
+  ASSERT_TRUE(fixture.sink->Start(fixture.frames).ok());
+  fixture.sink->SetDisplaySettings({.fit = VideoFit::kCover});
+  fixture.Tick();
+  ASSERT_EQ(fixture.canvas->draws.size(), 1U);
+  EXPECT_EQ(fixture.canvas->draws[0].fit, VideoFit::kCover);
+  fixture.Tick();
+  ASSERT_EQ(fixture.canvas->draws.size(), 2U);
+  EXPECT_EQ(fixture.canvas->draws[1].fit, VideoFit::kCover);
+}
+
+TEST(CanvasVideoSinkTest, ChangingTheFitRedrawsTheFrameOnScreenAtOnce) {
+  Fixture fixture;
+  fixture.Queue(900);
+  ASSERT_TRUE(fixture.sink->Start(fixture.frames).ok());
+  fixture.sink->SetDisplaySettings({.fit = VideoFit::kContain});
+  EXPECT_TRUE(fixture.canvas->draws.empty());
+  fixture.Tick();
+  ASSERT_EQ(fixture.canvas->draws.size(), 1U);
+  EXPECT_EQ(fixture.canvas->draws[0].fit, VideoFit::kContain);
+
+  fixture.sink->SetDisplaySettings({.fit = VideoFit::kStretch});
+  ASSERT_EQ(fixture.canvas->draws.size(), 2U);
+  EXPECT_EQ(fixture.canvas->draws[1].frame, fixture.ids[0]);
+  EXPECT_EQ(fixture.canvas->draws[1].fit, VideoFit::kStretch);
+
+  fixture.sink->SetDisplaySettings({.fit = VideoFit::kStretch});
+  EXPECT_EQ(fixture.canvas->draws.size(), 2U);
+  EXPECT_EQ(fixture.sink->PlaybackQuality().presented_frames, 1U);
+}
+
+TEST(CanvasVideoSinkTest, AFitChangeBeforeAnyFrameDrawsNothing) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.sink->Start(fixture.frames).ok());
+  fixture.sink->SetDisplaySettings({.fit = VideoFit::kCover});
+  EXPECT_TRUE(fixture.canvas->draws.empty());
+}
+
 TEST(MakeDrawRequestTest, FallsBackToTheFrameSizeWhenTheRatioIsUnusable) {
-  EXPECT_EQ(MakeDrawRequest(3, 640, 360, Rational()).display_width, 640);
-  EXPECT_EQ(MakeDrawRequest(3, 0, 360, Rational::Of(2, 1)).display_width, 0);
-  EXPECT_EQ(MakeDrawRequest(3, 640, 0, Rational::Of(2, 1)).display_height, 0);
+  EXPECT_EQ(MakeDrawRequest(3, 640, 360, Rational(), VideoFit::kContain)
+                .display_width,
+            640);
+  EXPECT_EQ(MakeDrawRequest(3, 0, 360, Rational::Of(2, 1), VideoFit::kContain)
+                .display_width,
+            0);
+  EXPECT_EQ(MakeDrawRequest(3, 640, 0, Rational::Of(2, 1), VideoFit::kContain)
+                .display_height,
+            0);
   const std::optional<Rational> huge = Rational::Create(int64_t{1} << 40, 3);
   ASSERT_TRUE(huge.has_value());
-  EXPECT_EQ(MakeDrawRequest(3, 640, 360, *huge).display_width, 640);
+  EXPECT_EQ(
+      MakeDrawRequest(3, 640, 360, *huge, VideoFit::kContain).display_width,
+      640);
 }
 
 TEST(MakeDrawRequestTest, RoundsToTheNearestPixelAndNeverReachesZero) {
-  EXPECT_EQ(MakeDrawRequest(1, 3, 2, Rational::Of(1, 2)).display_width, 2);
-  EXPECT_EQ(MakeDrawRequest(1, 1, 2, Rational::Of(1, 4)).display_width, 1);
-  EXPECT_EQ(MakeDrawRequest(1, 1, 2, Rational::Of(1, 4)).frame, 1U);
+  EXPECT_EQ(MakeDrawRequest(1, 3, 2, Rational::Of(1, 2), VideoFit::kContain)
+                .display_width,
+            2);
+  EXPECT_EQ(MakeDrawRequest(1, 1, 2, Rational::Of(1, 4), VideoFit::kContain)
+                .display_width,
+            1);
+  EXPECT_EQ(
+      MakeDrawRequest(1, 1, 2, Rational::Of(1, 4), VideoFit::kContain).frame,
+      1U);
 }
 
 TEST(CanvasVideoSinkTest, AFrameThatTheOutputDoesNotNameIsRefused) {
