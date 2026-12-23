@@ -103,6 +103,9 @@ class AbiGeneratorTest(unittest.TestCase):
                 "EXIT_PIP TOGGLE_PIP CANCEL_PIP APP_BACKGROUNDED "
                 "APP_FOREGROUNDED TOGGLE_CAPTIONS SEEK_TO_LIVE "
                 "AD_CLICK_THROUGH")),
+            ("LUX_UI_AD_EVENT_", (
+                "BREAK_START AD_START PROGRESS SKIPPABLE_STATE_CHANGE PAUSE "
+                "RESUME BREAK_END")),
         ]
         for prefix, names in groups:
             expected.update({prefix + name: str(index)
@@ -116,6 +119,8 @@ class AbiGeneratorTest(unittest.TestCase):
                 "HAS_TIMESTAMP BOLD ITALIC UNDERLINE HAS_FOREGROUND_COLOR "
                 "HAS_BACKGROUND_COLOR")),
             ("LUX_BITMAP_CUE_", "HAS_REGION ASSIGN_ID"),
+            ("LUX_UI_AD_FLAG_",
+             "SKIPPABLE PROVIDER_RENDERS_UI PROVIDER_OWNS_SKIP"),
         ]
         for prefix, names in flag_groups:
             expected.update({prefix + name: str(1 << index)

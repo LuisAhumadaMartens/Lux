@@ -402,6 +402,25 @@ test("a UI is created with the layout and direction of the surface and disposed 
   });
 });
 
+test("reported ad events reach the UI, survive a rebuild and end with their player", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const reported = () => fixture(page, "globalThis.fixture.ui.calls.filter((call) => call[0] === 'ad').map((call) => call[1])");
+    assert.equal(await fixture(page, "['adbreakstart', 'adstart', 'adprogress', 'adprogress', 'adpause']"
+      + ".every((type) => element.reportAdEvent({ type }))"), true);
+    assert.deepEqual(await reported(), ["adbreakstart", "adstart", "adprogress", "adprogress", "adpause"]);
+    await fixture(page, "(element.uiFactory = element.uiFactory, 0)");
+    assert.deepEqual(await reported(), ["adstart", "adprogress", "adpause"]);
+    await fixture(page, "(element.reportAdEvent({ type: 'adresume' }), element.reportAdEvent({ type: 'adbreakend' }),"
+      + " element.uiFactory = element.uiFactory, 0)");
+    assert.deepEqual(await reported(), []);
+    await fixture(page, "(element.reportAdEvent({ type: 'adbreakstart' }), globalThis.fixture.player = player,"
+      + " element.detachPlayer(), 0)");
+    assert.equal(await fixture(page, "element.reportAdEvent({ type: 'adpause' })"), false);
+    await fixture(page, "(element.player = globalThis.fixture.player, 0)");
+    assert.deepEqual(await reported(), []);
+  });
+});
+
 test("a player without a UI module leaves the element working and reports the failure", async () => {
   const context = await browser.newContext();
   const page = await context.newPage();

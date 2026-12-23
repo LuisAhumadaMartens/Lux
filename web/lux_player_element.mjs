@@ -343,8 +343,16 @@ video, canvas, .poster {
 .root[data-ad] .ad-container {
   inset: 0 0 var(--lux-ad-reserved) 0;
 }
-.root[data-ad] .captions {
+.root[data-ad] .captions,
+.root[data-ad] .controls :is(.progress, .time, [data-chrome]) {
   display: none;
+}
+.root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] .controls {
+  grid-area: 2 / 1;
+  margin-block-start: var(--lux-target-minimum);
+}
+.root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] :is(video, canvas, .poster, .surface) {
+  height: calc(100% - var(--lux-ad-reserved));
 }
 .ad-band {
   position: absolute;
@@ -710,6 +718,7 @@ export class LuxPlayerElement extends HTMLElement {
   #frame = null;
   #presentationController = null;
   #adLayoutObserver = null;
+  #adBreak = null;
   #menuKey = "";
   #menuHighlight = -1;
   #swallowSpaceKeyUp = false;
@@ -995,6 +1004,11 @@ export class LuxPlayerElement extends HTMLElement {
     return this.#player === null ? false : this.#player.skipAdBreak?.() === true;
   }
 
+  reportAdEvent(event) {
+    this.#rememberAdEvent(event);
+    return this.#forwardAdEvent(this.#ui, event);
+  }
+
   setAdRestrictionListener(listener) {
     this.#player?.setAdRestrictionListener?.(listener);
   }
@@ -1093,6 +1107,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }
     this.#disposeUi();
+    this.#adBreak = null;
     this.#listeners = [];
     this.#player = null;
     this.#fault = null;
@@ -1208,6 +1223,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.setAttribute("data-layout", layout);
     this.#createCaptionLayer();
     this.#restoreControls(ui);
+    this.#restoreAdBreak(ui);
     this.#applyFrame(ui.takeFrame());
   }
 
@@ -1220,6 +1236,50 @@ export class LuxPlayerElement extends HTMLElement {
         }
       } catch (error) {
         this.#reportUiError(error);
+      }
+    }
+  }
+
+  #rememberAdEvent(event) {
+    const type = event?.type;
+    if (type === "adbreakstart" || type === "adstart") {
+      this.#adBreak = { start: event, progress: null, skippable: null, pause: null };
+    } else if (type === "adbreakend" || type === "alladscompleted") {
+      this.#adBreak = null;
+    } else if (this.#adBreak !== null) {
+      if (type === "adprogress") {
+        this.#adBreak.progress = event;
+      } else if (type === "adskippablestatechange") {
+        this.#adBreak.skippable = event;
+      } else if (type === "adpause") {
+        this.#adBreak.pause = event;
+      } else if (type === "adresume") {
+        this.#adBreak.pause = null;
+      }
+    }
+  }
+
+  #forwardAdEvent(ui, event) {
+    if (ui === null || typeof ui.reportAdEvent !== "function") {
+      return false;
+    }
+    try {
+      ui.reportAdEvent(event);
+      return true;
+    } catch (error) {
+      this.#reportUiError(error);
+      return false;
+    }
+  }
+
+  #restoreAdBreak(ui) {
+    if (this.#adBreak === null) {
+      return;
+    }
+    const { start, progress, skippable, pause } = this.#adBreak;
+    for (const event of [start, progress, skippable, pause]) {
+      if (event !== null) {
+        this.#forwardAdEvent(ui, event);
       }
     }
   }

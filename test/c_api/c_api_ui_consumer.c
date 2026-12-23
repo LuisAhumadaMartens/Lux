@@ -160,6 +160,13 @@ int RunCUiConsumer(lux_handle player) {
       text_size != 5 || memcmp(name, "share", 5) != 0) {
     return 17;
   }
+  lux_ui_ad_event ad_event;
+  memset(&ad_event, 0, sizeof(ad_event));
+  ad_event.struct_size = sizeof(ad_event);
+  ad_event.type = LUX_UI_AD_EVENT_BREAK_END;
+  if (lux_ui_report_ad_event(ui, &ad_event) != LUX_STATUS_OK) {
+    return 24;
+  }
   size_t theme_size = 0;
   if (lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3) != LUX_STATUS_OK ||
       lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020 + 1) !=

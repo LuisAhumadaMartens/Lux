@@ -39,6 +39,15 @@ forwards every provider event listed under [Events](#events), and the same `ader
 once. A new source (`emptied`) destroys the provider and starts the session again. `destroy()` removes every listener
 and the provider.
 
+### Ad mode in the player
+
+With the element, a linear break puts `<lux-player>` into ad mode: the ad container ends above the ad band and the
+control bar, the band shows the pod position and countdown, and the play button and the play and pause keys pause and
+resume the creative through the provider. The content stays paused. `ads.ui.keyboard_shortcuts_during_ads` chooses which
+keys work, and by default those are play, pause and mute. The session carries the player's volume and mute to the
+creative. A creative that plays beside the content does not change the player's mode. A page that passes its own
+`adContainer` without the element can feed its own UI with the session's events and `LuxUi.reportAdEvent`.
+
 ### The first tap
 
 IMA needs a user gesture to initialise its display container on browsers that restrict audible ads. The session
@@ -276,11 +285,9 @@ cd tools/site
 LUX_TEST_WASM_BINDINGS=1 LUX_BROWSER=chromium node --test scripts/ad-matrix.browser.test.mjs
 ```
 
-Two known failures run as Node `todo` tests, so they report without failing the run. `knownFailure` in
+Known failures run as Node `todo` tests, so they report without failing the run. `knownFailure` in
 `tools/site/scripts/ad-matrix.mjs` lists them; remove an entry with its fix.
 
-- A session does not yet put the element into ad mode ([#1912](https://github.com/LuisAhumadaMartens/lux/issues/1912)).
-  Until it does, the band stays hidden, the ad container covers the controls, and `k` starts the content under the ad.
 - In iPhone emulation IMA takes its custom-playback path, raises `Illegal constructor` inside its own script, and the
   content element keeps playing during the break
   ([#174](https://github.com/LuisAhumadaMartens/lux/issues/174)). This is emulation, not evidence about an iPhone.

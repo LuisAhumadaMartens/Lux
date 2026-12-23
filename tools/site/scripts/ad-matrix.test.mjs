@@ -42,7 +42,8 @@ test("the canary is never a known failure", () => {
   for (const name of Object.keys(profiles)) {
     assert.equal(knownFailure("canary", name), false, name);
   }
-  assert.match(knownFailure("shortcut", "desktop"), /#1912/);
+  assert.equal(knownFailure("shortcut", "desktop"), false);
+  assert.equal(knownFailure("controls", "android"), false);
   assert.match(knownFailure("skip", "iphone"), /#174/);
   assert.equal(knownFailure("skip", "desktop"), false);
 });

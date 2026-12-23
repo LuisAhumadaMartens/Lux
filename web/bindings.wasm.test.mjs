@@ -373,6 +373,36 @@ assert.equal(LuxPlayer.instances.size, baseline);
 {
   const player = LuxPlayer.create(module);
   const ui = LuxUi.create(player, { requestFrame: null });
+  const effects = [];
+  ui.addEventListener("effect", (event) => effects.push(event.detail.kind));
+  const modes = () => {
+    ui.takeFrame();
+    return ui.section("modes");
+  };
+  const provider = { providerRendersUi: true, providerOwnsSkip: true };
+  ui.reportAdEvent({ type: "adbreakstart", ...provider });
+  ui.reportAdEvent({ type: "adstart", ...provider, podPosition: 1, podSize: 2, skipOffset: 5 });
+  ui.reportAdEvent({ type: "adprogress", ...provider, currentTime: 1.25 });
+  assert.deepEqual(modes().ad, {
+    active: true, owner: "provider", skip: "waiting", phase: "playing", provider_owns_skip: true, show_countdown: true,
+    show_pod_position: true, countdown_seconds: 4, pod_index: 2, pod_size: 2
+  });
+  assert.deepEqual(validateSection("modes", ui.section("modes")), []);
+  assert.equal(ui.dispatchKey({ key: "k" }), true);
+  assert.equal(player.paused, true);
+  ui.reportAdEvent({ type: "adpause", ...provider });
+  assert.equal(ui.dispatchKey({ key: "k" }), true);
+  assert.equal(player.paused, true);
+  assert.deepEqual(effects, [LuxUiEffect.AD_PAUSE, LuxUiEffect.AD_RESUME]);
+  ui.reportAdEvent({ type: "adbreakend" });
+  assert.equal(modes().ad.active, false);
+  ui.dispose();
+  player.dispose();
+}
+
+{
+  const player = LuxPlayer.create(module);
+  const ui = LuxUi.create(player, { requestFrame: null });
   ui.takeFrame();
   ui.dispatch("SCRUB_BEGIN", { value: 0.1 });
   for (let index = 0; index < 200; index += 1) {

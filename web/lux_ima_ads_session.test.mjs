@@ -507,6 +507,10 @@ function createFakeIma() {
       this.listeners.get("contentPauseRequested")?.({ type: "contentPauseRequested" });
     }
 
+    setVolume(volume) {
+      log.push(`manager.volume:${volume}`);
+    }
+
     destroy() {
       log.push("manager.destroy");
     }
@@ -593,6 +597,7 @@ test("attachImaAds drives the real provider and bridge from commitment to pre-ro
   const preRoll = session.bridge.breaks.find((entry) => entry.contentStart === 0);
   assert.deepEqual(calls.at(-1), ["report", preRoll.id]);
   assert.equal(session.bridge.activeBreakId, preRoll.id);
+  assert.ok(log.indexOf("manager.volume:1") >= 0 && log.indexOf("manager.volume:1") < log.indexOf("start"));
   session.destroy();
   assert.ok(log.includes("manager.destroy"));
   assert.ok(log.includes("loader.destroy"));
@@ -724,3 +729,104 @@ test("an obstruction found by the probe becomes one adlayoutviolation naming the
   assert.equal(violation.samples, 16);
   assert.equal(harness.calls.probes[0].steps, undefined);
 });
+
+async function uiHarness(options) {
+  const harness = createHarness(options);
+  const reports = [];
+  harness.element.reportAdEvent = (event) => reports.push(event);
+  harness.commit("mse");
+  await settle();
+  const [ads] = FakeAds.instances;
+  ads.capabilities = { rendersOwnUi: true, ownsSkipControl: true };
+  ads.pause = () => ads.calls.push("pause");
+  ads.resume = () => ads.calls.push("resume");
+  ads.skip = () => ads.calls.push("skip");
+  ads.setVolume = (volume) => ads.calls.push(`volume:${volume}`);
+  return { ...harness, ads, reports, types: () => reports.map((report) => report.type) };
+}
+
+const uiEffect = (harness, kind) => harness.element.fire("uieffect", { kind });
+
+test("a linear break reports its ad events to the player UI", async () => {
+  const harness = await uiHarness();
+  const { ads } = harness;
+  ads.emit("adbreakstart", { breakId: "b" });
+  ads.emit("adstart", { podPosition: 0, podSize: 2, skipOffset: 5, skippable: true });
+  ads.emit("adprogress", { currentTime: 1.5 });
+  ads.emit("adskippablestatechange", { skippable: true });
+  ads.emit("adpause");
+  ads.emit("adresume");
+  ads.emit("adquartile", { quartile: 1 });
+  ads.emit("adbreakend", { breakId: "b" });
+  assert.deepEqual(harness.types(), [
+    "adbreakstart", "adstart", "adprogress", "adskippablestatechange", "adpause", "adresume", "adbreakend",
+  ]);
+  const start = harness.reports[1];
+  assert.equal(start.podSize, 2);
+  assert.equal(start.skipOffset, 5);
+  assert.equal(start.providerRendersUi, true);
+  assert.equal(start.providerOwnsSkip, true);
+  assert.equal(harness.reports[2].currentTime, 1.5);
+  harness.session.destroy();
+});
+
+test("an overlay creative outside a break never enters ad mode", async () => {
+  const harness = await uiHarness();
+  harness.ads.emit("adstart", { adId: "overlay" });
+  harness.ads.emit("adprogress", { currentTime: 1 });
+  harness.ads.emit("adbreakend");
+  assert.deepEqual(harness.types(), []);
+  harness.session.destroy();
+});
+
+test("UI ad effects drive the provider only during a break", async () => {
+  const harness = await uiHarness();
+  const { ads } = harness;
+  uiEffect(harness, 7);
+  assert.equal(ads.calls.includes("pause"), false);
+  ads.emit("adbreakstart");
+  uiEffect(harness, 7);
+  uiEffect(harness, 8);
+  uiEffect(harness, 4);
+  uiEffect(harness, 0);
+  assert.deepEqual(ads.calls.filter((call) => ["pause", "resume", "skip"].includes(call)), ["pause", "resume", "skip"]);
+  ads.emit("adbreakend");
+  uiEffect(harness, 7);
+  assert.equal(ads.calls.filter((call) => call === "pause").length, 1);
+  harness.session.destroy();
+});
+
+test("mute and volume reach the creative, from its start", async () => {
+  const harness = await uiHarness({ muted: true });
+  const { ads, player } = harness;
+  player.volume = 0.5;
+  const volumes = () => ads.calls.filter((call) => call.startsWith("volume:"));
+  player.dispatchEvent(new Event("volumechange"));
+  assert.deepEqual(volumes(), []);
+  ads.emit("adbreakstart");
+  ads.emit("adstart");
+  player.muted = false;
+  player.dispatchEvent(new Event("volumechange"));
+  player.muted = true;
+  player.dispatchEvent(new Event("volumechange"));
+  assert.deepEqual(volumes(), ["volume:0", "volume:0.5", "volume:0"]);
+  harness.session.destroy();
+});
+
+for (const [name, leave] of [
+  ["a new source", (harness) => harness.player.dispatchEvent(new Event("emptied"))],
+  ["destroy", (harness) => harness.session.destroy()],
+  ["a provider error that ends the break", (harness) => {
+    harness.ads.emit("aderror", { providerCode: "900", message: "late" });
+    harness.ads.emit("adbreakend");
+  }],
+]) {
+  test(`${name} during a break leaves ad mode once`, async () => {
+    const harness = await uiHarness();
+    harness.ads.emit("adbreakstart");
+    leave(harness);
+    assert.deepEqual(harness.types(), ["adbreakstart", "adbreakend"]);
+    harness.session.destroy();
+    assert.deepEqual(harness.types(), ["adbreakstart", "adbreakend"]);
+  });
+}

@@ -9,6 +9,7 @@ export const scenarios = Object.freeze([
   Object.freeze({ id: "fullscreen", title: "Skip in fullscreen and return to the page" }),
   Object.freeze({ id: "keyboard", title: "Start and skip a pre-roll by keyboard" }),
   Object.freeze({ id: "shortcut", title: "Keep the content paused when k is pressed during a break" }),
+  Object.freeze({ id: "controls", title: "Pause, mute and use fullscreen from the player during a break" }),
   Object.freeze({ id: "breaks", title: "Resume after a mid-roll and finish after a post-roll" }),
   Object.freeze({ id: "canary", title: "Detect an overlay that masks the ad" }),
 ]);
@@ -40,12 +41,9 @@ export function applicable(scenario, profile) {
   return !keyboardScenarios.includes(scenario) || !profiles[profile].touch;
 }
 
-const iphoneRestoration = Object.freeze(["skip", "learn-more", "fullscreen", "breaks"]);
+const iphoneRestoration = Object.freeze(["skip", "learn-more", "fullscreen", "controls", "breaks"]);
 
 export function knownFailure(scenario, profile) {
-  if (scenario === "shortcut") {
-    return "known failure, see #1912";
-  }
   if (profile === "iphone" && iphoneRestoration.includes(scenario)) {
     return "known failure in iPhone emulation, see #174";
   }

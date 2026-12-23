@@ -191,7 +191,7 @@ async function openPlayer(profileName, traceName, { response, tag = `${AD_HOST}/
       element.player = player;
       const events = [];
       const session = attachImaAds({ element, adTagUrl });
-      for (const type of ["adbreakstart", "adstart", "adskippablestatechange", "adskip", "adclick", "adcomplete", "adbreakend", "alladscompleted", "aderror"]) {
+      for (const type of ["adbreakstart", "adstart", "adskippablestatechange", "adskip", "adclick", "adcomplete", "adpause", "adresume", "adbreakend", "alladscompleted", "aderror"]) {
         session.addEventListener(type, (event) => events.push({ type, message: event.detail.message ?? "" }));
       }
       globalThis.matrix = { element, player, session, events };
@@ -257,6 +257,20 @@ const probe = (page) => page.evaluate(async () => {
   const { probeAdLayering } = await import("/web/ima_layering_probe.mjs");
   return probeAdLayering({ container: globalThis.matrix.element.adContainer, steps: 8 });
 });
+
+async function assertAdMode(page) {
+  await page.waitForFunction(() => globalThis.matrix.element.shadowRoot.querySelector(".root").hasAttribute("data-ad"),
+    undefined, { timeout: AD_TIMEOUT });
+  await page.locator("lux-player [part=ad-band]").waitFor({ state: "visible", timeout: AD_TIMEOUT });
+}
+
+async function assertAdKeepsItsSize(page) {
+  const box = await page.evaluate(() => {
+    const { width, height } = globalThis.matrix.element.adContainer.getBoundingClientRect();
+    return { width, height };
+  });
+  assert.ok(box.height * 3 >= box.width, `the ad is squeezed to ${JSON.stringify(box)}`);
+}
 
 async function assertAdIsClear(page) {
   const result = await probe(page);
@@ -368,8 +382,41 @@ const bodies = {
 
   async shortcut(run) {
     await startPreroll(run);
+    await assertAdMode(run.page);
     await control(run.page, "play_pause").focus();
     await run.page.keyboard.press("k");
+    await waitForAdEvent(run.page, "adpause");
+    await assertContentHeld(run.page);
+    await run.page.keyboard.press("k");
+    await waitForAdEvent(run.page, "adresume");
+    await assertContentHeld(run.page);
+  },
+
+  async controls(run) {
+    await startPreroll(run);
+    await assertAdMode(run.page);
+    await assertAdKeepsItsSize(run.page);
+    for (const hidden of ["stats", "pip"]) {
+      assert.equal(await run.page.locator(`lux-player [data-chrome=${hidden}]`).isVisible(), false, hidden);
+    }
+    await press(run, control(run.page, "play_pause"));
+    await waitForAdEvent(run.page, "adpause");
+    await assertContentHeld(run.page);
+    await press(run, control(run.page, "play_pause"));
+    await waitForAdEvent(run.page, "adresume");
+    const adVolume = () => run.page.evaluate(() => globalThis.matrix.session.ads.adsManager.getVolume());
+    await press(run, control(run.page, "mute"));
+    await run.page.waitForFunction(() => globalThis.matrix.session.ads.adsManager.getVolume() === 0, undefined,
+      { timeout: AD_TIMEOUT });
+    await press(run, control(run.page, "mute"));
+    assert.ok(await adVolume() > 0, "the creative stays muted");
+    const presentation = (name) => run.page.waitForFunction((wanted) => globalThis.matrix.element.shadowRoot
+      .querySelector(".root").dataset.presentation === wanted, name, { timeout: AD_TIMEOUT });
+    await press(run, control(run.page, "fullscreen"));
+    await presentation("fullscreen");
+    await assertAdIsClear(run.page);
+    await press(run, control(run.page, "fullscreen"));
+    await presentation("inline");
     await assertContentHeld(run.page);
   },
 
