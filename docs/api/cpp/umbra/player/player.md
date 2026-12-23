@@ -1,10 +1,10 @@
 \file umbra/player/player.h
-The `HTMLMediaElement`-shaped player of [ADR-0023](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/adr/0023-public-api-surface-and-media-error.md).
+The `HTMLMediaElement`-shaped player of [ADR-0023](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/adr/0023-public-api-surface-and-media-error.md).
 
 Every member follows the WHATWG HTML algorithms for the media element: resource selection, the load algorithm,
 `readyState` transitions, seeking and the list of pending play promises. A member that is not built yet is absent,
 never stubbed. The
-[conformance table](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/reference/html-media-element-conformance.md)
+[conformance table](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/reference/html-media-element-conformance.md)
 lists every HTML member and event with its C++ name, stability label and covering tests.
 
 C++ names follow one mechanical rule: `Play()` is `play()`, `current_time()` is `currentTime`, and
@@ -201,7 +201,9 @@ seeks to the start.
 \fn void umbra::player::Player::Pause()
 Pauses playback.
 
-HTML counterpart: `pause()`. Pending Player::Play() calls complete with PlayResultCode::kAbort.
+HTML counterpart: `pause()`. Pending Player::Play() calls complete with PlayResultCode::kAbort. While the player
+presents a linear ad creative on the content's output, the call also holds the creative, and Player::Play() starts
+it again. The content resumes after the break only when it is not paused.
 
 \fn bool umbra::player::Player::paused() const
 Returns whether playback is paused.
@@ -241,12 +243,12 @@ HTML counterpart: `currentTime`. Before metadata it is the default playback star
 set_current_time() ran before the metadata arrived.
 
 With ads, the position follows the ad model, as
-[ADR-0048](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)
+[ADR-0048](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)
 decides. It is content time for client-side ads (VAST and VMAP) and for server-guided breaks (HLS Interstitials),
 so it holds while a break plays. It is the stream's own presentation time for stitched (SSAI) streams, so it runs
 through the ads. Seek bars read this value with duration(). Content analytics, resume points and cue points read
 content time, which is the same for every model; the
-[ad timeline](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/architecture/ad-timeline.md#which-clock-to-read)
+[ad timeline](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/ad-timeline.md#which-clock-to-read)
 explains which clock to read.
 
 \fn bool umbra::player::Player::set_current_time(double seconds)
@@ -574,20 +576,23 @@ HTML counterpart: `videoTracks`.
 
 \fn bool umbra::player::Player::SelectAudioTrack(std::string_view id)
 Selects one listed audio track. Returns false if the identifier is not in the current list or the source cannot
-switch to it. A successful change queues one `change` event on the audio track list.
+switch to it, or while a desktop linear ad holds the output. A successful change queues one `change` event
+on the audio track list.
 
 HTML counterpart: setting `AudioTrack.enabled`.
 
 \fn bool umbra::player::Player::SelectVideoTrack(std::string_view id)
 Pins the listed video rendition. Returns false if the identifier is not in the current list or the source cannot
-switch to it. A successful change queues one `change` event on the video track list.
+switch to it, or while a desktop linear ad holds the output. A successful change queues one `change` event
+on the video track list.
 
 Lux extension to the `VideoTrack.selected` model.
 
 \fn bool umbra::player::Player::ClearVideoTrackSelection()
 Clears a manually selected video rendition and returns control to automatic rendition selection. Returns false if
-the source cannot clear the selection. When the source reports its automatic choice, the video track list reflects
-that choice and queues one `change` event if it differs from the previous selection.
+the source cannot clear the selection or while a desktop linear ad holds the output. When the source reports its
+automatic choice, the video track list reflects that choice and queues one `change` event if it differs from the
+previous selection.
 
 Lux extension. Clearing the selection allows the adaptive source's automatic quality policy to resume.
 

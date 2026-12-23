@@ -30,6 +30,8 @@
 #include "absl/status/statusor.h"
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
+#include "penumbra/apple/audio_session_attachment.h"
+#include "penumbra/apple/audio_session_controller.h"
 #include "penumbra/apple/core_media_convert.h"
 #include "penumbra/apple/sample_buffer_session.h"
 #include "penumbra/apple/sample_buffer_video_feed.h"
@@ -197,15 +199,18 @@ class FakeVideo final : public SampleBufferVideoRenderer {
   [[nodiscard]] bool RequiresFlushToResumeDecoding() const override {
     return requires_flush;
   }
+  [[nodiscard]] bool CanResumeDecoding() const override { return can_resume; }
   void Flush() override {
     ++flushes;
     enqueued.clear();
     requires_flush = false;
+    status = absl::OkStatus();
   }
 
   std::vector<SampleBuffer> enqueued;
   int64_t capacity = -1;
   bool requires_flush = false;
+  bool can_resume = true;
   absl::Status status;
   int flushes = 0;
 };
@@ -278,6 +283,9 @@ class FakeSession final : public SampleBufferSession {
     end_time = time;
     end_wake = std::move(wake);
   }
+  void WatchDecodingResumption(std::function<void()> wake) override {
+    resumption_wake = std::move(wake);
+  }
   void CancelWakes() override {
     audio_wake = nullptr;
     video_wake = nullptr;
@@ -308,6 +316,7 @@ class FakeSession final : public SampleBufferSession {
   std::function<void()> video_wake;
   std::function<void()> audio_wake;
   std::function<void()> end_wake;
+  std::function<void()> resumption_wake;
   MediaTime end_time = MediaTime::Unknown();
 
  private:
@@ -323,7 +332,9 @@ OutputBounds Bounds(int32_t x, int32_t y, int32_t width, int32_t height,
 struct Fixture {
   explicit Fixture(bool with_audio = false, bool allow_preroll = false,
                    SampleBufferPlayerOptions options = {},
-                   bool with_video = true)
+                   bool with_video = true,
+                   const AudioSessionFactory& audio_session = nullptr,
+                   const AudioSessionSettings& audio_settings = {})
       : video(LoadClip("h264_high_bframes.mp4", StreamType::kVideo)),
         audio(with_audio ? LoadClip("aac_lc.m4a", StreamType::kAudio)
                          : Clip{}) {
@@ -337,6 +348,7 @@ struct Fixture {
     }
     PlayerConfig config;
     config.allow_preroll = allow_preroll;
+    config.audio_session = audio_settings;
     if (with_video) {
       config.streams.push_back({.info = video.info,
                                 .encryption_scheme = std::nullopt,
@@ -349,9 +361,11 @@ struct Fixture {
     }
     auto owned = std::make_unique<FakeSession>(with_video, with_audio);
     session = owned.get();
-    auto created = CreateSampleBufferPlayer(
-        config, recorder,
-        {.session = std::move(owned), .control = runner, .options = options});
+    auto created = CreateSampleBufferPlayer(config, recorder,
+                                            {.session = std::move(owned),
+                                             .control = runner,
+                                             .options = options,
+                                             .audio_session = audio_session});
     EXPECT_TRUE(created.ok()) << created.status();
     if (created.ok()) {
       player = *std::move(created);
@@ -406,7 +420,8 @@ struct CreateHarness {
         candidate, std::move(callbacks),
         {.session = std::make_unique<FakeSession>(true, with_audio_session),
          .control = runner,
-         .options = {}});
+         .options = {},
+         .audio_session = nullptr});
   }
 
   [[nodiscard]] absl::StatusCode Code(const PlayerConfig& candidate) const {
@@ -475,7 +490,8 @@ TEST(SampleBufferPlayerCreateTest, RejectsInvalidOptions) {
         harness.config, harness.recorder,
         {.session = std::make_unique<FakeSession>(true, false),
          .control = harness.runner,
-         .options = options});
+         .options = options,
+         .audio_session = nullptr});
   };
   SampleBufferPlayerOptions options;
   EXPECT_TRUE(create(options).ok());
@@ -568,6 +584,61 @@ TEST(SampleBufferPlayerFlowTest, AStaleWriteIsDroppedWithoutConsumingTheGrant) {
   EXPECT_TRUE(fixture.session->video.enqueued.empty());
   EXPECT_TRUE(fixture.Write(kVideo, 0, 1).ok());
   EXPECT_EQ(fixture.session->video.enqueued.size(), 1U);
+}
+
+TEST(SampleBufferPlayerFlowTest, ANewGrantIsNotLiveUntilTheWriteHasReturned) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  const size_t grants = fixture.recorder->Grants(kVideo).size();
+  const absl::Status first = fixture.player->WriteSamples(
+      fixture.ticket_, kVideo,
+      std::span<const EncodedSample>(fixture.video.samples).first(1));
+  ASSERT_TRUE(first.ok());
+  EXPECT_EQ(
+      fixture.player
+          ->WriteSamples(fixture.ticket_, kVideo,
+                         std::span<const EncodedSample>(fixture.video.samples)
+                             .subspan(1, 1))
+          .code(),
+      absl::StatusCode::kFailedPrecondition);
+  fixture.Run();
+  EXPECT_EQ(fixture.recorder->Grants(kVideo).size(), grants + 1);
+  EXPECT_TRUE(fixture.Write(kVideo, 1, 1).ok());
+}
+
+TEST(SampleBufferPlayerFlowTest, ASeekGrantsAfterTheSeekHasReturned) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.player->Seek(++fixture.ticket_, MediaTime::Zero()).ok());
+  EXPECT_EQ(
+      fixture.player
+          ->WriteSamples(
+              fixture.ticket_, kVideo,
+              std::span<const EncodedSample>(fixture.video.samples).first(1))
+          .code(),
+      absl::StatusCode::kFailedPrecondition);
+  fixture.Run();
+  EXPECT_TRUE(fixture.Write(kVideo, 0, 1).ok());
+}
+
+TEST(SampleBufferPlayerFlowTest,
+     ACodecChangeIsRefusedWithoutConsumingTheGrant) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  EncodedSample changed = fixture.video.samples[0];
+  StreamInfo target = fixture.video.info;
+  target.codec = CodecId::kHevc;
+  target.codec_string = "hvc1.1.6.L93.B0";
+  changed.config_change = std::make_shared<StreamInfo>(target);
+  EXPECT_EQ(fixture.player
+                ->WriteSamples(fixture.ticket_, kVideo,
+                               std::span<const EncodedSample>(&changed, 1))
+                .code(),
+            absl::StatusCode::kUnimplemented);
+  EXPECT_TRUE(fixture.Write(kVideo, 0, 1).ok());
 }
 
 TEST(SampleBufferPlayerFlowTest, ReadyThenPresentingOnceThePrerollIsIn) {
@@ -876,6 +947,127 @@ TEST(SampleBufferPlayerErrorTest,
   EXPECT_EQ(fixture.session->video.enqueued.size(), 6U);
 }
 
+SampleBufferPlayerOptions LongEnqueueAhead() {
+  SampleBufferPlayerOptions options;
+  options.enqueue_ahead = TimeDelta::FromSeconds(5);
+  return options;
+}
+
+TEST(SampleBufferPlayerBackgroundTest,
+     APausedPlayerIsFedAgainWhenTheApplicationReturns) {
+  Fixture fixture(false, true, LongEnqueueAhead());
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 5).ok());
+  ASSERT_EQ(fixture.session->video.enqueued.size(), 5U);
+  fixture.session->video.requires_flush = true;
+  fixture.session->video.can_resume = false;
+  fixture.session->video.status = absl::InternalError("interrupted");
+  FakeSession::Fire(fixture.session->video_wake);
+  fixture.Run();
+  EXPECT_EQ(fixture.session->video.flushes, 0);
+
+  fixture.session->video.can_resume = true;
+  ASSERT_TRUE(fixture.session->resumption_wake);
+  fixture.session->resumption_wake();
+  fixture.Run();
+  EXPECT_EQ(fixture.session->video.flushes, 1);
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 5U);
+  EXPECT_TRUE(fixture.recorder->Errors().empty());
+}
+
+TEST(SampleBufferPlayerBackgroundTest,
+     KeepsAudioAndTheClockRunningWhileVideoCannotDecode) {
+  Fixture fixture(true, false, LongEnqueueAhead());
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 10).ok());
+  ASSERT_TRUE(fixture.Write(kAudio, 0, 40).ok());
+  ASSERT_TRUE(fixture.session->running);
+  const size_t shown = fixture.session->video.enqueued.size();
+  fixture.session->video.requires_flush = true;
+  fixture.session->video.can_resume = false;
+  fixture.session->video.status = absl::InternalError("interrupted");
+  fixture.session->now = MediaTime::FromMilliseconds(40);
+  ASSERT_TRUE(fixture.Write(kVideo, 10, 5).ok());
+  EXPECT_TRUE(fixture.session->running);
+  EXPECT_EQ(fixture.session->video.enqueued.size(), shown);
+  EXPECT_EQ(fixture.session->video.flushes, 0);
+  EXPECT_TRUE(fixture.recorder->Errors().empty());
+
+  fixture.session->video.can_resume = true;
+  fixture.session->resumption_wake();
+  fixture.Run();
+  EXPECT_EQ(fixture.session->video.flushes, 1);
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 15U);
+  EXPECT_TRUE(fixture.recorder->Errors().empty());
+}
+
+TEST(SampleBufferPlayerBackgroundTest,
+     ARefeedContinuesWhenTheRendererIsReadyAgain) {
+  Fixture fixture(false, true, LongEnqueueAhead());
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 5).ok());
+  fixture.session->video.requires_flush = true;
+  fixture.session->video.capacity = 2;
+  fixture.session->resumption_wake();
+  fixture.Run();
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 2U);
+  ASSERT_TRUE(fixture.session->video_wake);
+  fixture.session->video.capacity = -1;
+  FakeSession::Fire(fixture.session->video_wake);
+  fixture.Run();
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 5U);
+  EXPECT_TRUE(fixture.recorder->Errors().empty());
+}
+
+TEST(SampleBufferPlayerBackgroundTest, AStoppedPlayerStopsWatching) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.session->resumption_wake);
+  ASSERT_TRUE(fixture.player->Stop().ok());
+  EXPECT_FALSE(fixture.session->resumption_wake);
+}
+
+uint32_t StressSeed() { return 20261223; }
+
+void SeekAndExpectNothingStale(Fixture& fixture, MediaTime position) {
+  const int flushes = fixture.session->video.flushes;
+  const size_t grants = fixture.recorder->Grants(kVideo).size();
+  const SeekTicket stale = fixture.ticket_;
+  fixture.Seek(position);
+  ASSERT_EQ(fixture.session->video.flushes, flushes + 1);
+  ASSERT_GT(fixture.recorder->Grants(kVideo).size(), grants);
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 1, stale).ok());
+  ASSERT_TRUE(fixture.session->video.enqueued.empty());
+  ASSERT_EQ(fixture.session->now, position);
+}
+
+void SeekAndRefill(Fixture& fixture, size_t target, size_t count) {
+  const std::vector<EncodedSample>& samples = fixture.video.samples;
+  const MediaTime position =
+      ToMediaTime(samples[target].pts, Rounding::kNearest)
+          .value_or(MediaTime::Unknown());
+  while (target > 0 && !samples[target].key_frame) {
+    --target;
+  }
+  ASSERT_NO_FATAL_FAILURE(SeekAndExpectNothingStale(fixture, position));
+  ASSERT_TRUE(fixture.Write(kVideo, target, count).ok());
+  ASSERT_EQ(fixture.session->video.enqueued.size(),
+            std::min(count, samples.size() - target));
+}
+
+TEST(SampleBufferPlayerStressTest,
+     AHundredRandomSeeksNeverStallOrShowAStaleFrame) {
+  Fixture fixture(false, true, LongEnqueueAhead());
+  std::mt19937 random(StressSeed());
+  std::uniform_int_distribution<size_t> pick(0,
+                                             fixture.video.samples.size() - 1);
+  for (int seek = 0; seek < 100; ++seek) {
+    SCOPED_TRACE(seek);
+    const size_t target = pick(random);
+    ASSERT_NO_FATAL_FAILURE(
+        SeekAndRefill(fixture, target, 1 + (pick(random) % 8)));
+  }
+  EXPECT_TRUE(fixture.recorder->Errors().empty());
+}
+
 TEST(SampleBufferPlayerControlTest, ValidatesItsArguments) {
   Fixture fixture;
   EXPECT_EQ(fixture.player->SetPlaybackRate(-1.0).code(),
@@ -895,7 +1087,7 @@ TEST(SampleBufferPlayerControlTest, ValidatesItsArguments) {
             absl::StatusCode::kInvalidArgument);
   const MediaFragment fragment;
   EXPECT_EQ(fixture.player->WriteFragment(1, kVideo, fragment).code(),
-            absl::StatusCode::kUnimplemented);
+            absl::StatusCode::kInvalidArgument);
   EXPECT_EQ(fixture.player->TruncateTrack(1, kVideo, MediaTime::Zero()).code(),
             absl::StatusCode::kUnimplemented);
 }
@@ -1193,9 +1385,11 @@ TEST_P(SampleBufferPlayerSystemTest, PlaysTheClipToTheEndThroughTheRenderers) {
                             .output_mode = OutputMode::kPunchOut});
   std::unique_ptr<Player> player;
   runner->RunAndWait([&] {
-    auto created = CreateSampleBufferPlayer(
-        config, receiver,
-        {.session = *std::move(session), .control = runner, .options = {}});
+    auto created = CreateSampleBufferPlayer(config, receiver,
+                                            {.session = *std::move(session),
+                                             .control = runner,
+                                             .options = {},
+                                             .audio_session = nullptr});
     ASSERT_TRUE(created.ok()) << created.status();
     player = *std::move(created);
     ASSERT_TRUE(player->SetPlaybackRate(4.0).ok());
@@ -1234,6 +1428,171 @@ TEST_P(SampleBufferPlayerSystemTest, PlaysTheClipToTheEndThroughTheRenderers) {
     EXPECT_EQ(snapshot->frames.decoded, clip.samples.size());
     EXPECT_TRUE(player->Stop().ok());
   });
+}
+
+class SessionSpy {
+ public:
+  class Attachment final : public AudioSessionAttachment {
+   public:
+    explicit Attachment(SessionSpy& spy) : spy_(spy) {}
+    Attachment(const Attachment&) = delete;
+    Attachment& operator=(const Attachment&) = delete;
+    ~Attachment() override { ++spy_.destroyed; }
+    void SetPolicy(bool resume_after_interruption,
+                   bool pause_on_route_loss) override {
+      spy_.policies.emplace_back(resume_after_interruption,
+                                 pause_on_route_loss);
+    }
+
+   private:
+    SessionSpy& spy_;
+  };
+
+  [[nodiscard]] AudioSessionFactory Factory() {
+    return [this](const AudioSessionConfig& config, PlaybackControl& control)
+               -> absl::StatusOr<std::unique_ptr<AudioSessionAttachment>> {
+      ++creations;
+      received = config;
+      playback = &control;
+      if (!failure.ok()) {
+        return failure;
+      }
+      return std::unique_ptr<AudioSessionAttachment>(
+          std::make_unique<Attachment>(*this));
+    };
+  }
+
+  int creations = 0;
+  int destroyed = 0;
+  AudioSessionConfig received;
+  PlaybackControl* playback = nullptr;
+  absl::Status failure;
+  std::vector<std::pair<bool, bool>> policies;
+};
+
+std::vector<PlayerEvent> PlaybackRequests(const Recorder& recorder) {
+  std::vector<PlayerEvent> requests;
+  for (const PlayerEvent& event : recorder.events) {
+    if (std::holds_alternative<PlaybackRequested>(event.detail)) {
+      requests.push_back(event);
+    }
+  }
+  return requests;
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, AttachesOnlyWhenTheStreamsHaveAudio) {
+  SessionSpy video_only;
+  const Fixture without_audio(false, false, {}, true, video_only.Factory());
+  EXPECT_EQ(video_only.creations, 0);
+  SessionSpy with_audio;
+  const Fixture fixture(true, false, {}, true, with_audio.Factory());
+  EXPECT_EQ(with_audio.creations, 1);
+  EXPECT_NE(with_audio.playback, nullptr);
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, TheConfiguredSettingsReachTheFactory) {
+  SessionSpy spy;
+  const AudioSessionSettings settings{
+      .manage = false,
+      .category = AudioSessionCategory::kAmbient,
+      .mode = AudioSessionMode::kSpokenAudio,
+      .route_sharing_policy = RouteSharingPolicy::kDefault,
+      .resume_after_interruption = false,
+      .pause_on_route_loss = false};
+  const Fixture fixture(true, false, {}, true, spy.Factory(), settings);
+  EXPECT_EQ(spy.received, settings);
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, IsPlayingFollowsThePlaybackRate) {
+  SessionSpy spy;
+  Fixture fixture(true, false, {}, true, spy.Factory());
+  EXPECT_FALSE(spy.playback->IsPlaying());
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  EXPECT_TRUE(spy.playback->IsPlaying());
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(0.0).ok());
+  EXPECT_FALSE(spy.playback->IsPlaying());
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, APauseAsksUmbraToPause) {
+  SessionSpy spy;
+  Fixture fixture(true, false, {}, true, spy.Factory());
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  spy.playback->Pause();
+  EXPECT_FALSE(spy.playback->IsPlaying());
+  fixture.Run();
+  const std::vector<PlayerEvent> requests = PlaybackRequests(*fixture.recorder);
+  ASSERT_EQ(requests.size(), 1U);
+  EXPECT_EQ(requests[0].ticket, 1U);
+  EXPECT_EQ(std::get<PlaybackRequested>(requests[0].detail).request,
+            PlaybackRequest::kPause);
+  EXPECT_FALSE(fixture.recorder->outside_scope);
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, AResumeAsksUmbraToPlay) {
+  SessionSpy spy;
+  const Fixture fixture(true, false, {}, true, spy.Factory());
+  spy.playback->Resume();
+  EXPECT_TRUE(spy.playback->IsPlaying());
+  fixture.Run();
+  const std::vector<PlayerEvent> requests = PlaybackRequests(*fixture.recorder);
+  ASSERT_EQ(requests.size(), 1U);
+  EXPECT_EQ(std::get<PlaybackRequested>(requests[0].detail).request,
+            PlaybackRequest::kResume);
+}
+
+TEST(SampleBufferPlayerAudioSessionTest,
+     ARequestCarriesTheTicketOfItsDelivery) {
+  SessionSpy spy;
+  Fixture fixture(true, false, {}, true, spy.Factory());
+  fixture.Seek(MediaTime::FromSeconds(1));
+  spy.playback->Pause();
+  fixture.Run();
+  const std::vector<PlayerEvent> requests = PlaybackRequests(*fixture.recorder);
+  ASSERT_EQ(requests.size(), 1U);
+  EXPECT_EQ(requests[0].ticket, fixture.ticket_);
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, AStoppedPlayerSendsNoRequest) {
+  SessionSpy spy;
+  Fixture fixture(true, false, {}, true, spy.Factory());
+  spy.playback->Pause();
+  ASSERT_TRUE(fixture.player->Stop().ok());
+  fixture.Run();
+  EXPECT_TRUE(PlaybackRequests(*fixture.recorder).empty());
+  spy.playback->Resume();
+  fixture.Run();
+  EXPECT_TRUE(PlaybackRequests(*fixture.recorder).empty());
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, LiveSettingsReachTheAttachment) {
+  SessionSpy spy;
+  Fixture fixture(true, false, {}, true, spy.Factory());
+  AudioSessionSettings changed;
+  changed.resume_after_interruption = false;
+  changed.pause_on_route_loss = true;
+  EXPECT_TRUE(fixture.player->SetAudioSessionSettings(changed).ok());
+  EXPECT_EQ(spy.policies, (std::vector<std::pair<bool, bool>>{{false, true}}));
+}
+
+TEST(SampleBufferPlayerAudioSessionTest, ADestroyedPlayerReleasesTheSession) {
+  SessionSpy spy;
+  {
+    const Fixture fixture(true, false, {}, true, spy.Factory());
+    EXPECT_EQ(spy.destroyed, 0);
+  }
+  EXPECT_EQ(spy.destroyed, 1);
+}
+
+TEST(SampleBufferPlayerAudioSessionTest,
+     AFailedAttachmentLeavesAWorkingPlayer) {
+  SessionSpy spy;
+  spy.failure = absl::UnavailableError("the session is busy");
+  const Fixture fixture(true, false, {}, true, spy.Factory());
+  EXPECT_EQ(spy.creations, 1);
+  EXPECT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  EXPECT_TRUE(fixture.player->SetAudioSessionSettings({}).ok());
+  EXPECT_TRUE(spy.policies.empty());
 }
 
 INSTANTIATE_TEST_SUITE_P(Codecs, SampleBufferPlayerSystemTest,

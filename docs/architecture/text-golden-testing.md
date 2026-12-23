@@ -51,8 +51,13 @@ before the renderer draws it. The text fixtures are in
   mixed-direction golden checks the visual order of Latin text and two
   differently coloured Arabic glyphs in left-to-right and right-to-left
   dialogue. It uses the existing synthetic attachment font for the Arabic
-  glyphs and bundled Inter for the Latin text. An SSA sidecar covers legacy
-  alignment at three points in a fade. A fallback
+  glyphs and bundled Inter for the Latin text. A Japanese sidecar uses a
+  test-only font to cover kanji, hiragana, and Japanese punctuation. Its second
+  cue switches from bundled Inter to the attached Japanese face using an inline
+  font override, then resets to Inter in the same line. An Arabic and Hebrew
+  sidecar uses real Noto Sans subsets: the first cue checks joined Arabic forms
+  and the second a Hebrew line with an embedded Latin run in bundled Inter.
+  An SSA sidecar covers legacy alignment at three points in a fade. A fallback
   case checks that unsupported drawings, karaoke, and transforms produce a
   parser warning and leave only the caption text visible in its original style.
   The Matroska ASS golden captures two overlapping dialogues styled by the codec
@@ -85,7 +90,8 @@ text opacity, background colour, background opacity, window colour, window
 opacity, the four edge styles, font size scale, position offset and captions
 disabled. The edge goldens enlarge the text to 2.5 times and clear the
 background so that the edge is several pixels wide and visible against the
-frame. A right-to-left cue covers direction handling.
+frame. A right-to-left cue covers direction handling, and two vertical cues, one in each direction, cover
+sideways text drawn in columns.
 
 Two style-source goldens resolve preferences through `ResolveCaptionPreferences`
 with a platform text colour and size scale and an explicit user text colour.
@@ -110,6 +116,31 @@ fixture checks an inline underline reset in the sidecar and in both MP4 layouts.
 `tools/conformance/manifest.py` checks the registered cases. Every golden must
 exist, be exercised by a test in `caption_golden_test.cc` and be registered, and
 the registered style keys must match the vocabulary.
+
+### Japanese test font
+
+`noto_sans_jp_subset.ttf` is the Noto Sans JP Regular 2.004 subset served by the
+[Google Fonts request for the fixture text](https://fonts.googleapis.com/css?family=Noto+Sans+JP&text=%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E5%AD%97%E5%B9%95%E3%80%81%E6%98%A0%E5%83%8F%E3%80%82).
+The committed copy has SHA-256
+`caed5113b22d4c065a4561df106e2eba8fb4698ea98537ac394c533f3f2dc729`.
+The subset retains the Noto Sans JP name and the Adobe copyright notice. The
+[SIL Open Font License](../../test/antumbra/desktop_ui/captions/noto_sans_jp_OFL.txt)
+accompanies the fixture. Only the golden test loads this font.
+
+### Arabic and Hebrew test fonts
+
+`noto_sans_arabic_subset.ttf` (Noto Sans Arabic Regular 2.012, SHA-256
+`737d66f8e1c4a2d9c6e63d4746dc16e3bb1c8de499a6abcefce6cc8ac69f5899`) and
+`noto_sans_hebrew_subset.ttf` (Noto Sans Hebrew Regular 3.001, SHA-256
+`8db062a001a161a208c9ba86f0b0b6230a2c8bfa94032be9d823fea58320a914`) are the
+subsets served by the Google Fonts requests for the fixture text, for
+[Noto Sans Arabic](https://fonts.googleapis.com/css?family=Noto+Sans+Arabic) and
+[Noto Sans Hebrew](https://fonts.googleapis.com/css?family=Noto+Sans+Hebrew)
+with the `text` parameter set to the words in `rtl_scripts.ass`. Each keeps the
+Noto name and the Noto Project Authors copyright notice. The licences are
+[`noto_sans_arabic_OFL.txt`](../../test/antumbra/desktop_ui/captions/noto_sans_arabic_OFL.txt) and
+[`noto_sans_hebrew_OFL.txt`](../../test/antumbra/desktop_ui/captions/noto_sans_hebrew_OFL.txt).
+Only the golden test loads these fonts.
 
 ## WebVTT placement matrix
 
@@ -158,10 +189,11 @@ The following cases remain outside the golden corpus.
 
 - Caption font family preference beyond replacing the author's face: only
   Inter Regular is bundled, so every family value paints the same bundled face.
-- CJK and vertical text: only Inter Regular is bundled, so a CJK image would show
-  missing-glyph boxes, and the renderer lays out horizontally. Unit tests cover
-  the wrapping of CJK text at character boundaries.
-- Right-to-left glyph coverage beyond the synthetic Arabic test font.
+- Upright vertical text. The vertical goldens cover sideways Latin text in both
+  directions. The Japanese golden covers horizontal text, because the desktop
+  has no fallback font for the bundled face, and unit tests cover upright
+  advances, orientation runs and wrapping at character boundaries.
+- Right-to-left scripts other than Arabic and Hebrew.
 - Animated ASS karaoke and transforms.
 
 ## Stability

@@ -53,6 +53,7 @@ export interface LuxStyledCue {
   readonly fadeInSeconds: number;
   readonly fadeOutSeconds: number;
   readonly vertical: boolean;
+  readonly verticalGrowingRight?: boolean;
   readonly sizeIsRegionExtent: boolean;
   readonly rightToLeft: boolean;
   readonly rubyAnnotation: string;
@@ -235,6 +236,13 @@ export interface LuxPlayError extends DOMException {
   readonly detail?: LuxErrorDetail;
 }
 
+export type LuxOutputPath = "mse" | "webcodecs";
+
+export interface LuxOutputCommittedDetail {
+  type: "outputcommitted";
+  path: LuxOutputPath;
+}
+
 export interface LuxPlayerCreateOptions {
   readonly video?: HTMLMediaElement;
 }
@@ -358,6 +366,7 @@ export interface LuxModule {
   readonly _lux_ui_dispatch?: (ui: bigint, intent: number) => number;
   readonly _lux_ui_dispatch_key?: (ui: bigint, key: number, keySize: number, handled: number) => number;
   readonly _lux_ui_notify_presentation?: (ui: bigint, presentation: number) => number;
+  readonly _lux_ui_report_gamut?: (ui: bigint, gamut: number) => number;
   readonly _lux_ui_take_frame?: (ui: bigint, frame: number) => number;
   readonly _lux_ui_read_section?: (ui: bigint, section: number, json: number, size: number) => number;
   readonly _lux_ui_poll_effect?: (ui: bigint, effect: number, text: number, size: number, available: number) => number;
@@ -448,6 +457,7 @@ export interface LuxPlayerEventMap {
   texttrackschange: CustomEvent<LuxEventData<"texttrackschange">>;
   keystatuschange: CustomEvent<LuxEventData<"keystatuschange">>;
   drmsessionupdate: CustomEvent<LuxEventData<"drmsessionupdate">>;
+  outputcommitted: CustomEvent<LuxOutputCommittedDetail>;
 }
 
 export class LuxPlayer extends EventTarget {
@@ -457,6 +467,7 @@ export class LuxPlayer extends EventTarget {
   addEventListener<K extends keyof LuxPlayerEventMap>(type: K, listener: ((this: LuxPlayer, event: LuxPlayerEventMap[K]) => void) | { handleEvent(event: LuxPlayerEventMap[K]): void } | null, options?: boolean | AddEventListenerOptions): void;
   removeEventListener<K extends keyof LuxPlayerEventMap>(type: K, listener: ((this: LuxPlayer, event: LuxPlayerEventMap[K]) => void) | { handleEvent(event: LuxPlayerEventMap[K]): void } | null, options?: boolean | EventListenerOptions): void;
   static create(module: LuxModule, options?: LuxPlayerCreateOptions): LuxPlayer;
+  get committedOutput(): LuxOutputPath | null;
   get src(): string;
   set src(source: string);
   get currentTime(): number;

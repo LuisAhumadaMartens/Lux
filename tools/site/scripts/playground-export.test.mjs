@@ -12,7 +12,7 @@ import { editableTokens, parseEdit, readEdits, writeEdits } from "../playground/
 
 const repository = fileURLToPath(new URL("../../../", import.meta.url));
 const sources = Object.fromEntries(["primitives", "semantic", "components"].map((name) =>
-  [name, readFileSync(join(repository, `design/tokens/${name}.tokens.json`), "utf8")]));
+  [name, readFileSync(join(repository, `themes/classic/tokens/${name}.tokens.json`), "utf8")]));
 const catalog = editableTokens(JSON.parse(sources.semantic), JSON.parse(sources.components));
 const tokens = new Map(catalog.map((token) => [token.name, token]));
 
@@ -49,7 +49,9 @@ function validate(root) {
 function workspace(t, files) {
   const root = mkdtempSync(join(tmpdir(), "lux-token-export-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  cpSync(join(repository, "design/tokens"), join(root, "design/tokens"), { recursive: true });
+  cpSync(join(repository, "themes/classic/tokens"), join(root, "themes/classic/tokens"), { recursive: true });
+  cpSync(join(repository, "design/contract/contract.json"), join(root, "design/contract/contract.json"));
+  cpSync(join(repository, "tools/design/classic.resolver.json"), join(root, "tools/design/classic.resolver.json"));
   for (const file of files ?? []) {
     writeFileSync(join(root, file.path), file.text);
   }
@@ -85,7 +87,7 @@ test("semantic edits alias a new primitive and component edits add a semantic ho
   assert.deepEqual(result.changes.map((change) => change.name), ["color.accent.played", "player.seekbar.track"]);
   assert.equal(result.changes[0].tier, "semantic");
   assert.equal(result.changes[1].tier, "component");
-  assert.equal(result.files[0].path, "design/tokens/primitives.tokens.json");
+  assert.equal(result.files[0].path, "themes/classic/tokens/primitives.tokens.json");
   assert.ok(result.files.every((file) => file.changed));
 });
 

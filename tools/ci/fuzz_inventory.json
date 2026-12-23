@@ -127,6 +127,15 @@
       ]
     },
     {
+      "name": "Vertical text orientation",
+      "sources": [
+        "umbra/text/vertical_orientation.cc"
+      ],
+      "targets": [
+        "vertical_orientation_fuzzer"
+      ]
+    },
+    {
       "name": "WebVTT",
       "sources": [
         "umbra/player/webvtt.cc",
@@ -258,6 +267,19 @@
       ]
     },
     {
+      "name": "DER, X.509 certificates and RFC 3161 timestamps",
+      "sources": [
+        "umbra/base/der_reader.cc",
+        "umbra/base/x509_certificate.cc",
+        "umbra/base/timestamp_token.cc"
+      ],
+      "targets": [
+        "der_reader_fuzzer",
+        "x509_certificate_fuzzer",
+        "timestamp_token_fuzzer"
+      ]
+    },
+    {
       "name": "Settings values and source URLs",
       "sources": [
         "umbra/settings/setting_parser.cc",
@@ -284,6 +306,15 @@
         "cmsd_parser_fuzzer",
         "error_detail_fuzzer",
         "http_content_range_fuzzer"
+      ]
+    },
+    {
+      "name": "Signature verification input",
+      "sources": [
+        "penumbra/desktop/openssl_crypto_provider.cc"
+      ],
+      "targets": [
+        "crypto_signature_fuzzer"
       ]
     },
     {
@@ -314,8 +345,64 @@
       ]
     },
     {
+      "name": "Theme bundles",
+      "sources": [
+        "umbra/theme/bundle.cc",
+        "umbra/theme/folder.cc",
+        "umbra/theme/theme_files.cc"
+      ],
+      "targets": [
+        "theme_bundle_fuzzer"
+      ]
+    },
+    {
+      "name": "Lottie animation import",
+      "sources": [
+        "antumbra/apps/lux-theme/lottie_import.cc"
+      ],
+      "targets": [
+        "lottie_import_fuzzer"
+      ]
+    },
+    {
+      "name": "Theme colours",
+      "sources": [
+        "umbra/theme/colour.cc"
+      ],
+      "targets": [
+        "theme_colour_fuzzer"
+      ]
+    },
+    {
+      "name": "Theme manifests and token files",
+      "sources": [
+        "umbra/base/json.cc",
+        "umbra/theme/contract.cc",
+        "umbra/theme/manifest.cc",
+        "umbra/theme/manifest_filters.cc",
+        "umbra/theme/manifest_layout.cc",
+        "umbra/theme/manifest_tokens.cc"
+      ],
+      "targets": [
+        "theme_manifest_fuzzer"
+      ]
+    },
+    {
+      "name": "Theme SVG icons",
+      "sources": [
+        "umbra/theme/svg_attributes.cc",
+        "umbra/theme/svg_icon.cc",
+        "umbra/theme/svg_path.cc",
+        "umbra/theme/svg_shape.cc"
+      ],
+      "targets": [
+        "theme_svg_fuzzer"
+      ]
+    },
+    {
       "name": "Content steering manifests",
       "sources": [
+        "umbra/base/json.cc",
         "umbra/fetch/content_steering.cc"
       ],
       "targets": [

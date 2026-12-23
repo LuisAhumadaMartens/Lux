@@ -37,12 +37,13 @@ running. The element never creates or disposes a player.
 | `autoplay`, `muted` | Reflect the boolean attributes onto the player. |
 | `controls` | Shows the control bar. Without it the surface is bare, and the machine still runs. |
 | `poster` | Shown while the machine's phase is `idle` or `loading`. |
-| `lang` | Selects the interface language from the shared UI string catalogue. Right-to-left locales mirror the menu. Changing the direction creates a new UI, because the machine reads it at creation. |
+| `lang` | Selects the interface language from the shared UI string catalogue. The requested locale determines direction even when strings fall back to English. Right-to-left locales mirror menus and the control bar. Set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right. Changing the locale direction creates a new UI. |
 | `cueMarkers` | Times in seconds drawn as markers on the seek bar. |
 | `statsExtras` | Extra rows for the statistics overlay, such as the output path and WASM variant. |
 | `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics and picture-in-picture controls and the rotate hint. |
 | `fullscreenMode`, `requestFullscreen()`, `exitFullscreen()` | The fullscreen mode in use or about to be used, and the calls that enter and leave it. See Fullscreen and picture-in-picture below. |
 | `videoElement`, `canvasElement` | The media surfaces for an output path to attach to. |
+| `adContainer` | The element an ad SDK draws in, above the controls. It takes pointer events only while it has the `data-active` attribute, and while an ad break is active it ends above the ad band and the control bar. See [IMA client-side ads on the web](../guides/ima-ads-web.md). |
 | `uiFactory` | The function that creates the UI from the player and `{ layout, rtl }`. It defaults to `LuxUi.create`. Tests replace it with a fake that serves recorded sections. |
 | `ui` | The current UI object, or `null`. |
 
@@ -93,6 +94,17 @@ captions.
 The element has no timer. The auto-hide, the spinner delay and the value-text sampling are timers inside the
 machine, and the element only draws what the next frame says.
 
+## Fonts and the time display
+
+The element sets no `font-family`, so its text uses the font of the host page, which is the inherited font of
+[ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md); characters the page font lacks fall through to the browser's
+system fonts. The time display always requests tabular figures. A hidden probe made of the ten digits sits in the
+shadow root and a `ResizeObserver` watches it, so a change of font, whether the page font loads late or the page
+changes it, measures the digits again. When their widths differ with tabular figures on, the font has none, and
+`web/timecode.mjs` writes each digit of the time into an inline box as wide as the widest digit, in `em`. The time
+display then keeps its width from `0:00` to `9:59` and from `10:00` to `59:59`. A theme's bundled font arrives with the
+font sanitiser and is not used on the web yet.
+
 ## Input
 
 The element translates input into intents and keys and does not decide what they mean.
@@ -104,7 +116,8 @@ The element translates input into intents and keys and does not decide what they
 - A seek bar click sends `SEEK_TO_FRACTION`. A drag of at least three pixels sends `SCRUB_BEGIN` from where
   the pointer went down, followed by `SCRUB_MOVE` for each move and `SCRUB_END` on release. The first pointer
   keeps control of the gesture until release, cancellation, loss of capture, or player disconnection.
-  An interrupted drag sends `SCRUB_CANCEL`. The bar uses the same left-to-right scale in every locale.
+  An interrupted drag sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at
+  the left edge otherwise.
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
   `POINTER_ENTERED` and `POINTER_LEFT`. Touch pointers send neither.
 - Clicking a menu row or pressing Space or Enter on it sends `MENU_PICK` with its index. The back button sends
@@ -157,15 +170,66 @@ non-zero, and the demo sets it. The player locks scrolling on the document eleme
 `overflow` and `overscroll-behavior` on both axes, including inline declaration priorities. Closing the dialog
 with Escape or removing the player releases the scroll lock and reports `INLINE` to the UI machine.
 
-`ui.fullscreen.lock_orientation` set to `landscape` calls `screen.orientation.lock("landscape")` after entering
-element or pseudo-fullscreen and `unlock()` on exit, where the API exists. Where it is absent or refused, as in
-Safari, and the player is in pseudo-fullscreen in portrait with a landscape video, the `rotate-hint` part shows the
-`rotateHint` label until the device turns. Chrome for Android lets only fullscreen pages lock the orientation.
+### Fullscreen orientation
+
+`ui.fullscreen.lock_orientation` defaults to `landscape`, as YouTube does, and takes `none`, `landscape` or `content`.
+The lock is requested on phones only. A phone is a device whose primary pointer is coarse and whose shorter screen
+side is under 600 CSS pixels (`isPhone` in `web/presentation.mjs`). Tablets, desktops and televisions are never
+locked, so an integrator who wants a tablet locked has to do it from the host page.
+
+| Value | Request after entering element or pseudo-fullscreen |
+|-------|------------------------------------------------------|
+| `none` | No request. |
+| `landscape` | `screen.orientation.lock("landscape")`, whatever the video shape. |
+| `content` | `"landscape"` for a landscape or square video and `"portrait"` for a portrait video. |
+
+Under `content` the controller asks again when the video raises `resize` while the player is fullscreen, so a
+stream whose size is unknown at entry, or one that changes shape, ends up in the right orientation. A portrait
+video therefore stays portrait. `unlock()` runs on exit.
+
+Platform limits:
+
+- **iOS Safari and every iOS browser.** `screen.orientation.lock` does not exist, so nothing is locked. The player is
+  in pseudo-fullscreen, and when the device is in portrait with a landscape video the `rotate-hint` part shows the
+  `rotateHint` label until the device turns.
+- **Chrome for Android.** Only a page that is fullscreen may lock the orientation, so the lock follows entry into
+  element fullscreen and is dropped on exit. In pseudo-fullscreen the request is refused and the hint shows.
+- **Firefox for Android** and other browsers without the API behave like iOS Safari.
+- **Apple SDK.** The native full screen controller declares its supported orientations and requests the geometry
+  update from the same setting (ADR-0069). tvOS does not rotate.
+
+### Swipe to enter and leave fullscreen
+
+`ui.fullscreen.swipe_gesture` is off by default. When it is on, a touch drag on the video surface that moves at least
+64 CSS pixels vertically, at least twice as far vertically as horizontally and finishes within one second sends
+`TOGGLE_FULLSCREEN` on release: an upward swipe while inline enters fullscreen, and a downward swipe while fullscreen
+leaves it. The request runs on `pointerup`, so the browser still sees a user activation. The matching logic is
+`SwipeGesture` in `web/swipe_gesture.mjs`.
+
+Conflicts and how they are handled:
+
+- **Page scrolling.** A browser cancels the pointer stream as soon as it starts a scroll, so the surface sets
+  `touch-action: pan-x pinch-zoom` while the setting is on. A page therefore cannot scroll vertically by dragging on
+  the video. This is the reason the gesture is opt-in. The controls, the seek bar and the menu keep their own
+  touch actions, and the surface is the only element that changes.
+- **System gestures.** A drag that starts within 24 CSS pixels of the top or bottom of the viewport is ignored, which
+  leaves the home indicator swipe, Control Centre and the notification shade to the system. A second finger, a
+  `pointercancel` or an open menu abandons the gesture.
+- **Taps.** A recognised swipe suppresses the click that follows it, so it does not also toggle the controls or play.
+- **Mouse and pen.** Only touch pointers take part.
 
 After every fullscreen transition the element raises one `presentationresize` event on the element, two animation
 frames after the change so the layout is final. Its `detail` has `presentation`, `fullscreenMode`, `width` and
-`height`, measured on the fullscreen surface (the frame in pseudo-fullscreen, the element otherwise). The ad
-container of M5 subscribes to it to call `adsManager.resize`. A newer transition supersedes a pending event.
+`height`, measured on the fullscreen surface (the frame in pseudo-fullscreen, the element otherwise). The IMA
+session subscribes to it to call `adsManager.resize` with the matching view mode. A newer transition supersedes a pending event.
+
+### Ad geometry
+
+While `modes.ad.active` is true the root carries `data-ad`. The element measures how far the control bar reaches up from
+the bottom of the root and publishes it as `--lux-ad-controls-inset`, updated by a `ResizeObserver` on the root and the
+control bar. The ad container then ends above that inset plus one touch target, and the ad band fills that touch-target
+strip between the container and the control bar, as ADR-0042 requires. Captions are hidden while `data-ad` is set. The
+inset is removed when the break ends.
 
 ### Picture-in-picture
 
@@ -270,8 +334,12 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   every setting it reads is in the schema, that the element creates no timer and that it reads playback state only for
   the statistics overlay and its public getters.
 - `web/presentation.test.mjs` (CTest `web_presentation_test`) drives `PresentationController` against a fake document,
-  frame and video: mode selection, scroll lock and restore, the orientation lock, the rotate hint, picture-in-picture
-  and automatic entry, and the one resize event per transition.
+  frame and video: mode selection, scroll lock and restore, the orientation lock for each value and for phones and
+  other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.
+- `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
+  time with and without cells.
+- `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,
+  dominance, duration, the edge guard, second fingers and cancellation.
 - `web/ui_format.test.mjs` (CTest `web_ui_format_test`) covers the formatter, locale resolution and every catalogue
   message in every locale.
 - `tools/site/scripts/player-element.browser.test.mjs` drives the element in headless Chromium against a fake player
@@ -280,8 +348,10 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   keys with the setting on and off, focus in both directions, the settings menu, announcements, the modes, fullscreen
   in all three modes, an iPhone profile with the rotate hint, the orientation lock, picture-in-picture and its
   automatic entry,
-  token restyling, `::part()` styling, slots, registered controls and their replay, localisation and detaching. `LUX_BROWSER` selects Firefox or WebKit
-  locally.
+  the host page font and the constant width of the time display from `0:00` to `59:59` with a font that has tabular
+  figures and with one whose `GSUB` table is stripped, token restyling, `::part()` styling, slots, registered controls and their replay, localisation and detaching. `LUX_BROWSER` selects Firefox or WebKit
+  locally. Chromium compares screenshots of Arabic and Hebrew track menus and the controls in both direction
+  modes against `test/web/ui_rtl/`. Run the element tests with `LUX_UPDATE_RTL_GOLDENS=1` to record them.
 - `tools/site/scripts/player-element-golden.browser.test.mjs` feeds the `view_model` of every file in
   `test/umbra/ui/golden/` to the element and compares its ARIA snapshot with the recorded one in
   `test/web/ui_aria/`, so every machine state has a web rendering under test. `LUX_UPDATE_ARIA=1` records the
@@ -310,6 +380,10 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   Two more cases run on `test/fixtures/web/hls_switch` (one-second
   segments) and judge a quality or language chosen in the menu while playing by what the element shows and plays, see
   [the web port tests](web-port.md#tests). It needs `LUX_TEST_WASM_BINDINGS=1`.
+  When the Chromium quality-switch case fails, `LUX_MSE_TRACE_DIR` receives `chromium-quality-switch.json`.
+  Compare consecutive samples around the width change. A jump in the presented-frame counter shows callbacks
+  the page missed. An increase in the dropped-frame counter shows that the browser reported drops in that
+  interval. Dropped frames have no individual timestamp in the report.
 - The Web MSE conformance matrix starts with a `<lux-player>` with `src` and `controls` before custom element
   registration. Attaching the SDK player starts the load. The cases play progressive MP4, HLS TS, HLS fMP4, and DASH
   in Chromium, Firefox, WebKit, and Chrome on Android. They check playback from the visible Play button and require

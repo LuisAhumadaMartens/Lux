@@ -55,16 +55,16 @@ func srgb(_ red: Double, _ green: Double, _ blue: Double, _ alpha: Double) -> De
 }
 
 var contexts: [String] = []
-for theme in DesignTokens.Theme.allCases {
+for scheme in DesignTokens.Scheme.allCases {
   for contrast in DesignTokens.Contrast.allCases {
     for density in DesignTokens.Density.allCases {
       for motion in DesignTokens.Motion.allCases {
         for dynamicRange in DesignTokens.DynamicRange.allCases {
           let context = DesignTokens.Context(
-            theme: theme, contrast: contrast, density: density, motion: motion,
+            scheme: scheme, contrast: contrast, density: density, motion: motion,
             dynamicRange: dynamicRange)
           let key = [
-            theme.rawValue, contrast.rawValue, density.rawValue, motion.rawValue,
+            scheme.rawValue, contrast.rawValue, density.rawValue, motion.rawValue,
             dynamicRange.rawValue,
           ].joined(separator: "/")
           contexts.append("\(string(key)):\(dump(DesignTokens.Tokens(context: context)))")

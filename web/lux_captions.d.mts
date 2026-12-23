@@ -37,7 +37,7 @@ export interface LuxCaptionCue {
   readonly start_us: number;
   readonly end_us: number;
   readonly region: string | null;
-  readonly writing_mode: "horizontal" | "vertical_rl";
+  readonly writing_mode: "horizontal" | "vertical_rl" | "vertical_lr";
   readonly direction: "ltr" | "rtl";
   readonly text_align: "left" | "centre" | "right";
   readonly placement: "flow" | "fixed";
@@ -76,6 +76,16 @@ export interface LuxCaptionRegionBackground {
   readonly colour: string;
 }
 
+export interface LuxCaptionRegionFlow {
+  readonly track: number;
+  readonly region: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly scroll: boolean;
+}
+
 export interface LuxCaptionBitmapCue {
   readonly id: string;
   readonly start_us: number;
@@ -92,6 +102,7 @@ export interface LuxCaptionDocument {
   readonly preferences: LuxCaptionPreferences;
   readonly cues: readonly LuxCaptionCue[];
   readonly region_backgrounds: readonly LuxCaptionRegionBackground[];
+  readonly region_flows: readonly LuxCaptionRegionFlow[];
   readonly bitmap_cues: readonly LuxCaptionBitmapCue[];
 }
 

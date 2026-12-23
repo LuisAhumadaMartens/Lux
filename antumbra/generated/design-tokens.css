@@ -1,6 +1,6 @@
 :root,
 :host {
-  --lux-color-blue-500: rgb(5.468% 64.721% 91.393%);
+  --lux-color-blue-500: rgb(0% 58.777% 99.991%);
   --lux-color-blue-600: rgb(0.784% 51.76% 78.047%);
   --lux-color-blue-700: rgb(1.172% 41.178% 63.142%);
   --lux-color-neutral-0: rgb(100% 100% 100%);
@@ -163,7 +163,6 @@
 @supports (color: oklch(0 0 0)) {
   :root,
   :host {
-    --lux-color-blue-500: oklch(68.48% 0.1479 237.32);
     --lux-color-blue-600: oklch(58.76% 0.1389 241.98);
     --lux-color-blue-700: oklch(50% 0.1193 242.75);
     --lux-color-neutral-0: oklch(100% 0 0);
@@ -184,9 +183,18 @@
   }
 }
 
+@media (color-gamut: p3) {
+  @supports (color: oklch(0 0 0)) {
+    :root,
+    :host {
+      --lux-color-blue-500: oklch(66.2% 0.187 249.8);
+    }
+  }
+}
+
 @media (prefers-color-scheme: light) {
-  :root:not([data-lux-theme]),
-  :host(:not([data-lux-theme])) {
+  :root:not([data-lux-scheme], [data-lux-theme]),
+  :host(:not([data-lux-scheme], [data-lux-theme])) {
     --lux-color-scheme-high-border: var(--lux-color-neutral-1000);
     --lux-color-scheme-high-control: var(--lux-color-neutral-0);
     --lux-color-scheme-high-control_disabled: var(--lux-color-neutral-0);
@@ -214,8 +222,10 @@
   }
 }
 
-:root[data-lux-theme="light"],
-:host([data-lux-theme="light"]) {
+:root[data-lux-scheme="light"],
+:host([data-lux-scheme="light"]),
+:root:where([data-lux-theme="light"]):not([data-lux-scheme]),
+:host(:where([data-lux-theme="light"]):not([data-lux-scheme])) {
   --lux-color-scheme-high-border: var(--lux-color-neutral-1000);
   --lux-color-scheme-high-control: var(--lux-color-neutral-0);
   --lux-color-scheme-high-control_disabled: var(--lux-color-neutral-0);

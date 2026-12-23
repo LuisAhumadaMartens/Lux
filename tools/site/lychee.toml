@@ -9,4 +9,10 @@ max_concurrency = 8
 exclude_path = ["/api/cpp/"]
 exclude = [
   "^https://luisahumadamartens\\.github\\.io/lux/",
+  "^https://github\\.com/LuisAhumadaMartens/[Ll]ux/security/",
+  "^https://en\\.cppreference\\.com/",
+  "^https://registry\\.khronos\\.org/",
+  "^https://www\\.gnu\\.org/licenses/old-licenses/",
+  "^https://ads-developers\\.googleblog\\.com/",
+  "^https://testing\\.googleblog\\.com/",
 ]

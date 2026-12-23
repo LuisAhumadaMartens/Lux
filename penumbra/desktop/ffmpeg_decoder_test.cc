@@ -1,3 +1,5 @@
+#include "penumbra/desktop/ffmpeg_decoder.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -24,6 +26,7 @@
 #include "gtest/gtest.h"
 #include "penumbra/desktop/decode_session.h"
 #include "penumbra/desktop/decode_test_util.h"
+#include "penumbra/desktop/decoder_config.h"
 #include "penumbra/desktop/decoder_probe.h"
 #include "penumbra/desktop/desktop_component_factory.h"
 #include "penumbra/desktop/worker_decoder.h"
@@ -45,6 +48,8 @@
 #include "umbra/demux/ts_demuxer.h"
 
 extern "C" {
+#include "libavcodec/codec.h"
+#include "libavcodec/codec_id.h"
 #include "libavutil/log.h"
 }
 
@@ -58,6 +63,7 @@ using decode_test::Digests;
 using decode_test::EventCollector;
 using decode_test::Load;
 using decode_test::Session;
+using ::testing::HasSubstr;
 using ::testing::IsEmpty;
 
 class BlockingDrainDecoder final : public WorkerDecoder {
@@ -426,6 +432,229 @@ TEST_P(VideoDecodeTest, MatchesTheFramemd5ReferenceForAnyThreadCount) {
       EXPECT_EQ(frame.height, 96);
     }
   }
+}
+
+constexpr int64_t kClipPixels = int64_t{160} * 96;
+
+constexpr std::array<uint8_t, 36> kHugeH264 = {
+    0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0xC0, 0x3E, 0xD8, 0x46, 0x00, 0xFD,
+    0xC0, 0x1F, 0xBE, 0x40, 0x00, 0x00, 0x00, 0x01, 0x68, 0xCE, 0x38, 0x80,
+    0x00, 0x00, 0x00, 0x01, 0x61, 0x9A, 0xE2, 0x00, 0x00, 0x3E, 0xE1, 0x4A};
+
+constexpr std::array<uint8_t, 94> kHugeHevc = {
+    0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0x0C, 0x01, 0xFF, 0xFF, 0x01, 0x60,
+    0x00, 0x00, 0x03, 0x00, 0xB0, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00,
+    0xBA, 0xF0, 0x24, 0x00, 0x00, 0x00, 0x01, 0x42, 0x01, 0x01, 0x01, 0x60,
+    0x00, 0x00, 0x03, 0x00, 0xB0, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00,
+    0xBA, 0xA0, 0x00, 0x7E, 0xF2, 0x00, 0x0F, 0xDE, 0x5F, 0xEA, 0xF2, 0x82,
+    0x00, 0x00, 0x00, 0x01, 0x44, 0x01, 0xC0, 0x71, 0x80, 0x12, 0x00, 0x00,
+    0x00, 0x01, 0x26, 0x01, 0xAF, 0xC0, 0x9A, 0x3C, 0x5E, 0x7F, 0x1B, 0x2D,
+    0x4C, 0x6E, 0x7E, 0x5D, 0x3C, 0x1B, 0x9A, 0x8F, 0x6E, 0x4D};
+
+constexpr std::array<uint8_t, 92> kWideStripH264 = {
+    0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x3E, 0xDA, 0x01, 0x03, 0x90,
+    0x00, 0x00, 0x00, 0x01, 0x68, 0xCE, 0x3C, 0x80, 0x00, 0x00, 0x00, 0x01,
+    0x65, 0x88, 0x84, 0xA2, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72,
+    0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72,
+    0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72,
+    0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72,
+    0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72,
+    0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x72, 0x78};
+constexpr int32_t kWideStripWidth = 1024;
+constexpr int32_t kWideStripHeight = 16;
+constexpr int64_t kWideStripPixels =
+    int64_t{kWideStripWidth} * kWideStripHeight;
+constexpr int64_t kWideStripLimit =
+    int64_t{kWideStripWidth} * kWideStripWidth / 8;
+
+ClipStream AnnexBStream(CodecId codec, std::span<const uint8_t> access_unit) {
+  ClipStream stream;
+  stream.info.track_id = 1;
+  stream.info.codec = codec;
+  stream.info.nal_unit_framing = NalUnitFraming::kAnnexB;
+  stream.info.time_base = Rational::Of(1, 90000);
+  VideoInfo video;
+  video.coded_width = 16;
+  video.coded_height = 16;
+  video.display_width = 16;
+  video.display_height = 16;
+  video.frame_rate = Rational::Of(30, 1);
+  stream.info.format = video;
+  EncodedSample sample{};
+  sample.track_id = 1;
+  sample.key_frame = true;
+  sample.data = SharedBytes::Copy(
+      std::vector<uint8_t>(access_unit.begin(), access_unit.end()));
+  stream.samples.push_back(std::move(sample));
+  return stream;
+}
+
+absl::StatusOr<DecodeOutput> DecodeWithPixelLimit(
+    const ClipStream& stream, int64_t limit,
+    AVCodecID codec_id = AV_CODEC_ID_H264) {
+  const AVCodec* codec = avcodec_find_decoder(codec_id);
+  if (codec == nullptr) {
+    return absl::NotFoundError("the decoder is not built");
+  }
+  FfmpegDecoderOptions options;
+  options.video_threads = 1;
+  options.max_video_pixels = limit;
+  auto events = std::make_shared<EventCollector>();
+  auto created =
+      FfmpegDecoder::Create(*codec, ConfigOf(stream), 1, events, options);
+  if (!created.ok()) {
+    return created.status();
+  }
+  DecodeOutput output = decode_test::RunDecode({.decoder = created->get(),
+                                                .events = events.get(),
+                                                .ticket = 1,
+                                                .samples = stream.samples,
+                                                .end_stream = true,
+                                                .stop_after_writes = 0});
+  EXPECT_TRUE((*created)->Stop().ok());
+  return output;
+}
+
+struct PixelLimitFixture {
+  std::string_view file;
+  AVCodecID codec;
+};
+
+const std::array<PixelLimitFixture, 2> kPixelLimitFixtures = {{
+    {.file = "h264_baseline.h264", .codec = AV_CODEC_ID_H264},
+    {.file = "hevc_main_bframes.mp4", .codec = AV_CODEC_ID_HEVC},
+}};
+
+ClipStream UnderstatingItsSize(ClipStream stream) {
+  auto& video = std::get<VideoInfo>(stream.info.format);
+  video.coded_width = 16;
+  video.coded_height = 16;
+  video.display_width = 16;
+  video.display_height = 16;
+  return stream;
+}
+
+TEST(VideoPixelLimitTest, RefusesToOpenAStreamDeclaredLargerThanTheLimit) {
+  for (const PixelLimitFixture& fixture : kPixelLimitFixtures) {
+    SCOPED_TRACE(fixture.file);
+    const ClipStream stream = Load(fixture.file, StreamType::kVideo);
+    const auto limited =
+        DecodeWithPixelLimit(stream, kClipPixels - 1, fixture.codec);
+    ASSERT_FALSE(limited.ok());
+    EXPECT_EQ(limited.status().code(), absl::StatusCode::kUnimplemented);
+    EXPECT_THAT(limited.status().message(), HasSubstr("LUX-4001"));
+  }
+}
+
+TEST(VideoPixelLimitTest, DecodesNothingWhenTheContainerUnderstatesTheSize) {
+  for (const PixelLimitFixture& fixture : kPixelLimitFixtures) {
+    SCOPED_TRACE(fixture.file);
+    const ClipStream stream =
+        UnderstatingItsSize(Load(fixture.file, StreamType::kVideo));
+    const auto limited =
+        DecodeWithPixelLimit(stream, kClipPixels - 1, fixture.codec);
+    ASSERT_TRUE(limited.ok()) << limited.status();
+    EXPECT_THAT(limited->video, IsEmpty());
+    const auto exact = DecodeWithPixelLimit(stream, kClipPixels, fixture.codec);
+    ASSERT_TRUE(exact.ok()) << exact.status();
+    EXPECT_FALSE(exact->video.empty());
+  }
+}
+
+TEST(VideoPixelLimitTest, RefusesAConfigurationChangeLargerThanTheLimit) {
+  ClipStream stream = Load("h264_baseline.h264", StreamType::kVideo);
+  ASSERT_GT(stream.samples.size(), 1U);
+  StreamInfo larger = stream.info;
+  std::get<VideoInfo>(larger.format).coded_width = 320;
+  stream.samples[1].config_change =
+      std::make_shared<const StreamInfo>(std::move(larger));
+  const auto output = DecodeWithPixelLimit(stream, kClipPixels);
+  ASSERT_TRUE(output.ok()) << output.status();
+  ASSERT_FALSE(output->errors.empty());
+  EXPECT_THAT(output->errors.front().status.message(), HasSubstr("LUX-4001"));
+}
+
+TEST(VideoPixelLimitTest, DecodesAStreamExactlyAtTheLimit) {
+  for (const PixelLimitFixture& fixture : kPixelLimitFixtures) {
+    SCOPED_TRACE(fixture.file);
+    const ClipStream stream = Load(fixture.file, StreamType::kVideo);
+    const auto exact = DecodeWithPixelLimit(stream, kClipPixels, fixture.codec);
+    ASSERT_TRUE(exact.ok()) << exact.status();
+    EXPECT_THAT(exact->errors, IsEmpty());
+    EXPECT_FALSE(exact->video.empty());
+  }
+}
+
+TEST(VideoPixelLimitTest, RefusesAnH264StreamThatDeclaresAHugePicture) {
+  const ClipStream stream = AnnexBStream(CodecId::kH264, kHugeH264);
+  const auto refused =
+      DecodeWithPixelLimit(stream, kDefaultMaxVideoPixels, AV_CODEC_ID_H264);
+  ASSERT_TRUE(refused.ok()) << refused.status();
+  EXPECT_THAT(refused->video, IsEmpty());
+  EXPECT_FALSE(refused->errors.empty());
+}
+
+TEST(VideoPixelLimitTest, RefusesAnHevcStreamThatDeclaresAHugePicture) {
+  const ClipStream stream = AnnexBStream(CodecId::kHevc, kHugeHevc);
+  const auto refused =
+      DecodeWithPixelLimit(stream, kDefaultMaxVideoPixels, AV_CODEC_ID_HEVC);
+  ASSERT_TRUE(refused.ok()) << refused.status();
+  EXPECT_THAT(refused->video, IsEmpty());
+}
+
+TEST(VideoPixelLimitTest, RejectsALimitOutsideTheRange) {
+  const ClipStream stream = Load("h264_baseline.h264", StreamType::kVideo);
+  for (const int64_t limit : {int64_t{0}, FfmpegDecoder::kMaxPixelLimit + 1}) {
+    SCOPED_TRACE(limit);
+    const auto rejected = DecodeWithPixelLimit(stream, limit);
+    ASSERT_FALSE(rejected.ok());
+    EXPECT_EQ(rejected.status().code(), absl::StatusCode::kInvalidArgument);
+  }
+}
+
+TEST(VideoPixelLimitTest, DerivesTheDimensionLimitFromTheLevelRule) {
+  EXPECT_EQ(MaxVideoDimension(kDefaultMaxVideoPixels), 16888);
+  EXPECT_EQ(MaxVideoDimension(2097152), 4096);
+  EXPECT_EQ(MaxVideoDimension(1), 2);
+  EXPECT_EQ(MaxVideoDimension(0), 0);
+  EXPECT_EQ(MaxVideoDimension(FfmpegDecoder::kMaxPixelLimit), 185363);
+  EXPECT_TRUE(WithinVideoPictureLimit(8192, 4352, kDefaultMaxVideoPixels));
+  EXPECT_TRUE(WithinVideoPictureLimit(16888, 2111, kDefaultMaxVideoPixels));
+  EXPECT_TRUE(WithinVideoPictureLimit(2111, 16888, kDefaultMaxVideoPixels));
+  EXPECT_FALSE(WithinVideoPictureLimit(8192, 4353, kDefaultMaxVideoPixels));
+  EXPECT_FALSE(WithinVideoPictureLimit(16889, 16, kDefaultMaxVideoPixels));
+  EXPECT_FALSE(WithinVideoPictureLimit(16, 16889, kDefaultMaxVideoPixels));
+  EXPECT_FALSE(WithinVideoPictureLimit(0, 16, kDefaultMaxVideoPixels));
+  EXPECT_FALSE(WithinVideoPictureLimit(16, -1, kDefaultMaxVideoPixels));
+}
+
+TEST(VideoPixelLimitTest, RefusesToOpenAStreamDeclaredWiderThanTheLimit) {
+  ClipStream stream = AnnexBStream(CodecId::kH264, kWideStripH264);
+  auto& video = std::get<VideoInfo>(stream.info.format);
+  video.coded_width = kWideStripWidth;
+  video.coded_height = kWideStripHeight;
+  const auto refused = DecodeWithPixelLimit(stream, kWideStripPixels);
+  ASSERT_FALSE(refused.ok());
+  EXPECT_EQ(refused.status().code(), absl::StatusCode::kUnimplemented);
+  EXPECT_THAT(refused.status().message(), HasSubstr("LUX-4001"));
+  const auto accepted = DecodeWithPixelLimit(stream, kWideStripLimit);
+  ASSERT_TRUE(accepted.ok()) << accepted.status();
+  EXPECT_THAT(accepted->errors, IsEmpty());
+  EXPECT_EQ(accepted->video.size(), 1U);
+}
+
+TEST(VideoPixelLimitTest, DecodesNothingFromAPictureWiderThanTheLimit) {
+  const ClipStream stream = AnnexBStream(CodecId::kH264, kWideStripH264);
+  const auto refused = DecodeWithPixelLimit(stream, kWideStripPixels);
+  ASSERT_TRUE(refused.ok()) << refused.status();
+  EXPECT_THAT(refused->video, IsEmpty());
+  const auto narrower = DecodeWithPixelLimit(stream, kWideStripLimit - 1);
+  ASSERT_TRUE(narrower.ok()) << narrower.status();
+  EXPECT_THAT(narrower->video, IsEmpty());
+  const auto accepted = DecodeWithPixelLimit(stream, kWideStripLimit);
+  ASSERT_TRUE(accepted.ok()) << accepted.status();
+  EXPECT_THAT(accepted->errors, IsEmpty());
+  EXPECT_EQ(accepted->video.size(), 1U);
 }
 
 TEST_P(VideoDecodeTest, ReordersBFramesIntoPresentationOrder) {

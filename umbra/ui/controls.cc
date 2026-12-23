@@ -10,6 +10,7 @@
 #include <variant>
 #include <vector>
 
+#include "umbra/theme/layout.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -129,12 +130,14 @@ void FillBuiltIn(const UiState& state, ControlView& view) {
   const Media& media = state.media;
   const bool in_ad = InAdBreak(state);
   switch (view.id) {
-    case ControlId::kPlayPause:
+    case ControlId::kPlayPause: {
+      const bool paused = PlaybackControlPaused(state);
       view.visible = true;
-      view.enabled = PlaybackAvailable(state);
-      view.label_key = media.paused ? "control.play" : "control.pause";
-      view.icon_token = media.paused ? "icon.play" : "icon.pause";
+      view.enabled = in_ad || PlaybackAvailable(state);
+      view.label_key = paused ? "control.play" : "control.pause";
+      view.icon_token = paused ? "icon.play" : "icon.pause";
       break;
+    }
     case ControlId::kSeekBar:
       FillSeekBar(state, view);
       break;
@@ -228,11 +231,34 @@ bool Contains(const std::vector<std::string>& names, std::string_view name) {
   return std::ranges::find(names, name) != names.end();
 }
 
-std::size_t OrderIndex(const UiConfig& config, const std::string& name) {
-  const auto found = std::ranges::find(config.control_order, name);
-  return static_cast<std::size_t>(found - config.control_order.begin());
+void OrderByLayout(const theme::ThemeLayout& layout,
+                   const std::vector<std::string>& control_order,
+                   std::vector<ControlView>& views) {
+  const LayoutSection section = PlaceLayout(layout, views, control_order);
+  std::vector<ControlId> order;
+  for (const LayoutRegionView& region : section.regions) {
+    for (const LayoutRowView& row : region.rows) {
+      for (const LayoutItemView& item : row.items) {
+        order.insert(order.end(), item.controls.begin(), item.controls.end());
+      }
+    }
+  }
+  order.insert(order.end(), section.ad_band.begin(), section.ad_band.end());
+  const auto rank = [&order](ControlId id) {
+    return std::ranges::find(order, id) - order.begin();
+  };
+  std::ranges::stable_sort(
+      views, [&rank](const ControlView& lhs, const ControlView& rhs) {
+        return rank(lhs.id) < rank(rhs.id);
+      });
 }
 
+}
+
+std::size_t ControlOrderIndex(const std::vector<std::string>& control_order,
+                              std::string_view name) {
+  const auto found = std::ranges::find(control_order, name);
+  return static_cast<std::size_t>(found - control_order.begin());
 }
 
 const ControlView* FindControl(const std::vector<ControlView>& controls,
@@ -265,8 +291,12 @@ std::vector<ControlView> DeriveControls(const UiState& state,
         if (lhs.slot != rhs.slot) {
           return lhs.slot < rhs.slot;
         }
-        return OrderIndex(config, lhs.name) < OrderIndex(config, rhs.name);
+        return ControlOrderIndex(config.control_order, lhs.name) <
+               ControlOrderIndex(config.control_order, rhs.name);
       });
+  if (config.theme_layout != nullptr) {
+    OrderByLayout(*config.theme_layout, config.control_order, views);
+  }
   const bool chrome_visible = ChromeVisible(state);
   for (ControlView& view : views) {
     view.visible = view.visible && chrome_visible;
@@ -276,7 +306,7 @@ std::vector<ControlView> DeriveControls(const UiState& state,
 }
 
 std::vector<FocusEdges> BuildFocusEdges(
-    const std::vector<ControlView>& controls) {
+    const std::vector<ControlView>& controls, bool control_bar_rtl) {
   std::vector<ControlId> row;
   std::optional<ControlId> seek;
   for (const ControlView& view : controls) {
@@ -306,6 +336,9 @@ std::vector<FocusEdges> BuildFocusEdges(
     }
     if (i + 1 < row.size()) {
       edge.right = row[i + 1];
+    }
+    if (control_bar_rtl) {
+      std::swap(edge.left, edge.right);
     }
     if (row[i] != ControlId::kVolume) {
       edge.up = seek;

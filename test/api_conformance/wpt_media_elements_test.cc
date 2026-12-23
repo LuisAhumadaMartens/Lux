@@ -13,9 +13,9 @@
 
 #include "absl/time/time.h"
 #include "element_harness.h"
+#include "fixture_source.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/port_types.h"
-#include "player_fixture.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/events.h"
@@ -1311,7 +1311,7 @@ TEST(WptPublicPlayer, AddTextTrackFromUrlAddsTrackToList) {
   }
   EXPECT_EQ(player->text_tracks().length(), 0U);
 }
-#else
+#elif !defined(LUX_API_CONFORMANCE_APPLE_PORT)
 TEST(WptPublicPlayer, AddTextTrackFromUrlWithoutAPortAddsNoTrack) {
   PlayerOptions options;
   options.post_task = [](const std::function<void()>&,

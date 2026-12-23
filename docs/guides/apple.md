@@ -12,7 +12,7 @@ overlay exists; see [SwiftUI renderer](../architecture/swiftui-renderer.md). [Ap
 ## Prerequisites
 
 - macOS with Xcode 26.6 or newer. The deployment floor is iOS 17.0 and tvOS 17.0 ([ADR-0039](../adr/0039-compatibility-matrix-and-support-tiers.md)).
-- A bootstrapped vcpkg checkout, as the [contributing guide](https://github.com/LuisAhumadaMartens/lux/blob/main/CONTRIBUTING.md) describes.
+- A bootstrapped vcpkg checkout, as the [contributing guide](https://github.com/LuisAhumadaMartens/Lux/blob/main/CONTRIBUTING.md) describes.
 
 ## Build the XCFramework
 
@@ -29,7 +29,7 @@ its target into its resources.
 
 ## Add it to a package
 
-The package in [`tools/apple/swiftpm-consumer`](https://github.com/LuisAhumadaMartens/lux/tree/main/tools/apple/swiftpm-consumer)
+The package in [`tools/apple/swiftpm-consumer`](https://github.com/LuisAhumadaMartens/Lux/tree/main/tools/apple/swiftpm-consumer)
 is the template. Copy the archive into its `Frameworks` directory and declare a binary target beside your own target:
 
 ```swift title="tools/apple/swiftpm-consumer/Package.swift"
@@ -49,16 +49,21 @@ let package = Package(
     dependencies: [],
     targets: [
         .binaryTarget(name: "Lux", path: "Frameworks/Lux.xcframework"),
+        .binaryTarget(name: "LuxConformance", path: "Frameworks/LuxConformance.xcframework"),
         .target(name: "LuxConsumer", dependencies: ["Lux"]),
         .target(name: "LuxPlayerUI", dependencies: ["LuxConsumer", "Lux"]),
         .testTarget(
             name: "LuxConsumerTests",
-            dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux"],
+            dependencies: ["LuxConsumer", "LuxPlayerUI", "Lux", "LuxConformance"],
             resources: [.process("Resources")]
         )
     ]
 )
 ```
+
+`LuxConformance` is the test-only driver behind the repository's
+[API conformance tests](../architecture/apple-packaging.md#api-conformance-on-the-simulators). It is never released,
+so your package leaves that binary target and its test dependency out.
 
 The XCFramework build stages this package in `build/apple/swiftpm-consumer` with the generated test resources.
 The package builds in Swift 6 language mode. Release automation will generate the URL-and-checksum manifest in the
@@ -75,14 +80,19 @@ writes the user layer, `setAppSetting(_:for:)`, which writes the app layer, and 
 of the [settings reference](../reference/settings/README.md).
 
 The following function sets a setting, subscribes before it requests playback so that no event is missed, and returns
-the observation task. Cancel the task when you stop observing, and keep the player alive until then. `load()` and
-`play()` request operations; they do not wait for readiness or playback to finish.
+the observation task. Cancel the task when you stop observing, and keep the player alive until then. `load()`
+requests the load and does not wait for readiness. `load(_:)` sets the source, then returns once its metadata is
+loaded or throws a `LuxMediaError`; a load that another call replaces throws one with code 1, and with
+`setPreload(.none)` it returns as soon as the fetch is suspended. `play()` is asynchronous, like the promise of
+`HTMLMediaElement.play()`: it returns once playback has started and throws `LuxPlayError`, with a reason and the media
+error when there is one, when the player rejects the request. Cancelling the task that awaits `load(_:)` or `play()`
+stops the wait and leaves the request in place.
 
 ```swift title="tools/apple/swiftpm-consumer/Tests/LuxConsumerTests/PlaybackExample.swift"
 import LuxConsumer
 
 @MainActor
-func startPlayback(_ player: LuxPlayer, source: String) throws -> Task<Void, Never> {
+func startPlayback(_ player: LuxPlayer, source: String) async throws -> Task<Void, Never> {
     try player.setSetting("true", for: "text.enabled")
     try player.setSource(source)
     let events = player.events
@@ -96,7 +106,7 @@ func startPlayback(_ player: LuxPlayer, source: String) throws -> Task<Void, Nev
 
     do {
         try player.load()
-        try player.play()
+        try await player.play()
         return observer
     } catch {
         observer.cancel()
@@ -109,12 +119,33 @@ A call that the engine rejects throws a `LuxError`. Playback failures arrive as 
 `mediaError()`, which returns a `LuxMediaError` with the `MediaError` code (1 to 4) and the engine's message, which
 names the catalogue code, such as `LUX-1006`. Look that code up in the [error catalogue](../reference/error-catalogue.md).
 
+## Read tracks and statistics
+
+`audioTracks`, `videoTracks`, `textTracks` and `statistics` return `Sendable` value snapshots, so they can be passed to
+other tasks. A snapshot does not change after you read it. Read the track lists again after an `audioTracksChange`,
+`videoTracksChange` or `textTracksChange` event. `selectAudioTrack(_:)` and `selectVideoTrack(_:)` take a track's `id`
+and return `false` when the player refuses; `clearVideoTrackSelection()` returns video selection to the player. A text
+track can have an empty `id`, so `setTextTrackMode(_:at:)` takes its position in `textTracks`. Cues are not part of the
+snapshot.
+
+A statistic that the player has not measured is `nil`, not zero. The values under `statistics.unstableDebug` can
+change meaning in any release.
+
 ## Run the tests on a simulator
 
 The package's `LuxConsumer-Package` XCTest scheme runs on the iPhone, iPad and Apple TV simulators that
 `tools/apple/simulator-matrix.json` lists. The path-filtered Apple workflow builds the XCFramework once, shares it
 between the simulator jobs and uploads each `.xcresult` bundle. Simulators cannot validate hardware decode, Picture
 in Picture, AirPlay or FairPlay; those need devices.
+
+The Apple workflow also runs the `LuxRemote` UI test scheme on simulators without sanitisers. On iPhone and
+iPad it audits the SwiftUI control overlay with XCTest. On Apple TV it exercises Siri Remote navigation.
+From the staged Swift package, run the UI tests with the identifier of a booted iOS simulator:
+
+```sh
+xcodebuild test -project RemoteTesting/LuxRemote.xcodeproj -scheme LuxRemote \
+  -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO ARCHS=arm64
+```
 
 ## What is not here yet
 

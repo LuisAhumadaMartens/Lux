@@ -3,6 +3,7 @@ release = "0.1.0"
 
 [[settings]]
 key = "ui.controls.auto_hide_ms"
+themeable = "optional"
 type = "duration"
 default = 3000
 range = { min = 1, max = 9223372036854775807 }
@@ -91,6 +92,22 @@ since = "0.1.0"
 description = "Order of built-in controls within their slots. The empty default keeps the built-in order."
 
 [[settings]]
+key = "ui.controls.rtl_layout"
+type = "enum"
+default = "mirror"
+values = [
+  { value = "mirror", description = "Mirror the control bar, timeline and menus." },
+  { value = "menus-only", description = "Mirror menus and keep the control bar and timeline left to right." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Layout of playback controls in right-to-left locales."
+
+[[settings]]
 key = "ui.double_tap_seek.enabled"
 type = "boolean"
 default = true
@@ -123,10 +140,11 @@ description = "Fullscreen presentation preference. Auto selects pseudo-fullscree
 [[settings]]
 key = "ui.fullscreen.lock_orientation"
 type = "enum"
-default = "none"
+default = "landscape"
 values = [
   { value = "none", description = "Leave orientation unchanged." },
-  { value = "landscape", description = "Request landscape orientation when supported." },
+  { value = "landscape", description = "Lock landscape in fullscreen on phones, whatever the video shape." },
+  { value = "content", description = "Lock landscape for a landscape or square video and portrait for a portrait video, on phones." },
 ]
 unit = ""
 platforms = ["web"]
@@ -134,7 +152,19 @@ audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Orientation lock requested in fullscreen where the platform supports it."
+description = "Orientation lock requested in fullscreen on phones, following the maintainer decision recorded for #1811. A phone is a device whose primary pointer is coarse and whose shorter screen side is under 600 CSS pixels. Tablets, desktops and televisions are never locked. Where the platform has no lock or refuses it, the orientation is left alone."
+
+[[settings]]
+key = "ui.fullscreen.swipe_gesture"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Lets a vertical swipe on the video enter fullscreen (swipe up) or leave it (swipe down) on touch screens. Off by default because it takes vertical panning away from the player surface while inline, so a page can no longer scroll by dragging on the video."
 
 [[settings]]
 key = "ui.pip.enabled"
@@ -229,3 +259,123 @@ stability = "experimental"
 apply = "live"
 since = "0.1.0"
 description = "Whether the player's controls fade, slide and animate, or change state at once. Reduced motion sets every motion duration token to zero."
+
+[[settings]]
+key = "ui.theme.id"
+type = "string"
+default = ""
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Selects the registered theme with this identifier. An empty value selects the build's default theme."
+
+[[settings]]
+key = "ui.theme.options"
+type = "string_list"
+default = []
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Theme option overrides as `name=value` entries. Options absent from the active theme are kept without applying them."
+
+[[settings]]
+key = "ui.layout.desktop"
+type = "string"
+default = ""
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Selects a named layout that serves the desktop class. An empty value selects the active theme's desktop default."
+
+[[settings]]
+key = "ui.layout.mobile"
+type = "string"
+default = ""
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Selects a named layout that serves the mobile class. An empty value selects the active theme's mobile default."
+
+[[settings]]
+key = "ui.layout.tv"
+type = "string"
+default = ""
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Selects a named layout that serves the television class. An empty value selects the active theme's television default."
+
+[[settings]]
+key = "ui.theme.signature"
+type = "enum"
+default = "optional"
+values = [
+  { value = "optional", description = "Allow unsigned themes that otherwise pass validation." },
+  { value = "required", description = "Allow only embedded, verified, and Lux official themes." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "no"
+apply = "live"
+since = "0.1.0"
+description = "Signature policy used when selecting a theme. Invalid signatures cause rejection under either policy."
+
+[[settings]]
+key = "ui.theme.publishers"
+type = "string_list"
+default = []
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "no"
+apply = "live"
+since = "0.1.0"
+description = "Allowed publisher identities when signatures are required. Each entry contains the issuer, a space, and the identifier. An empty list permits any verified publisher."
+
+[[settings]]
+key = "ui.theme.trust.update_url"
+type = "string"
+default = ""
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "no"
+apply = "live"
+since = "0.1.0"
+description = "Location for trust snapshot updates. An empty value leaves fetching off."
+
+[[settings]]
+key = "ui.theme.trust.max_age_days"
+type = "integer"
+default = 0
+range = { min = 0, max = 9223372036854775807 }
+unit = "days"
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "no"
+apply = "live"
+since = "0.1.0"
+description = "Maximum trust snapshot age in days before verified and Lux official themes are reported as unverified. A value of 0 disables the age check."

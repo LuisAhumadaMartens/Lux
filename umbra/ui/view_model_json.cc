@@ -14,6 +14,7 @@
 #include <variant>
 #include <vector>
 
+#include "umbra/theme/layout.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -373,6 +374,62 @@ void WriteAnnouncementsSection(JsonWriter& out, const ViewModel& vm) {
   out.End('}');
 }
 
+constexpr std::array<std::string_view, 6> kLayoutItems{
+    "progress", "spacer", "time_primary", "time_secondary", "title", "slot"};
+
+void WriteControlIds(JsonWriter& out, const std::vector<ControlView>& controls,
+                     const std::vector<ControlId>& ids) {
+  out.Begin('[');
+  for (const ControlId id : ids) {
+    out.String(ControlName(controls, id));
+  }
+  out.End(']');
+}
+
+void WriteLayoutItem(JsonWriter& out, const std::vector<ControlView>& controls,
+                     const LayoutItemView& item) {
+  out.Begin('{');
+  out.Key("item");
+  out.String(Name(kLayoutItems, item.kind));
+  if (item.kind == theme::LayoutItemKind::kSlot) {
+    out.Key("slot");
+    out.String(item.slot);
+  }
+  out.Key("grow");
+  out.Bool(item.grow);
+  if (item.kind == theme::LayoutItemKind::kSlot ||
+      item.kind == theme::LayoutItemKind::kProgress) {
+    out.Key("controls");
+    WriteControlIds(out, controls, item.controls);
+  }
+  out.End('}');
+}
+
+void WriteLayoutRegion(JsonWriter& out,
+                       const std::vector<ControlView>& controls,
+                       const LayoutRegionView& region) {
+  out.Begin('{');
+  out.Key("region");
+  out.String(region.name);
+  out.Key("surface");
+  if (region.surface.empty()) {
+    out.Null();
+  } else {
+    out.String(region.surface);
+  }
+  out.Key("rows");
+  out.Begin('[');
+  for (const LayoutRowView& row : region.rows) {
+    out.Begin('[');
+    for (const LayoutItemView& item : row.items) {
+      WriteLayoutItem(out, controls, item);
+    }
+    out.End(']');
+  }
+  out.End(']');
+  out.End('}');
+}
+
 void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   const ModesSection& modes = vm.modes;
   out.Begin('{');
@@ -435,6 +492,8 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   out.String(Name(kLayouts, modes.layout));
   out.Key("rtl");
   out.Bool(modes.rtl);
+  out.Key("control_bar_rtl");
+  out.Bool(modes.control_bar_rtl);
   out.End('}');
 }
 
@@ -573,6 +632,33 @@ void WriteSection(JsonWriter& out, const ViewModel& view_model,
       WriteModesSection(out, view_model);
       break;
   }
+}
+
+void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model) {
+  const LayoutSection& layout = view_model.layout;
+  const auto& controls = view_model.controls.controls;
+  out.Begin('{');
+  out.Key("version");
+  out.Int(static_cast<std::int64_t>(layout.version));
+  out.Key("active");
+  out.Bool(layout.active);
+  out.Key("name");
+  out.String(layout.name);
+  out.Key("regions");
+  out.Begin('[');
+  for (const LayoutRegionView& region : layout.regions) {
+    WriteLayoutRegion(out, controls, region);
+  }
+  out.End(']');
+  out.Key("ad_band");
+  WriteControlIds(out, controls, layout.ad_band);
+  out.End('}');
+}
+
+std::string LayoutSectionToJson(const ViewModel& view_model) {
+  JsonWriter out(JsonStyle::kCompact);
+  WriteLayoutSection(out, view_model);
+  return out.Take();
 }
 
 std::string SectionToJson(const ViewModel& view_model, Section section) {

@@ -94,8 +94,8 @@ bool IsActivity(const Input& input) {
            std::holds_alternative<PassBack>(*intent));
 }
 
-bool Forward(const UiConfig& config, Direction direction) {
-  return direction == (config.rtl ? Direction::kLeft : Direction::kRight);
+bool Forward(bool rtl, Direction direction) {
+  return direction == (rtl ? Direction::kLeft : Direction::kRight);
 }
 
 std::optional<Input> ActivateControl(const ControlView& control) {
@@ -131,12 +131,13 @@ std::optional<Input> ResolveActivate(const View& view, ControlId id) {
   return ActivateControl(*control);
 }
 
-std::optional<Input> ResolveFocused(ControlId target, Direction direction) {
+std::optional<Input> ResolveFocused(const UiConfig& config, ControlId target,
+                                    Direction direction) {
   const bool horizontal =
       direction == Direction::kLeft || direction == Direction::kRight;
   if (target == ControlId::kSeekBar && horizontal) {
-    return Input{
-        Intent{SeekSteps{.steps = direction == Direction::kRight ? 1 : -1}}};
+    return Input{Intent{SeekSteps{
+        .steps = Forward(config.ControlBarRtl(), direction) ? 1 : -1}}};
   }
   if (target == ControlId::kVolume && !horizontal) {
     return Input{
@@ -151,7 +152,7 @@ std::optional<Input> ResolveNavigate(const View& view, Direction direction) {
     return Input{Intent{MenuNavigate{.direction = direction}}};
   }
   if (const auto* on = std::get_if<focus::On>(&prev.focus)) {
-    return ResolveFocused(on->target, direction);
+    return ResolveFocused(*view.config, on->target, direction);
   }
   if (view.config->layout == Layout::kTv) {
     return Input{Intent{FocusChrome{}}};
@@ -160,8 +161,8 @@ std::optional<Input> ResolveNavigate(const View& view, Direction direction) {
     if (!CanSeek(prev)) {
       return std::nullopt;
     }
-    return Input{
-        Intent{SeekSteps{.steps = direction == Direction::kRight ? 1 : -1}}};
+    return Input{Intent{SeekSteps{
+        .steps = Forward(view.config->ControlBarRtl(), direction) ? 1 : -1}}};
   }
   return Input{
       Intent{VolumeSteps{.steps = direction == Direction::kUp ? 1 : -1}}};
@@ -239,11 +240,12 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
     const ControlView* control = FindControl(*view.controls, id);
     return control != nullptr && control->enabled;
   };
+  const bool can_play_pause = InAdBreak(prev) || PlaybackAvailable(prev);
   return std::visit(
       Overloaded{
-          [&](const TogglePlay&) { return allow(PlaybackAvailable(prev)); },
-          [&](const Play&) { return allow(PlaybackAvailable(prev)); },
-          [&](const Pause&) { return allow(PlaybackAvailable(prev)); },
+          [&](const TogglePlay&) { return allow(can_play_pause); },
+          [&](const Play&) { return allow(can_play_pause); },
+          [&](const Pause&) { return allow(can_play_pause); },
           [&](const SeekSteps&) {
             return allow(CanSeek(prev) && !Is<scrub::Scrubbing>(prev.scrub));
           },
@@ -438,15 +440,24 @@ void SeekTo(Media& media, Micros target_us, Micros now_us, bool precise,
 
 void ReducePlayIntent(Media& media, const View& view, const Input& input,
                       Fx& fx) {
+  const bool was_paused = PlaybackControlPaused(*view.prev);
   std::optional<bool> paused;
   if (As<TogglePlay>(input) != nullptr) {
-    paused = !media.paused;
+    paused = !was_paused;
   } else if (As<Play>(input) != nullptr) {
     paused = false;
   } else if (As<Pause>(input) != nullptr) {
     paused = true;
   }
-  if (!paused || *paused == media.paused) {
+  if (!paused || *paused == was_paused) {
+    return;
+  }
+  if (InAdBreak(*view.prev)) {
+    if (*paused) {
+      fx.Emit(AdPauseRequested{});
+    } else {
+      fx.Emit(AdResumeRequested{});
+    }
     return;
   }
   media.paused = *paused;
@@ -799,7 +810,7 @@ MenuRegion NavigateMenu(const menu::Open& open, const View& view,
     moved.highlighted = (open.highlighted + 1) % count;
   } else if (direction == Direction::kUp) {
     moved.highlighted = (open.highlighted + count - 1) % count;
-  } else if (Forward(*view.config, direction)) {
+  } else if (Forward(view.config->rtl, direction)) {
     return EnterSubmenu(open, items[open.highlighted]);
   } else {
     return CloseOrPop(open);
@@ -1118,9 +1129,10 @@ std::optional<ControlId> TabTarget(const std::vector<ControlView>& controls,
   return order[backward ? (index + count - 1) % count : (index + 1) % count];
 }
 
-std::optional<ControlId> EdgeTarget(const std::vector<ControlView>& controls,
-                                    ControlId from, Direction direction) {
-  for (const FocusEdges& edges : BuildFocusEdges(controls)) {
+std::optional<ControlId> EdgeTarget(const View& view, ControlId from,
+                                    Direction direction) {
+  for (const FocusEdges& edges :
+       BuildFocusEdges(*view.controls, *view.config)) {
     if (edges.id != from) {
       continue;
     }
@@ -1166,7 +1178,7 @@ std::optional<ControlId> FocusTargetFor(const View& view, const Input& input,
   }
   if (const auto* move = As<MoveFocus>(input)) {
     const auto edge =
-        target ? EdgeTarget(controls, *target, move->direction) : std::nullopt;
+        target ? EdgeTarget(view, *target, move->direction) : std::nullopt;
     return edge ? edge : target;
   }
   if (const auto* traverse = As<FocusTraverse>(input)) {

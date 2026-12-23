@@ -40,6 +40,7 @@ ui.dispose();
 | `dispatch(kind, { argument, value })` | Writes one reused `lux_ui_intent` and calls `lux_ui_dispatch`. `kind` is a `LuxUiIntent` name or value. A name or value that is not an intent, an `argument` that is not a 32-bit integer and a non-numeric `value` throw `TypeError` before the module is called. |
 | `dispatchKey(event)` | Maps `KeyboardEvent.key` to the shared key names (`" "` becomes `Space`, Shift with Tab becomes `Shift+Tab`) and returns whether the map handled the key. An event with Control, Alt or Meta held is not passed on and returns `false`, so browser shortcuts keep working. A renderer calls `preventDefault()` when the result is `true`. |
 | `notifyPresentation(mode)` | Reports the mode the platform is in, by `LuxUiPresentation` name or value. A renderer calls it for every change, including one the user caused with Escape. |
+| `reportGamut(gamut)` | Reports the widest colour gamut that the display and the renderer show, by `LuxUiGamut` name (`SRGB`, `DISPLAY_P3` or `REC2020`) or value. A renderer calls it again when the display changes. A module built without `lux_ui_report_gamut` throws status 3. |
 
 Every one of them first lets the machine run, then drains the host effects, then schedules a frame.
 
@@ -63,7 +64,10 @@ returned `{ changed, versions, now }`.
 
 - `changed` is the bit mask of `lux_ui_frame.changed_sections`. Bit `LuxUiSection.MODES` is set when the modes
   section changed. The first frame sets all six bits.
-- `versions` holds the six section versions and `now` the machine clock at the take, in microseconds.
+- `versions` holds the six view model section versions and `now` the machine clock at the take, in microseconds. The
+  binding asks for a frame of six sections, so the theme sections (`LuxUiThemeSection`) that the C ABI also offers are
+  not reported to it until the web renderer reads them. A binding built against fewer sections works unchanged: the
+  C ABI writes only the versions that fit.
 - `takeFrame()` can also be called directly. It takes the snapshot, so a frame that the app took itself is
   not reported again by the scheduled one.
 - Options `requestFrame`, `cancelFrame` and `clock` replace `requestAnimationFrame`, `cancelAnimationFrame` and
@@ -82,6 +86,8 @@ renderer computes the playhead between frames from `section("seek_bar").playhead
 
 `web/lux_ui.d.mts` declares the six sections, the frame, the effect detail, and the options. The sections are written
 by hand from the section documents in [UI projection](ui-projection.md#section-documents).
+Menus use `modes.rtl`. Controls and sliders use `modes.control_bar_rtl`, which is absent from older sections
+whose control bars always ran left to right.
 `web/lux_ui_schema.mjs` holds the same shapes as run-time schemas. It is a test helper and is not part of the SDK.
 
 `LuxUiIntent`, `LuxUiSection`, `LuxUiLayout`, `LuxUiPresentation`, `LuxUiDirection` and `LuxUiEffect` repeat the

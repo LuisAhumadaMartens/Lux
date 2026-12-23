@@ -49,6 +49,7 @@ target_compile_options(penumbra_apple_core_media PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 
 add_library(penumbra_apple_audio STATIC
+  audio_session_attachment.mm
   audio_session_controller.cc
   audio_session_notifications.mm
   sample_buffer_audio_output.mm)
@@ -77,6 +78,9 @@ target_link_libraries(penumbra_apple_video
   PUBLIC penumbra::interface penumbra::apple_core_media absl::status
   PRIVATE absl::strings "-framework Foundation" "-framework AVFoundation"
   "-framework CoreFoundation" "-framework CoreMedia" "-framework QuartzCore")
+if(CMAKE_OSX_SYSROOT MATCHES "appletv|iphone")
+  target_link_libraries(penumbra_apple_video PRIVATE "-framework UIKit")
+endif()
 lux_target_options(penumbra_apple_video)
 target_compile_options(penumbra_apple_video PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
@@ -125,6 +129,34 @@ lux_target_options(penumbra_apple_url_player)
 target_compile_options(penumbra_apple_url_player PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 
+add_library(penumbra_apple_caption STATIC
+  caption_preferences.cc
+  system_caption_display_source.mm)
+add_library(penumbra::apple_caption ALIAS penumbra_apple_caption)
+target_include_directories(penumbra_apple_caption PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
+target_link_libraries(penumbra_apple_caption
+  PUBLIC penumbra::interface
+  PRIVATE penumbra::apple_capability "-framework Foundation"
+  "-framework MediaAccessibility")
+lux_target_options(penumbra_apple_caption)
+target_compile_options(penumbra_apple_caption PRIVATE
+  "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+
+add_library(penumbra_apple_port STATIC
+  apple_port.cc
+  default_port.cc
+  http_byte_stream_provider.cc)
+add_library(penumbra::apple_port ALIAS penumbra_apple_port)
+target_include_directories(penumbra_apple_port PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
+target_link_libraries(penumbra_apple_port
+  PUBLIC penumbra::interface penumbra::apple_player penumbra::apple_capability
+  penumbra::apple_caption penumbra::apple_http penumbra::apple_url_player
+  absl::status absl::statusor absl::time
+  PRIVATE absl::strings "-framework CoreFoundation")
+lux_target_options(penumbra_apple_port)
+
 if(LUX_BUILD_TESTS)
   add_executable(penumbra_apple_http_test url_session_http_transport_test.mm)
   target_link_libraries(penumbra_apple_http_test PRIVATE
@@ -155,6 +187,20 @@ if(LUX_BUILD_TESTS)
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
 
+  add_executable(penumbra_apple_caption_test
+    caption_preferences_test.cc
+    system_caption_display_source_test.mm)
+  target_link_libraries(penumbra_apple_caption_test PRIVATE
+    penumbra::apple_caption GTest::gtest_main Threads::Threads
+    "-framework Foundation" "-framework MediaAccessibility")
+  lux_target_options(penumbra_apple_caption_test)
+  target_compile_options(penumbra_apple_caption_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+  gtest_discover_tests(penumbra_apple_caption_test
+    TEST_PREFIX "penumbra_apple_caption_test."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+
   add_executable(penumbra_apple_core_media_test core_media_convert_test.mm
     core_media_audio_test.mm
     "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
@@ -176,6 +222,7 @@ if(LUX_BUILD_TESTS)
     PROPERTIES TIMEOUT 300)
 
   add_executable(penumbra_apple_audio_test
+    audio_session_attachment_test.mm
     audio_session_controller_test.cc
     audio_session_notifications_test.mm
     sample_buffer_audio_output_test.mm)
@@ -215,7 +262,7 @@ if(LUX_BUILD_TESTS)
   target_link_libraries(penumbra_apple_url_player_test PRIVATE
     penumbra::apple_url_player penumbra::conformance_kit
     penumbra::conformance_main lux_test::fake_port umbra::base_test_support
-    umbra::player umbra::pipeline
+    umbra::player umbra::pipeline penumbra::apple_port
     GTest::gtest Threads::Threads "-framework Foundation"
     "-framework AVFoundation" "-framework CoreMedia")
   lux_target_options(penumbra_apple_url_player_test)
@@ -266,4 +313,55 @@ if(LUX_BUILD_TESTS)
     TEST_PREFIX "penumbra_apple_player_test."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_port_test
+    apple_port_test.cc
+    http_byte_stream_provider_test.cc
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/test_support.cc")
+  target_include_directories(penumbra_apple_port_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux")
+  target_compile_definitions(penumbra_apple_port_test PRIVATE
+    "LUX_DECODE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/decode\"")
+  target_link_libraries(penumbra_apple_port_test PRIVATE
+    penumbra::apple_port umbra::demux GTest::gmock GTest::gtest_main
+    Threads::Threads "-framework Foundation" "-framework CoreFoundation"
+    "-framework CoreMedia" "-framework AVFoundation")
+  lux_target_options(penumbra_apple_port_test)
+  gtest_discover_tests(penumbra_apple_port_test
+    TEST_PREFIX "penumbra_apple_port_test."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_conformance_test
+    apple_conformance_test.cc
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/test_support.cc")
+  target_include_directories(penumbra_apple_conformance_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux"
+    "${PROJECT_SOURCE_DIR}/test/penumbra_conformance/include")
+  target_compile_definitions(penumbra_apple_conformance_test PRIVATE
+    "LUX_DECODE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/decode\"")
+  target_link_libraries(penumbra_apple_conformance_test PRIVATE
+    penumbra::apple_port penumbra::conformance_kit penumbra::conformance_main
+    umbra::base_test_support umbra::demux GTest::gtest Threads::Threads
+    "-framework Foundation" "-framework CoreFoundation" "-framework CoreMedia"
+    "-framework AVFoundation")
+  lux_target_options(penumbra_apple_conformance_test)
+  gtest_discover_tests(penumbra_apple_conformance_test
+    TEST_PREFIX "penumbra_apple_conformance."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME penumbra_apple_conformance_report
+    COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/test/penumbra_conformance/check_report.py"
+      --executable "$<TARGET_FILE:penumbra_apple_conformance_test>"
+      --output "${CMAKE_CURRENT_BINARY_DIR}/apple_port_conformance_report.json"
+      --port AppleSampleBuffer
+      --ran AppleSampleBuffer:LifecycleConformance
+      --ran AppleSampleBuffer:SeekTicketConformance
+      --ran AppleSampleBuffer:CapabilityConformance
+      --ran AppleSampleBuffer:PresentationConformance)
+  set_tests_properties(penumbra_apple_conformance_report PROPERTIES TIMEOUT 300)
 endif()

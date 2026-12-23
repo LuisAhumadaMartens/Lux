@@ -1,10 +1,10 @@
 import pathlib
-import shutil
 import tempfile
 import unittest
 
 import check_drift
 import generate_tokens
+import token_fixture
 import token_model
 
 REPOSITORY = pathlib.Path(__file__).resolve().parents[2]
@@ -15,8 +15,8 @@ class DriftCheckTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = pathlib.Path(directory.name)
-        shutil.copytree(REPOSITORY / "design/tokens", self.root / "design/tokens")
-        rendered = generate_tokens.render(token_model.load(self.root / "design/tokens"))
+        token_fixture.copy_sources(self.root)
+        rendered = generate_tokens.render(token_model.load(self.root / "themes/classic/tokens"))
         self.outputs = sorted(rendered)
         for relative, content in rendered.items():
             path = self.root / relative
@@ -43,7 +43,7 @@ class DriftCheckTest(unittest.TestCase):
         self.assertIn(self.outputs[0], check_drift.check(self.root))
 
     def test_token_edit_without_regeneration_fails(self):
-        path = self.root / "design/tokens/semantic.tokens.json"
+        path = self.root / "themes/classic/tokens/semantic.tokens.json"
         path.write_text(
             path.read_text(encoding="utf-8").replace("Primary player surface.", "Edited."),
             encoding="utf-8")

@@ -9,7 +9,7 @@ This guide takes you from a checkout to a page that plays a stream in a `<lux-pl
 
 ## Build the engine and the SDK folder
 
-Install the prerequisites in the [contributing guide](https://github.com/LuisAhumadaMartens/lux/blob/main/CONTRIBUTING.md)
+Install the prerequisites in the [contributing guide](https://github.com/LuisAhumadaMartens/Lux/blob/main/CONTRIBUTING.md)
 and the Emscripten SDK that the repository pins, then build the single-threaded release engine and assemble a folder
 with the engine, the SDK modules, the icons and the design tokens. The demo build script does the assembly:
 

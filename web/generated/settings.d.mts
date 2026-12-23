@@ -22,7 +22,9 @@ export interface LuxSettingValues {
   "ads.enabled": boolean;
   "ads.ima.debug.enabled": boolean;
   "ads.ima.locale": string;
+  "ads.ima.omid_access_mode": "limited" | "creative" | "full";
   "ads.ima.ppid": string;
+  "ads.ima.sdk_load_timeout_ms": number;
   "ads.interstitials.asset_list_timeout_ms": number;
   "ads.interstitials.enabled": boolean;
   "ads.interstitials.lookahead_ms": number;
@@ -155,6 +157,7 @@ export interface LuxSettingValues {
   "text.cue_memory_budget_kb": number;
   "text.edge": "none" | "raised" | "depressed" | "uniform" | "drop_shadow";
   "text.enabled": boolean;
+  "text.follow_system_preference": boolean;
   "text.font_family": "default" | "monospace_serif" | "proportional_serif" | "monospace_sans" | "proportional_sans" | "casual" | "cursive" | "small_caps";
   "text.font_size_percent": number;
   "text.layout.avoid_controls": boolean;
@@ -176,17 +179,28 @@ export interface LuxSettingValues {
   "ui.controls.auto_hide_ms": number;
   "ui.controls.hidden": readonly string[];
   "ui.controls.order": readonly string[];
+  "ui.controls.rtl_layout": "mirror" | "menus-only";
   "ui.controls.seek_step_ms": number;
   "ui.controls.volume_step": number;
-  "ui.fullscreen.lock_orientation": "none" | "landscape";
+  "ui.fullscreen.lock_orientation": "none" | "landscape" | "content";
   "ui.fullscreen.mode": "auto" | "element" | "pseudo" | "native_video";
+  "ui.fullscreen.swipe_gesture": boolean;
   "ui.keyboard_shortcuts.enabled": boolean;
+  "ui.layout.desktop": string;
+  "ui.layout.mobile": string;
+  "ui.layout.tv": string;
   "ui.motion.reduce": "platform" | "always" | "never";
   "ui.pip.auto_enter": boolean;
   "ui.pip.enabled": boolean;
   "ui.pip.mirror_captions": boolean;
   "ui.spatial_navigation": "auto" | "on" | "off";
   "ui.spinner.delay_ms": number;
+  "ui.theme.id": string;
+  "ui.theme.options": readonly string[];
+  "ui.theme.publishers": readonly string[];
+  "ui.theme.signature": "optional" | "required";
+  "ui.theme.trust.max_age_days": number;
+  "ui.theme.trust.update_url": string;
 }
 
 export type LuxSettingKey = keyof LuxSettingValues;

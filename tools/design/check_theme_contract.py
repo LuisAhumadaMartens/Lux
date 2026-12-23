@@ -1,12 +1,13 @@
 import argparse
 import copy
-import json
 import pathlib
 import re
 import sys
 
 import token_model
-from json_schema import Validator
+from check_tokens import CONTEXTS, read_json as load_json
+from json_schema import SchemaError, Validator
+from token_contract import check_pairs, check_ranges
 from theme_rules import rule_errors
 
 REPOSITORY = pathlib.Path(__file__).resolve().parents[2]
@@ -14,11 +15,6 @@ CONTRACT_DIRECTORY = pathlib.Path("design/contract")
 CASES = pathlib.Path("tools/design/theme_contract_cases.json")
 SETTING_NAME = re.compile(r"ui\.[a-z0-9_]+(\.[a-z0-9_]+)*\Z")
 LEVELS = ("optional", "required")
-
-
-def load_json(path):
-    with open(path, encoding="utf-8") as handle:
-        return json.load(handle)
 
 
 def defs(schema):
@@ -231,6 +227,7 @@ def filter_errors(contract, schema):
 def setting_errors(contract, schema):
     settings = contract["settings"]
     themeable = settings["themeable"]
+    members = settings["members"]
     found = []
     for key, level in themeable.items():
         if not SETTING_NAME.match(key):
@@ -240,10 +237,23 @@ def setting_errors(contract, schema):
     found += sets_differ("themeable settings", themeable, enum_of(defs(schema)["themeableSetting"]))
     required = [key for key, level in themeable.items() if level == "required"]
     found += sets_differ("required settings", required, schema["properties"]["settings"]["required"])
-    found += sets_differ("named member settings", settings["members"].values(), enum_of(defs(schema)["memberSetting"]))
-    found += sets_differ("named members", settings["members"], [
-        name for name in ("fit", "sizing", "aspectRatio") if name in schema["properties"]])
-    overlap = set(settings["neverThemeable"]) & (set(themeable) | set(settings["members"].values()))
+    found += sets_differ("named member settings", members.values(), enum_of(defs(schema)["memberSetting"]))
+    member_references = {
+        "fit": "#/properties/fit",
+        "sizing": "#/properties/sizing",
+        "aspectRatio": "#/$defs/aspectRatio",
+    }
+    found += sets_differ("named members", members, [
+        name for name in member_references if name in schema["properties"]])
+    typed_settings = defs(schema)["typedSettings"]["properties"]
+    for member, reference in member_references.items():
+        if member in members:
+            setting = members[member]
+            setting_schema = typed_settings.get(setting)
+            actual = setting_schema.get("$ref") if isinstance(setting_schema, dict) else None
+            found += value_differs(
+                f"named member {member} setting {setting} reference", reference, actual)
+    overlap = set(settings["neverThemeable"]) & (set(themeable) | set(members.values()))
     if overlap:
         found.append(f"settings: {', '.join(sorted(overlap))} is never themeable and is listed as themeable")
     return found
@@ -275,7 +285,32 @@ def token_errors(contract, catalogue):
         found += sets_differ(f"{tier} tokens", expected, actual)
         for name, kind in expected.items():
             if name in actual and actual[name] != kind:
-                found.append(f"{tier} token {name}: the contract has type {kind} and design/tokens has {actual[name]}")
+                found.append(f"{tier} token {name}: the contract has type {kind} and the staged theme has {actual[name]}")
+    types = {**contract["tokens"]["semantic"], **contract["tokens"]["component"]}
+    metadata = contract.get("tokenMetadata")
+    if not isinstance(metadata, dict):
+        return found + ["tokenMetadata must be an object"]
+    found += sets_differ("token metadata", types, metadata)
+    for token in catalogue.public:
+        fields = metadata.get(token.name)
+        if not isinstance(fields, dict):
+            found.append(f"{token.name}: missing token metadata")
+            continue
+        expected = {"description": token.description, "stability": token.stability}
+        if token.tier == "component":
+            expected["defaultAlias"] = token.alias
+            target = fields.get("defaultAlias")
+            if not isinstance(target, str) or contract["tokens"]["semantic"].get(target) != token.kind:
+                found.append(f"{token.name}: defaultAlias must name a semantic token of the same type")
+        if fields != expected:
+            found.append(f"{token.name}: metadata or default alias differs from the staged theme")
+        if fields.get("stability") not in ("stable", "experimental"):
+            found.append(f"{token.name}: unknown stability")
+    try:
+        check_pairs(contract.get("contrastPairs"), types)
+        check_ranges(contract.get("dimensionRanges"), types, CONTEXTS["density"])
+    except ValueError as error:
+        found.append(str(error))
     return found
 
 
@@ -312,15 +347,15 @@ def apply_edit(document, edit):
         raise ValueError(f"unknown edit {operation}")
 
 
-def manifest_errors(manifest, validator):
+def manifest_errors(manifest, validator, targets):
     found = validator.messages(manifest)
     if found:
         return found
-    found += [f"{location}: {message}" for location, message in rule_errors(manifest, validator)]
+    found += [f"{location}: {message}" for location, message in rule_errors(manifest, validator, targets)]
     return found
 
 
-def case_errors(cases, fixtures, validator):
+def case_errors(cases, fixtures, validator, targets):
     found = []
     seen = set()
     for case in cases:
@@ -331,7 +366,7 @@ def case_errors(cases, fixtures, validator):
         manifest = copy.deepcopy(fixtures[case["fixture"]])
         for edit in case["edits"]:
             apply_edit(manifest, edit)
-        problems = manifest_errors(manifest, validator)
+        problems = manifest_errors(manifest, validator, targets)
         if case["expect"] == "valid" and problems:
             found.append(f"case {name}: expected valid, got {problems[0]}")
         if case["expect"] == "invalid" and not problems:
@@ -341,19 +376,45 @@ def case_errors(cases, fixtures, validator):
     return found
 
 
-def fixture_errors(fixtures, validator):
+def fixture_errors(fixtures, validator, targets):
     found = []
     for name, manifest in sorted(fixtures.items()):
-        found += [f"fixture {name}: {message}" for message in manifest_errors(manifest, validator)]
+        found += [f"fixture {name}: {message}" for message in manifest_errors(manifest, validator, targets)]
     return found
 
 
 def load_fixtures(root):
-    directory = root / CONTRACT_DIRECTORY / "fixtures"
+    directory = root / "tools/design/fixtures"
     return {
         path.name.split(".")[0]: load_json(path)
         for path in sorted(directory.glob("*.theme.json"))
     }
+
+
+def has_theme_value(node):
+    if isinstance(node, list):
+        return any(has_theme_value(value) for value in node)
+    if isinstance(node, dict):
+        if "$value" in node or isinstance(node.get("colorSpace"), str):
+            return True
+        if "value" in node and node.get("unit") in ("px", "rem"):
+            return True
+        return any(has_theme_value(value) for value in node.values())
+    return False
+
+
+def design_value_errors(directory):
+    found = []
+    for path in sorted(directory.rglob("*")):
+        if not path.is_file() or path.suffix == ".md":
+            continue
+        if path.relative_to(directory).parts[:2] == ("contract", "corpus"):
+            continue
+        if path.suffix != ".json" or path.relative_to(directory).parts[0] not in ("contract", "icons"):
+            found.append(f"{path}: design data belongs in the contract or the default icon set")
+        elif path.name.endswith((".tokens.json", ".theme.json")) or has_theme_value(load_json(path)):
+            found.append(f"{path}: authored theme values belong outside design/")
+    return found
 
 
 def run(root):
@@ -362,12 +423,17 @@ def run(root):
     schema = load_json(root / CONTRACT_DIRECTORY / "theme.schema.json")
     fixtures = load_fixtures(root)
     cases = load_json(root / CASES)
-    found = agreement_errors(contract, schema)
-    found += token_errors(contract, token_model.load(root / "design" / "tokens"))
+    found = design_value_errors(root / "design")
+    found += agreement_errors(contract, schema)
+    found += token_errors(contract, token_model.load(root / "themes/classic/tokens"))
     found += icon_set_errors(contract, load_json(root / "design" / "icons" / "icons.json"))
-    validator = Validator(schema)
-    found += fixture_errors(fixtures, validator)
-    found += case_errors(cases, fixtures, validator)
+    try:
+        validator = Validator(schema)
+    except SchemaError as error:
+        return found + [f"schema: {error}"]
+    targets = set(contract["animations"]["targets"])
+    found += fixture_errors(fixtures, validator, targets)
+    found += case_errors(cases, fixtures, validator, targets)
     return found
 
 
@@ -375,7 +441,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Check the theme contract, schema, fixtures and cases.")
     parser.add_argument("--root", default=str(REPOSITORY), help="repository root")
     options = parser.parse_args(argv)
-    found = run(options.root)
+    try:
+        found = run(options.root)
+    except ValueError as error:
+        found = [str(error)]
     for message in found:
         print(f"theme contract: {message}", file=sys.stderr)
     if found:

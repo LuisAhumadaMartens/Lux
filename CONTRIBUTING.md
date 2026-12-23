@@ -11,7 +11,7 @@ contributions to the code.
 1. Read the [vision](docs/vision.md), the [architecture overview](docs/architecture/overview.md) and
    [how we work](docs/process.md).
 2. Check the [board](https://github.com/users/LuisAhumadaMartens/projects) and the
-   [open definitions](https://github.com/LuisAhumadaMartens/lux/issues?q=is%3Aopen+label%3Atype%3Adefinition).
+   [open definitions](https://github.com/LuisAhumadaMartens/Lux/issues?q=is%3Aopen+label%3Atype%3Adefinition).
    Work that is **blocked by** an open definition should not start until the definition is settled.
 
 ## Proposing a design change
@@ -433,7 +433,7 @@ builds there; to do so locally, run `vcpkg install --triplet=x64-windows-clang
 
 ### Design tokens
 
-The design tokens in `design/tokens/` generate CSS, TypeScript, Swift, Kotlin
+The design tokens in `themes/classic/tokens/` generate CSS, TypeScript, Swift, Kotlin
 and C++ outputs, which are committed. After editing a token, regenerate them
 with `python3 tools/design/generate_tokens.py` (Python 3.9+, standard library
 only); never edit a generated file. The C++ header is the header-only target
@@ -443,6 +443,16 @@ a JDK, the Kotlin compiler and, on macOS, Swift; the tools are pinned in
 `tools/design/package-lock.json` and the CI workflow.
 [Generated outputs](design/README.md#generated-outputs) explains the outputs,
 the unit mapping and colour handling, and lists the commands.
+
+### Official themes
+
+Official themes are folders under `themes/`, listed in order in `themes/index.json`; the first entry is the default
+look. Each folder holds `theme.json`, `tokens/`, `icons/`, `preview.svg` and `LICENCE`, and every file in it must
+pass `lux-theme check --strict`. The icons of a theme come from `design/icons/icons.json`: after changing that file,
+run `python3 tools/design/generate_theme_icons.py`, and `--check` fails on any difference. `python3
+tools/design/check_themes.py` checks the index against the folders; with `--tool <path to lux-theme>` it also runs
+the strict check on every listed theme. CI runs both whenever `design/`, `themes/` or `umbra/theme/` changes.
+[The theme folder reference](docs/architecture/theme-bundle.md) describes the format.
 
 ### Settings
 
@@ -641,6 +651,12 @@ that build them pass their HTML trees to the assembly step with `--subtree <rout
 other route or a collision with a documentation page. The weekly `Pages` run checks external links with retries.
 To run the same checks on demand without deploying, use `gh workflow run pages.yml --ref main`. The separate
 `Deploy Pages` workflow checks external links by default before publishing the site.
+
+[`tools/site/lychee.toml`](tools/site/lychee.toml) excludes the hosts that answer GitHub runner addresses with a
+refusal no site change can fix: GitHub's security pages return 404 to
+anonymous clients, cppreference.com and the Khronos registry return 403, gnu.org's old licence pages stall, and
+Google's Blogger hosts (`ads-developers.googleblog.com` and `testing.googleblog.com`) redirect runner addresses to a
+CAPTCHA page with a 429 status. Check any link to an excluded host by hand when you add it.
 
 The **Check documentation prose** job runs two more checks:
 

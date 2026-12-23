@@ -24,7 +24,8 @@ a `links` section, each with:
 - **scopes**: which files (`root`) or targets (`targets`) a rule applies to, the rule itself, and the entry IDs
   that scope may use;
 - **ports**: how ports are recognised (`penumbra/<port>/` directories, `penumbra::<port>` targets) and which
-  shared components every port may use (the interface, the live-protocol component and the reference player);
+  shared components every port may use (the interface, the live-protocol component, the reference player and
+  the platform subtitle character converter);
 - **entries**: exact `names` or `fnmatch`-style `patterns`, each with a mandatory `rationale`. The script rejects
   an entry without one.
 
@@ -33,10 +34,18 @@ them is still caught. Abseil and `Threads::Threads` are not: they encapsulate th
 The `lux-cli` scope is `direct_only`: it checks direct links against `lux::player`, `lux::desktop_ui` and the CLI's own `lux_cli_scenario` library.
 The public targets' own links are not checked by this scope.
 System-link exceptions do not apply to it.
+The `denied` scopes work the other way round: the walk from every `lux::*`, `lux-cli`, `umbra::*` and `penumbra::*` target fails when it reaches `lux_theme_tool`, so the Lottie converter of ADR-0069 never reaches a player.
+The `lux android jni` scope is also `direct_only`: the Android native library may link `umbra::c_api` and nothing else
+([Android packaging](android-packaging.md)).
 The `links.system_links` rule recognises raw operating-system link items, including explicitly named Apple
 frameworks, POSIX thread runtimes, `libm`, `libdl`, `librt` and the Windows system libraries used by the build.
 `Threads::Threads` is an explicitly approved system target. These are terminal edges for all layered targets and
 ports. Ordinary third-party libraries remain subject to the layer allowlists.
+
+`penumbra::subtitle_charset` is the one shared component that includes platform headers: it wraps each
+platform's own character converter for the [port contract](port-contract.md#subtitle-character-conversion). Ports
+link it and return it from `Port::GetSubtitleCharsetConverter`. It is not in any Umbra allowance, so an Umbra
+target that links it fails the link check.
 
 FFmpeg needs no entry. An Umbra scope allows only the entries above, so a libavformat header or library in `umbra/`
 fails both checks, and a port may use its platform libraries, so `penumbra/desktop` links libavformat for the
@@ -111,6 +120,7 @@ is part of the production build.
 | `links/cli_system_link` | `lux-cli` directly links the otherwise permitted `-pthread` system link |
 | `links/cli_conditional_active` and `links/cli_conditional_inactive` | A configuration-dependent direct link is checked when active and omitted when inactive |
 | `links/cli_absent` | Pass: no CLI target is present, as in a port-none build |
+| `links/player_links_theme_tool` | `lux::player` linking the Lottie converter `lux_theme_tool` |
 
 The link fixtures are tiny CMake projects that reuse `cmake/LuxLayering.cmake` and the parent build's
 toolchain settings; [`run_fixture.cmake`](../../test/build/layering/run_fixture.cmake) configures each one, runs

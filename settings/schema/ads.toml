@@ -76,6 +76,36 @@ since = "0.1.0"
 description = "IMA UI language. An empty value uses the browser or app language. On the next load, apply it before creating the provider."
 
 [[settings]]
+key = "ads.ima.sdk_load_timeout_ms"
+type = "integer"
+default = 5000
+range = { min = 1000, max = 30000 }
+unit = "ms"
+platforms = ["web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Maximum time to wait for the IMA SDK script to load, in milliseconds. When it does not load in time, the player reports one ad error and content plays. The default is 5000 and the supported range is 1000 to 30000. Changes apply on the next load."
+
+[[settings]]
+key = "ads.ima.omid_access_mode"
+type = "enum"
+default = "limited"
+values = [
+  { value = "limited", description = "Run Open Measurement verification scripts sandboxed, without access to the creative or the page." },
+  { value = "creative", description = "Give the viewability partner full access, for a player that runs inside a sandboxed iframe. Outside an iframe the player falls back to limited and reports one warning." },
+  { value = "full", description = "Give verification scripts direct access to the creative and the publisher page." },
+]
+unit = ""
+platforms = ["web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Open Measurement access mode that the IMA ad request carries as `omidAccessModeRules`, with `OmidVerificationVendor.OTHER` as the default for every vendor. The default is `limited`. Changes apply on the next ad request."
+
+[[settings]]
 key = "ads.ima.ppid"
 type = "string"
 default = ""

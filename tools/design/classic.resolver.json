@@ -1,0 +1,114 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/resolver.json",
+  "name": "Lux design tokens",
+  "version": "2025.10",
+  "description": "DTCG token sources and orthogonal player presentation contexts.",
+  "sets": {
+    "base": {
+      "description": "Primitive, semantic and component token tiers.",
+      "sources": [
+        {
+          "$ref": "../../themes/classic/tokens/primitives.tokens.json"
+        },
+        {
+          "$ref": "../../themes/classic/tokens/semantic.tokens.json"
+        },
+        {
+          "$ref": "../../themes/classic/tokens/components.tokens.json"
+        }
+      ]
+    }
+  },
+  "modifiers": {
+    "scheme": {
+      "description": "Colour scheme.",
+      "default": "dark",
+      "contexts": {
+        "dark": [],
+        "light": [
+          {
+            "$ref": "../../themes/classic/tokens/scheme-light.tokens.json"
+          }
+        ]
+      }
+    },
+    "contrast": {
+      "description": "Normal or high-contrast colors.",
+      "default": "normal",
+      "contexts": {
+        "normal": [],
+        "high": [
+          {
+            "$ref": "../../themes/classic/tokens/contrast-high.tokens.json"
+          }
+        ]
+      }
+    },
+    "density": {
+      "description": "Authored sizing context; does not activate a renderer or platform.",
+      "default": "desktop",
+      "contexts": {
+        "phone": [
+          {
+            "$ref": "../../themes/classic/tokens/density-phone.tokens.json"
+          }
+        ],
+        "tablet": [
+          {
+            "$ref": "../../themes/classic/tokens/density-tablet.tokens.json"
+          }
+        ],
+        "desktop": [],
+        "tv": [
+          {
+            "$ref": "../../themes/classic/tokens/density-tv.tokens.json"
+          }
+        ]
+      }
+    },
+    "motion": {
+      "description": "Full or reduced motion.",
+      "default": "full",
+      "contexts": {
+        "full": [],
+        "reduced": [
+          {
+            "$ref": "../../themes/classic/tokens/motion-reduced.tokens.json"
+          }
+        ]
+      }
+    },
+    "dynamic-range": {
+      "description": "SDR or HDR presentation values.",
+      "default": "sdr",
+      "contexts": {
+        "sdr": [],
+        "hdr": [
+          {
+            "$ref": "../../themes/classic/tokens/dynamic-range-hdr.tokens.json"
+          }
+        ]
+      }
+    }
+  },
+  "resolutionOrder": [
+    {
+      "$ref": "#/sets/base"
+    },
+    {
+      "$ref": "#/modifiers/scheme"
+    },
+    {
+      "$ref": "#/modifiers/contrast"
+    },
+    {
+      "$ref": "#/modifiers/density"
+    },
+    {
+      "$ref": "#/modifiers/motion"
+    },
+    {
+      "$ref": "#/modifiers/dynamic-range"
+    }
+  ]
+}

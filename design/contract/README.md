@@ -6,15 +6,16 @@ machine-readable form and the JSON Schema for the manifest that every theme fold
 folder, the contract and the rules, and
 [ADR-0070](../../docs/adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)
 defines sizing, fit and filter stacks. Format 1 and contract 1 are the first versions. Nothing at run time reads
-these files yet; the validator in `umbra::theme` and the generators read them as later issues of #1692 land.
+the schema yet. The validator in `umbra::theme` embeds `contract.json` when CMake configures, and the generators read the
+files as later issues of #1692 land.
 
 | File | Contents |
 |------|----------|
 | [`contract.json`](contract.json) | The contract: token names and types, icon identifiers, control identifiers, layout vocabulary, animation slots with their targets, animation properties and limits, filter operations and limits, themeable settings |
 | [`theme.schema.json`](theme.schema.json) | JSON Schema, draft 2020-12, for `theme.json`, the manifest at the root of a theme folder. It repeats the vocabulary of the contract |
-| [`fixtures/slate.theme.json`](fixtures/slate.theme.json) | Two rows, a visible track with a buffer bar, elapsed and total time on the left; animations for showing and hiding the controls, a play and pause morph and a spinner, each with a reduced-motion variant where it moves |
-| [`fixtures/thread.theme.json`](fixtures/thread.theme.json) | One inline row, a track that rests invisible and wakes on proximity, split time, dynamic sizing; no animation and no font, which is the smallest valid theme |
-| [`fixtures/harbour.theme.json`](fixtures/harbour.theme.json) | An edge-flush scrubber under a glass dock, chapter segments, remaining time on the right, an ambient fill, a hybrid mobile layout and two options; `cover` fit at 21:9, a bundled font, and animations that use a spring, a stagger, a morph between `from` and `to`, a dash offset, a clip morph, a token colour and gradient stops |
+| [`fixtures/slate.theme.json`](../../tools/design/fixtures/slate.theme.json) | Two rows, a visible track with a buffer bar, elapsed and total time on the left; animations for showing and hiding the controls, a play and pause morph and a spinner, each with a reduced-motion variant where it moves |
+| [`fixtures/thread.theme.json`](../../tools/design/fixtures/thread.theme.json) | One inline row, a track that rests invisible and wakes on proximity, split time, dynamic sizing; no animation and no font, which is the smallest valid theme |
+| [`fixtures/harbour.theme.json`](../../tools/design/fixtures/harbour.theme.json) | An edge-flush scrubber under a glass dock, chapter segments, remaining time on the right, an ambient fill, a hybrid mobile layout and two options; `cover` fit at 21:9, a bundled font, and animations that use a spring, a stagger, a morph between `from` and `to`, a dash offset, a clip morph, a token colour and gradient stops |
 
 In a real theme each manifest is named `theme.json` and sits beside the `tokens`, `icons`, `decorations` and
 `fonts` folders it refers to. Those files are not part of the fixtures, and the three names, like the font name
@@ -29,15 +30,33 @@ Example Sans, are placeholders.
 - The contract only grows within a major Lux release. A new token, control, icon, slot or operation raises the
   version and the schema and contract change together in one pull request.
 
+## Token contract
+
+`tokens` lists the public semantic and component names and their DTCG types. Each entry in `tokenMetadata`
+holds a description and stability. Component entries also carry the default semantic alias. The staged
+[classic sources](../../themes/classic/tokens/) repeat these fields as standalone DTCG documents. The design
+check compares their base metadata and default aliases with the contract. A theme owns its private primitives.
+
+`dimensionRanges` gives inclusive bounds in logical pixels for each density. The `default` entry applies
+to every public dimension without an explicit range. An omitted upper or lower bound leaves that end open.
+`target.minimum` has its own lower bound for each density.
+
+Each entry in `contrastPairs` names its foreground, background, optional backdrop and one role. Text requires
+4.5 to 1, graphics require 3 to 1 and disabled controls are exempt. A `large_text` pair names the `fontSize`
+and `fontWeight` tokens that determine whether it qualifies for 3 to 1 under ADR-0069.
+
 ## Checks
 
-`python3 tools/design/check_theme_contract.py` runs in the design-token job whenever `design/` or `tools/design/`
-changes. It fails when:
+`python3 tools/design/check_theme_contract.py` runs in the design-token job whenever `design/`, `tools/design/`
+or `themes/` changes. It fails when:
 
 - the schema and the contract disagree about the format and contract versions, schemes, icons, route
   identifiers, placeable controls, layout classes, slots, regions and items, animation slots, properties and
   limits, filter operations, parameter ranges and limits, or themeable settings;
-- the contract lists a token or a type that `design/tokens` does not, or the other way round;
+- a staged token disagrees with its contract name, type, description, stability or default alias;
+- a contrast pair omits its role, repeats another pair or refers to tokens of the wrong type;
+- a dimension range omits a density or gives its bounds in the wrong order;
+- an authored token value or a theme asset appears under `design/`;
 - the contract's icon list differs from `design/icons/icons.json`;
 - an example manifest fails the schema or the cross-reference rules below;
 - a case in [`tools/design/theme_contract_cases.json`](../../tools/design/theme_contract_cases.json) gives a
@@ -56,15 +75,39 @@ every manifest and case, and the validator in `umbra::theme` repeats them:
 - **Ambient filter.** When `ui.video.fill.filter` names a stack, in `settings` or in an option overlay, the stack
   must exist and must pass `#/$defs/ambientFilterStack`.
 
+## Colour vectors
+
+[`tools/design/fixtures/colour-vectors.json`](../../tools/design/fixtures/colour-vectors.json) is the one list of
+colour inputs and expected outputs that every implementation of the colour rules in ADR-0069 must reproduce. It
+holds three sections:
+
+- `colours`: DTCG colours (OKLCH, Display P3 and sRGB) with the sRGB, Display P3 and Rec. 2020 channels the
+  rules produce, including the lightness endpoints and both sides of the 0.000075 gamut boundary tolerance;
+- `rounding`: encoded channels that sit exactly on a tie at the fifth decimal place, with the ties-to-even result;
+- `contrast`: foreground and background pairs with the ratio in each palette and the tolerance to compare it
+  with, including the ADR-0069 override (4.556, 4.554 and 4.451), plus the sRGB channels a preview reads.
+
+Three tests read the file. `umbra_theme_unittests` (`colour_test.cc`) checks the resolver, `test_colour_vectors.py`
+checks the Python generator, and `playground-theme.test.mjs` checks the contrast arithmetic of the playground
+preview, which only ever works in sRGB. A change to the rounding mode, a transfer function or the gamut search
+fails at least one of them.
+
+`tools/design/colour_vectors.py` writes the file from the generator's gamut mapping and `--check` confirms it is
+current. It applies the power-of-2.4 transfer for Rec. 2020 that ADR-0069 requires for the palettes. The
+generator's token outputs keep the ITU-R BT.2020 curve for authored Rec. 2020 colours, as ADR-0068 decides, so
+the module swaps the transfer only while it builds the vectors.
+
 ## Themeable settings
 
 A theme's `settings` section may set only the keys in the `themeable` table of the contract, and must set every
 key marked `required`. The `fit`, `sizing` and `aspectRatio` members set `ui.video.fit`, `ui.size.mode` and
 `ui.size.aspect_ratio`, which `settings` may not repeat and an option overlay may set. The keys about trust,
 `ui.theme.signature`, `ui.theme.publishers`, `ui.theme.trust.update_url` and `ui.theme.trust.max_age_days`, are
-never themeable. The settings schema gains the matching `themeable` field in a later issue, and a check will then
-compare it with the contract. The dynamic aspect-ratio bounds accept an empty string for an unbounded ratio,
-and `ui.size.dynamic.follow_ads` accepts a boolean.
+never themeable. The settings validator and generator check every registered key against the contract. A key
+outside the two allow lists defaults to `no`. A named manifest member maps to an `optional` setting because
+the manifest may omit it. Feature issues register their own keys, and the check applies when each key lands.
+The three dynamic sizing settings are optional. The ratio bounds accept an empty string for an unbounded
+ratio, and `ui.size.dynamic.follow_ads` accepts a boolean.
 
 The schema checks the shape of each default and filter stack. A stack is either one to eight built-ins, with
 blur allowed only at the head, or one registered effect whose fallback follows the built-in grammar.

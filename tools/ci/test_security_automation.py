@@ -182,7 +182,8 @@ class CodeqlWorkflowTest(unittest.TestCase):
             self.assertNotIn("cmake", step.get("run", ""))
 
 
-PUBLIC_TOKEN = "${{ github.event_name != 'pull_request' && github.token || '' }}"
+PUBLIC_TOKEN = "${{ github.token }}"
+PUBLIC_TOKEN_WORKFLOW = "dependency-scan.yml"
 HEALTH_JOB = ("main-health.yml", "report")
 REPORT_JOB = ("daily-report.yml", "report")
 HEALTH_TOKEN = "${{ secrets.MAIN_HEALTH_TOKEN || github.token }}"
@@ -328,13 +329,14 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             ("codeql.yml", "scripts"), ("codeql.yml", "cxx"), ("codeql.yml", "cxx-pull-request"),
             ("fuzz-continuous.yml", "report"), ("scorecard.yml", "analysis"),
             ("cancel-closed-pr.yml", "cancel"), ("ci.yml", "duplicate-schedule"),
-            ("codeql.yml", "duplicate-schedule"), ("apple.yml", "duplicate-schedule"),
+            ("codeql.yml", "duplicate-schedule"), ("apple.yml", "duplicate-schedule"), ("android.yml", "duplicate-schedule"),
             HEALTH_JOB,
         }
         token_jobs = {
             HEALTH_JOB: "github.ref == 'refs/heads/main'",
             REPORT_JOB: "github.ref == 'refs/heads/main'",
             ("pages.yml", "external-links"):
+                "!cancelled() && needs.site.result == 'success' && "
                 "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && "
                 "(github.event_name == 'schedule' || inputs.external-links || "
                 "(github.event_name == 'workflow_dispatch' && "
@@ -352,6 +354,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             ("ci.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("codeql.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("apple.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
+            ("android.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
         }
         secret_jobs = {
             ("ci.yml", "coverage"):
@@ -382,7 +385,9 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                                 self.assertTrue(
                                     step["uses"].startswith("codecov/codecov-action@"))
                             self.assertEqual(job["if"], secret_jobs[(name, job_name)])
-                        if "github.token" in text.replace(PUBLIC_TOKEN, ""):
+                        if name == PUBLIC_TOKEN_WORKFLOW:
+                            text = text.replace(PUBLIC_TOKEN, "")
+                        if "github.token" in text:
                             self.assertIn((name, job_name), token_jobs)
                             self.assertEqual(job["if"], token_jobs[(name, job_name)])
 
@@ -416,6 +421,7 @@ class DependabotTest(unittest.TestCase):
             ("npm", "/tools/design"),
             ("npm", "/tools/site"),
             ("npm", "/tools/web/types"),
+            ("gradle", "/antumbra/android"),
             ("pip", "/tools/ci"),
         }
         self.assertEqual(len(self.updates_by_key), len(self.updates))

@@ -31,7 +31,8 @@ are described in [UI projection](ui-projection.md)
   values. `UiMachine` reads the injected `TickClock`, sequences the effects and publishes the snapshot.
 - Effects are values: `PlayerPlay`, `PlayerPause`, `PlayerSeek{position, precise}`, `PlayerSetVolume`,
   `PlayerSetMuted`, `PlayerToggleCaptions`, `PlayerSeekToLive`, `RequestPresentation`, `StartTimer`, `BackToApp`, `CustomAction`, `MenuChoice`,
-  `SkipAdRequested`, `SetCaptionMirroring{enabled}` and `AdClickThroughRequested`. A thin driver applies them to the player (ADR-0023) and to the embedder's runner.
+  `SkipAdRequested`, `SetCaptionMirroring{enabled}`, `AdClickThroughRequested`, `AdPauseRequested` and
+  `AdResumeRequested`. A thin driver applies them to the player (ADR-0023) and to the embedder's runner.
 - The machine reads no system clock and uses no randomness.
 
 ## Regions
@@ -226,12 +227,13 @@ them in order as the clock advances. Nothing sleeps.
 
 ## ViewModel and snapshots
 
-`ViewModel` has six sections, each with a `version` that increases whenever the section changes: **controls**,
+`ViewModel` has six sections for renderers, each with a `version` that increases whenever the section changes: **controls**,
 **menu**, **seek bar** (with the playhead), **focus** (target, restore target and the edges in each direction),
 **announcements** and **modes** (the playback phase, the spinner, the error panel with its catalogue code, the
 chrome, ad mode with its phase, input owner, skip owner and state, countdown and pod position, presentation, the PiP state (`suspended`, `held`, `restore`,
 `captions_mirrored`), layout direction). It holds no display text.
-Labels, value text and announcements are string keys with typed arguments.
+Labels, value text and announcements are string keys with typed arguments. A seventh, **layout**, carries the theme's
+regions, rows and items when the configuration names one; see [Theme layouts](#theme-layouts).
 
 - A step builds the next ViewModel and compares it with the published one. Nothing is published when nothing
   changed. When something changed, the machine calls the renderer's frame-request hook once, and the renderer calls
@@ -267,6 +269,14 @@ track, as a point or a range, in a muted colour once played, and draw nothing fo
 specification shows as part of the content. Seeks during a break stay disabled by the ad mode, and the AdManager
 applies `ads.seek.play_skipped_breaks` and the `X-RESTRICT` rules to the seeks that reach it.
 
+## Play and pause during ads
+
+During a break the play/pause button shows Play when the provider reports a paused ad. In every other ad phase it
+shows Pause. Activating the button or using an enabled media shortcut requests the corresponding action from the
+provider. The provider's event updates the label and icon. The content keeps its paused flag, playhead and pending
+play requests, including during a pre-roll or after the content has ended.
+[ADR-0073](../adr/0073-route-ad-band-playback-to-the-provider.md)
+
 ## Learn more
 
 `ad_learn_more` is the built-in control that opens the advertiser's page during an ad break
@@ -289,7 +299,7 @@ Renderers normalise physical input into intents. The keyboard map is data in `ke
 
 | Key | Intent | Effect |
 |-----|--------|--------|
-| `Space`, `k`, `MediaPlayPause` | `TogglePlay` | Toggles at once and sends `PlayerPlay` or `PlayerPause` |
+| `Space`, `k`, `MediaPlayPause` | `TogglePlay` | Requests play or pause from the ad provider during a break or from the player during content |
 | `MediaPlay`, `MediaPause` | `Play`, `Pause` | |
 | `j`, `l` | `SeekSteps(∓2)` | Seeks two steps (`ui.controls.seek_step_ms`) |
 | `ArrowLeft`, `ArrowRight` | `Navigate` | Desktop: seek one step. TV: wake the chrome and move focus |
@@ -325,10 +335,66 @@ the leading controls and then the trailing controls.
 - A focus change the platform makes itself arrives as `FocusControl{id}`. The machine accepts it for a focusable
   control and otherwise keeps its own target.
 
-**Right-to-left.** ADR-0028 left open whether the seek bar and transport controls mirror. The rule, for every
-renderer, is that the control bar does **not** mirror, following Material Design: time still runs left to right, and
-the seek bar's left and right still mean back and forward. Menus **do** mirror: with `rtl` set, left enters a
-submenu and right leaves it. `rtl` and the layout are in the modes section of the ViewModel.
+### Theme layouts
+
+`UiConfig::theme_layout` holds the layout a theme selected for the active class (ADR-0069, "Layout"). It is null when no
+theme is active, and every rule above applies unchanged. When it is set, `umbra::ui` consumes it:
+
+- The **layout section** lists the layout's regions in the order `top`, `centre`, `bottom`, `edge`. Each row holds its
+  items, and a `slot` item carries the ordered control names the slot resolves to. The `progress` item carries
+  `seek_bar`. `time_primary`, `time_secondary`, `title` and `spacer` carry no controls. The section also lists the ad
+  band, `ad_learn_more` and `skip_ad`, which every layout leaves to the player.
+- A slot holds the controls it lists that exist and are not hidden. The `rest` slot also receives every custom control
+  and every placeable built-in that no slot of the layout lists, in the order of `ui.controls.order`. A control that
+  two slots list is placed where the layout reaches it first.
+- The controls section follows the layout order: row by row and item by item, then the ad band. Tab and Shift+Tab
+  therefore walk the layout.
+- Left and right move along a row, and swap in a right-to-left control bar. Up and down move to the nearest focusable
+  item at the same position in the row above or below, so a renderer never reports geometry for focus. Rows without a
+  focusable item are skipped, and the ad band is the last row. A volume slider consumes up and down, so it has no
+  vertical edges and no vertical edge lands on it while another item of the row can take it.
+- The seek bar consumes left and right, so it forms a focus row of its own, directly above the other controls of its
+  layout row. In an inline layout, left and right therefore pass from the controls before the progress item to the
+  controls after it, and up reaches the seek bar. Tab keeps the left-to-right order of the layout.
+- A volume slider that would be alone in its row joins the end of the nearest row above that is not the seek bar, or
+  the start of the nearest one below, so that left or right can leave it. When the seek bar is the only other row,
+  left and right on the volume slider move to the seek bar.
+- A control the layout does not place has no edges. The seek bar is placed only by a `progress` item, so a layout that
+  omits it leaves the seek bar out of the graph and the controls order places it last.
+
+`LayoutSelector` in `umbra/theme/layout.h` chooses the layout. An empty `ui.layout.<class>` selects the manifest's
+`layoutDefaults` entry for the class, whatever the key order of `layouts`. A named layout must exist and serve the class.
+A failed selection returns a diagnostic with the rule `theme.layout.select` and keeps the previous layout. The settings
+keys that feed it arrive with the theme settings layer. The layout section is not yet one of the sections the C ABI
+projects; the projection belongs to the theming programme's C ABI issue.
+
+### Right-to-left controls
+
+In an Arabic or Hebrew interface, the play button starts on the right and elapsed time fills the seek bar from
+right to left. Setting `ui.controls.rtl_layout` to `menus-only` keeps the control bar and timeline left to right.
+Menus follow the locale in both modes. In a right-to-left menu, Left enters a submenu and Right leaves it.
+Both settings give the same layout in a left-to-right locale.
+
+The modes section exposes the locale direction as `rtl` and the effective bar direction as `control_bar_rtl`.
+Renderers lay out the leading and trailing slots from the bar's start edge. Logical control order, Tab order and
+media times stay stable. Pointer coordinates measured from the left edge map to `1 − x / width` on a mirrored
+timeline. Renderers apply the same mapping to the thumb, buffered ranges and ad markers. The machine publishes
+physical focus edges and interprets horizontal navigation, so a remote's Left key moves focus left and seeks
+forward on a mirrored timeline. The J and L shortcuts and accessibility increment actions keep their meanings.
+Changing the setting preserves the current focus target and playhead.
+
+Transport glyphs keep their conventional shapes when their buttons move across the bar. See
+[Microsoft’s mirroring guidance](https://learn.microsoft.com/en-us/globalization/fonts-layout/mirroring) and
+[UIKit playback semantics](https://developer.apple.com/documentation/uikit/uisemanticcontentattribute/playback).
+
+| Glyph | Direction on the bar |
+|-------|----------------------|
+| Play, pause | Keep the conventional right-pointing play triangle and vertical pause bars. |
+| Seek forward (fast-forward), seek back (rewind), skip ad | Keep the double triangles pointing right for fast-forward and left for rewind. The skip triangle points right towards its end bar. |
+| Seek slider | Keep the track and thumb shape. The fill starts at the timeline's start edge. |
+| Volume on, low, off | Keep the speaker and sound waves in their original orientation. |
+| Enter and exit fullscreen, picture-in-picture, captions | Keep the screen and caption symbols in their original orientation. |
+| Settings, error, dot, spinner, open external | Keep the original symbol. |
 
 ## Accessibility
 
@@ -413,6 +479,7 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 | `spinner_delay_ms` | `ui.spinner.delay_ms` | 500 |
 | `hidden_controls` | `ui.controls.hidden` | none |
 | `control_order` | `ui.controls.order` | built-in order |
+| `mirror_control_bar` | `ui.controls.rtl_layout` | `mirror` |
 | `pip_auto_enter` | `ui.pip.auto_enter` | off |
 | `pip_mirror_captions` | `ui.pip.mirror_captions` | on |
 | `ads_keyboard_shortcuts` | `ads.ui.keyboard_shortcuts_during_ads` | `media_keys_only` |

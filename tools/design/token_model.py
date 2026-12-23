@@ -4,6 +4,7 @@ import pathlib
 
 import check_tokens as source
 from color_gamut import resolve, web_color
+from token_contract import FONT_WEIGHTS, REM_PIXELS
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CSS_PATH = "antumbra/generated/design-tokens.css"
@@ -16,21 +17,14 @@ REFERENCE_PATH = "docs/api/cpp/lux/design_tokens/design_tokens.md"
 COMMAND = "python3 tools/design/generate_tokens.py"
 TIERS = ("primitive", "semantic", "component")
 PUBLIC_TIERS = ("semantic", "component")
-REM_PIXELS = 16
-FONT_WEIGHTS = {
-    "thin": 100, "hairline": 100, "extra-light": 200, "ultra-light": 200,
-    "light": 300, "normal": 400, "regular": 400, "book": 400, "medium": 500,
-    "semi-bold": 600, "demi-bold": 600, "bold": 700, "extra-bold": 800,
-    "ultra-bold": 800, "black": 900, "heavy": 900, "extra-black": 950,
-    "ultra-black": 950,
-}
 GENERIC_FAMILIES = frozenset({
     "serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui",
     "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "math", "emoji",
     "fangsong",
 })
+CSS_FAMILIES = {"inherit": "", "system": "system-ui"}
 MEDIA = {
-    ("theme", "light"): "(prefers-color-scheme: light)",
+    ("scheme", "light"): "(prefers-color-scheme: light)",
     ("contrast", "high"): "(prefers-contrast: more)",
     ("motion", "reduced"): "(prefers-reduced-motion: reduce)",
 }
@@ -188,6 +182,7 @@ class Token:
         self.tier = tier
         self.kind = kind
         self.description = ""
+        self.stability = "stable"
         self.deprecated = False
         self.css = css_name(self.segments)
         self.identifier = identifier(self.segments)
@@ -246,8 +241,10 @@ def check_collisions(tokens):
 
 def load(token_root):
     token_root = token_root.resolve()
-    resolver = source.read_json(token_root / "resolver.json")
-    if not isinstance(resolver, dict) or (
+    resolver_path = source.resolver_file(token_root)
+    resolver = source.read_resolver(resolver_path)
+    base = resolver_path.parent
+    if (
         resolver.get("$schema") != "https://www.designtokens.org/schemas/2025.10/resolver.json"
         or resolver.get("version") != "2025.10"
     ):
@@ -257,7 +254,7 @@ def load(token_root):
         fail("base Resolver set must reference primitive, semantic and component sources")
     tiers = {}
     for tier, reference in zip(TIERS, base_sources):
-        for path, _, _ in source.tokens_in(source.load_source(token_root, reference)):
+        for path, _, _ in source.tokens_in(source.load_source(base, reference)):
             if path in tiers:
                 fail(f"{display(path)} is defined in more than one tier")
             tiers[path] = tier
@@ -269,7 +266,7 @@ def load(token_root):
     defaults = {modifier.name: modifier.default for modifier in modifiers}
     tokens = {}
     for selection in selections:
-        tree = source.resolve_tree(token_root, resolver, selection)
+        tree = source.resolve_tree(base, resolver, selection)
         entries = {path: (kind, token) for path, kind, token in source.tokens_in(tree)}
         if set(entries) != set(tiers):
             fail(f"Resolver contexts must not add or remove tokens: {selection}")
@@ -283,6 +280,7 @@ def load(token_root):
                 fail(f"{display(path)} changes $type between Resolver contexts")
             if selection == defaults:
                 current.description = token.get("$description", "")
+                current.stability = token.get("$extensions", {}).get("com.lux", {}).get("stability", "stable")
                 current.deprecated = token.get("$deprecated", False)
             current.values.append(canonical(kind, resolved[path][1]))
             current.authored.append(authored_colors(kind, resolved[path][1]))
@@ -424,6 +422,8 @@ class CssWriter:
             return number_text(canonical(kind, raw))
         if kind == "fontFamily":
             names = [raw] if isinstance(raw, str) else raw
+            names = [CSS_FAMILIES.get(name, name) for name in names]
+            names = [name for name in names if name]
             return ", ".join(
                 name if name in GENERIC_FAMILIES
                 else '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
@@ -482,13 +482,19 @@ class CssWriter:
                 declarations = self.declarations(selection, changed)
                 attribute = f"data-lux-{modifier.name}"
                 media = MEDIA.get((modifier.name, context))
+                missing = f"[{attribute}]"
+                explicit = [f'[{attribute}="{context}"]']
+                if modifier.name == "scheme":
+                    missing += ", [data-lux-theme]"
+                    explicit.append(f':where([data-lux-theme="{context}"]):not([{attribute}])')
                 if media:
-                    blocks.append(((media,), (
-                        f":root:not([{attribute}])", f":host(:not([{attribute}]))"),
-                        declarations))
-                blocks.append(((), (
-                    f':root[{attribute}="{context}"]', f':host([{attribute}="{context}"])'),
-                    declarations))
+                    fallback = f":not({missing})"
+                    blocks.append(((media,), (f":root{fallback}", f":host({fallback})"), declarations))
+                selectors = [
+                    selector for condition in explicit
+                    for selector in (f":root{condition}", f":host({condition})")
+                ]
+                blocks.append(((), selectors, declarations))
         output = []
         for media, selectors, declarations in blocks:
             if not declarations:

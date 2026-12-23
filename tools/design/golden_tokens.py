@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from token_languages import override_chain
+from token_model import CSS_FAMILIES
 from color_gamut import gamut_map, narrowest_gamut, oklch_endpoint, rounded_oklch, to_xyz
 from token_model import CSS_PATH, MEDIA, REM_PIXELS, ROOT, SUPPORTS, alias_path, load
 
@@ -21,12 +22,10 @@ SCENARIOS = {
 }
 GAMUTS = ("srgb", "p3", "rec2020")
 LEVELS = ("srgb", "display-p3", "rec2020")
-SELECTOR = re.compile(
-    r':(?P<scope>root|host)'
-    r'(?:\[data-lux-(?P<rooted>[a-z-]+)="(?P<rooted_value>[a-z0-9-]+)"\]'
-    r'|:not\(\[data-lux-(?P<rooted_absent>[a-z-]+)\]\)'
-    r'|\(\[data-lux-(?P<hosted>[a-z-]+)="(?P<hosted_value>[a-z0-9-]+)"\]\)'
-    r'|\(:not\(\[data-lux-(?P<hosted_absent>[a-z-]+)\]\)\))?\Z')
+SCOPE = re.compile(r":root(?P<root>.*)|:host(?:\((?P<host>.+)\))?")
+ATTRIBUTE = re.compile(r'\[data-lux-([a-z-]+)="([a-z0-9-]+)"\]')
+ABSENT = re.compile(r":not\(\[data-lux-([a-z-]+)\](?:, \[data-lux-([a-z-]+)\])?\)")
+LEGACY = re.compile(r':where\(\[data-lux-theme="([a-z0-9-]+)"\]\):not\(\[data-lux-scheme\]\)')
 NUMBER = r"-?(?:\d+\.?\d*|\.\d+)"
 
 
@@ -156,21 +155,25 @@ def parse_css(text):
 
 
 def selector_match(selector, environment):
-    found = SELECTOR.fullmatch(selector)
-    if not found:
+    scoped = SCOPE.fullmatch(selector)
+    if not scoped:
         fail(f"unsupported selector {selector}")
-    if found["scope"] != environment["scope"]:
+    root = scoped["root"] is not None
+    if environment["scope"] != ("root" if root else "host"):
         return None
-    attribute = found["rooted"] or found["hosted"]
-    absent = found["rooted_absent"] or found["hosted_absent"]
-    if found["scope"] == "host" and found["rooted"] or found["scope"] == "root" and found["hosted"]:
-        fail(f"malformed scope selector {selector}")
-    if attribute:
-        value = found["rooted_value"] or found["hosted_value"]
-        return (0, 2, 0) if environment["attributes"].get(attribute) == value else None
-    if absent:
-        return (0, 2, 0) if absent not in environment["attributes"] else None
-    return (0, 1, 0)
+    condition = scoped["root"] if root else scoped["host"]
+    if not condition:
+        return (0, 1, 0)
+    attributes = environment["attributes"]
+    if found := ATTRIBUTE.fullmatch(condition):
+        matched = attributes.get(found[1]) == found[2]
+    elif found := ABSENT.fullmatch(condition):
+        matched = all(name not in attributes for name in found.groups() if name is not None)
+    elif found := LEGACY.fullmatch(condition):
+        matched = attributes.get("theme") == found[1] and "scheme" not in attributes
+    else:
+        fail(f"unsupported selector {selector}")
+    return (0, 2, 0) if matched else None
 
 
 def media_match(condition, environment):
@@ -368,6 +371,8 @@ def displayed_literals(colors, environment):
 
 def expected_css(token, index, catalogue, environment):
     value = token.values[index]
+    if token.kind == "fontFamily":
+        return [CSS_FAMILIES.get(name, name) for name in value if CSS_FAMILIES.get(name, name)]
     if token.kind not in {"color", "shadow"}:
         return value
     authored = token.authored[index]
@@ -476,7 +481,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
-        catalogue = load(root / "design/tokens")
+        catalogue = load(root / "themes/classic/tokens")
         if args.css is not None:
             label = "css"
             css = root / CSS_PATH if args.css is True else args.css

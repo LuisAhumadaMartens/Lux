@@ -218,6 +218,22 @@ TEST_F(UrlMachineTest, LoadingCreatesAUrlPlayerForTheUrlWithItsClockHeld) {
   EXPECT_EQ(Pull(), Names({"loadstart"}));
 }
 
+TEST_F(UrlMachineTest, ReplacementUrlWaitsForCreativeToReleaseOutput) {
+  Create();
+  auto creative = std::make_shared<int>(0);
+  Do([&] {
+    machine_->LoadUrl(Source());
+    machine_->AcquireOutput(creative);
+  });
+  EXPECT_EQ(port_.UrlPlayers().Created(), 0U);
+  creative.reset();
+  env_.FastForwardBy(absl::Milliseconds(20));
+  ASSERT_EQ(port_.UrlPlayers().Created(), 1U);
+  Advance();
+  EXPECT_FALSE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetReadyState(), player::ReadyState::kHaveEnoughData);
+}
+
 TEST_F(UrlMachineTest, TheFirstDescriptionGivesMetadataInSpecOrder) {
   Create();
   LoadUrl();
@@ -686,6 +702,24 @@ TEST_F(UrlMachineTest, ARecreatableErrorRestartsThePlayerAtThePlayhead) {
   Advance();
   EXPECT_EQ(TimeMs(), 3000);
   EXPECT_EQ(machine_->GetReadyState(), player::ReadyState::kHaveEnoughData);
+}
+
+TEST_F(UrlMachineTest, DeferredOutputRestoresTheLatestSeekPosition) {
+  ToPlaying();
+  Advance(3000);
+  auto stopping = std::make_shared<int>(0);
+  Do([&] {
+    static_cast<void>(machine_->ReleaseOutput());
+    machine_->AcquireOutput(stopping);
+    ASSERT_TRUE(machine_->Seek(MediaTime::FromSeconds(7)).ok());
+  });
+  EXPECT_EQ(port_.UrlPlayers().Created(), 1U);
+  stopping.reset();
+  env_.FastForwardBy(absl::Milliseconds(20));
+  ASSERT_EQ(port_.UrlPlayers().Created(), 2U);
+  EXPECT_EQ(Fake()->Config().start_position, MediaTime::FromSeconds(7));
+  Advance();
+  EXPECT_EQ(TimeMs(), 7000);
 }
 
 TEST_F(UrlMachineTest, RecreatingGivesUpAfterTheConfiguredAttempts) {

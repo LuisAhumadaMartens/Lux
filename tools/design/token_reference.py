@@ -49,16 +49,16 @@ def render_reference(catalogue, command):
         "\\file lux/design_tokens/design_tokens.h",
         "Design tokens as constexpr values, resolved for a context.",
         "",
-        f"Generated from design/tokens/ by `{command}`; do not edit it by hand.",
+        f"Generated from themes/classic/tokens/ by `{command}`; do not edit it by hand.",
         "",
         "\\namespace lux",
         "Lux's top-level namespace for design tokens.",
         "",
         f"\\namespace {namespace}",
-        "Design tokens for C++ renderers: contexts, value types and the resolved token set.",
+        "Design tokens for C++ renderers: contexts, value types, identifiers and the resolved token set.",
         "",
         "Resolve() evaluates every token for a Context, applying aliases and optional Overrides. The",
-        "[design token reference](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/reference/design-tokens.md)",
+        "[design token reference](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/reference/design-tokens.md)",
         "lists every token, its type and its default.",
         "",
     ]
@@ -77,11 +77,31 @@ def render_reference(catalogue, command):
                 "",
             ]
     lines += [
+        f"\\typedef {namespace}::Theme",
+        "Deprecated spelling of Scheme, retained for one minor release.",
+        "",
         f"\\struct {namespace}::Context",
         "One value of every modifier, which selects the resolved value of each token.",
         "",
     ]
+    lines += [
+        f"\\fn void {namespace}::Context::SetScheme(Scheme value)",
+        "Sets the selected scheme.",
+        "",
+        f"\\fn Scheme {namespace}::Context::GetScheme() const",
+        "Returns the selected scheme.",
+        "",
+        f"\\var Scheme {namespace}::Context::theme",
+        "Legacy aggregate member holding the scheme. During the one-minor-release grace period,",
+        "use GetScheme() and SetScheme() to read and write it. Existing designated initialisers can still use theme.",
+        "",
+        f"\\var {namespace}::kThemeValues",
+        "Deprecated spelling of kSchemeValues, retained for one minor release.",
+        "",
+    ]
     for modifier in catalogue.modifiers:
+        if modifier.name == "scheme":
+            continue
         lines += [
             f"\\var {modifier.type_name} {namespace}::Context::{modifier.snake}",
             f"The {modifier.name} context; {modifier.default} by default.",

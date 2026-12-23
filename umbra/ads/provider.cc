@@ -12,6 +12,24 @@
 
 namespace umbra::ads {
 
+namespace {
+
+ProviderResult InvalidPodIndex() {
+  return {.ok = false,
+          .provider_code = "invalid_pod_index",
+          .message = "the ad pod has no creative at this position"};
+}
+
+}
+
+ProviderResult ProviderLifecycle::StartScheduledAd(const AdBreak& ad_break,
+                                                   std::size_t pod_index) {
+  if (pod_index >= ad_break.pod.ads.size()) {
+    return InvalidPodIndex();
+  }
+  return StartAd(ad_break.pod.ads[pod_index]);
+}
+
 void ProviderLifecycle::OnTimedMetadata(const TimedMetadata& metadata) {
   static_cast<void>(metadata);
 }
@@ -59,6 +77,35 @@ ProviderResult BuiltInAdProvider::RequestAds(const AdRequest& request) {
 }
 
 ProviderResult BuiltInAdProvider::StartAd(const Ad& ad) {
+  const AdBreak* match = nullptr;
+  std::size_t pod_index = 0;
+  for (const AdBreak& ad_break : breaks_) {
+    for (std::size_t index = 0; index < ad_break.pod.ads.size(); ++index) {
+      if (ad_break.pod.ads[index].id == ad.id) {
+        if (match != nullptr) {
+          return {.ok = false,
+                  .provider_code = "ambiguous_ad",
+                  .message = "the ad id identifies multiple pod entries"};
+        }
+        match = &ad_break;
+        pod_index = index;
+      }
+    }
+  }
+  return StartCreative(ad, match, pod_index);
+}
+
+ProviderResult BuiltInAdProvider::StartScheduledAd(const AdBreak& ad_break,
+                                                   std::size_t pod_index) {
+  if (pod_index >= ad_break.pod.ads.size()) {
+    return InvalidPodIndex();
+  }
+  return StartCreative(ad_break.pod.ads[pod_index], &ad_break, pod_index);
+}
+
+ProviderResult BuiltInAdProvider::StartCreative(const Ad& ad,
+                                                const AdBreak* ad_break,
+                                                std::size_t pod_index) {
   if (destroyed_) {
     return {.ok = false,
             .provider_code = "destroyed",
@@ -67,31 +114,31 @@ ProviderResult BuiltInAdProvider::StartAd(const Ad& ad) {
   const std::uint64_t generation = ++ad_generation_;
   ++break_generation_;
   active_ad_ = ad;
+  paused_ = false;
   if (!IsOpenableClickThrough(active_ad_->click_through_url)) {
     active_ad_->click_through_url.clear();
   }
   elapsed_ = penumbra::TimeDelta::Zero();
+  const bool begin_break =
+      !active_break_ || ad_break == nullptr || active_break_id_ != ad_break->id;
   active_break_ = true;
-  active_break_id_ = breaks_.empty() ? std::string() : breaks_.front().id;
-  active_pod_position_ = 0;
-  active_pod_size_ = breaks_.empty() ? 1 : breaks_.front().pod.size;
-  if (!breaks_.empty()) {
-    const std::vector<Ad>& pod_ads = breaks_.front().pod.ads;
-    for (std::size_t index = 0; index < pod_ads.size(); ++index) {
-      if (pod_ads[index].id == ad.id) {
-        active_pod_position_ = index;
-        break;
-      }
-    }
+  active_break_id_ = ad_break == nullptr ? std::string() : ad_break->id;
+  active_pod_position_ = pod_index;
+  active_pod_size_ = 1;
+  if (ad_break != nullptr) {
+    active_pod_size_ =
+        ad_break->pod.size == 0 ? ad_break->pod.ads.size() : ad_break->pod.size;
   }
   last_quartile_ = 0;
   skippable_ = ad.skippable && ad.skip_offset.is_finite() &&
                ad.skip_offset == penumbra::TimeDelta::Zero();
-  const AdProviderEvent break_event =
-      Event(AdProviderEvent::Type::kAdBreakStart);
-  Emit(break_event);
-  if (generation != ad_generation_) {
-    return {};
+  if (begin_break) {
+    const AdProviderEvent break_event =
+        Event(AdProviderEvent::Type::kAdBreakStart);
+    Emit(break_event);
+    if (generation != ad_generation_) {
+      return {};
+    }
   }
   const AdProviderEvent event = Event(AdProviderEvent::Type::kAdStart);
   Emit(event);
@@ -106,7 +153,8 @@ ProviderResult BuiltInAdProvider::StartAd(const Ad& ad) {
 }
 
 ProviderResult BuiltInAdProvider::PauseAd() {
-  if (active_ad_) {
+  if (active_ad_ && !paused_) {
+    paused_ = true;
     const AdProviderEvent event = Event(AdProviderEvent::Type::kAdPause);
     Emit(event);
   }
@@ -114,7 +162,8 @@ ProviderResult BuiltInAdProvider::PauseAd() {
 }
 
 ProviderResult BuiltInAdProvider::ResumeAd() {
-  if (active_ad_) {
+  if (active_ad_ && paused_) {
+    paused_ = false;
     const AdProviderEvent event = Event(AdProviderEvent::Type::kAdResume);
     Emit(event);
   }

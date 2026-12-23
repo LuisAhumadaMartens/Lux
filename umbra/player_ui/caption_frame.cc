@@ -159,14 +159,21 @@ AxisPlacement InlineAxis(const player::TextCue& cue) {
   return axis;
 }
 
-AxisPlacement BlockAxis(const player::TextCue& cue, bool vertical_writing) {
+std::string_view WritingModeName(const player::TextCue& cue) {
+  if (!cue.vertical) {
+    return "horizontal";
+  }
+  return cue.vertical_growing_right ? "vertical_lr" : "vertical_rl";
+}
+
+AxisPlacement BlockAxis(const player::TextCue& cue) {
   AxisPlacement axis;
   if (cue.snap_to_lines && !IsAss(cue)) {
     const int line = SnapLine(cue);
     const int index = line < 0 ? std::max(0, -line - 1) : line;
     axis.lines = true;
     axis.offset = index;
-    if (vertical_writing || line < 0) {
+    if (cue.vertical ? !cue.vertical_growing_right : line < 0) {
       axis.from_end = true;
       axis.anchor = Anchor::kEnd;
     }
@@ -376,7 +383,7 @@ void WriteCue(ui::JsonWriter& out, const CollectedCue& collected) {
     out.String(cue.region);
   }
   out.Key("writing_mode");
-  out.String(vertical ? "vertical_rl" : "horizontal");
+  out.String(WritingModeName(cue));
   out.Key("direction");
   out.String(cue.right_to_left ? "rtl" : "ltr");
   out.Key("text_align");
@@ -396,7 +403,7 @@ void WriteCue(ui::JsonWriter& out, const CollectedCue& collected) {
                  ? "fixed"
                  : "flow");
   const AxisPlacement inline_axis = InlineAxis(cue);
-  const AxisPlacement block_axis = BlockAxis(cue, vertical);
+  const AxisPlacement block_axis = BlockAxis(cue);
   AxisPlacement horizontal = vertical ? block_axis : inline_axis;
   AxisPlacement vertical_axis = vertical ? inline_axis : block_axis;
   if (vertical) {
@@ -491,6 +498,57 @@ void WriteRegionBackgrounds(ui::JsonWriter& out,
   out.End(']');
 }
 
+bool HasRegionFlow(const player::TextCue& cue) {
+  return cue.region_mode != player::CueRegionMode::kPlaced &&
+         cue.has_region_box && !cue.region.empty() && !IsAss(cue) &&
+         std::isfinite(cue.region_x_percent) &&
+         std::isfinite(cue.region_y_percent) &&
+         std::isfinite(cue.region_width_percent) &&
+         std::isfinite(cue.region_height_percent);
+}
+
+void WriteRegionFlow(ui::JsonWriter& out, const CollectedCue& collected) {
+  const player::TextCue& cue = collected.cue;
+  const double x = Clamped(cue.region_x_percent, 0.0);
+  const double y = Clamped(cue.region_y_percent, 0.0);
+  out.Begin('{');
+  out.Key("track");
+  out.Int(static_cast<std::int64_t>(collected.track));
+  out.Key("region");
+  out.String(cue.region);
+  out.Key("x");
+  out.Double(x);
+  out.Key("y");
+  out.Double(y);
+  out.Key("width");
+  out.Double(
+      std::min(Clamped(cue.region_width_percent, 0.0), kFullPercent - x));
+  out.Key("height");
+  out.Double(
+      std::min(Clamped(cue.region_height_percent, 0.0), kFullPercent - y));
+  out.Key("scroll");
+  out.Bool(cue.region_mode == player::CueRegionMode::kScrollUp);
+  out.End('}');
+}
+
+void WriteRegionFlows(ui::JsonWriter& out,
+                      const std::vector<CollectedCue>& cues) {
+  std::vector<const CollectedCue*> written;
+  out.Begin('[');
+  for (const CollectedCue& collected : cues) {
+    if (!HasRegionFlow(collected.cue) ||
+        std::ranges::any_of(written, [&](const CollectedCue* earlier) {
+          return earlier->track == collected.track &&
+                 earlier->cue.region == collected.cue.region;
+        })) {
+      continue;
+    }
+    written.push_back(&collected);
+    WriteRegionFlow(out, collected);
+  }
+  out.End(']');
+}
+
 struct Collected {
   std::size_t showing = 0;
   std::vector<CollectedCue> cues;
@@ -574,6 +632,8 @@ std::string WriteDocument(const Collected& collected,
   out.End(']');
   out.Key("region_backgrounds");
   WriteRegionBackgrounds(out, collected.cues);
+  out.Key("region_flows");
+  WriteRegionFlows(out, collected.cues);
   out.Key("bitmap_cues");
   out.Begin('[');
   for (const player::BitmapCue& bitmap : collected.bitmaps) {

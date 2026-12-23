@@ -2,7 +2,7 @@
 
 [ADR-0017](../adr/0017-settings-schema-and-configuration.md) defines the schema, precedence, validation and apply
 modes. This page describes the generator that turns the schema into typed C++ and the `umbra::settings` runtime
-([#54](https://github.com/LuisAhumadaMartens/lux/issues/54)). The runtime lives in `umbra/settings/` and is a
+([#54](https://github.com/LuisAhumadaMartens/Lux/issues/54)). The runtime lives in `umbra/settings/` and is a
 non-installed target, `umbra::settings`: its headers use Abseil `Status` and Lux task runners, so they follow the
 same internal-header rule as `umbra/base/internal_include`. A public settings surface belongs to the SDK work.
 
@@ -46,7 +46,7 @@ values that map to the same enumerator or are not identifiers.
 
 ### Settings reference
 
-The `markdown` emitter ([#55](https://github.com/LuisAhumadaMartens/lux/issues/55)) writes the
+The `markdown` emitter ([#55](https://github.com/LuisAhumadaMartens/Lux/issues/55)) writes the
 [settings reference](../reference/settings/README.md) into `docs/reference/settings/`: an index, one page per key
 namespace (`abr.md`, `decode.md` and so on) and a machine-readable `index.json`. The documentation site picks the pages
 up under **Reference** with no navigation change. Each page opens with a visible "Generated file. Do not edit." notice,
@@ -102,9 +102,15 @@ std::int64_t attempts = store.Get(kNetworkRetryMaxAttempts);
 store.Reset(Layer::kUser, kNetworkRetryMaxAttempts);
 ```
 
-- **Layers**, lowest to highest: compiled default, `kPortDefault`, `kIntegrator`, `kUser`, `kSource`. `Get` returns the
-  highest layer that holds a value. `Reset(layer)` clears a whole layer and `Reset(layer, key)` one key; the lower value
-  shows through again.
+- **Layers** run from the compiled default through `kPortDefault`, the active theme,
+  `kIntegrator`, `kUser`, and `kSource`, in that order. `Get` returns the highest layer that holds
+  a value. `Reset(layer)` clears a whole layer and `Reset(layer, key)` clears one key.
+- **Theme activation** follows [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md).
+  `ReplaceTheme` validates and replaces the complete theme layer in one update. It rejects
+  unknown, repeated, or non-themeable keys and reports the first missing required key.
+  Validation failure preserves the active theme. `ClearTheme` removes the layer and
+  restores resolution through the remaining settings. A theme value leaves the snapshot's
+  integrator, user, and source override indicator clear.
 - **Validation.** A value that fails its type, range or allowed values, or a duration that is not a whole number of
   milliseconds, returns `InvalidArgument` (catalogue code `SettingsInvalid`, 8001) and leaves the store unchanged.
   Values are never clamped. The error detail context names `setting`, `setting_value`, `reason` and `allowed`.

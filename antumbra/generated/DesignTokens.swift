@@ -3,7 +3,7 @@
 #endif
 
 public enum DesignTokens {
-  public enum Theme: String, CaseIterable, Sendable {
+  public enum Scheme: String, CaseIterable, Sendable {
     case dark
     case light
 
@@ -67,25 +67,46 @@ public enum DesignTokens {
     }
   }
 
+  @available(*, deprecated, renamed: "Scheme")
+  public typealias Theme = Scheme
+
   public struct Context: Equatable, Sendable {
-    public var theme: Theme
+    public var scheme: Scheme
     public var contrast: Contrast
     public var density: Density
     public var motion: Motion
     public var dynamicRange: DynamicRange
 
+    @available(*, deprecated, renamed: "scheme")
+    public var theme: Scheme {
+      get { scheme }
+      set { scheme = newValue }
+    }
+
     public init(
-      theme: Theme = .dark,
+      scheme: Scheme = .dark,
       contrast: Contrast = .normal,
       density: Density = .desktop,
       motion: Motion = .full,
       dynamicRange: DynamicRange = .sdr
     ) {
-      self.theme = theme
+      self.scheme = scheme
       self.contrast = contrast
       self.density = density
       self.motion = motion
       self.dynamicRange = dynamicRange
+    }
+
+    @available(*, deprecated, message: "Use init(scheme:contrast:density:motion:dynamicRange:)")
+    public init(
+      theme: Scheme,
+      contrast: Contrast = .normal,
+      density: Density = .desktop,
+      motion: Motion = .full,
+      dynamicRange: DynamicRange = .sdr
+    ) {
+      self.init(scheme: theme, contrast: contrast, density: density, motion: motion,
+                dynamicRange: dynamicRange)
     }
   }
 
@@ -325,34 +346,34 @@ public enum DesignTokens {
         ?? select(Defaults.lux_token_color_saccent_splayed, context, [])
       lux_token_color_sborder_ssubtle =
         overrides.lux_token_color_sborder_ssubtle
-        ?? select(Defaults.lux_token_color_sborder_ssubtle, context, [.theme, .contrast])
+        ?? select(Defaults.lux_token_color_sborder_ssubtle, context, [.scheme, .contrast])
       lux_token_color_scontrol_sbackground =
         overrides.lux_token_color_scontrol_sbackground
-        ?? select(Defaults.lux_token_color_scontrol_sbackground, context, [.theme, .contrast])
+        ?? select(Defaults.lux_token_color_scontrol_sbackground, context, [.scheme, .contrast])
       lux_token_color_scontrol_sdisabled =
         overrides.lux_token_color_scontrol_sdisabled
-        ?? select(Defaults.lux_token_color_scontrol_sdisabled, context, [.theme, .contrast])
+        ?? select(Defaults.lux_token_color_scontrol_sdisabled, context, [.scheme, .contrast])
       lux_token_color_scontrol_sforeground =
         overrides.lux_token_color_scontrol_sforeground
-        ?? select(Defaults.lux_token_color_scontrol_sforeground, context, [.theme, .contrast])
+        ?? select(Defaults.lux_token_color_scontrol_sforeground, context, [.scheme, .contrast])
       lux_token_color_scontrol_shover =
         overrides.lux_token_color_scontrol_shover
-        ?? select(Defaults.lux_token_color_scontrol_shover, context, [.theme, .contrast])
+        ?? select(Defaults.lux_token_color_scontrol_shover, context, [.scheme, .contrast])
       lux_token_color_scontrol_spressed =
         overrides.lux_token_color_scontrol_spressed
-        ?? select(Defaults.lux_token_color_scontrol_spressed, context, [.theme, .contrast])
+        ?? select(Defaults.lux_token_color_scontrol_spressed, context, [.scheme, .contrast])
       lux_token_color_sfocus_sring =
         overrides.lux_token_color_sfocus_sring
-        ?? select(Defaults.lux_token_color_sfocus_sring, context, [.theme, .contrast])
+        ?? select(Defaults.lux_token_color_sfocus_sring, context, [.scheme, .contrast])
       lux_token_color_ssurface_sbase =
         overrides.lux_token_color_ssurface_sbase
-        ?? select(Defaults.lux_token_color_ssurface_sbase, context, [.theme, .contrast])
+        ?? select(Defaults.lux_token_color_ssurface_sbase, context, [.scheme, .contrast])
       lux_token_color_ssurface_selevated =
         overrides.lux_token_color_ssurface_selevated
-        ?? select(Defaults.lux_token_color_ssurface_selevated, context, [.theme, .contrast])
+        ?? select(Defaults.lux_token_color_ssurface_selevated, context, [.scheme, .contrast])
       lux_token_color_ssurface_soverlay =
         overrides.lux_token_color_ssurface_soverlay
-        ?? select(Defaults.lux_token_color_ssurface_soverlay, context, [.theme, .contrast])
+        ?? select(Defaults.lux_token_color_ssurface_soverlay, context, [.scheme, .contrast])
       lux_token_color_ssurface_sscrim =
         overrides.lux_token_color_ssurface_sscrim
         ?? select(Defaults.lux_token_color_ssurface_sscrim, context, [])
@@ -361,10 +382,10 @@ public enum DesignTokens {
         ?? select(Defaults.lux_token_color_stext_sdisabled, context, [])
       lux_token_color_stext_sprimary =
         overrides.lux_token_color_stext_sprimary
-        ?? select(Defaults.lux_token_color_stext_sprimary, context, [.theme, .contrast])
+        ?? select(Defaults.lux_token_color_stext_sprimary, context, [.scheme, .contrast])
       lux_token_color_stext_ssecondary =
         overrides.lux_token_color_stext_ssecondary
-        ?? select(Defaults.lux_token_color_stext_ssecondary, context, [.theme, .contrast])
+        ?? select(Defaults.lux_token_color_stext_ssecondary, context, [.scheme, .contrast])
       lux_token_elevation_smodal =
         overrides.lux_token_elevation_smodal
         ?? select(Defaults.lux_token_elevation_smodal, context, [])
@@ -621,7 +642,7 @@ public enum DesignTokens {
   }
 
   enum Modifier {
-    case theme
+    case scheme
     case contrast
     case density
     case motion
@@ -632,8 +653,8 @@ public enum DesignTokens {
     var index = 0
     for modifier in modifiers {
       switch modifier {
-      case .theme:
-        index = index * Theme.allCases.count + context.theme.position
+      case .scheme:
+        index = index * Scheme.allCases.count + context.scheme.position
       case .contrast:
         index = index * Contrast.allCases.count + context.contrast.position
       case .density:
@@ -680,7 +701,7 @@ public enum DesignTokens {
 
   private enum Defaults {
     static let lux_token_color_saccent_splayed: [Color] = [
-        srgb(0.05468, 0.64721, 0.91393),
+        wide(.displayP3, 0.25632, 0.57877, 0.96966, 1.0, 0.0, 0.58777, 0.99991),
       ]
     static let lux_token_color_sborder_ssubtle: [Color] = [
         srgb(0.39218, 0.45491, 0.54507),
@@ -719,7 +740,7 @@ public enum DesignTokens {
         srgb(0.79617, 0.83531, 0.88225),
       ]
     static let lux_token_color_sfocus_sring: [Color] = [
-        srgb(0.05468, 0.64721, 0.91393),
+        wide(.displayP3, 0.25632, 0.57877, 0.96966, 1.0, 0.0, 0.58777, 0.99991),
         srgb(0.99978, 0.99993, 0.0001),
         srgb(0.01172, 0.41178, 0.63142),
         srgb(0.0, 0.0, 0.0),
@@ -867,7 +888,7 @@ public enum DesignTokens {
         72.0,
       ]
     static let lux_token_typography_sfont_ufamily_sui: [[String]] = [
-        ["system-ui"],
+        ["inherit", "system"],
       ]
     static let lux_token_typography_sfont_usize_sbody: [Double] = [
         17.0,

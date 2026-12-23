@@ -13,6 +13,24 @@ lux_add_fuzz_target(
   LIBRARIES umbra::base)
 
 lux_add_fuzz_target(
+  NAME der_reader_fuzzer
+  SOURCES der_reader_fuzzer/der_reader_fuzzer.cc
+  CORPUS der_reader_fuzzer/corpus
+  LIBRARIES umbra::base)
+
+lux_add_fuzz_target(
+  NAME x509_certificate_fuzzer
+  SOURCES x509_certificate_fuzzer/x509_certificate_fuzzer.cc
+  CORPUS x509_certificate_fuzzer/corpus
+  LIBRARIES umbra::base)
+
+lux_add_fuzz_target(
+  NAME timestamp_token_fuzzer
+  SOURCES timestamp_token_fuzzer/timestamp_token_fuzzer.cc
+  CORPUS timestamp_token_fuzzer/corpus
+  LIBRARIES umbra::base)
+
+lux_add_fuzz_target(
   NAME clear_key_fuzzer
   SOURCES clear_key_fuzzer/clear_key_fuzzer.cc
   CORPUS clear_key_fuzzer/corpus
@@ -60,8 +78,16 @@ if(LUX_FUZZING)
   lux_add_fuzz_target(
     NAME ffmpeg_decoder_fuzzer
     SOURCES ffmpeg_decoder_fuzzer/ffmpeg_decoder_fuzzer.cc
-    CORPUS ffmpeg_decoder_fuzzer/corpus
+    CORPUS ffmpeg_decoder_fuzzer/corpus ffmpeg_decoder_fuzzer/regressions
     LIBRARIES penumbra_ffmpeg_fuzz_decode)
+endif()
+
+if(TARGET penumbra::desktop_crypto)
+  lux_add_fuzz_target(
+    NAME crypto_signature_fuzzer
+    SOURCES crypto_signature_fuzzer/crypto_signature_fuzzer.cc
+    CORPUS crypto_signature_fuzzer/corpus
+    LIBRARIES penumbra::desktop_crypto)
 endif()
 
 if(TARGET penumbra::desktop_udp)
@@ -128,6 +154,38 @@ lux_add_fuzz_target(
   SOURCES steering_manifest_fuzzer/steering_manifest_fuzzer.cc
   CORPUS steering_manifest_fuzzer/corpus
   LIBRARIES umbra::fetch)
+
+lux_add_fuzz_target(
+  NAME theme_bundle_fuzzer
+  SOURCES theme_bundle_fuzzer/theme_bundle_fuzzer.cc
+  CORPUS theme_bundle_fuzzer/corpus
+  LIBRARIES umbra::theme)
+
+if(TARGET lux_theme_tool)
+  lux_add_fuzz_target(
+    NAME lottie_import_fuzzer
+    SOURCES lottie_import_fuzzer/lottie_import_fuzzer.cc
+    CORPUS lottie_import_fuzzer/corpus
+    LIBRARIES lux_theme_tool umbra::theme)
+endif()
+
+lux_add_fuzz_target(
+  NAME theme_colour_fuzzer
+  SOURCES theme_colour_fuzzer/theme_colour_fuzzer.cc
+  CORPUS theme_colour_fuzzer/corpus
+  LIBRARIES umbra::theme)
+
+lux_add_fuzz_target(
+  NAME theme_manifest_fuzzer
+  SOURCES theme_manifest_fuzzer/theme_manifest_fuzzer.cc
+  CORPUS theme_manifest_fuzzer/corpus
+  LIBRARIES umbra::theme)
+
+lux_add_fuzz_target(
+  NAME theme_svg_fuzzer
+  SOURCES theme_svg_fuzzer/theme_svg_fuzzer.cc
+  CORPUS theme_svg_fuzzer/corpus
+  LIBRARIES umbra::theme)
 
 lux_add_fuzz_target(
   NAME mp4_demuxer_fuzzer
@@ -426,7 +484,13 @@ lux_add_fuzz_target(
   SOURCES srt_parser_fuzzer/srt_parser_fuzzer.cc
   CORPUS srt_parser_fuzzer/corpus
   DICT srt_parser_fuzzer/srt_parser_fuzzer.dict
-  LIBRARIES umbra::player)
+  LIBRARIES umbra::player penumbra::subtitle_charset)
+
+lux_add_fuzz_target(
+  NAME vertical_orientation_fuzzer
+  SOURCES vertical_orientation_fuzzer/vertical_orientation_fuzzer.cc
+  CORPUS vertical_orientation_fuzzer/corpus
+  LIBRARIES umbra::text)
 
 lux_add_fuzz_target(
   NAME webvtt_fuzzer

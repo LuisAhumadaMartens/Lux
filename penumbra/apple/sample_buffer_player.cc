@@ -3,6 +3,7 @@
 #include <CoreMedia/CMFormatDescription.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -18,6 +19,8 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/time/time.h"
+#include "penumbra/apple/audio_session_attachment.h"
+#include "penumbra/apple/audio_session_controller.h"
 #include "penumbra/apple/core_media_convert.h"
 #include "penumbra/apple/sample_buffer_session.h"
 #include "penumbra/apple/sample_buffer_video_feed.h"
@@ -120,6 +123,8 @@ TimeDelta DurationOf(const EncodedSample& sample) {
   return *duration;
 }
 
+enum class GrantPolicy : uint8_t { kIssue, kWithhold };
+
 struct WriteContext {
   StreamInfo info;
   CMVideoFormatDescriptionRef video_format = nullptr;
@@ -132,6 +137,16 @@ absl::Status ChangeConfiguration(const Track& track, const StreamInfo& next,
   if (next.type() != track.type) {
     return absl::InvalidArgumentError(
         "a configuration change cannot change the stream type");
+  }
+  const bool same_codec = next.codec == context.info.codec;
+  const bool same_audio_config =
+      track.type != StreamType::kAudio ||
+      (next.aac_framing == context.info.aac_framing &&
+       std::ranges::equal(next.codec_config.span(),
+                          context.info.codec_config.span()));
+  if (!same_codec || !same_audio_config) {
+    return absl::UnimplementedError(
+        "the track cannot change codec or audio configuration in place");
   }
   context.info = next;
   context.info.track_id = track.Id();
@@ -243,6 +258,18 @@ class Core final : public std::enable_shared_from_this<Core> {
   }
 
   void Open() {
+    if (feed_ != nullptr) {
+      session_->WatchDecodingResumption(
+          [weak = weak_from_this(), control = control_] {
+            static_cast<void>(control->PostTask(
+                [weak] {
+                  if (auto core = weak.lock()) {
+                    core->Update();
+                  }
+                },
+                absl::ZeroDuration()));
+          });
+    }
     session_->Hold(MediaTime::Zero());
     position_ = MediaTime::Zero();
     Update();
@@ -289,7 +316,8 @@ class Core final : public std::enable_shared_from_this<Core> {
     track->last_duration = prepared->last_duration;
     track->granted = false;
     track->grant_max = 0;
-    Update();
+    Update(GrantPolicy::kWithhold);
+    PostUpdate();
     return absl::OkStatus();
   }
 
@@ -312,7 +340,8 @@ class Core final : public std::enable_shared_from_this<Core> {
     track->granted = false;
     track->grant_max = 0;
     track->input_ended = true;
-    Update();
+    Update(GrantPolicy::kWithhold);
+    PostUpdate();
     return absl::OkStatus();
   }
 
@@ -368,12 +397,35 @@ class Core final : public std::enable_shared_from_this<Core> {
     if (const absl::Status status = controller_.SetRate(rate); !status.ok()) {
       return status;
     }
+    playing_.store(rate > 0.0, std::memory_order_release);
     if (session_->Audio() != nullptr) {
       session_->Audio()->SetMuted(rate > 0.0 && (rate < minimum_audible_rate_ ||
                                                  rate > maximum_audible_rate_));
     }
     Update();
     return absl::OkStatus();
+  }
+
+  [[nodiscard]] bool IsPlaying() const {
+    return playing_.load(std::memory_order_acquire);
+  }
+
+  void RequestPlayback(PlaybackRequest request) {
+    playing_.store(request == PlaybackRequest::kResume,
+                   std::memory_order_release);
+    static_cast<void>(control_->PostTask(
+        [weak = weak_from_this(), request]() {
+          auto player = weak.lock();
+          if (player == nullptr || player->stopped_ ||
+              player->callbacks_ == nullptr) {
+            return;
+          }
+          CallbackScope const scope;
+          static_cast<void>(player->callbacks_->OnEvent(
+              {.ticket = player->ticket_,
+               .detail = PlaybackRequested{.request = request}}));
+        },
+        absl::ZeroDuration()));
   }
 
   absl::Status SetPreservesPitch(bool preserves_pitch) {
@@ -428,6 +480,7 @@ class Core final : public std::enable_shared_from_this<Core> {
       return absl::OkStatus();
     }
     stopped_ = true;
+    session_->WatchDecodingResumption({});
     session_->CancelWakes();
     session_->Hold(session_->Now());
     for (Track& track : tracks_) {
@@ -498,7 +551,8 @@ class Core final : public std::enable_shared_from_this<Core> {
     tick_armed_ = false;
     ++tick_id_;
     eos_wake_ = MediaTime::Unknown();
-    Update();
+    Update(GrantPolicy::kWithhold);
+    PostUpdate();
   }
 
   void Fail(const absl::Status& status) {
@@ -573,9 +627,8 @@ class Core final : public std::enable_shared_from_this<Core> {
   }
 
   absl::Status RendererStatus() const {
-    if (session_->Video() != nullptr) {
-      if (const absl::Status status = session_->Video()->Status();
-          !status.ok()) {
+    if (feed_ != nullptr) {
+      if (const absl::Status status = feed_->Status(); !status.ok()) {
         return status;
       }
     }
@@ -645,7 +698,17 @@ class Core final : public std::enable_shared_from_this<Core> {
     }
   }
 
-  void Update() {
+  void PostUpdate() {
+    static_cast<void>(control_->PostTask(
+        [weak = weak_from_this()] {
+          if (auto core = weak.lock()) {
+            core->Update();
+          }
+        },
+        absl::ZeroDuration()));
+  }
+
+  void Update(GrantPolicy policy = GrantPolicy::kIssue) {
     if (stopped_) {
       return;
     }
@@ -691,7 +754,8 @@ class Core final : public std::enable_shared_from_this<Core> {
     ApplyClock(decision.clock_running);
     for (size_t index = 0; index < tracks_.size(); ++index) {
       Track& track = tracks_[index];
-      if (std::ranges::find(decision.grantable, track.Id()) !=
+      if (policy == GrantPolicy::kIssue &&
+          std::ranges::find(decision.grantable, track.Id()) !=
               decision.grantable.end() &&
           !track.granted && !track.input_ended &&
           track.staged.size() < track.per_grant) {
@@ -706,9 +770,14 @@ class Core final : public std::enable_shared_from_this<Core> {
     ScheduleWakes();
   }
 
+  [[nodiscard]] bool HasBacklog(const Track& track) const {
+    return track.type == StreamType::kVideo && feed_ != nullptr &&
+           feed_->Recovering() && !feed_->Suspended();
+  }
+
   void ScheduleWakes() {
     for (Track& track : tracks_) {
-      if (!track.staged.empty() && !track.wake_armed) {
+      if ((!track.staged.empty() || HasBacklog(track)) && !track.wake_armed) {
         track.wake_armed = true;
         const uint32_t id = track.Id();
         session_->WakeWhenReady(
@@ -801,6 +870,7 @@ class Core final : public std::enable_shared_from_this<Core> {
   double minimum_audible_rate_ = 0.0;
   double maximum_audible_rate_ = 0.0;
   double applied_rate_ = 0.0;
+  std::atomic<bool> playing_ = false;
   bool clock_started_ = false;
   bool tick_armed_ = false;
   uint64_t tick_id_ = 0;
@@ -811,13 +881,61 @@ class Core final : public std::enable_shared_from_this<Core> {
   MediaTime eos_wake_ = MediaTime::Unknown();
 };
 
+class SessionPlayback final : public PlaybackControl {
+ public:
+  explicit SessionPlayback(std::weak_ptr<Core> core) : core_(std::move(core)) {}
+
+  [[nodiscard]] bool IsPlaying() const override {
+    const std::shared_ptr<Core> core = core_.lock();
+    return core != nullptr && core->IsPlaying();
+  }
+  void Pause() override { Request(PlaybackRequest::kPause); }
+  void Resume() override { Request(PlaybackRequest::kResume); }
+
+ private:
+  void Request(PlaybackRequest request) {
+    if (const std::shared_ptr<Core> core = core_.lock(); core != nullptr) {
+      core->RequestPlayback(request);
+    }
+  }
+
+  std::weak_ptr<Core> core_;
+};
+
 class SampleBufferPlayer final : public Player {
  public:
   explicit SampleBufferPlayer(std::shared_ptr<Core> core)
       : core_(std::move(core)) {}
   SampleBufferPlayer(const SampleBufferPlayer&) = delete;
   SampleBufferPlayer& operator=(const SampleBufferPlayer&) = delete;
-  ~SampleBufferPlayer() override { static_cast<void>(core_->Stop()); }
+  ~SampleBufferPlayer() override {
+    static_cast<void>(core_->Stop());
+    audio_session_.reset();
+  }
+
+  void AttachAudioSession(const AudioSessionConfig& config,
+                          const AudioSessionFactory& factory, bool has_audio) {
+    if (!has_audio || !factory) {
+      return;
+    }
+    session_playback_ = std::make_unique<SessionPlayback>(core_);
+    absl::StatusOr<std::unique_ptr<AudioSessionAttachment>> attached =
+        factory(config, *session_playback_);
+    if (attached.ok()) {
+      audio_session_ = *std::move(attached);
+    } else {
+      session_playback_.reset();
+    }
+  }
+
+  absl::Status SetAudioSessionSettings(
+      const AudioSessionSettings& settings) override {
+    if (audio_session_ != nullptr) {
+      audio_session_->SetPolicy(settings.resume_after_interruption,
+                                settings.pause_on_route_loss);
+    }
+    return absl::OkStatus();
+  }
 
   absl::Status WriteSamples(SeekTicket ticket, uint32_t track_id,
                             std::span<const EncodedSample> samples) override {
@@ -828,7 +946,7 @@ class SampleBufferPlayer final : public Player {
     static_cast<void>(ticket);
     static_cast<void>(track_id);
     static_cast<void>(fragment);
-    return absl::UnimplementedError(
+    return absl::InvalidArgumentError(
         "the sample-buffer player takes samples only");
   }
   absl::Status EndOfStream(SeekTicket ticket, uint32_t track_id) override {
@@ -865,6 +983,8 @@ class SampleBufferPlayer final : public Player {
 
  private:
   std::shared_ptr<Core> core_;
+  std::unique_ptr<SessionPlayback> session_playback_;
+  std::unique_ptr<AudioSessionAttachment> audio_session_;
 };
 
 absl::Status ValidateOptions(const SampleBufferPlayerOptions& options) {
@@ -1000,12 +1120,16 @@ absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
   if (!controller.ok()) {
     return controller.status();
   }
+  const AudioSessionFactory audio_session =
+      std::move(dependencies.audio_session);
   auto core = std::make_shared<Core>(
       config.initial_ticket, std::move(callbacks), std::move(dependencies),
       std::move(tracks), *std::move(controller), config.preserves_pitch,
       config);
   core->Open();
-  return std::make_unique<SampleBufferPlayer>(std::move(core));
+  auto player = std::make_unique<SampleBufferPlayer>(std::move(core));
+  player->AttachAudioSession(config.audio_session, audio_session, has_audio);
+  return std::unique_ptr<Player>(std::move(player));
 }
 
 }

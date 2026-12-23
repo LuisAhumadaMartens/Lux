@@ -798,17 +798,20 @@ TEST(Menu, AnOpenSubmenuClosesWhenItsItemGoes) {
 TEST(Menu, RightToLeftMirrorsSubmenuNavigation) {
   UiConfig config;
   config.rtl = true;
-  Harness harness(config);
-  harness.Send(SetMenu{.root = SampleMenu()});
-  harness.Prepare(true);
-  harness.Send(Activate{.id = ControlId::kSettings});
-  harness.Send(Navigate{.direction = Direction::kLeft});
-  EXPECT_EQ(harness.Snapshot()->menu.path.size(), 1U);
-  harness.Send(Navigate{.direction = Direction::kRight});
-  EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
-  EXPECT_TRUE(harness.Snapshot()->menu.open);
-  harness.Send(Navigate{.direction = Direction::kRight});
-  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  for (const bool mirror : {false, true}) {
+    config.mirror_control_bar = mirror;
+    Harness harness(config);
+    harness.Send(SetMenu{.root = SampleMenu()});
+    harness.Prepare(true);
+    harness.Send(Activate{.id = ControlId::kSettings});
+    harness.Send(Navigate{.direction = Direction::kLeft});
+    EXPECT_EQ(harness.Snapshot()->menu.path.size(), 1U);
+    harness.Send(Navigate{.direction = Direction::kRight});
+    EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
+    EXPECT_TRUE(harness.Snapshot()->menu.open);
+    harness.Send(Navigate{.direction = Direction::kRight});
+    EXPECT_FALSE(harness.Snapshot()->menu.open);
+  }
 }
 
 TEST(Menu, ThereIsNoSettingsButtonWithoutAMenu) {
@@ -1018,7 +1021,7 @@ TEST(AdMode, KeyboardShortcutSettingAppliesToEveryValue) {
     harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi});
     harness.ClearEffects();
     harness.Send(KeyboardInput{.intent = *KeyToIntent("Space")});
-    EXPECT_EQ(Count<PlayerPause>(harness), allows_media_keys);
+    EXPECT_EQ(Count<AdPauseRequested>(harness), allows_media_keys);
     harness.ClearEffects();
     harness.Send(KeyboardInput{.intent = *KeyToIntent("m")});
     EXPECT_EQ(Count<PlayerSetMuted>(harness), allows_media_keys);
@@ -1111,6 +1114,52 @@ TEST(Focus, DirectionsWakeTheChromeAndMoveFocusOnTv) {
   EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kSeekBar);
   harness.Send(Navigate{.direction = Direction::kDown});
   EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kPlayPause);
+}
+
+TEST(Focus, LiveBarDirectionKeepsTheTargetAndChangesItsPhysicalNeighbour) {
+  UiConfig config = TvConfig();
+  config.rtl = true;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(FocusControl{.id = ControlId::kPlayPause});
+  harness.Send(Navigate{.direction = Direction::kLeft});
+  const auto mirrored = harness.Snapshot();
+  ASSERT_EQ(mirrored->focus.target, ControlId::kMute);
+  EXPECT_TRUE(mirrored->modes.control_bar_rtl);
+
+  config.mirror_control_bar = false;
+  harness.Machine().SetConfig(config);
+  const auto menus_only = harness.Snapshot();
+  EXPECT_TRUE(menus_only->modes.rtl);
+  EXPECT_FALSE(menus_only->modes.control_bar_rtl);
+  EXPECT_GT(menus_only->focus.version, mirrored->focus.version);
+  EXPECT_EQ(menus_only->focus.target, ControlId::kMute);
+  harness.Send(Navigate{.direction = Direction::kLeft});
+  EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kPlayPause);
+}
+
+TEST(Seeking, PhysicalArrowsFollowTheBarAndLogicalShortcutsKeepTheirMeaning) {
+  for (const bool rtl : {false, true}) {
+    for (const bool mirror : {false, true}) {
+      UiConfig config;
+      config.rtl = rtl;
+      config.mirror_control_bar = mirror;
+      Harness harness(config);
+      harness.Prepare(true);
+      const Direction forward =
+          rtl && mirror ? Direction::kLeft : Direction::kRight;
+      harness.Send(Navigate{.direction = forward});
+      ASSERT_NE(LastOf<PlayerSeek>(harness), nullptr);
+      EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 5'000'000);
+      harness.Send(FocusControl{.id = ControlId::kSeekBar});
+      harness.ClearEffects();
+      harness.Send(Navigate{.direction = forward});
+      ASSERT_NE(LastOf<PlayerSeek>(harness), nullptr);
+      EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 10'000'000);
+      harness.Send(*KeyToIntent("l"));
+      EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 20'000'000);
+    }
+  }
 }
 
 TEST(Focus, SlidersConsumeTheirOwnAxis) {

@@ -34,7 +34,7 @@
     ],
     "ports": {
       "root": "penumbra",
-      "shared": ["interface", "protocol", "reference_player"],
+      "shared": ["interface", "protocol", "reference_player", "subtitle_charset"],
       "rule": "Ports depend on the Penumbra interface and their platform, never on each other (architecture overview, section 1, rule 2)."
     },
     "entries": [
@@ -149,11 +149,26 @@
         "rule": "The CLI links the public Lux player and desktop UI targets and its own scenario library directly.",
         "direct_only": true,
         "allow": ["lux-player-target", "lux-desktop-ui-target", "lux-cli-scenario-target"]
+      },
+      {
+        "name": "lux android jni",
+        "targets": ["lux_android_jni"],
+        "rule": "The Android native library links Umbra's public C API directly and no port, platform library or other Umbra target.",
+        "direct_only": true,
+        "allow": ["umbra-c-api-target"]
+      }
+    ],
+    "denied": [
+      {
+        "name": "no animation importer in the player",
+        "targets": ["lux::*", "lux-cli", "umbra::*", "penumbra::*"],
+        "deny": ["lux_theme_tool"],
+        "rule": "The Lottie converter is a theme-authoring tool that runs on the author's machine (ADR-0069, Animation): no Lux player, port, Umbra module or CLI may link it, directly or transitively, so the player never contains a Lottie reader."
       }
     ],
     "ports": {
       "targets": ["penumbra::*"],
-      "shared": ["penumbra::interface", "penumbra::protocol", "penumbra::reference_player"],
+      "shared": ["penumbra::interface", "penumbra::protocol", "penumbra::reference_player", "penumbra::subtitle_charset"],
       "rule": "A port may link its platform libraries and the Penumbra interface, but never another port (architecture overview, section 1, rule 2)."
     },
     "entries": [
@@ -205,6 +220,12 @@
         "names": ["lux_cli_scenario"],
         "traverse": false,
         "rationale": "The scenario parser is a static library of the CLI itself, split out so that unit tests and the fuzzer link it without the player; it links only Abseil strings."
+      },
+      {
+        "id": "umbra-c-api-target",
+        "names": ["umbra::c_api"],
+        "traverse": false,
+        "rationale": "The Android JNI library is the Antumbra binding of Umbra's public C API; the C API target encapsulates the Umbra modules behind it."
       }
     ]
   }

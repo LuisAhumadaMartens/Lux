@@ -15,12 +15,16 @@ on:
       - design/icons/icons.json
       - docs/architecture/apple-packaging.md
       - docs/api/swift/**
+      - perf/budgets.yaml
       - tools/apple/**
+      - tools/perf/budgets.py
       - tools/ci/classify_apple.py
       - tools/ci/require_apple_jobs.py
       - penumbra/apple/**
       - penumbra/interface/**
       - test/api_conformance/ad_timelines/**
+      - test/api_conformance/traces/**
+      - test/conformance_driver/**
       - umbra/**
       - vcpkg.json
   schedule:
@@ -128,6 +132,9 @@ jobs:
       - name: Check Swift ad timeline cases
         run: python3 tools/apple/ad_timeline_cases.py --check
 
+      - name: Check Swift event trace cases
+        run: python3 tools/apple/event_trace_cases.py --check
+
       - name: Check Swift playback example
         run: python3 -m unittest discover -s tools/apple -p 'test_swift_example.py'
 
@@ -156,6 +163,9 @@ jobs:
 
       - name: Package the XCFramework as a release dry run
         run: python3 tools/apple/package_xcframework.py build/apple/Lux.xcframework build/apple/package
+
+      - name: Check the XCFramework archive size
+        run: python3 tools/perf/budgets.py check-artifact-size size-apple-xcframework build/apple/package/Lux.xcframework.zip
 
       - name: Upload the XCFramework release dry run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -248,16 +258,16 @@ jobs:
             "${args[@]}"
           xcrun xcresulttool get test-results summary --path "$GITHUB_WORKSPACE/build/apple/results/Tests.xcresult" |
             python3 -c 'import json, sys; data = json.load(sys.stdin); print("Passed tests:", data["passedTests"]); sys.exit(0 if data["passedTests"] > 0 and data["failedTests"] == 0 else 1)'
-          if [[ "$DEVICE" == "Apple TV" && "$SANITIZER" == none ]]; then
+          if [[ "$SANITIZER" == none ]]; then
             xcodebuild test -project RemoteTesting/LuxRemote.xcodeproj -scheme LuxRemote \
-              -destination "platform=tvOS Simulator,id=$udid" -parallel-testing-enabled NO \
+              -destination "platform=${{ matrix.platform }},id=$udid" -parallel-testing-enabled NO \
               ARCHS=arm64 \
               -resultBundlePath "$GITHUB_WORKSPACE/build/apple/results/Remote.xcresult" \
               -derivedDataPath "$GITHUB_WORKSPACE/build/apple/DerivedData-Remote" \
               -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
               -maximum-test-execution-time-allowance 180
             xcrun xcresulttool get test-results summary --path "$GITHUB_WORKSPACE/build/apple/results/Remote.xcresult" |
-              python3 -c 'import json, sys; data = json.load(sys.stdin); print("Passed remote tests:", data["passedTests"]); sys.exit(0 if data["passedTests"] > 0 and data["failedTests"] == 0 else 1)'
+              python3 -c 'import json, sys; data = json.load(sys.stdin); print("Passed UI tests:", data["passedTests"]); sys.exit(0 if data["passedTests"] > 0 and data["failedTests"] == 0 else 1)'
           fi
       - name: Convert XCTest results to JUnit
         if: always()

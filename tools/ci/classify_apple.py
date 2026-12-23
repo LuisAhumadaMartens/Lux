@@ -6,6 +6,8 @@ from classify_changes import changed_files
 APPLE_FILES = frozenset({
     ".github/workflows/apple.yml",
     "docs/architecture/apple-packaging.md",
+    "perf/budgets.yaml",
+    "tools/perf/budgets.py",
     "tools/ci/classify_apple.py",
     "tools/ci/require_apple_jobs.py",
 })
@@ -15,6 +17,8 @@ APPLE_PREFIXES = (
     "antumbra/generated/apple/",
     "docs/api/swift/",
     "test/api_conformance/ad_timelines/",
+    "test/api_conformance/traces/",
+    "test/conformance_driver/",
 )
 GENERATED_DIRECTORY = "antumbra/generated/"
 

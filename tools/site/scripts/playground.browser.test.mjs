@@ -81,6 +81,41 @@ after(async () => {
   }
 });
 
+test("scheme and its legacy attribute override the system colour scheme on roots and hosts", async () => {
+  const page = await browser.newPage({ colorScheme: "light" });
+  try {
+    await page.goto(url);
+    const values = await page.evaluate(async () => {
+      const cssUrl = document.querySelector('link[href$="design-tokens.css"]').href;
+      const styles = new CSSStyleSheet();
+      styles.replaceSync(await (await fetch(cssUrl)).text());
+      const host = document.body.appendChild(document.createElement("div"));
+      host.attachShadow({ mode: "open" }).adoptedStyleSheets = [styles];
+      return [document.documentElement, host].map((element) => {
+        const surface = () => getComputedStyle(element).getPropertyValue("--lux-color-surface-base").trim();
+        const media = surface();
+        element.setAttribute("data-lux-theme", "dark");
+        const legacyDark = surface();
+        element.setAttribute("data-lux-scheme", "light");
+        const explicitLight = surface();
+        element.setAttribute("data-lux-theme", "light");
+        element.setAttribute("data-lux-scheme", "dark");
+        const explicitDark = surface();
+        element.removeAttribute("data-lux-theme");
+        element.removeAttribute("data-lux-scheme");
+        return { media, legacyDark, explicitLight, explicitDark };
+      });
+    });
+    for (const { media, legacyDark, explicitLight, explicitDark } of values) {
+      assert.notEqual(media, legacyDark);
+      assert.equal(explicitLight, media);
+      assert.equal(explicitDark, legacyDark);
+    }
+  } finally {
+    await page.close();
+  }
+});
+
 test("live edits update aliases, report contrast and round-trip on a prefixed site", async () => {
   const page = await browser.newPage({ colorScheme: "dark" });
   try {
@@ -118,6 +153,38 @@ test("live edits update aliases, report contrast and round-trip on a prefixed si
   }
 });
 
+test("large text preview follows the resolved size and weight", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.route("**/tokens/contract.json", async (route) => {
+      const response = await route.fetch();
+      const contract = await response.json();
+      const pair = contract.contrastPairs.find(({ foreground }) => foreground === "color.text.primary");
+      Object.assign(pair, {
+        role: "large_text", fontSize: "typography.font_size.body", fontWeight: "typography.font_weight.medium",
+      });
+      await route.fulfill({ response, json: contract });
+    });
+    await page.goto(url);
+    await page.getByText("Semantic · typography", { exact: true }).click();
+    const size = page.getByLabel("typography.font_size.body", { exact: true });
+    const weight = page.getByLabel("typography.font_weight.medium", { exact: true });
+    const row = page.getByRole("row").filter({ hasText: "color.text.primary / color.surface.base" });
+    await size.fill("18.66px");
+    await weight.fill("699");
+    assert.match(await row.innerText(), /4\.5:1 in preview/);
+    await weight.fill("700");
+    assert.match(await row.innerText(), /3:1 in preview/);
+    await size.fill("18.65px");
+    assert.match(await row.innerText(), /4\.5:1 in preview/);
+    await size.fill("1.5rem");
+    await weight.fill("400");
+    assert.match(await row.innerText(), /3:1 in preview/);
+  } finally {
+    await page.close();
+  }
+});
+
 test("shows shipped colours in OKLCH and accepts, previews and exports OKLCH edits", async () => {
   const page = await browser.newPage({ colorScheme: "dark" });
   try {
@@ -128,8 +195,9 @@ test("shows shipped colours in OKLCH and accepts, previews and exports OKLCH edi
     const background = page.getByLabel("color.control.background", { exact: true });
     const buttonContrast = page.getByRole("row").filter({ hasText: "player.button.foreground / player.button.background" });
     assert.match(await page.getByLabel("color.accent.played", { exact: true }).getAttribute("placeholder"),
-      /^oklch\(68\.48% 0\.1479 237\.32\)$/);
-    assert.equal(await page.getByLabel("Pick color.accent.played", { exact: true }).inputValue(), "#0ea5e9");
+      /^rgb\(0% 58\.777% 99\.991%\)$/);
+    assert.match(await background.getAttribute("placeholder"), /^oklch\(/);
+    assert.equal(await page.getByLabel("Pick color.accent.played", { exact: true }).inputValue(), "#0096ff");
     assert.match(await buttonContrast.innerText(), /Meets 4\.5:1 in preview/);
 
     await foreground.fill("oklch(76% 0.27 220)");
@@ -177,7 +245,7 @@ test("exports edits as a patch and changed token files, and rejects an unexporta
     await page.getByLabel("color.accent.played", { exact: true }).fill("#ff8800");
     assert.match(await status.innerText(), /^1 override ready\.$/);
     const text = await patch.inputValue();
-    assert.match(text, /^diff --git a\/design\/tokens\/primitives\.tokens\.json b\//);
+    assert.match(text, /^diff --git a\/themes\/classic\/tokens\/primitives\.tokens\.json b\//);
     assert.match(text, /^\+\s+"hex": "#ff8800"$/m);
     assert.match(text, /^\+\s+"\$value": "\{playground\.color\.accent\.played\.value\}",$/m);
     const links = await page.locator("#export-files a").evaluateAll((anchors) =>

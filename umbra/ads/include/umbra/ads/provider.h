@@ -1,6 +1,7 @@
 #ifndef UMBRA_ADS_PROVIDER_H_
 #define UMBRA_ADS_PROVIDER_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -105,6 +106,8 @@ class ProviderLifecycle {
   virtual void OnTimedMetadata(const TimedMetadata& metadata);
   virtual void SetEventCallback(AdProviderEventCallback callback) = 0;
   virtual void Destroy() = 0;
+  [[nodiscard]] virtual ProviderResult StartScheduledAd(const AdBreak& ad_break,
+                                                        std::size_t pod_index);
 };
 
 class BuiltInAdProvider final : public ProviderLifecycle {
@@ -116,6 +119,8 @@ class BuiltInAdProvider final : public ProviderLifecycle {
   [[nodiscard]] ProviderCapabilities Capabilities() const override;
   [[nodiscard]] ProviderResult RequestAds(const AdRequest& request) override;
   [[nodiscard]] ProviderResult StartAd(const Ad& ad) override;
+  [[nodiscard]] ProviderResult StartScheduledAd(const AdBreak& ad_break,
+                                                std::size_t pod_index) override;
   [[nodiscard]] ProviderResult PauseAd() override;
   [[nodiscard]] ProviderResult ResumeAd() override;
   [[nodiscard]] ProviderResult SkipAd() override;
@@ -135,6 +140,8 @@ class BuiltInAdProvider final : public ProviderLifecycle {
   [[nodiscard]] const std::vector<AdBreak>& Breaks() const;
 
  private:
+  ProviderResult StartCreative(const Ad& ad, const AdBreak* ad_break,
+                               std::size_t pod_index);
   void Emit(const AdProviderEvent& event) const;
   [[nodiscard]] AdProviderEvent Event(AdProviderEvent::Type type) const;
 
@@ -152,6 +159,7 @@ class BuiltInAdProvider final : public ProviderLifecycle {
   bool skippable_ = false;
   bool active_break_ = false;
   bool destroyed_ = false;
+  bool paused_ = false;
 };
 
 }

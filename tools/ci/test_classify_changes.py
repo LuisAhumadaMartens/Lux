@@ -244,10 +244,12 @@ class ClassifyChangesTest(unittest.TestCase):
 
     def test_design_token_path_filter(self):
         tokens = [
-            "design/tokens/semantic.tokens.json", "tools/design/generate_tokens.py",
+            "themes/classic/tokens/semantic.tokens.json", "tools/design/generate_tokens.py",
             "antumbra/generated/DesignTokens.ts", "antumbra/design_tokens/CMakeLists.txt",
             ".github/workflows/ci.yml", "tools/ci/require_ci_jobs.py",
             "docs/reference/design-tokens.md", "web/lux_player_element.mjs",
+            "design/contract/contract.json", "themes/another/theme.json", "umbra/theme/bundle.cc",
+            "docs/reference/theme-format.md",
         ]
         unrelated = [
             "design/README.md", "docs/guide.md", "umbra/example.cc", "CMakeLists.txt",
@@ -260,12 +262,12 @@ class ClassifyChangesTest(unittest.TestCase):
         for path in unrelated:
             with self.subTest(path=path):
                 self.assertFalse(classify_changes.needs_tokens(path))
-        self.write("docs/reference/design-tokens.md")
+        self.write("docs/reference/theme-format.md")
         self.compare(self.commit())
         self.assertEqual(
             self.output(),
             "cxx=false\ntokens=true\ncpp_reference=false\nav_sync=false\n")
-        self.write("design/tokens/semantic.tokens.json")
+        self.write("themes/classic/tokens/semantic.tokens.json")
         self.compare(self.commit())
         self.assertEqual(
             self.output(),
@@ -274,7 +276,7 @@ class ClassifyChangesTest(unittest.TestCase):
     def test_site_path_filters(self):
         site = [
             "docs/guide.md", "docs/cpp-features.md", "docs/api/cpp/base.md",
-            "design/brand/lux-badge.svg",
+            "brand/lux-badge.svg", "themes/classic/tokens/resolver.json", "design/contract/contract.json",
             "tools/site/astro.config.mjs", "tools/site/pnpm-lock.yaml",
             "tools/vale/styles/config/vocabularies/Lux/accept.txt",
             ".typos.toml", ".vale.ini", "settings/schema/player.toml",

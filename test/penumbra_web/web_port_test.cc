@@ -25,6 +25,7 @@
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/interface/subtitle_charset.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/web/mse/media_source_driver.h"
 
@@ -222,6 +223,15 @@ TEST_F(WebPortTest, ReportsTheBrowserMemoryEstimate) {
   EXPECT_EQ((*created)->GetDeviceMemorySignals().device_memory_gib, 0.5);
 }
 
+TEST_F(WebPortTest, ProvidesTheSubtitleCharsetConverter) {
+  const auto converter = port_->GetSubtitleCharsetConverter();
+  ASSERT_NE(converter, nullptr);
+  EXPECT_EQ(converter->Decode(SubtitleCharset::kShiftJis, "\x82\xa0"), "あ");
+  EXPECT_EQ(converter->Decode(SubtitleCharset::kGb18030, "\xc4\xe3"), "你");
+  EXPECT_FALSE(
+      converter->Decode(SubtitleCharset::kShiftJis, "\x82").has_value());
+}
+
 TEST_F(WebPortTest, NeedsAClockToBeCreated) {
   EXPECT_EQ(CreateWebPort({}).status().code(),
             absl::StatusCode::kInvalidArgument);
@@ -348,6 +358,17 @@ TEST_F(WebPortTest, CreatesAMediaSourcePlayerForTheStreams) {
   EXPECT_EQ(request.buffers[0].mime_type, "video/mp4; codecs=\"avc1.640028\"");
   EXPECT_EQ(request.buffers[1].mime_type, "audio/mp4; codecs=\"mp4a.40.2\"");
   EXPECT_FALSE(source_.Closed());
+  EXPECT_THAT(logs_,
+              ElementsAre("web_output_selected path=mse reason=preferred:2"));
+}
+
+TEST_F(WebPortTest, MediaElementAloneChecksTheMuxersOutputType) {
+  ASSERT_TRUE(port_->SetControlTaskRunner(runner_).ok());
+  source_.unsupported_types.insert("video/mp4; codecs=\"avc1.640028\"");
+  EXPECT_EQ(CreatePlayer({VideoConfig()}).status().code(),
+            absl::StatusCode::kUnimplemented);
+  EXPECT_EQ(output_->drivers, 1);
+  EXPECT_THAT(logs_, IsEmpty());
 }
 
 TEST_F(WebPortTest, AllowsOnePlayerUntilItIsDestroyed) {
@@ -367,6 +388,7 @@ TEST_F(WebPortTest, RejectedStreamsDoNotHoldTheMediaElement) {
   text.info.format = TextInfo{};
   EXPECT_EQ(CreatePlayer({text}).status().code(),
             absl::StatusCode::kUnimplemented);
+  EXPECT_THAT(logs_, IsEmpty());
   EXPECT_TRUE(CreatePlayer({VideoConfig()}).ok());
 }
 

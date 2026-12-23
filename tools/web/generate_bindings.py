@@ -5,6 +5,7 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+EVENT_DETAILS = {"outputcommitted": "LuxOutputCommittedDetail"}
 SPEC = ROOT / "web/bindings.json"
 OUTPUT = ROOT / "web/lux.d.ts"
 HEADER = """import type { LuxSettingKey, LuxSettingValues } from "./generated/settings.mjs";
@@ -62,6 +63,7 @@ export interface LuxStyledCue {
   readonly fadeInSeconds: number;
   readonly fadeOutSeconds: number;
   readonly vertical: boolean;
+  readonly verticalGrowingRight?: boolean;
   readonly sizeIsRegionExtent: boolean;
   readonly rightToLeft: boolean;
   readonly rubyAnnotation: string;
@@ -244,6 +246,13 @@ export interface LuxPlayError extends DOMException {
   readonly detail?: LuxErrorDetail;
 }
 
+export type LuxOutputPath = "mse" | "webcodecs";
+
+export interface LuxOutputCommittedDetail {
+  type: "outputcommitted";
+  path: LuxOutputPath;
+}
+
 export interface LuxPlayerCreateOptions {
   readonly video?: HTMLMediaElement;
 }
@@ -367,6 +376,7 @@ export interface LuxModule {
   readonly _lux_ui_dispatch?: (ui: bigint, intent: number) => number;
   readonly _lux_ui_dispatch_key?: (ui: bigint, key: number, keySize: number, handled: number) => number;
   readonly _lux_ui_notify_presentation?: (ui: bigint, presentation: number) => number;
+  readonly _lux_ui_report_gamut?: (ui: bigint, gamut: number) => number;
   readonly _lux_ui_take_frame?: (ui: bigint, frame: number) => number;
   readonly _lux_ui_read_section?: (ui: bigint, section: number, json: number, size: number) => number;
   readonly _lux_ui_poll_effect?: (ui: bigint, effect: number, text: number, size: number, available: number) => number;
@@ -448,9 +458,12 @@ export function mapErrorCategory(category: string): 2 | 3 | 4;
 """
 
 
+def event_detail(name):
+    return EVENT_DETAILS.get(name) or 'LuxEventData<"%s">' % name
+
+
 def render_event_map(events):
-    entries = "\n".join(
-        f"  {name}: CustomEvent<LuxEventData<\"{name}\">>;" for name in events)
+    entries = "\n".join(f"  {name}: CustomEvent<{event_detail(name)}>;" for name in events)
     return f"export interface LuxPlayerEventMap {{\n{entries}\n}}\n\n"
 
 

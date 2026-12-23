@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 
 import { contextOptions as demoContextOptions } from "../demo/profiles.mjs";
 import {
-  assertMsePlayback, h264Clips, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
+  assertMsePlayback, assertOutputLog, h264Clips, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
 } from "./mse-conformance.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
@@ -990,6 +990,44 @@ test(`${browserName} dismisses settings menus when tabbing to another control`, 
   }
 });
 
+test(`${browserName} changes RTL bar direction live and follows its physical focus edges`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" }, "/hls/master.m3u8", undefined, {
+    contextOptions: { locale: "ar-EG" },
+  });
+  try {
+    await ready(page);
+    const control = (name) => page.locator(`lux-player [data-control=${name}]`);
+    const focused = (name) => control(name).and(page.locator(":focus")).waitFor({ timeout: 3000 });
+    const expectDirection = async (dir) => {
+      await page.locator(`lux-player [part=controls][dir=${dir}]`).waitFor();
+      const modes = await fixture(page, 'element.ui.section("modes")');
+      assert.equal(modes.rtl, true);
+      assert.equal(modes.control_bar_rtl, dir === "rtl");
+      const play = await control("play_pause").boundingBox();
+      const mute = await control("mute").boundingBox();
+      assert.equal(play.x > mute.x, dir === "rtl");
+    };
+    await expectDirection("rtl");
+    await control("play_pause").focus();
+    await page.keyboard.press("ArrowLeft");
+    await focused("mute");
+    await fixture(page, 'player.setSetting("ui.controls.rtl_layout", "menus-only")');
+    await expectDirection("ltr");
+    await focused("mute");
+    await page.keyboard.press("ArrowLeft");
+    await focused("play_pause");
+    await fixture(page, 'player.setSetting("ui.controls.rtl_layout", "mirror")');
+    await expectDirection("rtl");
+    await focused("play_pause");
+    await page.keyboard.press("ArrowLeft");
+    await focused("mute");
+    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test("on the tv layout the shared playback controls are reachable with arrows and Enter alone", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({ "ui.spatial_navigation": "on" }, "/hls/master.m3u8");
   try {
@@ -1732,9 +1770,9 @@ async function chooseSetting(page, group, label) {
   await page.getByRole("menu").waitFor({ state: "detached" });
 }
 
-function observeTimeline() {
+function observeTimeline(recordFrames) {
   const video = globalThis.fixture.element.videoElement;
-  const timeline = { waiting: 0, regressions: [], widths: [], choices: [], last: 0 };
+  const timeline = { waiting: 0, regressions: [], widths: [], choices: [], last: 0, frames: recordFrames ? [] : undefined };
   globalThis.timeline = timeline;
   video.addEventListener("waiting", () => {
     timeline.waiting += 1;
@@ -1753,9 +1791,10 @@ function observeTimeline() {
     requestAnimationFrame(sample);
   };
   let previousFrame;
-  const sampleFrame = (_now, { mediaTime, width, presentedFrames }) => {
+  const sampleFrame = (now, { mediaTime, width, presentedFrames, presentationTime, expectedDisplayTime }) => {
     video.requestVideoFrameCallback(sampleFrame);
     const frame = { at: mediaTime, presentedFrames, droppedFrames: video.getVideoPlaybackQuality().droppedVideoFrames };
+    timeline.frames?.push({ ...frame, width, now, presentationTime, expectedDisplayTime });
     if (timeline.widths.at(-1)?.width !== width) {
       timeline.widths.push({ ...frame, width, previousFrame });
     }
@@ -1807,7 +1846,8 @@ async function settled(page, seconds) {
   await page.waitForFunction((time) => globalThis.fixture.element.videoElement.currentTime > time, await fixture(page, `element.videoElement.currentTime + ${seconds}`), { timeout: 30000 });
   return page.evaluate(() => {
     const { element, player, errors } = globalThis.fixture;
-    return { ...globalThis.timeline, paused: element.videoElement.paused, ended: element.videoElement.ended, error: element.videoElement.error?.message ?? player.error?.message ?? null, errors };
+    const { frames, ...timeline } = globalThis.timeline;
+    return { ...timeline, paused: element.videoElement.paused, ended: element.videoElement.ended, error: element.videoElement.error?.message ?? player.error?.message ?? null, errors };
   });
 }
 
@@ -1818,10 +1858,11 @@ function assertUninterrupted(result) {
 
 test("a quality choice while playing reaches the picture within three seconds of media time", { skip: skipChromium }, async (t) => {
   const { context, page, failures } = await openEngine({ "abr.enabled": false }, "/switch/master.m3u8");
+  let failed = false;
   try {
     await ready(page);
     await startPlayback(page, 0.25);
-    await page.evaluate(observeTimeline);
+    await page.evaluate(observeTimeline, Boolean(traceOutput));
     assert.equal(await fixture(page, "element.videoElement.videoWidth"), 160);
     const choice = await settingChoice(page, "Quality", "180p");
     const choiceAt = 3.25;
@@ -1846,8 +1887,27 @@ test("a quality choice while playing reaches the picture within three seconds of
     assert.ok(elapsed > 0 && elapsed <= 3, `the picture changed ${elapsed} s after the choice (${choiceTime} s to frame at ${switchTime} s)`);
     assertUninterrupted(result);
     assert.deepEqual(failures, []);
+  } catch (error) {
+    failed = true;
+    if (traceOutput) {
+      const timeline = await page.evaluate(() => globalThis.timeline ?? null).catch((diagnosticError) => {
+        t.diagnostic(`could not read the quality-switch timeline: ${diagnosticError.message}`);
+        return null;
+      });
+      try {
+        await mkdir(traceOutput, { recursive: true });
+        await writeFile(resolve(traceOutput, `${browserName}-quality-switch.json`),
+          `${JSON.stringify({ error: error.message, timeline, failures }, null, 2)}\n`);
+      } catch (diagnosticError) {
+        t.diagnostic(`could not save the quality-switch timeline: ${diagnosticError.message}`);
+      }
+    }
+    throw error;
   } finally {
-    await context.close();
+    await context.close().catch((cleanupError) => {
+      if (!failed) throw cleanupError;
+      t.diagnostic(`could not close the quality-switch context: ${cleanupError.message}`);
+    });
   }
 });
 
@@ -2134,7 +2194,7 @@ async function judgeEvidence(lines, expectation) {
 
 test("a VP8 and Vorbis WebM file plays to the end on the WebCodecs path and holds the open-frame bound", {
   skip: skipChromium,
-}, async () => {
+}, async (t) => {
   const { context, page, failures } = await openWebCodecs("/vp8-vorbis.webm");
   try {
     await page.getByRole("button", { name: "Play", exact: true }).click();
@@ -2146,6 +2206,7 @@ test("a VP8 and Vorbis WebM file plays to the end on the WebCodecs path and hold
     assert.ok(state.drawn >= 10, JSON.stringify(state));
     assert.ok(state.openMaximum <= openFrameBound, JSON.stringify(state));
     assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+    await assertOutputLog(page, t, "webcodecs", "preferred");
     assert.deepEqual([state.error, state.errors], [null, []]);
     assert.deepEqual(failures, []);
   } finally {
@@ -2153,7 +2214,7 @@ test("a VP8 and Vorbis WebM file plays to the end on the WebCodecs path and hold
   }
 });
 
-test("an MP3 file plays to the end on the WebCodecs path", { skip: skipChromium }, async () => {
+test("an MP3 file plays to the end on the WebCodecs path", { skip: skipChromium }, async (t) => {
   const { context, page, failures } = await openWebCodecs("/mse/audio.mp3");
   try {
     await page.getByRole("button", { name: "Play", exact: true }).click();
@@ -2162,6 +2223,7 @@ test("an MP3 file plays to the end on the WebCodecs path", { skip: skipChromium 
     assert.equal(state.drawn, 0);
     assert.ok(state.worklets >= 1, JSON.stringify(state));
     assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+    await assertOutputLog(page, t, "webcodecs", "preferred");
     assert.deepEqual([state.error, state.errors], [null, []]);
     assert.deepEqual(failures, []);
   } finally {
@@ -2239,12 +2301,13 @@ for (const { codec, source } of [
 ]) {
   test(`the ${codec} conformance stream plays to the end on the WebCodecs path without an audio underrun`, {
     skip: skipChromium,
-  }, async () => {
+  }, async (t) => {
     const { context, page, failures } = await openWebCodecsAudio(source);
     try {
       await page.getByRole("button", { name: "Play", exact: true }).click();
       await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 30000 });
       const state = await webCodecsState(page);
+      await assertOutputLog(page, t, "webcodecs", "preferred");
       assert.ok(state.worklets >= 1, JSON.stringify(state));
       assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
       const underruns = await audioUnderrunsWhilePlaying(page);
@@ -2344,7 +2407,7 @@ const playWithoutGesture = (page) => page.evaluate(async () => {
 
 test("an audible play() without a user gesture rejects with NotAllowedError on the WebCodecs path and plays after a click", {
   skip: skipChromium,
-}, async () => {
+}, async (t) => {
   const { context, page, failures } = await openEngine(webCodecsSettings, "/vp8-vorbis.webm", tapDrawnFrames, {
     preparePage: (prepared) => prepared.addInitScript(withholdActivationUntilPointerDown),
   });
@@ -2362,6 +2425,7 @@ test("an audible play() without a user gesture rejects with NotAllowedError on t
     assert.ok(state.worklets >= 1, JSON.stringify(state));
     assert.ok(state.drawn >= 10, JSON.stringify(state));
     assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+    await assertOutputLog(page, t, "webcodecs", "preferred");
     assert.deepEqual([state.error, state.errors], [null, []]);
     assert.deepEqual(failures, []);
   } finally {
@@ -2608,6 +2672,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
       const { element, player } = globalThis.fixture;
       const capture = globalThis.syncCapture;
       const offsets = [];
+      const clockSamples = [];
       let ticks = 0;
       let sampling = true;
       const startedAt = performance.now();
@@ -2618,6 +2683,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
           if (performanceTime > 0) {
             offsets.push(performanceTime - contextTime * 1000);
           }
+          clockSamples.push([performance.now(), player.currentTime, capture.context.currentTime]);
         }
         if (sampling) {
           requestAnimationFrame(sample);
@@ -2631,9 +2697,22 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
       capture.active = false;
       sampling = false;
       offsets.sort((left, right) => left - right);
+      const presented = capture.frames;
+      const videoRate = presented.length > 1
+        ? (presented.at(-1).media_time_ms - presented[0].media_time_ms) / (presented.at(-1).present_ms - presented[0].present_ms)
+        : null;
+      const rate = (index) => clockSamples.length > 1
+        ? (clockSamples.at(-1)[index] - clockSamples[0][index]) * 1000 / (clockSamples.at(-1)[0] - clockSamples[0][0])
+        : null;
       return {
         frames: capture.frames,
         windows: capture.windows,
+        series: clockSamples.filter((_, i) => i % 30 === 0).map(([w, c, x]) => [Math.round(w), Math.round((c - x) * 1000)]),
+        clockRate: rate(1),
+        contextRate: rate(2),
+        videoRate,
+        outputLatency: capture.context?.outputLatency ?? null,
+        baseLatency: capture.context?.baseLatency ?? null,
         sampleRate: capture.context?.sampleRate ?? null,
         offset: offsets[Math.floor(offsets.length / 2)] ?? null,
         offsetSpread: offsets.length > 0 ? offsets.at(-1) - offsets[0] : null,
@@ -2641,9 +2720,25 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
         error: capture.error ?? player.error?.message ?? null,
       };
     }, untilInPage);
+    const onsets = (values, bright) => values.filter((value, index) => bright(value) && (index === 0 || !bright(values[index - 1])));
+    const windows = [];
+    for (const window of run.windows) {
+      if (windows.length === 0 || window.sample_position !== windows.at(-1).sample_position) {
+        windows.push(window);
+      }
+    }
+    const audioOnsets = onsets(windows, (window) => window.level > 0.25).map((window) => window.sample_position * 1000 / run.sampleRate);
+    const videoOnsets = onsets(run.frames, (frame) => frame.luma > 0.8).map((frame) => frame.present_ms);
+    const spacing = (times) => times.slice(1).map((time, index) => Math.round(time - times[index]));
+    const reversed = run.windows.flatMap((window, index) => index > 0 && window.sample_position <= run.windows[index - 1].sample_position
+      ? [[index, run.windows[index - 1].sample_position, window.sample_position]] : []);
     const summary = JSON.stringify({
+      series: run.series, clockRate: run.clockRate, contextRate: run.contextRate,
+      audioSpacing: spacing(audioOnsets), videoSpacing: spacing(videoOnsets),
+      reversedWindows: reversed.length, firstReversed: reversed.slice(0, 4),
       frames: run.frames.length, windows: run.windows.length, sampleRate: run.sampleRate,
       offset: run.offset, offsetSpread: run.offsetSpread, tickRate: run.tickRate, error: run.error,
+      videoRate: run.videoRate, outputLatency: run.outputLatency, baseLatency: run.baseLatency,
     });
     assert.equal(run.error, null, summary);
     assert.deepEqual(failures, []);
@@ -2671,7 +2766,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
           sample_rate_hz: run.sampleRate,
           first_sample_position: 0,
           first_sample_capture_ms: run.offset,
-          windows: run.windows,
+          windows,
         },
       }));
       const analysed = spawnSync("python3", [

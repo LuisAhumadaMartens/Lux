@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { decodePng } from "./png-pixels.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
@@ -19,6 +21,7 @@ const types = new Map([
   [".css", "text/css"],
   [".svg", "image/svg+xml"],
   [".json", "application/json"],
+  [".ttf", "font/ttf"],
 ]);
 const routes = [
   ["/web/", "web/"],
@@ -26,6 +29,39 @@ const routes = [
   ["/fake-ui.mjs", "tools/site/scripts/fake-ui.mjs"],
   ["/tokens.css", "antumbra/generated/design-tokens.css"],
 ];
+
+function withoutTables(font, tags) {
+  const count = font.readUInt16BE(4);
+  const records = [];
+  for (let index = 0; index < count; index += 1) {
+    const at = 12 + (index * 16);
+    const tag = font.toString("latin1", at, at + 4);
+    if (!tags.includes(tag)) {
+      records.push({ tag, checksum: font.readUInt32BE(at + 4), offset: font.readUInt32BE(at + 8), length: font.readUInt32BE(at + 12) });
+    }
+  }
+  let offset = 12 + (records.length * 16);
+  const header = Buffer.alloc(offset);
+  font.copy(header, 0, 0, 12);
+  header.writeUInt16BE(records.length, 4);
+  const searchRange = 2 ** Math.floor(Math.log2(records.length)) * 16;
+  header.writeUInt16BE(searchRange, 6);
+  header.writeUInt16BE(Math.floor(Math.log2(records.length)), 8);
+  header.writeUInt16BE((records.length * 16) - searchRange, 10);
+  const bodies = [];
+  records.forEach((record, index) => {
+    const at = 12 + (index * 16);
+    header.write(record.tag, at, "latin1");
+    header.writeUInt32BE(record.checksum, at + 4);
+    header.writeUInt32BE(offset, at + 8);
+    header.writeUInt32BE(record.length, at + 12);
+    const body = Buffer.alloc(Math.ceil(record.length / 4) * 4);
+    font.copy(body, 0, record.offset, record.offset + record.length);
+    bodies.push(body);
+    offset += body.length;
+  });
+  return Buffer.concat([header, ...bodies]);
+}
 
 let browser;
 let server;
@@ -46,6 +82,11 @@ before(async () => {
           }
         }
       }
+    }
+    if (path === "/inter.ttf" || path === "/inter-without-tnum.ttf") {
+      const bytes = await readFile(resolve(repositoryRoot, "antumbra/desktop_ui/fonts/Inter-Regular.ttf"));
+      response.writeHead(200, { "content-type": "font/ttf" }).end(path === "/inter.ttf" ? bytes : withoutTables(bytes, ["GSUB"]));
+      return;
     }
     if (path === "/poster.svg") {
       response.writeHead(200, { "content-type": "image/svg+xml" }).end("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2\" height=\"2\"/>");
@@ -88,7 +129,7 @@ async function open(options = {}, { settings = {}, attributes = "src=\"https://m
     const element = document.getElementById("p");
     globalThis.fixture = { element, player, ui: null, overrides };
     element.uiFactory = (target, uiOptions) => {
-      globalThis.fixture.ui = new FakeLuxUi(target, uiOptions, defaultSections(overrides));
+      globalThis.fixture.ui = new FakeLuxUi(target, uiOptions, defaultSections({ rtl: uiOptions.rtl, ...overrides }));
       return globalThis.fixture.ui;
     };
     element.player = player;
@@ -149,6 +190,175 @@ test("the element reflects its attributes and keeps playsinline on the video", a
     assert.equal(await fixture(page, "player.muted"), false);
     assert.equal(await fixture(page, "player.autoplay"), false);
     assert.equal(await fixture(page, "element.controls"), true);
+  });
+});
+
+test("the ad container sits above the controls and takes pointer events only during a break", async () => {
+  await withPlayer({}, {
+    settings: defaults,
+    attributes: "src=\"https://media.example/a.m3u8\" controls",
+    state: { ...playing, currentTime: 0 },
+    sections: { phase: "playing" },
+  }, async (page) => {
+    assert.equal(await fixture(page, "element.adContainer.getAttribute('part')"), "ad-container");
+    assert.equal(await fixture(page, "element.adContainer.getRootNode() === element.shadowRoot"), true);
+    assert.equal(await fixture(page, "getComputedStyle(element.adContainer).pointerEvents"), "none");
+    const layers = await fixture(page, "[Number(getComputedStyle(element.adContainer).zIndex), Number(getComputedStyle(element.shadowRoot.querySelector('.controls')).zIndex)]");
+    assert.ok(layers[0] > layers[1], String(layers));
+    await fixture(page, "(element.adContainer.toggleAttribute('data-active', true), 0)");
+    assert.equal(await fixture(page, "getComputedStyle(element.adContainer).pointerEvents"), "auto");
+    await fixture(page, "(element.adContainer.toggleAttribute('data-active', false), 0)");
+    assert.equal(await fixture(page, "getComputedStyle(element.adContainer).pointerEvents"), "none");
+  });
+});
+
+const adMode = { active: true, owner: "ad", skip: "waiting", phase: "playing", provider_owns_skip: true, show_countdown: true, show_pod_position: true, countdown_seconds: 3, pod_index: 1, pod_size: 2 };
+
+const attachRefitRecorder = async (page) => {
+  await page.evaluate(async () => {
+    const { createImaAdsSession } = await import("/web/lux_ima_ads_session.mjs");
+    const { element, player } = globalThis.fixture;
+    globalThis.refits = [];
+    class FakeAds extends EventTarget {
+      constructor(options) {
+        super();
+        this.container = options.adContainer;
+      }
+
+      initialize() {}
+
+      requestAds() {
+        return Promise.resolve({ cuePoints: [] });
+      }
+
+      start() {
+        return true;
+      }
+
+      fit(options) {
+        globalThis.refits.push({ width: this.container.clientWidth, height: this.container.clientHeight, fullscreen: options.fullscreen });
+        return true;
+      }
+
+      destroy() {}
+    }
+    player.committedOutput = "mse";
+    player.getSetting = () => undefined;
+    globalThis.fixture.session = createImaAdsSession({
+      loadImaSdk: () => Promise.resolve({}),
+      LuxImaAds: FakeAds,
+      bridgeImaAds: () => ({ destroy() {} }),
+      probeAdLayering: undefined,
+    }, { element, adTagUrl: "https://ads.example/vast" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+};
+
+const startAdBreak = async (page) => {
+  await update(page, { modes: { ad: adMode } });
+  await fixture(page, "(element.adContainer.toggleAttribute('data-active', true), 0)");
+};
+
+const rects = (page) => fixture(page, `(() => {
+  const box = (node) => { const r = node.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+  const parts = element.shadowRoot;
+  return { root: box(parts.querySelector('.root')), container: box(element.adContainer), band: box(parts.querySelector('.ad-band')), controls: box(parts.querySelector('.controls')) };
+})()`);
+
+test("during an ad break the container stops above the band and the controls, and nothing of Lux covers it", async () => {
+  await withPlayer({}, {
+    settings: defaults,
+    attributes: "src=\"https://media.example/a.m3u8\" controls",
+    state: { ...playing, currentTime: 0 },
+    sections: { phase: "playing" },
+  }, async (page) => {
+    await startAdBreak(page);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const box = await rects(page);
+    assert.ok(box.container.bottom <= box.band.top + 0.5, JSON.stringify(box));
+    assert.ok(box.band.bottom <= box.controls.top + 0.5, JSON.stringify(box));
+    assert.equal(box.container.top, box.root.top);
+    const probe = await fixture(page, "(async () => { const { probeAdLayering } = await import('/web/ima_layering_probe.mjs'); return probeAdLayering({ container: element.adContainer, steps: 8 }); })()");
+    assert.equal(probe.clear, true, JSON.stringify(probe.obstructions));
+    assert.equal(probe.samples, 64);
+    assert.equal(await fixture(page, "getComputedStyle(element.shadowRoot.querySelector('.captions')).display"), "none");
+    await update(page, { modes: { ad: { ...adMode, active: false } } });
+    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.root').style.getPropertyValue('--lux-ad-controls-inset')"), "");
+    const after = await rects(page);
+    assert.equal(after.container.bottom, after.root.bottom);
+  });
+});
+
+test("the probe reports Lux chrome that overlaps the ad container", async () => {
+  await withPlayer({}, {
+    settings: defaults,
+    attributes: "src=\"https://media.example/a.m3u8\" controls",
+    state: { ...playing, currentTime: 0 },
+    sections: { phase: "playing" },
+  }, async (page) => {
+    await startAdBreak(page);
+    await fixture(page, "((() => { const node = document.createElement('div'); node.setAttribute('part', 'intruder'); node.style.cssText = 'position:absolute;inset:0;z-index:99999'; element.shadowRoot.querySelector('.root').append(node); })(), 0)");
+    const probe = await fixture(page, "(async () => { const { probeAdLayering } = await import('/web/ima_layering_probe.mjs'); return probeAdLayering({ container: element.adContainer, steps: 4 }); })()");
+    assert.equal(probe.clear, false);
+    assert.ok(probe.obstructions.some((item) => item.kind === "hit" && item.part === "intruder"), JSON.stringify(probe.obstructions));
+    assert.ok(probe.obstructions.some((item) => item.kind === "overlap" && item.part === "intruder"), JSON.stringify(probe.obstructions));
+  });
+});
+
+test("skip and learn more inside the container receive real clicks while the band's controls stay reachable", async () => {
+  await withPlayer({}, {
+    settings: defaults,
+    attributes: "src=\"https://media.example/a.m3u8\" controls",
+    state: { ...playing, currentTime: 0 },
+    sections: { phase: "playing" },
+  }, async (page) => {
+    await startAdBreak(page);
+    await fixture(page, `(() => {
+      globalThis.adClicks = [];
+      for (const [name, anchor] of [["skip", "right:0;bottom:0"], ["learn-more", "left:0;top:0"]]) {
+        const button = document.createElement("button");
+        button.textContent = name;
+        button.style.cssText = "position:absolute;width:90px;height:40px;" + anchor;
+        button.addEventListener("click", () => globalThis.adClicks.push(name));
+        element.adContainer.append(button);
+      }
+      return 0;
+    })()`);
+    for (const name of ["skip", "learn-more"]) {
+      await page.locator(`lux-player button:text-is("${name}")`).click();
+    }
+    assert.deepEqual(await page.evaluate(() => globalThis.adClicks), ["skip", "learn-more"]);
+    const box = await rects(page);
+    const target = await fixture(page, `(() => {
+      const x = ${(box.controls.left + box.controls.right) / 2};
+      const y = ${(box.controls.top + box.controls.bottom) / 2};
+      const top = element.shadowRoot.elementsFromPoint(x, y)[0];
+      return element.adContainer.contains(top) ? "container" : top.closest('.controls') ? "controls" : top.className;
+    })()`);
+    assert.equal(target, "controls");
+  });
+});
+
+test("the session refits the ad when the player resizes and when it enters fullscreen", async () => {
+  await withPlayer({}, {
+    settings: defaults,
+    attributes: "src=\"https://media.example/a.m3u8\" controls",
+    state: { ...playing, currentTime: 0 },
+    sections: { phase: "playing" },
+  }, async (page) => {
+    await attachRefitRecorder(page);
+    await startAdBreak(page);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.evaluate(() => { globalThis.refits.length = 0; });
+    await fixture(page, "(element.style.width = '480px', 0)");
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+    const [first] = await page.evaluate(() => globalThis.refits);
+    assert.ok(first, "the container size change reached the provider within a frame");
+    assert.equal(first.width, 480);
+    assert.equal(first.fullscreen, false);
+    await fixture(page, "(element.dispatchEvent(new CustomEvent('presentationresize', { detail: { presentation: 'fullscreen' } })), 0)");
+    assert.equal((await page.evaluate(() => globalThis.refits)).at(-1).fullscreen, true);
+    await page.evaluate(() => globalThis.fixture.session.destroy());
   });
 });
 
@@ -1163,10 +1373,103 @@ test("the player locale follows the lang attribute and mirrors right-to-left lan
     assert.notEqual(label, "Play");
     await fixture(page, "(element.setAttribute('lang', 'ar-XB'), 0)");
     assert.equal(await fixture(page, "element.shadowRoot.querySelector('[part=root]').getAttribute('dir')"), "rtl");
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('[part=bar]').getAttribute('dir')"), "ltr");
+    assert.equal(await fixture(page, "getComputedStyle(element.shadowRoot.querySelector('[part=bar]')).direction"), "rtl");
     assert.match(await page.locator("lux-player [part~=play-button]").getAttribute("aria-label"), /^\[.*\]$/);
   });
 });
+
+async function compareControlScreenshot(page, file) {
+  const actual = await page.locator("lux-player").screenshot({ animations: "disabled" });
+  if (process.env.LUX_UPDATE_RTL_GOLDENS === "1") {
+    await writeFile(file, actual);
+    return;
+  }
+  const expected = await readFile(file);
+  const changedFraction = await page.evaluate(async ([reference, capture]) => {
+    async function pixels(encoded) {
+      const image = new Image();
+      image.src = `data:image/png;base64,${encoded}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      return context.getImageData(0, 0, canvas.width, canvas.height);
+    }
+    const [before, after] = await Promise.all([pixels(reference), pixels(capture)]);
+    if (before.width !== after.width || before.height !== after.height) {
+      return 1;
+    }
+    let changed = 0;
+    for (let i = 0; i < before.data.length; i += 4) {
+      if ([0, 1, 2].some((c) => Math.abs(before.data[i + c] - after.data[i + c]) > 40)) {
+        changed++;
+      }
+    }
+    return changed / (before.width * before.height);
+  }, [expected.toString("base64"), actual.toString("base64")]);
+  assert.ok(changedFraction < 0.03, `${file}: ${(changedFraction * 100).toFixed(2)}% changed pixels`);
+}
+
+for (const [language, trackLabel] of [["ar", "العربية"], ["he", "עברית"]]) {
+  test(`the ${language} player paints and seeks from the selected end of the control bar`, async () => {
+    const sections = { position: 25_000_000, buffered: [[35_000_000, 65_000_000]], volume: 0.4 };
+    const attributes = `controls lang="${language}"`;
+    await withPlayer({ reducedMotion: "reduce", colorScheme: "light", deviceScaleFactor: 1 }, { sections, attributes, settings: { "ui.pip.enabled": false } }, async (page) => {
+      assert.equal(await fixture(page, "ui.options.rtl"), true);
+      await fixture(page, "(element.cueMarkers = [75], 0)");
+      await page.evaluate(() => {
+        const { ui } = globalThis.fixture;
+        const controls = structuredClone(ui.sections.controls);
+        Object.assign(controls.items.find(({ name }) => name === "skip_ad"), { visible: true, enabled: true });
+        ui.update({ controls });
+      });
+      const track = page.locator("[part=seekbar-track]");
+      const bar = page.locator("[part=bar]");
+      const seek = page.locator("[part=seek]");
+      const root = { id: "captions", kind: "submenu", children: [
+        { id: language, kind: "choice", label_key: "menu.literal", label_args: { text: trackLabel }, selected: true, children: [] },
+      ] };
+      for (const mirror of [true, false]) {
+        await update(page, { modes: { control_bar_rtl: mirror }, menu: { open: true, path: [], highlighted: 0, root } });
+        assert.equal(await bar.evaluate((node) => getComputedStyle(node).direction), mirror ? "rtl" : "ltr");
+        const menu = page.getByRole("menuitemradio", { name: trackLabel });
+        assert.equal(await menu.evaluate((node) => getComputedStyle(node).direction), "rtl");
+        const play = await page.locator("[part~=play-button]").boundingBox();
+        const settings = await page.locator("[part~=settings-button]").boundingBox();
+        assert.equal(play.x > settings.x, mirror);
+        const panel = await page.locator("[part=menu]").boundingBox();
+        assert.equal(panel.x < play.x, mirror);
+        const box = await track.boundingBox();
+        for (const [part, start, end] of [["played", 0, 0.25], ["buffered", 0.35, 0.65], ["marker", 0.75, 0.75]]) {
+          const drawn = await page.locator(`[part=seekbar-${part}]`).boundingBox();
+          const offset = mirror ? box.x + box.width - drawn.x - drawn.width : drawn.x - box.x;
+          assert.ok(Math.abs(offset / box.width - start) < 0.005, part);
+          if (part !== "marker") {
+            assert.ok(Math.abs(drawn.width / box.width - (end - start)) < 0.005, part);
+          }
+        }
+        if (browserName === "chromium") {
+          const file = resolve(repositoryRoot, `test/web/ui_rtl/${language}-${mirror ? "mirror" : "menus-only"}.png`);
+          await compareControlScreenshot(page, file);
+        }
+        const iconTransform = (control) => page.locator(`[data-control=${control}] .icon`).evaluate((node) => getComputedStyle(node).transform);
+        assert.equal(await iconTransform("play_pause"), "none");
+        assert.equal(await iconTransform("skip_ad"), "none");
+        await update(page, { menu: { open: false } });
+        await clearCalls(page);
+        await page.mouse.click(box.x + 0.8 * box.width, box.y + box.height / 2);
+        const [[kind, { value }]] = await intents(page);
+        assert.equal(kind, "SEEK_TO_FRACTION");
+        assert.ok(Math.abs(value - (mirror ? 0.2 : 0.8)) < 0.01);
+        await fixture(page, "ui.handledKeys.delete('ArrowRight')");
+        await seek.press("ArrowRight");
+        assert.deepEqual((await intents(page)).at(-1), ["SEEK_STEPS", { argument: mirror ? -1 : 1 }]);
+      }
+    });
+  });
+}
 
 test("replacing the UI factory recreates the UI and detaching stops event handling", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
@@ -1192,6 +1495,7 @@ const iphoneSafari = () => {
   Object.defineProperty(Document.prototype, "fullscreenEnabled", { get: () => false, configurable: true });
   Object.defineProperty(Document.prototype, "webkitFullscreenEnabled", { get: () => false, configurable: true });
   HTMLVideoElement.prototype.webkitEnterFullscreen = function webkitEnterFullscreen() {};
+  delete ScreenOrientation.prototype.lock;
 };
 
 const noFullscreen = () => {
@@ -1363,27 +1667,131 @@ test("the fullscreen control is hidden where no fullscreen exists", async () => 
   });
 });
 
-test("the landscape lock is applied in element fullscreen and released on exit", async () => {
-  const config = { settings: { ...defaults, "ui.fullscreen.lock_orientation": "landscape" }, state: playing, init: orientationLock };
-  await withPlayer({ viewport: { width: 800, height: 600 } }, config, async (page) => {
-    await fixture(page, fixtureEffect(1, 1));
-    await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
-    await page.waitForFunction(() => globalThis.orientationCalls.length === 1);
-    assert.deepEqual(await page.evaluate(() => globalThis.orientationCalls), [["lock", "landscape"]]);
-    await fixture(page, fixtureEffect(0, 2));
-    await page.waitForFunction(() => document.fullscreenElement === null);
+const portraitOrientationLock = () => {
+  window.orientationCalls = [];
+  Object.defineProperty(screen.orientation, "lock", {
+    value: (type) => {
+      window.orientationCalls.push(["lock", type]);
+      return Promise.resolve();
+    },
+    configurable: true,
+  });
+  Object.defineProperty(screen.orientation, "unlock", {
+    value: () => {
+      window.orientationCalls.push(["unlock"]);
+    },
+    configurable: true,
+  });
+  Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", { get: () => 720, configurable: true });
+  Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", { get: () => 1280, configurable: true });
+};
+
+async function enterAndLeaveFullscreen(page, expectedCalls) {
+  await fixture(page, fixtureEffect(1, 1));
+  await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
+  await page.waitForFunction((count) => globalThis.orientationCalls.length === count, expectedCalls);
+  const entered = await page.evaluate(() => [...globalThis.orientationCalls]);
+  await fixture(page, fixtureEffect(0, 2));
+  await page.waitForFunction(() => document.fullscreenElement === null);
+  return entered;
+}
+
+test("a phone locks landscape in element fullscreen by default and unlocks on exit", async () => {
+  const config = { settings: defaults, state: playing, init: orientationLock };
+  await withPlayer(iphone, config, async (page) => {
+    assert.deepEqual(await enterAndLeaveFullscreen(page, 1), [["lock", "landscape"]]);
     await page.waitForFunction(() => globalThis.orientationCalls.length === 2);
     assert.deepEqual(await page.evaluate(() => globalThis.orientationCalls), [["lock", "landscape"], ["unlock"]]);
   });
 });
 
-test("no orientation lock is requested by default", async () => {
-  await withPlayer({ viewport: { width: 800, height: 600 } }, { settings: defaults, state: playing, init: orientationLock }, async (page) => {
+test("a phone follows the video shape under the content setting", async () => {
+  const config = { settings: { ...defaults, "ui.fullscreen.lock_orientation": "content" }, state: playing, init: portraitOrientationLock };
+  await withPlayer(iphone, config, async (page) => {
+    assert.deepEqual(await enterAndLeaveFullscreen(page, 1), [["lock", "portrait"]]);
+  });
+});
+
+test("a phone is left alone under the none setting and a desktop is never locked", async () => {
+  const none = { settings: { ...defaults, "ui.fullscreen.lock_orientation": "none" }, state: playing, init: orientationLock };
+  await withPlayer(iphone, none, async (page) => {
     await fixture(page, fixtureEffect(1, 1));
     await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
     await fixture(page, fixtureEffect(0, 2));
     await page.waitForFunction(() => document.fullscreenElement === null);
     assert.deepEqual(await page.evaluate(() => globalThis.orientationCalls), []);
+  });
+  const desktop = { settings: { ...defaults, "ui.fullscreen.lock_orientation": "landscape" }, state: playing, init: orientationLock };
+  await withPlayer({ viewport: { width: 800, height: 600 } }, desktop, async (page) => {
+    await fixture(page, fixtureEffect(1, 1));
+    await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
+    await fixture(page, fixtureEffect(0, 2));
+    await page.waitForFunction(() => document.fullscreenElement === null);
+    assert.deepEqual(await page.evaluate(() => globalThis.orientationCalls), []);
+  });
+});
+
+async function swipeOnSurface(page, { from, to, steps = 8 }) {
+  await page.evaluate(([start, end, count]) => {
+    const surface = globalThis.fixture.element.shadowRoot.querySelector(".surface");
+    const fire = (type, x, y) => surface.dispatchEvent(new PointerEvent(type, {
+      pointerId: 7, pointerType: "touch", isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true,
+    }));
+    fire("pointerdown", start[0], start[1]);
+    for (let step = 1; step <= count; step += 1) {
+      fire("pointermove", start[0] + ((end[0] - start[0]) * step) / count, start[1] + ((end[1] - start[1]) * step) / count);
+    }
+    fire("pointerup", end[0], end[1]);
+  }, [from, to, steps]);
+}
+
+test("a swipe up enters fullscreen and a swipe down leaves it when the gesture is on", async () => {
+  const config = { settings: { ...defaults, "ui.fullscreen.swipe_gesture": true }, state: playing, init: orientationLock };
+  await withPlayer(iphone, config, async (page) => {
+    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.root').hasAttribute('data-swipe')"), true);
+    assert.equal(await fixture(page, "getComputedStyle(element.shadowRoot.querySelector('.surface')).touchAction"), "pan-x pinch-zoom");
+    await clearCalls(page);
+    await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
+    assert.deepEqual(await intents(page), [["TOGGLE_FULLSCREEN", {}]]);
+    await fixture(page, fixtureEffect(1, 1));
+    await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
+    await clearCalls(page);
+    await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
+    assert.deepEqual(await intents(page), []);
+    await swipeOnSurface(page, { from: [200, 300], to: [195, 440] });
+    assert.deepEqual(await intents(page), [["TOGGLE_FULLSCREEN", {}]]);
+  });
+});
+
+test("the swipe leaves scrolling, edge gestures and taps alone", async () => {
+  const config = { settings: { ...defaults, "ui.fullscreen.swipe_gesture": true }, state: playing, init: orientationLock };
+  await withPlayer(iphone, config, async (page) => {
+    await clearCalls(page);
+    await swipeOnSurface(page, { from: [200, 300], to: [200, 270] });
+    await swipeOnSurface(page, { from: [200, 300], to: [320, 190] });
+    await swipeOnSurface(page, { from: [200, 835], to: [200, 600] });
+    await swipeOnSurface(page, { from: [200, 8], to: [200, 300] });
+    assert.deepEqual(await intents(page), []);
+    await page.evaluate(() => {
+      const surface = globalThis.fixture.element.shadowRoot.querySelector(".surface");
+      const fire = (type, id, y, primary) => surface.dispatchEvent(new PointerEvent(type, {
+        pointerId: id, pointerType: "touch", isPrimary: primary, clientX: 200, clientY: y, bubbles: true, composed: true,
+      }));
+      fire("pointerdown", 1, 300, true);
+      fire("pointerdown", 2, 300, false);
+      fire("pointerup", 1, 100, true);
+    });
+    assert.deepEqual(await intents(page), []);
+  });
+});
+
+test("without the gesture setting a swipe does nothing and the surface keeps page scrolling", async () => {
+  await withPlayer(iphone, { settings: defaults, state: playing, init: orientationLock }, async (page) => {
+    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.root').hasAttribute('data-swipe')"), false);
+    assert.notEqual(await fixture(page, "getComputedStyle(element.shadowRoot.querySelector('.surface')).touchAction"), "pan-x pinch-zoom");
+    await clearCalls(page);
+    await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
+    assert.deepEqual(await intents(page), []);
   });
 });
 
@@ -1512,5 +1920,244 @@ test("ui.motion.reduce decides whether the controls fade, whatever the system pr
   await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
     assert.equal(await motion(page), null);
     assert.equal(await transition(page), "none");
+  });
+});
+
+const fontFace = (name, url) => `@font-face { font-family: "${name}"; src: url("${url}"); }`;
+const useFont = (page, css) => page.addStyleTag({ content: css });
+const timeWidth = (page) => page.locator("lux-player .time").evaluate((node) => {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  return range.getBoundingClientRect().width;
+});
+
+test("the player text uses the font of the host page with the default token", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await useFont(page, `${fontFace("Host Inter", "/inter.ttf")} body { font-family: "Host Inter", serif; }`);
+    await page.evaluate(() => document.fonts.ready);
+    const families = await page.evaluate(() => {
+      const element = document.querySelector("lux-player");
+      const time = element.shadowRoot.querySelector(".time");
+      return [getComputedStyle(document.body).fontFamily, getComputedStyle(element).fontFamily, getComputedStyle(time).fontFamily];
+    });
+    assert.equal(families[1], families[0]);
+    assert.equal(families[2], families[0]);
+    assert.match(families[2], /Host Inter/);
+  });
+});
+
+for (const [name, url] of [["with", "/inter.ttf"], ["without", "/inter-without-tnum.ttf"]]) {
+  test(`the time display keeps its width from 0:00 to 59:59 with a font ${name} tabular figures`, async () => {
+    await withPlayer({}, { settings: defaults, state: { ...playing, duration: 3600 }, sections: { duration: 3_600_000_000 } }, async (page) => {
+      await useFont(page, `${fontFace("Clock Face", url)} body { font-family: "Clock Face", serif; }`);
+      await page.evaluate(() => document.fonts.load('16px "Clock Face"'));
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const measure = async (seconds) => {
+        await update(page, { seek_bar: { playhead: { position_us: seconds * 1_000_000, rate: 0, anchor_us: 0 } } });
+        return timeWidth(page);
+      };
+      const short = new Set();
+      for (const seconds of [0, 71, 284, 427, 488, 599]) {
+        short.add(Math.round((await measure(seconds)) * 100));
+      }
+      const long = new Set();
+      for (const seconds of [600, 671, 1668, 2706, 3599]) {
+        long.add(Math.round((await measure(seconds)) * 100));
+      }
+      assert.equal(short.size, 1, [...short].join());
+      assert.equal(long.size, 1, [...long].join());
+    });
+  });
+}
+
+const ipad = {
+  viewport: { width: 1024, height: 768 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+  userAgent: "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+};
+
+const pixel = {
+  viewport: { width: 412, height: 915 },
+  deviceScaleFactor: 2.625,
+  isMobile: true,
+  hasTouch: true,
+  userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36",
+};
+
+const creativeColour = [255, 0, 255];
+const isCreative = ([red, green, blue]) => red === creativeColour[0] && green === creativeColour[1] && blue === creativeColour[2];
+const nextFrames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+const placeCreative = (page) => fixture(page, `(() => {
+  const node = document.createElement("div");
+  node.setAttribute("data-creative", "");
+  node.style.cssText = "position:absolute;inset:0;background:rgb(${creativeColour.join(",")})";
+  element.adContainer.append(node);
+  return 0;
+})()`);
+
+async function checkAdBreakLayout(page, expected) {
+  await nextFrames(page);
+  const box = await rects(page);
+  const where = JSON.stringify(box);
+  assert.equal(box.container.top, box.root.top, where);
+  assert.equal(box.container.left, box.root.left, where);
+  assert.equal(box.container.right, box.root.right, where);
+  assert.ok(box.container.bottom <= box.band.top + 0.5, where);
+  assert.ok(box.band.bottom <= box.controls.top + 0.5, where);
+  assert.ok(box.controls.bottom <= box.root.bottom + 0.5, where);
+  assert.deepEqual([box.root.right - box.root.left, box.root.bottom - box.root.top], expected, where);
+  const probe = await fixture(page, "(async () => { const { probeAdLayering } = await import('/web/ima_layering_probe.mjs'); return probeAdLayering({ container: element.adContainer, steps: 8 }); })()");
+  assert.equal(probe.clear, true, JSON.stringify(probe.obstructions));
+  const picture = decodePng(await page.screenshot({ scale: "css" }));
+  const inside = (area, fraction) => [Math.round(area.left + (area.right - area.left) * fraction), Math.round(area.top + (area.bottom - area.top) * fraction)];
+  for (const fraction of [0.02, 0.5, 0.98]) {
+    const [x, y] = inside(box.container, fraction);
+    assert.ok(isCreative(picture.pixel(x, y)), `creative at ${x},${y} in ${where}`);
+  }
+  for (const part of ["band", "controls"]) {
+    const [x, y] = inside(box[part], 0.5);
+    assert.ok(!isCreative(picture.pixel(x, y)), `${part} at ${x},${y} in ${where}`);
+  }
+  return box;
+}
+
+const refit = (box, fullscreen) => ({ width: Math.round(box.container.right - box.container.left), height: Math.round(box.container.bottom - box.container.top), fullscreen });
+const lastRefit = (page) => page.evaluate(() => globalThis.refits.at(-1));
+
+const fullscreenDevices = [
+  ["a desktop browser", { viewport: { width: 800, height: 600 } }, undefined, [800, 600], [640, 360]],
+  ["an iPad", ipad, undefined, [1024, 768], [640, 360]],
+  ["an Android phone", pixel, orientationLock, [412, 915], [396, 222.75]],
+];
+
+for (const [name, device, init, full, inline] of fullscreenDevices) {
+  test(`an ad break keeps its creative, band and controls visible through fullscreen on ${name}`, { skip: device.isMobile === true && browserName !== "chromium" }, async () => {
+    await withPlayer(device, { settings: defaults, state: playing, init: init ?? null }, async (page) => {
+      await attachRefitRecorder(page);
+      await startAdBreak(page);
+      await placeCreative(page);
+      const before = await checkAdBreakLayout(page, inline);
+      assert.deepEqual(await lastRefit(page), refit(before, false));
+      await fixture(page, fixtureEffect(1, 1));
+      await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
+      await page.waitForFunction((size) => globalThis.fixture.element.shadowRoot.querySelector(".root").getBoundingClientRect().width === size, full[0]);
+      const entered = await checkAdBreakLayout(page, full);
+      assert.deepEqual(await lastRefit(page), refit(entered, true));
+      assert.equal(await fixture(page, "element.adContainer.hasAttribute('data-active')"), true);
+      await fixture(page, fixtureEffect(0, 2));
+      await page.waitForFunction(() => document.fullscreenElement === null);
+      await page.waitForFunction((size) => globalThis.fixture.element.shadowRoot.querySelector(".root").getBoundingClientRect().width === size, inline[0]);
+      const left = await checkAdBreakLayout(page, inline);
+      assert.deepEqual(await lastRefit(page), refit(left, false));
+      await page.evaluate(() => globalThis.fixture.session.destroy());
+    });
+  });
+}
+
+const podPositions = [
+  { pod_index: 1, pod_size: 1, skip: "not_skippable" },
+  { pod_index: 1, pod_size: 3, skip: "waiting" },
+  { pod_index: 2, pod_size: 3, skip: "available" },
+  { pod_index: 3, pod_size: 3, skip: "available" },
+];
+
+const placeAdControls = (page) => fixture(page, `(() => {
+  globalThis.adClicks = [];
+  element.adContainer.replaceChildren();
+  for (const [name, anchor] of [["skip", "right:0;bottom:0"], ["learn-more", "left:0;top:0"]]) {
+    const button = document.createElement("button");
+    button.textContent = name;
+    button.style.cssText = "position:absolute;width:90px;height:40px;" + anchor;
+    button.addEventListener("click", () => globalThis.adClicks.push(name));
+    element.adContainer.append(button);
+  }
+  return 0;
+})()`);
+
+const pressAdControl = async (page, device, name) => {
+  const box = await page.locator(`lux-player button:text-is("${name}")`).boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  if (device.hasTouch === true) {
+    await page.touchscreen.tap(x, y);
+  } else {
+    await page.mouse.click(x, y);
+  }
+};
+
+for (const [name, device, init] of [
+  ["a desktop browser", { viewport: { width: 800, height: 600 } }, undefined],
+  ["an iPad", ipad, undefined],
+  ["an Android phone", pixel, orientationLock],
+]) {
+  test(`at every pod position the container is clear and Skip and Learn more receive real input on ${name}`, { skip: device.isMobile === true && browserName !== "chromium" && "Requires Chromium touch event injection" }, async () => {
+    await withPlayer(device, { settings: defaults, state: playing, init: init ?? null }, async (page) => {
+      await startAdBreak(page);
+      for (const position of podPositions) {
+        await update(page, { modes: { ad: { ...adMode, ...position } } });
+        await placeAdControls(page);
+        await nextFrames(page);
+        const probe = await fixture(page, "(async () => { const { probeAdLayering } = await import('/web/ima_layering_probe.mjs'); return probeAdLayering({ container: element.adContainer, steps: 8 }); })()");
+        const where = JSON.stringify({ position, obstructions: probe.obstructions });
+        assert.equal(probe.clear, true, where);
+        for (const control of ["skip", "learn-more"]) {
+          await pressAdControl(page, device, control);
+        }
+        assert.deepEqual(await page.evaluate(() => globalThis.adClicks), ["skip", "learn-more"], where);
+      }
+    });
+  });
+}
+
+test("an ad break that starts while the player is already fullscreen fills it", async () => {
+  await withPlayer({ viewport: { width: 800, height: 600 } }, { settings: defaults, state: playing }, async (page) => {
+    await attachRefitRecorder(page);
+    await fixture(page, fixtureEffect(1, 1));
+    await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
+    await startAdBreak(page);
+    await placeCreative(page);
+    const box = await checkAdBreakLayout(page, [800, 600]);
+    assert.equal(box.container.top, 0);
+    await page.evaluate(() => globalThis.fixture.session.destroy());
+  });
+});
+
+const safeAreas = (page, insets) => page.context().newCDPSession(page).then((session) => session.send("Emulation.setSafeAreaInsetsOverride", { insets }));
+
+test("an ad break in iPhone pseudo-fullscreen stays inside the safe area in portrait and landscape", { skip: browserName !== "chromium" }, async () => {
+  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+    await safeAreas(page, { top: 47, bottom: 34, left: 0, right: 0 });
+    await attachRefitRecorder(page);
+    await startAdBreak(page);
+    await placeCreative(page);
+    await fixture(page, fixtureEffect(1, 1));
+    await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
+    assert.equal(await fixture(page, "element.fullscreenMode"), "pseudo");
+    assert.deepEqual(await frameBox(page), { x: 0, y: 0, width: 390, height: 844 });
+    await nextFrames(page);
+    let box = await rects(page);
+    assert.deepEqual([box.root.top, box.root.bottom, box.root.left, box.root.right], [47, 810, 0, 390]);
+    await checkAdBreakLayout(page, [390, 763]);
+    let picture = decodePng(await page.screenshot({ scale: "css" }));
+    for (const y of [2, 30, 46, 811, 830, 842]) {
+      assert.ok(!isCreative(picture.pixel(195, y)), `the creative is outside the safe area at y ${y}`);
+    }
+    assert.deepEqual(await lastRefit(page), refit(box, true));
+    await safeAreas(page, { top: 0, bottom: 21, left: 47, right: 47 });
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").getBoundingClientRect().width === 750);
+    box = await checkAdBreakLayout(page, [750, 369]);
+    assert.deepEqual([box.root.left, box.root.right, box.root.top, box.root.bottom], [47, 797, 0, 369]);
+    picture = decodePng(await page.screenshot({ scale: "css" }));
+    for (const x of [2, 30, 46, 798, 820, 842]) {
+      assert.ok(!isCreative(picture.pixel(x, 100)), `the creative is outside the safe area at x ${x}`);
+    }
+    assert.equal((await lastRefit(page)).fullscreen, true);
+    await fixture(page, fixtureEffect(0, 2));
+    await page.waitForFunction(() => globalThis.refits.at(-1).fullscreen === false);
+    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.frame').open"), false);
+    await page.evaluate(() => globalThis.fixture.session.destroy());
   });
 });

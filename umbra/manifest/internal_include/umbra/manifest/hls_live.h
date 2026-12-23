@@ -77,6 +77,8 @@ class HlsMediaPlaylistRefresher {
   void UpdateSelection(std::shared_ptr<const Presentation> presentation,
                        std::vector<HlsMediaPlaylistTarget> targets);
   void DeferRetry(const std::string& playlist_uri, absl::Duration delay);
+  [[nodiscard]] std::optional<std::string> TakeRenditionReportRequest(
+      const std::string& playlist_uri);
   void Stop();
 
  private:

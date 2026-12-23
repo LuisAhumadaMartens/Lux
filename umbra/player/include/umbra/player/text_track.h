@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "penumbra/interface/subtitle_charset.h"
 #include "umbra/player/events.h"
 
 namespace umbra::player {
@@ -15,6 +16,7 @@ namespace umbra::player {
 namespace internal {
 class CeaCaptionSelection;
 class TextTrackCueIdAllocator;
+class TextTrackModeObserver;
 }
 
 enum class TextTrackKind : uint8_t {
@@ -32,6 +34,8 @@ enum class TextTrackListEventType : uint8_t {
 };
 
 enum class AssCuePlacement : uint8_t { kNotAss, kAligned, kPositioned };
+
+enum class CueRegionMode : uint8_t { kPlaced, kStacked, kScrollUp };
 
 struct StyledTextRun {
   std::string text;
@@ -84,6 +88,8 @@ struct TextCue {
   double region_y_percent = 0.0;
   double region_width_percent = 100.0;
   double region_height_percent = 100.0;
+  bool vertical_growing_right = false;
+  CueRegionMode region_mode = CueRegionMode::kPlaced;
 };
 
 struct BitmapCue {
@@ -118,6 +124,10 @@ class TextTrack {
   void set_mode(TextTrackMode mode);
   bool LoadSubRip(std::string bytes, std::string fallback_encoding,
                   bool auto_detect);
+  bool LoadSubRipWithConverter(
+      std::string bytes, std::string fallback_encoding, bool auto_detect,
+      std::shared_ptr<const penumbra::SubtitleCharsetConverter>
+          charset_converter);
   bool SetEncodingOverride(std::string encoding);
   [[nodiscard]] const std::string& TextEncoding() const;
   [[nodiscard]] double TextEncodingConfidence() const;
@@ -141,6 +151,7 @@ class TextTrack {
  private:
   friend class internal::CeaCaptionSelection;
   friend class internal::TextTrackCueIdAllocator;
+  friend class internal::TextTrackModeObserver;
   [[nodiscard]] uint64_t ModeRevision() const;
   class Impl;
   std::unique_ptr<Impl> impl_;

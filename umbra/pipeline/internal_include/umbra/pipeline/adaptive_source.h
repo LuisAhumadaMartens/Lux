@@ -31,6 +31,9 @@
 
 namespace umbra::pipeline {
 
+using HlsRenditionReportRequest =
+    std::function<std::optional<std::string>(const std::string&)>;
+
 struct AdaptiveSourceConfig {
   std::shared_ptr<const manifest::Presentation> presentation;
   std::string manifest_url;
@@ -60,6 +63,7 @@ struct AdaptiveSourceConfig {
   std::function<absl::Time()> wall_clock;
   std::shared_ptr<ProgressiveTextObserver> text_observer;
   std::shared_ptr<penumbra::EvidenceRecorder> evidence;
+  std::function<void(bool, HlsRenditionReportRequest)> on_hls_initial_playlist;
 };
 
 class AdaptiveSource final : public SampleSource {

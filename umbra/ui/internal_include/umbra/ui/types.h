@@ -3,9 +3,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <variant>
 #include <vector>
+
+#include "umbra/theme/layout.h"
 
 namespace umbra::ui {
 
@@ -98,14 +101,17 @@ struct UiConfig {
   std::int64_t spinner_delay_ms = 500;
   Layout layout = Layout::kDesktop;
   bool rtl = false;
+  bool mirror_control_bar = true;
   std::vector<std::string> hidden_controls;
   std::vector<std::string> control_order;
+  std::shared_ptr<const theme::ThemeLayout> theme_layout;
   bool pip_auto_enter = false;
   bool pip_mirror_captions = true;
   bool ads_show_countdown = true;
   bool ads_show_pod_position = true;
   AdKeyboardShortcuts ads_keyboard_shortcuts =
       AdKeyboardShortcuts::kMediaKeysOnly;
+  [[nodiscard]] bool ControlBarRtl() const { return rtl && mirror_control_bar; }
   friend bool operator==(const UiConfig&, const UiConfig&) = default;
 };
 

@@ -205,7 +205,7 @@ A write that changes the stream configuration returns `kUnimplemented`. The refe
 the decoder and replays the sample when the change leads the write and the decoder has already produced output.
 Before the first output, the chain handles it as a write error. WebCodecs port wiring is in [#1073][web-port-wiring].
 
-[web-port-wiring]: https://github.com/LuisAhumadaMartens/lux/issues/1073
+[web-port-wiring]: https://github.com/LuisAhumadaMartens/Lux/issues/1073
 
 The candidate list follows `decode.prefer_hardware` as ADR-0057 sets out. Candidates are named `webcodecs`,
 `webcodecs-hardware` and `webcodecs-software`, of kind `kPlatformSoftware`, `kHardware` and `kPlatformSoftware`,
@@ -370,6 +370,12 @@ latency      = max(output_delay + max(queued, elapsed), 0)
 The reference player feeds the latency to its clock with the read time the ring
 recorded and slews changes larger than its threshold.
 
+When the sink resumes an audible context with an empty worklet queue, the reference player holds the clock
+until the first demand for samples in the current epoch. The canvas can show the frame at the held position and
+suspends frame lookahead until that demand. A seek or flush restores the hold for the new epoch. If a paused
+worklet still has queued samples, its clock can advance on resume. A muted or draining sink keeps its usual clock
+behaviour.
+
 The sink reads whole frames of interleaved 32-bit float audio. Each demand can read at most one second of
 audio and transfer at most 1 MiB. It samples the context time just before the read. A successful write records
 the latency for that read. An empty ring or a demand for zero frames leaves the previous latency in place,
@@ -448,6 +454,21 @@ as much as its latency is higher. The reference player therefore compares the tw
 audible position that the second read predicts is within five milliseconds of the one that the first predicted, it
 takes the new latency without a slew. A latency change that does move the sound still slews over 300 ms. Starting
 playback, muted or not, does not move the clock by more than the resynchronisation bounds.
+
+The two reads can disagree at a start. The first write goes to an empty queue, so its sound begins when the write
+reaches the worklet, which is later than the read predicted by the time the message took. On a loaded machine that is
+tens of milliseconds. The slew guides the clock towards the new audible position. Applying the whole change in queue
+depth would pull the clock about 100 ms behind the sound. At the first read that drives it, the clock holds the
+position it has reached until the sound catches up with that position. Before the worklet's first demand, the clock
+can advance.
+
+Later reads can report different latencies as the queue depth varies. `AudioContext.currentTime` advances a device
+buffer at a time. A 10 ms buffer at 48 kHz contains 480 frames, so its boundary moves relative to the worklet's
+128-frame quanta. The reported latency can change by several milliseconds while the sound plays continuously.
+Each read keeps its own latency during a slew. If the latency changes and the two audible predictions differ by
+more than five milliseconds, the next slew starts from the current clock position. This keeps timing errors from
+adding up over successive device buffers.
+[The media clock](media-clock.md#audio-master-wiring-in-the-reference-player) describes these rules.
 
 ## Threads and re-entry
 

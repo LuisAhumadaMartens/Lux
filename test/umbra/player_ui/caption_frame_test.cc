@@ -353,7 +353,7 @@ TEST_F(CaptionFrameTest, RegionBackgroundsAreProjectedOncePerRegion) {
       json, R"("region_backgrounds":[{"track":0,"region":"r","x":10,"y":20,)"
             R"("width":90,"height":25,"colour":"#33669980"},{"track":0,)"
             R"("region":"s","x":10,"y":20,"width":90,"height":25,)"
-            R"("colour":"#33669980"}],"bitmap_cues")"))
+            R"("colour":"#33669980"}],"region_flows":[],"bitmap_cues")"))
       << json;
 }
 
@@ -371,7 +371,8 @@ TEST_F(CaptionFrameTest, SkipsBackgroundsThatPaintNothingOrHaveNoRegion) {
   }
   track->Update(1.0);
   Take();
-  EXPECT_TRUE(Contains(Json(), R"("region_backgrounds":[],"bitmap_cues")"))
+  EXPECT_TRUE(Contains(
+      Json(), R"("region_backgrounds":[],"region_flows":[],"bitmap_cues")"))
       << Json();
 }
 
@@ -453,6 +454,57 @@ TEST_F(CaptionFrameTest, GoldenWebVttVerticalText) {
   AddVtt("00:00.000 --> 00:05.000 vertical:rl line:1 position:30%\nTall", 1.0);
   Take();
   CheckGolden("webvtt_vertical");
+}
+
+TEST_F(CaptionFrameTest, GoldenWebVttVerticalTextGrowingRight) {
+  AddVtt("00:00.000 --> 00:05.000 vertical:lr line:1 position:30%\nTall", 1.0);
+  Take();
+  CheckGolden("webvtt_vertical_growing_right");
+}
+
+TEST_F(CaptionFrameTest, GoldenWebVttScrollUpRegion) {
+  AddVtt(
+      "REGION\nid:roll\nwidth:40%\nlines:2\nregionanchor:0%,100%\n"
+      "viewportanchor:10%,90%\nscroll:up\n\n"
+      "00:00.000 --> 00:05.000 region:roll\nFirst\n\n"
+      "00:00.500 --> 00:05.000 region:roll\nSecond",
+      1.0);
+  Take();
+  CheckGolden("webvtt_scroll_up_region");
+}
+
+TEST_F(CaptionFrameTest, RegionFlowsListEachStackedRegionOnce) {
+  AddVtt(
+      "REGION\nid:fixed\n\n"
+      "00:00.000 --> 00:05.000 region:fixed\nOne\n\n"
+      "00:00.000 --> 00:05.000 region:fixed\nTwo\n\n"
+      "00:00.000 --> 00:05.000 line:1\nPlain",
+      1.0);
+  Take();
+  const std::string json = Json();
+  EXPECT_TRUE(Contains(json, R"("region_flows":[{"track":0,"region":"fixed",)"))
+      << json;
+  EXPECT_TRUE(Contains(json, R"("scroll":false}],"bitmap_cues")")) << json;
+}
+
+TEST_F(CaptionFrameTest, VerticalCuesCountSnappedLinesFromTheirStartingEdge) {
+  AddVtt("00:00.000 --> 00:05.000 vertical:rl\nLeft", 1.0);
+  AddVtt("00:00.000 --> 00:05.000 vertical:lr line:-2\nRight", 1.0);
+  AddVtt("00:00.000 --> 00:05.000 vertical:lr line:40%\nPercent", 1.0);
+  Take();
+  const std::string json = Json();
+  EXPECT_TRUE(Contains(
+      json,
+      R"("writing_mode":"vertical_rl","direction":"ltr","text_align":"centre","placement":"flow","box":{"horizontal":{"from":"end","anchor":"end","unit":"lines","offset":0,"extent":null})"))
+      << json;
+  EXPECT_TRUE(Contains(
+      json,
+      R"("writing_mode":"vertical_lr","direction":"ltr","text_align":"centre","placement":"flow","box":{"horizontal":{"from":"start","anchor":"start","unit":"lines","offset":1,"extent":null})"))
+      << json;
+  EXPECT_TRUE(Contains(
+      json,
+      R"("writing_mode":"vertical_lr","direction":"ltr","text_align":"centre","placement":"flow","box":{"horizontal":{"from":"start","anchor":"start","unit":"percent","offset":40,"extent":null})"))
+      << json;
 }
 
 TEST_F(CaptionFrameTest, GoldenWebVttStyledRuns) {

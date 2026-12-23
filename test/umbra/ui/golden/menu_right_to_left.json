@@ -257,36 +257,36 @@
           "id": "play_pause",
           "up": "seek_bar",
           "down": null,
-          "left": null,
-          "right": "mute"
+          "left": "mute",
+          "right": null
         },
         {
           "id": "mute",
           "up": "seek_bar",
           "down": null,
-          "left": "play_pause",
-          "right": "volume"
+          "left": "volume",
+          "right": "play_pause"
         },
         {
           "id": "volume",
           "up": null,
           "down": null,
-          "left": "mute",
-          "right": "settings"
+          "left": "settings",
+          "right": "mute"
         },
         {
           "id": "settings",
           "up": "seek_bar",
           "down": null,
-          "left": "volume",
-          "right": "fullscreen"
+          "left": "fullscreen",
+          "right": "volume"
         },
         {
           "id": "fullscreen",
           "up": "seek_bar",
           "down": null,
-          "left": "settings",
-          "right": null
+          "left": null,
+          "right": "settings"
         }
       ]
     },
@@ -327,7 +327,8 @@
         "captions_mirrored": false
       },
       "layout": "desktop",
-      "rtl": true
+      "rtl": true,
+      "control_bar_rtl": true
     }
   }
 }

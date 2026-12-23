@@ -43,7 +43,8 @@ Each Apple workflow run also packages the built XCFramework as a release dry run
 writes `Lux.xcframework.zip` with `LICENSE` and `THIRD_PARTY.md` at its root, checks that every slice named in
 `Info.plist` is present, that both notices are there and that the archive holds no symbolic links, then writes the
 SHA-256 checksum that a SwiftPM binary target needs to `Lux.xcframework.zip.sha256`. The entries have fixed
-timestamps and modes, so the same framework always gives the same checksum. The workflow uploads both files as
+timestamps and modes, so the same framework always gives the same checksum. The workflow checks the archive against
+the [XCFramework size budget](performance-budgets.md#xcframework-archive-size) before uploading both files as
 the `xcframework-package` artefact and publishes nothing.
 
 ## Simulator CI
@@ -91,6 +92,21 @@ xcrun xcresulttool get test-results tests --path apple-canary-results/Tests.xcre
 
 Look for the seeded test and its message in the result bundle and in `apple-canary-results/junit.xml`.
 
+## API conformance on the simulators
+
+The same build produces `build/apple/LuxConformance.xcframework`, a test-only companion that is never part of a
+release. It holds the conformance driver of
+[ADR-0071](../adr/0071-replay-the-api-conformance-traces-through-each-sdk-with-a-test-only-c-driver.md): the fake
+port, the fake source and four C functions that move them. Each slice contains only the archives that the driver adds
+to the engine's link closure, so linking it beside `Lux.xcframework` defines nothing twice. Only the package's test
+target depends on it, and `package_xcframework.py` still zips `Lux.xcframework` alone.
+
+`testSharedEventTracesReplayThroughTheSwiftAPI` replays the event traces of the
+[API conformance suite](../../test/api_conformance/README.md) through `LuxPlayer` on every simulator destination. The
+player is created by `LuxPlayer()` as in an application; the driver only supplies the port underneath it and the fake
+time. The traces are generated into `EventTraceCases.swift` by `tools/apple/event_trace_cases.py`, and the workflow
+fails when that file is stale.
+
 ## Swift SDK documentation and API baseline
 
 The repository forbids comments in source, so the public Swift symbols are documented in a DocC catalogue at `tools/apple/swiftpm-consumer/Sources/LuxConsumer/LuxConsumer.docc`. A landing page curates the symbols, and each public symbol has one extension file that carries its abstract. Add a file for every public symbol you add.
@@ -112,14 +128,15 @@ The dump removes the tool arguments, which name local paths, so the baseline is 
 The experimental `LuxConsumer` wrapper is a packaging test harness, not a released Swift SDK. The following
 example uses its current string-based settings API, subscribes before requesting playback, and returns the
 observation task to the caller. Cancel the task when observation is no longer needed, and keep the player alive
-until then. `load()` and `play()` request operations; they do not wait for readiness or playback to complete.
+until then. `load()` requests the load and does not wait for readiness. `play()` is asynchronous: it returns once
+playback has started and throws `LuxPlayError` when the player rejects the request.
 Actual playback also requires an Apple playback port, which is not yet available.
 
 ```swift
 import LuxConsumer
 
 @MainActor
-func startPlayback(_ player: LuxPlayer, source: String) throws -> Task<Void, Never> {
+func startPlayback(_ player: LuxPlayer, source: String) async throws -> Task<Void, Never> {
     try player.setSetting("true", for: "text.enabled")
     try player.setSource(source)
     let events = player.events
@@ -133,7 +150,7 @@ func startPlayback(_ player: LuxPlayer, source: String) throws -> Task<Void, Nev
 
     do {
         try player.load()
-        try player.play()
+        try await player.play()
         return observer
     } catch {
         observer.cancel()

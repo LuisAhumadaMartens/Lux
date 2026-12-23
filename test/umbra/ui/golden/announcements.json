@@ -69,8 +69,8 @@
           "focusable": true,
           "pressed": null,
           "expanded": null,
-          "label_key": "control.play",
-          "icon_token": "icon.play"
+          "label_key": "control.pause",
+          "icon_token": "icon.pause"
         },
         {
           "control_id": 3,
@@ -291,7 +291,8 @@
         "captions_mirrored": false
       },
       "layout": "desktop",
-      "rtl": false
+      "rtl": false,
+      "control_bar_rtl": false
     }
   }
 }

@@ -5,7 +5,7 @@
 directory as either passed or excluded. Passed cases run the complete upstream `.vtt` input, kept verbatim in
 `test/umbra/player/webvtt_wpt_inputs.h`, through `WebVttParser` and check the assertions that `TextCue` can express.
 Excluded cases carry a reason that points back to this page. The tracking issue is
-[#424](https://github.com/LuisAhumadaMartens/lux/issues/424).
+[#424](https://github.com/LuisAhumadaMartens/Lux/issues/424).
 The copied inputs are test data from web-platform-tests, which is distributed under the 3-clause BSD licence.
 
 ## Parser behaviour
@@ -60,6 +60,6 @@ The cases below cannot be asserted exactly because `TextCue` is not the browser 
 | Cue `id` equals a string | `TextCue::id` is a 64-bit value derived from the identifier, the start time, and the cue ordinal. Tests check that an identified cue differs from the same cue without an identifier. |
 | Cue `position` or `size` is `auto` | `TextCue` stores resolved numeric values. Tests check that rejected settings leave the defaults in place. |
 | `vertical` is `lr` or `rl` | `TextCue::vertical` is a flag and does not record the direction. |
-| Cue `region` is a `VTTRegion` object | `TextCue::region` is the identifier. `WebVttResult::regions` holds the parsed records and layout resolves them. A cue naming an undefined region keeps the identifier. |
+| Cue `region` is a `VTTRegion` object | `TextCue::region` is the identifier. `WebVttResult::regions` holds the parsed records. A cue that names a defined region and has automatic line, size 100% and horizontal writing also gets the region rectangle in `TextCue::region_x_percent` to `region_height_percent` (the height is six percent per line) and `TextCue::region_mode` is `kScrollUp` for `scroll:up` and `kStacked` otherwise. A cue naming an undefined region, or one with a line, size or vertical setting, keeps the identifier and the mode `kPlaced`. |
 | `line` is `auto`, or equals `Number.MIN_VALUE` | `TextCue::line` has no `auto` state, and the decimal parser does not preserve subnormal magnitudes. |
 | `document.styleSheets` | Style blocks are retained in `WebVttResult::styles`, and cue text is styled from them (see [STYLE blocks](#style-blocks)). There is no DOM style sheet list. |

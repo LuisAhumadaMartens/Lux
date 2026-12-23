@@ -160,11 +160,11 @@ def prune(spec, store, seeds, work):
     with log_path.open("wb") as log:
         completed = subprocess.run(command, stdout=log,
                                    stderr=subprocess.STDOUT, check=False)
-    output = log_path.read_text(encoding="utf-8", errors="replace")
+    scan = run_fuzz_target.scan_log(log_path)
     artifacts = sorted(path for path in work.iterdir()
                        if path.name not in existing
                        and path.name != MERGE_LOG)
-    kind = run_fuzz_target.classify(output, artifacts)
+    kind = run_fuzz_target.classify(scan["signatures"], artifacts)
     if kind is None and completed.returncode != 0:
         kind = "crash"
     if kind is not None:
@@ -198,18 +198,17 @@ def run_target(name, spec, arguments, budget):
                                    stderr=subprocess.STDOUT, check=False,
                                    env=environment, cwd=reports)
     seconds = round(time.monotonic() - start, 1)
-    output = log_path.read_text(encoding="utf-8", errors="replace")
+    scan = run_fuzz_target.scan_log(log_path)
     artifacts = sorted(path for path in reports.iterdir()
                        if path.name != run_fuzz_target.LOG)
-    kind = run_fuzz_target.classify(output, artifacts)
-    stats = {key: int(value)
-             for key, value in run_fuzz_target.STAT.findall(output)}
+    kind = run_fuzz_target.classify(scan["signatures"], artifacts)
     result = {
         "target": name,
         "seconds": seconds,
         "exit_code": completed.returncode,
         "finding": kind,
-        "stats": stats,
+        "stage": "fuzz",
+        "stats": scan["stats"],
         "reproducers": [
             {"file": path.name, "sha256": sha256(path)} for path in artifacts
             if kind and path.name.startswith(f"{kind}-")],
@@ -223,6 +222,7 @@ def run_target(name, spec, arguments, budget):
         result["pruned"] = outcome["pruned"]
         if outcome["finding"] is not None:
             result["finding"] = outcome["finding"]
+            result["stage"] = "prune"
             result["reproducers"] = outcome["reproducers"]
         result["corpus_files"] = sum(
             1 for path in store.rglob("*") if path.is_file())
@@ -349,6 +349,7 @@ def collect_findings(results, report_dir):
                          / reproducer["file"], kept / reproducer["file"])
         findings.append({"target": result["target"],
                          "kind": result["finding"],
+                         "stage": result["stage"],
                          "reproducers": result["reproducers"]})
     return findings
 
@@ -398,7 +399,8 @@ def main(argv=None):
         table + coverage, encoding="utf-8")
     sys.stdout.write(table + coverage)
     for finding in findings:
-        print(f"{finding['target']}: {finding['kind']}", file=sys.stderr)
+        print(f"{finding['target']}: {finding['kind']} "
+              f"({finding['stage']} stage)", file=sys.stderr)
     for problem in problems:
         print(f"parser module not fuzzed {problem[2:]}", file=sys.stderr)
     return 1 if findings or problems else 0

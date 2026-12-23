@@ -1,5 +1,6 @@
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -34,7 +35,8 @@
 namespace umbra::player {
 namespace {
 
-#if !defined(LUX_DEFAULT_DESKTOP_PORT) && !defined(LUX_DEFAULT_WEB_PORT)
+#if !defined(LUX_DEFAULT_DESKTOP_PORT) && !defined(LUX_DEFAULT_APPLE_PORT) && \
+    !defined(LUX_DEFAULT_WEB_PORT)
 class UnavailableFactory final : public penumbra::PlayerFactory {
  public:
   [[nodiscard]] absl::StatusOr<penumbra::PortLimits> GetLimits()
@@ -91,7 +93,8 @@ std::unique_ptr<Player> Player::Create(PlayerOptions options) {
       (options.ca_bundle_path.has_value() && options.ca_bundle_path->empty())) {
     return nullptr;
   }
-#if defined(LUX_DEFAULT_DESKTOP_PORT) || defined(LUX_DEFAULT_WEB_PORT)
+#if defined(LUX_DEFAULT_DESKTOP_PORT) || defined(LUX_DEFAULT_APPLE_PORT) || \
+    defined(LUX_DEFAULT_WEB_PORT)
   auto created = penumbra::CreateDefaultPort(
       options.headless, options.ca_bundle_path,
       penumbra::DisplayBox{.width = options.headless_display_width,
@@ -202,13 +205,19 @@ std::unique_ptr<Player> PlayerAccess::CreateWithPort(
   auto text_track_loader = internal::CreateTextTrackUrlLoader(
       source_resolver,
       std::static_pointer_cast<base::SequencedTaskRunner>(control), redactor);
+  std::shared_ptr<abr::BandwidthEstimator> bandwidth =
+      abr::CreateBandwidthEstimator();
+  dependencies.bandwidth_estimate = [bandwidth] {
+    const auto bps = bandwidth->GetEstimate().bandwidth_bps;
+    return bps > 0 ? static_cast<std::uint64_t>(bps) : std::uint64_t{0};
+  };
   dependencies.resolve_source = WithLoadTimeouts(
       *idle_read,
       internal::CreateSourceResolver(
           source_resolver,
           std::static_pointer_cast<base::SequencedTaskRunner>(control),
           (*idle_read)->Wrap(std::move(*http)), redactor, text_track_loader,
-          dependencies.capabilities, abr::CreateBandwidthEstimator(),
+          dependencies.capabilities, std::move(bandwidth),
           port->GetCryptoProvider()));
   dependencies.load_text_track = std::move(text_track_loader);
   return PlayerAccess::Create(std::move(options), std::move(control),

@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "fake_subtitle_charset_converter.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
@@ -182,6 +183,169 @@ TEST(CeaCaptionSelectionTest, NotifiesTrackListWhenLiveSelectionChanges) {
   selection.SetPreferences(1, false, false);
   EXPECT_EQ(changes, 2);
   EXPECT_EQ(fallback->mode(), TextTrackMode::kDisabled);
+}
+
+struct ManifestTracks {
+  TextTrackList list;
+  std::shared_ptr<TextTrack> english = std::make_shared<TextTrack>(
+      TextTrackKind::kSubtitles, "English", "en", 4096);
+  std::shared_ptr<TextTrack> french = std::make_shared<TextTrack>(
+      TextTrackKind::kSubtitles, "French", "fr-CA", 4096);
+  std::shared_ptr<TextTrack> forced_french = std::make_shared<TextTrack>(
+      TextTrackKind::kSubtitles, "French forced", "fr", 4096);
+  std::shared_ptr<TextTrack> forced_english = std::make_shared<TextTrack>(
+      TextTrackKind::kSubtitles, "English forced", "en", 4096);
+
+  ManifestTracks() {
+    list.Add(english);
+    list.Add(french);
+    list.Add(forced_french);
+    list.Add(forced_english);
+  }
+
+  void AddAll(CeaCaptionSelection& selection, bool english_default) const {
+    selection.AddManifestCandidate(english, english_default, false);
+    selection.AddManifestCandidate(french, false, false);
+    selection.AddManifestCandidate(forced_french, false, true);
+    selection.AddManifestCandidate(forced_english, false, true);
+  }
+};
+
+TEST(ManifestCaptionSelectionTest, PreferredLanguageSkipsForcedTracks) {
+  ManifestTracks tracks;
+  CeaCaptionSelection selection(tracks.list);
+  selection.SetPreferences(1, true, true,
+                           ManifestTextPreferences{.languages = {"fr", "en"},
+                                                   .prefer_language = true});
+  tracks.AddAll(selection, true);
+  EXPECT_EQ(tracks.french->mode(), TextTrackMode::kShowing);
+  EXPECT_EQ(tracks.english->mode(), TextTrackMode::kDisabled);
+  EXPECT_EQ(tracks.forced_french->mode(), TextTrackMode::kDisabled);
+}
+
+TEST(ManifestCaptionSelectionTest,
+     ForcedPolicyPrefersTheLanguageOfAForcedTrack) {
+  ManifestTracks tracks;
+  CeaCaptionSelection selection(tracks.list);
+  selection.SetPreferences(
+      1, true, true,
+      ManifestTextPreferences{.languages = {"en"}, .prefer_language = false});
+  tracks.AddAll(selection, true);
+  EXPECT_EQ(tracks.forced_english->mode(), TextTrackMode::kShowing);
+  EXPECT_EQ(tracks.forced_french->mode(), TextTrackMode::kDisabled);
+  EXPECT_EQ(tracks.english->mode(), TextTrackMode::kDisabled);
+}
+
+TEST(ManifestCaptionSelectionTest, ForcedPolicyTakesTheFirstForcedTrack) {
+  ManifestTracks tracks;
+  CeaCaptionSelection selection(tracks.list);
+  selection.SetPreferences(
+      1, true, true,
+      ManifestTextPreferences{.languages = {"de"}, .prefer_language = false});
+  tracks.AddAll(selection, true);
+  EXPECT_EQ(tracks.forced_french->mode(), TextTrackMode::kShowing);
+  EXPECT_EQ(tracks.forced_english->mode(), TextTrackMode::kDisabled);
+}
+
+TEST(ManifestCaptionSelectionTest, FallsBackToTheDefaultTrack) {
+  ManifestTracks tracks;
+  CeaCaptionSelection selection(tracks.list);
+  selection.SetPreferences(
+      1, true, true,
+      ManifestTextPreferences{.languages = {"de"}, .prefer_language = true});
+  tracks.AddAll(selection, true);
+  EXPECT_EQ(tracks.english->mode(), TextTrackMode::kShowing);
+}
+
+TEST(ManifestCaptionSelectionTest, SelectsNothingWithoutAMatchOrDefault) {
+  ManifestTracks tracks;
+  CeaCaptionSelection selection(tracks.list);
+  selection.SetPreferences(
+      1, true, true,
+      ManifestTextPreferences{.languages = {"de"}, .prefer_language = true});
+  tracks.AddAll(selection, false);
+  for (size_t index = 0; index < tracks.list.length(); ++index) {
+    EXPECT_EQ(tracks.list.item(index)->mode(), TextTrackMode::kDisabled);
+  }
+}
+
+TEST(ManifestCaptionSelectionTest, StaysOffUntilCaptionsAreRequested) {
+  ManifestTracks tracks;
+  CeaCaptionSelection selection(tracks.list);
+  selection.SetPreferences(
+      1, true, false,
+      ManifestTextPreferences{.languages = {"en"}, .prefer_language = true});
+  tracks.AddAll(selection, true);
+  EXPECT_EQ(tracks.english->mode(), TextTrackMode::kDisabled);
+  selection.SetPreferences(
+      1, true, true,
+      ManifestTextPreferences{.languages = {"en"}, .prefer_language = true});
+  EXPECT_EQ(tracks.english->mode(), TextTrackMode::kShowing);
+  selection.SetPreferences(
+      1, true, false,
+      ManifestTextPreferences{.languages = {"en"}, .prefer_language = true});
+  EXPECT_EQ(tracks.english->mode(), TextTrackMode::kDisabled);
+}
+
+TEST(ManifestCaptionSelectionTest, KeepsTheTrackTheViewerChose) {
+  ManifestTracks tracks;
+  CeaCaptionSelection selection(tracks.list);
+  selection.SetPreferences(
+      1, true, true,
+      ManifestTextPreferences{.languages = {"en"}, .prefer_language = true});
+  selection.AddManifestCandidate(tracks.english, false, false);
+  ASSERT_EQ(tracks.english->mode(), TextTrackMode::kShowing);
+  tracks.english->set_mode(TextTrackMode::kDisabled);
+  tracks.french->set_mode(TextTrackMode::kShowing);
+  selection.AddManifestCandidate(tracks.french, true, false);
+  EXPECT_EQ(tracks.english->mode(), TextTrackMode::kDisabled);
+  EXPECT_EQ(tracks.french->mode(), TextTrackMode::kShowing);
+}
+
+TEST(ManifestCaptionSelectionTest, ManifestTrackWinsOverInBandCaptions) {
+  ManifestTracks tracks;
+  auto cc1 =
+      std::make_shared<TextTrack>(TextTrackKind::kCaptions, "CC1", "", 4096);
+  tracks.list.Add(cc1);
+  CeaCaptionSelection selection(tracks.list);
+  selection.SetPreferences(
+      1, true, true,
+      ManifestTextPreferences{.languages = {"en"}, .prefer_language = true});
+  selection.AddCandidate(false, 1, cc1);
+  ASSERT_EQ(cc1->mode(), TextTrackMode::kShowing);
+  selection.AddManifestCandidate(tracks.english, false, false);
+  EXPECT_EQ(tracks.english->mode(), TextTrackMode::kShowing);
+  EXPECT_EQ(cc1->mode(), TextTrackMode::kDisabled);
+}
+
+TEST(ManifestCaptionSelectionTest, InBandCaptionsServeWhenNoManifestTrackFits) {
+  ManifestTracks tracks;
+  auto cc1 =
+      std::make_shared<TextTrack>(TextTrackKind::kCaptions, "CC1", "", 4096);
+  tracks.list.Add(cc1);
+  CeaCaptionSelection selection(tracks.list);
+  selection.SetPreferences(
+      1, true, true,
+      ManifestTextPreferences{.languages = {"de"}, .prefer_language = true});
+  tracks.AddAll(selection, false);
+  selection.AddCandidate(false, 1, cc1);
+  EXPECT_EQ(cc1->mode(), TextTrackMode::kShowing);
+}
+
+TEST(ManifestCaptionSelectionTest, ClearForgetsTheCandidates) {
+  ManifestTracks tracks;
+  CeaCaptionSelection selection(tracks.list);
+  selection.SetPreferences(
+      1, true, true,
+      ManifestTextPreferences{.languages = {"en"}, .prefer_language = true});
+  selection.AddManifestCandidate(tracks.english, false, false);
+  ASSERT_EQ(tracks.english->mode(), TextTrackMode::kShowing);
+  selection.Clear();
+  EXPECT_EQ(tracks.english->mode(), TextTrackMode::kDisabled);
+  selection.SetPreferences(
+      1, true, true,
+      ManifestTextPreferences{.languages = {"en"}, .prefer_language = true});
+  EXPECT_EQ(tracks.english->mode(), TextTrackMode::kDisabled);
 }
 
 TEST(TextTrackRoutingTest, SniffsFormatsFromContent) {
@@ -652,6 +816,22 @@ TEST(TextTrackRoutingTest, WebVttTrackKeepsValidCuesBesideMalformedTiming) {
   ASSERT_EQ(cues.size(), 2U);
   EXPECT_EQ(cues[0].runs.front().text, "forwards");
   EXPECT_EQ(cues[1].runs.front().text, "last");
+}
+
+TEST(TextTrackRoutingTest, SubRipPayloadUsesTheSuppliedCharsetConverter) {
+  const std::string payload =
+      "1\n00:00:01,000 --> 00:00:02,000\n\x82\xa0\x82\xa2\n";
+  TextTrack converted(TextTrackKind::kSubtitles, "Japanese", "ja", 4096);
+  ASSERT_TRUE(LoadTextTrackPayload(
+      converted, payload, "windows-1252", true, 0.0, nullptr, true,
+      std::make_shared<const test::HiraganaSubtitleCharsetConverter>()));
+  EXPECT_EQ(converted.TextEncoding(), "shift_jis");
+  ASSERT_EQ(converted.CueCount(), 1U);
+  EXPECT_EQ(converted.CueAt(0)->runs.front().text, "あい");
+
+  TextTrack unconverted(TextTrackKind::kSubtitles, "Japanese", "ja", 4096);
+  ASSERT_TRUE(LoadTextTrackPayload(unconverted, payload, "windows-1252", true));
+  EXPECT_EQ(unconverted.TextEncoding(), "windows-1252");
 }
 
 TEST(TextTrackRoutingTest, RoutesTtmlImageCuesIntoTheBitmapList) {

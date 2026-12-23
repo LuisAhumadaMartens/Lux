@@ -588,6 +588,78 @@ TEST_P(CaptionGoldenTest, AssMixedDirectionStyledRuns) {
   testing::ExpectGolden("caption_ass_mixed_direction", rig->Render());
 }
 
+TEST_P(CaptionGoldenTest, AssJapaneseCaption) {
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
+      *track, Fixture("japanese.ass"), "", false));
+  auto active = ActiveAt(*track, kPresentationOffsetSeconds);
+  ASSERT_EQ(active.size(), 1U);
+  ASSERT_EQ(active.front().runs.size(), 1U);
+  EXPECT_EQ(active.front().runs.front().text, "日本語の字幕、映像。");
+  const auto font = testing::ReadFile(std::string(LUX_UI_CAPTION_FIXTURE_DIR) +
+                                      "/noto_sans_jp_subset.ttf");
+  ASSERT_TRUE(font.has_value());
+  auto rig = CaptionRig(std::move(active), kPresentationOffsetSeconds);
+  if (rig == nullptr) {
+    return;
+  }
+  rig->ui->SetCaptionFonts(
+      std::make_shared<const std::vector<penumbra::SharedBytes>>(std::vector{
+          penumbra::SharedBytes::Adopt({font->begin(), font->end()})}));
+  testing::ExpectGolden("caption_ass_japanese", rig->Render());
+
+  constexpr double kFontSwitchSeconds = 2.5;
+  auto switched = ActiveAt(*track, kFontSwitchSeconds);
+  ASSERT_EQ(switched.size(), 1U);
+  const auto& runs = switched.front().runs;
+  ASSERT_EQ(runs.size(), 3U);
+  EXPECT_EQ(runs[0].font_family, "Inter");
+  EXPECT_EQ(runs[1].font_family, "Noto Sans JP");
+  EXPECT_EQ(runs[2].font_family, "Inter");
+  rig->ui->SetCaptionCues(std::move(switched), static_cast<std::int64_t>(
+                                                   kFontSwitchSeconds * 1.0e6));
+  testing::ExpectGolden("caption_ass_inline_font_switch", rig->Render());
+}
+
+TEST_P(CaptionGoldenTest, AssArabicAndHebrewCaptionsUseRealGlyphs) {
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
+      *track, Fixture("rtl_scripts.ass"), "", false));
+  auto arabic = ActiveAt(*track, kPresentationOffsetSeconds);
+  ASSERT_EQ(arabic.size(), 1U);
+  ASSERT_EQ(arabic.front().runs.size(), 1U);
+  EXPECT_EQ(arabic.front().runs.front().text, "مرحبا بالعالم");
+  EXPECT_EQ(arabic.front().runs.front().font_family, "Noto Sans Arabic");
+  std::vector<penumbra::SharedBytes> fonts;
+  for (const char* name :
+       {"/noto_sans_arabic_subset.ttf", "/noto_sans_hebrew_subset.ttf"}) {
+    const auto font =
+        testing::ReadFile(std::string(LUX_UI_CAPTION_FIXTURE_DIR) + name);
+    ASSERT_TRUE(font.has_value());
+    fonts.push_back(penumbra::SharedBytes::Adopt({font->begin(), font->end()}));
+  }
+  auto rig = CaptionRig(std::move(arabic), kPresentationOffsetSeconds);
+  if (rig == nullptr) {
+    return;
+  }
+  rig->ui->SetCaptionFonts(
+      std::make_shared<const std::vector<penumbra::SharedBytes>>(
+          std::move(fonts)));
+  testing::ExpectGolden("caption_ass_arabic", rig->Render());
+
+  constexpr double kHebrewSeconds = 2.5;
+  auto hebrew = ActiveAt(*track, kHebrewSeconds);
+  ASSERT_EQ(hebrew.size(), 1U);
+  const auto& runs = hebrew.front().runs;
+  ASSERT_EQ(runs.size(), 3U);
+  EXPECT_EQ(runs[0].font_family, "Noto Sans Hebrew");
+  EXPECT_EQ(runs[1].font_family, "Inter");
+  EXPECT_EQ(runs[2].font_family, "Noto Sans Hebrew");
+  rig->ui->SetCaptionCues(std::move(hebrew),
+                          static_cast<std::int64_t>(kHebrewSeconds * 1.0e6));
+  testing::ExpectGolden("caption_ass_hebrew_latin_runs", rig->Render());
+}
+
 TEST_P(CaptionGoldenTest, AssViewerTextColourOverridesAuthorColour) {
   auto track = NewTrack(TextTrackKind::kSubtitles);
   ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
@@ -755,6 +827,21 @@ TEST_P(CaptionGoldenTest, RightToLeftCue) {
   TextCue cue = PlainCue("abc");
   cue.right_to_left = true;
   Golden("caption_right_to_left", {std::move(cue)}, kPresentationOffsetSeconds);
+}
+
+TEST_P(CaptionGoldenTest, VerticalRightToLeftCue) {
+  TextCue cue = PlainCue("Vertical caption\nSecond column");
+  cue.vertical = true;
+  Golden("caption_vertical_right_to_left", {std::move(cue)},
+         kPresentationOffsetSeconds);
+}
+
+TEST_P(CaptionGoldenTest, VerticalLeftToRightCue) {
+  TextCue cue = PlainCue("Vertical caption\nSecond column");
+  cue.vertical = true;
+  cue.vertical_growing_right = true;
+  Golden("caption_vertical_left_to_right", {std::move(cue)},
+         kPresentationOffsetSeconds);
 }
 
 TEST_P(CaptionGoldenTest, TextColourPreference) {

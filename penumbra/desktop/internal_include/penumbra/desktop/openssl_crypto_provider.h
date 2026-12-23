@@ -14,6 +14,10 @@ class OpenSslCryptoProvider final : public CryptoProvider {
       std::span<const std::uint8_t> key) override;
   CryptoResult ComputeHash(HashAlgorithm algorithm,
                            std::span<const std::uint8_t> data) override;
+  SignatureVerdict VerifySignature(
+      SignatureAlgorithm algorithm, std::span<const std::uint8_t> public_key,
+      std::span<const std::uint8_t> message,
+      std::span<const std::uint8_t> signature) override;
 };
 
 }

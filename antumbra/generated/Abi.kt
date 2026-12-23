@@ -95,6 +95,7 @@ enum class LuxStyledCueFlag(val value: UInt) {
   RightToLeft(16u),
   ConstrainSizeToAnchor(32u),
   AssignId(64u),
+  VerticalGrowingRight(128u),
 }
 
 enum class LuxStyledRunFlag(val value: UInt) {
@@ -187,6 +188,15 @@ enum class LuxUiSection(val value: UInt) {
   Focus(3u),
   Announcements(4u),
   Modes(5u),
+  ThemePalette(6u),
+  ThemeTokens(7u),
+  ThemeIcons(8u),
+}
+
+enum class LuxUiGamut(val value: UInt) {
+  Srgb(0u),
+  DisplayP3(1u),
+  Rec2020(2u),
 }
 
 enum class LuxUiPresentation(val value: UInt) {
@@ -222,6 +232,8 @@ enum class LuxUiEffect(val value: UInt) {
   SkipAd(4u),
   SetCaptionMirroring(5u),
   AdClickThrough(6u),
+  AdPause(7u),
+  AdResume(8u),
 }
 
 enum class LuxUiIntent(val value: UInt) {

@@ -30,7 +30,7 @@ The description also carries:
 - The pixel aspect ratio, only when it differs from one to one.
 
 HDR static metadata and Dolby Vision configuration are not mapped yet. They arrive with the HDR output work in
-[#261](https://github.com/LuisAhumadaMartens/lux/issues/261).
+[#261](https://github.com/LuisAhumadaMartens/Lux/issues/261).
 
 ## Sample buffers
 
@@ -58,7 +58,9 @@ The `penumbra::apple_video` library (`penumbra/apple/sample_buffer_video_feed.*`
 `SampleBufferVideoOutput` wraps an `AVSampleBufferDisplayLayer` and enqueues through its `sampleBufferRenderer`
 (`AVSampleBufferVideoRenderer`, iOS and tvOS 17, macOS 14). It reports readiness, status and
 `requiresFlushToResumeDecoding`, calls back when the renderer is ready for more data, and can notify when the
-clock reaches a media time. The output joins a caller-supplied `AVSampleBufferRenderSynchronizer` (the audio
+clock reaches a media time. On iOS and tvOS it follows the application's background notifications to answer
+`CanResumeDecoding`, and `SetDecodingResumptionCallback` fires when the application returns to the foreground or the
+flush requirement changes, so a paused player redraws without waiting for new samples. The output joins a caller-supplied `AVSampleBufferRenderSynchronizer` (the audio
 output exposes its own through `SampleBufferAudioOutput::Synchronizer`) so audio and video share one clock, or it
 creates a synchroniser of its own for video-only playback. `DisplayLayer` returns the layer for the UI to host.
 A failed renderer maps to `DataLoss` for a decode failure, `Unavailable` when the media services were reset or the
@@ -73,7 +75,8 @@ against a fake renderer without a decoder:
 | Key frame first | After a flush the first sample must be a key frame (no `NotSync` attachment); a delta frame returns `FailedPrecondition`. |
 | Back-pressure | A renderer that is not ready returns `ResourceExhausted`; the caller waits for the ready callback and retries. |
 | Late frames | A sample whose presentation end is at or behind the playhead gets `DoNotDisplay`, so it is decoded for reference but never shown. The feed counts them. |
-| Session recovery | The feed keeps the samples since the last key frame, up to `max_recovery_bytes` (64 MiB). When the renderer reports `requiresFlushToResumeDecoding` (for example after the app returns from the background) the feed flushes it and re-feeds the journal from the key frame, resuming across back-pressure with `Pump`, without reloading the source. |
+| Session recovery | The feed journals the samples from the key frame under the playhead onwards, up to `max_recovery_bytes` (64 MiB); over the budget it retires the oldest group of pictures first. When the renderer reports `requiresFlushToResumeDecoding` the feed flushes it and re-feeds the journal, resuming across back-pressure with `Pump`, without reloading the source. |
+| Background | A renderer that needs a flush also reports a failed status, which is not a failure of the player. While the application is in the background the feed does not flush: it keeps accepting samples into the journal, so audio and the clock carry on, and it replays them when the application returns. Picture in picture keeps the decoder, so it never takes this path. |
 | Unrecoverable | If the group of pictures outgrew the journal, recovery returns `DataLoss`, advances the ticket and requires a new key frame, so the caller seeks back to one. |
 
 `SampleBufferVideoFeedStats` counts enqueued, late, stale, recovered, re-fed and unrecoverable samples for the QoE
@@ -99,6 +102,7 @@ runs only on the control sequence, and a platform callback only posts a task to 
 | Ticks | Every quarter of `enqueue_ahead` (at least 10 ms) while the clock runs, plus a boundary observer at the last presentation time for the end of the stream. |
 | Seeks | A new ticket flushes both renderers and the feed, drops staged samples, grants and wake-ups, and holds the clock at the target. Samples before the target are not shown and not counted as drops. |
 | Failures | One `PortError` per generation: `DataLoss` is decode and recreate, `Unavailable` is platform and transient, anything else is output and fatal. A renderer that needs a flush after the background is re-fed without an error. |
+| Resumption | The session reports when a held or flushed video renderer can take data again, and the player updates even when it is paused. A `Stop` removes the observer. |
 | Counters | Enqueued samples are decoded, `DoNotDisplay` samples are dropped, and delta frames before the first key frame are corrupted. |
 
 `SampleBufferPlayerOptions` holds `enqueue_ahead` (500 ms by default, 100 to 5000 ms), the audio preroll, and the grant
@@ -106,6 +110,31 @@ sizes. The `enqueue_ahead` setting key waits for the maintainer to name it (deci
 
 `CreateSystemSampleBufferSession(has_video, has_audio)` builds the real session. It joins the display layer to the audio
 output's synchroniser, or creates its own for a video-only stream, and exposes `DisplayLayer` for the UI to host.
+
+## Port
+
+`CreateApplePort` (`penumbra/apple/apple_port.h`) assembles the Apple `Port` from the pieces above. `CreateDefaultPort`
+builds it for the C API, and Umbra's `Player::Create` selects it when `LUX_PORT=apple`, so the Swift SDK reaches it
+through the C ABI.
+
+| Part | Behaviour |
+| --- | --- |
+| Players | One player at a time. `CreatePlayer` builds a `SampleBufferSession` for the streams of the configuration (video, audio or both) with the session factory, hands it to `CreateSampleBufferPlayer` and wraps the result in a lease. A second player fails with `ResourceExhausted` until the first is destroyed. |
+| Display layer | `GetApplePlayerDisplayLayer(player)` returns the `AVSampleBufferDisplayLayer` of a player of this port, or null. The player retains it, so it outlives the session. |
+| Control runner | The embedder's runner, set with `SetControlTaskRunner`. A port with none creates a serial dispatch queue on demand. A player cannot be created before one exists. |
+| Capabilities | The `AppleCapabilityProvider` answers, except that a supported video stream offers punch-out only, as ADR-0067 requires. `CanChangeType` is false for punch-out video, so Umbra recreates the player when the codec parameters change. |
+| Components | There are no decoder candidates, and the decoder and sink factories return `Unimplemented`: the renderers are the decoder and the output. |
+| Transport | `UrlSessionHttpTransport`, and an HTTP byte-stream provider on top of it for progressive media. The provider is a copy of the web port's, because ports never depend on each other. |
+| URL player | The AVPlayer provider, so the path selection of [ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md) finds it. |
+| Other | No fallback demuxer and no elementary-stream providers. Log lines go to `os_log`. Caption preferences report `enabled` only when the user's Media Accessibility display type is Always On (see the caption defaults in [CEA caption decoding](cea-caption-decoding.md)); every other display type, and every appearance value, expresses no preference. The device memory signals report the physical memory from `hw.memsize`. |
+
+`ApplePortOptions` replaces each of these with a fake in tests: the session factory, the transport, the platform probe,
+the URL player provider, the caption display source, the player options and the log function.
+
+`penumbra_apple_port_test` covers the table above with the real renderers and the H.264 and AAC clips: the player
+lease, the stream types reaching the session factory, the punch-out answers, the dispatch runner's ordering and
+delays, delegation to the URL player provider, and the HTTP byte-stream provider's range, length and content-type
+rules. Build and run it as above with the target `penumbra_apple_port_test`.
 
 ## Audio
 
@@ -134,13 +163,37 @@ clock. Build and run it as above with the target `penumbra_apple_video_test`.
 
 `penumbra_apple_player_test` drives the player with a fake session and the H.264 B-frame and AAC clips: creation rules,
 grant and ticket rules, the presentation grammar (ready, presenting, starved, end of stream), back-pressure on both
-renderers, seeks and 100 random seeks, failure mapping, the background re-feed, and `Stop`. Three cases play the
+renderers, seeks and 100 random seeks, failure mapping, the background hold and re-feed, and `Stop`. Three cases play the
 H.264, HEVC Main and HEVC Main10 clips to the end through the real display layer at four times the speed and expect no
 error and every sample enqueued. Build and run it the same way with the target `penumbra_apple_player_test`.
 
+`penumbra_apple_conformance_test` runs the port conformance kit against `CreateApplePort`: every suite except
+`UrlPlayerConformance`, which `penumbra_apple_url_player_test` runs against the AVPlayer URL player. Each case gets the
+port with a stepped fake session, so the clock moves only when the suite advances it, and the control runner holds every
+delayed task until the next step. The fixture is the H.264 B-frame clip and the AAC clip from `test/fixtures/decode`,
+and `enqueue_ahead` is set to its maximum so that feeding a whole clip never waits for the clock.
+
+The suites that build players from the kit's synthetic streams reach the port through `PortHarness::AdaptPlayerConfig`.
+The Apple harness gives each synthetic stream the codec configuration of the fixture clip and the punch-out output
+mode, so the port builds real format descriptions; the four-byte samples are never decoded because the renderers of
+the stepped session discard them. The suites that need a data request hook, error injection, a clock step, texture
+output, a vsync or audio drive, an HTTP server or a truncation guard report their cases as skipped. The
+`penumbra_apple_conformance_report` test checks that no case fails, that the report lists no unexpected result and that
+the suites which can run in full did.
+
+Three rules of the contract showed up while the suites were enabled. A write, an end of stream, a seek or a flush
+never makes the next grant usable before it returns: the player withholds grants during the call and issues them from a
+task posted to the control sequence. A configuration change that alters the codec, or the audio configuration of an
+AAC track, answers `kUnimplemented` without consuming the grant, which agrees with `CanChangeType`. The port answers
+`kUnimplemented` to the fallback demuxer probe, as every port without the slot does, and `WriteFragment` answers
+`kInvalidArgument` because a sample player takes no fragments.
+
 ## Not covered yet
 
-The Apple `Port` class that builds one session per player, the software fallback for AV1, the settings key for
-`enqueue_ahead`, the port conformance kit on a simulator and the device, background and foreground runs remain in
-[#204](https://github.com/LuisAhumadaMartens/lux/issues/204). The audio path is
-[#205](https://github.com/LuisAhumadaMartens/lux/issues/205), described in [Apple audio](apple-audio.md).
+The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead`, the HTTP, stream provider, component, error injection and
+truncation cases of the port conformance kit, and the runs on the reference devices (including a real background and
+foreground cycle) remain in
+[#204](https://github.com/LuisAhumadaMartens/Lux/issues/204). The port activates the audio session through
+`ApplePortOptions::audio_session_factory`; it does not yet hand the display layer to a UI, which belongs to the
+SwiftUI renderer. The audio path is [#205](https://github.com/LuisAhumadaMartens/Lux/issues/205), described in
+[Apple audio](apple-audio.md).

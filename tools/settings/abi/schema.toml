@@ -130,6 +130,7 @@ values = [
   { name = "RightToLeft", c_name = "RIGHT_TO_LEFT", value = 16 },
   { name = "ConstrainSizeToAnchor", c_name = "CONSTRAIN_SIZE_TO_ANCHOR", value = 32 },
   { name = "AssignId", c_name = "ASSIGN_ID", value = 64 },
+  { name = "VerticalGrowingRight", c_name = "VERTICAL_GROWING_RIGHT", value = 128 },
 ]
 
 [[enums]]
@@ -282,6 +283,20 @@ values = [
   { name = "Focus", c_name = "FOCUS", value = 3 },
   { name = "Announcements", c_name = "ANNOUNCEMENTS", value = 4 },
   { name = "Modes", c_name = "MODES", value = 5 },
+  { name = "ThemePalette", c_name = "THEME_PALETTE", value = 6 },
+  { name = "ThemeTokens", c_name = "THEME_TOKENS", value = 7 },
+  { name = "ThemeIcons", c_name = "THEME_ICONS", value = 8 },
+]
+
+[[enums]]
+name = "LuxUiGamut"
+c_prefix = "LUX_UI_GAMUT_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Srgb", c_name = "SRGB", value = 0 },
+  { name = "DisplayP3", c_name = "DISPLAY_P3", value = 1 },
+  { name = "Rec2020", c_name = "REC2020", value = 2 },
 ]
 
 [[enums]]
@@ -342,6 +357,8 @@ values = [
   { name = "SkipAd", c_name = "SKIP_AD", value = 4 },
   { name = "SetCaptionMirroring", c_name = "SET_CAPTION_MIRRORING", value = 5 },
   { name = "AdClickThrough", c_name = "AD_CLICK_THROUGH", value = 6 },
+  { name = "AdPause", c_name = "AD_PAUSE", value = 7 },
+  { name = "AdResume", c_name = "AD_RESUME", value = 8 },
 ]
 
 [[enums]]

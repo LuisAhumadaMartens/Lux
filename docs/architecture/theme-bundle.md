@@ -1,0 +1,344 @@
+# Theme folders and bundles
+
+`umbra::theme` is the first step of the resolver in [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): it
+reads a theme folder or a `.luxtheme` bundle, applies the limits and the content rules, and reports what it found.
+`ValidateTheme` then checks the manifest against the theme contract, `ThemeResolver` resolves the tokens, and
+`umbra/theme/projection.h` turns the resolved theme into the sections that the C ABI publishes. The headers are
+engine-internal and are not installed.
+
+## Reading and writing
+
+| Function | Does |
+|----------|------|
+| `ReadFolder(folder, diagnostics)` | Reads a stable build input directory. Rejects symbolic links at the root and inside the folder. |
+| `UnpackBundle(bundle, diagnostics)` | Reads a bundle into the same set of files and checks it. |
+| `PackBundle(files, diagnostics)` | Checks a set of files and writes the canonical bundle. |
+| `BundleDigest(provider, bundle)` | Returns the SHA-256 digest of the bundle bytes as lower-case hexadecimal, through the port's `CryptoProvider`. |
+| `CheckFiles(files, diagnostics)` | Returns true when the set of files passes validation. |
+| `ValidateTheme(files, diagnostics)` | Returns true when `theme.json` and the token files it names satisfy the contract. Run it on files that `CheckFiles` accepted. |
+
+Build tooling reads a folder from a checkout that stays fixed during the read. At runtime the player receives bundle
+bytes. The folder reader visits only the root and its four declared subdirectories.
+
+A set of files is a map from relative path to content. A diagnostic has a severity, a rule name such as
+`theme.limit.files`, the file, the member inside the file when there is one, and a message. The reader keeps up to 100
+diagnostics, followed by one warning, `theme.diagnostics.truncated`. The return value reports validation failure even
+when the diagnostic list is full.
+
+## The bundle format
+
+A bundle is one JSON document in the canonical form of [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785):
+
+```json
+{"bundle":1,"files":{"theme.json":{"id":"cat.example.dusk","name":"Dusk","version":"1.0.0"},"fonts/face.woff2":"AAH//iB3"}}
+```
+
+- `bundle` is the format number, 1.
+- `files` maps each relative path to its content. A JSON file (`theme.json` and every `tokens/*.tokens.json`) is
+  stored as the JSON value itself. A font (`fonts/*.woff2`, `.otf` or `.ttf`) is a padded base64 string. Every other
+  file is a string of UTF-8 text.
+- Because JSON files are stored as values, two folders that differ only in the order of keys, in whitespace, or in the
+  spelling of a number produce the same bundle and the same digest. A JSON file read back from a bundle is its
+  canonical text.
+- Numbers are rounded to IEEE 754 binary64 and written with the shortest decimal significand that rounds back to
+  the same value. Overflow is rejected with `theme.json.number`. The byte limit applies to both the source and
+  canonical file contents.
+- A bundle that is valid but not canonical unpacks with the warning `theme.bundle.canonical`, because its digest
+  does not identify the theme's content.
+
+## What is allowed
+
+| Path | Content |
+|------|---------|
+| `theme.json`, `LICENCE`, `preview.svg` | At the root only. `theme.json` is required. |
+| `tokens/<name>.tokens.json` | DTCG token files, directly under `tokens/`. |
+| `icons/<name>.svg`, `decorations/<name>.svg` | SVG text, directly under the directory. |
+| `fonts/<name>.woff2`, `.otf`, `.ttf`, `.txt` | Font faces and their licence text. |
+
+Anything else is rejected. A raster image, markup, a style sheet, a script, a shader or an unknown file has its own
+rule (`theme.file.raster`, `theme.file.markup`, `theme.file.script`, `theme.file.shader`, `theme.file.unknown`).
+
+A path is relative, uses `/`, and is lower case. The only exception is the root file `LICENCE`. A path cannot be empty,
+have an empty or `.` segment, contain `..`, start with `/` or a drive letter, contain a backslash, start a segment with
+a dot, or use a character outside `a-z`, `0-9`, `.`, `_` and `-`. The rules are `theme.path.empty`, `segment`,
+`parent`, `absolute`, `backslash`, `case`, `hidden` and `character`.
+
+No string in a JSON file may look like an address: `scheme://`, a leading `//`, or the schemes `data:`, `javascript:`,
+`file:`, `blob:`, `mailto:`, `tel:`, `about:`, `http:`, `https:` and `ftp:`. The diagnostic names the file and the
+member as a JSON Pointer (`theme.json.address`).
+The one exception is a `$schema` member at the root of a JSON file whose value starts with `https://`. Editors read it and the player never fetches it.
+
+## SVG icons and decorations
+
+Folder reads, packing and unpacking validate every SVG file, including the preview. The engine can also call
+`ReadSvgIcon` to obtain the view box and nodes in document order. Each node records its parent and validated
+attributes. Shapes carry absolute move, line, cubic, and close commands. A shape's `id` identifies its part.
+The default fill uses the current control colour. A shape or gradient stop can name a colour with `data-token`.
+
+The root requires a `viewBox` with positive width and height. The reader accepts groups, paths, rectangles,
+circles, ellipses, lines, polylines, polygons, definitions, linear and radial gradients, stops, and clip paths.
+Shape coordinates use finite numbers in view-box units. Paint accepts `currentColor`, `none` and a local gradient
+such as `url(#accent)`. Clip references must resolve to a clip path in the same file. IDs are unique and clip
+references must be acyclic. The reader checks references after reading all nodes, so a definition may follow its use.
+It rejects other elements and attributes, literal colours, external references, and XML declarations.
+
+Each icon has a budget of 4096 source path commands and 4096 normalised commands across all shapes, including
+clip geometry. Quadratic segments convert directly to cubics. Elliptical arcs use cubic Hermite interpolation
+with a step size derived from the major radius to keep interpolation error below 0.01 view-box units.
+The bundle checker reports the file and either `theme.svg.invalid` or `theme.svg.limit`.
+The `airplay` and `cast` glyphs belong to the platform.
+
+## Validation against the contract
+
+`ValidateTheme` reads `theme.json` and the token files it names, and compares them with the contract in
+[`design/contract/contract.json`](../../design/contract/contract.json). CMake embeds that file in `umbra::theme` when it
+configures, so the validator and the contract cannot drift apart. An overload takes a `Contract` so that tests can
+present another contract version. A diagnostic names its rule and the member of `theme.json`, or the token file and
+token path. It returns false when it reports an error. A warning does not change the result.
+
+| Area | Rules |
+|------|-------|
+| Identity and versions | `theme.manifest.required`, `member`, `type`, `json`, `format`, `id`, `name`, `version`, `schemes`; `theme.contract.requires` and `theme.contract.newer` reject a `requires.contract` above the player's version, while an older one passes |
+| Tokens | `theme.token.missing` names a semantic token absent from the merged base files; `theme.token.type` and `theme.token.value` check each semantic token in every file against its contract type and range; `theme.token.alias` flags an alias to an unknown token; `theme.token.context` and `theme.token.sources` check the token sources; `theme.file.missing` and `theme.file.reference` check every referenced file |
+| Settings | `theme.settings.key` names a key that is not themeable; `theme.settings.member` rejects `ui.video.fit`, `ui.size.mode` and `ui.size.aspect_ratio` in `settings`; `theme.settings.required`, `value` and `limit`; `theme.option.*` check option names, declared values, defaults and overlays |
+| Layouts | `theme.layout.class`, `slots`, `slot`, `rest`, `region`, `item`, `control`, `unplaceable`, `limit`, `surface`, `name` and `defaults`; `theme.layout.progress` allows progress once; `theme.layout.grow` allows one growing item in a row; `theme.layout.placement` requires each declared slot and the rest slot exactly once |
+| Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
+| Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
+| Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` is a warning for each replaceable icon the theme leaves out, and `theme.icon.required` is the error that replaces it when `ValidationOptions::official` is set; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
+
+Token ranges follow the contract: opacity from 0 to 1, a layer not below 0, a dimension of at least 0 in `px` or
+`rem`, a duration of at most the contract's transition limit, cubic Bézier abscissas from 0 to 1, a font weight from 1
+to 1000, a shadow of up to eight layers, and a font family that lists bundled font keys of the manifest's `fonts`
+section, `inherit` and `system` and ends with `system`. A family that names an installed font such as `Helvetica`,
+names a key the theme does not bundle or does not end with `system` is a `theme.token.value` error, in a token
+file, in a base token reached through an alias and in an override. `umbra::theme::ResolveFontOrder` turns a family
+into the order the renderers use: bundled fonts the theme declared and the sanitiser accepted, then the inherited
+font, then the system font, which is always last. Setting values are checked for their shape, and `fit`, `sizing`, the
+aspect ratios and the fill mode are checked against their values. The settings registry checks the remaining
+settings when the theme layer is applied.
+
+The validator checks the font family token but not the font files; those belong to a later issue of the theming programme. Animations are
+checked as described in the next section. Colour mapping and contrast are checked by the resolver described below. The test corpus in
+`tools/design/theme_contract_cases.json` also drives the validator: every case the schema accepts must produce no
+error, apart from a layout that declares a rest slot and never places it, which the validator rejects by design.
+
+## Reading layouts
+
+`ReadLayouts` in `umbra/theme/layout.h` turns the validated `layouts` and `layoutDefaults` members into a `LayoutSet`:
+each layout's classes, slots, rest slot and regions in the contract order `top`, `centre`, `bottom`, `edge`.
+`ThemeResolver::Layouts` returns the set of the theme it loaded. `LayoutSelector::Select` picks a layout for a class
+and keeps the previous one when it fails. `umbra::ui` places controls in the selected layout; see
+[Theme layouts](ui.md#theme-layouts).
+
+## Animations
+
+`animations` in `theme.json` follows ADR-0069's "Animation". The validator reads each slot with the bounds of the
+contract (`animations.limits`, the property lists and the slot table in `contract.json`) and checks the references that
+the schema cannot:
+
+- **Targets.** A target is `icon`, `icon.<part>`, `decoration.<name>`, `region.<name>`, `items`, `knob`, `track` or
+  `preview`, and its kind must be one the slot allows. A part must exist in at least one icon of the slot, as the
+  theme's own file or the embedded artwork. A decoration must be one the theme declares and a region one the contract
+  names. `path`, `trim`, `dash_offset`, `clip`, `fill`, `stroke` and the gradient stop properties act on vector content
+  only, so they take `icon`, `icon.<part>` or `decoration.<name>`. Two tracks may not animate the same property of one
+  target.
+- **Morphs.** The values of a `path` track are icons the theme may replace or decorations, and those of a `clip` track
+  are decorations. `from` and `to` stand for the icons of the slot, and `volume` accepts nothing else. All sources of
+  one track must have matching topology: the same parts by `id` (or by position when a shape has none) and, for each
+  part, the same subpaths, the same number of segments in each and the same closure. A part has at most 256 segments
+  (`theme.animation.morph.limit`).
+- **Rest.** A transition ends at rest, with full opacity, no offset, a scale of 1, a rotation that is a multiple of
+  360 degrees, an untrimmed stroke, no dash offset and the outline of that state's icon, wherever the state it reaches
+  draws the target. A reversible slot (`playPause`, `captionsToggle`, `fullscreenToggle` and `scrub`) is checked at
+  both ends, because playing it backwards reaches the first state. A forwards slot (`controls.show`, `volume`,
+  `error`) is checked at its end only. `controls.hide`, `seek` and every loop have no end state to check, and the
+  `preview` of `scrub` is not drawn before scrubbing. Colour keyframes are not checked against the target's own token,
+  which depends on the renderer.
+- **Reduced motion.** A `reduced` variant may animate `opacity`, `fill`, `stroke` and `stop_color` only. A transition
+  lasts at most 200 ms and a loop at least 1000 ms.
+
+The resolver publishes `ResolvedTheme::animations` for the selection's motion context. In the `reduced` context a slot
+that has a `reduced` variant plays it, and a slot without one is absent, which means the player shows the end state or
+the static icon. Each resolved animation holds explicit values:
+
+| Part | Resolved form |
+|------|---------------|
+| Offsets | Every keyframe keeps its offset. The easing of a keyframe shapes the segment to the next keyframe |
+| Easing | `linear`, a cubic Bézier as four numbers (a motion token is read from the resolved tokens and must be a `cubicBezier`), or the samples of a spring |
+| Spring | The unit step response of the mass, spring and damper, over the time it takes the envelope to fall below one thousandth, sampled at 64 evenly spaced points and rounded to six decimal places. The last sample is exactly 1, and an under-damped spring overshoots |
+| Colour tracks | Each segment is sampled along the OKLCH path between the two token colours (shortest hue arc, progress clamped to 0 to 1) and mapped into the selected palette. Segments are split until linear interpolation of the encoded values stays within ΔEOK 0.01 at seven points inside each part, which keeps it within the 0.02 the ADR allows, alpha included. An easing that cannot be sampled within that tolerance is `theme.animation.colour`. The easing is folded into the samples, so a colour keyframe is always linear |
+| Stagger | The track keeps `stagger_ms`. Target *n* starts *n* times that later, and the player caps the total at 400 ms (`kMaxTotalStaggerMs`) |
+
+Two checks need the tokens, so they run in the resolver for every context. A keyframe that names a token that is
+missing or has the wrong type is `theme.animation.token`. A flash is a pair of opposing changes of at least 0.1 in
+opacity or in relative luminance. An animation that flashes more than three times in any second, counting the repeated
+passes of a loop and the back and forth of an alternating loop, is `theme.animation.flash`. A colour keyframe of a loop
+must reach 3:1 against `color.surface.base` in all three palettes, with its alpha composited over that surface, because a loop has no end state at rest
+(`theme.animation.contrast`).
+
+## Resolving a theme
+
+`ThemeResolver` in `umbra/theme/resolver.h` implements steps 3 and 4 of ADR-0069's "One resolver" for tokens.
+`ThemeResolver::Create` validates the folder, loads its token files once and then resolves the default option tuple in
+every context combination the theme offers (each declared scheme, contrast normal and high, each density, motion normal
+and reduced, dynamic range standard and HDR). It returns no resolver when validation or any of those resolutions
+reports an error, and keeps warnings in the diagnostics.
+
+A `Selection` names the contexts, the `ui.theme.options` entries, the integrator's token overrides and the palette the
+display and renderer support. `Resolve` returns an immutable `ResolvedTheme`, or nothing with diagnostics. `Select`
+resolves and then publishes it as `Current()`. A selection that fails leaves the previous snapshot in place.
+
+| Step | Rule |
+|------|------|
+| Contract defaults | A component token the theme does not define takes the semantic token named by its `defaultAlias` in `contract.json` |
+| Overlays | Base files in order, then one overlay per declared option in ascending ASCII order of the option name, then the `scheme`, `contrast`, `density`, `motion` and `dynamic-range` overlays in that order. A later file wins token by token. Each overlay selects only the files of the chosen value, and `contrast`, `motion` and `dynamic-range` select `high`, `reduced` and `hdr` only when active |
+| Options | An entry is `name=value`. An undeclared option is kept with no effect. A declared option that is omitted takes its default. A repeated declared option is `theme.option.duplicate`, a value outside the list `theme.option.value` and a malformed entry `theme.option.entry` |
+| Overrides | An integrator override is JSON text for a token of the contract and is checked like a theme value (`theme.override.unknown`, `json` and `value`). It replaces the theme's value |
+| Aliases | `{path}` references are followed through the merged table, including inside shadow layers, within 16 hops (`theme.alias.chain`, `theme.alias.cycle`, `theme.token.alias`) |
+| Colour | Hexadecimal strings and `srgb`, `display-p3` and `oklch` objects are read within the ADR's ranges (`theme.colour.invalid`) and mapped to the sRGB, Display P3 and Rec. 2020 palettes |
+
+### Colour mapping
+
+`umbra/theme/colour.h` follows ADR-0069's "Colour output and contrast". It converts through CIE XYZ (D65) in binary64
+with the matrices of CSS Color Module Level 4. Display P3 uses the sRGB transfer function, and Rec. 2020 a power of
+2.4. A colour outside a destination gamut is mapped by the binary search of that module with local MINDE, with ΔEOK
+0.02 and epsilon 0.0001, and clipped within 0.000075 of a boundary. A lightness of 0 or 1 gives black or white. Channels are rounded to
+five decimal places, with ties to even, and alpha is preserved. The test vectors come from
+`tools/design/color_gamut.py`, whose transfer function for Rec. 2020 is swapped for the power of 2.4. The snapshot holds
+the one palette of the selection, and every value a renderer receives is in it.
+
+### Contrast
+
+`contract.json` lists the pairs. Each pair is checked in all three palettes whatever palette the snapshot uses, on the
+final rounded values: both colours become extended encoded sRGB without clipping, a translucent background is composited
+over its opaque backdrop and the foreground over the background, then relative luminance gives the ratio. A pair whose
+background is translucent and has no opaque backdrop is `theme.contrast.backdrop`.
+
+| Role | Error below | Warning below |
+|------|-------------|---------------|
+| `text` | 4.5:1 | 7:1 |
+| `large_text` at 24 px, or 18.66 px at weight 700 or more, resolved from the pair's `fontSize` and `fontWeight` tokens | 3:1 | 4.5:1 |
+| `large_text` below that size | 4.5:1 | 7:1 |
+| `graphic` | 3:1 | none |
+| `exempt` | not checked | not checked |
+
+An error is `theme.contrast.error` and a warning `theme.contrast.warning`; a warning never rejects a theme. The message
+names the two tokens and the backdrop, the ratio found, the ratio required, the palette, the effective option values and
+the contexts. The ADR vector, `oklch(76% 0.27 220)` over `#484848`, gives 4.556, 4.554 and 4.451, so the selection is
+rejected on every device because the Rec. 2020 palette fails.
+
+### Route controls
+
+The `routeControls` map of the manifest is resolved with the tokens, after every overlay and override. A `tint` or
+`activeTint` must refer to a colour token and a `size` to a dimension token greater than zero; anything else is
+`theme.route.type`, and a reference to a token the selection does not define is `theme.token.alias`. Each resolved tint
+is then checked as a `graphic` pair, at 3:1 in all three palettes, against `color.control.background`, the fill of the
+control bar that the platform button sits on. The message names the member and the
+background, and a failure rejects the selection like any other contrast error.
+
+## Projecting a theme
+
+`ResolvedTheme` also holds the icons: `ThemeResolver::Create` resolves every replaceable icon of the contract, from the
+theme or from the embedded set, and reads it with `ReadSvgIcon`, so a theme with an unreadable icon is not accepted
+(`theme.icon.resolve` and `theme.icon.invalid`). The icons do not depend on the selection and a snapshot shares them.
+
+`umbra/theme/projection.h` serialises a `ResolvedTheme` into the three bodies of the theme sections of the
+[C ABI](ui-projection.md#theme-sections): `ProjectTheme` returns the palette, tokens and icons as canonical JSON, and
+`WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` is the abstract source that the UI handle of the
+C ABI holds. `MakeThemeFeed` builds the one that owns a `ThemeResolver`, selects the first palette and re-resolves the
+theme when the renderer reports another gamut. The abstract class lives in the header so that the C ABI links no
+resolver code until a build attaches a theme.
+
+## Default icons
+
+The icon catalogue in `design/icons/icons.json` is embedded in `umbra::theme` at configure time, the same way as the
+contract. `EmbeddedIcons` parses it once into one SVG document per replaceable icon on the contract's 24-unit grid, and
+rejects a catalogue with a repeated name, path data that is not plain, or a shape the SVG reader refuses. A test checks
+that the embedded set is exactly the contract's replaceable set and that no route icon (`airplay`, `cast`) has artwork.
+
+`ResolveIcons` returns one `ResolvedIcon` for every replaceable icon in the contract. An icon the theme declares in the
+`icons` member resolves to the theme's own file and is marked `from_theme`. Every other icon resolves to the embedded
+artwork, and `ValidateTheme` has already reported one `theme.icon.omitted` warning for it. Route icons are never
+resolved: the platform draws them, and `theme.icon.route` rejects a theme that supplies one.
+
+The strict check for official themes is `ValidateTheme` with `ValidationOptions::official` set: a replaceable icon the
+theme omits is then a `theme.icon.required` error instead of a `theme.icon.omitted` warning. The `--strict` mode of the
+future `lux-theme check` command sets that option.
+
+## Official themes
+
+Official themes live in `themes/<name>/`, and `themes/index.json` lists them in order. The file holds `format`, which
+is `1`, and `themes`, a list of objects with exactly an `id` and a `path`. The first entry is the default look. The
+`id` is the reverse-DNS identifier of the theme and `path` is a lower-case folder name under `themes/`.
+`python3 tools/design/check_themes.py` rejects an index that is malformed, lists a folder that does not exist, lists
+a theme twice, or disagrees with the `id` in a manifest. It also rejects a folder under `themes/` that the index
+does not list. With `--tool` it runs `lux-theme check --strict` on every listed theme and fails on any error. A
+contrast warning does not fail the check.
+
+The first official theme is `themes/classic/`. It holds the look that Lux shipped before themes, with no visual
+change: the primitive, semantic and component tokens and their five contexts in `tokens/`, one icon file for each
+replaceable icon in `icons/`, a two-row layout for desktop and mobile and a TV variant, and the settings that the
+contract marks as required. `python3 tools/design/generate_theme_icons.py` writes the icon files from
+`design/icons/icons.json`, so the embedded fallback artwork and the theme's own icons cannot differ.
+
+A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
+the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
+
+## Limits
+
+| Limit | Value | Rule |
+|-------|-------|------|
+| Files | 512 | `theme.limit.files` |
+| Bytes of all files apart from fonts | 1 MiB | `theme.limit.size` |
+| One font face as stored | 256 KiB | `theme.limit.font` |
+| All font faces as stored | 512 KiB | `theme.limit.fonts` |
+| JSON nesting, containers inside containers | 32 | `theme.json.limit` |
+| Members of one JSON object or items of one array | 4096 | `theme.json.limit` |
+| Tokens (objects with a `$value`) in all token files | 4096 | `theme.limit.tokens` |
+| Aliases followed from one token | 16 | `theme.alias.chain` |
+| Alias cycle | none | `theme.alias.cycle` |
+| One bundle as received | 8 MiB | `theme.bundle.size` |
+
+Every limit accepts the value itself and rejects one past it. An alias is a token whose `$value` is a string such as
+`{color.accent}`. A token's path is the names of its groups joined by dots. Each token file is checked together with
+`tokens/base.tokens.json`, in which the file's own tokens win, so an overlay that closes a cycle through the base is
+caught.
+
+## Shared JSON reader
+
+`umbra::base::ParseJson` is the reader behind the theme module and the content steering manifest. It enforces the
+nesting and member limits, rejects duplicate member names and text that is not UTF-8, and retains numeric literals for
+exact integer reads by content steering. `SerializeCanonicalJson` sorts members by UTF-16 code unit, writes numbers
+in their canonical form, and escapes strings only where JSON requires it.
+
+## Conformance corpus
+
+[`design/contract/corpus`](../../design/contract/corpus) holds theme folders with the diagnostics each must produce, so
+that the runtime validator, `lux-theme` and the playground check one set of cases. `base` is a valid theme. Each
+directory under `cases` describes one theme as a change to `base`:
+
+- `files` holds the files to add or replace, under their paths in the theme folder. It is absent when the case changes
+  no file.
+- `expected.json` has a `description`, a `delete` list of paths to remove from the copy of `base`, `official` (the
+  strict check for official themes), and `diagnostics`: every diagnostic the case must report, each with `severity`,
+  `rule`, `file` and `member`. Messages are not part of the corpus. A case with no diagnostics must pass, and
+  `theme.icon.omitted` warnings are not listed.
+
+`base` passes every contrast check, so a case with no diagnostics is accepted by `lux-theme check` as well as by the
+validator. Under `--strict`, which is how `lux-theme` checks an official theme, a missing icon is reported as
+`theme.icon.omitted` instead of `theme.icon.required`.
+
+A consumer copies `base`, applies the case and checks the folder. The corpus has no case whose paths differ only in
+letter case, because common file systems cannot hold both. The path rules for upper case are covered by the bundle
+tests.
+
+## Tests
+
+`umbra_theme_unittests` and the `Json` tests of `umbra_base_unittests` cover each limit at the limit and one past it,
+each path and file rule, round trips, canonical output, and a folder on disk. The manifest tests validate the three
+example manifests of the contract, each rule above, and the schema case corpus. The corpus tests read every case
+from a folder on disk, compare its diagnostics with the expected ones, and pack and unpack each valid case. The
+`lux-theme` tests run `check --json` on every case and compare the diagnostics the same way. The colour
+tests compare the mapping with reference vectors, and the resolver tests cover every rule in the sections above. The
+`theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_manifest_fuzzer` and `theme_svg_fuzzer` targets are described in
+the [fuzz README](../../test/fuzz/README.md).

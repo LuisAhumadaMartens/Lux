@@ -34,6 +34,7 @@ class AdUiBridge final {
   void OnProviderEvent(const ads::AdProviderEvent& event);
   [[nodiscard]] bool OnHostEffect(const ui::Effect& effect);
   void LeaveAdMode();
+  void SetPauseOnClick(bool enabled) { options_.pause_on_click = enabled; }
 
   [[nodiscard]] bool InAdMode() const { return in_ad_mode_; }
 
@@ -52,7 +53,7 @@ class AdUiBridge final {
   penumbra::TimeDelta skip_offset_ = penumbra::TimeDelta::Unknown();
   std::int64_t countdown_seconds_ = 0;
   bool in_ad_mode_ = false;
-  bool playing_ = false;
+  bool awaiting_first_progress_ = false;
   bool skip_available_ = false;
 };
 

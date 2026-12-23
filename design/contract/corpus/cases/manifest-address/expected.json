@@ -1,0 +1,13 @@
+{
+  "description": "A string that looks like an address.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.json.address",
+      "file": "theme.json",
+      "member": "/description"
+    }
+  ]
+}

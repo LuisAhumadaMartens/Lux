@@ -2,10 +2,12 @@ import json
 import pathlib
 import re
 import shlex
+import subprocess
 import unittest
 
 import yaml
 
+from require_android_jobs import ALWAYS_JOBS as ANDROID_ALWAYS_JOBS, ANDROID_JOBS
 from require_apple_jobs import ALWAYS_JOBS, MACOS_JOBS
 from require_ci_jobs import FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JOBS
 
@@ -31,6 +33,23 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(self.workflow["on"]["push"], {"branches": ["main"]})
         self.assertIn("schedule", self.workflow["on"])
         self.assertIn("workflow_dispatch", self.workflow["on"])
+
+    def test_linux_install_size_uses_the_release_build_and_existing_reports(self):
+        steps = self.workflow["jobs"]["build"]["steps"]
+        names = [step.get("name") for step in steps]
+        measurement = names.index("Measure the Linux release install tree")
+        self.assertLess(names.index("Build release"), measurement)
+        self.assertLess(measurement, names.index("Test release"))
+        step = steps[measurement]
+        self.assertEqual(step["if"], "matrix.id == 'linux-gcc'")
+        self.assertEqual(step["shell"], "bash")
+        self.assertIn('cmake --install build/release --config Release --prefix "$prefix"', step["run"])
+        self.assertIn('measure-install-size "$prefix"', step["run"])
+        report = "linux-install-size.json"
+        self.assertIn(f'"$RUNNER_TEMP/reports/{report}"', step["run"])
+        upload = names.index("Upload reports")
+        self.assertLess(measurement, upload)
+        self.assertEqual(steps[upload]["with"]["path"], "${{ runner.temp }}/reports")
 
     def test_pull_requests_restore_caches_and_only_main_pushes_save_them(self):
         saver = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
@@ -336,8 +355,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn(
             'cp -R build/debug/test/conformance/evidence-runs "$RUNNER_TEMP/reports/"',
             summary["run"])
-        upload = next(step for step in steps
-                      if step.get("uses", "").startswith("actions/upload-artifact"))
+        upload = next(step for step in steps if step["name"] == "Upload reports")
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/reports")
 
@@ -446,7 +464,7 @@ class WorkflowTest(unittest.TestCase):
         jobs = self.workflow["jobs"]
         self.assertEqual(jobs["changes"]["outputs"]["tokens"],
                          "${{ steps.classify.outputs.tokens }}")
-        for name in ("tokens", "tokens_swift", "tokens_validate"):
+        for name in ("tokens", "tokens_swift", "tokens_validate", "themes_official"):
             with self.subTest(job=name):
                 self.assertEqual(jobs[name]["needs"], "changes")
                 self.assertIn(name, jobs["ci-ok"]["needs"])
@@ -454,6 +472,20 @@ class WorkflowTest(unittest.TestCase):
             step.get("run", "") for step in jobs["tokens_validate"]["steps"])
         self.assertIn("python3 tools/design/check_tokens.py", validate_commands)
         self.assertIn("python3 tools/design/check_drift.py", validate_commands)
+        reference_checks = [
+            step for step in jobs["tokens_validate"]["steps"]
+            if step.get("run") == "python3 tools/design/generate_theme_reference.py --check"
+        ]
+        self.assertEqual(len(reference_checks), 1)
+        self.assertNotIn("if", reference_checks[0])
+        self.assertNotIn("continue-on-error", reference_checks[0])
+        identifier_checks = [
+            step for step in jobs["tokens_validate"]["steps"]
+            if step.get("run") == "python3 tools/design/generate_theme_ids.py --check"
+        ]
+        self.assertEqual(len(identifier_checks), 1)
+        self.assertNotIn("if", identifier_checks[0])
+        self.assertNotIn("continue-on-error", identifier_checks[0])
         steps = {step["name"]: step for step in jobs["tokens"]["steps"]}
         self.assertRegex(steps["Set up the pinned Node.js"]["with"]["node-version"],
                          r"^\d+\.\d+\.\d+$")
@@ -805,9 +837,24 @@ class AppleWorkflowTest(unittest.TestCase):
                      "antumbra/generated/*.swift", "antumbra/generated/apple/**",
                      "tools/apple/**", "docs/api/swift/**",
                      "docs/architecture/apple-packaging.md", "tools/ci/classify_apple.py",
-                     "tools/ci/require_apple_jobs.py",
+                     "tools/ci/require_apple_jobs.py", "perf/budgets.yaml",
+                     "tools/perf/budgets.py",
                      ".github/workflows/apple.yml"):
             self.assertIn(path, paths)
+
+    def test_xcframework_archive_must_pass_the_size_check_before_upload(self):
+        steps = self.workflow["jobs"]["apple-xcframework"]["steps"]
+        names = [step.get("name") for step in steps]
+        package = names.index("Package the XCFramework as a release dry run")
+        check = names.index("Check the XCFramework archive size")
+        upload = names.index("Upload the XCFramework release dry run")
+        self.assertLess(package, check)
+        self.assertLess(check, upload)
+        self.assertEqual(steps[check]["run"],
+                         "python3 tools/perf/budgets.py check-artifact-size size-apple-xcframework "
+                         "build/apple/package/Lux.xcframework.zip")
+        self.assertNotIn("if", steps[check])
+        self.assertNotIn("continue-on-error", steps[check])
 
     def test_labelling_a_pull_request_starts_the_workflow(self):
         self.assertCountEqual(self.workflow["on"]["pull_request"]["types"],
@@ -874,6 +921,176 @@ class AppleWorkflowTest(unittest.TestCase):
             f"${{{{ ({self.label_event}) && 'apple-ok' || 'Apple check unchanged' }}}}")
 
 
+class AndroidWorkflowTest(unittest.TestCase):
+    label_event = "github.event.action != 'labeled' || github.event.label.name == 'full-ci'"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text, cls.workflow = load("android.yml")
+
+    def test_pull_request_reports_checks_without_path_filters(self):
+        trigger = self.workflow["on"]["pull_request"]
+        self.assertNotIn("paths", trigger)
+        self.assertNotIn("paths-ignore", trigger)
+
+    def test_push_filter_includes_build_engine_and_packaging_inputs(self):
+        paths = self.workflow["on"]["push"]["paths"]
+        for path in ("CMakeLists.txt", "CMakePresets.json", "cmake/**", "vcpkg.json",
+                     "umbra/**", "penumbra/interface/**", "penumbra/protocol/**",
+                     "antumbra/android/**", "antumbra/apps/android-sample/**",
+                     "tools/android/**", "tools/layering/**",
+                     "test/android/**", "test/umbra/base/**", "test/umbra/settings/**",
+                     "test/umbra_base_smoke_test.cc",
+                     "docs/architecture/android-packaging.md",
+                     "tools/ci/classify_android.py", "tools/ci/require_android_jobs.py",
+                     ".github/workflows/android.yml"):
+            self.assertIn(path, paths)
+
+    def test_gate_selects_android_jobs_for_main_label_and_android_paths(self):
+        gate = self.workflow["jobs"]["gate"]
+        self.assertEqual(
+            gate["outputs"]["run"],
+            "${{ github.event_name != 'pull_request' || "
+            "contains(github.event.pull_request.labels.*.name, 'full-ci') || "
+            "steps.classify.outputs.android == 'true' }}")
+        classify = next(step for step in gate["steps"] if step.get("id") == "classify")
+        self.assertEqual(classify["run"],
+                         'python3 tools/ci/classify_android.py >> "$GITHUB_OUTPUT"')
+        self.assertEqual(gate["steps"][0]["with"]["fetch-depth"], "0")
+
+    def test_android_jobs_wait_for_the_gate(self):
+        jobs = self.workflow["jobs"]
+        for name in ANDROID_JOBS:
+            with self.subTest(job=name):
+                self.assertEqual(jobs[name]["if"], "needs.gate.outputs.run == 'true'")
+                self.assertIn("gate", jobs[name]["needs"])
+        self.assertIn("android-aar", jobs["android-smoke"]["needs"])
+
+    def test_build_checks_alignment_negative_case_layering_and_every_abi(self):
+        text = "\n".join(step.get("run", "")
+                         for step in self.workflow["jobs"]["android-aar"]["steps"])
+        for fragment in ("./gradlew --no-daemon --stacktrace assembleRelease",
+                         "check_layering.py links --graph",
+                         "check_layering.py includes --root .",
+                         "--library liblux.so --library libc++_shared.so",
+                         "-Wl,-z,max-page-size=4096",
+                         "The alignment check accepted a library linked for 4 KB pages"):
+            self.assertIn(fragment, text)
+        self.assertEqual(self.workflow["jobs"]["android-aar"]["env"]["ABIS"],
+                         "arm64-v8a armeabi-v7a x86_64")
+
+    def test_smoke_runs_on_a_16_kb_page_size_emulator(self):
+        smoke = self.workflow["jobs"]["android-smoke"]
+        self.assertIn("ps16k", smoke["env"]["SYSTEM_IMAGE"])
+        text = "\n".join(step.get("run", "") for step in smoke["steps"])
+        self.assertIn("= 16384", text)
+
+    def test_emulator_matrix_covers_phone_tv_atd_and_16_kb_images(self):
+        jobs = self.workflow["jobs"]
+        emulator = jobs["android-emulator"]
+        self.assertIn("android-test-build", emulator["needs"])
+        self.assertEqual(str(emulator["strategy"]["fail-fast"]).lower(), "false")
+        matrix = emulator["strategy"]["matrix"]["include"]
+        images = {entry["name"]: entry for entry in matrix}
+        self.assertEqual(len(images), len(matrix))
+        self.assertIn(";android-28;google_apis;", images["phone-api28"]["image"])
+        self.assertIn(";android-36;google_apis;", images["phone-api36"]["image"])
+        self.assertIn("ps16k", images["phone-16kb-api36"]["image"])
+        self.assertEqual(int(images["phone-16kb-api36"]["page_size"]), 16384)
+        self.assertIn("aosp_atd", images["atd-api36"]["image"])
+        self.assertTrue(any(";android-tv;" in entry["image"] for entry in matrix))
+        self.assertTrue(any(";google-tv;" in entry["image"] for entry in matrix))
+        for entry in matrix:
+            with self.subTest(image=entry["name"]):
+                self.assertTrue(entry["image"].endswith(";x86_64"))
+                self.assertEqual(int(entry["page_size"]), 16384 if "ps16k" in entry["image"] else 4096)
+
+    def test_emulator_job_runs_native_and_instrumented_tests_and_keeps_failure_evidence(self):
+        steps = self.workflow["jobs"]["android-emulator"]["steps"]
+        text = "\n".join(step.get("run", "") for step in steps)
+        self.assertIn("emulator_tests.py native", text)
+        self.assertIn("lux_android_base_tests", text)
+        self.assertIn("lux_android_settings_tests", text)
+        self.assertIn("emulator_tests.py instrumented", text)
+        self.assertIn("adb logcat -d", text)
+        upload = next(step for step in steps if step.get("name") == "Upload the reports")
+        self.assertEqual(upload["if"], "failure()")
+        self.assertEqual(upload["with"]["path"], "reports")
+
+    def test_instrumented_tests_run_even_when_a_native_test_failed(self):
+        steps = self.workflow["jobs"]["android-emulator"]["steps"]
+        page_size = next(step for step in steps if step.get("name") == "Check the page size")
+        self.assertIn("emulator_tests.py page-size", page_size["run"])
+        instrumented = next(step for step in steps
+                            if step.get("name") == "Run the instrumented tests")
+        self.assertEqual(instrumented["if"],
+                         f"!cancelled() && steps.{page_size['id']}.outcome == 'success'")
+
+    def test_failure_drill_runs_the_canary_only_on_request(self):
+        inputs = self.workflow["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(str(inputs["failure_drill"]["default"]).lower(), "false")
+        steps = self.workflow["jobs"]["android-emulator"]["steps"]
+        canary = [step for step in steps
+                  if "lux_android_canary_tests" in step.get("run", "")]
+        self.assertEqual(len(canary), 1)
+        self.assertEqual(
+            canary[0]["if"],
+            "!cancelled() && inputs.failure_drill && steps.page-size.outcome == 'success'")
+        names = [step.get("name") for step in steps]
+        self.assertLess(names.index(canary[0]["name"]),
+                        names.index("Collect logcat and a screenshot"))
+
+    def test_smoke_failure_publishes_logcat(self):
+        steps = self.workflow["jobs"]["android-smoke"]["steps"]
+        text = "\n".join(step.get("run", "") for step in steps)
+        self.assertIn("adb logcat -d > reports/logcat.txt", text)
+        upload = next(step for step in steps
+                      if step.get("name") == "Upload the smoke test reports")
+        self.assertEqual(upload["if"], "failure()")
+        self.assertEqual(upload["with"]["path"], "reports")
+
+    def test_gradle_downloads_share_the_cache_of_each_build_job(self):
+        keys = set()
+        for name in ("android-aar", "android-test-build"):
+            with self.subTest(job=name):
+                restore = next(step for step in self.workflow["jobs"][name]["steps"]
+                               if step.get("id") == "cache")
+                for path in ("~/.gradle/caches/modules-2", "~/.gradle/wrapper/dists",
+                             "~/.gradle/lux-wrapper-bootstrap"):
+                    self.assertIn(path, restore["with"]["path"])
+                self.assertIn("antumbra/android/gradle/**", restore["with"]["key"])
+                keys.add(restore["with"]["key"])
+        self.assertEqual(len(keys), 2)
+
+    def test_test_build_compiles_the_native_tests_and_the_instrumented_apk_for_x86_64(self):
+        steps = self.workflow["jobs"]["android-test-build"]["steps"]
+        text = "\n".join(step.get("run", "") for step in steps)
+        for fragment in ("-DANDROID_ABI=x86_64", "-DLUX_BUILD_TESTS=ON", "-DLUX_PORT=none",
+                         "--target lux_android_native_tests",
+                         "-Plux.abis=x86_64 :core:assembleDebugAndroidTest",
+                         "libc++_shared.so", "lux-core-debug-androidTest.apk",
+                         "lux_android_canary_tests"):
+            self.assertIn(fragment, text)
+
+    def test_summary_job_checks_every_job_against_the_gate(self):
+        jobs = self.workflow["jobs"]
+        summary = jobs["android-ok"]
+        self.assertEqual(summary["if"], f"always() && ({self.label_event})")
+        self.assertEqual(set(summary["needs"]), set(jobs) - {"android-ok", "duplicate-schedule"})
+        step = summary["steps"][-1]
+        self.assertEqual(step["env"], {"ANDROID_NEEDS": "${{ toJSON(needs) }}"})
+        self.assertEqual(step["run"], "python3 tools/ci/require_android_jobs.py")
+        self.assertEqual(set(ANDROID_ALWAYS_JOBS + ANDROID_JOBS),
+                         set(jobs) - {"android-ok", "duplicate-schedule"})
+
+    def test_unrelated_label_cannot_publish_a_skipped_android_ok(self):
+        jobs = self.workflow["jobs"]
+        self.assertEqual(jobs["gate"]["if"], self.label_event)
+        self.assertEqual(
+            jobs["android-ok"]["name"],
+            f"${{{{ ({self.label_event}) && 'android-ok' || 'Android check unchanged' }}}}")
+
+
 class WorkflowQueuePolicyTest(unittest.TestCase):
     workflows = tuple(sorted(path.name for path in WORKFLOWS.glob("*.yml")))
     gating = ("needs.changes.outputs.full_ci == 'true'",
@@ -882,7 +1099,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
     exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift"),
                                   ("web-conformance.yml", "browsers")})
     label_aware_workflows = frozenset({
-        "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
+        "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
         "fuzz-continuous.yml", "live-acceptance.yml", "web-conformance.yml"})
     per_commit_workflows = frozenset({"codeql.yml"})
     pull_request_only_workflows = frozenset({"cancel-closed-pr.yml"})
@@ -1114,7 +1331,7 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         self.assertIn("(!inputs.threaded_failure_drill || inputs.failure_drill)", mobile["if"])
         self.assertIn("for device in iPhone iPad", mobile["run"])
         self.assertIn('LUX_SAFARI_SIMULATOR="$device" LUX_SAFARI_SIMULATOR_UDID="$udid"', mobile["run"])
-        self.assertIn("node --test scripts/mse-playback.safari.test.mjs || status=1", mobile["run"])
+        self.assertIn("node --test scripts/mse-playback.safari.test.mjs", mobile["run"])
         evidence = next(step for step in steps if step["name"] == "Check the progressive fixture trace for each macOS job browser")
         self.assertIn("for browser in safari safari-iphone-simulator safari-ipad-simulator", evidence["run"])
         self.assertIn("for extension in png json", evidence["run"])
@@ -1128,6 +1345,55 @@ class WebConformanceWorkflowTest(unittest.TestCase):
                      "tools/site/scripts/webdriver.test.mjs", "tools/apple/simulator_ci.py"):
             self.assertIn(path, paths)
             self.assertIn(path, workflow["on"]["push"]["paths"])
+
+    def test_safari_simulators_launch_safari_before_playback_and_keep_failures(self):
+        _, workflow = load("web-conformance.yml")
+        steps = workflow["jobs"]["browsers"]["steps"]
+        mobile = next(step for step in steps if step.get("id") == "safari-simulators")
+        stubs = """
+python3() {
+  printf 'runtime_id=runtime\\ndevice_type=type\\n'
+}
+xcrun() {
+  case "$2" in
+    create) printf '%s\\n' "${3##* }" ;;
+    launch)
+      printf '%s %s %s\\n' "$2" "$3" "$4"
+      [[ "$2:$3" != "$fail_at" ]]
+      ;;
+    spawn) printf '100\\t0\\tUIKitApplication:com.apple.mobilesafari\\n' ;;
+    *)
+      printf '%s %s\\n' "$2" "$3"
+      [[ "$2:$3" != "$fail_at" ]]
+      ;;
+  esac
+}
+node() {
+  printf 'playback %s %s\\n' "$LUX_SAFARI_SIMULATOR" "$LUX_SAFARI_SIMULATOR_UDID"
+  [[ "playback:$LUX_SAFARI_SIMULATOR" != "$fail_at" ]]
+}
+"""
+        playback_failures = ("bootstatus:iPhone", "launch:iPhone", "playback:iPhone")
+        for failure in ("", *playback_failures, "delete:iPhone"):
+            with self.subTest(failure=failure):
+                result = subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", f"fail_at={shlex.quote(failure)}\n{stubs}{mobile['run']}"],
+                    check=False, capture_output=True, text=True)
+                expected = ["bootstatus iPhone", "launch iPhone com.apple.mobilesafari", "playback iPhone iPhone"]
+                if failure in playback_failures:
+                    expected = expected[:playback_failures.index(failure) + 1]
+                    expected.append("::error::Safari conformance failed on iPhone simulator iPhone")
+                    expected.append("100\t0\tUIKitApplication:com.apple.mobilesafari")
+                expected.extend(["shutdown iPhone", "delete iPhone"])
+                if failure == "delete:iPhone":
+                    expected.append("::error::Unable to delete iPhone simulator iPhone")
+                expected.extend(["bootstatus iPad",
+                                 "launch iPad com.apple.mobilesafari", "playback iPad iPad", "shutdown iPad",
+                                 "delete iPad"])
+                if failure == "delete:iPhone":
+                    expected.append("delete iPhone")
+                self.assertEqual(result.returncode, int(bool(failure)), result.stderr)
+                self.assertEqual(result.stdout.splitlines(), expected)
 
     def test_playback_results_upload_after_a_test_failure(self):
         _, workflow = load("web-conformance.yml")
@@ -1360,6 +1626,7 @@ class PagesWorkflowTest(unittest.TestCase):
         self.assertEqual(job["needs"], "site")
         self.assertEqual(
             job["if"],
+            "!cancelled() && needs.site.result == 'success' && "
             "github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && "
             "(github.event_name == 'schedule' || inputs.external-links || "
             "(github.event_name == 'workflow_dispatch' && "
@@ -1431,6 +1698,14 @@ class FuzzContinuousWorkflowTest(unittest.TestCase):
         self.assertIn("--prune", runs)
         self.assertIn("--changed-files", runs)
 
+    def test_both_fuzz_jobs_compare_the_preset_with_the_inventory(self):
+        for name in ("ci.yml", "fuzz-continuous.yml"):
+            _, workflow = load(name)
+            runs = [step.get("run", "") for step in workflow["jobs"]["fuzz"]["steps"]]
+            self.assertTrue(
+                any("check_fuzz_inventory.py --build-dir build/fuzz" in run
+                    for run in runs), name)
+
     def test_checkouts_do_not_persist_credentials(self):
         for job in self.workflow["jobs"].values():
             for step in job["steps"]:
@@ -1485,6 +1760,12 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         latency = self.steps["Measure latency at the desktop HLS video sink"]["run"]
         self.assertIn("tools/live_acceptance/live_frame_latency.py", latency)
         self.assertIn("$RUNNER_TEMP/live-acceptance/hls-frame-latency", latency)
+        udp = self.steps["Measure latency at the desktop UDP video sink"]
+        self.assertIn("tools/live_acceptance/live_frame_latency.py", udp["run"])
+        self.assertIn("$RUNNER_TEMP/live-acceptance/udp-frame-latency", udp["run"])
+        self.assertIn("--protocol udp", udp["run"])
+        self.assertEqual(udp["if"],
+                         self.steps["Measure latency at the desktop HLS video sink"]["if"])
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")

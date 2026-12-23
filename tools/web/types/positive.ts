@@ -24,6 +24,8 @@ import type { LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName
 import { LuxCaptions } from "../../../web/lux_captions.mjs";
 import { IMA_DAI_SDK_URL, LuxImaDaiError, LuxImaDaiStream, loadImaDaiSdk } from "../../../web/lux_ima_dai.mjs";
 import type { LuxImaDaiCuePoint, LuxImaDaiLoadedStream, LuxImaDaiSeekPlan } from "../../../web/lux_ima_dai.mjs";
+import { IMA_ADS_CAPABILITIES, IMA_DEBUG_SDK_URL, IMA_SDK_URL, LuxImaAds, LuxImaError, attachImaAds, bridgeImaAds, imaClientSideBreaks, loadImaSdk, probeAdLayering } from "../../../web/lux_ima_ads.mjs";
+import type { LuxImaAdsLoaded, LuxImaSession } from "../../../web/lux_ima_ads.mjs";
 import type { LuxCaptionCue, LuxCaptionDocument, LuxCaptionFrame } from "../../../web/lux_captions.mjs";
 import { CaptionLayer } from "../../../web/caption_layer.mjs";
 import { CaptionMirror } from "../../../web/caption_mirror.mjs";
@@ -126,9 +128,21 @@ const storedCues: readonly LuxStyledCue[] = textTrack.cues;
 for (const cue of textTrack.getCues()) {
   const copied: bigint | null = textTrack.addCue(cue);
   const firstClass: string | undefined = cue.runs[0]?.classes[0];
+  const growingRight: boolean = cue.verticalGrowingRight ?? false;
   void copied;
   void firstClass;
+  void growingRight;
 }
+const legacyCompleteCue: LuxStyledCue = {
+  id: 9n, startTime: 0, endTime: 1, runs: [], region: "", line: 0, position: 50, size: 100, alignment: "center",
+  positionAlignment: "auto", lineAlignment: "start", snapToLines: true, lineAuto: true, fadeInSeconds: 0,
+  fadeOutSeconds: 0, vertical: true, sizeIsRegionExtent: false, rightToLeft: false, rubyAnnotation: "",
+  assPlacement: 0, assScriptHeight: 0, constrainSizeToAnchor: false
+};
+const legacyCueId: bigint | null = textTrack.addCue(legacyCompleteCue);
+const currentCompleteCue: LuxStyledCue = { ...legacyCompleteCue, verticalGrowingRight: true };
+void legacyCueId;
+void currentCompleteCue;
 const bitmapCueId: bigint | null = textTrack.addBitmapCue({
   startTime: 0, endTime: 1, rgba: new Uint8ClampedArray(4), width: 1, height: 1, hasRegion: true, regionXPercent: 10
 });
@@ -158,16 +172,21 @@ type EveryKeyHasAValue = Assert<Equal<LuxSettingKey, keyof LuxSettingValues>>;
 type BooleanSetting = Assert<Equal<LuxSettingValues["abr.enabled"], boolean>>;
 type NumberSetting = Assert<Equal<LuxSettingValues["abr.max_height"], number>>;
 type ListSetting = Assert<Equal<LuxSettingValues["tracks.audio.preferred_languages"], readonly string[]>>;
+type ThemeOptions = Assert<Equal<LuxSettingValues["ui.theme.options"], readonly string[]>>;
+type ThemeSignature = Assert<Equal<LuxSettingValues["ui.theme.signature"], "optional" | "required">>;
+type Themeability = Assert<Equal<LuxSettingDescriptor["themeable"], "no" | "optional" | "required" | undefined>>;
 type CanPlayTypeResultMatchesMediaElement = Assert<
   Equal<ReturnType<LuxPlayer["canPlayType"]>, ReturnType<HTMLMediaElement["canPlayType"]>>
 >;
 
 export type Checks = [
   EventTypesMatchNames, EveryKeyHasAValue, BooleanSetting, NumberSetting, ListSetting,
-  CanPlayTypeResultMatchesMediaElement
+  ThemeOptions, ThemeSignature, Themeability, CanPlayTypeResultMatchesMediaElement
 ];
 
 declare const container: HTMLElement;
+declare const legacyDescriptor: Omit<LuxSettingDescriptor, "themeable">;
+new SettingsModel({ descriptors: [legacyDescriptor] });
 const panelModel = new SettingsModel({ storage: null, hash: "", target: player });
 const firstDescriptor: LuxSettingDescriptor | undefined = panelModel.descriptors[0];
 void firstDescriptor;
@@ -213,6 +232,7 @@ ui.dispatch("SCRUB_MOVE", { value: 0.5 });
 const handled: boolean = ui.dispatchKey({ key: "Tab", shiftKey: true });
 void handled;
 ui.notifyPresentation("FULLSCREEN");
+ui.reportGamut("DISPLAY_P3");
 const shareId: number = ui.registerControl({ name: "share", labelKey: "control.share", iconToken: "icon.share", slot: "trailing" });
 void shareId;
 ui.registerControl({ name: "chapters", slot: LuxUiSlot.LEADING });
@@ -284,3 +304,74 @@ dai.detachTimedMetadata();
 dai.destroy();
 void (IMA_DAI_SDK_URL satisfies string);
 void (LuxImaDaiError.prototype instanceof Error);
+
+const adsApi: unknown = await loadImaSdk({ debug: true, timeoutMs: 3000 });
+const adsVideo = document.createElement("video");
+const adsContainer = document.createElement("div");
+const imaAds: LuxImaAds = new LuxImaAds({ api: adsApi, videoElement: adsVideo, adContainer: adsContainer, locale: "es", ppid: "viewer" });
+imaAds.initialize();
+const adsLoaded: LuxImaAdsLoaded = await imaAds.requestAds({ adTagUrl: "https://ads.example/vmap.xml", vastLoadTimeoutMs: 8000 });
+void adsLoaded.cuePoints;
+const adsStarted: boolean = imaAds.start({ width: 640, height: 360 });
+void adsStarted;
+imaAds.addEventListener("adquartile", (event) => {
+  const quartile: 1 | 2 | 3 = event.detail.quartile;
+  void quartile;
+});
+imaAds.addEventListener("adprogress", (event) => {
+  const currentTime: number = event.detail.currentTime;
+  void currentTime;
+});
+imaAds.addEventListener("aderror", (event) => {
+  const code: string = event.detail.providerCode;
+  void code;
+});
+const adsMarkers: number[] = imaAds.cueMarkers;
+void adsMarkers;
+void (IMA_ADS_CAPABILITIES.firesOwnBeacons satisfies true);
+void (IMA_SDK_URL satisfies string);
+void (IMA_DEBUG_SDK_URL satisfies string);
+void (new LuxImaError("load", "x").stage satisfies string);
+imaAds.contentComplete();
+imaAds.destroy();
+const imaBridge = bridgeImaAds({ ads: imaAds, player, toleranceSeconds: 1.5, resumeAfterBreak: true });
+const imaBridgeBreakId: string = imaBridge.activeBreakId;
+void imaBridgeBreakId;
+void imaClientSideBreaks([0, -1]);
+imaBridge.destroy();
+
+const imaSession: LuxImaSession = attachImaAds({ element, adTagUrl: "https://ads.example/vmap.xml", vastLoadTimeoutMs: 8000 });
+const imaSessionBridgeless: LuxImaSession = attachImaAds({ player, adContainer: adsContainer, videoElement: adsVideo, adsResponse: "<vmap/>" });
+void imaSessionBridgeless.state;
+imaSession.addEventListener("aderror", (event) => {
+  const code: string = event.detail.providerCode;
+  void code;
+});
+imaSession.addEventListener("omidaccess", (event) => {
+  const applied: "limited" | "creative" | "full" = event.detail.applied;
+  void applied;
+});
+imaSession.addEventListener("adlayoutviolation", (event) => {
+  const clear: boolean = event.detail.clear;
+  void clear;
+});
+const imaProbe = probeAdLayering({ container: adsContainer, steps: 6 });
+const imaProbeSamples: number = imaProbe.samples;
+void imaProbeSamples;
+const imaProbedSession: LuxImaSession = attachImaAds({ element, adTagUrl: "https://ads.example/vmap.xml", layoutProbe: { steps: 3 } });
+void imaProbedSession;
+imaSession.addEventListener("statechange", (event) => {
+  const state: string = event.detail.state;
+  void state;
+});
+const sessionAds: LuxImaAds | null = imaSession.ads;
+void sessionAds;
+imaSession.destroy();
+const committed: "mse" | "webcodecs" | null = player.committedOutput;
+void committed;
+player.addEventListener("outputcommitted", (event) => {
+  const path: "mse" | "webcodecs" = event.detail.path;
+  void path;
+});
+const adContainerElement: HTMLElement = element.adContainer;
+void adContainerElement;
