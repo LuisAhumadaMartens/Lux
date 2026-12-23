@@ -148,6 +148,13 @@ pull requests and pushes to `main` that match the workflow's path filters, night
 on manual dispatch. A Linux job downloads the engine and plays the same streams in Chrome on an
 Android emulator. On pull requests, the Android job also requires the `full-ci` label.
 
+The Web ad matrix workflow ([`ad-matrix.yml`](../.github/workflows/ad-matrix.yml)) builds the WebAssembly engine on
+Linux and runs the [ad scenarios](guides/ima-ads-web.md#regression-matrix) in Chromium, Google Chrome, Microsoft Edge,
+Firefox and WebKit with the real IMA SDK. It runs on pull requests and pushes to `main` that touch ad or UI code,
+nightly at 04:23 UTC, and on manual dispatch. The nightly run also plays Google's sample ad tag. A manual run can mask
+the ad in every scenario to prove that the matrix fails. It uploads the result reports, the compatibility page
+regenerated from them, and traces of failed scenarios. It is not part of `ci-ok`.
+
 [ADR-0021](adr/0021-testing-strategy.md) defines the testing strategy and the merge/release evidence
 boundary. The table below describes implemented jobs, not its staged future gates. Missing assets,
 calibrated thresholds or real-device/output results remain explicit evidence gaps, not passing checks.

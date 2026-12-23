@@ -1017,13 +1017,59 @@ class AndroidWorkflowTest(unittest.TestCase):
         self.assertEqual(upload["if"], "failure()")
         self.assertEqual(upload["with"]["path"], "reports")
 
+    def test_instrumented_tests_run_even_when_a_native_test_failed(self):
+        steps = self.workflow["jobs"]["android-emulator"]["steps"]
+        page_size = next(step for step in steps if step.get("name") == "Check the page size")
+        self.assertIn("emulator_tests.py page-size", page_size["run"])
+        instrumented = next(step for step in steps
+                            if step.get("name") == "Run the instrumented tests")
+        self.assertEqual(instrumented["if"],
+                         f"!cancelled() && steps.{page_size['id']}.outcome == 'success'")
+
+    def test_failure_drill_runs_the_canary_only_on_request(self):
+        inputs = self.workflow["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(str(inputs["failure_drill"]["default"]).lower(), "false")
+        steps = self.workflow["jobs"]["android-emulator"]["steps"]
+        canary = [step for step in steps
+                  if "lux_android_canary_tests" in step.get("run", "")]
+        self.assertEqual(len(canary), 1)
+        self.assertEqual(
+            canary[0]["if"],
+            "!cancelled() && inputs.failure_drill && steps.page-size.outcome == 'success'")
+        names = [step.get("name") for step in steps]
+        self.assertLess(names.index(canary[0]["name"]),
+                        names.index("Collect logcat and a screenshot"))
+
+    def test_smoke_failure_publishes_logcat(self):
+        steps = self.workflow["jobs"]["android-smoke"]["steps"]
+        text = "\n".join(step.get("run", "") for step in steps)
+        self.assertIn("adb logcat -d > reports/logcat.txt", text)
+        upload = next(step for step in steps
+                      if step.get("name") == "Upload the smoke test reports")
+        self.assertEqual(upload["if"], "failure()")
+        self.assertEqual(upload["with"]["path"], "reports")
+
+    def test_gradle_downloads_share_the_cache_of_each_build_job(self):
+        keys = set()
+        for name in ("android-aar", "android-test-build"):
+            with self.subTest(job=name):
+                restore = next(step for step in self.workflow["jobs"][name]["steps"]
+                               if step.get("id") == "cache")
+                for path in ("~/.gradle/caches/modules-2", "~/.gradle/wrapper/dists",
+                             "~/.gradle/lux-wrapper-bootstrap"):
+                    self.assertIn(path, restore["with"]["path"])
+                self.assertIn("antumbra/android/gradle/**", restore["with"]["key"])
+                keys.add(restore["with"]["key"])
+        self.assertEqual(len(keys), 2)
+
     def test_test_build_compiles_the_native_tests_and_the_instrumented_apk_for_x86_64(self):
         steps = self.workflow["jobs"]["android-test-build"]["steps"]
         text = "\n".join(step.get("run", "") for step in steps)
         for fragment in ("-DANDROID_ABI=x86_64", "-DLUX_BUILD_TESTS=ON", "-DLUX_PORT=none",
                          "--target lux_android_native_tests",
                          "-Plux.abis=x86_64 :core:assembleDebugAndroidTest",
-                         "libc++_shared.so", "lux-core-debug-androidTest.apk"):
+                         "libc++_shared.so", "lux-core-debug-androidTest.apk",
+                         "lux_android_canary_tests"):
             self.assertIn(fragment, text)
 
     def test_summary_job_checks_every_job_against_the_gate(self):
@@ -1053,7 +1099,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
     exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift"),
                                   ("web-conformance.yml", "browsers")})
     label_aware_workflows = frozenset({
-        "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
+        "ad-matrix.yml", "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
         "fuzz-continuous.yml", "live-acceptance.yml", "web-conformance.yml"})
     per_commit_workflows = frozenset({"codeql.yml"})
     pull_request_only_workflows = frozenset({"cancel-closed-pr.yml"})
