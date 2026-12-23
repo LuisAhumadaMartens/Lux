@@ -182,8 +182,10 @@ class RecordingCallbacks final : public DecoderCallbacks {
  public:
   absl::Status OnDecoded(DecoderEvent event) override {
     events.push_back(std::move(event));
-    return absl::OkStatus();
+    return delivery;
   }
+
+  absl::Status delivery;
 
   template <typename T>
   [[nodiscard]] std::vector<T> All() const {

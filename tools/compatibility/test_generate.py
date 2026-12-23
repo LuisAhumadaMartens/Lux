@@ -1,5 +1,6 @@
 import copy
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -171,6 +172,90 @@ class WebEvidenceTest(unittest.TestCase):
                 self.write(self.report() | changes)
                 with self.assertRaisesRegex(generate.MatrixError, message):
                     generate.load_web_evidence(self.directory)
+
+
+class AdEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+
+    def report(self, browser="webkit", profiles=("desktop", "iphone")):
+        return {"schema": 1, "browser": browser, "version": "26.5", "platform": "linux", "commit": "a" * 40,
+                "runId": "12", "runAttempt": "2",
+                "results": [{"profile": profile, "scenario": scenario, "status": "passed"}
+                            for profile in profiles
+                            for scenario in generate.ad_scenarios(profile, sorted(generate.AD_SCENARIOS))]}
+
+    def write(self, report, name="webkit.json"):
+        (self.directory / name).write_text(json.dumps(report), encoding="utf-8")
+
+    def fail(self, report, profile, scenario):
+        for result in report["results"]:
+            if (result["profile"], result["scenario"]) == (profile, scenario):
+                result["status"] = "failed"
+
+    def test_passing_profiles_become_web_evidence_for_both_ad_rows(self):
+        self.write(self.report())
+        links = generate.load_ad_evidence(self.directory)
+        url = f"{generate.WEB_RUNS}/12/attempts/2"
+        expected = [f"[Playwright WebKit 26.5 on Linux, {profile}]({url})"
+                    for profile in ("desktop viewport", "iPhone emulation")]
+        self.assertEqual(links, {row: sorted(expected) for row in generate.AD_ROWS})
+
+    def test_a_failed_scenario_withholds_only_its_own_row_and_profile(self):
+        report = self.report()
+        self.fail(report, "iphone", "fullscreen")
+        self.write(report)
+        links = generate.load_ad_evidence(self.directory)
+        self.assertEqual(len(links["Client-side VAST 4 / VMAP"]), 2)
+        self.assertEqual(len(links["Styled fullscreen during ads"]), 1)
+        self.assertIn("desktop viewport", links["Styled fullscreen during ads"][0])
+
+    def test_a_failed_canary_withholds_every_row_of_its_profile(self):
+        report = self.report(profiles=("desktop",))
+        self.fail(report, "desktop", "canary")
+        self.write(report)
+        self.assertEqual(generate.load_ad_evidence(self.directory), {})
+
+    def test_a_missing_directory_adds_no_evidence(self):
+        self.assertEqual(generate.load_ad_evidence(self.directory / "absent"), {})
+
+    def test_the_web_ads_cells_carry_the_links(self):
+        self.write(self.report())
+        page = generate.render_document(generate.load(), None, generate.load_ad_evidence(self.directory))
+        row = next(line for line in page.splitlines() if line.startswith("| Client-side VAST 4 / VMAP"))
+        self.assertIn("iPhone emulation", row.split(" | ")[2])
+        self.assertNotIn("iPhone emulation", row.split(" | ")[1])
+
+    def test_the_scenarios_match_the_browser_matrix(self):
+        source = (generate.ROOT / "tools/site/scripts/ad-matrix.mjs").read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r'\{ id: "([a-z-]+)"', source)), generate.AD_SCENARIOS)
+
+    def test_rejects_multiple_reports_for_one_browser(self):
+        self.write(self.report())
+        self.write(self.report(), "old-webkit.json")
+        with self.assertRaisesRegex(generate.MatrixError, "duplicate result"):
+            generate.load_ad_evidence(self.directory)
+
+    def test_rejects_malformed_evidence(self):
+        results = self.report()["results"]
+        cases = [({"schema": True}, "schema 1"),
+                 ({"browser": "safari"}, "browser and platform"),
+                 ({"platform": "android"}, "browser and platform"),
+                 ({"commit": None}, "tested commit"),
+                 ({"runId": None}, "hosted run"),
+                 ({"version": None}, "browser version"),
+                 ({"results": []}, "results array"),
+                 ({"results": results[1:]}, "is missing"),
+                 ({"results": results * 2}, "duplicate result"),
+                 ({"results": [results[0] | {"status": "skipped"}]}, "invalid or duplicate"),
+                 ({"results": [results[0] | {"profile": "television"}]}, "invalid or duplicate")]
+        for changes, message in cases:
+            with self.subTest(changes=list(changes)):
+                self.write(self.report() | changes)
+                with self.assertRaisesRegex(generate.MatrixError, message):
+                    generate.load_ad_evidence(self.directory)
 
 
 if __name__ == "__main__":

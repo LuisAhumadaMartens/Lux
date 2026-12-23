@@ -159,6 +159,8 @@ TEST_F(VideoSinkTest, StopsItsVsyncAndTakesNoMoreFrames) {
   Vsync(kStartNs, kStartNs);
   EXPECT_EQ(frames_->takes, 0);
   EXPECT_EQ(frames_.use_count(), 1);
+  EXPECT_EQ(sink_.Start(frames_).code(), absl::StatusCode::kFailedPrecondition);
+  EXPECT_FALSE(vsync_->running);
 }
 
 TEST_F(VideoSinkTest, ReportsAVsyncThatCannotStartAndChecksBounds) {

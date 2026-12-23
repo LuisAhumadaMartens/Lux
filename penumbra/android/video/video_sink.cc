@@ -38,6 +38,9 @@ absl::Status AndroidVideoSink::Start(std::shared_ptr<VideoFrameSource> frames) {
   }
   {
     const std::scoped_lock lock(mutex_);
+    if (stopped_) {
+      return absl::FailedPreconditionError("the video sink is stopped");
+    }
     if (frames_ != nullptr) {
       return absl::FailedPreconditionError("the video sink already runs");
     }
@@ -66,6 +69,7 @@ absl::Status AndroidVideoSink::Stop() {
   std::shared_ptr<VideoFrameSource> frames;
   {
     const std::scoped_lock lock(mutex_);
+    stopped_ = true;
     frames = std::move(frames_);
     frames_.reset();
   }
