@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -427,21 +426,28 @@ void ReduceTrackPointer(UiState& next, const Input& input) {
   }
 }
 
-TimeMode NextTimeMode(const std::vector<TimeMode>& cycle, TimeMode current) {
-  const auto found = std::ranges::find(cycle, current);
-  if (found == cycle.end() || std::next(found) == cycle.end()) {
-    return cycle.front();
+std::size_t NextTimePosition(const std::vector<TimeMode>& cycle,
+                             const std::optional<TimeChoice>& choice,
+                             TimeMode current) {
+  if (choice && choice->position < cycle.size() &&
+      cycle[choice->position] == current) {
+    return (choice->position + 1) % cycle.size();
   }
-  return *std::next(found);
+  const auto found = std::ranges::find(cycle, current);
+  if (found == cycle.end()) {
+    return 0;
+  }
+  return (static_cast<std::size_t>(found - cycle.begin()) + 1) % cycle.size();
 }
 
 void ReduceTimeChoice(UiState& next, const UiState& prev,
                       const UiConfig& config, const Input& input) {
   if (As<CycleTimeMode>(input) != nullptr && !config.time_toggle.empty()) {
-    next.time_choice =
-        TimeChoice{.mode = NextTimeMode(config.time_toggle,
-                                        EffectiveTimeMode(prev, config)),
-                   .configured = config.time_mode};
+    const std::size_t position = NextTimePosition(
+        config.time_toggle, prev.time_choice, EffectiveTimeMode(prev, config));
+    next.time_choice = TimeChoice{.mode = config.time_toggle[position],
+                                  .configured = config.time_mode,
+                                  .position = position};
   } else if (next.time_choice &&
              next.time_choice->configured != config.time_mode) {
     next.time_choice.reset();

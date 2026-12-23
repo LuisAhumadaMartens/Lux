@@ -1,7 +1,8 @@
-#include <cmath>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -268,6 +269,32 @@ TEST(TimeToggle, TheChoiceLastsUntilTheConfiguredModeChanges) {
   EXPECT_EQ(Mode(harness), TimeMode::kSplitRemaining);
   harness.Send(CycleTimeMode{});
   EXPECT_EQ(Mode(harness), TimeMode::kRemaining);
+}
+
+TEST(TimeToggle, RepeatedEntriesStillAdvanceThroughTheList) {
+  Harness harness(TimeConfig(TimeMode::kElapsedTotal,
+                             {TimeMode::kElapsedTotal, TimeMode::kElapsedTotal,
+                              TimeMode::kRemaining}));
+  harness.Prepare(true);
+  harness.Send(CycleTimeMode{});
+  EXPECT_EQ(Mode(harness), TimeMode::kElapsedTotal);
+  harness.Send(CycleTimeMode{});
+  EXPECT_EQ(Mode(harness), TimeMode::kRemaining);
+  harness.Send(CycleTimeMode{});
+  EXPECT_EQ(Mode(harness), TimeMode::kElapsedTotal);
+}
+
+TEST(TimeToggle, ChangingTheModeAndBackForgetsTheChoice) {
+  UiConfig config = TimeConfig(TimeMode::kElapsedTotal,
+                               {TimeMode::kElapsedTotal, TimeMode::kRemaining});
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(CycleTimeMode{});
+  config.time_mode = TimeMode::kSplitRemaining;
+  harness.Machine().SetConfig(config);
+  config.time_mode = TimeMode::kElapsedTotal;
+  harness.Machine().SetConfig(config);
+  EXPECT_EQ(Mode(harness), TimeMode::kElapsedTotal);
 }
 
 TEST(TimeToggle, AClickCountsAsActivityForTheAutoHideTimer) {

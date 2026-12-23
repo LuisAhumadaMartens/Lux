@@ -37,7 +37,7 @@ std::vector<Store::ThemeSetting> ThemeWithRequired(
        {"ui.progress.preview", "time"},
        {"ui.time.mode", "elapsed_total"}}};
   for (const auto& [key, value] : required) {
-    settings.push_back(Store::ThemeSetting{key, std::string(value)});
+    settings.emplace_back(key, std::string(value));
   }
   return settings;
 }

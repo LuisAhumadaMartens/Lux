@@ -36,8 +36,8 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
       violations.emplace_back("the chrome is pinned for no reason");
     }
   }
-  if (state.track_distance_px && !(*state.track_distance_px >= 0 &&
-                                   std::isfinite(*state.track_distance_px))) {
+  if (state.track_distance_px && (*state.track_distance_px < 0 ||
+                                  !std::isfinite(*state.track_distance_px))) {
     violations.emplace_back("the track distance is negative or not finite");
   }
   if (state.media.playhead.rate != EffectiveRate(state)) {

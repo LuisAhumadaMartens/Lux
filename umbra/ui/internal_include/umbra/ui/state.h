@@ -170,6 +170,7 @@ struct Announcement {
 struct TimeChoice {
   TimeMode mode = TimeMode::kElapsedTotal;
   TimeMode configured = TimeMode::kElapsedTotal;
+  std::size_t position = 0;
   friend bool operator==(const TimeChoice&, const TimeChoice&) = default;
 };
 
