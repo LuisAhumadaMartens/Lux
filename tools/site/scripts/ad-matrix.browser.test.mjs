@@ -59,6 +59,7 @@ let browser;
 let server;
 let origin;
 let browserVersion = null;
+let verificationSessions = [];
 const results = new Map();
 
 function fileFor(path) {
@@ -75,7 +76,17 @@ function fileFor(path) {
 }
 
 async function serve(request, response) {
-  const path = request.url.split("?")[0];
+  const { pathname: path, searchParams } = new URL(request.url, origin);
+  if (path === "/omid.js") {
+    response.writeHead(200, { "content-type": "text/javascript", "access-control-allow-origin": "*" })
+      .end(omidScript(`${origin}/omid-session`));
+    return;
+  }
+  if (path === "/omid-session") {
+    verificationSessions.push(searchParams.get("accessMode"));
+    response.writeHead(204).end();
+    return;
+  }
   if (path === "/") {
     response.writeHead(200, { "content-type": "text/html" }).end(
       "<!doctype html><html lang=\"en\"><head><title>ad matrix</title><meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\"><link rel=\"stylesheet\" href=\"/tokens.css\"></head><body></body></html>");
@@ -142,6 +153,7 @@ async function openPlayer(profileName, traceName, { response, tag = `${AD_HOST}/
   const requests = [];
   const accessModes = [];
   const failures = [];
+  verificationSessions = accessModes;
   let tracing = false;
   const close = async (failed) => {
     try {
@@ -164,12 +176,7 @@ async function openPlayer(profileName, traceName, { response, tag = `${AD_HOST}/
         "access-control-allow-origin": route.request().headers().origin ?? "*",
         "access-control-allow-credentials": "true",
       };
-      if (url.pathname === "/omid-session") {
-        accessModes.push(url.searchParams.get("accessMode"));
-      }
-      if (url.pathname === "/omid.js") {
-        await route.fulfill({ headers, contentType: "text/javascript", body: omidScript() });
-      } else if (url.pathname === "/ad" && response !== undefined) {
+      if (url.pathname === "/ad" && response !== undefined) {
         await route.fulfill({ headers, contentType: "text/xml", body: response });
       } else {
         await route.fulfill({ headers, contentType: "text/html", body: "<!doctype html><title>landing</title>" });
@@ -625,7 +632,7 @@ function response(scenario) {
   }
   if (scenario === "omid") {
     return vast({ id: "preroll", ...creative(browsers[browserName].media.ad), duration: 8, skipAfter: 2,
-      verificationScript: `${AD_HOST}/omid.js` });
+      verificationScript: `${origin}/omid.js` });
   }
   if (scenario !== "breaks") {
     return preroll();

@@ -89,8 +89,7 @@ export function vastPod(ads) {
   return vastDocument("3.0", ads.map((ad, index) => inlineAd({ ...ad, sequence: index + 1 })).join(""));
 }
 
-export function omidScript() {
-  return `(function () {
+export function omidClient(window, Image, sessionUrl) {
   var properties = window.omidVerificationProperties;
   var id = "lux-matrix-session";
   var direct = null;
@@ -106,7 +105,7 @@ export function omidScript() {
     var values = reply.omid_message_args;
     var event = (typeof values === "string" ? JSON.parse(values) : values)[0];
     if (event && event.type === "sessionStart") {
-      new Image().src = "${AD_HOST}/omid-session?accessMode=" + encodeURIComponent(event.data.context.accessMode);
+      new Image().src = sessionUrl + "?accessMode=" + encodeURIComponent(event.data.context.accessMode);
     }
   }
   var values = ["lux-matrix", properties.injectionId];
@@ -124,7 +123,10 @@ export function omidScript() {
     });
     properties.serviceWindow.postMessage(message, "*");
   }
-}());`;
+}
+
+export function omidScript(sessionUrl) {
+  return `(${omidClient})(window, Image, ${JSON.stringify(sessionUrl)});`;
 }
 
 export function vmap(breaks) {

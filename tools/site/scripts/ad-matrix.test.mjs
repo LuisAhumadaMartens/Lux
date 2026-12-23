@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import {
-  AD_HOST, applicable, browsers, knownFailure, omidScript, profiles, resultReport, scenarios, thrownByImaSdk,
+  AD_HOST, applicable, browsers, knownFailure, omidClient, omidScript, profiles, resultReport, scenarios, thrownByImaSdk,
   vast, vastPod, vmap, writeReport,
 } from "./ad-matrix.mjs";
 
@@ -28,13 +28,15 @@ test("a pod numbers its ads in order", () => {
 });
 
 test("only an ad with a verification script declares one, in VAST 4.1", () => {
-  const script = `${AD_HOST}/omid.js`;
+  const script = "http://127.0.0.1:8080/omid.js";
   const response = vast({ ...ad, verificationScript: script });
   assert.match(response, /<VAST version="4.1">/);
   assert.ok(response.includes(`<JavaScriptResource apiFramework="omid" browserOptional="true"><![CDATA[${script}]]>`));
   assert.match(vast(ad), /<VAST version="3.0">/);
   assert.ok(!vast(ad).includes("AdVerifications"));
 });
+
+const sessionUrl = "http://127.0.0.1:8080/omid-session";
 
 function runVerificationScript(serviceWindow) {
   const images = [];
@@ -50,7 +52,7 @@ function runVerificationScript(serviceWindow) {
       images.push(value);
     }
   }
-  new Function("window", "Image", omidScript())(window, Image);
+  omidClient(window, Image, sessionUrl);
   return { images, post: (data) => listener({ data }) };
 }
 
@@ -73,7 +75,7 @@ test("a sandboxed verification script asks by message for the access mode of the
   reply(sent[0].omid_message_guid, { type: "sessionFinish" });
   reply(sent[0].omid_message_guid, sessionStart("limited"));
   run.post(null);
-  assert.deepEqual(run.images, [`${AD_HOST}/omid-session?accessMode=limited`]);
+  assert.deepEqual(run.images, [`${sessionUrl}?accessMode=limited`]);
 });
 
 test("a same-origin verification script uses the direct channel, which carries objects", () => {
@@ -85,7 +87,7 @@ test("a same-origin verification script uses the direct channel, which carries o
   assert.equal(message.omid_message_version, "1.3.0");
   assert.deepEqual(message.omid_message_args, ["lux-matrix", "7"]);
   client.handleExportedMessage({ omid_message_guid: message.omid_message_guid, omid_message_args: [sessionStart("full")] });
-  assert.deepEqual(run.images, [`${AD_HOST}/omid-session?accessMode=full`]);
+  assert.deepEqual(run.images, [`${sessionUrl}?accessMode=full`]);
 });
 
 test("a playlist places each break at its offset", () => {
@@ -162,4 +164,10 @@ test("a report lists every applicable scenario and marks the ones that did not r
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("the served verification script is the client run against the given session address", () => {
+  const script = omidScript(sessionUrl);
+  assert.ok(script.startsWith("(function omidClient(window, Image, sessionUrl)"));
+  assert.ok(script.endsWith(`)(window, Image, "${sessionUrl}");`));
 });
