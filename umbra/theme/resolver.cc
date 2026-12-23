@@ -121,7 +121,16 @@ class Loader {
     data_->base_files = StringList(Member(*tokens, "base"));
     ReadContexts(*tokens);
     ReadOptions(manifest);
+    ReadSettings(manifest);
     ReadRouteControls(manifest);
+    if (const base::JsonValue::Object* filters =
+            AsObject(Member(manifest, "filters"))) {
+      data_->filters = *filters;
+    }
+    if (const base::JsonValue::Object* surfaces =
+            AsObject(Member(manifest, "surfaces"))) {
+      data_->surfaces = *surfaces;
+    }
     for (const std::string& path : AllFiles()) {
       LoadFile(path);
     }
@@ -152,6 +161,20 @@ class Loader {
     }
   }
 
+  void ReadSettings(const base::JsonValue::Object& manifest) {
+    for (const auto& [member, key] : data_->contract.member_settings) {
+      if (const base::JsonValue* value = Member(manifest, member)) {
+        data_->settings[key] = *value;
+      }
+    }
+    if (const base::JsonValue::Object* settings =
+            AsObject(Member(manifest, "settings"))) {
+      for (const base::JsonMember& setting : *settings) {
+        data_->settings[setting.key] = setting.value;
+      }
+    }
+  }
+
   void ReadOptions(const base::JsonValue::Object& manifest) {
     const base::JsonValue::Object* options =
         AsObject(Member(manifest, "options"));
@@ -175,6 +198,25 @@ class Loader {
         for (const base::JsonMember& entry : *files) {
           data.files[entry.key] = StringList(&entry.value);
         }
+      }
+      ReadOptionSettings(*body, data);
+    }
+  }
+
+  static void ReadOptionSettings(const base::JsonValue::Object& body,
+                                 OptionData& data) {
+    const base::JsonValue::Object* overlays =
+        AsObject(Member(body, "settings"));
+    if (overlays == nullptr) {
+      return;
+    }
+    for (const base::JsonMember& overlay : *overlays) {
+      const base::JsonValue::Object* values = AsObject(&overlay.value);
+      if (values == nullptr) {
+        continue;
+      }
+      for (const base::JsonMember& setting : *values) {
+        data.settings[overlay.key][setting.key] = setting.value;
       }
     }
   }
@@ -314,7 +356,22 @@ class Resolution {
                            animations)) {
       return nullptr;
     }
-    return Publish(std::move(candidates), std::move(animations));
+    std::map<std::string, ResolvedFilterStack> filters;
+    std::map<std::string, ResolvedSurface> surfaces;
+    ResolveSurfaces(
+        *data_,
+        [this](const base::JsonValue& value, const std::string& member) {
+          return ColourInPalette(value, member);
+        },
+        filters, surfaces);
+    if (!ok_) {
+      return nullptr;
+    }
+    std::shared_ptr<ResolvedTheme> theme =
+        Publish(std::move(candidates), std::move(animations));
+    theme->filters = std::move(filters);
+    theme->surfaces = std::move(surfaces);
+    return theme;
   }
 
  private:
@@ -629,6 +686,21 @@ class Resolution {
     candidates[name] = std::move(candidate);
   }
 
+  std::optional<Rgba> ColourInPalette(const base::JsonValue& value,
+                                      const std::string& member) {
+    references_ = 0;
+    expanding_.clear();
+    base::JsonValue substituted;
+    if (!Substitute(value, 0, substituted)) {
+      return std::nullopt;
+    }
+    const std::optional<PaletteColours> mapped = MapAll(substituted, member);
+    if (!mapped.has_value()) {
+      return std::nullopt;
+    }
+    return mapped->at(static_cast<size_t>(selection_->palette));
+  }
+
   std::vector<RouteTint> ResolveRouteControls() {
     std::vector<RouteTint> tints;
     for (const auto& [route, properties] : data_->route_controls) {
@@ -679,7 +751,7 @@ class Resolution {
     }
   }
 
-  std::shared_ptr<const ResolvedTheme> Publish(
+  std::shared_ptr<ResolvedTheme> Publish(
       std::map<std::string, Candidate> candidates,
       std::map<std::string, ResolvedAnimation> animations) {
     auto theme = std::make_shared<ResolvedTheme>();
@@ -689,6 +761,21 @@ class Resolution {
     theme->options = options_;
     theme->animations = std::move(animations);
     theme->icons = data_->icons;
+    theme->settings = data_->settings;
+    for (const auto& [name, value] : options_) {
+      const auto option = data_->options.find(name);
+      if (option == data_->options.end()) {
+        continue;
+      }
+      const auto overlay = option->second.settings.find(value);
+      if (overlay == option->second.settings.end()) {
+        continue;
+      }
+      for (const auto& [key, setting] : overlay->second) {
+        theme->settings[key] = setting;
+      }
+    }
+    theme->decorations = data_->decorations;
     const auto index = static_cast<size_t>(selection_->palette);
     for (auto& [name, candidate] : candidates) {
       ResolvedToken token;
@@ -735,6 +822,34 @@ bool LoadIcons(ThemeData& data, std::vector<Diagnostic>& diagnostics) {
     icons->emplace(name, *std::move(parsed));
   }
   data.icons = std::move(icons);
+  return true;
+}
+
+bool LoadDecorations(ThemeData& data, const base::JsonValue::Object& manifest,
+                     std::vector<Diagnostic>& diagnostics) {
+  auto decorations = std::make_shared<std::map<std::string, SvgIcon>>();
+  if (const base::JsonValue::Object* declared =
+          AsObject(Member(manifest, "decorations"))) {
+    for (const base::JsonMember& entry : *declared) {
+      const std::string* path = AsString(&entry.value);
+      const auto file =
+          path == nullptr ? data.files.end() : data.files.find(*path);
+      if (file == data.files.end()) {
+        Report(diagnostics, Severity::kError, "theme.file.missing",
+               "theme.json", absl::StrCat("/decorations/", entry.key),
+               absl::StrCat("the decoration ", entry.key, " has no file"));
+        return false;
+      }
+      absl::StatusOr<SvgIcon> parsed = ReadSvgIcon(file->second);
+      if (!parsed.ok()) {
+        Report(diagnostics, Severity::kError, "theme.decoration.invalid", *path,
+               "", absl::StrCat(entry.key, ": ", parsed.status().message()));
+        return false;
+      }
+      decorations->emplace(entry.key, *std::move(parsed));
+    }
+  }
+  data.decorations = std::move(decorations);
   return true;
 }
 
@@ -794,7 +909,8 @@ std::unique_ptr<ThemeResolver> ThemeResolver::Create(
                           .official = false,
                           .errors = 0};
   data->animations = ReadAnimations(context, *root);
-  if (!LoadIcons(*data, diagnostics)) {
+  if (!LoadIcons(*data, diagnostics) ||
+      !LoadDecorations(*data, *root, diagnostics)) {
     return nullptr;
   }
   bool accepted = true;

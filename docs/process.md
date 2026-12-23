@@ -79,7 +79,17 @@ board, the roadmap by milestone, the definitions queue, and work by platform.
 
 Pull requests against any branch run change classification, workflow lint, settings, compatibility and
 conformance manifest checks and `ci-ok`. The changed paths select C++ formatting, the
-three design token checks, documentation prose and the site build. Apply `full-ci` to run both native licence
+three design token checks, documentation prose and the site build.
+
+A pull request that changes a `.cc`, `.h` or `.inc` file (tests and `.in` templates included), a file under
+`cmake/` or `penumbra/desktop/video/shaders/`, or the CI workflow also runs **Linux x64 GCC 15 (pull request)** unless the
+full suite already builds that leg. It builds the `debug` preset and checks that the generated shaders match
+their sources, without running the test suite. GCC rejects some code that Clang accepts, for example a
+range-based `for` loop that binds `const std::string&` to string literals: Clang does not report that loop when
+the temporary has a destructor. When the shader check fails, the `shaders-regenerated` artefact holds the files
+to commit.
+
+Apply `full-ci` to run both native licence
 inventories and the remote conformance probe, and to enable the builds, clang-tidy, sanitizers, libFuzzer,
 A/V smoke and the C++ API reference for the affected paths.
 
@@ -147,6 +157,13 @@ Playwright traces or Safari WebDriver screenshots and player state when a stream
 pull requests and pushes to `main` that match the workflow's path filters, nightly at 03:41 UTC, and
 on manual dispatch. A Linux job downloads the engine and plays the same streams in Chrome on an
 Android emulator. On pull requests, the Android job also requires the `full-ci` label.
+
+The Web ad matrix workflow ([`ad-matrix.yml`](../.github/workflows/ad-matrix.yml)) builds the WebAssembly engine on
+Linux and runs the [ad scenarios](guides/ima-ads-web.md#regression-matrix) in Chromium, Google Chrome, Microsoft Edge,
+Firefox and WebKit with the real IMA SDK. It runs on pull requests and pushes to `main` that touch ad or UI code,
+nightly at 04:23 UTC, and on manual dispatch. The nightly run also plays Google's sample ad tag. A manual run can mask
+the ad in every scenario to prove that the matrix fails. It uploads the result reports, the compatibility page
+regenerated from them, and traces of failed scenarios. It is not part of `ci-ok`.
 
 [ADR-0021](adr/0021-testing-strategy.md) defines the testing strategy and the merge/release evidence
 boundary. The table below describes implemented jobs, not its staged future gates. Missing assets,

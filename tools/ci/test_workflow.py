@@ -9,7 +9,8 @@ import yaml
 
 from require_android_jobs import ALWAYS_JOBS as ANDROID_ALWAYS_JOBS, ANDROID_JOBS
 from require_apple_jobs import ALWAYS_JOBS, MACOS_JOBS
-from require_ci_jobs import FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JOBS
+from require_ci_jobs import (FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JOBS,
+                             REDUCED_PULL_REQUEST_JOBS)
 
 
 WORKFLOWS = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows"
@@ -104,6 +105,13 @@ class WorkflowTest(unittest.TestCase):
                 condition = f"{prefix}needs.changes.outputs.{flag} == 'true'"
                 conditions.update(dict.fromkeys(names, condition))
         conditions["wasm"] = f"github.event_name == 'pull_request' || ({conditions['wasm']})"
+        for flag, names in REDUCED_PULL_REQUEST_JOBS.items():
+            self.assertEqual(jobs["changes"]["outputs"][flag],
+                             f"${{{{ steps.classify.outputs.{flag} }}}}")
+            conditions.update(dict.fromkeys(
+                names, "github.event_name == 'pull_request' && "
+                "needs.changes.outputs.full_ci == 'false' && "
+                f"needs.changes.outputs.{flag} == 'true'"))
         self.assertEqual(set(conditions), set(gate["needs"]))
         for name, condition in conditions.items():
             with self.subTest(job=name):
@@ -373,6 +381,25 @@ class WorkflowTest(unittest.TestCase):
         for name in ("Export C++ coverage", "Export web coverage",
                      "Upload coverage for publishing"):
             self.assertEqual(steps[name]["if"], "matrix.coverage == 'ON'")
+
+    def test_gcc_pull_request_build_matches_the_linux_gcc_matrix_leg(self):
+        build = self.workflow["jobs"]["build"]
+        job = self.workflow["jobs"]["gcc-pull-request"]
+        leg = next(entry for entry in build["strategy"]["matrix"]["include"]
+                   if entry["id"] == "linux-gcc")
+        self.assertEqual((job["env"]["CC"], job["env"]["CXX"], job["runs-on"]),
+                         (leg["cc"], leg["cxx"], leg["runner"]))
+        steps = {step["name"]: step for step in job["steps"]}
+        matrix_steps = {step["name"]: step for step in build["steps"]}
+        key = steps["Restore the vcpkg binary cache"]["with"]["key"]
+        self.assertEqual(
+            key, matrix_steps["Restore the vcpkg binary cache"]["with"]["key"]
+            .replace("${{ matrix.id }}", leg["id"])
+            .replace("${{ matrix.triplet }}", leg["triplet"]))
+        self.assertEqual(steps["Build debug"]["run"], "cmake --build --preset debug -- -k 0")
+        self.assertIn("'^shader_outputs_match_sources$' --no-tests=error",
+                      steps["Check generated shaders"]["run"])
+        self.assertEqual(steps["Upload regenerated shaders"]["if"], "failure()")
 
     def test_coverage_publishing_runs_no_pull_request_code(self):
         job = self.workflow["jobs"]["coverage"]
@@ -1099,7 +1126,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
     exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift"),
                                   ("web-conformance.yml", "browsers")})
     label_aware_workflows = frozenset({
-        "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
+        "ad-matrix.yml", "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
         "fuzz-continuous.yml", "live-acceptance.yml", "web-conformance.yml"})
     per_commit_workflows = frozenset({"codeql.yml"})
     pull_request_only_workflows = frozenset({"cancel-closed-pr.yml"})

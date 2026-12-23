@@ -14,7 +14,9 @@ export const LuxUiSection = Object.freeze({
 export const LuxUiThemeSection = Object.freeze({
   THEME_PALETTE: 6,
   THEME_TOKENS: 7,
-  THEME_ICONS: 8
+  THEME_ICONS: 8,
+  THEME_ANIMATIONS: 9,
+  THEME_SURFACES: 10
 });
 
 export const LuxUiGamut = Object.freeze({ SRGB: 0, DISPLAY_P3: 1, REC2020: 2 });
@@ -30,6 +32,18 @@ export const LuxUiDirection = Object.freeze({ UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 
 export const LuxUiSlot = Object.freeze({ PROGRESS: 0, LEADING: 1, TRAILING: 2 });
 
 export const LuxUiTriState = Object.freeze({ OFF: 0, ON: 1, UNCHANGED: 2 });
+
+export const LuxUiAdEvent = Object.freeze({
+  BREAK_START: 0,
+  AD_START: 1,
+  PROGRESS: 2,
+  SKIPPABLE_STATE_CHANGE: 3,
+  PAUSE: 4,
+  RESUME: 5,
+  BREAK_END: 6
+});
+
+export const LuxUiAdFlag = Object.freeze({ SKIPPABLE: 1, PROVIDER_RENDERS_UI: 2, PROVIDER_OWNS_SKIP: 4 });
 
 export const LuxUiEffect = Object.freeze({
   REQUEST_PRESENTATION: 0,
@@ -87,7 +101,9 @@ export const LuxUiIntent = Object.freeze({
   APP_FOREGROUNDED: 40,
   TOGGLE_CAPTIONS: 41,
   SEEK_TO_LIVE: 42,
-  AD_CLICK_THROUGH: 43
+  AD_CLICK_THROUGH: 43,
+  POINTER_TRACK_DISTANCE: 44,
+  CYCLE_TIME_MODE: 45
 });
 
 export const luxUiSectionNames = Object.freeze([
@@ -103,6 +119,26 @@ const configSize = 12;
 const intentSize = 24;
 const frameSize = 64;
 const effectSize = 24;
+const adEventSize = 40;
+const uint32Max = 2 ** 32 - 1;
+const adEventTypes = Object.freeze({
+  adbreakstart: LuxUiAdEvent.BREAK_START,
+  adstart: LuxUiAdEvent.AD_START,
+  adprogress: LuxUiAdEvent.PROGRESS,
+  adskippablestatechange: LuxUiAdEvent.SKIPPABLE_STATE_CHANGE,
+  adpause: LuxUiAdEvent.PAUSE,
+  adresume: LuxUiAdEvent.RESUME,
+  adbreakend: LuxUiAdEvent.BREAK_END,
+  alladscompleted: LuxUiAdEvent.BREAK_END
+});
+
+function adSeconds(value) {
+  return typeof value === "number" && value >= 0 ? value : Number.NaN;
+}
+
+function adCount(value) {
+  return Number.isInteger(value) && value > 0 ? Math.min(value, uint32Max) : 0;
+}
 const initialTextCapacity = 4096;
 const int32Min = -(2 ** 31);
 const int32Max = 2 ** 31 - 1;
@@ -374,6 +410,38 @@ export class LuxUi extends EventTarget {
       throw new LuxBindingError(statusUnsupported, "UI gamut report");
     }
     this.finish(module._lux_ui_report_gamut(this.handle, resolved), "UI gamut report");
+  }
+
+  reportAdEvent(event) {
+    this.ensureLive();
+    const module = this.module;
+    if (typeof module._lux_ui_report_ad_event !== "function") {
+      throw new LuxBindingError(statusUnsupported, "UI ad event report");
+    }
+    const type = event?.type;
+    if (typeof type !== "string" || !Object.hasOwn(adEventTypes, type)) {
+      throw new TypeError(`Unknown ad event ${String(type)}`);
+    }
+    const flags = (event.skippable === true ? LuxUiAdFlag.SKIPPABLE : 0)
+      | (event.providerRendersUi === true ? LuxUiAdFlag.PROVIDER_RENDERS_UI : 0)
+      | (event.providerOwnsSkip === true ? LuxUiAdFlag.PROVIDER_OWNS_SKIP : 0);
+    const pointer = allocate(module, adEventSize);
+    let status;
+    try {
+      const base = pointer >>> 2;
+      module.HEAPU32[base] = adEventSize;
+      module.HEAPU32[base + 1] = adEventTypes[type];
+      module.HEAPU32[base + 2] = flags;
+      module.HEAPU32[base + 3] = adCount(event.podPosition);
+      module.HEAPU32[base + 4] = adCount(event.podSize);
+      module.HEAPU32[base + 5] = 0;
+      module.HEAPF64[(pointer + 24) >>> 3] = adSeconds(event.currentTime);
+      module.HEAPF64[(pointer + 32) >>> 3] = adSeconds(event.skipOffset);
+      status = module._lux_ui_report_ad_event(this.handle, pointer);
+    } finally {
+      module._free(pointer);
+    }
+    this.finish(status, "UI ad event report");
   }
 
   registerControl(control) {

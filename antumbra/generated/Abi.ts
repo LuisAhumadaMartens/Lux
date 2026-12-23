@@ -189,6 +189,8 @@ export enum LuxUiSection {
   ThemePalette = 6,
   ThemeTokens = 7,
   ThemeIcons = 8,
+  ThemeAnimations = 9,
+  ThemeSurfaces = 10,
 }
 
 export enum LuxUiGamut {
@@ -220,6 +222,22 @@ export enum LuxUiTriState {
   Off = 0,
   On = 1,
   Unchanged = 2,
+}
+
+export enum LuxUiAdEvent {
+  BreakStart = 0,
+  AdStart = 1,
+  Progress = 2,
+  SkippableStateChange = 3,
+  Pause = 4,
+  Resume = 5,
+  BreakEnd = 6,
+}
+
+export enum LuxUiAdFlag {
+  Skippable = 1,
+  ProviderRendersUi = 2,
+  ProviderOwnsSkip = 4,
 }
 
 export enum LuxUiEffect {
@@ -279,6 +297,8 @@ export enum LuxUiIntent {
   ToggleCaptions = 41,
   SeekToLive = 42,
   AdClickThrough = 43,
+  PointerTrackDistance = 44,
+  CycleTimeMode = 45,
 }
 
 export interface LuxLoadStartEvent {

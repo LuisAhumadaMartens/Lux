@@ -44,6 +44,10 @@ struct ToggleControls {};
 struct PointerActivity {};
 struct PointerEntered {};
 struct PointerLeft {};
+struct PointerTrackDistance {
+  double distance_px = 0;
+};
+struct CycleTimeMode {};
 struct Navigate {
   Direction direction = Direction::kLeft;
 };
@@ -94,7 +98,7 @@ using Intent = std::variant<
     FocusTraverse, FocusChrome, MoveFocus, OpenMenu, MenuNavigate, MenuBack,
     MenuActivate, MenuPick, SkipAd, ActivateCustom, PassBack, EnterPip, ExitPip,
     TogglePip, CancelPip, AppBackgrounded, AppForegrounded, ToggleCaptions,
-    SeekToLive, OpenAdClickThrough>;
+    SeekToLive, OpenAdClickThrough, PointerTrackDistance, CycleTimeMode>;
 
 struct KeyboardInput {
   Intent intent;
@@ -167,6 +171,18 @@ struct AdMarkersChanged {
   std::vector<AdTimelineMarker> markers;
 };
 
+struct CaptionsChanged {
+  bool showing = false;
+  bool animate = false;
+};
+struct FrameLate {};
+struct AnimationEnvironmentChanged {
+  bool low_memory = false;
+  bool power_saving = false;
+  bool thermal = false;
+  bool visible = true;
+};
+
 using EngineEvent = std::variant<
     LoadStarted, SourceCleared, CanPlay, PlaybackStarted, PlaybackPaused,
     Waiting, Seeking, Seeked, TimeUpdate, DurationChanged, SeekableChanged,
@@ -174,7 +190,7 @@ using EngineEvent = std::variant<
     PlayRejected, PresentationChanged, AdBreakStarted, AdPlaybackStarted,
     AdPlaybackPaused, AdPlaybackResumed, AdBufferingStarted, AdBufferingEnded,
     AdCountdownChanged, AdSkipAvailable, AdBreakEnded, LiveEdgeChanged,
-    AdMarkersChanged>;
+    AdMarkersChanged, CaptionsChanged, FrameLate, AnimationEnvironmentChanged>;
 
 struct RegisterControl {
   std::string name;
