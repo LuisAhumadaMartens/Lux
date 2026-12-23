@@ -50,14 +50,26 @@ session retries. On either, the suite also replaces a SafariDriver process that 
 processes in total. The step allows 30 minutes for both devices. On failure, the job log names the simulator and records any Safari and Web Inspector entries before
 deleting the device.
 
-When HLS fMP4 playback and measurement pass on either Safari simulator, its report includes a `playbackProfile`. The
-`firstFrameMs` measurement starts before the fixture loads the web engine and ends when
-`requestVideoFrameCallback` reports the first frame. It includes the wait for trusted playback activation if
-the frame arrives after activation. The report gives the Wasm linear memory size before source attachment
+When HLS fMP4 playback and measurement pass on either Safari simulator or in Chrome on the Android emulator, the
+report includes a `playbackProfile`. The `firstFrameMs` measurement starts before the fixture loads the web engine
+and ends when `requestVideoFrameCallback` reports the first frame. It includes the wait for trusted playback
+activation if the frame arrives after activation. The report gives the Wasm linear memory size before source attachment
 and after playback ends. Linear memory only grows, so the final size is the session peak.
-These measurements describe the simulator run. They exclude JavaScript heap and native media memory.
+These measurements describe the simulator or emulator run, not a physical device. They exclude JavaScript heap and
+native media memory.
 If measurement fails after playback passes, the test reports the measurement error and the report preserves
 the passing playback result.
+
+## Web ad evidence
+
+Download the `ad-matrix-results` artefact for the reviewed attempt of the web ad matrix workflow and copy its JSON
+reports to `tools/compatibility/ad-results/`, one file per browser. Then run `python3 tools/compatibility/generate.py`
+and include the regenerated matrix in the same pull request.
+
+The Web column under **Ads** links each browser and profile that passed. **Client-side VAST 4 / VMAP** needs the skip,
+Learn more, break and canary scenarios, plus both keyboard scenarios on the desktop profile. **Styled fullscreen during
+ads** needs the fullscreen and canary scenarios. A failed canary withholds every row of its profile, because the run
+could not have seen a masked ad.
 
 ## Conformance results
 
