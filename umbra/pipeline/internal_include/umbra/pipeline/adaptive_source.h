@@ -69,6 +69,9 @@ struct AdaptiveSourceConfig {
   std::shared_ptr<ProgressiveTextObserver> text_observer;
   std::shared_ptr<penumbra::EvidenceRecorder> evidence;
   std::function<void(bool, HlsRenditionReportRequest)> on_hls_initial_playlist;
+  std::function<void(std::shared_ptr<const manifest::Presentation>,
+                     std::string)>
+      on_dash_presentation;
 };
 
 class AdaptiveSource final : public SampleSource {

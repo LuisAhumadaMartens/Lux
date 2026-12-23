@@ -935,6 +935,10 @@ std::shared_ptr<const ResolvedTheme> ThemeResolver::Resolve(
 
 const LayoutSet& ThemeResolver::Layouts() const { return data_->layouts; }
 
+const std::vector<std::string>& ThemeResolver::Schemes() const {
+  return data_->schemes;
+}
+
 bool ThemeResolver::Select(const Selection& selection,
                            std::vector<Diagnostic>& diagnostics) {
   std::shared_ptr<const ResolvedTheme> resolved =

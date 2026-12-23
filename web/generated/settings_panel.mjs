@@ -264,7 +264,7 @@ export const settingsPanelDescriptors = [
     "unit": "ms",
     "format": "",
     "values": [],
-    "description": "Buffered media required before the selection logic may switch up to a higher rendition. ADR-0033 renames the issue's seconds key to milliseconds. The 8000 ms default applies from the next load. Switching down is never gated by this value.",
+    "description": "Buffered media required before the selection logic may switch up to a higher rendition. ADR-0033 renames the issue's seconds key to milliseconds. The 8000 ms default applies from the next load. In a live stream the player uses no more than half the target latency, because the buffer cannot grow past the live edge. Switching down is never gated by this value.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
