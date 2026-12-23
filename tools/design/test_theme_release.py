@@ -30,6 +30,7 @@ class ThemeReleaseTest(unittest.TestCase):
         for theme, version in zip(themes, ("1.0.0", "2.1.0-rc.1")):
             self.manifest(theme["path"], {"id": theme["id"], "version": version})
             write(self.root / f"themes/{theme['path']}.luxtheme", f"bundle of {theme['path']}")
+            write(self.root / f"themes/{theme['path']}.luxc", f"compiled {theme['path']}")
         write(self.root / "LICENSE", "licence of Lux")
 
     def manifest(self, folder, document):
@@ -44,6 +45,9 @@ class ThemeReleaseTest(unittest.TestCase):
             + (f"  printf '%s' '{packed}' > \"$4\"\n" if packed else
                "  printf 'bundle of %s' \"$(basename \"$5\")\" > \"$4\"\n")
             + "  exit 0\nfi\n"
+            "if [ \"$1\" = compile ]; then\n"
+            "  printf 'compiled %s' \"$(basename \"$5\")\" > \"$4\"\n"
+            "  exit 0\nfi\n"
             f"case \"$3\" in *'{rejected}'*) echo 'error [theme.broken] /x: broken' >&2; exit 1;; esac\n"
             "exit 0\n")
         script.chmod(script.stat().st_mode | stat.S_IXUSR)
