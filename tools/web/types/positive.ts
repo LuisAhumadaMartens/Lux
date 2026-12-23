@@ -24,7 +24,7 @@ import type { LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName
 import { LuxCaptions } from "../../../web/lux_captions.mjs";
 import { IMA_DAI_SDK_URL, LuxImaDaiError, LuxImaDaiStream, loadImaDaiSdk } from "../../../web/lux_ima_dai.mjs";
 import type { LuxImaDaiCuePoint, LuxImaDaiLoadedStream, LuxImaDaiSeekPlan } from "../../../web/lux_ima_dai.mjs";
-import { IMA_ADS_CAPABILITIES, IMA_DEBUG_SDK_URL, IMA_SDK_URL, LuxImaAds, LuxImaError, attachImaAds, bridgeImaAds, imaClientSideBreaks, loadImaSdk } from "../../../web/lux_ima_ads.mjs";
+import { IMA_ADS_CAPABILITIES, IMA_DEBUG_SDK_URL, IMA_SDK_URL, LuxImaAds, LuxImaError, attachImaAds, bridgeImaAds, imaClientSideBreaks, loadImaSdk, probeAdLayering } from "../../../web/lux_ima_ads.mjs";
 import type { LuxImaAdsLoaded, LuxImaSession } from "../../../web/lux_ima_ads.mjs";
 import type { LuxCaptionCue, LuxCaptionDocument, LuxCaptionFrame } from "../../../web/lux_captions.mjs";
 import { CaptionLayer } from "../../../web/caption_layer.mjs";
@@ -172,16 +172,21 @@ type EveryKeyHasAValue = Assert<Equal<LuxSettingKey, keyof LuxSettingValues>>;
 type BooleanSetting = Assert<Equal<LuxSettingValues["abr.enabled"], boolean>>;
 type NumberSetting = Assert<Equal<LuxSettingValues["abr.max_height"], number>>;
 type ListSetting = Assert<Equal<LuxSettingValues["tracks.audio.preferred_languages"], readonly string[]>>;
+type ThemeOptions = Assert<Equal<LuxSettingValues["ui.theme.options"], readonly string[]>>;
+type ThemeSignature = Assert<Equal<LuxSettingValues["ui.theme.signature"], "optional" | "required">>;
+type Themeability = Assert<Equal<LuxSettingDescriptor["themeable"], "no" | "optional" | "required" | undefined>>;
 type CanPlayTypeResultMatchesMediaElement = Assert<
   Equal<ReturnType<LuxPlayer["canPlayType"]>, ReturnType<HTMLMediaElement["canPlayType"]>>
 >;
 
 export type Checks = [
   EventTypesMatchNames, EveryKeyHasAValue, BooleanSetting, NumberSetting, ListSetting,
-  CanPlayTypeResultMatchesMediaElement
+  ThemeOptions, ThemeSignature, Themeability, CanPlayTypeResultMatchesMediaElement
 ];
 
 declare const container: HTMLElement;
+declare const legacyDescriptor: Omit<LuxSettingDescriptor, "themeable">;
+new SettingsModel({ descriptors: [legacyDescriptor] });
 const panelModel = new SettingsModel({ storage: null, hash: "", target: player });
 const firstDescriptor: LuxSettingDescriptor | undefined = panelModel.descriptors[0];
 void firstDescriptor;
@@ -342,6 +347,19 @@ imaSession.addEventListener("aderror", (event) => {
   const code: string = event.detail.providerCode;
   void code;
 });
+imaSession.addEventListener("omidaccess", (event) => {
+  const applied: "limited" | "creative" | "full" = event.detail.applied;
+  void applied;
+});
+imaSession.addEventListener("adlayoutviolation", (event) => {
+  const clear: boolean = event.detail.clear;
+  void clear;
+});
+const imaProbe = probeAdLayering({ container: adsContainer, steps: 6 });
+const imaProbeSamples: number = imaProbe.samples;
+void imaProbeSamples;
+const imaProbedSession: LuxImaSession = attachImaAds({ element, adTagUrl: "https://ads.example/vmap.xml", layoutProbe: { steps: 3 } });
+void imaProbedSession;
 imaSession.addEventListener("statechange", (event) => {
   const state: string = event.detail.state;
   void state;

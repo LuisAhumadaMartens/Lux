@@ -36,6 +36,34 @@ TEST(BundleTest, PackingAndReadingBackGivesTheSameFilesAndBytes) {
   EXPECT_EQ(Pack(*unpacked), bundle);
 }
 
+TEST(BundleTest, NormalisingRewritesEverySvgAndLeavesOtherFilesAlone) {
+  ThemeFiles files = MinimalTheme();
+  files["icons/play.svg"] =
+      R"(<svg viewBox="0 0 24 24"><rect x="1" y="1" width="2" height="2"/></svg>)";
+  files["preview.svg"] = R"(<svg viewBox="0 0 8 8"><path d="m1 1 h2"/></svg>)";
+  const ThemeFiles before = files;
+  std::vector<Diagnostic> diagnostics;
+  ASSERT_TRUE(NormaliseSvgFiles(files, diagnostics)) << Describe(diagnostics);
+  EXPECT_EQ(
+      files["icons/play.svg"],
+      R"(<svg viewBox="0 0 24 24"><path d="M1 1 L3 1 L3 3 L1 3 Z"/></svg>)");
+  EXPECT_EQ(files["preview.svg"],
+            R"(<svg viewBox="0 0 8 8"><path d="M1 1 L3 1"/></svg>)");
+  EXPECT_EQ(files["theme.json"], before.at("theme.json"));
+  EXPECT_EQ(files["LICENCE"], before.at("LICENCE"));
+  const ThemeFiles once = files;
+  ASSERT_TRUE(NormaliseSvgFiles(files, diagnostics)) << Describe(diagnostics);
+  EXPECT_EQ(files, once);
+}
+
+TEST(BundleTest, NormalisingNamesTheSvgItCannotRead) {
+  ThemeFiles files = MinimalTheme();
+  files["icons/play.svg"] = "<svg viewBox=\"0 0 24 24\"><text/></svg>";
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_FALSE(NormaliseSvgFiles(files, diagnostics));
+  EXPECT_TRUE(HasRule(diagnostics, "theme.svg.invalid"));
+}
+
 TEST(BundleTest, TheBundleIsOneCanonicalDocument) {
   EXPECT_EQ(Pack(ThemeFiles{{"theme.json", R"({"b":1,"a":2})"}}),
             R"({"bundle":1,"files":{"theme.json":{"a":2,"b":1}}})");
