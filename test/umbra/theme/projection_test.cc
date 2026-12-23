@@ -17,6 +17,7 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/layout.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
 
@@ -536,15 +537,45 @@ TEST_F(ProjectionTest, TheFeedPublishesAndSwitchesThePalette) {
   ASSERT_NE(feed, nullptr) << Describe(diagnostics);
   const SectionBodies first = feed->Bodies();
   EXPECT_FALSE(first.at(static_cast<size_t>(ThemeSection::kTokens)).empty());
-  ASSERT_TRUE(feed->SelectPalette(Palette::kDisplayP3, diagnostics));
+  ASSERT_TRUE(
+      feed->Select(Palette::kDisplayP3, feed->DefaultContexts(), diagnostics));
   const SectionBodies second = feed->Bodies();
   EXPECT_NE(first.at(0), second.at(0));
   EXPECT_NE(first.at(1), second.at(1));
   EXPECT_EQ(first.at(2), second.at(2));
   EXPECT_NE(first.at(3), second.at(3));
   EXPECT_NE(first.at(4), second.at(4));
-  ASSERT_TRUE(feed->SelectPalette(Palette::kSrgb, diagnostics));
+  ASSERT_TRUE(
+      feed->Select(Palette::kSrgb, feed->DefaultContexts(), diagnostics));
   EXPECT_EQ(feed->Bodies(), first);
+}
+
+TEST_F(ProjectionTest, TheFeedSelectsTheLayoutOfAClass) {
+  std::vector<Diagnostic> diagnostics;
+  std::unique_ptr<ThemeFeed> feed =
+      MakeThemeFeed(Create(), Selection{}, diagnostics);
+  ASSERT_NE(feed, nullptr) << Describe(diagnostics);
+  const std::shared_ptr<const ThemeLayout> mobile =
+      feed->SelectLayout("mobile", "", diagnostics);
+  ASSERT_NE(mobile, nullptr) << Describe(diagnostics);
+  EXPECT_EQ(mobile->name, "hybrid");
+  EXPECT_EQ(feed->SelectLayout("mobile", "hybrid", diagnostics), mobile);
+  EXPECT_EQ(feed->SelectLayout("desktop", "hybrid", diagnostics), nullptr);
+  EXPECT_EQ(feed->SelectLayout("watch", "", diagnostics), nullptr);
+}
+
+TEST_F(ProjectionTest, TheFeedKeepsItsDefaultContexts) {
+  Selection selection;
+  selection.contexts.scheme = "light";
+  std::vector<Diagnostic> diagnostics;
+  std::unique_ptr<ThemeFeed> feed =
+      MakeThemeFeed(Create(), selection, diagnostics);
+  ASSERT_NE(feed, nullptr) << Describe(diagnostics);
+  Contexts contexts = feed->DefaultContexts();
+  EXPECT_EQ(contexts, selection.contexts);
+  contexts.scheme = "dark";
+  ASSERT_TRUE(feed->Select(Palette::kSrgb, contexts, diagnostics));
+  EXPECT_EQ(feed->DefaultContexts(), selection.contexts);
 }
 
 TEST_F(ProjectionTest, TheFeedRefusesAMissingResolver) {
