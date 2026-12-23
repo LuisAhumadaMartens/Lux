@@ -659,6 +659,21 @@ describe(`${browserName} IMA loader`, { skip: skip || (live && "live sample tags
     });
   }
 
+  test("Make no SDK or ad request when ads are disabled", async () => {
+    const sdkRequests = [];
+    const sdk = (route) => {
+      sdkRequests.push(route.request().url());
+      return route.abort();
+    };
+    await withPlayer("disabled", { sdk, expected: "skipped", settings: { "ads.enabled": false } }, async (run) => {
+      await press(run, control(run.page, "play_pause"));
+      await assertContentPlays(run.page, 0);
+      assert.deepEqual(sdkRequests, []);
+      assert.deepEqual(run.requests, []);
+      assert.equal(await count(run.page, "aderror"), 0);
+    });
+  });
+
   test("Leave no SDK frame behind when a break is torn down", async () => {
     await withPlayer("destroy", {}, async (run) => {
       await press(run, control(run.page, "play_pause"));
