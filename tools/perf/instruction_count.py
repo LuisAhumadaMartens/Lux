@@ -17,7 +17,7 @@ class InstructionError(Exception):
 def total_instructions(profile_text):
     totals = TOTALS.findall(profile_text)
     if len(totals) != 1:
-        raise InstructionError("the Callgrind output does not have exactly one totals line")
+        raise InstructionError(f"the Callgrind output has {len(totals)} totals lines, not one")
     return int(totals[0])
 
 
@@ -34,7 +34,8 @@ def check_run(report, name, iterations):
 def run_callgrind(executable, name, iterations, valgrind=VALGRIND):
     with tempfile.TemporaryDirectory() as scratch:
         profile = Path(scratch) / "callgrind.out"
-        command = [str(valgrind), "--tool=callgrind", f"--callgrind-out-file={profile}", str(executable),
+        command = [str(valgrind), "--tool=callgrind", "--trace-children=yes",
+                   f"--callgrind-out-file={profile}", str(executable),
                    f"--benchmark_filter=^{re.escape(name)}$", f"--benchmark_min_time={iterations}x",
                    "--benchmark_format=json"]
         try:

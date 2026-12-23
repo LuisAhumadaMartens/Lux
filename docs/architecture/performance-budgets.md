@@ -137,7 +137,8 @@ executes under [Valgrind's Callgrind](https://valgrind.org/docs/manual/cl-manual
 how busy the machine is, so a shared runner can gate it. `collect instructions` runs the case twice, with one iteration
 and with eleven, and divides the difference by ten. Start-up, the construction of the input and the first, cold
 iteration appear in both runs and cancel out. The run fails if the benchmark did not perform exactly the requested
-number of iterations.
+number of iterations. Callgrind follows child processes, because on Linux a Google Benchmark executable restarts itself
+to turn off address space layout randomisation, and the work would otherwise happen outside Valgrind.
 
 The CI job **Gate parser instruction counts** builds the four parser benchmarks with GCC 15 in the `release` preset
 with `LUX_PORT=none`. It runs for a pull request that changes the engine, the port interface or protocol helpers, the

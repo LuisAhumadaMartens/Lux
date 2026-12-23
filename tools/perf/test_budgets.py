@@ -394,6 +394,10 @@ options = dict(argument.lstrip("-").split("=", 1) for argument in sys.argv[1:] i
 iterations = int(options["benchmark_min_time"].rstrip("x"))
 name = options["benchmark_filter"].strip("^$").replace("\\\\", "")
 count = {setup} + iterations * {each}
+if "--trace-children=yes" not in sys.argv:
+    open(options["callgrind-out-file"], "w").close()
+    print(json.dumps({{"benchmarks": [{{"name": name, "iterations": iterations}}]}}))
+    sys.exit(0)
 with open(options["callgrind-out-file"], "w") as profile:
     profile.write("events: Ir\\nsummary: 1\\n" + f"totals: {{count}}\\n" * {totals})
 print(json.dumps({{"benchmarks": [{{"name": name, "iterations": {ran}}}]}}))
@@ -426,7 +430,7 @@ sys.exit({status})
 
     def test_output_without_one_total_is_an_error(self):
         for totals in (0, 2):
-            with self.assertRaisesRegex(budgets.BudgetError, "exactly one totals line"):
+            with self.assertRaisesRegex(budgets.BudgetError, f"has {totals} totals lines"):
                 self.collect(self.fake_valgrind(totals=totals))
 
     def test_counts_that_do_not_grow_are_an_error(self):
