@@ -203,6 +203,52 @@ test("WebGL draws the registered frame with the requested display aspect ratio",
   assert.equal(registry.get(id), frame);
 });
 
+test("WebGL places a 4:3 and a 21:9 picture in a 16:9 box for each fit", () => {
+  const harness = makeHarness();
+  const { calls, presenter, registry } = harness;
+  const id = registry.add({});
+  assert.equal(presenter.start(), true);
+  harness.resize(160, 90);
+  assert.equal(presenter.fit, "contain");
+
+  const placements = { contain: [], cover: [], stretch: [] };
+  for (const fit of Object.keys(placements)) {
+    presenter.setFit(fit);
+    assert.equal(presenter.fit, fit);
+    for (const [width, height] of [[4, 3], [21, 9]]) {
+      assert.equal(presenter.draw(id, width, height), true);
+      placements[fit].push(calls.viewport.at(-1));
+    }
+  }
+  assert.deepEqual(placements, {
+    contain: [[40, 0, 240, 180], [0, 22, 320, 137]],
+    cover: [[0, -30, 320, 240], [-50, 0, 420, 180]],
+    stretch: [[0, 0, 320, 180], [0, 0, 320, 180]],
+  });
+  presenter.stop();
+});
+
+test("the 2D fallback places a picture for each fit and an unknown fit means contain", () => {
+  const harness = makeHarness({ webgl: false });
+  const { drawn2d, presenter, registry } = harness;
+  const frame = {};
+  const id = registry.add(frame);
+  assert.equal(presenter.start(), true);
+  harness.resize(160, 90);
+
+  presenter.setFit("cover");
+  assert.equal(presenter.draw(id, 4, 3), true);
+  assert.deepEqual(drawn2d.at(-1), [frame, 0, -30, 320, 240]);
+  presenter.setFit("stretch");
+  assert.equal(presenter.draw(id, 21, 9), true);
+  assert.deepEqual(drawn2d.at(-1), [frame, 0, 0, 320, 180]);
+  presenter.setFit("fill");
+  assert.equal(presenter.fit, "contain");
+  assert.equal(presenter.draw(id, 4, 3), true);
+  assert.deepEqual(drawn2d.at(-1), [frame, 40, 0, 240, 180]);
+  presenter.stop();
+});
+
 test("the frame loop reports the median of the last eight intervals and cancels on stop", () => {
   const { pending, presenter, step, ticks } = makeHarness();
   assert.equal(presenter.start(), true);

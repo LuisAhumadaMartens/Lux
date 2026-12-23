@@ -343,6 +343,9 @@ absl::StatusOr<std::unique_ptr<ByteStream>> HttpByteStreamProvider::Open(
   http.url = std::move(request.url);
   http.request_class = request.request_class;
   http.headers = std::move(request.headers);
+  if (FindHeader(http.headers, "accept-encoding") == nullptr) {
+    http.headers.push_back({.name = "Accept-Encoding", .value = "identity"});
+  }
   http.connect_timeout = request.connect_timeout > absl::ZeroDuration()
                              ? request.connect_timeout
                              : options_.connect_timeout;
