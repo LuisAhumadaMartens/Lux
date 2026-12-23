@@ -268,7 +268,7 @@ const maskTheAd = (page) => page.evaluate(() => {
   const mask = document.createElement("div");
   mask.id = "canary";
   mask.setAttribute("part", "canary");
-  mask.style.cssText = "position:absolute;inset:0;z-index:2147483647";
+  mask.style.cssText = "position:absolute;inset:0;z-index:2147483647;background:rgba(0,0,0,0.01)";
   globalThis.matrix.element.shadowRoot.querySelector(".root").append(mask);
 });
 
