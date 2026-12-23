@@ -22,7 +22,6 @@ namespace antumbra::android {
 
 namespace {
 
-constexpr int kMaxSizedAttempts = 4;
 constexpr jsize kEntryLongCount = 6;
 constexpr jsize kEntryDoubleCount = 2;
 constexpr jsize kStatisticsLongCount = 11;
@@ -316,26 +315,6 @@ jboolean SeekFlag(JNIEnv* env, jclass, jlong handle, jdouble value) {
     return JNI_FALSE;
   }
   return flag != 0 ? JNI_TRUE : JNI_FALSE;
-}
-
-template <typename Call>
-jbyteArray ReadSized(JNIEnv* env, Call call) {
-  std::string buffer;
-  for (int attempt = 0; attempt < kMaxSizedAttempts; ++attempt) {
-    std::size_t size = buffer.size();
-    const lux_status status =
-        call(buffer.empty() ? nullptr : buffer.data(), &size);
-    if (status == LUX_STATUS_OK) {
-      return NewBytes(env, buffer.data(), size);
-    }
-    if (status != LUX_STATUS_BUFFER_TOO_SMALL) {
-      ThrowStatus(env, status);
-      return nullptr;
-    }
-    buffer.assign(size, '\0');
-  }
-  ThrowStatus(env, LUX_STATUS_BUFFER_TOO_SMALL);
-  return nullptr;
 }
 
 template <lux_status (*Call)(lux_handle, char*, std::size_t*)>
@@ -660,6 +639,24 @@ bool RegisterPlayerBindings(JNIEnv* env) {
        reinterpret_cast<void*>(&SetKeyValue<lux_settings_set_app>)},
       {"settingsResetUser", "(J[B)V",
        reinterpret_cast<void*>(&SetString<lux_settings_reset_user>)},
+      {"clearVideoTrackSelection", "(J)Z",
+       reinterpret_cast<void*>(
+           &GetBool<lux_player_clear_video_track_selection>)},
+      {"endClientSideAdBreak", "(J)V",
+       reinterpret_cast<void*>(&Action<lux_player_end_client_side_ad_break>)},
+      {"getCurrentAdBreakTime", "(J)D",
+       reinterpret_cast<void*>(
+           &GetDouble<lux_player_get_current_ad_break_time>)},
+      {"canSkipAdBreak", "(J)Z",
+       reinterpret_cast<void*>(&GetBool<lux_player_can_skip_ad_break>)},
+      {"skipAdBreak", "(J)Z",
+       reinterpret_cast<void*>(&GetBool<lux_player_skip_ad_break>)},
+      {"setAdRestrictionsEnabled", "(JZ)V",
+       reinterpret_cast<void*>(
+           &SetBool<lux_player_set_ad_restrictions_enabled>)},
+      {"setTimedMetadataEnabled", "(JZ)V",
+       reinterpret_cast<void*>(
+           &SetBool<lux_player_set_timed_metadata_enabled>)},
   };
   const jint result = env->RegisterNatives(
       bindings, methods, static_cast<jint>(std::size(methods)));

@@ -70,4 +70,105 @@ internal object LuxNative {
     @JvmStatic external fun settingsSet(handle: Long, key: ByteArray, value: ByteArray)
     @JvmStatic external fun settingsSetApp(handle: Long, key: ByteArray, value: ByteArray)
     @JvmStatic external fun settingsResetUser(handle: Long, key: ByteArray)
+
+    @JvmStatic external fun audioTrackCount(handle: Long): Int
+    @JvmStatic external fun audioTrack(handle: Long, index: Int, ints: IntArray): ByteArray
+    @JvmStatic external fun selectAudioTrack(handle: Long, id: ByteArray): Boolean
+    @JvmStatic external fun videoTrackCount(handle: Long): Int
+    @JvmStatic external fun videoTrack(handle: Long, index: Int, longs: LongArray): ByteArray
+    @JvmStatic external fun selectVideoTrack(handle: Long, id: ByteArray): Boolean
+    @JvmStatic external fun clearVideoTrackSelection(handle: Long): Boolean
+
+    @JvmStatic external fun textTrackCount(handle: Long): Int
+    @JvmStatic external fun textTrackInfo(handle: Long, index: Int, ints: IntArray)
+    @JvmStatic external fun textTrackString(handle: Long, index: Int, field: Int): ByteArray
+    @JvmStatic external fun setTextTrackMode(handle: Long, index: Int, mode: Int)
+    @JvmStatic external fun addTextTrack(handle: Long, kind: Int, label: ByteArray, language: ByteArray): Int
+    @JvmStatic external fun addTextTrackFromUrl(
+        handle: Long,
+        kind: Int,
+        url: ByteArray,
+        label: ByteArray,
+        language: ByteArray,
+    ): Int
+
+    @JvmStatic external fun activeCueCount(handle: Long, index: Int): Int
+    @JvmStatic external fun activeCue(
+        handle: Long,
+        index: Int,
+        cue: Int,
+        longs: LongArray,
+        doubles: DoubleArray,
+    ): ByteArray
+
+    @JvmStatic external fun cueCount(handle: Long, index: Int): Int
+    @JvmStatic external fun cueSizes(handle: Long, index: Int, cue: Int, sizes: IntArray)
+    @JvmStatic external fun readCue(
+        handle: Long,
+        index: Int,
+        cue: Int,
+        longs: LongArray,
+        doubles: DoubleArray,
+        runLongs: LongArray,
+        runDoubles: DoubleArray,
+        dataCapacity: Int,
+    ): ByteArray
+
+    @JvmStatic external fun addCue(
+        handle: Long,
+        index: Int,
+        longs: LongArray,
+        doubles: DoubleArray,
+        runLongs: LongArray,
+        runDoubles: DoubleArray,
+        data: ByteArray,
+    ): LongArray
+
+    @JvmStatic external fun addBitmapCue(
+        handle: Long,
+        index: Int,
+        longs: LongArray,
+        doubles: DoubleArray,
+        rgba: ByteArray,
+    ): LongArray
+
+    @JvmStatic external fun removeCue(handle: Long, index: Int, id: Long)
+
+    @JvmStatic external fun setStitchedAdBreaks(
+        handle: Long,
+        ids: ByteArray,
+        idSizes: IntArray,
+        values: DoubleArray,
+        flags: IntArray,
+    ): Boolean
+
+    @JvmStatic external fun setServerGuidedAdBreaks(
+        handle: Long,
+        ids: ByteArray,
+        idSizes: IntArray,
+        values: DoubleArray,
+        flags: IntArray,
+    ): Boolean
+
+    @JvmStatic external fun setClientSideAdBreaks(
+        handle: Long,
+        ids: ByteArray,
+        idSizes: IntArray,
+        values: DoubleArray,
+    ): Boolean
+
+    @JvmStatic external fun reportClientSideAdBreak(handle: Long, id: ByteArray, time: Double): Boolean
+    @JvmStatic external fun endClientSideAdBreak(handle: Long)
+    @JvmStatic external fun adBreakCount(handle: Long): Int
+    @JvmStatic external fun adBreak(handle: Long, index: Int, doubles: DoubleArray, flags: IntArray): ByteArray
+    @JvmStatic external fun currentAdBreak(handle: Long, doubles: DoubleArray, flags: IntArray): ByteArray?
+    @JvmStatic external fun getCurrentAdBreakTime(handle: Long): Double
+    @JvmStatic external fun canSkipAdBreak(handle: Long): Boolean
+    @JvmStatic external fun skipAdBreak(handle: Long): Boolean
+    @JvmStatic external fun setAdRestrictionsEnabled(handle: Long, enabled: Boolean)
+    @JvmStatic external fun pollAdRestriction(handle: Long, ints: IntArray, doubles: DoubleArray): ByteArray?
+
+    @JvmStatic external fun setTimedMetadataEnabled(handle: Long, enabled: Boolean)
+    @JvmStatic external fun pollTimedMetadata(handle: Long, longs: LongArray, doubles: DoubleArray): ByteArray?
+    @JvmStatic external fun takeCaptionFrame(handle: Long, longs: LongArray): ByteArray?
 }
