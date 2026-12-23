@@ -19,6 +19,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "fake_http_transport.h"
 #include "fake_stream_provider.h"
@@ -2992,18 +2993,27 @@ TEST_F(SourceRouterTest, LoadsDashTextAdaptationSetCues) {
   environment_.RunUntilIdle();
 }
 
-TEST_F(SourceRouterTest, MapsDashStppSamplePresentationTimes) {
-  const std::string mpd =
+class SourceRouterDashStppTest
+    : public SourceRouterTest,
+      public ::testing::WithParamInterface<std::string_view> {};
+
+INSTANTIATE_TEST_SUITE_P(Codecs, SourceRouterDashStppTest,
+                         ::testing::Values("stpp", "stpp.ttml.im1t"));
+
+TEST_P(SourceRouterDashStppTest, MapsSamplePresentationTimes) {
+  const std::string mpd = absl::StrCat(
       "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" "
       "mediaPresentationDuration=\"PT9S\"><Period start=\"PT5S\" "
       "duration=\"PT4S\"><AdaptationSet id=\"text\" contentType=\"text\" "
-      "mimeType=\"application/mp4\" codecs=\"stpp\" lang=\"en\">"
+      "mimeType=\"application/mp4\" codecs=\"",
+      GetParam(),
+      "\" lang=\"en\">"
       "<Representation id=\"sub\"><SegmentTemplate timescale=\"1000\" "
       "presentationTimeOffset=\"10000\" initialization=\"init.mp4\" "
       "media=\"sub-$Number$.m4s\"><SegmentTimeline>"
       "<S t=\"10000\" d=\"2000\" r=\"1\"/>"
       "</SegmentTimeline></SegmentTemplate></Representation>"
-      "</AdaptationSet></Period></MPD>";
+      "</AdaptationSet></Period></MPD>");
   const auto parsed = manifest::ParseDashMpd(mpd);
   ASSERT_TRUE(parsed.ok()) << parsed.status();
   const std::string first_document =
