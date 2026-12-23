@@ -12,6 +12,9 @@
 
 namespace umbra::theme {
 
+[[nodiscard]] bool NormaliseSvgFiles(ThemeFiles& files,
+                                     std::vector<Diagnostic>& diagnostics);
+
 [[nodiscard]] std::optional<std::string> PackBundle(
     const ThemeFiles& files, std::vector<Diagnostic>& diagnostics);
 

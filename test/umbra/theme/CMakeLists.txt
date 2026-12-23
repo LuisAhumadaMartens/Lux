@@ -6,7 +6,8 @@ add_executable(umbra_theme_unittests
   limits_test.cc
   manifest_test.cc
   resolver_test.cc
-  svg_icon_test.cc)
+  svg_icon_test.cc
+  svg_writer_test.cc)
 target_compile_definitions(umbra_theme_unittests PRIVATE
   LUX_ICON_CATALOGUE="${PROJECT_SOURCE_DIR}/design/icons/icons.json"
   LUX_ICON_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/golden/icons.txt"
