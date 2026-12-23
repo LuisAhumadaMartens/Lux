@@ -83,6 +83,9 @@ three design token checks, documentation prose and the site build. Apply `full-c
 inventories and the remote conformance probe, and to enable the builds, clang-tidy, sanitizers, libFuzzer,
 A/V smoke and the C++ API reference for the affected paths.
 
+Changes to the engine or its parser benchmarks also run the [parser instruction budgets](architecture/performance-budgets.md#parser-instruction-counts)
+without `full-ci`.
+
 Opening, reopening, labelling or pushing commits to a pull request starts CI and change classification.
 Opening, reopening or pushing commits to a pull request starts CodeQL, which analyses every language on every
 pull request and ignores labels. Editing a pull request description does not restart either workflow. Each workflow cancels superseded runs for the same pull request. Pushes to `main` always

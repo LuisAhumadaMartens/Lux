@@ -708,3 +708,115 @@ budgets:
     owner: LuisAhumadaMartens
     gate: device
     reason: Needs the reference Windows desktop per D-31 (#31) and its platform port, which are not available yet.
+  - id: instructions-hls-parse-playlist-10000
+    title: Instructions to parse an HLS media playlist with 10000 segments
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:hls_parser_benchmark:ParsePlaylist/10000
+    baseline: 1
+    baselined: "2026-12-23"
+    limit: 1
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-dash-parse-timeline-10000
+    title: Instructions to parse a DASH MPD with a 10000-entry segment timeline
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:dash_mpd_parser_benchmark:ParseTimelineSegments/10000
+    baseline: 1
+    baselined: "2026-12-23"
+    limit: 1
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-dash-parse-ladder-64
+    title: Instructions to parse a DASH MPD with 64 representations
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:dash_mpd_parser_benchmark:ParseRepresentationLadder/64
+    baseline: 1
+    baselined: "2026-12-23"
+    limit: 1
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-demux-mp4-progressive-3000
+    title: Instructions to demux a progressive MP4 of 3000 samples
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:demux_benchmark:DemuxProgressiveMp4/3000
+    baseline: 1
+    baselined: "2026-12-23"
+    limit: 1
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-demux-mp4-fragmented-100
+    title: Instructions to demux a fragmented MP4 of 100 samples
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:demux_benchmark:DemuxFragmentedMp4/100
+    baseline: 1
+    baselined: "2026-12-23"
+    limit: 1
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-demux-ts-2500
+    title: Instructions to demux a transport stream of 2500 packets of samples
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:demux_benchmark:DemuxTransportStream/2500
+    baseline: 1
+    baselined: "2026-12-23"
+    limit: 1
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-webvtt-parse-10000
+    title: Instructions to parse a WebVTT file of 10000 cues
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:text_parser_benchmark:ParseWebVtt/10000
+    baseline: 1
+    baselined: "2026-12-23"
+    limit: 1
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-ttml-parse-10000
+    title: Instructions to parse a TTML document of 10000 cues
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:text_parser_benchmark:ParseTtmlDocument/10000
+    baseline: 1
+    baselined: "2026-12-23"
+    limit: 1
+    enforced_by: .github/workflows/ci.yml
