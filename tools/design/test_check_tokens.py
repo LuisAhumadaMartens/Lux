@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 import generate_tokens
+import token_fixture
 import token_model
 from token_contract import contrast_threshold
 from check_tokens import (
@@ -164,13 +165,18 @@ class TokenTree:
     def __init__(self):
         self.directory = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.directory.name)
-        shutil.copytree(REPOSITORY / "themes/classic/tokens", self.root / "themes/classic/tokens")
+        token_fixture.copy_sources(self.root)
         contract = pathlib.Path("design/contract/contract.json")
         (self.root / contract.parent).mkdir(parents=True)
         shutil.copyfile(REPOSITORY / contract, self.root / contract)
 
+    def edit_resolver(self, change):
+        self.edit_file(self.root / "tools/design/classic.resolver.json", change)
+
     def edit(self, name, change):
-        path = self.root / "themes/classic/tokens" / name
+        self.edit_file(self.root / "themes/classic/tokens" / name, change)
+
+    def edit_file(self, path, change):
         data = json.loads(path.read_text(encoding="utf-8"))
         change(data)
         path.write_text(json.dumps(data, indent=2), encoding="utf-8")
@@ -200,7 +206,7 @@ class TokenFailureFixturesTest(unittest.TestCase):
         tree = self.tree()
         tokens = tree.root / "themes/classic/tokens"
         expected = generate_tokens.render(token_model.load(tokens))
-        path = tokens / "resolver.json"
+        path = tree.root / "tools/design/classic.resolver.json"
         path.write_text(path.read_text().replace('"scheme"', '"theme"').replace(
             "#/modifiers/scheme", "#/modifiers/theme"), encoding="utf-8")
         errors = io.StringIO()
@@ -212,14 +218,14 @@ class TokenFailureFixturesTest(unittest.TestCase):
 
     def test_declaring_the_modifier_twice_is_ambiguous(self):
         tree = self.tree()
-        tree.edit("resolver.json", lambda doc: doc["modifiers"].update(theme=doc["modifiers"]["scheme"]))
+        tree.edit_resolver(lambda doc: doc["modifiers"].update(theme=doc["modifiers"]["scheme"]))
         self.assert_fails(tree, "theme and scheme name the same modifier")
 
     def test_target_range_is_checked_per_density(self):
         tree = self.tree()
         def shrink(data):
             data["target"]["size"]["minimum"]["$value"] = {"value": 47, "unit": "px"}
-        tree.edit("contexts/density-phone.tokens.json", shrink)
+        tree.edit("density-phone.tokens.json", shrink)
         self.assert_fails(tree, r"target.minimum is 47 px, outside the bounds .*phone")
 
     def test_broken_alias_names_the_missing_target(self):

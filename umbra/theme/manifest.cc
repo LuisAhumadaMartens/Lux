@@ -15,6 +15,7 @@
 
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
+#include "animation_spec.h"
 #include "json_access.h"
 #include "manifest_internal.h"
 #include "umbra/base/json.h"
@@ -815,6 +816,7 @@ bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
   CheckSurfaces(context, *manifest);
   CheckFilters(context, *manifest);
   CheckLayouts(context, *manifest);
+  CheckAnimationAssets(context, *manifest, ReadAnimations(context, *manifest));
   return context.errors == 0;
 }
 

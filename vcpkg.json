@@ -85,14 +85,15 @@
         }
       ]
     },
-    "decoder-fuzz": {
-      "description": "FFmpeg libraries for fuzzing the desktop decoder wrapper",
+    "port-fuzz": {
+      "description": "FFmpeg and OpenSSL libraries for fuzzing desktop port code in the fuzz preset",
       "dependencies": [
         {
           "name": "ffmpeg",
           "default-features": false,
           "features": ["avcodec"]
-        }
+        },
+        "openssl"
       ]
     },
     "patent-free-ffmpeg": {

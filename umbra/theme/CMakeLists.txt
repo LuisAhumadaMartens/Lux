@@ -24,16 +24,21 @@ configure_file(default_icons_json.cc.in
 add_library(umbra_theme STATIC
   "${CMAKE_CURRENT_BINARY_DIR}/contract_json.cc"
   "${CMAKE_CURRENT_BINARY_DIR}/default_icons_json.cc"
+  animation_easing.cc
+  animation_resolve.cc
   bundle.cc
   colour.cc
   contract.cc
   contrast.cc
   default_icons.cc
   folder.cc
+  layout.cc
   font_order.cc
   font_sfnt.cc
   font_spdx.cc
   manifest.cc
+  manifest_animation.cc
+  manifest_animation_assets.cc
   manifest_fonts.cc
   manifest_filters.cc
   manifest_layout.cc

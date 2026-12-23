@@ -1,7 +1,8 @@
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WOFF2ENC REQUIRED IMPORTED_TARGET GLOBAL libwoff2enc)
 
-add_library(lux_theme_tool STATIC theme_tool.cc woff2_encoder.cc)
+add_library(lux_theme_tool STATIC theme_tool.cc lottie_import.cc
+  woff2_encoder.cc)
 target_include_directories(lux_theme_tool PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(lux_theme_tool

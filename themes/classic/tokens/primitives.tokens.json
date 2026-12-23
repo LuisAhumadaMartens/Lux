@@ -112,10 +112,10 @@
       "500": {
         "$value": {
           "colorSpace": "oklch",
-          "components": [0.6848, 0.1479, 237.32],
-          "hex": "#0ea5e9"
+          "components": [0.662, 0.187, 249.8],
+          "hex": "#0096ff"
         },
-        "$description": "Blue palette shade 500 (#0ea5e9) for accent and interactive roles."
+        "$description": "Blue palette shade 500 (#0096ff) for accent and interactive roles."
       },
       "600": {
         "$value": {

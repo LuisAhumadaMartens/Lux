@@ -54,6 +54,10 @@ class ThemeIdentifierTest(unittest.TestCase):
             for literal in literals:
                 self.assertRegex(literal, r"^[a-z][A-Za-z0-9_.]*$", path)
 
+    def test_the_reference_leaves_the_namespace_to_the_token_reference(self):
+        reference = ids.render(ids.ROOT)[ids.REFERENCE_PATH]
+        self.assertNotIn("\\namespace", reference)
+
     def test_underscores_inside_a_segment_keep_names_distinct(self):
         self.assertEqual(ids.pascal("player.ad.band.background"), "PlayerAdBandBackground")
         self.assertEqual(ids.pascal("player.ad_band.background"), "PlayerAd_bandBackground")

@@ -328,6 +328,20 @@ test("autoplay initialises without a tap and starts once playback begins", async
   assert.ok(ads.calls.includes("start"));
 });
 
+test("autoplay that starts while the ad request is pending keeps the pre-roll", async () => {
+  const harness = createHarness({ autoplay: true, requestMode: "hold" });
+  harness.commit("mse");
+  await settle();
+  const [ads] = FakeAds.instances;
+  harness.play();
+  assert.equal(harness.session.state, "requesting");
+  ads.resolveRequest();
+  await settle();
+  assert.equal(harness.session.state, "playing");
+  assert.ok(ads.calls.includes("start"));
+  assert.equal(harness.errors().length, 0);
+});
+
 test("autoplay that starts before the SDK loads keeps the ads", async () => {
   const harness = createHarness({ autoplay: true, loadOutcome: "hold" });
   harness.commit("mse");

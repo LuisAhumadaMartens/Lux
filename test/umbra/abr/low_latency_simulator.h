@@ -19,10 +19,15 @@ struct LowLatencySegment {
   std::int64_t completion_lag_ms = 0;
   std::int64_t request_wall_ms = 0;
   std::int64_t estimate_bps = 0;
+  std::int64_t latency_ms = 0;
 };
 
 struct LowLatencyRun {
   std::vector<LowLatencySegment> segments;
+  std::int64_t target_latency_ms = 0;
+  std::int64_t stall_count = 0;
+  std::int64_t stall_ms = 0;
+  std::int64_t max_latency_ms = 0;
 };
 
 LowLatencyRun RunLowLatency(const Trace& trace, LowLatencyProtocol protocol,
