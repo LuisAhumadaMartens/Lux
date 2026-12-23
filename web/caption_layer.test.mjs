@@ -853,7 +853,9 @@ test("every golden document paints one element per cue inside the safe rectangle
         assert.ok(rect.x >= -1 && rect.x + rect.width <= size.width + 1, `${name} x`);
         assert.ok(rect.y >= -1 && rect.y + rect.height <= size.height + 1, `${name} y`);
         const placement = cueDocument.box.horizontal;
-        if (placement.unit === "percent" && placement.from === "start" && cueDocument.placement === "flow" &&
+        const inRegionFlow = (document.region_flows ?? []).some((flow) =>
+          flow.track === cueDocument.track && flow.region === cueDocument.region);
+        if (!inRegionFlow && placement.unit === "percent" && placement.from === "start" && cueDocument.placement === "flow" &&
             cueDocument.writing_mode === "horizontal") {
           const shift = { start: 0, centre: 0.5, end: 1 }[placement.anchor];
           const expected = Math.min(
@@ -864,6 +866,54 @@ test("every golden document paints one element per cue inside the safe rectangle
       });
     }
   }
+});
+
+function regionFlow(overrides = {}) {
+  return { track: 0, region: "r", x: 20, y: 50, width: 40, height: 20, scroll: false, ...overrides };
+}
+
+test("cues of a flowing region fill its width and stack from the bottom in order", () => {
+  const { layer } = makeLayer();
+  layer.paint(documentOf([
+    cue("1", "First", { region: "r" }),
+    cue("2", "Second", { region: "r" }),
+  ], { region_flows: [regionFlow()] }));
+  const [first, second] = cueNodes(layer);
+  assert.equal(first.style.getPropertyValue("width"), "40%");
+  assert.equal(first.style.getPropertyValue("max-width"), "");
+  assert.equal(rectOf(first).x, 200);
+  assert.equal(rectOf(second).x, 200);
+  assert.equal(rectOf(second).y + 20, 350);
+  assert.equal(rectOf(first).y + 20, rectOf(second).y);
+});
+
+test("a flowing region clips cues that overflow it", () => {
+  const { layer } = makeLayer();
+  const cues = ["1", "2", "3"].map((id) => cue(id, `Line ${id}`, { region: "r", start_us: Number(id) }));
+  layer.paint(documentOf(cues, { region_flows: [regionFlow({ height: 8 })] }));
+  const [oldest, , newest] = cueNodes(layer);
+  assert.equal(newest.style.getPropertyValue("clip-path"), "inset(0px 0px 0px 0px)");
+  assert.equal(rectOf(oldest).y, 230);
+  assert.equal(oldest.style.getPropertyValue("clip-path"), "inset(20px 0px 0px 0px)");
+});
+
+test("only a scrolling region animates the movement of its cues", () => {
+  const scrolling = makeLayer();
+  const document = (flow) => documentOf([cue("1", "One", { region: "r" })], { region_flows: [flow] });
+  scrolling.layer.paint(document(regionFlow({ scroll: true })));
+  const [animated] = cueNodes(scrolling.layer);
+  assert.equal(animated.style.getPropertyValue("transition"), "top 0.433s linear, clip-path 0.433s linear");
+  const still = makeLayer();
+  still.layer.paint(document(regionFlow()));
+  assert.equal(cueNodes(still.layer)[0].style.getPropertyValue("transition"), "");
+});
+
+test("a cue whose region has no flow keeps its own placement", () => {
+  const { layer } = makeLayer();
+  layer.paint(documentOf([cue("1", "Plain", { region: "r" })], { region_flows: [regionFlow({ region: "other" })] }));
+  const [node] = cueNodes(layer);
+  assert.equal(node.style.getPropertyValue("width"), "max-content");
+  assert.equal(node.style.getPropertyValue("clip-path"), "");
 });
 
 test("the layer holds no literal colours", () => {

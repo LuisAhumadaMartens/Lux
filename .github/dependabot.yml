@@ -75,3 +75,16 @@ updates:
     labels:
       - "type:chore"
       - "area:build"
+
+  - package-ecosystem: gradle
+    directory: /antumbra/android
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+    cooldown:
+      default-days: 7
+    labels:
+      - "type:chore"
+      - "area:build"
+      - "platform:android"

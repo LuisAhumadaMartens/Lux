@@ -439,4 +439,36 @@ double ContrastRatio(double first_luminance, double second_luminance) {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+Colour MixOklch(const Colour& from, const Colour& to, double amount) {
+  const Vector first = XyzToOklch(ToXyz(from));
+  const Vector second = XyzToOklch(ToXyz(to));
+  constexpr double kAchromatic = 0.0004;
+  double first_hue = first[2];
+  double second_hue = second[2];
+  if (first[1] < kAchromatic) {
+    first_hue = second_hue;
+  } else if (second[1] < kAchromatic) {
+    second_hue = first_hue;
+  }
+  double delta = second_hue - first_hue;
+  while (delta > std::numbers::pi) {
+    delta -= 2 * std::numbers::pi;
+  }
+  while (delta < -std::numbers::pi) {
+    delta += 2 * std::numbers::pi;
+  }
+  const double hue = first_hue + (delta * amount);
+  return Colour{.space = ColourSpace::kOklch,
+                .components = {first[0] + ((second[0] - first[0]) * amount),
+                               first[1] + ((second[1] - first[1]) * amount),
+                               (hue * 180) / std::numbers::pi},
+                .alpha = from.alpha + ((to.alpha - from.alpha) * amount)};
+}
+
+double DeltaEok(const Rgba& first, const Rgba& second, Palette palette) {
+  return DeltaEok(
+      PaletteToXyz(palette, {first.red, first.green, first.blue}),
+      PaletteToXyz(palette, {second.red, second.green, second.blue}));
+}
+
 }
