@@ -87,6 +87,46 @@ const OMID_MODES = new Map([
   ["full", "FULL"],
 ]);
 
+const VPAID_MODES = new Map([
+  ["disabled", "DISABLED"],
+  ["enabled", "ENABLED"],
+  ["insecure", "INSECURE"],
+]);
+
+const replacedSettings = new WeakMap();
+
+function overrideSetting(settings, name, value) {
+  const replaced = replacedSettings.get(settings) ?? new Map();
+  replacedSettings.set(settings, replaced);
+  if (value !== undefined) {
+    if (!replaced.has(name)) {
+      replaced.set(name, settings[`get${name}`]?.() ?? "");
+    }
+    settings[`set${name}`]?.(value);
+  } else if (replaced.has(name)) {
+    settings[`set${name}`]?.(replaced.get(name));
+    replaced.delete(name);
+  }
+}
+
+function applySdkSettings(api, { locale, ppid, playerVersion, vpaidMode, maxRedirects, customPlayback }) {
+  const settings = api.settings;
+  if (!settings) {
+    return;
+  }
+  settings.setPlayerType?.(PLAYER_TYPE);
+  if (playerVersion) {
+    settings.setPlayerVersion?.(playerVersion);
+  }
+  if (locale) {
+    settings.setLocale?.(locale);
+  }
+  overrideSetting(settings, "Ppid", ppid || undefined);
+  overrideSetting(settings, "VpaidMode", api.ImaSdkSettings?.VpaidMode?.[VPAID_MODES.get(vpaidMode)]);
+  overrideSetting(settings, "NumRedirects", Number.isInteger(maxRedirects) ? maxRedirects : undefined);
+  settings.setDisableCustomPlaybackForIOS10Plus?.(!customPlayback);
+}
+
 function omidAccessModeRules(api, mode) {
   const name = OMID_MODES.get(mode);
   const vendor = api.OmidVerificationVendor?.OTHER;
@@ -151,6 +191,9 @@ export class LuxImaAds extends EventTarget {
     ppid = "",
     playerVersion = "",
     renderingSettings = {},
+    vpaidMode,
+    maxRedirects,
+    customPlayback = false,
   }) {
     super();
     if (!api || typeof api.AdsLoader !== "function" || typeof api.AdDisplayContainer !== "function") {
@@ -174,17 +217,7 @@ export class LuxImaAds extends EventTarget {
         return contentPlayback.duration;
       },
     };
-    const settings = api.settings;
-    settings?.setPlayerType?.(PLAYER_TYPE);
-    if (playerVersion) {
-      settings?.setPlayerVersion?.(playerVersion);
-    }
-    if (locale) {
-      settings?.setLocale?.(locale);
-    }
-    if (ppid) {
-      settings?.setPpid?.(ppid);
-    }
+    applySdkSettings(api, { locale, ppid, playerVersion, vpaidMode, maxRedirects, customPlayback });
     this.#displayContainer = new api.AdDisplayContainer(adContainer, videoElement ?? undefined);
     this.#loader = new api.AdsLoader(this.#displayContainer);
     this.#listeners = {

@@ -38,12 +38,38 @@ struct ThemeFonts {
 using Woff2Encoder =
     std::function<std::optional<std::string>(std::string_view sfnt)>;
 
+struct CodepointRange {
+  uint32_t first = 0;
+  uint32_t last = 0;
+};
+
+struct FontSubsetRequest {
+  std::vector<CodepointRange> ranges;
+  std::vector<std::string> features;
+  std::string licence_text;
+};
+
+struct FontSubsetOutcome {
+  bool ok = false;
+  std::string bytes;
+  std::string message;
+  std::vector<std::string> reserved_names;
+};
+
+using FontSubsetter = std::function<FontSubsetOutcome(
+    std::string_view sfnt, const FontSubsetRequest& request)>;
+
+inline constexpr std::string_view kAlwaysKeptFeature = "tnum";
+
+[[nodiscard]] std::vector<CodepointRange> DefaultSubsetRanges();
+
 [[nodiscard]] ThemeFonts LoadThemeFonts(const ThemeFiles& files,
                                         const FontSanitiser* sanitiser,
                                         std::vector<Diagnostic>& diagnostics);
 
 bool RewriteThemeFonts(ThemeFiles& files, const FontSanitiser& sanitiser,
                        FontMode mode, const Woff2Encoder& encoder,
+                       const FontSubsetter& subsetter,
                        std::vector<Diagnostic>& diagnostics);
 
 }
