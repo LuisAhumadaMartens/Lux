@@ -16,6 +16,7 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/layout.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
@@ -671,6 +672,15 @@ TEST_F(ResolverTest, ReportsAColourThatIsOutOfRange) {
   EXPECT_TRUE(HasRule(diagnostics, "theme.colour.invalid") ||
               HasRule(diagnostics, "theme.token.value"))
       << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ExposesTheLayoutsOfTheManifest) {
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  const LayoutSet& layouts = resolver->Layouts();
+  EXPECT_EQ(layouts.layouts.size(), 2U);
+  EXPECT_NE(layouts.Find("hybrid"), nullptr);
+  EXPECT_EQ(layouts.defaults.at("mobile"), "hybrid");
 }
 
 constexpr std::string_view kRouteControls =
