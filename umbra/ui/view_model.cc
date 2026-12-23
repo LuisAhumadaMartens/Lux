@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "umbra/base/error_catalogue.h"
+#include "umbra/ui/animation.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 
@@ -135,7 +136,8 @@ bool VersionsDiffer(const ViewModel& lhs, const ViewModel& rhs) {
          lhs.focus.version != rhs.focus.version ||
          lhs.announcements.version != rhs.announcements.version ||
          lhs.modes.version != rhs.modes.version ||
-         lhs.layout.version != rhs.layout.version;
+         lhs.layout.version != rhs.layout.version ||
+         lhs.animations.version != rhs.animations.version;
 }
 
 ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
@@ -150,6 +152,9 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   next.focus = FocusOf(state, next.controls.controls, config);
   next.announcements.queue = state.announcements;
   next.modes = ModesOf(state, config);
+  next.animations.give_way = AnimationGivesWay(state);
+  next.animations.starts = state.animations;
+  next.animations.loops = RunningAnimationLoops(state, config);
   Bump(next.controls, previous.controls);
   Bump(next.menu, previous.menu);
   Bump(next.seek_bar, previous.seek_bar);
@@ -157,6 +162,7 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   Bump(next.announcements, previous.announcements);
   Bump(next.modes, previous.modes);
   Bump(next.layout, previous.layout);
+  Bump(next.animations, previous.animations);
   return next;
 }
 

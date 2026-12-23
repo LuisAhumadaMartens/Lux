@@ -12,6 +12,7 @@
 #include <variant>
 #include <vector>
 
+#include "umbra/ui/animation.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/state.h"
@@ -1277,6 +1278,28 @@ void AnnounceChanges(const UiState& prev, UiState& next) {
   }
 }
 
+void ReduceAnimationState(UiState& next, const Input& input, Fx& fx) {
+  if (const auto* environment = As<AnimationEnvironmentChanged>(input)) {
+    next.environment =
+        AnimationEnvironment{.low_memory = environment->low_memory,
+                             .power_saving = environment->power_saving,
+                             .thermal = environment->thermal,
+                             .visible = environment->visible};
+  } else if (As<FrameLate>(input) != nullptr) {
+    next.late_frame_timer = fx.Arm(TimerKind::kLateFrame, kLateFrameHoldUs);
+  } else if (const auto* timer = As<TimerFired>(input)) {
+    if (timer->kind == TimerKind::kLateFrame &&
+        timer->generation == next.late_frame_timer) {
+      next.late_frame_timer = 0;
+    }
+  } else if (const auto* captions = As<CaptionsChanged>(input)) {
+    next.captions = captions->showing;
+  } else if (As<LoadStarted>(input) != nullptr ||
+             As<SourceCleared>(input) != nullptr) {
+    next.captions = false;
+  }
+}
+
 void EmitActionEffects(const UiState& next, const Input& input, Fx& fx) {
   if (As<PassBack>(input) != nullptr) {
     fx.Emit(BackToApp{});
@@ -1350,6 +1373,8 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   view.controls = &after;
   next.focus = ReduceFocus(previous.focus, view, &in);
   EmitActionEffects(next, in, fx);
+  ReduceAnimationState(next, in, fx);
+  StartAnimations(next, previous, config, now_us, in, before, after);
   SyncPlayhead(next, now_us);
   SampleValue(next, now_us, fx);
   AnnounceChanges(previous, next);

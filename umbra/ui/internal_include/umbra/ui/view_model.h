@@ -134,6 +134,21 @@ struct LayoutSection {
   friend bool operator==(const LayoutSection&, const LayoutSection&) = default;
 };
 
+struct AnimationLoop {
+  AnimationSlot slot = AnimationSlot::kLoading;
+  bool static_icon = false;
+  friend bool operator==(const AnimationLoop&, const AnimationLoop&) = default;
+};
+
+struct AnimationSection {
+  std::uint64_t version = 0;
+  bool give_way = false;
+  std::vector<AnimationStart> starts;
+  std::vector<AnimationLoop> loops;
+  friend bool operator==(const AnimationSection&,
+                         const AnimationSection&) = default;
+};
+
 enum class PlaybackPhase {
   kIdle,
   kLoading,
@@ -185,6 +200,7 @@ struct ViewModel {
   AnnouncementsSection announcements;
   ModesSection modes;
   LayoutSection layout;
+  AnimationSection animations;
 };
 
 [[nodiscard]] std::vector<ControlView> DeriveControls(const UiState& state,

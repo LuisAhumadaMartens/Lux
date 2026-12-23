@@ -156,7 +156,7 @@ PresentationMode RandomPresentation(Rng& rng) {
 
 EngineEvent RandomEvent(Rng& rng) {
   const auto position = static_cast<Micros>(rng.Below(700'000'000));
-  switch (rng.Below(23)) {
+  switch (rng.Below(26)) {
     case 0:
       return LoadStarted{};
     case 1:
@@ -213,6 +213,16 @@ EngineEvent RandomEvent(Rng& rng) {
           .markers = {AdTimelineMarker{.start_us = position,
                                        .duration_us = position / 4,
                                        .range = rng.Below(2) == 0}}};
+    case 22:
+      return CaptionsChanged{.showing = rng.Below(2) == 0,
+                             .animate = rng.Below(2) == 0};
+    case 23:
+      return FrameLate{};
+    case 24:
+      return AnimationEnvironmentChanged{.low_memory = rng.Below(4) == 0,
+                                         .power_saving = rng.Below(4) == 0,
+                                         .thermal = rng.Below(4) == 0,
+                                         .visible = rng.Below(4) != 0};
     default:
       return AdBreakEnded{};
   }
@@ -276,7 +286,7 @@ Input RandomInput(Rng& rng) {
   if (pick < 92) {
     return RandomCatalog(rng);
   }
-  return TimerFired{.kind = static_cast<TimerKind>(rng.Below(3)),
+  return TimerFired{.kind = static_cast<TimerKind>(rng.Below(4)),
                     .generation = rng.Below(40)};
 }
 

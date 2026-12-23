@@ -1,3 +1,4 @@
+#include <cstdint>
 #include <string>
 #include <variant>
 #include <vector>
@@ -37,6 +38,19 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
   }
   if (state.media.playhead.rate != EffectiveRate(state)) {
     violations.emplace_back("the playhead rate is not the effective rate");
+  }
+  std::uint64_t last = 0;
+  for (const AnimationStart& start : state.animations) {
+    if (start.sequence <= last || start.sequence >= state.next_animation) {
+      violations.emplace_back("the animation starts are out of sequence");
+    }
+    last = start.sequence;
+  }
+  if (state.animations.size() > kMaxPendingAnimations) {
+    violations.emplace_back("too many animation starts are pending");
+  }
+  if (state.late_frame_timer >= state.next_timer) {
+    violations.emplace_back("the late frame timer was never armed");
   }
 }
 
