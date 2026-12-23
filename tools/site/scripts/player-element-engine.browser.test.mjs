@@ -80,6 +80,7 @@ const routes = [
   ["/switch/", resolve(repositoryRoot, "test/fixtures/web/hls_switch")],
   ["/viewport/", resolve(repositoryRoot, "test/fixtures/web/hls_two_heights")],
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
+  ["/progressive/", resolve(repositoryRoot, "test/fixtures/web/progressive")],
   ["/av1.mp4", resolve(repositoryRoot, "test/fixtures/decode/av1_main.mp4")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
   ["/vp8-vorbis.webm", resolve(repositoryRoot, "test/umbra/demux/fixtures/webm_vp8_vorbis.webm")],
@@ -2488,11 +2489,51 @@ const untilInPage = `(predicate, label, timeout = 20000) => new Promise((resolve
   poll();
 })`;
 
-test("a stamped clip played on the WebCodecs path through two seeks leaves a log that the checker passes", {
-  skip: skipChromium,
-}, async () => {
-  const { context, page, failures } = await openWebCodecs("/stamped.mp4", { evidence: true });
+const chromiumBrowsers = ["chromium", "chrome", "msedge"];
+const brandedChromiumBrowsers = ["chrome", "msedge"];
+const stampedWebCodecsClips = [
+  { format: "AV1 progressive MP4", source: "/stamped.mp4", requiredOn: chromiumBrowsers },
+  {
+    format: "VP9 and Opus in WebM", source: "/progressive/stamped_vp9_opus.webm",
+    video: "vp09.00.10.08", audio: "opus", requiredOn: chromiumBrowsers,
+  },
+  {
+    format: "AV1 and Opus in WebM", source: "/progressive/stamped_av1_opus.webm",
+    video: "av01.0.00M.08", audio: "opus", requiredOn: chromiumBrowsers,
+  },
+  {
+    format: "VP9 and Opus in Matroska", source: "/progressive/stamped_vp9_opus.mkv",
+    video: "vp09.00.10.08", audio: "opus", requiredOn: chromiumBrowsers,
+  },
+  {
+    format: "H.264 and AAC in Matroska", source: "/progressive/stamped_h264_aac.mkv",
+    video: "avc1.64000b", audio: "mp4a.40.2", requiredOn: brandedChromiumBrowsers,
+  },
+];
+
+const webCodecsDecodes = (page, clip) => page.evaluate(async ({ video, audio }) => {
+  if (typeof globalThis.VideoDecoder !== "function" || typeof globalThis.AudioDecoder !== "function") {
+    return false;
+  }
+  const answers = await Promise.all([
+    video === undefined ? { supported: true } : VideoDecoder.isConfigSupported({ codec: video }),
+    audio === undefined ? { supported: true }
+      : AudioDecoder.isConfigSupported({ codec: audio, sampleRate: 48000, numberOfChannels: 2 }),
+  ]);
+  return answers.every(({ supported }) => supported);
+}, clip);
+
+for (const clip of stampedWebCodecsClips) {
+test(`${browserName} plays a stamped ${clip.format} clip on the WebCodecs path through two seeks`, {
+  skip: skipDesktop,
+}, async (t) => {
+  const { context, page, failures } = await openWebCodecs(clip.source, { evidence: true });
   try {
+    if (!await webCodecsDecodes(page, clip)) {
+      assert.ok(!clip.requiredOn.includes(browserName), `${browserName} must decode ${clip.format}`);
+      t.skip(`${browserName} does not decode ${clip.format} through WebCodecs`);
+      return;
+    }
     await waitForPlayButton(page);
     const run = await page.evaluate(async (untilSource) => {
       const until = (0, eval)(untilSource);
@@ -2561,6 +2602,7 @@ test("a stamped clip played on the WebCodecs path through two seeks leaves a log
     await context.close();
   }
 });
+}
 
 test("a lost and restored WebGL context resumes drawing on the WebCodecs path without a reload", {
   skip: skipChromium,
