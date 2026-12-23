@@ -5,6 +5,7 @@ add_executable(umbra_theme_unittests
   corpus_test.cc
   default_icons_test.cc
   folder_test.cc
+  layout_test.cc
   font_order_test.cc
   limits_test.cc
   raster_test.cc

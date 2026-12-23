@@ -455,16 +455,46 @@ cue-box fields of the cue model, and each format's adapter fills them:
   assumes a 16:9 picture; relative anchors are already per cent). The anchor point decides which corner or edge of the
   box that coordinate refers to.
 
-ASS and SSA cues keep their own placement and are laid out inside the fitted video rectangle. Vertical writing
-modes are not drawn yet; those cues lay out horizontally. The cue model carries the direction in which the lines
-of a vertical cue progress (`TextCue::vertical` with `TextCue::vertical_growing_right`), and the layout engine
-places both directions, but the compositor shapes and paints horizontal lines only. Until it draws vertical lines
-it keeps the horizontal placement too, because a horizontal box placed by the vertical rules would sit beside the
-picture's centre instead of below it.
+ASS and SSA cues keep their own placement and are laid out inside the fitted video rectangle and draw horizontally.
+
+### Vertical writing
+
+A WebVTT or IMSC cue with `TextCue::vertical` draws as columns. `TextCue::vertical_growing_right` selects
+`vertical-lr`; without it the cue is `vertical-rl`. The compositor passes the matching writing mode to the layout
+engine, so the placement rules in the previous section apply, and it reads the cue's `size` as a per cent of the safe
+height instead of the safe width.
+
+- **Columns.** Each line is a column whose thickness is its font size. `vertical-rl` places the first column at the
+  right edge of the box and the next ones to its left. `vertical-lr` places the first column at the left edge. The
+  box is as tall as its longest column plus padding and as wide as the columns plus padding. `align` places the text of each
+  column at the top, the middle or the bottom of the box.
+- **Orientation.** The compositor behaves like CSS `text-orientation: mixed`. `umbra::text::SegmentVerticalOrientation`
+  splits a run by the Unicode `Vertical_Orientation` property ([UAX #50](https://www.unicode.org/reports/tr50/)).
+  Characters with the value `U` or `Tu` stand upright and the rest, which includes Latin letters, digits and the `Tr`
+  quotation marks, are set sideways. A combining mark, joiner or variation selector keeps the orientation of the
+  character before it. Text that is not valid UTF-8 is sideways, one byte at a time.
+- **Shaping.** HarfBuzz shapes an upright run with `HB_DIRECTION_TTB`, which applies the `vert` feature and
+  the vertical metrics of the font and centres each glyph on the column. A sideways run is shaped horizontally in its
+  bidirectional direction and then turned a quarter turn clockwise, so its tops face right, and it is centred on the
+  column by its ascent and descent. SheenBidi still orders mixed-direction runs along the column.
+- **Sideways glyphs.** `GlyphStyle::sideways` turns the outline before it is rasterised, like the synthetic styles, and
+  is part of the glyph atlas key. No presenter changes.
+- **Decorations.** An underline is a thin bar along the right edge of the column. Run backgrounds cover the run along
+  the column. Edge styles shift in screen directions as for horizontal text.
+- **Generated data.** `umbra/text/vertical_orientation_table.cc` comes from
+  `tools/text/generate_vertical_orientation.py`, which reads the Unicode Character Database file
+  `VerticalOrientation.txt` (Unicode 18.0.0, [terms of use](https://www.unicode.org/terms_of_use.html)) and keeps
+  every range that is not rotated. Run it with `--input <VerticalOrientation.txt> --output
+  umbra/text/vertical_orientation_table.cc`, and with `--check` to confirm that the file is current.
+
+The desktop renderer has no fallback font for scripts the bundled Inter face lacks, so an upright CJK run in a
+WebVTT or IMSC cue draws the bundled missing glyph. The vertical goldens therefore cover sideways text, and unit tests
+cover the upright advances and placement. A fallback font with vertical metrics, chosen under ADR-0014, is the next
+step for upright text.
 
 ## Stubs and follow-ups
 
-- Caption composition accepts supplied text cues. Font families stay open in
+- Caption composition accepts supplied text cues. Upright vertical text in a CJK font and font families stay open in
   #140. The settings panel for caption styles (#160) and ad chrome (#164) are not drawn. The settings menu lists audio tracks and video quality only; text tracks and playback rate are not in it.
 - The Dear ImGui developer overlay is out of scope here; it needs a vcpkg review of its own and a place in the
   composition order after the UI.
