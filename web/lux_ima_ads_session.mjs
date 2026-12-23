@@ -190,7 +190,9 @@ export function createImaAdsSession(deps, options) {
       return;
     }
     if (state === "requesting") {
-      skip(IMA_SKIP_CODES.firstTap, "Play started before the ads manager loaded, so the pre-roll was skipped");
+      if (player.autoplay !== true) {
+        skip(IMA_SKIP_CODES.firstTap, "Play started before the ads manager loaded, so the pre-roll was skipped");
+      }
       return;
     }
     if (state === "ready") {
