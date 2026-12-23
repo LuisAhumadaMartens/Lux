@@ -79,7 +79,7 @@ public final class LuxUIModel {
                     (try? decoder.decode(LuxUIAnnouncements.self, from: data)) ?? updated.announcements
             case .modes:
                 updated.modes = (try? decoder.decode(LuxUIModes.self, from: data)) ?? updated.modes
-            case .themePalette, .themeTokens, .themeIcons:
+            case .themePalette, .themeTokens, .themeIcons, .size:
                 break
             }
         }
