@@ -76,7 +76,7 @@ cd antumbra/android
 root project requires.
 
 The repository does not hold `gradle/wrapper/gradle-wrapper.jar`, because a committed binary fails the OpenSSF
-Scorecard Binary-Artifacts check. `./gradlew` creates the jar on first use by running
+Scorecard `Binary-Artifacts` check. `./gradlew` creates the jar on first use by running
 `tools/android/bootstrap_gradle_wrapper.py`, which downloads the Gradle distribution named in
 `gradle-wrapper.properties`, refuses it unless it matches `distributionSha256Sum`, and generates the jar with the
 distribution's own `wrapper` task. The distribution is cached under `$GRADLE_USER_HOME/lux-wrapper-bootstrap`, and
