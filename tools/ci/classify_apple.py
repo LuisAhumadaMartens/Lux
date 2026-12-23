@@ -12,6 +12,8 @@ APPLE_FILES = frozenset({
     "tools/ci/require_apple_jobs.py",
 })
 APPLE_PREFIXES = (
+    "antumbra/apps/apple-sample/",
+    "test/fixtures/apple_sample/",
     "tools/apple/",
     "penumbra/apple/",
     "antumbra/generated/apple/",
