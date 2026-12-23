@@ -372,7 +372,7 @@ TEST_F(VastWindowConformance,
   int windows = 0;
   SDL_Window** const list = SDL_GetWindows(&windows);
   ASSERT_EQ(windows, 1);
-  SDL_Window* const window = list[0];
+  SDL_Window* const window = *list;
   SDL_free(static_cast<void*>(list));
   ASSERT_TRUE(SDL_SetWindowSize(window, 320, 180));
   ASSERT_TRUE(SDL_SyncWindow(window));
@@ -380,6 +380,8 @@ TEST_F(VastWindowConformance,
 
   ASSERT_TRUE(Play(SizedPod(origin_)));
   ASSERT_TRUE(PumpUntil([this] { return AdActive() && SkipAvailable(); }));
+  ASSERT_NO_FATAL_FAILURE(ActivatePlayPause("control.pause"));
+  ASSERT_TRUE(PumpUntil([this] { return AdPaused(); }));
   ASSERT_TRUE(PumpUntil([this, window] { return LayoutFills(window); }));
   ASSERT_NO_FATAL_FAILURE(ExpectAdBandFits("windowed"));
   const float windowed_width = CurrentLayout().viewport.width;
