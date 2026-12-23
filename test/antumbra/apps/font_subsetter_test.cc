@@ -21,7 +21,8 @@ using subset_testing::SubsetFontSpec;
 theme::FontSubsetRequest Request(std::vector<theme::CodepointRange> ranges,
                                  std::vector<std::string> features) {
   return theme::FontSubsetRequest{.ranges = std::move(ranges),
-                                  .features = std::move(features)};
+                                  .features = std::move(features),
+                                  .licence_text = {}};
 }
 
 theme::FontSubsetOutcome Subset(const SubsetFontSpec& spec,
@@ -133,6 +134,47 @@ TEST(FontSubsetterTest, ReservedFontNamesAreReadFromEveryQuotingStyle) {
   EXPECT_TRUE(
       ReservedFontNames("Copyright 2026. All rights reserved.").empty());
   EXPECT_TRUE(ReservedFontNames("Reserved Font Name \"unterminated").empty());
+  EXPECT_TRUE(
+      ReservedFontNames("with Reserved Font Name \"unterminated").empty());
+}
+
+TEST(FontSubsetterTest, AnUnquotedDeclarationIsReadUpToItsSentenceEnd) {
+  EXPECT_EQ(ReservedFontNames("Copyright 2026 A, with Reserved Font Name Foo."),
+            (std::vector<std::string>{"Foo"}));
+  EXPECT_EQ(ReservedFontNames(
+                "with Reserved Font Names Foo Sans and Bar (http://a.example)"),
+            (std::vector<std::string>{"Foo Sans", "Bar"}));
+  EXPECT_EQ(ReservedFontNames("with\nReserved Font Name: 'Foo', 'Bar'."),
+            (std::vector<std::string>{"Foo", "Bar"}));
+}
+
+TEST(FontSubsetterTest, TheLicenceTermsDeclareNoName) {
+  EXPECT_TRUE(
+      ReservedFontNames(
+          "\"Reserved Font Name\" refers to any names specified as such after "
+          "the copyright statement(s). \"Original Version\" refers to the "
+          "collection of Font Software components.\n3) No Modified Version of "
+          "the Font Software may use the Reserved Font Name(s) unless explicit "
+          "written permission is granted.")
+          .empty());
+  EXPECT_TRUE(ReservedFontNames("with Reserved Font Name <Reserved Font Name>.")
+                  .empty());
+  EXPECT_TRUE(ReservedFontNames("with no Reserved Font Name.").empty());
+}
+
+TEST(FontSubsetterTest, AReservedNameDeclaredOnlyInTheLicenceFileIsReported) {
+  theme::FontSubsetRequest request =
+      Request(theme::DefaultSubsetRanges(), {"tnum"});
+  request.licence_text =
+      "Copyright 2026 Example, with Reserved Font Name Example.";
+  const theme::FontSubsetOutcome outcome =
+      Subset(SubsetFontSpec{.copyright = "Copyright 2026 Example.",
+                            .family = "Example Sans",
+                            .padding_glyphs = 0,
+                            .padding_points = 0},
+             request);
+  ASSERT_TRUE(outcome.ok) << outcome.message;
+  EXPECT_EQ(outcome.reserved_names, (std::vector<std::string>{"Example"}));
 }
 
 }

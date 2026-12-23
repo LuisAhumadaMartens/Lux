@@ -12,7 +12,7 @@ namespace lux::theme_tool {
 umbra::theme::FontSubsetOutcome SubsetFont(
     std::string_view sfnt, const umbra::theme::FontSubsetRequest& request);
 
-std::vector<std::string> ReservedFontNames(std::string_view copyright_text);
+std::vector<std::string> ReservedFontNames(std::string_view text);
 
 }
 

@@ -240,6 +240,29 @@ TEST(ThemeFontsTest, PackingSubsetsToTheRangesAndFeaturesTheManifestDeclares) {
             (std::vector<std::string>{"kern", "liga", "tnum"}));
 }
 
+TEST(ThemeFontsTest, TheSubsetRequestCarriesTheLicenceFile) {
+  ThemeFiles files = DeclaredFiles("");
+  const FakeSanitiser sanitiser;
+  std::vector<Diagnostic> diagnostics;
+  std::vector<SubsetCall> calls;
+  ASSERT_TRUE(RewriteThemeFonts(files, sanitiser, FontMode::kPack, Identity(),
+                                Recording(calls), diagnostics));
+  ASSERT_EQ(calls.size(), 1U);
+  EXPECT_EQ(calls[0].request.licence_text, "licence");
+}
+
+TEST(ThemeFontsTest, ARangeThatEndsBeforeItStartsIsAnError) {
+  ThemeFiles files = DeclaredFiles(R"("unicodeRanges":["U+005A-0041"],)");
+  const FakeSanitiser sanitiser;
+  std::vector<Diagnostic> diagnostics;
+  std::vector<SubsetCall> calls;
+  EXPECT_FALSE(RewriteThemeFonts(files, sanitiser, FontMode::kPack, Identity(),
+                                 Recording(calls), diagnostics));
+  EXPECT_TRUE(calls.empty());
+  EXPECT_TRUE(HasRule(diagnostics, "theme.font.ranges"));
+  EXPECT_EQ(files.at("fonts/regular.ttf"), "regular");
+}
+
 TEST(ThemeFontsTest, ARuntimeRewriteNeverSubsets) {
   ThemeFiles files = DeclaredFiles("");
   const FakeSanitiser sanitiser;

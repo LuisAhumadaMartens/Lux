@@ -164,7 +164,8 @@ every run. The checks add three rules:
 | Rule | Severity | Meaning |
 |------|----------|---------|
 | `theme.font.subset` | Error | HarfBuzz could not subset the face. |
-| `theme.font.reserved_name` | Warning | The font's copyright or licence text declares a reserved font name and the subset still uses that name in its family, full or PostScript name. The SIL Open Font License treats subsetting as modification, so the font has to be renamed before it is packed. `--strict` turns the warning into an error. |
+| `theme.font.ranges` | Error | A range in `unicodeRanges` ends before it starts. |
+| `theme.font.reserved_name` | Warning | The font's copyright or licence name record, or the family's `licenceFile`, declares a reserved font name and the subset still uses that name in its family, full or PostScript name. The SIL Open Font License treats subsetting as modification, so the font has to be renamed before it is packed. `--strict` turns the warning into an error. |
 | `theme.limit.fonts.official` | Error, `--strict` only | The faces of the theme total more than 128 KiB after subsetting. |
 
 The layering check keeps HarfBuzz's subsetter out of every player binary: the `forbidden` section of

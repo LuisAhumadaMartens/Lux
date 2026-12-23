@@ -46,6 +46,7 @@ struct CodepointRange {
 struct FontSubsetRequest {
   std::vector<CodepointRange> ranges;
   std::vector<std::string> features;
+  std::string licence_text;
 };
 
 struct FontSubsetOutcome {

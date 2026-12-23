@@ -93,56 +93,106 @@ constexpr std::array<Quote, 4> kQuotes = {
     Quote{.open = "\xE2\x80\x9C", .close = "\xE2\x80\x9D"},
     Quote{.open = "\xE2\x80\x98", .close = "\xE2\x80\x99"}};
 
+constexpr std::string_view kReservedPhrase = "reserved font name";
+constexpr size_t kLongestBareName = 64;
+
 std::string ToLower(std::string_view text) {
   std::string lower(text);
   absl::AsciiStrToLower(&lower);
   return lower;
 }
 
+bool FollowsQuote(std::string_view before) {
+  return std::ranges::any_of(kQuotes, [&](const Quote& quote) {
+    return before.ends_with(quote.open);
+  });
 }
 
-std::vector<std::string> ReservedFontNames(std::string_view copyright_text) {
-  std::vector<std::string> names;
-  const std::string lower = ToLower(copyright_text);
-  size_t cursor = lower.find("reserved font name");
-  if (cursor == std::string::npos) {
-    return names;
+void SkipSeparators(std::string_view& rest) {
+  while (true) {
+    if (!rest.empty() && (absl::ascii_isspace(rest.front()) ||
+                          rest.front() == ',' || rest.front() == ':')) {
+      rest.remove_prefix(1);
+    } else if (rest.starts_with("and ") || rest.starts_with("or ") ||
+               rest.starts_with("& ")) {
+      rest.remove_prefix(rest.find(' '));
+    } else {
+      return;
+    }
   }
-  cursor += std::string_view("reserved font name").size();
-  while (cursor < copyright_text.size()) {
-    const std::string_view rest = copyright_text.substr(cursor);
-    size_t best = std::string_view::npos;
-    const Quote* chosen = nullptr;
-    for (const Quote& quote : kQuotes) {
-      const size_t at = rest.find(quote.open);
-      if (at < best) {
-        best = at;
-        chosen = &quote;
-      }
-    }
-    if (chosen == nullptr) {
-      break;
-    }
-    const size_t start = best + chosen->open.size();
-    const size_t end = rest.find(chosen->close, start);
+}
+
+const Quote* OpeningQuote(std::string_view rest) {
+  const auto* const found = std::ranges::find_if(
+      kQuotes,
+      [&](const Quote& quote) { return rest.starts_with(quote.open); });
+  return found == kQuotes.end() ? nullptr : &*found;
+}
+
+void ReadQuotedNames(std::string_view rest, std::vector<std::string>& names) {
+  for (const Quote* quote = OpeningQuote(rest); quote != nullptr;
+       quote = OpeningQuote(rest)) {
+    rest.remove_prefix(quote->open.size());
+    const size_t end = rest.find(quote->close);
     if (end == std::string_view::npos) {
-      break;
+      return;
     }
-    const std::string_view name = rest.substr(start, end - start);
-    if (!name.empty()) {
+    if (end > 0) {
+      names.emplace_back(rest.substr(0, end));
+    }
+    rest.remove_prefix(end + quote->close.size());
+    SkipSeparators(rest);
+  }
+}
+
+void ReadBareNames(std::string_view rest, std::vector<std::string>& names) {
+  rest = rest.substr(0, rest.find_first_of(".,;()<>\r\n"));
+  while (!rest.empty()) {
+    const size_t joint = rest.find(" and ");
+    const std::string_view name =
+        absl::StripAsciiWhitespace(rest.substr(0, joint));
+    if (!name.empty() && name.size() <= kLongestBareName) {
       names.emplace_back(name);
     }
-    cursor += end + chosen->close.size();
+    rest.remove_prefix(joint == std::string_view::npos ? rest.size()
+                                                       : joint + 5);
+  }
+}
+
+}
+
+std::vector<std::string> ReservedFontNames(std::string_view text) {
+  std::vector<std::string> names;
+  const std::string lower = ToLower(text);
+  for (size_t at = lower.find(kReservedPhrase); at != std::string::npos;
+       at = lower.find(kReservedPhrase, at + kReservedPhrase.size())) {
+    if (FollowsQuote(text.substr(0, at))) {
+      continue;
+    }
+    std::string_view rest = text.substr(at + kReservedPhrase.size());
+    if (rest.starts_with("s") || rest.starts_with("S")) {
+      rest.remove_prefix(1);
+    }
+    SkipSeparators(rest);
+    if (OpeningQuote(rest) != nullptr) {
+      ReadQuotedNames(rest, names);
+    } else if (absl::StripTrailingAsciiWhitespace(
+                   std::string_view(lower).substr(0, at))
+                   .ends_with("with")) {
+      ReadBareNames(rest, names);
+    }
   }
   return names;
 }
 
 namespace {
 
-std::vector<std::string> ReservedNamesInUse(hb_face_t* face) {
+std::vector<std::string> ReservedNamesInUse(hb_face_t* face,
+                                            std::string_view licence_text) {
   unsigned int count = 0;
   const hb_ot_name_entry_t* entries = hb_ot_name_list_names(face, &count);
-  std::set<std::string> reserved;
+  std::vector<std::string> declared = ReservedFontNames(licence_text);
+  std::set<std::string> reserved(declared.begin(), declared.end());
   std::vector<std::string> in_use_texts;
   for (const hb_ot_name_entry_t& entry : std::span(entries, count)) {
     if (entry.name_id == HB_OT_NAME_ID_COPYRIGHT ||
@@ -217,7 +267,8 @@ theme::FontSubsetOutcome SubsetFont(std::string_view sfnt,
     return outcome;
   }
   outcome.bytes.assign(data, length);
-  outcome.reserved_names = ReservedNamesInUse(subset.get());
+  outcome.reserved_names =
+      ReservedNamesInUse(subset.get(), request.licence_text);
   outcome.ok = true;
   return outcome;
 }

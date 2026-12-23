@@ -32,6 +32,8 @@ struct DeclaredFamily {
   std::string key;
   std::string family;
   std::string licence;
+  std::string licence_file;
+  bool reversed_range = false;
   std::vector<CodepointRange> ranges;
   std::vector<std::string> features;
   std::vector<DeclaredFace> faces;
@@ -125,15 +127,22 @@ std::optional<DeclaredFamily> ReadDeclaredFamily(
   DeclaredFamily declared{.key = entry.key,
                           .family = *family,
                           .licence = {},
+                          .licence_file = {},
+                          .reversed_range = false,
                           .ranges = {},
                           .features = {},
                           .faces = {}};
   if (const std::string* licence = AsString(Member(*body, "licence"))) {
     declared.licence = *licence;
   }
+  if (const std::string* file = AsString(Member(*body, "licenceFile"))) {
+    declared.licence_file = *file;
+  }
   ReadStringList(Member(*body, "unicodeRanges"), [&](const std::string& text) {
     if (std::optional<CodepointRange> range = ParseRange(text)) {
       declared.ranges.push_back(*range);
+    } else {
+      declared.reversed_range = true;
     }
   });
   ReadStringList(Member(*body, "features"), [&](const std::string& text) {
@@ -240,8 +249,14 @@ ThemeFonts LoadThemeFonts(const ThemeFiles& files,
 
 namespace {
 
-FontSubsetRequest RequestFor(const DeclaredFamily& declared) {
-  FontSubsetRequest request{.ranges = declared.ranges, .features = {}};
+FontSubsetRequest RequestFor(const ThemeFiles& files,
+                             const DeclaredFamily& declared) {
+  FontSubsetRequest request{
+      .ranges = declared.ranges, .features = {}, .licence_text = {}};
+  if (const auto licence = files.find(declared.licence_file);
+      licence != files.end()) {
+    request.licence_text = licence->second;
+  }
   if (request.ranges.empty()) {
     request.ranges = DefaultSubsetRanges();
   }
@@ -312,7 +327,13 @@ bool RewriteThemeFonts(ThemeFiles& files, const FontSanitiser& sanitiser,
   std::set<std::string> done;
   for (const DeclaredFamily& declared : ReadDeclaredFonts(files)) {
     const std::string member = Child("/fonts", declared.key);
-    const FontSubsetRequest request = RequestFor(declared);
+    const FontSubsetRequest request = RequestFor(files, declared);
+    if (mode == FontMode::kPack && subsetter && declared.reversed_range) {
+      ok = false;
+      Report(diagnostics, Severity::kError, "theme.font.ranges", "theme.json",
+             Child(member, "unicodeRanges"), "a range ends before it starts");
+      continue;
+    }
     for (const DeclaredFace& face : declared.faces) {
       const auto stored = files.find(face.file);
       if (stored == files.end() || !done.insert(face.file).second) {
