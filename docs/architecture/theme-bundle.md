@@ -273,6 +273,19 @@ replaceable icon in `icons/`, a two-row layout for desktop and mobile and a TV v
 contract marks as required. `python3 tools/design/generate_theme_icons.py` writes the icon files from
 `design/icons/icons.json`, so the embedded fallback artwork and the theme's own icons cannot differ.
 
+Two more folders carry the other layouts of the prototype. Both began as the example manifests in
+`tools/design/fixtures/` and are starting points whose looks are free to change. Their token files and icons began as
+copies of those in `themes/classic/`; the icon generator does not rewrite them.
+
+| Folder | Layouts | Look |
+|--------|---------|------|
+| `themes/inline/` | `inline` on every layout class | One row with the track between the two times. The track is hidden until the pointer comes near, and the frame follows the picture's aspect ratio |
+| `themes/edge/` | `edge` on every class and `hybrid`, the mobile default | A track flush with the bottom edge under a glass dock, chapter segments, remaining time, a 21:9 frame that the picture covers, an ambient filter, and the `accent` and `dock` options |
+
+The official icons have no named parts and the volume icons differ in shape, so `themes/edge/` animates neither the
+parts of the error icon nor a morph between volume icons, unlike the example manifest it began from. It also bundles no
+font. `official_themes_test.cc` holds the rows and items of every layout.
+
 A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
 the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
 

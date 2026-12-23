@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -15,6 +16,8 @@
 
 #include "absl/status/statusor.h"
 #include "absl/strings/match.h"
+#include "absl/strings/str_cat.h"
+#include "absl/strings/str_join.h"
 #include "gtest/gtest.h"
 #include "theme_test_support.h"
 #include "umbra/base/json.h"
@@ -124,6 +127,69 @@ std::vector<Contexts> EveryContext(const OfficialTheme& theme) {
   return all;
 }
 
+const std::string* Text(const base::JsonValue* value) {
+  return value == nullptr ? nullptr : std::get_if<std::string>(&value->value);
+}
+
+const base::JsonValue::Object& Members(const base::JsonValue* value) {
+  static const base::JsonValue::Object kNone;
+  const auto* object =
+      value == nullptr ? nullptr
+                       : std::get_if<base::JsonValue::Object>(&value->value);
+  return object == nullptr ? kNone : *object;
+}
+
+const base::JsonValue::Array& Elements(const base::JsonValue* value) {
+  static const base::JsonValue::Array kNone;
+  const auto* array = value == nullptr
+                          ? nullptr
+                          : std::get_if<base::JsonValue::Array>(&value->value);
+  return array == nullptr ? kNone : *array;
+}
+
+std::string DescribeRow(const base::JsonValue& row,
+                        const base::JsonValue* slots) {
+  std::vector<std::string> items;
+  for (const base::JsonValue& item : Elements(&row)) {
+    const std::string* name = Text(item.Find("item"));
+    if (name == nullptr) {
+      continue;
+    }
+    std::string described = *name;
+    if (const std::string* slot = Text(item.Find("slot")); slot != nullptr) {
+      described = absl::StrCat(
+          *slot, "(", absl::StrJoin(StringMembers(slots->Find(*slot)), " "),
+          ")");
+    }
+    if (item.Find("grow") != nullptr) {
+      absl::StrAppend(&described, "*");
+    }
+    items.push_back(std::move(described));
+  }
+  return absl::StrJoin(items, ", ");
+}
+
+std::set<std::string> DescribeLayouts(const base::JsonValue& manifest) {
+  std::set<std::string> lines;
+  for (const auto& [name, layout] : Members(manifest.Find("layouts"))) {
+    for (const auto& [region, content] : Members(layout.Find("regions"))) {
+      std::vector<std::string> rows;
+      for (const base::JsonValue& row : Elements(content.Find("rows"))) {
+        rows.push_back(DescribeRow(row, layout.Find("slots")));
+      }
+      lines.insert(
+          absl::StrCat(name, ".", region, ": ", absl::StrJoin(rows, " / ")));
+    }
+  }
+  for (const auto& [layout_class, name] :
+       Members(manifest.Find("layoutDefaults"))) {
+    if (const std::string* text = Text(&name); text != nullptr) {
+      lines.insert(absl::StrCat("default ", layout_class, ": ", *text));
+    }
+  }
+  return lines;
+}
+
 std::unique_ptr<ThemeResolver> CreateResolver(const OfficialTheme& theme) {
   std::vector<Diagnostic> diagnostics;
   std::unique_ptr<ThemeResolver> resolver =
@@ -204,6 +270,106 @@ TEST(OfficialThemesTest, ABrokenPairFailsInEveryContextAndEveryPalette) {
       }
     }
   }
+}
+
+TEST(OfficialThemesTest, EveryThemeServesEveryClassAndSchemeWithEveryIcon) {
+  const Contract& contract = EmbeddedContract();
+  for (const OfficialTheme& theme : LoadOfficialThemes()) {
+    const base::JsonValue manifest = ParseText(theme.files.at("theme.json"));
+    EXPECT_EQ(std::set<std::string>(theme.schemes.begin(), theme.schemes.end()),
+              contract.schemes)
+        << theme.folder;
+    std::set<std::string> served;
+    for (const auto& [name, layout] : Members(manifest.Find("layouts"))) {
+      for (const std::string& layout_class :
+           StringMembers(layout.Find("classes"))) {
+        served.insert(layout_class);
+      }
+    }
+    EXPECT_EQ(served, contract.layout_classes) << theme.folder;
+    std::set<std::string> defaulted;
+    for (const auto& [layout_class, name] :
+         Members(manifest.Find("layoutDefaults"))) {
+      defaulted.insert(layout_class);
+    }
+    EXPECT_EQ(defaulted, contract.layout_classes) << theme.folder;
+    std::set<std::string> icons;
+    for (const auto& [name, path] : Members(manifest.Find("icons"))) {
+      icons.insert(name);
+    }
+    EXPECT_EQ(icons, contract.replaceable_icons) << theme.folder;
+  }
+}
+
+TEST(OfficialThemesTest, LayoutsKeepThePrototypeRowStructures) {
+  const std::map<std::string, std::set<std::string>> expected = {
+      {"classic",
+       {("two_row.bottom: progress* / leading(play_pause mute volume live), "
+         "time_primary, spacer*, trailing(settings fullscreen)"),
+        "two_row_tv.top: title",
+        ("two_row_tv.bottom: progress* / leading(play_pause live), "
+         "time_primary, spacer*, trailing(settings)"),
+        "default desktop: two_row", "default mobile: two_row",
+        "default tv: two_row_tv"}},
+      {"inline",
+       {("inline.bottom: leading(play_pause mute volume live), time_primary, "
+         "progress*, time_secondary, trailing(settings fullscreen)"),
+        "default desktop: inline", "default mobile: inline",
+        "default tv: inline"}},
+      {"edge",
+       {("edge.bottom: leading(play_pause mute volume live), spacer*, "
+         "time_secondary, trailing(settings fullscreen)"),
+        "edge.edge: progress*",
+        ("hybrid.top: title, spacer*, "
+         "top_trailing(settings)"),
+        "hybrid.centre: centre(play_pause)",
+        ("hybrid.bottom: leading(live), spacer*, time_secondary, "
+         "trailing(mute fullscreen)"),
+        "hybrid.edge: progress*", "default desktop: edge",
+        "default mobile: hybrid", "default tv: edge"}}};
+  std::size_t checked = 0;
+  for (const OfficialTheme& theme : LoadOfficialThemes()) {
+    const auto structure = expected.find(theme.folder);
+    if (structure == expected.end()) {
+      continue;
+    }
+    ++checked;
+    EXPECT_EQ(DescribeLayouts(ParseText(theme.files.at("theme.json"))),
+              structure->second)
+        << theme.folder;
+  }
+  EXPECT_EQ(checked, expected.size());
+}
+
+TEST(OfficialThemesTest, TheEdgeAccentOptionRecoloursThePlayedTrack) {
+  for (const OfficialTheme& theme : LoadOfficialThemes()) {
+    if (theme.folder != "edge") {
+      continue;
+    }
+    const std::unique_ptr<ThemeResolver> resolver = CreateResolver(theme);
+    ASSERT_NE(resolver, nullptr);
+    std::vector<Diagnostic> diagnostics;
+    const std::shared_ptr<const ResolvedTheme> blue =
+        resolver->Resolve(Selection{}, diagnostics);
+    const std::shared_ptr<const ResolvedTheme> amber =
+        resolver->Resolve(Selection{.contexts = {},
+                                    .options = {"accent=amber"},
+                                    .token_overrides = {},
+                                    .palette = Palette::kSrgb},
+                          diagnostics);
+    ASSERT_NE(blue, nullptr) << Describe(diagnostics);
+    ASSERT_NE(amber, nullptr) << Describe(diagnostics);
+    const std::vector<Rgba>& before =
+        blue->tokens.at("color.accent.played").colours;
+    const std::vector<Rgba>& after =
+        amber->tokens.at("color.accent.played").colours;
+    ASSERT_EQ(before.size(), 1U);
+    ASSERT_EQ(after.size(), 1U);
+    EXPECT_GT(before.front().blue, before.front().red);
+    EXPECT_GT(after.front().red, after.front().blue);
+    return;
+  }
+  FAIL() << "the edge theme is not listed";
 }
 
 }
