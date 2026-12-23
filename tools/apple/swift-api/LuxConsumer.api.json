@@ -41233,6 +41233,1510 @@
             "mangledName": "$ss16SendableMetatypeP"
           }
         ]
+      },
+      {
+        "kind": "Import",
+        "name": "AVFoundation",
+        "printedName": "AVFoundation",
+        "declKind": "Import",
+        "moduleName": "LuxConsumer"
+      },
+      {
+        "kind": "Import",
+        "name": "AVKit",
+        "printedName": "AVKit",
+        "declKind": "Import",
+        "moduleName": "LuxConsumer"
+      },
+      {
+        "kind": "Import",
+        "name": "CoreMedia",
+        "printedName": "CoreMedia",
+        "declKind": "Import",
+        "moduleName": "LuxConsumer"
+      },
+      {
+        "kind": "Import",
+        "name": "MediaPlayer",
+        "printedName": "MediaPlayer",
+        "declKind": "Import",
+        "moduleName": "LuxConsumer"
+      },
+      {
+        "kind": "Import",
+        "name": "QuartzCore",
+        "printedName": "QuartzCore",
+        "declKind": "Import",
+        "moduleName": "LuxConsumer"
+      },
+      {
+        "kind": "Import",
+        "name": "UIKit",
+        "printedName": "UIKit",
+        "declKind": "Import",
+        "moduleName": "LuxConsumer"
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxNowPlayingMetadata",
+        "printedName": "LuxNowPlayingMetadata",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "title",
+            "printedName": "title",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A18NowPlayingMetadataV5titleSSvp",
+            "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV5titleSSvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "String",
+                    "printedName": "Swift.String",
+                    "usr": "s:SS"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A18NowPlayingMetadataV5titleSSvg",
+                "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV5titleSSvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              },
+              {
+                "kind": "Accessor",
+                "name": "Set",
+                "printedName": "Set()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Void",
+                    "printedName": "()"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "String",
+                    "printedName": "Swift.String",
+                    "usr": "s:SS"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A18NowPlayingMetadataV5titleSSvs",
+                "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV5titleSSvs",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "set"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "artist",
+            "printedName": "artist",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A18NowPlayingMetadataV6artistSSvp",
+            "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV6artistSSvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "String",
+                    "printedName": "Swift.String",
+                    "usr": "s:SS"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A18NowPlayingMetadataV6artistSSvg",
+                "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV6artistSSvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              },
+              {
+                "kind": "Accessor",
+                "name": "Set",
+                "printedName": "Set()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Void",
+                    "printedName": "()"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "String",
+                    "printedName": "Swift.String",
+                    "usr": "s:SS"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A18NowPlayingMetadataV6artistSSvs",
+                "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV6artistSSvs",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "set"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "albumTitle",
+            "printedName": "albumTitle",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A18NowPlayingMetadataV10albumTitleSSvp",
+            "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV10albumTitleSSvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "String",
+                    "printedName": "Swift.String",
+                    "usr": "s:SS"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A18NowPlayingMetadataV10albumTitleSSvg",
+                "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV10albumTitleSSvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              },
+              {
+                "kind": "Accessor",
+                "name": "Set",
+                "printedName": "Set()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Void",
+                    "printedName": "()"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "String",
+                    "printedName": "Swift.String",
+                    "usr": "s:SS"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A18NowPlayingMetadataV10albumTitleSSvs",
+                "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV10albumTitleSSvs",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "set"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "artwork",
+            "printedName": "artwork",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "UIKit.UIImage?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "UIImage",
+                    "printedName": "UIKit.UIImage",
+                    "usr": "c:objc(cs)UIImage"
+                  }
+                ],
+                "usr": "s:Sq"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A18NowPlayingMetadataV7artworkSo7UIImageCSgvp",
+            "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV7artworkSo7UIImageCSgvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasInitialValue",
+              "HasStorage"
+            ],
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Optional",
+                    "printedName": "UIKit.UIImage?",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "UIImage",
+                        "printedName": "UIKit.UIImage",
+                        "usr": "c:objc(cs)UIImage"
+                      }
+                    ],
+                    "usr": "s:Sq"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A18NowPlayingMetadataV7artworkSo7UIImageCSgvg",
+                "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV7artworkSo7UIImageCSgvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              },
+              {
+                "kind": "Accessor",
+                "name": "Set",
+                "printedName": "Set()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Void",
+                    "printedName": "()"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Optional",
+                    "printedName": "UIKit.UIImage?",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "UIImage",
+                        "printedName": "UIKit.UIImage",
+                        "usr": "c:objc(cs)UIImage"
+                      }
+                    ],
+                    "usr": "s:Sq"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A18NowPlayingMetadataV7artworkSo7UIImageCSgvs",
+                "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV7artworkSo7UIImageCSgvs",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "set"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(title:artist:albumTitle:artwork:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxNowPlayingMetadata",
+                "printedName": "LuxConsumer.LuxNowPlayingMetadata",
+                "usr": "s:11LuxConsumer0A18NowPlayingMetadataV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "hasDefaultArg": true,
+                "usr": "s:SS"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "hasDefaultArg": true,
+                "usr": "s:SS"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "hasDefaultArg": true,
+                "usr": "s:SS"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "UIKit.UIImage?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "UIImage",
+                    "printedName": "UIKit.UIImage",
+                    "usr": "c:objc(cs)UIImage"
+                  }
+                ],
+                "hasDefaultArg": true,
+                "usr": "s:Sq"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:11LuxConsumer0A18NowPlayingMetadataV5title6artist10albumTitle7artworkACSS_S2SSo7UIImageCSgtcfc",
+            "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV5title6artist10albumTitle7artworkACSS_S2SSo7UIImageCSgtcfc",
+            "moduleName": "LuxConsumer",
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxNowPlayingMetadata",
+                "printedName": "LuxConsumer.LuxNowPlayingMetadata",
+                "usr": "s:11LuxConsumer0A18NowPlayingMetadataV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxNowPlayingMetadata",
+                "printedName": "LuxConsumer.LuxNowPlayingMetadata",
+                "usr": "s:11LuxConsumer0A18NowPlayingMetadataV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A18NowPlayingMetadataV2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:11LuxConsumer0A18NowPlayingMetadataV",
+        "mangledName": "$s11LuxConsumer0A18NowPlayingMetadataV",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxNowPlaying",
+        "printedName": "LuxNowPlaying",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "metadata",
+            "printedName": "metadata",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxNowPlayingMetadata",
+                "printedName": "LuxConsumer.LuxNowPlayingMetadata",
+                "usr": "s:11LuxConsumer0A18NowPlayingMetadataV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A10NowPlayingC8metadataAA0acD8MetadataVvp",
+            "mangledName": "$s11LuxConsumer0A10NowPlayingC8metadataAA0acD8MetadataVvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "HasStorage",
+              "Custom"
+            ],
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxNowPlayingMetadata",
+                    "printedName": "LuxConsumer.LuxNowPlayingMetadata",
+                    "usr": "s:11LuxConsumer0A18NowPlayingMetadataV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A10NowPlayingC8metadataAA0acD8MetadataVvg",
+                "mangledName": "$s11LuxConsumer0A10NowPlayingC8metadataAA0acD8MetadataVvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "declAttributes": [
+                  "Final"
+                ],
+                "accessorKind": "get"
+              },
+              {
+                "kind": "Accessor",
+                "name": "Set",
+                "printedName": "Set()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Void",
+                    "printedName": "()"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxNowPlayingMetadata",
+                    "printedName": "LuxConsumer.LuxNowPlayingMetadata",
+                    "usr": "s:11LuxConsumer0A18NowPlayingMetadataV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A10NowPlayingC8metadataAA0acD8MetadataVvs",
+                "mangledName": "$s11LuxConsumer0A10NowPlayingC8metadataAA0acD8MetadataVvs",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "declAttributes": [
+                  "Final"
+                ],
+                "accessorKind": "set"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(player:metadata:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxNowPlaying",
+                "printedName": "LuxConsumer.LuxNowPlaying",
+                "usr": "s:11LuxConsumer0A10NowPlayingC"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxPlayer",
+                "printedName": "LuxConsumer.LuxPlayer",
+                "usr": "s:11LuxConsumer0A6PlayerC"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxNowPlayingMetadata",
+                "printedName": "LuxConsumer.LuxNowPlayingMetadata",
+                "hasDefaultArg": true,
+                "usr": "s:11LuxConsumer0A18NowPlayingMetadataV"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:11LuxConsumer0A10NowPlayingC6player8metadataAcA0A6PlayerC_AA0acD8MetadataVtcfc",
+            "mangledName": "$s11LuxConsumer0A10NowPlayingC6player8metadataAcA0A6PlayerC_AA0acD8MetadataVtcfc",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Custom"
+            ],
+            "init_kind": "Convenience"
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(transport:center:metadata:options:clock:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxNowPlaying",
+                "printedName": "LuxConsumer.LuxNowPlaying",
+                "usr": "s:11LuxConsumer0A10NowPlayingC"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxSystemTransport",
+                "printedName": "any LuxConsumer.LuxSystemTransport",
+                "usr": "s:11LuxConsumer0A15SystemTransportP"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxNowPlayingCenter",
+                "printedName": "any LuxConsumer.LuxNowPlayingCenter",
+                "usr": "s:11LuxConsumer0A16NowPlayingCenterP"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxNowPlayingMetadata",
+                "printedName": "LuxConsumer.LuxNowPlayingMetadata",
+                "usr": "s:11LuxConsumer0A18NowPlayingMetadataV"
+              },
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "() -> LuxConsumer.LuxNowPlayingOptions",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxNowPlayingOptions",
+                    "printedName": "LuxConsumer.LuxNowPlayingOptions",
+                    "usr": "s:11LuxConsumer0A17NowPlayingOptionsV"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Void",
+                    "printedName": "()"
+                  }
+                ]
+              },
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "() -> Swift.Double",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Double",
+                    "printedName": "Swift.Double",
+                    "usr": "s:Sd"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Void",
+                    "printedName": "()"
+                  }
+                ]
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:11LuxConsumer0A10NowPlayingC9transport6center8metadata7options5clockAcA0A15SystemTransport_p_AA0acD6Center_pAA0acD8MetadataVAA0acD7OptionsVyYbScMYccSdyYbScMYcctcfc",
+            "mangledName": "$s11LuxConsumer0A10NowPlayingC9transport6center8metadata7options5clockAcA0A15SystemTransport_p_AA0acD6Center_pAA0acD8MetadataVAA0acD7OptionsVyYbScMYccSdyYbScMYcctcfc",
+            "moduleName": "LuxConsumer",
+            "isInternal": true,
+            "declAttributes": [
+              "Custom"
+            ],
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "invalidate",
+            "printedName": "invalidate()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A10NowPlayingC10invalidateyyF",
+            "mangledName": "$s11LuxConsumer0A10NowPlayingC10invalidateyyF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "refresh",
+            "printedName": "refresh()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A10NowPlayingC7refreshyyF",
+            "mangledName": "$s11LuxConsumer0A10NowPlayingC7refreshyyF",
+            "moduleName": "LuxConsumer",
+            "isInternal": true,
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Class",
+        "usr": "s:11LuxConsumer0A10NowPlayingC",
+        "mangledName": "$s11LuxConsumer0A10NowPlayingC",
+        "moduleName": "LuxConsumer",
+        "declAttributes": [
+          "Final",
+          "Custom"
+        ],
+        "hasMissingDesignatedInitializers": true,
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxPictureInPicture",
+        "printedName": "LuxPictureInPicture",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "isSupported",
+            "printedName": "isSupported",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0a9PictureInC0C11isSupportedSbvpZ",
+            "mangledName": "$s11LuxConsumer0a9PictureInC0C11isSupportedSbvpZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Bool",
+                    "printedName": "Swift.Bool",
+                    "usr": "s:Sb"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0a9PictureInC0C11isSupportedSbvgZ",
+                "mangledName": "$s11LuxConsumer0a9PictureInC0C11isSupportedSbvgZ",
+                "moduleName": "LuxConsumer",
+                "static": true,
+                "declAttributes": [
+                  "Final"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "isActive",
+            "printedName": "isActive",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0a9PictureInC0C8isActiveSbvp",
+            "mangledName": "$s11LuxConsumer0a9PictureInC0C8isActiveSbvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasInitialValue",
+              "Final",
+              "SetterAccess",
+              "HasStorage",
+              "Custom"
+            ],
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Bool",
+                    "printedName": "Swift.Bool",
+                    "usr": "s:Sb"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0a9PictureInC0C8isActiveSbvg",
+                "mangledName": "$s11LuxConsumer0a9PictureInC0C8isActiveSbvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "declAttributes": [
+                  "Final"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "activeDidChange",
+            "printedName": "activeDidChange",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "((Swift.Bool) -> Swift.Void)?",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(Swift.Bool) -> Swift.Void",
+                    "children": [
+                      {
+                        "kind": "TypeNameAlias",
+                        "name": "Void",
+                        "printedName": "Swift.Void",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Void",
+                            "printedName": "()"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Bool",
+                        "printedName": "Swift.Bool",
+                        "usr": "s:Sb"
+                      }
+                    ]
+                  }
+                ],
+                "usr": "s:Sq"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0a9PictureInC0C15activeDidChangeySbYbScMYccSgvp",
+            "mangledName": "$s11LuxConsumer0a9PictureInC0C15activeDidChangeySbYbScMYccSgvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasInitialValue",
+              "Final",
+              "HasStorage",
+              "Custom"
+            ],
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Optional",
+                    "printedName": "((Swift.Bool) -> Swift.Void)?",
+                    "children": [
+                      {
+                        "kind": "TypeFunc",
+                        "name": "Function",
+                        "printedName": "(Swift.Bool) -> Swift.Void",
+                        "children": [
+                          {
+                            "kind": "TypeNameAlias",
+                            "name": "Void",
+                            "printedName": "Swift.Void",
+                            "children": [
+                              {
+                                "kind": "TypeNominal",
+                                "name": "Void",
+                                "printedName": "()"
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Bool",
+                            "printedName": "Swift.Bool",
+                            "usr": "s:Sb"
+                          }
+                        ]
+                      }
+                    ],
+                    "usr": "s:Sq"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0a9PictureInC0C15activeDidChangeySbYbScMYccSgvg",
+                "mangledName": "$s11LuxConsumer0a9PictureInC0C15activeDidChangeySbYbScMYccSgvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "declAttributes": [
+                  "Final"
+                ],
+                "accessorKind": "get"
+              },
+              {
+                "kind": "Accessor",
+                "name": "Set",
+                "printedName": "Set()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Void",
+                    "printedName": "()"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Optional",
+                    "printedName": "((Swift.Bool) -> Swift.Void)?",
+                    "children": [
+                      {
+                        "kind": "TypeFunc",
+                        "name": "Function",
+                        "printedName": "(Swift.Bool) -> Swift.Void",
+                        "children": [
+                          {
+                            "kind": "TypeNameAlias",
+                            "name": "Void",
+                            "printedName": "Swift.Void",
+                            "children": [
+                              {
+                                "kind": "TypeNominal",
+                                "name": "Void",
+                                "printedName": "()"
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Bool",
+                            "printedName": "Swift.Bool",
+                            "usr": "s:Sb"
+                          }
+                        ]
+                      }
+                    ],
+                    "usr": "s:Sq"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0a9PictureInC0C15activeDidChangeySbYbScMYccSgvs",
+                "mangledName": "$s11LuxConsumer0a9PictureInC0C15activeDidChangeySbYbScMYccSgvs",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "declAttributes": [
+                  "Final"
+                ],
+                "accessorKind": "set"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "restoreUserInterface",
+            "printedName": "restoreUserInterface",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "((@escaping (Swift.Bool) -> Swift.Void) -> Swift.Void)?",
+                "children": [
+                  {
+                    "kind": "TypeFunc",
+                    "name": "Function",
+                    "printedName": "(@escaping (Swift.Bool) -> Swift.Void) -> Swift.Void",
+                    "children": [
+                      {
+                        "kind": "TypeNameAlias",
+                        "name": "Void",
+                        "printedName": "Swift.Void",
+                        "children": [
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Void",
+                            "printedName": "()"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "TypeFunc",
+                        "name": "Function",
+                        "printedName": "(Swift.Bool) -> Swift.Void",
+                        "children": [
+                          {
+                            "kind": "TypeNameAlias",
+                            "name": "Void",
+                            "printedName": "Swift.Void",
+                            "children": [
+                              {
+                                "kind": "TypeNominal",
+                                "name": "Void",
+                                "printedName": "()"
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "TypeNominal",
+                            "name": "Bool",
+                            "printedName": "Swift.Bool",
+                            "usr": "s:Sb"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "usr": "s:Sq"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0a9PictureInC0C20restoreUserInterfaceyySbcYbScMYccSgvp",
+            "mangledName": "$s11LuxConsumer0a9PictureInC0C20restoreUserInterfaceyySbcYbScMYccSgvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasInitialValue",
+              "Final",
+              "HasStorage",
+              "Custom"
+            ],
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Optional",
+                    "printedName": "((@escaping (Swift.Bool) -> Swift.Void) -> Swift.Void)?",
+                    "children": [
+                      {
+                        "kind": "TypeFunc",
+                        "name": "Function",
+                        "printedName": "(@escaping (Swift.Bool) -> Swift.Void) -> Swift.Void",
+                        "children": [
+                          {
+                            "kind": "TypeNameAlias",
+                            "name": "Void",
+                            "printedName": "Swift.Void",
+                            "children": [
+                              {
+                                "kind": "TypeNominal",
+                                "name": "Void",
+                                "printedName": "()"
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "TypeFunc",
+                            "name": "Function",
+                            "printedName": "(Swift.Bool) -> Swift.Void",
+                            "children": [
+                              {
+                                "kind": "TypeNameAlias",
+                                "name": "Void",
+                                "printedName": "Swift.Void",
+                                "children": [
+                                  {
+                                    "kind": "TypeNominal",
+                                    "name": "Void",
+                                    "printedName": "()"
+                                  }
+                                ]
+                              },
+                              {
+                                "kind": "TypeNominal",
+                                "name": "Bool",
+                                "printedName": "Swift.Bool",
+                                "usr": "s:Sb"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "usr": "s:Sq"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0a9PictureInC0C20restoreUserInterfaceyySbcYbScMYccSgvg",
+                "mangledName": "$s11LuxConsumer0a9PictureInC0C20restoreUserInterfaceyySbcYbScMYccSgvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "declAttributes": [
+                  "Final"
+                ],
+                "accessorKind": "get"
+              },
+              {
+                "kind": "Accessor",
+                "name": "Set",
+                "printedName": "Set()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Void",
+                    "printedName": "()"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Optional",
+                    "printedName": "((@escaping (Swift.Bool) -> Swift.Void) -> Swift.Void)?",
+                    "children": [
+                      {
+                        "kind": "TypeFunc",
+                        "name": "Function",
+                        "printedName": "(@escaping (Swift.Bool) -> Swift.Void) -> Swift.Void",
+                        "children": [
+                          {
+                            "kind": "TypeNameAlias",
+                            "name": "Void",
+                            "printedName": "Swift.Void",
+                            "children": [
+                              {
+                                "kind": "TypeNominal",
+                                "name": "Void",
+                                "printedName": "()"
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "TypeFunc",
+                            "name": "Function",
+                            "printedName": "(Swift.Bool) -> Swift.Void",
+                            "children": [
+                              {
+                                "kind": "TypeNameAlias",
+                                "name": "Void",
+                                "printedName": "Swift.Void",
+                                "children": [
+                                  {
+                                    "kind": "TypeNominal",
+                                    "name": "Void",
+                                    "printedName": "()"
+                                  }
+                                ]
+                              },
+                              {
+                                "kind": "TypeNominal",
+                                "name": "Bool",
+                                "printedName": "Swift.Bool",
+                                "usr": "s:Sb"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "usr": "s:Sq"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0a9PictureInC0C20restoreUserInterfaceyySbcYbScMYccSgvs",
+                "mangledName": "$s11LuxConsumer0a9PictureInC0C20restoreUserInterfaceyySbcYbScMYccSgvs",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "declAttributes": [
+                  "Final"
+                ],
+                "accessorKind": "set"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "isPossible",
+            "printedName": "isPossible",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0a9PictureInC0C10isPossibleSbvp",
+            "mangledName": "$s11LuxConsumer0a9PictureInC0C10isPossibleSbvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Bool",
+                    "printedName": "Swift.Bool",
+                    "usr": "s:Sb"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0a9PictureInC0C10isPossibleSbvg",
+                "mangledName": "$s11LuxConsumer0a9PictureInC0C10isPossibleSbvg",
+                "moduleName": "LuxConsumer",
+                "declAttributes": [
+                  "Final"
+                ],
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(player:layer:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxPictureInPicture",
+                "printedName": "LuxConsumer.LuxPictureInPicture",
+                "usr": "s:11LuxConsumer0a9PictureInC0C"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxPlayer",
+                "printedName": "LuxConsumer.LuxPlayer",
+                "usr": "s:11LuxConsumer0A6PlayerC"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CALayer",
+                "printedName": "QuartzCore.CALayer",
+                "usr": "c:objc(cs)CALayer"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:11LuxConsumer0a9PictureInC0C6player5layerAcA0A6PlayerC_So7CALayerCtcfc",
+            "mangledName": "$s11LuxConsumer0a9PictureInC0C6player5layerAcA0A6PlayerC_So7CALayerCtcfc",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Custom"
+            ],
+            "init_kind": "Convenience"
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(transport:layer:options:makeWindow:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxPictureInPicture",
+                "printedName": "LuxConsumer.LuxPictureInPicture",
+                "usr": "s:11LuxConsumer0a9PictureInC0C"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxSystemTransport",
+                "printedName": "any LuxConsumer.LuxSystemTransport",
+                "usr": "s:11LuxConsumer0A15SystemTransportP"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "CALayer",
+                "printedName": "QuartzCore.CALayer",
+                "usr": "c:objc(cs)CALayer"
+              },
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "() -> LuxConsumer.LuxPictureInPictureOptions",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxPictureInPictureOptions",
+                    "printedName": "LuxConsumer.LuxPictureInPictureOptions",
+                    "usr": "s:11LuxConsumer0a9PictureInC7OptionsV"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Void",
+                    "printedName": "()"
+                  }
+                ]
+              },
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(QuartzCore.CALayer, any LuxConsumer.LuxPictureInPictureWindowOwner) -> (any LuxConsumer.LuxPictureInPictureWindow)?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Optional",
+                    "printedName": "(any LuxConsumer.LuxPictureInPictureWindow)?",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxPictureInPictureWindow",
+                        "printedName": "any LuxConsumer.LuxPictureInPictureWindow",
+                        "usr": "s:11LuxConsumer0a9PictureInC6WindowP"
+                      }
+                    ],
+                    "usr": "s:Sq"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Tuple",
+                    "printedName": "(QuartzCore.CALayer, any LuxConsumer.LuxPictureInPictureWindowOwner)",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "CALayer",
+                        "printedName": "QuartzCore.CALayer",
+                        "usr": "c:objc(cs)CALayer"
+                      },
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxPictureInPictureWindowOwner",
+                        "printedName": "any LuxConsumer.LuxPictureInPictureWindowOwner",
+                        "usr": "s:11LuxConsumer0a9PictureInC11WindowOwnerP"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:11LuxConsumer0a9PictureInC0C9transport5layer7options10makeWindowAcA0A15SystemTransport_p_So7CALayerCAA0acdC7OptionsVyYbScMYccAA0acdcI0_pSgAJ_AA0acdcI5Owner_ptYbScMYcctcfc",
+            "mangledName": "$s11LuxConsumer0a9PictureInC0C9transport5layer7options10makeWindowAcA0A15SystemTransport_p_So7CALayerCAA0acdC7OptionsVyYbScMYccAA0acdcI0_pSgAJ_AA0acdcI5Owner_ptYbScMYcctcfc",
+            "moduleName": "LuxConsumer",
+            "isInternal": true,
+            "declAttributes": [
+              "Custom"
+            ],
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "start",
+            "printedName": "start()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0a9PictureInC0C5startSbyF",
+            "mangledName": "$s11LuxConsumer0a9PictureInC0C5startSbyF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "DiscardableResult",
+              "Custom"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "stop",
+            "printedName": "stop()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0a9PictureInC0C4stopyyF",
+            "mangledName": "$s11LuxConsumer0a9PictureInC0C4stopyyF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "invalidate",
+            "printedName": "invalidate()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0a9PictureInC0C10invalidateyyF",
+            "mangledName": "$s11LuxConsumer0a9PictureInC0C10invalidateyyF",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "refresh",
+            "printedName": "refresh()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0a9PictureInC0C7refreshyyF",
+            "mangledName": "$s11LuxConsumer0a9PictureInC0C7refreshyyF",
+            "moduleName": "LuxConsumer",
+            "isInternal": true,
+            "declAttributes": [
+              "Final",
+              "Custom"
+            ],
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Class",
+        "usr": "s:11LuxConsumer0a9PictureInC0C",
+        "mangledName": "$s11LuxConsumer0a9PictureInC0C",
+        "moduleName": "LuxConsumer",
+        "declAttributes": [
+          "Final",
+          "Custom"
+        ],
+        "hasMissingDesignatedInitializers": true,
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
       }
     ],
     "json_format_version": 8

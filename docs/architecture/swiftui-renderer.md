@@ -34,6 +34,9 @@ enter or leave fullscreen or Picture in Picture. The app performs the change, th
 `LuxUIModel.notifyPresentation(_:)` with the mode that actually took effect, which can differ from the request.
 `customAction`, `menuChoice`, `skipAd`, `setCaptionMirroring`, `adClickThrough`, `adPause` and `adResume` follow the same path.
 
+For Picture in Picture the package does the work: `LuxUIModel.connect(_:)` and `perform(_:with:)` join the model to
+`LuxPictureInPicture`, as [Apple system integration](apple-system-integration.md) describes.
+
 ## Styling
 
 Colours, spacing, radii and target sizes come from the generated `DesignTokens` for the current context. The context

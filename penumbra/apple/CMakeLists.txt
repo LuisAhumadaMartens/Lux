@@ -101,21 +101,6 @@ lux_target_options(penumbra_apple_player)
 target_compile_options(penumbra_apple_player PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 
-add_library(penumbra_apple_now_playing STATIC
-  now_playing_controller.cc
-  picture_in_picture_model.cc
-  media_player_now_playing_backend.mm
-  sample_buffer_picture_in_picture.mm)
-add_library(penumbra::apple_now_playing ALIAS penumbra_apple_now_playing)
-target_include_directories(penumbra_apple_now_playing PUBLIC
-  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
-target_link_libraries(penumbra_apple_now_playing
-  PRIVATE "-framework Foundation" "-framework MediaPlayer"
-  "-framework AVFoundation" "-framework AVKit" "-framework CoreMedia")
-lux_target_options(penumbra_apple_now_playing)
-target_compile_options(penumbra_apple_now_playing PRIVATE
-  "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
-
 add_library(penumbra_apple_url_player STATIC
   avplayer_error.cc
   avplayer_url_player.mm)
@@ -235,23 +220,6 @@ if(LUX_BUILD_TESTS)
     "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
   gtest_discover_tests(penumbra_apple_audio_test
     TEST_PREFIX "penumbra_apple_audio_test."
-    DISCOVERY_TIMEOUT 60
-    PROPERTIES TIMEOUT 300)
-
-  add_executable(penumbra_apple_now_playing_test
-    now_playing_controller_test.cc
-    picture_in_picture_model_test.cc
-    media_player_now_playing_backend_test.mm
-    sample_buffer_picture_in_picture_test.mm)
-  target_link_libraries(penumbra_apple_now_playing_test PRIVATE
-    penumbra::apple_now_playing GTest::gtest_main Threads::Threads
-    "-framework Foundation" "-framework MediaPlayer" "-framework AVFoundation"
-    "-framework AVKit" "-framework CoreMedia")
-  lux_target_options(penumbra_apple_now_playing_test)
-  target_compile_options(penumbra_apple_now_playing_test PRIVATE
-    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
-  gtest_discover_tests(penumbra_apple_now_playing_test
-    TEST_PREFIX "penumbra_apple_now_playing_test."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
 
