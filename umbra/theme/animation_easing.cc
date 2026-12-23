@@ -81,18 +81,21 @@ double DecayRate(double stiffness, double damping, double mass) {
 }
 
 std::string_view PropertyName(AnimationProperty property) {
-  const auto* const found =
-      std::ranges::find(kProperties, property, &PropertyEntry::property);
-  return found == kProperties.end() ? std::string_view() : found->name;
+  for (const PropertyEntry& entry : kProperties) {
+    if (entry.property == property) {
+      return entry.name;
+    }
+  }
+  return {};
 }
 
 std::optional<AnimationProperty> PropertyNamed(std::string_view name) {
-  const auto* const found =
-      std::ranges::find(kProperties, name, &PropertyEntry::name);
-  if (found == kProperties.end()) {
-    return std::nullopt;
+  for (const PropertyEntry& entry : kProperties) {
+    if (entry.name == name) {
+      return entry.property;
+    }
   }
-  return found->property;
+  return std::nullopt;
 }
 
 bool IsColourProperty(AnimationProperty property) {
