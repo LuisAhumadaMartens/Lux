@@ -27,6 +27,8 @@ SLICES = {
 }
 
 GENERATED_SWIFT = ("DesignTokens.swift", "UiStringCatalogue.swift")
+C_API_PREFIX = "_lux_"
+DEPLOYMENT_TARGET = "17.0"
 
 
 def run(command, cwd, environment=None):
@@ -75,6 +77,56 @@ def archive_closure(build_dir, probe_name="lux_apple_archive_probe"):
     return sorted(archives)
 
 
+def symbol_names(archives, selection):
+    output = subprocess.check_output(
+        ["xcrun", "nm", selection, "-j", *map(str, archives)], text=True, stderr=subprocess.DEVNULL
+    )
+    return {line for line in output.splitlines() if line and not line.endswith(":")}
+
+
+def exported_symbols(engine, driver):
+    defined = symbol_names(engine, "-gU")
+    public = {name for name in defined if name.startswith(C_API_PREFIX)}
+    if not public:
+        raise RuntimeError("The engine archives define no C API symbol")
+    wanted_by_driver = symbol_names(driver, "-u") - symbol_names(driver, "-gU")
+    return sorted(public | (defined & wanted_by_driver))
+
+
+def prelink(source, build_dir, slice_root, library, sdk, platform, arch):
+    engine = archive_closure(build_dir)
+    exports = slice_root / "exports.txt"
+    exports.write_text(
+        "".join(f"{name}\n" for name in exported_symbols(engine, conformance_archives(build_dir))),
+        encoding="utf-8",
+    )
+    sdk_version = subprocess.check_output(
+        ["xcrun", "--sdk", sdk, "--show-sdk-version"], cwd=source, text=True
+    ).strip()
+    merged = slice_root / "Lux.o"
+    run(
+        [
+            "xcrun",
+            "ld",
+            "-r",
+            "-arch",
+            arch,
+            "-platform_version",
+            platform,
+            DEPLOYMENT_TARGET,
+            sdk_version,
+            "-exported_symbols_list",
+            str(exports),
+            "-o",
+            str(merged),
+            "-all_load",
+            *map(str, engine),
+        ],
+        source,
+    )
+    run(["xcrun", "libtool", "-static", "-o", str(library), str(merged)], source)
+
+
 def write_info(framework, identifier, name, sdk, platform, arch):
     (framework / "Info.plist").write_text(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -85,7 +137,7 @@ def write_info(framework, identifier, name, sdk, platform, arch):
         f"<key>CFBundleIdentifier</key><string>{identifier}</string>"
         f"<key>CFBundleName</key><string>{name}</string>"
         "<key>CFBundlePackageType</key><string>FMWK</string>"
-        "<key>MinimumOSVersion</key><string>17.0</string>"
+        f"<key>MinimumOSVersion</key><string>{DEPLOYMENT_TARGET}</string>"
         f"<key>LuxPlatform</key><string>{platform}</string>"
         f"<key>LuxSDK</key><string>{sdk}</string>"
         f"<key>LuxArchitecture</key><string>{arch}</string>"
@@ -133,11 +185,9 @@ def create_framework(source, build_root, slice_name, preset, sdk, platform, arch
     query.touch()
     run(["cmake", "--preset", preset, "-DLUX_APPLE_ARCHIVE_PROBE=ON"], source)
     run(
-        ["cmake", "--build", "--preset", preset, "--target", "umbra_c_api", "lux_conformance_driver"],
+        ["cmake", "--build", "--preset", preset, "--target", "umbra_c_api", "lux_conformance_driver", *PROBES],
         source,
     )
-
-    archives = archive_closure(build_dir)
 
     slice_root = build_root / "framework-slices" / slice_name
     framework = slice_root / "Lux.framework"
@@ -145,8 +195,7 @@ def create_framework(source, build_root, slice_name, preset, sdk, platform, arch
         shutil.rmtree(slice_root)
     (framework / "Headers").mkdir(parents=True)
     (framework / "Modules").mkdir()
-    library = framework / "Lux"
-    run(["xcrun", "libtool", "-static", "-o", str(library), *map(str, archives)], source)
+    prelink(source, build_dir, slice_root, framework / "Lux", sdk, platform, arch)
     for header in ("abi.h", "c_api.h", "error_codes.h"):
         shutil.copy2(
             source / "umbra/c_api/include/umbra/c_api" / header,
@@ -215,6 +264,7 @@ def main():
     test_resources.mkdir()
     shutil.copytree(icons / "LuxIcons.xcassets", test_resources / "LuxIcons.xcassets")
     shutil.copy2(icons / "icon_tokens.json", test_resources)
+    shutil.copy2(args.source / "test/fixtures/decode/h264_high_bframes.mp4", test_resources)
     shutil.copytree(xcframework, consumer / "Frameworks/Lux.xcframework")
     shutil.copytree(conformance_xcframework, consumer / "Frameworks/LuxConformance.xcframework")
     swift_cache = args.build_root / "swiftpm-cache"
