@@ -27,6 +27,8 @@ stream-provider interfaces below, whose new pure virtual methods on `Port` are s
 Version 27 adds `AudioSink::OutputLatencyIncludesQueue` for sinks that measure the delay to the first frame of the latest read. Version 28 (#1769, ADR-0069) adds `HashAlgorithm::kSha384`, `CryptoProvider::VerifySignature`, `SignatureAlgorithm` and `SignatureVerdict`, an optional strict verification of ECDSA P-256, ECDSA P-384 and Ed25519 signatures that theme-bundle signature checking calls; it reports `kUnsupported` by default, so a port that checks no signatures needs no code, and a signed bundle then loads as unverified there.
 Version 29 (#205, ADR-0074) adds `PlaybackRequested`, the `PlayerEvent::detail` alternative with which a port asks Umbra to pause or resume playback, `AudioSessionSettings`, `PlayerConfig::audio_session` and `PlaybackControl::SetAudioSessionSettings` ([platform playback requests](#platform-playback-requests)); the call has a default that returns OK and a port that never asks needs no code beyond following the wider event variant where it spells that type. Version 30 (#134, maintainer decision 10) adds `SubtitleCharsetConverter` and `Port::GetSubtitleCharsetConverter`, an optional [subtitle character conversion](#subtitle-character-conversion) for Shift_JIS and GB18030; the call returns null by default, so a port without a converter needs no code, and Umbra then decodes SubRip tracks with its own encodings only.
 Version 31 (#185, ADR-0076) adds `Port::SetVideoOutput` and `VideoFrameSource::TakeDueFrameAhead` ([video output](#video-output)); the first returns `kUnimplemented` by default, so a port that draws into its own layer or window needs no code, and a sink that draws the frame due now has no use for the second.
+
+Version 32 (#1742, ADR-0070) adds `VideoFit` and `DisplaySettings::fit`, the value of `ui.video.fit` that a presenter applies to the picture ([display settings](#display-settings)); the field defaults to `kContain`, which is the earlier behaviour, so a port that never fits a picture differently needs no code beyond following the wider structure.
 Reject a mismatch with `kInvalidArgument`; never guess a compatible layout. A source-incompatible change (including a new pure virtual method, changed ownership/thread semantics or changed enum meaning) increments the integer. Additive optional value fields may keep the version only when their defaults preserve old behaviour. Enum values cannot be reused or silently reinterpreted. There is no
 stable binary ABI: core and ports rebuild together with one toolchain. An out-of-tree installed port contract
 requires a separately reviewed packaging/ABI decision.
@@ -292,6 +294,15 @@ It also holds the HDR policy of #261: `hdr_output` (`HdrOutputMode`: `kAuto` or 
 `video.tone_mapping.algorithm`. Both keys are `next_load`, so Umbra resolves them when a source loads, and a later
 `SetDisplaySettings` for a `rate_match` change repeats the HDR values in force. The fields were added with defaults
 that keep the earlier behaviour, so the contract version stays the same.
+
+`fit` (`VideoFit`: `kContain`, `kCover` or `kStretch`) is the value of `ui.video.fit`
+([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md#fit)).
+It is `live`, so Umbra resolves it at each load and sends every later change with `SetDisplaySettings`, repeating the
+other values in force. `kContain` shows the whole picture inside the output box and leaves the rest of the box to the
+fill, `kCover` scales the picture until it fills the box and crops what falls outside, and `kStretch` distorts the
+picture to the box. The box is the `OutputBounds` of the sink, or the whole target when the host set none.
+ADR-0070 raises the contract version for this field, which is version 32. A port that cannot honour a fit keeps
+showing the picture contained.
 
 - Umbra calls `SetDisplaySettings` on the control sequence, at any time after creation, only when the value
   changed. It never changes the ticket, the media clock or a grant. A recreated player receives the current value

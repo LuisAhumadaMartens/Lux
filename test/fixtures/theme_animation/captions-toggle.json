@@ -1,0 +1,13 @@
+{
+  "animations": {
+    "captionsToggle": {
+      "duration_ms": 320,
+      "tracks": [
+        { "target": "icon.underline", "property": "stroke",
+          "keyframes": [{ "at": 0, "value": "{color.control.foreground}" },
+                        { "at": 0.5, "value": "{color.accent.played}" },
+                        { "at": 1, "value": "{color.control.foreground}" }] }
+      ]
+    }
+  }
+}

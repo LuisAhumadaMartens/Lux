@@ -1,0 +1,11 @@
+{
+  "animations": {
+    "volume": {
+      "duration_ms": 180,
+      "tracks": [
+        { "target": "icon", "property": "path",
+          "keyframes": [{ "at": 0, "value": "from" }, { "at": 1, "value": "to" }] }
+      ]
+    }
+  }
+}

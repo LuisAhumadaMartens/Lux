@@ -63,6 +63,7 @@ class DesktopVideoSink final : public VideoSink {
   HdrStaticMetadata hdr_static_metadata_;
   HdrOutputMode hdr_output_ = HdrOutputMode::kAuto;
   ToneMappingAlgorithm tone_mapping_ = ToneMappingAlgorithm::kBt2390;
+  VideoFit fit_ = VideoFit::kContain;
 };
 
 }
