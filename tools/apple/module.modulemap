@@ -2,6 +2,17 @@ framework module Lux {
   umbrella header "Lux.h"
   export *
   link "c++"
+  link framework "AudioToolbox"
+  link framework "AVFAudio"
+  link framework "AVFoundation"
+  link framework "AVKit"
   link framework "CoreFoundation"
+  link framework "CoreMedia"
+  link framework "CoreVideo"
+  link framework "Foundation"
+  link framework "MediaAccessibility"
+  link framework "QuartzCore"
+  link framework "UIKit"
+  link framework "VideoToolbox"
   module * { export * }
 }
