@@ -146,7 +146,9 @@ parser benchmarks, a settings or error schema, the build configuration or the bu
 and on every push to `main`. It fails when a count exceeds its limit or is missing, and publishes the counts in the
 `parser-instructions` artefact.
 
-Each limit is about ten per cent above its baseline. A change of compiler, standard library or C library on the runner
+Each limit is about ten per cent above its baseline. The baselines come from
+[a run on `ubuntu-26.04`](https://github.com/LuisAhumadaMartens/Lux/actions/runs/51297791228) with GCC 15.2.0 and
+Valgrind 3.26.0. A change of compiler, standard library or C library on the runner
 image can move a count without a change to Lux. To set new values, take the counts from the job's summary, and say in
 the pull request why they moved.
 
