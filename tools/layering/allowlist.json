@@ -176,6 +176,14 @@
       "shared": ["penumbra::interface", "penumbra::protocol", "penumbra::reference_player", "penumbra::subtitle_charset"],
       "rule": "A port may link its platform libraries and the Penumbra interface, but never another port (architecture overview, section 1, rule 2)."
     },
+    "forbidden": [
+      {
+        "id": "player-without-font-subsetter",
+        "roots": {"patterns": ["umbra::*", "penumbra::*", "lux::*", "lux-cli"]},
+        "forbidden": {"names": ["harfbuzz::harfbuzz-subset"], "patterns": ["*harfbuzz-subset*"]},
+        "rationale": "ADR-0069 links the HarfBuzz subsetter into lux-theme only; no Umbra module, port or player target may reach it, so it never ships in a player binary."
+      }
+    ],
     "entries": [
       {
         "id": "umbra-targets",
