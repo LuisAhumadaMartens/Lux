@@ -13,6 +13,9 @@ class ClassifyAndroidTest(unittest.TestCase):
                      "tools/ci/classify_android.py",
                      "tools/ci/require_android_jobs.py", "umbra/pipeline/adaptive_source.cc",
                      "penumbra/interface/include/player.h", "penumbra/protocol/live.h",
+                     "penumbra/android/capability/probe_report.cc",
+                     "penumbra/reference_player/codec_string.cc",
+                     "test/penumbra_android_capability/instrumented_jni.cc",
                      "cmake/toolchains/android-vcpkg.cmake", "CMakeLists.txt", "vcpkg.json",
                      "tools/layering/allowlist.json",
                      "docs/architecture/android-packaging.md"):

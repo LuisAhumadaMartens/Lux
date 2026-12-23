@@ -1,12 +1,12 @@
-#ifndef PENUMBRA_DESKTOP_CODEC_STRING_H_
-#define PENUMBRA_DESKTOP_CODEC_STRING_H_
+#ifndef PENUMBRA_REFERENCE_PLAYER_CODEC_STRING_H_
+#define PENUMBRA_REFERENCE_PLAYER_CODEC_STRING_H_
 
 #include <optional>
 #include <string_view>
 
 #include "penumbra/interface/stream_info.h"
 
-namespace penumbra::desktop {
+namespace penumbra::reference_player {
 
 struct ParsedCodec {
   CodecId codec = CodecId::kUnknown;

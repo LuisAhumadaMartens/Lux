@@ -348,6 +348,11 @@
       "type": "string",
       "url": "reference/settings/decode/#decode.addon_url"
     },
+    "decode.allow_software_decoders": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/decode/#decode.allow_software_decoders"
+    },
     "decode.av1.apply_film_grain": {
       "default": true,
       "type": "boolean",
