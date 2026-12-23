@@ -40,9 +40,17 @@ void UiMachine::DropDelivered(std::uint64_t delivered) {
   });
 }
 
+void UiMachine::DropDeliveredAnimations(std::uint64_t delivered) {
+  std::erase_if(state_.animations, [delivered](const AnimationStart& item) {
+    return item.sequence <= delivered;
+  });
+}
+
 std::vector<SequencedEffect> UiMachine::Dispatch(const Input& input) {
   const std::uint64_t delivered = delivered_announcement_.load();
+  const std::uint64_t animations = delivered_animation_.load();
   DropDelivered(delivered);
+  DropDeliveredAnimations(animations);
   Step step = Reduce(state_, config_, NowMicros(), input);
   state_ = std::move(step.state);
   assert(CheckInvariants(state_, config_).empty());
@@ -52,7 +60,7 @@ std::vector<SequencedEffect> UiMachine::Dispatch(const Input& input) {
     effects.push_back(SequencedEffect{.sequence = next_effect_++,
                                       .effect = std::move(effect)});
   }
-  Publish(delivered);
+  Publish(delivered, animations);
   return effects;
 }
 
@@ -61,17 +69,23 @@ void UiMachine::SetConfig(UiConfig config) {
     return;
   }
   const std::uint64_t delivered = delivered_announcement_.load();
+  const std::uint64_t animations = delivered_animation_.load();
   DropDelivered(delivered);
+  DropDeliveredAnimations(animations);
   if (config.time_mode != config_.time_mode) {
     state_.time_choice.reset();
   }
   config_ = std::move(config);
+  std::erase_if(state_.animations, [this](const AnimationStart& item) {
+    return (config_.animated_slots & AnimationSlotBit(item.slot)) == 0;
+  });
   state_.focus = ReconcileFocus(state_, config_);
   assert(CheckInvariants(state_, config_).empty());
-  Publish(delivered);
+  Publish(delivered, animations);
 }
 
-void UiMachine::Publish(std::uint64_t delivered) {
+void UiMachine::Publish(std::uint64_t delivered,
+                        std::uint64_t delivered_animations) {
   std::shared_ptr<const ViewModel> latest;
   {
     const base::AutoLock lock(lock_);
@@ -82,8 +96,16 @@ void UiMachine::Publish(std::uint64_t delivered) {
                 [delivered](const Announcement& item) {
                   return item.sequence <= delivered;
                 });
+  std::erase_if(baseline.animations.starts,
+                [delivered_animations](const AnimationStart& item) {
+                  return item.sequence <= delivered_animations;
+                });
   ViewModel next = BuildViewModel(state_, config_, baseline);
   if (!VersionsDiffer(next, baseline)) {
+    if (latest->animations.starts.size() != next.animations.starts.size()) {
+      const base::AutoLock lock(lock_);
+      latest_ = std::make_shared<const ViewModel>(std::move(next));
+    }
     return;
   }
   {
@@ -100,11 +122,24 @@ std::shared_ptr<const ViewModel> UiMachine::TakeSnapshot() {
   std::shared_ptr<const ViewModel> snapshot;
   {
     const base::AutoLock lock(lock_);
+    const std::uint64_t seen = delivered_animation_.load();
+    if (!latest_->animations.starts.empty() &&
+        latest_->animations.starts.front().sequence <= seen) {
+      ViewModel cleaned = *latest_;
+      std::erase_if(
+          cleaned.animations.starts,
+          [seen](const AnimationStart& item) { return item.sequence <= seen; });
+      latest_ = std::make_shared<const ViewModel>(std::move(cleaned));
+    }
     snapshot = latest_;
   }
   const auto& queue = snapshot->announcements.queue;
   if (!queue.empty()) {
     delivered_announcement_.store(queue.back().sequence);
+  }
+  const auto& starts = snapshot->animations.starts;
+  if (!starts.empty()) {
+    delivered_animation_.store(starts.back().sequence);
   }
   return snapshot;
 }

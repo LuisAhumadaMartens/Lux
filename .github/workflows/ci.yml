@@ -50,6 +50,7 @@ jobs:
       wasm: ${{ steps.classify.outputs.wasm }}
       av_sync: ${{ steps.classify.outputs.av_sync }}
       parser_perf: ${{ steps.classify.outputs.parser_perf }}
+      gcc: ${{ steps.classify.outputs.gcc }}
       llvm_major: ${{ steps.llvm.outputs.major }}
     steps:
       - name: Check out
@@ -1132,6 +1133,64 @@ jobs:
           path: ${{ runner.temp }}/parser-instructions.json
           if-no-files-found: ignore
 
+  gcc-pull-request:
+    name: Linux x64 GCC 15 (pull request)
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'false' && needs.changes.outputs.gcc == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    env:
+      CC: gcc-15
+      CXX: g++-15
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
+      VCPKG_DISABLE_METRICS: "1"
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - name: Check out Lux
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: src
+          persist-credentials: false
+      - name: Verify the vcpkg baseline
+        run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
+      - name: Check out vcpkg at the baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/vcpkg
+          ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
+          path: vcpkg
+          persist-credentials: false
+      - name: Install Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm autoconf autoconf-archive automake libtool libx11-dev libxext-dev libxrandr-dev libwayland-dev \
+            wayland-protocols libxkbcommon-dev libegl1-mesa-dev
+      - name: Bootstrap vcpkg
+        run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - name: Restore the vcpkg binary cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-${{ hashFiles('src/vcpkg.json', 'src/cmake/triplets/**') }}
+          restore-keys: |
+            vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
+      - name: Configure debug
+        run: cmake --preset debug
+      - name: Build debug
+        run: cmake --build --preset debug -- -k 0
+      - name: Check generated shaders
+        run: ctest --preset debug -R '^shader_outputs_match_sources$' --no-tests=error --output-on-failure
+      - name: Upload regenerated shaders
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: shaders-regenerated
+          path: src/build/debug/test/penumbra_desktop/shaders-regenerated
+          if-no-files-found: ignore
+
   build:
     name: ${{ matrix.name }}
     needs: changes
@@ -1961,6 +2020,7 @@ jobs:
       - compatibility
       - build
       - parser-instructions
+      - gcc-pull-request
       - format
       - tidy
       - sanitizers

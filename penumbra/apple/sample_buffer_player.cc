@@ -1058,7 +1058,7 @@ absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
       return absl::UnimplementedError(
           "encrypted streams need the media key path");
     }
-    if (type == StreamType::kVideo &&
+    if (type == StreamType::kVideo && config.output_mode.has_value() &&
         stream.output_mode != OutputMode::kPunchOut) {
       return absl::UnimplementedError(
           "the sample-buffer player presents video in punch-out mode only");

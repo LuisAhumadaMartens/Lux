@@ -44,6 +44,9 @@ PARSER_PERF_FILES = frozenset({
 PARSER_PERF_PREFIXES = (
     "cmake/", "errors/", "penumbra/interface/", "penumbra/protocol/", "settings/schema/",
     "test/umbra/demux/", "test/umbra/manifest/", "test/umbra/text/", "umbra/")
+GCC_FILES = frozenset({".github/workflows/ci.yml"})
+GCC_PREFIXES = ("cmake/", "penumbra/desktop/video/shaders/")
+GCC_SUFFIXES = (".cc", ".cc.in", ".h", ".h.in", ".inc")
 ZERO_SHA = "0" * 40
 
 
@@ -90,6 +93,14 @@ def is_parser_perf_input(path):
     return not is_docs_only(path) and path.startswith(PARSER_PERF_PREFIXES)
 
 
+def is_gcc_input(path):
+    if path in GCC_FILES:
+        return True
+    if is_docs_only(path):
+        return False
+    return path.startswith(GCC_PREFIXES) or path.endswith(GCC_SUFFIXES)
+
+
 def changed_files():
     event = os.environ.get("EVENT", "")
     if event == "pull_request":
@@ -130,13 +141,13 @@ def main():
     files = changed_files()
     if os.environ.get("EVENT") == "push":
         reason = "full run on main"
-        cxx = tokens = reference = site = av_sync = wasm = parser_perf = True
+        cxx = tokens = reference = site = av_sync = wasm = parser_perf = gcc = True
     elif files is None:
         reason = "full run: no comparable base for this event"
-        cxx = tokens = reference = site = av_sync = wasm = parser_perf = True
+        cxx = tokens = reference = site = av_sync = wasm = parser_perf = gcc = True
     elif not files:
         reason = "full run: the diff is empty"
-        cxx = tokens = reference = site = av_sync = wasm = parser_perf = True
+        cxx = tokens = reference = site = av_sync = wasm = parser_perf = gcc = True
     else:
         code = [path for path in files if not is_docs_only(path)]
         cxx = bool(code)
@@ -175,6 +186,7 @@ def main():
                    for path in files)
         av_sync = any(is_av_sync_input(path) for path in files)
         parser_perf = any(is_parser_perf_input(path) for path in files)
+        gcc = any(is_gcc_input(path) for path in files)
         reason = (f"{len(code)} of {len(files)} changed files need the C++ matrix"
                   if cxx else f"all {len(files)} changed files are documentation")
         reason += ("; design-token outputs are checked" if tokens
@@ -190,6 +202,7 @@ def main():
     print(f"wasm={'true' if wasm else 'false'}")
     print(f"av_sync={'true' if av_sync else 'false'}")
     print(f"parser_perf={'true' if parser_perf else 'false'}")
+    print(f"gcc={'true' if gcc else 'false'}")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as stream:
