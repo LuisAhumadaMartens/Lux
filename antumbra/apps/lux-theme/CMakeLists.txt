@@ -23,8 +23,10 @@ target_link_libraries(lux_theme_tool
 lux_target_options(lux_theme_tool)
 lux_disable_exceptions(lux_theme_tool)
 
-add_executable(lux-theme main.cc)
-target_link_libraries(lux-theme PRIVATE
-  lux_theme_tool penumbra::desktop_crypto)
-lux_target_options(lux-theme)
-lux_disable_exceptions(lux-theme)
+if(LUX_PORT STREQUAL "desktop")
+  add_executable(lux-theme main.cc)
+  target_link_libraries(lux-theme PRIVATE
+    lux_theme_tool penumbra::desktop_crypto)
+  lux_target_options(lux-theme)
+  lux_disable_exceptions(lux-theme)
+endif()
