@@ -1,0 +1,7 @@
+[versions]
+agp = "9.5.3"
+ndk = "29.0.14206865"
+
+[plugins]
+android-library = { id = "com.android.library", version.ref = "agp" }
+android-application = { id = "com.android.application", version.ref = "agp" }

@@ -25,6 +25,11 @@ add_test(NAME swift_ad_timeline_cases
 add_test(NAME swift_ad_timeline_cases_generator
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${PROJECT_SOURCE_DIR}/tools/apple" -p "test_ad_timeline_cases.py")
+add_test(NAME swift_event_trace_cases
+  COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/apple/event_trace_cases.py" --check)
+add_test(NAME swift_event_trace_cases_generator
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${PROJECT_SOURCE_DIR}/tools/apple" -p "test_event_trace_cases.py")
 
 find_program(LUX_NODE_EXECUTABLE NAMES node)
 if(LUX_NODE_EXECUTABLE)
@@ -84,6 +89,10 @@ if(LUX_NODE_EXECUTABLE)
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/swipe_gesture.test.mjs"
     LABELS unit)
+  lux_add_test(NAME web_timecode_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/timecode.test.mjs"
+    LABELS unit)
   lux_add_test(NAME web_caption_layer_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/caption_layer.test.mjs"
@@ -101,6 +110,7 @@ if(LUX_NODE_EXECUTABLE)
       "${PROJECT_SOURCE_DIR}/web/lux_ima_ads.test.mjs"
       "${PROJECT_SOURCE_DIR}/web/lux_ima_ads_bridge.test.mjs"
       "${PROJECT_SOURCE_DIR}/web/lux_ima_ads_session.test.mjs"
+      "${PROJECT_SOURCE_DIR}/web/ima_layering_probe.test.mjs"
     LABELS unit)
   lux_add_test(NAME web_captions_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
@@ -381,6 +391,7 @@ add_subdirectory(umbra/ads_player)
 add_subdirectory(umbra/drm)
 add_subdirectory(c_api)
 add_subdirectory(api_conformance)
+add_subdirectory(conformance_driver)
 
 add_subdirectory(antumbra/design_tokens)
 if(LUX_BUILD_UI AND LUX_PORT STREQUAL "desktop")

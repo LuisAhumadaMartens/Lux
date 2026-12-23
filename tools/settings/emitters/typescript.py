@@ -128,7 +128,7 @@ class TypeScriptEmitter(Emitter):
         return ""
 
     def descriptor(self, setting):
-        return {
+        descriptor = {
             "key": setting.key,
             "group": setting.key.split(".")[0],
             "kind": setting.type,
@@ -149,6 +149,9 @@ class TypeScriptEmitter(Emitter):
             "deprecated": setting.deprecated,
             "replacement": setting.replacement,
         }
+        if setting.themeable != "no":
+            descriptor["themeable"] = setting.themeable
+        return descriptor
 
     def panel_declarations(self):
         return "\n".join([
@@ -186,6 +189,7 @@ class TypeScriptEmitter(Emitter):
             "  readonly apply: LuxSettingApply;",
             '  readonly audience: "integrator" | "end_user";',
             '  readonly stability: "stable" | "experimental";',
+            '  readonly themeable?: "no" | "optional" | "required";',
             "  readonly since: string;",
             "  readonly deprecated: boolean;",
             "  readonly replacement: string;",

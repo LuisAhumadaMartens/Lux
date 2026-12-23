@@ -1,0 +1,13 @@
+{
+  "description": "A raster image beside the icons.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.file.raster",
+      "file": "icons/play.png",
+      "member": ""
+    }
+  ]
+}

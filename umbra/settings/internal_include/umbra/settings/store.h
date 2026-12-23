@@ -6,6 +6,8 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
@@ -102,6 +104,8 @@ class Snapshot {
 
 class Store {
  public:
+  using ThemeSetting = std::pair<std::string, Value>;
+
   Store(Registry registry, Platform platform);
   Store(Registry registry, Platform platform,
         std::shared_ptr<const base::UrlRedactor> redactor);
@@ -140,6 +144,10 @@ class Store {
                                                std::string_view assignment);
   [[nodiscard]] absl::Status SetTyped(Layer layer, std::string_view key,
                                       Value value);
+
+  [[nodiscard]] absl::Status ReplaceTheme(
+      std::span<const ThemeSetting> settings);
+  void ClearTheme();
 
   template <typename T>
   void Reset(Layer layer, Key<T> key) {
@@ -210,6 +218,7 @@ class Store {
       ABSL_EXCLUSIVE_LOCKS_REQUIRED(lock_);
   void Refresh(std::size_t index, bool previous_explicit)
       ABSL_EXCLUSIVE_LOCKS_REQUIRED(lock_);
+  void CommitTheme(std::vector<std::optional<Value>> values);
 
   const Registry registry_;
   const Platform platform_;
@@ -218,6 +227,7 @@ class Store {
   mutable base::Lock lock_;
   std::array<std::vector<std::optional<Value>>, kLayerCount> layers_
       ABSL_GUARDED_BY(lock_);
+  std::vector<std::optional<Value>> theme_ ABSL_GUARDED_BY(lock_);
   std::vector<bool> user_locked_ ABSL_GUARDED_BY(lock_);
   std::vector<Value> effective_ ABSL_GUARDED_BY(lock_);
   std::vector<std::vector<std::shared_ptr<internal::ObserverState>>> observers_

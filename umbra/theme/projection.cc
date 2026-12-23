@@ -1,0 +1,395 @@
+#include "umbra/theme/projection.h"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "absl/status/statusor.h"
+#include "json_access.h"
+#include "umbra/base/json.h"
+#include "umbra/theme/colour.h"
+#include "umbra/theme/resolver.h"
+#include "umbra/theme/svg_icon.h"
+#include "umbra/theme/theme_files.h"
+
+namespace umbra::theme {
+namespace {
+
+constexpr double kRemPixels = 16;
+
+base::JsonValue Null() { return base::JsonValue{.value = nullptr}; }
+
+base::JsonValue Text(std::string_view text) {
+  return base::JsonValue{.value = std::string(text)};
+}
+
+base::JsonValue Flag(bool flag) { return base::JsonValue{.value = flag}; }
+
+base::JsonValue Number(double number) {
+  std::array<char, 40> buffer{};
+  const auto encoded =
+      std::to_chars(buffer.data(), std::to_address(buffer.end()), number);
+  const std::string_view literal(buffer.data(), encoded.ptr);
+  return base::JsonValue{
+      .value =
+          base::JsonNumber::FromLiteral(literal).value_or(base::JsonNumber())};
+}
+
+base::JsonValue Integer(int64_t number) {
+  return base::JsonValue{
+      .value = base::JsonNumber::FromLiteral(std::to_string(number))
+                   .value_or(base::JsonNumber())};
+}
+
+class ObjectBuilder {
+ public:
+  ObjectBuilder& Add(std::string_view key, base::JsonValue value) {
+    members_.push_back(
+        base::JsonMember{.key = std::string(key), .value = std::move(value)});
+    return *this;
+  }
+
+  base::JsonValue Build() {
+    return base::JsonValue{.value = std::move(members_)};
+  }
+
+ private:
+  base::JsonValue::Object members_;
+};
+
+base::JsonValue Array(base::JsonValue::Array items) {
+  return base::JsonValue{.value = std::move(items)};
+}
+
+std::string Serialise(const base::JsonValue& value) {
+  absl::StatusOr<std::string> text = base::SerializeCanonicalJson(value);
+  return text.ok() ? *std::move(text) : std::string("{}");
+}
+
+base::JsonValue ColourValue(const Rgba& colour, Palette palette) {
+  return ObjectBuilder()
+      .Add("space", Text(PaletteIdentifier(palette)))
+      .Add("red", Number(colour.red))
+      .Add("green", Number(colour.green))
+      .Add("blue", Number(colour.blue))
+      .Add("alpha", Number(colour.alpha))
+      .Build();
+}
+
+double Pixels(const base::JsonValue* value) {
+  const base::JsonValue::Object* object = AsObject(value);
+  if (object == nullptr) {
+    return AsNumber(value).value_or(0);
+  }
+  const double amount = AsNumber(Member(*object, "value")).value_or(0);
+  const std::string* unit = AsString(Member(*object, "unit"));
+  return unit != nullptr && *unit == "rem" ? amount * kRemPixels : amount;
+}
+
+double Milliseconds(const base::JsonValue* value) {
+  const base::JsonValue::Object* object = AsObject(value);
+  if (object == nullptr) {
+    return AsNumber(value).value_or(0);
+  }
+  const double amount = AsNumber(Member(*object, "value")).value_or(0);
+  const std::string* unit = AsString(Member(*object, "unit"));
+  return unit != nullptr && *unit == "s" ? amount * 1000 : amount;
+}
+
+base::JsonValue ShadowValue(const ResolvedToken& token, Palette palette) {
+  std::vector<const base::JsonValue*> layers;
+  if (const base::JsonValue::Array* array = AsArray(&token.value)) {
+    for (const base::JsonValue& layer : *array) {
+      layers.push_back(&layer);
+    }
+  } else {
+    layers.push_back(&token.value);
+  }
+  base::JsonValue::Array items;
+  for (size_t index = 0; index < layers.size(); ++index) {
+    const base::JsonValue::Object* layer = AsObject(layers[index]);
+    if (layer == nullptr || index >= token.colours.size()) {
+      continue;
+    }
+    items.push_back(
+        ObjectBuilder()
+            .Add("color", ColourValue(token.colours[index], palette))
+            .Add("offsetX", Number(Pixels(Member(*layer, "offsetX"))))
+            .Add("offsetY", Number(Pixels(Member(*layer, "offsetY"))))
+            .Add("blur", Number(Pixels(Member(*layer, "blur"))))
+            .Add("spread", Number(Pixels(Member(*layer, "spread"))))
+            .Add("inset", Flag(AsBool(Member(*layer, "inset")).value_or(false)))
+            .Build());
+  }
+  return Array(std::move(items));
+}
+
+base::JsonValue NumberList(const base::JsonValue& value) {
+  base::JsonValue::Array items;
+  if (const base::JsonValue::Array* array = AsArray(&value)) {
+    for (const base::JsonValue& item : *array) {
+      items.push_back(Number(AsNumber(&item).value_or(0)));
+    }
+  }
+  return Array(std::move(items));
+}
+
+base::JsonValue FamilyList(const base::JsonValue& value) {
+  base::JsonValue::Array items;
+  if (const std::string* single = AsString(&value)) {
+    items.push_back(Text(*single));
+  } else if (const base::JsonValue::Array* array = AsArray(&value)) {
+    for (const base::JsonValue& item : *array) {
+      if (const std::string* name = AsString(&item)) {
+        items.push_back(Text(*name));
+      }
+    }
+  }
+  return Array(std::move(items));
+}
+
+base::JsonValue TokenValue(const ResolvedToken& token, Palette palette) {
+  const std::string& type = token.type;
+  if (type == "color") {
+    return token.colours.empty() ? Null()
+                                 : ColourValue(token.colours.front(), palette);
+  }
+  if (type == "dimension") {
+    return Number(Pixels(&token.value));
+  }
+  if (type == "duration") {
+    return Number(Milliseconds(&token.value));
+  }
+  if (type == "number" || type == "fontWeight") {
+    return Number(AsNumber(&token.value).value_or(0));
+  }
+  if (type == "fontFamily") {
+    return FamilyList(token.value);
+  }
+  if (type == "cubicBezier") {
+    return NumberList(token.value);
+  }
+  if (type == "shadow") {
+    return ShadowValue(token, palette);
+  }
+  return Null();
+}
+
+base::JsonValue PaletteBody(const ResolvedTheme& theme) {
+  const Contexts& contexts = theme.contexts;
+  base::JsonValue::Object options;
+  for (const auto& [name, value] : theme.options) {
+    options.push_back(base::JsonMember{.key = name, .value = Text(value)});
+  }
+  return ObjectBuilder()
+      .Add("palette", Text(PaletteIdentifier(theme.palette)))
+      .Add("theme", Text(theme.id))
+      .Add(
+          "contexts",
+          ObjectBuilder()
+              .Add("scheme", Text(contexts.scheme))
+              .Add("contrast", Text(contexts.high_contrast ? "high" : "normal"))
+              .Add("density", Text(contexts.density))
+              .Add("motion", Text(contexts.reduced_motion ? "reduced" : "full"))
+              .Add("dynamic_range", Text(contexts.hdr ? "hdr" : "sdr"))
+              .Build())
+      .Add("options", base::JsonValue{.value = std::move(options)})
+      .Build();
+}
+
+base::JsonValue TokensBody(const ResolvedTheme& theme) {
+  base::JsonValue::Object tokens;
+  for (const auto& [name, token] : theme.tokens) {
+    tokens.push_back(base::JsonMember{
+        .key = name,
+        .value = ObjectBuilder()
+                     .Add("type", Text(token.type))
+                     .Add("value", TokenValue(token, theme.palette))
+                     .Build()});
+  }
+  return ObjectBuilder()
+      .Add("palette", Text(PaletteIdentifier(theme.palette)))
+      .Add("tokens", base::JsonValue{.value = std::move(tokens)})
+      .Build();
+}
+
+bool IsShape(std::string_view element) {
+  return element == "path" || element == "rect" || element == "circle" ||
+         element == "ellipse" || element == "line" || element == "polyline" ||
+         element == "polygon";
+}
+
+bool IsGeometryName(std::string_view name) {
+  static constexpr std::array<std::string_view, 15> kNames = {
+      "d",  "x", "y",  "width", "height", "rx", "ry",    "cx",
+      "cy", "r", "x1", "y1",    "x2",     "y2", "points"};
+  return std::ranges::find(kNames, name) != kNames.end();
+}
+
+base::JsonValue Command(const SvgCommand& command) {
+  base::JsonValue::Array items;
+  switch (command.op) {
+    case SvgOp::kMove:
+      items.push_back(Text("M"));
+      break;
+    case SvgOp::kLine:
+      items.push_back(Text("L"));
+      break;
+    case SvgOp::kCubic:
+      items.push_back(Text("C"));
+      items.push_back(Number(command.control1.x));
+      items.push_back(Number(command.control1.y));
+      items.push_back(Number(command.control2.x));
+      items.push_back(Number(command.control2.y));
+      break;
+    case SvgOp::kClose:
+      items.push_back(Text("Z"));
+      return Array(std::move(items));
+  }
+  items.push_back(Number(command.end.x));
+  items.push_back(Number(command.end.y));
+  return Array(std::move(items));
+}
+
+base::JsonValue IconNode(const SvgNode& node) {
+  base::JsonValue::Object attributes;
+  const bool shape = IsShape(node.element);
+  for (const auto& [name, value] : node.attributes) {
+    if (shape && IsGeometryName(name)) {
+      continue;
+    }
+    attributes.push_back(base::JsonMember{.key = name, .value = Text(value)});
+  }
+  base::JsonValue::Array commands;
+  for (const SvgCommand& command : node.commands) {
+    commands.push_back(Command(command));
+  }
+  return ObjectBuilder()
+      .Add("element", Text(node.element))
+      .Add("parent", node.parent.has_value()
+                         ? Integer(static_cast<int64_t>(*node.parent))
+                         : Null())
+      .Add("attributes", base::JsonValue{.value = std::move(attributes)})
+      .Add("commands", Array(std::move(commands)))
+      .Build();
+}
+
+base::JsonValue IconsBody(const ResolvedTheme& theme) {
+  base::JsonValue::Object icons;
+  if (theme.icons != nullptr) {
+    for (const auto& [name, icon] : *theme.icons) {
+      base::JsonValue::Array view_box;
+      for (const double edge : icon.view_box) {
+        view_box.push_back(Number(edge));
+      }
+      base::JsonValue::Array nodes;
+      for (const SvgNode& node : icon.nodes) {
+        nodes.push_back(IconNode(node));
+      }
+      icons.push_back(base::JsonMember{
+          .key = name,
+          .value = ObjectBuilder()
+                       .Add("view_box", Array(std::move(view_box)))
+                       .Add("nodes", Array(std::move(nodes)))
+                       .Build()});
+    }
+  }
+  return ObjectBuilder()
+      .Add("icons", base::JsonValue{.value = std::move(icons)})
+      .Build();
+}
+
+class ResolverFeed final : public ThemeFeed {
+ public:
+  ResolverFeed(std::unique_ptr<ThemeResolver> resolver, Selection selection)
+      : resolver_(std::move(resolver)), selection_(std::move(selection)) {}
+
+  bool SelectPalette(Palette palette,
+                     std::vector<Diagnostic>& diagnostics) override {
+    Selection next = selection_;
+    next.palette = palette;
+    if (!resolver_->Select(next, diagnostics)) {
+      return false;
+    }
+    selection_ = std::move(next);
+    bodies_ = ProjectTheme(*resolver_->Current());
+    return true;
+  }
+
+  [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
+
+ private:
+  std::unique_ptr<ThemeResolver> resolver_;
+  Selection selection_;
+  SectionBodies bodies_;
+};
+
+}
+
+std::string_view ThemeSectionName(ThemeSection section) {
+  switch (section) {
+    case ThemeSection::kPalette:
+      return "theme_palette";
+    case ThemeSection::kTokens:
+      return "theme_tokens";
+    case ThemeSection::kIcons:
+      return "theme_icons";
+  }
+  return {};
+}
+
+std::string_view PaletteIdentifier(Palette palette) {
+  switch (palette) {
+    case Palette::kDisplayP3:
+      return "display-p3";
+    case Palette::kRec2020:
+      return "rec2020";
+    case Palette::kSrgb:
+      break;
+  }
+  return "srgb";
+}
+
+std::string ProjectSection(const ResolvedTheme& theme, ThemeSection section) {
+  switch (section) {
+    case ThemeSection::kPalette:
+      return Serialise(PaletteBody(theme));
+    case ThemeSection::kTokens:
+      return Serialise(TokensBody(theme));
+    case ThemeSection::kIcons:
+      return Serialise(IconsBody(theme));
+  }
+  return "{}";
+}
+
+SectionBodies ProjectTheme(const ResolvedTheme& theme) {
+  SectionBodies bodies;
+  for (const ThemeSection section : kThemeSections) {
+    bodies.at(static_cast<size_t>(section)) = ProjectSection(theme, section);
+  }
+  return bodies;
+}
+
+std::unique_ptr<ThemeFeed> MakeThemeFeed(
+    std::unique_ptr<ThemeResolver> resolver, Selection selection,
+    std::vector<Diagnostic>& diagnostics) {
+  if (resolver == nullptr) {
+    return nullptr;
+  }
+  const Palette palette = selection.palette;
+  auto feed =
+      std::make_unique<ResolverFeed>(std::move(resolver), std::move(selection));
+  if (!feed->SelectPalette(palette, diagnostics)) {
+    return nullptr;
+  }
+  return feed;
+}
+
+}

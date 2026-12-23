@@ -138,6 +138,79 @@ TEST(WebVttTest, MalformedCuesProduceWarnings) {
   EXPECT_FALSE(result.warnings.empty());
 }
 
+TEST(WebVttRegionTest, ParsesPercentageAnchorsAndWidth) {
+  const WebVttResult result = WebVttParser::Parse(
+      "WEBVTT\n\nREGION\nid:area\nwidth:40%\nlines:2\n"
+      "regionanchor:0%,100%\nviewportanchor:10%,90%\nscroll:up\n\n"
+      "00:01.000 --> 00:02.000\nx\n");
+  ASSERT_EQ(result.regions.size(), 1U);
+  const WebVttRegion& region = result.regions[0];
+  EXPECT_EQ(region.width, 40.0);
+  EXPECT_EQ(region.lines, 2U);
+  EXPECT_EQ(region.region_anchor_x, 0.0);
+  EXPECT_EQ(region.region_anchor_y, 100.0);
+  EXPECT_EQ(region.viewport_anchor_x, 10.0);
+  EXPECT_EQ(region.viewport_anchor_y, 90.0);
+  EXPECT_TRUE(region.scroll_up);
+}
+
+TEST(WebVttRegionTest, RejectsRegionPercentagesOutsideTheValidRange) {
+  const WebVttResult result = WebVttParser::Parse(
+      "WEBVTT\n\nREGION\nid:area\nwidth:140%\nregionanchor:120%,5%\n"
+      "viewportanchor:10,20\n");
+  ASSERT_EQ(result.regions.size(), 1U);
+  EXPECT_EQ(result.regions[0].width, 100.0);
+  EXPECT_EQ(result.regions[0].region_anchor_x, 0.0);
+  EXPECT_EQ(result.regions[0].viewport_anchor_y, 100.0);
+}
+
+TEST(WebVttRegionTest, ResolvesTheRegionBoxFromTheAnchorsAndLineCount) {
+  const WebVttResult result = WebVttParser::Parse(
+      "WEBVTT\n\nREGION\nid:area\nwidth:40%\nlines:3\n"
+      "regionanchor:50%,100%\nviewportanchor:50%,90%\nscroll:up\n\n"
+      "00:01.000 --> 00:02.000 region:area\nin region\n");
+  ASSERT_EQ(result.cues.size(), 1U);
+  const TextCue& cue = result.cues[0];
+  EXPECT_EQ(cue.region, "area");
+  EXPECT_TRUE(cue.has_region_box);
+  EXPECT_EQ(cue.region_mode, CueRegionMode::kScrollUp);
+  EXPECT_DOUBLE_EQ(cue.region_width_percent, 40.0);
+  EXPECT_DOUBLE_EQ(cue.region_height_percent, 18.0);
+  EXPECT_DOUBLE_EQ(cue.region_x_percent, 30.0);
+  EXPECT_DOUBLE_EQ(cue.region_y_percent, 72.0);
+  EXPECT_FALSE(cue.has_region_background);
+}
+
+TEST(WebVttRegionTest, StaticRegionStacksWithoutScrolling) {
+  const WebVttResult result = WebVttParser::Parse(
+      "WEBVTT\n\nREGION\nid:area\n\n00:01.000 --> 00:02.000 region:area\nx\n");
+  ASSERT_EQ(result.cues.size(), 1U);
+  EXPECT_EQ(result.cues[0].region_mode, CueRegionMode::kStacked);
+  EXPECT_DOUBLE_EQ(result.cues[0].region_height_percent, 18.0);
+}
+
+TEST(WebVttRegionTest, LastRegionWithTheSameIdentifierWins) {
+  const WebVttResult result = WebVttParser::Parse(
+      "WEBVTT\n\nREGION\nid:area\nwidth:30%\n\nREGION\nid:area\n"
+      "width:60%\n\n00:01.000 --> 00:02.000 region:area\nx\n");
+  ASSERT_EQ(result.cues.size(), 1U);
+  EXPECT_DOUBLE_EQ(result.cues[0].region_width_percent, 60.0);
+}
+
+TEST(WebVttRegionTest, CuesThatCannotJoinARegionKeepTheirOwnPlacement) {
+  const WebVttResult result = WebVttParser::Parse(
+      "WEBVTT\n\nREGION\nid:area\n\n"
+      "00:01.000 --> 00:02.000 region:area line:2\nline\n\n"
+      "00:01.000 --> 00:02.000 region:area size:50%\nsize\n\n"
+      "00:01.000 --> 00:02.000 region:area vertical:rl\nvertical\n\n"
+      "00:01.000 --> 00:02.000 region:other\nundefined\n");
+  ASSERT_EQ(result.cues.size(), 4U);
+  for (const TextCue& cue : result.cues) {
+    EXPECT_FALSE(cue.has_region_box);
+    EXPECT_EQ(cue.region_mode, CueRegionMode::kPlaced);
+  }
+}
+
 TEST(WebVttTest, DecodesWvttCueSample) {
   std::string children = Box("iden", "sample-id");
   children += Box("sttg", "position:20%");

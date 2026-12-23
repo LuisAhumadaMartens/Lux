@@ -21,8 +21,12 @@
 #include "umbra/c_api/c_api.h"
 #include "umbra/c_api/player_bridge.h"
 #include "umbra/c_api/ui_testing.h"
+#include "umbra/c_api/ui_theme.h"
 #include "umbra/player/events.h"
 #include "umbra/player_ui/player_ui_adapter.h"
+#include "umbra/theme/colour.h"
+#include "umbra/theme/projection.h"
+#include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
@@ -34,14 +38,32 @@ namespace {
 
 static_assert(std::variant_size_v<umbra::ui::Intent> ==
               LUX_UI_INTENT_AD_CLICK_THROUGH + 1);
-static_assert(umbra::ui::kSections.size() == LUX_UI_SECTION_COUNT);
+static_assert(umbra::ui::kSections.size() == LUX_UI_VIEW_MODEL_SECTION_COUNT);
+static_assert(LUX_UI_VIEW_MODEL_SECTION_COUNT +
+                  umbra::theme::kThemeSectionCount ==
+              LUX_UI_SECTION_COUNT);
+
+constexpr std::size_t kThemeFirst = LUX_UI_VIEW_MODEL_SECTION_COUNT;
+constexpr std::size_t kFrameHeader = offsetof(lux_ui_frame, section_versions);
+constexpr std::size_t kMinimumFrameSize =
+    kFrameHeader + (LUX_UI_VIEW_MODEL_SECTION_COUNT * sizeof(uint64_t));
+
+struct ThemeState {
+  std::unique_ptr<umbra::theme::ThemeFeed> feed;
+  umbra::theme::SectionBodies published;
+  std::array<uint64_t, umbra::theme::kThemeSectionCount> versions{};
+  std::array<uint64_t, umbra::theme::kThemeSectionCount> taken{};
+  std::array<std::optional<std::string>, umbra::theme::kThemeSectionCount> json;
+};
 
 struct UiContext {
   lux_handle player = 0;
   std::unique_ptr<umbra::player_ui::PlayerUiAdapter> adapter;
   std::unique_ptr<umbra::ui::UiDriver> driver;
   std::shared_ptr<const umbra::ui::ViewModel> frame;
-  std::array<std::optional<std::string>, LUX_UI_SECTION_COUNT> json;
+  std::array<std::optional<std::string>, LUX_UI_VIEW_MODEL_SECTION_COUNT> json;
+  ThemeState theme;
+  uint32_t gamut = LUX_UI_GAMUT_SRGB;
   umbra::player::Subscription config_watch;
 };
 
@@ -387,12 +409,56 @@ EffectView Describe(const umbra::ui::SequencedEffect& sequenced) {
   } else if (std::holds_alternative<ui::AdClickThroughRequested>(
                  sequenced.effect)) {
     view.effect.kind = LUX_UI_EFFECT_AD_CLICK_THROUGH;
+  } else if (std::holds_alternative<ui::AdPauseRequested>(sequenced.effect)) {
+    view.effect.kind = LUX_UI_EFFECT_AD_PAUSE;
+  } else if (std::holds_alternative<ui::AdResumeRequested>(sequenced.effect)) {
+    view.effect.kind = LUX_UI_EFFECT_AD_RESUME;
   } else if (const auto* mirroring =
                  std::get_if<ui::SetCaptionMirroring>(&sequenced.effect)) {
     view.effect.kind = LUX_UI_EFFECT_SET_CAPTION_MIRRORING;
     view.effect.enabled = mirroring->enabled ? 1U : 0U;
   }
   return view;
+}
+
+std::optional<umbra::theme::Palette> ToPalette(uint32_t gamut) {
+  switch (gamut) {
+    case LUX_UI_GAMUT_SRGB:
+      return umbra::theme::Palette::kSrgb;
+    case LUX_UI_GAMUT_DISPLAY_P3:
+      return umbra::theme::Palette::kDisplayP3;
+    case LUX_UI_GAMUT_REC2020:
+      return umbra::theme::Palette::kRec2020;
+    default:
+      return std::nullopt;
+  }
+}
+
+void PublishTheme(ThemeState& theme) {
+  const umbra::theme::SectionBodies& next = theme.feed->Bodies();
+  for (std::size_t index = 0; index < next.size(); ++index) {
+    if (next.at(index) != theme.published.at(index)) {
+      theme.published.at(index) = next.at(index);
+      ++theme.versions.at(index);
+    }
+  }
+}
+
+uint32_t PinTheme(ThemeState& theme, std::size_t covered) {
+  uint32_t changed = 0;
+  for (std::size_t index = 0; index < theme.versions.size(); ++index) {
+    const uint64_t version = theme.versions.at(index);
+    if (version == theme.taken.at(index)) {
+      continue;
+    }
+    theme.taken.at(index) = version;
+    theme.json.at(index) =
+        umbra::theme::WrapSection(version, theme.published.at(index));
+    if (kThemeFirst + index < covered) {
+      changed |= 1U << (kThemeFirst + index);
+    }
+  }
+  return changed;
 }
 
 }
@@ -410,6 +476,23 @@ void ReleasePlayerUi(lux_handle player) {
       }
     }
   }
+}
+
+lux_status AttachUiTheme(lux_ui_handle ui,
+                         std::unique_ptr<theme::ThemeFeed> feed) {
+  const std::shared_ptr<UiContext> context = FindUi(ui);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  const std::optional<theme::Palette> palette = ToPalette(context->gamut);
+  std::vector<theme::Diagnostic> diagnostics;
+  if (feed == nullptr || !palette ||
+      !feed->SelectPalette(*palette, diagnostics)) {
+    return LUX_STATUS_UNSUPPORTED;
+  }
+  context->theme.feed = std::move(feed);
+  PublishTheme(context->theme);
+  return LUX_STATUS_OK;
 }
 
 }
@@ -554,21 +637,46 @@ lux_status lux_ui_notify_presentation(lux_ui_handle ui, uint32_t presentation) {
   return umbra::c_api::internal::PumpPlayer(resolved.ui->player);
 }
 
+lux_status lux_ui_report_gamut(lux_ui_handle ui, uint32_t gamut) {
+  const Resolved resolved = Resolve(ui);
+  if (resolved.status != LUX_STATUS_OK) {
+    return resolved.status;
+  }
+  const std::optional<umbra::theme::Palette> palette = ToPalette(gamut);
+  if (!palette) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  UiContext& context = *resolved.ui;
+  if (context.theme.feed != nullptr) {
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    if (!context.theme.feed->SelectPalette(*palette, diagnostics)) {
+      return LUX_STATUS_UNSUPPORTED;
+    }
+    PublishTheme(context.theme);
+  }
+  context.gamut = gamut;
+  return LUX_STATUS_OK;
+}
+
 lux_status lux_ui_take_frame(lux_ui_handle ui, lux_ui_frame* frame) {
   const Resolved resolved = Resolve(ui);
   if (resolved.status != LUX_STATUS_OK) {
     return resolved.status;
   }
-  if (frame == nullptr || frame->struct_size < sizeof(lux_ui_frame)) {
+  if (frame == nullptr || frame->struct_size < kMinimumFrameSize) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   UiContext& context = *resolved.ui;
+  const std::size_t covered = std::min<std::size_t>(
+      LUX_UI_SECTION_COUNT,
+      (frame->struct_size - kFrameHeader) / sizeof(uint64_t));
   const std::shared_ptr<const umbra::ui::ViewModel> previous = context.frame;
   context.frame = context.driver->TakeSnapshot();
   frame->changed_sections = 0;
   frame->now_us = context.driver->NowMicros();
-  const std::span<uint64_t, LUX_UI_SECTION_COUNT> versions(
+  const std::span<uint64_t, LUX_UI_SECTION_COUNT> all_versions(
       frame->section_versions);
+  const std::span<uint64_t> versions = all_versions.first(covered);
   for (std::size_t index = 0; index < umbra::ui::kSections.size(); ++index) {
     const umbra::ui::Section section = umbra::ui::kSections.at(index);
     const std::uint64_t version =
@@ -579,6 +687,10 @@ lux_status lux_ui_take_frame(lux_ui_handle ui, lux_ui_frame* frame) {
       frame->changed_sections |= 1U << index;
       context.json.at(index).reset();
     }
+  }
+  frame->changed_sections |= PinTheme(context.theme, covered);
+  for (std::size_t index = kThemeFirst; index < covered; ++index) {
+    versions[index] = context.theme.taken.at(index - kThemeFirst);
   }
   return LUX_STATUS_OK;
 }
@@ -593,6 +705,15 @@ lux_status lux_ui_read_section(lux_ui_handle ui, uint32_t section, char* json,
   if (section >= LUX_UI_SECTION_COUNT || !ValidBuffer(json, json_size) ||
       context.frame == nullptr) {
     return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (section >= kThemeFirst) {
+    const std::optional<std::string>& pinned =
+        context.theme.json.at(section - kThemeFirst);
+    if (!pinned) {
+      *json_size = 0;
+      return LUX_STATUS_UNSUPPORTED;
+    }
+    return CopyText(*pinned, json, json_size);
   }
   std::optional<std::string>& cached = context.json.at(section);
   if (!cached) {

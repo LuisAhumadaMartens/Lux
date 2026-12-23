@@ -56,7 +56,66 @@ playback begins.
 
 The session reads `ads.ima.locale`, `ads.ima.ppid`, `ads.ima.debug.enabled` and `ads.ima.sdk_load_timeout_ms` from the
 player when it starts. The timeout defaults to 5,000 ms and accepts 1,000 to 30,000 ms. A blocked or slow SDK reports one
-`aderror` within that time and the content starts.
+`aderror` within that time and the content starts. It also reads `ads.ima.omid_access_mode`, described under
+[Open Measurement](#open-measurement).
+
+### Layout during a break
+
+[ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) keeps Lux's interface off the ad.
+While a break is active, `<lux-player>` shrinks the ad container so that it ends above a band, and the band sits above
+the control bar. The band shows the ad badge and the countdown. Nothing of Lux is drawn over the container, captions
+are hidden for the break, and IMA receives every click inside the container, including Skip and Learn more. The
+controls below the container stay reachable. When the break ends the container returns to the full player.
+
+The session keeps IMA's size in step with that geometry. A `ResizeObserver` on the container calls
+`adsManager.resize` when the player's size changes, and the `presentationresize` event that follows every fullscreen
+transition switches IMA between its normal and fullscreen view modes. The same size and mode are never sent twice, and
+the call happens in the frame in which the container changes.
+
+### Fullscreen during a break
+
+An ad break keeps its layout in every presentation. The browser tests in
+`tools/site/scripts/player-element.browser.test.mjs` start a break with a full-bleed creative, enter and leave fullscreen,
+and assert from a screenshot that the creative covers the container, the band and the control bar are not covered, and
+`probeAdLayering` reports no obstruction. They run in a desktop browser (element fullscreen), in iPad and Android phone
+emulation, and with a break that starts while the player is already fullscreen. In iPhone emulation without element
+fullscreen, the break runs in pseudo-fullscreen with emulated safe-area insets in portrait and landscape, and the creative
+never reaches an inset. Each transition sends IMA the size of the container and the matching view mode once.
+A request for native video fullscreen during a break falls back to the automatic mode, so the browser never takes over the
+content element while an ad plays.
+
+The desktop renderer keeps the same band geometry from the design tokens at every window size and display scale, which
+the desktop UI tests check for fullscreen viewports and high-density displays.
+
+### Checking the layout
+
+`probeAdLayering({ container, steps })` is a debug and test aid. It samples a `steps` by `steps` grid (4 by default,
+at most 16) inside the container with `elementsFromPoint` and reports every point where the top element is not the
+container or one of its descendants. It also reports any visible, positioned element that intersects the container and
+is stacked above it. The result has `rect`, `samples`, `clear` and `obstructions`, each of kind `"hit"` or
+`"overlap"` with the `part` or class of the element.
+
+Pass `layoutProbe: true` (or `{ steps }`) to `attachImaAds` to run the probe when a break starts, when an ad starts and
+after every refit. A failing probe raises one `adlayoutviolation` event on the session with the trigger and the result.
+The probe is off by default.
+
+### Open Measurement
+
+IMA HTML5 has no friendly-obstruction API, so the layout above is the contract: nothing covers the container, and
+viewability measurement stays clean. Open Measurement still runs through the OM SDK that IMA bundles. The
+`ads.ima.omid_access_mode` setting chooses how much access verification scripts get, and the session sends it with the
+request as `omidAccessModeRules`, with `OmidVerificationVendor.OTHER` as the default for every vendor:
+
+| Setting | Rule sent for `OTHER` | Use |
+| --- | --- | --- |
+| `limited` (default) | `LIMITED` | Verification scripts stay sandboxed. |
+| `creative` | `FULL` | Google's CREATIVE mode: the player runs in a sandboxed iframe and the viewability partner gets `FULL`. |
+| `full` | `FULL` | Scripts reach the creative and the page. |
+
+`creative` only applies when the player runs inside an iframe. In a top-level page the session falls back to `limited`.
+The session reports the outcome once per request with an `omidaccess` event whose detail holds `requested`, `applied`
+and `reason` (`"not_in_iframe"` for the fallback). Some viewability providers do not support every mode. The value
+applies to the next request.
 
 ## Loading
 
@@ -197,5 +256,18 @@ sequences, content resumption on every supported browser including iPhone, and t
 tracking request need hosted browser runs. On iPhone, where IMA plays ads in the content element, detaching and restoring
 the MSE source is the decision D-25 ([#25](https://github.com/LuisAhumadaMartens/lux/issues/25)) still has to settle.
 The `ads.ima.vpaid_mode`, `ads.ima.max_redirects` and `ads.ima.disable_custom_playback_ios` settings wait for the
-defaults of D-24 and D-25. Friendly obstructions for OMID belong to
-[#175](https://github.com/LuisAhumadaMartens/lux/issues/175).
+defaults of D-24 and D-25. Hit-test sampling on every browser in D-22, the sample-tag clicks in mobile emulation
+and the check that the access mode reaches a live request URL need hosted browser runs against IMA itself
+([#175](https://github.com/LuisAhumadaMartens/lux/issues/175)).
+
+Both iPhone custom-playback modes need a physical device, because emulation has neither Safari's element behaviour nor
+its safe areas, and the setting that selects between them waits for D-24 and D-25. Until then, the checklist for an iPhone
+in Safari is:
+
+1. Open a page with `<lux-player>` and an ad tag, and tap Play.
+2. During the ad, tap the fullscreen control. The player covers the whole screen, the ad stays visible, and nothing of the
+   ad or the band sits under the notch, the Dynamic Island or the home indicator.
+3. Rotate to landscape and back. The ad and its band follow the new safe area without a jump.
+4. Tap Skip or Learn more when the ad offers them, then leave fullscreen. The break continues or ends as the ad decides.
+5. Note the iOS and Safari versions and whether the ad played inside the content element, then repeat once with Low Power
+   Mode on.

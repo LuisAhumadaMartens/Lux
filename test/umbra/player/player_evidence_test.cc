@@ -12,6 +12,7 @@
 
 #include "absl/status/status.h"
 #include "absl/time/time.h"
+#include "fixture_source.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/port_types.h"

@@ -46,6 +46,8 @@ struct SvgIcon {
 
 [[nodiscard]] absl::StatusOr<SvgIcon> ReadSvgIcon(std::string_view source);
 
+[[nodiscard]] absl::StatusOr<std::string> WriteSvgIcon(const SvgIcon& icon);
+
 }
 
 #endif

@@ -45,7 +45,7 @@ amend accepted ADRs.
 
 ## Contexts and rollout
 
-`resolver.json` follows the DTCG Resolver 2025.10 module. Its orthogonal modifiers and defaults are:
+`tools/design/classic.resolver.json` follows the DTCG Resolver 2025.10 module. Its orthogonal modifiers and defaults are:
 
 | Modifier | Contexts | Default |
 |-----------|----------|---------|

@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 
 #include "lux/desktop_ui/desktop_window.h"
 #include "umbra/ui/driver.h"
@@ -22,10 +23,11 @@ namespace internal {
 
 class DesktopWindowAccess {
  public:
+  [[nodiscard]] static bool PlayVast(
+      DesktopWindow& window, std::string_view response,
+      std::function<void(const std::string&)> open_click_through);
   [[nodiscard]] static const DrawList* DrawCommands(
       const DesktopWindow& window);
-  static void SetUrlOpener(DesktopWindow& window,
-                           std::function<void(const std::string&)> opener);
   [[nodiscard]] static std::uint64_t RefreshCount(const DesktopWindow& window);
   [[nodiscard]] static std::uint64_t EventCount(const DesktopWindow& window);
   [[nodiscard]] static const DesktopUi* Ui(const DesktopWindow& window);

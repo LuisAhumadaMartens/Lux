@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "fixture_source.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"

@@ -1,6 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -8,20 +9,26 @@
 #include <string_view>
 #include <thread>
 #include <utility>
+#include <variant>
 #include <vector>
 
+#include "absl/status/statusor.h"
 #include "c_api_test_support.h"
 #include "fake_port.h"
 #include "fake_sample_source.h"
 #include "gtest/gtest.h"
+#include "lux/design_tokens/theme_ids.h"
+#include "manifest_test_support.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/base/json.h"
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/c_api.h"
 #include "umbra/c_api/testing.h"
 #include "umbra/c_api/ui_testing.h"
+#include "umbra/c_api/ui_theme.h"
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/player/events.h"
 #include "umbra/player/player.h"
@@ -29,6 +36,10 @@
 #include "umbra/player/source_router.h"
 #include "umbra/player/text_track.h"
 #include "umbra/settings/store.h"
+#include "umbra/theme/contract.h"
+#include "umbra/theme/projection.h"
+#include "umbra/theme/resolver.h"
+#include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/types.h"
@@ -37,7 +48,10 @@ extern "C" int RunCUiConsumer(lux_handle player);
 
 namespace {
 
-constexpr uint32_t kAllSections = (1U << LUX_UI_SECTION_COUNT) - 1U;
+constexpr uint32_t kAllSections = (1U << LUX_UI_VIEW_MODEL_SECTION_COUNT) - 1U;
+constexpr uint32_t kViewModelFrameSize =
+    static_cast<uint32_t>(offsetof(lux_ui_frame, section_versions) +
+                          (LUX_UI_VIEW_MODEL_SECTION_COUNT * sizeof(uint64_t)));
 constexpr std::string_view kUrl = "https://example.test/a.mp4";
 
 uint32_t Bit(uint32_t section) { return 1U << section; }
@@ -366,12 +380,13 @@ TEST_F(CApiUiTest, TheFirstFrameReportsEverySection) {
   EXPECT_EQ(lux_ui_read_section(ui, LUX_UI_SECTION_MODES, nullptr, &size),
             LUX_STATUS_INVALID_ARGUMENT);
   lux_ui_frame small{};
-  small.struct_size = sizeof(small) - 1U;
+  small.struct_size = kViewModelFrameSize - 1U;
   EXPECT_EQ(lux_ui_take_frame(ui, &small), LUX_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(lux_ui_take_frame(ui, nullptr), LUX_STATUS_INVALID_ARGUMENT);
   const lux_ui_frame first = Take(ui);
   EXPECT_EQ(first.changed_sections, kAllSections);
-  for (uint32_t section = 0; section < LUX_UI_SECTION_COUNT; ++section) {
+  for (uint32_t section = 0; section < LUX_UI_VIEW_MODEL_SECTION_COUNT;
+       ++section) {
     const std::string text = Read(ui, section);
     const std::string prefix =
         "{\"version\":" + std::to_string(Version(first, section));
@@ -382,7 +397,8 @@ TEST_F(CApiUiTest, TheFirstFrameReportsEverySection) {
   EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("phase":"idle")"));
   const lux_ui_frame second = Take(ui);
   EXPECT_EQ(second.changed_sections, 0U);
-  for (uint32_t section = 0; section < LUX_UI_SECTION_COUNT; ++section) {
+  for (uint32_t section = 0; section < LUX_UI_VIEW_MODEL_SECTION_COUNT;
+       ++section) {
     EXPECT_EQ(Version(second, section), Version(first, section));
   }
   EXPECT_GE(second.now_us, first.now_us);
@@ -434,7 +450,8 @@ TEST_F(CApiUiTest, APinnedFrameIsConsistentAcrossDispatches) {
   EXPECT_NE(second.changed_sections & Bit(LUX_UI_SECTION_MODES), 0U);
   EXPECT_GT(Version(second, LUX_UI_SECTION_CONTROLS),
             Version(first, LUX_UI_SECTION_CONTROLS));
-  for (uint32_t section = 0; section < LUX_UI_SECTION_COUNT; ++section) {
+  for (uint32_t section = 0; section < LUX_UI_VIEW_MODEL_SECTION_COUNT;
+       ++section) {
     EXPECT_EQ((second.changed_sections & Bit(section)) != 0U,
               Version(second, section) != Version(first, section))
         << section;
@@ -478,7 +495,8 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
             LUX_STATUS_INVALID_ARGUMENT);
   const lux_ui_frame after = Take(ui);
   EXPECT_EQ(after.changed_sections, 0U);
-  for (uint32_t section = 0; section < LUX_UI_SECTION_COUNT; ++section) {
+  for (uint32_t section = 0; section < LUX_UI_VIEW_MODEL_SECTION_COUNT;
+       ++section) {
     EXPECT_EQ(Version(after, section), Version(before, section));
   }
   uint8_t muted = 1;
@@ -933,6 +951,30 @@ TEST_F(CApiUiTest, ControlRegistrationStopsAtSixtyFourControls) {
             LUX_STATUS_INVALID_ARGUMENT);
 }
 
+TEST_F(CApiUiTest, AdPlaybackIntentsPollProviderEffectsEvenWithIdleContent) {
+  const lux_ui_handle ui = CreateUi();
+  auto* driver = umbra::c_api::testing::FindUiDriver(ui);
+  ASSERT_NE(driver, nullptr);
+  driver->Dispatch(umbra::ui::AdBreakStarted{});
+  const auto pause = Intent(LUX_UI_INTENT_PAUSE);
+  const auto play = Intent(LUX_UI_INTENT_PLAY);
+  ASSERT_EQ(lux_ui_dispatch(ui, &play), LUX_STATUS_OK);
+  EXPECT_FALSE(Poll(ui).available);
+  ASSERT_EQ(lux_ui_dispatch(ui, &pause), LUX_STATUS_OK);
+  const Polled held = Poll(ui);
+  ASSERT_TRUE(held.available);
+  EXPECT_EQ(held.effect.kind, static_cast<uint32_t>(LUX_UI_EFFECT_AD_PAUSE));
+  driver->Dispatch(umbra::ui::AdPlaybackPaused{});
+  ASSERT_EQ(lux_ui_dispatch(ui, &pause), LUX_STATUS_OK);
+  EXPECT_FALSE(Poll(ui).available);
+  ASSERT_EQ(lux_ui_dispatch(ui, &play), LUX_STATUS_OK);
+  const Polled resumed = Poll(ui);
+  ASSERT_TRUE(resumed.available);
+  EXPECT_EQ(resumed.effect.kind,
+            static_cast<uint32_t>(LUX_UI_EFFECT_AD_RESUME));
+  EXPECT_GT(resumed.effect.sequence, held.effect.sequence);
+}
+
 TEST_F(CApiUiTest, ACustomControlIsHiddenDuringAnAdBreak) {
   const lux_ui_handle ui = CreateUi();
   constexpr std::string_view kName = "share";
@@ -1011,6 +1053,384 @@ TEST_F(CApiUiTest, TheClockIsSharedWithFrames) {
   ASSERT_EQ(lux_ui_get_time(ui, &after), LUX_STATUS_OK);
   EXPECT_LE(before, frame.now_us);
   EXPECT_LE(frame.now_us, after);
+}
+
+class CApiUiThemeTest : public CApiUiTest {
+ protected:
+  using Json = umbra::base::JsonValue;
+
+  static std::map<std::string, std::string> PassingColours() {
+    const auto quote = [](const char* hex) {
+      return std::string("\"") + hex + "\"";
+    };
+    return {{"color.surface.base", quote("#101010")},
+            {"color.surface.elevated", quote("#1c1c1c")},
+            {"color.text.primary", quote("#ffffff")},
+            {"color.text.secondary", quote("#d0d0d0")},
+            {"color.control.background", quote("#202020")},
+            {"color.control.foreground", quote("#ffffff")},
+            {"color.control.hover", quote("#303030")},
+            {"color.control.pressed", quote("#101010")},
+            {"color.control.disabled", quote("#404040")},
+            {"color.text.disabled", quote("#808080")},
+            {"color.focus.ring", quote("#80c0ff")},
+            {"color.accent.played",
+             R"({"colorSpace":"display-p3","components":[0.2,0.8,0.4]})"}};
+  }
+
+  static std::unique_ptr<umbra::theme::ThemeFeed> MakeFeed() {
+    const umbra::theme::Contract& contract = umbra::theme::EmbeddedContract();
+    const std::string manifest = umbra::theme::manifest_testing::ReadText(
+        std::string(LUX_THEME_FIXTURES) + "/harbour.theme.json");
+    umbra::theme::ThemeFiles files = umbra::theme::manifest_testing::FilesFor(
+        manifest, contract, PassingColours());
+    for (auto& [path, content] : files) {
+      if (path.starts_with("icons/") && path.ends_with(".svg")) {
+        constexpr std::string_view kFixture = R"(d="M 1 1 L 5 1 L 5 5 Z")";
+        constexpr std::string_view kTriangle = R"(d="M2 2L22 2L22 22Z")";
+        for (std::size_t at = content.find(kFixture); at != std::string::npos;
+             at = content.find(kFixture, at + kTriangle.size())) {
+          content.replace(at, kFixture.size(), kTriangle);
+        }
+      }
+    }
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    std::unique_ptr<umbra::theme::ThemeResolver> resolver =
+        umbra::theme::ThemeResolver::Create(std::move(files), contract,
+                                            diagnostics);
+    EXPECT_NE(resolver, nullptr);
+    return umbra::theme::MakeThemeFeed(std::move(resolver),
+                                       umbra::theme::Selection{}, diagnostics);
+  }
+
+  static void Attach(lux_ui_handle ui) {
+    std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed();
+    ASSERT_NE(feed, nullptr);
+    ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
+              LUX_STATUS_OK);
+  }
+
+  static Json Parsed(const std::string& text) {
+    absl::StatusOr<Json> parsed =
+        umbra::base::ParseJson(text, umbra::base::JsonLimits{});
+    EXPECT_TRUE(parsed.ok()) << text;
+    return parsed.ok() ? *std::move(parsed) : Json{};
+  }
+
+  static const Json::Object& Members(const Json& value) {
+    static const Json::Object kNone;
+    const auto* object = std::get_if<Json::Object>(&value.value);
+    EXPECT_NE(object, nullptr);
+    return object == nullptr ? kNone : *object;
+  }
+
+  static std::string StringOf(const Json* value) {
+    const auto* text =
+        value == nullptr ? nullptr : std::get_if<std::string>(&value->value);
+    EXPECT_NE(text, nullptr);
+    return text == nullptr ? std::string() : *text;
+  }
+
+  static double NumberOf(const Json* value) {
+    const auto* number =
+        value == nullptr ? nullptr
+                         : std::get_if<umbra::base::JsonNumber>(&value->value);
+    EXPECT_NE(number, nullptr);
+    return number == nullptr ? 0 : number->AsDouble().value_or(0);
+  }
+
+  static std::string_view TypeName(lux::design_tokens::TokenType type) {
+    using lux::design_tokens::TokenType;
+    switch (type) {
+      case TokenType::kColor:
+        return "color";
+      case TokenType::kDimension:
+        return "dimension";
+      case TokenType::kDuration:
+        return "duration";
+      case TokenType::kNumber:
+        return "number";
+      case TokenType::kFontWeight:
+        return "fontWeight";
+      case TokenType::kFontFamily:
+        return "fontFamily";
+      case TokenType::kCubicBezier:
+        return "cubicBezier";
+      case TokenType::kShadow:
+        return "shadow";
+    }
+    return {};
+  }
+
+  static std::vector<std::string> ColourSpaces(lux_ui_handle ui) {
+    const Json document = Parsed(Read(ui, LUX_UI_SECTION_THEME_TOKENS));
+    const Json* tokens = document.Find("tokens");
+    std::vector<std::string> spaces;
+    for (const umbra::base::JsonMember& member : Members(*tokens)) {
+      const Json* value = member.value.Find("value");
+      if (StringOf(member.value.Find("type")) == "color") {
+        spaces.push_back(StringOf(value->Find("space")));
+      } else if (StringOf(member.value.Find("type")) == "shadow") {
+        for (const Json& layer : std::get<Json::Array>(value->value)) {
+          spaces.push_back(StringOf(layer.Find("color")->Find("space")));
+        }
+      }
+    }
+    return spaces;
+  }
+
+  static constexpr uint32_t kThemeBits = (1U << LUX_UI_SECTION_THEME_PALETTE) |
+                                         (1U << LUX_UI_SECTION_THEME_TOKENS) |
+                                         (1U << LUX_UI_SECTION_THEME_ICONS);
+};
+
+TEST_F(CApiUiThemeTest,
+       EveryTokenOfTheResolvedThemeIsReadByGeneratedIdentifier) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  const lux_ui_frame frame = Take(ui);
+  EXPECT_EQ(frame.changed_sections, kAllSections | kThemeBits);
+  const Json document = Parsed(Read(ui, LUX_UI_SECTION_THEME_TOKENS));
+  const Json* tokens = document.Find("tokens");
+  ASSERT_NE(tokens, nullptr);
+  EXPECT_EQ(StringOf(document.Find("palette")), "srgb");
+  for (const lux::design_tokens::TokenId id : lux::design_tokens::kTokenIds) {
+    const std::string name(lux::design_tokens::TokenName(id));
+    const Json* token = tokens->Find(name);
+    ASSERT_NE(token, nullptr) << name;
+    EXPECT_EQ(StringOf(token->Find("type")),
+              TypeName(lux::design_tokens::TokenTypeOf(id)))
+        << name;
+    ASSERT_NE(token->Find("value"), nullptr) << name;
+  }
+  const Json* text = tokens->Find("color.text.primary")->Find("value");
+  EXPECT_EQ(StringOf(text->Find("space")), "srgb");
+  EXPECT_EQ(NumberOf(text->Find("red")), 1);
+  EXPECT_EQ(NumberOf(text->Find("alpha")), 1);
+}
+
+TEST_F(CApiUiThemeTest, TheDocumentsStartWithTheirVersionAndSchema) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  const lux_ui_frame frame = Take(ui);
+  for (uint32_t section = LUX_UI_SECTION_THEME_PALETTE;
+       section < LUX_UI_SECTION_COUNT; ++section) {
+    EXPECT_EQ(Version(frame, section), 1U) << section;
+    const std::string text = Read(ui, section);
+    EXPECT_EQ(text.rfind("{\"version\":1,\"schema\":1,", 0), 0U) << text;
+    EXPECT_EQ(text.find('\n'), std::string::npos);
+    EXPECT_EQ(Parsed(text).Find("version") != nullptr, true);
+  }
+  const Json palette = Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE));
+  EXPECT_EQ(StringOf(palette.Find("theme")), "cat.lux.theme.harbour");
+  EXPECT_EQ(StringOf(palette.Find("palette")), "srgb");
+  EXPECT_EQ(StringOf(palette.Find("contexts")->Find("scheme")), "dark");
+  EXPECT_EQ(StringOf(palette.Find("contexts")->Find("contrast")), "normal");
+  EXPECT_EQ(StringOf(palette.Find("contexts")->Find("dynamic_range")), "sdr");
+}
+
+TEST_F(CApiUiThemeTest,
+       ReportingTheGamutSwitchesEveryColourSectionInOneSnapshot) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  const lux_ui_frame first = Take(ui);
+  for (const std::string& space : ColourSpaces(ui)) {
+    EXPECT_EQ(space, "srgb");
+  }
+  const Json before = Parsed(Read(ui, LUX_UI_SECTION_THEME_TOKENS));
+  EXPECT_NEAR(NumberOf(before.Find("tokens")
+                           ->Find("color.accent.played")
+                           ->Find("value")
+                           ->Find("green")),
+              0.80323, 1.5e-5);
+  ASSERT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3), LUX_STATUS_OK);
+  const lux_ui_frame second = Take(ui);
+  EXPECT_EQ(second.changed_sections, Bit(LUX_UI_SECTION_THEME_PALETTE) |
+                                         Bit(LUX_UI_SECTION_THEME_TOKENS));
+  EXPECT_GT(Version(second, LUX_UI_SECTION_THEME_PALETTE),
+            Version(first, LUX_UI_SECTION_THEME_PALETTE));
+  EXPECT_GT(Version(second, LUX_UI_SECTION_THEME_TOKENS),
+            Version(first, LUX_UI_SECTION_THEME_TOKENS));
+  EXPECT_EQ(Version(second, LUX_UI_SECTION_THEME_ICONS),
+            Version(first, LUX_UI_SECTION_THEME_ICONS));
+  const std::vector<std::string> spaces = ColourSpaces(ui);
+  EXPECT_FALSE(spaces.empty());
+  for (const std::string& space : spaces) {
+    EXPECT_EQ(space, "display-p3");
+  }
+  const Json after = Parsed(Read(ui, LUX_UI_SECTION_THEME_TOKENS));
+  const Json* accent =
+      after.Find("tokens")->Find("color.accent.played")->Find("value");
+  EXPECT_EQ(NumberOf(accent->Find("green")), 0.8);
+  EXPECT_EQ(
+      StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("palette")),
+      "display-p3");
+
+  ASSERT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020), LUX_STATUS_OK);
+  EXPECT_EQ(Take(ui).changed_sections, Bit(LUX_UI_SECTION_THEME_PALETTE) |
+                                           Bit(LUX_UI_SECTION_THEME_TOKENS));
+  for (const std::string& space : ColourSpaces(ui)) {
+    EXPECT_EQ(space, "rec2020");
+  }
+  ASSERT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020), LUX_STATUS_OK);
+  EXPECT_EQ(Take(ui).changed_sections, 0U);
+}
+
+TEST_F(CApiUiThemeTest, AGamutReportedBeforeTheThemeAppliesWhenItAttaches) {
+  const lux_ui_handle ui = CreateUi();
+  ASSERT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3), LUX_STATUS_OK);
+  Attach(ui);
+  Take(ui);
+  EXPECT_EQ(
+      StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("palette")),
+      "display-p3");
+}
+
+TEST_F(CApiUiThemeTest, ReportGamutRejectsAnUnknownGamut) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  Take(ui);
+  EXPECT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020 + 1U),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_ui_report_gamut(ui, std::numeric_limits<uint32_t>::max()),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_ui_report_gamut(0, LUX_UI_GAMUT_SRGB),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(Take(ui).changed_sections, 0U);
+}
+
+TEST_F(CApiUiThemeTest,
+       ARendererOfAnEarlierSectionCountIgnoresTheNewerSections) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  constexpr size_t kHeader = offsetof(lux_ui_frame, section_versions);
+  for (size_t sections = LUX_UI_VIEW_MODEL_SECTION_COUNT;
+       sections <= LUX_UI_SECTION_COUNT; ++sections) {
+    lux_ui_frame frame{};
+    frame.struct_size =
+        static_cast<uint32_t>(kHeader + (sections * sizeof(uint64_t)));
+    const std::span<uint64_t, LUX_UI_SECTION_COUNT> versions(
+        frame.section_versions);
+    for (uint64_t& version : versions) {
+      version = 0xDEADBEEF;
+    }
+    ASSERT_EQ(lux_ui_take_frame(ui, &frame), LUX_STATUS_OK) << sections;
+    EXPECT_EQ(frame.changed_sections >> sections, 0U) << sections;
+    for (size_t section = 0; section < LUX_UI_SECTION_COUNT; ++section) {
+      if (section < sections) {
+        EXPECT_NE(versions[section], 0xDEADBEEF) << section;
+      } else {
+        EXPECT_EQ(versions[section], 0xDEADBEEF) << section;
+      }
+    }
+    for (uint32_t section = 0; section < LUX_UI_VIEW_MODEL_SECTION_COUNT;
+         ++section) {
+      EXPECT_EQ(Read(ui, section).back(), '}') << section;
+    }
+  }
+  lux_ui_frame short_frame{};
+  short_frame.struct_size = static_cast<uint32_t>(
+      kHeader + ((LUX_UI_VIEW_MODEL_SECTION_COUNT - 1U) * sizeof(uint64_t)));
+  EXPECT_EQ(lux_ui_take_frame(ui, &short_frame), LUX_STATUS_INVALID_ARGUMENT);
+}
+
+TEST_F(CApiUiThemeTest, TheNewerSectionsStayChangedForARendererThatAsksLater) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  lux_ui_frame old_frame{};
+  old_frame.struct_size = kViewModelFrameSize;
+  ASSERT_EQ(lux_ui_take_frame(ui, &old_frame), LUX_STATUS_OK);
+  EXPECT_EQ(old_frame.changed_sections, kAllSections);
+  size_t size = 0;
+  EXPECT_EQ(
+      lux_ui_read_section(ui, LUX_UI_SECTION_THEME_TOKENS, nullptr, &size),
+      LUX_STATUS_BUFFER_TOO_SMALL);
+  EXPECT_GT(size, 0U);
+}
+
+TEST_F(CApiUiThemeTest, APinnedFrameKeepsItsPaletteWhileTheGamutChanges) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  Take(ui);
+  ASSERT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3), LUX_STATUS_OK);
+  EXPECT_EQ(
+      StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("palette")),
+      "srgb");
+  for (const std::string& space : ColourSpaces(ui)) {
+    EXPECT_EQ(space, "srgb");
+  }
+  Take(ui);
+  EXPECT_EQ(
+      StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("palette")),
+      "display-p3");
+}
+
+TEST_F(CApiUiThemeTest, TheIconSectionCarriesPathsAndNoRawGeometry) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  Take(ui);
+  const Json document = Parsed(Read(ui, LUX_UI_SECTION_THEME_ICONS));
+  const Json* icons = document.Find("icons");
+  ASSERT_NE(icons, nullptr);
+  for (const lux::design_tokens::IconId id : lux::design_tokens::kIconIds) {
+    const std::string name(lux::design_tokens::IconName(id));
+    if (name == "airplay" || name == "cast") {
+      EXPECT_EQ(icons->Find(name), nullptr) << name;
+      continue;
+    }
+    const Json* icon = icons->Find(name);
+    ASSERT_NE(icon, nullptr) << name;
+    EXPECT_EQ(std::get<Json::Array>(icon->Find("view_box")->value).size(), 4U);
+    bool drawn = false;
+    for (const Json& node : std::get<Json::Array>(icon->Find("nodes")->value)) {
+      const Json* attributes = node.Find("attributes");
+      EXPECT_EQ(attributes->Find("d"), nullptr) << name;
+      for (const Json& command :
+           std::get<Json::Array>(node.Find("commands")->value)) {
+        drawn = true;
+        const std::string verb =
+            StringOf(&std::get<Json::Array>(command.value).front());
+        EXPECT_TRUE(verb == "M" || verb == "L" || verb == "C" || verb == "Z")
+            << verb;
+      }
+    }
+    EXPECT_TRUE(drawn) << name;
+  }
+}
+
+TEST_F(CApiUiThemeTest, AnAttachedThemeWithTheSameContentPublishesNothingNew) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  Take(ui);
+  Attach(ui);
+  EXPECT_EQ(Take(ui).changed_sections, 0U);
+}
+
+TEST_F(CApiUiThemeTest, WithoutAThemeTheThemeSectionsAreUnavailable) {
+  const lux_ui_handle ui = CreateUi();
+  const lux_ui_frame frame = Take(ui);
+  EXPECT_EQ(frame.changed_sections, kAllSections);
+  for (uint32_t section = LUX_UI_SECTION_THEME_PALETTE;
+       section < LUX_UI_SECTION_COUNT; ++section) {
+    EXPECT_EQ(Version(frame, section), 0U);
+    size_t size = 7;
+    char byte = 0;
+    EXPECT_EQ(lux_ui_read_section(ui, section, &byte, &size),
+              LUX_STATUS_UNSUPPORTED)
+        << section;
+    EXPECT_EQ(size, 0U);
+  }
+  EXPECT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020), LUX_STATUS_OK);
+  EXPECT_EQ(Take(ui).changed_sections, 0U);
+}
+
+TEST_F(CApiUiThemeTest, AnUnusableFeedIsRefusedAndLeavesTheUiWithoutATheme) {
+  const lux_ui_handle ui = CreateUi();
+  EXPECT_EQ(umbra::c_api::internal::AttachUiTheme(ui, nullptr),
+            LUX_STATUS_UNSUPPORTED);
+  EXPECT_EQ(umbra::c_api::internal::AttachUiTheme(0, MakeFeed()),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(Take(ui).changed_sections, kAllSections);
 }
 
 TEST_F(CApiUiTest, APureCConsumerDrivesTheUi) {

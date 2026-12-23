@@ -1,0 +1,15 @@
+{
+  "description": "A folder without theme.json.",
+  "official": false,
+  "delete": [
+    "theme.json"
+  ],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.manifest.missing",
+      "file": "theme.json",
+      "member": ""
+    }
+  ]
+}

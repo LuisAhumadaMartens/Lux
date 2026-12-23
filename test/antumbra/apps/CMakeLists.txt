@@ -10,6 +10,19 @@ lux_target_options(lux_cli_args_test)
 gtest_discover_tests(lux_cli_args_test
   TEST_PREFIX "lux_cli_args_test.")
 
+add_executable(lux_theme_tool_test lux_theme_tool_test.cc)
+target_include_directories(lux_theme_tool_test PRIVATE
+  "${PROJECT_SOURCE_DIR}/test/umbra/theme")
+target_compile_definitions(lux_theme_tool_test PRIVATE
+  LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures")
+target_link_libraries(lux_theme_tool_test PRIVATE
+  GTest::gtest_main lux_theme_tool umbra::theme penumbra::desktop_crypto
+  absl::strings)
+lux_target_options(lux_theme_tool_test)
+lux_disable_exceptions(lux_theme_tool_test)
+gtest_discover_tests(lux_theme_tool_test
+  TEST_PREFIX "lux_theme_tool_test.")
+
 add_executable(lux_cli_playback_loop_test lux_cli_playback_loop_test.cc)
 target_include_directories(lux_cli_playback_loop_test PRIVATE
   "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli")
@@ -96,6 +109,24 @@ add_test(NAME lux_cli_settings_metadata
     "$<TARGET_FILE:lux-cli>"
     "${PROJECT_SOURCE_DIR}/docs/reference/settings/index.json")
 set_tests_properties(lux_cli_settings_metadata PROPERTIES
+  LABELS "cli_integration")
+
+add_test(NAME lux_theme_binary_usage COMMAND lux-theme --help)
+add_test(NAME lux_theme_binary_rejects_missing_input
+  COMMAND lux-theme check "${CMAKE_CURRENT_BINARY_DIR}/no-such-theme")
+set_tests_properties(lux_theme_binary_usage PROPERTIES
+  PASS_REGULAR_EXPRESSION "usage: lux-theme check")
+set_tests_properties(lux_theme_binary_rejects_missing_input PROPERTIES
+  PASS_REGULAR_EXPRESSION "theme.input.missing")
+set_tests_properties(lux_theme_binary_usage
+  lux_theme_binary_rejects_missing_input PROPERTIES
+  LABELS "cli_integration")
+
+add_test(NAME lux_theme_official_themes
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/design/check_themes.py"
+    --tool "$<TARGET_FILE:lux-theme>")
+set_tests_properties(lux_theme_official_themes PROPERTIES
   LABELS "cli_integration")
 
 foreach(_case IN ITEMS mp4 ts webm mkv)

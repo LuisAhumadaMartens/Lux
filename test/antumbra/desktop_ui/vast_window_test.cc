@@ -27,6 +27,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "umbra/player/events.h"
+#include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
@@ -55,6 +56,7 @@ std::string Creative(std::string_view origin,
       <Tracking event="resume">$0resume</Tracking>
       <Tracking event="complete">$0complete</Tracking>
     </TrackingEvents>
+    <VideoClicks><ClickThrough>$0landing</ClickThrough></VideoClicks>
     <MediaFiles><MediaFile delivery="$2" type="$3" width="160" height="90" codec="$4">
       $0$1
     </MediaFile></MediaFiles>
@@ -142,8 +144,6 @@ class VastWindowConformance : public testing::Test {
       GTEST_SKIP() << "Desktop window unavailable";
     }
     ASSERT_NE(window_, nullptr);
-    internal::DesktopWindowAccess::SetUrlOpener(
-        *window_, [this](const std::string& url) { opened_.push_back(url); });
     player_->set_src(content_);
     player_->Play([](const auto&) {});
     ASSERT_TRUE(PumpUntil([this] { return player_->current_time() >= 0.2; }));
@@ -215,7 +215,9 @@ class VastWindowConformance : public testing::Test {
   }
 
   void StartClickable() {
-    ASSERT_TRUE(Play(Clickable(origin_)));
+    ASSERT_TRUE(internal::DesktopWindowAccess::PlayVast(
+        *window_, Clickable(origin_),
+        [this](const std::string& url) { opened_.push_back(url); }));
     ASSERT_TRUE(PumpUntil([this] { return AdActive(); }));
     ASSERT_TRUE(PumpUntil([this] { return SkipAvailable(); }));
     ASSERT_NE(umbra::ui::FindControl(Driver().TakeSnapshot()->controls.controls,
@@ -227,6 +229,43 @@ class VastWindowConformance : public testing::Test {
     return window_->PlayVast(xml, [errors = errors_](std::string_view code) {
       errors->emplace_back(code);
     });
+  }
+
+  bool AdPaused() {
+    return Driver().TakeSnapshot()->modes.ad_phase ==
+           umbra::ui::AdPhase::kPaused;
+  }
+
+  void ActivatePlayPause(std::string_view label) {
+    const auto snapshot = Driver().TakeSnapshot();
+    const auto* control = umbra::ui::FindControl(
+        snapshot->controls.controls, umbra::ui::ControlId::kPlayPause);
+    ASSERT_NE(control, nullptr);
+    ASSERT_TRUE(control->visible && control->enabled);
+    ASSERT_EQ(control->label_key, label);
+    Driver().Dispatch(
+        umbra::ui::Activate{.id = umbra::ui::ControlId::kPlayPause});
+  }
+
+  void CheckPauseAndResume() {
+    ASSERT_TRUE(
+        PumpUntil([this] { return player_->current_ad_break_time() >= 0.2; }));
+    const bool paused = player_->paused();
+    const double content = player_->current_time();
+    ASSERT_NO_FATAL_FAILURE(ActivatePlayPause("control.pause"));
+    ASSERT_TRUE(PumpUntil([this] { return AdPaused(); }));
+    EXPECT_EQ(player_->paused(), paused);
+    const double held = player_->current_ad_break_time();
+    const auto wait =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+    ASSERT_TRUE(
+        PumpUntil([wait] { return std::chrono::steady_clock::now() >= wait; }));
+    EXPECT_DOUBLE_EQ(player_->current_ad_break_time(), held);
+    ASSERT_NO_FATAL_FAILURE(ActivatePlayPause("control.play"));
+    ASSERT_TRUE(PumpUntil(
+        [this, held] { return player_->current_ad_break_time() > held; }));
+    EXPECT_EQ(player_->paused(), paused);
+    EXPECT_DOUBLE_EQ(player_->current_time(), content);
   }
 
   void CompleteCreative(std::string_view xml) {
@@ -459,43 +498,68 @@ TEST_F(VastWindowConformance, EscapeDuringACreativeNeitherSkipsNorOpens) {
 
 TEST_F(VastWindowConformance, PauseControlHoldsTheCreativeUntilPlay) {
   ASSERT_TRUE(Play(Creative(origin_)));
-  ASSERT_TRUE(PumpUntil([this] { return AdActive(); }));
-  ASSERT_TRUE(
-      PumpUntil([this] { return player_->current_ad_break_time() >= 0.2; }));
+  ASSERT_NO_FATAL_FAILURE(CheckPauseAndResume());
   const double content = player_->current_time();
-  const auto* control =
-      umbra::ui::FindControl(Driver().TakeSnapshot()->controls.controls,
-                             umbra::ui::ControlId::kPlayPause);
-  ASSERT_NE(control, nullptr);
-  ASSERT_TRUE(control->visible);
-  ASSERT_TRUE(control->enabled);
-  Driver().Dispatch(
-      umbra::ui::Activate{.id = umbra::ui::ControlId::kPlayPause});
-  ASSERT_TRUE(PumpUntil([this] {
-    return Driver().TakeSnapshot()->modes.ad_phase ==
-           umbra::ui::AdPhase::kPaused;
-  }));
-  EXPECT_TRUE(player_->paused());
-  const double held = player_->current_ad_break_time();
-  const auto wait =
-      std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
-  ASSERT_TRUE(
-      PumpUntil([wait] { return std::chrono::steady_clock::now() >= wait; }));
-  EXPECT_TRUE(AdActive());
-  EXPECT_DOUBLE_EQ(player_->current_ad_break_time(), held);
-  EXPECT_DOUBLE_EQ(player_->current_time(), content);
-  Driver().Dispatch(
-      umbra::ui::Activate{.id = umbra::ui::ControlId::kPlayPause});
-  ASSERT_TRUE(PumpUntil([this] {
-    return Driver().TakeSnapshot()->modes.ad_phase ==
-           umbra::ui::AdPhase::kPlaying;
-  }));
-  EXPECT_FALSE(player_->paused());
   ASSERT_TRUE(PumpUntil([this, content] {
     return !AdActive() && player_->current_time() > content + 0.1;
   }));
   EXPECT_TRUE(errors_->empty());
+}
+
+TEST_F(VastWindowConformance, PreRollControlsLeaveNewContentPaused) {
+  player_->Load();
+  ASSERT_TRUE(player_->paused());
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_NO_FATAL_FAILURE(CheckPauseAndResume());
+  ASSERT_TRUE(PumpUntil([this] { return !AdActive(); }));
+  EXPECT_TRUE(player_->paused());
+  EXPECT_DOUBLE_EQ(player_->current_time(), 0);
+}
+
+TEST_F(VastWindowConformance, BandPausePreservesAPendingContentPlayRequest) {
+  player_->Load();
+  ASSERT_TRUE(Play(Creative(origin_)));
+  const auto results =
+      std::make_shared<std::vector<umbra::player::PlayResultCode>>();
+  player_->Play([results](const umbra::player::PlayResult& result) {
+    results->push_back(result.code);
+  });
+  ASSERT_NO_FATAL_FAILURE(CheckPauseAndResume());
+  EXPECT_TRUE(results->empty());
+  ASSERT_TRUE(
+      PumpUntil([this, &results] { return !AdActive() && !results->empty(); }));
+  EXPECT_EQ(*results, (std::vector{umbra::player::PlayResultCode::kOk}));
+}
+
+TEST_F(VastWindowConformance, PostRollControlsLeaveEndedContentAtTheEnd) {
+  player_->set_src(origin_ + "progressive_faststart.mp4");
+  player_->Play({});
+  ASSERT_TRUE(PumpUntil([this] { return player_->ended(); }));
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_NO_FATAL_FAILURE(CheckPauseAndResume());
+  ASSERT_TRUE(PumpUntil([this] { return !AdActive(); }));
+  EXPECT_TRUE(player_->ended());
+  EXPECT_TRUE(player_->paused());
+}
+
+TEST_F(VastWindowConformance, ClickThroughPauseResumesOnTheFirstActivation) {
+  std::string opened;
+  ASSERT_TRUE(internal::DesktopWindowAccess::PlayVast(
+      *window_, Creative(origin_),
+      [&opened](const std::string& url) { opened = url; }));
+  ASSERT_TRUE(
+      PumpUntil([this] { return player_->current_ad_break_time() >= 0.2; }));
+  Driver().Dispatch(
+      umbra::ui::Activate{.id = umbra::ui::ControlId::kAdLearnMore});
+  ASSERT_TRUE(PumpUntil([this] { return AdPaused(); }));
+  EXPECT_EQ(opened, origin_ + "landing");
   EXPECT_FALSE(player_->paused());
+  const double held = player_->current_ad_break_time();
+  ASSERT_NO_FATAL_FAILURE(ActivatePlayPause("control.play"));
+  ASSERT_TRUE(PumpUntil(
+      [this, held] { return player_->current_ad_break_time() > held; }));
+  EXPECT_FALSE(player_->paused());
+  ASSERT_TRUE(PumpUntil([this] { return !AdActive(); }));
 }
 
 TEST_F(VastWindowConformance, ClosingTheWindowDuringACreativeResumesContent) {

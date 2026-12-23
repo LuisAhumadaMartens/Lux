@@ -101,7 +101,7 @@ loading until its `playing` event arrives.
 | `PlayerToggleCaptions` | The driver hides the showing caption track, or shows the one shown last, or the first; then the menu is rebuilt |
 | `StartTimer{kind, generation, delay}` | Posted as a delayed task that dispatches `TimerFired{kind, generation}` |
 | `MenuChoice` with `audio:<id>`, `quality:track:<id>`, `quality:auto`, `captions:track:<id>`, `captions:off` or `speed:<rate>` | Called on the `UiPlayer`, then the menu is rebuilt |
-| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested` | Appended to the host-effect queue |
+| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested`, `AdPauseRequested`, `AdResumeRequested` | Appended to the host-effect queue |
 
 The menu lists, in order, `audio` and `quality` when there is more than one choice, `captions` when the player has a
 subtitle or caption track (`captions:off`, then one `captions:track:<id>` per track; the chosen track is selected,
@@ -205,6 +205,7 @@ All functions return a `lux_status`. In a build without the UI module every one 
 | `lux_ui_dispatch(ui, &intent)` | Reduce one intent. |
 | `lux_ui_dispatch_key(ui, key, size, &handled)` | Map a key name to an intent and reduce it. `handled` is 1 when the map knows the key. |
 | `lux_ui_notify_presentation(ui, mode)` | Report the mode the platform is in. |
+| `lux_ui_report_gamut(ui, gamut)` | Report the widest colour gamut that the display and the renderer show. It selects the palette of the theme sections. |
 | `lux_ui_take_frame(ui, &frame)` | Take and pin the latest snapshot. |
 | `lux_ui_read_section(ui, section, json, &size)` | Read one section of the pinned snapshot. |
 | `lux_ui_poll_effect(ui, &effect, text, &size, &available)` | Take the oldest host effect. |
@@ -285,11 +286,15 @@ added later:
 
 ### Frames and sections
 
-`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[6]}`.
+`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[9]}`: the six view model sections, then the three theme sections of [Theme sections](#theme-sections).
 
 - `section_versions[s]` is the version of section `s` (`LUX_UI_SECTION_*`) in the pinned snapshot.
-- Bit `s` of `changed_sections` is set when that version differs from the previous take. The first take sets all
-  six bits.
+- Bit `s` of `changed_sections` is set when that version differs from the previous take. The first take sets the
+  six view model bits, and the three theme bits once the UI has a theme.
+- A caller sets `struct_size` to the size of the structure it was built with, and the call writes only what fits: the
+  header and at least the six view model versions, and the theme versions when the caller has room for them. A
+  renderer built before the theme sections therefore keeps working. It sees no theme bit and no theme version, and
+  never asks for a theme section.
 - `now_us` is the machine's clock at the take.
 - Taking a frame marks its announcements as delivered. The machine removes them at the next input, so each
   announcement appears in exactly one changed announcements section.
@@ -321,6 +326,8 @@ the difference. On the web both are `performance.now()` underneath, and the diff
 | `SKIP_AD` | — | Ask the ad provider to skip |
 | `SET_CAPTION_MIRRORING` | `enabled` | Mirror captions to native text tracks, or stop |
 | `AD_CLICK_THROUGH` | — | Ask the ad provider to register a click on the ad; the provider's click event names the page to open ([ADR-0065](../adr/0065-draw-learn-more-in-the-ad-band-and-keep-the-click-through-url-with-the-provider.md)) |
+| `AD_PAUSE` | — | Ask the ad provider to pause the creative |
+| `AD_RESUME` | — | Ask the ad provider to resume the creative |
 
 When `available` is 0 there is no effect and the text size is 0. An effect without text needs no buffer. When an
 effect has text and the buffer is too small, the call sets `available` to 1, writes the needed size, returns
@@ -395,6 +402,80 @@ Track labels and identifiers come from manifests and containers. The serialiser 
 and control characters, passes well-formed UTF-8 through and writes U+FFFD for every byte that is not part of a
 well-formed sequence. A number that is not finite is written as `null`.
 
+## Theme sections
+
+[ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) step 4 publishes the
+resolved theme beside the view model. The sections follow the six view model sections, in the order of
+`LUX_UI_SECTION_*`: `THEME_PALETTE` (6), `THEME_TOKENS` (7) and `THEME_ICONS` (8). Fonts, resolved animations, surfaces
+and filter stacks join them as later numbers when their resolved forms exist, and each is an addition like these.
+
+A UI with no theme has version zero for each theme section, never sets a theme bit, and answers
+`lux_ui_read_section` for one with `LUX_STATUS_UNSUPPORTED` and a size of zero. The theme is attached by the code that
+creates the UI. The C ABI has no call that loads one yet, because registering a bundle is a later change.
+
+### Version negotiation
+
+Two numbers keep an old renderer and a new engine apart.
+
+- **The section count.** A section number is never reused and a number is only ever appended. A renderer built against
+  `n` sections passes a frame structure that holds `n` versions, and the engine writes only those. It never sets a bit
+  above `n`, so it neither sees nor reads a section it does not know. A new renderer on an old engine finds the version
+  of the new section is zero and the read refused.
+- **The document schema.** Every theme document carries `schema`, the number of its format, which is 1. A schema only
+  grows by adding members, so a reader ignores a member it does not know. A change that cannot be an addition takes a
+  new section number.
+
+The JSON of a theme section is the canonical form of RFC 8785 behind a leading `version` and `schema`, so equal themes
+give equal bytes. `version` is the revision of the section, which the engine raises when the published text of that
+section changes. Setting the same theme or the same gamut again publishes nothing.
+
+### Palette selection
+
+The renderer reports the widest gamut that the display and the renderer both show with `lux_ui_report_gamut`: sRGB,
+Display P3 or Rec. 2020. A UI starts in sRGB, which every renderer supports. The engine resolves the whole theme again
+in that one palette, so a gamut change moves every colour in `THEME_TOKENS` and the palette named in `THEME_PALETTE`
+in one snapshot. `THEME_ICONS` does not change, because an icon carries no colour of its own. A gamut reported before a
+theme exists applies when the theme attaches. The engine checks contrast in all three palettes when it registers a
+theme, so a theme that resolves in sRGB resolves in the others. If a palette cannot be resolved, the call returns
+`LUX_STATUS_UNSUPPORTED` and the previous palette stays.
+
+### `theme_palette`
+
+| Member | Value |
+| --- | --- |
+| `theme` | The theme's identifier. |
+| `palette` | `srgb`, `display-p3` or `rec2020`. |
+| `contexts` | `{scheme, contrast, density, motion, dynamic_range}`: `dark` or `light`, `normal` or `high`, the density, `full` or `reduced`, and `sdr` or `hdr`. |
+| `options` | The option values the theme resolved with, as an object. |
+
+### `theme_tokens`
+
+`palette` repeats the palette of the snapshot, and `tokens` maps each token name of the contract to `{type, value}`. The
+`type` is the token's contract type. A renderer looks a token up by the name that the generated identifiers carry, which
+are `ThemeIds` for TypeScript, Swift and Kotlin and `lux/design_tokens/theme_ids.h` for C++. The generators emit names
+and types and no value. The value has one plain form for each type.
+
+| Type | `value` |
+| --- | --- |
+| `color` | `{space, red, green, blue, alpha}` in the palette: `space` is the palette and the channels are encoded values rounded to five decimal places. |
+| `dimension` | Pixels, as a number. A `rem` is 16 pixels. |
+| `duration` | Milliseconds, as a number. |
+| `number`, `fontWeight` | A number. |
+| `fontFamily` | A list of family names, most preferred first. |
+| `cubicBezier` | Four numbers. |
+| `shadow` | A list of layers `{color, offsetX, offsetY, blur, spread, inset}`, outermost first, with the colour as above and lengths in pixels. |
+
+An alias has been resolved by then, and a colour is never in the form that the theme was authored in.
+
+### `theme_icons`
+
+`icons` maps the name of each replaceable icon to `{view_box, nodes}`. A theme that does not supply an icon gets the
+embedded one. `view_box` is `[x, y, width, height]`. `nodes` lists the elements of the icon in document order, each as
+`{element, parent, attributes, commands}`: `parent` is the index of the parent node or `null`. A shape carries its
+geometry as `commands` and not in `attributes`. A command is `["M", x, y]`, `["L", x, y]`, `["C", x1, y1, x2, y2, x, y]`
+or `["Z"]`, always absolute. The other attributes keep their validated text, so a paint can name `data-token`. The icons
+for platform routes (`airplay` and `cast`) are not replaceable and are not in the section.
+
 ## Caption frames
 
 Captions are not a UI section. ADR-0035 resolves timing, layout and style in Umbra and leaves shaping and painting to
@@ -427,6 +508,7 @@ the sections.
 | `preferences` | The resolved style, below |
 | `cues` | The showing text cues of every showing track, in track order and then cue order |
 | `region_backgrounds` | The background of every region that has showing cues and an authored background, one per track and region, each `{track, region, x, y, width, height, colour}`: the region rectangle in percent of the safe rectangle, clipped to it, and `colour` as `#rrggbbaa` with the region's opacity applied. A renderer paints each one beneath every cue, so cues of one region never stack their backgrounds. It follows the first cue of its region when the renderer moves that cue, and the viewer's window colour or opacity preference replaces it |
+| `region_flows` | The WebVTT regions that have showing cues, one per track and region, each `{track, region, x, y, width, height, scroll}`: the region rectangle in percent of the safe rectangle, clipped to it, and `scroll` true for `scroll:up`. A renderer lays the cues that name the region out inside the rectangle instead of using their own placement: each cue is as wide as the region, cues stack from the bottom edge in the order of `cues`, and the overflow is clipped. When `scroll` is true the older cues move up over 0.433 seconds as a newer one starts, as the WebVTT rendering rules ask. A cue whose region is not listed keeps its own placement |
 | `bitmap_cues` | The bitmap cues of those tracks that are active at the current time, each `{id, start_us, end_us, width, height}` with `id` a string; pixels do not cross the ABI |
 
 `preferences` is the result of `ResolveCaptionPreferences`: the field-by-field merge of the user's `text.*` settings

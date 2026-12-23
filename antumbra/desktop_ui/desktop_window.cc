@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_locale.h>
+#include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
@@ -316,7 +317,8 @@ class DesktopWindow::Impl final
   }
 
   bool PlayVast(std::string_view response,
-                std::function<void(std::string_view)> on_error) {
+                std::function<void(std::string_view)> on_error,
+                std::function<void(const std::string&)> open_click_through) {
 #ifdef LUX_DESKTOP_ADS
     if (ad_call_active_ || !OnAdControlSequence() || ad_session_) {
       return false;
@@ -332,7 +334,7 @@ class DesktopWindow::Impl final
     }
     auto session = std::make_unique<DesktopAdSession>(
         player_, *port_, *driver_, width, height, ad_beacons_,
-        url_opener_ ? url_opener_ : UrlOpener(OpenUrlWithSystemBrowser));
+        std::move(open_click_through));
     const bool accepted = session->Play(response, std::move(on_error));
     if (!session->Done()) {
       ad_session_ = std::move(session);
@@ -341,6 +343,7 @@ class DesktopWindow::Impl final
 #else
     static_cast<void>(response);
     static_cast<void>(on_error);
+    static_cast<void>(open_click_through);
     return false;
 #endif
   }
@@ -354,13 +357,6 @@ class DesktopWindow::Impl final
 #endif
   }
 
-  void SetUrlOpener(UrlOpener opener) {
-#ifdef LUX_DESKTOP_ADS
-    url_opener_ = std::move(opener);
-#else
-    static_cast<void>(opener);
-#endif
-  }
   [[nodiscard]] std::uint64_t RefreshCount() const { return refresh_count_; }
   [[nodiscard]] std::uint64_t EventCount() const { return event_count_; }
 
@@ -703,7 +699,6 @@ class DesktopWindow::Impl final
 #ifdef LUX_DESKTOP_ADS
   std::shared_ptr<umbra::ads::BeaconDispatcher> ad_beacons_;
   std::unique_ptr<DesktopAdSession> ad_session_;
-  UrlOpener url_opener_;
   bool ad_call_active_ = false;
 #endif
   umbra::player::Subscription config_watch_;
@@ -767,14 +762,18 @@ bool DesktopWindow::RenderFrame() { return impl_->RenderFrame(); }
 
 bool DesktopWindow::PlayVast(std::string_view response,
                              std::function<void(std::string_view)> on_error) {
-  return impl_->PlayVast(response, std::move(on_error));
+  return impl_->PlayVast(response, std::move(on_error),
+                         [](const std::string& url) {
+                           static_cast<void>(SDL_OpenURL(url.c_str()));
+                         });
 }
 
 void DesktopWindow::ResumeAd() { impl_->ResumeAd(); }
 
-void internal::DesktopWindowAccess::SetUrlOpener(
-    DesktopWindow& window, std::function<void(const std::string&)> opener) {
-  window.impl_->SetUrlOpener(std::move(opener));
+bool internal::DesktopWindowAccess::PlayVast(
+    DesktopWindow& window, std::string_view response,
+    std::function<void(const std::string&)> open_click_through) {
+  return window.impl_->PlayVast(response, {}, std::move(open_click_through));
 }
 
 std::uint64_t internal::DesktopWindowAccess::RefreshCount(

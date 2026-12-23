@@ -1,7 +1,5 @@
 #include "lux/desktop_ui/desktop_ad_session.h"
 
-#include <SDL3/SDL_misc.h>
-
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -77,14 +75,11 @@ std::shared_ptr<ads::BeaconDispatcher> CreateDesktopAdBeacons(
       absl::Milliseconds(settings.Get(settings::kAdsBeaconTimeoutMs)), nullptr);
 }
 
-void OpenUrlWithSystemBrowser(const std::string& url) {
-  static_cast<void>(SDL_OpenURL(url.c_str()));
-}
-
 DesktopAdSession::DesktopAdSession(
     umbra::player::Player& player, penumbra::Port& port,
     umbra::ui::UiDriver& driver, int width, int height,
-    std::shared_ptr<ads::BeaconDispatcher> beacons, UrlOpener open_url)
+    std::shared_ptr<ads::BeaconDispatcher> beacons,
+    std::function<void(const std::string&)> open_click_through)
     : player_(player),
       port_(port),
       driver_(driver),
@@ -96,7 +91,7 @@ DesktopAdSession::DesktopAdSession(
                 driver.Dispatch(std::move(event));
               },
               {.pause_on_click = true,
-               .open_click_through = std::move(open_url),
+               .open_click_through = std::move(open_click_through),
                .on_refused = {}}),
       manager_(ManagerOptions(player), *this, *this,
                [this](const ads::AdErrorEvent& event) {
