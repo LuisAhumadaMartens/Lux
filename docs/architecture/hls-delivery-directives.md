@@ -123,15 +123,40 @@ start the new playlist at the live edge without a tune-in request.
 
 For a live stream, the subtitle loader waits for the selected audio and video
 playlists and for the subtitle track to be enabled. It uses the same report
-cache and delivery directives.
+cache and delivery directives for the first request.
 If the cache has no matching report or the directed request fails, the loader
 requests the plain playlist.
-Each subtitle track still loads one snapshot. Subtitle requests run
-independently of the audio and video refresh schedule. If any of the settings
-for rendition reports, low-latency mode or blocking reloads are off, subtitle
-playlists load during track discovery. With all three settings on, on-demand
-streams load subtitle playlists once the player identifies the presentation as
-static.
+Subtitle requests run independently of the audio and video refresh schedule. If
+any of the settings for rendition reports, low-latency mode or blocking reloads
+are off, subtitle playlists load as soon as the source opens. With all three
+settings on, on-demand streams load subtitle playlists once the player
+identifies the presentation as static.
+
+## Subtitle playlist reloads
+
+A subtitle playlist without `EXT-X-ENDLIST` is reloaded with a plain request.
+The next request follows one target duration after a playlist that added a
+segment, and half a target duration after one that did not (RFC 8216, section
+6.3.4). Only segments with a new media sequence number are fetched, and a failed
+segment is fetched again after the next reload. A failed or unreadable reload
+of a live playlist is retried after 1, 2, 4, 8 and 16 seconds, then every
+30 seconds. A subtitle failure never fails playback. Reloads stop at
+`EXT-X-ENDLIST` and while the track is disabled, and resume when the
+application enables it.
+
+## Subtitle timing
+
+Playback of a multivariant playlist rebases audio and video onto the
+presentation timeline, which starts at zero whatever the first container
+timestamp is. A WebVTT segment with `X-TIMESTAMP-MAP` is timed on the container
+clock, so its cues take the same shift as the video of the same discontinuity.
+The loader holds such a segment until the first sample of that discontinuity
+has fixed the shift. Other segments start where their media segment starts: on
+a live stream the loader matches it to the video playlist by
+`EXT-X-PROGRAM-DATE-TIME`, or by media sequence number without one.
+
+A cue repeated in the next segment is stored once. A cue that begins before the
+presentation timeline is clipped to it.
 
 Which rendition to switch to, and when, stays with the ABR rules. Switching
 only at `INDEPENDENT=YES` part boundaries needs part fetching, which belongs to
