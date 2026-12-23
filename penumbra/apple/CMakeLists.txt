@@ -328,6 +328,9 @@ if(LUX_BUILD_TESTS)
       --executable "$<TARGET_FILE:penumbra_apple_conformance_test>"
       --output "${CMAKE_CURRENT_BINARY_DIR}/apple_port_conformance_report.json"
       --port AppleSampleBuffer
+      --ran AppleSampleBuffer:LifecycleConformance
+      --ran AppleSampleBuffer:SeekTicketConformance
+      --ran AppleSampleBuffer:CapabilityConformance
       --ran AppleSampleBuffer:PresentationConformance)
   set_tests_properties(penumbra_apple_conformance_report PROPERTIES TIMEOUT 300)
 endif()
