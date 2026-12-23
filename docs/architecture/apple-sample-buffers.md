@@ -177,10 +177,21 @@ and `enqueue_ahead` is set to its maximum so that feeding a whole clip never wai
 The suites that build players from the kit's synthetic streams reach the port through `PortHarness::AdaptPlayerConfig`.
 The Apple harness gives each synthetic stream the codec configuration of the fixture clip and the punch-out output
 mode, so the port builds real format descriptions; the four-byte samples are never decoded because the renderers of
-the stepped session discard them. The suites that need a data request hook, error injection, a clock step, texture
-output, a vsync or audio drive, an HTTP server or a truncation guard report their cases as skipped. The
-`penumbra_apple_conformance_report` test checks that no case fails, that the report lists no unexpected result and that
-the suites which can run in full did.
+the stepped session discard them. Error injection goes through `InjectApplePlayerErrorForTesting`, which delivers the
+event under the player's current seek ticket. The transport and byte-stream cases run against a loopback HTTP server
+inside the test process, through the port's own `URLSession` transport.
+
+The suites that need a data request hook, a clock step, texture output, a vsync or audio drive, a stepped transport,
+an elementary stream, a byte stream that the case can hold back, or a truncation guard report their cases as skipped.
+The `penumbra_apple_conformance_report` test checks that no case fails, that the report lists no unexpected result and
+that the suites and cases which can run did.
+
+The byte-stream provider sends `Accept-Encoding: identity` unless the caller set that header. `URLSession` otherwise
+offers compression on its own, and the provider refuses an encoded response because its byte offsets and length do not
+match the resource.
+
+A `URLSession` task names the protocol only in the metrics it gathers as it finishes, so the response head of this
+port reports the protocol as unknown and the completion metrics carry it.
 
 Three rules of the contract showed up while the suites were enabled. A write, an end of stream, a seek or a flush
 never makes the next grant usable before it returns: the player withholds grants during the call and issues them from a
@@ -191,9 +202,9 @@ AAC track, answers `kUnimplemented` without consuming the grant, which agrees wi
 
 ## Not covered yet
 
-The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead`, the HTTP, stream provider, component, error injection and
-truncation cases of the port conformance kit, and the runs on the reference devices (including a real background and
-foreground cycle) remain in
+The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead`, the component, elementary
+stream, stepped-transport and truncation cases of the port conformance kit, and the runs on the reference devices
+(including a real background and foreground cycle) remain in
 [#204](https://github.com/LuisAhumadaMartens/Lux/issues/204). The port activates the audio session through
 `ApplePortOptions::audio_session_factory`; it does not yet hand the display layer to a UI, which belongs to the
 SwiftUI renderer. The audio path is [#205](https://github.com/LuisAhumadaMartens/Lux/issues/205), described in

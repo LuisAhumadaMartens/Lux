@@ -2955,6 +2955,73 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return manifest::TimelineStartDate(*config_.presentation);
   }
 
+  bool IsHlsLive() const {
+    return hls_live_timeline_ &&
+           config_.presentation->type == manifest::PresentationType::kDynamic &&
+           AreHlsTargetsResolved();
+  }
+
+  HlsTextPlacement PlaceHlsTextSegment(const manifest::Segment& segment) const {
+    if (!hls_live_timeline_) {
+      return {.start = segment.start,
+              .container_offset = penumbra::TimeDelta::Zero()};
+    }
+    const std::shared_ptr<const manifest::Track>& track =
+        video_track_ != nullptr ? video_track_ : audio_track_;
+    if (track == nullptr) {
+      return {};
+    }
+    return {.start = AlignedSegmentStart(*track, segment),
+            .container_offset =
+                ContainerOffset(*track, segment.discontinuity_sequence)};
+  }
+
+  std::optional<penumbra::TimeDelta> ContainerOffset(
+      const manifest::Track& track, std::int64_t discontinuity_sequence) const {
+    std::optional<penumbra::TimeDelta> shift;
+    if (shared_rebase_.anchor == discontinuity_sequence) {
+      shift = hls_live_shift_;
+    } else if (const auto known =
+                   shared_rebase_.shifts.find(discontinuity_sequence);
+               known != shared_rebase_.shifts.end()) {
+      shift = known->second;
+    }
+    if (!shift.has_value()) {
+      return std::nullopt;
+    }
+    return (track.timeline.ToPresentation(penumbra::MediaTime::Zero()) -
+            penumbra::MediaTime::Zero()) +
+           *shift;
+  }
+
+  static std::optional<penumbra::MediaTime> AlignedSegmentStart(
+      const manifest::Track& track, const manifest::Segment& segment) {
+    const manifest::SegmentIndex* index = track.segments.Index();
+    if (index == nullptr || index->empty()) {
+      return std::nullopt;
+    }
+    const manifest::Segment first = index->At(0);
+    if (segment.program_date_time.has_value() &&
+        first.program_date_time.has_value()) {
+      return first.start +
+             penumbra::TimeDelta::FromMicroseconds(absl::ToInt64Microseconds(
+                 *segment.program_date_time - *first.program_date_time));
+    }
+    const std::int64_t position =
+        segment.sequence_number - first.sequence_number;
+    const auto size = static_cast<std::int64_t>(index->size());
+    if (position >= 0 && position < size) {
+      return index->At(static_cast<std::size_t>(position)).start;
+    }
+    const std::int64_t duration = segment.duration.InMicroseconds();
+    if (position < 0) {
+      return first.start +
+             penumbra::TimeDelta::FromMicroseconds(duration * position);
+    }
+    return index->End() +
+           penumbra::TimeDelta::FromMicroseconds(duration * (position - size));
+  }
+
   bool OnPlaylistFailover(fetch::StreamKind kind) {
     if (pending_seek_.has_value()) {
       return false;
@@ -6093,6 +6160,16 @@ std::optional<absl::Time> AdaptiveSource::DateAt(
 
 std::optional<absl::Time> AdaptiveSource::TimelineStartDate() const {
   return impl_ == nullptr ? std::nullopt : impl_->TimelineStartDate();
+}
+
+bool AdaptiveSource::IsHlsLive() const {
+  return impl_ != nullptr && impl_->IsHlsLive();
+}
+
+HlsTextPlacement AdaptiveSource::PlaceHlsTextSegment(
+    const manifest::Segment& segment) const {
+  return impl_ == nullptr ? HlsTextPlacement{}
+                          : impl_->PlaceHlsTextSegment(segment);
 }
 
 absl::Status AdaptiveSource::SelectRendition(fetch::StreamKind kind,

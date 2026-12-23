@@ -88,7 +88,9 @@ renderer computes the playhead between frames from `section("seek_bar").playhead
 `web/lux_ui.d.mts` declares the six sections, the frame, the effect detail, and the options. The sections are written
 by hand from the section documents in [UI projection](ui-projection.md#section-documents).
 Menus use `modes.rtl`. Controls and sliders use `modes.control_bar_rtl`, which is absent from older sections
-whose control bars always ran left to right.
+whose control bars always ran left to right. `modes.video_fit` is absent from older sections too and means `contain`.
+The element sets `data-fit` on its root from it, and the stylesheet gives the `video`, the `canvas` and the poster
+`object-fit` of `contain`, `cover` or `fill` to match.
 `web/lux_ui_schema.mjs` holds the same shapes as run-time schemas. It is a test helper and is not part of the SDK.
 
 `LuxUiIntent`, `LuxUiSection`, `LuxUiLayout`, `LuxUiPresentation`, `LuxUiDirection` and `LuxUiEffect` repeat the

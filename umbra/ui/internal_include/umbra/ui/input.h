@@ -180,6 +180,9 @@ struct CaptionsChanged {
   bool animate = false;
 };
 struct FrameLate {};
+struct SystemMotionChanged {
+  bool reduced = false;
+};
 struct AnimationEnvironmentChanged {
   bool low_memory = false;
   bool power_saving = false;
@@ -195,7 +198,7 @@ using EngineEvent = std::variant<
     AdPlaybackPaused, AdPlaybackResumed, AdBufferingStarted, AdBufferingEnded,
     AdCountdownChanged, AdSkipAvailable, AdBreakEnded, LiveEdgeChanged,
     AdMarkersChanged, PictureChanged, CaptionsChanged, FrameLate,
-    AnimationEnvironmentChanged>;
+    AnimationEnvironmentChanged, SystemMotionChanged>;
 
 struct RegisterControl {
   std::string name;

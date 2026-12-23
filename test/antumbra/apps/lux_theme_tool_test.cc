@@ -16,6 +16,7 @@
 #include "absl/strings/escaping.h"
 #include "absl/strings/str_cat.h"
 #include "corpus_support.h"
+#include "font_test_support.h"
 #include "gtest/gtest.h"
 #include "manifest_test_support.h"
 #include "penumbra/desktop/openssl_crypto_provider.h"
@@ -24,7 +25,9 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/bundle.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/font_sanitiser.h"
 #include "umbra/theme/theme_files.h"
+#include "woff2_encoder.h"
 
 namespace lux::theme_tool {
 namespace {
@@ -34,6 +37,8 @@ namespace base = umbra::base;
 using theme::corpus_testing::CorpusCase;
 using theme::corpus_testing::LoadCorpus;
 using theme::corpus_testing::Materialise;
+using theme::font_testing::FontSpec;
+using theme::font_testing::TrueTypeFont;
 using theme::manifest_testing::Edit;
 using theme::manifest_testing::FilesFor;
 using theme::manifest_testing::Parse;
@@ -100,7 +105,14 @@ class ThemeToolTest : public testing::Test {
 
   [[nodiscard]] theme::ThemeFiles Files(
       const std::map<std::string, std::string>& colours) const {
-    return FilesFor(Serialise(manifest_), theme::EmbeddedContract(), colours);
+    theme::ThemeFiles files =
+        FilesFor(Serialise(manifest_), theme::EmbeddedContract(), colours);
+    files["fonts/example-sans-variable.woff2"] = Woff2(FontSpec{});
+    return files;
+  }
+
+  [[nodiscard]] static std::string Woff2(const FontSpec& spec) {
+    return EncodeWoff2(TrueTypeFont(spec)).value_or("");
   }
 
   [[nodiscard]] std::filesystem::path Folder(
@@ -179,6 +191,80 @@ TEST_F(ThemeToolTest, CheckAcceptsAThemeFolder) {
       << outcome.out;
 }
 
+TEST_F(ThemeToolTest, CheckRejectsAFontTheSanitiserRefuses) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] = "not a font";
+  const Outcome outcome = Run({"check", Folder("badfont", files).string()});
+  EXPECT_EQ(outcome.status, kExitRejected);
+  EXPECT_NE(outcome.err.find("theme.font.format"), std::string::npos)
+      << outcome.err;
+}
+
+TEST_F(ThemeToolTest, CheckAcceptsAHintedFontBecausePackStripsIt) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] =
+      Woff2(FontSpec{.glyphs = 3,
+                     .hinting_tables = true,
+                     .glyph_instructions = true,
+                     .composite_instructions = true});
+  const Outcome outcome = Run({"check", Folder("hinted", files).string()});
+  EXPECT_EQ(outcome.status, kExitOk) << outcome.err;
+}
+
+TEST_F(ThemeToolTest,
+       PackStoresTheRewrittenFontAndABundleCheckHoldsItToRuntimeRules) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] =
+      Woff2(FontSpec{.glyphs = 3,
+                     .hinting_tables = true,
+                     .glyph_instructions = true,
+                     .composite_instructions = true});
+  const std::string output = (root_ / "font.luxtheme").string();
+  const Outcome packed =
+      Run({"pack", Folder("fontpack", files).string(), "-o", output});
+  ASSERT_EQ(packed.status, kExitOk) << packed.err;
+  std::vector<theme::Diagnostic> diagnostics;
+  const auto unpacked = theme::UnpackBundle(ReadBytes(output), diagnostics);
+  ASSERT_TRUE(unpacked.has_value());
+  const std::string& stored = unpacked->at("fonts/example-sans-variable.woff2");
+  EXPECT_EQ(stored.substr(0, 4), "wOF2");
+  EXPECT_NE(stored, files.at("fonts/example-sans-variable.woff2"));
+  EXPECT_EQ(Run({"check", output}).status, kExitOk);
+}
+
+TEST_F(ThemeToolTest, CheckingABundleWithAHintedFontRejectsIt) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] =
+      Woff2(FontSpec{.glyphs = 2,
+                     .hinting_tables = true,
+                     .glyph_instructions = false,
+                     .composite_instructions = false});
+  const std::string folder = Folder("handmade", files).string();
+  std::vector<theme::Diagnostic> diagnostics;
+  const auto read = theme::PackBundle(files, diagnostics);
+  ASSERT_TRUE(read.has_value());
+  const std::string bundle = (root_ / "handmade.luxtheme").string();
+  std::ofstream(bundle, std::ios::binary) << *read;
+  const Outcome outcome = Run({"check", bundle});
+  EXPECT_EQ(outcome.status, kExitRejected);
+  EXPECT_NE(outcome.err.find("theme.font.hinting"), std::string::npos)
+      << outcome.err;
+  EXPECT_EQ(Run({"check", folder}).status, kExitOk);
+}
+
+TEST_F(ThemeToolTest, PackRefusesAFontOverTheLimitsAndWritesNothing) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] =
+      Woff2(FontSpec{.glyphs = theme::kMaxFontGlyphs + 1});
+  const std::string output = (root_ / "never-font.luxtheme").string();
+  const Outcome outcome =
+      Run({"pack", Folder("glyphs", files).string(), "-o", output});
+  EXPECT_EQ(outcome.status, kExitRejected);
+  EXPECT_NE(outcome.err.find("theme.font.glyphs"), std::string::npos)
+      << outcome.err;
+  EXPECT_FALSE(std::filesystem::exists(output));
+}
+
 TEST_F(ThemeToolTest, CheckRejectsABrokenThemeWithDiagnostics) {
   Edit(manifest_, "remove", "/id", base::JsonValue{});
   const Outcome outcome =
@@ -225,8 +311,8 @@ TEST_F(ThemeToolTest, StrictAcceptsAContrastWarning) {
 
 TEST_F(ThemeToolTest, PackIsByteIdenticalAcrossRunsAndPrintsTheDigest) {
   const std::string folder = Valid("pack").string();
-  const std::string first = (root_ / "first.luxtheme").string();
-  const std::string second = (root_ / "second.luxtheme").string();
+  const std::string first = (root_ / "first.lux").string();
+  const std::string second = (root_ / "second.lux").string();
   const Outcome one = Run({"pack", folder, "-o", first});
   const Outcome two = Run({"pack", "--output", second, folder});
   ASSERT_EQ(one.status, kExitOk) << one.err;
@@ -250,7 +336,7 @@ TEST_F(ThemeToolTest, PackWritesTheCanonicalBundleWithNormalisedSvg) {
   theme::ThemeFiles files = Files(PassingColours());
   files["icons/play.svg"] =
       R"(<svg viewBox="0 0 24 24"><rect x="1" y="1" width="2" height="2"/></svg>)";
-  const std::string output = (root_ / "play.luxtheme").string();
+  const std::string output = (root_ / "play.lux").string();
   const Outcome outcome =
       Run({"pack", Folder("svg", files).string(), "-o", output});
   ASSERT_EQ(outcome.status, kExitOk) << outcome.err;
@@ -270,14 +356,14 @@ TEST_F(ThemeToolTest, PackNamesTheBundleAfterTheThemeWhenGivenNoOutput) {
   std::filesystem::current_path(previous);
   ASSERT_EQ(outcome.status, kExitOk) << outcome.err;
   EXPECT_TRUE(
-      std::filesystem::exists(root_ / "cat.lux.theme.harbour-0.1.0.luxtheme"));
+      std::filesystem::exists(root_ / "cat.lux.theme.harbour-0.1.0.lux"));
 }
 
 TEST_F(ThemeToolTest, CheckingAPackedBundleGivesTheFolderDiagnostics) {
   Edit(manifest_, "remove", "/icons/play", base::JsonValue{});
   const std::string folder =
       Folder("both", Files(ContrastWarningColours())).string();
-  const std::string bundle = (root_ / "both.luxtheme").string();
+  const std::string bundle = (root_ / "both.lux").string();
   ASSERT_EQ(Run({"pack", folder, "-o", bundle}).status, kExitOk);
   const Outcome from_folder = Run({"check", folder});
   const Outcome from_bundle = Run({"check", bundle});
@@ -289,7 +375,7 @@ TEST_F(ThemeToolTest, CheckingAPackedBundleGivesTheFolderDiagnostics) {
 
 TEST_F(ThemeToolTest, PackRefusesARejectedThemeAndWritesNothing) {
   Edit(manifest_, "remove", "/id", base::JsonValue{});
-  const std::string output = (root_ / "never.luxtheme").string();
+  const std::string output = (root_ / "never.lux").string();
   const Outcome outcome = Run(
       {"pack", Folder("bad", Files(PassingColours())).string(), "-o", output});
   EXPECT_EQ(outcome.status, kExitRejected);
@@ -299,7 +385,7 @@ TEST_F(ThemeToolTest, PackRefusesARejectedThemeAndWritesNothing) {
 TEST_F(ThemeToolTest, StrictPackRefusesAWarningTheLooseCheckAllows) {
   Edit(manifest_, "remove", "/icons/play", base::JsonValue{});
   const std::string folder = Folder("loose", Files(PassingColours())).string();
-  const std::string output = (root_ / "loose.luxtheme").string();
+  const std::string output = (root_ / "loose.lux").string();
   EXPECT_EQ(Run({"pack", "--strict", folder, "-o", output}).status,
             kExitRejected);
   EXPECT_FALSE(std::filesystem::exists(output));
@@ -308,7 +394,7 @@ TEST_F(ThemeToolTest, StrictPackRefusesAWarningTheLooseCheckAllows) {
 }
 
 TEST_F(ThemeToolTest, PackTakesAFolderNotABundle) {
-  const std::string bundle = (root_ / "in.luxtheme").string();
+  const std::string bundle = (root_ / "in.lux").string();
   ASSERT_EQ(Run({"pack", Valid("source").string(), "-o", bundle}).status,
             kExitOk);
   const Outcome outcome = Run({"pack", bundle, "-o", (root_ / "out").string()});
@@ -317,7 +403,7 @@ TEST_F(ThemeToolTest, PackTakesAFolderNotABundle) {
 }
 
 TEST_F(ThemeToolTest, ACorruptBundleIsRejected) {
-  const std::string bundle = (root_ / "corrupt.luxtheme").string();
+  const std::string bundle = (root_ / "corrupt.lux").string();
   std::ofstream(bundle, std::ios::binary) << R"({"bundle":1,"files":)";
   const Outcome outcome = Run({"check", bundle});
   EXPECT_EQ(outcome.status, kExitRejected);
@@ -376,7 +462,7 @@ TEST_F(ThemeToolTest, JsonOutputReportsARejectionAndAPackedDigest) {
 
   Edit(manifest_, "set", "/id",
        base::JsonValue{std::string("cat.lux.theme.harbour")});
-  const std::string output = (root_ / "json.luxtheme").string();
+  const std::string output = (root_ / "json.lux").string();
   const Outcome packed = Run({"pack", "--json", "-o", output,
                               Folder("jp", Files(PassingColours())).string()});
   ASSERT_EQ(packed.status, kExitOk) << packed.out;

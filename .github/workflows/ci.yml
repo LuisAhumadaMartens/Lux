@@ -465,6 +465,10 @@ jobs:
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
         run: node scripts/caption-layer.browser.test.mjs
+      - name: Test the video fit in headless Chromium
+        if: env.WASM_CONFORMANCE == 'true'
+        working-directory: src/tools/site
+        run: node scripts/video-fit.browser.test.mjs
       - name: Test the player element against the golden UI scenarios in headless Chromium
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site

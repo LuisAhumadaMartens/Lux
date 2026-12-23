@@ -126,6 +126,7 @@ export declare const LuxUiIntent: Readonly<{
 export type LuxUiIntentName = keyof typeof LuxUiIntent;
 export type LuxUiIntentKind = LuxUiIntentName | (typeof LuxUiIntent)[LuxUiIntentName];
 export type LuxUiLayoutName = "desktop" | "mobile" | "tv";
+export type LuxUiVideoFitName = "contain" | "cover" | "stretch";
 export type LuxUiLayoutKind = LuxUiLayoutName | (typeof LuxUiLayout)[keyof typeof LuxUiLayout];
 export type LuxUiPresentationName = keyof typeof LuxUiPresentation;
 export type LuxUiPresentationKind = LuxUiPresentationName | (typeof LuxUiPresentation)[LuxUiPresentationName];
@@ -281,6 +282,7 @@ export interface LuxUiModesSection {
   readonly layout: LuxUiLayoutName;
   readonly rtl: boolean;
   readonly control_bar_rtl?: boolean;
+  readonly video_fit?: LuxUiVideoFitName;
 }
 
 export interface LuxUiSections {

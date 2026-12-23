@@ -466,6 +466,17 @@ Nothing starts while the controls are hidden or the player is not visible, wheth
 (`AnimationEnvironmentChanged` with `visible` false) or in picture-in-picture, except `loading`, `buffering` and
 `error`; `controls.show` and `controls.hide` are the transition itself and start whenever the player is visible.
 
+Reduced motion follows `ui.motion.reduce`. With `always` or `never` the setting decides; with `platform` the machine
+uses the system preference the renderer last reported with `SystemMotionChanged`. `UiConfig::reduced_animation_slots`
+is the bit set of the slots whose theme animation has a `reduced` variant. While motion is reduced, a start or loop
+for one of those slots carries `reduced`, which asks the renderer to play the variant. Any other start carries
+`at_end`, and any other loop `static_icon`. A change applies to the next slot start; a loop that is already running
+changes at once. The announcements and the spinner state are the same with and without reduced motion.
+
+The desktop window reports the macOS preference while the setting is `platform`. The C ABI projects neither the
+animation section nor a way to report the system preference yet, so a player that uses it honours `always` and
+`never` only.
+
 The section's `give_way` flag is set under low memory, power saving or thermal pressure
 (`AnimationEnvironmentChanged`), and for two seconds after each `FrameLate`. While it is set, every start carries
 `at_end`, which asks the renderer to jump to the end state, and every loop carries `static_icon`, which asks for the
