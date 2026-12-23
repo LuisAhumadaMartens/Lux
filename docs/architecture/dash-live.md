@@ -216,3 +216,21 @@ instead retain the MPD's numbering, which is part of their segment URLs.
 The refresh controller owns its timer and request cancellation. Tests use
 `TestTaskEnvironment`, the fake HTTP transport and fixed wall clocks; they do
 not wait on real time or contact a timing service.
+
+## Side-loaded subtitles
+
+The adaptive source hands the player every presentation it commits: the one it
+starts with, each MPD refresh and each extension of a template series. The
+player keeps one text track for each subtitle or caption adaptation set, matched
+across periods by kind, label and language, and requests the segments that are
+new in each presentation, newest first and at most four at a time.
+
+A segment is requested once. A failed segment is requested again with a later
+presentation, three times in all, and a failed initialisation segment with each
+later presentation. Nothing is requested while the track is disabled. A
+subtitle failure never fails playback.
+
+Cues in `wvtt` and `stpp` samples are placed by the period start and
+`presentationTimeOffset`, the same mapping as audio and video. A plain WebVTT
+or TTML segment starts where its media segment starts. A cue repeated in a
+later segment is stored once.

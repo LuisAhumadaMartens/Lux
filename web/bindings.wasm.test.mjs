@@ -349,11 +349,14 @@ assert.equal(LuxPlayer.instances.size, baseline);
   const player = LuxPlayer.create(module);
   const ui = LuxUi.create(player, { layout: "desktop", requestFrame: null });
   const frame = ui.takeFrame();
-  assert.equal(frame.changed, 0b111111);
-  assert.equal(frame.versions.length, luxUiSectionNames.length);
+  assert.equal(frame.changed, 0b1100000111111);
+  assert.equal(frame.versions.length, 13);
   for (const name of luxUiSectionNames) {
     assert.deepEqual(validateSection(name, ui.section(name)), [], name);
   }
+  assert.equal(ui.section("layout").active, false);
+  assert.equal(ui.section("progress").rest, "buffered");
+  ui.reportContexts({ scheme: "light", contrast: "high", density: "phone", motion: "reduced", dynamicRange: "hdr" });
   assert.equal(ui.section("modes").phase, "idle");
   assert.equal(ui.section("modes").layout, "desktop");
   const effects = [];

@@ -1135,6 +1135,32 @@ TEST(TextTrackRoutingTest, RoutesDashStppEmbeddedImagesWithCompositionTiming) {
   EXPECT_DOUBLE_EQ(track.bitmap_cues().front().end_time, 104.0);
 }
 
+TEST(TextTrackRoutingTest, ARepeatedDashStppCueAppearsOnce) {
+  TextTrack track(TextTrackKind::kSubtitles, "stpp", "en", 65536);
+  const std::string payload =
+      "<tt xmlns='http://www.w3.org/ns/ttml'><body><div>"
+      "<p begin='10s' end='11s'>again</p></div></body></tt>";
+  const std::string later =
+      "<tt xmlns='http://www.w3.org/ns/ttml'><body><div>"
+      "<p begin='10s' end='11s'>again</p><p begin='11s' end='12s'>after</p>"
+      "</div></body></tt>";
+  DashTextTiming timing;
+  timing.timeline.media_origin = penumbra::MediaTime::FromSeconds(10.0);
+  timing.timeline.presentation_origin = penumbra::MediaTime::FromSeconds(0.0);
+  for (const std::string* document : {&payload, &later}) {
+    penumbra::EncodedSample sample =
+        TextSample(std::vector<uint8_t>(document->begin(), document->end()));
+    sample.pts = penumbra::Timestamp{
+        .value = 10'000'000, .time_base = penumbra::kMicrosecondTimeBase};
+    sample.duration = penumbra::Timestamp{
+        .value = 4'000'000, .time_base = penumbra::kMicrosecondTimeBase};
+    ASSERT_TRUE(LoadDashStppSample(track, sample, sample.pts, timing));
+  }
+  ASSERT_EQ(track.cues().size(), 2U);
+  EXPECT_DOUBLE_EQ(track.cues().front().start_time, 0.0);
+  EXPECT_DOUBLE_EQ(track.cues().back().start_time, 1.0);
+}
+
 namespace {
 
 std::vector<std::pair<double, std::string>> CueStarts(const TextTrack& track) {

@@ -555,7 +555,11 @@ desktop preset turns it `ON`, so a local build fails on the diagnostics the
 Linux jobs fail on. Clang builds also enable
 `-Wmissing-designated-field-initializers`, which Apple Clang does not include
 in `-Wextra`, and `-Wunused-member-function`, Clang's counterpart of GCC's
-`-Wunused-function` for class members.
+`-Wunused-function` for class members. GCC also rejects a range-based `for` loop whose reference variable binds a
+temporary built from each string literal, as in `for (const std::string& name : {"a", "b"})`. Clang does not report
+that loop, so with `LUX_WARNINGS_AS_ERRORS` on, a native build of a Git checkout runs
+`tools/ci/check_range_loops.py`, which fails on it. Declare the variable by value, for example as
+`std::string_view`. The check reads only loops written over a list of literals; GCC in CI covers the rest.
 `LUX_BUILD_UI` defaults to `OFF`, and every desktop preset turns it `ON`. It adds
 the headless `umbra::ui` module and its tests; see [the UI page](docs/architecture/ui.md).
 Ads will receive their own opt-in option when that module arrives.

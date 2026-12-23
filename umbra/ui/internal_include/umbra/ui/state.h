@@ -208,6 +208,7 @@ struct UiState {
   PipRequestRegion pip_request;
   ScrubRegion scrub;
   FocusRegion focus;
+  std::optional<ControlId> ad_focus_return;
   std::optional<double> track_distance_px;
   std::optional<TimeChoice> time_choice;
   std::vector<CustomControl> custom;
