@@ -4,3 +4,6 @@
 -keep class cat.lux.core.Lux {
     public static int apiVersion();
 }
+-keep class cat.lux.port.LuxVideoCodec { *; }
+-keep class cat.lux.port.LuxPlaceholderSurface { *; }
+-keep class cat.lux.port.LuxVsync { *; }
