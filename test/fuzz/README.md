@@ -51,8 +51,9 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `theme_bundle_fuzzer` | The `.lux` bundle reader: arbitrary bytes give a bounded set of theme files or diagnostics, a valid result packs again, and the manifest validator reads it |
 | `lottie_import_fuzzer` | The `lux-theme import-lottie` converter: arbitrary bytes give animation tracks and decorations or a diagnostic per unsupported feature, for every animation slot, within the track and keyframe limits |
 | `theme_colour_fuzzer` | Theme colours: any JSON value is read as a colour or rejected, and every accepted colour maps to finite channels from 0 to 1 in all three palettes |
-| `theme_manifest_fuzzer` | The theme contract validator: a `theme.json`, a base token file and an icon cut from the fuzz input at NUL bytes, checked as an ordinary and as an official theme, which must give a verdict that agrees with the diagnostics and never crash. The seeds come from the [theme corpus](../../design/contract/corpus) |
-| `theme_svg_fuzzer` | Theme SVG icons, including path data, basic shapes, and local paint references |
+| `theme_manifest_fuzzer` | The theme contract validator: a `theme.json`, a base token file and an icon cut from the fuzz input at NUL bytes, checked as an ordinary and as an official theme, which must give a verdict that agrees with the diagnostics and never crash. The seeds come from the [theme corpus](../../design/contract/corpus) and the official themes |
+| `theme_resolver_fuzzer` | The runtime theme resolver: one fuzzed file replaces a file of an official theme (classic unless the script names another) or of the corpus base theme, and a fuzzed selection of contexts, palette, options and token overrides is resolved. A registered theme must resolve every selection without options or overrides in a context it offers, a published palette must hold finite colours from 0 to 1, and the palette must not decide whether a selection resolves |
+| `theme_svg_fuzzer` | Theme SVG icons, including path data, basic shapes, and local paint references. The seeds include the icons and decorations of the official themes |
 | `source_sniffer_fuzzer` | The [source-type sniffer](../../docs/architecture/data-sources.md#source-type-detection): the 4 KiB to 64 KiB budget, the need-more-bytes contract and that extension and `Content-Type` never override a signature |
 | `png_decoder_fuzzer` | The PNG decoder behind the TTML image profile: corrupt chunks, deflate streams, filters, palettes and interlacing under tight size limits |
 | `ttml_parser_fuzzer` | The bounded TTML parser: arbitrary XML bytes, secure rejection of DTD and entity declarations, depth limits and cue-count limits |
@@ -75,6 +76,10 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `hls_playlist_update_fuzzer` | HLS playlist refresh and live-window segment merging |
 | `hls_delta_playlist_fuzzer` | LL-HLS delta playlist merging and blocking-reload request state |
 | `scenario_fuzzer` | The `lux-cli --scenario` JSON reader and step validator ([scenario](../../docs/architecture/playback-evidence.md#scenario)): arbitrary bytes give either steps or an error message, never both, and never a crash |
+
+The theme fuzzers take their official themes from [`themes/index.json`](../../themes/index.json), so a new official
+theme becomes a seed without further changes. The build packs each one into a bundle with
+`theme_bundle_seed_packer` as a seed for `theme_bundle_fuzzer`; no packed copy is committed.
 
 ## Layout
 

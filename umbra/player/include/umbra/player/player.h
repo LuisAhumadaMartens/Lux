@@ -33,6 +33,8 @@ class PlayerAccess;
 
 enum class FastSeekSnap { kPrevious, kNearest };
 
+enum class VideoOutputResult { kAccepted, kUnsupported, kRejected };
+
 struct PlayerOptions {
   std::function<void(std::function<void()> task,
                      std::chrono::microseconds delay)>
@@ -123,6 +125,7 @@ class Player {
   bool set_volume(double volume);
   [[nodiscard]] bool muted() const;
   void set_muted(bool muted);
+  VideoOutputResult SetVideoOutput(void* native_window);
 
   [[nodiscard]] std::optional<MediaError> error() const;
   [[nodiscard]] std::vector<AudioTrack> audio_tracks() const;

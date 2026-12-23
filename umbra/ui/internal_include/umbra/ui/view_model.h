@@ -134,6 +134,38 @@ struct LayoutSection {
   friend bool operator==(const LayoutSection&, const LayoutSection&) = default;
 };
 
+struct ProgressSection {
+  std::uint64_t version = 0;
+  bool visible = false;
+  bool awake = false;
+  ProgressRest rest = ProgressRest::kBuffered;
+  ProgressWake wake = ProgressWake::kAlways;
+  std::int64_t proximity_px = 24;
+  ProgressKnob knob = ProgressKnob::kAlways;
+  ProgressSegments segments = ProgressSegments::kNone;
+  ProgressPreview preview = ProgressPreview::kTime;
+  IdleMode idle = IdleMode::kHidden;
+  TimeMode time_mode = TimeMode::kElapsedTotal;
+  bool time_toggle = false;
+  friend bool operator==(const ProgressSection&,
+                         const ProgressSection&) = default;
+};
+
+struct AnimationLoop {
+  AnimationSlot slot = AnimationSlot::kLoading;
+  bool static_icon = false;
+  friend bool operator==(const AnimationLoop&, const AnimationLoop&) = default;
+};
+
+struct AnimationSection {
+  std::uint64_t version = 0;
+  bool give_way = false;
+  std::vector<AnimationStart> starts;
+  std::vector<AnimationLoop> loops;
+  friend bool operator==(const AnimationSection&,
+                         const AnimationSection&) = default;
+};
+
 enum class PlaybackPhase {
   kIdle,
   kLoading,
@@ -185,6 +217,8 @@ struct ViewModel {
   AnnouncementsSection announcements;
   ModesSection modes;
   LayoutSection layout;
+  ProgressSection progress;
+  AnimationSection animations;
 };
 
 [[nodiscard]] std::vector<ControlView> DeriveControls(const UiState& state,
