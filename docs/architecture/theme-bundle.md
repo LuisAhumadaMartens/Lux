@@ -66,6 +66,7 @@ a dot, or use a character outside `a-z`, `0-9`, `.`, `_` and `-`. The rules are 
 No string in a JSON file may look like an address: `scheme://`, a leading `//`, or the schemes `data:`, `javascript:`,
 `file:`, `blob:`, `mailto:`, `tel:`, `about:`, `http:`, `https:` and `ftp:`. The diagnostic names the file and the
 member as a JSON Pointer (`theme.json.address`).
+The one exception is a `$schema` member at the root of a JSON file whose value starts with `https://`. Editors read it and the player never fetches it.
 
 ## SVG icons and decorations
 
@@ -102,6 +103,7 @@ token path. It returns false when it reports an error. A warning does not change
 | Settings | `theme.settings.key` names a key that is not themeable; `theme.settings.member` rejects `ui.video.fit`, `ui.size.mode` and `ui.size.aspect_ratio` in `settings`; `theme.settings.required`, `value` and `limit`; `theme.option.*` check option names, declared values, defaults and overlays |
 | Layouts | `theme.layout.class`, `slots`, `slot`, `rest`, `region`, `item`, `control`, `unplaceable`, `limit`, `surface`, `name` and `defaults`; `theme.layout.progress` allows progress once; `theme.layout.grow` allows one growing item in a row; `theme.layout.placement` requires each declared slot and the rest slot exactly once |
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
+| Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
 | Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` is a warning for each replaceable icon the theme leaves out, and `theme.icon.required` is the error that replaces it when `ValidationOptions::official` is set; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
 
 Token ranges follow the contract: opacity from 0 to 1, a layer not below 0, a dimension of at least 0 in `px` or
@@ -115,8 +117,8 @@ font, then the system font, which is always last. Setting values are checked for
 aspect ratios and the fill mode are checked against their values. The settings registry checks the remaining
 settings when the theme layer is applied.
 
-The validator checks the font family token but not the font files or animations; those belong to later issues of the theming programme. Colour
-mapping and contrast are checked by the resolver described below. The test corpus in
+The validator checks the font family token but not the font files; those belong to a later issue of the theming programme. Animations are
+checked as described in the next section. Colour mapping and contrast are checked by the resolver described below. The test corpus in
 `tools/design/theme_contract_cases.json` also drives the validator: every case the schema accepts must produce no
 error, apart from a layout that declares a rest slot and never places it, which the validator rejects by design.
 
@@ -127,6 +129,52 @@ each layout's classes, slots, rest slot and regions in the contract order `top`,
 `ThemeResolver::Layouts` returns the set of the theme it loaded. `LayoutSelector::Select` picks a layout for a class
 and keeps the previous one when it fails. `umbra::ui` places controls in the selected layout; see
 [Theme layouts](ui.md#theme-layouts).
+
+## Animations
+
+`animations` in `theme.json` follows ADR-0069's "Animation". The validator reads each slot with the bounds of the
+contract (`animations.limits`, the property lists and the slot table in `contract.json`) and checks the references that
+the schema cannot:
+
+- **Targets.** A target is `icon`, `icon.<part>`, `decoration.<name>`, `region.<name>`, `items`, `knob`, `track` or
+  `preview`, and its kind must be one the slot allows. A part must exist in at least one icon of the slot, as the
+  theme's own file or the embedded artwork. A decoration must be one the theme declares and a region one the contract
+  names. `path`, `trim`, `dash_offset`, `clip`, `fill`, `stroke` and the gradient stop properties act on vector content
+  only, so they take `icon`, `icon.<part>` or `decoration.<name>`. Two tracks may not animate the same property of one
+  target.
+- **Morphs.** The values of a `path` track are icons the theme may replace or decorations, and those of a `clip` track
+  are decorations. `from` and `to` stand for the icons of the slot, and `volume` accepts nothing else. All sources of
+  one track must have matching topology: the same parts by `id` (or by position when a shape has none) and, for each
+  part, the same subpaths, the same number of segments in each and the same closure. A part has at most 256 segments
+  (`theme.animation.morph.limit`).
+- **Rest.** A transition ends at rest, with full opacity, no offset, a scale of 1, a rotation that is a multiple of
+  360 degrees, an untrimmed stroke, no dash offset and the outline of that state's icon, wherever the state it reaches
+  draws the target. A reversible slot (`playPause`, `captionsToggle`, `fullscreenToggle` and `scrub`) is checked at
+  both ends, because playing it backwards reaches the first state. A forwards slot (`controls.show`, `volume`,
+  `error`) is checked at its end only. `controls.hide`, `seek` and every loop have no end state to check, and the
+  `preview` of `scrub` is not drawn before scrubbing. Colour keyframes are not checked against the target's own token,
+  which depends on the renderer.
+- **Reduced motion.** A `reduced` variant may animate `opacity`, `fill`, `stroke` and `stop_color` only. A transition
+  lasts at most 200 ms and a loop at least 1000 ms.
+
+The resolver publishes `ResolvedTheme::animations` for the selection's motion context. In the `reduced` context a slot
+that has a `reduced` variant plays it, and a slot without one is absent, which means the player shows the end state or
+the static icon. Each resolved animation holds explicit values:
+
+| Part | Resolved form |
+|------|---------------|
+| Offsets | Every keyframe keeps its offset. The easing of a keyframe shapes the segment to the next keyframe |
+| Easing | `linear`, a cubic Bézier as four numbers (a motion token is read from the resolved tokens and must be a `cubicBezier`), or the samples of a spring |
+| Spring | The unit step response of the mass, spring and damper, over the time it takes the envelope to fall below one thousandth, sampled at 64 evenly spaced points and rounded to six decimal places. The last sample is exactly 1, and an under-damped spring overshoots |
+| Colour tracks | Each segment is sampled along the OKLCH path between the two token colours (shortest hue arc, progress clamped to 0 to 1) and mapped into the selected palette. Segments are split until linear interpolation of the encoded values stays within ΔEOK 0.01 at seven points inside each part, which keeps it within the 0.02 the ADR allows, alpha included. An easing that cannot be sampled within that tolerance is `theme.animation.colour`. The easing is folded into the samples, so a colour keyframe is always linear |
+| Stagger | The track keeps `stagger_ms`. Target *n* starts *n* times that later, and the player caps the total at 400 ms (`kMaxTotalStaggerMs`) |
+
+Two checks need the tokens, so they run in the resolver for every context. A keyframe that names a token that is
+missing or has the wrong type is `theme.animation.token`. A flash is a pair of opposing changes of at least 0.1 in
+opacity or in relative luminance. An animation that flashes more than three times in any second, counting the repeated
+passes of a loop and the back and forth of an alternating loop, is `theme.animation.flash`. A colour keyframe of a loop
+must reach 3:1 against `color.surface.base` in all three palettes, with its alpha composited over that surface, because a loop has no end state at rest
+(`theme.animation.contrast`).
 
 ## Resolving a theme
 
@@ -216,6 +264,25 @@ resolved: the platform draws them, and `theme.icon.route` rejects a theme that s
 The strict check for official themes is `ValidateTheme` with `ValidationOptions::official` set: a replaceable icon the
 theme omits is then a `theme.icon.required` error instead of a `theme.icon.omitted` warning. The `--strict` mode of the
 future `lux-theme check` command sets that option.
+
+## Official themes
+
+Official themes live in `themes/<name>/`, and `themes/index.json` lists them in order. The file holds `format`, which
+is `1`, and `themes`, a list of objects with exactly an `id` and a `path`. The first entry is the default look. The
+`id` is the reverse-DNS identifier of the theme and `path` is a lower-case folder name under `themes/`.
+`python3 tools/design/check_themes.py` rejects an index that is malformed, lists a folder that does not exist, lists
+a theme twice, or disagrees with the `id` in a manifest. It also rejects a folder under `themes/` that the index
+does not list. With `--tool` it runs `lux-theme check --strict` on every listed theme and fails on any error. A
+contrast warning does not fail the check.
+
+The first official theme is `themes/classic/`. It holds the look that Lux shipped before themes, with no visual
+change: the primitive, semantic and component tokens and their five contexts in `tokens/`, one icon file for each
+replaceable icon in `icons/`, a two-row layout for desktop and mobile and a TV variant, and the settings that the
+contract marks as required. `python3 tools/design/generate_theme_icons.py` writes the icon files from
+`design/icons/icons.json`, so the embedded fallback artwork and the theme's own icons cannot differ.
+
+A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
+the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
 
 ## Limits
 
