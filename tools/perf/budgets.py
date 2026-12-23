@@ -45,6 +45,7 @@ SOURCE_KINDS = {
     "benchmark": 2,
     "callgrind": 2,
     "file-size": 1,
+    "install-size": 1,
     "wasm-size": 3,
     "wasm-memory": 1,
     "js-heap": 1,
@@ -146,9 +147,9 @@ def check_measured(entry, label, root, problems):
             problems.append(f"{label}: enforced_by must name an existing file")
     elif "enforced_by" in entry:
         problems.append(f"{label}: only a ci gate names enforced_by")
-    if kind == "artifact-size" and (gate, entry.get("metric"), entry.get("unit")) != (
-            "ci", "package-size", "bytes"):
-        problems.append(f"{label}: artifact-size needs a ci package-size budget in bytes")
+    if kind in ("artifact-size", "install-size") and (
+            gate, entry.get("metric"), entry.get("unit")) != ("ci", "package-size", "bytes"):
+        problems.append(f"{label}: {kind} needs a ci package-size budget in bytes")
     if kind == "callgrind" and (gate, entry.get("metric"), entry.get("unit")) != (
             "ci", "parser-instructions", "count"):
         problems.append(f"{label}: callgrind budgets are ci parser-instructions budgets in count")

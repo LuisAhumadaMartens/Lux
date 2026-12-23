@@ -10,9 +10,9 @@ from unittest import mock
 
 import classify_changes
 
-FULL = "cxx=true\ntokens=true\ncpp_reference=true\nav_sync=true\n"
-CODE = "cxx=true\ntokens=false\ncpp_reference=false\nav_sync=false\n"
-DOCS = "cxx=false\ntokens=false\ncpp_reference=false\nav_sync=false\n"
+FULL = "cxx=true\ntokens=true\ncpp_reference=true\nav_sync=true\nshaders=true\n"
+CODE = "cxx=true\ntokens=false\ncpp_reference=false\nav_sync=false\nshaders=false\n"
+DOCS = "cxx=false\ntokens=false\ncpp_reference=false\nav_sync=false\nshaders=false\n"
 
 class ClassifyChangesTest(unittest.TestCase):
     def setUp(self):
@@ -85,8 +85,8 @@ class ClassifyChangesTest(unittest.TestCase):
         self.write("README.md")
         self.compare(self.commit(), "push")
         self.assertEqual(self.decisions(), dict.fromkeys(
-            ("cxx", "wasm", "tokens", "cpp_reference", "site", "av_sync", "parser_perf", "gcc"),
-            "true"))
+            ("cxx", "wasm", "tokens", "cpp_reference", "site", "av_sync", "shaders",
+             "parser_perf", "gcc"), "true"))
         self.assertEqual(classify_changes.changed_markdown(), ["README.md"])
 
     def test_literal_unicode_and_newline_documentation_paths(self):
@@ -259,12 +259,12 @@ class ClassifyChangesTest(unittest.TestCase):
         self.compare(self.commit())
         self.assertEqual(
             self.output(),
-            "cxx=false\ntokens=false\ncpp_reference=true\nav_sync=false\n")
+            "cxx=false\ntokens=false\ncpp_reference=true\nav_sync=false\nshaders=false\n")
         self.write("umbra/base/include/umbra/base/base.h")
         self.compare(self.commit())
         self.assertEqual(
             self.output(),
-            "cxx=true\ntokens=false\ncpp_reference=true\nav_sync=false\n")
+            "cxx=true\ntokens=false\ncpp_reference=true\nav_sync=false\nshaders=false\n")
 
     def test_design_token_path_filter(self):
         tokens = [
@@ -290,12 +290,12 @@ class ClassifyChangesTest(unittest.TestCase):
         self.compare(self.commit())
         self.assertEqual(
             self.output(),
-            "cxx=false\ntokens=true\ncpp_reference=false\nav_sync=false\n")
+            "cxx=false\ntokens=true\ncpp_reference=false\nav_sync=false\nshaders=false\n")
         self.write("themes/classic/tokens/semantic.tokens.json")
         self.compare(self.commit())
         self.assertEqual(
             self.output(),
-            "cxx=true\ntokens=true\ncpp_reference=false\nav_sync=false\n")
+            "cxx=true\ntokens=true\ncpp_reference=false\nav_sync=false\nshaders=false\n")
 
     def test_site_path_filters(self):
         site = [
@@ -325,6 +325,20 @@ class ClassifyChangesTest(unittest.TestCase):
         for path in other:
             with self.subTest(path=path):
                 self.assertFalse(classify_changes.is_site_input(path))
+
+    def test_shader_inputs_select_the_shader_check(self):
+        for path in ("penumbra/desktop/video/shaders/ui.frag.hlsl",
+                     "penumbra/desktop/video/shaders/generated/ui.frag.spv",
+                     "tools/shaders/generate.py",
+                     "cmake/ports/sdl3-shadercross/portfile.cmake"):
+            with self.subTest(path=path):
+                self.assertTrue(classify_changes.is_shader_input(path))
+        for path in ("penumbra/desktop/video/presenter.cc", "docs/architecture/desktop-video.md"):
+            with self.subTest(path=path):
+                self.assertFalse(classify_changes.is_shader_input(path))
+        self.write("penumbra/desktop/video/shaders/ui.frag.hlsl")
+        self.compare(self.commit())
+        self.assertEqual(self.decisions()["shaders"], "true")
 
     def test_av_sync_path_filter(self):
         paths = [

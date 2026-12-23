@@ -18,6 +18,7 @@ class ClassifyAndroidTest(unittest.TestCase):
                      "test/penumbra_android_video/instrumented_jni.cc",
                      "cmake/toolchains/android-vcpkg.cmake", "CMakeLists.txt", "vcpkg.json",
                      "tools/layering/allowlist.json",
+                     "perf/budgets.yaml", "tools/perf/budgets.py",
                      "docs/architecture/android-packaging.md"):
             with self.subTest(path=path):
                 self.assertTrue(is_android_input(path))

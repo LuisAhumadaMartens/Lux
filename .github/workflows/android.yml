@@ -13,6 +13,7 @@ on:
       - antumbra/apps/android-sample/**
       - cmake/**
       - docs/architecture/android-packaging.md
+      - perf/budgets.yaml
       - penumbra/android/**
       - penumbra/interface/**
       - penumbra/protocol/**
@@ -27,6 +28,7 @@ on:
       - tools/ci/classify_android.py
       - tools/ci/require_android_jobs.py
       - tools/layering/**
+      - tools/perf/budgets.py
       - umbra/**
       - vcpkg.json
   schedule:
@@ -202,6 +204,8 @@ jobs:
           done
           test -s antumbra/apps/android-sample/build/outputs/apk/release/android-sample-release.apk
           ls -l antumbra/android/*/build/outputs/aar antumbra/apps/android-sample/build/outputs/apk/release
+          python3 tools/perf/budgets.py check-artifact-size size-android-aar \
+            antumbra/android/core/build/outputs/aar/lux-core-release.aar
 
       - name: Upload the AARs and the R8 sample app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

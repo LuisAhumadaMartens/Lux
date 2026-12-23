@@ -22,9 +22,12 @@ BACKOFF_FLOOR_SECONDS = 0.45
 UNAVAILABLE_HOLD_PARTS = 2
 MINIMUM_BLOCKING_REQUESTS = 6
 BASE_OPTIONS = ("--set", "hls.live.start_offset_ms=1500")
+OUTAGE_OPTIONS = ("--set", "hls.live.start_offset_ms=3000")
 LIVE_SEGMENTS = ("/seg.7.ts", "/seg.8.ts", "/seg.9.ts")
 FINAL_SEGMENT = 9
 MINIMUM_PARTS = 3
+JOIN_STARTUP_SECONDS = 3.0
+JOIN_TOLERANCE_US = 500000
 PART_ORIGIN = {"part_hold_back_seconds": 4.0, "hold_hinted_parts": True}
 FAILING_HINT_ORIGIN = {"part_hold_back_seconds": 4.0}
 STEP_ORIGIN = {"part_hold_back_seconds": 4.0, "history_segments": 0,
@@ -275,6 +278,26 @@ def check_no_hints(origin):
     return problems
 
 
+def check_join(origin, evidence):
+    playing = next((record for record in evidence
+                    if record.get("event") == "playing"), None)
+    first = next((record for record in evidence
+                  if record["kind"] == "video_presented"), None)
+    if playing is None or first is None:
+        return ["missing playing event or presented frame at the join"]
+    problems = []
+    join = playing["current_time_us"]
+    if join <= 0:
+        problems.append(f"the join position is {join} us")
+    delay = (first["t"] - playing["t"]) / 1e9
+    if delay > JOIN_STARTUP_SECONDS:
+        problems.append(f"the first frame came {delay:.2f} s after playing")
+    if abs(first["pts_us"] - join) > JOIN_TOLERANCE_US:
+        problems.append(f"the first frame is at {first['pts_us']} us, the join "
+                        f"position is {join} us")
+    return problems
+
+
 def playlist_requests_of(origin, rendition):
     return [request for request in origin.playlist_requests()
             if request.rendition == rendition and not request.is_multivariant()]
@@ -362,6 +385,9 @@ def check_bandwidth_step(origin, evidence):
 
 
 SCENARIOS = {scenario.name: scenario for scenario in (
+    Scenario("join", check=check_join, capture_evidence=True),
+    Scenario("join-parts", origin=PART_ORIGIN, check=check_join,
+             capture_evidence=True),
     Scenario("blocking-reload", check=check_blocking),
     Scenario("polling", options=("--set", "hls.ll.blocking_reload=false"),
              check=check_polling),
@@ -376,7 +402,8 @@ SCENARIOS = {scenario.name: scenario for scenario in (
     Scenario("unavailable",
              faults=(ll_hls_origin.Fault("blocking", 5, status=503,
                                          hold_parts=UNAVAILABLE_HOLD_PARTS),),
-             origin=PART_ORIGIN, check=check_unavailable, capture_evidence=True),
+             origin=PART_ORIGIN, options=OUTAGE_OPTIONS,
+             check=check_unavailable, capture_evidence=True),
     Scenario("parts", origin=PART_ORIGIN, check=check_parts),
     Scenario("failing-hints", origin=FAILING_HINT_ORIGIN,
              check=check_failing_hints),
