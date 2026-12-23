@@ -1038,8 +1038,8 @@ bool PlaybackStateMachine::SelectAudioTrack(std::string_view id) {
 
 bool PlaybackStateMachine::SelectTextTrack(std::string_view id) {
   assert(sequence_.CalledOnValidSequence());
-  if (!url_source_.has_value() || url_player_ == nullptr ||
-      !url_description_.has_value()) {
+  if (!url_source_.has_value() || !url_description_.has_value() ||
+      error_.has_value()) {
     return false;
   }
   if (auto gap = CheckUrlPlayerGap(UrlPlayerGap::kSelectTextTrack,
@@ -1047,11 +1047,17 @@ bool PlaybackStateMachine::SelectTextTrack(std::string_view id) {
     RaiseUrlGap(std::move(*gap));
     return false;
   }
-  if (!url_player_->SelectTextTrack(id).ok()) {
+  if (url_player_ != nullptr && !url_player_->SelectTextTrack(id).ok()) {
     return false;
   }
   url_text_choice_ = std::string(id);
   return true;
+}
+
+std::vector<penumbra::UrlTrack> PlaybackStateMachine::UrlTextTracks() const {
+  assert(sequence_.CalledOnValidSequence());
+  return url_description_.has_value() ? url_description_->text_tracks
+                                      : std::vector<penumbra::UrlTrack>{};
 }
 
 bool PlaybackStateMachine::SelectVideoTrack(std::string_view id) {
@@ -2174,7 +2180,8 @@ void PlaybackStateMachine::RestoreUrlSelections() {
                                 const std::vector<penumbra::UrlTrack>& tracks) {
     return choice.has_value() &&
            std::ranges::any_of(tracks, [&choice](const penumbra::UrlTrack& t) {
-             return t.id == *choice && !t.selected;
+             return choice->empty() ? t.selected
+                                    : t.id == *choice && !t.selected;
            });
   };
   if (url_audio_choice_.has_value() &&

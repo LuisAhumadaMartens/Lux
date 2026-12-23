@@ -89,6 +89,7 @@
 #include "umbra/player/time_ranges.h"
 #include "umbra/player/timed_metadata.h"
 #include "umbra/player/tracks.h"
+#include "umbra/player/url_text_tracks.h"
 #include "umbra/settings/platform.h"
 #include "umbra/settings/setting_types.h"
 #include "umbra/settings/setting_value.h"
@@ -1111,15 +1112,18 @@ class Player::Impl {
     if (!src_set_) {
       ReportPlaybackPath(std::nullopt);
       machine_.Load(nullptr);
+      url_text_tracks_.Clear();
       return;
     }
     if (LoadThroughUrlPlayer(settings)) {
+      url_text_tracks_.Clear();
       return;
     }
     const auto max_mpd_bytes =
         static_cast<std::size_t>(settings.Get(settings::kDashMpdMaxBytes));
     machine_.Load(
         [this, max_mpd_bytes] { return ResolveSource(max_mpd_bytes); });
+    url_text_tracks_.Clear();
   }
 
   void ConfigureDecryption(const settings::Snapshot& settings) {
@@ -3025,6 +3029,8 @@ class Player::Impl {
     if (video_selection_changed) {
       QueueTrackEvent(pipeline::MediaEventType::kVideoTracksChange);
     }
+    url_text_tracks_.Sync(machine_.UrlTextTracks(),
+                          static_cast<size_t>(cue_budget_kb_) * 1024);
   }
 
   void UpdateQoeEnabled() {
@@ -3049,6 +3055,9 @@ class Player::Impl {
   std::unique_ptr<EvidenceStream> evidence_;
   TextTrackList tracks_;
   pipeline::PlaybackStateMachine machine_;
+  internal::UrlTextTracks url_text_tracks_{
+      tracks_,
+      [this](std::string_view id) { return machine_.SelectTextTrack(id); }};
   std::unique_ptr<pipeline::PlaybackStateMachine> ad_machine_;
   bool ad_play_denied_ = false;
   std::atomic<LogLevel> log_level_;
