@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -148,6 +149,9 @@ struct TextSegmentTiming {
                                       const penumbra::EncodedSample& sample,
                                       penumbra::Timestamp composition_pts,
                                       DashTextTiming timing);
+void LoadDashWvttSamples(TextTrack& track,
+                         std::span<const penumbra::EncodedSample> samples,
+                         DashTextTiming timing);
 [[nodiscard]] TextTrackMetadata MetadataForManifestTextTrack(
     const manifest::SwitchingSet& switching_set);
 [[nodiscard]] TextTrackMetadata MetadataForHlsTextRendition(

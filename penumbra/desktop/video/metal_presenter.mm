@@ -1426,6 +1426,7 @@ absl::StatusOr<OverlayFrame> MetalPresenter::Impl::BuildOverlay() {
     return frame.status();
   }
   if (absl::Status status = ValidateOverlayFrame(*frame, info); !status.ok()) {
+    overlay_source_->DiscardOverlay();
     return status;
   }
   return frame;

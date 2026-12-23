@@ -88,7 +88,9 @@ class WebEvidenceTest(unittest.TestCase):
         android = self.report()
         android.update(browser="android-chrome", platform="android", version="133.0.6943.141")
         self.write(android, "android-chrome.json")
-        with patch.object(generate, "WEB_RESULTS", self.directory):
+        with patch.object(generate, "WEB_RESULTS", self.directory), patch.object(
+            generate, "AD_RESULTS", self.directory / "ads"
+        ):
             outputs = generate.render()
         original = generate.render_document(generate.load())
         self.assertEqual(outputs[generate.RELEASE], generate.render_release(generate.load()))

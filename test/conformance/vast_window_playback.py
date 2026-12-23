@@ -49,7 +49,8 @@ def run_cases(test_binary, environment, server):
             skipped = True
         elif name in {"PauseControlHoldsTheCreativeUntilPlay", "PreRollControlsLeaveNewContentPaused",
                       "BandPausePreservesAPendingContentPlayRequest",
-                      "PostRollControlsLeaveEndedContentAtTheEnd", "ClickThroughPauseResumesOnTheFirstActivation"}:
+                      "PostRollControlsLeaveEndedContentAtTheEnd", "ClickThroughPauseResumesOnTheFirstActivation",
+                      "PlaybackKeyPausesAndResumesTheCreative"}:
             counts = [server.get_count(path) - previous for path, previous in zip(tracked, before)]
             if counts != [1, 1]:
                 sys.exit(f"{name} sent {counts[0]} pause and {counts[1]} resume beacons")

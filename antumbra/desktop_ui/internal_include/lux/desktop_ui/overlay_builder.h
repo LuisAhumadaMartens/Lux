@@ -6,9 +6,11 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
@@ -19,6 +21,7 @@
 #include "lux/desktop_ui/system_fallback.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "umbra/player/text_track.h"
+#include "umbra/theme/svg_icon.h"
 
 namespace lux::desktop_ui {
 
@@ -42,8 +45,12 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
     before_build_ = std::move(before_build);
   }
 
+  absl::Status SetIcons(IconSet icons);
+  absl::Status RedrawIcon(IconId icon, const umbra::theme::SvgIcon& source);
+
   absl::StatusOr<penumbra::desktop::OverlayFrame> BuildOverlay(
       const penumbra::desktop::OverlayTargetInfo& target) override;
+  void DiscardOverlay() override;
 
   [[nodiscard]] std::size_t VertexCount() const { return vertices_.size(); }
   [[nodiscard]] std::size_t BatchCount() const { return batches_.size(); }
@@ -75,7 +82,8 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
     bool used = false;
   };
 
-  UiOverlayBuilder(std::shared_ptr<const FontFace> font, int glyph_atlas_size);
+  UiOverlayBuilder(std::shared_ptr<const FontFace> font, int glyph_atlas_size,
+                   IconSet icons);
 
   bool Build(const penumbra::desktop::OverlayTargetInfo& target,
              bool allow_failure);
@@ -92,6 +100,7 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
       const std::shared_ptr<const umbra::player::BitmapCue>& image);
   void AppendImage(const ImageCommand& image, float density);
   void CollectImageUpdates();
+  absl::Status EnsureIcons(float density);
   void CollectAtlasUpdates();
 
   std::shared_ptr<const FontFace> font_;
@@ -99,13 +108,15 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   std::shared_ptr<const SystemFallback> system_fallback_;
   std::shared_ptr<const CaptionFonts> caption_fonts_;
   GlyphAtlas atlas_;
-  IconSdfAtlas icons_;
+  IconSet icon_set_;
+  std::optional<IconCoverageAtlas> icons_;
   DrawList draw_list_;
   std::function<void()> before_build_;
   std::vector<penumbra::desktop::OverlayVertex> vertices_;
   std::vector<penumbra::desktop::OverlayBatch> batches_;
   std::vector<penumbra::desktop::OverlayAtlasUpdate> updates_;
   std::vector<std::uint8_t> glyph_region_;
+  std::vector<std::uint8_t> icon_region_;
   std::map<const umbra::player::BitmapCue*, ResidentImage> images_;
   std::vector<std::vector<std::uint8_t>> image_pixels_;
   std::vector<penumbra::desktop::OverlayImageUpdate> image_updates_;
@@ -115,6 +126,7 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   std::uint32_t batch_start_ = 0;
   bool icons_sent_ = false;
   bool glyphs_sent_ = false;
+  bool keep_releases_ = false;
 };
 
 }
