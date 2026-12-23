@@ -32,6 +32,7 @@ export interface LuxSettingDescriptor {
   readonly apply: LuxSettingApply;
   readonly audience: "integrator" | "end_user";
   readonly stability: "stable" | "experimental";
+  readonly themeable?: "no" | "optional" | "required";
   readonly since: string;
   readonly deprecated: boolean;
   readonly replacement: string;
