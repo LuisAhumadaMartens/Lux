@@ -4934,5 +4934,39 @@ export const settingsPanelDescriptors = [
     "deprecated": false,
     "replacement": "",
     "themeable": "optional"
+  },
+  {
+    "key": "ui.video.fit",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "contain",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "contain",
+        "description": "Show the whole picture inside the box and leave the rest to the fill."
+      },
+      {
+        "value": "cover",
+        "description": "Fill the box with the picture and crop what falls outside it."
+      },
+      {
+        "value": "stretch",
+        "description": "Distort the picture to the box."
+      }
+    ],
+    "description": "How the picture sits in the player box. Captions and controls are laid out in the box, so cover never pushes a caption out of view. A theme sets it with the manifest member fit. Apple and Android apply it once their presenters land.",
+    "apply": "live",
+    "audience": "end_user",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
   }
 ];

@@ -237,6 +237,15 @@ is then checked as a `graphic` pair, at 3:1 in all three palettes, against `colo
 control bar that the platform button sits on. The message names the member and the
 background, and a failure rejects the selection like any other contrast error.
 
+## Theme-layer settings
+
+`ResolvedTheme::settings` holds the values the theme layer of the settings registry takes from the theme: the
+manifest members `fit`, `sizing` and `aspectRatio` under the keys the contract names (`ui.video.fit`,
+`ui.size.mode` and `ui.size.aspect_ratio`), the entries of `settings`, and the `settings` overlay of the value each
+option has in the selection, which wins over the theme's own value. A member the theme leaves out has no entry, so
+the lower layers decide. `Store::ReplaceTheme` takes these entries when a theme is selected, and an integrator or
+user value outranks them key by key, as [settings](settings.md) describes.
+
 ## Projecting a theme
 
 `ResolvedTheme` also holds the icons: `ThemeResolver::Create` resolves every replaceable icon of the contract, from the
