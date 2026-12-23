@@ -123,10 +123,12 @@ void SkipSeparators(std::string_view& rest) {
 }
 
 const Quote* OpeningQuote(std::string_view rest) {
-  const auto* const found = std::ranges::find_if(
-      kQuotes,
-      [&](const Quote& quote) { return rest.starts_with(quote.open); });
-  return found == kQuotes.end() ? nullptr : &*found;
+  for (const Quote& quote : kQuotes) {
+    if (rest.starts_with(quote.open)) {
+      return &quote;
+    }
+  }
+  return nullptr;
 }
 
 void ReadQuotedNames(std::string_view rest, std::vector<std::string>& names) {
