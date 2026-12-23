@@ -89,6 +89,7 @@ export function defaultSections(overrides = {}) {
       layout: overrides.layout ?? "desktop",
       rtl: overrides.rtl ?? false,
       control_bar_rtl: overrides.controlBarRtl ?? overrides.rtl ?? false,
+      video_fit: overrides.videoFit ?? "contain",
     },
   };
 }

@@ -108,6 +108,7 @@ void DesktopVideoSink::SetDisplaySettings(const DisplaySettings& display) {
   }
   hdr_output_ = display.hdr_output;
   tone_mapping_ = display.tone_mapping;
+  fit_ = display.fit;
   presenter_->SetDisplayRateMatch(display.rate_match);
 }
 
@@ -127,6 +128,7 @@ absl::Status DesktopVideoSink::RunFrame(MediaTime media_time) {
   request.hdr_static_metadata = hdr_static_metadata_;
   request.hdr_output = hdr_output_;
   request.tone_mapping = tone_mapping_;
+  request.fit = fit_;
   if (!due.has_value()) {
     return presenter_->Present(request);
   }
