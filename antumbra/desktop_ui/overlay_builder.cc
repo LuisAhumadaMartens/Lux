@@ -18,6 +18,7 @@
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/font_face.h"
+#include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/glyph_atlas.h"
 #include "lux/desktop_ui/icons.h"
@@ -25,6 +26,7 @@
 #include "penumbra/desktop/video/video_geometry.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/text_track.h"
+#include "umbra/theme/svg_icon.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -152,6 +154,9 @@ absl::Status UiOverlayBuilder::RedrawIcon(IconId icon,
       return status;
     }
   }
+  if (!icons_.has_value()) {
+    return absl::InternalError("icon atlas is unavailable");
+  }
   if (absl::Status status = icons_->Redraw(icon, source); !status.ok()) {
     return status;
   }
@@ -240,7 +245,7 @@ void UiOverlayBuilder::AppendBox(const RoundedRectCommand& box, float density) {
 void UiOverlayBuilder::AppendIcon(const IconCommand& icon, float density) {
   const float width = icon.rect.width * density;
   const float height = icon.rect.height * density;
-  if (width <= 0 || height <= 0) {
+  if (width <= 0 || height <= 0 || !icons_.has_value()) {
     return;
   }
   const float scale = icons_->CellScale();

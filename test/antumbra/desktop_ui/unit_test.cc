@@ -36,6 +36,7 @@
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/strings.h"
+#include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
@@ -423,7 +424,7 @@ TEST_F(IconAtlasTest, CellsTileTheAtlasWithoutOverlap) {
     EXPECT_FLOAT_EQ(cell.v1 * static_cast<float>(atlas->Height()),
                     static_cast<float>(region.y + region.height));
   }
-  const float glyph = static_cast<float>(kIconGridUnits * 2);
+  const auto glyph = static_cast<float>(kIconGridUnits * 2);
   EXPECT_FLOAT_EQ(atlas->CellScale(),
                   static_cast<float>(atlas->CellSize()) / glyph);
 }

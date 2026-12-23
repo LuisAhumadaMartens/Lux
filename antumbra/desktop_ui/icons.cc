@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -150,21 +151,26 @@ absl::Status IconCoverageAtlas::Redraw(IconId icon,
   }
   const IconAtlasRegion region = CellRegion(icon);
   const auto stride = static_cast<std::size_t>(width_);
+  const std::span<std::uint8_t> atlas(pixels_);
+  const std::span<const std::uint8_t> glyph_pixels(bitmap->pixels);
+  const auto glyph_size = static_cast<std::size_t>(glyph_);
   for (int row = 0; row < cell_; ++row) {
-    std::uint8_t* destination =
-        pixels_.data() + (static_cast<std::size_t>(region.y + row) * stride) +
+    const std::size_t offset =
+        (static_cast<std::size_t>(region.y + row) * stride) +
         static_cast<std::size_t>(region.x);
+    const std::span<std::uint8_t> line =
+        atlas.subspan(offset, static_cast<std::size_t>(cell_));
+    std::ranges::fill(line, std::uint8_t{0});
     const int glyph_row = row - kIconCellPadding;
     if (glyph_row < 0 || glyph_row >= glyph_) {
-      std::fill_n(destination, cell_, std::uint8_t{0});
       continue;
     }
-    std::fill_n(destination, kIconCellPadding, std::uint8_t{0});
-    std::copy_n(
-        bitmap->pixels.data() + (static_cast<std::size_t>(glyph_row) * glyph_),
-        glyph_, destination + kIconCellPadding);
-    std::fill_n(destination + kIconCellPadding + glyph_, kIconCellPadding,
-                std::uint8_t{0});
+    const std::span<std::uint8_t> target =
+        line.subspan(static_cast<std::size_t>(kIconCellPadding), glyph_size);
+    std::ranges::copy(
+        glyph_pixels.subspan(static_cast<std::size_t>(glyph_row) * glyph_size,
+                             glyph_size),
+        target.begin());
   }
   if (dirty_.has_value()) {
     const int left = std::min(dirty_->x, region.x);

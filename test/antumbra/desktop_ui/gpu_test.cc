@@ -650,8 +650,9 @@ DrawList IconGrid() {
   constexpr float kGap = 8.0F;
   DrawList list;
   for (std::size_t index = 0; index < kIconCount; ++index) {
+    const std::size_t row_index = index / kColumns;
     const auto column = static_cast<float>(index % kColumns);
-    const auto row = static_cast<float>(index / kColumns);
+    const auto row = static_cast<float>(row_index);
     list.DrawIcon(Rect{kGap + (column * (kCell + kGap)),
                        kGap + (row * (kCell + kGap)), kCell, kCell},
                   static_cast<IconId>(index), Rgba{1.0F, 1.0F, 1.0F, 1.0F});
