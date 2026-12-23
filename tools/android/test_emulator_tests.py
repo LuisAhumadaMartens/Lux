@@ -178,6 +178,13 @@ class InstrumentedRunTest(unittest.TestCase):
         self.assertEqual(self.run_instrumented(adb)[0], 0)
         self.assertEqual(adb.calls[0][:3], ("install", "-t", "-r"))
 
+    def test_check_jni_is_enabled_before_the_tests_start(self):
+        adb = FakeAdb(instrument_output=INSTRUMENTATION_OK)
+        self.run_instrumented(adb)
+        enable = adb.calls.index(("shell", "setprop", "debug.checkjni", "1"))
+        start = next(index for index, call in enumerate(adb.calls) if call[:2] == ("shell", "am"))
+        self.assertLess(enable, start)
+
     def test_failing_crashed_and_empty_runs_fail(self):
         for output in (INSTRUMENTATION_FAILED, INSTRUMENTATION_CRASHED, ""):
             with self.subTest(output=output[:40]):

@@ -34,6 +34,7 @@ them is still caught. Abseil and `Threads::Threads` are not: they encapsulate th
 The `lux-cli` scope is `direct_only`: it checks direct links against `lux::player`, `lux::desktop_ui` and the CLI's own `lux_cli_scenario` library.
 The public targets' own links are not checked by this scope.
 System-link exceptions do not apply to it.
+The `denied` scopes work the other way round: the walk from every `lux::*`, `lux-cli`, `umbra::*` and `penumbra::*` target fails when it reaches `lux_theme_tool`, so the Lottie converter of ADR-0069 never reaches a player.
 The `lux android jni` scope is also `direct_only`: the Android native library may link `umbra::c_api` and nothing else
 ([Android packaging](android-packaging.md)).
 The `links.system_links` rule recognises raw operating-system link items, including explicitly named Apple
@@ -119,6 +120,7 @@ is part of the production build.
 | `links/cli_system_link` | `lux-cli` directly links the otherwise permitted `-pthread` system link |
 | `links/cli_conditional_active` and `links/cli_conditional_inactive` | A configuration-dependent direct link is checked when active and omitted when inactive |
 | `links/cli_absent` | Pass: no CLI target is present, as in a port-none build |
+| `links/player_links_theme_tool` | `lux::player` linking the Lottie converter `lux_theme_tool` |
 
 The link fixtures are tiny CMake projects that reuse `cmake/LuxLayering.cmake` and the parent build's
 toolchain settings; [`run_fixture.cmake`](../../test/build/layering/run_fixture.cmake) configures each one, runs

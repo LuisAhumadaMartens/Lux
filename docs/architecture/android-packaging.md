@@ -116,8 +116,8 @@ public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still reso
 | Job | What it checks |
 |-----|----------------|
 | `gate` | Decides from the changed paths whether the Android jobs run; `main`, the schedule and the `full-ci` label always run them |
-| `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the instrumented test APK for x86_64, the Kotlin unit tests and public API check, and an upload of the AARs, the sample APK and the test APK |
-| `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator and waits for it to log the C API version from `liblux.so`, then runs the instrumented JNI binding tests with CheckJNI enabled |
+| `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the Kotlin unit tests and public API check, and an upload of the AARs and the sample APK |
+| `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator and waits for it to log the C API version from `liblux.so` |
 | `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test package of `:core`, then uploads both as the emulator inputs |
 | `android-emulator` | Runs the native and instrumented tests on every image in the matrix below, and publishes logcat, a screenshot and the test reports when a leg fails |
 | `android-ok` | Summarises the results against the gate, so a skipped job passes only when the gate skipped it |
@@ -153,10 +153,11 @@ API 36 only. Each leg asserts the page size it expects before running any test.
   line per test. A binary that crashes or writes no report fails the leg, and so does a run in which no test ran.
   Tests that read fixture files from the source tree (the X.509 and timestamp token tests) are left out, because
   the files are not on the device.
-- **Instrumented tests.** `LuxLibraryTest` in `core/src/androidTest` runs through `am instrument` and checks that
-  the packaged library loads, reports the C API version and runs on the emulated ABI. `emulator_tests.py
-  instrumented` parses the raw instrumentation output, so a crashed process, an unfinished run and an empty run
-  all fail.
+- **Instrumented tests.** The tests in `core/src/androidTest` run through `am instrument`. `LuxLibraryTest` checks
+  that the packaged library loads, reports the C API version and runs on the emulated ABI, and
+  `LuxPlayerBindingsTest` covers the [JNI bindings](android-jni.md). `emulator_tests.py instrumented` turns CheckJNI
+  on before the run and parses the raw instrumentation output, so a CheckJNI abort, any other crashed process, an
+  unfinished run and an empty run all fail.
 
 To add a native test, add its sources to a target in `test/android/CMakeLists.txt`, add the target to
 `lux_android_native_tests` and pass its binary with `--binary` in the workflow. The matrix and the page-size
