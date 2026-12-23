@@ -98,6 +98,9 @@ class AndroidAudioDecoder::Core final
   absl::Status Write(SeekTicket ticket,
                      std::span<const EncodedSample> samples) {
     const std::scoped_lock lock(mutex_);
+    if (IsStale(ticket)) {
+      return absl::OkStatus();
+    }
     if (const absl::Status status = Check(ticket); !status.ok()) {
       return status;
     }
@@ -127,6 +130,9 @@ class AndroidAudioDecoder::Core final
 
   absl::Status EndOfStream(SeekTicket ticket) {
     const std::scoped_lock lock(mutex_);
+    if (IsStale(ticket)) {
+      return absl::OkStatus();
+    }
     if (const absl::Status status = Check(ticket); !status.ok()) {
       return status;
     }
@@ -212,6 +218,10 @@ class AndroidAudioDecoder::Core final
             task(*core);
           }
         });
+  }
+
+  bool IsStale(SeekTicket ticket) const {
+    return !stopped_ && ticket < ticket_;
   }
 
   absl::Status Check(SeekTicket ticket) const {
@@ -397,8 +407,14 @@ class AndroidAudioDecoder::Core final
   }
 
   void Deliver(decltype(DecoderEvent::detail) detail) {
-    (void)callbacks_->OnDecoded(
+    const absl::Status status = callbacks_->OnDecoded(
         {.ticket = active_ticket_, .detail = std::move(detail)});
+    if (!status.ok()) {
+      const std::scoped_lock lock(mutex_);
+      if (failure_.ok()) {
+        failure_ = status;
+      }
+    }
   }
 
   const std::shared_ptr<CodecSequence> sequence_;

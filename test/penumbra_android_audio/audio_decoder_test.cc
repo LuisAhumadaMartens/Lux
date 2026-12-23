@@ -36,8 +36,10 @@ class Recorder final : public DecoderCallbacks {
  public:
   absl::Status OnDecoded(DecoderEvent event) override {
     events.push_back(std::move(event));
-    return absl::OkStatus();
+    return delivery;
   }
+
+  absl::Status delivery;
 
   template <typename T>
   [[nodiscard]] std::vector<T> All() const {
@@ -276,6 +278,30 @@ TEST_F(AudioDecoderTest, FlushIgnoresTheOldEpochAndGrantsAfresh) {
   Offer(1, 1);
   EXPECT_EQ(script_->queued.size(), 1U);
   EXPECT_EQ(decoder_->Flush(2).code(), absl::StatusCode::kInvalidArgument);
+}
+
+TEST_F(AudioDecoderTest, IgnoresStaleTicketsAndRefusesFutureOnes) {
+  Open();
+  ASSERT_TRUE(decoder_->Flush(2).ok());
+  sequence_->Drain();
+  const std::vector<EncodedSample> samples = {Sample(0)};
+  EXPECT_TRUE(decoder_->WriteSamples(1, samples).ok());
+  EXPECT_TRUE(decoder_->EndOfStream(1).ok());
+  EXPECT_EQ(decoder_->WriteSamples(3, samples).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(decoder_->EndOfStream(3).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_TRUE(decoder_->WriteSamples(2, samples).ok());
+}
+
+TEST_F(AudioDecoderTest, ReportsAnEventThatCouldNotBeDelivered) {
+  Open();
+  recorder_->delivery = absl::ResourceExhaustedError("the runner is full");
+  const std::vector<EncodedSample> samples = {Sample(0)};
+  ASSERT_TRUE(decoder_->WriteSamples(1, samples).ok());
+  Produce(0, Stereo(Pcm<int16_t>({1, 1})));
+  EXPECT_EQ(decoder_->WriteSamples(1, samples).code(),
+            absl::StatusCode::kResourceExhausted);
 }
 
 TEST_F(AudioDecoderTest, ADifferentConfigurationNeedsANewCodec) {

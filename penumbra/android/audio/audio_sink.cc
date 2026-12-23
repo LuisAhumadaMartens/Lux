@@ -76,11 +76,11 @@ absl::StatusOr<TimeDelta> AndroidAudioSink::GetOutputLatency() const {
 absl::Status AndroidAudioSink::Stop() {
   {
     const std::scoped_lock lock(mutex_);
+    stopped_ = true;
     if (!started_) {
       return absl::OkStatus();
     }
     started_ = false;
-    stopped_ = true;
   }
   pacer_->Stop();
   const std::scoped_lock lock(mutex_);

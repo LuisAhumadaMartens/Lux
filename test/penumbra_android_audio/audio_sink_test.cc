@@ -296,6 +296,14 @@ TEST_F(AudioSinkTest, StopReleasesTheTrackAndEndsTheSink) {
             absl::StatusCode::kFailedPrecondition);
 }
 
+TEST_F(AudioSinkTest, RefusesToStartAfterAnEarlierStop) {
+  ASSERT_TRUE(sink_.Stop().ok());
+  EXPECT_EQ(sink_.Start(Stereo(), source_).code(),
+            absl::StatusCode::kFailedPrecondition);
+  EXPECT_TRUE(script_->tracks.empty());
+  EXPECT_FALSE(pacer_->running);
+}
+
 TEST_F(AudioSinkTest, PlaysTheReferencePlayersAudioRing) {
   auto ring = std::make_shared<AudioRing>(2, kRate, kRate, false,
                                           [] { return int64_t{0}; });

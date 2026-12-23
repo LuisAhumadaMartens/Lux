@@ -15,6 +15,7 @@ class LuxAudioCodec private constructor(
 ) : MediaCodec.Callback() {
     private val handler = Handler(thread.looper)
     private val lock = Any()
+    private val restartLock = Any()
     private var epoch = 0L
 
     @Volatile
@@ -42,8 +43,10 @@ class LuxAudioCodec private constructor(
     }
 
     fun flush(next: Long): Int = guard {
-        requestedEpoch = next
-        codec.flush()
+        synchronized(restartLock) {
+            requestedEpoch = next
+            codec.flush()
+        }
         handler.post { resume(next) }
     }
 
@@ -108,11 +111,14 @@ class LuxAudioCodec private constructor(
     }
 
     private fun resume(next: Long) {
-        if (next != requestedEpoch) {
-            return
+        val status = synchronized(restartLock) {
+            if (next != requestedEpoch) {
+                return
+            }
+            epoch = next
+            guard { codec.start() }
         }
-        epoch = next
-        if (guard { codec.start() } == FATAL) {
+        if (status == FATAL) {
             report { nativeOnError(it, false) }
         }
     }
