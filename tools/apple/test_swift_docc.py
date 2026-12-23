@@ -56,6 +56,35 @@ class InheritedPathsTest(unittest.TestCase):
             )
 
 
+class KindDisambiguationTest(unittest.TestCase):
+    def test_matches_inherited_members_of_a_disambiguated_type(self):
+        coverage = [entry("LuxSettings/AbrMode-swift.enum/!=(_:_:)"), entry("LuxSettings/AbrMode-swift.enum/own()")]
+        inherited = {"LuxSettings/AbrMode/!=(_:_:)"}
+        self.assertEqual(swift_docc.undocumented(coverage, inherited), ["LuxSettings/AbrMode-swift.enum/own()"])
+
+
+class StagedCatalogueTest(unittest.TestCase):
+    def test_adds_the_setting_pages_to_a_copy_of_the_catalogue(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            catalogue = root / "source" / "LuxConsumer.docc"
+            catalogue.mkdir(parents=True)
+            (catalogue / "LuxPlayer.md").write_text("kept", encoding="utf-8")
+            staged = swift_docc.stage_catalogue(catalogue, root)
+            self.assertEqual((staged / "LuxPlayer.md").read_text(encoding="utf-8"), "kept")
+            self.assertTrue((staged / "LuxSettings.md").is_file())
+            self.assertEqual([page.name for page in catalogue.iterdir()], ["LuxPlayer.md"])
+
+    def test_refuses_to_overwrite_a_committed_page(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            catalogue = root / "source" / "LuxConsumer.docc"
+            catalogue.mkdir(parents=True)
+            (catalogue / "LuxSettings.md").write_text("mine", encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                swift_docc.stage_catalogue(catalogue, root)
+
+
 class CatalogueTest(unittest.TestCase):
     def test_every_extension_file_names_an_existing_module_path(self):
         catalogue = pathlib.Path(__file__).resolve().parent / "swiftpm-consumer" / swift_docc.CATALOGUE

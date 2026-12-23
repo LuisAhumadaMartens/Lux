@@ -39,6 +39,12 @@ Swift access to the Lux player on iOS and tvOS.
 - ``LuxHTTPProtocol``
 - ``LuxHTTPFailure``
 
+### Changing settings
+
+- ``LuxSettings``
+- ``LuxSettingKey``
+- ``LuxSettingError``
+
 ### Handling errors
 
 - ``LuxError``
