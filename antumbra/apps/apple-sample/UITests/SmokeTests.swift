@@ -97,8 +97,12 @@ final class SmokeTests: XCTestCase {
         tap(app, "lux.control.play_pause")
         waitForPlayback(app, "playback") { $0.state == "playing" && $0.position > 1 }
 
+        tap(app, "lux.control.play_pause")
+        waitForPlayback(app, "pause") { $0.state == "paused" }
+
         element(app, "lux.control.seek_bar").coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).tap()
-        waitForPlayback(app, "seek") { $0.state == "playing" && $0.position > 15 }
+        waitForPlayback(app, "seek") { $0.state == "paused" && $0.position > 15 }
+        let seeked = try XCTUnwrap(report(in: app)?.position)
 
         waitForPlayback(app, "default audio") { $0.audio == "en" }
         choose(app, submenu: "audio", itemPrefix: "audio:", label: "Espanol")
@@ -108,6 +112,9 @@ final class SmokeTests: XCTestCase {
         choose(app, submenu: "captions", itemPrefix: "captions:track:", label: "English")
         waitForPlayback(app, "captions") { $0.captions == "en" }
         closeMenu(app)
+
+        tap(app, "lux.control.play_pause")
+        waitForPlayback(app, "resumed playback") { $0.position > seeked + 1 }
 
         tap(app, "sample.statistics")
         XCTAssertTrue(element(app, "sample.statistics.overlay").waitForExistence(timeout: 10))
