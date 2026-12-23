@@ -1261,7 +1261,6 @@ TEST_F(PlayerUiAdapterTest, ConfigFollowsTheTimeSettings) {
   SetUser("ui.time.mode", "remaining");
   EXPECT_EQ(Config().time_mode, ui::TimeMode::kRemaining);
 }
-}
 
 TEST_F(PlayerUiAdapterTest, ConfigFollowsTheSizingSettings) {
   Attach();
