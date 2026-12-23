@@ -106,11 +106,16 @@ token path. It returns false when it reports an error. A warning does not change
 
 Token ranges follow the contract: opacity from 0 to 1, a layer not below 0, a dimension of at least 0 in `px` or
 `rem`, a duration of at most the contract's transition limit, cubic Bézier abscissas from 0 to 1, a font weight from 1
-to 1000, and a shadow of up to eight layers. Setting values are checked for their shape, and `fit`, `sizing`, the
+to 1000, a shadow of up to eight layers, and a font family that lists bundled font keys of the manifest's `fonts`
+section, `inherit` and `system` and ends with `system`. A family that names an installed font such as `Helvetica`,
+names a key the theme does not bundle or does not end with `system` is a `theme.token.value` error, in a token
+file, in a base token reached through an alias and in an override. `umbra::theme::ResolveFontOrder` turns a family
+into the order the renderers use: bundled fonts the theme declared and the sanitiser accepted, then the inherited
+font, then the system font, which is always last. Setting values are checked for their shape, and `fit`, `sizing`, the
 aspect ratios and the fill mode are checked against their values. The settings registry checks the remaining
 settings when the theme layer is applied.
 
-The validator does not yet check fonts or animations; those belong to later issues of the theming programme. Colour
+The validator checks the font family token but not the font files or animations; those belong to later issues of the theming programme. Colour
 mapping and contrast are checked by the resolver described below. The test corpus in
 `tools/design/theme_contract_cases.json` also drives the validator: every case the schema accepts must produce no
 error, apart from a layout that declares a rest slot and never places it, which the validator rejects by design.
@@ -166,6 +171,15 @@ names the two tokens and the backdrop, the ratio found, the ratio required, the 
 the contexts. The ADR vector, `oklch(76% 0.27 220)` over `#484848`, gives 4.556, 4.554 and 4.451, so the selection is
 rejected on every device because the Rec. 2020 palette fails.
 
+### Route controls
+
+The `routeControls` map of the manifest is resolved with the tokens, after every overlay and override. A `tint` or
+`activeTint` must refer to a colour token and a `size` to a dimension token greater than zero; anything else is
+`theme.route.type`, and a reference to a token the selection does not define is `theme.token.alias`. Each resolved tint
+is then checked as a `graphic` pair, at 3:1 in all three palettes, against `color.control.background`, the fill of the
+control bar that the platform button sits on. The message names the member and the
+background, and a failure rejects the selection like any other contrast error.
+
 ## Theme-layer settings
 
 `ResolvedTheme::settings` holds the values the theme layer of the settings registry takes from the theme: the
@@ -202,8 +216,7 @@ resolved: the platform draws them, and `theme.icon.route` rejects a theme that s
 
 The strict check for official themes is `ValidateTheme` with `ValidationOptions::official` set: a replaceable icon the
 theme omits is then a `theme.icon.required` error instead of a `theme.icon.omitted` warning. The `--strict` mode of the
-future `lux-theme check` command sets that option. The contrast check of the route-control tokens belongs to the colour
-resolver, which is a separate issue of the theming programme.
+future `lux-theme check` command sets that option.
 
 ## Limits
 
@@ -232,10 +245,29 @@ nesting and member limits, rejects duplicate member names and text that is not U
 exact integer reads by content steering. `SerializeCanonicalJson` sorts members by UTF-16 code unit, writes numbers
 in their canonical form, and escapes strings only where JSON requires it.
 
+## Conformance corpus
+
+[`design/contract/corpus`](../../design/contract/corpus) holds theme folders with the diagnostics each must produce, so
+that the runtime validator, `lux-theme` and the playground check one set of cases. `base` is a valid theme. Each
+directory under `cases` describes one theme as a change to `base`:
+
+- `files` holds the files to add or replace, under their paths in the theme folder. It is absent when the case changes
+  no file.
+- `expected.json` has a `description`, a `delete` list of paths to remove from the copy of `base`, `official` (the
+  strict check for official themes), and `diagnostics`: every diagnostic the case must report, each with `severity`,
+  `rule`, `file` and `member`. Messages are not part of the corpus. A case with no diagnostics must pass, and
+  `theme.icon.omitted` warnings are not listed.
+
+A consumer copies `base`, applies the case and checks the folder. The corpus has no case whose paths differ only in
+letter case, because common file systems cannot hold both. The path rules for upper case are covered by the bundle
+tests.
+
 ## Tests
 
 `umbra_theme_unittests` and the `Json` tests of `umbra_base_unittests` cover each limit at the limit and one past it,
 each path and file rule, round trips, canonical output, and a folder on disk. The manifest tests validate the three
-example manifests of the contract, each rule above, and the schema case corpus. The `theme_bundle_fuzzer` target is
-described in the [fuzz README](../../test/fuzz/README.md), as is `theme_colour_fuzzer`. The colour tests compare the
-mapping with reference vectors, and the resolver tests cover every rule in the sections above.
+example manifests of the contract, each rule above, and the schema case corpus. The corpus tests read every case
+from a folder on disk, compare its diagnostics with the expected ones, and pack and unpack each valid case. The colour
+tests compare the mapping with reference vectors, and the resolver tests cover every rule in the sections above. The
+`theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_manifest_fuzzer` and `theme_svg_fuzzer` targets are described in
+the [fuzz README](../../test/fuzz/README.md).

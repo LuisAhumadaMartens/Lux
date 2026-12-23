@@ -16,6 +16,7 @@ const edgeShadows = Object.freeze({
 });
 
 const maxAvoidanceSteps = 64;
+const regionScrollSeconds = 0.433;
 const anchorShift = Object.freeze({ start: 0, centre: 0.5, end: 1 });
 const emptyPreferences = Object.freeze({});
 const cssWritingModes = new Map([["vertical_rl", "vertical-rl"], ["vertical_lr", "vertical-lr"]]);
@@ -237,16 +238,21 @@ export class CaptionLayer {
         lineNodes.set(line.signature, pool);
       }
     }
+    const flows = new Map();
+    for (const flow of document.region_flows ?? []) {
+      flows.set(`${flow.track}:${flow.region}`, flow);
+    }
     const next = new Map();
     for (const cue of cues) {
-      const signature = JSON.stringify([cue, preferences]);
+      const flow = cue.region === null ? null : flows.get(`${cue.track}:${cue.region}`) ?? null;
+      const signature = JSON.stringify([cue, preferences, flow]);
       const key = cueKey(cue);
       const existing = this.cues.get(key);
       if (existing !== undefined && existing.signature === signature) {
         next.set(key, existing);
         continue;
       }
-      next.set(key, this.buildCue(cue, preferences, signature, existing, lineNodes));
+      next.set(key, this.buildCue(cue, preferences, signature, existing, lineNodes, flow));
     }
     for (const [id, entry] of this.cues) {
       if (!next.has(id)) {
@@ -302,7 +308,7 @@ export class CaptionLayer {
     this.regions = next;
   }
 
-  buildCue(cue, preferences, signature, existing, lineNodes) {
+  buildCue(cue, preferences, signature, existing, lineNodes, flow) {
     const node = existing?.node ?? this.document.createElement("div");
     const style = node.style;
     node.setAttribute("data-caption-cue", cue.id);
@@ -321,11 +327,27 @@ export class CaptionLayer {
     style.setProperty("white-space", "pre-wrap");
     style.setProperty("overflow-wrap", "anywhere");
     style.setProperty("visibility", "hidden");
-    style.setProperty("width", "max-content");
-    const horizontalWriting = !isVertical(cue);
-    const extent = horizontalWriting ? cue.box.horizontal.extent : cue.box.vertical.extent;
-    style.removeProperty(horizontalWriting ? "max-height" : "max-width");
-    style.setProperty(horizontalWriting ? "max-width" : "max-height", `${extent ?? 100}%`);
+    if (flow === null) {
+      style.setProperty("width", "max-content");
+      style.removeProperty("transition");
+      style.removeProperty("clip-path");
+      const horizontalWriting = !isVertical(cue);
+      const extent = horizontalWriting ? cue.box.horizontal.extent : cue.box.vertical.extent;
+      style.removeProperty(horizontalWriting ? "max-height" : "max-width");
+      style.setProperty(horizontalWriting ? "max-width" : "max-height", `${extent ?? 100}%`);
+    } else {
+      style.setProperty("width", `${flow.width}%`);
+      style.removeProperty("max-width");
+      style.removeProperty("max-height");
+      if (flow.scroll) {
+        style.setProperty(
+          "transition",
+          `top ${regionScrollSeconds}s linear, clip-path ${regionScrollSeconds}s linear`,
+        );
+      } else {
+        style.removeProperty("transition");
+      }
+    }
     const scale = preferences.font_size_scale ?? 1;
     style.setProperty(
       "font-size",
@@ -386,7 +408,7 @@ export class CaptionLayer {
     if (existing === undefined && cue.fade_in_us > 0 && typeof node.animate === "function") {
       node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: cue.fade_in_us / 1000 });
     }
-    return { node, signature, lines, cue };
+    return { node, signature, lines, cue, flow };
   }
 
   buildLine(parts, preferences, ruby, basis, pitch) {
@@ -478,9 +500,25 @@ export class CaptionLayer {
     const lineHeight = this.lineHeight();
     const placed = [];
     const items = [];
+    const stacks = new Map();
     for (const entry of this.cues.values()) {
       const cue = entry.cue;
       const size = this.measure(entry.node);
+      if (entry.flow !== null) {
+        const item = {
+          entry,
+          cue,
+          rect: { x: 0, y: 0, width: size.width, height: size.height },
+          home: { x: 0, y: 0 },
+          clip: null,
+        };
+        const key = `${cue.track}:${cue.region}`;
+        const stack = stacks.get(key) ?? { flow: entry.flow, members: [] };
+        stack.members.push(item);
+        stacks.set(key, stack);
+        items.push(item);
+        continue;
+      }
       const rect = {
         x: this.axisStart(cue.box.horizontal, area.width, size.width, lineHeight),
         y: this.axisStart(cue.box.vertical, area.height, size.height, lineHeight),
@@ -489,7 +527,7 @@ export class CaptionLayer {
       };
       rect.x = Math.min(Math.max(rect.x, 0), Math.max(0, area.width - rect.width));
       rect.y = Math.min(Math.max(rect.y, 0), Math.max(0, area.height - rect.height));
-      const item = { entry, cue, rect, home: { x: rect.x, y: rect.y } };
+      const item = { entry, cue, rect, home: { x: rect.x, y: rect.y }, clip: null };
       if (cue.placement === "flow") {
         if (limit !== null && rect.y + rect.height > limit) {
           rect.y = Math.max(0, limit - rect.height);
@@ -499,20 +537,52 @@ export class CaptionLayer {
       }
       items.push(item);
     }
+    for (const stack of stacks.values()) {
+      this.stackRegion(stack, area);
+    }
     const offset = document.preferences?.position_offset_percent ?? 0;
     const delta = this.offsetDelta(items, offset, area, limit);
     const shifted = new Set();
-    for (const { entry, rect, cue, home } of items) {
+    for (const item of items) {
+      const { entry, rect, cue, home } = item;
       const y = cue.placement === "flow" ? rect.y + delta : rect.y;
       entry.node.style.setProperty("left", `${rect.x}px`);
       entry.node.style.setProperty("top", `${y}px`);
       entry.node.style.setProperty("visibility", "visible");
+      if (item.clip === null) {
+        entry.node.style.removeProperty("clip-path");
+      } else {
+        const clip = item.clip;
+        const top = Math.max(0, clip.y + delta - y);
+        const bottom = Math.max(0, y + rect.height - (clip.y + delta + clip.height));
+        const left = Math.max(0, clip.x - rect.x);
+        const right = Math.max(0, rect.x + rect.width - (clip.x + clip.width));
+        entry.node.style.setProperty("clip-path", `inset(${top}px ${right}px ${bottom}px ${left}px)`);
+      }
       const key = `${cue.track}:${cue.region}`;
       const background = cue.region === null ? undefined : this.regions.get(key);
       if (background !== undefined && !shifted.has(key)) {
         shifted.add(key);
         background.style.setProperty("transform", `translate(${rect.x - home.x}px, ${y - home.y}px)`);
       }
+    }
+  }
+
+  stackRegion(stack, area) {
+    const { flow, members } = stack;
+    const region = {
+      x: area.width * flow.x / 100,
+      y: area.height * flow.y / 100,
+      width: area.width * flow.width / 100,
+      height: area.height * flow.height / 100,
+    };
+    let bottom = region.y + region.height;
+    for (let index = members.length - 1; index >= 0; index -= 1) {
+      const item = members[index];
+      item.rect.x = region.x;
+      item.rect.y = bottom - item.rect.height;
+      item.clip = region;
+      bottom -= item.rect.height;
     }
   }
 

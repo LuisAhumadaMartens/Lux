@@ -1,0 +1,13 @@
+{
+  "description": "A version that is not semantic versioning.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.manifest.version",
+      "file": "theme.json",
+      "member": "/version"
+    }
+  ]
+}

@@ -262,6 +262,49 @@ TEST(DashMpdParserTest, ReadsAnAudioDescriptionFromAccessibilityDescriptors) {
                                  IsEmpty()));
 }
 
+std::vector<bool> ForcedFlagsOf(std::string_view sets) {
+  const std::string xml = absl::StrCat(
+      "<MPD type='static' mediaPresentationDuration='PT2S'><Period id='p'>",
+      sets, "</Period></MPD>");
+  const auto parsed = ParseDashMpd(xml);
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  std::vector<bool> forced;
+  if (parsed.ok()) {
+    for (const auto& set : parsed->periods.at(0)->switching_sets) {
+      forced.push_back(set->forced);
+    }
+  }
+  return forced;
+}
+
+std::string TextSetWith(std::string_view descriptors) {
+  return absl::StrCat(
+      "<AdaptationSet contentType='text' lang='fr'>", descriptors,
+      "<Representation id='t' mimeType='application/mp4' codecs='stpp' "
+      "bandwidth='1'><SegmentTemplate media='t$Number$.m4s' duration='1'/>"
+      "</Representation></AdaptationSet>");
+}
+
+TEST(DashMpdParserTest, MarksAForcedSubtitleRoleAsForced) {
+  const std::string forced_role =
+      "<Role schemeIdUri='urn:mpeg:dash:role:2011' value='forced-subtitle'/>";
+  EXPECT_THAT(ForcedFlagsOf(absl::StrCat(
+                  TextSetWith(forced_role),
+                  TextSetWith("<Role schemeIdUri='urn:mpeg:dash:role:2011' "
+                              "value='subtitle'/>"),
+                  TextSetWith(""),
+                  TextSetWith("<Role schemeIdUri='urn:example:other' "
+                              "value='forced-subtitle'/>"))),
+              ElementsAre(true, false, false, false));
+  EXPECT_THAT(RolesOf(TextSetWith(forced_role)),
+              ElementsAre(ElementsAre(Role::kSubtitle)));
+  EXPECT_THAT(RolesOf(TextSetWith(
+                  absl::StrCat(forced_role,
+                               "<Role schemeIdUri='urn:mpeg:dash:role:2011' "
+                               "value='subtitle'/>"))),
+              ElementsAre(ElementsAre(Role::kSubtitle)));
+}
+
 TEST(DashMpdParserTest, AnAdaptationSetTypeOutranksItsRepresentations) {
   const auto types = SetTypesOf(
       "<AdaptationSet contentType='video' mimeType='audio/mp4'>"

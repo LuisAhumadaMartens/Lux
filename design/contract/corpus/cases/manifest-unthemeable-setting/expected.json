@@ -1,0 +1,13 @@
+{
+  "description": "A setting that a theme may not set.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.settings.key",
+      "file": "theme.json",
+      "member": "/settings/playback.autoplay"
+    }
+  ]
+}

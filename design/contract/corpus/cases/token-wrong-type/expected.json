@@ -1,0 +1,13 @@
+{
+  "description": "A colour token given a dimension.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.token.value",
+      "file": "tokens/base.tokens.json",
+      "member": "color.accent.played"
+    }
+  ]
+}
