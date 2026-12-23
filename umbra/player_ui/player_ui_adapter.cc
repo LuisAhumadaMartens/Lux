@@ -208,8 +208,6 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.video_fill_mode =
       ToVideoFillMode(snapshot.Get(settings::kUiVideoFillMode));
   config.video_fill_color = snapshot.Get(settings::kUiVideoFillColor);
-}
-
   config.progress_rest =
       ToProgressRest(snapshot.Get(settings::kUiProgressRest));
   config.progress_wake =

@@ -43,9 +43,8 @@ std::vector<Store::ThemeSetting> ThemeWithRequired(
   for (const auto& [key, value] : required) {
     const bool fill = std::string_view(key).starts_with("ui.video.fill.");
     const bool present = std::ranges::any_of(
-        settings, [key](const Store::ThemeSetting& entry) {
-          return entry.first == key;
-        });
+        settings,
+        [key](const Store::ThemeSetting& entry) { return entry.first == key; });
     if (!present && (with_fill || !fill)) {
       settings.emplace_back(key, std::string(value));
     }
