@@ -39,7 +39,6 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/demux/demuxer.h"
-#include "umbra/demux/mp4_demuxer.h"
 #include "umbra/fetch/backoff.h"
 #include "umbra/fetch/error_classifier.h"
 #include "umbra/manifest/dash_mpd_parser.h"
@@ -53,6 +52,7 @@
 #include "umbra/pipeline/elementary_stream_source.h"
 #include "umbra/pipeline/progressive_source.h"
 #include "umbra/pipeline/sample_source.h"
+#include "umbra/player/dash_text_loader.h"
 #include "umbra/player/hls_text_refresher.h"
 #include "umbra/player/language_preferences.h"
 #include "umbra/player/text_track.h"
@@ -77,32 +77,6 @@ namespace umbra::player::internal {
 namespace {
 
 constexpr size_t kMaxManifestBytes = size_t{16} * 1024 * 1024;
-
-class TextSegmentOutput final : public demux::DemuxerOutput {
- public:
-  void OnStreams(std::vector<penumbra::StreamInfo> value) override {
-    streams = std::move(value);
-  }
-  void OnMetadataStream(const demux::MetadataStreamInfo& stream) override {
-    static_cast<void>(stream);
-  }
-  void OnSeekMap(std::shared_ptr<const demux::SeekMap> seek_map) override {
-    static_cast<void>(seek_map);
-  }
-  void OnSample(penumbra::EncodedSample sample) override {
-    samples.push_back(std::move(sample));
-  }
-  void OnTimedMetadata(demux::TimedMetadataItem item) override {
-    static_cast<void>(item);
-  }
-  void OnProducerReferenceTime(
-      const demux::ProducerReferenceTime& reference) override {
-    static_cast<void>(reference);
-  }
-
-  std::vector<penumbra::StreamInfo> streams;
-  std::vector<penumbra::EncodedSample> samples;
-};
 
 base::ErrorDetail ErrorFor(const absl::Status& status) {
   absl::StatusOr<std::optional<base::ErrorDetail>> attached =
@@ -1057,6 +1031,7 @@ class RoutedSource final : public pipeline::SampleSource {
       config.capabilities = capabilities_;
       config.bandwidth_estimator = bandwidth_estimator_;
       config.text_observer = shared_from_this();
+      ObserveDashPresentation(config);
       if (!pending_hls_subtitles_.empty()) {
         config.on_hls_initial_playlist =
             [weak = weak_from_this()](
@@ -1209,12 +1184,174 @@ class RoutedSource final : public pipeline::SampleSource {
         AddHlsTextTracks(*presentation.hls, manifest_url);
         return;
       }
+      SyncDashText(
+          presentation, manifest_url,
+          {.add_caption_tracks = true,
+           .load = presentation.type == manifest::PresentationType::kStatic});
+    }
+
+    struct DashTextSync {
+      bool add_caption_tracks = false;
+      bool load = false;
+    };
+
+    struct DashTextKey {
+      TextTrackKind kind = TextTrackKind::kSubtitles;
+      std::string label;
+      std::string language;
+      bool forced = false;
+      std::size_t ordinal = 0;
+
+      bool operator==(const DashTextKey&) const = default;
+    };
+
+    using DashTextSources = std::vector<std::vector<DashTextSource>>;
+
+    struct DashTextRendition {
+      DashTextKey key;
+      std::shared_ptr<TextTrack> track;
+      std::shared_ptr<DashTextLoader> loader;
+    };
+
+    void SyncDashText(const manifest::Presentation& presentation,
+                      std::string_view manifest_url, DashTextSync sync) {
+      DashTextSources sources(dash_text_.size());
       for (const auto& period : presentation.periods) {
-        const auto period_end = period->End();
-        for (const auto& switching_set : period->switching_sets) {
-          AddDashTextTracks(*switching_set, period_end, manifest_url);
+        CollectDashText(*period, sync.add_caption_tracks, sources);
+      }
+      if (!sync.load) {
+        return;
+      }
+      const bool live =
+          presentation.type == manifest::PresentationType::kDynamic;
+      for (std::size_t position = 0;
+           position < sources.size() && position < dash_text_.size();
+           ++position) {
+        if (const auto loader = dash_text_.at(position).loader) {
+          loader->Update(sources.at(position), manifest_url, live);
         }
       }
+    }
+
+    void CollectDashText(const manifest::Period& period,
+                         bool add_caption_tracks, DashTextSources& sources) {
+      std::vector<DashTextKey> seen;
+      for (const auto& switching_set : period.switching_sets) {
+        if (closed_) {
+          return;
+        }
+        if (switching_set->type != penumbra::StreamType::kText) {
+          if (add_caption_tracks) {
+            AddDashCaptionTracks(*switching_set);
+          }
+          continue;
+        }
+        const std::size_t position = DashTextRenditionFor(*switching_set, seen);
+        if (closed_) {
+          return;
+        }
+        RegisterDashCaptionServices(*switching_set,
+                                    dash_text_.at(position).track);
+        sources.resize(dash_text_.size());
+        if (!switching_set->tracks.empty()) {
+          sources.at(position).push_back(
+              {.track = switching_set->tracks.front(),
+               .period_end = period.End()});
+        }
+      }
+    }
+
+    void AddDashCaptionTracks(const manifest::SwitchingSet& switching_set) {
+      for (const manifest::DashDescriptor& descriptor :
+           switching_set.accessibility) {
+        AddDashCaptionTrack(descriptor, switching_set);
+      }
+    }
+
+    std::size_t DashTextRenditionFor(
+        const manifest::SwitchingSet& switching_set,
+        std::vector<DashTextKey>& seen) {
+      const TextTrackMetadata metadata =
+          MetadataForManifestTextTrack(switching_set);
+      DashTextKey key{.kind = metadata.kind,
+                      .label = metadata.label,
+                      .language = metadata.language,
+                      .forced = switching_set.forced,
+                      .ordinal = 0};
+      key.ordinal = static_cast<std::size_t>(
+          std::ranges::count_if(seen, [&key](const DashTextKey& other) {
+            return other.kind == key.kind && other.label == key.label &&
+                   other.language == key.language && other.forced == key.forced;
+          }));
+      seen.push_back(key);
+      const auto found =
+          std::ranges::find(dash_text_, key, &DashTextRendition::key);
+      if (found != dash_text_.end()) {
+        return static_cast<std::size_t>(
+            std::distance(dash_text_.begin(), found));
+      }
+      auto track = std::make_shared<TextTrack>(
+          metadata.kind, metadata.label, metadata.language,
+          text_options_.cue_memory_budget_bytes);
+      const std::size_t position = dash_text_.size();
+      dash_text_.push_back({.key = std::move(key),
+                            .track = track,
+                            .loader = text_track_loader_ == nullptr
+                                          ? nullptr
+                                          : CreateDashLoader(track)});
+      AddSourceTextTrack(track);
+      if (!closed_ && text_options_.cea_selection != nullptr) {
+        text_options_.cea_selection->AddManifestCandidate(
+            track, switching_set.is_default, switching_set.forced);
+      }
+      return position;
+    }
+
+    std::shared_ptr<DashTextLoader> CreateDashLoader(
+        const std::shared_ptr<TextTrack>& track) {
+      const std::weak_ptr<Impl> weak = shared_from_this();
+      return std::make_shared<DashTextLoader>(DashTextLoaderConfig{
+          .track = track,
+          .runner = runner_,
+          .load = text_track_loader_,
+          .max_payload_bytes = text_options_.max_payload_bytes,
+          .deliver = [weak, track](const std::string& payload,
+                                   TextSegmentTiming timing) {
+            if (const auto self = weak.lock(); self && !self->closed_) {
+              self->DeliverTextSegment(*track, payload, timing);
+            }
+          }});
+    }
+
+    void ObserveDashPresentation(pipeline::AdaptiveSourceConfig& config) {
+      if (text_tracks_ == nullptr ||
+          config.presentation->protocol != manifest::Protocol::kDash ||
+          config.presentation->type != manifest::PresentationType::kDynamic) {
+        return;
+      }
+      config.on_dash_presentation =
+          [weak = weak_from_this()](
+              std::shared_ptr<const manifest::Presentation> updated,
+              std::string url) {
+            if (const auto self = weak.lock(); self && !self->closed_) {
+              self->PostDashTextUpdate(std::move(updated), std::move(url));
+            }
+          };
+    }
+
+    void PostDashTextUpdate(
+        std::shared_ptr<const manifest::Presentation> presentation,
+        std::string manifest_url) {
+      const std::weak_ptr<Impl> weak = weak_from_this();
+      runner_->PostTask([weak, presentation = std::move(presentation),
+                         manifest_url = std::move(manifest_url)] {
+        const auto self = weak.lock();
+        if (self == nullptr || self->closed_) {
+          return;
+        }
+        self->SyncDashText(*presentation, manifest_url,
+                           {.add_caption_tracks = false, .load = true});
+      });
     }
 
     void AddHlsTextTracks(
@@ -1315,19 +1452,6 @@ class RoutedSource final : public pipeline::SampleSource {
       }
     }
 
-    void AddDashTextTracks(const manifest::SwitchingSet& switching_set,
-                           penumbra::MediaTime period_end,
-                           std::string_view manifest_url) {
-      if (switching_set.type == penumbra::StreamType::kText) {
-        AddDashTextRendition(switching_set, period_end, manifest_url);
-        return;
-      }
-      for (const manifest::DashDescriptor& descriptor :
-           switching_set.accessibility) {
-        AddDashCaptionTrack(descriptor, switching_set);
-      }
-    }
-
     void AddDashCaptionTrack(const manifest::DashDescriptor& descriptor,
                              const manifest::SwitchingSet& switching_set) {
       const bool cea608 =
@@ -1347,23 +1471,6 @@ class RoutedSource final : public pipeline::SampleSource {
           text_options_.cue_memory_budget_bytes);
       AddSourceTextTrack(track);
       caption_service_tracks_[CaptionServiceKey(cea708, *service)] = track;
-    }
-
-    void AddDashTextRendition(const manifest::SwitchingSet& switching_set,
-                              penumbra::MediaTime period_end,
-                              std::string_view manifest_url) {
-      const TextTrackMetadata metadata =
-          MetadataForManifestTextTrack(switching_set);
-      auto track = std::make_shared<TextTrack>(
-          metadata.kind, metadata.label, metadata.language,
-          text_options_.cue_memory_budget_bytes);
-      AddSourceTextTrack(track);
-      if (text_options_.cea_selection != nullptr) {
-        text_options_.cea_selection->AddManifestCandidate(
-            track, switching_set.is_default, switching_set.forced);
-      }
-      RegisterDashCaptionServices(switching_set, track);
-      LoadDashTextSegments(switching_set, track, period_end, manifest_url);
     }
 
     void RegisterDashCaptionServices(
@@ -1386,31 +1493,6 @@ class RoutedSource final : public pipeline::SampleSource {
           caption_service_tracks_[CaptionServiceKey(true, *service)] = track;
         }
       }
-    }
-
-    void LoadDashTextSegments(const manifest::SwitchingSet& switching_set,
-                              const std::shared_ptr<TextTrack>& track,
-                              penumbra::MediaTime period_end,
-                              std::string_view manifest_url) {
-      if (switching_set.tracks.empty() || text_track_loader_ == nullptr) {
-        return;
-      }
-      const std::shared_ptr<const manifest::Track>& text_track =
-          switching_set.tracks.front();
-      const manifest::SegmentIndex* index = text_track->segments.Index();
-      if (index == nullptr) {
-        return;
-      }
-      std::string codec;
-      if (const auto* extension =
-              std::get_if<manifest::DashTrackExtension>(&text_track->extension);
-          extension != nullptr && extension->text_codec.has_value()) {
-        codec = *extension->text_codec;
-      }
-      LoadTextSegments(
-          *index, track, codec,
-          {.timeline = text_track->timeline, .period_end = period_end},
-          manifest_url);
     }
 
     void StartImmediateHlsSubtitles() {
@@ -1450,156 +1532,21 @@ class RoutedSource final : public pipeline::SampleSource {
                   [weak, track](const std::string& payload,
                                 TextSegmentTiming timing) {
                     if (const auto self = weak.lock(); self && !self->closed_) {
-                      self->DeliverHlsTextSegment(*track, payload, timing);
+                      self->DeliverTextSegment(*track, payload, timing);
                     }
                   }});
       hls_text_refreshers_.push_back(refresher);
       refresher->Start(directed_url);
     }
 
-    void DeliverHlsTextSegment(TextTrack& track, std::string_view payload,
-                               TextSegmentTiming timing) {
+    void DeliverTextSegment(TextTrack& track, std::string_view payload,
+                            TextSegmentTiming timing) {
       TextTrackWarnings warnings;
       static_cast<void>(LoadTextSegmentPayload(
           track, payload, text_options_.fallback_encoding,
           text_options_.auto_detect_encoding, timing, &warnings,
           text_options_.webvtt_style_blocks, text_options_.charset_converter));
       ReportTextWarnings(track, warnings);
-    }
-
-    void LoadTextSegments(const manifest::SegmentIndex& index,
-                          const std::shared_ptr<TextTrack>& track,
-                          const std::string& codec = {},
-                          DashTextTiming timing = {},
-                          std::string_view manifest_url = {}) {
-      const auto resolve =
-          [manifest_url](const std::string& uri) -> std::optional<std::string> {
-        if (manifest_url.empty()) {
-          return uri;
-        }
-        const auto url = source::ResolveReference(manifest_url, uri);
-        if (!url.ok()) {
-          return std::nullopt;
-        }
-        return url->ToString();
-      };
-      const size_t count = std::min(index.size(), size_t{4096});
-      std::vector<manifest::Segment> segments;
-      segments.reserve(count);
-      for (size_t position = 0; position < count; ++position) {
-        manifest::Segment segment = index.At(position);
-        if (!segment.uri.empty() && !segment.gap) {
-          if (auto url = resolve(segment.uri)) {
-            segment.uri = std::move(*url);
-            segments.push_back(std::move(segment));
-          }
-        }
-      }
-      const bool mp4_text = codec == "wvtt" || codec == "stpp";
-      const std::vector<manifest::InitSection>& init_sections =
-          index.InitSections();
-      if (mp4_text && !init_sections.empty()) {
-        const auto init_url = resolve(init_sections.front().uri);
-        if (!init_url.has_value()) {
-          return;
-        }
-        const std::weak_ptr<Impl> weak = shared_from_this();
-        text_track_loader_(
-            *init_url, text_options_.max_payload_bytes,
-            [weak, track, codec, timing, segments = std::move(segments)](
-                absl::StatusOr<std::string> init_data) {
-              const auto self = weak.lock();
-              if (self == nullptr || self->closed_ || !init_data.ok()) {
-                return;
-              }
-              for (const manifest::Segment& segment : segments) {
-                self->LoadTextSegment(segment, track, codec, *init_data,
-                                      timing);
-              }
-            });
-        return;
-      }
-      for (const manifest::Segment& segment : segments) {
-        LoadTextSegment(segment, track, codec, {}, timing);
-      }
-    }
-
-    void LoadTextSegment(const manifest::Segment& segment,
-                         const std::shared_ptr<TextTrack>& track,
-                         const std::string& codec, const std::string& init_data,
-                         DashTextTiming timing) {
-      const double start =
-          static_cast<double>(segment.start.InMicroseconds()) / 1000000.0;
-      const std::weak_ptr<Impl> weak = shared_from_this();
-      text_track_loader_(
-          segment.uri, text_options_.max_payload_bytes,
-          [weak, track, codec, init_data, timing,
-           start](absl::StatusOr<std::string> payload) {
-            const auto self = weak.lock();
-            if (self == nullptr || self->closed_ || !payload.ok()) {
-              return;
-            }
-            if ((codec == "wvtt" || codec == "stpp") && !init_data.empty()) {
-              Impl::LoadMp4TextSegment(*payload, init_data, track, start,
-                                       timing);
-              return;
-            }
-            TextTrackWarnings warnings;
-            static_cast<void>(LoadTextTrackPayload(
-                *track, *payload, self->text_options_.fallback_encoding,
-                self->text_options_.auto_detect_encoding, start, &warnings,
-                self->text_options_.webvtt_style_blocks,
-                self->text_options_.charset_converter));
-            self->ReportTextWarnings(*track, warnings);
-          });
-    }
-
-    static void LoadMp4TextSegment(std::string_view media_data,
-                                   std::string_view init_data,
-                                   const std::shared_ptr<TextTrack>& track,
-                                   double segment_start,
-                                   DashTextTiming timing) {
-      std::vector<uint8_t> bytes(init_data.size() + media_data.size());
-      const auto media_begin = std::ranges::copy(init_data, bytes.begin()).out;
-      std::ranges::copy(media_data, media_begin);
-      TextSegmentOutput output;
-      demux::Mp4Demuxer demuxer(output);
-      demuxer.SetSourceInfo(bytes.size(), true);
-      if (!demuxer.Append(0, penumbra::SharedBytes::Adopt(std::move(bytes)))
-               .ok()) {
-        return;
-      }
-      demuxer.EndOfInput();
-      for (size_t step_count = 0; step_count < 10000; ++step_count) {
-        auto step = demuxer.Step();
-        if (!step.ok()) {
-          return;
-        }
-        if (step->kind == demux::StepKind::kEndOfStream) {
-          break;
-        }
-        if (step->kind == demux::StepKind::kNeedMoreData) {
-          return;
-        }
-      }
-      for (const penumbra::EncodedSample& sample : output.samples) {
-        const auto stream = std::ranges::find_if(
-            output.streams, [&sample](const penumbra::StreamInfo& candidate) {
-              return candidate.track_id == sample.track_id &&
-                     candidate.type() == penumbra::StreamType::kText;
-            });
-        if (stream != output.streams.end()) {
-          if (stream->codec_string == "stpp") {
-            static_cast<void>(LoadDashStppSample(
-                *track, sample,
-                demuxer.ContainerTimestamp(sample.track_id, sample.pts),
-                timing));
-            continue;
-          }
-          static_cast<void>(
-              LoadTextTrackSample(*track, *stream, sample, segment_start));
-        }
-      }
     }
 
     void RequestSamples(penumbra::SeekTicket ticket, uint32_t track_id,
@@ -1735,6 +1682,12 @@ class RoutedSource final : public pipeline::SampleSource {
         refresher->Stop();
       }
       hls_text_refreshers_.clear();
+      for (const DashTextRendition& rendition : dash_text_) {
+        if (rendition.loader != nullptr) {
+          rendition.loader->Stop();
+        }
+      }
+      dash_text_.clear();
       adaptive_ = nullptr;
       for (const auto& track : source_text_tracks_) {
         text_tracks_->Remove(track->id());
@@ -1801,6 +1754,7 @@ class RoutedSource final : public pipeline::SampleSource {
     std::vector<HlsSubtitle> pending_hls_subtitles_;
     std::vector<HlsSubtitle> immediate_hls_subtitles_;
     std::vector<std::shared_ptr<HlsTextRefresher>> hls_text_refreshers_;
+    std::vector<DashTextRendition> dash_text_;
     pipeline::AdaptiveSource* adaptive_ = nullptr;
     pipeline::HlsRenditionReportRequest hls_subtitle_request_;
     bool hls_subtitles_ready_ = false;
