@@ -408,6 +408,10 @@ A transport stream has no index, so the demuxer builds one from timestamps.
   arrives at the end of the stream instead. Without a size or without range support, the map is not seekable and the
   duration is unknown. `TsDemuxerOptions::probe_duration` turns the tail read off, and HLS sets it to false for the
   segments that `Reset` feeds one after another.
+- **Timeline origin.** Broadcast recordings start at arbitrary timestamps, while the duration counts from the first
+  one. The progressive registry therefore sets `TsDemuxerOptions::start_at_zero`: the smallest DTS found at opening is
+  subtracted from the sample times, the timed metadata times and the seek map, and added back to a seek target, so a
+  file plays from position zero. HLS leaves the option off and maps the container timestamps itself.
 - **Seek points.** `SeekPointFor(t)` returns `t` clamped to the stream and a byte offset interpolated linearly
   between the first packet and the end. This is an estimate, unlike the MP4 map, and `Seek` refines it.
 - **Bisection.** `Seek` bisects over byte ranges. A probe reads from an offset to the first key frame of the

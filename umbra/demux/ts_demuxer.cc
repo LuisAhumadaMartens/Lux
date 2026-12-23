@@ -1166,12 +1166,23 @@ void TsDemuxer::HandleId3(Stream& stream, std::span<const uint8_t> payload,
   stream.discontinuity_pending = false;
 }
 
-penumbra::EncodedSample TsDemuxer::ToEncodedSample(TsSampleParts parts) {
+int64_t TsDemuxer::OriginTicks() const {
+  return options_.start_at_zero ? first_ticks_.value_or(0) : 0;
+}
+
+penumbra::Timestamp TsDemuxer::OnTimeline(penumbra::Timestamp stamped) const {
+  if (stamped.is_known()) {
+    stamped.value -= OriginTicks();
+  }
+  return stamped;
+}
+
+penumbra::EncodedSample TsDemuxer::ToEncodedSample(TsSampleParts parts) const {
   penumbra::EncodedSample sample;
   sample.track_id = parts.track_id;
   sample.data = std::move(parts.data);
-  sample.pts = parts.pts;
-  sample.dts = parts.dts;
+  sample.pts = OnTimeline(parts.pts);
+  sample.dts = OnTimeline(parts.dts);
   sample.duration = parts.duration;
   sample.key_frame = parts.key_frame;
   sample.discontinuity = parts.discontinuity;
@@ -1198,6 +1209,7 @@ void TsDemuxer::EmitMetadataStream(const MetadataStreamInfo& stream) {
 
 void TsDemuxer::EmitItem(TimedMetadataItem item) {
   if (announced_) {
+    item.time = OnTimeline(item.time);
     output_.OnTimedMetadata(std::move(item));
   } else {
     pending_.emplace_back(std::move(item));
@@ -1213,7 +1225,9 @@ void TsDemuxer::FlushPending() {
     } else if (auto* stream = std::get_if<MetadataStreamInfo>(&event)) {
       output_.OnMetadataStream(*stream);
     } else {
-      output_.OnTimedMetadata(std::move(std::get<TimedMetadataItem>(event)));
+      TimedMetadataItem& item = std::get<TimedMetadataItem>(event);
+      item.time = OnTimeline(item.time);
+      output_.OnTimedMetadata(std::move(item));
     }
   }
 }
@@ -1314,10 +1328,10 @@ void TsDemuxer::EmitSeekMap(bool seekable) {
   seek_map_seekable_ = false;
   if (seekable && first_ticks_.has_value() && max_ticks_.has_value() &&
       *max_ticks_ > *first_ticks_ && source_size_.has_value()) {
-    const std::optional<penumbra::MediaTime> start =
-        penumbra::ToMediaTime(Ticks(*first_ticks_), penumbra::Rounding::kDown);
-    const std::optional<penumbra::MediaTime> end =
-        penumbra::ToMediaTime(Ticks(*max_ticks_), penumbra::Rounding::kDown);
+    const std::optional<penumbra::MediaTime> start = penumbra::ToMediaTime(
+        OnTimeline(Ticks(*first_ticks_)), penumbra::Rounding::kDown);
+    const std::optional<penumbra::MediaTime> end = penumbra::ToMediaTime(
+        OnTimeline(Ticks(*max_ticks_)), penumbra::Rounding::kDown);
     if (start.has_value() && end.has_value()) {
       seek_map_seekable_ = true;
       output_.OnSeekMap(
@@ -1436,12 +1450,13 @@ absl::StatusOr<uint64_t> TsDemuxer::Seek(const SeekPoint& point) {
     return absl::FailedPreconditionError(
         "the transport stream has no usable seek map");
   }
-  const std::optional<int64_t> target = penumbra::Rescale(
+  std::optional<int64_t> target = penumbra::Rescale(
       point.time.InMicroseconds(), penumbra::kMicrosecondTimeBase,
       ts::kTimeBase, penumbra::Rounding::kDown);
   if (!point.time.is_finite() || !target.has_value()) {
     return absl::InvalidArgumentError("the seek time is not finite");
   }
+  *target += OriginTicks();
   failure_ = absl::OkStatus();
   seek_request_.reset();
   pending_.clear();
