@@ -11,6 +11,14 @@ export const LuxUiSection = Object.freeze({
   MODES: 5
 });
 
+export const LuxUiThemeSection = Object.freeze({
+  THEME_PALETTE: 6,
+  THEME_TOKENS: 7,
+  THEME_ICONS: 8
+});
+
+export const LuxUiGamut = Object.freeze({ SRGB: 0, DISPLAY_P3: 1, REC2020: 2 });
+
 export const LuxUiPresentation = Object.freeze({
   INLINE: 0,
   FULLSCREEN: 1,
@@ -30,7 +38,9 @@ export const LuxUiEffect = Object.freeze({
   MENU_CHOICE: 3,
   SKIP_AD: 4,
   SET_CAPTION_MIRRORING: 5,
-  AD_CLICK_THROUGH: 6
+  AD_CLICK_THROUGH: 6,
+  AD_PAUSE: 7,
+  AD_RESUME: 8
 });
 
 export const LuxUiIntent = Object.freeze({
@@ -354,6 +364,16 @@ export class LuxUi extends EventTarget {
     this.ensureLive();
     const resolved = resolveName(LuxUiPresentation, mode, "presentation mode");
     this.finish(this.module._lux_ui_notify_presentation(this.handle, resolved), "UI presentation");
+  }
+
+  reportGamut(gamut) {
+    this.ensureLive();
+    const resolved = resolveName(LuxUiGamut, gamut, "gamut");
+    const module = this.module;
+    if (typeof module._lux_ui_report_gamut !== "function") {
+      throw new LuxBindingError(statusUnsupported, "UI gamut report");
+    }
+    this.finish(module._lux_ui_report_gamut(this.handle, resolved), "UI gamut report");
   }
 
   registerControl(control) {
