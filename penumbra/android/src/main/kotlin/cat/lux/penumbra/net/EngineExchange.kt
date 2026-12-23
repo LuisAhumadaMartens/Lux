@@ -133,9 +133,9 @@ internal class EngineExchange(
             .setCacheDisabled(true)
             .setPriority(
                 when (data.priority) {
-                    0 -> UrlRequest.Builder.REQUEST_PRIORITY_LOWEST
-                    2 -> UrlRequest.Builder.REQUEST_PRIORITY_HIGHEST
-                    else -> UrlRequest.Builder.REQUEST_PRIORITY_MEDIUM
+                    0 -> UrlRequest.REQUEST_PRIORITY_LOWEST
+                    2 -> UrlRequest.REQUEST_PRIORITY_HIGHEST
+                    else -> UrlRequest.REQUEST_PRIORITY_MEDIUM
                 },
             )
         for ((name, value) in data.headers) {
