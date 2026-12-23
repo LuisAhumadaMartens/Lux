@@ -147,7 +147,9 @@ decoders are software-only, so checks that need a hardware decoder belong to the
 | `atd-api36` | `android-36;aosp_atd;x86_64`, the headless image for fast runs | 4 KB |
 
 Android TV images older than API 36 exist only for 32-bit x86, which the AAR does not build, so the TV legs run at
-API 36 only. Each leg asserts the page size it expects before running any test.
+API 36 only. Each leg asserts the page size it expects before running any test, and runs none if the assertion fails.
+`emulator_tests.py page-size` reads it from `/proc/self/auxv` on the device, because the API 28 image has no
+`getconf`.
 
 - **Native tests.** `lux_android_base_tests` and `lux_android_settings_tests` are built from the Umbra base and
   settings test sources by [`test/android/CMakeLists.txt`](../../test/android/CMakeLists.txt), which the root

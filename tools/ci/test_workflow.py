@@ -1019,11 +1019,12 @@ class AndroidWorkflowTest(unittest.TestCase):
 
     def test_instrumented_tests_run_even_when_a_native_test_failed(self):
         steps = self.workflow["jobs"]["android-emulator"]["steps"]
-        boot = next(step for step in steps if step.get("name") == "Boot the emulator")
+        page_size = next(step for step in steps if step.get("name") == "Check the page size")
+        self.assertIn("emulator_tests.py page-size", page_size["run"])
         instrumented = next(step for step in steps
                             if step.get("name") == "Run the instrumented tests")
         self.assertEqual(instrumented["if"],
-                         f"!cancelled() && steps.{boot['id']}.outcome == 'success'")
+                         f"!cancelled() && steps.{page_size['id']}.outcome == 'success'")
 
     def test_failure_drill_runs_the_canary_only_on_request(self):
         inputs = self.workflow["on"]["workflow_dispatch"]["inputs"]
@@ -1034,7 +1035,7 @@ class AndroidWorkflowTest(unittest.TestCase):
         self.assertEqual(len(canary), 1)
         self.assertEqual(
             canary[0]["if"],
-            "!cancelled() && inputs.failure_drill && steps.boot.outcome == 'success'")
+            "!cancelled() && inputs.failure_drill && steps.page-size.outcome == 'success'")
         names = [step.get("name") for step in steps]
         self.assertLess(names.index(canary[0]["name"]),
                         names.index("Collect logcat and a screenshot"))

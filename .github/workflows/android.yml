@@ -494,13 +494,10 @@ jobs:
           adb shell getprop ro.product.cpu.abi
 
       - name: Check the page size
+        id: page-size
         env:
           EXPECTED_PAGE_SIZE: ${{ matrix.page_size }}
-        run: |
-          set -euo pipefail
-          actual="$(adb shell getconf PAGE_SIZE | tr -d '\r\n')"
-          echo "PAGE_SIZE=$actual"
-          test "$actual" = "$EXPECTED_PAGE_SIZE"
+        run: python3 tools/android/emulator_tests.py page-size --expected "$EXPECTED_PAGE_SIZE"
 
       - name: Run the native Umbra tests
         run: |
@@ -511,7 +508,7 @@ jobs:
             --report-directory reports/native
 
       - name: Run the instrumented tests
-        if: "!cancelled() && steps.boot.outcome == 'success'"
+        if: "!cancelled() && steps.page-size.outcome == 'success'"
         run: |
           python3 tools/android/emulator_tests.py instrumented \
             --apk inputs/lux-core-debug-androidTest.apk \
@@ -519,7 +516,7 @@ jobs:
             --report-directory reports/instrumented
 
       - name: Run the deliberately failing canary
-        if: "!cancelled() && inputs.failure_drill && steps.boot.outcome == 'success'"
+        if: "!cancelled() && inputs.failure_drill && steps.page-size.outcome == 'success'"
         run: |
           python3 tools/android/emulator_tests.py native \
             --binary inputs/lux_android_canary_tests \
