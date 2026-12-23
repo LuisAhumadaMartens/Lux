@@ -34,6 +34,8 @@ them is still caught. Abseil and `Threads::Threads` are not: they encapsulate th
 The `lux-cli` scope is `direct_only`: it checks direct links against `lux::player`, `lux::desktop_ui` and the CLI's own `lux_cli_scenario` library.
 The public targets' own links are not checked by this scope.
 System-link exceptions do not apply to it.
+The `lux android jni` scope is also `direct_only`: the Android native library may link `umbra::c_api` and nothing else
+([Android packaging](android-packaging.md)).
 The `links.system_links` rule recognises raw operating-system link items, including explicitly named Apple
 frameworks, POSIX thread runtimes, `libm`, `libdl`, `librt` and the Windows system libraries used by the build.
 `Threads::Threads` is an explicitly approved system target. These are terminal edges for all layered targets and

@@ -1,0 +1,28 @@
+if(NOT DEFINED ENV{VCPKG_ROOT} OR "$ENV{VCPKG_ROOT}" STREQUAL "")
+  message(FATAL_ERROR "VCPKG_ROOT must be the absolute path to a vcpkg checkout.")
+endif()
+if(NOT ANDROID_NDK)
+  set(ANDROID_NDK "$ENV{ANDROID_NDK_HOME}")
+endif()
+if(NOT ANDROID_NDK OR NOT EXISTS "${ANDROID_NDK}/build/cmake/android.toolchain.cmake")
+  message(FATAL_ERROR
+    "Set ANDROID_NDK or ANDROID_NDK_HOME to the pinned Android NDK; found '${ANDROID_NDK}'.")
+endif()
+if(NOT ANDROID_ABI)
+  message(FATAL_ERROR "ANDROID_ABI must name the target ABI.")
+endif()
+
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+  set(VCPKG_TARGET_TRIPLET arm64-android)
+elseif(ANDROID_ABI STREQUAL "armeabi-v7a")
+  set(VCPKG_TARGET_TRIPLET arm-neon-android)
+elseif(ANDROID_ABI STREQUAL "x86_64")
+  set(VCPKG_TARGET_TRIPLET x64-android)
+else()
+  message(FATAL_ERROR "Unsupported Android ABI: ${ANDROID_ABI}.")
+endif()
+
+set(VCPKG_CHAINLOAD_TOOLCHAIN_FILE "${ANDROID_NDK}/build/cmake/android.toolchain.cmake")
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES
+  ANDROID_NDK ANDROID_ABI VCPKG_TARGET_TRIPLET)
+include("$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")

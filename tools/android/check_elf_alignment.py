@@ -6,6 +6,7 @@ import zlib
 
 
 PAGE_SIZE = 16384
+LEGACY_PAGE_SIZE = 4096
 PT_LOAD = 1
 PN_XNUM = 0xFFFF
 
@@ -73,8 +74,9 @@ def check_elf(data):
             )
         if filesz > memsz or offset + filesz > len(data):
             raise ElfError(f"PT_LOAD {index} has invalid file or memory size")
-        if alignment < PAGE_SIZE:
-            errors.append(f"PT_LOAD {index} alignment {alignment} is less than {PAGE_SIZE}")
+        required = PAGE_SIZE if elf_class == 2 else LEGACY_PAGE_SIZE
+        if alignment < required:
+            errors.append(f"PT_LOAD {index} alignment {alignment} is less than {required}")
         elif alignment & (alignment - 1):
             errors.append(f"PT_LOAD {index} alignment {alignment} is not a power of two")
         if alignment > 1 and offset % alignment != address % alignment:
@@ -87,9 +89,22 @@ def check_elf(data):
     return errors
 
 
-def check_aar(path, out=sys.stdout, err=sys.stderr):
+def missing_libraries(names, abis, libraries):
+    present = set(names)
+    return [
+        f"jni/{abi}/{library}"
+        for abi in abis
+        for library in libraries
+        if f"jni/{abi}/{library}" not in present
+    ]
+
+
+def check_aar(path, out=sys.stdout, err=sys.stderr, required_abis=(), required_libraries=()):
     try:
         with zipfile.ZipFile(path) as archive:
+            absent = missing_libraries(archive.namelist(), required_abis, required_libraries)
+            for name in absent:
+                print(f"{path}: missing {name}", file=err)
             libraries = [
                 entry for entry in archive.infolist()
                 if not entry.is_dir() and entry.filename.endswith(".so")
@@ -97,7 +112,7 @@ def check_aar(path, out=sys.stdout, err=sys.stderr):
             if not libraries:
                 print(f"{path}: no .so libraries found", file=err)
                 return False
-            passed = True
+            passed = not absent
             for entry in libraries:
                 try:
                     errors = check_elf(archive.read(entry))
@@ -121,8 +136,18 @@ def main(argv=None):
         description="Verify 16 KiB ELF PT_LOAD alignment for every .so in an AAR."
     )
     parser.add_argument("aar", help="path to the AAR archive")
+    parser.add_argument(
+        "--abi", action="append", default=[],
+        help="ABI that must be packaged; repeat for several"
+    )
+    parser.add_argument(
+        "--library", action="append", default=[],
+        help="library file name that must be packaged for every --abi; repeat for several"
+    )
     args = parser.parse_args(argv)
-    return 0 if check_aar(args.aar) else 1
+    return 0 if check_aar(
+        args.aar, required_abis=args.abi, required_libraries=args.library
+    ) else 1
 
 
 if __name__ == "__main__":
