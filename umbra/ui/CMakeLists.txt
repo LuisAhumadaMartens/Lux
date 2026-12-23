@@ -1,4 +1,5 @@
 add_library(umbra_ui STATIC
+  animation.cc
   controls.cc
   driver.cc
   invariants.cc
