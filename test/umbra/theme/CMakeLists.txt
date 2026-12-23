@@ -5,6 +5,7 @@ add_executable(umbra_theme_unittests
   folder_test.cc
   limits_test.cc
   manifest_test.cc
+  projection_test.cc
   resolver_test.cc
   svg_icon_test.cc
   svg_writer_test.cc)
