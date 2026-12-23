@@ -75,6 +75,8 @@ Folder reads, packing and unpacking validate every SVG file, including the previ
 `ReadSvgIcon` to obtain the view box and nodes in document order. Each node records its parent and validated
 attributes. Shapes carry absolute move, line, cubic, and close commands. A shape's `id` identifies its part.
 The default fill uses the current control colour. A shape or gradient stop can name a colour with `data-token`.
+`ThemeResolver` rejects a name that is not a colour token of the contract (`theme.icon.token` or
+`theme.decoration.token`), because a resolved theme could not paint it. `ReadSvgIcon` checks only the spelling.
 
 The root requires a `viewBox` with positive width and height. The reader accepts groups, paths, rectangles,
 circles, ellipses, lines, polylines, polygons, definitions, linear and radial gradients, stops, and clip paths.
@@ -105,7 +107,7 @@ token path. It returns false when it reports an error. A warning does not change
 | Layouts | `theme.layout.class`, `slots`, `slot`, `rest`, `region`, `item`, `control`, `unplaceable`, `limit`, `surface`, `name` and `defaults`; `theme.layout.progress` allows progress once; `theme.layout.grow` allows one growing item in a row; `theme.layout.placement` requires each declared slot and the rest slot exactly once |
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
 | Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
-| Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` is a warning for each replaceable icon the theme leaves out, and `theme.icon.required` is the error that replaces it when `ValidationOptions::official` is set; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
+| Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` is a warning for each replaceable icon the theme leaves out, and `theme.icon.required` is the error that replaces it when `ValidationOptions::official` is set; `theme.icon.token` and `theme.decoration.token` reject a `data-token` that names no colour token of the contract; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
 
 Token ranges follow the contract: opacity from 0 to 1, a layer not below 0, a dimension of at least 0 in `px` or
 `rem`, a duration of at most the contract's transition limit, cubic Bézier abscissas from 0 to 1, a font weight from 1
