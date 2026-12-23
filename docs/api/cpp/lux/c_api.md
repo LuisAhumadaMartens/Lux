@@ -1394,7 +1394,8 @@ Sets the muted state from zero or one.
 
 \fn lux_status lux_player_set_video_output(lux_handle player, void* native_window)
 Gives the player the native window to draw video into, or detaches the current
-one when the pointer is null. On Android the pointer is an `ANativeWindow*`. The
+one when the pointer is null. On Android the pointer is an `ANativeWindow*`; on
+Apple platforms it is a `CALayer*` that hosts the video layer. The
 player takes its own reference before it returns, so the caller may release its
 reference straight away. After the call returns, whatever the status, the player
 no longer draws into the previous window. The window stays attached across loads

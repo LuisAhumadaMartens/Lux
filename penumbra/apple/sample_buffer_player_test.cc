@@ -457,9 +457,17 @@ TEST(SampleBufferPlayerCreateTest, RejectsABadContractValue) {
   EXPECT_EQ(harness.Code(duplicate), absl::StatusCode::kInvalidArgument);
 }
 
+TEST(SampleBufferPlayerCreateTest, ChoosesPunchOutWhenNoModeIsCommitted) {
+  const CreateHarness harness;
+  PlayerConfig uncommitted = harness.config;
+  uncommitted.streams[0].output_mode = OutputMode::kTexture;
+  EXPECT_EQ(harness.Code(uncommitted), absl::StatusCode::kOk);
+}
+
 TEST(SampleBufferPlayerCreateTest, RefusesWhatThePathCannotPresent) {
   const CreateHarness harness;
   PlayerConfig texture = harness.config;
+  texture.output_mode = OutputMode::kPunchOut;
   texture.streams[0].output_mode = OutputMode::kTexture;
   EXPECT_EQ(harness.Code(texture), absl::StatusCode::kUnimplemented);
   PlayerConfig committed = harness.config;

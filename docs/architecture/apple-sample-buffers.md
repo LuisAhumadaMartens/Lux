@@ -117,6 +117,7 @@ through the C ABI.
 | --- | --- |
 | Players | One player at a time. `CreatePlayer` builds a `SampleBufferSession` for the streams of the configuration (video, audio or both) with the session factory, hands it to `CreateSampleBufferPlayer` and wraps the result in a lease. A second player fails with `ResourceExhausted` until the first is destroyed. |
 | Display layer | `GetApplePlayerDisplayLayer(player)` returns the `AVSampleBufferDisplayLayer` of a player of this port, or null. The player retains it, so it outlives the session. |
+| Video output | `Port::SetVideoOutput` takes the host `CALayer*` and shows the layer of the current player inside it, as the [port contract](port-contract.md#video-output) describes. |
 | Control runner | The embedder's runner, set with `SetControlTaskRunner`. A port with none creates a serial dispatch queue on demand. A player cannot be created before one exists. |
 | Capabilities | The `AppleCapabilityProvider` answers, except that a supported video stream offers punch-out only, as ADR-0067 requires. `CanChangeType` is false for punch-out video, so Umbra recreates the player when the codec parameters change. |
 | Components | There are no decoder candidates, and the decoder and sink factories return `Unimplemented`: the renderers are the decoder and the output. |
