@@ -161,7 +161,8 @@ TEST_F(StoreTest, VideoFitFollowsTheThemeUntilAnIntegratorOrUserValueWins) {
   using Setting = Store::ThemeSetting;
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kContain);
 
-  const std::array cover{Setting{"ui.video.fit", std::string("cover")}};
+  const auto cover =
+      ThemeWithRequired({Setting{"ui.video.fit", std::string("cover")}});
   ASSERT_TRUE(store_.ReplaceTheme(cover).ok());
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kCover);
 
@@ -171,15 +172,18 @@ TEST_F(StoreTest, VideoFitFollowsTheThemeUntilAnIntegratorOrUserValueWins) {
   store_.Reset(Layer::kIntegrator, kUiVideoFit);
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kCover);
 
-  const std::array bad{Setting{"ui.video.fit", std::string("fill")}};
+  const auto bad =
+      ThemeWithRequired({Setting{"ui.video.fit", std::string("fill")}});
   EXPECT_TRUE(absl::IsInvalidArgument(store_.ReplaceTheme(bad)));
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kCover);
 }
 
 TEST_F(StoreTest, AUserChoiceOfFitSurvivesAThemeSwitchAndALockBlocksIt) {
   using Setting = Store::ThemeSetting;
-  const std::array first{Setting{"ui.video.fit", std::string("cover")}};
-  const std::array second{Setting{"ui.video.fit", std::string("stretch")}};
+  const auto first =
+      ThemeWithRequired({Setting{"ui.video.fit", std::string("cover")}});
+  const auto second =
+      ThemeWithRequired({Setting{"ui.video.fit", std::string("stretch")}});
   ASSERT_TRUE(store_.ReplaceTheme(first).ok());
   ASSERT_TRUE(store_.Set(Layer::kUser, kUiVideoFit, UiVideoFit::kContain).ok());
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kContain);
