@@ -1257,6 +1257,8 @@ TEST_F(PlayerTest,
   SetSrc("https://example.test/live.m3u8");
   DescribeLive(*source_);
   Open();
+  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  const penumbra::MediaTime join = Fake()->Seeks().front();
   Preroll();
   StartPlayback();
   PortState(PlayerState::kPresenting);
@@ -1267,7 +1269,7 @@ TEST_F(PlayerTest,
   });
   Dispatch();
   EXPECT_TRUE(warnings.empty());
-  EXPECT_TRUE(Fake()->Seeks().empty());
+  EXPECT_EQ(Fake()->Seeks(), std::vector<penumbra::MediaTime>{join});
   Do([&] { EXPECT_FALSE(player_->is_at_live_edge()); });
 
   StartPlayback();
@@ -1275,7 +1277,7 @@ TEST_F(PlayerTest,
   ASSERT_EQ(warnings.size(), 1U);
   EXPECT_EQ(warnings.front().code, base::ErrorCode::kLiveBehindWindow);
   EXPECT_EQ(warnings.front().context.at("policy"), "seek_to_live");
-  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  ASSERT_EQ(Fake()->Seeks().size(), 2U);
   EXPECT_EQ(Fake()->Seeks().back(), penumbra::MediaTime::FromSeconds(54));
   Do([&] {
     EXPECT_TRUE(player_->is_at_live_edge());

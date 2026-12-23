@@ -1342,6 +1342,10 @@ absl::StatusOr<std::unique_ptr<Player>> FakePort::CreatePlayer(
       std::move(config), std::move(callbacks), budget_, faults_, modelled_);
   player->SetTruncationGuard(truncation_guard_);
   player->SetDeferredEndReports(deferred_end_reports_);
+  if (!budget_->first_seek_failures.empty()) {
+    player->FailNextSeek(budget_->first_seek_failures.front());
+    budget_->first_seek_failures.erase(budget_->first_seek_failures.begin());
+  }
   return player;
 }
 
