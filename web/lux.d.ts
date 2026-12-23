@@ -327,6 +327,7 @@ export interface LuxModule {
   readonly _lux_player_set_volume: (handle: bigint, value: number) => number;
   readonly _lux_player_get_muted: (handle: bigint, value: number) => number;
   readonly _lux_player_set_muted: (handle: bigint, value: number) => number;
+  readonly _lux_player_set_video_output: (handle: bigint, nativeWindow: number) => number;
   readonly _lux_player_get_playback_rate: (handle: bigint, value: number) => number;
   readonly _lux_player_set_playback_rate: (handle: bigint, value: number) => number;
   readonly _lux_player_get_ready_state: (handle: bigint, value: number) => number;

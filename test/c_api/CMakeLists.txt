@@ -1,5 +1,6 @@
 add_executable(lux_c_api_consumer
-  c_api_consumer.c c_api_http_transport_test.cc c_api_test.cc)
+  c_api_consumer.c c_api_http_transport_test.cc c_api_test.cc
+  c_api_video_output_test.cc)
 set_target_properties(lux_c_api_consumer PROPERTIES
   C_STANDARD 11
   C_STANDARD_REQUIRED ON
