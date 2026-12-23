@@ -368,6 +368,31 @@ class ProgressiveSeekResolutionTest : public ProgressiveSourceTest {
   std::shared_ptr<RecordingSink> sink_;
 };
 
+TEST_F(ProgressiveSeekResolutionTest, ALateStartingFlvCountsFromPositionZero) {
+  auto source = OpenBytes(Fixture("h264_aac_rebased.flv"));
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+  const auto duration = sink_->description->duration;
+  ASSERT_TRUE(duration.is_finite());
+  EXPECT_GT(duration, Millis(1900));
+  EXPECT_LT(duration, Millis(2200));
+  ASSERT_TRUE(sink_->description->seekable_range.has_value());
+  EXPECT_EQ(sink_->description->seekable_range->start,
+            penumbra::MediaTime::Zero());
+  EXPECT_EQ(sink_->description->seekable_range->end, duration);
+  ASSERT_FALSE(sink_->key_times.empty());
+  for (const auto& [track, keys] : sink_->key_times) {
+    ASSERT_FALSE(keys.empty());
+    EXPECT_LT(keys.front(), Millis(200));
+    EXPECT_LT(keys.back(), duration);
+  }
+  const SeekPoint late = Resolve(*source, 1500);
+  EXPECT_GT(late.presentation_time, Millis(800));
+  EXPECT_LE(late.presentation_time, Millis(1500));
+  ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+  Run();
+}
+
 TEST_F(ProgressiveSeekResolutionTest,
        TransportStreamSeekProbesBeforeDeliveringVideo) {
   demux::test::SyntheticSpec spec;
