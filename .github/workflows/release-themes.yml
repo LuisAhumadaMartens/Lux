@@ -1,0 +1,210 @@
+name: Release themes
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - .github/workflows/release-themes.yml
+      - tools/design/theme_release.py
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/release-themes.yml
+      - tools/design/theme_release.py
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-themes-${{ github.event.pull_request.number && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  linux:
+    name: Bundles and Linux x64 host tool
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    env:
+      CC: gcc-15
+      CXX: g++-15
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,read
+      VCPKG_DISABLE_METRICS: "1"
+    steps:
+      - name: Check out Lux
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the vcpkg baseline
+        run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
+      - name: Check out vcpkg at the baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/vcpkg
+          ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
+          path: vcpkg
+          persist-credentials: false
+      - name: Install Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm autoconf autoconf-archive automake libtool libx11-dev libxext-dev libxrandr-dev libwayland-dev \
+            wayland-protocols libxkbcommon-dev libegl1-mesa-dev \
+            mesa-vulkan-drivers libvulkan1
+      - name: Bootstrap vcpkg
+        run: ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - name: Restore the vcpkg binary cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}
+          restore-keys: |
+            vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
+      - name: Build lux-theme
+        run: |
+          cmake --preset release -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
+          cmake --build --preset release --target lux-theme
+      - name: Pack every official theme and the host tool
+        run: |
+          tool=build/release/antumbra/apps/lux-theme/lux-theme
+          python3 tools/design/theme_release.py bundles --tool "$tool" --output "$RUNNER_TEMP/theme-assets"
+          python3 tools/design/theme_release.py host-tool --tool "$tool" --build-dir build/release \
+            --platform linux-x64 --output "$RUNNER_TEMP/theme-assets"
+      - name: Report the glibc that the host tool needs
+        run: |
+          needed="$(objdump -T build/release/antumbra/apps/lux-theme/lux-theme | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)"
+          echo "lux-theme for Linux x64 needs $needed or later." | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload the Linux assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: theme-assets-linux-x64
+          path: ${{ runner.temp }}/theme-assets
+          if-no-files-found: error
+
+  macos:
+    name: macOS arm64 host tool
+    if: >-
+      (github.event.action != 'labeled' || github.event.label.name == 'full-ci') &&
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci'))
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      CC: clang
+      CXX: clang++
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,read
+      VCPKG_DISABLE_METRICS: "1"
+    steps:
+      - name: Check out Lux
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the vcpkg baseline
+        run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
+      - name: Check out vcpkg at the baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/vcpkg
+          ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
+          path: vcpkg
+          persist-credentials: false
+      - name: Bootstrap vcpkg
+        run: ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - name: Restore the vcpkg binary cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: vcpkg-v2-macos-xcode-arm64-osx-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}
+          restore-keys: |
+            vcpkg-v2-macos-xcode-arm64-osx-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
+      - name: Build lux-theme
+        run: |
+          cmake --preset release
+          cmake --build --preset release --target lux-theme
+      - name: Check the committed bundles and pack the host tool
+        run: |
+          tool=build/release/antumbra/apps/lux-theme/lux-theme
+          python3 tools/design/check_themes.py --tool "$tool"
+          python3 tools/design/theme_release.py host-tool --tool "$tool" --build-dir build/release \
+            --platform macos-arm64 --output "$RUNNER_TEMP/theme-assets"
+      - name: Upload the macOS assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: theme-assets-macos-arm64
+          path: ${{ runner.temp }}/theme-assets
+          if-no-files-found: error
+
+  assemble:
+    name: Assemble and check the release assets
+    needs: [linux, macos]
+    if: >-
+      !cancelled() && needs.linux.result == 'success' &&
+      (needs.macos.result == 'success' || (github.event_name == 'pull_request' && needs.macos.result == 'skipped'))
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out Lux
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Download the assets of every platform
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: theme-assets-*
+          path: ${{ runner.temp }}/theme-release
+          merge-multiple: true
+      - name: Write and verify the checksum list
+        env:
+          MACOS: ${{ needs.macos.result }}
+        run: |
+          platforms=(--platform linux-x64)
+          if [ "$MACOS" = success ]; then platforms+=(--platform macos-arm64); fi
+          python3 tools/design/theme_release.py seal "${platforms[@]}" --output "$RUNNER_TEMP/theme-release"
+          python3 tools/design/theme_release.py verify "${platforms[@]}" --output "$RUNNER_TEMP/theme-release"
+          cd "$RUNNER_TEMP/theme-release"
+          sha256sum --check --strict theme-assets.sha256
+          tee -a "$GITHUB_STEP_SUMMARY" < theme-assets.sha256
+      - name: Check every bundle with the packaged host tool
+        run: |
+          tar -xzf "$RUNNER_TEMP/theme-release/lux-theme-linux-x64.tar.gz" -C "$RUNNER_TEMP"
+          for bundle in "$RUNNER_TEMP"/theme-release/*.luxtheme; do
+            "$RUNNER_TEMP/lux-theme-linux-x64/lux-theme" check --strict "$bundle"
+          done
+      - name: Upload the release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: theme-release
+          path: ${{ runner.temp }}/theme-release
+          if-no-files-found: error
+
+  publish:
+    name: Attach the assets to the release
+    needs: assemble
+    if: github.event_name == 'release'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Check out Lux
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Download the release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: theme-release
+          path: ${{ runner.temp }}/theme-release
+      - name: Attach every asset to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python3 tools/design/theme_release.py verify --platform linux-x64 --platform macos-arm64 \
+            --output "$RUNNER_TEMP/theme-release"
+          gh release upload "$TAG" "$RUNNER_TEMP"/theme-release/* --repo "$GITHUB_REPOSITORY"

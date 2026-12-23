@@ -17,6 +17,7 @@ on:
       - Dependency security scan
       - Live acceptance
       - Pages
+      - Release themes
       - Scorecard
       - Web MSE conformance
     types: [completed]
