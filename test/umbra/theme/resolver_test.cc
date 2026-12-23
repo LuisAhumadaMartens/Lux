@@ -385,6 +385,32 @@ TEST_F(ResolverTest, ResolvesAliasesAndReportsBrokenChains) {
   EXPECT_TRUE(HasRule(diagnostics, "theme.token.alias"));
 }
 
+TEST_F(ResolverTest, RejectsAShadowThatExpandsIntoItself) {
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  Selection selection = Defaults();
+  selection.token_overrides["elevation.panel"] =
+      R"({"color":"{color.text.primary}",)"
+      R"("offsetX":"{elevation.panel}","offsetY":{"value":1,"unit":"px"},)"
+      R"("blur":{"value":1,"unit":"px"},"spread":{"value":0,"unit":"px"}})";
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(resolver->Resolve(selection, diagnostics), nullptr);
+  EXPECT_TRUE(HasRule(diagnostics, "theme.alias.cycle") ||
+              HasRule(diagnostics, "theme.override.value"))
+      << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ChecksTheResolvedValueAgainstTheTokenType) {
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  Selection selection = Defaults();
+  selection.token_overrides["radius.medium"] = R"("{color.text.primary}")";
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(resolver->Resolve(selection, diagnostics), nullptr);
+  EXPECT_TRUE(HasRule(diagnostics, "theme.token.value"))
+      << Describe(diagnostics);
+}
+
 TEST_F(ResolverTest, ChecksIntegratorOverridesBeforeUsingThem) {
   const std::unique_ptr<ThemeResolver> resolver = Create();
   ASSERT_NE(resolver, nullptr);

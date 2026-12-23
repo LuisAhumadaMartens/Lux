@@ -6,7 +6,7 @@ FOUNDATION_JOBS = ("changes", "actionlint", "attribution", "settings",
                    "conformance", "compatibility")
 PATH_JOBS = {
     "cxx": ("format",),
-    "tokens": ("tokens", "tokens_swift", "tokens_validate"),
+    "tokens": ("tokens", "tokens_swift", "tokens_validate", "themes_official"),
     "site": ("prose", "site"),
 }
 FULL_PATH_JOBS = {
