@@ -20,6 +20,7 @@
 #include "manifest_internal.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
@@ -492,6 +493,48 @@ void CheckDecorations(ManifestContext& context,
   }
 }
 
+void CheckPaintToken(ManifestContext& context, const std::string& file,
+                     const std::string& name) {
+  const Contract& contract = *context.contract;
+  auto token = contract.semantic_tokens.find(name);
+  if (token == contract.semantic_tokens.end()) {
+    token = contract.component_tokens.find(name);
+    if (token == contract.component_tokens.end()) {
+      context.ErrorIn(file, "theme.token.alias", name,
+                      absl::StrCat("data-token names ", name,
+                                   ", which is not a contract token"));
+      return;
+    }
+  }
+  if (token->second != "color") {
+    context.ErrorIn(file, "theme.token.type", name,
+                    absl::StrCat("data-token needs a colour token and ", name,
+                                 " has the type ", token->second));
+  }
+}
+
+void CheckPaintTokens(ManifestContext& context) {
+  for (const auto& [path, content] : *context.files) {
+    if (!path.ends_with(".svg")) {
+      continue;
+    }
+    const absl::StatusOr<SvgIcon> icon = ReadSvgIcon(content);
+    if (!icon.ok()) {
+      continue;
+    }
+    std::set<std::string> names;
+    for (const SvgNode& node : icon->nodes) {
+      const auto name = node.attributes.find("data-token");
+      if (name != node.attributes.end()) {
+        names.insert(name->second);
+      }
+    }
+    for (const std::string& name : names) {
+      CheckPaintToken(context, path, name);
+    }
+  }
+}
+
 void CheckRouteStyle(ManifestContext& context, const std::string& member,
                      const base::JsonValue& value) {
   const base::JsonValue::Object* style = AsObject(&value);
@@ -812,6 +855,7 @@ bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
   CheckTokenSources(context, *manifest);
   CheckIcons(context, *manifest);
   CheckAssets(context, *manifest);
+  CheckPaintTokens(context);
   CheckSurfaces(context, *manifest);
   CheckFilters(context, *manifest);
   CheckLayouts(context, *manifest);

@@ -75,6 +75,8 @@ Folder reads, packing and unpacking validate every SVG file, including the previ
 `ReadSvgIcon` to obtain the view box and nodes in document order. Each node records its parent and validated
 attributes. Shapes carry absolute move, line, cubic, and close commands. A shape's `id` identifies its part.
 The default fill uses the current control colour. A shape or gradient stop can name a colour with `data-token`.
+The name must be a semantic or component token of the contract with the type `color`, because renderers receive only
+those: a theme's private primitive cannot paint a part.
 
 The root requires a `viewBox` with positive width and height. The reader accepts groups, paths, rectangles,
 circles, ellipses, lines, polylines, polygons, definitions, linear and radial gradients, stops, and clip paths.
@@ -100,7 +102,7 @@ token path. It returns false when it reports an error. A warning does not change
 | Area | Rules |
 |------|-------|
 | Identity and versions | `theme.manifest.required`, `member`, `type`, `json`, `format`, `id`, `name`, `version`, `schemes`; `theme.contract.requires` and `theme.contract.newer` reject a `requires.contract` above the player's version, while an older one passes |
-| Tokens | `theme.token.missing` names a semantic token absent from the merged base files; `theme.token.type` and `theme.token.value` check each semantic token in every file against its contract type and range; `theme.token.alias` flags an alias to an unknown token; `theme.token.context` and `theme.token.sources` check the token sources; `theme.file.missing` and `theme.file.reference` check every referenced file |
+| Tokens | `theme.token.missing` names a semantic token absent from the merged base files; `theme.token.type` and `theme.token.value` check each semantic token in every file against its contract type and range; `theme.token.alias` flags an alias to an unknown token; in an SVG file, `theme.token.alias` and `theme.token.type` also reject a `data-token` that names no contract token or one that is not a colour; `theme.token.context` and `theme.token.sources` check the token sources; `theme.file.missing` and `theme.file.reference` check every referenced file |
 | Settings | `theme.settings.key` names a key that is not themeable; `theme.settings.member` rejects `ui.video.fit`, `ui.size.mode` and `ui.size.aspect_ratio` in `settings`; `theme.settings.required`, `value` and `limit`; `theme.option.*` check option names, declared values, defaults and overlays |
 | Layouts | `theme.layout.class`, `slots`, `slot`, `rest`, `region`, `item`, `control`, `unplaceable`, `limit`, `surface`, `name` and `defaults`; `theme.layout.progress` allows progress once; `theme.layout.grow` allows one growing item in a row; `theme.layout.placement` requires each declared slot and the rest slot exactly once |
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |

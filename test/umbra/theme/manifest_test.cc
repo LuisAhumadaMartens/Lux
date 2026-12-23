@@ -23,6 +23,7 @@
 namespace umbra::theme {
 namespace {
 
+using manifest_testing::BaseTokenFile;
 using manifest_testing::Edit;
 using manifest_testing::FilesFor;
 using manifest_testing::Parse;
@@ -456,6 +457,74 @@ TEST(ManifestTest, IconsMustBeKnownAndPresent) {
   ThemeFiles files = FilesFor(FixtureText("slate"), contract);
   files.erase("icons/play.svg");
   ExpectRule(Validate(files, contract), "theme.file.missing", "/icons/play");
+}
+
+std::vector<Diagnostic> ValidatePainted(const std::string& path,
+                                        const std::string& token) {
+  const Contract& contract = EmbeddedContract();
+  ThemeFiles files = FilesFor(Edited("slate", {{"set", "/decorations", "{}"},
+                                               {"set", "/decorations/glow",
+                                                R"("decorations/glow.svg")"}}),
+                              contract);
+  files[path] = absl::StrCat(
+      "<svg viewBox='0 0 24 24'><defs><linearGradient id='paint'>"
+      "<stop offset='0' data-token='",
+      token, "'/></linearGradient></defs><path data-token='", token,
+      "' d='M0 0L1 1'/></svg>");
+  return Validate(files, contract);
+}
+
+TEST(ManifestTest, DataTokenAcceptsContractColourTokens) {
+  const Contract& contract = EmbeddedContract();
+  for (const auto* tokens :
+       {&contract.semantic_tokens, &contract.component_tokens}) {
+    for (const auto& [name, type] : *tokens) {
+      if (type != "color") {
+        continue;
+      }
+      const std::vector<Diagnostic> diagnostics =
+          ValidatePainted("icons/play.svg", name);
+      EXPECT_FALSE(HasRule(diagnostics, "theme.token.alias")) << name;
+      EXPECT_FALSE(HasRule(diagnostics, "theme.token.type")) << name;
+    }
+  }
+}
+
+TEST(ManifestTest, DataTokenNamingNoContractTokenFails) {
+  for (const std::string_view path :
+       {"icons/play.svg", "decorations/glow.svg"}) {
+    const std::vector<Diagnostic> diagnostics =
+        ValidatePainted(std::string(path), "color.acent");
+    ExpectRule(diagnostics, "theme.token.alias", "color.acent");
+    const Diagnostic* found = Find(diagnostics, "theme.token.alias");
+    ASSERT_NE(found, nullptr);
+    EXPECT_EQ(found->file, path);
+    EXPECT_EQ(
+        std::ranges::count(diagnostics, "theme.token.alias", &Diagnostic::rule),
+        1);
+  }
+}
+
+TEST(ManifestTest, DataTokenNamingAPrivatePrimitiveFails) {
+  const Contract& contract = EmbeddedContract();
+  const std::string manifest = FixtureText("slate");
+  ThemeFiles files = FilesFor(manifest, contract);
+  const std::string tokens_path = BaseTokenFile(Parse(manifest));
+  ASSERT_TRUE(files.contains(tokens_path));
+  base::JsonValue tokens = Parse(files[tokens_path]);
+  Edit(tokens, "set", "/brand",
+       Parse(R"({"pink":{"$type":"color","$value":{"colorSpace":"oklch",)"
+             R"("components":[0.7,0.2,350]}}})"));
+  files[tokens_path] = Serialise(tokens);
+  files["icons/play.svg"] =
+      "<svg viewBox='0 0 24 24'>"
+      "<path data-token='brand.pink' d='M0 0L1 1'/></svg>";
+  ExpectRule(Validate(files, contract), "theme.token.alias", "brand.pink");
+}
+
+TEST(ManifestTest, DataTokenNamingANonColourTokenFails) {
+  ExpectRule(ValidatePainted("icons/play.svg", "radius.small"),
+             "theme.token.type", "radius.small");
 }
 
 TEST(ManifestTest, SurfacesAreChecked) {
