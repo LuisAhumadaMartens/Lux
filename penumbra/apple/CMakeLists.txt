@@ -70,7 +70,8 @@ target_compile_options(penumbra_apple_audio PRIVATE
 
 add_library(penumbra_apple_video STATIC
   sample_buffer_video_feed.cc
-  sample_buffer_video_output.mm)
+  sample_buffer_video_output.mm
+  video_output.mm)
 add_library(penumbra::apple_video ALIAS penumbra_apple_video)
 target_include_directories(penumbra_apple_video PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
@@ -317,6 +318,7 @@ if(LUX_BUILD_TESTS)
   add_executable(penumbra_apple_port_test
     apple_port_test.cc
     http_byte_stream_provider_test.cc
+    video_output_test.mm
     "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
     "${PROJECT_SOURCE_DIR}/test/umbra/demux/test_support.cc")
   target_include_directories(penumbra_apple_port_test PRIVATE
@@ -326,8 +328,11 @@ if(LUX_BUILD_TESTS)
   target_link_libraries(penumbra_apple_port_test PRIVATE
     penumbra::apple_port umbra::demux GTest::gmock GTest::gtest_main
     Threads::Threads "-framework Foundation" "-framework CoreFoundation"
-    "-framework CoreMedia" "-framework AVFoundation")
+    "-framework CoreMedia" "-framework AVFoundation" "-framework QuartzCore"
+    "-framework CoreGraphics")
   lux_target_options(penumbra_apple_port_test)
+  target_compile_options(penumbra_apple_port_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
   gtest_discover_tests(penumbra_apple_port_test
     TEST_PREFIX "penumbra_apple_port_test."
     DISCOVERY_TIMEOUT 60

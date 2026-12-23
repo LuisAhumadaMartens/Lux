@@ -29,6 +29,7 @@
 #include "penumbra/apple/sample_buffer_session.h"
 #include "penumbra/apple/system_platform_probe.h"
 #include "penumbra/apple/url_session_http_transport.h"
+#include "penumbra/apple/video_output.h"
 #include "penumbra/interface/callback_dispatcher.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
@@ -264,6 +265,7 @@ class ApplePort final : public Port {
       return session.status();
     }
     const LayerHandle probe((*session)->DisplayLayer());
+    video_output_.Show(probe.Get());
     SampleBufferPlayerDependencies dependencies{
         .session = *std::move(session),
         .control = control_runner_,
@@ -400,8 +402,20 @@ class ApplePort final : public Port {
       UrlPlayerConfig config,
       std::shared_ptr<PlayerCallbacks> callbacks) override {
     const PortCallScope scope;
-    return options_.url_player_provider->CreateUrlPlayer(std::move(config),
-                                                         std::move(callbacks));
+    auto player = options_.url_player_provider->CreateUrlPlayer(
+        std::move(config), std::move(callbacks));
+    if (player.ok()) {
+      if (const auto* system =
+              dynamic_cast<const AvPlayerUrlPlayer*>(player->get())) {
+        video_output_.Show(system->VideoLayer());
+      }
+    }
+    return player;
+  }
+
+  absl::Status SetVideoOutput(void* native_window) override {
+    const PortCallScope scope;
+    return video_output_.SetHost(native_window);
   }
 
   [[nodiscard]] BufferBudgets GetBufferBudgets() const override {
@@ -454,6 +468,7 @@ class ApplePort final : public Port {
   std::shared_ptr<ControlTaskRunner> control_runner_;
   std::weak_ptr<int> lease_;
   AppleCaptionPreferences caption_preferences_;
+  VideoOutput video_output_;
   std::shared_ptr<MemoryPressureObserver> memory_pressure_observer_;
 };
 
