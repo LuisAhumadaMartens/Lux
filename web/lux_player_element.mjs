@@ -221,6 +221,12 @@ video, canvas, .poster {
   height: 100%;
   object-fit: contain;
 }
+.root[data-fit="cover"] :is(video, canvas, .poster) {
+  object-fit: cover;
+}
+.root[data-fit="stretch"] :is(video, canvas, .poster) {
+  object-fit: fill;
+}
 .captions {
   position: absolute;
   inset: 0;
@@ -1660,6 +1666,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.setAttribute("data-phase", modes.phase);
     this.#root.setAttribute("data-layout", modes.layout);
     this.#root.setAttribute("data-presentation", modes.presentation);
+    this.#root.setAttribute("data-fit", modes.video_fit ?? "contain");
     this.#root.toggleAttribute("data-pip-suspended", suspended);
     this.#root.toggleAttribute("data-swipe", this.#setting("ui.fullscreen.swipe_gesture") === true);
     this.#root.toggleAttribute("data-ad", modes.ad.active);

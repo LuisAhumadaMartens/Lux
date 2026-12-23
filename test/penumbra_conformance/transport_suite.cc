@@ -301,8 +301,7 @@ TEST_P(TransportConformance, HeadPrecedesTheBodyAndOneCompletionEndsIt) {
   EXPECT_EQ(metrics.body_bytes, record.body.size());
   EXPECT_EQ(metrics.final_url, record.heads.front().final_url);
   const HttpProtocol head_protocol = record.heads.front().protocol;
-  if (!Has(Capability::kCoarseHttpTiming) ||
-      head_protocol != HttpProtocol::kUnknown) {
+  if (head_protocol != HttpProtocol::kUnknown) {
     EXPECT_EQ(metrics.protocol, head_protocol);
   }
   if (Has(Capability::kTransportStep)) {

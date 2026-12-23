@@ -943,19 +943,20 @@ void GpuPresenter::DrawVideo(SDL_GPURenderPass* pass,
                              const ConversionParams& params,
                              const std::optional<ToneMapParams>& tone_map,
                              SDL_GPUGraphicsPipeline* pipeline,
-                             const PixelRect& video_rect) {
+                             const VideoPlacement& placement) {
   SDL_BindGPUGraphicsPipeline(pass, pipeline);
-  const SDL_GPUViewport viewport{.x = static_cast<float>(video_rect.x),
-                                 .y = static_cast<float>(video_rect.y),
-                                 .w = static_cast<float>(video_rect.width),
-                                 .h = static_cast<float>(video_rect.height),
-                                 .min_depth = 0.0F,
-                                 .max_depth = 1.0F};
+  const SDL_GPUViewport viewport{
+      .x = static_cast<float>(placement.picture.x),
+      .y = static_cast<float>(placement.picture.y),
+      .w = static_cast<float>(placement.picture.width),
+      .h = static_cast<float>(placement.picture.height),
+      .min_depth = 0.0F,
+      .max_depth = 1.0F};
   SDL_SetGPUViewport(pass, &viewport);
-  const SDL_Rect scissor{.x = video_rect.x,
-                         .y = video_rect.y,
-                         .w = video_rect.width,
-                         .h = video_rect.height};
+  const SDL_Rect scissor{.x = placement.visible.x,
+                         .y = placement.visible.y,
+                         .w = placement.visible.width,
+                         .h = placement.visible.height};
   SDL_SetGPUScissor(pass, &scissor);
   const bool semi_planar =
       frame.format == PixelFormat::kNv12 || frame.format == PixelFormat::kP010;
@@ -981,8 +982,14 @@ PixelRect GpuPresenter::VideoRect() const {
   if (!current_.has_value()) {
     return PixelRect{.x = 0, .y = 0, .width = 0, .height = 0};
   }
-  return FitVideoInTarget(current_->size, target_pixels_, sample_aspect_ratio_,
-                          bounds_);
+  return IntersectPixelRects(
+      PlaceVideoInTarget(current_->size, target_pixels_, sample_aspect_ratio_,
+                         bounds_, fit_)
+          .visible,
+      PixelRect{.x = 0,
+                .y = 0,
+                .width = target_pixels_.width,
+                .height = target_pixels_.height});
 }
 
 std::optional<ToneMapParams> GpuPresenter::ToneMappingFor(
@@ -1031,11 +1038,17 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
   if (pass == nullptr) {
     return SdlError("SDL_BeginGPURenderPass");
   }
-  PixelRect video_rect;
+  VideoPlacement placement;
   if (current_.has_value()) {
     const BoundFrame frame = *current_;
-    video_rect = FitVideoInTarget(frame.size, target.size,
-                                  request.sample_aspect_ratio, request.bounds);
+    placement =
+        PlaceVideoInTarget(frame.size, target.size, request.sample_aspect_ratio,
+                           request.bounds, request.fit);
+    placement.visible = IntersectPixelRects(
+        placement.visible, PixelRect{.x = 0,
+                                     .y = 0,
+                                     .width = target.size.width,
+                                     .height = target.size.height});
     const std::optional<ConversionParams> params = ComputeConversionParams(
         frame.format, frame.color, frame.size.width, frame.size.height);
     const std::optional<ToneMapParams> tone_map =
@@ -1048,9 +1061,9 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
       SDL_EndGPURenderPass(pass);
       return pipeline.status();
     }
-    if (params.has_value() && video_rect.width > 0 && video_rect.height > 0) {
-      DrawVideo(pass, commands, frame, *params, tone_map, *pipeline,
-                video_rect);
+    if (params.has_value() && placement.visible.width > 0 &&
+        placement.visible.height > 0) {
+      DrawVideo(pass, commands, frame, *params, tone_map, *pipeline, placement);
     }
   }
   if (overlay_renderer_ != nullptr) {
@@ -1064,7 +1077,7 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
       return status;
     }
   }
-  return video_rect;
+  return placement.visible;
 }
 
 absl::Status GpuPresenter::EnsureHdr10Scene(PixelSize size) {
@@ -1144,6 +1157,7 @@ void GpuPresenter::RecordPresented(const PresentRequest& request,
 absl::Status GpuPresenter::Present(const PresentRequest& request) {
   sample_aspect_ratio_ = request.sample_aspect_ratio;
   bounds_ = request.bounds;
+  fit_ = request.fit;
   if (request.frame != nullptr) {
     if (absl::Status status = BindNewFrame(*request.frame); !status.ok()) {
       CountDrop(request);
