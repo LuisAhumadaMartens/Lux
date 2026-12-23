@@ -319,11 +319,12 @@ added later:
 
 ### Frames and sections
 
-`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[10]}`: the six view model sections, then the three theme sections of [Theme sections](#theme-sections), then the size section of [Size section](#size-section).
+`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[12]}`: the six view model sections, then the
+five theme sections of [Theme sections](#theme-sections), then the size section of [Size section](#size-section).
 
 - `section_versions[s]` is the version of section `s` (`LUX_UI_SECTION_*`) in the pinned snapshot.
 - Bit `s` of `changed_sections` is set when that version differs from the previous take. The first take sets the
-  six view model bits and the size bit, and the three theme bits once the UI has a theme.
+  six view model bits and the size bit, and the five theme bits once the UI has a theme.
 - A caller sets `struct_size` to the size of the structure it was built with, and the call writes only what fits: the
   header and at least the six view model versions, and the theme and size versions when the caller has room for
   them. A renderer built before the theme sections or the size section therefore keeps working. It sees no bit and no
