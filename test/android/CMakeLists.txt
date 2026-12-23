@@ -39,5 +39,12 @@ target_link_libraries(lux_android_settings_tests PRIVATE
 lux_target_options(lux_android_settings_tests)
 lux_disable_exceptions(lux_android_settings_tests)
 
+add_executable(lux_android_canary_tests
+  "${CMAKE_CURRENT_SOURCE_DIR}/canary_test.cc")
+target_link_libraries(lux_android_canary_tests PRIVATE GTest::gtest_main)
+lux_target_options(lux_android_canary_tests)
+lux_disable_exceptions(lux_android_canary_tests)
+
 add_custom_target(lux_android_native_tests
-  DEPENDS lux_android_base_tests lux_android_settings_tests)
+  DEPENDS lux_android_base_tests lux_android_settings_tests
+    lux_android_canary_tests)

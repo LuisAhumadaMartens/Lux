@@ -3,6 +3,11 @@
 #import <AVFoundation/AVFoundation.h>
 #include <CoreMedia/CoreMedia.h>
 #import <Foundation/Foundation.h>
+#import <TargetConditionals.h>
+
+#if TARGET_OS_IOS || TARGET_OS_TV
+#import <UIKit/UIKit.h>
+#endif
 
 #include <chrono>
 #include <cstddef>
@@ -226,6 +231,46 @@ TEST(SampleBufferVideoOutputHoldTest, SetsTheTimeWithoutStartingTheClock) {
   output.Hold(MediaTime::FromSeconds(12));
   EXPECT_EQ(output.CurrentTime(), MediaTime::FromSeconds(12));
 }
+
+TEST(SampleBufferVideoOutputResumptionTest, ReportsAChangedFlushRequirementOfItsOwnRenderer) {
+  SampleBufferVideoOutput output;
+  const SampleBufferVideoOutput other;
+  auto* const layer = (__bridge AVSampleBufferDisplayLayer*)output.DisplayLayer();
+  auto* const other_layer = (__bridge AVSampleBufferDisplayLayer*)other.DisplayLayer();
+  int calls = 0;
+  output.SetDecodingResumptionCallback([&calls] { ++calls; });
+  const auto post = [](AVSampleBufferDisplayLayer* target) {
+    [NSNotificationCenter.defaultCenter
+        postNotificationName:
+            AVSampleBufferVideoRendererRequiresFlushToResumeDecodingDidChangeNotification
+                      object:target.sampleBufferRenderer];
+  };
+  post(layer);
+  EXPECT_EQ(calls, 1);
+  post(other_layer);
+  EXPECT_EQ(calls, 1);
+  output.SetDecodingResumptionCallback({});
+  post(layer);
+  EXPECT_EQ(calls, 1);
+  EXPECT_TRUE(output.CanResumeDecoding());
+}
+
+#if TARGET_OS_IOS || TARGET_OS_TV
+TEST(SampleBufferVideoOutputResumptionTest, WaitsForTheForegroundBeforeDecodingAgain) {
+  SampleBufferVideoOutput output;
+  int calls = 0;
+  output.SetDecodingResumptionCallback([&calls] { ++calls; });
+  NSNotificationCenter* const center = NSNotificationCenter.defaultCenter;
+  [center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];
+  EXPECT_FALSE(output.CanResumeDecoding());
+  EXPECT_EQ(calls, 0);
+  [center postNotificationName:UIApplicationWillEnterForegroundNotification object:nil];
+  EXPECT_TRUE(output.CanResumeDecoding());
+  EXPECT_EQ(calls, 1);
+  [center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
+  EXPECT_EQ(calls, 2);
+}
+#endif
 
 TEST(SampleBufferVideoOutputRejectTest, RefusesRatesAndTimesItCannotUse) {
   SampleBufferVideoOutput output;
