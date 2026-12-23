@@ -371,9 +371,8 @@ class Importer {
     if (!type.has_value() || *type != 4) {
       const bool is_known = type.has_value() && *type >= 0 && *type <= 100;
       Error("lottie.layer.type", pointer,
-            absl::StrCat(
-                LayerKind(is_known ? static_cast<int64_t>(*type) : -1),
-                " are not supported; use shape layers"));
+            absl::StrCat(LayerKind(is_known ? static_cast<int64_t>(*type) : -1),
+                         " are not supported; use shape layers"));
       return;
     }
     if (!CheckLayerFeatures(node, pointer)) {
