@@ -11,7 +11,9 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "absl/status/status.h"
@@ -31,6 +33,7 @@
 #include "umbra/demux/progressive_demuxer_registry.h"
 #include "umbra/observability/trace.h"
 #include "umbra/pipeline/sample_source.h"
+#include "umbra/player/tracks.h"
 #include "umbra/source/buffered_reader.h"
 #include "umbra/source/data_source.h"
 #include "umbra/source/read_request.h"
@@ -184,6 +187,9 @@ class ProgressiveSource::Impl final
             }
             return;
           }
+          if (!IsPlayed(track_id)) {
+            return;
+          }
           if (sample.config_change != nullptr) {
             configurations_[track_id] = sample.config_change;
           }
@@ -211,9 +217,15 @@ class ProgressiveSource::Impl final
   }
 
   void OnStreams(std::vector<penumbra::StreamInfo> streams) {
-    stream_configs_.clear();
+    if (!opened_) {
+      stream_configs_.clear();
+      track_ids_.clear();
+      audio_tracks_.clear();
+      video_tracks_.clear();
+      audio_track_id_.reset();
+      video_track_id_.reset();
+    }
     text_streams_.clear();
-    video_track_id_.reset();
     if (text_observer_ != nullptr) {
       text_observer_->OnTextStreams(streams);
     }
@@ -222,19 +234,67 @@ class ProgressiveSource::Impl final
         text_streams_.emplace(stream.track_id, stream);
         continue;
       }
-      track_ids_.push_back(stream.track_id);
-      if (stream.type() == penumbra::StreamType::kVideo &&
-          !video_track_id_.has_value()) {
-        video_track_id_ = stream.track_id;
-      }
       configurations_[stream.track_id] =
           std::make_shared<const penumbra::StreamInfo>(stream);
+      if (!opened_) {
+        AddTrack(std::move(stream));
+      }
+    }
+    MaybeOpen();
+  }
+
+  void AddTrack(penumbra::StreamInfo stream) {
+    const bool video = stream.type() == penumbra::StreamType::kVideo;
+    std::optional<uint32_t>& played = video ? video_track_id_ : audio_track_id_;
+    const bool first = !played.has_value();
+    if (first) {
+      played = stream.track_id;
+    }
+    std::string id = std::to_string(stream.track_id);
+    std::string language =
+        stream.language == "und" ? std::string{} : stream.language;
+    if (const auto* format = std::get_if<penumbra::VideoInfo>(&stream.format)) {
+      video_tracks_.push_back(
+          {.id = std::move(id),
+           .kind = first ? umbra::player::VideoTrackKind::kMain
+                         : umbra::player::VideoTrackKind::kAlternative,
+           .label = {},
+           .language = std::move(language),
+           .selected = first,
+           .height = format->display_height > 0 ? format->display_height
+                                                : format->coded_height,
+           .bitrate_bps = 0,
+           .codec = stream.codec_string});
+    } else {
+      audio_tracks_.push_back(
+          {.id = std::move(id),
+           .kind = first ? umbra::player::AudioTrackKind::kMain
+                         : umbra::player::AudioTrackKind::kAlternative,
+           .label = {},
+           .language = std::move(language),
+           .enabled = first});
+    }
+    if (first) {
+      track_ids_.push_back(stream.track_id);
       stream_configs_.push_back(
           {.info = std::move(stream),
            .encryption_scheme = std::nullopt,
            .output_mode = penumbra::OutputMode::kTexture});
     }
-    MaybeOpen();
+  }
+
+  bool IsPlayed(uint32_t track_id) const {
+    return track_id == audio_track_id_ || track_id == video_track_id_;
+  }
+
+  std::string SelectedAudioTrackId() const {
+    return audio_track_id_.has_value() ? std::to_string(*audio_track_id_)
+                                       : std::string{};
+  }
+
+  std::string SelectedVideoTrackId() const {
+    return video_track_id_.has_value() ? std::to_string(*video_track_id_)
+                                       : std::string{};
   }
 
   void MaybeOpen() {
@@ -244,6 +304,8 @@ class ProgressiveSource::Impl final
     }
     SourceDescription description;
     description.streams = std::move(stream_configs_);
+    description.audio_tracks = std::move(audio_tracks_);
+    description.video_tracks = std::move(video_tracks_);
     if (seek_map_->Duration().is_finite()) {
       description.duration = penumbra::MediaTime::FromMicroseconds(
           seek_map_->Duration().InMicroseconds());
@@ -603,7 +665,10 @@ class ProgressiveSource::Impl final
   std::optional<Scan> scan_;
   std::optional<Scan> pending_scan_;
   uint64_t scan_generation_ = 0;
+  std::optional<uint32_t> audio_track_id_;
   std::optional<uint32_t> video_track_id_;
+  std::vector<umbra::player::AudioTrack> audio_tracks_;
+  std::vector<umbra::player::VideoTrack> video_tracks_;
   bool stepping_ = false;
   std::vector<penumbra::StreamConfig> stream_configs_;
   std::vector<uint32_t> track_ids_;
@@ -674,6 +739,18 @@ bool ProgressiveSource::ResolveSeekByScanning(
 void ProgressiveSource::Seek(penumbra::SeekTicket ticket,
                              penumbra::MediaTime decode_position) {
   impl_->Seek(ticket, decode_position);
+}
+bool ProgressiveSource::SelectAudioTrack(std::string_view id) {
+  return !id.empty() && id == impl_->SelectedAudioTrackId();
+}
+bool ProgressiveSource::SelectVideoTrack(std::string_view id) {
+  return !id.empty() && id == impl_->SelectedVideoTrackId();
+}
+std::string ProgressiveSource::SelectedAudioTrackId() const {
+  return impl_->SelectedAudioTrackId();
+}
+std::string ProgressiveSource::SelectedVideoTrackId() const {
+  return impl_->SelectedVideoTrackId();
 }
 void ProgressiveSource::Close() { impl_->Close(); }
 

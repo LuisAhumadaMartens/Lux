@@ -39,6 +39,11 @@ class Demuxer {
 After a successful `Seek`, the progressive source resumes with `Step`. This preserves the demuxer's
 seek state, including any range probes it still needs to make.
 
+The progressive source lists every audio and video stream of the file in `audioTracks` and `videoTracks`, in the
+order the demuxer announces them, with the stream's track number as the identifier. It plays the first audio and
+the first video stream, which are the enabled and the selected track, and drops the samples of the others.
+Selecting another track is refused.
+
 ### Step results
 
 | Result | Meaning | What the caller does |
