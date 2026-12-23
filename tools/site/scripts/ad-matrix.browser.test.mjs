@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { contextOptions as demoContextOptions } from "../demo/profiles.mjs";
 import {
-  AD_HOST, applicable, browsers, knownFailure, profiles, resultReport, scenarios, thrownByImaSdk, vast, vmap,
+  AD_HOST, applicable, browsers, profiles, resultReport, scenarios, thrownByImaSdk, vast, vmap,
   writeReport,
 } from "./ad-matrix.mjs";
 
@@ -136,9 +136,14 @@ after(async () => {
   }
 });
 
-async function openPlayer(profileName, traceName, { response, tag = `${AD_HOST}/ad`, settings = {} }) {
+async function openPlayer(profileName, traceName, {
+  response, tag = `${AD_HOST}/ad`, locale, settings = {}, sdk, expected = "ready",
+}) {
   const profile = profiles[profileName];
-  const context = await browser.newContext(profile.device ? demoContextOptions(profile.device) : profile.context);
+  const context = await browser.newContext({
+    ...(profile.device ? demoContextOptions(profile.device) : profile.context),
+    ...(locale === undefined ? {} : { locale }),
+  });
   const requests = [];
   const failures = [];
   let tracing = false;
@@ -169,6 +174,9 @@ async function openPlayer(profileName, traceName, { response, tag = `${AD_HOST}/
         await route.fulfill({ headers, contentType: "text/html", body: "<!doctype html><title>landing</title>" });
       }
     });
+    if (sdk !== undefined) {
+      await context.route("https://imasdk.googleapis.com/**", sdk);
+    }
     const page = await context.newPage();
     page.on("pageerror", (error) => {
       if (thrownByImaSdk(error.stack)) {
@@ -201,7 +209,7 @@ async function openPlayer(profileName, traceName, { response, tag = `${AD_HOST}/
     }, { adTagUrl: tag, source: browsers[browserName].media.content, overrides: settings });
     await page.waitForFunction(() => ["ready", "skipped"].includes(globalThis.matrix.session.state), undefined, { timeout: AD_TIMEOUT });
     const state = await page.evaluate(() => ({ state: globalThis.matrix.session.state, events: globalThis.matrix.events }));
-    assert.equal(state.state, "ready", JSON.stringify(state.events));
+    assert.equal(state.state, expected, JSON.stringify(state.events));
     return { context, page, profile, requests, failures, close };
   } catch (error) {
     await close(true).catch((traceError) => console.error(traceError));
@@ -516,7 +524,7 @@ for (const profile of browsers[browserName]?.profiles ?? []) {
       if (!applicable(id, profile)) {
         continue;
       }
-      test(title, { todo: knownFailure(id, profile) }, async () => {
+      test(title, async () => {
         const key = `${profile}/${id}`;
         results.set(key, "failed");
         const run = await openPlayer(profile, `${browserName}-${profile}-${id}`,
@@ -525,11 +533,11 @@ for (const profile of browsers[browserName]?.profiles ?? []) {
         try {
           await bodies[id](run);
           assert.deepEqual(run.failures, []);
-          results.set(key, "passed");
           failed = false;
         } finally {
           await run.close(failed);
         }
+        results.set(key, "passed");
       });
     }
   });
@@ -552,3 +560,114 @@ for (const profile of browsers[browserName]?.profiles ?? []) {
     });
   });
 }
+const sdkSettings = (page) => page.evaluate(() => {
+  const { settings } = globalThis.google.ima;
+  return {
+    locale: settings.getLocale(),
+    redirects: settings.getNumRedirects(),
+    vpaid: settings.getVpaidMode(),
+    ownElement: settings.getDisableCustomPlaybackForIOS10Plus(),
+    ppid: settings.getPpid(),
+  };
+});
+
+const reattach = (page, values) => page.evaluate(async (next) => {
+  const { attachImaAds } = await import("/web/lux_ima_ads.mjs");
+  const { element, player, session } = globalThis.matrix;
+  session.destroy();
+  for (const [key, value] of Object.entries(next)) {
+    player.setSetting(key, value);
+  }
+  globalThis.matrix.session = attachImaAds({ element, adTagUrl: "https://ads.lux.test/ad" });
+}, values).then(() => page.waitForFunction(() => globalThis.matrix.session.state === "ready",
+  undefined, { timeout: AD_TIMEOUT }));
+
+const adFrames = (page) => page.evaluate(() => {
+  const roots = [document, globalThis.matrix.element.shadowRoot];
+  return roots.flatMap((root) => [...root.querySelectorAll("iframe")])
+    .filter((frame) => new URL(frame.src, document.baseURI).hostname === "imasdk.googleapis.com").length;
+});
+
+describe(`${browserName} IMA loader`, { skip: skip || (live && "live sample tags run instead") }, () => {
+  const withPlayer = async (name, options, body) => {
+    const run = await openPlayer("desktop", `${browserName}-loader-${name}`, { response: preroll(), ...options });
+    let failed = true;
+    try {
+      await body(run);
+      assert.deepEqual(run.failures, []);
+      failed = false;
+    } finally {
+      await run.close(failed);
+    }
+  };
+
+  test("Give the SDK the browser language and the documented defaults", async () => {
+    await withPlayer("defaults", { locale: "es-ES" }, async ({ page }) => {
+      assert.deepEqual(await sdkSettings(page),
+        { locale: "es", redirects: 4, vpaid: 1, ownElement: true, ppid: null });
+    });
+  });
+
+  test("Apply changed IMA settings on the next load and forget a cleared identifier", async () => {
+    await withPlayer("settings", {
+      settings: {
+        "ads.ima.ppid": "lux-matrix-viewer-0123456789abcdef",
+        "ads.ima.max_redirects": 7,
+        "ads.ima.vpaid_mode": "disabled",
+        "ads.ima.custom_playback.enabled": true,
+      },
+    }, async ({ page }) => {
+      assert.deepEqual(await sdkSettings(page),
+        { locale: "en", redirects: 7, vpaid: 0, ownElement: false, ppid: "lux-matrix-viewer-0123456789abcdef" });
+      await reattach(page, {
+        "ads.ima.ppid": "",
+        "ads.ima.max_redirects": 4,
+        "ads.ima.vpaid_mode": "enabled",
+        "ads.ima.custom_playback.enabled": false,
+      });
+      assert.deepEqual(await sdkSettings(page),
+        { locale: "en", redirects: 4, vpaid: 1, ownElement: true, ppid: "" });
+    });
+  });
+
+  for (const [language, options, label] of [
+    ["the browser language", { locale: "es-ES" }, /anuncio/i],
+    ["the locale setting", { locale: "es-ES", settings: { "ads.ima.locale": "fr" } }, /annonce/i],
+  ]) {
+    test(`Show the ad controls in ${language}`, async () => {
+      await withPlayer("language", options, async (run) => {
+        await press(run, control(run.page, "play_pause"));
+        await waitForAdEvent(run.page, "adskippablestatechange");
+        await skipButton(run.page).waitFor({ state: "visible", timeout: AD_TIMEOUT });
+        assert.match(await skipButton(run.page).innerText(), label);
+      });
+    });
+  }
+
+  for (const [failure, sdk] of [
+    ["is blocked", (route) => route.abort()],
+    ["never answers", () => {}],
+  ]) {
+    test(`Start the content when the SDK ${failure}`, async () => {
+      await withPlayer("sdk", { sdk, expected: "skipped", settings: { "ads.ima.sdk_load_timeout_ms": 1000 } },
+        async (run) => {
+          assert.equal(await count(run.page, "aderror"), 1);
+          await press(run, control(run.page, "play_pause"));
+          await assertContentPlays(run.page, 0);
+          assert.equal(await count(run.page, "aderror"), 1);
+        });
+    });
+  }
+
+  test("Leave no SDK frame behind when a break is torn down", async () => {
+    await withPlayer("destroy", {}, async (run) => {
+      await press(run, control(run.page, "play_pause"));
+      await waitForAdEvent(run.page, "adstart");
+      assert.ok(await adFrames(run.page) > 0, "the SDK frame is not where the test looks");
+      await run.page.evaluate(() => globalThis.matrix.session.destroy());
+      assert.equal(await adFrames(run.page), 0);
+      assert.equal(await run.page.evaluate(() => globalThis.matrix.element.adContainer.hasAttribute("data-active")),
+        false);
+    });
+  });
+});

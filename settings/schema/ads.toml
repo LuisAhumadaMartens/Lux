@@ -118,6 +118,48 @@ since = "0.1.0"
 description = "Publisher-provided identifier passed to IMA where the SDK does not read it itself. An empty value leaves the identifier unset. Changes apply on the next load."
 
 [[settings]]
+key = "ads.ima.vpaid_mode"
+type = "enum"
+default = "enabled"
+values = [
+  { value = "disabled", description = "Do not run VPAID creatives. An ad that needs VPAID fails with an ad error." },
+  { value = "enabled", description = "Run VPAID creatives in an iframe on another origin, without access to the page. This is the IMA default." },
+  { value = "insecure", description = "Run VPAID creatives with access to the page. Choose it only for ad tags whose creatives the application trusts." },
+]
+unit = ""
+platforms = ["web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "How the IMA HTML5 SDK runs VPAID creatives. The default is `enabled`. The SDK shares this value across one page, so the load that starts last decides it."
+
+[[settings]]
+key = "ads.ima.max_redirects"
+type = "integer"
+default = 4
+range = { min = 1, max = 10 }
+unit = ""
+platforms = ["web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Highest number of VAST wrapper redirects the IMA SDK follows before the ad request fails. The default is 4, the IMA default, and the supported range is 1 to 10. The SDK shares this value across one page, so the load that starts last decides it."
+
+[[settings]]
+key = "ads.ima.custom_playback.enabled"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Lets the IMA SDK play ads in the content video element where it offers that, as on iPhone. The default is `false`, so ads play in the SDK's own element and skippable ads work. The SDK shares this value across one page, so the load that starts last decides it."
+
+[[settings]]
 key = "ads.ima.debug.enabled"
 type = "boolean"
 default = false

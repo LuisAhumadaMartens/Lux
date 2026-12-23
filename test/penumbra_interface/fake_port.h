@@ -71,6 +71,7 @@ struct InstanceBudget {
   size_t created = 0;
   FakePlayer* latest = nullptr;
   std::vector<absl::Status> create_failures;
+  std::vector<absl::Status> first_seek_failures;
   absl::AnyInvocable<void() noexcept> on_player_destroyed;
 };
 
@@ -374,6 +375,9 @@ class FakePort : public Port {
   size_t ActivePlayers() const { return budget_->active; }
   void FailNextCreate(absl::Status status) {
     budget_->create_failures.push_back(std::move(status));
+  }
+  void FailNextPlayerSeek(absl::Status status) {
+    budget_->first_seek_failures.push_back(std::move(status));
   }
   void OnPlayerDestroyed(absl::AnyInvocable<void() noexcept> callback) {
     budget_->on_player_destroyed = std::move(callback);
