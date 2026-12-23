@@ -8578,6 +8578,84 @@ TEST(AdaptiveSourceTest, DashRefreshHonorsSnapshotMpdSizeLimit) {
   }
 }
 
+TEST(AdaptiveSourceTest, PublishesLiveDashPresentationsAsTheyGrow) {
+  const std::string xml = R"(
+    <MPD type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z"
+         publishTime="1970-01-01T00:00:08Z" minimumUpdatePeriod="PT3S">
+      <Period id="p" start="PT0S">
+        <AdaptationSet id="v" contentType="video" mimeType="video/mp4">
+          <Representation id="r" bandwidth="1000000" codecs="avc1.42E01E">
+            <SegmentTemplate timescale="1" duration="2"
+                initialization="init.mp4" media="$Number$.m4s"/>
+          </Representation>
+        </AdaptationSet>
+      </Period>
+    </MPD>)";
+  std::string refreshed = xml;
+  refreshed.replace(refreshed.find("00:00:08"), 8, "00:00:14");
+  auto parsed = manifest::ParseDashMpd(xml);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  absl::Time now = absl::UnixEpoch() + absl::Seconds(10);
+  base::TestTaskEnvironment environment;
+  auto config = MakeConfig(environment);
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(*parsed));
+  config.wall_clock = [&now] { return now; };
+  std::vector<std::size_t> segments;
+  std::vector<std::string> urls;
+  config.on_dash_presentation =
+      [&segments, &urls](
+          const std::shared_ptr<const manifest::Presentation>& presentation,
+          const std::string& url) {
+        segments.push_back(presentation->periods.front()
+                               ->switching_sets.front()
+                               ->tracks.front()
+                               ->segments.Index()
+                               ->size());
+        urls.push_back(url);
+      };
+  auto transport = std::make_shared<RefreshTransport>();
+  ScriptRefreshMedia(*transport);
+  penumbra::test::HttpScript script;
+  script.chunks.push_back(
+      {.data = penumbra::SharedBytes::Adopt(
+           std::vector<uint8_t>(refreshed.begin(), refreshed.end())),
+       .arrival_time = absl::ZeroDuration()});
+  ASSERT_TRUE(transport->manifest->SetScript(std::move(script)).ok());
+  config.transport = transport;
+  const std::string manifest_url = config.manifest_url;
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  runner->PostTask([&] { source->Open(sink); });
+  environment.RunUntilIdle();
+  for (int i = 0; i < 3; ++i) {
+    transport->init->Pump();
+    transport->media->Pump();
+    environment.RunUntilIdle();
+  }
+  ASSERT_EQ(segments, (std::vector<std::size_t>{5U}));
+  EXPECT_EQ(urls.front(), manifest_url);
+
+  now += absl::Seconds(2);
+  environment.FastForwardBy(absl::Seconds(2));
+  ASSERT_EQ(segments.size(), 2U);
+  EXPECT_EQ(segments.back(), 6U);
+
+  now += absl::Seconds(2);
+  environment.FastForwardBy(absl::Seconds(1));
+  ASSERT_EQ(transport->manifest->Requests().size(), 1U);
+  transport->manifest->Pump();
+  environment.RunUntilIdle();
+  ASSERT_EQ(segments.size(), 3U);
+  EXPECT_EQ(segments.back(), 7U);
+  EXPECT_FALSE(sink->error.has_value());
+  runner->PostTask([&] { source->Close(); });
+  environment.RunUntilIdle();
+}
+
 TEST(AdaptiveSourceTest, FutureDashPeriodStartsAfterManifestRefresh) {
   const std::string initial_xml = R"(
     <MPD type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z"
