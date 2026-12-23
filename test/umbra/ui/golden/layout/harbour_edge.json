@@ -1,0 +1,114 @@
+{
+  "layout": {
+    "version": 2,
+    "active": true,
+    "name": "edge",
+    "regions": [
+      {
+        "region": "bottom",
+        "surface": "dock",
+        "rows": [
+          [
+            {
+              "item": "slot",
+              "slot": "leading",
+              "grow": false,
+              "controls": [
+                "play_pause",
+                "mute",
+                "volume",
+                "live"
+              ]
+            },
+            {
+              "item": "spacer",
+              "grow": true
+            },
+            {
+              "item": "time_secondary",
+              "grow": false
+            },
+            {
+              "item": "slot",
+              "slot": "trailing",
+              "grow": false,
+              "controls": [
+                "settings",
+                "fullscreen",
+                "cast"
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "region": "edge",
+        "surface": "bare",
+        "rows": [
+          [
+            {
+              "item": "progress",
+              "grow": true,
+              "controls": [
+                "seek_bar"
+              ]
+            }
+          ]
+        ]
+      }
+    ],
+    "ad_band": [
+      "ad_learn_more",
+      "skip_ad"
+    ]
+  },
+  "focus": {
+    "version": 4,
+    "target": null,
+    "restore": "play_pause",
+    "edges": [
+      {
+        "id": "play_pause",
+        "up": null,
+        "down": "seek_bar",
+        "left": null,
+        "right": "mute"
+      },
+      {
+        "id": "mute",
+        "up": null,
+        "down": "seek_bar",
+        "left": "play_pause",
+        "right": "volume"
+      },
+      {
+        "id": "volume",
+        "up": null,
+        "down": null,
+        "left": "mute",
+        "right": "fullscreen"
+      },
+      {
+        "id": "fullscreen",
+        "up": null,
+        "down": "seek_bar",
+        "left": "volume",
+        "right": "cast"
+      },
+      {
+        "id": "cast",
+        "up": null,
+        "down": "seek_bar",
+        "left": "fullscreen",
+        "right": null
+      },
+      {
+        "id": "seek_bar",
+        "up": "play_pause",
+        "down": null,
+        "left": null,
+        "right": null
+      }
+    ]
+  }
+}
