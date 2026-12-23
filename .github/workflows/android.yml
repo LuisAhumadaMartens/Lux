@@ -357,7 +357,7 @@ jobs:
           cp build/android-native/test/android/lux_android_base_tests "$inputs/"
           cp build/android-native/test/android/lux_android_settings_tests "$inputs/"
           cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" "$inputs/"
-          cp antumbra/android/core/build/outputs/apk/androidTest/debug/core-debug-androidTest.apk "$inputs/"
+          cp antumbra/android/core/build/outputs/apk/androidTest/debug/lux-core-debug-androidTest.apk "$inputs/"
           ls -l "$inputs"
           echo "EMULATOR_INPUTS=$inputs" >> "$GITHUB_ENV"
 
@@ -473,7 +473,7 @@ jobs:
       - name: Run the instrumented tests
         run: |
           python3 tools/android/emulator_tests.py instrumented \
-            --apk inputs/core-debug-androidTest.apk \
+            --apk inputs/lux-core-debug-androidTest.apk \
             --runner cat.lux.core.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/instrumented
 
