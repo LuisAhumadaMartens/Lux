@@ -1,7 +1,7 @@
 # Theme folders and bundles
 
 `umbra::theme` is the first step of the resolver in [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): it
-reads a theme folder or a `.luxtheme` bundle, applies the limits and the content rules, and reports what it found.
+reads a theme folder or a `.lux` bundle, applies the limits and the content rules, and reports what it found.
 `ValidateTheme` then checks the manifest against the theme contract, `ThemeResolver` resolves the tokens, and
 `umbra/theme/projection.h` turns the resolved theme into the sections that the C ABI publishes. The headers are
 engine-internal and are not installed.
@@ -27,6 +27,10 @@ place of the newest warning in it, so a rejected theme always lists an error. Th
 even when the diagnostic list is full.
 
 ## The bundle format
+
+A bundle file has the extension `.lux`, which stands for Lux User eXperience: it carries the whole look and feel of
+the player, from tokens and layouts to icons, fonts and animations. GitHub Linguist maps `.lux` to the Lux programming
+language, so `.gitattributes` leaves these files out of the language statistics and never converts their line endings.
 
 A bundle is one JSON document in the canonical form of [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785):
 
@@ -298,6 +302,15 @@ The `routeControls` map of the manifest is resolved with the tokens, after every
 is then checked as a `graphic` pair, at 3:1 in all three palettes, against `color.control.background`, the fill of the
 control bar that the platform button sits on. The message names the member and the
 background, and a failure rejects the selection like any other contrast error.
+
+## Theme-layer settings
+
+`ResolvedTheme::settings` holds the values the theme layer of the settings registry takes from the theme: the
+manifest members `fit`, `sizing` and `aspectRatio` under the keys the contract names (`ui.video.fit`,
+`ui.size.mode` and `ui.size.aspect_ratio`), the entries of `settings`, and the `settings` overlay of the value each
+option has in the selection, which wins over the theme's own value. A member the theme leaves out has no entry, so
+the lower layers decide. `Store::ReplaceTheme` takes these entries when a theme is selected, and an integrator or
+user value outranks them key by key, as [settings](settings.md) describes.
 
 ## Projecting a theme
 
