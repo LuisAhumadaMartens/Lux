@@ -14,6 +14,7 @@ const FORWARDED_EVENTS = [
 
 const OMID_MODES = ["limited", "creative", "full"];
 const VPAID_MODES = ["disabled", "enabled", "insecure"];
+const DEFAULT_VPAID_MODE = "enabled";
 const PROBE_TRIGGERS = ["adbreakstart", "adstart"];
 
 export const IMA_SKIP_CODES = Object.freeze({
@@ -47,13 +48,14 @@ function resolveOmidAccess(requestedValue, scope) {
 }
 
 function readProviderSettings(player, scope) {
-  const vpaid = readSetting(player, "ads.ima.vpaid_mode", "enabled");
+  const vpaid = readSetting(player, "ads.ima.vpaid_mode", DEFAULT_VPAID_MODE);
+  const redirects = clampInteger(readSetting(player, "ads.ima.max_redirects", DEFAULT_REDIRECTS),
+    { min: MIN_REDIRECTS, max: MAX_REDIRECTS, fallback: DEFAULT_REDIRECTS });
   return {
     locale: String(readSetting(player, "ads.ima.locale", "")) || String(scope.navigator?.language ?? ""),
     ppid: String(readSetting(player, "ads.ima.ppid", "")),
-    vpaidMode: VPAID_MODES.includes(vpaid) ? vpaid : "enabled",
-    maxRedirects: clampInteger(readSetting(player, "ads.ima.max_redirects", DEFAULT_REDIRECTS),
-      { min: MIN_REDIRECTS, max: MAX_REDIRECTS, fallback: DEFAULT_REDIRECTS }),
+    vpaidMode: VPAID_MODES.includes(vpaid) && vpaid !== DEFAULT_VPAID_MODE ? vpaid : undefined,
+    maxRedirects: redirects === DEFAULT_REDIRECTS ? undefined : redirects,
     customPlayback: readSetting(player, "ads.ima.custom_playback.enabled", false) === true,
   };
 }

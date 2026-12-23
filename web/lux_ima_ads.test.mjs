@@ -209,18 +209,25 @@ test("applies the VPAID mode, the redirect limit and opted-in custom playback", 
   assert.deepEqual(unknown.api.settingsCalls, [["type", "lux"], ["ownElement", true]]);
 });
 
-test("clears an identifier that Lux wrote into the page-wide SDK settings, and no other", () => {
+test("puts back the page-wide SDK values it replaced, and leaves values it never replaced", () => {
   const api = createApi();
-  const build = (ppid) => {
-    api.settingsCalls.length = 0;
-    const ads = new LuxImaAds({ api, adContainer: {}, contentPlayback: {}, ppid });
-    ads.destroy();
-    return api.settingsCalls.filter(([name]) => name === "ppid");
+  const page = { Ppid: null, VpaidMode: 0, NumRedirects: 2 };
+  for (const name of Object.keys(page)) {
+    api.settings[`get${name}`] = () => page[name];
+    api.settings[`set${name}`] = (value) => {
+      page[name] = value;
+    };
+  }
+  const build = (options) => {
+    new LuxImaAds({ api, adContainer: {}, contentPlayback: {}, ...options }).destroy();
+    return { ...page };
   };
-  assert.deepEqual(build(""), []);
-  assert.deepEqual(build("viewer-7"), [["ppid", "viewer-7"]]);
-  assert.deepEqual(build(""), [["ppid", ""]]);
-  assert.deepEqual(build(""), []);
+  assert.deepEqual(build({}), { Ppid: null, VpaidMode: 0, NumRedirects: 2 });
+  assert.deepEqual(build({ ppid: "viewer-7", vpaidMode: "insecure", maxRedirects: 9 }),
+    { Ppid: "viewer-7", VpaidMode: 2, NumRedirects: 9 });
+  assert.deepEqual(build({ ppid: "viewer-8", vpaidMode: "enabled", maxRedirects: 3 }),
+    { Ppid: "viewer-8", VpaidMode: 1, NumRedirects: 3 });
+  assert.deepEqual(build({}), { Ppid: "", VpaidMode: 0, NumRedirects: 2 });
 });
 
 test("refuses to build without the SDK, a container or a playhead", () => {

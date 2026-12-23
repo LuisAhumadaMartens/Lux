@@ -92,7 +92,21 @@ const VPAID_MODES = new Map([
   ["insecure", "INSECURE"],
 ]);
 
-const writtenPpids = new WeakSet();
+const replacedSettings = new WeakMap();
+
+function overrideSetting(settings, name, value) {
+  const replaced = replacedSettings.get(settings) ?? new Map();
+  replacedSettings.set(settings, replaced);
+  if (value !== undefined) {
+    if (!replaced.has(name)) {
+      replaced.set(name, settings[`get${name}`]?.() ?? "");
+    }
+    settings[`set${name}`]?.(value);
+  } else if (replaced.has(name)) {
+    settings[`set${name}`]?.(replaced.get(name));
+    replaced.delete(name);
+  }
+}
 
 function applySdkSettings(api, { locale, ppid, playerVersion, vpaidMode, maxRedirects, customPlayback }) {
   const settings = api.settings;
@@ -106,19 +120,9 @@ function applySdkSettings(api, { locale, ppid, playerVersion, vpaidMode, maxRedi
   if (locale) {
     settings.setLocale?.(locale);
   }
-  if (ppid) {
-    settings.setPpid?.(ppid);
-    writtenPpids.add(settings);
-  } else if (writtenPpids.delete(settings)) {
-    settings.setPpid?.("");
-  }
-  const vpaid = api.ImaSdkSettings?.VpaidMode?.[VPAID_MODES.get(vpaidMode)];
-  if (vpaid !== undefined) {
-    settings.setVpaidMode?.(vpaid);
-  }
-  if (Number.isInteger(maxRedirects)) {
-    settings.setNumRedirects?.(maxRedirects);
-  }
+  overrideSetting(settings, "Ppid", ppid || undefined);
+  overrideSetting(settings, "VpaidMode", api.ImaSdkSettings?.VpaidMode?.[VPAID_MODES.get(vpaidMode)]);
+  overrideSetting(settings, "NumRedirects", Number.isInteger(maxRedirects) ? maxRedirects : undefined);
   settings.setDisableCustomPlaybackForIOS10Plus?.(!customPlayback);
 }
 

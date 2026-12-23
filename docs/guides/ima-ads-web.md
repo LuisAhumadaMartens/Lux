@@ -69,7 +69,10 @@ The session reads these settings from the player each time it loads, so a change
 It also reads `ads.ima.omid_access_mode`, described under [Open Measurement](#open-measurement).
 
 IMA holds its language, identifier, VPAID mode, redirect limit and playback choice once for the whole page, in
-`google.ima.settings`. With several players on a page, the load that starts last decides them for all.
+`google.ima.settings`. With several players on a page, the load that starts last decides them for all. A session writes
+the language and the playback choice on every load, so set those through the player. It writes the identifier, VPAID mode
+and redirect limit only when the player's value differs from the default, and puts back what was there before once it no
+longer does.
 
 Custom playback is off by default, as [ADR-0043](../adr/0043-normalise-ads-in-one-ad-manager-with-capability-negotiating-providers.md)
 decides. IMA on its own turns it on for iPhone, where it then plays the ad in the content element and cannot offer a
@@ -164,11 +167,11 @@ ads.start();
 | `adContainer` | The element IMA draws the ad UI in |
 | `contentPlayback` | An object with `currentTime` and `duration`; defaults to `videoElement`. It is read live, so IMA sees the content position without Lux pushing updates |
 | `locale` | IMA language code or browser language tag; an empty string leaves the SDK's value |
-| `ppid` | `ads.ima.ppid`; an empty string removes an identifier that a provider wrote earlier |
+| `ppid` | `ads.ima.ppid`; an empty string puts back the identifier that a provider replaced |
 | `playerVersion` | Reported to IMA with the player type `lux` |
 | `renderingSettings` | Fields copied onto `AdsRenderingSettings` |
-| `vpaidMode` | `ads.ima.vpaid_mode`; leaving it out leaves the SDK's value |
-| `maxRedirects` | `ads.ima.max_redirects`; leaving it out leaves the SDK's value |
+| `vpaidMode` | `ads.ima.vpaid_mode`; leaving it out puts back the value a provider replaced |
+| `maxRedirects` | `ads.ima.max_redirects`; leaving it out puts back the value a provider replaced |
 | `customPlayback` | `ads.ima.custom_playback.enabled`; defaults to `false` |
 
 Apply the settings before building the provider, because they take effect on the next load.

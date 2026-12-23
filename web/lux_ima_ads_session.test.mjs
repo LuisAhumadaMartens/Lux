@@ -224,8 +224,8 @@ test("unset IMA settings give the browser language and the documented defaults",
   const [ads] = FakeAds.instances;
   assert.equal(ads.options.locale, "es-ES");
   assert.equal(ads.options.ppid, "");
-  assert.equal(ads.options.vpaidMode, "enabled");
-  assert.equal(ads.options.maxRedirects, 4);
+  assert.equal(ads.options.vpaidMode, undefined);
+  assert.equal(ads.options.maxRedirects, undefined);
   assert.equal(ads.options.customPlayback, false);
 });
 
@@ -235,7 +235,8 @@ test("the VPAID, redirect and custom playback settings reach the provider inside
       ["disabled", 7, true]],
     [{ "ads.ima.vpaid_mode": "insecure", "ads.ima.max_redirects": 0 }, ["insecure", 1, false]],
     [{ "ads.ima.vpaid_mode": "sometimes", "ads.ima.max_redirects": 99, "ads.ima.custom_playback.enabled": "yes" },
-      ["enabled", 10, false]],
+      [undefined, 10, false]],
+    [{ "ads.ima.vpaid_mode": "enabled", "ads.ima.max_redirects": 4 }, [undefined, undefined, false]],
   ];
   for (const [settings, expected] of cases) {
     const harness = createHarness({ settings, scope: {} });
