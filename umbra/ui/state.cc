@@ -65,6 +65,18 @@ bool AnimationGivesWay(const UiState& state) {
          environment.thermal || state.late_frame_timer != 0;
 }
 
+bool MotionReduced(const UiState& state, const UiConfig& config) {
+  switch (config.motion) {
+    case MotionPreference::kReduced:
+      return true;
+    case MotionPreference::kFull:
+      return false;
+    case MotionPreference::kPlatform:
+      break;
+  }
+  return state.system_reduced_motion;
+}
+
 bool AnimationVisible(const UiState& state) {
   return state.environment.visible && !InPip(state);
 }

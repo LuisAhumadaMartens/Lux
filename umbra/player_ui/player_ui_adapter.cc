@@ -77,6 +77,18 @@ ui::Micros SecondsToMicros(double seconds) {
   return static_cast<std::int64_t>(std::llround(seconds * kMicrosPerSecond));
 }
 
+ui::MotionPreference ToMotionPreference(settings::UiMotionReduce value) {
+  switch (value) {
+    case settings::UiMotionReduce::kAlways:
+      return ui::MotionPreference::kReduced;
+    case settings::UiMotionReduce::kNever:
+      return ui::MotionPreference::kFull;
+    case settings::UiMotionReduce::kPlatform:
+      break;
+  }
+  return ui::MotionPreference::kPlatform;
+}
+
 ui::UiConfig UiConfigFromSettings(const player::Player& player,
                                   ui::Layout layout, bool rtl) {
   const settings::Snapshot snapshot =
@@ -95,6 +107,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
                               settings::UiControlsRtlLayout::kMirror;
   config.hidden_controls = snapshot.Get(settings::kUiControlsHidden);
   config.control_order = snapshot.Get(settings::kUiControlsOrder);
+  config.motion = ToMotionPreference(snapshot.Get(settings::kUiMotionReduce));
   config.pip_auto_enter = snapshot.Get(settings::kUiPipAutoEnter);
   config.pip_mirror_captions = snapshot.Get(settings::kUiPipMirrorCaptions);
   config.ads_show_countdown = snapshot.Get(settings::kAdsUiShowCountdown);

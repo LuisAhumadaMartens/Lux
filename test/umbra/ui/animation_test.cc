@@ -1,7 +1,9 @@
 #include "umbra/ui/animation.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -491,6 +493,231 @@ TEST(AnimationLateFrame, AStaleTimerDoesNotEndTheHold) {
   EXPECT_TRUE(harness.Snapshot()->animations.give_way);
 }
 
+UiConfig ReducedVariants(
+    std::uint16_t variants,
+    MotionPreference motion = MotionPreference::kPlatform) {
+  UiConfig config = Animated();
+  config.reduced_animation_slots = variants;
+  config.motion = motion;
+  return config;
+}
+
+constexpr std::array<AnimationSlot, kAnimationSlotCount> kEverySlot = {
+    AnimationSlot::kControlsShow,   AnimationSlot::kControlsHide,
+    AnimationSlot::kLoading,        AnimationSlot::kBuffering,
+    AnimationSlot::kPlayPause,      AnimationSlot::kVolume,
+    AnimationSlot::kCaptionsToggle, AnimationSlot::kFullscreenToggle,
+    AnimationSlot::kSeek,           AnimationSlot::kScrub,
+    AnimationSlot::kError};
+
+struct Played {
+  std::map<AnimationSlot, AnimationStart> starts;
+  std::map<AnimationSlot, AnimationLoop> loops;
+};
+
+Played PlayEverySlot(const UiConfig& config, bool system_reduced) {
+  Harness harness(config);
+  harness.Send(SystemMotionChanged{.reduced = system_reduced});
+  Played played;
+  const auto read = [&harness, &played] {
+    const auto snapshot = harness.Snapshot();
+    for (const AnimationStart& start : snapshot->animations.starts) {
+      played.starts.insert_or_assign(start.slot, start);
+    }
+    for (const AnimationLoop& loop : snapshot->animations.loops) {
+      played.loops.insert_or_assign(loop.slot, loop);
+    }
+  };
+  harness.Send(LoadStarted{});
+  harness.AdvanceMillis(600);
+  read();
+  harness.Prepare(true);
+  read();
+  harness.Send(Waiting{});
+  harness.AdvanceMillis(600);
+  read();
+  harness.Send(PlaybackStarted{});
+  harness.Send(PointerActivity{});
+  read();
+  harness.Send(TogglePlay{});
+  harness.Send(ToggleMute{});
+  harness.Send(SeekSteps{.steps = -1});
+  harness.Send(ScrubBegin{.fraction = 0.5});
+  harness.Send(ScrubEnd{});
+  harness.Send(PresentationChanged{.mode = PresentationMode::kFullscreen});
+  harness.Send(CaptionsChanged{.showing = true, .animate = true});
+  read();
+  harness.Send(Play{});
+  harness.Send(PlaybackStarted{});
+  harness.AdvanceMillis(10'000);
+  read();
+  harness.Send(PointerActivity{});
+  read();
+  harness.Send(PlaybackFailed{.code = base::ErrorCode::kMediaCorrupt});
+  read();
+  return played;
+}
+
+TEST(AnimationReducedMotion, ASlotWithoutAVariantIsPublishedAtItsEndState) {
+  const Played played = PlayEverySlot(ReducedVariants(0), true);
+  for (const AnimationSlot slot : kEverySlot) {
+    SCOPED_TRACE(std::string(AnimationSlotName(slot)));
+    if (slot == AnimationSlot::kLoading || slot == AnimationSlot::kBuffering) {
+      ASSERT_TRUE(played.loops.contains(slot));
+      EXPECT_TRUE(played.loops.at(slot).static_icon);
+      EXPECT_FALSE(played.loops.at(slot).reduced);
+    } else {
+      ASSERT_TRUE(played.starts.contains(slot));
+      EXPECT_TRUE(played.starts.at(slot).at_end);
+      EXPECT_FALSE(played.starts.at(slot).reduced);
+    }
+  }
+}
+
+TEST(AnimationReducedMotion, ASlotWithAVariantPublishesTheVariant) {
+  const Played played =
+      PlayEverySlot(ReducedVariants(kAllAnimationSlots), true);
+  for (const AnimationSlot slot : kEverySlot) {
+    SCOPED_TRACE(std::string(AnimationSlotName(slot)));
+    if (slot == AnimationSlot::kLoading || slot == AnimationSlot::kBuffering) {
+      ASSERT_TRUE(played.loops.contains(slot));
+      EXPECT_FALSE(played.loops.at(slot).static_icon);
+      EXPECT_TRUE(played.loops.at(slot).reduced);
+    } else {
+      ASSERT_TRUE(played.starts.contains(slot));
+      EXPECT_FALSE(played.starts.at(slot).at_end);
+      EXPECT_TRUE(played.starts.at(slot).reduced);
+    }
+  }
+}
+
+TEST(AnimationReducedMotion, FullMotionNeverAsksForAVariant) {
+  const Played played =
+      PlayEverySlot(ReducedVariants(kAllAnimationSlots), false);
+  EXPECT_EQ(played.starts.size() + played.loops.size(), kAnimationSlotCount);
+  for (const auto& [slot, start] : played.starts) {
+    SCOPED_TRACE(std::string(AnimationSlotName(slot)));
+    EXPECT_FALSE(start.at_end);
+    EXPECT_FALSE(start.reduced);
+  }
+  for (const auto& [slot, loop] : played.loops) {
+    SCOPED_TRACE(std::string(AnimationSlotName(slot)));
+    EXPECT_FALSE(loop.static_icon);
+    EXPECT_FALSE(loop.reduced);
+  }
+}
+
+struct MotionCase {
+  std::string name;
+  MotionPreference motion;
+  bool system_reduced;
+  bool reduced;
+};
+
+class AnimationMotionPreference : public testing::TestWithParam<MotionCase> {};
+
+TEST_P(AnimationMotionPreference, DecidesBetweenTheSettingAndTheSystem) {
+  const std::uint16_t volume = AnimationSlotBit(AnimationSlot::kVolume);
+  Harness harness(ReducedVariants(volume, GetParam().motion));
+  harness.Prepare(false);
+  harness.Send(SystemMotionChanged{.reduced = GetParam().system_reduced});
+  static_cast<void>(harness.Snapshot());
+  harness.Send(ToggleMute{});
+  const auto starts = Starts(harness);
+  ASSERT_EQ(starts.size(), 1U);
+  EXPECT_EQ(starts[0].reduced, GetParam().reduced);
+  EXPECT_FALSE(starts[0].at_end);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Preferences, AnimationMotionPreference,
+    testing::Values(
+        MotionCase{"PlatformFull", MotionPreference::kPlatform, false, false},
+        MotionCase{"PlatformReduced", MotionPreference::kPlatform, true, true},
+        MotionCase{"AlwaysReduced", MotionPreference::kReduced, false, true},
+        MotionCase{"NeverReduced", MotionPreference::kFull, true, false}),
+    [](const testing::TestParamInfo<MotionCase>& param) {
+      return param.param.name;
+    });
+
+TEST(AnimationReducedMotion, AToggleTakesEffectOnTheNextSlotStart) {
+  Harness harness(ReducedVariants(0));
+  harness.Prepare(false);
+  static_cast<void>(harness.Snapshot());
+  harness.Send(ToggleMute{});
+  harness.Send(SystemMotionChanged{.reduced = true});
+  auto starts = Starts(harness);
+  ASSERT_EQ(starts.size(), 1U);
+  EXPECT_FALSE(starts[0].at_end);
+  harness.Send(ToggleMute{});
+  starts = Starts(harness);
+  ASSERT_EQ(starts.size(), 1U);
+  EXPECT_TRUE(starts[0].at_end);
+  harness.Send(SystemMotionChanged{.reduced = false});
+  harness.Send(ToggleMute{});
+  starts = Starts(harness);
+  ASSERT_EQ(starts.size(), 1U);
+  EXPECT_FALSE(starts[0].at_end);
+}
+
+TEST(AnimationReducedMotion, ARunningLoopFollowsTheSettingAtOnce) {
+  Harness harness(ReducedVariants(0));
+  harness.Send(LoadStarted{});
+  harness.AdvanceMillis(600);
+  auto snapshot = harness.Snapshot();
+  ASSERT_EQ(snapshot->animations.loops.size(), 1U);
+  EXPECT_FALSE(snapshot->animations.loops[0].static_icon);
+  const std::uint64_t version = snapshot->animations.version;
+  harness.SetConfig(ReducedVariants(0, MotionPreference::kReduced));
+  snapshot = harness.Snapshot();
+  ASSERT_EQ(snapshot->animations.loops.size(), 1U);
+  EXPECT_TRUE(snapshot->animations.loops[0].static_icon);
+  EXPECT_GT(snapshot->animations.version, version);
+}
+
+TEST(AnimationReducedMotion, GivingWayStillJumpsPastAVariant) {
+  Harness harness(ReducedVariants(kAllAnimationSlots));
+  harness.Prepare(false);
+  harness.Send(SystemMotionChanged{.reduced = true});
+  harness.Send(AnimationEnvironmentChanged{.low_memory = true});
+  static_cast<void>(harness.Snapshot());
+  harness.Send(ToggleMute{});
+  const auto starts = Starts(harness);
+  ASSERT_EQ(starts.size(), 1U);
+  EXPECT_TRUE(starts[0].at_end);
+  EXPECT_FALSE(starts[0].reduced);
+}
+
+std::vector<std::string> SpokenWhileLoadingAndStalling(bool reduced) {
+  Harness harness(ReducedVariants(kAllAnimationSlots));
+  harness.Send(SystemMotionChanged{.reduced = reduced});
+  std::vector<std::string> spoken;
+  const auto read = [&harness, &spoken] {
+    const auto snapshot = harness.Snapshot();
+    for (const Announcement& announcement : snapshot->announcements.queue) {
+      spoken.push_back(announcement.key);
+    }
+    spoken.push_back(snapshot->modes.spinner ? "spinner" : "no spinner");
+    spoken.push_back(std::to_string(static_cast<int>(snapshot->modes.phase)));
+  };
+  harness.Send(LoadStarted{});
+  harness.AdvanceMillis(600);
+  read();
+  harness.Prepare(true);
+  read();
+  harness.Send(Waiting{});
+  harness.AdvanceMillis(600);
+  read();
+  harness.Send(PlaybackStarted{});
+  read();
+  return spoken;
+}
+
+TEST(AnimationReducedMotion, LoadingAndBufferingSoundTheSame) {
+  EXPECT_EQ(SpokenWhileLoadingAndStalling(true),
+            SpokenWhileLoadingAndStalling(false));
+}
+
 TEST(AnimationJson, WritesStartsAndLoops) {
   Harness harness(Animated());
   harness.Prepare(false);
@@ -501,13 +728,15 @@ TEST(AnimationJson, WritesStartsAndLoops) {
   const std::string json = AnimationSectionToJson(*harness.Snapshot());
   EXPECT_NE(json.find("\"give_way\":false"), std::string::npos);
   EXPECT_NE(json.find("\"slot\":\"playPause\",\"direction\":\"forwards\","
-                      "\"mirrored\":false,\"at_end\":false,\"at_us\":10000,"
+                      "\"mirrored\":false,\"at_end\":false,\"reduced\":false,"
+                      "\"at_us\":10000,"
                       "\"control\":\"play_pause\",\"from\":\"icon.play\","
                       "\"to\":\"icon.pause\""),
             std::string::npos)
       << json;
   EXPECT_NE(json.find("\"slot\":\"seek\",\"direction\":\"forwards\","
-                      "\"mirrored\":true,\"at_end\":false,\"at_us\":10000,"
+                      "\"mirrored\":true,\"at_end\":false,\"reduced\":false,"
+                      "\"at_us\":10000,"
                       "\"control\":null"),
             std::string::npos)
       << json;

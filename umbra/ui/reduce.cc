@@ -1295,6 +1295,8 @@ void ReduceAnimationState(UiState& next, const Input& input, Fx& fx) {
                              .power_saving = environment->power_saving,
                              .thermal = environment->thermal,
                              .visible = environment->visible};
+  } else if (const auto* motion = As<SystemMotionChanged>(input)) {
+    next.system_reduced_motion = motion->reduced;
   } else if (As<FrameLate>(input) != nullptr) {
     next.late_frame_timer = fx.Arm(TimerKind::kLateFrame, kLateFrameHoldUs);
   } else if (const auto* timer = As<TimerFired>(input)) {

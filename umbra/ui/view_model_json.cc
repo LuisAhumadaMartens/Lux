@@ -684,6 +684,8 @@ void WriteAnimationSection(JsonWriter& out, const ViewModel& view_model) {
     out.Bool(start.mirrored);
     out.Key("at_end");
     out.Bool(start.at_end);
+    out.Key("reduced");
+    out.Bool(start.reduced);
     out.Key("at_us");
     out.Int(start.at_us);
     out.Key("control");
@@ -707,6 +709,8 @@ void WriteAnimationSection(JsonWriter& out, const ViewModel& view_model) {
     out.String(AnimationSlotName(loop.slot));
     out.Key("static_icon");
     out.Bool(loop.static_icon);
+    out.Key("reduced");
+    out.Bool(loop.reduced);
     out.End('}');
   }
   out.End(']');

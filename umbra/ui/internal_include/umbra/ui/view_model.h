@@ -137,6 +137,7 @@ struct LayoutSection {
 struct AnimationLoop {
   AnimationSlot slot = AnimationSlot::kLoading;
   bool static_icon = false;
+  bool reduced = false;
   friend bool operator==(const AnimationLoop&, const AnimationLoop&) = default;
 };
 
