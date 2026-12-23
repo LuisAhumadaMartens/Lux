@@ -812,6 +812,7 @@ bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
   CheckTokenSources(context, *manifest);
   CheckIcons(context, *manifest);
   CheckAssets(context, *manifest);
+  CheckFonts(context, *manifest);
   CheckSurfaces(context, *manifest);
   CheckFilters(context, *manifest);
   CheckLayouts(context, *manifest);

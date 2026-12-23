@@ -26,6 +26,23 @@ class WorkflowTest(unittest.TestCase):
     def setUpClass(cls):
         cls.text, cls.workflow = load("ci.yml")
 
+    def test_parser_instruction_job_builds_every_budgeted_benchmark_and_gates_it(self):
+        job = self.workflow["jobs"]["parser-instructions"]
+        self.assertEqual(job["if"], "needs.changes.outputs.parser_perf == 'true'")
+        self.assertNotIn("continue-on-error", job)
+        steps = {step["name"]: step for step in job["steps"]}
+        budgets = (WORKFLOWS.parents[1] / "perf/budgets.yaml").read_text()
+        executables = set(re.findall(r"source: callgrind:([a-z_]+):", budgets))
+        self.assertTrue(executables)
+        built = shlex.split(steps["Build the parser benchmarks"]["run"].replace("\\\n", " "))
+        self.assertEqual(set(built[built.index("--target") + 1:]), executables)
+        check = steps["Check the instruction budgets"]
+        self.assertIn("check --gate ci --source callgrind", check["run"])
+        self.assertEqual(check["shell"], "bash")
+        self.assertNotIn("if", check)
+        self.assertNotIn("continue-on-error", check)
+        self.assertIn("parser-instructions", self.workflow["jobs"]["ci-ok"]["needs"])
+
     def test_pull_request_activities_and_full_run_triggers(self):
         self.assertCountEqual(
             self.workflow["on"]["pull_request"]["types"],

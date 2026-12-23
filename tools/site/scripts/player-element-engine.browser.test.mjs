@@ -254,7 +254,14 @@ async function openEngine(settings, source, initScript, {
   }
 }
 
-const fixture = (page, expression) => page.evaluate(`(() => { const { element, player } = globalThis.fixture; return (${expression}); })()`);
+const fixture = async (page, inspect, argument) => {
+  const handle = await page.evaluateHandle(() => globalThis.fixture);
+  try {
+    return await handle.evaluate(inspect, argument);
+  } finally {
+    await handle.dispose();
+  }
+};
 
 const mseClips = selectedBrowser ? h264Clips : [{ format: "AV1 progressive MP4", source: "/av1.mp4", height: 96, audio: false }];
 
@@ -427,7 +434,7 @@ test(`${browserName} paints the controls and captions in element fullscreen`, { 
     }
     await page.locator(`lux-player ${fullscreen}`).click();
     await page.waitForFunction(() => document.fullscreenElement === null);
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -472,7 +479,7 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
     const inlineStyles = await scrollStyles();
     const { width, height } = profile.viewport;
 
-    assert.equal(await fixture(page, "element.fullscreenMode"), "pseudo");
+    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
     await fullscreen.tap();
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "fullscreen");
     assert.equal(await frame.evaluate((node) => node.matches(":modal")), true);
@@ -496,7 +503,7 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
     assert.equal(await page.evaluate(() => window.scrollY), 280);
     assert.deepEqual(await root.boundingBox(), inlineBox);
     assert.deepEqual(await scrollStyles(), inlineStyles);
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -508,7 +515,7 @@ test("Chromium enters picture-in-picture by TV remote and restores inline contro
   try {
     await ready(page);
     await startPlayback(page, 0.1);
-    assert.equal(await fixture(page, 'element.videoElement.currentSrc.startsWith("blob:")'), true);
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.currentSrc.startsWith("blob:")), true);
 
     const root = page.locator("lux-player .root");
     const button = page.getByRole("button", { name: "Picture in picture", exact: true });
@@ -527,7 +534,7 @@ test("Chromium enters picture-in-picture by TV remote and restores inline contro
     });
     assert.equal(await root.getAttribute("data-pip-suspended"), "");
     assert.equal(await root.getAttribute("data-controls"), "hidden");
-    const pipTime = await fixture(page, "element.videoElement.currentTime");
+    const pipTime = await fixture(page, ({ element }) => element.videoElement.currentTime);
     await page.waitForFunction((time) => globalThis.fixture.element.videoElement.currentTime > time, pipTime);
 
     await page.evaluate(() => document.exitPictureInPicture());
@@ -540,7 +547,7 @@ test("Chromium enters picture-in-picture by TV remote and restores inline contro
     await page.locator("lux-player video").hover();
     await button.waitFor({ state: "visible" });
     assert.equal(await button.getAttribute("aria-pressed"), "false");
-    assert.deepEqual(await fixture(page, "[element.videoElement.paused, element.videoElement.ended, element.videoElement.error, player.error, ...globalThis.fixture.errors]"),
+    assert.deepEqual(await fixture(page, ({ element, player }) => [element.videoElement.paused, element.videoElement.ended, element.videoElement.error, player.error, ...globalThis.fixture.errors]),
       [false, false, null, null]);
     assert.deepEqual(failures, []);
   } finally {
@@ -575,7 +582,7 @@ test("Chromium mirrors an active WebVTT cue only during native picture-in-pictur
     const overlay = page.locator("lux-player [data-caption-cue]");
     await overlay.waitFor({ state: "visible" });
     assert.deepEqual(await overlay.allTextContents(), [caption]);
-    assert.equal(await fixture(page, "element.videoElement.textTracks.length"), 0);
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.textTracks.length), 0);
 
     await page.getByRole("button", { name: "Picture in picture", exact: true }).click();
     await page.waitForFunction((caption) => {
@@ -595,7 +602,7 @@ test("Chromium mirrors an active WebVTT cue only during native picture-in-pictur
     });
     await overlay.waitFor({ state: "visible" });
     assert.deepEqual(await overlay.allTextContents(), [caption]);
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -632,7 +639,7 @@ test("Chromium enters picture-in-picture by touch in a compact phone player", { 
         && element.shadowRoot.querySelector("[part=root]").dataset.presentation === "picture_in_picture";
     });
     await pause.waitFor({ state: "hidden" });
-    const pipTime = await fixture(page, "element.videoElement.currentTime");
+    const pipTime = await fixture(page, ({ element }) => element.videoElement.currentTime);
     await page.waitForFunction((time) => globalThis.fixture.element.videoElement.currentTime > time, pipTime);
 
     await page.evaluate(() => document.exitPictureInPicture());
@@ -642,12 +649,12 @@ test("Chromium enters picture-in-picture by touch in a compact phone player", { 
         && element.shadowRoot.querySelector("[part=root]").dataset.presentation === "inline";
     });
     assert.equal(await root.getAttribute("data-pip-suspended"), null);
-    assert.equal(await fixture(page, "element.videoElement.paused || element.videoElement.ended"), false);
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.paused || element.videoElement.ended), false);
     await pause.tap();
     await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
     await button.waitFor();
     assert.equal(await button.getAttribute("aria-pressed"), "false");
-    assert.deepEqual(await fixture(page, "[element.videoElement.error, player.error, ...globalThis.fixture.errors]"),
+    assert.deepEqual(await fixture(page, ({ element, player }) => [element.videoElement.error, player.error, ...globalThis.fixture.errors]),
       [null, null]);
     assert.deepEqual(failures, []);
   } finally {
@@ -698,9 +705,9 @@ test("Chromium routes the automatic Media Session action through the player", { 
     assert.equal(await page.evaluate(() => globalThis.pipRequests), 1);
     await page.evaluate(() => document.exitPictureInPicture());
     await page.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector(".root").hasAttribute("data-pip-suspended"));
-    await fixture(page, "element.remove()");
+    await fixture(page, ({ element }) => { element.remove(); });
     assert.equal(await page.evaluate(() => globalThis.pipAction), null);
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -713,20 +720,20 @@ test("WebKit clears and restores its native automatic picture-in-picture opt-in"
   const { page, failures, close } = await openEngine({ "ui.pip.auto_enter": true }, "/mse/hls-fmp4.m3u8");
   try {
     await ready(page);
-    const exposesAutoPip = await fixture(page, '"autoPictureInPicture" in element.videoElement');
-    const canEnterPip = await fixture(page, 'document.pictureInPictureEnabled === true && typeof element.videoElement.requestPictureInPicture === "function"');
+    const exposesAutoPip = await fixture(page, ({ element }) => "autoPictureInPicture" in element.videoElement);
+    const canEnterPip = await fixture(page, ({ element }) => document.pictureInPictureEnabled === true && typeof element.videoElement.requestPictureInPicture === "function");
     if (!exposesAutoPip || !canEnterPip) {
       t.skip("This WebKit host does not expose the automatic PiP opt-in");
       return;
     }
     const nativeOptIn = () => fixture(page,
-      '[element.videoElement.autoPictureInPicture, element.videoElement.hasAttribute("autopictureinpicture")]');
+      ({ element }) => [element.videoElement.autoPictureInPicture, element.videoElement.hasAttribute("autopictureinpicture")]);
     assert.deepEqual(await nativeOptIn(), [true, true]);
-    await fixture(page, "element.remove()");
+    await fixture(page, ({ element }) => { element.remove(); });
     assert.deepEqual(await nativeOptIn(), [false, false]);
-    await fixture(page, "document.body.append(element)");
+    await fixture(page, ({ element }) => { document.body.append(element); });
     assert.deepEqual(await nativeOptIn(), [true, true]);
-    await fixture(page, "element.detachPlayer()");
+    await fixture(page, ({ element }) => { element.detachPlayer(); });
     assert.deepEqual(await nativeOptIn(), [false, false]);
     assert.deepEqual(failures, []);
   } finally {
@@ -738,7 +745,7 @@ test("the settings menu lists audio and quality, and a choice changes the track 
   const { context, page, failures } = await openEngine({}, "/hls/master.m3u8");
   try {
     await ready(page);
-    assert.deepEqual(await fixture(page, "element.ui !== null && globalThis.fixture.errors"), []);
+    assert.deepEqual(await fixture(page, ({ element }) => element.ui !== null && globalThis.fixture.errors), []);
     await openSettings(page);
     assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["Audio", "Quality", "Speed"]);
     assert.equal(await page.locator("lux-player [data-control=settings]").getAttribute("aria-expanded"), "true");
@@ -786,7 +793,7 @@ test("a click and the shared keys play, pause and seek through the machine, and 
     await ready(page);
     await page.getByRole("button", { name: "Play" }).click();
     await page.getByRole("button", { name: "Pause" }).waitFor();
-    assert.equal(await fixture(page, "player.paused"), false);
+    assert.equal(await fixture(page, ({ player }) => player.paused), false);
     await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.3, undefined, { timeout: 30000 });
     const width = () => page.locator("lux-player [part=seekbar-played]").evaluate((node) => Number.parseFloat(node.style.width));
     await page.waitForFunction(() => Number.parseFloat(globalThis.fixture.element.shadowRoot.querySelector("[part=seekbar-played]").style.width) > 0, undefined, { timeout: 30000 });
@@ -796,7 +803,7 @@ test("a click and the shared keys play, pause and seek through the machine, and 
     await page.locator("lux-player [part=root]").focus();
     await page.keyboard.press("k");
     await page.getByRole("button", { name: "Play" }).waitFor();
-    assert.equal(await fixture(page, "player.paused"), true);
+    assert.equal(await fixture(page, ({ player }) => player.paused), true);
     const held = await width();
     await page.evaluate(() => new Promise((resolveFrames) => requestAnimationFrame(() => requestAnimationFrame(resolveFrames))));
     assert.equal(await width(), held);
@@ -858,7 +865,7 @@ test("the shared menu selects captions and speed, and c restores the selected tr
     await page.getByRole("menu").waitFor({ state: "detached" });
     await page.waitForFunction(() => globalThis.fixture.player.playbackRate === 1.5);
     await page.evaluate(() => globalThis.fixture.captions.dispose());
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
@@ -896,7 +903,7 @@ test(`${browserName} operates the settings menu with keyboard shortcuts disabled
     await waitForFocus(slower);
     await page.keyboard.press("Space");
     await speedMenu.waitFor({ state: "detached" });
-    assert.equal(await fixture(page, "player.playbackRate"), 0.75);
+    assert.equal(await fixture(page, ({ player }) => player.playbackRate), 0.75);
     await waitForFocus(settings);
 
     await page.keyboard.press("Enter");
@@ -911,7 +918,7 @@ test(`${browserName} operates the settings menu with keyboard shortcuts disabled
     await page.keyboard.press("Escape");
     await rootMenu.waitFor({ state: "detached" });
     await waitForFocus(settings);
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -993,7 +1000,7 @@ test(`${browserName} dismisses settings menus when tabbing to another control`, 
     });
     await expectFocused(menu.getByRole("menuitem").first());
     assert.equal(await settings.getAttribute("aria-expanded"), "true");
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -1010,7 +1017,7 @@ test(`${browserName} changes RTL bar direction live and follows its physical foc
     const focused = (name) => control(name).and(page.locator(":focus")).waitFor({ timeout: 3000 });
     const expectDirection = async (dir) => {
       await page.locator(`lux-player [part=controls][dir=${dir}]`).waitFor();
-      const modes = await fixture(page, 'element.ui.section("modes")');
+      const modes = await fixture(page, ({ element }) => element.ui.section("modes"));
       assert.equal(modes.rtl, true);
       assert.equal(modes.control_bar_rtl, dir === "rtl");
       const play = await control("play_pause").boundingBox();
@@ -1021,17 +1028,17 @@ test(`${browserName} changes RTL bar direction live and follows its physical foc
     await control("play_pause").focus();
     await page.keyboard.press("ArrowLeft");
     await focused("mute");
-    await fixture(page, 'player.setSetting("ui.controls.rtl_layout", "menus-only")');
+    await fixture(page, ({ player }) => { player.setSetting("ui.controls.rtl_layout", "menus-only"); });
     await expectDirection("ltr");
     await focused("mute");
     await page.keyboard.press("ArrowLeft");
     await focused("play_pause");
-    await fixture(page, 'player.setSetting("ui.controls.rtl_layout", "mirror")');
+    await fixture(page, ({ player }) => { player.setSetting("ui.controls.rtl_layout", "mirror"); });
     await expectDirection("rtl");
     await focused("play_pause");
     await page.keyboard.press("ArrowLeft");
     await focused("mute");
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -1042,7 +1049,7 @@ test("on the tv layout the shared playback controls are reachable with arrows an
   const { context, page, failures } = await openEngine({ "ui.spatial_navigation": "on" }, "/hls/master.m3u8");
   try {
     await ready(page);
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.root').getAttribute('data-layout')"), "tv");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".root").getAttribute("data-layout")), "tv");
     const active = () => page.evaluate(() => globalThis.fixture.element.shadowRoot.activeElement?.getAttribute("data-control") ?? null);
     await page.locator("lux-player [part=root]").focus();
     const reached = new Set();
@@ -1073,7 +1080,7 @@ test("on the tv layout the shared playback controls are reachable with arrows an
     assert.equal(await active(), "play_pause");
     await page.keyboard.press("Enter");
     await page.getByRole("button", { name: "Pause" }).waitFor();
-    assert.equal(await fixture(page, "player.paused"), false);
+    assert.equal(await fixture(page, ({ player }) => player.paused), false);
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
@@ -1125,7 +1132,7 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
     await page.waitForFunction(() => !globalThis.fixture.player.muted);
 
     await arrow("ArrowRight", volume);
-    const initialVolume = await fixture(page, "player.volume");
+    const initialVolume = await fixture(page, ({ player }) => player.volume);
     await arrow("ArrowDown", volume);
     await page.waitForFunction((initial) => globalThis.fixture.player.volume < initial, initialVolume);
     await arrow("ArrowUp", volume);
@@ -1156,10 +1163,10 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
     });
     await arrow("ArrowRight", seek);
     await page.waitForFunction(() => globalThis.fixture.remoteSeek !== undefined);
-    const { start, end, duration } = await fixture(page, "globalThis.fixture.remoteSeek");
+    const { start, end, duration } = await fixture(page, () => globalThis.fixture.remoteSeek);
     assert.ok(end > start + 0.2 && end < duration - 0.1,
       `The remote seek must advance within the clip: ${start} to ${end} of ${duration} s`);
-    assert.equal(await fixture(page, "element.videoElement.paused"), true);
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.paused), true);
     await arrow("ArrowDown", play);
     for (const control of [mute, volume, stats, settings, fullscreen]) {
       await arrow("ArrowRight", control);
@@ -1175,7 +1182,7 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
     await page.waitForFunction(() => document.fullscreenElement === null
       && globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "inline");
     await waitForFocus(fullscreen);
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -1199,7 +1206,7 @@ for (const shortcuts of [true, false]) {
     }, "/mse/hls-fmp4.m3u8", disableFullscreen);
     try {
       await ready(page);
-      assert.equal(await fixture(page, "element.fullscreenMode"), null);
+      assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), null);
       const root = page.locator("lux-player [part=root]");
       const play = page.getByRole("button", { name: "Play", exact: true });
       const stats = page.getByRole("button", { name: "Statistics" });
@@ -1218,9 +1225,9 @@ for (const shortcuts of [true, false]) {
       await arrow("ArrowRight", settings);
       await arrow("ArrowRight", settings);
       await page.evaluate(() => new Promise((frame) => requestAnimationFrame(frame)));
-      assert.equal(await fixture(page, 'element.ui.section("focus").target'), "settings");
+      assert.equal(await fixture(page, ({ element }) => element.ui.section("focus").target), "settings");
       await arrow("ArrowLeft", stats);
-      assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+      assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
       assert.deepEqual(failures, []);
     } finally {
       await close();
@@ -1241,7 +1248,7 @@ test(`${browserName} starts TV focus past reordered unavailable fullscreen`, { s
     await page.locator("lux-player [part=root]").focus();
     await page.keyboard.press("ArrowRight");
     await page.getByRole("button", { name: "Settings" }).and(page.locator(":focus")).waitFor({ timeout: 3000 });
-    assert.equal(await fixture(page, 'element.ui.section("focus").target'), "settings");
+    assert.equal(await fixture(page, ({ element }) => element.ui.section("focus").target), "settings");
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -1265,7 +1272,7 @@ test(`${browserName} moves keyboard focus past reordered unavailable fullscreen`
     await page.keyboard.press("ArrowLeft");
     await volume.and(focus).waitFor({ timeout: 3000 });
 
-    await fixture(page, 'player.setSetting("ui.controls.hidden", ["play_pause", "mute", "volume"])');
+    await fixture(page, ({ player }) => { player.setSetting("ui.controls.hidden", ["play_pause", "mute", "volume"]); });
     const seek = page.getByRole("slider", { name: "Seek" });
     await seek.focus();
     await page.waitForFunction(() => {
@@ -1275,7 +1282,7 @@ test(`${browserName} moves keyboard focus past reordered unavailable fullscreen`
     });
     await page.keyboard.press("ArrowDown");
     await settings.and(focus).waitFor({ timeout: 3000 });
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -1358,9 +1365,9 @@ test(`${browserName} keeps TV remote focus visible in a compact settings menu`, 
     await page.keyboard.press("Enter");
     await panel.waitFor({ state: "hidden", timeout: 3000 });
     await waitForFocus(settings);
-    assert.equal(await fixture(page, "player.playbackRate"), 2);
+    assert.equal(await fixture(page, ({ player }) => player.playbackRate), 2);
     assert.deepEqual(await root.evaluate((node) => [node.scrollLeft, node.scrollTop]), [0, 0]);
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -1455,7 +1462,7 @@ for (const input of ["TV remote", "phone touch"]) {
         await settingsMenu.waitFor({ state: "detached" });
       }
       assert.deepEqual(await root.evaluate((node) => [node.scrollLeft, node.scrollTop]), [0, 0]);
-      assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+      assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
       assert.deepEqual(failures, []);
     } finally {
       await close();
@@ -1495,14 +1502,14 @@ test("phone touch targets stay inside the player and operate the playback contro
     await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.1);
     await page.getByRole("button", { name: "Pause", exact: true }).tap();
     await play.waitFor();
-    assert.equal(await fixture(page, "player.paused"), true);
+    assert.equal(await fixture(page, ({ player }) => player.paused), true);
     const surface = page.locator("lux-player [part=surface]");
     const surfacePoint = { x: 12, y: (controlsBox.y - rootBox.y) / 2 };
     await surface.tap({ position: surfacePoint });
     await play.waitFor({ state: "hidden" });
     await surface.tap({ position: surfacePoint });
     await play.waitFor();
-    assert.equal(await fixture(page, "player.paused"), true);
+    assert.equal(await fixture(page, ({ player }) => player.paused), true);
 
     const seekBox = await seek.boundingBox();
     await seek.tap({ position: { x: Math.floor(seekBox.width * 0.75), y: seekBox.height / 2 } });
@@ -1511,9 +1518,9 @@ test("phone touch targets stay inside the player and operate the playback contro
       return Math.abs(element.videoElement.currentTime / player.duration - 0.75) < 0.04;
     });
     await mute.tap();
-    assert.equal(await fixture(page, "player.muted"), true);
+    assert.equal(await fixture(page, ({ player }) => player.muted), true);
     await mute.tap();
-    assert.equal(await fixture(page, "player.muted"), false);
+    assert.equal(await fixture(page, ({ player }) => player.muted), false);
     const volumeBox = await volume.boundingBox();
     await volume.tap({ position: { x: Math.floor(volumeBox.width / 2), y: volumeBox.height / 2 } });
     await page.waitForFunction(() => Math.abs(globalThis.fixture.player.volume - 0.5) < 0.1);
@@ -1547,7 +1554,7 @@ test("phone touch targets stay inside the player and operate the playback contro
     await openGroup("Captions");
     await menu.getByRole("menuitemradio", { name: "English captions" }).tap();
     await menu.waitFor({ state: "detached" });
-    assert.equal(await fixture(page, "globalThis.fixture.captions.mode"), 2);
+    assert.equal(await fixture(page, () => globalThis.fixture.captions.mode), 2);
     await openGroup("Speed");
     const menuPanel = page.locator("lux-player [part=menu]");
     const panelBox = await menuPanel.boundingBox();
@@ -1600,7 +1607,7 @@ test("phone touch targets stay inside the player and operate the playback contro
     assert.ok(tapY > panelBox.y && tapY < panelBottom, JSON.stringify({ choiceBox, panelBox }));
     await page.touchscreen.tap(choiceBox.x + choiceBox.width / 2, tapY);
     await menu.waitFor({ state: "detached" });
-    assert.equal(await fixture(page, "player.playbackRate"), 2);
+    assert.equal(await fixture(page, ({ player }) => player.playbackRate), 2);
 
     await openGroup("Speed");
     await page.keyboard.press("ArrowUp");
@@ -1619,7 +1626,7 @@ test("phone touch targets stay inside the player and operate the playback contro
     assert.deepEqual(await root.evaluate((node) => [node.scrollLeft, node.scrollTop]), [0, 0]);
     await fullscreen.tap();
     await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -1708,7 +1715,7 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
     await menu.getByRole("menuitem", { name: "Speed" }).tap();
     await menu.getByRole("menuitemradio", { name: "1.5×", exact: true }).tap();
     await menu.waitFor({ state: "detached" });
-    assert.equal(await fixture(page, "player.playbackRate"), 1.5);
+    assert.equal(await fixture(page, ({ player }) => player.playbackRate), 1.5);
 
     const surface = root.locator("[part=surface]");
     const position = { x: touchSize / 2, y: touchSize / 2 };
@@ -1716,9 +1723,9 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
     await play.waitFor({ state: "hidden" });
     await surface.tap({ position });
     await play.waitFor();
-    assert.equal(await fixture(page, "element.videoElement.paused"), true);
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.paused), true);
     assert.deepEqual(await root.evaluate((node) => [node.scrollLeft, node.scrollTop]), [0, 0]);
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -1853,7 +1860,7 @@ async function startPlayback(page, until) {
 }
 
 async function settled(page, seconds) {
-  await page.waitForFunction((time) => globalThis.fixture.element.videoElement.currentTime > time, await fixture(page, `element.videoElement.currentTime + ${seconds}`), { timeout: 30000 });
+  await page.waitForFunction((time) => globalThis.fixture.element.videoElement.currentTime > time, await fixture(page, ({ element }, offset) => element.videoElement.currentTime + offset, seconds), { timeout: 30000 });
   return page.evaluate(() => {
     const { element, player, errors } = globalThis.fixture;
     const { frames, ...timeline } = globalThis.timeline;
@@ -1873,7 +1880,7 @@ test("a quality choice while playing reaches the picture within three seconds of
     await ready(page);
     await startPlayback(page, 0.25);
     await page.evaluate(observeTimeline, Boolean(traceOutput));
-    assert.equal(await fixture(page, "element.videoElement.videoWidth"), 160);
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.videoWidth), 160);
     const choice = await settingChoice(page, "Quality", "180p");
     const choiceAt = 3.25;
     await page.waitForFunction((time) => globalThis.fixture.element.videoElement.currentTime >= time,
@@ -1887,7 +1894,7 @@ test("a quality choice while playing reaches the picture within three seconds of
     await page.waitForFunction(() => globalThis.timeline.widths.at(-1)?.width === 320, undefined, { timeout: 30000 });
     const result = await settled(page, 1);
     assert.deepEqual(result.widths.map(({ width }) => width), [160, 320], JSON.stringify(result.widths));
-    const statistics = await fixture(page, "({ switches: Number(player.getStatistics().renditionSwitchCount), bitrate: Number(player.getStatistics().averagePlaybackBitrateKbps) })");
+    const statistics = await fixture(page, ({ player }) => ({ switches: Number(player.getStatistics().renditionSwitchCount), bitrate: Number(player.getStatistics().averagePlaybackBitrateKbps) }));
     assert.ok(statistics.switches >= 1, JSON.stringify(statistics));
     assert.ok(statistics.bitrate > 0, JSON.stringify(statistics));
     const transition = result.widths[1];
@@ -1957,7 +1964,7 @@ test("a small element shows its size and the cap it puts on the quality in the s
     const stats = await page.locator("lux-player [part=stats]").innerText();
     assert.match(stats, /Display\s+160×\d+/, stats);
     assert.match(stats, /Capped at\s+90p \(display\)/, stats);
-    assert.equal(await fixture(page, "element.videoElement.videoWidth"), 160);
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.videoWidth), 160);
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
@@ -1990,9 +1997,9 @@ test("automatic quality stays within the display box and rises when the element 
     await page.waitForFunction(() => globalThis.timeline.widths.at(-1)?.width === 320);
     assert.ok(requests.some(({ rendition, segment }) => rendition === "low" && segment >= 2), JSON.stringify(requests));
     assert.ok(requests.every(({ rendition, segment }) => rendition === "low" || segment === 0), JSON.stringify(requests));
-    assert.equal(await fixture(page, "element.videoElement.videoHeight"), 180);
-    assert.deepEqual(await fixture(page, "[element.videoElement.clientWidth, element.videoElement.clientHeight]"), [320, 180]);
-    const { renditionCapHeight, renditionCapReason } = await fixture(page, "player.getStatistics()");
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.videoHeight), 180);
+    assert.deepEqual(await fixture(page, ({ element }) => [element.videoElement.clientWidth, element.videoElement.clientHeight]), [320, 180]);
+    const { renditionCapHeight, renditionCapReason } = await fixture(page, ({ player }) => player.getStatistics());
     assert.equal(renditionCapHeight, 180);
     assert.equal(renditionCapReason, "display");
 
@@ -2002,8 +2009,8 @@ test("automatic quality stays within the display box and rises when the element 
     await page.waitForFunction(() => globalThis.timeline.widths.at(-1)?.width === 640, undefined, { timeout: 15000 });
     assert.deepEqual(await page.evaluate(() => globalThis.timeline.widths.map(({ width }) => width)), [320, 640]);
     assert.ok(requests.some(({ rendition, segment }) => rendition === "high" && segment > 0), JSON.stringify(requests));
-    assert.equal(await fixture(page, "element.videoElement.videoHeight"), 360);
-    assert.deepEqual(await fixture(page, "[player.error, element.videoElement.error, ...globalThis.fixture.errors]"), [null, null]);
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.videoHeight), 360);
+    assert.deepEqual(await fixture(page, ({ element, player }) => [player.error, element.videoElement.error, ...globalThis.fixture.errors]), [null, null]);
     assert.deepEqual(failures, []);
   } finally {
     resize.resolve();
@@ -2035,7 +2042,7 @@ test("Chrome on Android locks landscape and keeps the controls visible in elemen
     await fullscreen.tap({ timeout: 15000 });
     await page.waitForFunction(() => document.fullscreenElement === null &&
       screen.orientation.type.startsWith("portrait"), undefined, { timeout: 15000 });
-    assert.deepEqual(await fixture(page, "[player.error, element.videoElement.error, ...globalThis.fixture.errors]"), [null, null]);
+    assert.deepEqual(await fixture(page, ({ element, player }) => [player.error, element.videoElement.error, ...globalThis.fixture.errors]), [null, null]);
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -2369,9 +2376,9 @@ test("a 440 Hz Opus tone keeps its pitch on the WebCodecs path at 0.5x, 1x and 2
       assert.ok(Math.abs(reading.frequency - 440) <= 440 * pitchTolerance, JSON.stringify(measured));
     }
     assert.ok(measured[2].windowSpeed > 3 * measured[1].windowSpeed, JSON.stringify(measured));
-    assert.equal(await fixture(page, "player.preservesPitch"), true);
-    assert.equal(await fixture(page, "player.error"), null);
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.equal(await fixture(page, ({ player }) => player.preservesPitch), true);
+    assert.equal(await fixture(page, ({ player }) => player.error), null);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
@@ -2456,9 +2463,9 @@ test("a play() that the media element refuses rejects with NotAllowedError on th
     }
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.3, undefined, { timeout: 30000 });
-    assert.equal(await fixture(page, "player.paused"), false);
-    assert.equal(await fixture(page, "player.error"), null);
-    assert.deepEqual(await fixture(page, "globalThis.fixture.errors"), []);
+    assert.equal(await fixture(page, ({ player }) => player.paused), false);
+    assert.equal(await fixture(page, ({ player }) => player.error), null);
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
