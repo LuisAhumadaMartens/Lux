@@ -524,6 +524,7 @@ class DesktopWindow::Impl final
         preference == umbra::settings::UiMotionReduce::kPlatform &&
         system_motion_.Reduced(driver_->NowMicros());
     ui_->SetMotion(ResolveMotion(preference, system_reduced));
+    ReportSystemMotion(*driver_, preference, system_reduced);
   }
 
   void PresentFrame(std::int64_t lead_us) {
