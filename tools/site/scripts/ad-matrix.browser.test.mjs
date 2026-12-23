@@ -410,12 +410,12 @@ const bodies = {
     await assertContentHeld(run.page);
     await press(run, control(run.page, "play_pause"));
     await waitForAdEvent(run.page, "adresume");
-    const adVolume = () => run.page.evaluate(() => globalThis.matrix.session.ads.adsManager.getVolume());
     await press(run, control(run.page, "mute"));
     await run.page.waitForFunction(() => globalThis.matrix.session.ads.adsManager.getVolume() === 0, undefined,
       { timeout: AD_TIMEOUT });
     await press(run, control(run.page, "mute"));
-    assert.ok(await adVolume() > 0, "the creative stays muted");
+    await run.page.waitForFunction(() => globalThis.matrix.session.ads.adsManager.getVolume() > 0, undefined,
+      { timeout: AD_TIMEOUT });
     const presentation = (name) => run.page.waitForFunction((wanted) => globalThis.matrix.element.shadowRoot
       .querySelector(".root").dataset.presentation === wanted, name, { timeout: AD_TIMEOUT });
     await press(run, control(run.page, "fullscreen"));
