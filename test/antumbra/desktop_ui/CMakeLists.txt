@@ -3,7 +3,9 @@ find_package(Freetype REQUIRED)
 
 add_executable(desktop_ui_unit_test accessibility_publisher_test.cc
   accessibility_tree_test.cc accessibility_update_test.cc font_memory_test.cc
-  unit_test.cc)
+  interface_fonts_test.cc unit_test.cc)
+target_compile_definitions(desktop_ui_unit_test PRIVATE
+  LUX_UI_CAPTION_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/captions")
 target_include_directories(desktop_ui_unit_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"
   "${PROJECT_SOURCE_DIR}/umbra/player/internal_include"

@@ -1233,7 +1233,7 @@ class Painter {
       list_.DrawGlyph(glyph.glyph,
                       Point{x + (glyph.x_offset * size),
                             origin.y - (glyph.y_offset * size)},
-                      size, color);
+                      size, color, glyph.face_id);
       x += glyph.x_advance * size;
     }
   }
@@ -1366,8 +1366,7 @@ class Painter {
         seek_bar.scrub.has_value() ? seek_bar.scrub->position_us : Position();
     const std::string text =
         ClockText(seek_bar, shown, *input_.catalogue, false);
-    const ShapedText shaped =
-        input_.shaper->Shape(text, TextDirection::kLeftToRight);
+    const ShapedText shaped = input_.shaper->ShapeClock(text);
     PaintText(shaped,
               Point{layout_->time_box->FromStart(
                         0, shaped.advance * layout_->time_font_size,

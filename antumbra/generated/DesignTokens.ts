@@ -660,7 +660,7 @@ const defaults = {
     72.0,
   ],
   lux_token_typography_sfont_ufamily_sui: [
-    ["system-ui"],
+    ["inherit", "system"],
   ],
   lux_token_typography_sfont_usize_sbody: [
     17.0,
