@@ -1,6 +1,7 @@
 import contextlib
 import io
 import pathlib
+import struct
 import subprocess
 import sys
 import tempfile
@@ -205,6 +206,43 @@ class AdbTest(unittest.TestCase):
         self.assertEqual(adb.run("devices"), (7, "outerr"))
         with self.assertRaises(RuntimeError):
             adb.require("devices")
+
+
+def auxiliary_vector(*entries):
+    return b"".join(struct.pack("<QQ", key, value) for key, value in entries)
+
+
+class PageSizeTest(unittest.TestCase):
+    def check(self, auxv, expected, code=0):
+        calls = []
+
+        def device(command, **options):
+            calls.append((command, options))
+            return subprocess.CompletedProcess(command, code, stdout=auxv, stderr=b"offline")
+
+        result, output = quiet(runner.check_page_size, runner.Adb("adb", device), expected)
+        self.assertEqual(calls[0][0], ["adb", "exec-out", "cat", "/proc/self/auxv"])
+        self.assertNotIn("text", calls[0][1])
+        return result, output
+
+    def test_reads_the_page_size_from_the_auxiliary_vector(self):
+        auxv = auxiliary_vector((33, 1), (6, 16384), (0, 0))
+        self.assertEqual(self.check(auxv, 16384), (0, "PAGE_SIZE=16384\n"))
+
+    def test_another_page_size_fails(self):
+        result, output = self.check(auxiliary_vector((6, 4096), (0, 0)), 16384)
+        self.assertEqual(result, 1)
+        self.assertIn("expected a page size of 16384", output)
+
+    def test_a_vector_without_a_page_size_is_an_error(self):
+        for auxv in (b"", auxiliary_vector((0, 0), (6, 4096)), b"/system/bin/sh: not found"):
+            with self.subTest(auxv=auxv):
+                with self.assertRaises(RuntimeError):
+                    self.check(auxv, 4096)
+
+    def test_an_adb_failure_is_an_error(self):
+        with self.assertRaisesRegex(RuntimeError, "offline"):
+            self.check(b"", 4096, code=1)
 
 
 class ArgumentTest(unittest.TestCase):

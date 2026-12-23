@@ -2,6 +2,7 @@ import argparse
 import dataclasses
 import pathlib
 import re
+import struct
 import subprocess
 import sys
 import xml.etree.ElementTree as ElementTree
@@ -10,6 +11,8 @@ REMOTE_DIRECTORY = "/data/local/tmp/lux-native-tests"
 PASSED = "passed"
 FAILED = "failed"
 SKIPPED = "skipped"
+AUXV_END = 0
+AUXV_PAGE_SIZE = 6
 
 STATUS_CODES = {
     "0": PASSED,
@@ -36,6 +39,15 @@ class Adb:
             [self.executable, *arguments],
             capture_output=True, text=True, errors="replace", check=False)
         return completed.returncode, completed.stdout + completed.stderr
+
+    def read(self, *arguments):
+        completed = self.runner(
+            [self.executable, *arguments], capture_output=True, check=False)
+        if completed.returncode != 0:
+            error = completed.stderr.decode(errors="replace").strip()
+            raise RuntimeError(
+                f"adb {' '.join(arguments)} exited with {completed.returncode}: {error}")
+        return completed.stdout
 
     def require(self, *arguments):
         code, output = self.run(*arguments)
@@ -75,6 +87,24 @@ def parse_instrumentation(text):
     finished = re.search(r"^INSTRUMENTATION_CODE: -1$", text, re.MULTILINE) is not None
     crashed = (not finished) or "INSTRUMENTATION_RESULT: shortMsg=" in text
     return results, crashed
+
+
+def parse_page_size(auxv):
+    for key, value in struct.iter_unpack("<QQ", auxv[:len(auxv) - len(auxv) % 16]):
+        if key == AUXV_PAGE_SIZE:
+            return value
+        if key == AUXV_END:
+            break
+    raise RuntimeError("the device reported no page size in its auxiliary vector")
+
+
+def check_page_size(adb, expected):
+    actual = parse_page_size(adb.read("exec-out", "cat", "/proc/self/auxv"))
+    print(f"PAGE_SIZE={actual}")
+    if actual != expected:
+        print(f"expected a page size of {expected}")
+        return 1
+    return 0
 
 
 def summarise(label, results):
@@ -150,12 +180,16 @@ def parse_arguments(argv):
     instrumented.add_argument("--apk", type=pathlib.Path, required=True)
     instrumented.add_argument("--runner", required=True)
     instrumented.add_argument("--report-directory", type=pathlib.Path, required=True)
+    page_size = commands.add_parser("page-size")
+    page_size.add_argument("--expected", type=int, required=True)
     return parser.parse_args(argv)
 
 
 def main(argv=None):
     arguments = parse_arguments(sys.argv[1:] if argv is None else argv)
     adb = Adb(arguments.adb)
+    if arguments.command == "page-size":
+        return check_page_size(adb, arguments.expected)
     if arguments.command == "native":
         return run_native(adb, arguments.binary, arguments.library, arguments.report_directory)
     return run_instrumented(adb, arguments.apk, arguments.runner, arguments.report_directory)

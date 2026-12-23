@@ -49,6 +49,7 @@ class SampleBufferSession {
   virtual void WakeWhenReady(StreamType type, std::function<void()> wake) = 0;
   virtual void WakeAt(MediaTime time, std::function<void()> wake) = 0;
   virtual void CancelWakes() = 0;
+  virtual void WatchDecodingResumption(std::function<void()> wake) = 0;
 
   [[nodiscard]] virtual CFTypeRef DisplayLayer() const = 0;
 };
