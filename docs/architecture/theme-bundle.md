@@ -285,10 +285,16 @@ background, and a failure rejects the selection like any other contrast error.
 `ResolvedTheme` also holds the icons: `ThemeResolver::Create` resolves every replaceable icon of the contract, from the
 theme or from the embedded set, and reads it with `ReadSvgIcon`, so a theme with an unreadable icon is not accepted
 (`theme.icon.resolve` and `theme.icon.invalid`). The icons do not depend on the selection and a snapshot shares them.
+The decorations are read and shared in the same way, and an unreadable one is `theme.decoration.invalid`.
 
-`umbra/theme/projection.h` serialises a `ResolvedTheme` into the three bodies of the theme sections of the
-[C ABI](ui-projection.md#theme-sections): `ProjectTheme` returns the palette, tokens and icons as canonical JSON, and
-`WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` is the abstract source that the UI handle of the
+A snapshot also holds the theme's surfaces and filter stacks. Each colour in them follows its alias through the token
+table of the selection, so overlays and integrator overrides reach a surface, and is then mapped into the selected
+palette. A reference to a token that the selection does not define, or to a token that is not a colour, rejects the
+selection (`theme.token.alias` or `theme.colour.invalid`), so registration finds it.
+
+`umbra/theme/projection.h` serialises a `ResolvedTheme` into the five bodies of the theme sections of the
+[C ABI](ui-projection.md#theme-sections): `ProjectTheme` returns the palette, tokens, icons, animations and surfaces as
+canonical JSON, and `WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` is the abstract source that the UI handle of the
 C ABI holds. `MakeThemeFeed` builds the one that owns a `ThemeResolver`, selects the first palette and re-resolves the
 theme when the renderer reports another gamut. The abstract class lives in the header so that the C ABI links no
 resolver code until a build attaches a theme.
