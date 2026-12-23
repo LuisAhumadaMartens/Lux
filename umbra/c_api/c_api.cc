@@ -877,6 +877,7 @@ lux_status lux_player_destroy(lux_handle player) {
   }
   umbra::c_api::internal::ReleasePlayerUi(player);
   umbra::c_api::internal::ReleasePlayerCaptions(player);
+  static_cast<void>(context->player->SetVideoOutput(nullptr));
   const auto slot_id = static_cast<uint32_t>(player);
   const std::scoped_lock lock(GetApiState().slots_mutex);
   PlayerSlot& slot =
@@ -1838,6 +1839,28 @@ lux_status lux_player_set_muted(lux_handle player, uint8_t muted) {
   context->player->set_muted(muted != 0);
   PumpTasks(context);
   return LUX_STATUS_OK;
+}
+
+lux_status lux_player_set_video_output(lux_handle player, void* native_window) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  const umbra::player::VideoOutputResult result =
+      context->player->SetVideoOutput(native_window);
+  PumpTasks(context);
+  switch (result) {
+    case umbra::player::VideoOutputResult::kAccepted:
+      return LUX_STATUS_OK;
+    case umbra::player::VideoOutputResult::kUnsupported:
+      return LUX_STATUS_UNSUPPORTED;
+    case umbra::player::VideoOutputResult::kRejected:
+      break;
+  }
+  return LUX_STATUS_INVALID_ARGUMENT;
 }
 
 lux_status lux_player_get_playback_rate(lux_handle player, double* rate) {

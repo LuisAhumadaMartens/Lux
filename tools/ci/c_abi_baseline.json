@@ -74,6 +74,7 @@
     "lux_player_set_source": "lux_status (lux_handle, const char *, size_t)",
     "lux_player_set_stitched_ad_breaks": "lux_status (lux_handle, const lux_stitched_ad_break *, size_t, const char *, size_t, uint8_t *)",
     "lux_player_set_timed_metadata_enabled": "lux_status (lux_handle, uint8_t)",
+    "lux_player_set_video_output": "lux_status (lux_handle, void *)",
     "lux_player_set_volume": "lux_status (lux_handle, double)",
     "lux_player_skip_ad_break": "lux_status (lux_handle, uint8_t *)",
     "lux_player_take_caption_frame": "lux_status (lux_handle, lux_caption_frame *)",
