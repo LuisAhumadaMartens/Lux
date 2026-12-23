@@ -9,9 +9,11 @@
 #include <CoreMedia/CMTime.h>
 #include <MacTypes.h>
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <random>
 #include <vector>
 
@@ -85,6 +87,7 @@ class FakeRenderer final : public SampleBufferVideoRenderer {
   [[nodiscard]] bool RequiresFlushToResumeDecoding() const override {
     return requires_flush;
   }
+  [[nodiscard]] bool CanResumeDecoding() const override { return can_resume; }
   void Flush() override {
     ++flushes;
     enqueued.clear();
@@ -92,9 +95,16 @@ class FakeRenderer final : public SampleBufferVideoRenderer {
     status = absl::OkStatus();
   }
 
+  void LoseDecoderInTheBackground() {
+    requires_flush = true;
+    can_resume = false;
+    status = absl::InternalError("interrupted");
+  }
+
   std::vector<SampleBuffer> enqueued;
   int64_t capacity = -1;
   bool requires_flush = false;
+  bool can_resume = true;
   absl::Status status;
   int flushes = 0;
 };
@@ -202,7 +212,122 @@ TEST(SampleBufferVideoFeedTest, UnknownPlayheadMarksNothing) {
   EXPECT_EQ(feed.Stats().late, 0U);
 }
 
-TEST(SampleBufferVideoFeedTest, JournalHoldsOnlyTheCurrentGroupOfPictures) {
+TEST(SampleBufferVideoFeedTest, AFailureThatOnlyNeedsAFlushIsNotReported) {
+  FakeRenderer renderer;
+  SampleBufferVideoFeed feed(renderer);
+  const SampleBuffer key = MakeSample(0, 40, true);
+  const SampleBuffer delta = MakeSample(40, 40, false);
+  ASSERT_TRUE(feed.Enqueue(feed.Ticket(), key.get(), MediaTime::Zero()).ok());
+  renderer.requires_flush = true;
+  renderer.status = absl::InternalError("interrupted");
+  EXPECT_TRUE(feed.Status().ok());
+  ASSERT_TRUE(feed.Enqueue(feed.Ticket(), delta.get(), MediaTime::Zero()).ok());
+  EXPECT_EQ(renderer.flushes, 1);
+  EXPECT_EQ(PtsOf(renderer), (std::vector<int64_t>{0, 40}));
+  renderer.status = absl::InternalError("broken");
+  EXPECT_EQ(feed.Status().code(), absl::StatusCode::kInternal);
+}
+
+bool EnqueueAll(SampleBufferVideoFeed& feed,
+                std::initializer_list<const SampleBuffer*> samples,
+                MediaTime now) {
+  return std::ranges::all_of(samples, [&](const SampleBuffer* sample) {
+    return feed.Enqueue(feed.Ticket(), sample->get(), now).ok();
+  });
+}
+
+TEST(SampleBufferVideoFeedTest, HoldsSamplesWhileDecodingCannotResume) {
+  FakeRenderer renderer;
+  SampleBufferVideoFeed feed(renderer);
+  const SampleBuffer key = MakeSample(0, 40, true);
+  const SampleBuffer delta = MakeSample(40, 40, false);
+  ASSERT_TRUE(feed.Enqueue(feed.Ticket(), key.get(), MediaTime::Zero()).ok());
+  renderer.LoseDecoderInTheBackground();
+  renderer.capacity = 0;
+  ASSERT_TRUE(feed.Enqueue(feed.Ticket(), delta.get(), MediaTime::Zero()).ok());
+  EXPECT_TRUE(feed.Pump(MediaTime::Zero()).ok());
+  EXPECT_TRUE(feed.Suspended() && feed.Recovering());
+  EXPECT_EQ(renderer.flushes, 0);
+  EXPECT_EQ(PtsOf(renderer), (std::vector<int64_t>{0}));
+  EXPECT_EQ(feed.Stats().enqueued, 1U);
+}
+
+TEST(SampleBufferVideoFeedTest, ReplaysHeldSamplesOnceDecodingCanResume) {
+  FakeRenderer renderer;
+  SampleBufferVideoFeed feed(renderer);
+  const SampleBuffer key = MakeSample(0, 40, true);
+  const SampleBuffer d1 = MakeSample(40, 40, false);
+  const SampleBuffer d2 = MakeSample(80, 40, false);
+  ASSERT_TRUE(EnqueueAll(feed, {&key}, MediaTime::Zero()));
+  renderer.LoseDecoderInTheBackground();
+  ASSERT_TRUE(EnqueueAll(feed, {&d1, &d2}, MediaTime::Zero()));
+
+  renderer.can_resume = true;
+  ASSERT_TRUE(feed.Pump(MediaTime::FromMilliseconds(90)).ok());
+  EXPECT_EQ(renderer.flushes, 1);
+  EXPECT_EQ(PtsOf(renderer), (std::vector<int64_t>{0, 40, 80}));
+  EXPECT_TRUE(DoNotDisplay(d1.get()));
+  EXPECT_FALSE(DoNotDisplay(d2.get()));
+  EXPECT_EQ(feed.Stats().enqueued, 3U);
+  EXPECT_EQ(feed.Stats().refed, 1U);
+  EXPECT_EQ(feed.Stats().late, 0U);
+}
+
+TEST(SampleBufferVideoFeedTest, AKeyFramePassedWhileHeldRetiresTheOlderGroup) {
+  FakeRenderer renderer;
+  SampleBufferVideoFeed feed(renderer);
+  const SampleBuffer key_a = MakeSample(0, 40, true, 100);
+  const SampleBuffer delta_a = MakeSample(40, 40, false, 50);
+  const SampleBuffer key_b = MakeSample(80, 40, true, 70);
+  const SampleBuffer delta_b = MakeSample(120, 40, false, 50);
+  ASSERT_TRUE(feed.Enqueue(feed.Ticket(), key_a.get(), MediaTime::Zero()).ok());
+  renderer.requires_flush = true;
+  renderer.can_resume = false;
+  ASSERT_TRUE(
+      EnqueueAll(feed, {&delta_a, &key_b, &delta_b}, MediaTime::Zero()));
+  EXPECT_EQ(feed.JournalSize(), 4U);
+
+  renderer.can_resume = true;
+  ASSERT_TRUE(feed.Pump(MediaTime::FromMilliseconds(100)).ok());
+  EXPECT_EQ(PtsOf(renderer), (std::vector<int64_t>{80, 120}));
+  EXPECT_EQ(feed.JournalBytes(), 120U);
+}
+
+TEST(SampleBufferVideoFeedTest, RefeedsFromTheGroupUnderThePlayhead) {
+  FakeRenderer renderer;
+  SampleBufferVideoFeed feed(renderer);
+  const SampleBuffer key_a = MakeSample(0, 40, true);
+  const SampleBuffer delta_a = MakeSample(40, 40, false);
+  const SampleBuffer key_b = MakeSample(80, 40, true);
+  const MediaTime now = MediaTime::FromMilliseconds(50);
+  ASSERT_TRUE(EnqueueAll(feed, {&key_a, &delta_a, &key_b}, now));
+  renderer.requires_flush = true;
+  ASSERT_TRUE(feed.Pump(now).ok());
+  EXPECT_EQ(PtsOf(renderer), (std::vector<int64_t>{0, 40, 80}));
+  EXPECT_FALSE(DoNotDisplay(delta_a.get()));
+  EXPECT_EQ(feed.Stats().refed, 3U);
+}
+
+TEST(SampleBufferVideoFeedTest, TheJournalBudgetRetiresTheOldestGroupFirst) {
+  FakeRenderer renderer;
+  SampleBufferVideoFeed feed(
+      renderer, SampleBufferVideoFeedConfig{.max_recovery_bytes = 100});
+  const SampleBuffer key_a = MakeSample(0, 40, true, 40);
+  const SampleBuffer delta_a = MakeSample(40, 40, false, 20);
+  const SampleBuffer key_b = MakeSample(80, 40, true, 30);
+  const SampleBuffer delta_b = MakeSample(120, 40, false, 30);
+  ASSERT_TRUE(EnqueueAll(feed, {&key_a, &delta_a, &key_b, &delta_b},
+                         MediaTime::Zero()));
+  EXPECT_EQ(feed.JournalSize(), 2U);
+  EXPECT_EQ(feed.JournalBytes(), 60U);
+  renderer.requires_flush = true;
+  ASSERT_TRUE(feed.Pump(MediaTime::Zero()).ok());
+  EXPECT_EQ(PtsOf(renderer), (std::vector<int64_t>{80, 120}));
+  EXPECT_EQ(feed.Stats().unrecoverable, 0U);
+}
+
+TEST(SampleBufferVideoFeedTest,
+     AJournalKeepsEveryGroupThePlayheadHasNotPassed) {
   FakeRenderer renderer;
   SampleBufferVideoFeed feed(renderer);
   const SampleBuffer key_a = MakeSample(0, 40, true, 100);
@@ -213,6 +338,9 @@ TEST(SampleBufferVideoFeedTest, JournalHoldsOnlyTheCurrentGroupOfPictures) {
   EXPECT_EQ(feed.JournalSize(), 2U);
   EXPECT_EQ(feed.JournalBytes(), 150U);
   ASSERT_TRUE(feed.Enqueue(feed.Ticket(), key_b.get(), MediaTime::Zero()).ok());
+  EXPECT_EQ(feed.JournalSize(), 3U);
+  EXPECT_EQ(feed.JournalBytes(), 220U);
+  ASSERT_TRUE(feed.Pump(MediaTime::FromMilliseconds(80)).ok());
   EXPECT_EQ(feed.JournalSize(), 1U);
   EXPECT_EQ(feed.JournalBytes(), 70U);
 }
