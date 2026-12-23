@@ -614,6 +614,7 @@ class CurlHttpTransport::Core {
       return CURL_WRITEFUNC_ERROR;
     }
     if (transfer->control->paused) {
+      transfer->paused_applied = true;
       return CURL_WRITEFUNC_PAUSE;
     }
     const absl::Duration arrival = Now();
