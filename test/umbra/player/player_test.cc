@@ -2511,12 +2511,10 @@ class DefaultDesktopPlayerE2ETest
                              << " buffered=" << buffered_ranges;
     EXPECT_TRUE(is_ended);
     EXPECT_TRUE(is_paused);
-    EXPECT_GE(duration, 0.0);
-    EXPECT_GE(final_position, 0.0);
+    EXPECT_GT(duration, 0.0);
+    EXPECT_GT(final_position, 0.0);
     EXPECT_NEAR(final_position, ended_position, 0.05);
-    if (duration > 0.0) {
-      EXPECT_NEAR(ended_position, duration, 0.05);
-    }
+    EXPECT_NEAR(ended_position, duration, 0.05);
   }
 };
 
@@ -2563,7 +2561,8 @@ TEST_F(DefaultDesktopPlayerE2ETest, PlaybackRatesReachTheHeadlessDesktopPort) {
 INSTANTIATE_TEST_SUITE_P(Formats, DefaultDesktopPlayerE2ETest,
                          ::testing::Values("progressive_faststart.mp4",
                                            "webm_vp8_vorbis.webm",
-                                           "h264_aac.ts", "packed_mp3.mp3"));
+                                           "h264_aac.ts", "packed_mp3.mp3",
+                                           "packed_aac.aac"));
 #endif
 
 }
