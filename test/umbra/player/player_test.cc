@@ -2569,7 +2569,7 @@ class DefaultDesktopPlayerE2ETest
     EXPECT_FALSE(has_error) << error_message;
     ASSERT_EQ(audio_tracks.size(), 1U);
     EXPECT_TRUE(audio_tracks.front().enabled);
-    if (std::string_view(fixture_name) == "packed_mp3.mp3") {
+    if (std::string_view(fixture_name).starts_with("packed_")) {
       EXPECT_TRUE(video_tracks.empty());
     } else {
       ASSERT_EQ(video_tracks.size(), 1U);
