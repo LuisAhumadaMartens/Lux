@@ -20,11 +20,14 @@ export interface LuxSettingValues {
   "ads.consent.tcf_string": string;
   "ads.dash.alternative_mpd.enabled": boolean;
   "ads.enabled": boolean;
+  "ads.ima.custom_playback.enabled": boolean;
   "ads.ima.debug.enabled": boolean;
   "ads.ima.locale": string;
+  "ads.ima.max_redirects": number;
   "ads.ima.omid_access_mode": "limited" | "creative" | "full";
   "ads.ima.ppid": string;
   "ads.ima.sdk_load_timeout_ms": number;
+  "ads.ima.vpaid_mode": "disabled" | "enabled" | "insecure";
   "ads.interstitials.asset_list_timeout_ms": number;
   "ads.interstitials.enabled": boolean;
   "ads.interstitials.lookahead_ms": number;
