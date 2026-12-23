@@ -16,7 +16,7 @@ FACE = "test/antumbra/desktop_ui/captions/noto_sans_hebrew_subset.ttf"
 FACE_LICENCE = "test/antumbra/desktop_ui/captions/noto_sans_hebrew_OFL.txt"
 SUPPLIED = {"fonts": {"fonts/hebrew.ttf": FACE, "fonts/ofl.txt": FACE_LICENCE}}
 SOURCE_ROOTS = ("umbra/theme", "antumbra/apps/lux-theme")
-FENCE = re.compile(r"^```(json|svg)\b(.*)$", re.MULTILINE)
+FENCE = re.compile(r"^```(json|svg)\b([^\n]*)\n(.*?)^```", re.MULTILINE | re.DOTALL)
 TITLE = re.compile(r"title=\"([^\"]+)\"")
 RULE = re.compile(r"`(theme\.[a-z_]+\.[a-z_.]+)`")
 
@@ -64,12 +64,15 @@ def check_guides(root):
         text = (root / guide).read_text(encoding="utf-8")
         for match in FENCE.finditer(text):
             title = TITLE.search(match.group(2))
-            if title and title.group(1).startswith(EXAMPLES + "/"):
-                shown.add(title.group(1))
-            else:
-                line = text.count("\n", 0, match.start()) + 1
+            line = text.count("\n", 0, match.start()) + 1
+            if not title or not title.group(1).startswith(EXAMPLES + "/"):
                 problems.append(
                     f"{guide}:{line}: a {match.group(1)} block needs a title under {EXAMPLES}/")
+                continue
+            shown.add(title.group(1))
+            example = root / title.group(1)
+            if not example.is_file() or example.read_text(encoding="utf-8") != match.group(3):
+                problems.append(f"{guide}:{line}: the block differs from {title.group(1)}")
         for rule in sorted(set(RULE.findall(text))):
             if f"\"{rule}\"" not in sources:
                 problems.append(f"{guide}: no check reports {rule}")

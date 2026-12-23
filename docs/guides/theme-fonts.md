@@ -85,8 +85,9 @@ The classic theme reports some contrast warnings. A warning does not reject a th
 ## Rules for a face
 
 Every face goes through the OpenType Sanitizer, and the player receives the sanitiser's rewrite, never your bytes.
-`lux-theme` rejects a theme with a face that breaks a rule. A player that loads a bundle at run time drops that family
-with a warning, keeps the theme and uses the next font in the order.
+`lux-theme` rejects a theme that breaks a rule. A player that loads a bundle at run time rejects the whole theme when it
+breaks a stored size limit, the licence rule or the count. When a face fails one of the other rules, the player drops
+that family with a warning, keeps the theme and uses the next font in the order.
 
 | Rule | Limit or requirement | Diagnostic |
 |------|----------------------|------------|
@@ -109,7 +110,8 @@ still has them, the face fails with `theme.font.hinting`.
 
 `lux-theme pack` keeps only the characters in `unicodeRanges`. Without that member it keeps Basic Latin, Latin-1
 Supplement and General Punctuation, so declare the ranges for any other script, as the example does. It keeps the
-OpenType features listed in `features`, and always `tnum`.
+OpenType features that text shaping applies by default, such as `kern`, `liga` and `mark`, the features listed in
+`features`, and always `tnum`. It drops other optional features.
 
 The SIL Open Font License treats subsetting as modification. If your font declares a reserved font name and the subset
 still carries it, `lux-theme` reports `theme.font.reserved_name`: rename the font, then pack it.

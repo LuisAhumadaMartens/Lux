@@ -33,8 +33,10 @@ class GuideThemesTest(unittest.TestCase):
         for guide in check_guide_themes.GUIDES:
             write(self.root, guide, "# G\n")
         self.icons = check_guide_themes.GUIDES[1]
+        patch = (self.root / "test/themes/guide/icons/theme.patch.json").read_text(encoding="utf-8")
+        write(self.root, "test/themes/guide/icons/theme.patch.json", patch + "\n")
         self.shown = (
-            "```json title=\"test/themes/guide/icons/theme.patch.json\"\n{}\n```\n"
+            f"```json title=\"test/themes/guide/icons/theme.patch.json\"\n{patch}\n```\n"
             "```svg title=\"test/themes/guide/icons/icons/play.svg\"\nnew\n```\n")
         write(self.root, self.icons, self.shown)
 
@@ -54,6 +56,11 @@ class GuideThemesTest(unittest.TestCase):
         write(self.root, self.icons, self.shown + "```json\n{}\n```\n")
         self.assertEqual(check_guide_themes.run(self.root), [
             f"{self.icons}:7: a json block needs a title under test/themes/guide/"])
+
+    def test_a_block_that_differs_from_its_file_fails(self):
+        write(self.root, self.icons, self.shown.replace("\nnew\n", "\nother\n"))
+        self.assertEqual(check_guide_themes.run(self.root), [
+            f"{self.icons}:4: the block differs from test/themes/guide/icons/icons/play.svg"])
 
     def test_an_example_no_guide_shows_fails(self):
         write(self.root, "test/themes/guide/icons/icons/pause.svg", "x\n")
