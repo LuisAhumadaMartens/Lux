@@ -1,0 +1,35 @@
+import json
+import os
+import sys
+
+ALWAYS_JOBS = ("gate",)
+ANDROID_JOBS = ("android-aar", "android-smoke")
+
+
+def validation_error(needs):
+    run = needs.get("gate", {}).get("outputs", {}).get("run")
+    if run not in ("true", "false"):
+        return "Missing or invalid Android gate decision."
+    selected = dict.fromkeys(ALWAYS_JOBS, True)
+    selected.update(dict.fromkeys(ANDROID_JOBS, run == "true"))
+    for name in needs.keys() - selected.keys():
+        return f"Missing Android policy for {name}."
+    for name, required in selected.items():
+        expected = "success" if required else "skipped"
+        result = needs.get(name, {}).get("result")
+        if result != expected:
+            return f"{name} returned {result}, expected {expected}."
+    return ""
+
+
+def main():
+    error = validation_error(json.loads(os.environ["ANDROID_NEEDS"]))
+    if error:
+        print(error, file=sys.stderr)
+        return 1
+    print("Android job results match the event, label and changed paths.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

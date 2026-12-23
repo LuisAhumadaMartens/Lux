@@ -1,0 +1,6 @@
+-keepclasseswithmembernames,includedescriptorclasses class cat.lux.** {
+    native <methods>;
+}
+-keep class cat.lux.core.Lux {
+    public static int apiVersion();
+}

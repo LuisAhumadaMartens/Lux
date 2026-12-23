@@ -498,6 +498,57 @@ void WriteRegionBackgrounds(ui::JsonWriter& out,
   out.End(']');
 }
 
+bool HasRegionFlow(const player::TextCue& cue) {
+  return cue.region_mode != player::CueRegionMode::kPlaced &&
+         cue.has_region_box && !cue.region.empty() && !IsAss(cue) &&
+         std::isfinite(cue.region_x_percent) &&
+         std::isfinite(cue.region_y_percent) &&
+         std::isfinite(cue.region_width_percent) &&
+         std::isfinite(cue.region_height_percent);
+}
+
+void WriteRegionFlow(ui::JsonWriter& out, const CollectedCue& collected) {
+  const player::TextCue& cue = collected.cue;
+  const double x = Clamped(cue.region_x_percent, 0.0);
+  const double y = Clamped(cue.region_y_percent, 0.0);
+  out.Begin('{');
+  out.Key("track");
+  out.Int(static_cast<std::int64_t>(collected.track));
+  out.Key("region");
+  out.String(cue.region);
+  out.Key("x");
+  out.Double(x);
+  out.Key("y");
+  out.Double(y);
+  out.Key("width");
+  out.Double(
+      std::min(Clamped(cue.region_width_percent, 0.0), kFullPercent - x));
+  out.Key("height");
+  out.Double(
+      std::min(Clamped(cue.region_height_percent, 0.0), kFullPercent - y));
+  out.Key("scroll");
+  out.Bool(cue.region_mode == player::CueRegionMode::kScrollUp);
+  out.End('}');
+}
+
+void WriteRegionFlows(ui::JsonWriter& out,
+                      const std::vector<CollectedCue>& cues) {
+  std::vector<const CollectedCue*> written;
+  out.Begin('[');
+  for (const CollectedCue& collected : cues) {
+    if (!HasRegionFlow(collected.cue) ||
+        std::ranges::any_of(written, [&](const CollectedCue* earlier) {
+          return earlier->track == collected.track &&
+                 earlier->cue.region == collected.cue.region;
+        })) {
+      continue;
+    }
+    written.push_back(&collected);
+    WriteRegionFlow(out, collected);
+  }
+  out.End(']');
+}
+
 struct Collected {
   std::size_t showing = 0;
   std::vector<CollectedCue> cues;
@@ -581,6 +632,8 @@ std::string WriteDocument(const Collected& collected,
   out.End(']');
   out.Key("region_backgrounds");
   WriteRegionBackgrounds(out, collected.cues);
+  out.Key("region_flows");
+  WriteRegionFlows(out, collected.cues);
   out.Key("bitmap_cues");
   out.Begin('[');
   for (const player::BitmapCue& bitmap : collected.bitmaps) {

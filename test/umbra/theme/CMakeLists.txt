@@ -1,9 +1,12 @@
 add_executable(umbra_theme_unittests
+  animation_test.cc
   bundle_test.cc
   colour_test.cc
+  corpus_test.cc
   default_icons_test.cc
   folder_test.cc
   layout_test.cc
+  font_order_test.cc
   limits_test.cc
   manifest_test.cc
   projection_test.cc
@@ -13,6 +16,7 @@ add_executable(umbra_theme_unittests
 target_compile_definitions(umbra_theme_unittests PRIVATE
   LUX_ICON_CATALOGUE="${PROJECT_SOURCE_DIR}/design/icons/icons.json"
   LUX_ICON_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/golden/icons.txt"
+  LUX_THEME_CORPUS="${PROJECT_SOURCE_DIR}/design/contract/corpus"
   LUX_COLOUR_VECTORS="${PROJECT_SOURCE_DIR}/tools/design/fixtures/colour-vectors.json"
   LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures"
   LUX_THEME_CONTRACT_FILE="${PROJECT_SOURCE_DIR}/design/contract/contract.json"
