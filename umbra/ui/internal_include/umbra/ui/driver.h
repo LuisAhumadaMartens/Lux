@@ -69,7 +69,7 @@ class UiDriver final : private UiPlayer::Observer {
   void SyncMedia(const PlayerSample& sample);
   void SyncPicture(const PlayerSample& sample);
   void SyncRanges(const PlayerSample& sample);
-  void RefreshMenu();
+  void RefreshMenu(bool animate_captions = false);
   void ToggleCaptions();
 
   UiPlayer& player_;
@@ -86,6 +86,7 @@ class UiDriver final : private UiPlayer::Observer {
   std::shared_ptr<const MenuNode> menu_;
   std::string manual_quality_id_;
   std::string last_text_id_;
+  bool captions_sent_ = false;
   std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 };
 

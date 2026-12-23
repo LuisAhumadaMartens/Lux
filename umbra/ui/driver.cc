@@ -100,6 +100,7 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
     case PlayerSignal::kLoadStart:
       manual_quality_id_.clear();
       last_text_id_.clear();
+      captions_sent_ = false;
       has_sent_ = false;
       Dispatch(EngineEvent{LoadStarted{}});
       SyncMedia(player_.Sample());
@@ -108,6 +109,7 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
     case PlayerSignal::kEmptied:
       manual_quality_id_.clear();
       last_text_id_.clear();
+      captions_sent_ = false;
       has_sent_ = false;
       Dispatch(EngineEvent{SourceCleared{}});
       RefreshMenu();
@@ -272,7 +274,7 @@ void UiDriver::ApplyMenuChoice(SequencedEffect sequenced) {
       QueueHostEffect(std::move(sequenced));
       return;
   }
-  RefreshMenu();
+  RefreshMenu(true);
 }
 
 void UiDriver::QueueHostEffect(SequencedEffect sequenced) {
@@ -380,15 +382,22 @@ void UiDriver::ToggleCaptions() {
         last != tracks.text.end() ? *last : tracks.text.front();
     static_cast<void>(player_.SelectText(target.id));
   }
-  RefreshMenu();
+  RefreshMenu(true);
 }
 
-void UiDriver::RefreshMenu() {
+void UiDriver::RefreshMenu(bool animate_captions) {
   const TrackCatalogue tracks = player_.Tracks();
+  bool captions = false;
   for (const TextOption& option : tracks.text) {
     if (option.showing) {
       last_text_id_ = option.id;
+      captions = true;
     }
+  }
+  if (captions != captions_sent_) {
+    captions_sent_ = captions;
+    Dispatch(EngineEvent{
+        CaptionsChanged{.showing = captions, .animate = animate_captions}});
   }
   std::shared_ptr<const MenuNode> menu =
       BuildPlayerMenu(tracks, manual_quality_id_);
