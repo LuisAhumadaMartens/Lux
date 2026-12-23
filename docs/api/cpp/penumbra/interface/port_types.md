@@ -379,6 +379,63 @@ Opacity; 255 by default.
 \fn constexpr bool penumbra::VideoColour::operator==(const VideoColour&, const VideoColour&)
 Compares the four channels.
 
+\enum penumbra::VideoFilterKind
+The built-in operations of a filter stack that act on one pixel.
+
+\var penumbra::VideoFilterKind::kBrightness
+Multiplies the colour by the amount.
+
+\var penumbra::VideoFilterKind::kContrast
+Scales the colour about mid grey by the amount.
+
+\var penumbra::VideoFilterKind::kSaturate
+Scales the distance of the colour from its luma by the amount.
+
+\var penumbra::VideoFilterKind::kTint
+Composites the tint colour over the pixel with the amount times the alpha of the tint as coverage.
+
+\var penumbra::VideoFilterKind::kOpacity
+Multiplies the alpha by the amount.
+
+\var penumbra::VideoFilterKind::kVignette
+Darkens towards the corners by the amount.
+
+\var penumbra::VideoFilterKind::kNoise
+Adds static monochrome noise whose largest offset is the amount.
+
+\struct penumbra::VideoFilterOperation
+One operation of a filter stack.
+
+\var VideoFilterKind penumbra::VideoFilterOperation::kind
+The operation; VideoFilterKind::kBrightness by default.
+
+\var float penumbra::VideoFilterOperation::amount
+The strength of the operation, in the range ADR-0070 gives for its kind; one by default.
+
+\var VideoColour penumbra::VideoFilterOperation::colour
+The tint colour; opaque black and unused for every other kind.
+
+\fn constexpr bool penumbra::VideoFilterOperation::operator==(const VideoFilterOperation&, const VideoFilterOperation&)
+Compares the kind, the amount and the colour.
+
+\var uint8_t penumbra::kMaxVideoFilterOperations
+The largest number of operations in a filter stack.
+
+\struct penumbra::VideoFilterStack
+A resolved filter stack: an optional leading blur and the operations that run after it in one pass, in list order.
+
+\var float penumbra::VideoFilterStack::blur_percent
+Standard deviation of the leading blur in hundredths of the shorter side of the target; zero for none.
+
+\var uint8_t penumbra::VideoFilterStack::operation_count
+How many entries of the operation list are in use; zero by default.
+
+\var std::array<VideoFilterOperation, kMaxVideoFilterOperations> penumbra::VideoFilterStack::operations
+The operations in list order; entries at and after the count keep their defaults.
+
+\fn constexpr bool penumbra::VideoFilterStack::operator==(const VideoFilterStack&, const VideoFilterStack&)
+Compares the blur, the count and every entry.
+
 \struct penumbra::VideoFill
 What shows where the picture does not: the resolved value of `ui.video.fill.mode` and `ui.video.fill.color`.
 
@@ -388,8 +445,11 @@ Solid or ambient fill; VideoFillMode::kSolid by default.
 \var VideoColour penumbra::VideoFill::colour
 The colour of the solid fill and the fallback of the ambient fill, resolved by Umbra from the theme; opaque black until Umbra sends a value.
 
+\var VideoFilterStack penumbra::VideoFill::filter
+The stack an ambient fill applies to its copy of the picture; empty with a solid fill.
+
 \fn constexpr bool penumbra::VideoFill::operator==(const VideoFill&, const VideoFill&)
-Compares the mode and the colour.
+Compares the mode, the colour and the filter stack.
 
 \enum penumbra::FrameSampling
 Whether Umbra can read the presented picture back for an ambient fill or a glass surface, for the current load.

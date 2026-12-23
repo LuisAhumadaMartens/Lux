@@ -363,7 +363,9 @@ TEST_F(PlayerTest, ATokenFillFollowsTheColourTokensTheThemeShares) {
   const penumbra::VideoColour teal{
       .red = 0, .green = 128, .blue = 128, .alpha = 255};
   Do([&] {
-    internal::SetColourTokens(*player_, {{"player.video.backdrop", teal}});
+    internal::SetThemePaint(
+        *player_,
+        {.colours = {{"player.video.backdrop", teal}}, .ambient_filters = {}});
   });
   ASSERT_EQ(Fake()->DisplayUpdates().size(), 1U);
   EXPECT_EQ(Fake()->DisplayUpdates().back().fill.colour, teal);
@@ -376,6 +378,37 @@ TEST_F(PlayerTest, ATokenFillFollowsTheColourTokensTheThemeShares) {
   ASSERT_EQ(Fake()->DisplayUpdates().size(), 2U);
   EXPECT_EQ(Fake()->DisplayUpdates().back().fill.colour,
             penumbra::VideoColour{});
+}
+
+TEST_F(PlayerTest, AnAmbientFillFollowsTheNamedFilterStack) {
+  Create();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  penumbra::VideoFilterStack stack;
+  stack.blur_percent = 6.0F;
+  Do([&] {
+    internal::SetThemePaint(
+        *player_, {.colours = {}, .ambient_filters = {{"ambient", stack}}});
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.mode", std::string("ambient"))
+                     .has_value());
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.filter", std::string("ambient"))
+                     .has_value());
+  });
+  ASSERT_FALSE(Fake()->DisplayUpdates().empty());
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kAmbient);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.filter, stack);
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.filter", std::string("missing"))
+                     .has_value());
+  });
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kSolid);
 }
 
 TEST_F(PlayerTest, FramesTheRendererDroppedReachTheStatistics) {

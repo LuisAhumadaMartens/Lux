@@ -3,10 +3,12 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "penumbra/interface/port_types.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
@@ -36,6 +38,14 @@ struct ResolvedToken {
   std::vector<Rgba> colours;
 };
 
+struct ResolvedFilterStack {
+  penumbra::VideoFilterStack filter;
+  std::optional<double> blur_radius_px;
+};
+
+[[nodiscard]] penumbra::VideoColour ToVideoColour(const Rgba& colour,
+                                                  Palette palette);
+
 struct ResolvedTheme {
   std::string id;
   Palette palette = Palette::kSrgb;
@@ -43,6 +53,7 @@ struct ResolvedTheme {
   std::map<std::string, std::string> options;
   std::map<std::string, ResolvedToken> tokens;
   std::map<std::string, base::JsonValue> settings;
+  std::map<std::string, ResolvedFilterStack> filters;
   std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
 };
 

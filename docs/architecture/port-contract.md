@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **32**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **34**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -28,6 +28,7 @@ Version 27 adds `AudioSink::OutputLatencyIncludesQueue` for sinks that measure t
 Version 29 (#205, ADR-0074) adds `PlaybackRequested`, the `PlayerEvent::detail` alternative with which a port asks Umbra to pause or resume playback, `AudioSessionSettings`, `PlayerConfig::audio_session` and `PlaybackControl::SetAudioSessionSettings` ([platform playback requests](#platform-playback-requests)); the call has a default that returns OK and a port that never asks needs no code beyond following the wider event variant where it spells that type. Version 30 (#134, maintainer decision 10) adds `SubtitleCharsetConverter` and `Port::GetSubtitleCharsetConverter`, an optional [subtitle character conversion](#subtitle-character-conversion) for Shift_JIS and GB18030; the call returns null by default, so a port without a converter needs no code, and Umbra then decodes SubRip tracks with its own encodings only.
 Version 31 (#1742, ADR-0070) adds `VideoFit` and `DisplaySettings::fit`, the value of `ui.video.fit` that a presenter applies to the picture ([display settings](#display-settings)); the field defaults to `kContain`, which is the earlier behaviour, so a port that never fits a picture differently needs no code beyond following the wider structure.
 Version 32 (#1743, ADR-0070) adds `VideoFill`, `VideoColour` and `DisplaySettings::fill`, which a presenter draws where the picture does not ([display settings](#display-settings)), and the port capability `FrameSampling` with `VideoSink::GetFrameSampling` and `PlaybackSnapshot::frame_sampling` ([frame sampling](#frame-sampling)); the fill defaults to opaque black and the capability to `kNone`, so a port that draws no fill and offers no sampling needs no code beyond following the wider structures.
+Version 34 (#1744, ADR-0070) adds `VideoFilterKind`, `VideoFilterOperation`, `VideoFilterStack` and `VideoFill::filter`, the filter stack an ambient fill applies to its copy of the picture ([filter stacks](#filter-stacks)); the stack is empty by default, so a presenter without the ambient pass needs no code.
 Reject a mismatch with `kInvalidArgument`; never guess a compatible layout. A source-incompatible change (including a new pure virtual method, changed ownership/thread semantics or changed enum meaning) increments the integer. Additive optional value fields may keep the version only when their defaults preserve old behaviour. Enum values cannot be reused or silently reinterpreted. There is no
 stable binary ABI: core and ports rebuild together with one toolchain. An out-of-tree installed port contract
 requires a separately reviewed packaging/ABI decision.
@@ -293,6 +294,43 @@ instead. A presenter without the ambient pass draws the solid colour, which is a
 is opaque black, the colour that presenters drew before the field existed; Umbra overwrites it with the colour
 of the theme when a theme is active. The fill is `live`: a change reaches the presenter with the next
 `SetDisplaySettings`, and a sink that holds a frame redraws it with the new colour at once.
+
+### Filter stacks
+
+`VideoFill::filter` (`VideoFilterStack`) is the stack that `ui.video.fill.filter` names in the active theme, already
+resolved: a tint colour is an 8-bit sRGB value, and a registered effect is replaced by its built-in fallback. Umbra
+sends it with `kAmbient` only. When the name is not a stack of the active theme, or the stack blurs by pixels, which
+only a glass surface may do, Umbra sends `kSolid` with an empty stack instead. An empty name sends `kAmbient` with
+an empty stack, which draws the unfiltered copy.
+
+A presenter applies a stack in two stages. First, when `blur_percent` is above zero, a Gaussian blur whose standard
+deviation is `blur_percent` hundredths of the shorter side of the box, the same measure as the length in the CSS
+function `blur()`. A renderer may approximate it with a downsampled chain. Second, one pass over each pixel that
+runs `operation_count` entries of `operations` in list order. Colours are non-linear sRGB from 0 to 1, alpha is
+straight, and every result is clamped to that range before the next operation. A renderer does not merge adjacent
+operations, because a merged matrix skips the clamp between them.
+
+| Kind | Result for a colour `c`, alpha `a` and `amount` `k` |
+|------|------------------------------------------------------|
+| `kBrightness` | `c * k` |
+| `kContrast` | `(c - 0.5) * k + 0.5` |
+| `kSaturate` | `g + (c - g) * k`, where `g = 0.213 R + 0.715 G + 0.072 B` |
+| `kTint` | the tint colour composited over the pixel with coverage `k` times the alpha of the tint |
+| `kOpacity` | the alpha becomes `a * k`; the colour is unchanged |
+| `kVignette` | black composited over the pixel with coverage `k * ramp` |
+| `kNoise` | `c + k * (2 n - 1)` on the three channels, with one `n` for each pixel |
+
+Compositing a colour `s` with coverage `t` over a pixel is the source-over operator: the alpha becomes
+`t + a (1 - t)` and the colour `(s t + c a (1 - t))` divided by it. For the pixel `(x, y)` of a `W` by `H` working
+image, let `u = 2 (x + 0.5) / W - 1` and `v = 2 (y + 0.5) / H - 1`; then `ramp` is `2 (r - 0.5)` clamped to 0 to 1,
+where `r` is the square root of `(u² + v²) / 2`. That is the CSS gradient
+`radial-gradient(farthest-corner, transparent 50%, black)`. The noise value `n` comes from a 64 by 64 tile that
+repeats over the working image; `VideoFilterNoiseSample` generates it from integer arithmetic, so every renderer
+uploads the same texels.
+
+`penumbra/interface/video_filter.h`, an internal header, implements the second stage on the processor.
+`test/fixtures/video_filter_vectors.json` holds input pixels and results with a tolerance of one 8-bit step, and each
+shader that implements the pass is tested against them.
 
 ### Frame sampling
 

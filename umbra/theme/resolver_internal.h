@@ -55,6 +55,7 @@ struct ThemeData {
   std::map<std::string, OptionData> options;
   std::map<std::string, TokenFile> token_files;
   std::map<std::string, base::JsonValue> settings;
+  std::map<std::string, base::JsonValue> filters;
   std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
 };
 

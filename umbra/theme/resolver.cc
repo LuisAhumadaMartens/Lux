@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <map>
 #include <memory>
@@ -117,6 +119,7 @@ class Loader {
     ReadContexts(*tokens);
     ReadOptions(manifest);
     ReadSettings(manifest);
+    ReadFilters(manifest);
     for (const std::string& path : AllFiles()) {
       LoadFile(path);
     }
@@ -144,6 +147,17 @@ class Loader {
       for (const base::JsonMember& entry : *values) {
         data_->context_files[axis.key][entry.key] = StringList(&entry.value);
       }
+    }
+  }
+
+  void ReadFilters(const base::JsonValue::Object& manifest) {
+    const base::JsonValue::Object* filters =
+        AsObject(Member(manifest, "filters"));
+    if (filters == nullptr) {
+      return;
+    }
+    for (const base::JsonMember& stack : *filters) {
+      data_->filters[stack.key] = stack.value;
     }
   }
 
@@ -293,6 +307,7 @@ class Resolution {
         Build(name, type, candidates);
       }
     }
+    BuildFilters();
     if (!ok_) {
       return nullptr;
     }
@@ -594,6 +609,96 @@ class Resolution {
     candidates[name] = std::move(candidate);
   }
 
+  void BuildFilters() {
+    for (const auto& [name, value] : data_->filters) {
+      const base::JsonValue::Array* operations = FilterOperations(value);
+      if (operations == nullptr) {
+        continue;
+      }
+      ResolvedFilterStack stack;
+      for (const base::JsonValue& operation : *operations) {
+        AddFilterOperation(name, operation, stack);
+      }
+      filters_[name] = std::move(stack);
+    }
+  }
+
+  static const base::JsonValue::Array* FilterOperations(
+      const base::JsonValue& value) {
+    const base::JsonValue::Array* operations = AsArray(&value);
+    if (operations == nullptr || operations->size() != 1) {
+      return operations;
+    }
+    const base::JsonValue::Object* only = AsObject(&operations->front());
+    const base::JsonValue* fallback =
+        only == nullptr ? nullptr : Member(*only, "fallback");
+    return fallback == nullptr ? operations : AsArray(fallback);
+  }
+
+  void AddFilterOperation(const std::string& name, const base::JsonValue& value,
+                          ResolvedFilterStack& stack) {
+    const base::JsonValue::Object* operation = AsObject(&value);
+    const std::string* op =
+        operation == nullptr ? nullptr : AsString(Member(*operation, "op"));
+    if (op == nullptr) {
+      return;
+    }
+    if (*op == "blur") {
+      if (const std::optional<double> radius =
+              AsNumber(Member(*operation, "radius_px"))) {
+        stack.blur_radius_px = radius;
+      }
+      stack.filter.blur_percent = static_cast<float>(
+          AsNumber(Member(*operation, "radius_percent")).value_or(0.0));
+      return;
+    }
+    const std::optional<penumbra::VideoFilterKind> kind = FilterKind(*op);
+    penumbra::VideoFilterStack& filter = stack.filter;
+    if (!kind.has_value() ||
+        filter.operation_count >= penumbra::kMaxVideoFilterOperations) {
+      return;
+    }
+    penumbra::VideoFilterOperation& target =
+        filter.operations.at(filter.operation_count);
+    target.kind = *kind;
+    target.amount = static_cast<float>(
+        AsNumber(Member(*operation, "amount")).value_or(1.0));
+    if (*kind == penumbra::VideoFilterKind::kTint) {
+      const base::JsonValue* colour = Member(*operation, "color");
+      base::JsonValue resolved;
+      if (colour == nullptr || !Substitute(*colour, 0, resolved)) {
+        return;
+      }
+      const std::optional<PaletteColours> mapped = MapAll(resolved, name);
+      if (!mapped.has_value()) {
+        return;
+      }
+      target.colour =
+          ToVideoColour(mapped->at(static_cast<size_t>(selection_->palette)),
+                        selection_->palette);
+    }
+    ++filter.operation_count;
+  }
+
+  static std::optional<penumbra::VideoFilterKind> FilterKind(
+      std::string_view name) {
+    using Kind = penumbra::VideoFilterKind;
+    constexpr std::array<std::pair<std::string_view, Kind>, 7> kKinds = {
+        {{"brightness", Kind::kBrightness},
+         {"contrast", Kind::kContrast},
+         {"saturate", Kind::kSaturate},
+         {"tint", Kind::kTint},
+         {"opacity", Kind::kOpacity},
+         {"vignette", Kind::kVignette},
+         {"noise", Kind::kNoise}}};
+    for (const auto& [text, kind] : kKinds) {
+      if (text == name) {
+        return kind;
+      }
+    }
+    return std::nullopt;
+  }
+
   std::shared_ptr<const ResolvedTheme> Publish(
       std::map<std::string, Candidate> candidates) {
     auto theme = std::make_shared<ResolvedTheme>();
@@ -603,6 +708,7 @@ class Resolution {
     theme->options = options_;
     theme->icons = data_->icons;
     theme->settings = data_->settings;
+    theme->filters = std::move(filters_);
     for (const auto& [name, value] : options_) {
       const auto option = data_->options.find(name);
       if (option == data_->options.end()) {
@@ -638,6 +744,7 @@ class Resolution {
   TokenTable table_;
   std::deque<base::JsonValue> defaults_;
   std::deque<base::JsonValue> overrides_;
+  std::map<std::string, ResolvedFilterStack> filters_;
 };
 
 bool LoadIcons(ThemeData& data, std::vector<Diagnostic>& diagnostics) {
@@ -724,6 +831,19 @@ std::unique_ptr<ThemeResolver> ThemeResolver::Create(
     return nullptr;
   }
   return std::unique_ptr<ThemeResolver>(new ThemeResolver(std::move(data)));
+}
+
+penumbra::VideoColour ToVideoColour(const Rgba& colour, Palette palette) {
+  constexpr double kMaxChannel = 255.0;
+  const auto channel = [](double value) {
+    return static_cast<uint8_t>(
+        std::lround(std::clamp(value, 0.0, 1.0) * kMaxChannel));
+  };
+  const Rgba rgba = ToExtendedSrgb(colour, palette);
+  return penumbra::VideoColour{.red = channel(rgba.red),
+                               .green = channel(rgba.green),
+                               .blue = channel(rgba.blue),
+                               .alpha = channel(rgba.alpha)};
 }
 
 std::shared_ptr<const ResolvedTheme> ThemeResolver::Resolve(

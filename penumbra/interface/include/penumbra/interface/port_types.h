@@ -1,6 +1,7 @@
 #ifndef PENUMBRA_INTERFACE_PORT_TYPES_H_
 #define PENUMBRA_INTERFACE_PORT_TYPES_H_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -157,9 +158,40 @@ struct VideoColour {
                                    const VideoColour&) = default;
 };
 
+enum class VideoFilterKind : uint8_t {
+  kBrightness,
+  kContrast,
+  kSaturate,
+  kTint,
+  kOpacity,
+  kVignette,
+  kNoise,
+};
+
+struct VideoFilterOperation {
+  VideoFilterKind kind = VideoFilterKind::kBrightness;
+  float amount = 1.0F;
+  VideoColour colour = {};
+
+  friend constexpr bool operator==(const VideoFilterOperation&,
+                                   const VideoFilterOperation&) = default;
+};
+
+inline constexpr uint8_t kMaxVideoFilterOperations = 8;
+
+struct VideoFilterStack {
+  float blur_percent = 0.0F;
+  uint8_t operation_count = 0;
+  std::array<VideoFilterOperation, kMaxVideoFilterOperations> operations = {};
+
+  friend constexpr bool operator==(const VideoFilterStack&,
+                                   const VideoFilterStack&) = default;
+};
+
 struct VideoFill {
   VideoFillMode mode = VideoFillMode::kSolid;
   VideoColour colour = {};
+  VideoFilterStack filter = {};
 
   friend constexpr bool operator==(const VideoFill&,
                                    const VideoFill&) = default;
