@@ -241,6 +241,30 @@ right phase for a player that was already loading or playing when the window was
   player fixture's mock clock and control runner, so timers are delivered by the runner and a test advances time with
   the task environment.
 
+### Window size
+
+The window applies the preferred aspect ratio of [ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md).
+It reads the same ratio as the ViewModel's `size` section from the driver's state and configuration, so it applies
+before any presenter is attached. `WindowAspectKeeper` (`window_sizing.cc`) does the work:
+
+- **Lock.** While the player is inline, `SDL_SetWindowAspectRatio` holds the content area to the ratio, so the window
+  system keeps it while a person drags an edge.
+- **Initial size.** A new window takes the largest size with that ratio inside `DesktopWindowOptions::width` and
+  `height`.
+- **New ratio.** A new latch, or a new `ui.size.aspect_ratio`, resizes the content area once and keeps its area, so
+  going from 16:9 to 4:3 and back returns to the first size. The top left corner stays where it is. The window does not
+  grow past the usable area of the display to the right of and below that corner, and is not made smaller than its
+  minimum size; where the two conflict, the minimum wins. A size the person chooses afterwards is left alone until the
+  ratio changes again.
+- **Placeholder.** In `dynamic` mode the ratio falls back to `ui.size.aspect_ratio` when a new load starts. A window
+  that already has a ratio keeps it until the next picture latches, so it does not resize twice between two items.
+- **Full screen.** The lock is released, and leaving full screen restores it, resizing first if the ratio changed in
+  the meantime. A maximised or minimised window keeps its box and takes the new ratio when it is restored.
+
+On macOS, SDL releases the lock by setting a content aspect ratio of zero by zero, from which AppKit computes a window
+height that is not a number when the window leaves full screen. `ForgetNativeAspectRatio` (`window_sizing_mac.mm`)
+replaces it with one-point resize increments, which AppKit treats as no constraint.
+
 ## Accessibility
 
 - A visible focus ring is drawn around the focused control with `player.focus.ring`, offset from it by a gap.

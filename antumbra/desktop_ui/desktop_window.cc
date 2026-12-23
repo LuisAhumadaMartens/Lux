@@ -35,6 +35,7 @@
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
+#include "lux/desktop_ui/window_sizing.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
 #include "penumbra/desktop/video/presenter.h"
@@ -57,6 +58,8 @@
 #include "umbra/text/caption_preferences.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
+#include "umbra/ui/sizing.h"
+#include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 
 #ifdef LUX_DESKTOP_ADS
@@ -199,6 +202,7 @@ class DesktopWindow::Impl final
         window_(std::make_shared<WindowLifetime>(WindowLifetime{
             .session = std::move(session), .window = std::move(window)})),
         adapter_(player),
+        aspect_(window_->window->get()),
         refresh_observer_(std::make_shared<RefreshObserver>(
             [this](const penumbra::desktop::RefreshDeadline& deadline) {
               OnRefreshDue(deadline);
@@ -273,6 +277,11 @@ class DesktopWindow::Impl final
     link_driven_ = false;
   }
 
+  void StartSizing(bool fullscreen) {
+    fullscreen_ = fullscreen;
+    ApplySizing();
+  }
+
   bool PumpEvents() {
     const HostLifetime alive = lifetime_;
     SDL_Event event;
@@ -304,6 +313,9 @@ class DesktopWindow::Impl final
       return false;
     }
 #endif
+    if (OnControlSequence()) {
+      ApplySizing();
+    }
     const std::optional<PreparedFrame> prepared = PrepareFrame();
     if (!prepared.has_value()) {
       return false;
@@ -320,7 +332,7 @@ class DesktopWindow::Impl final
                 std::function<void(std::string_view)> on_error,
                 std::function<void(const std::string&)> open_click_through) {
 #ifdef LUX_DESKTOP_ADS
-    if (ad_call_active_ || !OnAdControlSequence() || ad_session_) {
+    if (ad_call_active_ || !OnControlSequence() || ad_session_) {
       return false;
     }
     int width = 0;
@@ -350,7 +362,7 @@ class DesktopWindow::Impl final
 
   void ResumeAd() {
 #ifdef LUX_DESKTOP_ADS
-    if (!ad_call_active_ && OnAdControlSequence() && ad_session_) {
+    if (!ad_call_active_ && OnControlSequence() && ad_session_) {
       const AdCall call(*this);
       ad_session_->Resume();
     }
@@ -383,6 +395,13 @@ class DesktopWindow::Impl final
     std::uint64_t events = 0;
   };
 
+  [[nodiscard]] bool OnControlSequence() const {
+    const HostLifetime alive = lifetime_;
+    return !alive.Expired() &&
+           umbra::player::internal::RunsOnControlSequence(player_) &&
+           !alive.Expired();
+  }
+
 #ifdef LUX_DESKTOP_ADS
   class AdCall {
    public:
@@ -397,15 +416,8 @@ class DesktopWindow::Impl final
     std::shared_ptr<Impl> host_;
   };
 
-  bool OnAdControlSequence() const {
-    const HostLifetime alive = lifetime_;
-    return !alive.Expired() &&
-           umbra::player::internal::RunsOnControlSequence(player_) &&
-           !alive.Expired();
-  }
-
   void TickAd() {
-    if (ad_session_ && !ad_call_active_ && OnAdControlSequence()) {
+    if (ad_session_ && !ad_call_active_ && OnControlSequence()) {
       const HostLifetime alive = lifetime_;
       DrainHostEffects();
       if (alive.Expired() || !ad_session_) {
@@ -494,6 +506,21 @@ class DesktopWindow::Impl final
     }
     frame.presentable = ui_generation_ == generation && ui_ != nullptr;
     return frame;
+  }
+
+  void ApplySizing() {
+    const umbra::ui::UiState& state = driver_->State();
+    if (fullscreen_ || !std::holds_alternative<umbra::ui::presentation::Inline>(
+                           state.presentation)) {
+      aspect_.Release();
+      return;
+    }
+    const umbra::ui::SizingConfig& config = driver_->Config().size;
+    const umbra::ui::PreferredRatio preferred =
+        umbra::ui::PreferredAspectRatio(state, config);
+    aspect_.Keep({.mode = config.mode,
+                  .ratio = preferred.ratio,
+                  .latched = preferred.latched});
   }
 
   void RefreshMotion() {
@@ -599,13 +626,14 @@ class DesktopWindow::Impl final
     }
     if (event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN ||
         event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) {
-      driver_->NotifyPresentation(event.type ==
-                                          SDL_EVENT_WINDOW_ENTER_FULLSCREEN
+      fullscreen_ = event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
+      driver_->NotifyPresentation(fullscreen_
                                       ? umbra::ui::PresentationMode::kFullscreen
                                       : umbra::ui::PresentationMode::kInline);
       if (alive.Expired()) {
         return false;
       }
+      ApplySizing();
       DrainHostEffects();
       return !alive.Expired();
     }
@@ -672,9 +700,15 @@ class DesktopWindow::Impl final
             std::get_if<umbra::ui::RequestPresentation>(&effect)) {
       if (presentation->mode !=
           umbra::ui::PresentationMode::kPictureInPicture) {
-        SDL_SetWindowFullscreen(
-            window_->window->get(),
-            presentation->mode == umbra::ui::PresentationMode::kFullscreen);
+        const bool fullscreen =
+            presentation->mode == umbra::ui::PresentationMode::kFullscreen;
+        if (fullscreen) {
+          aspect_.Release();
+        }
+        if (SDL_SetWindowFullscreen(window_->window->get(), fullscreen) &&
+            fullscreen) {
+          fullscreen_ = true;
+        }
         return;
       }
     }
@@ -695,6 +729,8 @@ class DesktopWindow::Impl final
   penumbra::desktop::DesktopWindowControl* control_ = nullptr;
   penumbra::desktop::WindowPresenter* presenter_ = nullptr;
   umbra::player_ui::PlayerUiAdapter adapter_;
+  WindowAspectKeeper aspect_;
+  bool fullscreen_ = false;
   std::unique_ptr<umbra::ui::UiDriver> driver_;
 #ifdef LUX_DESKTOP_ADS
   std::shared_ptr<umbra::ads::BeaconDispatcher> ad_beacons_;
@@ -748,6 +784,7 @@ std::unique_ptr<DesktopWindow> DesktopWindow::CreateWithClock(
   if (control == nullptr || !impl->Attach(port, *control)) {
     return nullptr;
   }
+  impl->StartSizing(options.fullscreen);
   return std::unique_ptr<DesktopWindow>(new DesktopWindow(std::move(impl)));
 }
 

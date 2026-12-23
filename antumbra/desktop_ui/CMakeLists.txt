@@ -38,6 +38,7 @@ add_library(antumbra_desktop_ui STATIC
   style.cc
   text_shaper.cc
   text_wrap.cc
+  window_sizing.cc
   "${_font_source}"
   "${_icon_source}")
 add_library(lux::desktop_ui ALIAS antumbra_desktop_ui)
@@ -77,9 +78,9 @@ if(LUX_BUILD_ADS)
 endif()
 if(APPLE)
   target_sources(antumbra_desktop_ui PRIVATE accessibility_bridge_mac.mm
-    motion_mac.mm)
+    motion_mac.mm window_sizing_mac.mm)
   set_source_files_properties(accessibility_bridge_mac.mm motion_mac.mm
-    PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    window_sizing_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   target_link_libraries(antumbra_desktop_ui PRIVATE "-framework AppKit")
 endif()
 lux_target_options(antumbra_desktop_ui)

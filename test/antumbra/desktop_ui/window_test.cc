@@ -3,6 +3,7 @@
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_platform.h>
+#include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
@@ -175,6 +176,78 @@ class DesktopWindowLifetimeTest : public ::testing::Test {
       tasks_.erase(due);
       run();
     }
+  }
+
+  struct Box {
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+  };
+
+  static Box ReadBox() {
+    SDL_Window* const window = OnlyWindow();
+    static_cast<void>(SDL_SyncWindow(window));
+    Box box;
+    EXPECT_TRUE(SDL_GetWindowPosition(window, &box.x, &box.y));
+    EXPECT_TRUE(SDL_GetWindowSize(window, &box.width, &box.height));
+    return box;
+  }
+
+  static float LockedRatio() {
+    float minimum = -1.0F;
+    float maximum = -1.0F;
+    EXPECT_TRUE(SDL_GetWindowAspectRatio(OnlyWindow(), &minimum, &maximum));
+    EXPECT_EQ(minimum, maximum);
+    return maximum;
+  }
+
+  void Settle() {
+    RunPendingTasks();
+    EXPECT_TRUE(window_->PumpEvents());
+    static_cast<void>(window_->RenderFrame());
+    EXPECT_TRUE(window_->PumpEvents());
+  }
+
+  void Set(std::string_view key, std::string_view value) {
+    ASSERT_FALSE(player_->settings().Set(key, std::string(value)));
+    Settle();
+  }
+
+  bool PumpUntilFullscreen(bool fullscreen) {
+    constexpr std::uint64_t kTimeoutNs = 5'000'000'000;
+    const std::uint64_t deadline = SDL_GetTicksNS() + kTimeoutNs;
+    const auto reached = [fullscreen] {
+      return ((SDL_GetWindowFlags(OnlyWindow()) & SDL_WINDOW_FULLSCREEN) !=
+              0) == fullscreen;
+    };
+    while (!reached() && SDL_GetTicksNS() < deadline) {
+      if (!window_->PumpEvents()) {
+        return false;
+      }
+    }
+    Settle();
+    return reached();
+  }
+
+  void PressFullscreenKey() {
+    SDL_Event event{};
+    event.type = SDL_EVENT_KEY_DOWN;
+    event.key.key = SDLK_F;
+    event.key.down = true;
+    ASSERT_TRUE(SDL_PushEvent(&event));
+    ASSERT_TRUE(window_->PumpEvents());
+  }
+
+  void Latch(std::int32_t width, std::int32_t height, std::uint64_t period) {
+    internal::DesktopWindowAccess::Driver(*window_).Dispatch(
+        umbra::ui::PictureChanged{.geometry = {.display_width = width,
+                                               .display_height = height,
+                                               .sar_width = 1,
+                                               .sar_height = 1,
+                                               .rotation_degrees = 0,
+                                               .period = period}});
+    Settle();
   }
 
   void PressSeekForward() {
@@ -528,6 +601,106 @@ TEST_F(DesktopWindowLifetimeTest,
   PressSeekForward();
   EXPECT_EQ(std::count(traces_.begin(), traces_.end(), "player.seek"), 1);
   EXPECT_EQ(std::count(traces_.begin(), traces_.end(), "player.fast_seek"), 0);
+}
+
+TEST_F(DesktopWindowLifetimeTest, ResizingEitherEdgeKeepsThePreferredRatio) {
+  EXPECT_FLOAT_EQ(LockedRatio(), 16.0F / 9.0F);
+  const Box initial = ReadBox();
+  EXPECT_NEAR(initial.width * 9.0 / 16.0, initial.height, 1.0);
+
+  ASSERT_TRUE(
+      SDL_SetWindowSize(OnlyWindow(), initial.width - 200, initial.height));
+  const Box narrowed = ReadBox();
+  EXPECT_LT(narrowed.width, initial.width);
+  EXPECT_NEAR(narrowed.width * 9.0 / 16.0, narrowed.height, 1.0);
+
+  ASSERT_TRUE(
+      SDL_SetWindowSize(OnlyWindow(), narrowed.width, narrowed.height - 90));
+  const Box shortened = ReadBox();
+  EXPECT_LT(shortened.height, narrowed.height);
+  EXPECT_NEAR(shortened.width * 9.0 / 16.0, shortened.height, 1.0);
+}
+
+TEST_F(DesktopWindowLifetimeTest, ANewRatioResizesOnceWithoutMovingTheWindow) {
+  ASSERT_TRUE(SDL_SetWindowSize(OnlyWindow(), 640, 360));
+  Settle();
+  const Box before = ReadBox();
+
+  Set("ui.size.aspect_ratio", "4:3");
+
+  EXPECT_FLOAT_EQ(LockedRatio(), 4.0F / 3.0F);
+  const Box after = ReadBox();
+  EXPECT_EQ(after.x, before.x);
+  EXPECT_EQ(after.y, before.y);
+  EXPECT_NEAR(after.width * 3.0 / 4.0, after.height, 1.0);
+  EXPECT_NEAR(after.width, 554, 1);
+
+  ASSERT_TRUE(SDL_SetWindowSize(OnlyWindow(), 400, 300));
+  Settle();
+  Settle();
+  EXPECT_EQ(ReadBox().width, 400);
+  EXPECT_EQ(ReadBox().height, 300);
+}
+
+TEST_F(DesktopWindowLifetimeTest, ATallRatioStaysOnTheScreen) {
+  SDL_Rect screen{};
+  ASSERT_TRUE(SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(OnlyWindow()),
+                                         &screen));
+  const Box before = ReadBox();
+
+  Set("ui.size.aspect_ratio", "9:21");
+
+  const Box after = ReadBox();
+  EXPECT_EQ(after.x, before.x);
+  EXPECT_EQ(after.y, before.y);
+  EXPECT_LE(after.y + after.height,
+            std::max(screen.y + screen.h, before.y + before.height));
+  EXPECT_NEAR(after.width * 21.0 / 9.0, after.height, 2.0);
+}
+
+TEST_F(DesktopWindowLifetimeTest, FullScreenIgnoresSizingAndLeavingRestoresIt) {
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  ASSERT_TRUE(SDL_SetWindowSize(OnlyWindow(), 640, 360));
+  Settle();
+  PressFullscreenKey();
+  EXPECT_EQ(LockedRatio(), 0.0F);
+  if (!PumpUntilFullscreen(true)) {
+    GTEST_SKIP() << "Full screen is unavailable";
+  }
+  EXPECT_EQ(LockedRatio(), 0.0F);
+
+  Set("ui.size.aspect_ratio", "4:3");
+  EXPECT_EQ(LockedRatio(), 0.0F);
+
+  PressFullscreenKey();
+  ASSERT_TRUE(PumpUntilFullscreen(false));
+  EXPECT_FLOAT_EQ(LockedRatio(), 4.0F / 3.0F);
+  const Box restored = ReadBox();
+  EXPECT_NEAR(restored.width * 3.0 / 4.0, restored.height, 1.0);
+}
+
+TEST_F(DesktopWindowLifetimeTest, DynamicSizingFollowsEachLatchOnce) {
+  ASSERT_TRUE(SDL_SetWindowSize(OnlyWindow(), 640, 360));
+  Set("ui.size.mode", "dynamic");
+  EXPECT_FLOAT_EQ(LockedRatio(), 16.0F / 9.0F);
+
+  Latch(640, 480, 1);
+  EXPECT_FLOAT_EQ(LockedRatio(), 4.0F / 3.0F);
+  EXPECT_NEAR(ReadBox().width * 3.0 / 4.0, ReadBox().height, 1.0);
+
+  ASSERT_TRUE(SDL_SetWindowSize(OnlyWindow(), 400, 300));
+  internal::DesktopWindowAccess::Driver(*window_).Dispatch(
+      umbra::ui::LoadStarted{});
+  Settle();
+  EXPECT_FLOAT_EQ(LockedRatio(), 4.0F / 3.0F);
+  EXPECT_EQ(ReadBox().width, 400);
+
+  Latch(640, 480, 2);
+  EXPECT_EQ(ReadBox().width, 400);
+  EXPECT_EQ(ReadBox().height, 300);
 }
 
 TEST_F(DesktopWindowLifetimeTest, TheMotionSettingReachesTheNextFrame) {
