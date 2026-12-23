@@ -45,6 +45,7 @@ add_library(umbra_theme STATIC
   manifest_tokens.cc
   projection.cc
   resolver.cc
+  surface_resolve.cc
   svg_attributes.cc
   svg_icon.cc
   svg_path.cc
