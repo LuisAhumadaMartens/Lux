@@ -888,7 +888,7 @@ public enum DesignTokens {
         72.0,
       ]
     static let lux_token_typography_sfont_ufamily_sui: [[String]] = [
-        ["system-ui"],
+        ["inherit", "system"],
       ]
     static let lux_token_typography_sfont_usize_sbody: [Double] = [
         17.0,

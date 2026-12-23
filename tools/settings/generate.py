@@ -52,6 +52,11 @@ PROFILES = {
                            "all_types_registry.cc",
         },
     },
+    "native_themeability": {
+        "schema": "settings/schema",
+        "emitter": "native_themeability",
+        "options": {"directory": "antumbra/generated"},
+    },
     "abi": {
         "schema": "tools/settings/abi/schema.toml",
     },

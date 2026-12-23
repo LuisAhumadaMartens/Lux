@@ -1,10 +1,12 @@
 import { loadImaScript } from "./ima_sdk_loader.mjs";
 
 import { bridgeImaAds } from "./lux_ima_ads_bridge.mjs";
+import { probeAdLayering } from "./ima_layering_probe.mjs";
 import { createImaAdsSession } from "./lux_ima_ads_session.mjs";
 
 export { bridgeImaAds, imaClientSideBreaks } from "./lux_ima_ads_bridge.mjs";
 export { IMA_SKIP_CODES } from "./lux_ima_ads_session.mjs";
+export { probeAdLayering } from "./ima_layering_probe.mjs";
 
 export const IMA_SDK_URL = "https://imasdk.googleapis.com/js/sdkloader/ima3.js";
 export const IMA_DEBUG_SDK_URL = "https://imasdk.googleapis.com/js/sdkloader/ima3_debug.js";
@@ -78,6 +80,22 @@ const SUBSCRIBED_EVENTS = [
 
 const REQUEST_FIELDS = ["adTagUrl", "adsResponse"];
 
+const OMID_MODES = new Map([
+  ["limited", "LIMITED"],
+  ["creative", "FULL"],
+  ["full", "FULL"],
+]);
+
+function omidAccessModeRules(api, mode) {
+  const name = OMID_MODES.get(mode);
+  const vendor = api.OmidVerificationVendor?.OTHER;
+  const value = name === undefined ? undefined : api.OmidAccessMode?.[name];
+  if (vendor === undefined || value === undefined) {
+    return undefined;
+  }
+  return { [vendor]: value };
+}
+
 function positiveSeconds(value) {
   return Number.isFinite(value) && value >= 0 ? value : Number.NaN;
 }
@@ -89,6 +107,10 @@ function text(value) {
 function adSlot(element, fallback, property) {
   const size = element?.[property] || fallback?.[property];
   return Number.isFinite(size) && size > 0 ? size : 0;
+}
+
+function fitKey(width, height, mode) {
+  return `${width}x${height}:${String(mode)}`;
 }
 
 function copyFields(target, source) {
@@ -117,6 +139,7 @@ export class LuxImaAds extends EventTarget {
   #initialized = false;
   #muted = false;
   #ad = null;
+  #fitted = "";
 
   constructor({
     api,
@@ -249,6 +272,10 @@ export class LuxImaAds extends EventTarget {
     if (description.vastLoadTimeoutMs !== undefined) {
       request.vastLoadTimeout = description.vastLoadTimeoutMs;
     }
+    const rules = omidAccessModeRules(this.#api, description.omidAccessMode);
+    if (rules !== undefined) {
+      request.omidAccessModeRules = rules;
+    }
     return new Promise((resolve, reject) => {
       this.#pending = { resolve, reject, width, height };
       try {
@@ -266,11 +293,11 @@ export class LuxImaAds extends EventTarget {
       throw new LuxImaError("playback", "No ads are loaded");
     }
     try {
-      manager.init(
-        width ?? this.#pending?.width ?? adSlot(this.#adContainer, this.#videoElement, "clientWidth"),
-        height ?? this.#pending?.height ?? adSlot(this.#adContainer, this.#videoElement, "clientHeight"),
-        viewMode ?? this.#api.ViewMode?.NORMAL,
-      );
+      const initWidth = width ?? this.#pending?.width ?? adSlot(this.#adContainer, this.#videoElement, "clientWidth");
+      const initHeight = height ?? this.#pending?.height ?? adSlot(this.#adContainer, this.#videoElement, "clientHeight");
+      const initMode = viewMode ?? this.#api.ViewMode?.NORMAL;
+      manager.init(initWidth, initHeight, initMode);
+      this.#fitted = fitKey(initWidth, initHeight, initMode);
       manager.start();
       return true;
     } catch (error) {
@@ -300,7 +327,26 @@ export class LuxImaAds extends EventTarget {
   }
 
   resize(width, height, viewMode) {
-    this.#manager?.resize(width, height, viewMode ?? this.#api.ViewMode?.NORMAL);
+    const mode = viewMode ?? this.#api.ViewMode?.NORMAL;
+    this.#fitted = fitKey(width, height, mode);
+    this.#manager?.resize(width, height, mode);
+  }
+
+  fit({ fullscreen = false } = {}) {
+    const manager = this.#manager;
+    if (!manager || this.#fitted === "") {
+      return false;
+    }
+    const width = adSlot(this.#adContainer, null, "clientWidth");
+    const height = adSlot(this.#adContainer, null, "clientHeight");
+    const mode = fullscreen ? this.#api.ViewMode?.FULLSCREEN : this.#api.ViewMode?.NORMAL;
+    const key = fitKey(width, height, mode);
+    if (width === 0 || height === 0 || key === this.#fitted) {
+      return false;
+    }
+    this.#fitted = key;
+    manager.resize(width, height, mode);
+    return true;
   }
 
   destroy() {
@@ -324,6 +370,7 @@ export class LuxImaAds extends EventTarget {
     const manager = this.#manager;
     this.#manager = null;
     this.#ad = null;
+    this.#fitted = "";
     this.#adBreakActive = false;
     this.#cuePoints = [];
     if (!manager) {
@@ -484,5 +531,5 @@ export class LuxImaAds extends EventTarget {
 }
 
 export function attachImaAds(options) {
-  return createImaAdsSession({ loadImaSdk, LuxImaAds, bridgeImaAds }, options);
+  return createImaAdsSession({ loadImaSdk, LuxImaAds, bridgeImaAds, probeAdLayering }, options);
 }

@@ -787,8 +787,13 @@ void ReadDescriptors(const Node& node, SwitchingSet& set) {
     const std::string* value = Attribute(*role, "value");
     if (scheme != nullptr && *scheme == "urn:mpeg:dash:role:2011" &&
         value != nullptr) {
-      const std::optional<Role> parsed = ParseRoleValue(*value);
-      if (parsed.has_value()) {
+      std::optional<Role> parsed = ParseRoleValue(*value);
+      if (*value == "forced-subtitle") {
+        set.forced = true;
+        parsed = Role::kSubtitle;
+      }
+      if (parsed.has_value() &&
+          std::ranges::find(set.roles, *parsed) == set.roles.end()) {
         set.roles.push_back(*parsed);
       }
     }

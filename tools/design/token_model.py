@@ -22,6 +22,7 @@ GENERIC_FAMILIES = frozenset({
     "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "math", "emoji",
     "fangsong",
 })
+CSS_FAMILIES = {"inherit": "", "system": "system-ui"}
 MEDIA = {
     ("scheme", "light"): "(prefers-color-scheme: light)",
     ("contrast", "high"): "(prefers-contrast: more)",
@@ -419,6 +420,8 @@ class CssWriter:
             return number_text(canonical(kind, raw))
         if kind == "fontFamily":
             names = [raw] if isinstance(raw, str) else raw
+            names = [CSS_FAMILIES.get(name, name) for name in names]
+            names = [name for name in names if name]
             return ", ".join(
                 name if name in GENERIC_FAMILIES
                 else '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'

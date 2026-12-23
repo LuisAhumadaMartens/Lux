@@ -12,6 +12,7 @@ GENERATED = (
     'antumbra/generated/apple/LuxIcons.xcassets/',
     'web/generated/icons/',
 )
+CATALOGUE_CONSUMERS = ('umbra/theme/default_icons.cc',)
 SVG_NUMBER = r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?'
 SVG_SEPARATOR = r'(?:\s*,\s*|\s+|(?=[+\-.]))'
 CORE_GRAPHICS_PATH_CALLS = (
@@ -132,7 +133,7 @@ def check(root):
         for path in base.rglob('*'):
             relative = path.relative_to(root)
             name = relative.as_posix()
-            if any(part in EXCLUDED for part in relative.parts) or name == 'tools/site/public/favicon.svg' or name.startswith(GENERATED):
+            if any(part in EXCLUDED for part in relative.parts) or name == 'tools/site/public/favicon.svg' or name.startswith(GENERATED) or name in CATALOGUE_CONSUMERS:
                 continue
             if path.is_file() and path.suffix in SUFFIXES:
                 found.extend(violations(path.read_text(encoding='utf-8'), name))

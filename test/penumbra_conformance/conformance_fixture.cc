@@ -108,6 +108,8 @@ std::string PortCaseName(const ::testing::TestParamInfo<PortCase>& info) {
   return info.param.name;
 }
 
+void PortHarness::AdaptPlayerConfig([[maybe_unused]] PlayerConfig& config) {}
+
 absl::Status PortHarness::RequestData([[maybe_unused]] Player& player,
                                       [[maybe_unused]] uint32_t track_id,
                                       [[maybe_unused]] size_t max_samples) {
@@ -423,6 +425,7 @@ absl::Status PortConformanceTest::Create(
     config.streams = {VideoStream(), AudioStream()};
   }
   config.allow_preroll = config.allow_preroll || Has(Capability::kAsyncGrants);
+  harness_->AdaptPlayerConfig(config);
   ticket_ = config.initial_ticket;
   dispatcher_ = std::make_shared<CallbackDispatcher>(config.initial_ticket,
                                                      control_, receiver_);
@@ -446,6 +449,7 @@ absl::Status PortConformanceTest::CreateExtra(PlayerConfig config) {
   if (config.streams.empty()) {
     config.streams = {VideoStream(), AudioStream()};
   }
+  harness_->AdaptPlayerConfig(config);
   auto dispatcher = std::make_shared<CallbackDispatcher>(
       config.initial_ticket, control_,
       std::make_shared<RecordingReceiver>(control_));
@@ -465,6 +469,7 @@ absl::Status PortConformanceTest::CreateExtra(PlayerConfig config) {
 
 absl::Status PortConformanceTest::TryCreate(
     PlayerConfig config, std::shared_ptr<PlayerCallbacks> callbacks) {
+  harness_->AdaptPlayerConfig(config);
   absl::Status status;
   Run([&] {
     auto result = harness_->UnderTest().CreatePlayer(std::move(config),

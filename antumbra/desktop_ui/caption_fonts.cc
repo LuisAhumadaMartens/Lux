@@ -142,56 +142,7 @@ ShapedText CaptionFonts::Face::Shape(std::string_view text,
   if (shaped.glyphs.empty()) {
     return fallback.Shape(text, direction);
   }
-  ShapedText result;
-  result.direction = shaped.direction;
-  std::span<const ShapedGlyph> remaining(shaped.glyphs);
-  std::size_t previous = text.size();
-  std::size_t missing_start = text.size();
-  std::size_t missing_end = 0;
-  const auto append_missing = [&] {
-    if (missing_start >= missing_end) {
-      return;
-    }
-    const ShapedText substitute =
-        fallback.Shape(text.substr(missing_start, missing_end - missing_start),
-                       shaped.direction);
-    for (auto glyph : substitute.glyphs) {
-      glyph.cluster += static_cast<std::uint32_t>(missing_start);
-      result.glyphs.push_back(glyph);
-    }
-    result.advance += substitute.advance;
-    missing_start = text.size();
-    missing_end = 0;
-  };
-  while (!remaining.empty()) {
-    const auto cluster = remaining.front().cluster;
-    const auto end =
-        std::ranges::find_if(remaining, [cluster](const ShapedGlyph& glyph) {
-          return glyph.cluster != cluster;
-        });
-    const auto group =
-        remaining.first(static_cast<std::size_t>(end - remaining.begin()));
-    remaining = remaining.subspan(group.size());
-    if (std::ranges::any_of(
-            group, [](const ShapedGlyph& glyph) { return glyph.glyph == 0; })) {
-      const auto next =
-          remaining.empty() ? text.size() : remaining.front().cluster;
-      const auto limit =
-          shaped.direction == TextDirection::kRightToLeft ? previous : next;
-      missing_start =
-          std::min(missing_start, static_cast<std::size_t>(cluster));
-      missing_end = std::max(missing_end, limit);
-    } else {
-      append_missing();
-      for (const auto& glyph : group) {
-        result.advance += glyph.x_advance + glyph.y_advance;
-        result.glyphs.push_back(glyph);
-      }
-    }
-    previous = cluster;
-  }
-  append_missing();
-  return result;
+  return ReplaceMissingGlyphs(shaped, text, fallback, 0);
 }
 
 const CaptionFonts::Face* CaptionFonts::Match(std::string_view family,

@@ -186,6 +186,15 @@ export enum LuxUiSection {
   Focus = 3,
   Announcements = 4,
   Modes = 5,
+  ThemePalette = 6,
+  ThemeTokens = 7,
+  ThemeIcons = 8,
+}
+
+export enum LuxUiGamut {
+  Srgb = 0,
+  DisplayP3 = 1,
+  Rec2020 = 2,
 }
 
 export enum LuxUiPresentation {
@@ -221,6 +230,8 @@ export enum LuxUiEffect {
   SkipAd = 4,
   SetCaptionMirroring = 5,
   AdClickThrough = 6,
+  AdPause = 7,
+  AdResume = 8,
 }
 
 export enum LuxUiIntent {

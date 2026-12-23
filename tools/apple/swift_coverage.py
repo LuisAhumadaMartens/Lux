@@ -19,7 +19,7 @@ PLAYER_BINDINGS = {
     "Load": ("LuxPlayer.load", "Bound."),
     "CanPlayType": ("LuxPlayer.canPlayType", "Bound as LuxCanPlayTypeResult."),
     "network_state": ("LuxPlayer.networkState", "Bound."),
-    "Play": ("LuxPlayer.play", "Bound."),
+    "Play": ("LuxPlayer.play", "Bound as an async call that returns once playback starts and throws LuxPlayError when the request is rejected."),
     "Pause": ("LuxPlayer.pause", "Bound."),
     "paused": ("LuxPlayer.isPaused", "Bound."),
     "ended": ("LuxPlayer.hasEnded", "Bound."),

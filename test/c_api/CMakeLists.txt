@@ -35,7 +35,12 @@ gtest_discover_tests(lux_c_api_consumer
 if(TARGET umbra::player_ui)
   target_sources(lux_c_api_consumer PRIVATE
     c_api_caption_test.cc c_api_ui_consumer.c c_api_ui_test.cc)
-  target_link_libraries(lux_c_api_consumer PRIVATE umbra::ui)
+  target_link_libraries(lux_c_api_consumer PRIVATE
+    umbra::theme umbra::ui lux::design_tokens)
+  target_include_directories(lux_c_api_consumer PRIVATE
+    "${PROJECT_SOURCE_DIR}/test/umbra/theme")
+  target_compile_definitions(lux_c_api_consumer PRIVATE
+    LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures")
 endif()
 
 add_executable(lux_c_api_ui_unsupported_test
