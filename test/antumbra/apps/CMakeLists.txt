@@ -358,6 +358,8 @@ foreach(_scenario IN LISTS _http_fault_scenarios)
 endforeach()
 
 foreach(_scenario IN ITEMS
+    join
+    join-parts
     blocking-reload
     polling
     delta-updates

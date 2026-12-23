@@ -1168,7 +1168,7 @@ void PlaybackStateMachine::AbortAndReset() {
   live_.reset();
   producer_clock_.Reset();
   at_live_edge_ = false;
-  live_join_floor_.reset();
+  live_join_unstarted_ = false;
   live_catchup_.following = false;
   live_catchup_.supported = true;
   live_catchup_.rate = 1.0;
@@ -1284,7 +1284,7 @@ void PlaybackStateMachine::InternalPause(PlayResultCode pending_plays) {
   can_autoplay_ = false;
   if (!paused_) {
     paused_ = true;
-    live_join_played_ = true;
+    live_join_unstarted_ = false;
     Fire(MediaEventType::kTimeUpdate);
     Fire(MediaEventType::kPause);
     CompletePendingPlays(pending_plays, std::nullopt);
@@ -1420,7 +1420,7 @@ void PlaybackStateMachine::RunSeek(penumbra::MediaTime target, SeekMode mode) {
   } else if (duration_.is_finite()) {
     target = std::min(target, duration_);
   }
-  live_join_floor_.reset();
+  live_join_unstarted_ = false;
   const bool was_seeking = seeking_;
   seeking_ = true;
   playback_ended_ = false;
@@ -1750,12 +1750,6 @@ void PlaybackStateMachine::RefreshPosition() {
   if (snapshot->media_time.is_finite()) {
     const penumbra::MediaTime reported =
         std::max(snapshot->media_time, penumbra::MediaTime::Zero());
-    if (live_join_floor_.has_value()) {
-      if (reported < *live_join_floor_) {
-        return;
-      }
-      live_join_floor_.reset();
-    }
     position_ = reported;
     if (duration_.is_finite() && position_ > duration_) {
       position_ = duration_;
@@ -2415,6 +2409,18 @@ absl::Status PlaybackStateMachine::IssueSeek(
   return absl::OkStatus();
 }
 
+absl::Status PlaybackStateMachine::SeekPortToJoin(
+    penumbra::MediaTime position) {
+  const penumbra::SeekTicket next = ticket_ + 1;
+  absl::Status status = dispatcher_->AdvanceTicket(next);
+  if (!status.ok()) {
+    return status;
+  }
+  ticket_ = next;
+  port_state_ = PortState::kNone;
+  return player_->Seek(next, position);
+}
+
 void PlaybackStateMachine::ResetTracks() {
   for (TrackState& track : tracks_) {
     track.grant = 0;
@@ -2795,22 +2801,26 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
       live_.has_value() && !default_start_position_.has_value();
   live_catchup_.edge_seen_at =
       config_.clock != nullptr ? config_.clock->NowTicks() : base::TimeTicks();
+  std::optional<penumbra::MediaTime> join_position;
   if (live_.has_value() && description.start_position.has_value() &&
       description.start_position->is_finite() &&
       !default_start_position_.has_value()) {
     const penumbra::TimeRange range = LiveSeekableRange(*live_, live_policy_);
     position_ = std::clamp(*description.start_position, range.start, range.end);
-    live_join_played_ = false;
-    live_join_floor_ =
-        std::max(live_->window_start,
-                 position_ - live_->segment_duration - live_->segment_duration);
+    join_position = position_;
+    live_join_unstarted_ = true;
   }
-  const absl::Status status = CreatePort();
+  absl::Status status = CreatePort();
+  if (status.ok()) {
+    source_ticket_ = ticket_;
+    if (join_position.has_value()) {
+      status = SeekPortToJoin(*join_position);
+    }
+  }
   if (!status.ok()) {
     FailFatal(DetailForCreateFailure(status));
     return;
   }
-  source_ticket_ = ticket_;
   store_.SetTracks(description_.streams);
   for (const auto& stream : description_.streams) {
     tracks_.push_back({.track_id = stream.info.track_id,
@@ -2904,7 +2914,7 @@ void PlaybackStateMachine::OnSourceLiveTimeline(
     live_catchup_.edge_seen_at = config_.clock->NowTicks();
   }
   if (!live_.has_value()) {
-    live_join_floor_.reset();
+    live_join_unstarted_ = false;
     SetLiveFollowing(false);
   }
   if (!SameSeekableRange(before, GetSeekableRange())) {
@@ -3114,7 +3124,7 @@ void PlaybackStateMachine::RecoverBehindWindow() {
     return;
   }
   const LiveTimeline timeline = *live_;
-  if (live_join_floor_.has_value() && !live_join_played_) {
+  if (live_join_unstarted_) {
     RunSeek(LivePosition(timeline));
     return;
   }
@@ -3595,6 +3605,7 @@ void PlaybackStateMachine::OnPortState(const penumbra::StateChanged& change) {
     case penumbra::PlayerState::kPresenting:
       port_state_ = PortState::kPresenting;
       rebuffering_ = false;
+      live_join_unstarted_ = false;
       ConfirmPortStart();
       break;
     case penumbra::PlayerState::kEndOfStream:
