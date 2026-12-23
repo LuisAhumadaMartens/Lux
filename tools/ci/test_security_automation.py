@@ -329,7 +329,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             ("codeql.yml", "scripts"), ("codeql.yml", "cxx"), ("codeql.yml", "cxx-pull-request"),
             ("fuzz-continuous.yml", "report"), ("scorecard.yml", "analysis"),
             ("cancel-closed-pr.yml", "cancel"), ("ci.yml", "duplicate-schedule"),
-            ("codeql.yml", "duplicate-schedule"), ("apple.yml", "duplicate-schedule"),
+            ("codeql.yml", "duplicate-schedule"), ("apple.yml", "duplicate-schedule"), ("android.yml", "duplicate-schedule"),
             HEALTH_JOB,
         }
         token_jobs = {
@@ -354,6 +354,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             ("ci.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("codeql.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("apple.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
+            ("android.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
         }
         secret_jobs = {
             ("ci.yml", "coverage"):
@@ -420,6 +421,7 @@ class DependabotTest(unittest.TestCase):
             ("npm", "/tools/design"),
             ("npm", "/tools/site"),
             ("npm", "/tools/web/types"),
+            ("gradle", "/antumbra/android"),
             ("pip", "/tools/ci"),
         }
         self.assertEqual(len(self.updates_by_key), len(self.updates))
