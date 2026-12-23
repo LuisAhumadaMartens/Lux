@@ -13,4 +13,6 @@ exclude = [
   "^https://en\\.cppreference\\.com/",
   "^https://registry\\.khronos\\.org/",
   "^https://www\\.gnu\\.org/licenses/old-licenses/",
+  "^https://ads-developers\\.googleblog\\.com/",
+  "^https://testing\\.googleblog\\.com/",
 ]
