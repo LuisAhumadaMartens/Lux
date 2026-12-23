@@ -346,7 +346,9 @@ report per browser, which the [compatibility matrix](../../tools/compatibility/R
 
 ## Not covered yet
 
-The desktop player has no production ad caller, so the matrix has no desktop rows. Real devices wait for D-22.
+This matrix has no desktop rows. The
+[desktop window cases](../architecture/desktop-ui.md#ad-scenarios) run its scenarios against the built-in
+provider, apart from VMAP scheduling, which the desktop window lacks. Real devices wait for D-22.
 
 The golden event sequences, Safari itself, and the network-log check that Lux sends no tracking request need hosted
 browser runs. Restoring the MSE source after IMA has used the content element matters only with
