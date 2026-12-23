@@ -155,7 +155,7 @@ jobs:
           restore-keys: |
             fuzz-corpus-
       - name: Check the parser inventory
-        run: python3 tools/ci/check_fuzz_inventory.py
+        run: python3 tools/ci/check_fuzz_inventory.py --build-dir build/fuzz
       - name: Fuzz
         id: fuzz
         env:

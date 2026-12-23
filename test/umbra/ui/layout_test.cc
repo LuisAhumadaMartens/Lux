@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <fstream>
 #include <ios>
+#include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -149,6 +151,9 @@ std::vector<ControlId> FocusableInOrder(const ViewModel& view_model) {
 std::vector<ControlId> Traverse(const ViewModel& view_model) {
   std::vector<ControlId> visited;
   std::optional<ControlId> row_start = FocusableInOrder(view_model).front();
+  while (const auto above = Edge(view_model, *row_start, Direction::kUp)) {
+    row_start = above;
+  }
   std::set<ControlId> rows_seen;
   while (row_start && rows_seen.insert(*row_start).second) {
     std::vector<ControlId> row{*row_start};
@@ -176,6 +181,62 @@ std::vector<ControlId> Traverse(const ViewModel& view_model) {
   return visited;
 }
 
+std::optional<ControlId> Press(Harness& harness, ControlId from,
+                               Direction direction) {
+  harness.Send(FocusControl{.id = from});
+  harness.Send(Navigate{.direction = direction});
+  return harness.Snapshot()->focus.target;
+}
+
+using Moves = std::map<ControlId, std::set<ControlId>>;
+
+Moves PressEveryDirection(Harness& harness,
+                          const std::vector<ControlId>& controls) {
+  Moves moves;
+  for (const ControlId from : controls) {
+    for (const Direction direction : {Direction::kUp, Direction::kDown,
+                                      Direction::kLeft, Direction::kRight}) {
+      if (const auto to = Press(harness, from, direction)) {
+        moves[from].insert(*to);
+      }
+    }
+  }
+  return moves;
+}
+
+std::set<ControlId> Reachable(const Moves& moves, ControlId start) {
+  std::set<ControlId> seen{start};
+  std::vector<ControlId> pending{start};
+  while (!pending.empty()) {
+    const auto found = moves.find(pending.back());
+    pending.pop_back();
+    if (found == moves.end()) {
+      continue;
+    }
+    for (const ControlId to : found->second) {
+      if (seen.insert(to).second) {
+        pending.push_back(to);
+      }
+    }
+  }
+  return seen;
+}
+
+void ExpectDpadConnectsEveryControl(Harness& harness,
+                                    std::string_view context) {
+  const std::vector<ControlId> focusable =
+      FocusableInOrder(*harness.Snapshot());
+  const std::set<ControlId> expected(focusable.begin(), focusable.end());
+  const Moves moves = PressEveryDirection(harness, focusable);
+  for (const ControlId start : focusable) {
+    const std::set<ControlId> reached = Reachable(moves, start);
+    EXPECT_EQ(Names(*harness.Snapshot(), {reached.begin(), reached.end()}),
+              Names(*harness.Snapshot(), {expected.begin(), expected.end()}))
+        << "from " << Names(*harness.Snapshot(), {start}).front() << " in "
+        << context;
+  }
+}
+
 class LayoutCaseTest : public testing::TestWithParam<std::size_t> {};
 
 TEST_P(LayoutCaseTest, DpadTraversalVisitsEveryFocusableItemOnceInLayoutOrder) {
@@ -184,9 +245,33 @@ TEST_P(LayoutCaseTest, DpadTraversalVisitsEveryFocusableItemOnceInLayoutOrder) {
   Populate(harness);
   const auto snapshot = harness.Snapshot();
   ASSERT_TRUE(snapshot->layout.active);
-  const std::vector<ControlId> expected = FocusableInOrder(*snapshot);
+  std::vector<ControlId> expected = FocusableInOrder(*snapshot);
   ASSERT_GE(expected.size(), 6U);
+  if (item.name == "thread_inline") {
+    const auto seek = std::ranges::find(expected, ControlId::kSeekBar);
+    ASSERT_NE(seek, expected.end());
+    std::rotate(expected.begin(), seek, std::next(seek));
+  }
   EXPECT_EQ(Traverse(*snapshot), expected) << item.name;
+}
+
+TEST_P(LayoutCaseTest, DpadInputsConnectEveryControlWhateverIsHidden) {
+  const Case& item = Cases()[GetParam()];
+  const std::vector<std::string> optional{"play_pause", "mute", "live",
+                                          "fullscreen", "seek_bar"};
+  for (std::size_t mask = 0; mask < (std::size_t{1} << optional.size());
+       ++mask) {
+    UiConfig config = ConfigFor(item);
+    for (std::size_t bit = 0; bit < optional.size(); ++bit) {
+      if ((mask >> bit & 1U) != 0) {
+        config.hidden_controls.push_back(optional[bit]);
+      }
+    }
+    Harness harness(config);
+    Populate(harness);
+    ExpectDpadConnectsEveryControl(
+        harness, absl::StrCat(item.name, " with hidden mask ", mask));
+  }
 }
 
 TEST_P(LayoutCaseTest, EveryPlaceableControlAppearsExactlyOnce) {
@@ -369,6 +454,84 @@ TEST(ThemeLayoutView, VolumeHasNoVerticalEdgesBecauseUpAndDownAdjustIt) {
       Edge(*snapshot, ControlId::kSeekBar, Direction::kUp);
   ASSERT_TRUE(landing.has_value());
   EXPECT_NE(landing, ControlId::kVolume);
+}
+
+TEST(ThemeLayoutView, AnInlineSeekBarDoesNotBlockTheControlsAfterIt) {
+  Harness harness(ConfigFor(Cases()[5]));
+  Populate(harness);
+  EXPECT_EQ(Press(harness, ControlId::kVolume, Direction::kRight),
+            ControlId::kFullscreen);
+  EXPECT_EQ(Press(harness, ControlId::kFullscreen, Direction::kLeft),
+            ControlId::kVolume);
+  EXPECT_EQ(Press(harness, ControlId::kPlayPause, Direction::kUp),
+            ControlId::kSeekBar);
+  EXPECT_EQ(Press(harness, ControlId::kSeekBar, Direction::kDown),
+            ControlId::kPlayPause);
+  EXPECT_EQ(Press(harness, ControlId::kSeekBar, Direction::kRight),
+            ControlId::kSeekBar);
+}
+
+TEST(ThemeLayoutView, AVolumeAloneInTheFirstRowJoinsTheRowBelow) {
+  Harness harness(ConfigFor(Cases()[1]));
+  harness.Prepare(true);
+  const auto snapshot = harness.Snapshot();
+  const std::vector<ControlId> focusable = FocusableInOrder(*snapshot);
+  ASSERT_EQ(focusable.front(), ControlId::kVolume);
+  EXPECT_EQ(Press(harness, ControlId::kVolume, Direction::kRight),
+            ControlId::kPlayPause);
+  EXPECT_EQ(Press(harness, ControlId::kPlayPause, Direction::kLeft),
+            ControlId::kVolume);
+}
+
+TEST(ThemeLayoutView, AVolumeAloneInALaterRowJoinsTheRowAbove) {
+  auto layout = std::make_shared<theme::ThemeLayout>(
+      *Select("slate", "desktop", "two_row"));
+  for (theme::LayoutSlot& slot : layout->slots) {
+    std::erase(slot.controls, "volume");
+  }
+  layout->slots.push_back(
+      theme::LayoutSlot{.name = "centre", .controls = {"volume"}});
+  layout->regions.front().rows.push_back(theme::LayoutRow{
+      .items = {theme::LayoutItem{.kind = theme::LayoutItemKind::kSlot,
+                                  .slot = "centre",
+                                  .grow = false}}});
+  UiConfig config;
+  config.theme_layout = layout;
+  Harness harness(config);
+  harness.Prepare(true);
+  EXPECT_EQ(Press(harness, ControlId::kFullscreen, Direction::kRight),
+            ControlId::kVolume);
+  EXPECT_EQ(Press(harness, ControlId::kVolume, Direction::kLeft),
+            ControlId::kFullscreen);
+}
+
+TEST(ThemeLayoutView, AVolumeWithOnlyTheSeekBarLeftExitsToIt) {
+  UiConfig config = ConfigFor(Cases()[3]);
+  config.hidden_controls = {"play_pause", "mute", "live", "fullscreen"};
+  Harness harness(config);
+  harness.Prepare(true);
+  EXPECT_EQ(Press(harness, ControlId::kSeekBar, Direction::kDown),
+            ControlId::kVolume);
+  EXPECT_EQ(Press(harness, ControlId::kVolume, Direction::kLeft),
+            ControlId::kSeekBar);
+  EXPECT_EQ(Press(harness, ControlId::kVolume, Direction::kRight),
+            ControlId::kSeekBar);
+}
+
+TEST(ThemeLayoutView, TheRestSlotFollowsTheControlOrderAcrossBuiltInSlots) {
+  UiConfig config = ConfigFor(Cases()[1]);
+  config.control_order = {"cast", "volume"};
+  Harness harness(config);
+  Populate(harness);
+  const auto snapshot = harness.Snapshot();
+  const LayoutItemView* rest = FindItem(snapshot->layout, "top_trailing");
+  ASSERT_NE(rest, nullptr);
+  EXPECT_EQ(Names(*snapshot, rest->controls),
+            (std::vector<std::string>{"settings", "cast", "volume"}));
+  const std::vector<ControlId> focusable = FocusableInOrder(*snapshot);
+  ASSERT_GE(focusable.size(), 2U);
+  EXPECT_EQ(Names(*snapshot, {focusable[0], focusable[1]}),
+            (std::vector<std::string>{"cast", "volume"}));
 }
 
 TEST(ThemeLayoutView, RightToLeftSwapsTheHorizontalEdges) {
