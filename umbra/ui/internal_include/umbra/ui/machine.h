@@ -40,7 +40,8 @@ class UiMachine {
 
  private:
   void DropDelivered(std::uint64_t delivered);
-  void Publish(std::uint64_t delivered);
+  void DropDeliveredAnimations(std::uint64_t delivered);
+  void Publish(std::uint64_t delivered, std::uint64_t delivered_animations);
 
   const base::TickClock& clock_;
   UiConfig config_;
@@ -49,6 +50,7 @@ class UiMachine {
   FrameRequestHook frame_hook_;
   std::atomic<bool> frame_requested_{false};
   std::atomic<std::uint64_t> delivered_announcement_{0};
+  std::atomic<std::uint64_t> delivered_animation_{0};
   base::Lock lock_;
   std::shared_ptr<const ViewModel> latest_ ABSL_GUARDED_BY(lock_);
 };
