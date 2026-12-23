@@ -337,6 +337,15 @@ video, canvas, .poster {
 .ad-container[data-active] {
   pointer-events: auto;
 }
+.root[data-ad] {
+  --lux-ad-reserved: calc(var(--lux-ad-controls-inset) + var(--lux-target-minimum));
+}
+.root[data-ad] .ad-container {
+  inset: 0 0 var(--lux-ad-reserved) 0;
+}
+.root[data-ad] .captions {
+  display: none;
+}
 .ad-band {
   position: absolute;
   top: var(--lux-spacing-medium);
@@ -348,6 +357,18 @@ video, canvas, .poster {
   border-radius: var(--lux-radius-medium);
   background: var(--lux-color-surface-scrim);
   pointer-events: none;
+}
+.root[data-ad] .ad-band {
+  top: auto;
+  right: 0;
+  left: 0;
+  bottom: var(--lux-ad-controls-inset);
+  box-sizing: border-box;
+  height: var(--lux-target-minimum);
+  align-items: center;
+  justify-content: flex-end;
+  padding-block: 0;
+  border-radius: 0;
 }
 button {
   position: relative;
@@ -677,6 +698,7 @@ export class LuxPlayerElement extends HTMLElement {
   #lastActivity = Number.NEGATIVE_INFINITY;
   #frame = null;
   #presentationController = null;
+  #adLayoutObserver = null;
   #menuKey = "";
   #menuHighlight = -1;
   #swallowSpaceKeyUp = false;
@@ -1162,6 +1184,7 @@ export class LuxPlayerElement extends HTMLElement {
     ui.addEventListener("frame", this.#frameListener);
     ui.addEventListener("effect", this.#effectListener);
     this.#presentationController.attach();
+    this.#observeAdLayout();
     this.#root.setAttribute("data-layout", layout);
     this.#createCaptionLayer();
     this.#restoreControls(ui);
@@ -1260,6 +1283,8 @@ export class LuxPlayerElement extends HTMLElement {
     ui.removeEventListener("frame", this.#frameListener);
     ui.removeEventListener("effect", this.#effectListener);
     this.#presentationController.detach();
+    this.#adLayoutObserver?.disconnect();
+    this.#adLayoutObserver = null;
     if (this.#playheadFrame !== null) {
       globalThis.cancelAnimationFrame?.(this.#playheadFrame);
       this.#playheadFrame = null;
@@ -1512,11 +1537,33 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.toggleAttribute("data-pip-suspended", suspended);
     this.#root.toggleAttribute("data-swipe", this.#setting("ui.fullscreen.swipe_gesture") === true);
     this.#root.toggleAttribute("data-ad", modes.ad.active);
+    this.#syncAdInset();
     parts.spinner.hidden = !modes.spinner;
     parts.spinner.setAttribute("aria-busy", String(modes.spinner));
     this.#renderFailure(modes.error);
     this.#renderAdBand(modes.ad);
     this.#updatePoster();
+  }
+
+  #observeAdLayout() {
+    if (typeof globalThis.ResizeObserver !== "function") {
+      return;
+    }
+    this.#adLayoutObserver?.disconnect();
+    this.#adLayoutObserver = new globalThis.ResizeObserver(() => this.#syncAdInset());
+    this.#adLayoutObserver.observe(this.#parts.controls);
+    this.#adLayoutObserver.observe(this.#root);
+  }
+
+  #syncAdInset() {
+    const root = this.#root;
+    if (!root.hasAttribute("data-ad")) {
+      root.style.removeProperty("--lux-ad-controls-inset");
+      return;
+    }
+    const controls = this.#parts.controls.getBoundingClientRect();
+    const inset = controls.height > 0 ? Math.max(0, Math.ceil(root.getBoundingClientRect().bottom - controls.top)) : 0;
+    root.style.setProperty("--lux-ad-controls-inset", `${inset}px`);
   }
 
   #renderFailure(failure) {

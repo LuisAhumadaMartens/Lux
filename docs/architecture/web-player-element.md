@@ -43,7 +43,7 @@ running. The element never creates or disposes a player.
 | `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics and picture-in-picture controls and the rotate hint. |
 | `fullscreenMode`, `requestFullscreen()`, `exitFullscreen()` | The fullscreen mode in use or about to be used, and the calls that enter and leave it. See Fullscreen and picture-in-picture below. |
 | `videoElement`, `canvasElement` | The media surfaces for an output path to attach to. |
-| `adContainer` | The element an ad SDK draws in, above the controls. It takes pointer events only while it has the `data-active` attribute. See [IMA client-side ads on the web](../guides/ima-ads-web.md). |
+| `adContainer` | The element an ad SDK draws in, above the controls. It takes pointer events only while it has the `data-active` attribute, and while an ad break is active it ends above the ad band and the control bar. See [IMA client-side ads on the web](../guides/ima-ads-web.md). |
 | `uiFactory` | The function that creates the UI from the player and `{ layout, rtl }`. It defaults to `LuxUi.create`. Tests replace it with a fake that serves recorded sections. |
 | `ui` | The current UI object, or `null`. |
 
@@ -209,8 +209,16 @@ Conflicts and how they are handled:
 
 After every fullscreen transition the element raises one `presentationresize` event on the element, two animation
 frames after the change so the layout is final. Its `detail` has `presentation`, `fullscreenMode`, `width` and
-`height`, measured on the fullscreen surface (the frame in pseudo-fullscreen, the element otherwise). The ad
-container of M5 subscribes to it to call `adsManager.resize`. A newer transition supersedes a pending event.
+`height`, measured on the fullscreen surface (the frame in pseudo-fullscreen, the element otherwise). The IMA
+session subscribes to it to call `adsManager.resize` with the matching view mode. A newer transition supersedes a pending event.
+
+### Ad geometry
+
+While `modes.ad.active` is true the root carries `data-ad`. The element measures how far the control bar reaches up from
+the bottom of the root and publishes it as `--lux-ad-controls-inset`, updated by a `ResizeObserver` on the root and the
+control bar. The ad container then ends above that inset plus one touch target, and the ad band fills that touch-target
+strip between the container and the control bar, as ADR-0042 requires. Captions are hidden while `data-ad` is set. The
+inset is removed when the break ends.
 
 ### Picture-in-picture
 

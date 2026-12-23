@@ -2,8 +2,9 @@
 
 `umbra::theme` is the first step of the resolver in [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): it
 reads a theme folder or a `.luxtheme` bundle, applies the limits and the content rules, and reports what it found.
-`ValidateTheme` then checks the manifest against the theme contract. Resolving tokens and publishing a theme follow in
-later issues. The headers are engine-internal and are not installed.
+`ValidateTheme` then checks the manifest against the theme contract, `ThemeResolver` resolves the tokens, and
+`umbra/theme/projection.h` turns the resolved theme into the sections that the C ABI publishes. The headers are
+engine-internal and are not installed.
 
 ## Reading and writing
 
@@ -211,6 +212,19 @@ An error is `theme.contrast.error` and a warning `theme.contrast.warning`; a war
 names the two tokens and the backdrop, the ratio found, the ratio required, the palette, the effective option values and
 the contexts. The ADR vector, `oklch(76% 0.27 220)` over `#484848`, gives 4.556, 4.554 and 4.451, so the selection is
 rejected on every device because the Rec. 2020 palette fails.
+
+## Projecting a theme
+
+`ResolvedTheme` also holds the icons: `ThemeResolver::Create` resolves every replaceable icon of the contract, from the
+theme or from the embedded set, and reads it with `ReadSvgIcon`, so a theme with an unreadable icon is not accepted
+(`theme.icon.resolve` and `theme.icon.invalid`). The icons do not depend on the selection and a snapshot shares them.
+
+`umbra/theme/projection.h` serialises a `ResolvedTheme` into the three bodies of the theme sections of the
+[C ABI](ui-projection.md#theme-sections): `ProjectTheme` returns the palette, tokens and icons as canonical JSON, and
+`WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` is the abstract source that the UI handle of the
+C ABI holds. `MakeThemeFeed` builds the one that owns a `ThemeResolver`, selects the first palette and re-resolves the
+theme when the renderer reports another gamut. The abstract class lives in the header so that the C ABI links no
+resolver code until a build attaches a theme.
 
 ## Default icons
 

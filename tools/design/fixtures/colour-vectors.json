@@ -1,0 +1,774 @@
+{
+  "colours": [
+    {
+      "name": "oklch cyan beyond Display P3",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          0.76,
+          0.27,
+          220
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.0,
+          0.77866,
+          0.96534
+        ],
+        "display-p3": [
+          0.0,
+          0.779,
+          1.0
+        ],
+        "rec2020": [
+          0.38101,
+          0.78197,
+          1.0
+        ]
+      }
+    },
+    {
+      "name": "oklch green beyond Rec. 2020",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          0.7,
+          0.4,
+          150
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.0,
+          0.76068,
+          0.28082
+        ],
+        "display-p3": [
+          0.0,
+          0.78248,
+          0.19445
+        ],
+        "rec2020": [
+          0.17226,
+          0.80489,
+          0.0
+        ]
+      }
+    },
+    {
+      "name": "oklch teal inside sRGB",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          0.5,
+          0.1,
+          200
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.0,
+          0.45304,
+          0.47687
+        ],
+        "display-p3": [
+          0.12343,
+          0.4451,
+          0.47097
+        ],
+        "rec2020": [
+          0.29325,
+          0.46598,
+          0.49837
+        ]
+      }
+    },
+    {
+      "name": "oklch pink at high lightness",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          0.9,
+          0.3,
+          30
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          1.0,
+          0.80069,
+          0.75637
+        ],
+        "display-p3": [
+          1.0,
+          0.79518,
+          0.74114
+        ],
+        "rec2020": [
+          1.0,
+          0.7904,
+          0.70337
+        ]
+      }
+    },
+    {
+      "name": "oklch violet at low lightness",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          0.3,
+          0.35,
+          300
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.24993,
+          0.0,
+          0.47239
+        ],
+        "display-p3": [
+          0.2252,
+          0.0,
+          0.46241
+        ],
+        "rec2020": [
+          0.26259,
+          0.0,
+          0.5106
+        ]
+      }
+    },
+    {
+      "name": "oklch orange",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          0.6,
+          0.15,
+          45
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.7784,
+          0.36528,
+          0.14895
+        ],
+        "display-p3": [
+          0.72642,
+          0.38861,
+          0.20687
+        ],
+        "rec2020": [
+          0.67784,
+          0.44136,
+          0.25122
+        ]
+      }
+    },
+    {
+      "name": "oklch grey blue",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          0.55,
+          0.02,
+          260
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.41894,
+          0.44708,
+          0.49249
+        ],
+        "display-p3": [
+          0.42411,
+          0.44619,
+          0.48823
+        ],
+        "rec2020": [
+          0.4615,
+          0.47466,
+          0.51431
+        ]
+      }
+    },
+    {
+      "name": "oklch pale yellow",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          0.95,
+          0.05,
+          100
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.96418,
+          0.94105,
+          0.79172
+        ],
+        "display-p3": [
+          0.96013,
+          0.94183,
+          0.80708
+        ],
+        "rec2020": [
+          0.95255,
+          0.94422,
+          0.81943
+        ]
+      }
+    },
+    {
+      "name": "oklch dark red",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          0.35,
+          0.3,
+          20
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.47199,
+          0.0,
+          0.07425
+        ],
+        "display-p3": [
+          0.44897,
+          0.0,
+          0.06851
+        ],
+        "rec2020": [
+          0.44453,
+          0.0,
+          0.06711
+        ]
+      }
+    },
+    {
+      "name": "oklch black endpoint with chroma",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          0,
+          0.3,
+          100
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "display-p3": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rec2020": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "name": "oklch white endpoint with chroma",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          1,
+          0.3,
+          100
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "display-p3": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "rec2020": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "name": "Display P3 red",
+      "colour": {
+        "colorSpace": "display-p3",
+        "components": [
+          1,
+          0,
+          0
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          1.0,
+          0.04457,
+          0.04593
+        ],
+        "display-p3": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "rec2020": [
+          0.88892,
+          0.27657,
+          0.0
+        ]
+      }
+    },
+    {
+      "name": "Display P3 green",
+      "colour": {
+        "colorSpace": "display-p3",
+        "components": [
+          0.2,
+          0.8,
+          0.4
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.0,
+          0.80323,
+          0.37958
+        ],
+        "display-p3": [
+          0.2,
+          0.8,
+          0.4
+        ],
+        "rec2020": [
+          0.45513,
+          0.79226,
+          0.44245
+        ]
+      }
+    },
+    {
+      "name": "sRGB blue",
+      "colour": {
+        "colorSpace": "srgb",
+        "components": [
+          0.28235,
+          0.5,
+          0.9
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.28235,
+          0.5,
+          0.9
+        ],
+        "display-p3": [
+          0.33414,
+          0.49461,
+          0.87222
+        ],
+        "rec2020": [
+          0.44758,
+          0.52216,
+          0.87465
+        ]
+      }
+    },
+    {
+      "name": "sRGB translucent",
+      "colour": {
+        "colorSpace": "srgb",
+        "components": [
+          0.25,
+          0.5,
+          0.75
+        ],
+        "alpha": 0.4
+      },
+      "palettes": {
+        "srgb": [
+          0.25,
+          0.5,
+          0.75
+        ],
+        "display-p3": [
+          0.313,
+          0.4941,
+          0.73015
+        ],
+        "rec2020": [
+          0.42049,
+          0.51802,
+          0.74138
+        ]
+      }
+    },
+    {
+      "name": "srgb gamut edge inside the 7.5e-05 tolerance",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          0.7,
+          0.19277987,
+          150
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.0,
+          0.74435,
+          0.34412
+        ],
+        "display-p3": [
+          0.33399,
+          0.73319,
+          0.38935
+        ],
+        "rec2020": [
+          0.48185,
+          0.73236,
+          0.43024
+        ]
+      }
+    },
+    {
+      "name": "srgb gamut edge outside the 7.5e-05 tolerance",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          0.7,
+          0.19278358,
+          150
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.0,
+          0.74435,
+          0.34411
+        ],
+        "display-p3": [
+          0.33398,
+          0.73319,
+          0.38935
+        ],
+        "rec2020": [
+          0.48184,
+          0.73237,
+          0.43024
+        ]
+      }
+    },
+    {
+      "name": "display-p3 gamut edge inside the 7.5e-05 tolerance",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          0.7,
+          0.26896569,
+          150
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.0,
+          0.76066,
+          0.2809
+        ],
+        "display-p3": [
+          0.0,
+          0.76827,
+          0.26735
+        ],
+        "rec2020": [
+          0.40206,
+          0.76153,
+          0.32394
+        ]
+      }
+    },
+    {
+      "name": "display-p3 gamut edge outside the 7.5e-05 tolerance",
+      "colour": {
+        "colorSpace": "oklch",
+        "components": [
+          0.7,
+          0.26897099,
+          150
+        ]
+      },
+      "palettes": {
+        "srgb": [
+          0.0,
+          0.76066,
+          0.28089
+        ],
+        "display-p3": [
+          0.0,
+          0.76828,
+          0.26734
+        ],
+        "rec2020": [
+          0.40205,
+          0.76154,
+          0.32393
+        ]
+      }
+    }
+  ],
+  "rounding": [
+    {
+      "input": [
+        0.015625,
+        0.046875,
+        0.078125
+      ],
+      "output": [
+        0.01562,
+        0.04688,
+        0.07812
+      ]
+    },
+    {
+      "input": [
+        0.109375,
+        0.140625,
+        0.171875
+      ],
+      "output": [
+        0.10938,
+        0.14062,
+        0.17188
+      ]
+    },
+    {
+      "input": [
+        0.203125,
+        0.234375,
+        0.265625
+      ],
+      "output": [
+        0.20312,
+        0.23438,
+        0.26562
+      ]
+    },
+    {
+      "input": [
+        0.5,
+        0.25,
+        0.125
+      ],
+      "output": [
+        0.5,
+        0.25,
+        0.125
+      ]
+    }
+  ],
+  "contrast": [
+    {
+      "name": "ADR-0069 override over opaque 484848",
+      "foreground": {
+        "colorSpace": "oklch",
+        "components": [
+          0.76,
+          0.27,
+          220
+        ]
+      },
+      "background": {
+        "colorSpace": "srgb",
+        "components": [
+          0.28235,
+          0.28235,
+          0.28235
+        ]
+      },
+      "srgb_preview": {
+        "foreground": [
+          0.0,
+          0.77866,
+          0.96534
+        ],
+        "background": [
+          0.28235,
+          0.28235,
+          0.28235
+        ]
+      },
+      "ratios": {
+        "srgb": 4.5563,
+        "display-p3": 4.554,
+        "rec2020": 4.4512
+      },
+      "tolerance": 0.0006
+    },
+    {
+      "name": "white on black",
+      "foreground": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          1,
+          1
+        ]
+      },
+      "background": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0,
+          0
+        ]
+      },
+      "srgb_preview": {
+        "foreground": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "background": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "ratios": {
+        "srgb": 21.0,
+        "display-p3": 21.0,
+        "rec2020": 21.0
+      },
+      "tolerance": 0.0006
+    },
+    {
+      "name": "grey 767676 on white",
+      "foreground": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4627451,
+          0.4627451,
+          0.4627451
+        ]
+      },
+      "background": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          1,
+          1
+        ]
+      },
+      "srgb_preview": {
+        "foreground": [
+          0.46275,
+          0.46275,
+          0.46275
+        ],
+        "background": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "ratios": {
+        "srgb": 4.5421,
+        "display-p3": 4.5421,
+        "rec2020": 4.5423
+      },
+      "tolerance": 0.0006
+    },
+    {
+      "name": "Display P3 red on black",
+      "foreground": {
+        "colorSpace": "display-p3",
+        "components": [
+          1,
+          0,
+          0
+        ]
+      },
+      "background": {
+        "colorSpace": "srgb",
+        "components": [
+          0,
+          0,
+          0
+        ]
+      },
+      "srgb_preview": {
+        "foreground": [
+          1.0,
+          0.04457,
+          0.04593
+        ],
+        "background": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "ratios": {
+        "srgb": 5.3067,
+        "display-p3": 5.5785,
+        "rec2020": 5.5799
+      },
+      "tolerance": 0.0006
+    },
+    {
+      "name": "dark teal on pale yellow",
+      "foreground": {
+        "colorSpace": "oklch",
+        "components": [
+          0.4,
+          0.08,
+          200
+        ]
+      },
+      "background": {
+        "colorSpace": "oklch",
+        "components": [
+          0.95,
+          0.05,
+          100
+        ]
+      },
+      "srgb_preview": {
+        "foreground": [
+          0.0,
+          0.32938,
+          0.34741
+        ],
+        "background": [
+          0.96418,
+          0.94105,
+          0.79172
+        ]
+      },
+      "ratios": {
+        "srgb": 7.5602,
+        "display-p3": 7.7014,
+        "rec2020": 7.7012
+      },
+      "tolerance": 0.0006
+    }
+  ]
+}

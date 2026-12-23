@@ -11,6 +11,7 @@ namespace umbra::theme {
 
 inline constexpr size_t kMaxTotalBytes = size_t{1} << 20;
 inline constexpr size_t kMaxFiles = 512;
+inline constexpr size_t kMaxBundleBytes = size_t{8} << 20;
 inline constexpr size_t kMaxJsonNesting = 32;
 inline constexpr size_t kMaxTokens = 4096;
 inline constexpr size_t kMaxAliasChain = 16;

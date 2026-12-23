@@ -24,7 +24,9 @@
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/default_icons.h"
 #include "umbra/theme/manifest.h"
+#include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
@@ -607,6 +609,7 @@ class Resolution {
     theme->contexts = selection_->contexts;
     theme->options = options_;
     theme->animations = std::move(animations);
+    theme->icons = data_->icons;
     const auto index = static_cast<size_t>(selection_->palette);
     for (auto& [name, candidate] : candidates) {
       ResolvedToken token;
@@ -632,6 +635,29 @@ class Resolution {
   std::deque<base::JsonValue> defaults_;
   std::deque<base::JsonValue> overrides_;
 };
+
+bool LoadIcons(ThemeData& data, std::vector<Diagnostic>& diagnostics) {
+  const absl::StatusOr<std::map<std::string, ResolvedIcon>> resolved =
+      ResolveIcons(data.files, data.contract);
+  if (!resolved.ok()) {
+    Report(diagnostics, Severity::kError, "theme.icon.resolve", "theme.json",
+           "/icons", std::string(resolved.status().message()));
+    return false;
+  }
+  auto icons = std::make_shared<std::map<std::string, SvgIcon>>();
+  for (const auto& [name, icon] : *resolved) {
+    absl::StatusOr<SvgIcon> parsed = ReadSvgIcon(icon.svg);
+    if (!parsed.ok()) {
+      Report(diagnostics, Severity::kError, "theme.icon.invalid",
+             absl::StrCat("icons/", name, ".svg"), "",
+             absl::StrCat(name, ": ", parsed.status().message()));
+      return false;
+    }
+    icons->emplace(name, *std::move(parsed));
+  }
+  data.icons = std::move(icons);
+  return true;
+}
 
 std::vector<Contexts> EveryContext(const ThemeData& data) {
   std::vector<Contexts> all;
@@ -688,6 +714,9 @@ std::unique_ptr<ThemeResolver> ThemeResolver::Create(
                           .official = false,
                           .errors = 0};
   data->animations = ReadAnimations(context, *root);
+  if (!LoadIcons(*data, diagnostics)) {
+    return nullptr;
+  }
   bool accepted = true;
   for (const Contexts& contexts : EveryContext(*data)) {
     const Selection selection{.contexts = contexts,

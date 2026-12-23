@@ -6,7 +6,9 @@
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/c_api.h"
 
-_Static_assert(LUX_UI_SECTION_COUNT == LUX_UI_SECTION_MODES + 1,
+_Static_assert(LUX_UI_VIEW_MODEL_SECTION_COUNT == LUX_UI_SECTION_MODES + 1,
+               "one slot per view model section");
+_Static_assert(LUX_UI_SECTION_COUNT == LUX_UI_SECTION_THEME_ICONS + 1,
                "one slot per section");
 _Static_assert(sizeof(lux_ui_intent) == 24, "intent layout");
 _Static_assert(offsetof(lux_ui_intent, value) == 16, "intent layout");
@@ -60,10 +62,11 @@ int RunCUiConsumer(lux_handle player) {
 
   lux_ui_frame frame = {.struct_size = sizeof(frame)};
   if (lux_ui_take_frame(ui, &frame) != LUX_STATUS_OK ||
-      frame.changed_sections != (1u << LUX_UI_SECTION_COUNT) - 1u) {
+      frame.changed_sections != (1u << LUX_UI_VIEW_MODEL_SECTION_COUNT) - 1u) {
     return 2;
   }
-  for (uint32_t section = 0; section < LUX_UI_SECTION_COUNT; ++section) {
+  for (uint32_t section = 0; section < LUX_UI_VIEW_MODEL_SECTION_COUNT;
+       ++section) {
     char* text = NULL;
     size_t size = 0;
     if (ReadSection(ui, section, &text, &size) != 0) {
@@ -156,6 +159,19 @@ int RunCUiConsumer(lux_handle player) {
       available != 1 || effect.kind != LUX_UI_EFFECT_CUSTOM_ACTION ||
       text_size != 5 || memcmp(name, "share", 5) != 0) {
     return 17;
+  }
+  size_t theme_size = 0;
+  if (lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3) != LUX_STATUS_OK ||
+      lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020 + 1) !=
+          LUX_STATUS_INVALID_ARGUMENT) {
+    return 18;
+  }
+  if (lux_ui_take_frame(ui, &frame) != LUX_STATUS_OK ||
+      (frame.changed_sections >> LUX_UI_VIEW_MODEL_SECTION_COUNT) != 0 ||
+      lux_ui_read_section(ui, LUX_UI_SECTION_THEME_TOKENS, NULL, &theme_size) !=
+          LUX_STATUS_UNSUPPORTED ||
+      theme_size != 0) {
+    return 19;
   }
   if (lux_ui_destroy(ui) != LUX_STATUS_OK ||
       lux_ui_take_frame(ui, &frame) != LUX_STATUS_INVALID_HANDLE) {
