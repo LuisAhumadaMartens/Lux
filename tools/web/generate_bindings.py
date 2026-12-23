@@ -279,6 +279,10 @@ export interface LuxModule {
   readonly _lux_negotiate_version: (info: number) => number;
   readonly _lux_player_create: (config: number, handle: number) => number;
   readonly _lux_player_destroy: (handle: bigint) => number;
+  readonly _lux_http_request_respond: (request: bigint, response: number) => number;
+  readonly _lux_http_request_receive: (request: bigint, data: number, size: number) => number;
+  readonly _lux_http_request_finish: (request: bigint) => number;
+  readonly _lux_http_request_fail: (request: bigint, failure: number) => number;
   readonly _lux_player_get_source: (handle: bigint, source: number, size: number) => number;
   readonly _lux_player_set_source: (handle: bigint, source: number, size: number) => number;
   readonly _lux_player_load: (handle: bigint) => number;

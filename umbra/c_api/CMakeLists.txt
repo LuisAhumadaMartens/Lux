@@ -1,4 +1,5 @@
-add_library(umbra_c_api STATIC c_api.cc text_cue_c_api.cc)
+add_library(umbra_c_api STATIC
+  c_api.cc host_http_transport.cc text_cue_c_api.cc)
 add_library(umbra::c_api ALIAS umbra_c_api)
 set_target_properties(umbra_c_api PROPERTIES EXPORT_NAME "umbra::c_api")
 target_include_directories(umbra_c_api PUBLIC
@@ -7,7 +8,9 @@ target_include_directories(umbra_c_api PUBLIC
 target_include_directories(umbra_c_api PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/internal_include"
   "${CMAKE_CURRENT_SOURCE_DIR}/../settings/internal_include")
-target_link_libraries(umbra_c_api PRIVATE umbra::player umbra::settings)
+target_link_libraries(umbra_c_api PRIVATE
+  umbra::player umbra::settings penumbra::interface
+  absl::base absl::status absl::statusor absl::strings absl::time absl::cord)
 if(TARGET umbra::player_ui)
   target_sources(umbra_c_api PRIVATE ui_c_api.cc caption_c_api.cc)
   target_link_libraries(umbra_c_api PRIVATE

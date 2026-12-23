@@ -14,6 +14,7 @@ on:
       - antumbra/generated/**
       - cmake/**
       - docs/architecture/android-packaging.md
+      - perf/budgets.yaml
       - penumbra/android/**
       - penumbra/interface/**
       - penumbra/protocol/**
@@ -28,6 +29,7 @@ on:
       - tools/ci/classify_android.py
       - tools/ci/require_android_jobs.py
       - tools/layering/**
+      - tools/perf/budgets.py
       - umbra/**
       - vcpkg.json
   schedule:
@@ -126,7 +128,8 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/lux-wrapper-bootstrap
             ~/.gradle/wrapper/dists
-          key: vcpkg-gradle-v1-android-${{ hashFiles('vcpkg.json', 'cmake/triplets/**', 'antumbra/android/**/*.gradle.kts', 'antumbra/android/gradle.properties', 'antumbra/android/gradle/**', 'antumbra/apps/android-sample/**/*.gradle.kts') }}
+          key: vcpkg-gradle-v1-android-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}-${{ hashFiles('antumbra/android/**/*.gradle.kts', 'antumbra/android/gradle.properties', 'antumbra/android/gradle/**', 'antumbra/apps/android-sample/**/*.gradle.kts') }}
+          restore-keys: vcpkg-gradle-v1-android-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}-
 
       - name: Bootstrap vcpkg
         run: ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
@@ -160,7 +163,9 @@ jobs:
 
       - name: Build every module for every ABI
         working-directory: antumbra/android
-        run: ./gradlew --no-daemon --stacktrace assembleRelease
+        run: >-
+          python3 ../../tools/android/retry_gradle.py
+          ./gradlew --no-daemon --stacktrace assembleRelease
 
       - name: Check the layer dependency rule for every ABI
         run: |
@@ -203,6 +208,8 @@ jobs:
           done
           test -s antumbra/apps/android-sample/build/outputs/apk/release/android-sample-release.apk
           ls -l antumbra/android/*/build/outputs/aar antumbra/apps/android-sample/build/outputs/apk/release
+          python3 tools/perf/budgets.py check-artifact-size size-android-aar \
+            antumbra/android/core/build/outputs/aar/lux-core-release.aar
 
       - name: Run the Kotlin SDK unit tests
         working-directory: antumbra/android
@@ -364,7 +371,8 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/lux-wrapper-bootstrap
             ~/.gradle/wrapper/dists
-          key: vcpkg-gradle-v1-android-tests-${{ hashFiles('vcpkg.json', 'cmake/triplets/**', 'antumbra/android/**/*.gradle.kts', 'antumbra/android/gradle.properties', 'antumbra/android/gradle/**', 'antumbra/apps/android-sample/**/*.gradle.kts') }}
+          key: vcpkg-gradle-v1-android-tests-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}-${{ hashFiles('antumbra/android/**/*.gradle.kts', 'antumbra/android/gradle.properties', 'antumbra/android/gradle/**', 'antumbra/apps/android-sample/**/*.gradle.kts') }}
+          restore-keys: vcpkg-gradle-v1-android-tests-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}-
 
       - name: Bootstrap vcpkg
         run: ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
@@ -416,7 +424,9 @@ jobs:
 
       - name: Build the instrumented tests for x86_64
         working-directory: antumbra/android
-        run: ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64 :core:assembleDebugAndroidTest
+        run: >-
+          python3 ../../tools/android/retry_gradle.py
+          ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64 :core:assembleDebugAndroidTest
 
       - name: Stage the emulator inputs
         run: |

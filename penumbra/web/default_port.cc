@@ -36,20 +36,24 @@ EM_JS(double, ReadDeviceMemoryGib, (), {
 
 absl::StatusOr<std::unique_ptr<Port>> CreateDefaultPort(
     bool headless, const std::optional<std::string>& ca_bundle_path,
-    DisplayBox headless_display) {
+    DisplayBox headless_display, PortServices services) {
   static_cast<void>(headless);
   static_cast<void>(headless_display);
   if (ca_bundle_path.has_value()) {
     return absl::InvalidArgumentError("the browser owns the certificate store");
   }
-  auto transport = web::FetchHttpTransport::Create();
-  if (!transport.ok()) {
-    return transport.status();
+  std::shared_ptr<HttpTransport> transport = std::move(services.http_transport);
+  if (transport == nullptr) {
+    auto created = web::FetchHttpTransport::Create();
+    if (!created.ok()) {
+      return created.status();
+    }
+    transport = *std::move(created);
   }
   web::WebPortOptions options;
   options.output = web::ClaimEmscriptenMediaOutput();
   options.frame_output = web::ClaimEmscriptenFrameOutput();
-  options.transport = *std::move(transport);
+  options.transport = std::move(transport);
   options.now = [] { return absl::Milliseconds(emscripten_get_now()); };
   options.log = [](LogLevel level, std::string_view message) {
     if (level < LogLevel::kInfo) {

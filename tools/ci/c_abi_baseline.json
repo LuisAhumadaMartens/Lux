@@ -2,6 +2,10 @@
   "version": "0.0.0",
   "symbols": {
     "lux_c_api_version": "uint32_t (void)",
+    "lux_http_request_fail": "lux_status (lux_http_handle, uint32_t)",
+    "lux_http_request_finish": "lux_status (lux_http_handle)",
+    "lux_http_request_receive": "lux_status (lux_http_handle, const uint8_t *, size_t)",
+    "lux_http_request_respond": "lux_status (lux_http_handle, const lux_http_response *)",
     "lux_negotiate_version": "lux_status (lux_version_info *)",
     "lux_player_ad_break_at": "lux_status (lux_handle, size_t, lux_ad_break *, char *, size_t *)",
     "lux_player_ad_break_count": "lux_status (lux_handle, size_t *)",
@@ -117,6 +121,7 @@
   },
   "typedefs": {
     "lux_handle": "uint64_t",
+    "lux_http_handle": "uint64_t",
     "lux_track_handle": "uint64_t",
     "lux_ui_handle": "uint64_t"
   }

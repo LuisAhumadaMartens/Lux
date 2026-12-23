@@ -8,11 +8,13 @@ ANDROID_FILES = frozenset({
     "CMakeLists.txt",
     "CMakePresets.json",
     "docs/architecture/android-packaging.md",
+    "perf/budgets.yaml",
     "test/umbra_base_smoke_test.cc",
     "tools/ci/classify_android.py",
     "tools/ci/require_android_jobs.py",
     "tools/layering/allowlist.json",
     "tools/layering/check_layering.py",
+    "tools/perf/budgets.py",
     "vcpkg.json",
 })
 ANDROID_PREFIXES = (

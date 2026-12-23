@@ -1,7 +1,6 @@
 import argparse
 from fractions import Fraction
 import json
-import math
 import pathlib
 import re
 import sys
@@ -14,22 +13,19 @@ WEB = pathlib.Path('web/generated/icons')
 ANDROID = pathlib.Path('antumbra/generated/android/res')
 APPLE = pathlib.Path('antumbra/generated/apple/LuxIcons.xcassets')
 GRID = 24
-CELL = 64
-GLYPH = 48
-ATLAS = 512
-COLUMNS = ATLAS // CELL
-SPREAD = 8
+MAX_ICONS = 64
 NAME = re.compile(r'[a-z][a-z0-9_]*\Z')
 IDENTIFIER = re.compile(r'[A-Z][A-Za-z0-9]*\Z')
-PATH = re.compile(r'M (?:[0-9]+(?:\.[0-9]+)?) (?:[0-9]+(?:\.[0-9]+)?)(?: L (?:[0-9]+(?:\.[0-9]+)?) (?:[0-9]+(?:\.[0-9]+)?)){2,} Z(?: M (?:[0-9]+(?:\.[0-9]+)?) (?:[0-9]+(?:\.[0-9]+)?)(?: L (?:[0-9]+(?:\.[0-9]+)?) (?:[0-9]+(?:\.[0-9]+)?)){2,} Z)*\Z')
+NUMBER = r'[0-9]+(?:\.[0-9]+)?'
+COMMAND = re.compile(rf'(?:M {NUMBER} {NUMBER}|L {NUMBER} {NUMBER}|C(?: {NUMBER}){{6}}|Z)(?: |\Z)')
 
 
 def load(root):
     icons = json.loads((root / SOURCE).read_text())['icons']
     tokens = set()
     ids = set()
-    if not icons or len(icons) > COLUMNS * COLUMNS:
-        raise ValueError('icon count exceeds atlas capacity')
+    if not icons or len(icons) > MAX_ICONS:
+        raise ValueError('icon count exceeds capacity')
     for icon in icons:
         if set(icon) - {'name', 'id', 'path', 'aliases'}:
             raise ValueError('unknown icon fields')
@@ -42,7 +38,7 @@ def load(root):
             if not NAME.fullmatch(name) or name in tokens:
                 raise ValueError('invalid or duplicate token')
             tokens.add(name)
-        polygons(icon['path'])
+        contours(icon['path'])
     if 'Dot' not in ids:
         raise ValueError('missing fallback icon')
     return icons
@@ -81,71 +77,72 @@ def validate_simple(points):
                 raise ValueError('polygon self-intersects')
 
 
-def polygons(path):
-    if not PATH.fullmatch(path):
-        raise ValueError('only absolute M/L closed polygons are supported')
+def tokenise(path):
+    commands = []
+    position = 0
+    while position < len(path):
+        match = COMMAND.match(path, position)
+        if match is None:
+            raise ValueError('only absolute M, L, C and Z commands are supported')
+        parts = match.group().split()
+        commands.append((parts[0], [Fraction(value) for value in parts[1:]]))
+        position = match.end()
+    return commands
+
+
+def area_of(points):
+    return sum(points[i][0] * points[(i + 1) % len(points)][1] - points[(i + 1) % len(points)][0] * points[i][1] for i in range(len(points)))
+
+
+def contours(path):
     result = []
     winding = None
-    for subpath in path.split(' Z'):
-        if not subpath:
+    current = None
+    for op, values in tokenise(path):
+        if op == 'M':
+            if current is not None:
+                raise ValueError('subpath is not closed')
+            current = {'points': [(values[0], values[1])], 'curved': False}
             continue
-        parts = subpath.strip().split(' ')
-        points = [(Fraction(parts[i + 1]), Fraction(parts[i + 2])) for i in range(0, len(parts), 3)]
+        if current is None:
+            raise ValueError('path must start a subpath with M')
+        if op == 'Z':
+            result.append(current)
+            current = None
+            continue
+        if op == 'C':
+            current['curved'] = True
+            for index in range(0, 6, 2):
+                if not (0 <= values[index] <= GRID and 0 <= values[index + 1] <= GRID):
+                    raise ValueError('point outside viewBox')
+        current['points'].append((values[-2], values[-1]))
+    if current is not None or not result:
+        raise ValueError('subpath is not closed')
+    for contour in result:
+        points = contour['points']
         if any(not (0 <= x <= GRID and 0 <= y <= GRID) for x, y in points):
             raise ValueError('point outside viewBox')
+        if len(set(points)) < (2 if contour['curved'] else 3):
+            raise ValueError('degenerate subpath')
+        if contour['curved']:
+            continue
         validate_simple(points)
-        area = sum(points[i][0] * points[(i+1) % len(points)][1] - points[(i+1) % len(points)][0] * points[i][1] for i in range(len(points)))
-        if len(set(points)) < 3 or area == 0:
+        area = area_of(points)
+        if area == 0:
             raise ValueError('degenerate polygon')
         if winding is not None and (area > 0) != winding:
             raise ValueError('polygon winding must agree')
         winding = area > 0
-        raster_points = [(float(x), float(y)) for x, y in points]
-        raster_exact = [(Fraction(x), Fraction(y)) for x, y in raster_points]
-        validate_simple(raster_exact)
-        raster_area = sum(raster_exact[i][0] * raster_exact[(i+1) % len(points)][1] - raster_exact[(i+1) % len(points)][0] * raster_exact[i][1] for i in range(len(points)))
-        if raster_area == 0 or (raster_area > 0) != winding:
-            raise ValueError('polygon degenerates at raster precision')
-        result.append(raster_points)
     return result
-
-
-def sdf(shape, x, y):
-    distance = float('inf')
-    inside = False
-    for a, b in zip(shape, shape[1:] + shape[:1]):
-        dx, dy = b[0] - a[0], b[1] - a[1]
-        length = dx * dx + dy * dy
-        t = max(0, min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / length)) if length else 0
-        distance = min(distance, math.hypot(x - a[0] - t * dx, y - a[1] - t * dy))
-        if (a[1] > y) != (b[1] > y) and x < a[0] + (y - a[1]) * dx / dy:
-            inside = not inside
-    return distance if inside else -distance
-
-
-def atlas(icons):
-    pixels = bytearray(ATLAS * ATLAS)
-    for index, icon in enumerate(icons):
-        shapes = polygons(icon['path'])
-        ox, oy = (index % COLUMNS) * CELL, (index // COLUMNS) * CELL
-        for row in range(CELL):
-            y = (row + 0.5 - (CELL - GLYPH) / 2) * GRID / GLYPH
-            for col in range(CELL):
-                x = (col + 0.5 - (CELL - GLYPH) / 2) * GRID / GLYPH
-                distance = max(sdf(shape, x, y) for shape in shapes)
-                value = max(0, min(1, 0.5 + distance * GLYPH / GRID / (2 * SPREAD)))
-                pixels[(oy + row) * ATLAS + ox + col] = int(value * 255 + 0.5)
-    return bytes(pixels)
 
 
 def outputs(icons):
     files = {}
     entries = ',\n'.join('  k' + icon['id'] for icon in icons)
     files[HEADERS / 'icon_ids.h'] = ('#ifndef LUX_DESKTOP_UI_GENERATED_ICON_IDS_H_\n#define LUX_DESKTOP_UI_GENERATED_ICON_IDS_H_\n\n#include <cstddef>\n#include <cstdint>\n\nnamespace lux::desktop_ui {\n\nenum class IconId : std::uint8_t {\n' + entries + '\n};\n\ninline constexpr std::size_t kIconCount = ' + str(len(icons)) + ';\n\n}\n\n#endif\n').encode()
-    files[HEADERS / 'icon_atlas_config.h'] = (f'#ifndef LUX_DESKTOP_UI_GENERATED_ICON_ATLAS_CONFIG_H_\n#define LUX_DESKTOP_UI_GENERATED_ICON_ATLAS_CONFIG_H_\n\nnamespace lux::desktop_ui {{\n\ninline constexpr int kGeneratedAtlasSize = {ATLAS};\ninline constexpr int kGeneratedCellSize = {CELL};\ninline constexpr int kGeneratedCellsPerRow = {COLUMNS};\ninline constexpr int kGeneratedGlyphSize = {GLYPH};\ninline constexpr float kGeneratedSdfSpread = {SPREAD}.0F;\ninline constexpr float kGeneratedGridUnits = {GRID}.0F;\n\n}}\n\n#endif\n').encode()
     pairs = [(name, icon['id']) for icon in icons for name in [icon['name'], *icon.get('aliases', [])]]
     files[DESKTOP / 'icon_tokens.inc'] = (''.join('    {.token = "icon.' + name + '", .icon = IconId::k' + ident + '},\n' for name, ident in pairs)).encode()
-    files[DESKTOP / 'icon_atlas.bin'] = atlas(icons)
+    files[DESKTOP / 'icon_names.inc'] = (''.join('    {.icon = IconId::k' + icon['id'] + ', .name = "' + icon['name'] + '"},\n' for icon in icons)).encode()
     files[APPLE / 'Contents.json'] = b'{"info":{"author":"xcode","version":1}}\n'
     sheet = []
     for index, icon in enumerate(icons):
