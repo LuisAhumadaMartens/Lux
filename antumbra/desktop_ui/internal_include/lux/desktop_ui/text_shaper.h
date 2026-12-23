@@ -59,8 +59,9 @@ class TextShaper {
 
   [[nodiscard]] ShapedText Shape(std::string_view utf8, TextDirection direction,
                                  std::string_view language = {}) const;
-  [[nodiscard]] ShapedText ShapeWithoutFallback(std::string_view utf8,
-                                                TextDirection direction) const;
+  [[nodiscard]] ShapedText ShapeWithoutFallback(
+      std::string_view utf8, TextDirection direction,
+      std::string_view language = {}) const;
   [[nodiscard]] bool HasGlyph(char32_t code_point) const;
   [[nodiscard]] ShapedText ShapeClock(std::string_view utf8) const;
   [[nodiscard]] FontMetrics Metrics() const;

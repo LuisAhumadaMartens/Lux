@@ -169,7 +169,7 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
           settings.Get(umbra::settings::kTextLayoutSafeAreaPercent))});
   std::vector<umbra::player::TextCue> cues;
   std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps;
-  std::string language;
+  std::vector<std::string> languages;
   auto& tracks = player.text_tracks();
   for (std::size_t index = 0; index < tracks.length(); ++index) {
     const auto track = tracks.item(index);
@@ -179,21 +179,19 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
          track->kind() != umbra::player::TextTrackKind::kSubtitles)) {
       continue;
     }
-    if (language.empty()) {
-      language = track->language();
-    }
     auto active = track->active_cues();
     cues.insert(cues.end(), std::make_move_iterator(active.begin()),
                 std::make_move_iterator(active.end()));
+    languages.resize(cues.size(), track->language());
     for (auto& bitmap : track->ActiveBitmapCues(media_time)) {
       if (bitmaps.size() < kMaxCaptionBitmaps) {
         bitmaps.push_back(std::move(bitmap));
       }
     }
   }
-  ui.SetCaptionLanguage(std::move(language));
   ui.SetCaptionBitmaps(std::move(bitmaps));
-  ui.SetCaptionCues(std::move(cues), ToMicros(media_time));
+  ui.SetCaptionCues(std::move(cues), ToMicros(media_time),
+                    std::move(languages));
 }
 
 class DesktopWindow::Impl final

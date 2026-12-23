@@ -134,7 +134,7 @@ ShapedText CaptionFonts::Face::Shape(std::string_view text,
   if (!SupportsRun(text)) {
     return shape_fallback(text, direction);
   }
-  ShapedText shaped = shaper->Shape(text, direction);
+  ShapedText shaped = shaper->Shape(text, direction, language);
   bool missing = shaped.glyphs.empty() && !text.empty();
   for (auto& glyph : shaped.glyphs) {
     glyph.face_id = id;

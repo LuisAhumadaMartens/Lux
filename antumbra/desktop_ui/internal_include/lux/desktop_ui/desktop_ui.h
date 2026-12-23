@@ -64,10 +64,10 @@ class DesktopUi {
   absl::Status SetSystemFont(std::vector<std::uint8_t> data);
   absl::Status SetSystemFontProvider(
       std::shared_ptr<const penumbra::SystemFontProvider> provider);
-  void SetCaptionLanguage(std::string language);
   void SetCaptionFonts(CaptionFontAttachments attachments);
   void SetCaptionCues(std::vector<umbra::player::TextCue> cues,
-                      std::int64_t media_time_us);
+                      std::int64_t media_time_us,
+                      std::vector<std::string> languages = {});
   void SetCaptionBitmaps(
       std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps);
   void SetCaptionPreferences(penumbra::CaptionPreferences preferences);
@@ -103,7 +103,7 @@ class DesktopUi {
   std::shared_ptr<const std::vector<std::uint8_t>> system_font_;
   std::shared_ptr<const penumbra::SystemFontProvider> system_font_provider_;
   std::shared_ptr<const SystemFallback> system_fallback_;
-  std::string caption_language_;
+  std::vector<std::string> caption_languages_;
   std::shared_ptr<const FontFace> shared_face_;
   std::shared_ptr<TextShaper> shaper_;
   std::shared_ptr<UiOverlayBuilder> overlay_;

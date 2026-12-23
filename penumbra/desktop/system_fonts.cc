@@ -173,6 +173,18 @@ int Rank(FontLanguage font, FontLanguage requested) {
   return font == FontLanguage::kOther ? 0 : 1;
 }
 
+#ifdef _WIN32
+std::optional<std::filesystem::path> WideEnvironment(const wchar_t* name) {
+  wchar_t* value = nullptr;
+  std::size_t length = 0;
+  if (_wdupenv_s(&value, &length, name) != 0 || value == nullptr) {
+    return std::nullopt;
+  }
+  const std::unique_ptr<wchar_t, decltype(&std::free)> owned(value, &std::free);
+  return std::filesystem::path(owned.get());
+}
+#endif
+
 class DirectoryFontProvider final : public SystemFontProvider {
  public:
   explicit DirectoryFontProvider(std::vector<std::filesystem::path> roots)
@@ -283,12 +295,11 @@ std::shared_ptr<const SystemFontProvider> CreateDirectoryFontProvider(
 std::shared_ptr<const SystemFontProvider> CreateSystemFontProvider() {
   std::vector<std::filesystem::path> roots;
 #ifdef _WIN32
-  wchar_t* value = nullptr;
-  std::size_t length = 0;
-  if (_wdupenv_s(&value, &length, L"WINDIR") == 0 && value != nullptr) {
-    const std::unique_ptr<wchar_t, decltype(&std::free)> windows(value,
-                                                                 &std::free);
-    roots.push_back(std::filesystem::path(windows.get()) / "Fonts");
+  if (const auto local = WideEnvironment(L"LOCALAPPDATA"); local.has_value()) {
+    roots.push_back(*local / "Microsoft" / "Windows" / "Fonts");
+  }
+  if (const auto windows = WideEnvironment(L"WINDIR"); windows.has_value()) {
+    roots.push_back(*windows / "Fonts");
   }
 #else
   if (const char* const data = std::getenv("XDG_DATA_HOME");

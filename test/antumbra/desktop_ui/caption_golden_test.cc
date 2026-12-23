@@ -848,7 +848,7 @@ TEST_P(CaptionGoldenTest, VerticalLeftToRightCue) {
 TEST_P(CaptionGoldenTest, VerticalJapaneseCueUsesASystemFallbackFont) {
   TextCue cue = PlainCue("日本語の字幕、\n映像。");
   cue.vertical = true;
-  auto rig = CaptionRig({std::move(cue)}, kPresentationOffsetSeconds);
+  auto rig = CaptionRig({cue}, kPresentationOffsetSeconds);
   if (rig == nullptr) {
     return;
   }
@@ -860,7 +860,9 @@ TEST_P(CaptionGoldenTest, VerticalJapaneseCueUsesASystemFallbackFont) {
                       "/noto_sans_jp_subset.ttf",
                   "NotoSansJP-Regular")}))
           .ok());
-  rig->ui->SetCaptionLanguage("ja");
+  rig->ui->SetCaptionCues(
+      {std::move(cue)},
+      static_cast<std::int64_t>(kPresentationOffsetSeconds * 1.0e6), {"ja"});
   testing::ExpectGolden("caption_vertical_japanese", rig->Render());
 }
 

@@ -234,8 +234,9 @@ ShapedText SystemFallback::Shape(std::string_view utf8, TextDirection direction,
         utf8.substr(segment.begin, end - segment.begin);
     ShapedText shaped =
         segment.face == nullptr
-            ? missing.ShapeWithoutFallback(piece, direction)
-            : segment.face->shaper->ShapeWithoutFallback(piece, direction);
+            ? missing.ShapeWithoutFallback(piece, direction, language)
+            : segment.face->shaper->ShapeWithoutFallback(piece, direction,
+                                                         language);
     for (ShapedGlyph& glyph : shaped.glyphs) {
       glyph.cluster += static_cast<std::uint32_t>(segment.begin);
       if (segment.face != nullptr) {

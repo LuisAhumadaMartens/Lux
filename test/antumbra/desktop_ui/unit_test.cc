@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "fake_system_fonts.h"
 #include "harness.h"
 #include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/animation.h"
@@ -31,17 +32,20 @@
 #include "lux/desktop_ui/glyph_atlas.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/input_translator.h"
+#include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
+#include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
+#include "penumbra/interface/system_fonts.h"
 #include "scenarios.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/ass_parser.h"
@@ -1286,6 +1290,43 @@ std::vector<Rect> CaptionBoxes(const DrawList& list) {
     }
   }
   return boxes;
+}
+
+TEST_F(ComposeTest, EachCueAsksForFontsInItsOwnTrackLanguage) {
+  const auto provider = std::make_shared<testing::FakeSystemFonts>(
+      std::vector<penumbra::SystemFont>{});
+  const auto fonts = BuildInterfaceFonts(
+      nullptr, nullptr, std::make_shared<const SystemFallback>(provider));
+  ASSERT_TRUE(fonts.ok());
+  const std::vector<umbra::player::TextCue> cues{CaptionCue("漢"),
+                                                 CaptionCue("字")};
+  const std::vector<std::string> languages{"ja", "ko"};
+  layout_ = Compute(testing::Playing, Size{480, 270});
+  FrameInput input;
+  input.view_model = snapshot_.get();
+  input.layout = &layout_;
+  input.tokens = &tokens_;
+  input.shaper = fonts->shaper.get();
+  input.catalogue = &catalogue_;
+  input.viewport = Size{480, 270};
+  input.captions = &cues;
+  input.caption_languages = languages;
+  input.media_time_us = 500000;
+  static_cast<void>(Compose(input));
+  for (const auto& request : provider->Requests()) {
+    if (request.code_point == U'漢') {
+      EXPECT_EQ(request.language, "ja");
+    }
+    if (request.code_point == U'字') {
+      EXPECT_EQ(request.language, "ko");
+    }
+  }
+  EXPECT_EQ(std::ranges::count_if(provider->Requests(),
+                                  [](const auto& request) {
+                                    return request.code_point == U'漢' ||
+                                           request.code_point == U'字';
+                                  }),
+            2);
 }
 
 TEST_F(ComposeTest, MirroredTimelineDrawsFromTheSameEdgeUsedForScrubbing) {

@@ -98,7 +98,7 @@ character draws the missing glyph.
 
 - **Choice.** `SystemFallback` takes the first candidate that opens and holds the character, and keeps the face for
   later characters of the same language. Variation selectors and joiners stay with the character before them.
-- **Language.** `DesktopUi::SetCaptionLanguage` carries the language of the first showing caption or subtitle track.
+- **Language.** `DesktopUi::SetCaptionCues` carries the language of each cue's track, which also reaches HarfBuzz.
   An untagged cue or label with kana is read as Japanese and one with Hangul as Korean, so that its Han characters
   take the same face.
 - **Limits.** Subtitle text is untrusted, so one provider is asked about at most 1,024 characters and opens at most

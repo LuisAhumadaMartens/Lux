@@ -103,7 +103,7 @@ TextShaper::~TextShaper() = default;
 
 ShapedText TextShaper::Shape(std::string_view utf8, TextDirection direction,
                              std::string_view language) const {
-  ShapedText shaped = ShapeWithoutFallback(utf8, direction);
+  ShapedText shaped = ShapeWithoutFallback(utf8, direction, language);
   if (std::ranges::none_of(shaped.glyphs, [](const ShapedGlyph& glyph) {
         return glyph.glyph == 0;
       })) {
@@ -172,7 +172,8 @@ ShapedText TextShaper::ShapeClock(std::string_view utf8) const {
 }
 
 ShapedText TextShaper::ShapeWithoutFallback(std::string_view utf8,
-                                            TextDirection direction) const {
+                                            TextDirection direction,
+                                            std::string_view language) const {
   ShapedText result;
   if (direction == TextDirection::kRightToLeft ||
       direction == TextDirection::kTopToBottom) {
@@ -194,7 +195,10 @@ ShapedText TextShaper::ShapeWithoutFallback(std::string_view utf8,
     }
     hb_buffer_set_direction(buffer.get(), requested);
   }
-  hb_buffer_set_language(buffer.get(), hb_language_from_string("en", -1));
+  const std::string_view tag = language.empty() ? "en" : language;
+  hb_buffer_set_language(
+      buffer.get(),
+      hb_language_from_string(tag.data(), static_cast<int>(tag.size())));
   hb_buffer_guess_segment_properties(buffer.get());
   if (vertical) {
     result.direction = TextDirection::kTopToBottom;

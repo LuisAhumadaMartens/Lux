@@ -574,11 +574,11 @@ returns the same provider for its whole life.
 
 `SystemFontProvider::FindFallbackFonts` takes a code point and a BCP 47 or ISO 639 language tag, which may be empty,
 and returns candidate faces in order of preference. The language chooses between the regional forms of Han
-characters. Each `SystemFont` holds the bytes of an OpenType file in `SharedBytes`, which stay valid for as long as
-any copy lives, and names one face in it: by PostScript name when `postscript_name` is set, and by `face_index`
-otherwise. The provider maps a file once, so two results for the same file share their bytes. A candidate need not
-cover the code point, so the caller checks, and skips a face it cannot open. The call is synchronous, may read the
-file system, and may be made from any thread.
+characters. Each `SystemFont` holds the bytes of an OpenType file in `SharedBytes`, which stay valid for as long as any
+copy lives unless the file is truncated in place, and names one face in it: by PostScript name when `postscript_name` is
+set, and by `face_index` otherwise. The provider maps a file once, so two results for the same file share their bytes. A
+candidate need not cover the code point, so the caller checks, and skips a face it cannot open. The call is synchronous,
+may read the file system, and may be made from any thread.
 
 The desktop port implements the provider twice. On macOS it asks Core Text for the face of the character, then for
 a fixed choice per language and the cascade list, and returns only faces with TrueType or CFF outlines: the system's

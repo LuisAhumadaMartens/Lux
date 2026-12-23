@@ -142,10 +142,6 @@ absl::Status DesktopUi::SetSystemFontProvider(
   return ApplyInterfaceFonts(inherited_font_, system_font_);
 }
 
-void DesktopUi::SetCaptionLanguage(std::string language) {
-  caption_language_ = std::move(language);
-}
-
 void DesktopUi::SetCaptionFonts(CaptionFontAttachments attachments) {
   if (caption_fonts_->Attachments() != attachments) {
     caption_fonts_ = std::make_shared<CaptionFonts>(std::move(attachments));
@@ -153,8 +149,10 @@ void DesktopUi::SetCaptionFonts(CaptionFontAttachments attachments) {
 }
 
 void DesktopUi::SetCaptionCues(std::vector<umbra::player::TextCue> cues,
-                               std::int64_t media_time_us) {
+                               std::int64_t media_time_us,
+                               std::vector<std::string> languages) {
   caption_cues_ = std::move(cues);
+  caption_languages_ = std::move(languages);
   caption_media_time_us_ = media_time_us;
 }
 
@@ -264,7 +262,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
                           static_cast<float>(video.height) / density};
   input.pixel_density = density;
   input.caption_fonts = caption_fonts_.get();
-  input.caption_language = caption_language_;
+  input.caption_languages = caption_languages_;
   input.captions = &caption_cues_;
   input.caption_bitmaps = &caption_bitmaps_;
   input.media_time_us = caption_media_time_us_;
