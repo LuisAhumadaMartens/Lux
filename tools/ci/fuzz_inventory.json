@@ -127,6 +127,15 @@
       ]
     },
     {
+      "name": "Vertical text orientation",
+      "sources": [
+        "umbra/text/vertical_orientation.cc"
+      ],
+      "targets": [
+        "vertical_orientation_fuzzer"
+      ]
+    },
+    {
       "name": "WebVTT",
       "sources": [
         "umbra/player/webvtt.cc",
