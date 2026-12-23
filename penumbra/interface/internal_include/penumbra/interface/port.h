@@ -12,6 +12,7 @@
 #include "penumbra/interface/log_sink.h"
 #include "penumbra/interface/stream_provider.h"
 #include "penumbra/interface/subtitle_charset.h"
+#include "penumbra/interface/system_fonts.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/interface/url_player.h"
 
@@ -86,6 +87,10 @@ class Port : public PlayerFactory,
   }
   [[nodiscard]] virtual std::shared_ptr<const SubtitleCharsetConverter>
   GetSubtitleCharsetConverter() const {
+    return nullptr;
+  }
+  [[nodiscard]] virtual std::shared_ptr<const SystemFontProvider>
+  GetSystemFontProvider() const {
     return nullptr;
   }
 };

@@ -14,6 +14,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "lux/desktop_ui/system_fallback.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -100,16 +101,44 @@ TextShaper::TextShaper(std::unique_ptr<Handles> handles)
 
 TextShaper::~TextShaper() = default;
 
-ShapedText TextShaper::Shape(std::string_view utf8,
-                             TextDirection direction) const {
-  ShapedText shaped = ShapeOwn(utf8, direction);
-  if (fallback_ == nullptr ||
-      std::ranges::none_of(shaped.glyphs, [](const ShapedGlyph& glyph) {
+ShapedText TextShaper::Shape(std::string_view utf8, TextDirection direction,
+                             std::string_view language) const {
+  ShapedText shaped = ShapeWithoutFallback(utf8, direction);
+  if (std::ranges::none_of(shaped.glyphs, [](const ShapedGlyph& glyph) {
         return glyph.glyph == 0;
       })) {
     return shaped;
   }
-  return ReplaceMissingGlyphs(shaped, utf8, *fallback_, fallback_face_id_);
+  if (language.empty()) {
+    language = ScriptLanguageOf(utf8);
+  }
+  if (fallback_ != nullptr) {
+    return ReplaceMissingGlyphs(
+        shaped, utf8,
+        [this, language](std::string_view text, TextDirection flow) {
+          return fallback_->Shape(text, flow, language);
+        },
+        fallback_face_id_);
+  }
+  if (system_fallback_ != nullptr) {
+    return ReplaceMissingGlyphs(
+        shaped, utf8,
+        [this, language](std::string_view text, TextDirection flow) {
+          return system_fallback_->Shape(text, flow, language, *this);
+        },
+        0);
+  }
+  return shaped;
+}
+
+bool TextShaper::HasGlyph(char32_t code_point) const {
+  hb_codepoint_t glyph = 0;
+  return hb_font_get_nominal_glyph(handles_->font, code_point, &glyph) != 0;
+}
+
+void TextShaper::SetSystemFallback(
+    std::shared_ptr<const SystemFallback> fallback) {
+  system_fallback_ = std::move(fallback);
 }
 
 void TextShaper::SetFallback(std::shared_ptr<const TextShaper> fallback,
@@ -142,8 +171,8 @@ ShapedText TextShaper::ShapeClock(std::string_view utf8) const {
   return shaped;
 }
 
-ShapedText TextShaper::ShapeOwn(std::string_view utf8,
-                                TextDirection direction) const {
+ShapedText TextShaper::ShapeWithoutFallback(std::string_view utf8,
+                                            TextDirection direction) const {
   ShapedText result;
   if (direction == TextDirection::kRightToLeft ||
       direction == TextDirection::kTopToBottom) {
@@ -242,7 +271,7 @@ FontMetrics TextShaper::Metrics() const {
 }
 
 ShapedText ReplaceMissingGlyphs(const ShapedText& shaped, std::string_view text,
-                                const TextShaper& fallback,
+                                ShapeMissingText fallback,
                                 std::size_t fallback_face_id) {
   ShapedText result;
   result.direction = shaped.direction;
@@ -255,8 +284,8 @@ ShapedText ReplaceMissingGlyphs(const ShapedText& shaped, std::string_view text,
       return;
     }
     const ShapedText substitute =
-        fallback.Shape(text.substr(missing_start, missing_end - missing_start),
-                       shaped.direction);
+        fallback(text.substr(missing_start, missing_end - missing_start),
+                 shaped.direction);
     for (auto glyph : substitute.glyphs) {
       glyph.cluster += static_cast<std::uint32_t>(missing_start);
       if (glyph.face_id == 0) {

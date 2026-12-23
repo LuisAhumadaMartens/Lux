@@ -125,9 +125,14 @@ bool CaptionFonts::Face::SupportsRun(std::string_view text) const {
 
 ShapedText CaptionFonts::Face::Shape(std::string_view text,
                                      TextDirection direction,
-                                     const TextShaper& fallback) const {
+                                     const TextShaper& fallback,
+                                     std::string_view language) const {
+  const auto shape_fallback = [&fallback, language](std::string_view piece,
+                                                    TextDirection flow) {
+    return fallback.Shape(piece, flow, language);
+  };
   if (!SupportsRun(text)) {
-    return fallback.Shape(text, direction);
+    return shape_fallback(text, direction);
   }
   ShapedText shaped = shaper->Shape(text, direction);
   bool missing = shaped.glyphs.empty() && !text.empty();
@@ -140,9 +145,9 @@ ShapedText CaptionFonts::Face::Shape(std::string_view text,
   }
   WarnShapingFallback();
   if (shaped.glyphs.empty()) {
-    return fallback.Shape(text, direction);
+    return shape_fallback(text, direction);
   }
-  return ReplaceMissingGlyphs(shaped, text, fallback, 0);
+  return ReplaceMissingGlyphs(shaped, text, shape_fallback, 0);
 }
 
 const CaptionFonts::Face* CaptionFonts::Match(std::string_view family,

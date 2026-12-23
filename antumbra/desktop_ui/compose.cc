@@ -32,6 +32,7 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
+#include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "penumbra/interface/port_types.h"
 #include "umbra/observability/log.h"
@@ -279,11 +280,12 @@ struct StyledSpan {
   std::optional<Rgba> background;
   bool underline;
   GlyphStyle emphasis;
+  std::string_view language;
 
   [[nodiscard]] ShapedText Shape(std::string_view text,
                                  TextDirection direction) const {
-    return face == nullptr ? shaper->Shape(text, direction)
-                           : face->Shape(text, direction, *shaper);
+    return face == nullptr ? shaper->Shape(text, direction, language)
+                           : face->Shape(text, direction, *shaper, language);
   }
 };
 
@@ -557,10 +559,17 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
          .background =
              CaptionRunBackground(run, context.input->caption_preferences),
          .underline = run.underline,
-         .emphasis = {
-             .bold = run.bold && (face == nullptr || !face->rasteriser->Bold()),
-             .italic = run.italic &&
-                       (face == nullptr || !face->rasteriser->Italic())}});
+         .emphasis = {.bold = run.bold &&
+                              (face == nullptr || !face->rasteriser->Bold()),
+                      .italic = run.italic && (face == nullptr ||
+                                               !face->rasteriser->Italic())},
+         .language = {}});
+  }
+  const std::string_view language = context.input->caption_language.empty()
+                                        ? ScriptLanguageOf(caption.text)
+                                        : context.input->caption_language;
+  for (StyledSpan& span : caption.spans) {
+    span.language = language;
   }
   caption.vertical = cue.vertical && !is_ass;
   paint.vertical = caption.vertical;

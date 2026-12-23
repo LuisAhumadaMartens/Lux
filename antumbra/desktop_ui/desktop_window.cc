@@ -154,6 +154,12 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
   }
   const auto settings =
       umbra::player::internal::SettingsAccess::Snapshot(player.settings());
+  if (const absl::Status status =
+          ui.SetSystemFontProvider(port.GetSystemFontProvider());
+      !status.ok()) {
+    LUX_LOG_EVERY_MS(kText, kWarning, kCaptionDiagnosticIntervalMs)
+        << "Cannot use the platform fonts: " << status.message();
+  }
   ui.SetCaptionFonts(umbra::player::internal::GetCaptionFonts(player));
   ui.SetCaptionPreferences(
       umbra::text::ResolveCaptionPreferences(settings, platform_preferences));
@@ -163,6 +169,7 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
           settings.Get(umbra::settings::kTextLayoutSafeAreaPercent))});
   std::vector<umbra::player::TextCue> cues;
   std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps;
+  std::string language;
   auto& tracks = player.text_tracks();
   for (std::size_t index = 0; index < tracks.length(); ++index) {
     const auto track = tracks.item(index);
@@ -171,6 +178,9 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
         (track->kind() != umbra::player::TextTrackKind::kCaptions &&
          track->kind() != umbra::player::TextTrackKind::kSubtitles)) {
       continue;
+    }
+    if (language.empty()) {
+      language = track->language();
     }
     auto active = track->active_cues();
     cues.insert(cues.end(), std::make_move_iterator(active.begin()),
@@ -181,6 +191,7 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
       }
     }
   }
+  ui.SetCaptionLanguage(std::move(language));
   ui.SetCaptionBitmaps(std::move(bitmaps));
   ui.SetCaptionCues(std::move(cues), ToMicros(media_time));
 }
