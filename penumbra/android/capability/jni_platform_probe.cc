@@ -198,6 +198,9 @@ absl::StatusOr<VideoSupport> JniPlatformProbe::QueryVideoSupport(
     return Unattached();
   }
   jbyteArray name = ToBytes(env, query.decoder_name);
+  if (absl::Status status = CheckCall(env, "NewByteArray"); !status.ok()) {
+    return status;
+  }
   jbyteArray mime = ToBytes(env, query.mime_type);
   if (absl::Status status = CheckCall(env, "NewByteArray"); !status.ok()) {
     return status;
