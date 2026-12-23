@@ -193,8 +193,11 @@ struct ViewModel {
     const std::vector<ControlView>& controls, bool control_bar_rtl);
 [[nodiscard]] std::vector<FocusEdges> BuildFocusEdges(
     const std::vector<ControlView>& controls, const UiConfig& config);
+[[nodiscard]] std::size_t ControlOrderIndex(
+    const std::vector<std::string>& control_order, std::string_view name);
 [[nodiscard]] LayoutSection PlaceLayout(
-    const theme::ThemeLayout& layout, const std::vector<ControlView>& controls);
+    const theme::ThemeLayout& layout, const std::vector<ControlView>& controls,
+    const std::vector<std::string>& control_order);
 [[nodiscard]] std::vector<FocusEdges> BuildLayoutFocusEdges(
     const LayoutSection& layout, const std::vector<ControlView>& controls,
     bool control_bar_rtl);
