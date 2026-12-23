@@ -185,14 +185,56 @@ public enum class TextStyleSource(override val value: String) : LuxSettingValue 
   Platform("platform"),
 }
 
+public enum class UiControlsIdle(override val value: String) : LuxSettingValue {
+  Hidden("hidden"),
+  Progress("progress"),
+}
+
 public enum class UiControlsRtlLayout(override val value: String) : LuxSettingValue {
   Mirror("mirror"),
   MenusOnly("menus-only"),
 }
 
+public enum class UiProgressKnob(override val value: String) : LuxSettingValue {
+  Always("always"),
+  Awake("awake"),
+  Never("never"),
+}
+
+public enum class UiProgressPreview(override val value: String) : LuxSettingValue {
+  None("none"),
+  Time("time"),
+  Thumbnail("thumbnail"),
+}
+
+public enum class UiProgressRest(override val value: String) : LuxSettingValue {
+  Hidden("hidden"),
+  Line("line"),
+  Buffered("buffered"),
+}
+
+public enum class UiProgressSegments(override val value: String) : LuxSettingValue {
+  None("none"),
+  Chapters("chapters"),
+}
+
+public enum class UiProgressWake(override val value: String) : LuxSettingValue {
+  Always("always"),
+  Hover("hover"),
+  Proximity("proximity"),
+}
+
 public enum class UiThemeSignature(override val value: String) : LuxSettingValue {
   Optional("optional"),
   Required("required"),
+}
+
+public enum class UiTimeMode(override val value: String) : LuxSettingValue {
+  ElapsedTotal("elapsed_total"),
+  ElapsedRemaining("elapsed_remaining"),
+  SplitTotal("split_total"),
+  SplitRemaining("split_remaining"),
+  Remaining("remaining"),
 }
 
 public object LuxSettings {
@@ -563,6 +605,8 @@ public object LuxSettings {
   @JvmField
   public val UI_CONTROLS_HIDDEN: LuxSettingKey<List<String>> = stringListSetting("ui.controls.hidden")
   @JvmField
+  public val UI_CONTROLS_IDLE: LuxSettingKey<UiControlsIdle> = enumSetting("ui.controls.idle", UiControlsIdle.entries)
+  @JvmField
   public val UI_CONTROLS_ORDER: LuxSettingKey<List<String>> = stringListSetting("ui.controls.order")
   @JvmField
   public val UI_CONTROLS_RTL_LAYOUT: LuxSettingKey<UiControlsRtlLayout> = enumSetting("ui.controls.rtl_layout", UiControlsRtlLayout.entries)
@@ -587,7 +631,21 @@ public object LuxSettings {
   @JvmField
   public val UI_PIP_MIRROR_CAPTIONS: LuxSettingKey<Boolean> = booleanSetting("ui.pip.mirror_captions")
   @JvmField
+  public val UI_PROGRESS_KNOB: LuxSettingKey<UiProgressKnob> = enumSetting("ui.progress.knob", UiProgressKnob.entries)
+  @JvmField
+  public val UI_PROGRESS_PREVIEW: LuxSettingKey<UiProgressPreview> = enumSetting("ui.progress.preview", UiProgressPreview.entries)
+  @JvmField
+  public val UI_PROGRESS_PROXIMITY_PX: LuxSettingKey<Long> = longSetting("ui.progress.proximity_px")
+  @JvmField
+  public val UI_PROGRESS_REST: LuxSettingKey<UiProgressRest> = enumSetting("ui.progress.rest", UiProgressRest.entries)
+  @JvmField
+  public val UI_PROGRESS_SEGMENTS: LuxSettingKey<UiProgressSegments> = enumSetting("ui.progress.segments", UiProgressSegments.entries)
+  @JvmField
+  public val UI_PROGRESS_WAKE: LuxSettingKey<UiProgressWake> = enumSetting("ui.progress.wake", UiProgressWake.entries)
+  @JvmField
   public val UI_SPINNER_DELAY_MS: LuxSettingKey<Long> = longSetting("ui.spinner.delay_ms")
+  @JvmField
+  public val UI_SURFACE_GLASS_ENABLED: LuxSettingKey<Boolean> = booleanSetting("ui.surface.glass.enabled")
   @JvmField
   public val UI_THEME_ID: LuxSettingKey<String> = stringSetting("ui.theme.id")
   @JvmField
@@ -600,6 +658,10 @@ public object LuxSettings {
   public val UI_THEME_TRUST_MAX_AGE_DAYS: LuxSettingKey<Long> = longSetting("ui.theme.trust.max_age_days")
   @JvmField
   public val UI_THEME_TRUST_UPDATE_URL: LuxSettingKey<String> = stringSetting("ui.theme.trust.update_url")
+  @JvmField
+  public val UI_TIME_MODE: LuxSettingKey<UiTimeMode> = enumSetting("ui.time.mode", UiTimeMode.entries)
+  @JvmField
+  public val UI_TIME_TOGGLE: LuxSettingKey<List<String>> = stringListSetting("ui.time.toggle")
   @JvmField
   public val UI_TV_SEEK_STEP_MS: LuxSettingKey<Long> = longSetting("ui.tv.seek_step_ms")
   @JvmStatic
@@ -788,6 +850,7 @@ public object LuxSettings {
       TRACKS_AUDIO_PREFERRED_LANGUAGES,
       UI_CONTROLS_AUTO_HIDE_MS,
       UI_CONTROLS_HIDDEN,
+      UI_CONTROLS_IDLE,
       UI_CONTROLS_ORDER,
       UI_CONTROLS_RTL_LAYOUT,
       UI_CONTROLS_SEEK_STEP_MS,
@@ -800,13 +863,22 @@ public object LuxSettings {
       UI_PIP_AUTO_ENTER,
       UI_PIP_ENABLED,
       UI_PIP_MIRROR_CAPTIONS,
+      UI_PROGRESS_KNOB,
+      UI_PROGRESS_PREVIEW,
+      UI_PROGRESS_PROXIMITY_PX,
+      UI_PROGRESS_REST,
+      UI_PROGRESS_SEGMENTS,
+      UI_PROGRESS_WAKE,
       UI_SPINNER_DELAY_MS,
+      UI_SURFACE_GLASS_ENABLED,
       UI_THEME_ID,
       UI_THEME_OPTIONS,
       UI_THEME_PUBLISHERS,
       UI_THEME_SIGNATURE,
       UI_THEME_TRUST_MAX_AGE_DAYS,
       UI_THEME_TRUST_UPDATE_URL,
+      UI_TIME_MODE,
+      UI_TIME_TOGGLE,
       UI_TV_SEEK_STEP_MS,
     )
 }

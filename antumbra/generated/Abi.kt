@@ -191,6 +191,8 @@ public enum class LuxUiSection(public val value: UInt) {
   ThemePalette(6u),
   ThemeTokens(7u),
   ThemeIcons(8u),
+  ThemeAnimations(9u),
+  ThemeSurfaces(10u),
 }
 
 public enum class LuxUiGamut(public val value: UInt) {
@@ -281,6 +283,8 @@ public enum class LuxUiIntent(public val value: UInt) {
   ToggleCaptions(41u),
   SeekToLive(42u),
   AdClickThrough(43u),
+  PointerTrackDistance(44u),
+  CycleTimeMode(45u),
 }
 
 public sealed interface LuxEvent {

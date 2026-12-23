@@ -97,6 +97,24 @@ class ProjectionTest : public testing::Test {
     return FilesFor(manifest_, contract_, PassingColours());
   }
 
+  void Set(const std::string& pointer, const std::string& json) {
+    base::JsonValue manifest = manifest_testing::Parse(manifest_);
+    manifest_testing::Edit(manifest, "set", pointer,
+                           manifest_testing::Parse(json));
+    manifest_ = manifest_testing::Serialise(manifest);
+  }
+
+  std::string Refused() {
+    std::vector<Diagnostic> diagnostics;
+    EXPECT_EQ(ThemeResolver::Create(Files(), contract_, diagnostics), nullptr);
+    return Describe(diagnostics);
+  }
+
+  Json Section(const Selection& selection, ThemeSection section) {
+    const std::shared_ptr<const ResolvedTheme> theme = Resolve(selection);
+    return Parsed(ProjectSection(*theme, section));
+  }
+
   std::unique_ptr<ThemeResolver> Create() {
     std::vector<Diagnostic> diagnostics;
     std::unique_ptr<ThemeResolver> resolver =
@@ -128,6 +146,8 @@ TEST_F(ProjectionTest, NamesEverySectionAndPalette) {
   EXPECT_EQ(ThemeSectionName(ThemeSection::kPalette), "theme_palette");
   EXPECT_EQ(ThemeSectionName(ThemeSection::kTokens), "theme_tokens");
   EXPECT_EQ(ThemeSectionName(ThemeSection::kIcons), "theme_icons");
+  EXPECT_EQ(ThemeSectionName(ThemeSection::kAnimations), "theme_animations");
+  EXPECT_EQ(ThemeSectionName(ThemeSection::kSurfaces), "theme_surfaces");
   EXPECT_EQ(PaletteIdentifier(Palette::kSrgb), "srgb");
   EXPECT_EQ(PaletteIdentifier(Palette::kDisplayP3), "display-p3");
   EXPECT_EQ(PaletteIdentifier(Palette::kRec2020), "rec2020");
@@ -313,6 +333,202 @@ TEST_F(ProjectionTest, IconCommandsUseAbsoluteMoveLineCubicAndClose) {
   EXPECT_NE(path->Find("parent"), nullptr);
 }
 
+TEST_F(ProjectionTest, TheAnimationSectionHoldsEverySlotWithItsTiming) {
+  const std::shared_ptr<const ResolvedTheme> theme = Resolve(Selection{});
+  const Json document =
+      Parsed(ProjectSection(*theme, ThemeSection::kAnimations));
+  EXPECT_EQ(StringOf(document.Find("palette")), "srgb");
+  const Json* animations = document.Find("animations");
+  ASSERT_NE(animations, nullptr);
+  ASSERT_FALSE(theme->animations.empty());
+  for (const auto& [slot, animation] : theme->animations) {
+    const Json* projected = animations->Find(slot);
+    ASSERT_NE(projected, nullptr) << slot;
+    EXPECT_EQ(NumberOf(projected->Find("duration_ms")),
+              static_cast<double>(animation.duration_ms));
+    EXPECT_EQ(ArrayOf(projected->Find("tracks")).size(),
+              animation.tracks.size());
+  }
+  const Json* show = animations->Find("controls.show");
+  EXPECT_EQ(std::get<bool>(show->Find("loop")->value), false);
+  EXPECT_EQ(std::get<bool>(show->Find("alternate")->value), false);
+  EXPECT_EQ(NumberOf(show->Find("delay_ms")), 0);
+  const Json::Array& tracks = ArrayOf(show->Find("tracks"));
+  const Json& fade = tracks.at(0);
+  EXPECT_EQ(StringOf(fade.Find("target")), "region.bottom");
+  EXPECT_EQ(StringOf(fade.Find("property")), "opacity");
+  EXPECT_EQ(NumberOf(&ArrayOf(fade.Find("origin")).at(0)), 0.5);
+  EXPECT_EQ(NumberOf(fade.Find("stop")), 0);
+  const Json::Array& frames = ArrayOf(fade.Find("keyframes"));
+  ASSERT_EQ(frames.size(), 2U);
+  EXPECT_EQ(NumberOf(frames.at(0).Find("offset")), 0);
+  EXPECT_EQ(NumberOf(frames.at(0).Find("value")), 0);
+  EXPECT_EQ(NumberOf(frames.at(1).Find("value")), 1);
+  const Json& pop = tracks.at(1);
+  EXPECT_EQ(NumberOf(pop.Find("stagger_ms")), 24);
+  const Json& first = ArrayOf(pop.Find("keyframes")).at(0);
+  EXPECT_EQ(ArrayOf(first.Find("value")).size(), 2U);
+  EXPECT_EQ(StringOf(first.Find("easing")->Find("kind")), "samples");
+  EXPECT_FALSE(ArrayOf(first.Find("easing")->Find("samples")).empty());
+}
+
+TEST_F(ProjectionTest, AnimationKeyframesNameMorphSourcesAndCurves) {
+  const Json document = Section(Selection{}, ThemeSection::kAnimations);
+  const Json* animations = document.Find("animations");
+  const Json& morph =
+      ArrayOf(animations->Find("fullscreenToggle")->Find("tracks")).at(0);
+  const Json::Array& frames = ArrayOf(morph.Find("keyframes"));
+  EXPECT_EQ(StringOf(frames.at(0).Find("value")), "fullscreen_enter");
+  EXPECT_EQ(StringOf(frames.at(1).Find("value")), "fullscreen_exit");
+  EXPECT_EQ(StringOf(frames.at(0).Find("easing")->Find("kind")), "curve");
+  EXPECT_EQ(ArrayOf(frames.at(0).Find("easing")->Find("curve")).size(), 4U);
+  EXPECT_EQ(StringOf(frames.at(1).Find("easing")->Find("kind")), "linear");
+}
+
+TEST_F(ProjectionTest, AnimationColoursAreInTheSelectedPalette) {
+  for (const Palette palette : kPalettes) {
+    Selection selection;
+    selection.palette = palette;
+    const Json document = Section(selection, ThemeSection::kAnimations);
+    size_t colours = 0;
+    for (const Json& track :
+         ArrayOf(document.Find("animations")->Find("error")->Find("tracks"))) {
+      if (StringOf(track.Find("property")) != "stroke") {
+        continue;
+      }
+      for (const Json& frame : ArrayOf(track.Find("keyframes"))) {
+        ++colours;
+        EXPECT_EQ(StringOf(frame.Find("value")->Find("space")),
+                  PaletteIdentifier(palette));
+      }
+    }
+    EXPECT_GT(colours, 1U);
+  }
+}
+
+TEST_F(ProjectionTest, ReducedMotionPublishesOnlyTheReducedForms) {
+  Selection selection;
+  selection.contexts.reduced_motion = true;
+  const Json document = Section(selection, ThemeSection::kAnimations);
+  const Json* animations = document.Find("animations");
+  const Json* show = animations->Find("controls.show");
+  ASSERT_NE(show, nullptr);
+  EXPECT_EQ(NumberOf(show->Find("duration_ms")), 120);
+  EXPECT_EQ(animations->Find("captionsToggle"), nullptr);
+}
+
+TEST_F(ProjectionTest, TheSurfaceSectionResolvesEveryKindOfSurface) {
+  Set("/surfaces/band", R"({"kind":"scrim","color":)"
+                        R"({"colorSpace":"display-p3",)"
+                        R"("components":[0.2,0.8,0.4],"alpha":0.5}})");
+  Set("/surfaces/panel", R"({"kind":"solid","color":"{color.text.primary}"})");
+  Selection selection;
+  selection.palette = Palette::kDisplayP3;
+  const Json document = Section(selection, ThemeSection::kSurfaces);
+  EXPECT_EQ(StringOf(document.Find("palette")), "display-p3");
+  const Json* surfaces = document.Find("surfaces");
+  const Json* bare = surfaces->Find("bare");
+  EXPECT_EQ(StringOf(bare->Find("kind")), "none");
+  EXPECT_EQ(bare->Find("color"), nullptr);
+  EXPECT_EQ(bare->Find("filter"), nullptr);
+  const Json* band = surfaces->Find("band");
+  EXPECT_EQ(StringOf(band->Find("kind")), "scrim");
+  EXPECT_EQ(StringOf(band->Find("color")->Find("space")), "display-p3");
+  EXPECT_EQ(NumberOf(band->Find("color")->Find("green")), 0.8);
+  EXPECT_EQ(NumberOf(band->Find("color")->Find("alpha")), 0.5);
+  const Json* panel = surfaces->Find("panel");
+  EXPECT_EQ(StringOf(panel->Find("kind")), "solid");
+  EXPECT_EQ(NumberOf(panel->Find("color")->Find("red")), 1);
+  const Json* dock = surfaces->Find("dock");
+  EXPECT_EQ(StringOf(dock->Find("kind")), "glass");
+  EXPECT_EQ(StringOf(dock->Find("filter")), "frost");
+  EXPECT_EQ(StringOf(dock->Find("decoration")), "dock_edge");
+  EXPECT_EQ(StringOf(dock->Find("tint")->Find("space")), "display-p3");
+  EXPECT_EQ(StringOf(dock->Find("fallback")->Find("space")), "display-p3");
+  EXPECT_EQ(dock->Find("color"), nullptr);
+}
+
+TEST_F(ProjectionTest, ASurfaceColourFollowsAnIntegratorOverride) {
+  Selection selection;
+  selection.token_overrides["color.surface.elevated"] = R"("#180000")";
+  const Json document = Section(selection, ThemeSection::kSurfaces);
+  const Json* fallback =
+      document.Find("surfaces")->Find("dock")->Find("fallback");
+  EXPECT_NEAR(NumberOf(fallback->Find("red")), 0.09412, 1.5e-5);
+  EXPECT_EQ(NumberOf(fallback->Find("green")), 0);
+}
+
+TEST_F(ProjectionTest, FilterStacksKeepTheirOrderColoursAndFallbacks) {
+  Set("/filters/shade",
+      R"([{"op":"tint","color":"{color.text.primary}","amount":0.5}])");
+  Selection selection;
+  selection.palette = Palette::kRec2020;
+  const Json document = Section(selection, ThemeSection::kSurfaces);
+  const Json* filters = document.Find("filters");
+  const Json::Array& ambient =
+      ArrayOf(filters->Find("ambient")->Find("operations"));
+  ASSERT_EQ(ambient.size(), 4U);
+  EXPECT_EQ(StringOf(ambient.at(0).Find("op")), "blur");
+  EXPECT_EQ(NumberOf(ambient.at(0).Find("radius_percent")), 6);
+  EXPECT_EQ(StringOf(ambient.at(1).Find("op")), "saturate");
+  EXPECT_EQ(NumberOf(ambient.at(1).Find("amount")), 1.4);
+  EXPECT_EQ(StringOf(ambient.at(3).Find("op")), "vignette");
+  EXPECT_EQ(filters->Find("ambient")->Find("effect"), nullptr);
+  const Json& tint = ArrayOf(filters->Find("shade")->Find("operations")).at(0);
+  EXPECT_EQ(StringOf(tint.Find("color")->Find("space")), "rec2020");
+  EXPECT_EQ(NumberOf(tint.Find("amount")), 0.5);
+  const Json* refracted = filters->Find("frost_refracted");
+  EXPECT_EQ(StringOf(refracted->Find("effect")->Find("name")),
+            "cat.lux.effect.refraction");
+  EXPECT_EQ(
+      NumberOf(refracted->Find("effect")->Find("parameters")->Find("strength")),
+      0.4);
+  const Json::Array& fallback = ArrayOf(refracted->Find("operations"));
+  ASSERT_EQ(fallback.size(), 2U);
+  EXPECT_EQ(NumberOf(fallback.at(0).Find("radius_px")), 24);
+}
+
+TEST_F(ProjectionTest, ASurfaceThatNamesAnUnknownTokenIsNotRegistered) {
+  Set("/surfaces/bare", R"({"kind":"solid","color":"{color.nowhere}"})");
+  EXPECT_TRUE(absl::StrContains(Refused(), "theme.token.alias"));
+}
+
+TEST_F(ProjectionTest, ASurfaceThatNamesANonColourTokenIsNotRegistered) {
+  Set("/surfaces/bare", R"({"kind":"solid","color":"{radius.medium}"})");
+  const std::string diagnostics = Refused();
+  EXPECT_TRUE(absl::StrContains(diagnostics, "theme.colour.invalid"));
+  EXPECT_TRUE(absl::StrContains(diagnostics, "surfaces.bare.color"));
+}
+
+TEST_F(ProjectionTest, AFilterTintThatNamesAnUnknownTokenIsNotRegistered) {
+  Set("/filters/shade",
+      R"([{"op":"tint","color":"{color.nowhere}","amount":0.5}])");
+  EXPECT_TRUE(absl::StrContains(Refused(), "theme.token.alias"));
+}
+
+TEST_F(ProjectionTest, TheIconSectionHoldsTheDecorationsOfTheTheme) {
+  const Json document = Section(Selection{}, ThemeSection::kIcons);
+  const Json* decorations = document.Find("decorations");
+  ASSERT_NE(decorations, nullptr);
+  for (const char* name : {"dock_edge", "seek_ripple", "seek_ripple_wide"}) {
+    const Json* drawing = decorations->Find(name);
+    ASSERT_NE(drawing, nullptr) << name;
+    EXPECT_EQ(ArrayOf(drawing->Find("view_box")).size(), 4U);
+    EXPECT_FALSE(ArrayOf(drawing->Find("nodes")).empty());
+  }
+}
+
+TEST_F(ProjectionTest, AThemeWithAnUnreadableDecorationIsNotRegistered) {
+  ThemeFiles files = Files();
+  ASSERT_TRUE(files.contains("decorations/dock-edge.svg")) << "fixture";
+  files["decorations/dock-edge.svg"] = "<svg";
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(ThemeResolver::Create(std::move(files), contract_, diagnostics),
+            nullptr);
+  EXPECT_TRUE(absl::StrContains(Describe(diagnostics), "dock"))
+      << Describe(diagnostics);
+}
+
 TEST_F(ProjectionTest, TheFeedPublishesAndSwitchesThePalette) {
   std::vector<Diagnostic> diagnostics;
   std::unique_ptr<ThemeFeed> feed =
@@ -325,6 +541,8 @@ TEST_F(ProjectionTest, TheFeedPublishesAndSwitchesThePalette) {
   EXPECT_NE(first.at(0), second.at(0));
   EXPECT_NE(first.at(1), second.at(1));
   EXPECT_EQ(first.at(2), second.at(2));
+  EXPECT_NE(first.at(3), second.at(3));
+  EXPECT_NE(first.at(4), second.at(4));
   ASSERT_TRUE(feed->SelectPalette(Palette::kSrgb, diagnostics));
   EXPECT_EQ(feed->Bodies(), first);
 }
