@@ -24,7 +24,8 @@ official themes of `themes/index.json`, and the first is the default theme. A fo
 is compiled with `lux-theme`, so a cross build passes a host copy as `LUX_THEME_TOOL`.
 `LUX_THEME_RUNTIME_LOADER=ON` also links the theme parser, for
 [loading themes at run time](../architecture/compiled-and-runtime-themes.md). `LUX_BUILD_ADS=ON` adds the ad scheduling
-module.
+module. `LUX_THEME_FONTS` links the
+OpenType Sanitizer for fonts in runtime themes; it is on by default for the desktop port and off elsewhere.
 
 ## Find the package
 

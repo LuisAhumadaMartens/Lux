@@ -128,6 +128,19 @@ TEST(DesktopVideoSinkContract, HdrDisplaySettingsReachEveryPresentRequest) {
   EXPECT_EQ(fixture.presenter->LastToneMapping(), ToneMappingAlgorithm::kClip);
 }
 
+TEST(DesktopVideoSinkContract, FitReachesEveryPresentRequestAtOnce) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.sink.Start(fixture.source).ok());
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(10)).ok());
+  EXPECT_EQ(fixture.presenter->LastFit(), VideoFit::kContain);
+  fixture.sink.SetDisplaySettings({.fit = VideoFit::kCover});
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(20)).ok());
+  EXPECT_EQ(fixture.presenter->LastFit(), VideoFit::kCover);
+  fixture.sink.SetDisplaySettings({.fit = VideoFit::kStretch});
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(30)).ok());
+  EXPECT_EQ(fixture.presenter->LastFit(), VideoFit::kStretch);
+}
+
 TEST(DesktopVideoSinkContract, DisplaySettingsReachThePresenterUntilItStops) {
   Fixture fixture;
   VideoSink& sink = fixture.sink;

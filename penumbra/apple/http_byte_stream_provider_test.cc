@@ -1,16 +1,27 @@
 #include "penumbra/apple/http_byte_stream_provider.h"
 
+#include <array>
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/ascii.h"
+#include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "loopback_http_server.h"
+#include "penumbra/apple/url_session_http_transport.h"
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_provider.h"
@@ -167,9 +178,29 @@ TEST_F(HttpByteStreamProviderTest, ForwardsRequestHeaders) {
                         recorder_)
                   .ok());
   const HttpRequest& request = Transport().requests.at(0);
-  ASSERT_EQ(request.headers.size(), 1U);
+  ASSERT_EQ(request.headers.size(), 2U);
   EXPECT_EQ(request.headers[0].name, "X-Test");
+  EXPECT_EQ(request.headers[1].name, "Accept-Encoding");
+  EXPECT_EQ(request.headers[1].value, "identity");
   EXPECT_EQ(request.request_class, RequestClass::kInit);
+}
+
+TEST_F(HttpByteStreamProviderTest, KeepsTheCallersAcceptEncoding) {
+  ASSERT_TRUE(provider_
+                  .Open({.url = "https://cdn.example/a",
+                         .offset = 0,
+                         .length = std::nullopt,
+                         .credential = std::nullopt,
+                         .request_class = RequestClass::kMedia,
+                         .headers = {{.name = "accept-encoding",
+                                      .value = "identity;q=1"}},
+                         .connect_timeout = absl::ZeroDuration(),
+                         .options = {}},
+                        recorder_)
+                  .ok());
+  const HttpRequest& request = Transport().requests.at(0);
+  ASSERT_EQ(request.headers.size(), 1U);
+  EXPECT_EQ(request.headers[0].value, "identity;q=1");
 }
 
 TEST_F(HttpByteStreamProviderTest, OpensWithLengthTypeAndFinalUrl) {
@@ -566,6 +597,107 @@ TEST_F(HttpByteStreamProviderTest, RejectsInvalidRequests) {
 TEST_F(HttpByteStreamProviderTest, ReportsTransportStartFailures) {
   Transport().start_status = absl::UnavailableError("stopped");
   EXPECT_EQ(Open().status().code(), absl::StatusCode::kUnavailable);
+}
+
+class WaitingRecorder final : public ByteStreamCallbacks {
+ public:
+  absl::Status OnOpen(ByteStreamInfo value) override {
+    const std::scoped_lock lock(mutex_);
+    size_ = value.size;
+    return absl::OkStatus();
+  }
+  absl::Status OnData(ByteStreamChunk chunk) override {
+    const std::scoped_lock lock(mutex_);
+    const auto bytes = chunk.data.span();
+    body_.append(bytes.begin(), bytes.end());
+    return absl::OkStatus();
+  }
+  absl::Status OnEnd() override { return Finish(absl::OkStatus()); }
+  absl::Status OnError(absl::Status value) override {
+    return Finish(std::move(value));
+  }
+
+  absl::Status Wait() {
+    std::unique_lock lock(mutex_);
+    if (!changed_.wait_for(lock, std::chrono::seconds(60),
+                           [this] { return result_.has_value(); })) {
+      return absl::DeadlineExceededError("the stream did not finish");
+    }
+    return result_.value_or(absl::InternalError("the stream has no result"));
+  }
+
+  [[nodiscard]] std::string Body() const {
+    const std::scoped_lock lock(mutex_);
+    return body_;
+  }
+  [[nodiscard]] std::optional<uint64_t> Size() const {
+    const std::scoped_lock lock(mutex_);
+    return size_;
+  }
+
+ private:
+  absl::Status Finish(absl::Status status) {
+    {
+      const std::scoped_lock lock(mutex_);
+      result_ = std::move(status);
+    }
+    changed_.notify_all();
+    return absl::OkStatus();
+  }
+
+  mutable std::mutex mutex_;
+  std::condition_variable changed_;
+  std::optional<absl::Status> result_;
+  std::optional<uint64_t> size_;
+  std::string body_;
+};
+
+std::string CompressingResponse(std::string_view request_head) {
+  constexpr std::array<uint8_t, 40> kGzipped = {
+      31, 139, 8,   0,  0,   0,   0,   0,   2,   255, 203, 41, 173, 80,
+      40, 40,  202, 79, 47,  74,  45,  46,  206, 44,  75,  85, 72,  202,
+      79, 169, 4,   0,  236, 146, 230, 131, 20,  0,   0,   0};
+  const std::string head = absl::AsciiStrToLower(request_head);
+  const size_t line = head.find("\r\naccept-encoding:");
+  const bool compress =
+      line != std::string::npos &&
+      head.substr(line + 2, head.find("\r\n", line + 2) - line - 2)
+              .find("gzip") != std::string::npos;
+  const std::string body = compress
+                               ? std::string(kGzipped.begin(), kGzipped.end())
+                               : std::string("lux progressive body");
+  return absl::StrCat("HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\n",
+                      compress ? "Content-Encoding: gzip\r\n" : "",
+                      "Content-Length: ", body.size(),
+                      "\r\nConnection: close\r\n\r\n", body);
+}
+
+TEST(HttpByteStreamProviderTransportTest,
+     ACompressingServerStillSendsTheStreamUnencoded) {
+  auto server = test::LoopbackHttpServer::Start(CompressingResponse);
+  ASSERT_TRUE(server.ok()) << server.status();
+  auto transport = UrlSessionHttpTransport::Create({});
+  ASSERT_TRUE(transport.ok()) << transport.status();
+  HttpByteStreamProvider provider(
+      *transport, {.connect_timeout = absl::Seconds(30), .max_redirects = 0});
+  auto recorder = std::make_shared<WaitingRecorder>();
+
+  auto stream = provider.Open({.url = (*server)->Url("/clip.mp4"),
+                               .offset = 0,
+                               .length = std::nullopt,
+                               .credential = std::nullopt,
+                               .request_class = RequestClass::kMedia,
+                               .headers = {},
+                               .connect_timeout = absl::ZeroDuration(),
+                               .options = {}},
+                              recorder);
+  ASSERT_TRUE(stream.ok()) << stream.status();
+
+  const absl::Status result = recorder->Wait();
+  EXPECT_TRUE(result.ok()) << result;
+  EXPECT_EQ(recorder->Body(), "lux progressive body");
+  EXPECT_EQ(recorder->Size(), std::optional<uint64_t>(20));
+  EXPECT_TRUE((*transport)->Stop().ok());
 }
 
 TEST(ContentRangeTest, ParsesClosedRanges) {

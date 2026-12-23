@@ -211,6 +211,7 @@ export interface LuxSettingValues {
   "ui.theme.trust.update_url": string;
   "ui.time.mode": "elapsed_total" | "elapsed_remaining" | "split_total" | "split_remaining" | "remaining";
   "ui.time.toggle": readonly string[];
+  "ui.video.fit": "contain" | "cover" | "stretch";
 }
 
 export type LuxSettingKey = keyof LuxSettingValues;
