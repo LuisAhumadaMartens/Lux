@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "umbra/base/error_catalogue.h"
+#include "umbra/ui/sizing.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 
@@ -118,6 +119,16 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   return section;
 }
 
+SizeSection SizeOf(const UiState& state, const UiConfig& config) {
+  const PreferredRatio preferred = PreferredAspectRatio(state, config.size);
+  SizeSection section;
+  section.active = Is<presentation::Inline>(state.presentation);
+  section.mode = config.size.mode;
+  section.ratio = preferred.ratio;
+  section.latched = preferred.latched;
+  return section;
+}
+
 template <class Section>
 void Bump(Section& next, const Section& previous) {
   next.version = previous.version;
@@ -135,7 +146,8 @@ bool VersionsDiffer(const ViewModel& lhs, const ViewModel& rhs) {
          lhs.focus.version != rhs.focus.version ||
          lhs.announcements.version != rhs.announcements.version ||
          lhs.modes.version != rhs.modes.version ||
-         lhs.layout.version != rhs.layout.version;
+         lhs.layout.version != rhs.layout.version ||
+         lhs.size.version != rhs.size.version;
 }
 
 ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
@@ -150,6 +162,7 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   next.focus = FocusOf(state, next.controls.controls, config);
   next.announcements.queue = state.announcements;
   next.modes = ModesOf(state, config);
+  next.size = SizeOf(state, config);
   Bump(next.controls, previous.controls);
   Bump(next.menu, previous.menu);
   Bump(next.seek_bar, previous.seek_bar);
@@ -157,6 +170,7 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   Bump(next.announcements, previous.announcements);
   Bump(next.modes, previous.modes);
   Bump(next.layout, previous.layout);
+  Bump(next.size, previous.size);
   return next;
 }
 

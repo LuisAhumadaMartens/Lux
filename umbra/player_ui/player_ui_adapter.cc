@@ -24,6 +24,7 @@
 #include "umbra/player/tracks.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
+#include "umbra/ui/sizing.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/ui_player.h"
 
@@ -53,6 +54,23 @@ ui::AdKeyboardShortcuts ToAdShortcuts(
       return ui::AdKeyboardShortcuts::kAll;
   }
   return ui::AdKeyboardShortcuts::kMediaKeysOnly;
+}
+
+ui::SizingConfig SizingFromSettings(const settings::Snapshot& snapshot) {
+  ui::SizingConfig size;
+  size.mode =
+      snapshot.Get(settings::kUiSizeMode) == settings::UiSizeMode::kDynamic
+          ? ui::SizeMode::kDynamic
+          : ui::SizeMode::kFixed;
+  size.aspect_ratio =
+      ui::ParseAspectRatio(snapshot.Get(settings::kUiSizeAspectRatio))
+          .value_or(ui::AspectRatio{});
+  size.min_aspect_ratio = ui::ParseAspectRatio(
+      snapshot.Get(settings::kUiSizeDynamicMinAspectRatio));
+  size.max_aspect_ratio = ui::ParseAspectRatio(
+      snapshot.Get(settings::kUiSizeDynamicMaxAspectRatio));
+  size.follow_ads = snapshot.Get(settings::kUiSizeDynamicFollowAds);
+  return size;
 }
 
 bool IsMenuTrack(const player::TextTrack& track) {
@@ -101,6 +119,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.ads_show_pod_position = snapshot.Get(settings::kAdsUiShowPodPosition);
   config.ads_keyboard_shortcuts =
       ToAdShortcuts(snapshot.Get(settings::kAdsUiKeyboardShortcutsDuringAds));
+  config.size = SizingFromSettings(snapshot);
   config.default_seek_mode = snapshot.Get(settings::kPlaybackSeekDefaultMode) ==
                                      settings::PlaybackSeekDefaultMode::kFast
                                  ? ui::DefaultSeekMode::kFast
@@ -140,6 +159,7 @@ PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {
   Forward<player::VolumeChangeEvent>(ui::PlayerSignal::kVolumeChange);
   Forward<player::RateChangeEvent>(ui::PlayerSignal::kRateChange);
   Forward<player::LiveEdgeChangeEvent>(ui::PlayerSignal::kLiveEdgeChange);
+  Forward<player::ResizeEvent>(ui::PlayerSignal::kResize);
   Forward<player::EndedEvent>(ui::PlayerSignal::kEnded);
   Forward<player::ErrorEvent>(ui::PlayerSignal::kError);
   Forward<player::AudioTrackAddEvent>(ui::PlayerSignal::kTracksChanged);

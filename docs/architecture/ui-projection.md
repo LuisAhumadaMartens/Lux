@@ -46,7 +46,8 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
   the other is `fastSeek`.
 - **State:** `Sample()` returns a `PlayerSample`: whether a source is set, whether playback can start, paused,
   ended, seeking, the position, the duration and whether it is known or live, whether a live presentation is at its live edge, the seekable window, the buffered
-  ranges, volume, muted, rate, resample ratio and the catalogue code of the current error. `Tracks()` returns the
+  ranges, volume, muted, rate, resample ratio, the catalogue code of the current error and, when the player reports it, the picture's display size,
+  sample aspect ratio, rotation and period number. `Tracks()` returns the
   audio and quality options, the subtitle and caption options (identifier, label, language, kind and whether it
   is showing) and the current playback rate.
 - **Signals:** one observer receives a `PlayerSignal`. A signal carries no data. The driver reads the sample when
@@ -54,7 +55,9 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
 
 `PlayerUiAdapter` forwards each call to `Player` and each player event to the matching signal. A `play()` that is
 rejected as not allowed or not supported raises `kPlayRejected`; an aborted one raises nothing, because the pause
-that aborted it raises `kPause`. `Player` does not expose a resample ratio, so the adapter reports 1.
+that aborted it raises `kPause`. `Player` does not expose a resample ratio, so the adapter reports 1. It does not yet expose the picture's geometry
+either, so the adapter leaves the sample's picture empty; the resize event is forwarded as `kResize` so that the
+driver samples it once the player reports it.
 
 ## Signals to engine events
 
@@ -71,7 +74,7 @@ The driver turns a signal into engine events for the machine.
 | `kSeeking` | `Seeking` |
 | `kSeeked` | `Seeked{position}` |
 | `kTimeUpdate` | Changed ranges, then `TimeUpdate{position, anchor}` with the machine's clock as the anchor |
-| `kDurationChange`, `kVolumeChange` | Changed media events |
+| `kDurationChange`, `kVolumeChange`, `kResize` | Changed media events |
 | `kLiveEdgeChange` | Changed media events, which include `LiveEdgeChanged{at_live_edge}` for a live presentation |
 | `kRateChange` | Changed media events, then `SetMenu` when the speed selection moved |
 | `kProgress` | Changed ranges |
@@ -80,7 +83,7 @@ The driver turns a signal into engine events for the machine.
 | `kTracksChanged` | `SetMenu`, when the menu differs |
 | `kPlayRejected` | `PlayRejected` |
 
-The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live presentation), `VolumeChanged` and `RateChanged`.
+The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live presentation), `VolumeChanged`, `RateChanged` and `PictureChanged` (only once the sample carries a picture, and marked `new_period` when its period number differs from the last one sent).
 The **ranges** are `SeekableChanged` and `BufferedChanged`. The driver remembers what it last sent and sends an
 event only when the value differs, so a `timeupdate` with unchanged ranges reduces one input, not three.
 

@@ -7,6 +7,7 @@ add_library(umbra_ui STATIC
   machine.cc
   player_menu.cc
   reduce.cc
+  sizing.cc
   state.cc
   ui.cc
   view_model.cc

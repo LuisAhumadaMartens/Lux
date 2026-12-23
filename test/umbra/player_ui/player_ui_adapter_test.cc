@@ -114,6 +114,7 @@ class EventProbe {
                                     PlayerSignal::kRateChange);
     Listen<player::LiveEdgeChangeEvent>(player, "liveedgechange",
                                         PlayerSignal::kLiveEdgeChange);
+    Listen<player::ResizeEvent>(player, "resize", PlayerSignal::kResize);
     Listen<player::EndedEvent>(player, "ended", PlayerSignal::kEnded);
     Listen<player::ErrorEvent>(player, "error", PlayerSignal::kError);
     Listen<player::AudioTrackAddEvent>(player, "audio addtrack",
@@ -1191,6 +1192,22 @@ TEST_F(PlayerUiAdapterTest, ConfigDefaultsMatchTheSettingsSchema) {
   EXPECT_EQ(config.ads_keyboard_shortcuts,
             ui::AdKeyboardShortcuts::kMediaKeysOnly);
   EXPECT_EQ(config.default_seek_mode, ui::DefaultSeekMode::kAccurate);
+  EXPECT_EQ(config.size, ui::SizingConfig{});
+}
+
+TEST_F(PlayerUiAdapterTest, ConfigFollowsTheSizingSettings) {
+  Attach();
+  SetUser("ui.size.mode", "dynamic");
+  SetUser("ui.size.aspect_ratio", "4:3");
+  SetUser("ui.size.dynamic.min_aspect_ratio", "4:5");
+  SetUser("ui.size.dynamic.max_aspect_ratio", "21:9");
+  SetUser("ui.size.dynamic.follow_ads", "true");
+  const ui::SizingConfig size = Config().size;
+  EXPECT_EQ(size.mode, ui::SizeMode::kDynamic);
+  EXPECT_EQ(size.aspect_ratio, (ui::AspectRatio{.width = 4, .height = 3}));
+  EXPECT_EQ(size.min_aspect_ratio, (ui::AspectRatio{.width = 4, .height = 5}));
+  EXPECT_EQ(size.max_aspect_ratio, (ui::AspectRatio{.width = 21, .height = 9}));
+  EXPECT_TRUE(size.follow_ads);
 }
 
 TEST_F(PlayerUiAdapterTest, ConfigFollowsTheDefaultSeekModeSetting) {

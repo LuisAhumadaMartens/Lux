@@ -61,6 +61,8 @@ void WriteSection(JsonWriter& out, const ViewModel& view_model,
                   Section section);
 void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model);
 [[nodiscard]] std::string LayoutSectionToJson(const ViewModel& view_model);
+void WriteSizeSection(JsonWriter& out, const ViewModel& view_model);
+[[nodiscard]] std::string SizeSectionToJson(const ViewModel& view_model);
 [[nodiscard]] std::string SectionToJson(const ViewModel& view_model,
                                         Section section);
 

@@ -192,6 +192,11 @@ export interface LuxSettingValues {
   "ui.pip.auto_enter": boolean;
   "ui.pip.enabled": boolean;
   "ui.pip.mirror_captions": boolean;
+  "ui.size.aspect_ratio": string;
+  "ui.size.dynamic.follow_ads": boolean;
+  "ui.size.dynamic.max_aspect_ratio": string;
+  "ui.size.dynamic.min_aspect_ratio": string;
+  "ui.size.mode": "fixed" | "dynamic";
   "ui.spatial_navigation": "auto" | "on" | "off";
   "ui.spinner.delay_ms": number;
   "ui.theme.id": string;

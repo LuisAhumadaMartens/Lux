@@ -167,8 +167,15 @@ struct Announcement {
   friend bool operator==(const Announcement&, const Announcement&) = default;
 };
 
+struct Picture {
+  std::optional<AspectRatio> content;
+  std::optional<AspectRatio> ad;
+  friend bool operator==(const Picture&, const Picture&) = default;
+};
+
 struct UiState {
   Media media;
+  Picture picture;
   PlaybackRegion playback;
   ChromeRegion chrome;
   MenuRegion menu;

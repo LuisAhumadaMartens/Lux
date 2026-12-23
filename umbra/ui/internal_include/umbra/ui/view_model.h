@@ -177,6 +177,15 @@ struct ModesSection {
   friend bool operator==(const ModesSection&, const ModesSection&) = default;
 };
 
+struct SizeSection {
+  std::uint64_t version = 0;
+  bool active = true;
+  SizeMode mode = SizeMode::kFixed;
+  AspectRatio ratio;
+  bool latched = false;
+  friend bool operator==(const SizeSection&, const SizeSection&) = default;
+};
+
 struct ViewModel {
   ControlsSection controls;
   MenuSection menu;
@@ -185,6 +194,7 @@ struct ViewModel {
   AnnouncementsSection announcements;
   ModesSection modes;
   LayoutSection layout;
+  SizeSection size;
 };
 
 [[nodiscard]] std::vector<ControlView> DeriveControls(const UiState& state,

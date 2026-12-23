@@ -137,6 +137,7 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
       break;
     }
     case PlayerSignal::kDurationChange:
+    case PlayerSignal::kResize:
     case PlayerSignal::kLiveEdgeChange:
     case PlayerSignal::kVolumeChange:
       SyncMedia(player_.Sample());
@@ -321,6 +322,13 @@ void UiDriver::SyncMedia(const PlayerSample& sample) {
     sent_.resample_ratio = sample.resample_ratio;
     Dispatch(EngineEvent{RateChanged{.rate = sample.rate,
                                      .resample_ratio = sample.resample_ratio}});
+  }
+  if (sample.picture && sent_.picture != sample.picture) {
+    const bool new_period =
+        !sent_.picture || sent_.picture->period != sample.picture->period;
+    sent_.picture = sample.picture;
+    Dispatch(EngineEvent{
+        PictureChanged{.geometry = *sample.picture, .new_period = new_period}});
   }
   SyncRanges(sample);
 }

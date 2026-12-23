@@ -655,6 +655,33 @@ void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model) {
   out.End('}');
 }
 
+void WriteSizeSection(JsonWriter& out, const ViewModel& view_model) {
+  const SizeSection& size = view_model.size;
+  out.Begin('{');
+  out.Key("version");
+  out.Int(static_cast<std::int64_t>(size.version));
+  out.Key("active");
+  out.Bool(size.active);
+  out.Key("mode");
+  out.String(size.mode == SizeMode::kDynamic ? "dynamic" : "fixed");
+  out.Key("latched");
+  out.Bool(size.latched);
+  out.Key("aspect_ratio");
+  out.Begin('{');
+  out.Key("width");
+  out.Int(size.ratio.width);
+  out.Key("height");
+  out.Int(size.ratio.height);
+  out.End('}');
+  out.End('}');
+}
+
+std::string SizeSectionToJson(const ViewModel& view_model) {
+  JsonWriter out(JsonStyle::kCompact);
+  WriteSizeSection(out, view_model);
+  return out.Take();
+}
+
 std::string LayoutSectionToJson(const ViewModel& view_model) {
   JsonWriter out(JsonStyle::kCompact);
   WriteLayoutSection(out, view_model);
