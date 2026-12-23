@@ -54,6 +54,7 @@
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/sample_store.h"
+#include "umbra/pipeline/stream_configuration.h"
 #include "umbra/pipeline/track_switch.h"
 #include "umbra/pipeline/url_player_emulation.h"
 #include "umbra/pipeline/url_player_emulation_table.h"
@@ -2459,6 +2460,10 @@ bool PlaybackStateMachine::AcceptsSamples(const TrackState& track) const {
 }
 
 void PlaybackStateMachine::RestartForSelection(penumbra::StreamType type) {
+  const auto found = std::ranges::find(tracks_, type, &TrackState::type);
+  if (found != tracks_.end()) {
+    found->reselected = true;
+  }
   static_cast<void>(RestartTrack(type, 0));
 }
 
@@ -2827,7 +2832,8 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
                        .type = stream.info.type(),
                        .grant = 0,
                        .requested = 0,
-                       .eos_written = false});
+                       .eos_written = false,
+                       .reselected = false});
   }
   opened_ = true;
   if (duration_ != penumbra::MediaTime::Unknown()) {
@@ -3304,6 +3310,27 @@ bool PlaybackStateMachine::AppendReplacement(
   return true;
 }
 
+bool PlaybackStateMachine::AdoptConfigurations(
+    uint32_t track_id, std::span<const penumbra::EncodedSample> samples) {
+  const auto found = std::ranges::find(
+      description_.streams, track_id,
+      [](const penumbra::StreamConfig& stream) { return stream.info.track_id; });
+  if (found == description_.streams.end()) {
+    return false;
+  }
+  bool adopted = false;
+  for (const penumbra::EncodedSample& sample : samples) {
+    if (sample.config_change == nullptr ||
+        SameStreamConfiguration(found->info, *sample.config_change)) {
+      continue;
+    }
+    found->info = *sample.config_change;
+    found->info.track_id = track_id;
+    adopted = true;
+  }
+  return adopted;
+}
+
 bool PlaybackStateMachine::DecryptSamples(
     uint32_t track_id, std::vector<penumbra::EncodedSample>& samples) {
   if (!decryptor_) {
@@ -3358,6 +3385,13 @@ bool PlaybackStateMachine::ServeGrant(TrackState& track) {
     const absl::Status status = player_->WriteSamples(
         ticket_, track.track_id,
         std::span<const penumbra::EncodedSample>(samples));
+    if (status.code() == absl::StatusCode::kUnimplemented && track.reselected &&
+        AdoptConfigurations(track.track_id, samples)) {
+      RefreshPosition();
+      store_.SetTracks(description_.streams);
+      AcquireOutput(ReleaseOutput());
+      return false;
+    }
     if (!status.ok()) {
       HandlePortFailure(
           {.status = status,

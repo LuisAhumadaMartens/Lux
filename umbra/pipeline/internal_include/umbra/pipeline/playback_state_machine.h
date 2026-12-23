@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -242,6 +243,7 @@ class PlaybackStateMachine {
     size_t grant = 0;
     size_t requested = 0;
     bool eos_written = false;
+    bool reselected = false;
   };
 
   struct LiveCatchUp {
@@ -391,6 +393,8 @@ class PlaybackStateMachine {
   void OnSourceMediaDelivered(penumbra::SeekTicket ticket, uint32_t track_id,
                               const DeliveredMedia& media);
   bool ServeGrant(TrackState& track);
+  [[nodiscard]] bool AdoptConfigurations(
+      uint32_t track_id, std::span<const penumbra::EncodedSample> samples);
   bool DecryptSamples(uint32_t track_id,
                       std::vector<penumbra::EncodedSample>& samples);
   void FillTracks();
