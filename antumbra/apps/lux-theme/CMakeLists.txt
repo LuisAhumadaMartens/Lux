@@ -1,4 +1,4 @@
-add_library(lux_theme_tool STATIC theme_tool.cc)
+add_library(lux_theme_tool STATIC theme_tool.cc lottie_import.cc)
 target_include_directories(lux_theme_tool PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(lux_theme_tool

@@ -1,27 +1,37 @@
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_keycode.h>
+#include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_stdinc.h>
 #include <gtest/gtest.h>
 
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstring>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "absl/strings/str_cat.h"
 #include "absl/strings/substitute.h"
 #include "antumbra/apps/lux-cli/task_queue.h"
 #include "gpu_test_environment.h"
+#include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window.h"
 #include "lux/desktop_ui/desktop_window_access.h"
+#include "lux/desktop_ui/geometry.h"
+#include "lux/desktop_ui/layout.h"
 #include "umbra/player/events.h"
 #include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
+#include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
@@ -32,7 +42,8 @@ std::string Creative(std::string_view origin,
                      std::string_view path = "progressive_faststart.mp4",
                      std::string_view delivery = "progressive",
                      std::string_view mime = "video/mp4",
-                     std::string_view codec = "avc1.4d401e") {
+                     std::string_view codec = "avc1.4d401e",
+                     std::string_view clicks = "") {
   return absl::Substitute(R"xml(
 <VAST version="4.3"><Ad id="ad"><InLine>
   <Error>$0error-[ERRORCODE]</Error>
@@ -45,13 +56,54 @@ std::string Creative(std::string_view origin,
       <Tracking event="resume">$0resume</Tracking>
       <Tracking event="complete">$0complete</Tracking>
     </TrackingEvents>
-    <VideoClicks><ClickThrough>$0landing</ClickThrough></VideoClicks>
+    <VideoClicks><ClickThrough>$0landing</ClickThrough>$5</VideoClicks>
     <MediaFiles><MediaFile delivery="$2" type="$3" width="160" height="90" codec="$4">
       $0$1
     </MediaFile></MediaFiles>
   </Linear></Creative></Creatives>
 </InLine></Ad></VAST>)xml",
-                          origin, path, delivery, mime, codec);
+                          origin, path, delivery, mime, codec, clicks);
+}
+
+std::string Clickable(std::string_view origin) {
+  return Creative(
+      origin, "progressive_faststart.mp4", "progressive", "video/mp4",
+      "avc1.4d401e",
+      absl::Substitute("<ClickTracking>$0click</ClickTracking>", origin));
+}
+
+SDL_Event MouseButton(SDL_EventType type, float x, float y) {
+  SDL_MouseButtonEvent button{};
+  button.type = type;
+  button.button = SDL_BUTTON_LEFT;
+  button.down = type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+  button.clicks = 1;
+  button.x = x;
+  button.y = y;
+  SDL_Event event{};
+  std::memcpy(&event, &button, sizeof(button));
+  return event;
+}
+
+SDL_Event MouseMotion(float x, float y) {
+  SDL_MouseMotionEvent motion{};
+  motion.type = SDL_EVENT_MOUSE_MOTION;
+  motion.x = x;
+  motion.y = y;
+  SDL_Event event{};
+  std::memcpy(&event, &motion, sizeof(motion));
+  return event;
+}
+
+SDL_Event Key(SDL_Keycode key) {
+  SDL_KeyboardEvent press{};
+  press.type = SDL_EVENT_KEY_DOWN;
+  press.key = key;
+  press.mod = SDL_KMOD_NONE;
+  press.down = true;
+  SDL_Event event{};
+  std::memcpy(&event, &press, sizeof(press));
+  return event;
 }
 
 class VastWindowConformance : public testing::Test {
@@ -121,6 +173,54 @@ class VastWindowConformance : public testing::Test {
 
   bool AdActive() { return Driver().TakeSnapshot()->modes.ad_active; }
 
+  bool SkipAvailable() {
+    return Driver().TakeSnapshot()->modes.ad_skip ==
+           umbra::ui::AdSkip::kAvailable;
+  }
+
+  std::optional<umbra::ui::ControlId> FocusTarget() {
+    const auto* focused =
+        std::get_if<umbra::ui::focus::On>(&Driver().State().focus);
+    return focused == nullptr ? std::nullopt : std::optional(focused->target);
+  }
+
+  void Send(SDL_Event event) {
+    SDL_PushEvent(&event);
+    ASSERT_TRUE(window_->PumpEvents());
+  }
+
+  void Click(umbra::ui::ControlId id) {
+    static_cast<void>(window_->RenderFrame());
+    const auto& layout =
+        internal::DesktopWindowAccess::Ui(*window_)->GetLayout();
+    const ControlLayout* control = layout.Find(id);
+    ASSERT_NE(control, nullptr);
+    const Point centre = control->hit.Centre();
+    Send(MouseMotion(centre.x, centre.y));
+    Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, centre.x, centre.y));
+    Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, centre.x, centre.y));
+  }
+
+  void FocusAndPress(umbra::ui::ControlId id) {
+    for (int presses = 0; presses < 8 && FocusTarget() != id; ++presses) {
+      Send(Key(SDLK_TAB));
+      static_cast<void>(window_->RenderFrame());
+    }
+    ASSERT_EQ(FocusTarget(), id);
+    Send(Key(SDLK_RETURN));
+  }
+
+  void StartClickable() {
+    ASSERT_TRUE(internal::DesktopWindowAccess::PlayVast(
+        *window_, Clickable(origin_),
+        [this](const std::string& url) { opened_.push_back(url); }));
+    ASSERT_TRUE(PumpUntil([this] { return AdActive(); }));
+    ASSERT_TRUE(PumpUntil([this] { return SkipAvailable(); }));
+    ASSERT_NE(umbra::ui::FindControl(Driver().TakeSnapshot()->controls.controls,
+                                     umbra::ui::ControlId::kAdLearnMore),
+              nullptr);
+  }
+
   bool Play(std::string_view xml) {
     return window_->PlayVast(xml, [errors = errors_](std::string_view code) {
       errors->emplace_back(code);
@@ -188,6 +288,7 @@ class VastWindowConformance : public testing::Test {
   }
 
   cli::TaskQueue queue_;
+  std::vector<std::string> opened_;
   std::shared_ptr<std::vector<std::string>> errors_ =
       std::make_shared<std::vector<std::string>>();
   bool close_on_sequence_check_ = false;
@@ -314,6 +415,81 @@ TEST_F(VastWindowConformance, PlaysEachCreativeOfAPodBeforeTheContent) {
   EXPECT_TRUE(errors_->empty());
   EXPECT_FALSE(player_->paused());
   EXPECT_FALSE(player_->current_ad_break().has_value());
+}
+
+TEST_F(VastWindowConformance, MouseOnLearnMoreOpensTheClickThroughAndPauses) {
+  StartClickable();
+  const double content = player_->current_time();
+  Click(umbra::ui::ControlId::kAdLearnMore);
+  EXPECT_EQ(opened_,
+            std::vector<std::string>{absl::StrCat(origin_, "landing")});
+  ASSERT_TRUE(PumpUntil([this] {
+    return Driver().TakeSnapshot()->modes.ad_phase ==
+           umbra::ui::AdPhase::kPaused;
+  }));
+  EXPECT_TRUE(AdActive());
+  EXPECT_DOUBLE_EQ(player_->current_time(), content);
+  Click(umbra::ui::ControlId::kSkipAd);
+  ASSERT_TRUE(PumpUntil([this, content] {
+    return !AdActive() && player_->current_time() > content + 0.1;
+  }));
+  EXPECT_EQ(opened_.size(), 1U);
+  EXPECT_TRUE(errors_->empty());
+  EXPECT_FALSE(player_->paused());
+}
+
+TEST_F(VastWindowConformance, KeyboardOnLearnMoreOpensTheClickThrough) {
+  ASSERT_FALSE(
+      player_->settings().Set("ads.click_through.pause_on_click", false));
+  StartClickable();
+  FocusAndPress(umbra::ui::ControlId::kAdLearnMore);
+  EXPECT_EQ(opened_,
+            std::vector<std::string>{absl::StrCat(origin_, "landing")});
+  EXPECT_NE(Driver().TakeSnapshot()->modes.ad_phase,
+            umbra::ui::AdPhase::kPaused);
+  EXPECT_TRUE(AdActive());
+  EXPECT_FALSE(player_->paused());
+  const double content = player_->current_time();
+  ASSERT_TRUE(PumpUntil([this, content] {
+    return !AdActive() && player_->current_time() > content + 0.1;
+  }));
+  EXPECT_EQ(opened_.size(), 1U);
+}
+
+TEST_F(VastWindowConformance,
+       MouseOnSkipEndsTheCreativeWithoutOpeningAnything) {
+  StartClickable();
+  const double content = player_->current_time();
+  Click(umbra::ui::ControlId::kSkipAd);
+  ASSERT_TRUE(PumpUntil([this, content] {
+    return !AdActive() && player_->current_time() > content + 0.1;
+  }));
+  EXPECT_TRUE(opened_.empty());
+  EXPECT_FALSE(player_->paused());
+}
+
+TEST_F(VastWindowConformance,
+       KeyboardOnSkipEndsTheCreativeWithoutOpeningAnything) {
+  StartClickable();
+  const double content = player_->current_time();
+  FocusAndPress(umbra::ui::ControlId::kSkipAd);
+  ASSERT_TRUE(PumpUntil([this, content] {
+    return !AdActive() && player_->current_time() > content + 0.1;
+  }));
+  EXPECT_TRUE(opened_.empty());
+  EXPECT_FALSE(player_->paused());
+}
+
+TEST_F(VastWindowConformance, EscapeDuringACreativeNeitherSkipsNorOpens) {
+  StartClickable();
+  Send(Key(SDLK_ESCAPE));
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_TRUE(AdActive());
+  EXPECT_TRUE(opened_.empty());
+  const double content = player_->current_time();
+  ASSERT_TRUE(PumpUntil([this, content] {
+    return !AdActive() && player_->current_time() > content + 0.1;
+  }));
 }
 
 TEST_F(VastWindowConformance, PauseControlHoldsTheCreativeUntilPlay) {
