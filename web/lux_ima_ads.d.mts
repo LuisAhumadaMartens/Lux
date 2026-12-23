@@ -43,6 +43,9 @@ export interface LuxImaAdsOptions {
   ppid?: string;
   playerVersion?: string;
   renderingSettings?: Readonly<Record<string, unknown>>;
+  vpaidMode?: LuxImaVpaidMode;
+  maxRedirects?: number;
+  customPlayback?: boolean;
 }
 
 export interface LuxImaAdRequest {
@@ -59,6 +62,8 @@ export interface LuxImaAdRequest {
 }
 
 export type LuxImaOmidAccessMode = "limited" | "creative" | "full";
+
+export type LuxImaVpaidMode = "disabled" | "enabled" | "insecure";
 
 export interface LuxImaAdsLoaded {
   cuePoints: number[];

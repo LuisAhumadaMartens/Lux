@@ -40,14 +40,9 @@ export function applicable(scenario, profile) {
   return !keyboardScenarios.includes(scenario) || !profiles[profile].touch;
 }
 
-const iphoneRestoration = Object.freeze(["skip", "learn-more", "fullscreen", "breaks"]);
-
-export function knownFailure(scenario, profile) {
+export function knownFailure(scenario) {
   if (scenario === "shortcut") {
     return "known failure, see #1912";
-  }
-  if (profile === "iphone" && iphoneRestoration.includes(scenario)) {
-    return "known failure in iPhone emulation, see #174";
   }
   return false;
 }

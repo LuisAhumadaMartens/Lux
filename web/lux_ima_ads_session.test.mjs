@@ -217,6 +217,36 @@ test("settings reach the SDK loader and the provider", async () => {
   assert.deepEqual(ads.options.videoElement, { video: true });
 });
 
+test("unset IMA settings give the browser language and the documented defaults", async () => {
+  const harness = createHarness({ scope: { navigator: { language: "es-ES" } } });
+  harness.commit("mse");
+  await settle();
+  const [ads] = FakeAds.instances;
+  assert.equal(ads.options.locale, "es-ES");
+  assert.equal(ads.options.ppid, "");
+  assert.equal(ads.options.vpaidMode, "enabled");
+  assert.equal(ads.options.maxRedirects, 4);
+  assert.equal(ads.options.customPlayback, false);
+});
+
+test("the VPAID, redirect and custom playback settings reach the provider inside their ranges", async () => {
+  const cases = [
+    [{ "ads.ima.vpaid_mode": "disabled", "ads.ima.max_redirects": 7, "ads.ima.custom_playback.enabled": true },
+      ["disabled", 7, true]],
+    [{ "ads.ima.vpaid_mode": "insecure", "ads.ima.max_redirects": 0 }, ["insecure", 1, false]],
+    [{ "ads.ima.vpaid_mode": "sometimes", "ads.ima.max_redirects": 99, "ads.ima.custom_playback.enabled": "yes" },
+      ["enabled", 10, false]],
+  ];
+  for (const [settings, expected] of cases) {
+    const harness = createHarness({ settings, scope: {} });
+    harness.commit("mse");
+    await settle();
+    const [ads] = FakeAds.instances;
+    assert.deepEqual([ads.options.vpaidMode, ads.options.maxRedirects, ads.options.customPlayback], expected);
+    assert.equal(ads.options.locale, "");
+  }
+});
+
 test("the load timeout is clamped to its range and defaults to 5000 ms", async () => {
   for (const [value, expected] of [[undefined, 5000], [10, 1000], [999999, 30000], ["x", 5000]]) {
     const harness = createHarness({ settings: { "ads.ima.sdk_load_timeout_ms": value } });

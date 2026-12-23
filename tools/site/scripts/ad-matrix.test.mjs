@@ -39,12 +39,9 @@ test("touch profiles leave out the keyboard scenarios", () => {
 });
 
 test("the canary is never a known failure", () => {
-  for (const name of Object.keys(profiles)) {
-    assert.equal(knownFailure("canary", name), false, name);
-  }
-  assert.match(knownFailure("shortcut", "desktop"), /#1912/);
-  assert.match(knownFailure("skip", "iphone"), /#174/);
-  assert.equal(knownFailure("skip", "desktop"), false);
+  assert.equal(knownFailure("canary"), false);
+  assert.match(knownFailure("shortcut"), /#1912/);
+  assert.equal(knownFailure("skip"), false);
 });
 
 test("only an error thrown by the IMA SDK itself is set aside", () => {

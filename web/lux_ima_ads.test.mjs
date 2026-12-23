@@ -54,7 +54,11 @@ function createApi({ cuePoints = [0, 120, -1], failManager = false } = {}) {
       setPlayerVersion: (value) => api.settingsCalls.push(["version", value]),
       setLocale: (value) => api.settingsCalls.push(["locale", value]),
       setPpid: (value) => api.settingsCalls.push(["ppid", value]),
+      setVpaidMode: (value) => api.settingsCalls.push(["vpaid", value]),
+      setNumRedirects: (value) => api.settingsCalls.push(["redirects", value]),
+      setDisableCustomPlaybackForIOS10Plus: (value) => api.settingsCalls.push(["ownElement", value]),
     },
+    ImaSdkSettings: { VpaidMode: { DISABLED: 0, ENABLED: 1, INSECURE: 2 } },
     ViewMode: { NORMAL: "normal", FULLSCREEN: "fullscreen" },
     OmidVerificationVendor: { GOOGLE: 9, OTHER: 1 },
     OmidAccessMode: { LIMITED: "limited-mode", CREATIVE: "creative-mode", FULL: "full-mode" },
@@ -186,12 +190,37 @@ test("reports the capabilities that keep Lux from sending beacons itself", () =>
 
 test("applies the locale, identifier and player type before creating the loader", () => {
   const { api, container, video } = createAds({ locale: "es", ppid: "viewer-7", playerVersion: "0.1.0" });
-  assert.deepEqual(api.settingsCalls, [["type", "lux"], ["version", "0.1.0"], ["locale", "es"], ["ppid", "viewer-7"]]);
+  assert.deepEqual(api.settingsCalls,
+    [["type", "lux"], ["version", "0.1.0"], ["locale", "es"], ["ppid", "viewer-7"], ["ownElement", true]]);
   assert.equal(api.containers[0].container, container);
   assert.equal(api.containers[0].video, video);
   assert.equal(api.loaders[0].container, api.containers[0]);
   const plain = createAds();
-  assert.deepEqual(plain.api.settingsCalls, [["type", "lux"]]);
+  assert.deepEqual(plain.api.settingsCalls, [["type", "lux"], ["ownElement", true]]);
+});
+
+test("applies the VPAID mode, the redirect limit and opted-in custom playback", () => {
+  for (const [vpaidMode, expected] of [["disabled", 0], ["enabled", 1], ["insecure", 2]]) {
+    const { api } = createAds({ vpaidMode, maxRedirects: 7, customPlayback: true });
+    assert.deepEqual(api.settingsCalls,
+      [["type", "lux"], ["vpaid", expected], ["redirects", 7], ["ownElement", false]]);
+  }
+  const unknown = createAds({ vpaidMode: "sometimes", maxRedirects: 2.5 });
+  assert.deepEqual(unknown.api.settingsCalls, [["type", "lux"], ["ownElement", true]]);
+});
+
+test("clears an identifier that Lux wrote into the page-wide SDK settings, and no other", () => {
+  const api = createApi();
+  const build = (ppid) => {
+    api.settingsCalls.length = 0;
+    const ads = new LuxImaAds({ api, adContainer: {}, contentPlayback: {}, ppid });
+    ads.destroy();
+    return api.settingsCalls.filter(([name]) => name === "ppid");
+  };
+  assert.deepEqual(build(""), []);
+  assert.deepEqual(build("viewer-7"), [["ppid", "viewer-7"]]);
+  assert.deepEqual(build(""), [["ppid", ""]]);
+  assert.deepEqual(build(""), []);
 });
 
 test("refuses to build without the SDK, a container or a playhead", () => {
