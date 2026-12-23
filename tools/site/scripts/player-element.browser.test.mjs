@@ -1945,6 +1945,7 @@ for (const [name, url] of [["with", "/inter.ttf"], ["without", "/inter-without-t
     await withPlayer({}, { settings: defaults, state: { ...playing, duration: 3600 }, sections: { duration: 3_600_000_000 } }, async (page) => {
       await useFont(page, `${fontFace("Clock Face", url)} body { font-family: "Clock Face", serif; }`);
       await page.evaluate(() => document.fonts.load('16px "Clock Face"'));
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       const measure = async (seconds) => {
         await update(page, { seek_bar: { playhead: { position_us: seconds * 1_000_000, rate: 0, anchor_us: 0 } } });
         return timeWidth(page);
