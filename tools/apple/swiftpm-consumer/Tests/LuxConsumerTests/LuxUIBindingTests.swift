@@ -25,7 +25,10 @@ final class LuxUIBindingTests: XCTestCase {
         XCTAssertEqual(frame.versions.count, LuxUISection.allCases.count)
         let second = try ui.takeFrame()
         XCTAssertTrue(second.changedSections.isEmpty)
-        for section in [LuxUISection.themePalette, .themeTokens, .themeIcons] {
+        for section in [
+            LuxUISection.themePalette, .themeTokens, .themeIcons,
+            .themeAnimations, .themeSurfaces,
+        ] {
             XCTAssertThrowsError(try ui.sectionJSON(section))
         }
         withExtendedLifetime(player) {}

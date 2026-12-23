@@ -142,7 +142,17 @@ class ArchiveClosureTest(unittest.TestCase):
         _, commands = self.build_framework()
         self.assertEqual(
             commands[1],
-            ["cmake", "--build", "--preset", "preset", "--target", "umbra_c_api", "lux_conformance_driver"],
+            [
+                "cmake",
+                "--build",
+                "--preset",
+                "preset",
+                "--target",
+                "umbra_c_api",
+                "lux_conformance_driver",
+                "lux_apple_archive_probe",
+                "lux_apple_conformance_probe",
+            ],
         )
 
     def test_exports_are_the_c_api_and_what_the_driver_takes_from_the_engine(self):
@@ -174,7 +184,21 @@ class ArchiveClosureTest(unittest.TestCase):
         source = pathlib.Path(__file__).resolve().parents[2]
         module = (source / "tools/apple/module.modulemap").read_text(encoding="utf-8")
         self.assertIn('link "c++"', module)
-        self.assertIn('link framework "CoreFoundation"', module)
+        for framework in (
+            "AudioToolbox",
+            "AVFAudio",
+            "AVFoundation",
+            "AVKit",
+            "CoreFoundation",
+            "CoreMedia",
+            "CoreVideo",
+            "Foundation",
+            "MediaAccessibility",
+            "QuartzCore",
+            "UIKit",
+            "VideoToolbox",
+        ):
+            self.assertIn(f'link framework "{framework}"', module)
 
     def test_conformance_framework_holds_only_what_the_driver_adds(self):
         source = pathlib.Path(__file__).resolve().parents[2]
