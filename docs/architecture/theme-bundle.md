@@ -21,9 +21,10 @@ Build tooling reads a folder from a checkout that stays fixed during the read. A
 bytes. The folder reader visits only the root and its four declared subdirectories.
 
 A set of files is a map from relative path to content. A diagnostic has a severity, a rule name such as
-`theme.limit.files`, the file, the member inside the file when there is one, and a message. The reader keeps up to 100
-diagnostics, followed by one warning, `theme.diagnostics.truncated`. The return value reports validation failure even
-when the diagnostic list is full.
+`theme.limit.files`, the file, the member inside the file when there is one, and a message. A list holds up to 100
+diagnostics, followed by one warning, `theme.diagnostics.truncated`. An error found after the list is full takes the
+place of the newest warning in it, so a rejected theme always lists an error. The return value reports validation failure
+even when the diagnostic list is full.
 
 ## The bundle format
 
@@ -351,7 +352,8 @@ tests.
 each path and file rule, round trips, canonical output, and a folder on disk. The manifest tests validate the three
 example manifests of the contract, each rule above, and the schema case corpus. The corpus tests read every case
 from a folder on disk, compare its diagnostics with the expected ones, and pack and unpack each valid case. The
-`lux-theme` tests run `check --json` on every case and compare the diagnostics the same way. The colour
-tests compare the mapping with reference vectors, and the resolver tests cover every rule in the sections above. The
-`theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_manifest_fuzzer` and `theme_svg_fuzzer` targets are described in
-the [fuzz README](../../test/fuzz/README.md).
+`lux-theme` tests run `check --json` on every case and compare the diagnostics the same way. The corpus tests also
+give every case that is not an official one to `ThemeResolver::Create`, which must accept exactly the cases without
+diagnostics. The colour tests compare the mapping with reference vectors, and the resolver tests cover every rule in
+the sections above. The `theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_manifest_fuzzer`,
+`theme_resolver_fuzzer` and `theme_svg_fuzzer` targets are described in the [fuzz README](../../test/fuzz/README.md).
