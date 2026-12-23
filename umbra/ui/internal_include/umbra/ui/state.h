@@ -173,6 +173,13 @@ struct Picture {
   friend bool operator==(const Picture&, const Picture&) = default;
 };
 
+struct TimeChoice {
+  TimeMode mode = TimeMode::kElapsedTotal;
+  TimeMode configured = TimeMode::kElapsedTotal;
+  std::size_t position = 0;
+  friend bool operator==(const TimeChoice&, const TimeChoice&) = default;
+};
+
 struct UiState {
   Media media;
   Picture picture;
@@ -184,6 +191,8 @@ struct UiState {
   PipRequestRegion pip_request;
   ScrubRegion scrub;
   FocusRegion focus;
+  std::optional<double> track_distance_px;
+  std::optional<TimeChoice> time_choice;
   std::vector<CustomControl> custom;
   std::shared_ptr<const MenuNode> menu_root;
   std::vector<Announcement> announcements;
@@ -205,6 +214,8 @@ template <class Alternative, class... Ts>
 [[nodiscard]] bool CanSeek(const UiState& state);
 [[nodiscard]] bool PlaybackAvailable(const UiState& state);
 [[nodiscard]] bool ProviderOwnsInput(const UiState& state);
+[[nodiscard]] TimeMode EffectiveTimeMode(const UiState& state,
+                                         const UiConfig& config);
 [[nodiscard]] Micros ExtrapolatePlayhead(const Media& media, Micros at_us);
 [[nodiscard]] Micros ClampToWindow(const Media& media, Micros position_us);
 [[nodiscard]] double EffectiveRate(const UiState& state);

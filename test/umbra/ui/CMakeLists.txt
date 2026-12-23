@@ -16,6 +16,7 @@ add_executable(umbra_ui_unittests
   golden_test.cc
   layout_test.cc
   player_menu_test.cc
+  progress_test.cc
   sizing_test.cc
   view_model_json_test.cc)
 target_link_libraries(umbra_ui_unittests PRIVATE
