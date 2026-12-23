@@ -8,7 +8,9 @@
 #include <string>
 #include <vector>
 
+#include "animation_spec.h"
 #include "umbra/base/json.h"
+#include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/svg_icon.h"
@@ -60,9 +62,16 @@ struct ThemeData {
   std::map<std::string, OptionData> options;
   std::map<std::string, TokenFile> token_files;
   std::map<std::string, base::JsonValue> settings;
+  AnimationSet animations;
   std::map<std::string, std::map<std::string, std::string>> route_controls;
   std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
 };
+
+bool ResolveAnimations(const ThemeData& data,
+                       const std::map<std::string, Candidate>& tokens,
+                       Palette palette, bool reduced_motion,
+                       std::vector<Diagnostic>& diagnostics,
+                       std::map<std::string, ResolvedAnimation>& animations);
 
 bool CheckContrast(const Contract& contract,
                    const std::map<std::string, Candidate>& tokens,

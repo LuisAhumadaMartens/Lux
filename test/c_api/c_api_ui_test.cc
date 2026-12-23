@@ -1107,8 +1107,12 @@ class CApiUiThemeTest : public CApiUiTest {
         manifest, contract, PassingColours());
     for (auto& [path, content] : files) {
       if (path.starts_with("icons/") && path.ends_with(".svg")) {
-        content =
-            R"(<svg viewBox="0 0 24 24"><path d="M2 2L22 2L22 22Z"/></svg>)";
+        constexpr std::string_view kFixture = R"(d="M 1 1 L 5 1 L 5 5 Z")";
+        constexpr std::string_view kTriangle = R"(d="M2 2L22 2L22 22Z")";
+        for (std::size_t at = content.find(kFixture); at != std::string::npos;
+             at = content.find(kFixture, at + kTriangle.size())) {
+          content.replace(at, kFixture.size(), kTriangle);
+        }
       }
     }
     std::vector<umbra::theme::Diagnostic> diagnostics;
