@@ -193,10 +193,12 @@ func visitEveryLuxSetting(_ visitor: inout some LuxSettingVisitor) throws {
     try visitor.visit(LuxSettings.tracksAudioPreferredLanguages)
     try visitor.visit(LuxSettings.uiControlsAutoHideMs)
     try visitor.visit(LuxSettings.uiControlsHidden)
+    try visitor.visit(LuxSettings.uiControlsIdle)
     try visitor.visit(LuxSettings.uiControlsOrder)
     try visitor.visit(LuxSettings.uiControlsRtlLayout)
     try visitor.visit(LuxSettings.uiControlsSeekStepMs)
     try visitor.visit(LuxSettings.uiControlsVolumeStep)
+    try visitor.visit(LuxSettings.uiDoubleTapSeekDevices)
     try visitor.visit(LuxSettings.uiDoubleTapSeekEnabled)
     try visitor.visit(LuxSettings.uiLayoutDesktop)
     try visitor.visit(LuxSettings.uiLayoutMobile)
@@ -205,13 +207,22 @@ func visitEveryLuxSetting(_ visitor: inout some LuxSettingVisitor) throws {
     try visitor.visit(LuxSettings.uiPipAutoEnter)
     try visitor.visit(LuxSettings.uiPipEnabled)
     try visitor.visit(LuxSettings.uiPipMirrorCaptions)
+    try visitor.visit(LuxSettings.uiProgressKnob)
+    try visitor.visit(LuxSettings.uiProgressPreview)
+    try visitor.visit(LuxSettings.uiProgressProximityPx)
+    try visitor.visit(LuxSettings.uiProgressRest)
+    try visitor.visit(LuxSettings.uiProgressSegments)
+    try visitor.visit(LuxSettings.uiProgressWake)
     try visitor.visit(LuxSettings.uiSpinnerDelayMs)
+    try visitor.visit(LuxSettings.uiSurfaceGlassEnabled)
     try visitor.visit(LuxSettings.uiThemeId)
     try visitor.visit(LuxSettings.uiThemeOptions)
     try visitor.visit(LuxSettings.uiThemePublishers)
     try visitor.visit(LuxSettings.uiThemeSignature)
     try visitor.visit(LuxSettings.uiThemeTrustMaxAgeDays)
     try visitor.visit(LuxSettings.uiThemeTrustUpdateUrl)
+    try visitor.visit(LuxSettings.uiTimeMode)
+    try visitor.visit(LuxSettings.uiTimeToggle)
     try visitor.visit(LuxSettings.uiTvSeekStepMs)
 }
 
@@ -220,4 +231,4 @@ protocol LuxSettingVisitor {
     mutating func visit<Value: Sendable & Equatable>(_ key: LuxSettingKey<Value>) throws
 }
 
-let luxSettingCount = 211
+let luxSettingCount = 222
