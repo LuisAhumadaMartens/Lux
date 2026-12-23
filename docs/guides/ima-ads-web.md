@@ -314,6 +314,9 @@ The [Web ad matrix workflow](../process.md#continuous-integration) runs
 | Remote | On the TV layout the up arrow brings focus back to Skip and Enter presses it |
 | Shortcut | `k` during a break does not start the content |
 | Breaks | A mid-roll and a post-roll hold the content, and the content ends after the post-roll |
+| Pod | Hit-test sampling finds nothing over the ad at the first, middle and last position of a pod, before and after Skip is offered |
+| Resize | A narrower viewport, the old viewport, fullscreen and inline each resize the ad within one frame of the player |
+| OMID | A verification script run by IMA reads the access mode `limited` by default, and `full` when the setting asks for it |
 | Canary | An invisible overlay is reported, and a painted one takes the click, so the matrix cannot miss a masked ad |
 
 The same file also checks the loader against the real SDK in the desktop profile: the settings above reach
@@ -365,10 +368,12 @@ report per browser, which the [compatibility matrix](../../tools/compatibility/R
 The desktop player has no production ad caller, so the matrix has no desktop rows. Real devices wait for D-22.
 
 The golden recordings do not cover Safari itself. IMA does not run on the WebCodecs path, so there is no sequence for
-it ([ADR-0075](../adr/0075-create-the-web-ima-provider-from-one-attach-call-after-the-output-commits.md)). Restoring the MSE source after IMA has used the content element matters only with
-`ads.ima.custom_playback.enabled` on, and is not covered. Hit-test sampling on every browser in D-22, the sample-tag
-clicks in mobile emulation and the check that the access mode reaches a live request URL need hosted browser runs
-against IMA itself ([#175](https://github.com/LuisAhumadaMartens/lux/issues/175)).
+it ([ADR-0075](../adr/0075-create-the-web-ima-provider-from-one-attach-call-after-the-output-commits.md)). Restoring
+the MSE source after IMA has used the content element matters only with `ads.ima.custom_playback.enabled` on, and is
+not covered. The matrix samples hit tests and reads the access mode in Playwright builds, Chrome and Edge against
+fixture tags, and the run against Google's live sample tag only skips one pre-roll. The sample-tag clicks in mobile
+emulation and the check that the access mode reaches a live request URL need hosted browser runs against IMA itself
+([#175](https://github.com/LuisAhumadaMartens/lux/issues/175)).
 
 Both iPhone custom-playback modes need a physical device, because emulation has neither Safari's element behaviour nor
 its safe areas. Run this checklist for an iPhone in Safari with `ads.ima.custom_playback.enabled` off and then on:
