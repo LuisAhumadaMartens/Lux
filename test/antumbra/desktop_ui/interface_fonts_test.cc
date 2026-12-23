@@ -105,7 +105,8 @@ TEST(TimecodeCellTest, TextThatIsNotADigitKeepsItsAdvance) {
 }
 
 TEST(TimecodeCellTest, DigitsMissingFromTheFontTakeTheFallbackCell) {
-  auto arabic = TextShaper::Create(*Fixture("noto_sans_arabic_subset.ttf"));
+  const auto bytes = Fixture("noto_sans_arabic_subset.ttf");
+  auto arabic = TextShaper::Create(*bytes);
   ASSERT_TRUE(arabic.ok());
   EXPECT_FLOAT_EQ((*arabic)->DigitCell(), 0.0F);
   const std::shared_ptr<TextShaper> inter = Inter(false);
