@@ -69,16 +69,17 @@ class LuxPlayerFlowTest {
         runTest {
             val received = mutableListOf<LuxQueueEntry.Event>()
             backgroundScope.launch(eager()) { player.events.collect { received.add(it) } }
-            bindings.errorCode = ErrorCode.entries.first().code
-            bindings.errorMessage = "broken"
+            bindings.errorCode = LuxMediaErrorCode.SourceNotSupported.value
+            bindings.errorMessage = "LUX-4001: broken"
             bindings.emit(LuxEventType.Error, detail = "why", error = 4)
 
             player.drain()
 
             assertEquals(LuxEventType.Error, received.single().event.type)
             assertEquals("why", received.single().detail)
-            assertEquals("broken", player.playbackState.value.error?.message)
-            assertNotNull(player.playbackState.value.error?.code)
+            assertEquals("LUX-4001: broken", player.playbackState.value.error?.message)
+            assertEquals(LuxMediaErrorCode.SourceNotSupported, player.playbackState.value.error?.code)
+            assertEquals(ErrorCode.CodecUnsupported, player.playbackState.value.error?.detail)
         }
 
     @Test

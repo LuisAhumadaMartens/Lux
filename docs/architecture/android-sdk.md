@@ -24,6 +24,12 @@ or `load()` discards the events that Lux has not yet delivered. After `close()` 
 
 Java callers, and Kotlin callers that do not use coroutines, set `LuxPlayer.listener` instead.
 
+## Errors
+
+`LuxPlayerError.code` is the media error code of HTML's `MediaError`: aborted, network, decode or source not
+supported. `detail` is the catalogue code, read from the `LUX-` number that starts the message, and `rawCode` is the
+number that the C API reports.
+
 ## Suspending calls
 
 - `prepare(source)` sets the source, loads it and returns at `loadedmetadata`. A load error throws

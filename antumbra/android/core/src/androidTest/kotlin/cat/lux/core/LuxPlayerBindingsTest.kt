@@ -59,7 +59,7 @@ class LuxPlayerBindingsTest {
         assertEquals(generated.size, native.size)
         assertEquals(generated.toSet(), native.toSet())
         for (code in native) {
-            assertEquals(code, LuxPlayerError(code, "").code?.code)
+            assertEquals(code, LuxPlayerError(0, "LUX-$code").detail?.code)
         }
     }
 
@@ -89,7 +89,8 @@ class LuxPlayerBindingsTest {
                 assertTrue(player.paused)
                 assertFalse(player.ended)
                 assertTrue(player.buffered.isEmpty())
-                assertEquals(ErrorCode.CodecUnsupported, player.error?.code)
+                assertEquals(LuxMediaErrorCode.SourceNotSupported, player.error?.code)
+                assertEquals(ErrorCode.CodecUnsupported, player.error?.detail)
                 assertNull(player.startDateMillis)
                 assertNull(player.liveLatency)
                 assertNotNull(player.statistics)

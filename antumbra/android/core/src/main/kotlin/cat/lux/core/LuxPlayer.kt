@@ -463,10 +463,25 @@ public enum class LuxCanPlayType(public val value: Int) {
 
 public data class LuxTimeRange(val start: Double, val end: Double)
 
-public data class LuxPlayerError(val rawCode: Int, val message: String) {
-    public val code: ErrorCode?
-        get() = ErrorCode.entries.firstOrNull { it.code == rawCode }
+public enum class LuxMediaErrorCode(public val value: Int) {
+    Aborted(1),
+    Network(2),
+    Decode(3),
+    SourceNotSupported(4),
 }
+
+public data class LuxPlayerError(val rawCode: Int, val message: String) {
+    public val code: LuxMediaErrorCode?
+        get() = LuxMediaErrorCode.entries.firstOrNull { it.value == rawCode }
+
+    public val detail: ErrorCode?
+        get() {
+            val number = catalogueCode.find(message)?.groupValues?.get(1)?.toInt()
+            return ErrorCode.entries.firstOrNull { it.code == number }
+        }
+}
+
+private val catalogueCode = Regex("^LUX-([0-9]{4})")
 
 internal const val LUX_STATUS_INVALID_ARGUMENT = 1
 
