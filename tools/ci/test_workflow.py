@@ -1023,7 +1023,7 @@ class AndroidWorkflowTest(unittest.TestCase):
         for fragment in ("-DANDROID_ABI=x86_64", "-DLUX_BUILD_TESTS=ON", "-DLUX_PORT=none",
                          "--target lux_android_native_tests",
                          "-Plux.abis=x86_64 :core:assembleDebugAndroidTest",
-                         "libc++_shared.so", "core-debug-androidTest.apk"):
+                         "libc++_shared.so", "lux-core-debug-androidTest.apk"):
             self.assertIn(fragment, text)
 
     def test_summary_job_checks_every_job_against_the_gate(self):
@@ -1651,6 +1651,14 @@ class FuzzContinuousWorkflowTest(unittest.TestCase):
         self.assertIn("tools/ci/fuzz_batch.py", runs)
         self.assertIn("--prune", runs)
         self.assertIn("--changed-files", runs)
+
+    def test_both_fuzz_jobs_compare_the_preset_with_the_inventory(self):
+        for name in ("ci.yml", "fuzz-continuous.yml"):
+            _, workflow = load(name)
+            runs = [step.get("run", "") for step in workflow["jobs"]["fuzz"]["steps"]]
+            self.assertTrue(
+                any("check_fuzz_inventory.py --build-dir build/fuzz" in run
+                    for run in runs), name)
 
     def test_checkouts_do_not_persist_credentials(self):
         for job in self.workflow["jobs"].values():
