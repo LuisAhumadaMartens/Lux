@@ -48,6 +48,7 @@ add_library(umbra_theme STATIC
   raster_scan.cc
   raster_stroke.cc
   resolver.cc
+  surface_resolve.cc
   svg_attributes.cc
   svg_icon.cc
   svg_path.cc

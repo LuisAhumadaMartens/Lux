@@ -5,7 +5,9 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -14,6 +16,7 @@
 #include "absl/status/statusor.h"
 #include "json_access.h"
 #include "umbra/base/json.h"
+#include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/svg_icon.h"
@@ -260,28 +263,208 @@ base::JsonValue IconNode(const SvgNode& node) {
       .Build();
 }
 
-base::JsonValue IconsBody(const ResolvedTheme& theme) {
-  base::JsonValue::Object icons;
-  if (theme.icons != nullptr) {
-    for (const auto& [name, icon] : *theme.icons) {
-      base::JsonValue::Array view_box;
-      for (const double edge : icon.view_box) {
-        view_box.push_back(Number(edge));
-      }
+base::JsonValue NumberArray(std::span<const double> numbers) {
+  base::JsonValue::Array items;
+  for (const double number : numbers) {
+    items.push_back(Number(number));
+  }
+  return Array(std::move(items));
+}
+
+base::JsonValue Drawings(const std::map<std::string, SvgIcon>* drawings) {
+  base::JsonValue::Object members;
+  if (drawings != nullptr) {
+    for (const auto& [name, drawing] : *drawings) {
       base::JsonValue::Array nodes;
-      for (const SvgNode& node : icon.nodes) {
+      for (const SvgNode& node : drawing.nodes) {
         nodes.push_back(IconNode(node));
       }
-      icons.push_back(base::JsonMember{
+      members.push_back(base::JsonMember{
           .key = name,
           .value = ObjectBuilder()
-                       .Add("view_box", Array(std::move(view_box)))
+                       .Add("view_box", NumberArray(drawing.view_box))
                        .Add("nodes", Array(std::move(nodes)))
                        .Build()});
     }
   }
+  return base::JsonValue{.value = std::move(members)};
+}
+
+base::JsonValue IconsBody(const ResolvedTheme& theme) {
   return ObjectBuilder()
-      .Add("icons", base::JsonValue{.value = std::move(icons)})
+      .Add("icons", Drawings(theme.icons.get()))
+      .Add("decorations", Drawings(theme.decorations.get()))
+      .Build();
+}
+
+base::JsonValue EasingValue(const ResolvedEasing& easing) {
+  switch (easing.kind) {
+    case EasingKind::kCurve:
+      return ObjectBuilder()
+          .Add("kind", Text("curve"))
+          .Add("curve", NumberArray(easing.curve))
+          .Build();
+    case EasingKind::kSamples:
+      return ObjectBuilder()
+          .Add("kind", Text("samples"))
+          .Add("samples", NumberArray(easing.samples))
+          .Build();
+    case EasingKind::kLinear:
+      break;
+  }
+  return ObjectBuilder().Add("kind", Text("linear")).Build();
+}
+
+base::JsonValue KeyframeValue(const ResolvedKeyframe& keyframe,
+                              AnimationProperty property, Palette palette) {
+  if (IsColourProperty(property)) {
+    return ColourValue(keyframe.colour, palette);
+  }
+  switch (property) {
+    case AnimationProperty::kPath:
+    case AnimationProperty::kClip:
+      return Text(keyframe.source);
+    case AnimationProperty::kTranslate:
+    case AnimationProperty::kScale:
+    case AnimationProperty::kTrim:
+      return NumberArray(keyframe.numbers);
+    default:
+      return Number(keyframe.numbers[0]);
+  }
+}
+
+base::JsonValue TrackValue(const ResolvedTrack& track, Palette palette) {
+  base::JsonValue::Array keyframes;
+  for (const ResolvedKeyframe& keyframe : track.keyframes) {
+    keyframes.push_back(
+        ObjectBuilder()
+            .Add("offset", Number(keyframe.offset))
+            .Add("value", KeyframeValue(keyframe, track.property, palette))
+            .Add("easing", EasingValue(keyframe.easing))
+            .Build());
+  }
+  return ObjectBuilder()
+      .Add("target", Text(track.target))
+      .Add("property", Text(PropertyName(track.property)))
+      .Add("origin", NumberArray(track.origin))
+      .Add("stop", Integer(track.stop))
+      .Add("stagger_ms", Integer(track.stagger_ms))
+      .Add("keyframes", Array(std::move(keyframes)))
+      .Build();
+}
+
+base::JsonValue AnimationsBody(const ResolvedTheme& theme) {
+  base::JsonValue::Object animations;
+  for (const auto& [slot, animation] : theme.animations) {
+    base::JsonValue::Array tracks;
+    for (const ResolvedTrack& track : animation.tracks) {
+      tracks.push_back(TrackValue(track, theme.palette));
+    }
+    animations.push_back(base::JsonMember{
+        .key = slot,
+        .value = ObjectBuilder()
+                     .Add("loop", Flag(animation.is_loop))
+                     .Add("alternate", Flag(animation.alternate))
+                     .Add("duration_ms", Integer(animation.duration_ms))
+                     .Add("delay_ms", Integer(animation.delay_ms))
+                     .Add("tracks", Array(std::move(tracks)))
+                     .Build()});
+  }
+  return ObjectBuilder()
+      .Add("palette", Text(PaletteIdentifier(theme.palette)))
+      .Add("animations", base::JsonValue{.value = std::move(animations)})
+      .Build();
+}
+
+base::JsonValue ParameterObject(
+    const std::map<std::string, double>& parameters) {
+  base::JsonValue::Object members;
+  for (const auto& [name, value] : parameters) {
+    members.push_back(base::JsonMember{.key = name, .value = Number(value)});
+  }
+  return base::JsonValue{.value = std::move(members)};
+}
+
+base::JsonValue OperationValue(const ResolvedFilterOperation& operation,
+                               Palette palette) {
+  ObjectBuilder builder;
+  builder.Add("op", Text(operation.op));
+  for (const auto& [name, value] : operation.parameters) {
+    builder.Add(name, Number(value));
+  }
+  for (const auto& [name, colour] : operation.colours) {
+    builder.Add(name, ColourValue(colour, palette));
+  }
+  return builder.Build();
+}
+
+base::JsonValue StackValue(const ResolvedFilterStack& stack, Palette palette) {
+  base::JsonValue::Array operations;
+  for (const ResolvedFilterOperation& operation : stack.operations) {
+    operations.push_back(OperationValue(operation, palette));
+  }
+  ObjectBuilder builder;
+  if (!stack.effect.empty()) {
+    builder.Add("effect",
+                ObjectBuilder()
+                    .Add("name", Text(stack.effect))
+                    .Add("parameters", ParameterObject(stack.effect_parameters))
+                    .Build());
+  }
+  builder.Add("operations", Array(std::move(operations)));
+  return builder.Build();
+}
+
+std::string_view SurfaceKindName(SurfaceKind kind) {
+  switch (kind) {
+    case SurfaceKind::kSolid:
+      return "solid";
+    case SurfaceKind::kScrim:
+      return "scrim";
+    case SurfaceKind::kGlass:
+      return "glass";
+    case SurfaceKind::kNone:
+      break;
+  }
+  return "none";
+}
+
+base::JsonValue SurfaceValue(const ResolvedSurface& surface, Palette palette) {
+  ObjectBuilder builder;
+  builder.Add("kind", Text(SurfaceKindName(surface.kind)));
+  if (surface.colour) {
+    builder.Add("color", ColourValue(*surface.colour, palette));
+  }
+  if (surface.tint) {
+    builder.Add("tint", ColourValue(*surface.tint, palette));
+  }
+  if (surface.fallback) {
+    builder.Add("fallback", ColourValue(*surface.fallback, palette));
+  }
+  if (!surface.filter.empty()) {
+    builder.Add("filter", Text(surface.filter));
+  }
+  if (!surface.decoration.empty()) {
+    builder.Add("decoration", Text(surface.decoration));
+  }
+  return builder.Build();
+}
+
+base::JsonValue SurfacesBody(const ResolvedTheme& theme) {
+  base::JsonValue::Object surfaces;
+  for (const auto& [name, surface] : theme.surfaces) {
+    surfaces.push_back(base::JsonMember{
+        .key = name, .value = SurfaceValue(surface, theme.palette)});
+  }
+  base::JsonValue::Object filters;
+  for (const auto& [name, stack] : theme.filters) {
+    filters.push_back(base::JsonMember{
+        .key = name, .value = StackValue(stack, theme.palette)});
+  }
+  return ObjectBuilder()
+      .Add("palette", Text(PaletteIdentifier(theme.palette)))
+      .Add("surfaces", base::JsonValue{.value = std::move(surfaces)})
+      .Add("filters", base::JsonValue{.value = std::move(filters)})
       .Build();
 }
 
@@ -320,6 +503,10 @@ std::string_view ThemeSectionName(ThemeSection section) {
       return "theme_tokens";
     case ThemeSection::kIcons:
       return "theme_icons";
+    case ThemeSection::kAnimations:
+      return "theme_animations";
+    case ThemeSection::kSurfaces:
+      return "theme_surfaces";
   }
   return {};
 }
@@ -344,6 +531,10 @@ std::string ProjectSection(const ResolvedTheme& theme, ThemeSection section) {
       return Serialise(TokensBody(theme));
     case ThemeSection::kIcons:
       return Serialise(IconsBody(theme));
+    case ThemeSection::kAnimations:
+      return Serialise(AnimationsBody(theme));
+    case ThemeSection::kSurfaces:
+      return Serialise(SurfacesBody(theme));
   }
   return "{}";
 }

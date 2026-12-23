@@ -21,9 +21,10 @@ Build tooling reads a folder from a checkout that stays fixed during the read. A
 bytes. The folder reader visits only the root and its four declared subdirectories.
 
 A set of files is a map from relative path to content. A diagnostic has a severity, a rule name such as
-`theme.limit.files`, the file, the member inside the file when there is one, and a message. The reader keeps up to 100
-diagnostics, followed by one warning, `theme.diagnostics.truncated`. The return value reports validation failure even
-when the diagnostic list is full.
+`theme.limit.files`, the file, the member inside the file when there is one, and a message. A list holds up to 100
+diagnostics, followed by one warning, `theme.diagnostics.truncated`. An error found after the list is full takes the
+place of the newest warning in it, so a rejected theme always lists an error. The return value reports validation failure
+even when the diagnostic list is full.
 
 ## The bundle format
 
@@ -268,10 +269,16 @@ background, and a failure rejects the selection like any other contrast error.
 `ResolvedTheme` also holds the icons: `ThemeResolver::Create` resolves every replaceable icon of the contract, from the
 theme or from the embedded set, and reads it with `ReadSvgIcon`, so a theme with an unreadable icon is not accepted
 (`theme.icon.resolve` and `theme.icon.invalid`). The icons do not depend on the selection and a snapshot shares them.
+The decorations are read and shared in the same way, and an unreadable one is `theme.decoration.invalid`.
 
-`umbra/theme/projection.h` serialises a `ResolvedTheme` into the three bodies of the theme sections of the
-[C ABI](ui-projection.md#theme-sections): `ProjectTheme` returns the palette, tokens and icons as canonical JSON, and
-`WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` is the abstract source that the UI handle of the
+A snapshot also holds the theme's surfaces and filter stacks. Each colour in them follows its alias through the token
+table of the selection, so overlays and integrator overrides reach a surface, and is then mapped into the selected
+palette. A reference to a token that the selection does not define, or to a token that is not a colour, rejects the
+selection (`theme.token.alias` or `theme.colour.invalid`), so registration finds it.
+
+`umbra/theme/projection.h` serialises a `ResolvedTheme` into the five bodies of the theme sections of the
+[C ABI](ui-projection.md#theme-sections): `ProjectTheme` returns the palette, tokens, icons, animations and surfaces as
+canonical JSON, and `WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` is the abstract source that the UI handle of the
 C ABI holds. `MakeThemeFeed` builds the one that owns a `ThemeResolver`, selects the first palette and re-resolves the
 theme when the renderer reports another gamut. The abstract class lives in the header so that the C ABI links no
 resolver code until a build attaches a theme.
@@ -313,6 +320,19 @@ change: the primitive, semantic and component tokens and their five contexts in 
 replaceable icon in `icons/`, a two-row layout for desktop and mobile and a TV variant, and the settings that the
 contract marks as required. `python3 tools/design/generate_theme_icons.py` writes the icon files from
 `design/icons/icons.json`, so the embedded fallback artwork and the theme's own icons cannot differ.
+
+Two more folders carry the other layouts of the prototype. Both began as the example manifests in
+`tools/design/fixtures/` and are starting points whose looks are free to change. Their token files and icons began as
+copies of those in `themes/classic/`; the icon generator does not rewrite them.
+
+| Folder | Layouts | Look |
+|--------|---------|------|
+| `themes/inline/` | `inline` on every layout class | One row with the track between the two times. The track is hidden until the pointer comes near, and the frame follows the picture's aspect ratio |
+| `themes/edge/` | `edge` on every class and `hybrid`, the mobile default | A track flush with the bottom edge under a glass dock, chapter segments, remaining time, a 21:9 frame that the picture covers, an ambient filter, and the `accent` and `dock` options |
+
+The official icons have no named parts and the volume icons differ in shape, so `themes/edge/` animates neither the
+parts of the error icon nor a morph between volume icons, unlike the example manifest it began from. It also bundles no
+font. `official_themes_test.cc` holds the rows and items of every layout.
 
 A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
 the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
@@ -393,10 +413,11 @@ tests.
 each path and file rule, round trips, canonical output, and a folder on disk. The manifest tests validate the three
 example manifests of the contract, each rule above, and the schema case corpus. The corpus tests read every case
 from a folder on disk, compare its diagnostics with the expected ones, and pack and unpack each valid case. The
-`lux-theme` tests run `check --json` on every case and compare the diagnostics the same way. The colour
-tests compare the mapping with reference vectors, and the resolver tests cover every rule in the sections above. The
-`theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_manifest_fuzzer` and `theme_svg_fuzzer` targets are described in
-the [fuzz README](../../test/fuzz/README.md).
+`lux-theme` tests run `check --json` on every case and compare the diagnostics the same way. The corpus tests also
+give every case that is not an official one to `ThemeResolver::Create`, which must accept exactly the cases without
+diagnostics. The colour tests compare the mapping with reference vectors, and the resolver tests cover every rule in
+the sections above. The `theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_manifest_fuzzer`,
+`theme_resolver_fuzzer` and `theme_svg_fuzzer` targets are described in the [fuzz README](../../test/fuzz/README.md).
 
 The library tests in `umbra_theme_unittests` cover default selection, identifiers, rejected entries and corrupt
 bundles. `umbra_embedded_themes_unittests` links a library built from the classic theme and a copy of it with
