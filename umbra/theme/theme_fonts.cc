@@ -301,7 +301,7 @@ std::map<std::string, FontSubsetRequest> RequestsByFile(
 }
 
 bool SubsetFace(const FontSanitiser& sanitiser, FontMode mode,
-                const FontSubsetter& subsetter,
+                const Woff2Encoder& encoder, const FontSubsetter& subsetter,
                 const FontSubsetRequest& request, const DeclaredFace& face,
                 const std::string& member, FontOutcome& outcome,
                 std::vector<Diagnostic>& diagnostics) {
@@ -317,6 +317,16 @@ bool SubsetFace(const FontSanitiser& sanitiser, FontMode mode,
            absl::StrCat("the font declares the reserved font name ", name,
                         " and its subset still carries it; subsetting is a "
                         "modification, so rename the font before packing"));
+  }
+  if (face.file.ends_with(".woff2")) {
+    std::optional<std::string> encoded =
+        encoder ? encoder(subset.bytes) : std::nullopt;
+    if (!encoded.has_value()) {
+      Report(diagnostics, Severity::kError, "theme.font.encode", face.file,
+             member, "the face could not be written as WOFF2");
+      return false;
+    }
+    subset.bytes = std::move(*encoded);
   }
   FontOutcome checked = sanitiser.Sanitise(subset.bytes, mode);
   if (!checked.ok) {
@@ -382,8 +392,9 @@ bool RewriteThemeFonts(ThemeFiles& files, const FontSanitiser& sanitiser,
         continue;
       }
       if ((mode == FontMode::kPack && subsetter &&
-           !SubsetFace(sanitiser, mode, subsetter, requests.at(face.file), face,
-                       member, outcome, diagnostics)) ||
+           !SubsetFace(sanitiser, mode, encoder, subsetter,
+                       requests.at(face.file), face, member, outcome,
+                       diagnostics)) ||
           !StoreFace(encoder, face, member, outcome, diagnostics)) {
         ok = false;
         continue;
