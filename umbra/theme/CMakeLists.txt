@@ -31,7 +31,10 @@ add_library(umbra_theme STATIC
   default_icons.cc
   folder.cc
   font_order.cc
+  font_sfnt.cc
+  font_spdx.cc
   manifest.cc
+  manifest_fonts.cc
   manifest_filters.cc
   manifest_layout.cc
   manifest_tokens.cc
@@ -42,7 +45,8 @@ add_library(umbra_theme STATIC
   svg_path.cc
   svg_shape.cc
   svg_writer.cc
-  theme_files.cc)
+  theme_files.cc
+  theme_fonts.cc)
 add_library(umbra::theme ALIAS umbra_theme)
 set_target_properties(umbra_theme PROPERTIES EXPORT_NAME "umbra::theme")
 target_include_directories(umbra_theme PUBLIC
@@ -57,5 +61,17 @@ target_link_libraries(umbra_theme
     absl::strings)
 lux_target_options(umbra_theme)
 lux_disable_exceptions(umbra_theme)
+if(TARGET ots::ots)
+  add_library(umbra_theme_font_sanitiser STATIC font_sanitiser.cc)
+  add_library(umbra::theme_font_sanitiser ALIAS umbra_theme_font_sanitiser)
+  target_link_libraries(umbra_theme_font_sanitiser
+    PUBLIC
+      umbra::theme
+    PRIVATE
+      ots::ots
+      absl::strings)
+  lux_target_options(umbra_theme_font_sanitiser)
+  lux_disable_exceptions(umbra_theme_font_sanitiser)
+endif()
 install(TARGETS umbra_theme EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")

@@ -24,8 +24,11 @@
 #include "umbra/theme/bundle.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/folder.h"
+#include "umbra/theme/font_sanitiser.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
+#include "woff2_encoder.h"
 
 namespace lux::theme_tool {
 namespace {
@@ -209,6 +212,14 @@ std::optional<std::string> DefaultOutput(const theme::ThemeFiles& files) {
   return absl::StrCat(*id_text, "-", *version_text, ".luxtheme");
 }
 
+bool SanitiseFonts(theme::ThemeFiles& files, theme::FontMode mode,
+                   Result& result) {
+  const std::unique_ptr<theme::FontSanitiser> sanitiser =
+      theme::CreateOpenTypeSanitiser();
+  return theme::RewriteThemeFonts(files, *sanitiser, mode, EncodeWoff2,
+                                  result.diagnostics);
+}
+
 bool WriteFileBytes(const std::string& path, std::string_view bytes) {
   std::ofstream stream(path, std::ios::binary | std::ios::trunc);
   stream.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
@@ -226,7 +237,8 @@ void Pack(const Options& options, theme::ThemeFiles files,
          "the manifest has no id and version to name the bundle");
     return;
   }
-  if (!theme::NormaliseSvgFiles(files, result.diagnostics)) {
+  if (!theme::NormaliseSvgFiles(files, result.diagnostics) ||
+      !SanitiseFonts(files, theme::FontMode::kPack, result)) {
     result.exit_code = kExitRejected;
     return;
   }
@@ -276,6 +288,15 @@ Result Execute(const Options& options, const Environment& env) {
   }
   if (options.command == Command::kPack) {
     Pack(options, *std::move(files), env, result);
+    return result;
+  }
+  theme::ThemeFiles sanitised = *std::move(files);
+  const theme::FontMode mode =
+      std::filesystem::is_regular_file(options.input, error)
+          ? theme::FontMode::kRuntime
+          : theme::FontMode::kPack;
+  if (!SanitiseFonts(sanitised, mode, result)) {
+    result.exit_code = kExitRejected;
   }
   return result;
 }

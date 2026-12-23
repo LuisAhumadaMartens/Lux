@@ -49,6 +49,7 @@
           "name": "libsrt",
           "default-features": false
         },
+        "ots",
         {
           "name": "sdl3",
           "default-features": false,
@@ -107,6 +108,12 @@
             "patent-free"
           ]
         }
+      ]
+    },
+    "theme-fonts": {
+      "description": "The OpenType Sanitizer for fonts in runtime themes",
+      "dependencies": [
+        "ots"
       ]
     },
     "tests": {

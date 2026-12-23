@@ -50,6 +50,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `steering_manifest_fuzzer` | The JSON content-steering manifest parser: arbitrary bytes give a bounded manifest or an error |
 | `theme_bundle_fuzzer` | The `.luxtheme` bundle reader: arbitrary bytes give a bounded set of theme files or diagnostics, a valid result packs again, and the manifest validator reads it |
 | `theme_colour_fuzzer` | Theme colours: any JSON value is read as a colour or rejected, and every accepted colour maps to finite channels from 0 to 1 in all three palettes |
+| `theme_font_fuzzer` | Theme fonts: arbitrary bytes through the table-directory reader, the glyph-instruction scan and strip, the SPDX expression parser and the OpenType-Sanitizer-backed checks in both modes; an accepted font has at most 2048 glyphs and, in either mode, no glyph instructions |
 | `theme_svg_fuzzer` | Theme SVG icons, including path data, basic shapes, and local paint references |
 | `source_sniffer_fuzzer` | The [source-type sniffer](../../docs/architecture/data-sources.md#source-type-detection): the 4 KiB to 64 KiB budget, the need-more-bytes contract and that extension and `Content-Type` never override a signature |
 | `png_decoder_fuzzer` | The PNG decoder behind the TTML image profile: corrupt chunks, deflate streams, filters, palettes and interlacing under tight size limits |

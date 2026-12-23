@@ -356,6 +356,17 @@
       ]
     },
     {
+      "name": "Theme fonts",
+      "sources": [
+        "umbra/theme/font_sanitiser.cc",
+        "umbra/theme/font_sfnt.cc",
+        "umbra/theme/font_spdx.cc"
+      ],
+      "targets": [
+        "theme_font_fuzzer"
+      ]
+    },
+    {
       "name": "Theme SVG icons",
       "sources": [
         "umbra/theme/svg_attributes.cc",
