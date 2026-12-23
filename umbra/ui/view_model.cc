@@ -184,8 +184,8 @@ bool VersionsDiffer(const ViewModel& lhs, const ViewModel& rhs) {
          lhs.announcements.version != rhs.announcements.version ||
          lhs.modes.version != rhs.modes.version ||
          lhs.layout.version != rhs.layout.version ||
-         lhs.size.version != rhs.size.version ||
-         lhs.progress.version != rhs.progress.version;
+         lhs.progress.version != rhs.progress.version ||
+         lhs.size.version != rhs.size.version;
 }
 
 ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
@@ -201,8 +201,8 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   next.focus = FocusOf(state, next.controls.controls, config);
   next.announcements.queue = state.announcements;
   next.modes = ModesOf(state, config);
-  next.size = SizeOf(state, config);
   next.progress = ProgressOf(state, config);
+  next.size = SizeOf(state, config);
   Bump(next.controls, previous.controls);
   Bump(next.menu, previous.menu);
   Bump(next.seek_bar, previous.seek_bar);
@@ -210,8 +210,8 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   Bump(next.announcements, previous.announcements);
   Bump(next.modes, previous.modes);
   Bump(next.layout, previous.layout);
-  Bump(next.size, previous.size);
   Bump(next.progress, previous.progress);
+  Bump(next.size, previous.size);
   return next;
 }
 

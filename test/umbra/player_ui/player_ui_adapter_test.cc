@@ -1209,6 +1209,26 @@ TEST_F(PlayerUiAdapterTest, ConfigDefaultsMatchTheSettingsSchema) {
             ui::AdKeyboardShortcuts::kMediaKeysOnly);
   EXPECT_EQ(config.default_seek_mode, ui::DefaultSeekMode::kAccurate);
   EXPECT_EQ(config.size, ui::SizingConfig{});
+}
+
+TEST_F(PlayerUiAdapterTest, ConfigFollowsTheSizingSettings) {
+  Attach();
+  SetUser("ui.size.mode", "dynamic");
+  SetUser("ui.size.aspect_ratio", "4:3");
+  SetUser("ui.size.dynamic.min_aspect_ratio", "4:5");
+  SetUser("ui.size.dynamic.max_aspect_ratio", "21:9");
+  SetUser("ui.size.dynamic.follow_ads", "true");
+  const ui::SizingConfig size = Config().size;
+  EXPECT_EQ(size.mode, ui::SizeMode::kDynamic);
+  EXPECT_EQ(size.aspect_ratio, (ui::AspectRatio{.width = 4, .height = 3}));
+  EXPECT_EQ(size.min_aspect_ratio, (ui::AspectRatio{.width = 4, .height = 5}));
+  EXPECT_EQ(size.max_aspect_ratio, (ui::AspectRatio{.width = 21, .height = 9}));
+  EXPECT_TRUE(size.follow_ads);
+}
+
+TEST_F(PlayerUiAdapterTest, ConfigDefaultsMatchTheProgressSettings) {
+  Attach();
+  const ui::UiConfig config = Config();
   EXPECT_EQ(config.progress_rest, ui::ProgressRest::kBuffered);
   EXPECT_EQ(config.progress_wake, ui::ProgressWake::kAlways);
   EXPECT_EQ(config.progress_proximity_px, 24);
@@ -1260,21 +1280,6 @@ TEST_F(PlayerUiAdapterTest, ConfigFollowsTheTimeSettings) {
   EXPECT_EQ(Config().time_mode, ui::TimeMode::kSplitTotal);
   SetUser("ui.time.mode", "remaining");
   EXPECT_EQ(Config().time_mode, ui::TimeMode::kRemaining);
-}
-
-TEST_F(PlayerUiAdapterTest, ConfigFollowsTheSizingSettings) {
-  Attach();
-  SetUser("ui.size.mode", "dynamic");
-  SetUser("ui.size.aspect_ratio", "4:3");
-  SetUser("ui.size.dynamic.min_aspect_ratio", "4:5");
-  SetUser("ui.size.dynamic.max_aspect_ratio", "21:9");
-  SetUser("ui.size.dynamic.follow_ads", "true");
-  const ui::SizingConfig size = Config().size;
-  EXPECT_EQ(size.mode, ui::SizeMode::kDynamic);
-  EXPECT_EQ(size.aspect_ratio, (ui::AspectRatio{.width = 4, .height = 3}));
-  EXPECT_EQ(size.min_aspect_ratio, (ui::AspectRatio{.width = 4, .height = 5}));
-  EXPECT_EQ(size.max_aspect_ratio, (ui::AspectRatio{.width = 21, .height = 9}));
-  EXPECT_TRUE(size.follow_ads);
 }
 
 TEST_F(PlayerUiAdapterTest, ConfigFollowsTheDefaultSeekModeSetting) {

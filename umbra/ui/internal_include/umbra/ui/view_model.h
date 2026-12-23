@@ -211,8 +211,8 @@ struct ViewModel {
   AnnouncementsSection announcements;
   ModesSection modes;
   LayoutSection layout;
-  SizeSection size;
   ProgressSection progress;
+  SizeSection size;
 };
 
 [[nodiscard]] std::vector<ControlView> DeriveControls(const UiState& state,
