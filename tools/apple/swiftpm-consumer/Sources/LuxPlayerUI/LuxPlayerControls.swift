@@ -47,6 +47,14 @@ public struct LuxPlayerControls: View {
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
                     LuxUIControlBar(model: model, icons: icons, theme: theme.onScrim, remote: remote, focus: $focused)
+                        .onGeometryChange(for: CGFloat.self) { proxy in
+                            proxy.size.height
+                        } action: { height in
+                            model.controlBarHeight = height
+                        }
+                        .onDisappear {
+                            model.controlBarHeight = 0
+                        }
                 }
             }
             if modes.spinner {

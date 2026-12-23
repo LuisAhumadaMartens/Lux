@@ -154,7 +154,7 @@ controls:
 
 ```swift
 ZStack {
-    LuxVideoView(player: player)
+    LuxVideoView(player: player, captionBottomInset: controls.controlBarHeight)
     LuxPlayerControls(model: controls)
 }
 ```
@@ -168,6 +168,15 @@ App Transport Security rules.
 
 The player runs its engine from a task on the main actor, which starts when you set a source and stops when you close
 the player.
+
+### Captions
+
+The view draws the caption and subtitle tracks whose mode is `showing`, so selecting a track in the controls menu or
+with `setTextTrackMode(_:at:)` is all an app does. `captionBottomInset` is the height the control bar covers at the
+bottom of the view; captions that would go under it move up. `captionOverrides` replaces the caption size, text colour
+and background tokens. What the viewer chooses under Subtitles and Captioning in the system settings replaces the
+author's styling field by field. The overlay is a view of the app, so it does not appear in the Picture in Picture
+window. See [Captions](../architecture/swiftui-renderer.md#captions) for what is drawn.
 
 ## Run the tests on a simulator
 

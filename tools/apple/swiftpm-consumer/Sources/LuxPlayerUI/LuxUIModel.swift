@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import LuxConsumer
 import Observation
@@ -7,6 +8,7 @@ import Observation
 public final class LuxUIModel {
     public private(set) var viewModel = LuxUIViewModel()
     public private(set) var failure: LuxError?
+    public internal(set) var controlBarHeight: CGFloat = 0
     public var effectHandler: ((LuxUIEffect) -> Void)?
     @ObservationIgnored public let messages: LuxUIMessages
     @ObservationIgnored private let ui: LuxUI
