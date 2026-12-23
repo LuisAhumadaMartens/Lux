@@ -7,6 +7,7 @@
 #include <numeric>
 #include <optional>
 
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 
 namespace penumbra::desktop {
@@ -14,6 +15,7 @@ namespace {
 
 constexpr int64_t kMaxDimension = std::numeric_limits<int32_t>::max();
 constexpr int64_t kMaxSampleAspectTerm = std::numeric_limits<int32_t>::max();
+constexpr double kMaxCoveredDimension = 32768.0;
 
 }
 
@@ -56,6 +58,83 @@ PixelRect FitInside(PixelRect bounds, DisplayAspect aspect) {
                    .y = bounds.y + ((bounds.height - fitted_height) / 2),
                    .width = fitted_width,
                    .height = fitted_height};
+}
+
+PixelRect CoverInside(PixelRect bounds, DisplayAspect aspect) {
+  if (bounds.width <= 0 || bounds.height <= 0 || aspect.numerator <= 0 ||
+      aspect.denominator <= 0) {
+    return PixelRect{.x = bounds.x, .y = bounds.y, .width = 0, .height = 0};
+  }
+  const double ratio = static_cast<double>(aspect.numerator) /
+                       static_cast<double>(aspect.denominator);
+  double width = bounds.width;
+  double height = bounds.height;
+  if (width / height >= ratio) {
+    height = width / ratio;
+  } else {
+    width = height * ratio;
+  }
+  const auto covered_width = static_cast<int32_t>(
+      std::clamp<double>(std::round(width), static_cast<double>(bounds.width),
+                         std::max<double>(kMaxCoveredDimension, bounds.width)));
+  const auto covered_height = static_cast<int32_t>(std::clamp<double>(
+      std::round(height), static_cast<double>(bounds.height),
+      std::max<double>(kMaxCoveredDimension, bounds.height)));
+  return PixelRect{
+      .x = bounds.x +
+           static_cast<int32_t>(std::floor(
+               static_cast<double>(bounds.width - covered_width) / 2.0)),
+      .y = bounds.y +
+           static_cast<int32_t>(std::floor(
+               static_cast<double>(bounds.height - covered_height) / 2.0)),
+      .width = covered_width,
+      .height = covered_height};
+}
+
+PixelRect IntersectPixelRects(PixelRect first, PixelRect second) {
+  const int64_t left = std::max<int64_t>(first.x, second.x);
+  const int64_t top = std::max<int64_t>(first.y, second.y);
+  const int64_t right =
+      std::min<int64_t>(static_cast<int64_t>(first.x) + first.width,
+                        static_cast<int64_t>(second.x) + second.width);
+  const int64_t bottom =
+      std::min<int64_t>(static_cast<int64_t>(first.y) + first.height,
+                        static_cast<int64_t>(second.y) + second.height);
+  if (right <= left || bottom <= top) {
+    return PixelRect{.x = static_cast<int32_t>(left),
+                     .y = static_cast<int32_t>(top),
+                     .width = 0,
+                     .height = 0};
+  }
+  return PixelRect{.x = static_cast<int32_t>(left),
+                   .y = static_cast<int32_t>(top),
+                   .width = static_cast<int32_t>(right - left),
+                   .height = static_cast<int32_t>(bottom - top)};
+}
+
+VideoPlacement PlaceVideoInTarget(PixelSize frame_size, PixelSize target,
+                                  Rational sample_aspect_ratio,
+                                  const std::optional<PixelRect>& bounds,
+                                  VideoFit fit) {
+  if (fit == VideoFit::kContain) {
+    const PixelRect picture =
+        FitVideoInTarget(frame_size, target, sample_aspect_ratio, bounds);
+    return VideoPlacement{.picture = picture, .visible = picture};
+  }
+  const PixelRect area = bounds.value_or(PixelRect{
+      .x = 0, .y = 0, .width = target.width, .height = target.height});
+  PixelRect picture = area;
+  if (fit == VideoFit::kCover) {
+    const DisplayAspect fallback{.numerator = frame_size.width,
+                                 .denominator = frame_size.height};
+    picture =
+        CoverInside(area, ComputeDisplayAspect(frame_size, sample_aspect_ratio)
+                              .value_or(fallback));
+  } else if (area.width <= 0 || area.height <= 0) {
+    picture = PixelRect{.x = area.x, .y = area.y, .width = 0, .height = 0};
+  }
+  return VideoPlacement{.picture = picture,
+                        .visible = IntersectPixelRects(picture, area)};
 }
 
 PixelRect FitVideoInTarget(PixelSize frame_size, PixelSize target,

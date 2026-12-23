@@ -362,6 +362,12 @@ enum class UiTimeMode {
   kRemaining,
 };
 
+enum class UiVideoFit {
+  kContain,
+  kCover,
+  kStretch,
+};
+
 enum class VideoHdrMode {
   kAuto,
   kSdr,
@@ -643,8 +649,9 @@ inline constexpr Key<std::string> kUiThemeTrustUpdateUrl{257};
 inline constexpr Key<UiTimeMode> kUiTimeMode{258};
 inline constexpr Key<std::vector<std::string>> kUiTimeToggle{259};
 inline constexpr Key<absl::Duration> kUiTvSeekStepMs{260};
-inline constexpr Key<VideoHdrMode> kVideoHdrMode{261};
-inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{262};
+inline constexpr Key<UiVideoFit> kUiVideoFit{261};
+inline constexpr Key<VideoHdrMode> kVideoHdrMode{262};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{263};
 
 [[nodiscard]] Registry GetRegistry();
 
@@ -1115,6 +1122,14 @@ struct EnumNames<UiTimeMode> {
       "split_total\n"
       "split_remaining\n"
       "remaining\n";
+};
+
+template <>
+struct EnumNames<UiVideoFit> {
+  static constexpr std::string_view kNames =
+      "contain\n"
+      "cover\n"
+      "stretch\n";
 };
 
 template <>
