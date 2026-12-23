@@ -15,6 +15,7 @@
 
 #include "absl/strings/escaping.h"
 #include "absl/strings/str_cat.h"
+#include "corpus_support.h"
 #include "gtest/gtest.h"
 #include "manifest_test_support.h"
 #include "penumbra/desktop/openssl_crypto_provider.h"
@@ -30,6 +31,9 @@ namespace {
 
 namespace theme = umbra::theme;
 namespace base = umbra::base;
+using theme::corpus_testing::CorpusCase;
+using theme::corpus_testing::LoadCorpus;
+using theme::corpus_testing::Materialise;
 using theme::manifest_testing::Edit;
 using theme::manifest_testing::FilesFor;
 using theme::manifest_testing::Parse;
@@ -681,6 +685,44 @@ TEST_F(LottieImportTest, ImportUsageErrorsExitWithTwo) {
   EXPECT_EQ(missing.status, kExitUsage);
   EXPECT_NE(missing.err.find("[theme.input.missing]"), std::string::npos)
       << missing.err;
+}
+
+TEST_F(ThemeToolTest, EveryCorpusCaseGivesItsExpectedDiagnostics) {
+  const std::vector<CorpusCase> cases = LoadCorpus();
+  ASSERT_FALSE(cases.empty());
+  for (const CorpusCase& corpus_case : cases) {
+    const std::filesystem::path folder = Materialise(corpus_case);
+    std::vector<std::string> arguments = {"check", "--json"};
+    if (corpus_case.official) {
+      arguments.emplace_back("--strict");
+    }
+    arguments.push_back(folder.string());
+    const Outcome outcome = Run(arguments);
+    std::filesystem::remove_all(folder);
+    const auto document = base::ParseJson(outcome.out, {});
+    ASSERT_TRUE(document.ok()) << corpus_case.name << "\n" << outcome.out;
+    const auto* diagnostics = std::get_if<base::JsonValue::Array>(
+        &document->Find("diagnostics")->value);
+    ASSERT_NE(diagnostics, nullptr) << corpus_case.name;
+    std::vector<std::string> actual;
+    for (const base::JsonValue& entry : *diagnostics) {
+      std::string rule = theme::corpus_testing::Text(entry, "rule");
+      if (rule == "theme.icon.omitted") {
+        if (!corpus_case.official) {
+          continue;
+        }
+        rule = "theme.icon.required";
+      }
+      actual.push_back(theme::corpus_testing::Text(entry, "severity") + " " +
+                       rule + " " + theme::corpus_testing::Text(entry, "file") +
+                       " " + theme::corpus_testing::Text(entry, "member"));
+    }
+    std::ranges::sort(actual);
+    EXPECT_EQ(actual, corpus_case.expected) << corpus_case.name;
+    EXPECT_EQ(outcome.status,
+              corpus_case.expected.empty() ? kExitOk : kExitRejected)
+        << corpus_case.name;
+  }
 }
 
 TEST_F(ThemeToolTest, UsageErrorsExitWithTwo) {

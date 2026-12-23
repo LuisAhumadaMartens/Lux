@@ -66,6 +66,7 @@ a dot, or use a character outside `a-z`, `0-9`, `.`, `_` and `-`. The rules are 
 No string in a JSON file may look like an address: `scheme://`, a leading `//`, or the schemes `data:`, `javascript:`,
 `file:`, `blob:`, `mailto:`, `tel:`, `about:`, `http:`, `https:` and `ftp:`. The diagnostic names the file and the
 member as a JSON Pointer (`theme.json.address`).
+The one exception is a `$schema` member at the root of a JSON file whose value starts with `https://`. Editors read it and the player never fetches it.
 
 ## SVG icons and decorations
 
@@ -256,6 +257,25 @@ The strict check for official themes is `ValidateTheme` with `ValidationOptions:
 theme omits is then a `theme.icon.required` error instead of a `theme.icon.omitted` warning. The `--strict` mode of the
 future `lux-theme check` command sets that option.
 
+## Official themes
+
+Official themes live in `themes/<name>/`, and `themes/index.json` lists them in order. The file holds `format`, which
+is `1`, and `themes`, a list of objects with exactly an `id` and a `path`. The first entry is the default look. The
+`id` is the reverse-DNS identifier of the theme and `path` is a lower-case folder name under `themes/`.
+`python3 tools/design/check_themes.py` rejects an index that is malformed, lists a folder that does not exist, lists
+a theme twice, or disagrees with the `id` in a manifest. It also rejects a folder under `themes/` that the index
+does not list. With `--tool` it runs `lux-theme check --strict` on every listed theme and fails on any error. A
+contrast warning does not fail the check.
+
+The first official theme is `themes/classic/`. It holds the look that Lux shipped before themes, with no visual
+change: the primitive, semantic and component tokens and their five contexts in `tokens/`, one icon file for each
+replaceable icon in `icons/`, a two-row layout for desktop and mobile and a TV variant, and the settings that the
+contract marks as required. `python3 tools/design/generate_theme_icons.py` writes the icon files from
+`design/icons/icons.json`, so the embedded fallback artwork and the theme's own icons cannot differ.
+
+A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
+the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
+
 ## Limits
 
 | Limit | Value | Rule |
@@ -296,6 +316,10 @@ directory under `cases` describes one theme as a change to `base`:
   `rule`, `file` and `member`. Messages are not part of the corpus. A case with no diagnostics must pass, and
   `theme.icon.omitted` warnings are not listed.
 
+`base` passes every contrast check, so a case with no diagnostics is accepted by `lux-theme check` as well as by the
+validator. Under `--strict`, which is how `lux-theme` checks an official theme, a missing icon is reported as
+`theme.icon.omitted` instead of `theme.icon.required`.
+
 A consumer copies `base`, applies the case and checks the folder. The corpus has no case whose paths differ only in
 letter case, because common file systems cannot hold both. The path rules for upper case are covered by the bundle
 tests.
@@ -305,7 +329,8 @@ tests.
 `umbra_theme_unittests` and the `Json` tests of `umbra_base_unittests` cover each limit at the limit and one past it,
 each path and file rule, round trips, canonical output, and a folder on disk. The manifest tests validate the three
 example manifests of the contract, each rule above, and the schema case corpus. The corpus tests read every case
-from a folder on disk, compare its diagnostics with the expected ones, and pack and unpack each valid case. The colour
+from a folder on disk, compare its diagnostics with the expected ones, and pack and unpack each valid case. The
+`lux-theme` tests run `check --json` on every case and compare the diagnostics the same way. The colour
 tests compare the mapping with reference vectors, and the resolver tests cover every rule in the sections above. The
 `theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_manifest_fuzzer` and `theme_svg_fuzzer` targets are described in
 the [fuzz README](../../test/fuzz/README.md).
