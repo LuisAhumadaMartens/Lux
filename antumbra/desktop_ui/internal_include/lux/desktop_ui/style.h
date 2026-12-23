@@ -3,8 +3,10 @@
 
 #include <cstdint>
 
+#include "absl/status/statusor.h"
 #include "lux/desktop_ui/geometry.h"
-#include "umbra/theme/resolver.h"
+#include "umbra/theme/feed.h"
+#include "umbra/theme/section_decode.h"
 
 namespace lux::desktop_ui {
 
@@ -49,7 +51,10 @@ struct Style {
   CubicBezier easing;
 };
 
-[[nodiscard]] Style StyleOf(const umbra::theme::ResolvedTheme& theme);
+[[nodiscard]] Style StyleOf(const umbra::theme::TokenMap& tokens);
+
+[[nodiscard]] absl::StatusOr<Style> StyleOf(
+    const umbra::theme::ThemeFeed& feed);
 
 }
 

@@ -6,6 +6,7 @@
 #include <optional>
 
 #include "umbra/settings/settings_keys.h"
+#include "umbra/ui/driver.h"
 
 namespace lux::desktop_ui {
 
@@ -15,6 +16,10 @@ bool SystemPrefersReducedMotion();
 
 bool ReducesMotion(umbra::settings::UiMotionReduce preference,
                    bool system_reduced);
+
+void ReportSystemMotion(umbra::ui::UiDriver& driver,
+                        umbra::settings::UiMotionReduce preference,
+                        bool system_reduced);
 
 class SystemMotionPreference {
  public:

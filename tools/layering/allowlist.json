@@ -5,7 +5,7 @@
         "name": "umbra",
         "root": "umbra",
         "rule": "Umbra depends only on the Penumbra interface and contains no OS, browser or vendor header (architecture overview, section 1, rule 1).",
-        "allow": ["cxx-standard-library", "c-standard-library", "abseil", "umbra", "penumbra-interface", "text-dependency-headers"]
+        "allow": ["cxx-standard-library", "c-standard-library", "abseil", "umbra", "penumbra-interface", "text-dependency-headers", "font-sanitiser-headers"]
       },
       {
         "name": "penumbra interface",
@@ -78,6 +78,11 @@
         "rationale": "ADR-0035 selects SheenBidi and libunibreak as the portable text algorithms used by Umbra's text layout implementation."
       },
       {
+        "id": "font-sanitiser-headers",
+        "patterns": ["opentype-sanitiser.h", "ots-memory-stream.h"],
+        "rationale": "ADR-0069 selects the OpenType Sanitizer to check and rewrite the fonts of themes. Only the umbra_theme_font_sanitiser library includes these headers."
+      },
+      {
         "id": "umbra",
         "patterns": ["umbra/*"],
         "rationale": "Umbra modules may include one another's headers; the rules for each module's own includes apply to its files."
@@ -123,7 +128,7 @@
         "name": "umbra",
         "targets": ["umbra::*"],
         "rule": "No Umbra target may reach a Penumbra port or a platform library, directly or transitively (architecture overview, section 1, rule 1).",
-        "allow": ["umbra-targets", "penumbra-interface-target", "abseil-targets", "threads", "text-library-targets"]
+        "allow": ["umbra-targets", "penumbra-interface-target", "abseil-targets", "threads", "text-library-targets", "font-sanitiser-targets"]
       },
       {
         "name": "penumbra interface",
@@ -202,6 +207,12 @@
         "patterns": ["*/libunibreak*", "*/unibreak.lib", "*/unibreakd.lib"],
         "traverse": false,
         "rationale": "ADR-0035 selects SheenBidi for Unicode bidirectional processing and libunibreak for line breaking in Umbra text layout."
+      },
+      {
+        "id": "font-sanitiser-targets",
+        "names": ["ots::ots"],
+        "traverse": false,
+        "rationale": "ADR-0069 selects the OpenType Sanitizer for the fonts of themes; it is a portable C++ library with no platform API of its own, and only the theme font sanitiser links it."
       },
       {
         "id": "lux-player-target",

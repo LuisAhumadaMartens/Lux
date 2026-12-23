@@ -515,7 +515,7 @@ TEST_P(DesktopUiGoldenTest, MirroredSettingsMenu) {
 
 TEST_P(DesktopUiGoldenTest, HighContrast) {
   RigOptions options;
-  options.ui.selection.contexts.high_contrast = true;
+  options.ui.contexts.high_contrast = true;
   RunGolden("high_contrast", testing::Focused, options);
 }
 
@@ -541,8 +541,9 @@ TEST_P(DesktopUiGoldenTest, TokenOverrideChangesTheImageWithoutCodeChanges) {
   testing::Playing(base->harness);
   const RgbaImage before = base->Render();
   RigOptions options;
-  options.ui.selection.token_overrides["player.seekbar.played"] =
-      R"("#ff8000")";
+  umbra::theme::Selection selection;
+  selection.token_overrides["player.seekbar.played"] = R"("#ff8000")";
+  options.ui.theme = testing::LoadedTheme(selection);
   std::unique_ptr<Rig> changed = MakeRig(options);
   ASSERT_NE(changed, nullptr);
   testing::Playing(changed->harness);
@@ -562,7 +563,7 @@ TEST_P(DesktopUiGoldenTest, TokenOverrideChangesTheImageWithoutCodeChanges) {
 
 TEST_P(DesktopUiGoldenTest, ReducedMotionKeepsTheSpinnerStill) {
   RigOptions options;
-  options.ui.selection.contexts.reduced_motion = true;
+  options.ui.contexts.reduced_motion = true;
   std::unique_ptr<Rig> rig = MakeRig(options);
   if (rig == nullptr) {
     return;

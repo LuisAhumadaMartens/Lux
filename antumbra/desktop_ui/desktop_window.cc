@@ -355,6 +355,17 @@ class DesktopWindow::Impl final
 #endif
   }
 
+  void ResizeAd() {
+#ifdef LUX_DESKTOP_ADS
+    int width = 0;
+    int height = 0;
+    if (ad_session_ &&
+        SDL_GetWindowSizeInPixels(window_->window->get(), &width, &height)) {
+      ad_session_->Resize(width, height);
+    }
+#endif
+  }
+
   void ResumeAd() {
 #ifdef LUX_DESKTOP_ADS
     if (!ad_call_active_ && OnAdControlSequence() && ad_session_) {
@@ -532,18 +543,14 @@ class DesktopWindow::Impl final
   }
 
   void ApplyTheme() {
-    if (theme_.resolver == nullptr) {
+    if (theme_.feed == nullptr) {
       return;
     }
-    umbra::theme::Selection selection;
-    selection.contexts = ui_->Theme().contexts;
-    selection.options = theme_request_.options;
-    const absl::Status applied = ui_->SetTheme(theme_.resolver, selection);
-    if (!applied.ok()) {
+    if (const absl::Status applied =
+            ui_->SetTheme(theme_.feed, ui_->Contexts());
+        !applied.ok()) {
       LUX_LOG(kRender, kWarning)
-          << "Cannot apply the theme options: " << applied.message();
-      selection.options.clear();
-      static_cast<void>(ui_->SetTheme(theme_.resolver, std::move(selection)));
+          << "Cannot apply the theme: " << applied.message();
     }
   }
 
@@ -569,6 +576,7 @@ class DesktopWindow::Impl final
         preference == umbra::settings::UiMotionReduce::kPlatform &&
         system_motion_.Reduced(driver_->NowMicros());
     ui_->SetReducedMotion(ReducesMotion(preference, system_reduced));
+    ReportSystemMotion(*driver_, preference, system_reduced);
   }
 
   void PresentFrame(std::int64_t lead_us) {
@@ -674,6 +682,9 @@ class DesktopWindow::Impl final
       DrainHostEffects();
       return !alive.Expired();
     }
+    if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
+      ResizeAd();
+    }
     if (ui_ != nullptr) {
       static_cast<void>(ui_->HandleEvent(event));
       if (alive.Expired()) {
@@ -688,16 +699,14 @@ class DesktopWindow::Impl final
   }
 
   void InitialiseUi() {
-    absl::StatusOr<std::unique_ptr<DesktopUi>> created =
-        DesktopUi::Create(*presenter_, *driver_,
-                          DesktopUiOptions{.theme = theme_.resolver,
-                                           .selection = {},
-                                           .locale = Locale::kEnglish});
+    absl::StatusOr<std::unique_ptr<DesktopUi>> created = DesktopUi::Create(
+        *presenter_, *driver_,
+        DesktopUiOptions{
+            .theme = theme_.feed, .contexts = {}, .locale = Locale::kEnglish});
     if (!created.ok()) {
       return;
     }
     ui_ = std::move(*created);
-    ApplyTheme();
     DesktopUi* const ui = ui_.get();
     ui_->SetAccessibilityBridge(CreatePlatformAccessibilityBridge(
         window_->window->get(), [ui](const AccessibilityRequest& request) {

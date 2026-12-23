@@ -1,0 +1,217 @@
+#include "umbra/theme/compiler.h"
+
+#include <array>
+#include <cstddef>
+#include <map>
+#include <memory>
+#include <optional>
+#include <ranges>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "umbra/theme/colour.h"
+#include "umbra/theme/compiled.h"
+#include "umbra/theme/feed.h"
+#include "umbra/theme/layout.h"
+#include "umbra/theme/options.h"
+#include "umbra/theme/projection.h"
+#include "umbra/theme/resolver.h"
+#include "umbra/theme/theme_files.h"
+
+namespace umbra::theme {
+
+namespace {
+
+void AppendNumber(std::string& output, size_t value) {
+  for (unsigned shift = 0; shift < 32; shift += 8) {
+    output.push_back(static_cast<char>((value >> shift) & 0xFFU));
+  }
+}
+
+void AppendText(std::string& output, std::string_view text) {
+  AppendNumber(output, text.size());
+  output.append(text);
+}
+
+std::vector<std::string> Entries(const OptionDeclarations& declared,
+                                 size_t combination) {
+  std::vector<std::string> entries;
+  for (const auto& [name, option] : std::views::reverse(declared)) {
+    entries.push_back(name + "=" +
+                      option.values.at(combination % option.values.size()));
+    combination /= option.values.size();
+  }
+  return entries;
+}
+
+template <typename T>
+class Table {
+ public:
+  size_t Index(const T& entry) {
+    const auto [found, added] = indices_.try_emplace(entry, ordered_.size());
+    if (added) {
+      ordered_.push_back(entry);
+    }
+    return found->second;
+  }
+
+  [[nodiscard]] const std::vector<T>& Ordered() const { return ordered_; }
+
+ private:
+  std::map<T, size_t> indices_;
+  std::vector<T> ordered_;
+};
+
+std::vector<size_t> Split(std::string_view body,
+                          Table<std::string>& fragments) {
+  static constexpr std::string_view kEnd = "},";
+  std::vector<size_t> pieces;
+  while (!body.empty()) {
+    const size_t found = body.find(kEnd);
+    const size_t length =
+        found == std::string_view::npos ? body.size() : found + kEnd.size();
+    pieces.push_back(fragments.Index(std::string(body.substr(0, length))));
+    body.remove_prefix(length);
+  }
+  return pieces;
+}
+
+void AppendTexts(std::string& output, const std::vector<std::string>& texts) {
+  AppendNumber(output, texts.size());
+  for (const std::string& text : texts) {
+    AppendText(output, text);
+  }
+}
+
+void AppendRegion(std::string& output, const LayoutRegion& region) {
+  AppendText(output, region.name);
+  AppendText(output, region.surface);
+  AppendNumber(output, region.rows.size());
+  for (const LayoutRow& row : region.rows) {
+    AppendNumber(output, row.items.size());
+    for (const LayoutItem& item : row.items) {
+      AppendNumber(output, static_cast<size_t>(item.kind));
+      AppendText(output, item.slot);
+      AppendNumber(output, item.grow ? 1 : 0);
+    }
+  }
+}
+
+void AppendLayouts(std::string& output, const LayoutSet& set) {
+  AppendNumber(output, set.layouts.size());
+  for (const ThemeLayout& layout : set.layouts) {
+    AppendText(output, layout.name);
+    AppendTexts(output, layout.classes);
+    AppendNumber(output, layout.slots.size());
+    for (const LayoutSlot& slot : layout.slots) {
+      AppendText(output, slot.name);
+      AppendTexts(output, slot.controls);
+    }
+    AppendText(output, layout.rest);
+    AppendNumber(output, layout.regions.size());
+    for (const LayoutRegion& region : layout.regions) {
+      AppendRegion(output, region);
+    }
+  }
+  AppendNumber(output, set.defaults.size());
+  for (const auto& [layout_class, name] : set.defaults) {
+    AppendText(output, layout_class);
+    AppendText(output, name);
+  }
+}
+
+std::optional<size_t> Combinations(const OptionDeclarations& declared) {
+  size_t combinations = 1;
+  for (const auto& [name, option] : declared) {
+    if (option.values.empty() ||
+        option.values.size() > kMaxOptionCombinations / combinations) {
+      return std::nullopt;
+    }
+    combinations *= option.values.size();
+  }
+  return combinations;
+}
+
+}
+
+std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
+                                        std::vector<Diagnostic>& diagnostics) {
+  const OptionDeclarations declared = resolver.Options();
+  const std::optional<size_t> combinations = Combinations(declared);
+  if (!combinations.has_value()) {
+    Report(diagnostics, Severity::kError, "theme.compile.options", "theme.json",
+           "/options",
+           "a compiled theme has at most " +
+               std::to_string(kMaxOptionCombinations) +
+               " combinations of option values");
+    return std::nullopt;
+  }
+  std::string id;
+  Table<std::string> fragments;
+  Table<std::vector<size_t>> bodies;
+  std::vector<size_t> variants;
+  for (size_t combination = 0; combination < *combinations; ++combination) {
+    for (const Palette palette : kPalettes) {
+      for (const FeedContexts& contexts : kCompiledContexts) {
+        Selection selection;
+        selection.options = Entries(declared, combination);
+        selection.palette = palette;
+        selection.contexts.high_contrast = contexts.high_contrast;
+        selection.contexts.reduced_motion = contexts.reduced_motion;
+        const std::shared_ptr<const ResolvedTheme> theme =
+            resolver.Resolve(selection, diagnostics);
+        if (theme == nullptr) {
+          return std::nullopt;
+        }
+        id = theme->id;
+        for (const std::string& body : ProjectTheme(*theme)) {
+          if (body.size() > kMaxCompiledBodyBytes) {
+            Report(diagnostics, Severity::kError, "theme.compile.size",
+                   "theme.json", "",
+                   "a compiled section is larger than the limit");
+            return std::nullopt;
+          }
+          variants.push_back(bodies.Index(Split(body, fragments)));
+        }
+      }
+    }
+  }
+  std::string output(kCompiledMagic);
+  AppendNumber(output, kCompiledFormat);
+  AppendNumber(output, static_cast<size_t>(kProjectionSchema));
+  AppendNumber(output, kThemeSectionCount);
+  AppendText(output, id);
+  AppendNumber(output, declared.size());
+  for (const auto& [name, option] : declared) {
+    AppendText(output, name);
+    AppendNumber(output, option.values.size());
+    size_t initial = 0;
+    for (size_t index = 0; index < option.values.size(); ++index) {
+      AppendText(output, option.values[index]);
+      if (option.values[index] == option.default_value) {
+        initial = index;
+      }
+    }
+    AppendNumber(output, initial);
+  }
+  AppendLayouts(output, resolver.Layouts());
+  AppendNumber(output, fragments.Ordered().size());
+  for (const std::string& fragment : fragments.Ordered()) {
+    AppendText(output, fragment);
+  }
+  AppendNumber(output, bodies.Ordered().size());
+  for (const std::vector<size_t>& body : bodies.Ordered()) {
+    AppendNumber(output, body.size());
+    for (const size_t fragment : body) {
+      AppendNumber(output, fragment);
+    }
+  }
+  AppendNumber(output, variants.size() / kThemeSectionCount);
+  for (const size_t body : variants) {
+    AppendNumber(output, body);
+  }
+  return output;
+}
+
+}

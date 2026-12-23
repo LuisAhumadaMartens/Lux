@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -18,6 +19,7 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
@@ -25,6 +27,8 @@
 
 namespace umbra::theme {
 namespace {
+
+constexpr double kNumberScale = 1e9;
 
 base::JsonValue Null() { return base::JsonValue{.value = nullptr}; }
 
@@ -36,8 +40,10 @@ base::JsonValue Flag(bool flag) { return base::JsonValue{.value = flag}; }
 
 base::JsonValue Number(double number) {
   std::array<char, 40> buffer{};
+  const double rounded =
+      (std::round(number * kNumberScale) / kNumberScale) + 0.0;
   const auto encoded =
-      std::to_chars(buffer.data(), std::to_address(buffer.end()), number);
+      std::to_chars(buffer.data(), std::to_address(buffer.end()), rounded);
   const std::string_view literal(buffer.data(), encoded.ptr);
   return base::JsonValue{
       .value =
@@ -477,6 +483,25 @@ class ResolverFeed final : public ThemeFeed {
                      std::vector<Diagnostic>& diagnostics) override {
     Selection next = selection_;
     next.palette = palette;
+    return Select(std::move(next), diagnostics);
+  }
+
+  bool SelectContexts(const FeedContexts& contexts,
+                      std::vector<Diagnostic>& diagnostics) override {
+    Selection next = selection_;
+    next.contexts.high_contrast = contexts.high_contrast;
+    next.contexts.reduced_motion = contexts.reduced_motion;
+    return Select(std::move(next), diagnostics);
+  }
+
+  [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
+
+  [[nodiscard]] const LayoutSet& Layouts() const override {
+    return resolver_->Layouts();
+  }
+
+ private:
+  bool Select(Selection next, std::vector<Diagnostic>& diagnostics) {
     if (!resolver_->Select(next, diagnostics)) {
       return false;
     }
@@ -485,42 +510,11 @@ class ResolverFeed final : public ThemeFeed {
     return true;
   }
 
-  [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
-
- private:
   std::unique_ptr<ThemeResolver> resolver_;
   Selection selection_;
   SectionBodies bodies_;
 };
 
-}
-
-std::string_view ThemeSectionName(ThemeSection section) {
-  switch (section) {
-    case ThemeSection::kPalette:
-      return "theme_palette";
-    case ThemeSection::kTokens:
-      return "theme_tokens";
-    case ThemeSection::kIcons:
-      return "theme_icons";
-    case ThemeSection::kAnimations:
-      return "theme_animations";
-    case ThemeSection::kSurfaces:
-      return "theme_surfaces";
-  }
-  return {};
-}
-
-std::string_view PaletteIdentifier(Palette palette) {
-  switch (palette) {
-    case Palette::kDisplayP3:
-      return "display-p3";
-    case Palette::kRec2020:
-      return "rec2020";
-    case Palette::kSrgb:
-      break;
-  }
-  return "srgb";
 }
 
 std::string ProjectSection(const ResolvedTheme& theme, ThemeSection section) {

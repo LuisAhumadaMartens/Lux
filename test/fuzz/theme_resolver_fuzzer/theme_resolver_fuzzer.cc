@@ -4,10 +4,13 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -37,7 +40,7 @@ struct BaseTheme {
 struct Script {
   Selection selection;
   std::string file;
-  bool corpus = false;
+  std::string theme;
 };
 
 void Require(bool condition) {
@@ -56,12 +59,28 @@ BaseTheme Load(const std::filesystem::path& folder, std::string replaced) {
   return BaseTheme{.files = *std::move(files), .replaced = std::move(replaced)};
 }
 
-const BaseTheme& Base(bool corpus) {
-  static const BaseTheme official =
-      Load(LUX_FUZZ_OFFICIAL_THEME, "tokens/components.tokens.json");
-  static const BaseTheme minimal =
-      Load(LUX_FUZZ_CORPUS_THEME, "tokens/base.tokens.json");
-  return corpus ? minimal : official;
+using BaseThemes = std::map<std::string, BaseTheme, std::less<>>;
+
+BaseThemes LoadBaseThemes() {
+  BaseThemes themes;
+  std::error_code error;
+  for (const std::filesystem::directory_entry& entry :
+       std::filesystem::directory_iterator(LUX_FUZZ_OFFICIAL_THEMES, error)) {
+    if (entry.is_directory()) {
+      themes.emplace(entry.path().filename().string(),
+                     Load(entry.path(), "tokens/components.tokens.json"));
+    }
+  }
+  Require(themes.contains("classic"));
+  themes.emplace("corpus",
+                 Load(LUX_FUZZ_CORPUS_THEME, "tokens/base.tokens.json"));
+  return themes;
+}
+
+const BaseTheme& Base(std::string_view name) {
+  static const BaseThemes themes = LoadBaseThemes();
+  const auto found = themes.find(name);
+  return found != themes.end() ? found->second : themes.find("classic")->second;
 }
 
 Palette ReadPalette(std::string_view name) {
@@ -101,7 +120,7 @@ void ReadLine(std::string_view key, std::string_view value, Script& script) {
   if (key == "file") {
     script.file = value;
   } else if (key == "theme") {
-    script.corpus = value == "corpus";
+    script.theme = value;
   } else if (key == "palette") {
     script.selection.palette = ReadPalette(value);
   } else if (key == "option") {
@@ -181,9 +200,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
       ReadScript(split == std::string_view::npos ? std::string_view()
                                                  : input.substr(split + 1));
   const bool corpus =
-      script.corpus ||
       document.find("tokens/base.tokens.json") != std::string_view::npos;
-  const BaseTheme& base = Base(corpus);
+  const BaseTheme& base = Base(corpus ? "corpus" : script.theme);
   ThemeFiles files = base.files;
   if (!document.empty()) {
     files[TargetFile(script, document, base)] = document;

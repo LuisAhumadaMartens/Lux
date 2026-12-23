@@ -49,7 +49,8 @@ diff and logs. Never post DRM licence URLs, tokens or ad unit credentials.
 
 Pull requests run change classification, workflow lint, settings, compatibility and conformance manifest checks,
 WebAssembly size and startup reporting, and the aggregate check `ci-ok`. The changed paths select C++ formatting,
-design token checks, documentation prose and the site build.
+design token checks, documentation prose and the site build. A change to a C++ source, header or desktop shader,
+tests included, also runs a debug build with GCC 15 on Linux and the generated shader check.
 Editing the pull request description does not restart CI.
 
 Apply the `full-ci` label to run the native licence inventories and remote conformance probe. It also enables
@@ -451,10 +452,11 @@ look. Each folder holds `theme.json`, `tokens/`, `icons/`, `preview.svg` and `LI
 pass `lux-theme check --strict`. The icons of a theme come from `design/icons/icons.json`: after changing that file,
 run `python3 tools/design/generate_theme_icons.py`, and `--check` fails on any difference. `python3
 tools/design/check_themes.py` checks the index against the folders; with `--tool <path to lux-theme>` it also runs
-the strict check on every listed theme and compares each committed bundle, `themes/<name>.luxtheme`, with a fresh
-`lux-theme pack`; add `--update` to rewrite the bundles after changing a theme. CI runs both whenever `design/`,
-`themes/` or `umbra/theme/` changes. The build embeds the bundles through `LUX_THEMES`, which lists theme folders and
-defaults to `themes/index.json`; the first is the default theme, and a build with a UI needs at least one.
+the strict check on every listed theme and compares each committed bundle, `themes/<name>.lux`, and compiled
+theme, `themes/<name>.luxc`, with a fresh `lux-theme pack` and `lux-theme compile`; add `--update` to rewrite both after
+changing a theme or the resolver. CI runs both whenever `design/`, `themes/` or `umbra/theme/` changes. The build
+embeds the compiled themes through `LUX_THEMES`, which lists theme folders and defaults to `themes/index.json`; the
+first is the default theme, and a build with a UI needs at least one.
 [The theme folder reference](docs/architecture/theme-bundle.md) describes the format.
 
 ### Settings

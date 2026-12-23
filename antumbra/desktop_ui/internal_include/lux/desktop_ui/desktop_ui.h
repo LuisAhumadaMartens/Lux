@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "absl/status/status.h"
@@ -26,15 +27,15 @@
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "umbra/player/text_track.h"
-#include "umbra/theme/resolver.h"
+#include "umbra/theme/feed.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/view_model.h"
 
 namespace lux::desktop_ui {
 
 struct DesktopUiOptions {
-  std::shared_ptr<const umbra::theme::ThemeResolver> theme;
-  umbra::theme::Selection selection;
+  std::shared_ptr<umbra::theme::ThemeFeed> theme;
+  umbra::theme::FeedContexts contexts;
   Locale locale = Locale::kEnglish;
 };
 
@@ -55,12 +56,12 @@ class DesktopUi {
   [[nodiscard]] const Layout& GetLayout() const { return layout_; }
   [[nodiscard]] const DrawList& GetDrawList() const { return draw_list_; }
   [[nodiscard]] const Style& CurrentStyle() const { return style_; }
-  [[nodiscard]] const umbra::theme::ResolvedTheme& Theme() const {
-    return *resolved_;
+  [[nodiscard]] const std::string& ThemeId() const { return theme_id_; }
+  [[nodiscard]] const umbra::theme::FeedContexts& Contexts() const {
+    return options_.contexts;
   }
-  absl::Status SetTheme(
-      std::shared_ptr<const umbra::theme::ThemeResolver> theme,
-      umbra::theme::Selection selection);
+  absl::Status SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
+                        const umbra::theme::FeedContexts& contexts);
   void SetReducedMotion(bool reduced);
   absl::Status SetInterfaceFont(std::vector<std::uint8_t> data);
   absl::Status SetSystemFont(std::vector<std::uint8_t> data);
@@ -96,7 +97,8 @@ class DesktopUi {
   penumbra::desktop::WindowPresenter& presenter_;
   umbra::ui::UiDriver& driver_;
   DesktopUiOptions options_;
-  std::shared_ptr<const umbra::theme::ResolvedTheme> resolved_;
+  std::string theme_id_;
+  std::string icons_body_;
   Style style_;
   StringCatalogue catalogue_;
   std::shared_ptr<const std::vector<std::uint8_t>> inherited_font_;

@@ -94,7 +94,7 @@ runs only on the control sequence, and a platform callback only posts a task to 
 
 | Piece | Behaviour |
 |-------|-----------|
-| Streams | One video stream in punch-out mode and one audio stream at most. H.264, HEVC and AV1 video and AAC, AC-3 and E-AC-3 audio, as far as the conversions go. Text streams, fragments, encrypted streams and a committed texture mode return `Unimplemented` at creation or write. |
+| Streams | One video stream in punch-out mode and one audio stream at most. H.264, HEVC and AV1 video and AAC, AC-3 and E-AC-3 audio, as far as the conversions go. Text streams, fragments, encrypted streams and a committed texture mode with video return `Unimplemented` at creation or write. A committed output mode concerns video, so a player with audio alone accepts `texture`, the mode its audio answers. |
 | Clock | The synchroniser. `GetSnapshot` reads it, `Seek` and `Flush` set it with `Hold`, and the controller decides when it runs. |
 | States | `PresentationController` with a video preroll of one sample, an audio preroll of 200 ms and a high watermark of `enqueue_ahead`. The events are those of the reference player. |
 | Grants | Sized from the missing time and the duration of the last sample, at most 30 video or 48 audio samples, and withheld while a full grant waits in the staging list. |
@@ -121,6 +121,7 @@ through the C ABI.
 | --- | --- |
 | Players | One player at a time. `CreatePlayer` builds a `SampleBufferSession` for the streams of the configuration (video, audio or both) with the session factory, hands it to `CreateSampleBufferPlayer` and wraps the result in a lease. A second player fails with `ResourceExhausted` until the first is destroyed. |
 | Display layer | `GetApplePlayerDisplayLayer(player)` returns the `AVSampleBufferDisplayLayer` of a player of this port, or null. The player retains it, so it outlives the session. |
+| Video output | `Port::SetVideoOutput` takes the host `CALayer*` and shows the layer of the current player inside it, as the [port contract](port-contract.md#video-output) describes. |
 | Control runner | The embedder's runner, set with `SetControlTaskRunner`. A port with none creates a serial dispatch queue on demand. A player cannot be created before one exists. |
 | Capabilities | The `AppleCapabilityProvider` answers, except that a supported video stream offers punch-out only, as ADR-0067 requires. `CanChangeType` is false for punch-out video, so Umbra recreates the player when the codec parameters change. |
 | Components | There are no decoder candidates, and the decoder and sink factories return `Unimplemented`: the renderers are the decoder and the output. |
@@ -176,10 +177,21 @@ and `enqueue_ahead` is set to its maximum so that feeding a whole clip never wai
 The suites that build players from the kit's synthetic streams reach the port through `PortHarness::AdaptPlayerConfig`.
 The Apple harness gives each synthetic stream the codec configuration of the fixture clip and the punch-out output
 mode, so the port builds real format descriptions; the four-byte samples are never decoded because the renderers of
-the stepped session discard them. The suites that need a data request hook, error injection, a clock step, texture
-output, a vsync or audio drive, an HTTP server or a truncation guard report their cases as skipped. The
-`penumbra_apple_conformance_report` test checks that no case fails, that the report lists no unexpected result and that
-the suites which can run in full did.
+the stepped session discard them. Error injection goes through `InjectApplePlayerErrorForTesting`, which delivers the
+event under the player's current seek ticket. The transport and byte-stream cases run against a loopback HTTP server
+inside the test process, through the port's own `URLSession` transport.
+
+The suites that need a data request hook, a clock step, texture output, a vsync or audio drive, a stepped transport,
+an elementary stream, a byte stream that the case can hold back, or a truncation guard report their cases as skipped.
+The `penumbra_apple_conformance_report` test checks that no case fails, that the report lists no unexpected result and
+that the suites and cases which can run did.
+
+The byte-stream provider sends `Accept-Encoding: identity` unless the caller set that header. `URLSession` otherwise
+offers compression on its own, and the provider refuses an encoded response because its byte offsets and length do not
+match the resource.
+
+A `URLSession` task names the protocol only in the metrics it gathers as it finishes, so the response head of this
+port reports the protocol as unknown and the completion metrics carry it.
 
 Three rules of the contract showed up while the suites were enabled. A write, an end of stream, a seek or a flush
 never makes the next grant usable before it returns: the player withholds grants during the call and issues them from a
@@ -190,9 +202,9 @@ AAC track, answers `kUnimplemented` without consuming the grant, which agrees wi
 
 ## Not covered yet
 
-The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead`, the HTTP, stream provider, component, error injection and
-truncation cases of the port conformance kit, and the runs on the reference devices (including a real background and
-foreground cycle) remain in
+The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead`, the component, elementary
+stream, stepped-transport and truncation cases of the port conformance kit, and the runs on the reference devices
+(including a real background and foreground cycle) remain in
 [#204](https://github.com/LuisAhumadaMartens/Lux/issues/204). The port activates the audio session through
 `ApplePortOptions::audio_session_factory`; it does not yet hand the display layer to a UI, which belongs to the
 SwiftUI renderer. The audio path is [#205](https://github.com/LuisAhumadaMartens/Lux/issues/205), described in

@@ -7,11 +7,14 @@
 #include <string>
 #include <variant>
 
+#include "absl/status/statusor.h"
 #include "lux/design_tokens/theme_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/resolver.h"
+#include "umbra/theme/section_decode.h"
 #include "umbra/theme/token_value.h"
 
 namespace lux::desktop_ui {
@@ -24,7 +27,7 @@ constexpr std::int64_t kSpinnerDurations = 3;
 
 class Reader {
  public:
-  explicit Reader(const umbra::theme::ResolvedTheme& theme) : theme_(&theme) {}
+  explicit Reader(const umbra::theme::TokenMap& tokens) : tokens_(&tokens) {}
 
   [[nodiscard]] float Pixels(TokenId id) const {
     const umbra::theme::ResolvedToken* token = Find(id);
@@ -78,9 +81,8 @@ class Reader {
 
  private:
   [[nodiscard]] const umbra::theme::ResolvedToken* Find(TokenId id) const {
-    const auto found =
-        theme_->tokens.find(std::string(design_tokens::TokenName(id)));
-    return found == theme_->tokens.end() ? nullptr : &found->second;
+    const auto found = tokens_->find(std::string(design_tokens::TokenName(id)));
+    return found == tokens_->end() ? nullptr : &found->second;
   }
 
   [[nodiscard]] static double Value(const umbra::base::JsonValue& value) {
@@ -92,13 +94,13 @@ class Reader {
     return token == nullptr ? 0 : Value(token->value);
   }
 
-  const umbra::theme::ResolvedTheme* theme_;
+  const umbra::theme::TokenMap* tokens_;
 };
 
 }
 
-Style StyleOf(const umbra::theme::ResolvedTheme& theme) {
-  const Reader read(theme);
+Style StyleOf(const umbra::theme::TokenMap& tokens) {
+  const Reader read(tokens);
   Style style;
   style.tight = read.Pixels(TokenId::kSpacingTight);
   style.small = read.Pixels(TokenId::kSpacingSmall);
@@ -144,6 +146,16 @@ Style StyleOf(const umbra::theme::ResolvedTheme& theme) {
       read.Microseconds(TokenId::kMotionDurationLong) * kSpinnerDurations;
   style.easing = read.Easing(TokenId::kMotionEasingStandard);
   return style;
+}
+
+absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed) {
+  const absl::StatusOr<umbra::theme::TokenMap> tokens =
+      umbra::theme::DecodeTokensSection(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kTokens)));
+  if (!tokens.ok()) {
+    return tokens.status();
+  }
+  return StyleOf(*tokens);
 }
 
 }

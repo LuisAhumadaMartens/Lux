@@ -29,7 +29,8 @@
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/port_types.h"
 #include "umbra/player/text_track.h"
-#include "umbra/theme/resolver.h"
+#include "umbra/theme/feed.h"
+#include "umbra/theme/section_decode.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
@@ -55,15 +56,15 @@ absl::StatusOr<std::unique_ptr<DesktopUi>> DesktopUi::Create(
   }
   ui->overlay_ = *std::move(overlay);
   ui->overlay_->SetInterfaceFaces(fonts->face, fonts->system_face);
-  std::shared_ptr<const umbra::theme::ThemeResolver> theme = options.theme;
+  std::shared_ptr<umbra::theme::ThemeFeed> theme = options.theme;
   if (theme == nullptr) {
     absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{});
     if (!opened.ok()) {
       return opened.status();
     }
-    theme = std::move(opened->resolver);
+    theme = std::move(opened->feed);
   }
-  if (absl::Status themed = ui->SetTheme(std::move(theme), options.selection);
+  if (absl::Status themed = ui->SetTheme(std::move(theme), options.contexts);
       !themed.ok()) {
     return themed;
   }
@@ -92,41 +93,57 @@ DesktopUi::~DesktopUi() {
   presenter_.SetOverlaySource(nullptr);
 }
 
-absl::Status DesktopUi::SetTheme(
-    std::shared_ptr<const umbra::theme::ThemeResolver> theme,
-    umbra::theme::Selection selection) {
+absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
+                                 const umbra::theme::FeedContexts& contexts) {
   if (theme == nullptr) {
     return absl::InvalidArgumentError("A theme is required");
   }
   std::vector<umbra::theme::Diagnostic> diagnostics;
-  std::shared_ptr<const umbra::theme::ResolvedTheme> resolved =
-      theme->Resolve(selection, diagnostics);
-  if (resolved == nullptr) {
+  if (!theme->SelectContexts(contexts, diagnostics)) {
     return absl::InvalidArgumentError(
         diagnostics.empty() ? std::string("The theme cannot be resolved")
                             : diagnostics.front().message);
   }
-  if (resolved->icons != nullptr &&
-      (resolved_ == nullptr || resolved_->icons != resolved->icons)) {
-    if (absl::Status icons = overlay_->SetIcons(*resolved->icons);
-        !icons.ok()) {
-      return icons;
+  const umbra::theme::SectionBodies& bodies = theme->Bodies();
+  const auto body =
+      [&bodies](umbra::theme::ThemeSection section) -> const std::string& {
+    return bodies.at(static_cast<std::size_t>(section));
+  };
+  absl::StatusOr<std::string> id =
+      umbra::theme::DecodeThemeId(body(umbra::theme::ThemeSection::kPalette));
+  if (!id.ok()) {
+    return id.status();
+  }
+  const absl::StatusOr<Style> style = StyleOf(*theme);
+  if (!style.ok()) {
+    return style.status();
+  }
+  const std::string& icons = body(umbra::theme::ThemeSection::kIcons);
+  if (icons != icons_body_) {
+    const absl::StatusOr<umbra::theme::IconMap> decoded =
+        umbra::theme::DecodeIconsSection(icons);
+    if (!decoded.ok()) {
+      return decoded.status();
     }
+    if (absl::Status drawn = overlay_->SetIcons(*decoded); !drawn.ok()) {
+      return drawn;
+    }
+    icons_body_ = icons;
   }
   options_.theme = std::move(theme);
-  options_.selection = std::move(selection);
-  resolved_ = std::move(resolved);
-  style_ = StyleOf(*resolved_);
+  options_.contexts = contexts;
+  theme_id_ = *std::move(id);
+  style_ = *style;
   return absl::OkStatus();
 }
 
 void DesktopUi::SetReducedMotion(bool reduced) {
-  if (options_.selection.contexts.reduced_motion == reduced) {
+  if (options_.contexts.reduced_motion == reduced) {
     return;
   }
-  umbra::theme::Selection selection = options_.selection;
-  selection.contexts.reduced_motion = reduced;
-  static_cast<void>(SetTheme(options_.theme, std::move(selection)));
+  umbra::theme::FeedContexts contexts = options_.contexts;
+  contexts.reduced_motion = reduced;
+  static_cast<void>(SetTheme(options_.theme, contexts));
 }
 
 absl::Status DesktopUi::ApplyInterfaceFonts(

@@ -27,6 +27,7 @@
 #include "umbra/theme/default_icons.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/manifest.h"
+#include "umbra/theme/options.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
@@ -121,6 +122,7 @@ class Loader {
     data_->base_files = StringList(Member(*tokens, "base"));
     ReadContexts(*tokens);
     ReadOptions(manifest);
+    ReadSettings(manifest);
     ReadRouteControls(manifest);
     if (const base::JsonValue::Object* filters =
             AsObject(Member(manifest, "filters"))) {
@@ -160,6 +162,20 @@ class Loader {
     }
   }
 
+  void ReadSettings(const base::JsonValue::Object& manifest) {
+    for (const auto& [member, key] : data_->contract.member_settings) {
+      if (const base::JsonValue* value = Member(manifest, member)) {
+        data_->settings[key] = *value;
+      }
+    }
+    if (const base::JsonValue::Object* settings =
+            AsObject(Member(manifest, "settings"))) {
+      for (const base::JsonMember& setting : *settings) {
+        data_->settings[setting.key] = setting.value;
+      }
+    }
+  }
+
   void ReadOptions(const base::JsonValue::Object& manifest) {
     const base::JsonValue::Object* options =
         AsObject(Member(manifest, "options"));
@@ -183,6 +199,25 @@ class Loader {
         for (const base::JsonMember& entry : *files) {
           data.files[entry.key] = StringList(&entry.value);
         }
+      }
+      ReadOptionSettings(*body, data);
+    }
+  }
+
+  static void ReadOptionSettings(const base::JsonValue::Object& body,
+                                 OptionData& data) {
+    const base::JsonValue::Object* overlays =
+        AsObject(Member(body, "settings"));
+    if (overlays == nullptr) {
+      return;
+    }
+    for (const base::JsonMember& overlay : *overlays) {
+      const base::JsonValue::Object* values = AsObject(&overlay.value);
+      if (values == nullptr) {
+        continue;
+      }
+      for (const base::JsonMember& setting : *values) {
+        data.settings[overlay.key][setting.key] = setting.value;
       }
     }
   }
@@ -248,6 +283,17 @@ class Loader {
   std::vector<Diagnostic>* diagnostics_;
   bool ok_ = true;
 };
+
+OptionDeclarations Declarations(const ThemeData& data) {
+  OptionDeclarations declared;
+  for (const auto& [name, option] : data.options) {
+    declared.emplace(
+        name,
+        DeclaredOption{.values = {option.values.begin(), option.values.end()},
+                       .default_value = option.default_value});
+  }
+  return declared;
+}
 
 std::string DescribeContexts(const Contexts& contexts) {
   return absl::StrCat("scheme=", contexts.scheme,
@@ -348,38 +394,9 @@ class Resolution {
   }
 
   void ReadOptions() {
-    std::map<std::string, std::string> given;
-    std::set<std::string> repeated;
-    for (const std::string& entry : selection_->options) {
-      const size_t split = entry.find('=');
-      if (split == std::string::npos || split == 0) {
-        Error(
-            "theme.option.entry", entry,
-            absl::StrCat("the option entry \"", entry, "\" is not name=value"));
-        continue;
-      }
-      const std::string name = entry.substr(0, split);
-      if (!given.emplace(name, entry.substr(split + 1)).second) {
-        repeated.insert(name);
-      }
-    }
-    for (const auto& [name, option] : data_->options) {
-      if (repeated.contains(name)) {
-        Error("theme.option.duplicate", name,
-              absl::StrCat("the option ", name, " is given more than once"));
-        continue;
-      }
-      const auto value = given.find(name);
-      if (value == given.end()) {
-        options_[name] = option.default_value;
-      } else if (option.values.contains(value->second)) {
-        options_[name] = value->second;
-      } else {
-        Error("theme.option.value", name,
-              absl::StrCat("\"", value->second,
-                           "\" is not a value of the option ", name));
-      }
-    }
+    ok_ = ChooseOptions(Declarations(*data_), selection_->options, options_,
+                        *diagnostics_) &&
+          ok_;
   }
 
   void CheckContexts() {
@@ -727,6 +744,20 @@ class Resolution {
     theme->options = options_;
     theme->animations = std::move(animations);
     theme->icons = data_->icons;
+    theme->settings = data_->settings;
+    for (const auto& [name, value] : options_) {
+      const auto option = data_->options.find(name);
+      if (option == data_->options.end()) {
+        continue;
+      }
+      const auto overlay = option->second.settings.find(value);
+      if (overlay == option->second.settings.end()) {
+        continue;
+      }
+      for (const auto& [key, setting] : overlay->second) {
+        theme->settings[key] = setting;
+      }
+    }
     theme->decorations = data_->decorations;
     const auto index = static_cast<size_t>(selection_->palette);
     for (auto& [name, candidate] : candidates) {
@@ -886,6 +917,10 @@ std::shared_ptr<const ResolvedTheme> ThemeResolver::Resolve(
 }
 
 const LayoutSet& ThemeResolver::Layouts() const { return data_->layouts; }
+
+OptionDeclarations ThemeResolver::Options() const {
+  return Declarations(*data_);
+}
 
 bool ThemeResolver::Select(const Selection& selection,
                            std::vector<Diagnostic>& diagnostics) {

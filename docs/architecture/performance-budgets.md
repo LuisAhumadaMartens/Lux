@@ -20,7 +20,7 @@ no third-party package. `tools/perf/budgets.py` validates it, collects measureme
 | `limit` | The value above which the check fails; never below the baseline |
 
 The metrics are time to first frame (`ttff`), `seek-latency`, `rebuffer-ratio`, `dropped-frames`, `cpu`, `gpu`,
-`memory`, `peak-memory`, `package-size`, `startup` and `microbenchmark`. The validator fails when a metric has no budget
+`memory`, `peak-memory`, `package-size`, `startup`, `microbenchmark` and `parser-instructions`. The validator fails when a metric has no budget
 at all, so a metric cannot silently drop out of the file.
 
 ## What is measured today
@@ -33,6 +33,7 @@ at all, so a metric cannot silently drop out of the file.
 | WASM linear memory and JavaScript heap while playing the HLS fixture | four | `ci`, through `tools/site/scripts/wasm-startup-report.mjs` |
 | WASM compile time and time to first frame on the desktop, mobile and TV browser profiles | four | `report`; the pull request report compares each change with its base |
 | Microbenchmarks for HLS and DASH parsing, demuxing, WebVTT and TTML, ABR and settings | ten | `device` |
+| Instructions executed by the HLS and DASH manifest parsers, the MP4 and transport stream demuxers and the WebVTT and TTML parsers | eight | `ci`, in the parser instruction job |
 | Size of the `lux-cli` executable on macOS | one | `device` |
 | Time from `load()` to the first presented frame of a VOD clip on the reference Mac, cold and warm | two | `device` |
 | Dropped frames per minute, steady-state CPU and resident memory, and peak memory while playing the generated 1080p60 and 2160p30 profiles on the reference Mac | five | `device` |
@@ -87,9 +88,7 @@ A measurement that is missing fails the check unless `--allow-missing` is given.
 The Wasm CI job checks the compressed `@lux.cat/player` tarball returned by `npm pack` before it runs the
 installed SDK tests. [The Linux x64 main run](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50715052333)
 and [a second hosted build](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50730691125) produced identical
-5,114,385-byte tarballs. The budget allows up to 5,820,000 bytes for the whole package. It was 5,400,000 until the
-theme resolver was linked into both modules to open the embedded theme, which also grows their source maps. On macOS the
-tarball was then 5,706,413 bytes, against 5,212,089 before the change, and the limit is about 2% above that.
+5,114,385-byte tarballs. The budget allows up to 5,400,000 bytes for the whole package.
 
 ```sh
 tarball="$(node tools/web/pack-sdk.mjs build build/web-sdk)"
@@ -128,8 +127,41 @@ from the `play()` request to the first time playback is running, and `lux-cli` c
 loaded, so the value leaves out opening and probing the source and a local clip reports under one millisecond.
 
 The unit tests seed a regression of one unit above the limit into every gated budget of the checked-in file in turn and
-require that exactly that budget fails. This covers each source kind: benchmark time, file size, WASM size, WASM linear
-memory and JavaScript heap.
+require that exactly that budget fails. This covers each source kind: benchmark time, instruction count, file size, WASM
+size, WASM linear memory and JavaScript heap.
+
+### Parser instruction counts
+
+A `callgrind:<executable>:<benchmark>` source counts the instructions that one iteration of a Google Benchmark case
+executes under [Valgrind's Callgrind](https://valgrind.org/docs/manual/cl-manual.html). The count does not depend on
+how busy the machine is, so a shared runner can gate it. `collect instructions` runs the case twice, with one iteration
+and with eleven, and divides the difference by ten. Start-up, the construction of the input and the first, cold
+iteration appear in both runs and cancel out. The run fails if the benchmark did not perform exactly the requested
+number of iterations. Callgrind follows child processes, because on Linux a Google Benchmark executable restarts itself
+to turn off address space layout randomisation, and the work would otherwise happen outside Valgrind.
+
+The CI job **Gate parser instruction counts** builds the four parser benchmarks with GCC 15 in the `release` preset
+with `LUX_PORT=none`. It runs for a pull request that changes the engine, the port interface or protocol helpers, the
+parser benchmarks, a settings or error schema, the build configuration or the budget tools, without the `full-ci` label,
+and on every push to `main`. It fails when a count exceeds its limit or is missing, and publishes the counts in the
+`parser-instructions` artefact.
+
+Each limit is about ten per cent above its baseline. The baselines come from
+[a run on `ubuntu-26.04`](https://github.com/LuisAhumadaMartens/Lux/actions/runs/51297791228) with GCC 15.2.0 and
+Valgrind 3.26.0. A change of compiler, standard library or C library on the runner
+image can move a count without a change to Lux. To set new values, take the counts from the job's summary, and say in
+the pull request why they moved.
+
+The same commands run on a Linux machine that has Valgrind installed. A count from a different toolchain is not
+comparable with the checked-in baselines.
+
+```sh
+cmake --preset release -DLUX_PORT=none
+cmake --build --preset release --target hls_parser_benchmark dash_mpd_parser_benchmark demux_benchmark \
+  text_parser_benchmark
+python3 tools/perf/budgets.py collect instructions --build-dir build/release --output build/release/instructions.json
+python3 tools/perf/budgets.py check --gate ci --source callgrind --results build/release/instructions.json
+```
 
 ### Playback profiles
 
@@ -196,6 +228,3 @@ A new budget starts as `pending` with a reason, or as `measured` with a baseline
 the date. Raise a limit only in a pull request that says why the cost is worth it, and have the owner approve it.
 Lowering a limit after an improvement is always welcome. A device that is not provisioned yet keeps its budgets
 `pending`; do not copy a number from another device class.
-
-Instruction counts under Callgrind, which the shared Linux runners can gate without wall-clock noise, are not wired in
-yet. When they are, they become `ci` budgets with a `callgrind` source kind beside the existing ones.

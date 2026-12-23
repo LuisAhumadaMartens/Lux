@@ -23,7 +23,8 @@ class CheckThemesTest(unittest.TestCase):
         self.index = {"format": 1, "themes": [{"id": "cat.example.one", "path": "one"}]}
         write_json(self.root / "themes/index.json", self.index)
         write_json(self.root / "themes/one/theme.json", {"id": "cat.example.one"})
-        (self.root / "themes/one.luxtheme").write_text("bundle", encoding="utf-8")
+        (self.root / "themes/one.lux").write_text("bundle", encoding="utf-8")
+        (self.root / "themes/one.luxc").write_text("compiled", encoding="utf-8")
 
     def problems(self):
         return check_themes.run(self.root)
@@ -82,11 +83,13 @@ class CheckThemesTest(unittest.TestCase):
         self.assertIn("id cat.example.one is listed twice", joined)
         self.assertIn("path one is listed twice", joined)
 
-    def run_tool(self, status, output="", packed="bundle", update=False):
+    def run_tool(self, status, output="", packed="bundle", update=False,
+                 compiled="compiled"):
         tool = self.root / "tool.sh"
         tool.write_text(
             "#!/bin/sh\n"
             f"if [ \"$1\" = pack ]; then printf '%s' '{packed}' > \"$4\"; exit 0; fi\n"
+            f"if [ \"$1\" = compile ]; then printf '%s' '{compiled}' > \"$4\"; exit 0; fi\n"
             f"echo '{output}' >&2\nexit {status}\n",
             encoding="utf-8")
         tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
@@ -107,33 +110,51 @@ class CheckThemesTest(unittest.TestCase):
         self.assertFalse(any(problem.startswith("lux-theme") for problem in problems))
 
     def test_a_missing_bundle_fails(self):
-        (self.root / "themes/one.luxtheme").unlink()
+        (self.root / "themes/one.lux").unlink()
         self.assertEqual(len(self.problems()), 1)
-        self.assertIn("themes/one.luxtheme is missing", self.problems()[0])
+        self.assertIn("themes/one.lux is missing", self.problems()[0])
 
     def test_a_bundle_without_a_listed_folder_fails(self):
-        (self.root / "themes/stray.luxtheme").write_text("bundle", encoding="utf-8")
-        self.assertEqual(self.problems(), ["themes/stray.luxtheme has no listed theme folder"])
+        (self.root / "themes/stray.lux").write_text("bundle", encoding="utf-8")
+        self.assertEqual(self.problems(), ["themes/stray.lux has no listed theme folder"])
 
     def test_a_bundle_that_differs_from_a_fresh_pack_is_drift(self):
         problems = self.run_tool(0, packed="newer")
         self.assertEqual(len(problems), 1)
-        self.assertIn("themes/one.luxtheme is out of date", problems[0])
+        self.assertIn("themes/one.lux is out of date", problems[0])
 
     def test_updating_rewrites_the_bundle_and_the_next_check_passes(self):
         self.assertEqual(self.run_tool(0, packed="newer", update=True), [])
-        self.assertEqual((self.root / "themes/one.luxtheme").read_text(encoding="utf-8"), "newer")
+        self.assertEqual((self.root / "themes/one.lux").read_text(encoding="utf-8"), "newer")
         self.assertEqual(self.run_tool(0, packed="newer"), [])
 
     def test_updating_creates_a_missing_bundle(self):
-        (self.root / "themes/one.luxtheme").unlink()
+        (self.root / "themes/one.lux").unlink()
         self.assertEqual(self.run_tool(0, update=True), [])
-        self.assertTrue((self.root / "themes/one.luxtheme").is_file())
+        self.assertTrue((self.root / "themes/one.lux").is_file())
+
+    def test_a_missing_compiled_theme_fails(self):
+        (self.root / "themes/one.luxc").unlink()
+        self.assertEqual(len(self.problems()), 1)
+        self.assertIn("themes/one.luxc is missing", self.problems()[0])
+
+    def test_a_compiled_theme_without_a_listed_folder_fails(self):
+        (self.root / "themes/stray.luxc").write_text("compiled", encoding="utf-8")
+        self.assertEqual(self.problems(), ["themes/stray.luxc has no listed theme folder"])
+
+    def test_compiled_data_that_differs_from_a_fresh_compile_is_drift(self):
+        problems = self.run_tool(0, compiled="newer")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("themes/one.luxc is out of date", problems[0])
+
+    def test_updating_rewrites_the_compiled_theme(self):
+        self.assertEqual(self.run_tool(0, compiled="newer", update=True), [])
+        self.assertEqual((self.root / "themes/one.luxc").read_text(encoding="utf-8"), "newer")
 
     def test_updating_stops_when_a_theme_is_rejected(self):
         problems = self.run_tool(1, "error [theme.token.missing] /x: missing", packed="newer", update=True)
         self.assertEqual(problems[0], "lux-theme check --strict themes/one exited with 1")
-        self.assertEqual((self.root / "themes/one.luxtheme").read_text(encoding="utf-8"), "bundle")
+        self.assertEqual((self.root / "themes/one.lux").read_text(encoding="utf-8"), "bundle")
 
 
 if __name__ == "__main__":

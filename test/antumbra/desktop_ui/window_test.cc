@@ -544,12 +544,16 @@ TEST_F(DesktopWindowLifetimeTest, TheMotionSettingReachesTheNextFrame) {
   RunPendingTasks();
   static_cast<void>(window_->RenderFrame());
   EXPECT_EQ(fade_us(), 0);
+  EXPECT_EQ(internal::DesktopWindowAccess::Driver(*window_).Config().motion,
+            umbra::ui::MotionPreference::kReduced);
 
   ASSERT_FALSE(
       player_->settings().Set("ui.motion.reduce", std::string("never")));
   RunPendingTasks();
   static_cast<void>(window_->RenderFrame());
   EXPECT_GT(fade_us(), 0);
+  EXPECT_EQ(internal::DesktopWindowAccess::Driver(*window_).Config().motion,
+            umbra::ui::MotionPreference::kFull);
 }
 
 TEST_F(DesktopWindowLifetimeTest, TheThemeSettingsReachTheNextFrame) {
@@ -573,7 +577,7 @@ TEST_F(DesktopWindowLifetimeTest, TheThemeSettingsReachTheNextFrame) {
   EXPECT_EQ(active().layout, "two_row");
   const DesktopUi* ui = internal::DesktopWindowAccess::Ui(*window_);
   ASSERT_NE(ui, nullptr);
-  EXPECT_EQ(ui->Theme().id, "cat.lux.theme.classic");
+  EXPECT_EQ(ui->ThemeId(), "cat.lux.theme.classic");
   EXPECT_TRUE(
       internal::DesktopWindowAccess::Driver(*window_).Config().theme_layout !=
       nullptr);

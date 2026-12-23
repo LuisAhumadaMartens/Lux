@@ -13,6 +13,7 @@
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/layout.h"
+#include "umbra/theme/options.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
@@ -68,6 +69,7 @@ struct ResolvedTheme {
   Contexts contexts;
   std::map<std::string, std::string> options;
   std::map<std::string, ResolvedToken> tokens;
+  std::map<std::string, base::JsonValue> settings;
   std::map<std::string, ResolvedAnimation> animations;
   std::map<std::string, ResolvedFilterStack> filters;
   std::map<std::string, ResolvedSurface> surfaces;
@@ -93,6 +95,8 @@ class ThemeResolver {
   }
 
   [[nodiscard]] const LayoutSet& Layouts() const;
+
+  [[nodiscard]] OptionDeclarations Options() const;
 
  private:
   explicit ThemeResolver(std::shared_ptr<const ThemeData> data)

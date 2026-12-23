@@ -5,12 +5,13 @@
 ```sh
 lux-theme check [--strict] [--json] <folder|bundle>
 lux-theme pack [--strict] [--json] [-o <file>] <folder>
+lux-theme compile [--strict] [--json] [-o <file>] <folder|bundle>
 lux-theme import-lottie [--json] --slot <slot> [--colour <#rrggbb>=<token>]... -o <folder> <file.json>
 ```
 
 ## check
 
-`check` accepts a theme folder or a `.luxtheme` bundle. It validates the files and the manifest against the contract, resolves the theme in every context combination and tests every contrast pair in the sRGB, Display P3 and Rec. 2020 palettes.
+`check` accepts a theme folder or a `.lux` bundle. It validates the files and the manifest against the contract, resolves the theme in every context combination and tests every contrast pair in the sRGB, Display P3 and Rec. 2020 palettes.
 
 - An error rejects the theme and the exit status is 1.
 - A warning is reported and the exit status is 0.
@@ -26,7 +27,11 @@ Checking a packed bundle and checking its folder give the same diagnostics.
 - JSON files are written in the canonical form of RFC 8785;
 - the bundle is one canonical JSON document, so packing a folder twice gives byte-identical files.
 
-`pack` prints the SHA-256 digest of the bundle as `sha256:<hex>`, followed by the output path. Without `-o`, it writes `<id>-<version>.luxtheme` in the current directory. Nothing is written when the theme is rejected.
+`pack` prints the SHA-256 digest of the bundle as `sha256:<hex>`, followed by the output path. Without `-o`, it writes `<id>-<version>.lux` in the current directory. Nothing is written when the theme is rejected.
+
+## compile
+
+`compile` runs the same checks, resolves every combination of the theme's option values in the three palettes and writes the data that a player embeds. Without `-o`, it writes `<id>-<version>.luxc` in the current directory. Nothing is written when the theme is rejected, or when it has more than 64 combinations of option values. [Compiled and runtime themes](../../../docs/architecture/compiled-and-runtime-themes.md) describes the output.
 
 ## import-lottie
 

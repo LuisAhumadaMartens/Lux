@@ -1,13 +1,16 @@
 #include "lux/desktop_ui/desktop_theme.h"
 
+#include <algorithm>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
-#include "umbra/theme/contract.h"
+#include "umbra/theme/colour.h"
 #include "umbra/theme/embedded_themes.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/library.h"
 #include "umbra/theme/theme_files.h"
@@ -31,22 +34,37 @@ std::vector<std::string> Errors(
 }
 
 absl::StatusOr<DesktopTheme> OpenDesktopTheme(const ThemeRequest& request) {
-  umbra::theme::ThemeLibrary library(umbra::theme::EmbeddedContract());
+  umbra::theme::ThemeLibrary library;
   std::vector<umbra::theme::Diagnostic> diagnostics;
   if (!library.AddEmbedded(umbra::theme::EmbeddedThemes(), diagnostics)) {
     return absl::InternalError("The embedded themes cannot be read");
   }
+  const std::vector<umbra::theme::ThemeInfo> themes = library.Themes();
+  const auto open =
+      [&](std::string_view id) -> std::shared_ptr<umbra::theme::ThemeFeed> {
+    std::shared_ptr<umbra::theme::ThemeFeed> feed = library.Open(
+        id, request.options, umbra::theme::Palette::kSrgb, diagnostics);
+    const bool embedded =
+        id.empty() ||
+        std::ranges::any_of(themes, [id](const umbra::theme::ThemeInfo& info) {
+          return info.id == id;
+        });
+    if (feed == nullptr && embedded && !request.options.empty()) {
+      feed = library.Open(id, {}, umbra::theme::Palette::kSrgb, diagnostics);
+    }
+    return feed;
+  };
   DesktopTheme theme;
   theme.id = request.id.empty() ? std::string(library.DefaultId()) : request.id;
-  theme.resolver = library.Load(request.id, diagnostics);
-  if (theme.resolver == nullptr && !request.id.empty()) {
+  theme.feed = open(request.id);
+  if (theme.feed == nullptr && !request.id.empty()) {
     theme.id = std::string(library.DefaultId());
-    theme.resolver = library.Load({}, diagnostics);
+    theme.feed = open({});
   }
-  if (theme.resolver == nullptr) {
+  if (theme.feed == nullptr) {
     return absl::InternalError("No embedded theme can be loaded");
   }
-  umbra::theme::LayoutSelector selector(theme.resolver->Layouts());
+  umbra::theme::LayoutSelector selector(theme.feed->Layouts());
   if (!selector.Select(kLayoutClass, request.layout, diagnostics) &&
       !request.layout.empty()) {
     selector.Select(kLayoutClass, {}, diagnostics);

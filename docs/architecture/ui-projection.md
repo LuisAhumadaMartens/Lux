@@ -206,6 +206,7 @@ All functions return a `lux_status`. In a build without the UI module every one 
 | `lux_ui_dispatch_key(ui, key, size, &handled)` | Map a key name to an intent and reduce it. `handled` is 1 when the map knows the key. |
 | `lux_ui_notify_presentation(ui, mode)` | Report the mode the platform is in. |
 | `lux_ui_report_gamut(ui, gamut)` | Report the widest colour gamut that the display and the renderer show. It selects the palette of the theme sections. |
+| `lux_ui_report_ad_event(ui, &event)` | Report one event of an ad provider that the host runs ([ADR-0077](../adr/0077-report-provider-ad-events-to-the-ui-over-the-c-abi.md)). |
 | `lux_ui_take_frame(ui, &frame)` | Take and pin the latest snapshot. |
 | `lux_ui_read_section(ui, section, json, &size)` | Read one section of the pinned snapshot. |
 | `lux_ui_poll_effect(ui, &effect, text, &size, &available)` | Take the oldest host effect. |
@@ -395,8 +396,11 @@ the argument `text`.
 `{code, retryable}` with the catalogue code), `chrome_visible`, `ad` (`{active, owner, skip, phase,
 provider_owns_skip, show_countdown, show_pod_position, countdown_seconds, pod_index, pod_size}`), `presentation`
 (`inline`, `fullscreen` or `picture_in_picture`), `pip` (`{suspended, held, restore, captions_mirrored}`), `layout`
-(`desktop`, `mobile` or `tv`), `rtl` (locale and menu direction) and `control_bar_rtl` (control and timeline
-direction). Both direction fields are booleans. A true value means right to left.
+(`desktop`, `mobile` or `tv`), `rtl` (locale and menu direction), `control_bar_rtl` (control and timeline
+direction) and `video_fit` (`contain`, `cover` or `stretch`, the value of `ui.video.fit`). Both direction fields are
+booleans. A true value means right to left. A renderer that draws the picture itself applies `video_fit`; the layout
+of captions and controls does not depend on it, because they sit in the player box and not in the cropped picture.
+`video_fit` is absent from sections written before the key existed, and a renderer then takes `contain`.
 
 ### Text safety
 
@@ -414,7 +418,7 @@ like these.
 
 `lux_ui_create` opens the theme before it returns: the embedded theme that `ui.theme.id` names, or the build's first
 theme when the setting is empty, with the entries of `ui.theme.options` ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md),
-"One resolver"). It fails with `LUX_STATUS_INVALID_ARGUMENT` when the build does not embed that theme, so a UI always
+"One resolver"). The build [compiled](compiled-and-runtime-themes.md) the theme, so the call parses no theme. It fails with `LUX_STATUS_INVALID_ARGUMENT` when the build does not embed that theme, so a UI always
 has a theme and every theme section has a version of at least one. The C ABI has no call that loads another theme yet,
 because registering a bundle is a later change; `LUX_THEMES` fixes the embedded set at build time
 ([embedding themes](theme-bundle.md#embedding-themes-in-the-build)).
@@ -630,5 +634,6 @@ Animation, layout and the platform's accessibility objects stay with the rendere
   [Web binding for the UI projection](web-ui-binding.md), and `<lux-player>` renders its sections
   ([the element](web-player-element.md)). The caption layer that paints the [caption frames](#caption-frames) is
   described in [Web caption layer](web-caption-layer.md).
-- Ad events reach the driver through `UiDriver::Dispatch` from C++ only; the `AdManager` feeds them in M5 (#164).
+- A provider written in C++ feeds the driver through `umbra::ads_ui::AdUiBridge`. A provider that the host runs, such as
+  web IMA, reports its events with `lux_ui_report_ad_event`. Both use `umbra::ads_ui::AdUiTranslator`.
 - `UiDriver` reports no resample ratio from `Player`, so the playhead rate is the playback rate.

@@ -328,7 +328,8 @@
       },
       "layout": "desktop",
       "rtl": true,
-      "control_bar_rtl": true
+      "control_bar_rtl": true,
+      "video_fit": "contain"
     }
   }
 }

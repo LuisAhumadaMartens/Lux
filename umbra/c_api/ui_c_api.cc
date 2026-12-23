@@ -16,6 +16,9 @@
 #include <variant>
 #include <vector>
 
+#include "penumbra/interface/media_time.h"
+#include "umbra/ads/provider.h"
+#include "umbra/ads_ui/ad_ui_translator.h"
 #include "umbra/base/tick_clock.h"
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/c_api.h"
@@ -29,11 +32,9 @@
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/theme/colour.h"
-#include "umbra/theme/contract.h"
 #include "umbra/theme/embedded_themes.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/library.h"
-#include "umbra/theme/projection.h"
-#include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
@@ -68,6 +69,7 @@ struct UiContext {
   lux_handle player = 0;
   std::unique_ptr<umbra::player_ui::PlayerUiAdapter> adapter;
   std::unique_ptr<umbra::ui::UiDriver> driver;
+  std::unique_ptr<umbra::ads_ui::AdUiTranslator> ads;
   std::shared_ptr<const umbra::ui::ViewModel> frame;
   std::array<std::optional<std::string>, LUX_UI_VIEW_MODEL_SECTION_COUNT> json;
   ThemeState theme;
@@ -395,6 +397,40 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
   }
 }
 
+constexpr uint32_t kAdFlags = LUX_UI_AD_FLAG_SKIPPABLE |
+                              LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI |
+                              LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP;
+constexpr double kMaximumAdSeconds = 1e9;
+
+std::optional<umbra::ads::AdProviderEvent::Type> ToAdEventType(uint32_t type) {
+  using Type = umbra::ads::AdProviderEvent::Type;
+  switch (type) {
+    case LUX_UI_AD_EVENT_BREAK_START:
+      return Type::kAdBreakStart;
+    case LUX_UI_AD_EVENT_AD_START:
+      return Type::kAdStart;
+    case LUX_UI_AD_EVENT_PROGRESS:
+      return Type::kAdProgress;
+    case LUX_UI_AD_EVENT_SKIPPABLE_STATE_CHANGE:
+      return Type::kAdSkippableStateChange;
+    case LUX_UI_AD_EVENT_PAUSE:
+      return Type::kAdPause;
+    case LUX_UI_AD_EVENT_RESUME:
+      return Type::kAdResume;
+    case LUX_UI_AD_EVENT_BREAK_END:
+      return Type::kAdBreakEnd;
+    default:
+      return std::nullopt;
+  }
+}
+
+penumbra::TimeDelta ToAdTime(double seconds) {
+  if (std::isnan(seconds) || seconds < 0 || seconds > kMaximumAdSeconds) {
+    return penumbra::TimeDelta::Unknown();
+  }
+  return penumbra::TimeDelta::FromMicroseconds(std::llround(seconds * 1e6));
+}
+
 struct EffectView {
   lux_ui_effect effect{};
   std::string_view text;
@@ -453,15 +489,14 @@ std::unique_ptr<umbra::theme::ThemeFeed> OpenConfiguredTheme(
     const umbra::player::Player& player) {
   const umbra::settings::Snapshot snapshot =
       umbra::player::internal::SettingsAccess::Snapshot(player.settings());
-  umbra::theme::ThemeLibrary library(umbra::theme::EmbeddedContract());
+  umbra::theme::ThemeLibrary library;
   std::vector<umbra::theme::Diagnostic> diagnostics;
   if (!library.AddEmbedded(umbra::theme::EmbeddedThemes(), diagnostics)) {
     return nullptr;
   }
-  umbra::theme::Selection selection;
-  selection.options = snapshot.Get(umbra::settings::kUiThemeOptions);
   return library.Open(snapshot.Get(umbra::settings::kUiThemeId),
-                      std::move(selection), diagnostics);
+                      snapshot.Get(umbra::settings::kUiThemeOptions),
+                      umbra::theme::Palette::kSrgb, diagnostics);
 }
 
 void PublishTheme(ThemeState& theme) {
@@ -588,6 +623,10 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
   context->driver = std::make_unique<umbra::ui::UiDriver>(
       umbra::base::GetDefaultTickClock(), *context->adapter,
       std::move(options));
+  context->ads = std::make_unique<umbra::ads_ui::AdUiTranslator>(
+      [driver = context->driver.get()](umbra::ui::EngineEvent event) {
+        driver->Dispatch(std::move(event));
+      });
   context->theme.feed = std::move(feed);
   PublishTheme(context->theme);
   context->config_watch = umbra::player_ui::WatchUiConfig(
@@ -693,6 +732,37 @@ lux_status lux_ui_report_gamut(lux_ui_handle ui, uint32_t gamut) {
   }
   context.gamut = gamut;
   return LUX_STATUS_OK;
+}
+
+lux_status lux_ui_report_ad_event(lux_ui_handle ui,
+                                  const lux_ui_ad_event* event) {
+  const Resolved resolved = Resolve(ui);
+  if (resolved.status != LUX_STATUS_OK) {
+    return resolved.status;
+  }
+  if (event == nullptr || event->struct_size < sizeof(lux_ui_ad_event) ||
+      (event->flags & ~kAdFlags) != 0U) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  const std::optional<umbra::ads::AdProviderEvent::Type> type =
+      ToAdEventType(event->type);
+  if (!type) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  umbra::ads::AdProviderEvent translated;
+  translated.type = *type;
+  translated.pod_position = event->pod_position;
+  translated.pod_size = event->pod_size;
+  translated.skippable = (event->flags & LUX_UI_AD_FLAG_SKIPPABLE) != 0U;
+  translated.current_time = ToAdTime(event->position_seconds);
+  translated.skip_offset = ToAdTime(event->skip_offset_seconds);
+  umbra::ads::ProviderCapabilities capabilities;
+  capabilities.renders_own_ui =
+      (event->flags & LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI) != 0U;
+  capabilities.owns_skip_control =
+      (event->flags & LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP) != 0U;
+  resolved.ui->ads->Translate(translated, capabilities);
+  return umbra::c_api::internal::PumpPlayer(resolved.ui->player);
 }
 
 lux_status lux_ui_take_frame(lux_ui_handle ui, lux_ui_frame* frame) {

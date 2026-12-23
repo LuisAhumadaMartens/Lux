@@ -2,20 +2,26 @@ add_executable(umbra_theme_unittests
   animation_test.cc
   bundle_test.cc
   colour_test.cc
+  compiled_test.cc
   corpus_test.cc
   default_icons_test.cc
   folder_test.cc
   layout_test.cc
   font_order_test.cc
+  font_sfnt_test.cc
+  font_spdx_test.cc
   library_test.cc
   limits_test.cc
-  raster_test.cc
+  manifest_fonts_test.cc
   manifest_test.cc
   official_themes_test.cc
   projection_test.cc
+  raster_test.cc
   resolver_test.cc
+  section_decode_test.cc
   svg_icon_test.cc
-  svg_writer_test.cc)
+  svg_writer_test.cc
+  theme_fonts_test.cc)
 target_compile_definitions(umbra_theme_unittests PRIVATE
   LUX_ICON_CATALOGUE="${PROJECT_SOURCE_DIR}/design/icons/icons.json"
   LUX_ICON_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/golden/icons.txt"
@@ -74,6 +80,20 @@ if(LUX_THEME_TOOL OR LUX_PORT STREQUAL "desktop")
   lux_disable_exceptions(umbra_embedded_themes_unittests)
   gtest_discover_tests(umbra_embedded_themes_unittests
     TEST_PREFIX "umbra_embedded_themes_unittests."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+endif()
+
+if(TARGET umbra::theme_font_sanitiser)
+  add_executable(umbra_theme_font_sanitiser_tests font_sanitiser_test.cc)
+  target_compile_definitions(umbra_theme_font_sanitiser_tests PRIVATE
+    LUX_TEST_FONT_DIR="${PROJECT_SOURCE_DIR}/test/antumbra/desktop_ui/captions")
+  target_link_libraries(umbra_theme_font_sanitiser_tests PRIVATE
+    umbra::theme_font_sanitiser GTest::gtest_main)
+  lux_target_options(umbra_theme_font_sanitiser_tests)
+  lux_disable_exceptions(umbra_theme_font_sanitiser_tests)
+  gtest_discover_tests(umbra_theme_font_sanitiser_tests
+    TEST_PREFIX "umbra_theme_font_sanitiser_tests."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
 endif()

@@ -77,6 +77,10 @@ decoder, viewport, media settings and current bandwidth estimate. HLS and
 DASH candidates use the declared video codec for the decoder check and the
 adaptive source path for playback. Media and beacon URLs use HTTP or HTTPS.
 
+The viewport is the window's size in pixels. The window passes each change of it
+to the ad session, so the next creative of a pod and the `[PLAYERSIZE]` macro use
+the current size, after entering or leaving fullscreen as after any resize.
+
 During the break, `current_ad_break()` identifies the active break and
 `current_ad_break_time()` reports its elapsed media time across the pod.
 The content source and track selection stay with the content state machine.

@@ -151,6 +151,22 @@ struct ProgressSection {
                          const ProgressSection&) = default;
 };
 
+struct AnimationLoop {
+  AnimationSlot slot = AnimationSlot::kLoading;
+  bool static_icon = false;
+  bool reduced = false;
+  friend bool operator==(const AnimationLoop&, const AnimationLoop&) = default;
+};
+
+struct AnimationSection {
+  std::uint64_t version = 0;
+  bool give_way = false;
+  std::vector<AnimationStart> starts;
+  std::vector<AnimationLoop> loops;
+  friend bool operator==(const AnimationSection&,
+                         const AnimationSection&) = default;
+};
+
 enum class PlaybackPhase {
   kIdle,
   kLoading,
@@ -191,6 +207,7 @@ struct ModesSection {
   Layout layout = Layout::kDesktop;
   bool rtl = false;
   bool control_bar_rtl = false;
+  VideoFit video_fit = VideoFit::kContain;
   friend bool operator==(const ModesSection&, const ModesSection&) = default;
 };
 
@@ -203,6 +220,7 @@ struct ViewModel {
   ModesSection modes;
   LayoutSection layout;
   ProgressSection progress;
+  AnimationSection animations;
 };
 
 [[nodiscard]] std::vector<ControlView> DeriveControls(const UiState& state,

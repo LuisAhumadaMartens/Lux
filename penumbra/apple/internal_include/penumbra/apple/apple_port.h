@@ -7,6 +7,7 @@
 #include <memory>
 #include <string_view>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/apple/audio_session_attachment.h"
 #include "penumbra/apple/capability_provider.h"
@@ -44,6 +45,9 @@ struct ApplePortOptions {
     ApplePortOptions options = {});
 
 [[nodiscard]] CFTypeRef GetApplePlayerDisplayLayer(const Player& player);
+
+[[nodiscard]] absl::Status InjectApplePlayerErrorForTesting(Player& player,
+                                                            PortError error);
 
 }
 

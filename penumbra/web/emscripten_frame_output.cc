@@ -49,6 +49,7 @@ enum class Operation : int {
   kWriteAudio = 22,
   kPauseAudio = 23,
   kHasPendingAudioFrames = 24,
+  kSetCanvasFit = 25,
 };
 
 EM_JS(int, FrameCall, (int op, uint32_t a, uint32_t b, uint32_t c, uint32_t d),
@@ -272,6 +273,10 @@ class Canvas final : public CanvasDriver {
         request.display_height <= 0) {
       return absl::InvalidArgumentError("the canvas draw request is invalid");
     }
+    if (request.fit != fit_) {
+      fit_ = request.fit;
+      Call(Operation::kSetCanvasFit, core_, static_cast<uint32_t>(fit_));
+    }
     if (Call(Operation::kDrawCanvas, core_, request.frame,
              static_cast<uint32_t>(request.display_width),
              static_cast<uint32_t>(request.display_height)) == 0) {
@@ -303,6 +308,7 @@ class Canvas final : public CanvasDriver {
   inline static thread_local Canvas* first = nullptr;
   std::shared_ptr<FrameOutput> output_;
   std::shared_ptr<CanvasDriverSink> sink_;
+  VideoFit fit_ = VideoFit::kContain;
   uint32_t core_ = 0;
   Canvas* next_ = nullptr;
 };

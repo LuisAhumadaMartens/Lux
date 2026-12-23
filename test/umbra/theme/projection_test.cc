@@ -17,6 +17,7 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
 

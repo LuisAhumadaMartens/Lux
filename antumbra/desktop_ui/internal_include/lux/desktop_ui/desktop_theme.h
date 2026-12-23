@@ -6,8 +6,8 @@
 #include <vector>
 
 #include "absl/status/statusor.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/layout.h"
-#include "umbra/theme/resolver.h"
 
 namespace lux::desktop_ui {
 
@@ -21,7 +21,7 @@ struct ThemeRequest {
 
 struct DesktopTheme {
   std::string id;
-  std::shared_ptr<const umbra::theme::ThemeResolver> resolver;
+  std::shared_ptr<umbra::theme::ThemeFeed> feed;
   std::shared_ptr<const umbra::theme::ThemeLayout> layout;
   std::vector<std::string> problems;
 };

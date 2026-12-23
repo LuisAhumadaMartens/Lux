@@ -171,6 +171,21 @@ struct AdMarkersChanged {
   std::vector<AdTimelineMarker> markers;
 };
 
+struct CaptionsChanged {
+  bool showing = false;
+  bool animate = false;
+};
+struct FrameLate {};
+struct SystemMotionChanged {
+  bool reduced = false;
+};
+struct AnimationEnvironmentChanged {
+  bool low_memory = false;
+  bool power_saving = false;
+  bool thermal = false;
+  bool visible = true;
+};
+
 using EngineEvent = std::variant<
     LoadStarted, SourceCleared, CanPlay, PlaybackStarted, PlaybackPaused,
     Waiting, Seeking, Seeked, TimeUpdate, DurationChanged, SeekableChanged,
@@ -178,7 +193,8 @@ using EngineEvent = std::variant<
     PlayRejected, PresentationChanged, AdBreakStarted, AdPlaybackStarted,
     AdPlaybackPaused, AdPlaybackResumed, AdBufferingStarted, AdBufferingEnded,
     AdCountdownChanged, AdSkipAvailable, AdBreakEnded, LiveEdgeChanged,
-    AdMarkersChanged>;
+    AdMarkersChanged, CaptionsChanged, FrameLate, AnimationEnvironmentChanged,
+    SystemMotionChanged>;
 
 struct RegisterControl {
   std::string name;

@@ -22,8 +22,6 @@
 #include "penumbra/desktop/av_sync_capture.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "umbra/player/webvtt_parser.h"
-#include "umbra/theme/resolver.h"
-#include "umbra/theme/theme_files.h"
 
 namespace lux::tools {
 
@@ -61,13 +59,12 @@ absl::StatusOr<std::shared_ptr<CaptionOverlay>> CaptionOverlay::Create(
   if (!theme.ok()) {
     return theme.status();
   }
-  std::vector<umbra::theme::Diagnostic> diagnostics;
-  const std::shared_ptr<const umbra::theme::ResolvedTheme> resolved =
-      theme->resolver->Resolve(umbra::theme::Selection{}, diagnostics);
-  if (resolved == nullptr) {
-    return absl::InternalError("the default theme cannot be resolved");
+  const absl::StatusOr<desktop_ui::Style> style =
+      desktop_ui::StyleOf(*theme->feed);
+  if (!style.ok()) {
+    return style.status();
   }
-  overlay->style_ = desktop_ui::StyleOf(*resolved);
+  overlay->style_ = *style;
   absl::StatusOr<std::unique_ptr<desktop_ui::FontFace>> face =
       desktop_ui::FontFace::Create(desktop_ui::EmbeddedFontData());
   if (!face.ok()) {
