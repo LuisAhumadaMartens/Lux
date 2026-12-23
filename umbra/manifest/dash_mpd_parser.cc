@@ -2833,10 +2833,14 @@ absl::Status ReadCodecs(const Node& adaptation, const Node& representation,
   if (codecs == nullptr) {
     return absl::OkStatus();
   }
-  if (type == penumbra::StreamType::kText &&
-      (*codecs == "wvtt" || *codecs == "stpp")) {
-    extension.text_codec = *codecs;
-    return absl::OkStatus();
+  if (type == penumbra::StreamType::kText) {
+    const std::string_view family = codecs->starts_with("stpp.")
+                                        ? std::string_view("stpp")
+                                        : std::string_view(*codecs);
+    if (family == "wvtt" || family == "stpp") {
+      extension.text_codec = std::string(family);
+      return absl::OkStatus();
+    }
   }
   auto parsed = codec::ParseCodecList(*codecs);
   if (!parsed.ok()) {
