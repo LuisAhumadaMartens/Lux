@@ -249,6 +249,8 @@ from the last one it sent.
 - `LoadStarted` and `SourceCleared` clear both latches. An `AdBreakStarted` or `AdBreakEnded` clears the ad latch.
 - A picture that arrives during an ad break updates the ad latch. The content latch is untouched, and the ad
   latch affects the preferred ratio only when `ui.size.dynamic.follow_ads` is set.
+- The driver sends the picture again on the first time update after an ad break, so a content picture that was
+  sampled during a preroll still sets the content latch.
 - The bounds clamp the latch when the ViewModel is built, so a change of bound applies at once. A minimum wider
   than the maximum is ignored.
 - `active` is false in full screen and picture-in-picture, which ignore sizing. The ratio is unchanged.
