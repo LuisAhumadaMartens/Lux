@@ -5,3 +5,4 @@
     public static int apiVersion();
 }
 -keep class cat.lux.port.LuxCapabilityProbe { *; }
+-keep class cat.lux.port.LuxCaptionProbe { *; }

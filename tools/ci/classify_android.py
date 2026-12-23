@@ -25,6 +25,7 @@ ANDROID_PREFIXES = (
     "penumbra/reference_player/",
     "test/android/",
     "test/penumbra_android_capability/",
+    "test/penumbra_android_captions/",
     "test/umbra/base/",
     "test/umbra/settings/",
     "tools/android/",

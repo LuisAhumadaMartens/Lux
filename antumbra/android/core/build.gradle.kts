@@ -43,6 +43,7 @@ android {
             externalNativeBuild {
                 cmake {
                     targets += "lux_android_capability_test"
+                    targets += "lux_android_captions_test"
                 }
             }
         }

@@ -16,6 +16,7 @@ class ClassifyAndroidTest(unittest.TestCase):
                      "penumbra/android/capability/probe_report.cc",
                      "penumbra/reference_player/codec_string.cc",
                      "test/penumbra_android_capability/instrumented_jni.cc",
+                     "test/penumbra_android_captions/instrumented_jni.cc",
                      "cmake/toolchains/android-vcpkg.cmake", "CMakeLists.txt", "vcpkg.json",
                      "tools/layering/allowlist.json",
                      "docs/architecture/android-packaging.md"):
