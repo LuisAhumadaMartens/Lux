@@ -1165,6 +1165,18 @@ jobs:
         run: cmake --preset release
       - name: Build release
         run: cmake --build --preset release
+      - name: Collect the lux-theme host tool
+        run: |
+          mkdir -p "$RUNNER_TEMP/lux-theme"
+          tool="$(find build/release -type f -name lux-theme -perm -u+x | head -n 1)"
+          test -n "$tool"
+          cp "$tool" "$RUNNER_TEMP/lux-theme/"
+      - name: Upload the lux-theme host tool
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lux-theme-${{ matrix.id }}
+          path: ${{ runner.temp }}/lux-theme
+          if-no-files-found: error
       - name: Measure the Linux release install tree
         if: matrix.id == 'linux-gcc'
         shell: bash
@@ -1645,6 +1657,18 @@ jobs:
         run: cmake --preset windows-release
       - name: Build release
         run: cmake --build --preset windows-release
+      - name: Collect the lux-theme host tool
+        run: |
+          mkdir -p "$RUNNER_TEMP/lux-theme"
+          tool="$(find build/windows-release -type f -name lux-theme.exe | head -n 1)"
+          test -n "$tool"
+          cp "$tool" "$RUNNER_TEMP/lux-theme/"
+      - name: Upload the lux-theme host tool
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lux-theme-windows-clang-cl
+          path: ${{ runner.temp }}/lux-theme
+          if-no-files-found: error
       - name: Test release
         run: ctest --preset windows-release --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
       - name: Summarize

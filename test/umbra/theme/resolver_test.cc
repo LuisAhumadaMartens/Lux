@@ -144,6 +144,28 @@ TEST_F(ResolverTest, RegistersAThemeWhoseEveryContextPassesContrast) {
   EXPECT_EQ(resolver->Current(), nullptr);
 }
 
+TEST_F(ResolverTest, EveryFixtureThemeRegistersAndSelectsInAllThreePalettes) {
+  for (const std::string name : {"harbour", "slate", "thread"}) {
+    SCOPED_TRACE(name);
+    const ThemeFiles files = FilesFor(
+        ReadText(absl::StrCat(LUX_THEME_FIXTURES, "/", name, ".theme.json")),
+        contract_, colours_);
+    std::vector<Diagnostic> diagnostics;
+    const std::unique_ptr<ThemeResolver> resolver =
+        ThemeResolver::Create(files, contract_, diagnostics);
+    ASSERT_NE(resolver, nullptr) << Describe(diagnostics);
+    EXPECT_FALSE(HasErrors(diagnostics)) << Describe(diagnostics);
+    for (const Palette palette : kPalettes) {
+      Selection selection = Defaults();
+      selection.palette = palette;
+      ASSERT_TRUE(resolver->Select(selection, diagnostics))
+          << Describe(diagnostics);
+      ASSERT_NE(resolver->Current(), nullptr);
+      EXPECT_EQ(resolver->Current()->palette, palette);
+    }
+  }
+}
+
 TEST_F(ResolverTest, PublishesAnImmutableSnapshotOnSelection) {
   const std::unique_ptr<ThemeResolver> resolver = Create();
   ASSERT_NE(resolver, nullptr);

@@ -354,8 +354,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn(
             'cp -R build/debug/test/conformance/evidence-runs "$RUNNER_TEMP/reports/"',
             summary["run"])
-        upload = next(step for step in steps
-                      if step.get("uses", "").startswith("actions/upload-artifact"))
+        upload = next(step for step in steps if step["name"] == "Upload reports")
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/reports")
 
