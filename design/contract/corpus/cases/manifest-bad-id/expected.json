@@ -1,0 +1,13 @@
+{
+  "description": "An identifier that is not reverse-DNS.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.manifest.id",
+      "file": "theme.json",
+      "member": "/id"
+    }
+  ]
+}

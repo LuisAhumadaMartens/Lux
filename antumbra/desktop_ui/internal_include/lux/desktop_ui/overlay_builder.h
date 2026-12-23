@@ -33,6 +33,8 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
 
   void SetDrawList(DrawList list,
                    std::shared_ptr<const CaptionFonts> fonts = nullptr);
+  void SetInterfaceFaces(std::shared_ptr<const FontFace> primary,
+                         std::shared_ptr<const FontFace> system);
   void SetBeforeBuild(std::function<void()> before_build) {
     before_build_ = std::move(before_build);
   }
@@ -90,6 +92,7 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   void CollectAtlasUpdates();
 
   std::shared_ptr<const FontFace> font_;
+  std::shared_ptr<const FontFace> system_font_;
   std::shared_ptr<const CaptionFonts> caption_fonts_;
   GlyphAtlas atlas_;
   IconSdfAtlas icons_;

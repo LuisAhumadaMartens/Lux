@@ -29,7 +29,8 @@ class DesktopAdSession final : private umbra::ads::ContentController,
  public:
   DesktopAdSession(umbra::player::Player& player, penumbra::Port& port,
                    umbra::ui::UiDriver& driver, int width, int height,
-                   std::shared_ptr<umbra::ads::BeaconDispatcher> beacons);
+                   std::shared_ptr<umbra::ads::BeaconDispatcher> beacons,
+                   std::function<void(const std::string&)> open_click_through);
   DesktopAdSession(const DesktopAdSession&) = delete;
   DesktopAdSession& operator=(const DesktopAdSession&) = delete;
   ~DesktopAdSession() override;

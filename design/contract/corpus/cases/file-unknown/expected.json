@@ -1,0 +1,13 @@
+{
+  "description": "A file with no place in a theme.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.file.unknown",
+      "file": "notes.bin",
+      "member": ""
+    }
+  ]
+}

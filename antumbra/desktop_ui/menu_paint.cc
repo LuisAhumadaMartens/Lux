@@ -18,7 +18,7 @@ void PaintBlock(DrawList& list, const TextBlock& block, const Rgba& colour) {
     list.DrawGlyph(glyph.glyph,
                    Point{x + (glyph.x_offset * block.font_size),
                          block.origin.y - (glyph.y_offset * block.font_size)},
-                   block.font_size, colour);
+                   block.font_size, colour, glyph.face_id);
     x += glyph.x_advance * block.font_size;
   }
 }

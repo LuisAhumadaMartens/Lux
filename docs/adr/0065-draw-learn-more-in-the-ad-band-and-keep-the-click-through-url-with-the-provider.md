@@ -105,6 +105,10 @@ to it. It is passive. The host forwards every provider event and every host effe
 | --- | --- |
 | `SkipAdRequested` | `SkipAd()` |
 | `AdClickThroughRequested` | `ClickAd()` |
+| `AdPauseRequested` | `PauseAd()` |
+| `AdResumeRequested` | `ResumeAd()` |
+
+[ADR-0073](0073-route-ad-band-playback-to-the-provider.md) covers the two playback requests.
 
 The bridge opens the page when the provider reports the click, not when the effect arrives. A click that the
 provider refuses opens nothing and tracks nothing, and a click the host reports for its own reasons opens the same
