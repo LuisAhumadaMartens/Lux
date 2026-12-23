@@ -167,7 +167,6 @@ int RunCUiConsumer(lux_handle player) {
   if (lux_ui_report_ad_event(ui, &ad_event) != LUX_STATUS_OK) {
     return 24;
   }
-  size_t theme_size = 0;
   if (lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3) != LUX_STATUS_OK ||
       lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020 + 1) !=
           LUX_STATUS_INVALID_ARGUMENT) {
