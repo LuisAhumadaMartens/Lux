@@ -82,9 +82,12 @@ export function vmap(breaks) {
   return `<?xml version="1.0" encoding="UTF-8"?><vmap:VMAP xmlns:vmap="http://www.iab.net/videosuite/vmap" version="1.0">${entries}</vmap:VMAP>`;
 }
 
+const imaSdkOrigin = "https://imasdk.googleapis.com";
+
 export function thrownByImaSdk(stack) {
   const top = String(stack).split("\n").map((line) => line.trim()).find((line) => line.startsWith("at "));
-  return top !== undefined && top.includes("https://imasdk.googleapis.com/");
+  const script = top?.match(/(?:^at |\()(https?:\/\/[^\s()]+):\d+:\d+\)?$/)?.[1];
+  return script !== undefined && URL.canParse(script) && new URL(script).origin === imaSdkOrigin;
 }
 
 export function resultReport({ browser, version, platform, environment, results }) {

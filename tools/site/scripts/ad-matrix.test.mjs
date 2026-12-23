@@ -54,6 +54,15 @@ test("only an error thrown by the IMA SDK itself is set aside", () => {
   assert.equal(thrownByImaSdk(`TypeError: no\n    ${lux}\n    ${sdk}`), false);
   assert.equal(thrownByImaSdk("TypeError: https://imasdk.googleapis.com/ failed"), false);
   assert.equal(thrownByImaSdk(undefined), false);
+  assert.equal(thrownByImaSdk("TypeError: no\n    at https://imasdk.googleapis.com/js/sdkloader/ima3.js:1:2"), true);
+  for (const script of [
+    "https://evil.example/?from=https://imasdk.googleapis.com/ima3.js",
+    "https://evil.example/https://imasdk.googleapis.com/ima3.js",
+    "https://imasdk.googleapis.com.evil.example/ima3.js",
+    "http://imasdk.googleapis.com/ima3.js",
+  ]) {
+    assert.equal(thrownByImaSdk(`TypeError: no\n    at run (${script}:1:2)`), false, script);
+  }
 });
 
 test("every browser names its media and profiles", () => {
