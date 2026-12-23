@@ -100,7 +100,7 @@ class AbiGeneratorTest(unittest.TestCase):
                 "MENU_PICK SKIP_AD ACTIVATE_CUSTOM PASS_BACK ENTER_PIP "
                 "EXIT_PIP TOGGLE_PIP CANCEL_PIP APP_BACKGROUNDED "
                 "APP_FOREGROUNDED TOGGLE_CAPTIONS SEEK_TO_LIVE "
-                "AD_CLICK_THROUGH")),
+                "AD_CLICK_THROUGH POINTER_TRACK_DISTANCE CYCLE_TIME_MODE")),
         ]
         for prefix, names in groups:
             expected.update({prefix + name: str(index)

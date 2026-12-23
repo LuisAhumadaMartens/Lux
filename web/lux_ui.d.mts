@@ -78,6 +78,8 @@ export declare const LuxUiIntent: Readonly<{
   TOGGLE_CAPTIONS: 41;
   SEEK_TO_LIVE: 42;
   AD_CLICK_THROUGH: 43;
+  POINTER_TRACK_DISTANCE: 44;
+  CYCLE_TIME_MODE: 45;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;

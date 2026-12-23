@@ -1119,6 +1119,12 @@
       "type": "string_list",
       "url": "reference/settings/ui/#ui.controls.hidden"
     },
+    "ui.controls.idle": {
+      "default": "hidden",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.idle"
+    },
     "ui.controls.order": {
       "default": [],
       "type": "string_list",
@@ -1207,6 +1213,42 @@
       "type": "boolean",
       "url": "reference/settings/ui/#ui.pip.mirror_captions"
     },
+    "ui.progress.knob": {
+      "default": "always",
+      "themeable": "required",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.progress.knob"
+    },
+    "ui.progress.preview": {
+      "default": "time",
+      "themeable": "required",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.progress.preview"
+    },
+    "ui.progress.proximity_px": {
+      "default": 24,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.progress.proximity_px"
+    },
+    "ui.progress.rest": {
+      "default": "buffered",
+      "themeable": "required",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.progress.rest"
+    },
+    "ui.progress.segments": {
+      "default": "none",
+      "themeable": "required",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.progress.segments"
+    },
+    "ui.progress.wake": {
+      "default": "always",
+      "themeable": "required",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.progress.wake"
+    },
     "ui.spatial_navigation": {
       "default": "auto",
       "type": "enum",
@@ -1216,6 +1258,12 @@
       "default": 500,
       "type": "duration",
       "url": "reference/settings/ui/#ui.spinner.delay_ms"
+    },
+    "ui.surface.glass.enabled": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.surface.glass.enabled"
     },
     "ui.theme.id": {
       "default": "",
@@ -1246,6 +1294,18 @@
       "default": "",
       "type": "string",
       "url": "reference/settings/ui/#ui.theme.trust.update_url"
+    },
+    "ui.time.mode": {
+      "default": "elapsed_total",
+      "themeable": "required",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.time.mode"
+    },
+    "ui.time.toggle": {
+      "default": [],
+      "themeable": "optional",
+      "type": "string_list",
+      "url": "reference/settings/ui/#ui.time.toggle"
     },
     "ui.tv.seek_step_ms": {
       "default": 10000,

@@ -27,6 +27,21 @@ namespace {
 using base::TaskPriority;
 using base::TestTaskEnvironment;
 
+std::vector<Store::ThemeSetting> ThemeWithRequired(
+    std::vector<Store::ThemeSetting> settings) {
+  const std::array<std::pair<const char*, const char*>, 6> required{
+      {{"ui.progress.rest", "buffered"},
+       {"ui.progress.wake", "always"},
+       {"ui.progress.knob", "always"},
+       {"ui.progress.segments", "none"},
+       {"ui.progress.preview", "time"},
+       {"ui.time.mode", "elapsed_total"}}};
+  for (const auto& [key, value] : required) {
+    settings.push_back(Store::ThemeSetting{key, std::string(value)});
+  }
+  return settings;
+}
+
 class StoreTest : public ::testing::Test {
  protected:
   Store store_{GetRegistry(), Platform::kLinux};
@@ -117,8 +132,8 @@ TEST_F(StoreTest, ThemeLayerResolvesEachKeyInPrecedenceOrder) {
   ASSERT_TRUE(store_.Set(Layer::kPortDefault, desktop, "port").ok());
   ASSERT_TRUE(store_.Set(Layer::kPortDefault, mobile, "mobile-port").ok());
 
-  const std::array theme{
-      Store::ThemeSetting{"ui.layout.desktop", std::string("theme")}};
+  const auto theme = ThemeWithRequired(
+      {Store::ThemeSetting{"ui.layout.desktop", std::string("theme")}});
   ASSERT_TRUE(store_.ReplaceTheme(theme).ok());
   EXPECT_EQ(store_.Get(desktop), "theme");
   EXPECT_EQ(store_.Get(mobile), "mobile-port");
@@ -144,11 +159,12 @@ TEST_F(StoreTest, ThemeLayerResolvesEachKeyInPrecedenceOrder) {
 
 TEST_F(StoreTest, RejectsNonThemeableSettingsWithoutChangingActiveTheme) {
   using Setting = Store::ThemeSetting;
-  const std::array active{Setting{"ui.layout.desktop", std::string("active")}};
+  const auto active =
+      ThemeWithRequired({Setting{"ui.layout.desktop", std::string("active")}});
   ASSERT_TRUE(store_.ReplaceTheme(active).ok());
-  const std::array invalid{
-      Setting{"ui.layout.desktop", std::string("new")},
-      Setting{"network.retry.max_attempts", std::int64_t{9}}};
+  const auto invalid = ThemeWithRequired(
+      {Setting{"ui.layout.desktop", std::string("new")},
+       Setting{"network.retry.max_attempts", std::int64_t{9}}});
 
   const absl::Status result = store_.ReplaceTheme(invalid);
   EXPECT_TRUE(absl::IsInvalidArgument(result));
@@ -161,10 +177,10 @@ TEST_F(StoreTest, RejectsNonThemeableSettingsWithoutChangingActiveTheme) {
 TEST_F(StoreTest, ReplacingThemeDropsOmittedOptionalValues) {
   using Setting = Store::ThemeSetting;
   ASSERT_TRUE(store_.Set(Layer::kPortDefault, kUiLayoutDesktop, "port").ok());
-  const std::array initial{
-      Setting{"ui.layout.desktop", std::string("desktop-theme")}};
-  const std::array replacement{
-      Setting{"ui.layout.mobile", std::string("mobile-theme")}};
+  const auto initial = ThemeWithRequired(
+      {Setting{"ui.layout.desktop", std::string("desktop-theme")}});
+  const auto replacement = ThemeWithRequired(
+      {Setting{"ui.layout.mobile", std::string("mobile-theme")}});
   ASSERT_TRUE(store_.ReplaceTheme(initial).ok());
   ASSERT_TRUE(store_.ReplaceTheme(replacement).ok());
   const Snapshot snapshot = store_.TakeSnapshot();
@@ -181,12 +197,13 @@ TEST_F(StoreTest, ThemeChangesNotifyOnlyWhenTheEffectiveValueChanges) {
       kUiLayoutDesktop, runner,
       [&seen](const std::string& value) { seen.push_back(value); });
   ASSERT_TRUE(subscription.ok());
-  const std::array theme{Setting{"ui.layout.desktop", std::string("theme")}};
+  const auto theme =
+      ThemeWithRequired({Setting{"ui.layout.desktop", std::string("theme")}});
   ASSERT_TRUE(store_.ReplaceTheme(theme).ok());
   ASSERT_TRUE(store_.Set(Layer::kUser, kUiLayoutDesktop, "user").ok());
-  const std::array shadowed{
-      Setting{"ui.layout.desktop", std::string("next-theme")}};
-  const std::array repeated{shadowed.front(), shadowed.front()};
+  const auto shadowed = ThemeWithRequired(
+      {Setting{"ui.layout.desktop", std::string("next-theme")}});
+  const auto repeated = ThemeWithRequired({shadowed.front(), shadowed.front()});
   ASSERT_TRUE(store_.ReplaceTheme(shadowed).ok());
   EXPECT_TRUE(absl::IsInvalidArgument(store_.ReplaceTheme(repeated)));
   store_.Reset(Layer::kUser, kUiLayoutDesktop);

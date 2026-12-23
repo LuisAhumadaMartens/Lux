@@ -268,6 +268,8 @@ export enum LuxUiIntent {
   ToggleCaptions = 41,
   SeekToLive = 42,
   AdClickThrough = 43,
+  PointerTrackDistance = 44,
+  CycleTimeMode = 45,
 }
 
 export interface LuxLoadStartEvent {

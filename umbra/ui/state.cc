@@ -45,6 +45,13 @@ bool ProviderOwnsInput(const UiState& state) {
   return adbreak != nullptr && adbreak->owner == AdInputOwner::kProvider;
 }
 
+TimeMode EffectiveTimeMode(const UiState& state, const UiConfig& config) {
+  if (state.time_choice && state.time_choice->configured == config.time_mode) {
+    return state.time_choice->mode;
+  }
+  return config.time_mode;
+}
+
 Micros ClampToWindow(const Media& media, Micros position_us) {
   if (media.window_end_us > media.window_start_us) {
     return std::clamp(position_us, media.window_start_us, media.window_end_us);

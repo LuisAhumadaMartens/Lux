@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -91,6 +92,7 @@ bool IsActivity(const Input& input) {
   }
   return !(std::holds_alternative<HideControls>(*intent) ||
            std::holds_alternative<PointerLeft>(*intent) ||
+           std::holds_alternative<PointerTrackDistance>(*intent) ||
            std::holds_alternative<PassBack>(*intent));
 }
 
@@ -252,6 +254,12 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
             return allow(CanSeek(prev) && !Is<scrub::Scrubbing>(prev.scrub));
           },
           [&](const ScrubBegin&) { return allow(CanSeek(prev)); },
+          [&](const PointerTrackDistance& track) {
+            return allow(std::isfinite(track.distance_px));
+          },
+          [&](const CycleTimeMode&) {
+            return allow(!view.config->time_toggle.empty());
+          },
           [&](const EnterPip&) {
             return NormalizePip(prev, *view.config, intent);
           },
@@ -407,6 +415,35 @@ void ReduceCatalog(UiState& next, const Input& input) {
     }
   } else if (const auto* menu_change = As<SetMenu>(input)) {
     next.menu_root = menu_change->root;
+  }
+}
+
+void ReduceTrackPointer(UiState& next, const Input& input) {
+  if (const auto* track = As<PointerTrackDistance>(input)) {
+    next.track_distance_px = std::max(track->distance_px, 0.0);
+  } else if (As<PointerLeft>(input) != nullptr) {
+    next.track_distance_px.reset();
+  }
+}
+
+TimeMode NextTimeMode(const std::vector<TimeMode>& cycle, TimeMode current) {
+  const auto found = std::ranges::find(cycle, current);
+  if (found == cycle.end() || std::next(found) == cycle.end()) {
+    return cycle.front();
+  }
+  return *std::next(found);
+}
+
+void ReduceTimeChoice(UiState& next, const UiState& prev,
+                      const UiConfig& config, const Input& input) {
+  if (As<CycleTimeMode>(input) != nullptr && !config.time_toggle.empty()) {
+    next.time_choice =
+        TimeChoice{.mode = NextTimeMode(config.time_toggle,
+                                        EffectiveTimeMode(prev, config)),
+                   .configured = config.time_mode};
+  } else if (next.time_choice &&
+             next.time_choice->configured != config.time_mode) {
+    next.time_choice.reset();
   }
 }
 
@@ -1334,6 +1371,8 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   const Input& in = *normalized;
   Fx fx{.effects = {}, .next_timer = previous.next_timer};
   ReduceCatalog(next, in);
+  ReduceTrackPointer(next, in);
+  ReduceTimeChoice(next, previous, config, in);
   next.media = ReduceMedia(previous.media, in, view, fx);
   next.playback = ReducePlayback(previous.playback, view, in, fx);
   next.ad = ReduceAd(previous.ad, in);

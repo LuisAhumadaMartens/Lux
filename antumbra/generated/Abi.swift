@@ -268,6 +268,8 @@ public enum LuxUiIntent: UInt32 {
   case toggleCaptions = 41
   case seekToLive = 42
   case adClickThrough = 43
+  case pointerTrackDistance = 44
+  case cycleTimeMode = 45
 }
 
 public enum LuxEvent {
