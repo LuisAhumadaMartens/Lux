@@ -291,6 +291,27 @@ TEST_F(CApiUiTest, RightToLeftLayoutChangesTheBarAtTheNextFrame) {
   EXPECT_TRUE(Has(modes, R"("control_bar_rtl":false)"));
 }
 
+TEST_F(CApiUiTest, TheVideoFitFollowsTheSettingAtTheNextFrame) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("video_fit":"contain")"));
+
+  constexpr std::string_view kKey = "ui.video.fit";
+  constexpr std::string_view kCover = "cover";
+  ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
+                             kCover.data(), kCover.size()),
+            LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("video_fit":"cover")"));
+
+  constexpr std::string_view kStretch = "stretch";
+  ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
+                             kStretch.data(), kStretch.size()),
+            LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("video_fit":"stretch")"));
+}
+
 TEST_F(CApiUiTest, APlayerHasAtMostOneUi) {
   const lux_ui_handle first = CreateUi();
   lux_ui_config config{};
