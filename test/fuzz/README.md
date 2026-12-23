@@ -50,12 +50,14 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `steering_manifest_fuzzer` | The JSON content-steering manifest parser: arbitrary bytes give a bounded manifest or an error |
 | `theme_bundle_fuzzer` | The `.luxtheme` bundle reader: arbitrary bytes give a bounded set of theme files or diagnostics, a valid result packs again, and the manifest validator reads it |
 | `theme_colour_fuzzer` | Theme colours: any JSON value is read as a colour or rejected, and every accepted colour maps to finite channels from 0 to 1 in all three palettes |
+| `theme_manifest_fuzzer` | The theme contract validator: a `theme.json`, a base token file and an icon cut from the fuzz input at NUL bytes, checked as an ordinary and as an official theme, which must give a verdict that agrees with the diagnostics and never crash. The seeds come from the [theme corpus](../../design/contract/corpus) |
 | `theme_svg_fuzzer` | Theme SVG icons, including path data, basic shapes, and local paint references |
 | `source_sniffer_fuzzer` | The [source-type sniffer](../../docs/architecture/data-sources.md#source-type-detection): the 4 KiB to 64 KiB budget, the need-more-bytes contract and that extension and `Content-Type` never override a signature |
 | `png_decoder_fuzzer` | The PNG decoder behind the TTML image profile: corrupt chunks, deflate streams, filters, palettes and interlacing under tight size limits |
 | `ttml_parser_fuzzer` | The bounded TTML parser: arbitrary XML bytes, secure rejection of DTD and entity declarations, depth limits and cue-count limits |
 | `abr_trace_fuzzer` | CSV throughput and Mahimahi packet-delivery trace parsing for the [ABR simulator](../../docs/architecture/abr-simulation.md) |
 | `srt_parser_fuzzer` | The untrusted SubRip parser: incremental bytes, UTF-8 and UTF-16 byte order marks, fallback encoding conversion, cue timing order and valid cue intervals. The Shift_JIS seed contains Bashō’s old pond haiku. The GB18030 seeds contain a couplet from Li Bai’s *Quiet Night Thought* and a subtitle with a supplementary-plane character. |
+| `vertical_orientation_fuzzer` | The vertical text orientation segmenter: arbitrary bytes, including invalid and truncated UTF-8, must produce contiguous runs that cover the input exactly and alternate in orientation. |
 | `webvtt_fuzzer` | The untrusted WebVTT file and incremental parsers, `wvtt` samples, timestamp-map metadata, cue timing and text sanitisation |
 | `cea_decoder_fuzzer` | CEA-608 and CEA-708 caption byte pairs and service blocks decoded into cues |
 | `hdr_sei_fuzzer` | HDR dynamic metadata and caption data extraction from H.264 and HEVC SEI payloads, in length-prefixed and Annex B form |
@@ -327,12 +329,18 @@ exercise it. `python3 tools/ci/check_fuzz_inventory.py` runs in CI and fails whe
 - a `<target>/regressions/` directory holds inputs but no `lux_add_fuzz_target` call lists it as a `CORPUS`, so CI would
   never replay them.
 
+With `--build-dir build/fuzz` the check also asks CTest which targets the configured `fuzz` preset registers. It fails
+when a module without a `fuzz_build_gap` has a target the preset does not register, which is what happens when a
+`if(TARGET ...)` guard in `test/fuzz/CMakeLists.txt` never holds in that preset. It also fails when a module keeps a
+`fuzz_build_gap` although the preset now registers all its targets. The Continuous fuzzing workflow and the libFuzzer
+smoke job pass the flag after they build.
+
 Adding a parser therefore means adding a target, a table row and a module entry in the same change. An exemption
 states why the source reads no untrusted bytes, or names the upstream project that fuzzes the code it wraps.
 
 The `fuzz` preset builds no port, so the parsers that live in the desktop port and in `lux-cli` are built for it
 separately: [`penumbra/desktop/parser_fuzz`](../../penumbra/desktop/parser_fuzz/CMakeLists.txt) builds the HTTP
-`Content-Range` parser and the UDP and RTP source, and
+`Content-Range` parser, the UDP and RTP source and the OpenSSL signature verifier, and
 [`antumbra/apps/lux-cli/scenario_fuzz`](../../antumbra/apps/lux-cli/scenario_fuzz/CMakeLists.txt) builds the scenario
 reader. A module whose targets still cannot be built there carries a `fuzz_build_gap` that says why; today those are
 the desktop caption fonts, which need SDL3, FreeType and HarfBuzz, and the SRT source, which needs libsrt.

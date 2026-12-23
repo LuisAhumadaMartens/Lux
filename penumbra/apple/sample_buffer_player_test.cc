@@ -579,6 +579,61 @@ TEST(SampleBufferPlayerFlowTest, AStaleWriteIsDroppedWithoutConsumingTheGrant) {
   EXPECT_EQ(fixture.session->video.enqueued.size(), 1U);
 }
 
+TEST(SampleBufferPlayerFlowTest, ANewGrantIsNotLiveUntilTheWriteHasReturned) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  const size_t grants = fixture.recorder->Grants(kVideo).size();
+  const absl::Status first = fixture.player->WriteSamples(
+      fixture.ticket_, kVideo,
+      std::span<const EncodedSample>(fixture.video.samples).first(1));
+  ASSERT_TRUE(first.ok());
+  EXPECT_EQ(
+      fixture.player
+          ->WriteSamples(fixture.ticket_, kVideo,
+                         std::span<const EncodedSample>(fixture.video.samples)
+                             .subspan(1, 1))
+          .code(),
+      absl::StatusCode::kFailedPrecondition);
+  fixture.Run();
+  EXPECT_EQ(fixture.recorder->Grants(kVideo).size(), grants + 1);
+  EXPECT_TRUE(fixture.Write(kVideo, 1, 1).ok());
+}
+
+TEST(SampleBufferPlayerFlowTest, ASeekGrantsAfterTheSeekHasReturned) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.player->Seek(++fixture.ticket_, MediaTime::Zero()).ok());
+  EXPECT_EQ(
+      fixture.player
+          ->WriteSamples(
+              fixture.ticket_, kVideo,
+              std::span<const EncodedSample>(fixture.video.samples).first(1))
+          .code(),
+      absl::StatusCode::kFailedPrecondition);
+  fixture.Run();
+  EXPECT_TRUE(fixture.Write(kVideo, 0, 1).ok());
+}
+
+TEST(SampleBufferPlayerFlowTest,
+     ACodecChangeIsRefusedWithoutConsumingTheGrant) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  EncodedSample changed = fixture.video.samples[0];
+  StreamInfo target = fixture.video.info;
+  target.codec = CodecId::kHevc;
+  target.codec_string = "hvc1.1.6.L93.B0";
+  changed.config_change = std::make_shared<StreamInfo>(target);
+  EXPECT_EQ(fixture.player
+                ->WriteSamples(fixture.ticket_, kVideo,
+                               std::span<const EncodedSample>(&changed, 1))
+                .code(),
+            absl::StatusCode::kUnimplemented);
+  EXPECT_TRUE(fixture.Write(kVideo, 0, 1).ok());
+}
+
 TEST(SampleBufferPlayerFlowTest, ReadyThenPresentingOnceThePrerollIsIn) {
   Fixture fixture;
   ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
@@ -904,7 +959,7 @@ TEST(SampleBufferPlayerControlTest, ValidatesItsArguments) {
             absl::StatusCode::kInvalidArgument);
   const MediaFragment fragment;
   EXPECT_EQ(fixture.player->WriteFragment(1, kVideo, fragment).code(),
-            absl::StatusCode::kUnimplemented);
+            absl::StatusCode::kInvalidArgument);
   EXPECT_EQ(fixture.player->TruncateTrack(1, kVideo, MediaTime::Zero()).code(),
             absl::StatusCode::kUnimplemented);
 }

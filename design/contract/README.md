@@ -75,6 +75,28 @@ every manifest and case, and the validator in `umbra::theme` repeats them:
 - **Ambient filter.** When `ui.video.fill.filter` names a stack, in `settings` or in an option overlay, the stack
   must exist and must pass `#/$defs/ambientFilterStack`.
 
+## Colour vectors
+
+[`tools/design/fixtures/colour-vectors.json`](../../tools/design/fixtures/colour-vectors.json) is the one list of
+colour inputs and expected outputs that every implementation of the colour rules in ADR-0069 must reproduce. It
+holds three sections:
+
+- `colours`: DTCG colours (OKLCH, Display P3 and sRGB) with the sRGB, Display P3 and Rec. 2020 channels the
+  rules produce, including the lightness endpoints and both sides of the 0.000075 gamut boundary tolerance;
+- `rounding`: encoded channels that sit exactly on a tie at the fifth decimal place, with the ties-to-even result;
+- `contrast`: foreground and background pairs with the ratio in each palette and the tolerance to compare it
+  with, including the ADR-0069 override (4.556, 4.554 and 4.451), plus the sRGB channels a preview reads.
+
+Three tests read the file. `umbra_theme_unittests` (`colour_test.cc`) checks the resolver, `test_colour_vectors.py`
+checks the Python generator, and `playground-theme.test.mjs` checks the contrast arithmetic of the playground
+preview, which only ever works in sRGB. A change to the rounding mode, a transfer function or the gamut search
+fails at least one of them.
+
+`tools/design/colour_vectors.py` writes the file from the generator's gamut mapping and `--check` confirms it is
+current. It applies the power-of-2.4 transfer for Rec. 2020 that ADR-0069 requires for the palettes. The
+generator's token outputs keep the ITU-R BT.2020 curve for authored Rec. 2020 colours, as ADR-0068 decides, so
+the module swaps the transfer only while it builds the vectors.
+
 ## Themeable settings
 
 A theme's `settings` section may set only the keys in the `themeable` table of the contract, and must set every

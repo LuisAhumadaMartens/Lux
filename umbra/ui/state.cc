@@ -16,6 +16,13 @@ bool IsPlaying(const UiState& state) {
 
 bool InAdBreak(const UiState& state) { return Is<ad::Break>(state.ad); }
 
+bool PlaybackControlPaused(const UiState& state) {
+  if (const auto* ad = std::get_if<ad::Break>(&state.ad)) {
+    return ad->phase == AdPhase::kPaused;
+  }
+  return state.media.paused;
+}
+
 bool InPip(const UiState& state) {
   return Is<presentation::PictureInPicture>(state.presentation);
 }

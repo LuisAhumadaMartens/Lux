@@ -168,6 +168,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::theme)
 
 lux_add_fuzz_target(
+  NAME theme_manifest_fuzzer
+  SOURCES theme_manifest_fuzzer/theme_manifest_fuzzer.cc
+  CORPUS theme_manifest_fuzzer/corpus
+  LIBRARIES umbra::theme)
+
+lux_add_fuzz_target(
   NAME theme_svg_fuzzer
   SOURCES theme_svg_fuzzer/theme_svg_fuzzer.cc
   CORPUS theme_svg_fuzzer/corpus
@@ -471,6 +477,12 @@ lux_add_fuzz_target(
   CORPUS srt_parser_fuzzer/corpus
   DICT srt_parser_fuzzer/srt_parser_fuzzer.dict
   LIBRARIES umbra::player penumbra::subtitle_charset)
+
+lux_add_fuzz_target(
+  NAME vertical_orientation_fuzzer
+  SOURCES vertical_orientation_fuzzer/vertical_orientation_fuzzer.cc
+  CORPUS vertical_orientation_fuzzer/corpus
+  LIBRARIES umbra::text)
 
 lux_add_fuzz_target(
   NAME webvtt_fuzzer

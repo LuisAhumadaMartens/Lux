@@ -186,6 +186,15 @@ public enum LuxUiSection: UInt32 {
   case focus = 3
   case announcements = 4
   case modes = 5
+  case themePalette = 6
+  case themeTokens = 7
+  case themeIcons = 8
+}
+
+public enum LuxUiGamut: UInt32 {
+  case srgb = 0
+  case displayP3 = 1
+  case rec2020 = 2
 }
 
 public enum LuxUiPresentation: UInt32 {
@@ -221,6 +230,8 @@ public enum LuxUiEffect: UInt32 {
   case skipAd = 4
   case setCaptionMirroring = 5
   case adClickThrough = 6
+  case adPause = 7
+  case adResume = 8
 }
 
 public enum LuxUiIntent: UInt32 {

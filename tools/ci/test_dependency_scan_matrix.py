@@ -21,7 +21,7 @@ CI_CONFIGURATIONS = [
     ("asan-linux", "x64-linux-asan", "x64-linux", {"desktop", "tests"}, "ci.yml", "triplet: x64-linux-asan"),
     ("tsan-linux", "x64-linux-tsan", "x64-linux", {"desktop", "tests"}, "ci.yml", "triplet: x64-linux-tsan"),
     ("asan-macos", "arm64-osx-asan", "arm64-osx", {"desktop", "tests"}, "ci.yml", "triplet: arm64-osx-asan"),
-    ("fuzz", "x64-linux-asan", "x64-linux", {"tests", "decoder-fuzz"}, "fuzz-continuous.yml",
+    ("fuzz", "x64-linux-asan", "x64-linux", {"tests", "port-fuzz"}, "fuzz-continuous.yml",
      "cmake --preset fuzz"),
     ("web", "wasm32-emscripten", "x64-linux", {"tests"}, "web-conformance.yml", "wasm-release"),
     ("web-threaded", "wasm32-emscripten-threaded", "x64-linux", {"tests"}, "web-conformance.yml",
@@ -63,7 +63,7 @@ def preset_features(presets, name):
     if variables.get("LUX_BUILD_TESTS"):
         features.add("tests")
         if variables.get("LUX_FUZZING"):
-            features.add("decoder-fuzz")
+            features.add("port-fuzz")
     if variables.get("LUX_PORT", "desktop") == "desktop":
         features.add("desktop")
     return features
@@ -112,7 +112,7 @@ class DependencyScanMatrixTest(unittest.TestCase):
         self.assertTrue(all(row in all_rows for row in base_rows))
         by_id = {row["id"]: row for row in all_rows}
         self.assertEqual(by_id["arm64-linux"]["host"], "arm64-linux")
-        self.assertIn("decoder-fuzz", by_id["x64-linux-asan-fuzz"]["features"].split())
+        self.assertIn("port-fuzz", by_id["x64-linux-asan-fuzz"]["features"].split())
         self.assertIn("patent-free-ffmpeg", by_id["x64-osx-patent-free"]["features"].split())
         self.assertEqual(by_id["x64-osx-patent-free"]["host"], "x64-osx")
         self.assertEqual(by_id["x64-osx-patent-free"]["runner"], "macos-26-intel")

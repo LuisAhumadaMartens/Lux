@@ -17,6 +17,7 @@
 #include "json_access.h"
 #include "manifest_internal.h"
 #include "umbra/base/json.h"
+#include "umbra/theme/font_order.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
@@ -106,7 +107,12 @@ bool IsShadowLayer(const base::JsonValue& value) {
     return false;
   }
   const base::JsonValue* colour = Member(*object, "color");
-  if (colour == nullptr || !CheckColour(*colour)) {
+  if (colour == nullptr) {
+    return false;
+  }
+  const std::string* text = AsString(colour);
+  if (text != nullptr ? !IsHexColour(*text) && !AliasTarget(colour).has_value()
+                      : !CheckColour(*colour)) {
     return false;
   }
   return std::ranges::all_of(
@@ -178,19 +184,23 @@ Problem FontWeightProblem(const base::JsonValue* value) {
   return std::string("a font weight is an integer from 1 to 1000");
 }
 
-Problem FontFamilyProblem(const base::JsonValue* value) {
-  const base::JsonValue::Array* array = AsArray(value);
-  const bool names =
-      array != nullptr && !array->empty() &&
-      std::ranges::all_of(*array, [](const base::JsonValue& item) {
-        const std::string* text = AsString(&item);
-        return text != nullptr && !text->empty();
-      });
-  const std::string* single = AsString(value);
-  if (names || (single != nullptr && !single->empty())) {
-    return std::nullopt;
+Problem FontFamilyProblem(const base::JsonValue* value,
+                          const std::set<std::string>& font_keys) {
+  std::vector<std::string> entries;
+  if (const std::string* single = AsString(value)) {
+    entries.push_back(*single);
+  } else if (const base::JsonValue::Array* array = AsArray(value)) {
+    for (const base::JsonValue& item : *array) {
+      const std::string* text = AsString(&item);
+      if (text == nullptr) {
+        return std::string("a font family is a list of names");
+      }
+      entries.push_back(*text);
+    }
+  } else {
+    return std::string("a font family is a list of names");
   }
-  return std::string("a font family is a name or a list of names");
+  return FontFamilyListProblem(entries, font_keys);
 }
 
 Problem ShadowProblem(const base::JsonValue* value) {
@@ -207,7 +217,8 @@ Problem ShadowProblem(const base::JsonValue* value) {
 }
 
 Problem ValueProblem(std::string_view path, std::string_view type,
-                     const base::JsonValue* value, int64_t max_duration_ms) {
+                     const base::JsonValue* value, int64_t max_duration_ms,
+                     const std::set<std::string>& font_keys) {
   if (AliasTarget(value).has_value()) {
     return std::nullopt;
   }
@@ -239,7 +250,7 @@ Problem ValueProblem(std::string_view path, std::string_view type,
     return FontWeightProblem(value);
   }
   if (type == "fontFamily") {
-    return FontFamilyProblem(value);
+    return FontFamilyProblem(value, font_keys);
   }
   if (type == "shadow") {
     return ShadowProblem(value);
@@ -251,7 +262,14 @@ class TokenChecker {
  public:
   TokenChecker(ManifestContext& context,
                const base::JsonValue::Object& manifest)
-      : context_(&context), manifest_(&manifest) {}
+      : context_(&context), manifest_(&manifest) {
+    if (const base::JsonValue::Object* fonts =
+            AsObject(Member(manifest, "fonts"))) {
+      for (const base::JsonMember& font : *fonts) {
+        font_keys_.insert(font.key);
+      }
+    }
+  }
 
   void Run() {
     const base::JsonValue* tokens = Member(*manifest_, "tokens");
@@ -418,6 +436,24 @@ class TokenChecker {
     return std::nullopt;
   }
 
+  [[nodiscard]] const base::JsonValue* BaseLiteral(
+      const std::string& name) const {
+    std::string current = name;
+    for (size_t step = 0; step <= kMaxAliasChain; ++step) {
+      const auto found = base_table_.find(current);
+      if (found == base_table_.end()) {
+        return nullptr;
+      }
+      const std::optional<std::string> target =
+          AliasTarget(found->second.value);
+      if (!target.has_value()) {
+        return found->second.value;
+      }
+      current = *target;
+    }
+    return nullptr;
+  }
+
   void CheckBaseToken(const std::string& name, const std::string& type) {
     const auto found = base_table_.find(name);
     if (found == base_table_.end()) {
@@ -451,6 +487,13 @@ class TokenChecker {
                        actual.has_value() ? absl::StrCat(", not ", *actual)
                                           : std::string()));
     }
+    if (actual.has_value() && *actual == type && type == "fontFamily") {
+      if (const std::optional<std::string> problem =
+              FontFamilyProblem(BaseLiteral(name), font_keys_)) {
+        context_->ErrorIn(file, "theme.token.value", name,
+                          absl::StrCat(name, ": ", *problem));
+      }
+    }
   }
 
   void CheckFileTokens(const std::string& path) {
@@ -472,7 +515,7 @@ class TokenChecker {
       }
       if (const std::optional<std::string> problem =
               ValueProblem(name, semantic->second, token.value,
-                           contract.max_transition_ms)) {
+                           contract.max_transition_ms, font_keys_)) {
         context_->ErrorIn(path, "theme.token.value", name,
                           absl::StrCat(name, ": ", *problem));
       }
@@ -496,6 +539,7 @@ class TokenChecker {
   TokenTable base_table_;
   std::map<std::string, TokenTable> tables_;
   std::vector<std::string> overlay_files_;
+  std::set<std::string> font_keys_;
   std::deque<base::JsonValue> documents_;
 };
 
@@ -510,7 +554,7 @@ std::optional<std::string> TokenValueProblem(std::string_view path,
                                              std::string_view type,
                                              const base::JsonValue* value,
                                              int64_t max_duration_ms) {
-  return ValueProblem(path, type, value, max_duration_ms);
+  return ValueProblem(path, type, value, max_duration_ms, {});
 }
 
 }

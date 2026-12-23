@@ -28,6 +28,7 @@ add_library(antumbra_desktop_ui STATIC
   glyph_atlas.cc
   icons.cc
   input_translator.cc
+  interface_fonts.cc
   layout.cc
   menu_layout.cc
   menu_paint.cc

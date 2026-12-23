@@ -1,0 +1,13 @@
+{
+  "description": "An alias to a token that does not exist.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.token.alias",
+      "file": "tokens/base.tokens.json",
+      "member": "color.accent.played"
+    }
+  ]
+}

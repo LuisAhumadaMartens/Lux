@@ -55,7 +55,9 @@ function createApi({ cuePoints = [0, 120, -1], failManager = false } = {}) {
       setLocale: (value) => api.settingsCalls.push(["locale", value]),
       setPpid: (value) => api.settingsCalls.push(["ppid", value]),
     },
-    ViewMode: { NORMAL: "normal" },
+    ViewMode: { NORMAL: "normal", FULLSCREEN: "fullscreen" },
+    OmidVerificationVendor: { GOOGLE: 9, OTHER: 1 },
+    OmidAccessMode: { LIMITED: "limited-mode", CREATIVE: "creative-mode", FULL: "full-mode" },
     AdEvent: { Type: AdEventType },
     AdErrorEvent: { Type: { AD_ERROR: "adError" } },
     AdsManagerLoadedEvent: { Type: { ADS_MANAGER_LOADED: "adsManagerLoaded" } },
@@ -227,6 +229,65 @@ test("requests ads with the slot size, tag and request options", async () => {
   assert.equal(request.vastLoadTimeout, 8000);
   setup.loader.deliver();
   assert.deepEqual(await pending, { cuePoints: [-1, 0, 120] });
+});
+
+test("sends the Open Measurement access mode as rules keyed by the OTHER vendor", async () => {
+  for (const [mode, expected] of [["limited", "limited-mode"], ["creative", "full-mode"], ["full", "full-mode"]]) {
+    const setup = createAds();
+    const pending = setup.ads.requestAds({ adTagUrl: "https://ads.example/vmap.xml", omidAccessMode: mode });
+    assert.deepEqual(setup.api.requests[0].omidAccessModeRules, { 1: expected });
+    setup.loader.deliver();
+    await pending;
+  }
+});
+
+test("leaves the access mode rules unset when none is requested or the SDK lacks the enums", async () => {
+  const plain = createAds();
+  const pendingPlain = plain.ads.requestAds({ adTagUrl: "https://ads.example/vmap.xml" });
+  assert.equal(plain.api.requests[0].omidAccessModeRules, undefined);
+  plain.loader.deliver();
+  await pendingPlain;
+  const unknown = createAds();
+  const pendingUnknown = unknown.ads.requestAds({ adTagUrl: "https://ads.example/vmap.xml", omidAccessMode: "domain" });
+  assert.equal(unknown.api.requests[0].omidAccessModeRules, undefined);
+  unknown.loader.deliver();
+  await pendingUnknown;
+  const bare = createAds();
+  delete bare.api.OmidAccessMode;
+  const pendingBare = bare.ads.requestAds({ adTagUrl: "https://ads.example/vmap.xml", omidAccessMode: "full" });
+  assert.equal(bare.api.requests[0].omidAccessModeRules, undefined);
+  bare.loader.deliver();
+  await pendingBare;
+});
+
+test("fit resizes the manager to the container once per size and view mode", async () => {
+  const setup = await loadAds();
+  assert.equal(setup.ads.fit(), false);
+  setup.ads.start();
+  assert.equal(setup.ads.fit(), false);
+  setup.container.clientWidth = 1280;
+  setup.container.clientHeight = 620;
+  assert.equal(setup.ads.fit(), true);
+  assert.equal(setup.ads.fit(), false);
+  assert.equal(setup.ads.fit({ fullscreen: true }), true);
+  assert.deepEqual(setup.manager.calls.filter(([name]) => name === "resize"), [
+    ["resize", 1280, 620, "normal"],
+    ["resize", 1280, 620, "fullscreen"],
+  ]);
+  setup.container.clientWidth = 0;
+  assert.equal(setup.ads.fit(), false);
+});
+
+test("fit does nothing without a manager and after an explicit resize to the same size", async () => {
+  const bare = createAds();
+  assert.equal(bare.ads.fit(), false);
+  const setup = await loadAds();
+  setup.ads.start();
+  setup.ads.resize(400, 300);
+  setup.container.clientWidth = 400;
+  setup.container.clientHeight = 300;
+  assert.equal(setup.ads.fit(), false);
+  assert.deepEqual(setup.manager.calls.filter(([name]) => name === "resize"), [["resize", 400, 300, "normal"]]);
 });
 
 test("uses explicit slot sizes and accepts an inline ads response", async () => {
