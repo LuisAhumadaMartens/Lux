@@ -2,8 +2,9 @@
 
 `umbra::theme` is the first step of the resolver in [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): it
 reads a theme folder or a `.luxtheme` bundle, applies the limits and the content rules, and reports what it found.
-`ValidateTheme` then checks the manifest against the theme contract. Resolving tokens and publishing a theme follow in
-later issues. The headers are engine-internal and are not installed.
+`ValidateTheme` then checks the manifest against the theme contract, `ThemeResolver` resolves the tokens, and
+`umbra/theme/projection.h` turns the resolved theme into the sections that the C ABI publishes. The headers are
+engine-internal and are not installed.
 
 ## Reading and writing
 
@@ -106,11 +107,16 @@ token path. It returns false when it reports an error. A warning does not change
 
 Token ranges follow the contract: opacity from 0 to 1, a layer not below 0, a dimension of at least 0 in `px` or
 `rem`, a duration of at most the contract's transition limit, cubic Bézier abscissas from 0 to 1, a font weight from 1
-to 1000, and a shadow of up to eight layers. Setting values are checked for their shape, and `fit`, `sizing`, the
+to 1000, a shadow of up to eight layers, and a font family that lists bundled font keys of the manifest's `fonts`
+section, `inherit` and `system` and ends with `system`. A family that names an installed font such as `Helvetica`,
+names a key the theme does not bundle or does not end with `system` is a `theme.token.value` error, in a token
+file, in a base token reached through an alias and in an override. `umbra::theme::ResolveFontOrder` turns a family
+into the order the renderers use: bundled fonts the theme declared and the sanitiser accepted, then the inherited
+font, then the system font, which is always last. Setting values are checked for their shape, and `fit`, `sizing`, the
 aspect ratios and the fill mode are checked against their values. The settings registry checks the remaining
 settings when the theme layer is applied.
 
-The validator does not yet check fonts; those belong to a later issue of the theming programme. Animations are
+The validator checks the font family token but not the font files; those belong to a later issue of the theming programme. Animations are
 checked as described in the next section. Colour mapping and contrast are checked by the resolver described below. The test corpus in
 `tools/design/theme_contract_cases.json` also drives the validator: every case the schema accepts must produce no
 error, apart from a layout that declares a rest slot and never places it, which the validator rejects by design.
@@ -211,6 +217,19 @@ An error is `theme.contrast.error` and a warning `theme.contrast.warning`; a war
 names the two tokens and the backdrop, the ratio found, the ratio required, the palette, the effective option values and
 the contexts. The ADR vector, `oklch(76% 0.27 220)` over `#484848`, gives 4.556, 4.554 and 4.451, so the selection is
 rejected on every device because the Rec. 2020 palette fails.
+
+## Projecting a theme
+
+`ResolvedTheme` also holds the icons: `ThemeResolver::Create` resolves every replaceable icon of the contract, from the
+theme or from the embedded set, and reads it with `ReadSvgIcon`, so a theme with an unreadable icon is not accepted
+(`theme.icon.resolve` and `theme.icon.invalid`). The icons do not depend on the selection and a snapshot shares them.
+
+`umbra/theme/projection.h` serialises a `ResolvedTheme` into the three bodies of the theme sections of the
+[C ABI](ui-projection.md#theme-sections): `ProjectTheme` returns the palette, tokens and icons as canonical JSON, and
+`WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` is the abstract source that the UI handle of the
+C ABI holds. `MakeThemeFeed` builds the one that owns a `ThemeResolver`, selects the first palette and re-resolves the
+theme when the renderer reports another gamut. The abstract class lives in the header so that the C ABI links no
+resolver code until a build attaches a theme.
 
 ## Default icons
 

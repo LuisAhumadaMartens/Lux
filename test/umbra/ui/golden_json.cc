@@ -111,6 +111,14 @@ void WriteEffect(JsonWriter& out, const SequencedEffect& sequenced) {
                  [&out](const AdClickThroughRequested&) {
                    out.Key("effect");
                    out.String("ad_click_through");
+                 },
+                 [&out](const AdPauseRequested&) {
+                   out.Key("effect");
+                   out.String("ad_pause");
+                 },
+                 [&out](const AdResumeRequested&) {
+                   out.Key("effect");
+                   out.String("ad_resume");
                  }},
       sequenced.effect);
   out.End('}');

@@ -51,10 +51,13 @@ SDK encodes the value to the text form of the C ABI and decodes the result by th
 the wrong type throws `TypeError` before the module is called. A key outside the generated table is passed through
 as text for the native registry to accept or reject, so a newer module can still be driven by an older SDK.
 
+`LuxSettingValues` maps each known key to its value type. Each new web setting extends `LuxSettingKey`.
+Use `Partial<LuxSettingValues>` for an application's own overrides so it can supply just the keys it sets.
+
 ### Layered settings
 
 A setting resolves from layers ([ADR-0017](../adr/0017-settings-schema-and-configuration.md)): the compiled default, the port
-default, the app (integrator) value, the user preference and the per-source override. The SDK exposes the two layers an
+default, the active theme, the app (integrator) value, the user preference and the per-source override. The SDK exposes the two layers an
 app writes:
 
 - `setSetting(key, value)` writes the user layer, as it always has.

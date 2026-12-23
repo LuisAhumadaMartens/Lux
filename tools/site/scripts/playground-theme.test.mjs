@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { editableTokens, editHints, parseEdit, propertyName, readEdits, writeEdits } from "../playground/theme.mjs";
+import { contrastRatio, editableTokens, editHints, parseEdit, propertyName, readEdits, writeEdits } from "../playground/theme.mjs";
 
 function tokenDocument(name) {
   return JSON.parse(readFileSync(new URL(`../../../themes/classic/tokens/${name}.tokens.json`, import.meta.url), "utf8"));
@@ -105,4 +105,19 @@ test("share fragments round-trip canonical overrides and ignore invalid or unkno
     new Map([["typography.font_size.body", "16px"]]));
   assert.equal(writeEdits(new Map()), "");
   assert.deepEqual(readEdits("", catalog), new Map());
+});
+
+test("the preview contrast ratio agrees with the shared colour vectors in sRGB", () => {
+  const vectors = JSON.parse(
+    readFileSync(new URL("../../design/fixtures/colour-vectors.json", import.meta.url), "utf8"));
+  assert.ok(vectors.contrast.length >= 4);
+  for (const { name, srgb_preview: preview, ratios, tolerance } of vectors.contrast) {
+    const ratio = contrastRatio([...preview.foreground, 1], [...preview.background, 1]);
+    assert.ok(Math.abs(ratio - ratios.srgb) <= tolerance, `${name}: ${ratio} against ${ratios.srgb}`);
+  }
+});
+
+test("a translucent foreground is composited over its background before the ratio is taken", () => {
+  assert.ok(Math.abs(contrastRatio([1, 1, 1, 0], [0, 0, 0]) - 1) < 1e-12);
+  assert.ok(Math.abs(contrastRatio([1, 1, 1, 1], [0, 0, 0]) - 21) < 1e-9);
 });

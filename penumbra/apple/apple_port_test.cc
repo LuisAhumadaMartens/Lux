@@ -255,8 +255,7 @@ TEST(ApplePortTest, ComponentsAreThePlatformRenderers) {
 TEST(ApplePortTest, DeclaresNoFallbackDemuxerAndNoElementaryProviders) {
   Harness harness;
   const auto probe = harness.port->ProbeFallbackDemuxer({}, "clip.mkv");
-  ASSERT_TRUE(probe.ok());
-  EXPECT_FALSE(probe->supported);
+  EXPECT_EQ(probe.status().code(), absl::StatusCode::kUnimplemented);
   EXPECT_EQ(
       harness.port
           ->OpenFallbackDemuxer(FallbackDemuxerRequest{}, nullptr, nullptr)

@@ -28,6 +28,8 @@ Swift access to the Lux player on iOS and tvOS.
 
 - ``LuxError``
 - ``LuxMediaError``
+- ``LuxPlayError``
+- ``LuxPlayErrorReason``
 
 ### Inspecting the build
 
