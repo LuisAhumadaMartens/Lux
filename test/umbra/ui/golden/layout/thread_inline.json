@@ -60,15 +60,22 @@
     "restore": "play_pause",
     "edges": [
       {
-        "id": "play_pause",
+        "id": "seek_bar",
         "up": null,
+        "down": "play_pause",
+        "left": null,
+        "right": null
+      },
+      {
+        "id": "play_pause",
+        "up": "seek_bar",
         "down": null,
         "left": null,
         "right": "mute"
       },
       {
         "id": "mute",
-        "up": null,
+        "up": "seek_bar",
         "down": null,
         "left": "play_pause",
         "right": "volume"
@@ -78,25 +85,18 @@
         "up": null,
         "down": null,
         "left": "mute",
-        "right": "seek_bar"
-      },
-      {
-        "id": "seek_bar",
-        "up": null,
-        "down": null,
-        "left": "volume",
         "right": "fullscreen"
       },
       {
         "id": "fullscreen",
-        "up": null,
+        "up": "seek_bar",
         "down": null,
-        "left": "seek_bar",
+        "left": "volume",
         "right": "cast"
       },
       {
         "id": "cast",
-        "up": null,
+        "up": "seek_bar",
         "down": null,
         "left": "fullscreen",
         "right": null
