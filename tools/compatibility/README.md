@@ -58,6 +58,17 @@ These measurements describe the simulator run. They exclude JavaScript heap and 
 If measurement fails after playback passes, the test reports the measurement error and the report preserves
 the passing playback result.
 
+## Web ad evidence
+
+Download the `ad-matrix-results` artefact for the reviewed attempt of the web ad matrix workflow and copy its JSON
+reports to `tools/compatibility/ad-results/`, one file per browser. Then run `python3 tools/compatibility/generate.py`
+and include the regenerated matrix in the same pull request.
+
+The Web column under **Ads** links each browser and profile that passed. **Client-side VAST 4 / VMAP** needs the skip,
+Learn more, break and canary scenarios, plus both keyboard scenarios on the desktop profile. **Styled fullscreen during
+ads** needs the fullscreen and canary scenarios. A failed canary withholds every row of its profile, because the run
+could not have seen a masked ad.
+
 ## Conformance results
 
 `results.py` defines the result format and converts CTest JUnit reports and the web playback reports above into it.
