@@ -853,7 +853,15 @@ Select the theme tokens section: the value of every token of the resolved theme,
 in the selected palette.
 
 \def LUX_UI_SECTION_THEME_ICONS
-Select the theme icons section: the path commands and attributes of every replaceable icon.
+Select the theme icons section: the path commands and attributes of every replaceable icon and of every decoration of the
+theme.
+
+\def LUX_UI_SECTION_THEME_ANIMATIONS
+Select the theme animations section: the tracks and keyframes of every animation slot that the theme fills in the active
+motion context, with every colour in the selected palette.
+
+\def LUX_UI_SECTION_THEME_SURFACES
+Select the theme surfaces section: every surface and filter stack of the theme, with every colour in the selected palette.
 
 \def LUX_UI_GAMUT_SRGB
 The renderer shows sRGB only.
