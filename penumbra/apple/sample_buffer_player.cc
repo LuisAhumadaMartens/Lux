@@ -258,6 +258,18 @@ class Core final : public std::enable_shared_from_this<Core> {
   }
 
   void Open() {
+    if (feed_ != nullptr) {
+      session_->WatchDecodingResumption(
+          [weak = weak_from_this(), control = control_] {
+            static_cast<void>(control->PostTask(
+                [weak] {
+                  if (auto core = weak.lock()) {
+                    core->Update();
+                  }
+                },
+                absl::ZeroDuration()));
+          });
+    }
     session_->Hold(MediaTime::Zero());
     position_ = MediaTime::Zero();
     Update();
@@ -468,6 +480,7 @@ class Core final : public std::enable_shared_from_this<Core> {
       return absl::OkStatus();
     }
     stopped_ = true;
+    session_->WatchDecodingResumption({});
     session_->CancelWakes();
     session_->Hold(session_->Now());
     for (Track& track : tracks_) {
@@ -614,9 +627,8 @@ class Core final : public std::enable_shared_from_this<Core> {
   }
 
   absl::Status RendererStatus() const {
-    if (session_->Video() != nullptr) {
-      if (const absl::Status status = session_->Video()->Status();
-          !status.ok()) {
+    if (feed_ != nullptr) {
+      if (const absl::Status status = feed_->Status(); !status.ok()) {
         return status;
       }
     }
@@ -758,9 +770,14 @@ class Core final : public std::enable_shared_from_this<Core> {
     ScheduleWakes();
   }
 
+  [[nodiscard]] bool HasBacklog(const Track& track) const {
+    return track.type == StreamType::kVideo && feed_ != nullptr &&
+           feed_->Recovering() && !feed_->Suspended();
+  }
+
   void ScheduleWakes() {
     for (Track& track : tracks_) {
-      if (!track.staged.empty() && !track.wake_armed) {
+      if ((!track.staged.empty() || HasBacklog(track)) && !track.wake_armed) {
         track.wake_armed = true;
         const uint32_t id = track.Id();
         session_->WakeWhenReady(

@@ -79,6 +79,9 @@ target_link_libraries(penumbra_apple_video
   PUBLIC penumbra::interface penumbra::apple_core_media absl::status
   PRIVATE absl::strings "-framework Foundation" "-framework AVFoundation"
   "-framework CoreFoundation" "-framework CoreMedia" "-framework QuartzCore")
+if(CMAKE_OSX_SYSROOT MATCHES "appletv|iphone")
+  target_link_libraries(penumbra_apple_video PRIVATE "-framework UIKit")
+endif()
 lux_target_options(penumbra_apple_video)
 target_compile_options(penumbra_apple_video PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")

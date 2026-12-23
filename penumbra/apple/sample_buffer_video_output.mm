@@ -2,7 +2,13 @@
 
 #import <AVFoundation/AVFoundation.h>
 #import <QuartzCore/QuartzCore.h>
+#import <TargetConditionals.h>
 
+#if TARGET_OS_IOS || TARGET_OS_TV
+#import <UIKit/UIKit.h>
+#endif
+
+#include <atomic>
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -32,6 +38,34 @@ class SampleBufferVideoOutput::Impl {
                                      : [[AVSampleBufferRenderSynchronizer alloc] init];
     [synchronizer addRenderer:layer.sampleBufferRenderer];
     queue = dispatch_queue_create("lux.apple.video_output", DISPATCH_QUEUE_SERIAL);
+    lifetime_observers = [NSMutableArray array];
+    resumption_observers = [NSMutableArray array];
+#if TARGET_OS_IOS || TARGET_OS_TV
+    const std::shared_ptr<std::atomic<bool>> flag = backgrounded;
+    Observe(lifetime_observers, UIApplicationDidEnterBackgroundNotification, nil,
+            [flag] { flag->store(true); });
+    Observe(lifetime_observers, UIApplicationWillEnterForegroundNotification, nil,
+            [flag] { flag->store(false); });
+#endif
+  }
+
+  static void Observe(NSMutableArray* tokens, NSNotificationName name, id object,
+                      std::function<void()> callback) {
+    auto shared = std::make_shared<std::function<void()>>(std::move(callback));
+    const id token = [NSNotificationCenter.defaultCenter addObserverForName:name
+                                                                     object:object
+                                                                      queue:nil
+                                                                 usingBlock:^(NSNotification*) {
+                                                                   (*shared)();
+                                                                 }];
+    [tokens addObject:token];
+  }
+
+  static void Remove(NSMutableArray* tokens) {
+    [tokens enumerateObjectsUsingBlock:^(id token, NSUInteger, BOOL*) {
+      [NSNotificationCenter.defaultCenter removeObserver:token];
+    }];
+    [tokens removeAllObjects];
   }
 
   void DropObserver() {
@@ -42,6 +76,8 @@ class SampleBufferVideoOutput::Impl {
   }
 
   ~Impl() {
+    Remove(resumption_observers);
+    Remove(lifetime_observers);
     DropObserver();
     [layer removeFromSuperlayer];
     [layer.sampleBufferRenderer stopRequestingMediaData];
@@ -54,6 +90,9 @@ class SampleBufferVideoOutput::Impl {
   AVSampleBufferRenderSynchronizer* synchronizer;
   dispatch_queue_t queue;
   id observer = nil;
+  NSMutableArray* lifetime_observers = nil;
+  NSMutableArray* resumption_observers = nil;
+  std::shared_ptr<std::atomic<bool>> backgrounded = std::make_shared<std::atomic<bool>>(false);
 };
 
 SampleBufferVideoOutput::SampleBufferVideoOutput(CFTypeRef synchronizer)
@@ -93,7 +132,30 @@ bool SampleBufferVideoOutput::RequiresFlushToResumeDecoding() const {
   return impl_->layer.sampleBufferRenderer.requiresFlushToResumeDecoding;
 }
 
+bool SampleBufferVideoOutput::CanResumeDecoding() const { return !impl_->backgrounded->load(); }
+
 void SampleBufferVideoOutput::Flush() { [impl_->layer.sampleBufferRenderer flush]; }
+
+void SampleBufferVideoOutput::SetDecodingResumptionCallback(const std::function<void()>& callback) {
+  Impl::Remove(impl_->resumption_observers);
+  if (!callback) {
+    return;
+  }
+  Impl::Observe(impl_->resumption_observers,
+                AVSampleBufferVideoRendererRequiresFlushToResumeDecodingDidChangeNotification,
+                impl_->layer.sampleBufferRenderer, callback);
+#if TARGET_OS_IOS || TARGET_OS_TV
+  const std::shared_ptr<std::atomic<bool>> flag = impl_->backgrounded;
+  const auto resumed = [flag, callback] {
+    flag->store(false);
+    callback();
+  };
+  Impl::Observe(impl_->resumption_observers, UIApplicationWillEnterForegroundNotification, nil,
+                resumed);
+  Impl::Observe(impl_->resumption_observers, UIApplicationDidBecomeActiveNotification, nil,
+                resumed);
+#endif
+}
 
 void SampleBufferVideoOutput::SetReadyCallback(std::function<void()> callback) {
   AVSampleBufferVideoRenderer* const renderer = impl_->layer.sampleBufferRenderer;
