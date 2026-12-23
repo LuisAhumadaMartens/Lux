@@ -1,0 +1,16 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "color": {
+    "accent": {
+      "$type": "color",
+      "played": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [0.7686, 0.1647, 70.08],
+          "hex": "#f59e0b"
+        },
+        "$description": "Amber accent for the played seekbar track."
+      }
+    }
+  }
+}
