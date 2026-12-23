@@ -52,7 +52,7 @@
       "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
       "cacheVariables": {
         "LUX_BUILD_TESTS": false,
-        "LUX_PORT": "none",
+        "LUX_PORT": "apple",
         "LUX_BUILD_UI": true,
         "LUX_WARNINGS_AS_ERRORS": true,
         "CMAKE_BUILD_TYPE": "Release",
