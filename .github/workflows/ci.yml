@@ -1418,6 +1418,12 @@ jobs:
       - name: Test patent-free FFmpeg configuration
         if: matrix.id == 'linux-gcc' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: ctest --test-dir build/patent-free -R '^(ffmpeg_components_test|ffmpeg_license_test)\.' --output-on-failure
+      - name: Check the Linux release install size budget
+        if: matrix.id == 'linux-gcc'
+        shell: bash
+        run: |
+          python3 tools/perf/budgets.py check --gate ci --source install-size \
+            --results "$RUNNER_TEMP/reports/linux-install-size.json"
       - name: Collect conformance results
         if: always()
         env:
