@@ -6,8 +6,7 @@
 [ADR-0044](../adr/0044-use-surfaceview-java-mediacodec-and-audiotrack-on-android.md) the platform choices.
 
 No Android player is built from them yet. A component factory needs the candidate list from `MediaCodecList` and the
-audio sink ([#186](https://github.com/LuisAhumadaMartens/lux/issues/186)), and `setVideoSurface` in the Kotlin SDK
-needs the JNI bindings.
+[audio components](android-audio.md), and `setVideoSurface` in the Kotlin SDK needs the JNI bindings.
 
 ## Parts
 

@@ -24,6 +24,7 @@ ANDROID_PREFIXES = (
     "penumbra/protocol/",
     "penumbra/reference_player/",
     "test/android/",
+    "test/penumbra_android_audio/",
     "test/penumbra_android_video/",
     "test/umbra/base/",
     "test/umbra/settings/",

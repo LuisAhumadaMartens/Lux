@@ -18,6 +18,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/android/codec_platform.h"
+#include "penumbra/android/jni_support.h"
 #include "penumbra/android/video_sink.h"
 
 namespace penumbra::android {
@@ -55,72 +56,16 @@ struct JniVideoPlatform::Bindings {
 
 namespace {
 
-constexpr jint kLocalReferences = 16;
+using jni::Detached;
+using jni::GlobalClass;
+using jni::HandleOf;
+using jni::LocalFrame;
+using jni::Native;
+using jni::Threw;
+
 constexpr jint kOk = 0;
 constexpr jint kTransient = 1;
 constexpr int64_t kNanosecondsPerSecond = 1'000'000'000;
-
-struct ThreadAttachment {
-  JavaVM* vm = nullptr;
-
-  ThreadAttachment() = default;
-  ThreadAttachment(const ThreadAttachment&) = delete;
-  ThreadAttachment& operator=(const ThreadAttachment&) = delete;
-  ~ThreadAttachment() {
-    if (vm != nullptr) {
-      vm->DetachCurrentThread();
-    }
-  }
-};
-
-JNIEnv* AttachedEnv(JavaVM* vm) {
-  void* current = nullptr;
-  if (vm->GetEnv(&current, JNI_VERSION_1_6) == JNI_OK) {
-    return static_cast<JNIEnv*>(current);
-  }
-  thread_local ThreadAttachment attachment;
-  JNIEnv* env = nullptr;
-  if (vm->AttachCurrentThreadAsDaemon(&env, nullptr) != JNI_OK) {
-    return nullptr;
-  }
-  attachment.vm = vm;
-  return env;
-}
-
-class LocalFrame {
- public:
-  explicit LocalFrame(JavaVM* vm) : env_(AttachedEnv(vm)) {
-    if (env_ != nullptr && env_->PushLocalFrame(kLocalReferences) != JNI_OK) {
-      env_->ExceptionClear();
-      env_ = nullptr;
-    }
-  }
-  LocalFrame(const LocalFrame&) = delete;
-  LocalFrame& operator=(const LocalFrame&) = delete;
-  ~LocalFrame() {
-    if (env_ != nullptr) {
-      env_->PopLocalFrame(nullptr);
-    }
-  }
-
-  [[nodiscard]] JNIEnv* env() const { return env_; }
-
- private:
-  JNIEnv* env_;
-};
-
-absl::Status Detached() {
-  return absl::InternalError("cannot attach the thread to the Java VM");
-}
-
-bool Threw(JNIEnv* env) {
-  if (env->ExceptionCheck() == JNI_FALSE) {
-    return false;
-  }
-  env->ExceptionDescribe();
-  env->ExceptionClear();
-  return true;
-}
 
 absl::Status CodecStatus(JNIEnv* env, jint result, std::string_view call) {
   if (!Threw(env) && result == kOk) {
@@ -138,10 +83,6 @@ struct ListenerBox {
 std::shared_ptr<CodecListener> ListenerOf(jlong handle) {
   return reinterpret_cast<ListenerBox*>(static_cast<uintptr_t>(handle))
       ->listener.lock();
-}
-
-jlong HandleOf(const void* pointer) {
-  return static_cast<jlong>(reinterpret_cast<uintptr_t>(pointer));
 }
 
 void OnInput(JNIEnv*, jobject, jlong handle, jlong epoch, jint index) {
@@ -365,21 +306,6 @@ class JniVsyncSource final : public VsyncSource {
 void OnVsync(JNIEnv*, jobject, jlong handle, jlong frame_time_ns) {
   reinterpret_cast<JniVsyncSource*>(static_cast<uintptr_t>(handle))
       ->Signal(frame_time_ns);
-}
-
-jclass GlobalClass(JNIEnv* env, const char* name) {
-  jclass local = env->FindClass(name);
-  if (Threw(env) || local == nullptr) {
-    return nullptr;
-  }
-  auto* global = static_cast<jclass>(env->NewGlobalRef(local));
-  env->DeleteLocalRef(local);
-  return global;
-}
-
-JNINativeMethod Native(const char* name, const char* signature,
-                       void* function) {
-  return {.name = name, .signature = signature, .fnPtr = function};
 }
 
 bool Register(JNIEnv* env, const JniVideoPlatform::Bindings& bindings) {
