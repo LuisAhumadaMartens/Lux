@@ -11,7 +11,7 @@ target_link_libraries(umbra_c_api PRIVATE umbra::player umbra::settings)
 if(TARGET umbra::player_ui)
   target_sources(umbra_c_api PRIVATE ui_c_api.cc caption_c_api.cc)
   target_link_libraries(umbra_c_api PRIVATE
-    umbra::player_ui umbra::theme umbra::ui)
+    umbra::ad_ui_translator umbra::player_ui umbra::theme umbra::ui)
 else()
   target_sources(umbra_c_api PRIVATE ui_c_api_unsupported.cc)
 endif()

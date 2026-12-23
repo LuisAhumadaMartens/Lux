@@ -174,6 +174,29 @@ struct TimeChoice {
   friend bool operator==(const TimeChoice&, const TimeChoice&) = default;
 };
 
+struct AnimationEnvironment {
+  bool low_memory = false;
+  bool power_saving = false;
+  bool thermal = false;
+  bool visible = true;
+  friend bool operator==(const AnimationEnvironment&,
+                         const AnimationEnvironment&) = default;
+};
+
+struct AnimationStart {
+  std::uint64_t sequence = 0;
+  AnimationSlot slot = AnimationSlot::kControlsShow;
+  AnimationDirection direction = AnimationDirection::kForwards;
+  bool mirrored = false;
+  bool at_end = false;
+  Micros at_us = 0;
+  std::optional<ControlId> control;
+  std::string from;
+  std::string to;
+  friend bool operator==(const AnimationStart&,
+                         const AnimationStart&) = default;
+};
+
 struct UiState {
   Media media;
   PlaybackRegion playback;
@@ -189,8 +212,13 @@ struct UiState {
   std::vector<CustomControl> custom;
   std::shared_ptr<const MenuNode> menu_root;
   std::vector<Announcement> announcements;
+  bool captions = false;
+  AnimationEnvironment environment;
+  std::uint64_t late_frame_timer = 0;
+  std::vector<AnimationStart> animations;
   std::uint64_t next_timer = 1;
   std::uint64_t next_announcement = 1;
+  std::uint64_t next_animation = 1;
 };
 
 template <class Alternative, class... Ts>
@@ -209,6 +237,8 @@ template <class Alternative, class... Ts>
 [[nodiscard]] bool ProviderOwnsInput(const UiState& state);
 [[nodiscard]] TimeMode EffectiveTimeMode(const UiState& state,
                                          const UiConfig& config);
+[[nodiscard]] bool AnimationGivesWay(const UiState& state);
+[[nodiscard]] bool AnimationVisible(const UiState& state);
 [[nodiscard]] Micros ExtrapolatePlayhead(const Media& media, Micros at_us);
 [[nodiscard]] Micros ClampToWindow(const Media& media, Micros position_us);
 [[nodiscard]] double EffectiveRate(const UiState& state);

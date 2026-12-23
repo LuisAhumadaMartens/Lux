@@ -15,6 +15,8 @@ export declare const LuxUiThemeSection: Readonly<{
   THEME_PALETTE: 6;
   THEME_TOKENS: 7;
   THEME_ICONS: 8;
+  THEME_ANIMATIONS: 9;
+  THEME_SURFACES: 10;
 }>;
 
 export declare const LuxUiGamut: Readonly<{ SRGB: 0; DISPLAY_P3: 1; REC2020: 2 }>;
@@ -33,6 +35,30 @@ export declare const LuxUiDirection: Readonly<{ UP: 0; DOWN: 1; LEFT: 2; RIGHT: 
 export declare const LuxUiSlot: Readonly<{ PROGRESS: 0; LEADING: 1; TRAILING: 2 }>;
 
 export declare const LuxUiTriState: Readonly<{ OFF: 0; ON: 1; UNCHANGED: 2 }>;
+
+export declare const LuxUiAdEvent: Readonly<{
+  BREAK_START: 0;
+  AD_START: 1;
+  PROGRESS: 2;
+  SKIPPABLE_STATE_CHANGE: 3;
+  PAUSE: 4;
+  RESUME: 5;
+  BREAK_END: 6;
+}>;
+
+export declare const LuxUiAdFlag: Readonly<{ SKIPPABLE: 1; PROVIDER_RENDERS_UI: 2; PROVIDER_OWNS_SKIP: 4 }>;
+
+export interface LuxUiAdReport {
+  readonly type: "adbreakstart" | "adstart" | "adprogress" | "adskippablestatechange" | "adpause" | "adresume"
+    | "adbreakend" | "alladscompleted";
+  readonly currentTime?: number;
+  readonly skipOffset?: number;
+  readonly podPosition?: number;
+  readonly podSize?: number;
+  readonly skippable?: boolean;
+  readonly providerRendersUi?: boolean;
+  readonly providerOwnsSkip?: boolean;
+}
 
 export declare const LuxUiEffect: Readonly<{
   REQUEST_PRESENTATION: 0;
@@ -313,6 +339,7 @@ export declare class LuxUi extends EventTarget {
   dispatchKey(event: LuxUiKeyEvent | string): boolean;
   notifyPresentation(mode: LuxUiPresentationKind): void;
   reportGamut(gamut: LuxUiGamutKind): void;
+  reportAdEvent(event: LuxUiAdReport): void;
   registerControl(control: LuxUiCustomControl): number;
   updateControl(name: string, changes?: LuxUiControlChanges): void;
   takeFrame(): LuxUiFrame;

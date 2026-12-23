@@ -12,13 +12,18 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/ascii.h"
+#include "absl/strings/numbers.h"
+#include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
+#include "loopback_http_server.h"
 #include "penumbra/apple/apple_port.h"
 #include "penumbra/apple/sample_buffer_session.h"
 #include "penumbra/apple/sample_buffer_video_feed.h"
@@ -288,6 +293,41 @@ class RegisteredSession final : public SampleBufferSession {
   SteppedSession session_;
 };
 
+std::string Response(int status, std::string_view headers,
+                     std::string_view body) {
+  return absl::StrCat("HTTP/1.1 ", status, " Fixture\r\n",
+                      "Content-Type: video/mp4\r\n", headers,
+                      "Content-Length: ", body.size(),
+                      "\r\nConnection: close\r\n\r\n", body);
+}
+
+std::string RangeResponse(std::string_view content, std::string_view head) {
+  const std::string lowered = absl::AsciiStrToLower(head);
+  const size_t range = lowered.find("\r\nrange: bytes=");
+  if (range == std::string::npos) {
+    return Response(200, "Accept-Ranges: bytes\r\n", content);
+  }
+  std::string_view spec = std::string_view(lowered).substr(range + 15);
+  spec = spec.substr(0, spec.find("\r\n"));
+  const size_t dash = spec.find('-');
+  size_t first = 0;
+  size_t last = content.size() - 1;
+  if (dash == std::string_view::npos ||
+      !absl::SimpleAtoi(spec.substr(0, dash), &first) ||
+      (dash + 1 < spec.size() &&
+       !absl::SimpleAtoi(spec.substr(dash + 1), &last)) ||
+      first >= content.size() || last < first) {
+    return Response(
+        416, absl::StrCat("Content-Range: bytes */", content.size(), "\r\n"),
+        "");
+  }
+  last = std::min(last, content.size() - 1);
+  return Response(206,
+                  absl::StrCat("Accept-Ranges: bytes\r\nContent-Range: bytes ",
+                               first, "-", last, "/", content.size(), "\r\n"),
+                  content.substr(first, last - first + 1));
+}
+
 class AppleHarness final : public conformance::PortHarness {
  public:
   AppleHarness(std::shared_ptr<HoldingRunner> runner,
@@ -298,6 +338,62 @@ class AppleHarness final : public conformance::PortHarness {
         port_(std::move(port)) {}
 
   Port& UnderTest() override { return *port_; }
+
+  absl::Status InjectError(Player& player, const PortError& error) override {
+    return InjectApplePlayerErrorForTesting(player, error);
+  }
+
+  absl::StatusOr<std::string> ServeHttp(
+      const conformance::HttpFixture& fixture) override {
+    std::string body;
+    for (const std::string& chunk : fixture.chunks) {
+      body += chunk;
+    }
+    absl::StatusOr<std::string> url =
+        Serve("/fixture", [response = Response(fixture.status, "", body)](
+                              std::string_view) { return response; });
+    if (url.ok() && fixture.unreachable) {
+      servers_.back()->Stop();
+    }
+    return url;
+  }
+
+  absl::StatusOr<conformance::ByteStreamFixture> LoadByteStreamFixture()
+      override {
+    const std::string body = "conformance byte stream";
+    absl::StatusOr<std::string> url = Serve(
+        "/stream", [response = Response(200, "Accept-Ranges: none\r\n", body)](
+                       std::string_view) { return response; });
+    if (!url.ok()) {
+      return url.status();
+    }
+    return conformance::ByteStreamFixture{.url = *std::move(url),
+                                          .bytes = {body.begin(), body.end()},
+                                          .seekable = false};
+  }
+
+  absl::StatusOr<conformance::ByteStreamFixture>
+  LoadByteStreamHttpRangeFixture() override {
+    const std::string content = "0123456789abcdefghijklmnopqrstuvwxyz";
+    absl::StatusOr<std::string> url = Serve(
+        "/range", [content = std::string(content)](std::string_view head) {
+          return RangeResponse(content, head);
+        });
+    if (!url.ok()) {
+      return url.status();
+    }
+    return conformance::ByteStreamFixture{
+        .url = *std::move(url),
+        .bytes = {content.begin(), content.end()},
+        .seekable = true};
+  }
+
+  absl::StatusOr<std::string> LoadByteStreamErrorFixture() override {
+    conformance::HttpFixture response;
+    response.status = 404;
+    response.chunks = {"not found"};
+    return ServeHttp(response);
+  }
 
   void AdaptPlayerConfig(PlayerConfig& config) override {
     for (StreamConfig& stream : config.streams) {
@@ -353,8 +449,21 @@ class AppleHarness final : public conformance::PortHarness {
   }
 
  private:
+  absl::StatusOr<std::string> Serve(std::string_view path,
+                                    test::LoopbackHttpServer::Handler handler) {
+    absl::StatusOr<std::unique_ptr<test::LoopbackHttpServer>> server =
+        test::LoopbackHttpServer::Start(std::move(handler));
+    if (!server.ok()) {
+      return server.status();
+    }
+    std::string url = (*server)->Url(path);
+    servers_.push_back(*std::move(server));
+    return url;
+  }
+
   std::shared_ptr<HoldingRunner> runner_;
   std::shared_ptr<SessionRegistry> registry_;
+  std::vector<std::unique_ptr<test::LoopbackHttpServer>> servers_;
   std::unique_ptr<Port> port_;
   Clip video_clip_ =
       LoadClip("h264_high_bframes.mp4", StreamType::kVideo, kVideoTrackId);
@@ -391,7 +500,11 @@ const std::vector<conformance::PortCase>& Cases() {
       {.name = "AppleSampleBuffer",
        .factory = CreateHarness,
        .capabilities = {Capability::kAsyncGrants, Capability::kPunchOutOutput,
-                        Capability::kPresentationFixture},
+                        Capability::kPresentationFixture,
+                        Capability::kErrorInjection, Capability::kHttpFixture,
+                        Capability::kByteStreamFixture,
+                        Capability::kByteStreamErrorFixture,
+                        Capability::kByteStreamHttpRangeFixture},
        .capability_query_budget = absl::Milliseconds(1)}};
   return cases;
 }

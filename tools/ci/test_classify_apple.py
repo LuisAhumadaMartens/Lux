@@ -12,6 +12,7 @@ class ClassifyAppleTest(unittest.TestCase):
                      "antumbra/generated/Strings.swift", "docs/api/swift/bindings.md",
                      "docs/architecture/apple-packaging.md",
                      "perf/budgets.yaml", "tools/perf/budgets.py",
+                     "tools/settings/emitters/swift_settings.py",
                      "test/api_conformance/ad_timelines/client-side.timeline",
                      "test/api_conformance/traces/reload.trace",
                      "test/conformance_driver/driver.cc",

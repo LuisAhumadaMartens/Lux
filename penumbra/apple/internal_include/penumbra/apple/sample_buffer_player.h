@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <memory>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/apple/audio_session_attachment.h"
 #include "penumbra/apple/sample_buffer_session.h"
@@ -33,6 +34,9 @@ struct SampleBufferPlayerDependencies {
 [[nodiscard]] absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
     const PlayerConfig& config, std::shared_ptr<PlayerCallbacks> callbacks,
     SampleBufferPlayerDependencies dependencies);
+
+[[nodiscard]] absl::Status InjectSampleBufferPlayerErrorForTesting(
+    Player& player, PortError error);
 
 }
 

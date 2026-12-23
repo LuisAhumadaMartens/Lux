@@ -53,6 +53,7 @@
 #include "umbra/pipeline/elementary_stream_source.h"
 #include "umbra/pipeline/progressive_source.h"
 #include "umbra/pipeline/sample_source.h"
+#include "umbra/player/hls_text_refresher.h"
 #include "umbra/player/language_preferences.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
@@ -1074,8 +1075,10 @@ class RoutedSource final : public pipeline::SampleSource {
         Fail(created.status());
         return;
       }
+      adaptive_ = created->get();
       active_ = std::move(*created);
       active_->Open(sink_);
+      StartImmediateHlsSubtitles();
     }
 
     static bool MatchesRendition(const manifest::HlsRendition& rendition,
@@ -1264,7 +1267,8 @@ class RoutedSource final : public pipeline::SampleSource {
                   });
                 });
           } else {
-            LoadHlsTextRendition(url->ToString(), track, std::nullopt);
+            immediate_hls_subtitles_.push_back(
+                {.uri = url->ToString(), .track = track});
           }
         }
       }
@@ -1291,10 +1295,9 @@ class RoutedSource final : public pipeline::SampleSource {
         if (closed_) {
           return;
         }
-        LoadHlsTextRendition(entry.uri, entry.track,
-                             hls_subtitle_request_
-                                 ? hls_subtitle_request_(entry.uri)
-                                 : std::nullopt);
+        StartHlsText(entry.uri, entry.track,
+                     hls_subtitle_request_ ? hls_subtitle_request_(entry.uri)
+                                           : std::nullopt);
       }
     }
 
@@ -1410,45 +1413,58 @@ class RoutedSource final : public pipeline::SampleSource {
           manifest_url);
     }
 
-    void LoadHlsTextRendition(const std::string& playlist_url,
-                              const std::shared_ptr<TextTrack>& track,
-                              const std::optional<std::string>& directed_url) {
+    void StartImmediateHlsSubtitles() {
+      for (const auto& entry : std::exchange(immediate_hls_subtitles_, {})) {
+        if (closed_) {
+          return;
+        }
+        StartHlsText(entry.uri, entry.track, std::nullopt);
+      }
+    }
+
+    void StartHlsText(const std::string& playlist_url,
+                      const std::shared_ptr<TextTrack>& track,
+                      const std::optional<std::string>& directed_url) {
       const std::weak_ptr<Impl> weak = shared_from_this();
-      text_track_loader_(
-          directed_url.value_or(playlist_url), text_options_.max_payload_bytes,
-          [weak, track, playlist_url, directed = directed_url.has_value()](
-              absl::StatusOr<std::string> payload) {
-            const auto self = weak.lock();
-            if (self == nullptr || self->closed_) {
-              return;
-            }
-            auto playlist =
-                payload.ok()
-                    ? manifest::ParseHlsPlaylist(*payload,
-                                                 {.base_uri = playlist_url,
-                                                  .query_parameters = {},
-                                                  .imported_variables = {},
-                                                  .strict = false,
-                                                  .warning_sink = {}})
-                    : absl::StatusOr<manifest::Presentation>(payload.status());
-            if (!playlist.ok()) {
-              if (directed) {
-                self->LoadHlsTextRendition(playlist_url, track, std::nullopt);
-              }
-              return;
-            }
-            for (const auto& period : playlist->periods) {
-              for (const auto& switching_set : period->switching_sets) {
-                for (const auto& rendition_track : switching_set->tracks) {
-                  const manifest::SegmentIndex* index =
-                      rendition_track->segments.Index();
-                  if (index != nullptr) {
-                    self->LoadTextSegments(*index, track);
-                  }
-                }
-              }
-            }
-          });
+      auto refresher =
+          std::make_shared<HlsTextRefresher>(HlsTextRefresherConfig{
+              .playlist_url = playlist_url,
+              .track = track,
+              .runner = runner_,
+              .load = text_track_loader_,
+              .max_payload_bytes = text_options_.max_payload_bytes,
+              .place =
+                  [weak](const manifest::Segment& segment) {
+                    const auto self = weak.lock();
+                    return self == nullptr || self->adaptive_ == nullptr
+                               ? pipeline::HlsTextPlacement{}
+                               : self->adaptive_->PlaceHlsTextSegment(segment);
+                  },
+              .live =
+                  [weak] {
+                    const auto self = weak.lock();
+                    return self != nullptr && self->adaptive_ != nullptr &&
+                           self->adaptive_->IsHlsLive();
+                  },
+              .deliver =
+                  [weak, track](const std::string& payload,
+                                TextSegmentTiming timing) {
+                    if (const auto self = weak.lock(); self && !self->closed_) {
+                      self->DeliverHlsTextSegment(*track, payload, timing);
+                    }
+                  }});
+      hls_text_refreshers_.push_back(refresher);
+      refresher->Start(directed_url);
+    }
+
+    void DeliverHlsTextSegment(TextTrack& track, std::string_view payload,
+                               TextSegmentTiming timing) {
+      TextTrackWarnings warnings;
+      static_cast<void>(LoadTextSegmentPayload(
+          track, payload, text_options_.fallback_encoding,
+          text_options_.auto_detect_encoding, timing, &warnings,
+          text_options_.webvtt_style_blocks, text_options_.charset_converter));
+      ReportTextWarnings(track, warnings);
     }
 
     void LoadTextSegments(const manifest::SegmentIndex& index,
@@ -1714,6 +1730,12 @@ class RoutedSource final : public pipeline::SampleSource {
         TextTrackModeObserver::Set(*pending.track, {});
       }
       pending_hls_subtitles_.clear();
+      immediate_hls_subtitles_.clear();
+      for (const auto& refresher : hls_text_refreshers_) {
+        refresher->Stop();
+      }
+      hls_text_refreshers_.clear();
+      adaptive_ = nullptr;
       for (const auto& track : source_text_tracks_) {
         text_tracks_->Remove(track->id());
       }
@@ -1777,6 +1799,9 @@ class RoutedSource final : public pipeline::SampleSource {
       std::shared_ptr<TextTrack> track;
     };
     std::vector<HlsSubtitle> pending_hls_subtitles_;
+    std::vector<HlsSubtitle> immediate_hls_subtitles_;
+    std::vector<std::shared_ptr<HlsTextRefresher>> hls_text_refreshers_;
+    pipeline::AdaptiveSource* adaptive_ = nullptr;
     pipeline::HlsRenditionReportRequest hls_subtitle_request_;
     bool hls_subtitles_ready_ = false;
     std::map<uint32_t, std::shared_ptr<TextTrack>> inband_tracks_;

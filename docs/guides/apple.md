@@ -76,9 +76,24 @@ requires.
 `LuxPlayer` is a `@MainActor` class over the [C ABI](../adr/0038-sdk-bindings-through-a-public-c-abi.md). It mirrors the
 `HTMLMediaElement` contract: `setSource`, `load`, `play`, `pause`, `currentTime`, `duration`, `buffered`, `seekable`,
 `volume`, `playbackRate` and the live accessors `isAtLiveEdge`, `liveLatency` and `seekToLive`. Events arrive as an
-`AsyncStream<LuxEvent>`, one case per `HTMLMediaElement` event name. Settings go through `setSetting(_:for:)`, which
-writes the user layer, `setAppSetting(_:for:)`, which writes the app layer, and `resetUserSetting(for:)`, with the keys
-of the [settings reference](../reference/settings/README.md).
+`AsyncStream<LuxEvent>`, one case per `HTMLMediaElement` event name.
+
+## Change settings
+
+`setting(for:)` reads a setting, `setSetting(_:for:)` writes the user layer, `setAppSetting(_:for:)` writes the app
+layer and `resetUserSetting(for:)` clears the user value. `LuxSettings` has a typed `LuxSettingKey` for every setting
+of the [settings reference](../reference/settings/README.md) that applies to iOS, iPadOS or tvOS, generated from the
+same schema. The compiler then checks the type of each value, and enumerated settings have their own Swift enum:
+
+```swift
+try player.setSetting(150, for: LuxSettings.textFontSizePercent)
+try player.setSetting(.ambient, for: LuxSettings.audioSessionCategory)
+let languages: [String] = try player.setting(for: LuxSettings.tracksAudioPreferredLanguages)
+```
+
+The engine validates every value. A typed setter throws `LuxSettingError`, which names the setting and describes the
+values it accepts, and the previous value stays in force. Durations are whole milliseconds and byte sizes are bytes, as
+the key names and the reference say. The same methods also take the key as a string with a string value.
 
 The following function sets a setting, subscribes before it requests playback so that no event is missed, and returns
 the observation task. Cancel the task when you stop observing, and keep the player alive until then. `load()`
@@ -94,7 +109,7 @@ import LuxConsumer
 
 @MainActor
 func startPlayback(_ player: LuxPlayer, source: String) async throws -> Task<Void, Never> {
-    try player.setSetting("true", for: "text.enabled")
+    try player.setSetting(true, for: LuxSettings.textEnabled)
     try player.setSource(source)
     let events = player.events
     let observer = Task { @MainActor in
