@@ -24,6 +24,12 @@ Swift access to the Lux player on iOS and tvOS.
 - ``LuxTimedMetadata``
 - ``LuxTimedMetadataKind``
 
+### Changing settings
+
+- ``LuxSettings``
+- ``LuxSettingKey``
+- ``LuxSettingError``
+
 ### Handling errors
 
 - ``LuxError``

@@ -127,7 +127,9 @@ fails when that file is stale.
 
 ## Swift SDK documentation and API baseline
 
-The repository forbids comments in source, so the public Swift symbols are documented in a DocC catalogue at `tools/apple/swiftpm-consumer/Sources/LuxConsumer/LuxConsumer.docc`. A landing page curates the symbols, and each public symbol has one extension file that carries its abstract. Add a file for every public symbol you add.
+The repository forbids comments in source, so the public Swift symbols are documented in a DocC catalogue at `tools/apple/swiftpm-consumer/Sources/LuxConsumer/LuxConsumer.docc`. A landing page curates the symbols, and each public symbol has one extension file that carries its abstract. Add a file for every public symbol you add, except for the generated settings keys described below.
+
+`tools/settings/generate.py` writes `LuxSettings`, a typed key for every setting that applies to iOS, iPadOS or tvOS, to `LuxSettings.swift`, and a test that reads and writes each key to `LuxSettingsCases.swift`. Both are committed and checked for drift with the other settings outputs. Their extension files are not committed: `swift_docc.py` renders them from the settings schema into a temporary copy of the catalogue, so a new setting is documented without a new file.
 
 The Apple package workflow runs `tools/apple/swift_docc.py` against the built iOS Simulator consumer. The script extracts the symbol graph, converts the catalogue with `docc` and treats every warning, including an unresolved link, as an error. It then reads the DocC coverage report and fails when a public symbol has no abstract. Operators and members that the compiler synthesises from standard-library protocols, such as `localizedDescription` and `!=`, are excluded because their documentation comes from the standard library. The workflow uploads the archive as `swift-sdk-docc.tar` in the `swift-sdk-docc` artefact, because DocC names operator pages such as `!=(_:_:).json` with characters that artefact paths cannot contain. Publishing the archive follows the documentation site decision (D-33) and is not part of this check.
 
@@ -144,7 +146,7 @@ The dump removes the tool arguments, which name local paths, so the baseline is 
 ## Swift playback example
 
 The experimental `LuxConsumer` wrapper is a packaging test harness, not a released Swift SDK. The following
-example uses its current string-based settings API, subscribes before requesting playback, and returns the
+example changes a setting through its typed key, subscribes before requesting playback, and returns the
 observation task to the caller. Cancel the task when observation is no longer needed, and keep the player alive
 until then. `load()` requests the load and does not wait for readiness. `play()` is asynchronous: it returns once
 playback has started and throws `LuxPlayError` when the player rejects the request.
@@ -155,7 +157,7 @@ import LuxConsumer
 
 @MainActor
 func startPlayback(_ player: LuxPlayer, source: String) async throws -> Task<Void, Never> {
-    try player.setSetting("true", for: "text.enabled")
+    try player.setSetting(true, for: LuxSettings.textEnabled)
     try player.setSource(source)
     let events = player.events
     let observer = Task { @MainActor in

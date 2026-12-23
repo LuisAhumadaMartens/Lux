@@ -65,6 +65,17 @@ PROFILES = {
             "platforms": ["android", "google_tv"],
         },
     },
+    "swift": {
+        "schema": "settings/schema",
+        "emitter": "swift_settings",
+        "options": {
+            "path": "tools/apple/swiftpm-consumer/Sources/LuxConsumer/"
+                    "LuxSettings.swift",
+            "cases_path": "tools/apple/swiftpm-consumer/Tests/"
+                          "LuxConsumerTests/LuxSettingsCases.swift",
+            "platforms": ["ios", "ipados", "tvos"],
+        },
+    },
     "abi": {
         "schema": "tools/settings/abi/schema.toml",
     },
