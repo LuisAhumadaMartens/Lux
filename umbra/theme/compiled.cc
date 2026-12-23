@@ -67,19 +67,49 @@ class Reader {
   bool ok_ = true;
 };
 
-bool ReadBodies(Reader& reader, CompiledTheme& theme) {
-  theme.bodies.resize(reader.Count(4));
-  for (std::vector<std::uint32_t>& body : theme.bodies) {
-    body.resize(reader.Count(4));
+bool ReadLists(Reader& reader, std::vector<std::vector<std::uint32_t>>& lists,
+               const std::vector<size_t>& sizes, std::vector<size_t>& totals) {
+  lists.resize(reader.Count(4));
+  totals.reserve(lists.size());
+  for (std::vector<std::uint32_t>& list : lists) {
+    list.resize(reader.Count(4));
     size_t bytes = 0;
-    for (std::uint32_t& fragment : body) {
-      fragment = reader.Number();
-      if (fragment >= theme.fragments.size() ||
-          theme.fragments[fragment].size() > kMaxCompiledBodyBytes - bytes) {
+    for (std::uint32_t& entry : list) {
+      entry = reader.Number();
+      if (entry >= sizes.size() ||
+          sizes[entry] > kMaxCompiledBodyBytes - bytes) {
         return false;
       }
-      bytes += theme.fragments[fragment].size();
+      bytes += sizes[entry];
     }
+    totals.push_back(bytes);
+  }
+  return true;
+}
+
+bool ReadBodies(Reader& reader, CompiledTheme& theme) {
+  std::vector<size_t> fragments;
+  fragments.reserve(theme.fragments.size());
+  for (const std::string_view fragment : theme.fragments) {
+    if (fragment.size() > kMaxCompiledBodyBytes) {
+      return false;
+    }
+    fragments.push_back(fragment.size());
+  }
+  std::vector<size_t> chunks;
+  std::vector<size_t> bodies;
+  return ReadLists(reader, theme.chunks, fragments, chunks) &&
+         ReadLists(reader, theme.bodies, chunks, bodies);
+}
+
+bool ReadAxis(Reader& reader, std::vector<std::string_view>& values) {
+  const std::uint32_t count = reader.Count(4);
+  if (count == 0 || count > kMaxCompiledAxisValues) {
+    return false;
+  }
+  values.reserve(count);
+  for (std::uint32_t index = 0; index < count; ++index) {
+    values.push_back(reader.Text());
   }
   return true;
 }
@@ -187,48 +217,69 @@ bool ReadLayoutSet(Reader& reader, LayoutSet& set) {
 class CompiledFeed final : public ThemeFeed {
  public:
   CompiledFeed(CompiledTheme theme, std::map<std::string, std::string> chosen)
-      : theme_(std::move(theme)), chosen_(std::move(chosen)) {}
+      : theme_(std::move(theme)),
+        chosen_(std::move(chosen)),
+        layouts_(std::move(theme_.layouts)) {}
 
-  bool SelectPalette(
-      Palette palette,
-      [[maybe_unused]] std::vector<Diagnostic>& diagnostics) override {
-    palette_ = palette;
-    Show();
-    return true;
-  }
-
-  bool SelectContexts(
-      const FeedContexts& contexts,
-      [[maybe_unused]] std::vector<Diagnostic>& diagnostics) override {
-    contexts_ = contexts;
-    Show();
-    return true;
-  }
-
-  void Show() {
-    const auto& variant = theme_.variants.at(
-        CompiledVariantIndex(theme_.options, chosen_, palette_, contexts_));
-    for (size_t section = 0; section < kThemeSectionCount; ++section) {
-      std::string& body = bodies_.at(section);
+  bool Select(Palette palette, const Contexts& contexts,
+              std::vector<Diagnostic>& diagnostics) override {
+    const std::optional<size_t> index =
+        CompiledVariantIndex(theme_, chosen_, palette, contexts);
+    if (!index.has_value()) {
+      Report(diagnostics, Severity::kError, "theme.context.density", "density",
+             "", contexts.density + " is not a density of the compiled theme");
+      return false;
+    }
+    Contexts shown = contexts;
+    if (std::ranges::find(theme_.schemes, contexts.scheme) ==
+        theme_.schemes.end()) {
+      shown.scheme = theme_.schemes.front();
+    }
+    bodies_.at(static_cast<size_t>(ThemeSection::kPalette)) =
+        ProjectPaletteSection(theme_.id, palette, shown, Chosen());
+    const auto& variant = theme_.variants.at(*index);
+    for (size_t stored = 0; stored < kCompiledSectionCount; ++stored) {
+      std::string& body = bodies_.at(stored + 1);
       body.clear();
-      for (const std::uint32_t fragment :
-           theme_.bodies.at(variant.at(section))) {
-        body.append(theme_.fragments.at(fragment));
+      for (const std::uint32_t chunk : theme_.bodies.at(variant.at(stored))) {
+        for (const std::uint32_t fragment : theme_.chunks.at(chunk)) {
+          body.append(theme_.fragments.at(fragment));
+        }
       }
     }
+    return true;
+  }
+
+  [[nodiscard]] std::shared_ptr<const ThemeLayout> SelectLayout(
+      std::string_view layout_class, std::string_view requested,
+      std::vector<Diagnostic>& diagnostics) override {
+    if (!layouts_.Select(layout_class, requested, diagnostics)) {
+      return nullptr;
+    }
+    return layouts_.Current();
+  }
+
+  [[nodiscard]] const Contexts& DefaultContexts() const override {
+    return defaults_;
   }
 
   [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
 
-  [[nodiscard]] const LayoutSet& Layouts() const override {
-    return theme_.layouts;
+ private:
+  [[nodiscard]] std::map<std::string, std::string> Chosen() const {
+    std::map<std::string, std::string> all;
+    for (const auto& [name, option] : theme_.options) {
+      const auto value = chosen_.find(name);
+      all.emplace(
+          name, value == chosen_.end() ? option.default_value : value->second);
+    }
+    return all;
   }
 
- private:
   CompiledTheme theme_;
   std::map<std::string, std::string> chosen_;
-  Palette palette_ = Palette::kSrgb;
-  FeedContexts contexts_;
+  LayoutSelector layouts_;
+  Contexts defaults_;
   SectionBodies bodies_;
 };
 
@@ -252,7 +303,8 @@ std::optional<CompiledTheme> ReadCompiledTheme(
       return std::nullopt;
     }
   }
-  if (!ReadLayoutSet(reader, theme.layouts)) {
+  if (!ReadAxis(reader, theme.schemes) || !ReadAxis(reader, theme.densities) ||
+      !ReadLayoutSet(reader, theme.layouts)) {
     return std::nullopt;
   }
   const std::uint32_t fragments = reader.Count(4);
@@ -263,8 +315,9 @@ std::optional<CompiledTheme> ReadCompiledTheme(
   if (!ReadBodies(reader, theme)) {
     return std::nullopt;
   }
-  const std::uint32_t variants = reader.Count(4 * kThemeSectionCount);
-  if (variants != combinations * kPalettes.size() * kCompiledContexts.size()) {
+  const std::uint32_t variants = reader.Count(4 * kCompiledSectionCount);
+  if (variants != CompiledVariantCount(combinations, theme.schemes.size(),
+                                       theme.densities.size())) {
     return std::nullopt;
   }
   theme.variants.resize(variants);
@@ -282,26 +335,47 @@ std::optional<CompiledTheme> ReadCompiledTheme(
   return theme;
 }
 
-size_t CompiledVariantIndex(const OptionDeclarations& declared,
-                            const std::map<std::string, std::string>& chosen,
-                            Palette palette, const FeedContexts& contexts) {
-  size_t combination = 0;
-  for (const auto& [name, option] : declared) {
+size_t CompiledVariantCount(size_t combinations, size_t schemes,
+                            size_t densities) {
+  constexpr size_t kBinaryAxes = 8;
+  return combinations * kPalettes.size() * schemes * densities * kBinaryAxes;
+}
+
+std::optional<size_t> CompiledVariantIndex(
+    const CompiledTheme& theme,
+    const std::map<std::string, std::string>& chosen, Palette palette,
+    const Contexts& contexts) {
+  const auto density = std::ranges::find(theme.densities, contexts.density);
+  if (density == theme.densities.end()) {
+    return std::nullopt;
+  }
+  auto scheme = std::ranges::find(theme.schemes, contexts.scheme);
+  if (scheme == theme.schemes.end()) {
+    scheme = theme.schemes.begin();
+  }
+  size_t index = 0;
+  for (const auto& [name, option] : theme.options) {
     const auto value = chosen.find(name);
     const std::string& wanted =
         value == chosen.end() ? option.default_value : value->second;
     const auto found = std::ranges::find(option.values, wanted);
-    combination = (combination * option.values.size()) +
-                  static_cast<size_t>(found - option.values.begin());
+    index = (index * option.values.size()) +
+            static_cast<size_t>(found - option.values.begin());
   }
-  const auto position = std::ranges::distance(
-      kPalettes.begin(), std::ranges::find(kPalettes, palette));
-  const auto context =
-      std::ranges::distance(kCompiledContexts.begin(),
-                            std::ranges::find(kCompiledContexts, contexts));
-  const size_t painted =
-      (combination * kPalettes.size()) + static_cast<size_t>(position);
-  return (painted * kCompiledContexts.size()) + static_cast<size_t>(context);
+  const auto digit = [&index](size_t base, size_t value) {
+    index = (index * base) + value;
+  };
+  digit(kPalettes.size(),
+        static_cast<size_t>(std::ranges::find(kPalettes, palette) -
+                            kPalettes.begin()));
+  digit(theme.schemes.size(),
+        static_cast<size_t>(scheme - theme.schemes.begin()));
+  digit(2, contexts.high_contrast ? 1 : 0);
+  digit(theme.densities.size(),
+        static_cast<size_t>(density - theme.densities.begin()));
+  digit(2, contexts.reduced_motion ? 1 : 0);
+  digit(2, contexts.hdr ? 1 : 0);
+  return index;
 }
 
 std::unique_ptr<ThemeFeed> OpenCompiledTheme(
@@ -313,7 +387,9 @@ std::unique_ptr<ThemeFeed> OpenCompiledTheme(
   }
   auto feed =
       std::make_unique<CompiledFeed>(std::move(theme), std::move(chosen));
-  static_cast<void>(feed->SelectPalette(palette, diagnostics));
+  if (!feed->Select(palette, feed->DefaultContexts(), diagnostics)) {
+    return nullptr;
+  }
   return feed;
 }
 

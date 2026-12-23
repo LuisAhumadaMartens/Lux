@@ -15,6 +15,7 @@
 #include "gtest/gtest.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/compiled.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/feed.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
@@ -108,8 +109,11 @@ TEST(SectionDecodeTest, EveryOfficialThemeDecodesInEveryContext) {
     const auto body = [&feed](ThemeSection section) -> const std::string& {
       return feed->Bodies().at(static_cast<size_t>(section));
     };
-    for (const FeedContexts& contexts : kCompiledContexts) {
-      ASSERT_TRUE(feed->SelectContexts(contexts, diagnostics));
+    for (const bool high : {false, true}) {
+      Contexts contexts = feed->DefaultContexts();
+      contexts.high_contrast = high;
+      contexts.reduced_motion = high;
+      ASSERT_TRUE(feed->Select(Palette::kSrgb, contexts, diagnostics));
       const auto tokens = DecodeTokensSection(body(ThemeSection::kTokens));
       ASSERT_TRUE(tokens.ok()) << name << " " << tokens.status();
       EXPECT_FALSE(tokens->empty());

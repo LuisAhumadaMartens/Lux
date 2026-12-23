@@ -64,12 +64,11 @@ absl::StatusOr<DesktopTheme> OpenDesktopTheme(const ThemeRequest& request) {
   if (theme.feed == nullptr) {
     return absl::InternalError("No embedded theme can be loaded");
   }
-  umbra::theme::LayoutSelector selector(theme.feed->Layouts());
-  if (!selector.Select(kLayoutClass, request.layout, diagnostics) &&
-      !request.layout.empty()) {
-    selector.Select(kLayoutClass, {}, diagnostics);
+  theme.layout =
+      theme.feed->SelectLayout(kLayoutClass, request.layout, diagnostics);
+  if (theme.layout == nullptr && !request.layout.empty()) {
+    theme.layout = theme.feed->SelectLayout(kLayoutClass, {}, diagnostics);
   }
-  theme.layout = selector.Current();
   theme.problems = Errors(diagnostics);
   return theme;
 }

@@ -29,6 +29,8 @@
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/port_types.h"
 #include "umbra/player/text_track.h"
+#include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/feed.h"
 #include "umbra/theme/section_decode.h"
 #include "umbra/theme/theme_files.h"
@@ -94,12 +96,12 @@ DesktopUi::~DesktopUi() {
 }
 
 absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
-                                 const umbra::theme::FeedContexts& contexts) {
+                                 const umbra::theme::Contexts& contexts) {
   if (theme == nullptr) {
     return absl::InvalidArgumentError("A theme is required");
   }
   std::vector<umbra::theme::Diagnostic> diagnostics;
-  if (!theme->SelectContexts(contexts, diagnostics)) {
+  if (!theme->Select(umbra::theme::Palette::kSrgb, contexts, diagnostics)) {
     return absl::InvalidArgumentError(
         diagnostics.empty() ? std::string("The theme cannot be resolved")
                             : diagnostics.front().message);
@@ -141,7 +143,7 @@ void DesktopUi::SetReducedMotion(bool reduced) {
   if (options_.contexts.reduced_motion == reduced) {
     return;
   }
-  umbra::theme::FeedContexts contexts = options_.contexts;
+  umbra::theme::Contexts contexts = options_.contexts;
   contexts.reduced_motion = reduced;
   static_cast<void>(SetTheme(options_.theme, contexts));
 }

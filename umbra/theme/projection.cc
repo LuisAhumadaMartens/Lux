@@ -20,6 +20,7 @@
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/feed.h"
+#include "umbra/theme/layout.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
@@ -168,28 +169,6 @@ base::JsonValue TokenValue(const ResolvedToken& token, Palette palette) {
     return ShadowValue(token, palette);
   }
   return Null();
-}
-
-base::JsonValue PaletteBody(const ResolvedTheme& theme) {
-  const Contexts& contexts = theme.contexts;
-  base::JsonValue::Object options;
-  for (const auto& [name, value] : theme.options) {
-    options.push_back(base::JsonMember{.key = name, .value = Text(value)});
-  }
-  return ObjectBuilder()
-      .Add("palette", Text(PaletteIdentifier(theme.palette)))
-      .Add("theme", Text(theme.id))
-      .Add(
-          "contexts",
-          ObjectBuilder()
-              .Add("scheme", Text(contexts.scheme))
-              .Add("contrast", Text(contexts.high_contrast ? "high" : "normal"))
-              .Add("density", Text(contexts.density))
-              .Add("motion", Text(contexts.reduced_motion ? "reduced" : "full"))
-              .Add("dynamic_range", Text(contexts.hdr ? "hdr" : "sdr"))
-              .Build())
-      .Add("options", base::JsonValue{.value = std::move(options)})
-      .Build();
 }
 
 base::JsonValue TokensBody(const ResolvedTheme& theme) {
@@ -477,31 +456,21 @@ base::JsonValue SurfacesBody(const ResolvedTheme& theme) {
 class ResolverFeed final : public ThemeFeed {
  public:
   ResolverFeed(std::unique_ptr<ThemeResolver> resolver, Selection selection)
-      : resolver_(std::move(resolver)), selection_(std::move(selection)) {}
+      : resolver_(std::move(resolver)),
+        selection_(std::move(selection)),
+        defaults_(selection_.contexts),
+        layouts_(resolver_->Layouts()) {}
 
-  bool SelectPalette(Palette palette,
-                     std::vector<Diagnostic>& diagnostics) override {
+  bool Select(Palette palette, const Contexts& contexts,
+              std::vector<Diagnostic>& diagnostics) override {
     Selection next = selection_;
     next.palette = palette;
-    return Select(std::move(next), diagnostics);
-  }
-
-  bool SelectContexts(const FeedContexts& contexts,
-                      std::vector<Diagnostic>& diagnostics) override {
-    Selection next = selection_;
-    next.contexts.high_contrast = contexts.high_contrast;
-    next.contexts.reduced_motion = contexts.reduced_motion;
-    return Select(std::move(next), diagnostics);
-  }
-
-  [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
-
-  [[nodiscard]] const LayoutSet& Layouts() const override {
-    return resolver_->Layouts();
-  }
-
- private:
-  bool Select(Selection next, std::vector<Diagnostic>& diagnostics) {
+    next.contexts = contexts;
+    const std::vector<std::string>& schemes = resolver_->Schemes();
+    if (!schemes.empty() &&
+        std::ranges::find(schemes, contexts.scheme) == schemes.end()) {
+      next.contexts.scheme = schemes.front();
+    }
     if (!resolver_->Select(next, diagnostics)) {
       return false;
     }
@@ -510,8 +479,26 @@ class ResolverFeed final : public ThemeFeed {
     return true;
   }
 
+  [[nodiscard]] std::shared_ptr<const ThemeLayout> SelectLayout(
+      std::string_view layout_class, std::string_view requested,
+      std::vector<Diagnostic>& diagnostics) override {
+    if (!layouts_.Select(layout_class, requested, diagnostics)) {
+      return nullptr;
+    }
+    return layouts_.Current();
+  }
+
+  [[nodiscard]] const Contexts& DefaultContexts() const override {
+    return defaults_;
+  }
+
+  [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
+
+ private:
   std::unique_ptr<ThemeResolver> resolver_;
   Selection selection_;
+  Contexts defaults_;
+  LayoutSelector layouts_;
   SectionBodies bodies_;
 };
 
@@ -520,7 +507,8 @@ class ResolverFeed final : public ThemeFeed {
 std::string ProjectSection(const ResolvedTheme& theme, ThemeSection section) {
   switch (section) {
     case ThemeSection::kPalette:
-      return Serialise(PaletteBody(theme));
+      return ProjectPaletteSection(theme.id, theme.palette, theme.contexts,
+                                   theme.options);
     case ThemeSection::kTokens:
       return Serialise(TokensBody(theme));
     case ThemeSection::kIcons:
@@ -548,9 +536,10 @@ std::unique_ptr<ThemeFeed> MakeThemeFeed(
     return nullptr;
   }
   const Palette palette = selection.palette;
+  const Contexts contexts = selection.contexts;
   auto feed =
       std::make_unique<ResolverFeed>(std::move(resolver), std::move(selection));
-  if (!feed->SelectPalette(palette, diagnostics)) {
+  if (!feed->Select(palette, contexts, diagnostics)) {
     return nullptr;
   }
   return feed;

@@ -19,6 +19,7 @@
 #include "theme_test_support.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/compiler.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/feed.h"
 #include "umbra/theme/layout.h"
@@ -93,10 +94,16 @@ Blob& Option(Blob& blob, std::string_view name,
 }
 
 Blob& Body(Blob& blob) {
-  return blob.Number(1).Text("{}").Number(1).Number(1).Number(0);
+  blob.Number(1).Text("{}");
+  blob.Number(1).Number(1).Number(0);
+  return blob.Number(1).Number(1).Number(0);
 }
 
-Blob& Tables(Blob& blob) { return Body(blob.Number(0).Number(0)); }
+Blob& Axes(Blob& blob) {
+  return blob.Number(1).Text("dark").Number(1).Text("desktop");
+}
+
+Blob& Tables(Blob& blob) { return Body(Axes(blob).Number(0).Number(0)); }
 
 Blob& LayoutWithItem(Blob& blob, std::uint32_t kind, std::uint32_t grow) {
   blob.Number(1).Text("bar").Number(1).Text("desktop").Number(0).Text("");
@@ -106,7 +113,8 @@ Blob& LayoutWithItem(Blob& blob, std::uint32_t kind, std::uint32_t grow) {
 
 void Variants(Blob& blob, std::uint32_t count, std::uint32_t text) {
   blob.Number(count);
-  for (std::uint32_t index = 0; index < count * kThemeSectionCount; ++index) {
+  for (std::uint32_t index = 0; index < count * kCompiledSectionCount;
+       ++index) {
     blob.Number(text);
   }
 }
@@ -185,29 +193,50 @@ TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {
   }
 }
 
-TEST_F(CompiledThemeTest, EveryContrastAndMotionContextMatchesTheResolver) {
+TEST_F(CompiledThemeTest, EveryContextMatchesTheResolver) {
   const std::string data = Compiled();
   const std::unique_ptr<ThemeResolver> resolver = Resolver();
   ASSERT_NE(resolver, nullptr);
   const std::unique_ptr<ThemeFeed> feed = Open(data, {"accent=amber"});
   ASSERT_NE(feed, nullptr) << Describe(diagnostics_);
-  for (const FeedContexts& contexts : kCompiledContexts) {
-    for (const Palette palette : kPalettes) {
-      Selection selection;
-      selection.options = {"accent=amber"};
-      selection.palette = palette;
-      selection.contexts.high_contrast = contexts.high_contrast;
-      selection.contexts.reduced_motion = contexts.reduced_motion;
-      const std::shared_ptr<const ResolvedTheme> expected =
-          resolver->Resolve(selection, diagnostics_);
-      ASSERT_NE(expected, nullptr) << Describe(diagnostics_);
-      ASSERT_TRUE(feed->SelectPalette(palette, diagnostics_));
-      ASSERT_TRUE(feed->SelectContexts(contexts, diagnostics_));
-      EXPECT_EQ(feed->Bodies(), ProjectTheme(*expected))
-          << contexts.high_contrast << contexts.reduced_motion << " "
-          << PaletteIdentifier(palette);
+  ASSERT_FALSE(resolver->Schemes().empty());
+  ASSERT_FALSE(resolver->Densities().empty());
+  for (const std::string& scheme : resolver->Schemes()) {
+    for (const std::string& density : resolver->Densities()) {
+      for (unsigned flags = 0; flags < 8; ++flags) {
+        Selection selection;
+        selection.options = {"accent=amber"};
+        selection.palette = Palette::kDisplayP3;
+        selection.contexts = {.scheme = scheme,
+                              .high_contrast = (flags & 1U) != 0,
+                              .density = density,
+                              .reduced_motion = (flags & 2U) != 0,
+                              .hdr = (flags & 4U) != 0};
+        const std::shared_ptr<const ResolvedTheme> expected =
+            resolver->Resolve(selection, diagnostics_);
+        ASSERT_NE(expected, nullptr) << Describe(diagnostics_);
+        ASSERT_TRUE(
+            feed->Select(selection.palette, selection.contexts, diagnostics_));
+        ASSERT_EQ(feed->Bodies(), ProjectTheme(*expected))
+            << scheme << " " << density << " " << flags;
+      }
     }
   }
+}
+
+TEST_F(CompiledThemeTest, ASchemeItLacksFallsBackAndAnUnknownDensityIsRefused) {
+  const std::unique_ptr<ThemeFeed> feed = Open(Compiled(), {});
+  ASSERT_NE(feed, nullptr) << Describe(diagnostics_);
+  const SectionBodies first = feed->Bodies();
+  Contexts contexts = feed->DefaultContexts();
+  contexts.scheme = "sepia";
+  ASSERT_TRUE(feed->Select(Palette::kSrgb, contexts, diagnostics_));
+  EXPECT_EQ(feed->Bodies(), first);
+  contexts.density = "watch";
+  EXPECT_FALSE(feed->Select(Palette::kSrgb, contexts, diagnostics_));
+  EXPECT_TRUE(HasRule(diagnostics_, "theme.context.density"))
+      << Describe(diagnostics_);
+  EXPECT_EQ(feed->Bodies(), first);
 }
 
 TEST_F(CompiledThemeTest, TheLayoutsSurviveCompiling) {
@@ -218,8 +247,19 @@ TEST_F(CompiledThemeTest, TheLayoutsSurviveCompiling) {
   ASSERT_NE(feed, nullptr) << Describe(diagnostics_);
   ASSERT_FALSE(resolver->Layouts().layouts.empty());
   ASSERT_FALSE(resolver->Layouts().defaults.empty());
-  EXPECT_EQ(feed->Layouts().layouts, resolver->Layouts().layouts);
-  EXPECT_EQ(feed->Layouts().defaults, resolver->Layouts().defaults);
+  for (const auto& [layout_class, name] : resolver->Layouts().defaults) {
+    const std::shared_ptr<const ThemeLayout> standard =
+        feed->SelectLayout(layout_class, {}, diagnostics_);
+    ASSERT_NE(standard, nullptr) << layout_class;
+    EXPECT_EQ(standard->name, name);
+  }
+  for (const ThemeLayout& layout : resolver->Layouts().layouts) {
+    ASSERT_FALSE(layout.classes.empty()) << layout.name;
+    const std::shared_ptr<const ThemeLayout> compiled =
+        feed->SelectLayout(layout.classes.front(), layout.name, diagnostics_);
+    ASSERT_NE(compiled, nullptr) << layout.name;
+    EXPECT_EQ(*compiled, layout);
+  }
 }
 
 TEST_F(CompiledThemeTest, ChangingThePaletteKeepsTheChosenOptions) {
@@ -230,7 +270,8 @@ TEST_F(CompiledThemeTest, ChangingThePaletteKeepsTheChosenOptions) {
   ASSERT_NE(feed, nullptr);
   ASSERT_NE(expected, nullptr);
   EXPECT_NE(feed->Bodies(), expected->Bodies());
-  ASSERT_TRUE(feed->SelectPalette(Palette::kDisplayP3, diagnostics_));
+  ASSERT_TRUE(
+      feed->Select(Palette::kDisplayP3, feed->DefaultContexts(), diagnostics_));
   EXPECT_EQ(feed->Bodies(), expected->Bodies());
 }
 
@@ -262,12 +303,15 @@ TEST_F(CompiledThemeTest, CompilingTwiceGivesTheSameBytesAndSharesTexts) {
   EXPECT_EQ(data, Compiled());
   const std::optional<CompiledTheme> theme = ReadCompiledTheme(Bytes(data));
   ASSERT_TRUE(theme.has_value());
-  EXPECT_LT(theme->bodies.size(), theme->variants.size() * kThemeSectionCount);
-  size_t pieces = 0;
+  EXPECT_LT(theme->bodies.size(),
+            theme->variants.size() * kCompiledSectionCount);
+  size_t shared = 0;
   for (const std::vector<std::uint32_t>& body : theme->bodies) {
-    pieces += body.size();
+    for (const std::uint32_t chunk : body) {
+      shared += theme->chunks.at(chunk).size();
+    }
   }
-  EXPECT_LT(theme->fragments.size(), pieces);
+  EXPECT_LT(theme->fragments.size(), shared);
 }
 
 TEST_F(CompiledThemeTest, ACompiledThemeHoldsABoundedNumberOfCombinations) {
@@ -300,26 +344,29 @@ TEST(CompiledThemeFormatTest, AWellFormedThemeIsRead) {
   blob.Number(1);
   Option(blob, "tone", {"a", "b"}, 1);
   Tables(blob);
-  Variants(blob, 24, 0);
+  Variants(blob, 48, 0);
   const std::optional<CompiledTheme> theme =
       ReadCompiledTheme(Bytes(blob.data));
   ASSERT_TRUE(theme.has_value());
   EXPECT_EQ(theme->id, "cat.example.blob");
   EXPECT_EQ(theme->options.at("tone").default_value, "b");
-  EXPECT_EQ(CompiledVariantIndex(theme->options, {{"tone", "a"}},
-                                 Palette::kRec2020, {}),
-            8U);
   EXPECT_EQ(
-      CompiledVariantIndex(theme->options, {}, Palette::kDisplayP3,
-                           {.high_contrast = true, .reduced_motion = true}),
-      19U);
+      CompiledVariantIndex(*theme, {{"tone", "a"}}, Palette::kRec2020, {}),
+      16U);
+  EXPECT_EQ(CompiledVariantIndex(
+                *theme, {}, Palette::kDisplayP3,
+                {.high_contrast = true, .reduced_motion = true, .hdr = true}),
+            39U);
+  EXPECT_EQ(
+      CompiledVariantIndex(*theme, {}, Palette::kSrgb, {.density = "watch"}),
+      std::nullopt);
 }
 
 TEST(CompiledThemeFormatTest, AnotherMagicFormatSchemaOrSectionCountIsRefused) {
   Blob good = Header();
   good.Number(0);
   Tables(good);
-  Variants(good, 12, 0);
+  Variants(good, 24, 0);
   ASSERT_TRUE(ReadCompiledTheme(Bytes(good.data)).has_value());
   for (const size_t at : {0U, 4U, 8U, 12U}) {
     std::string changed = good.data;
@@ -328,30 +375,50 @@ TEST(CompiledThemeFormatTest, AnotherMagicFormatSchemaOrSectionCountIsRefused) {
   }
 }
 
-TEST(CompiledThemeFormatTest, ABodyMayNotNameAnAbsentFragmentOrGrowUnbounded) {
+TEST(CompiledThemeFormatTest, ABodyMayNotNameAnAbsentPartOrGrowUnbounded) {
   const std::string large(kMaxCompiledBodyBytes / 2 + 1, 'x');
   const auto read = [](std::string_view fragment,
-                       std::initializer_list<std::uint32_t> pieces) {
+                       std::initializer_list<std::uint32_t> chunk,
+                       std::initializer_list<std::uint32_t> body) {
     Blob blob = Header();
-    blob.Number(0).Number(0).Number(0).Number(1).Text(fragment).Number(1);
-    blob.Number(static_cast<std::uint32_t>(pieces.size()));
-    for (const std::uint32_t piece : pieces) {
-      blob.Number(piece);
+    Axes(blob.Number(0)).Number(0).Number(0).Number(1).Text(fragment);
+    for (const auto& list : {chunk, body}) {
+      blob.Number(1).Number(static_cast<std::uint32_t>(list.size()));
+      for (const std::uint32_t entry : list) {
+        blob.Number(entry);
+      }
     }
-    Variants(blob, 12, 0);
+    Variants(blob, 24, 0);
     return ReadCompiledTheme(Bytes(blob.data)).has_value();
   };
-  EXPECT_TRUE(read(large, {0}));
-  EXPECT_FALSE(read(large, {0, 0}));
-  EXPECT_FALSE(read("{}", {1}));
+  EXPECT_TRUE(read(large, {0}, {0}));
+  EXPECT_FALSE(read(large, {0, 0}, {0}));
+  EXPECT_FALSE(read(large, {0}, {0, 0}));
+  EXPECT_FALSE(read("{}", {1}, {0}));
+  EXPECT_FALSE(read("{}", {0}, {1}));
+}
+
+TEST(CompiledThemeFormatTest, AnAxisNeedsBetweenOneAndEightValues) {
+  const auto read = [](std::uint32_t schemes) {
+    Blob blob = Header();
+    blob.Number(0).Number(schemes);
+    for (std::uint32_t index = 0; index < schemes; ++index) {
+      blob.Text("dark");
+    }
+    Body(blob.Number(1).Text("desktop").Number(0).Number(0));
+    Variants(blob, 24 * schemes, 0);
+    return ReadCompiledTheme(Bytes(blob.data)).has_value();
+  };
+  EXPECT_FALSE(read(0));
+  EXPECT_TRUE(read(8));
+  EXPECT_FALSE(read(9));
 }
 
 TEST(CompiledThemeFormatTest, ALayoutIsReadAndItsItemsAreChecked) {
   const auto read = [](std::uint32_t kind, std::uint32_t grow) {
     Blob blob = Header();
-    blob.Number(0);
-    Body(LayoutWithItem(blob, kind, grow).Number(0));
-    Variants(blob, 12, 0);
+    Body(LayoutWithItem(Axes(blob.Number(0)), kind, grow).Number(0));
+    Variants(blob, 24, 0);
     return ReadCompiledTheme(Bytes(blob.data)).has_value();
   };
   EXPECT_TRUE(read(static_cast<std::uint32_t>(LayoutItemKind::kSlot), 1));
@@ -361,10 +428,10 @@ TEST(CompiledThemeFormatTest, ALayoutIsReadAndItsItemsAreChecked) {
 
 TEST(CompiledThemeFormatTest, LayoutDefaultsAreSortedAndUnique) {
   Blob blob = Header();
-  blob.Number(0).Number(0).Number(2);
+  Axes(blob.Number(0)).Number(0).Number(2);
   blob.Text("desktop").Text("bar").Text("desktop").Text("bar");
   Body(blob);
-  Variants(blob, 12, 0);
+  Variants(blob, 24, 0);
   EXPECT_FALSE(ReadCompiledTheme(Bytes(blob.data)).has_value());
 }
 
@@ -372,25 +439,25 @@ TEST(CompiledThemeFormatTest, InconsistentTablesAreRefused) {
   Blob text_out_of_range = Header();
   text_out_of_range.Number(0);
   Tables(text_out_of_range);
-  Variants(text_out_of_range, 12, 1);
+  Variants(text_out_of_range, 24, 1);
 
   Blob variant_count = Header();
   variant_count.Number(0);
   Tables(variant_count);
-  Variants(variant_count, 3, 0);
+  Variants(variant_count, 12, 0);
 
   Blob initial_out_of_range = Header();
   initial_out_of_range.Number(1);
   Option(initial_out_of_range, "tone", {"a", "b"}, 2);
   Tables(initial_out_of_range);
-  Variants(initial_out_of_range, 24, 0);
+  Variants(initial_out_of_range, 48, 0);
 
   Blob unsorted = Header();
   unsorted.Number(2);
   Option(unsorted, "tone", {"a"}, 0);
   Option(unsorted, "dock", {"a"}, 0);
   Tables(unsorted);
-  Variants(unsorted, 12, 0);
+  Variants(unsorted, 24, 0);
 
   Blob too_many_values = Header();
   too_many_values.Number(1).Text("tone").Number(65);
@@ -399,7 +466,7 @@ TEST(CompiledThemeFormatTest, InconsistentTablesAreRefused) {
   }
   too_many_values.Number(0);
   Tables(too_many_values);
-  Variants(too_many_values, 780, 0);
+  Variants(too_many_values, 1560, 0);
 
   Blob huge_count = Header();
   huge_count.Number(0).Number(0xFFFFFFFFU);

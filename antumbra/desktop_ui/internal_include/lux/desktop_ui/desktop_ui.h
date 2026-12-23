@@ -27,6 +27,7 @@
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "umbra/player/text_track.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/feed.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/view_model.h"
@@ -35,7 +36,7 @@ namespace lux::desktop_ui {
 
 struct DesktopUiOptions {
   std::shared_ptr<umbra::theme::ThemeFeed> theme;
-  umbra::theme::FeedContexts contexts;
+  umbra::theme::Contexts contexts;
   Locale locale = Locale::kEnglish;
 };
 
@@ -57,11 +58,11 @@ class DesktopUi {
   [[nodiscard]] const DrawList& GetDrawList() const { return draw_list_; }
   [[nodiscard]] const Style& CurrentStyle() const { return style_; }
   [[nodiscard]] const std::string& ThemeId() const { return theme_id_; }
-  [[nodiscard]] const umbra::theme::FeedContexts& Contexts() const {
+  [[nodiscard]] const umbra::theme::Contexts& Contexts() const {
     return options_.contexts;
   }
   absl::Status SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
-                        const umbra::theme::FeedContexts& contexts);
+                        const umbra::theme::Contexts& contexts);
   void SetReducedMotion(bool reduced);
   absl::Status SetInterfaceFont(std::vector<std::uint8_t> data);
   absl::Status SetSystemFont(std::vector<std::uint8_t> data);

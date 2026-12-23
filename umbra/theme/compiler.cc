@@ -1,5 +1,6 @@
 #include "umbra/theme/compiler.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <map>
@@ -12,6 +13,7 @@
 
 #include "umbra/theme/colour.h"
 #include "umbra/theme/compiled.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/feed.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/options.h"
@@ -63,18 +65,64 @@ class Table {
   std::vector<T> ordered_;
 };
 
-std::vector<size_t> Split(std::string_view body,
-                          Table<std::string>& fragments) {
-  static constexpr std::string_view kEnd = "},";
-  std::vector<size_t> pieces;
-  while (!body.empty()) {
-    const size_t found = body.find(kEnd);
-    const size_t length =
-        found == std::string_view::npos ? body.size() : found + kEnd.size();
-    pieces.push_back(fragments.Index(std::string(body.substr(0, length))));
-    body.remove_prefix(length);
+struct Tables {
+  Table<std::string> fragments;
+  Table<std::vector<size_t>> chunks;
+  Table<std::vector<size_t>> bodies;
+
+  size_t Add(std::string_view body) {
+    static constexpr std::string_view kEnd = "},";
+    static constexpr size_t kChunk = 8;
+    std::vector<size_t> pieces;
+    while (!body.empty()) {
+      const size_t found = body.find(kEnd);
+      const size_t length =
+          found == std::string_view::npos ? body.size() : found + kEnd.size();
+      pieces.push_back(fragments.Index(std::string(body.substr(0, length))));
+      body.remove_prefix(length);
+    }
+    std::vector<size_t> parts;
+    for (size_t first = 0; first < pieces.size(); first += kChunk) {
+      const size_t count = std::min(kChunk, pieces.size() - first);
+      const auto begin = pieces.begin() + static_cast<std::ptrdiff_t>(first);
+      parts.push_back(
+          chunks.Index({begin, begin + static_cast<std::ptrdiff_t>(count)}));
+    }
+    return bodies.Index(parts);
   }
-  return pieces;
+};
+
+void AppendLists(std::string& output,
+                 const std::vector<std::vector<size_t>>& lists) {
+  AppendNumber(output, lists.size());
+  for (const std::vector<size_t>& list : lists) {
+    AppendNumber(output, list.size());
+    for (const size_t entry : list) {
+      AppendNumber(output, entry);
+    }
+  }
+}
+
+std::vector<Contexts> CompiledContexts(
+    const std::vector<std::string>& schemes,
+    const std::vector<std::string>& densities) {
+  std::vector<Contexts> all;
+  for (const std::string& scheme : schemes) {
+    for (const bool high_contrast : {false, true}) {
+      for (const std::string& density : densities) {
+        for (const bool reduced_motion : {false, true}) {
+          for (const bool hdr : {false, true}) {
+            all.push_back(Contexts{.scheme = scheme,
+                                   .high_contrast = high_contrast,
+                                   .density = density,
+                                   .reduced_motion = reduced_motion,
+                                   .hdr = hdr});
+          }
+        }
+      }
+    }
+  }
+  return all;
 }
 
 void AppendTexts(std::string& output, const std::vector<std::string>& texts) {
@@ -147,32 +195,43 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
                " combinations of option values");
     return std::nullopt;
   }
+  const std::vector<std::string> schemes = resolver.Schemes();
+  const std::vector<std::string> densities = resolver.Densities();
+  if (schemes.empty() || schemes.size() > kMaxCompiledAxisValues ||
+      densities.empty() || densities.size() > kMaxCompiledAxisValues) {
+    Report(diagnostics, Severity::kError, "theme.compile.contexts",
+           "theme.json", "",
+           "a compiled theme needs between one and " +
+               std::to_string(kMaxCompiledAxisValues) +
+               " schemes and densities");
+    return std::nullopt;
+  }
+  const std::vector<Contexts> contexts = CompiledContexts(schemes, densities);
   std::string id;
-  Table<std::string> fragments;
-  Table<std::vector<size_t>> bodies;
+  Tables tables;
   std::vector<size_t> variants;
   for (size_t combination = 0; combination < *combinations; ++combination) {
     for (const Palette palette : kPalettes) {
-      for (const FeedContexts& contexts : kCompiledContexts) {
+      for (const Contexts& context : contexts) {
         Selection selection;
         selection.options = Entries(declared, combination);
         selection.palette = palette;
-        selection.contexts.high_contrast = contexts.high_contrast;
-        selection.contexts.reduced_motion = contexts.reduced_motion;
+        selection.contexts = context;
         const std::shared_ptr<const ResolvedTheme> theme =
             resolver.Resolve(selection, diagnostics);
         if (theme == nullptr) {
           return std::nullopt;
         }
         id = theme->id;
-        for (const std::string& body : ProjectTheme(*theme)) {
+        const SectionBodies projected = ProjectTheme(*theme);
+        for (const std::string& body : std::views::drop(projected, 1)) {
           if (body.size() > kMaxCompiledBodyBytes) {
             Report(diagnostics, Severity::kError, "theme.compile.size",
                    "theme.json", "",
                    "a compiled section is larger than the limit");
             return std::nullopt;
           }
-          variants.push_back(bodies.Index(Split(body, fragments)));
+          variants.push_back(tables.Add(body));
         }
       }
     }
@@ -195,19 +254,16 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
     }
     AppendNumber(output, initial);
   }
+  AppendTexts(output, schemes);
+  AppendTexts(output, densities);
   AppendLayouts(output, resolver.Layouts());
-  AppendNumber(output, fragments.Ordered().size());
-  for (const std::string& fragment : fragments.Ordered()) {
+  AppendNumber(output, tables.fragments.Ordered().size());
+  for (const std::string& fragment : tables.fragments.Ordered()) {
     AppendText(output, fragment);
   }
-  AppendNumber(output, bodies.Ordered().size());
-  for (const std::vector<size_t>& body : bodies.Ordered()) {
-    AppendNumber(output, body.size());
-    for (const size_t fragment : body) {
-      AppendNumber(output, fragment);
-    }
-  }
-  AppendNumber(output, variants.size() / kThemeSectionCount);
+  AppendLists(output, tables.chunks.Ordered());
+  AppendLists(output, tables.bodies.Ordered());
+  AppendNumber(output, variants.size() / kCompiledSectionCount);
   for (const size_t body : variants) {
     AppendNumber(output, body);
   }

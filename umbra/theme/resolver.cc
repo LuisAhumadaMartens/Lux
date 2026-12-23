@@ -836,13 +836,17 @@ bool LoadDecorations(ThemeData& data, const base::JsonValue::Object& manifest,
   return true;
 }
 
+std::vector<std::string> DensitiesOf(const ThemeData& data) {
+  const auto found = data.contract.token_contexts.find("density");
+  if (found == data.contract.token_contexts.end()) {
+    return {};
+  }
+  return {found->second.begin(), found->second.end()};
+}
+
 std::vector<Contexts> EveryContext(const ThemeData& data) {
   std::vector<Contexts> all;
-  std::vector<std::string> densities;
-  if (const auto found = data.contract.token_contexts.find("density");
-      found != data.contract.token_contexts.end()) {
-    densities.assign(found->second.begin(), found->second.end());
-  }
+  const std::vector<std::string> densities = DensitiesOf(data);
   for (const std::string& scheme : data.schemes) {
     for (const bool high_contrast : {false, true}) {
       for (const std::string& density : densities) {
@@ -920,6 +924,14 @@ const LayoutSet& ThemeResolver::Layouts() const { return data_->layouts; }
 
 OptionDeclarations ThemeResolver::Options() const {
   return Declarations(*data_);
+}
+
+const std::vector<std::string>& ThemeResolver::Schemes() const {
+  return data_->schemes;
+}
+
+std::vector<std::string> ThemeResolver::Densities() const {
+  return DensitiesOf(*data_);
 }
 
 bool ThemeResolver::Select(const Selection& selection,
