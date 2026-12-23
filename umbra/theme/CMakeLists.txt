@@ -42,9 +42,37 @@ lux_disable_exceptions(umbra_theme_runtime)
 install(TARGETS umbra_theme_runtime EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
+add_library(umbra_theme_icons STATIC
+  "${CMAKE_CURRENT_BINARY_DIR}/default_icons_json.cc"
+  default_icons.cc
+  raster.cc
+  raster_flatten.cc
+  raster_paint.cc
+  raster_scan.cc
+  raster_stroke.cc
+  svg_attributes.cc
+  svg_icon.cc
+  svg_path.cc
+  svg_shape.cc)
+add_library(umbra::theme_icons ALIAS umbra_theme_icons)
+set_target_properties(umbra_theme_icons PROPERTIES
+  EXPORT_NAME "umbra::theme_icons")
+target_include_directories(umbra_theme_icons PUBLIC
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
+target_link_libraries(umbra_theme_icons
+  PUBLIC
+    umbra::base
+    "$<BUILD_INTERFACE:absl::status>"
+    "$<BUILD_INTERFACE:absl::statusor>"
+  PRIVATE
+    absl::strings)
+lux_target_options(umbra_theme_icons)
+lux_disable_exceptions(umbra_theme_icons)
+install(TARGETS umbra_theme_icons EXPORT LuxTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+
 add_library(umbra_theme STATIC
   "${CMAKE_CURRENT_BINARY_DIR}/contract_json.cc"
-  "${CMAKE_CURRENT_BINARY_DIR}/default_icons_json.cc"
   animation_easing.cc
   animation_resolve.cc
   bundle.cc
@@ -52,8 +80,8 @@ add_library(umbra_theme STATIC
   compiler.cc
   contract.cc
   contrast.cc
-  default_icons.cc
   folder.cc
+  icon_resolve.cc
   layout.cc
   font_order.cc
   manifest.cc
@@ -66,10 +94,6 @@ add_library(umbra_theme STATIC
   resolver.cc
   runtime_loader.cc
   surface_resolve.cc
-  svg_attributes.cc
-  svg_icon.cc
-  svg_path.cc
-  svg_shape.cc
   svg_writer.cc
   theme_files.cc)
 add_library(umbra::theme ALIAS umbra_theme)
@@ -77,6 +101,7 @@ set_target_properties(umbra_theme PROPERTIES EXPORT_NAME "umbra::theme")
 target_link_libraries(umbra_theme
   PUBLIC
     umbra::theme_runtime
+    umbra::theme_icons
     penumbra::interface
     "$<BUILD_INTERFACE:absl::status>"
     "$<BUILD_INTERFACE:absl::statusor>"

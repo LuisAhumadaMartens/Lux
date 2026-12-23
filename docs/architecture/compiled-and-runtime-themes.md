@@ -44,11 +44,12 @@ range, which is what a player selects today. A player that switches contexts nee
 ## The runtime loader
 
 `LUX_THEME_RUNTIME_LOADER` is off by default. When it is on, the player links `umbra::theme`, which holds the bundle
-reader, the validator, the SVG reader and the resolver, and `LoadThemeBundle` in `umbra/theme/runtime_loader.h` turns
+reader, the validator and the resolver, and `LoadThemeBundle` in `umbra/theme/runtime_loader.h` turns
 a `.luxtheme` bundle into the same theme feed that a compiled theme gives. No public API registers a runtime theme
 yet, so a build with the option on behaves as before until one does.
 
-A default build links `umbra::theme_runtime` only, which reads compiled data. The
+A default build reads compiled data through `umbra::theme_runtime`. The desktop UI also links `umbra::theme_icons`,
+which holds the built-in icons, the SVG reader and the icon rasteriser, but no theme parser. The
 `lux_theme_player.no_theme_parser` test links a player and fails when a symbol of the parser is in it.
 
 ## The compiled format
