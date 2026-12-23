@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "umbra/theme/layout.h"
+#include "umbra/ui/animation.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -707,6 +708,63 @@ std::string ProgressSectionToJson(const ViewModel& view_model) {
 std::string LayoutSectionToJson(const ViewModel& view_model) {
   JsonWriter out(JsonStyle::kCompact);
   WriteLayoutSection(out, view_model);
+  return out.Take();
+}
+
+void WriteAnimationSection(JsonWriter& out, const ViewModel& view_model) {
+  const AnimationSection& animations = view_model.animations;
+  const auto& controls = view_model.controls.controls;
+  out.Begin('{');
+  out.Key("version");
+  out.Int(static_cast<std::int64_t>(animations.version));
+  out.Key("give_way");
+  out.Bool(animations.give_way);
+  out.Key("starts");
+  out.Begin('[');
+  for (const AnimationStart& start : animations.starts) {
+    out.Begin('{');
+    out.Key("sequence");
+    out.Int(static_cast<std::int64_t>(start.sequence));
+    out.Key("slot");
+    out.String(AnimationSlotName(start.slot));
+    out.Key("direction");
+    out.String(AnimationDirectionName(start.direction));
+    out.Key("mirrored");
+    out.Bool(start.mirrored);
+    out.Key("at_end");
+    out.Bool(start.at_end);
+    out.Key("at_us");
+    out.Int(start.at_us);
+    out.Key("control");
+    if (start.control) {
+      out.String(ControlName(controls, *start.control));
+    } else {
+      out.Null();
+    }
+    out.Key("from");
+    out.String(start.from);
+    out.Key("to");
+    out.String(start.to);
+    out.End('}');
+  }
+  out.End(']');
+  out.Key("loops");
+  out.Begin('[');
+  for (const AnimationLoop& loop : animations.loops) {
+    out.Begin('{');
+    out.Key("slot");
+    out.String(AnimationSlotName(loop.slot));
+    out.Key("static_icon");
+    out.Bool(loop.static_icon);
+    out.End('}');
+  }
+  out.End(']');
+  out.End('}');
+}
+
+std::string AnimationSectionToJson(const ViewModel& view_model) {
+  JsonWriter out(JsonStyle::kCompact);
+  WriteAnimationSection(out, view_model);
   return out.Take();
 }
 

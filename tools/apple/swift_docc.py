@@ -1,11 +1,20 @@
 import argparse
 import json
 import pathlib
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
 
 import swift_package
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "tools/settings"))
+
+import emitters
+import generate
+import model
 
 BUNDLE_IDENTIFIER = "cat.lux.LuxConsumer"
 REFERENCE_PREFIX = f"doc://{BUNDLE_IDENTIFIER}/documentation/{swift_package.MODULE}/"
@@ -36,6 +45,10 @@ def inherited_paths(symbol_graph_directory):
     return paths
 
 
+def without_kind_disambiguation(path):
+    return re.sub(r"-swift\.[a-z.]+(?=/|$)", "", path)
+
+
 def undocumented(coverage, inherited):
     missing = []
     for entry in coverage:
@@ -45,10 +58,26 @@ def undocumented(coverage, inherited):
         if not reference.startswith(REFERENCE_PREFIX):
             continue
         path = reference[len(REFERENCE_PREFIX):]
-        if path in inherited:
+        if without_kind_disambiguation(path) in inherited:
             continue
         missing.append(path)
     return sorted(set(missing))
+
+
+def settings_pages():
+    profile = generate.PROFILES["swift"]
+    emitter = emitters.EMITTERS[profile["emitter"]](profile["options"])
+    return emitter.documentation(
+        model.build(ROOT / profile["schema"]), swift_package.MODULE)
+
+
+def stage_catalogue(catalogue, workspace):
+    staged = workspace / catalogue.name
+    shutil.copytree(catalogue, staged)
+    for name, text in settings_pages().items():
+        with (staged / name).open("x", encoding="utf-8") as page:
+            page.write(text)
+    return staged
 
 
 def run_docc(catalogue, symbol_graphs, workspace):
@@ -76,7 +105,8 @@ def check(consumer, slice_name, archive):
         workspace = pathlib.Path(directory)
         symbol_graphs = workspace / "symbol-graphs"
         extract_symbol_graph(consumer, slice_name, symbol_graphs)
-        coverage = run_docc(consumer / CATALOGUE, symbol_graphs, workspace)
+        catalogue = stage_catalogue(consumer / CATALOGUE, workspace)
+        coverage = run_docc(catalogue, symbol_graphs, workspace)
         missing = undocumented(coverage, inherited_paths(symbol_graphs))
         if archive:
             archive.mkdir(parents=True, exist_ok=True)

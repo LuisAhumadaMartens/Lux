@@ -79,6 +79,7 @@ class SampleBufferVideoOutput::Impl {
     Remove(resumption_observers);
     Remove(lifetime_observers);
     DropObserver();
+    [layer removeFromSuperlayer];
     [layer.sampleBufferRenderer stopRequestingMediaData];
     [synchronizer removeRenderer:layer.sampleBufferRenderer
                           atTime:kCMTimeZero
