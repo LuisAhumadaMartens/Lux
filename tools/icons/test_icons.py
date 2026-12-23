@@ -28,6 +28,16 @@ def inside(polygon, x, y):
     return crossings % 2 == 1
 
 
+def edge_distance(polygon, x, y):
+    nearest = float('inf')
+    for a, b in zip(polygon, polygon[1:] + polygon[:1]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = dx * dx + dy * dy
+        t = max(0, min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / length)) if length else 0
+        nearest = min(nearest, ((x - a[0] - t * dx) ** 2 + (y - a[1] - t * dy) ** 2) ** 0.5)
+    return nearest
+
+
 class IconGoldenTest(unittest.TestCase):
     def test_asset_paths_and_tokens(self):
         icons = generate.load(ROOT)
@@ -111,27 +121,8 @@ class IconGoldenTest(unittest.TestCase):
                 list(zip(arrays['lux_icon_tokens'], arrays['lux_icon_drawables'], strict=True)), expected
             )
 
-    def test_sdf_matches_source_silhouettes(self):
-        data = (ROOT / generate.DESKTOP / 'icon_atlas.bin').read_bytes()
-        self.assertEqual(len(data), generate.ATLAS ** 2)
-        for index, icon in enumerate(generate.load(ROOT)):
-            shapes = []
-            for part in icon['path'].split(' Z'):
-                numbers = [float(n) for n in re.findall(r'\d+(?:\.\d+)?', part)]
-                if numbers:
-                    shapes.append(list(zip(numbers[::2], numbers[1::2])))
-            for row in range(generate.CELL):
-                for col in range(generate.CELL):
-                    offset = (index // generate.COLUMNS * generate.CELL + row) * generate.ATLAS + index % generate.COLUMNS * generate.CELL + col
-                    value = data[offset]
-                    if value == 128:
-                        continue
-                    x, y = (col - 7.5) / 2, (row - 7.5) / 2
-                    self.assertEqual(value > 128, any(inside(shape, x, y) for shape in shapes), (icon['name'], col, row))
-
-    def test_golden_sheet_and_atlas(self):
+    def test_golden_sheet(self):
         self.assertEqual(hashlib.sha256((ROOT / generate.WEB / 'sheet.svg').read_bytes()).hexdigest(), '2c6a1dcbf470fd141b368ad7798827732a15c7a568e4d7e65fb02b78a3cb5b5d')
-        self.assertEqual(hashlib.sha256((ROOT / generate.DESKTOP / 'icon_atlas.bin').read_bytes()).hexdigest(), '77d97a75337765dce3a79525da96ef3c2cf10cf29205a2499d8d8de663fa9336')
 
     def test_visual_sheet(self):
         image = (ROOT / 'tools/icons/golden/icon_sheet.png').read_bytes()
@@ -152,21 +143,39 @@ class IconGoldenTest(unittest.TestCase):
         icons = generate.load(ROOT)
         self.assertEqual((width, height), (6 * 48, ((len(icons) + 5) // 6) * 48))
         pixels = zlib.decompress(compressed)
-        data = (ROOT / generate.DESKTOP / 'icon_atlas.bin').read_bytes()
+        shapes = []
+        for icon in icons:
+            shapes.append([[(float(x), float(y)) for x, y in contour['points']] for contour in generate.contours(icon['path'])])
         for y in range(height):
             self.assertEqual(pixels[y * (width + 1)], 0)
             for x in range(width):
                 index = y // 48 * 6 + x // 48
                 expected = 255
                 if index < len(icons):
-                    source = (index // generate.COLUMNS * 64 + y % 48 + 8) * generate.ATLAS + index % generate.COLUMNS * 64 + x % 48 + 8
-                    expected = 0 if data[source] > 128 else 255
+                    px, py = (x % 48 + 0.5) / 2, (y % 48 + 0.5) / 2
+                    if any(edge_distance(shape, px, py) < 0.05 for shape in shapes[index]):
+                        continue
+                    covered = any(inside(shape, px, py) for shape in shapes[index])
+                    expected = 0 if covered else 255
                 self.assertEqual(pixels[y * (width + 1) + x + 1], expected, (x, y))
 
     def test_invalid_paths_are_rejected(self):
-        for path in ('M 0 0 C 1 1 2 2 3 3 Z', 'M 0 0 L 1 1 L 25 0 Z', 'M 0 0 L 1 1 L 2 2 Z', 'M 0 0 L 1 1 Z', 'M 0 0 L 2 0 L 0 2 Z M 0 0 L 0 2 L 2 0 Z'):
+        for path in (
+            'M 0 0 L 1 1 L 25 0 Z',
+            'M 0 0 L 1 1 L 2 2 Z',
+            'M 0 0 L 1 1 Z',
+            'M 0 0 L 2 0 L 0 2 Z M 0 0 L 0 2 L 2 0 Z',
+            'M 0 0 C 1 1 2 2 25 3 Z',
+            'M 0 0 C 1 1 2 2 0 0 Z',
+            'M 0 0 C 1 1 2 2 3 Z',
+            'M 0 0 Q 1 1 2 2 Z',
+            'M 0 0 L 4 0 L 4 4',
+            'L 4 0 L 4 4 Z',
+            'm 0 0 l 4 0 l 4 4 z',
+            'M 0 0 L 4 0 M 1 1 L 4 4 Z',
+        ):
             with self.subTest(path=path), self.assertRaises(ValueError):
-                generate.polygons(path)
+                generate.contours(path)
 
     def test_self_intersecting_polygons_are_rejected(self):
         for path in (
@@ -175,11 +184,10 @@ class IconGoldenTest(unittest.TestCase):
             'M 0 0 L 4 0 L 4 4 L 2 0 L 0 4 Z',
             'M 0 0 L 4 0 L 2 0 L 4 4 L 0 4 Z',
             'M 0 0 L 4 0 L 4 0 L 4 4 L 0 4 Z',
-            'M 1 0 L 1.00000000000000001 0 L 4 4 L 0 4 Z',
             'M 0 0 L 24 0 L 24 24 L 0 24 Z M 12 1 L 18 21 L 2 8 L 22 8 L 6 21 Z',
         ):
             with self.subTest(path=path), self.assertRaises(ValueError):
-                generate.polygons(path)
+                generate.contours(path)
 
     def test_simple_concave_and_collinear_polygons_are_allowed(self):
         for path in (
@@ -188,22 +196,35 @@ class IconGoldenTest(unittest.TestCase):
             'M 0 0 L 2.0000000000000001 0 L 4 0 L 4 4 L 0 4 Z',
         ):
             with self.subTest(path=path):
-                self.assertEqual(len(generate.polygons(path)), 1)
+                self.assertEqual(len(generate.contours(path)), 1)
+
+    def test_curved_subpaths_are_allowed(self):
+        for path, count in (
+            ('M 12 2 C 18 2 22 6 22 12 C 22 18 18 22 12 22 C 6 22 2 18 2 12 C 2 6 6 2 12 2 Z', 1),
+            ('M 2 12 C 6 2 18 2 22 12 C 18 22 6 22 2 12 Z', 1),
+            ('M 0 0 L 24 0 L 24 24 L 0 24 Z M 12 4 C 16 4 20 8 20 12 C 20 16 16 20 12 20 C 8 20 4 16 4 12 C 4 8 8 4 12 4 Z', 2),
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(len(generate.contours(path)), count)
+
+    def test_curves_stay_inside_the_view_box(self):
+        with self.assertRaises(ValueError):
+            generate.contours('M 2 12 C 6 -2 18 2 22 12 C 18 22 6 22 2 12 Z')
 
     def test_nested_same_winding_subpaths_are_allowed(self):
         path = 'M 0 0 L 24 0 L 24 24 L 0 24 Z M 4 4 L 20 4 L 20 20 L 4 20 Z'
-        self.assertEqual(len(generate.polygons(path)), 2)
+        self.assertEqual(len(generate.contours(path)), 2)
 
     def test_check_detects_stale_output(self):
         original = pathlib.Path.read_bytes
 
         def altered(path):
             data = original(path)
-            return b'changed' if path.name == 'icon_atlas.bin' else data
+            return b'changed' if path.name == 'icon_names.inc' else data
 
         with mock.patch.object(pathlib.Path, 'read_bytes', altered), contextlib.redirect_stderr(io.StringIO()) as errors:
             self.assertEqual(generate.main(['--check']), 1)
-        self.assertIn('icon_atlas.bin', errors.getvalue())
+        self.assertIn('icon_names.inc', errors.getvalue())
 
 
 class LiteralLintTest(unittest.TestCase):

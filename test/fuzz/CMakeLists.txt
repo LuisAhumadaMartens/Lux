@@ -201,7 +201,8 @@ lux_add_fuzz_target(
     ../../design/contract/corpus
   LIBRARIES umbra::theme)
 if(LUX_FUZZING)
-  foreach(_target IN ITEMS umbra_base umbra_theme)
+  foreach(_target IN ITEMS umbra_base umbra_theme
+      umbra_theme_icons umbra_theme_runtime)
     target_compile_options(${_target} PRIVATE -O1)
   endforeach()
 endif()
