@@ -1310,9 +1310,8 @@ void PaintCaptions(DrawList* list, const FrameInput& input,
   const float safe_height =
       std::max(0.0F, viewport.height - insets.top - insets.bottom);
   const float padding = style.small * scale;
-  const Rect safe_area{
-      viewport.x + insets.left, viewport.y + insets.top, safe_width,
-      safe_height};
+  const Rect safe_area{viewport.x + insets.left, viewport.y + insets.top,
+                       safe_width, safe_height};
   CaptionCollection collection = CollectCaptionItems(
       active_cues, context, CaptionAreas{.safe = safe_area, .ass = ass_area},
       media_time);
