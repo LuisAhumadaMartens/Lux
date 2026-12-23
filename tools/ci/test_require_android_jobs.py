@@ -9,8 +9,10 @@ def needs_for(run, results):
     return needs
 
 
-RAN = {"gate": "success", "android-aar": "success", "android-smoke": "success"}
-SKIPPED = {"gate": "success", "android-aar": "skipped", "android-smoke": "skipped"}
+RAN = {"gate": "success", "android-aar": "success", "android-smoke": "success",
+       "android-test-build": "success", "android-emulator": "success"}
+SKIPPED = {"gate": "success", "android-aar": "skipped", "android-smoke": "skipped",
+           "android-test-build": "skipped", "android-emulator": "skipped"}
 
 
 class RequireAndroidJobsTest(unittest.TestCase):

@@ -7,7 +7,7 @@ Generated from themes/classic/tokens/ by `python3 tools/design/generate_tokens.p
 Lux's top-level namespace for design tokens.
 
 \namespace lux::design_tokens
-Design tokens for C++ renderers: contexts, value types and the resolved token set.
+Design tokens for C++ renderers: contexts, value types, identifiers and the resolved token set.
 
 Resolve() evaluates every token for a Context, applying aliases and optional Overrides. The
 [design token reference](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/reference/design-tokens.md)

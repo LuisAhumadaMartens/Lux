@@ -3,7 +3,7 @@ import os
 import sys
 
 ALWAYS_JOBS = ("gate",)
-ANDROID_JOBS = ("android-aar", "android-smoke")
+ANDROID_JOBS = ("android-aar", "android-smoke", "android-test-build", "android-emulator")
 
 
 def validation_error(needs):

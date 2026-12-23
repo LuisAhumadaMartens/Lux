@@ -939,6 +939,8 @@ class AndroidWorkflowTest(unittest.TestCase):
                      "umbra/**", "penumbra/interface/**", "penumbra/protocol/**",
                      "antumbra/android/**", "antumbra/apps/android-sample/**",
                      "tools/android/**", "tools/layering/**",
+                     "test/android/**", "test/umbra/base/**", "test/umbra/settings/**",
+                     "test/umbra_base_smoke_test.cc",
                      "docs/architecture/android-packaging.md",
                      "tools/ci/classify_android.py", "tools/ci/require_android_jobs.py",
                      ".github/workflows/android.yml"):
@@ -982,6 +984,47 @@ class AndroidWorkflowTest(unittest.TestCase):
         self.assertIn("ps16k", smoke["env"]["SYSTEM_IMAGE"])
         text = "\n".join(step.get("run", "") for step in smoke["steps"])
         self.assertIn("= 16384", text)
+
+    def test_emulator_matrix_covers_phone_tv_atd_and_16_kb_images(self):
+        jobs = self.workflow["jobs"]
+        emulator = jobs["android-emulator"]
+        self.assertIn("android-test-build", emulator["needs"])
+        self.assertEqual(str(emulator["strategy"]["fail-fast"]).lower(), "false")
+        matrix = emulator["strategy"]["matrix"]["include"]
+        images = {entry["name"]: entry for entry in matrix}
+        self.assertEqual(len(images), len(matrix))
+        self.assertIn(";android-28;google_apis;", images["phone-api28"]["image"])
+        self.assertIn(";android-36;google_apis;", images["phone-api36"]["image"])
+        self.assertIn("ps16k", images["phone-16kb-api36"]["image"])
+        self.assertEqual(int(images["phone-16kb-api36"]["page_size"]), 16384)
+        self.assertIn("aosp_atd", images["atd-api36"]["image"])
+        self.assertTrue(any(";android-tv;" in entry["image"] for entry in matrix))
+        self.assertTrue(any(";google-tv;" in entry["image"] for entry in matrix))
+        for entry in matrix:
+            with self.subTest(image=entry["name"]):
+                self.assertTrue(entry["image"].endswith(";x86_64"))
+                self.assertEqual(int(entry["page_size"]), 16384 if "ps16k" in entry["image"] else 4096)
+
+    def test_emulator_job_runs_native_and_instrumented_tests_and_keeps_failure_evidence(self):
+        steps = self.workflow["jobs"]["android-emulator"]["steps"]
+        text = "\n".join(step.get("run", "") for step in steps)
+        self.assertIn("emulator_tests.py native", text)
+        self.assertIn("lux_android_base_tests", text)
+        self.assertIn("lux_android_settings_tests", text)
+        self.assertIn("emulator_tests.py instrumented", text)
+        self.assertIn("adb logcat -d", text)
+        upload = next(step for step in steps if step.get("name") == "Upload the reports")
+        self.assertEqual(upload["if"], "failure()")
+        self.assertEqual(upload["with"]["path"], "reports")
+
+    def test_test_build_compiles_the_native_tests_and_the_instrumented_apk_for_x86_64(self):
+        steps = self.workflow["jobs"]["android-test-build"]["steps"]
+        text = "\n".join(step.get("run", "") for step in steps)
+        for fragment in ("-DANDROID_ABI=x86_64", "-DLUX_BUILD_TESTS=ON", "-DLUX_PORT=none",
+                         "--target lux_android_native_tests",
+                         "-Plux.abis=x86_64 :core:assembleDebugAndroidTest",
+                         "libc++_shared.so", "core-debug-androidTest.apk"):
+            self.assertIn(fragment, text)
 
     def test_summary_job_checks_every_job_against_the_gate(self):
         jobs = self.workflow["jobs"]
