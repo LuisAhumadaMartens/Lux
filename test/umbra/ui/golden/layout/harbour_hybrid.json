@@ -1,0 +1,152 @@
+{
+  "layout": {
+    "version": 2,
+    "active": true,
+    "name": "hybrid",
+    "regions": [
+      {
+        "region": "top",
+        "surface": null,
+        "rows": [
+          [
+            {
+              "item": "title",
+              "grow": false
+            },
+            {
+              "item": "spacer",
+              "grow": true
+            },
+            {
+              "item": "slot",
+              "slot": "top_trailing",
+              "grow": false,
+              "controls": [
+                "settings",
+                "volume",
+                "cast"
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "region": "centre",
+        "surface": null,
+        "rows": [
+          [
+            {
+              "item": "slot",
+              "slot": "centre",
+              "grow": false,
+              "controls": [
+                "play_pause"
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "region": "bottom",
+        "surface": null,
+        "rows": [
+          [
+            {
+              "item": "slot",
+              "slot": "leading",
+              "grow": false,
+              "controls": [
+                "live"
+              ]
+            },
+            {
+              "item": "spacer",
+              "grow": true
+            },
+            {
+              "item": "time_secondary",
+              "grow": false
+            },
+            {
+              "item": "slot",
+              "slot": "trailing",
+              "grow": false,
+              "controls": [
+                "mute",
+                "fullscreen"
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "region": "edge",
+        "surface": null,
+        "rows": [
+          [
+            {
+              "item": "progress",
+              "grow": true,
+              "controls": [
+                "seek_bar"
+              ]
+            }
+          ]
+        ]
+      }
+    ],
+    "ad_band": [
+      "ad_learn_more",
+      "skip_ad"
+    ]
+  },
+  "focus": {
+    "version": 4,
+    "target": null,
+    "restore": "play_pause",
+    "edges": [
+      {
+        "id": "volume",
+        "up": null,
+        "down": null,
+        "left": null,
+        "right": "cast"
+      },
+      {
+        "id": "cast",
+        "up": null,
+        "down": "play_pause",
+        "left": "volume",
+        "right": null
+      },
+      {
+        "id": "play_pause",
+        "up": "cast",
+        "down": "mute",
+        "left": null,
+        "right": null
+      },
+      {
+        "id": "mute",
+        "up": "play_pause",
+        "down": "seek_bar",
+        "left": null,
+        "right": "fullscreen"
+      },
+      {
+        "id": "fullscreen",
+        "up": "play_pause",
+        "down": "seek_bar",
+        "left": "mute",
+        "right": null
+      },
+      {
+        "id": "seek_bar",
+        "up": "mute",
+        "down": null,
+        "left": null,
+        "right": null
+      }
+    ]
+  }
+}

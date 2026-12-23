@@ -141,6 +141,37 @@ class ThemeToolTest : public testing::Test {
   penumbra::desktop::OpenSslCryptoProvider crypto_;
 };
 
+constexpr std::string_view kLoadingLottie =
+    R"({"fr":60,"ip":0,"op":72,"w":24,"h":24,"assets":[],"layers":[
+{"ty":4,"nm":"icon","ip":0,"op":72,"ks":{"r":{"a":1,"k":[
+{"t":0,"s":[0],"i":{"x":[1],"y":[1]},"o":{"x":[0],"y":[0]}},{"t":72,"s":[360]}]}},"shapes":[]},
+{"ty":4,"nm":"arc","ip":0,"op":72,"ks":{},"shapes":[{"ty":"gr","it":[
+{"ty":"sh","nm":"arc","ks":{"a":0,"k":{"i":[[0,0],[0,0]],"o":[[0,0],[0,0]],"v":[[2,2],[20,20]],"c":false}}},
+{"ty":"st","c":{"a":1,"k":[
+{"t":0,"s":[1,0,0,1],"i":{"x":[1],"y":[1]},"o":{"x":[0],"y":[0]}},
+{"t":36,"s":[0,0,1,1],"i":{"x":[1],"y":[1]},"o":{"x":[0],"y":[0]}},
+{"t":72,"s":[1,0,0,1]}]},"w":{"a":0,"k":2},"o":{"a":0,"k":100}},
+{"ty":"tm","s":{"a":0,"k":0},"e":{"a":1,"k":[
+{"t":0,"s":[10],"i":{"x":[0.5],"y":[1]},"o":{"x":[0.5],"y":[0]}},
+{"t":36,"s":[75],"i":{"x":[0.5],"y":[1]},"o":{"x":[0.5],"y":[0]}},
+{"t":72,"s":[10]}]},"o":{"a":0,"k":0}}]}]}]})";
+
+constexpr std::string_view kGlyphIcon =
+    R"(<svg viewBox="0 0 24 24"><path id="glyph" d="M 6 4 L 20 12 L 20 13 L 6 20 L 6 4 Z"/></svg>)";
+
+std::string PlayPauseLottie() {
+  return ReadText(absl::StrCat(LUX_THEME_FIXTURES, "/lottie/play-pause.json"));
+}
+
+struct Rejection {
+  std::string name;
+  std::string operation;
+  std::string pointer;
+  std::string value;
+  std::string rule;
+  std::string phrase;
+};
+
 TEST_F(ThemeToolTest, CheckAcceptsAThemeFolder) {
   const Outcome outcome = Run({"check", Valid("good").string()});
   EXPECT_EQ(outcome.status, kExitOk) << outcome.err;
@@ -355,6 +386,305 @@ TEST_F(ThemeToolTest, JsonOutputReportsARejectionAndAPackedDigest) {
   EXPECT_EQ(
       std::get_if<std::string>(&result->Find("digest")->value)->substr(0, 7),
       "sha256:");
+}
+
+class LottieImportTest : public ThemeToolTest {
+ protected:
+  [[nodiscard]] Outcome Import(const std::string& slot,
+                               const std::string& lottie,
+                               std::vector<std::string> extra = {}) {
+    std::filesystem::remove_all(imported_);
+    const std::filesystem::path input = root_ / "in.json";
+    std::filesystem::create_directories(root_);
+    std::ofstream(input, std::ios::binary) << lottie;
+    std::vector<std::string> arguments = {"import-lottie", "--slot", slot};
+    arguments.insert(arguments.end(), extra.begin(), extra.end());
+    arguments.insert(arguments.end(),
+                     {"-o", imported_.string(), input.string()});
+    return Run(arguments);
+  }
+
+  [[nodiscard]] base::JsonValue Imported() const {
+    return Parse(ReadBytes(imported_ / "animation.json"));
+  }
+
+  [[nodiscard]] theme::ThemeFiles FilesWithImport(
+      const std::string& slot,
+      const std::map<std::string, std::string>& icons) {
+    const base::JsonValue document = Imported();
+    Edit(manifest_, "set", "/animations/" + slot, *document.Find("animation"));
+    const base::JsonValue* decorations = document.Find("decorations");
+    const auto* entries =
+        decorations == nullptr
+            ? nullptr
+            : std::get_if<base::JsonValue::Object>(&decorations->value);
+    if (entries != nullptr) {
+      for (const base::JsonMember& entry : *entries) {
+        Edit(manifest_, "set", "/decorations/" + entry.key, entry.value);
+      }
+    }
+    theme::ThemeFiles files = Files(PassingColours());
+    for (const auto& [path, svg] : icons) {
+      files[path] = svg;
+    }
+    if (std::filesystem::exists(imported_ / "decorations")) {
+      for (const auto& entry :
+           std::filesystem::directory_iterator(imported_ / "decorations")) {
+        files["decorations/" + entry.path().filename().string()] =
+            ReadBytes(entry.path());
+      }
+    }
+    return files;
+  }
+
+  void SetUp() override {
+    ThemeToolTest::SetUp();
+    imported_ = root_ / "imported";
+  }
+
+  std::filesystem::path imported_;
+};
+
+TEST_F(LottieImportTest, APlayPauseExportConvertsAndPassesCheck) {
+  const Outcome outcome = Import("playPause", PlayPauseLottie());
+  ASSERT_EQ(outcome.status, kExitOk) << outcome.err;
+  const base::JsonValue document = Imported();
+  const base::JsonValue* animation = document.Find("animation");
+  ASSERT_NE(animation, nullptr);
+  const auto* tracks =
+      std::get_if<base::JsonValue::Array>(&animation->Find("tracks")->value);
+  ASSERT_NE(tracks, nullptr);
+  ASSERT_EQ(tracks->size(), 2U);
+  EXPECT_EQ(*std::get_if<std::string>(&(*tracks)[0].Find("property")->value),
+            "scale");
+  EXPECT_EQ(*std::get_if<std::string>(&(*tracks)[1].Find("property")->value),
+            "path");
+  EXPECT_EQ(*std::get_if<std::string>(&(*tracks)[1].Find("target")->value),
+            "icon");
+  const theme::ThemeFiles files = FilesWithImport(
+      "playPause", {{"icons/play.svg", std::string(kGlyphIcon)},
+                    {"icons/pause.svg", std::string(kGlyphIcon)}});
+  const Outcome check = Run({"check", Folder("converted", files).string()});
+  EXPECT_EQ(check.status, kExitOk) << check.err;
+}
+
+TEST_F(LottieImportTest, TheKeyframesKeepTheirTimeAndEasing) {
+  ASSERT_EQ(Import("playPause", PlayPauseLottie()).status, kExitOk);
+  const std::string text = ReadBytes(imported_ / "animation.json");
+  EXPECT_NE(text.find(R"("duration_ms":200)"), std::string::npos) << text;
+  EXPECT_NE(text.find(R"("easing":[0.2,0,0.4,1],"value":[1.15,1.15])"),
+            std::string::npos)
+      << text;
+  EXPECT_NE(text.find(R"("at":0.5)"), std::string::npos) << text;
+  EXPECT_NE(text.find(R"("value":"play")"), std::string::npos) << text;
+  EXPECT_NE(text.find(R"("value":"pause")"), std::string::npos) << text;
+}
+
+TEST_F(LottieImportTest, ConversionIsByteIdenticalAcrossRuns) {
+  ASSERT_EQ(Import("playPause", PlayPauseLottie()).status, kExitOk);
+  const std::string first = ReadBytes(imported_ / "animation.json");
+  ASSERT_EQ(Import("playPause", PlayPauseLottie()).status, kExitOk);
+  EXPECT_EQ(first, ReadBytes(imported_ / "animation.json"));
+}
+
+TEST_F(LottieImportTest, AMiddleOutlineBecomesADecoration) {
+  base::JsonValue lottie = Parse(PlayPauseLottie());
+  Edit(lottie, "set", "/layers/0/shapes/0/it/0/ks/k/0/t", Parse("0"));
+  Edit(lottie, "set", "/layers/0/shapes/0/it/0/ks/k/1/t", Parse("6"));
+  Edit(lottie, "set", "/layers/0/shapes/0/it/0/ks/k/2",
+       Parse(R"({"t":12,"s":[{"i":[[0,0],[0,0],[0,0],[0,0]],)"
+             R"("o":[[0,0],[0,0],[0,0],[0,0]],)"
+             R"("v":[[7,4],[17,4],[17,20],[7,20]],"c":true}]})"));
+  Edit(lottie, "set", "/layers/0/shapes/0/it/0/ks/k/1/s",
+       Parse(R"([{"i":[[0,0],[0,0],[0,0],[0,0]],)"
+             R"("o":[[0,0],[0,0],[0,0],[0,0]],)"
+             R"("v":[[6,6],[19,12],[19,13],[6,18]],"c":true}])"));
+  const Outcome outcome = Import("playPause", Serialise(lottie));
+  ASSERT_EQ(outcome.status, kExitOk) << outcome.err;
+  EXPECT_TRUE(
+      std::filesystem::exists(imported_ / "decorations" / "morph_icon_1.svg"));
+  const std::string svg =
+      ReadBytes(imported_ / "decorations" / "morph_icon_1.svg");
+  EXPECT_NE(svg.find(R"(<path id="glyph" d="M 6 6 C 6 6 19 12 19 12)"),
+            std::string::npos)
+      << svg;
+  const theme::ThemeFiles files = FilesWithImport(
+      "playPause", {{"icons/play.svg", std::string(kGlyphIcon)},
+                    {"icons/pause.svg", std::string(kGlyphIcon)}});
+  const Outcome check = Run({"check", Folder("morph", files).string()});
+  EXPECT_EQ(check.status, kExitOk) << check.err;
+}
+
+TEST_F(LottieImportTest, ColoursNeedATokenMapping) {
+  const Outcome unmapped = Import("loading", std::string(kLoadingLottie));
+  EXPECT_EQ(unmapped.status, kExitRejected);
+  EXPECT_NE(unmapped.err.find("[lottie.colour]"), std::string::npos)
+      << unmapped.err;
+  EXPECT_NE(unmapped.err.find("#ff0000"), std::string::npos) << unmapped.err;
+  EXPECT_FALSE(std::filesystem::exists(imported_ / "animation.json"));
+  const Outcome mapped = Import("loading", std::string(kLoadingLottie),
+                                {"--colour", "#FF0000={color.accent.played}",
+                                 "--colour=#0000ff={color.text.primary}"});
+  ASSERT_EQ(mapped.status, kExitOk) << mapped.err;
+  const std::string text = ReadBytes(imported_ / "animation.json");
+  EXPECT_NE(text.find(R"("value":"{color.accent.played}")"), std::string::npos)
+      << text;
+  EXPECT_NE(text.find(R"("property":"trim")"), std::string::npos) << text;
+  EXPECT_NE(text.find(R"("target":"icon.arc")"), std::string::npos) << text;
+  const theme::ThemeFiles files = FilesWithImport("loading", {});
+  const Outcome check = Run({"check", Folder("loading", files).string()});
+  EXPECT_EQ(check.status, kExitOk) << check.err;
+}
+
+TEST_F(LottieImportTest, FeaturesAThemeCannotPlayAreRejectedByName) {
+  const std::vector<Rejection> cases = {
+      {"expression", "set", "/layers/0/ks/o",
+       R"({"a":0,"k":100,"x":"var $bm_rt = time"})", "lottie.expression",
+       "expression"},
+      {"image layer", "set", "/layers/0/ty", "2", "lottie.layer.type",
+       "image layers"},
+      {"text layer", "set", "/layers/0/ty", "5", "lottie.layer.type",
+       "text layers"},
+      {"precomposition", "set", "/layers/0/ty", "0", "lottie.layer.type",
+       "precomposition layers"},
+      {"matte", "set", "/layers/0/tt", "1", "lottie.matte", "mattes"},
+      {"time remapping", "set", "/layers/0/tm", R"({"a":0,"k":0})",
+       "lottie.time_remap", "time remapping"},
+      {"effect", "set", "/layers/0/ef", R"([{"ty":5,"nm":"Blur"}])",
+       "lottie.effects", "effects"},
+      {"mask", "set", "/layers/0/hasMask", "true", "lottie.mask", "masks"},
+      {"parent", "set", "/layers/0/parent", "2", "lottie.parent", "parenting"},
+      {"image asset", "set", "/assets",
+       R"([{"id":"image_0","w":10,"h":10,"p":"x.png"}])", "lottie.assets",
+       "images"},
+      {"layer start", "set", "/layers/0/st", "3", "lottie.layer.timing",
+       "start time"},
+      {"hold keyframe", "set", "/layers/0/ks/s/k/0/h", "1",
+       "lottie.keyframe.hold", "hold keyframes"},
+      {"unnamed target", "set", "/layers/0/nm", R"("Layer 1")",
+       "lottie.layer.name", "named for what it animates"},
+      {"animated group transform", "set", "/layers/0/shapes/0/it/1/o",
+       R"({"a":1,"k":[{"t":0,"s":[100]},{"t":12,"s":[0]}]})",
+       "lottie.group.transform", "group transform"},
+      {"split position", "set", "/layers/0/ks/p",
+       R"({"s":true,"x":{"a":0,"k":1},"y":{"a":0,"k":1}})",
+       "lottie.position.split", "separate dimensions"},
+  };
+  for (const Rejection& rejection : cases) {
+    base::JsonValue lottie = Parse(PlayPauseLottie());
+    Edit(lottie, rejection.operation, rejection.pointer,
+         Parse(rejection.value));
+    const Outcome outcome = Import("playPause", Serialise(lottie));
+    EXPECT_EQ(outcome.status, kExitRejected) << rejection.name;
+    EXPECT_NE(outcome.err.find("[" + rejection.rule + "]"), std::string::npos)
+        << rejection.name << ": " << outcome.err;
+    EXPECT_NE(outcome.err.find(rejection.phrase), std::string::npos)
+        << rejection.name << ": " << outcome.err;
+    EXPECT_FALSE(std::filesystem::exists(imported_ / "animation.json"))
+        << rejection.name;
+  }
+}
+
+TEST_F(LottieImportTest, EveryRejectedFeatureIsReportedInOnePass) {
+  base::JsonValue lottie = Parse(PlayPauseLottie());
+  Edit(lottie, "set", "/layers/0/tt", Parse("1"));
+  Edit(lottie, "set", "/layers/0/tm", Parse(R"({"a":0,"k":0})"));
+  Edit(lottie, "set", "/layers/0/ks/o", Parse(R"({"a":0,"k":100,"x":"time"})"));
+  const Outcome outcome = Import("playPause", Serialise(lottie));
+  EXPECT_EQ(outcome.status, kExitRejected);
+  EXPECT_NE(outcome.err.find("[lottie.matte]"), std::string::npos)
+      << outcome.err;
+  EXPECT_NE(outcome.err.find("[lottie.time_remap]"), std::string::npos)
+      << outcome.err;
+  EXPECT_NE(outcome.err.find("[lottie.expression]"), std::string::npos)
+      << outcome.err;
+}
+
+TEST_F(LottieImportTest, TheSlotAndItsDurationAreChecked) {
+  const Outcome unknown = Import("sparkle", PlayPauseLottie());
+  EXPECT_EQ(unknown.status, kExitRejected);
+  EXPECT_NE(unknown.err.find("[lottie.slot]"), std::string::npos)
+      << unknown.err;
+  EXPECT_NE(unknown.err.find("playPause"), std::string::npos) << unknown.err;
+  base::JsonValue lottie = Parse(PlayPauseLottie());
+  Edit(lottie, "set", "/op", Parse("600"));
+  Edit(lottie, "set", "/layers/0/op", Parse("600"));
+  const Outcome long_run = Import("playPause", Serialise(lottie));
+  EXPECT_EQ(long_run.status, kExitRejected);
+  EXPECT_NE(long_run.err.find("[lottie.duration]"), std::string::npos)
+      << long_run.err;
+}
+
+TEST_F(LottieImportTest, AFileThatAnimatesNothingIsRejected) {
+  base::JsonValue lottie = Parse(PlayPauseLottie());
+  Edit(lottie, "set", "/layers/0/ks/s", Parse(R"({"a":0,"k":[100,100]})"));
+  Edit(lottie, "set", "/layers/0/shapes/0/it/0/ks",
+       Parse(R"({"a":0,"k":{"i":[[0,0],[0,0]],"o":[[0,0],[0,0]],)"
+             R"("v":[[1,1],[2,2]],"c":false}})"));
+  const Outcome outcome = Import("playPause", Serialise(lottie));
+  EXPECT_EQ(outcome.status, kExitRejected);
+  EXPECT_NE(outcome.err.find("[lottie.empty]"), std::string::npos)
+      << outcome.err;
+}
+
+TEST_F(LottieImportTest, ABrokenFileIsRejectedWithoutWritingAnything) {
+  const Outcome outcome = Import("playPause", "{not json");
+  EXPECT_EQ(outcome.status, kExitRejected);
+  EXPECT_NE(outcome.err.find("[lottie.json]"), std::string::npos)
+      << outcome.err;
+  EXPECT_FALSE(std::filesystem::exists(imported_));
+}
+
+TEST_F(LottieImportTest, ImportReportsItsResultInTextAndJson) {
+  const Outcome text = Import("playPause", PlayPauseLottie());
+  ASSERT_EQ(text.status, kExitOk) << text.err;
+  EXPECT_NE(text.out.find("animation.json: written with 0 warnings"),
+            std::string::npos)
+      << text.out;
+  const Outcome json = Import("playPause", PlayPauseLottie(), {"--json"});
+  ASSERT_EQ(json.status, kExitOk) << json.err;
+  const auto result = base::ParseJson(json.out, {});
+  ASSERT_TRUE(result.ok()) << json.out;
+  EXPECT_EQ(*std::get_if<std::string>(&result->Find("command")->value),
+            "import-lottie");
+  EXPECT_EQ(result->Find("digest"), nullptr);
+  EXPECT_NE(result->Find("output"), nullptr);
+  const Outcome rejected = Import("sparkle", PlayPauseLottie(), {"--json"});
+  EXPECT_EQ(rejected.status, kExitRejected);
+  const auto failure = base::ParseJson(rejected.out, {});
+  ASSERT_TRUE(failure.ok()) << rejected.out;
+  EXPECT_NE(rejected.out.find("lottie.slot"), std::string::npos)
+      << rejected.out;
+}
+
+TEST_F(LottieImportTest, ImportUsageErrorsExitWithTwo) {
+  const std::string input = (root_ / "in.json").string();
+  EXPECT_EQ(Run({"import-lottie"}).status, kExitUsage);
+  EXPECT_EQ(Run({"import-lottie", "-o", "x", input}).status, kExitUsage);
+  EXPECT_EQ(Run({"import-lottie", "--slot", "playPause", input}).status,
+            kExitUsage);
+  EXPECT_EQ(Run({"import-lottie", "--slot", "playPause", "-o", "x", "--strict",
+                 input})
+                .status,
+            kExitUsage);
+  EXPECT_EQ(Run({"import-lottie", "--slot", "playPause", "-o", "x", "--colour",
+                 "red={color.a}", input})
+                .status,
+            kExitUsage);
+  EXPECT_EQ(Run({"import-lottie", "--slot", "playPause", "-o", "x", "--colour",
+                 "#ff0000=color.a", input})
+                .status,
+            kExitUsage);
+  EXPECT_EQ(Run({"import-lottie", "--slot", "playPause", "-o", "x", "--colour",
+                 "#ff0000", input})
+                .status,
+            kExitUsage);
+  const Outcome missing =
+      Run({"import-lottie", "--slot", "playPause", "-o", (root_ / "o").string(),
+           (root_ / "none.json").string()});
+  EXPECT_EQ(missing.status, kExitUsage);
+  EXPECT_NE(missing.err.find("[theme.input.missing]"), std::string::npos)
+      << missing.err;
 }
 
 TEST_F(ThemeToolTest, EveryCorpusCaseGivesItsExpectedDiagnostics) {

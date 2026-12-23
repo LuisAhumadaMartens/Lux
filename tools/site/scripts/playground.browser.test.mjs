@@ -195,8 +195,9 @@ test("shows shipped colours in OKLCH and accepts, previews and exports OKLCH edi
     const background = page.getByLabel("color.control.background", { exact: true });
     const buttonContrast = page.getByRole("row").filter({ hasText: "player.button.foreground / player.button.background" });
     assert.match(await page.getByLabel("color.accent.played", { exact: true }).getAttribute("placeholder"),
-      /^oklch\(68\.48% 0\.1479 237\.32\)$/);
-    assert.equal(await page.getByLabel("Pick color.accent.played", { exact: true }).inputValue(), "#0ea5e9");
+      /^rgb\(0% 58\.777% 99\.991%\)$/);
+    assert.match(await background.getAttribute("placeholder"), /^oklch\(/);
+    assert.equal(await page.getByLabel("Pick color.accent.played", { exact: true }).inputValue(), "#0096ff");
     assert.match(await buttonContrast.innerText(), /Meets 4\.5:1 in preview/);
 
     await foreground.fill("oklch(76% 0.27 220)");
