@@ -12,6 +12,7 @@
 #include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "manifest_test_support.h"
+#include "penumbra/interface/port_types.h"
 #include "theme_test_support.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"

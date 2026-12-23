@@ -21,8 +21,8 @@ using AmbientFilters =
     std::map<std::string, penumbra::VideoFilterStack, std::less<>>;
 
 struct ThemePaint {
-  ColourTokens colours = {};
-  AmbientFilters ambient_filters = {};
+  ColourTokens colours;
+  AmbientFilters ambient_filters;
 };
 
 [[nodiscard]] std::optional<penumbra::VideoColour> ParseHexColour(

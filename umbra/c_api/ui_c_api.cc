@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -15,7 +16,6 @@
 #include <variant>
 #include <vector>
 
-#include "penumbra/interface/port_types.h"
 #include "umbra/base/tick_clock.h"
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/c_api.h"

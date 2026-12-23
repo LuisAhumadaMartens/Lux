@@ -20,6 +20,7 @@
 #include "absl/strings/str_join.h"
 #include "json_access.h"
 #include "manifest_internal.h"
+#include "penumbra/interface/port_types.h"
 #include "resolver_internal.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
@@ -619,7 +620,7 @@ class Resolution {
       for (const base::JsonValue& operation : *operations) {
         AddFilterOperation(name, operation, stack);
       }
-      filters_[name] = std::move(stack);
+      filters_[name] = stack;
     }
   }
 

@@ -6,6 +6,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <variant>
 
 #include "gtest/gtest.h"
 #include "penumbra/interface/port_types.h"
@@ -71,7 +72,7 @@ penumbra::VideoFilterStack Stack(const base::JsonValue& value) {
 }
 
 TEST(VideoFilterTest, MatchesEverySharedVector) {
-  std::ifstream file(LUX_FILTER_VECTORS);
+  const std::ifstream file(LUX_FILTER_VECTORS);
   std::stringstream text;
   text << file.rdbuf();
   const auto parsed = base::ParseJson(text.str(), base::JsonLimits{});
