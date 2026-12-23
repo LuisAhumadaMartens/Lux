@@ -60,6 +60,10 @@ A status other than `LUX_STATUS_OK` becomes `cat.lux.core.LuxException`, which c
 generated `LuxStatus`. Kotlin throws only for programmer errors (a bad argument, a stale handle, the wrong
 thread). Playback errors arrive as `LuxErrorEvent`s and through `LuxPlayer.error`.
 
+`LuxPlayerError.code` is the media error code of HTML's `MediaError`: aborted, network, decode or source not
+supported. `detail` is the catalogue code, read from the `LUX-` number that starts the message, and `rawCode` is the
+number that the C API reports.
+
 `cat.lux.ErrorCode` is generated from `errors/catalogue.toml`, like the C header. The instrumented tests compare
 the native list of `LUX_ERROR_*` codes with the Kotlin enumeration, so a catalogue entry missing from either side
 fails CI.
