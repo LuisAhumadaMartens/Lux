@@ -24,8 +24,9 @@ bool InAdBand(const ControlView& control) {
 class Placer {
  public:
   Placer(const theme::ThemeLayout& layout,
-         const std::vector<ControlView>& controls)
-      : layout_(&layout), controls_(&controls) {
+         const std::vector<ControlView>& controls,
+         const std::vector<std::string>& control_order)
+      : layout_(&layout), controls_(&controls), control_order_(&control_order) {
     for (const theme::LayoutSlot& slot : layout.slots) {
       for (const std::string& name : slot.controls) {
         listed_.insert(name);
@@ -81,13 +82,24 @@ class Placer {
       }
     }
     if (name == layout_->rest) {
-      for (const ControlView& control : *controls_) {
-        if (!listed_.contains(control.name)) {
-          Take(&control, result);
-        }
+      for (const ControlView* control : Unlisted()) {
+        Take(control, result);
       }
     }
     return result;
+  }
+
+  [[nodiscard]] std::vector<const ControlView*> Unlisted() const {
+    std::vector<const ControlView*> unlisted;
+    for (const ControlView& control : *controls_) {
+      if (!listed_.contains(control.name)) {
+        unlisted.push_back(&control);
+      }
+    }
+    std::ranges::stable_sort(unlisted, {}, [this](const ControlView* control) {
+      return ControlOrderIndex(*control_order_, control->name);
+    });
+    return unlisted;
   }
 
   LayoutRowView PlaceRow(const theme::LayoutRow& row) {
@@ -112,37 +124,73 @@ class Placer {
 
   const theme::ThemeLayout* layout_;
   const std::vector<ControlView>* controls_;
+  const std::vector<std::string>* control_order_;
   std::set<std::string> listed_;
   std::set<ControlId> placed_;
 };
 
-std::vector<std::vector<ControlId>> FocusRows(
-    const LayoutSection& layout, const std::vector<ControlView>& controls) {
+using Row = std::vector<ControlId>;
+
+bool IsSeekRow(const Row& row) {
+  return row.size() == 1 && row.front() == ControlId::kSeekBar;
+}
+
+void AppendRow(Row ids, std::vector<Row>& rows) {
+  const auto seek = std::ranges::find(ids, ControlId::kSeekBar);
+  if (seek != ids.end()) {
+    ids.erase(seek);
+    rows.push_back({ControlId::kSeekBar});
+  }
+  if (!ids.empty()) {
+    rows.push_back(std::move(ids));
+  }
+}
+
+void JoinLoneVolume(std::vector<Row>& rows) {
+  const Row lone{ControlId::kVolume};
+  const auto found = std::ranges::find(rows, lone);
+  if (found == rows.end()) {
+    return;
+  }
+  const auto takes_volume = [](const Row& row) { return !IsSeekRow(row); };
+  const auto before = std::find_if(std::make_reverse_iterator(found),
+                                   rows.rend(), takes_volume);
+  if (before != rows.rend()) {
+    before->push_back(ControlId::kVolume);
+  } else {
+    const auto after = std::find_if(std::next(found), rows.end(), takes_volume);
+    if (after == rows.end()) {
+      return;
+    }
+    after->insert(after->begin(), ControlId::kVolume);
+  }
+  rows.erase(found);
+}
+
+std::vector<Row> FocusRows(const LayoutSection& layout,
+                           const std::vector<ControlView>& controls) {
   const auto focusable = [&controls](ControlId id) {
     const ControlView* control = FindControl(controls, id);
     return control != nullptr && control->focusable;
   };
-  std::vector<std::vector<ControlId>> rows;
+  std::vector<Row> rows;
   for (const LayoutRegionView& region : layout.regions) {
     for (const LayoutRowView& row : region.rows) {
-      std::vector<ControlId> ids;
+      Row ids;
       for (const LayoutItemView& item : row.items) {
         std::ranges::copy_if(item.controls, std::back_inserter(ids), focusable);
       }
-      if (!ids.empty()) {
-        rows.push_back(std::move(ids));
-      }
+      AppendRow(std::move(ids), rows);
     }
   }
-  std::vector<ControlId> band;
+  Row band;
   std::ranges::copy_if(layout.ad_band, std::back_inserter(band), focusable);
-  if (!band.empty()) {
-    rows.push_back(std::move(band));
-  }
+  AppendRow(std::move(band), rows);
+  JoinLoneVolume(rows);
   return rows;
 }
 
-ControlId Landing(const std::vector<ControlId>& row, std::size_t index) {
+ControlId Landing(const Row& row, std::size_t index) {
   const std::size_t start = std::min(index, row.size() - 1);
   if (row[start] != ControlId::kVolume) {
     return row[start];
@@ -159,33 +207,44 @@ ControlId Landing(const std::vector<ControlId>& row, std::size_t index) {
   return row[start];
 }
 
+FocusEdges HorizontalEdges(const Row& row, std::size_t index, bool has_seek) {
+  FocusEdges edge;
+  edge.id = row[index];
+  if (has_seek && row.size() == 1 && edge.id == ControlId::kVolume) {
+    edge.left = ControlId::kSeekBar;
+    edge.right = ControlId::kSeekBar;
+    return edge;
+  }
+  if (index > 0) {
+    edge.left = row[index - 1];
+  }
+  if (index + 1 < row.size()) {
+    edge.right = row[index + 1];
+  }
+  return edge;
+}
+
 }
 
 LayoutSection PlaceLayout(const theme::ThemeLayout& layout,
-                          const std::vector<ControlView>& controls) {
-  return Placer(layout, controls).Run();
+                          const std::vector<ControlView>& controls,
+                          const std::vector<std::string>& control_order) {
+  return Placer(layout, controls, control_order).Run();
 }
 
 std::vector<FocusEdges> BuildLayoutFocusEdges(
     const LayoutSection& layout, const std::vector<ControlView>& controls,
     bool control_bar_rtl) {
-  const std::vector<std::vector<ControlId>> rows = FocusRows(layout, controls);
+  const std::vector<Row> rows = FocusRows(layout, controls);
+  const bool has_seek = std::ranges::any_of(rows, IsSeekRow);
   std::vector<FocusEdges> edges;
   for (std::size_t r = 0; r < rows.size(); ++r) {
-    const std::vector<ControlId>& row = rows[r];
-    for (std::size_t i = 0; i < row.size(); ++i) {
-      FocusEdges edge;
-      edge.id = row[i];
-      if (i > 0) {
-        edge.left = row[i - 1];
-      }
-      if (i + 1 < row.size()) {
-        edge.right = row[i + 1];
-      }
+    for (std::size_t i = 0; i < rows[r].size(); ++i) {
+      FocusEdges edge = HorizontalEdges(rows[r], i, has_seek);
       if (control_bar_rtl) {
         std::swap(edge.left, edge.right);
       }
-      if (row[i] != ControlId::kVolume) {
+      if (edge.id != ControlId::kVolume) {
         if (r > 0) {
           edge.up = Landing(rows[r - 1], i);
         }
@@ -204,7 +263,8 @@ std::vector<FocusEdges> BuildFocusEdges(
   if (config.theme_layout == nullptr) {
     return BuildFocusEdges(controls, config.ControlBarRtl());
   }
-  return BuildLayoutFocusEdges(PlaceLayout(*config.theme_layout, controls),
-                               controls, config.ControlBarRtl());
+  return BuildLayoutFocusEdges(
+      PlaceLayout(*config.theme_layout, controls, config.control_order),
+      controls, config.ControlBarRtl());
 }
 }
