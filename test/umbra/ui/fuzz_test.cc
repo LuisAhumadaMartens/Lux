@@ -58,7 +58,7 @@ Direction RandomDirection(Rng& rng) {
 }
 
 Intent RandomIntent(Rng& rng) {
-  switch (rng.Below(44)) {
+  switch (rng.Below(46)) {
     case 0:
       return TogglePlay{};
     case 1:
@@ -145,6 +145,11 @@ Intent RandomIntent(Rng& rng) {
       return SeekToLive{};
     case 42:
       return OpenAdClickThrough{};
+    case 43:
+      return PointerTrackDistance{
+          .distance_px = static_cast<double>(rng.Below(80)) - 10.0};
+    case 44:
+      return CycleTimeMode{};
     default:
       return PassBack{};
   }
@@ -358,6 +363,13 @@ UiConfig RandomConfig(Rng& rng, const UiConfig& base) {
   config.auto_hide_ms = kDelays.at(rng.Below(kDelays.size()));
   config.spinner_delay_ms = kDelays.at(rng.Below(kDelays.size()));
   config.layout = static_cast<Layout>(rng.Below(3));
+  config.progress_wake = static_cast<ProgressWake>(rng.Below(3));
+  config.controls_idle = static_cast<IdleMode>(rng.Below(2));
+  config.time_mode = static_cast<TimeMode>(rng.Below(5));
+  config.time_toggle.clear();
+  for (std::uint64_t count = rng.Below(4); count > 0; --count) {
+    config.time_toggle.push_back(static_cast<TimeMode>(rng.Below(5)));
+  }
   config.rtl = rng.Below(2) == 0;
   config.mirror_control_bar = rng.Below(2) == 0;
   config.default_seek_mode = static_cast<DefaultSeekMode>(rng.Below(2));

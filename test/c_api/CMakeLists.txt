@@ -1,4 +1,5 @@
-add_executable(lux_c_api_consumer c_api_consumer.c c_api_test.cc)
+add_executable(lux_c_api_consumer c_api_consumer.c c_api_test.cc
+  c_api_video_output_test.cc)
 set_target_properties(lux_c_api_consumer PROPERTIES
   C_STANDARD 11
   C_STANDARD_REQUIRED ON
@@ -41,6 +42,25 @@ if(TARGET umbra::player_ui)
     "${PROJECT_SOURCE_DIR}/test/umbra/theme")
   target_compile_definitions(lux_c_api_consumer PRIVATE
     LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures")
+endif()
+
+if(TARGET umbra::player_ui AND LUX_PORT STREQUAL "desktop" AND CMAKE_NM
+    AND NOT MSVC AND NOT CMAKE_CROSSCOMPILING)
+  add_executable(lux_theme_player_symbols
+    "${PROJECT_SOURCE_DIR}/test/build/themes/player_symbols.c")
+  set_target_properties(lux_theme_player_symbols PROPERTIES
+    C_STANDARD 11
+    C_STANDARD_REQUIRED ON
+    C_EXTENSIONS OFF
+    LINKER_LANGUAGE CXX)
+  lux_target_options(lux_theme_player_symbols)
+  target_link_libraries(lux_theme_player_symbols PRIVATE
+    umbra::c_api lux::player)
+  add_test(NAME lux_theme_player.no_theme_parser
+    COMMAND "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}"
+      "-DBINARY=$<TARGET_FILE:lux_theme_player_symbols>" -P
+      "${PROJECT_SOURCE_DIR}/test/build/themes/check_player_symbols.cmake")
+  set_tests_properties(lux_theme_player.no_theme_parser PROPERTIES LABELS unit)
 endif()
 
 add_executable(lux_c_api_ui_unsupported_test

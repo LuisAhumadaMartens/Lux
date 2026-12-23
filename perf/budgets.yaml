@@ -38,7 +38,7 @@ budgets:
     source: wasm-size:wasm-release:wasm:brotli
     baseline: 741708
     baselined: "2026-12-15"
-    limit: 898000
+    limit: 826000
     enforced_by: tools/wasm/size-report.mjs
   - id: wasm-release-mjs-brotli-size
     title: Single-threaded WASM loader script, brotli
@@ -80,7 +80,7 @@ budgets:
     source: wasm-size:wasm-threaded:wasm:brotli
     baseline: 744979
     baselined: "2026-12-15"
-    limit: 898000
+    limit: 826000
     enforced_by: tools/wasm/size-report.mjs
   - id: wasm-threaded-mjs-brotli-size
     title: Threaded WASM loader script, brotli
@@ -532,7 +532,7 @@ budgets:
     source: artifact-size:web-sdk
     baseline: 5114385
     baselined: "2026-12-21"
-    limit: 5820000
+    limit: 5400000
     enforced_by: .github/workflows/ci.yml
   - id: size-android-aar
     title: Android AAR

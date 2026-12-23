@@ -365,6 +365,16 @@
       ]
     },
     {
+      "name": "Compiled themes",
+      "sources": [
+        "umbra/theme/compiled.cc",
+        "umbra/theme/options.cc"
+      ],
+      "targets": [
+        "theme_compiled_fuzzer"
+      ]
+    },
+    {
       "name": "Theme colours",
       "sources": [
         "umbra/theme/colour.cc"
@@ -385,6 +395,18 @@
       ],
       "targets": [
         "theme_manifest_fuzzer"
+      ]
+    },
+    {
+      "name": "Theme resolution",
+      "sources": [
+        "umbra/theme/animation_easing.cc",
+        "umbra/theme/animation_resolve.cc",
+        "umbra/theme/contrast.cc",
+        "umbra/theme/resolver.cc"
+      ],
+      "targets": [
+        "theme_resolver_fuzzer"
       ]
     },
     {

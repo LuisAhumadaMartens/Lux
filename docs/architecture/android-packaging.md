@@ -126,6 +126,10 @@ Engine changes (`umbra/`, `penumbra/interface/`, `cmake/`, `vcpkg.json`) also ru
 engine change can break the Android build. Requiring `android-ok` in the branch ruleset is a maintainer step, as
 for `apple-ok` in [process.md](../process.md).
 
+Gradle's distribution and downloaded dependencies share each build job's vcpkg cache, which only `main` saves. The NDK is not cached, because the runner image already carries the pinned version and `sdkmanager` installs it
+when it does not. AVD snapshots are not cached: six emulator images would crowd the other caches out of the
+repository's 10 GB allowance, so each leg boots cold.
+
 The workflow uses the Android SDK and NDK only on GitHub's runners. They are not installed on development Macs.
 
 ## Emulator tests
@@ -143,7 +147,9 @@ decoders are software-only, so checks that need a hardware decoder belong to the
 | `atd-api36` | `android-36;aosp_atd;x86_64`, the headless image for fast runs | 4 KB |
 
 Android TV images older than API 36 exist only for 32-bit x86, which the AAR does not build, so the TV legs run at
-API 36 only. Each leg asserts the page size it expects before running any test.
+API 36 only. Each leg asserts the page size it expects before running any test, and runs none if the assertion fails.
+`emulator_tests.py page-size` reads it from `/proc/self/auxv` on the device, because the API 28 image has no
+`getconf`.
 
 - **Native tests.** `lux_android_base_tests` and `lux_android_settings_tests` are built from the Umbra base and
   settings test sources by [`test/android/CMakeLists.txt`](../../test/android/CMakeLists.txt), which the root
@@ -157,6 +163,19 @@ API 36 only. Each leg asserts the page size it expects before running any test.
   the packaged library loads, reports the C API version and runs on the emulated ABI. `emulator_tests.py
   instrumented` parses the raw instrumentation output, so a crashed process, an unfinished run and an empty run
   all fail.
+
+When a leg fails, it uploads logcat, a screenshot, the emulator log and the test reports as
+`android-emulator-<leg>-reports`. A failed smoke test uploads `android-smoke-reports` in the same way.
+
+To check that a failing test is reported, run the workflow by hand with `failure_drill` set:
+
+```sh
+gh workflow run android.yml --ref <branch> -f failure_drill=true
+```
+
+Every leg then also runs `lux_android_canary_tests`, which fails on purpose. A drill passes when every leg and
+`android-ok` fail and each leg's artefact holds the logcat and the failing report. Run it from a branch whose head
+commit no pull request shares, so that the expected failures do not appear on a pull request.
 
 To add a native test, add its sources to a target in `test/android/CMakeLists.txt`, add the target to
 `lux_android_native_tests` and pass its binary with `--binary` in the workflow. The matrix and the page-size

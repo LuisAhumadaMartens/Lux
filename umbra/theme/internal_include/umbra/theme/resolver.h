@@ -3,6 +3,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/layout.h"
+#include "umbra/theme/options.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
@@ -38,6 +40,29 @@ struct ResolvedToken {
   std::vector<Rgba> colours;
 };
 
+struct ResolvedFilterOperation {
+  std::string op;
+  std::map<std::string, double> parameters;
+  std::map<std::string, Rgba> colours;
+};
+
+struct ResolvedFilterStack {
+  std::string effect;
+  std::map<std::string, double> effect_parameters;
+  std::vector<ResolvedFilterOperation> operations;
+};
+
+enum class SurfaceKind { kNone, kSolid, kScrim, kGlass };
+
+struct ResolvedSurface {
+  SurfaceKind kind = SurfaceKind::kNone;
+  std::optional<Rgba> colour;
+  std::optional<Rgba> tint;
+  std::optional<Rgba> fallback;
+  std::string filter;
+  std::string decoration;
+};
+
 struct ResolvedTheme {
   std::string id;
   Palette palette = Palette::kSrgb;
@@ -45,7 +70,10 @@ struct ResolvedTheme {
   std::map<std::string, std::string> options;
   std::map<std::string, ResolvedToken> tokens;
   std::map<std::string, ResolvedAnimation> animations;
+  std::map<std::string, ResolvedFilterStack> filters;
+  std::map<std::string, ResolvedSurface> surfaces;
   std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
+  std::shared_ptr<const std::map<std::string, SvgIcon>> decorations;
 };
 
 struct ThemeData;
@@ -66,6 +94,8 @@ class ThemeResolver {
   }
 
   [[nodiscard]] const LayoutSet& Layouts() const;
+
+  [[nodiscard]] OptionDeclarations Options() const;
 
  private:
   explicit ThemeResolver(std::shared_ptr<const ThemeData> data)

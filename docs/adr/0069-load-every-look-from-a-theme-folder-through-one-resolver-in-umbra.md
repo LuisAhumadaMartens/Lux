@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-20
+- **Amended:** 2026-12-23, compiled themes are the default (#1946)
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #1660
 
@@ -258,7 +259,8 @@ At build and runtime registration, run steps 1 and 2 and check the default optio
 context combination with step 3. Reject the bundle on any error. Check other tuples on demand to avoid a
 product of up to sixteen values for each of sixteen options. Before every publication, including live changes to
 options, contexts or overrides, step 3 must pass for the effective inputs. An embedded bundle can skip the
-registration checks. It follows the same selection path as a runtime bundle. A failed selection returns its
+registration checks. A compiled theme (see "Compiled themes by default") has passed them at build time and is
+selected from resolved variants. A failed selection returns its
 diagnostics with the option values and contexts, leaves the previous snapshot and settings active, and
 fails attachment if there is no previous snapshot.
 
@@ -282,6 +284,22 @@ becomes an error anywhere.
   and size limits, which also ends ADR-0019's wait for a JSON library. The SVG subset gets a small reader of its
   own that shares `umbra/base`'s character-reference decoding, as the TTML and MPD parsers do. The
   unpacker, the SVG reader, the resolver and the signature verifier each get a fuzz target.
+
+#### Compiled themes by default
+
+Amendment of 2026-12-23. Compiled themes are the supported, recommended way to ship Lux. At build time `lux-theme`
+reads, validates and resolves the chosen themes, for every option value and palette, and the player embeds only the
+result. A default build holds no theme parser, validator or SVG normaliser.
+
+Loading themes at run time stays supported behind the build option `LUX_THEME_RUNTIME_LOADER`, which is off by default.
+It is for theme authoring with instant preview, for content management systems and visual editors, and for integrations
+that accept a larger binary, a slower start, untrusted input on the device and errors at run time. The demo player, the
+sample apps, the documentation examples and the npm package use compiled themes. The resolver stays single and shared:
+`lux-theme` runs it at build time and the runtime loader runs the same code.
+[Compiled and runtime themes](../architecture/compiled-and-runtime-themes.md) compares the two.
+
+This replaces the statements elsewhere in this record that an ordinary player resolves bundles on the device: the
+embedded official themes are compiled, and runtime registration needs the option.
 
 ### Colour output and contrast
 
@@ -717,7 +735,7 @@ configuration error.
 
 ### Rollout
 
-1. **With the theme engine.** Bundles are unsigned. Official themes are trusted because they are embedded in the
+1. **With the theme engine.** Bundles are unsigned. Official themes are trusted because they are compiled into the
    build through `LUX_THEMES`, and report `embedded`. Every runtime bundle reports `unverified`, and an app can
    still pin the digest it expects.
 2. **Before Lux 1.0.** The verifier, the trust snapshot, `lux-theme verify`, the template repository's signing
@@ -775,14 +793,15 @@ The SwiftUI renderer hosts the platform route controls alongside Lux's themed vi
 
 **Positive**
 - Player code holds no look, and the default look is a folder anyone can read and copy.
-- A compiled theme and a runtime theme cannot differ, because one resolver handles both on the device.
+- A compiled theme and a runtime theme cannot differ, because one resolver handles both, at build time and on the
+  device.
 - A theme from an unknown author is safe to load, and it cannot break focus, accessibility or the ad band.
 - An author controls icons, type and motion without writing code, and Lux's own themes prove the primitives
   because they have nothing else to use.
 - A person can see who published a theme, every signed version is publicly logged, and Lux has no signing key to
   lose.
 - One precedence order covers defaults, themes, apps and users.
-- The website's theme switcher and the playground's preview are the ordinary runtime path.
+- The website's theme switcher chooses among compiled themes, and the playground's preview is the runtime path.
 
 **Negative / costs**
 - Every renderer changes from generated constants to a resolved table, and the desktop renderer draws its icon

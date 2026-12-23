@@ -2,6 +2,7 @@ add_executable(umbra_theme_unittests
   animation_test.cc
   bundle_test.cc
   colour_test.cc
+  compiled_test.cc
   corpus_test.cc
   default_icons_test.cc
   folder_test.cc

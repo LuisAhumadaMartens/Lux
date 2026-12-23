@@ -12,6 +12,7 @@
 *.jpg  binary
 *.ttf  binary
 *.otf  binary
+*.luxc binary
 antumbra/**/*.ts text diff merge eol=lf
 tools/**/*.ts text diff merge eol=lf
 test/fuzz/**/corpus/** binary

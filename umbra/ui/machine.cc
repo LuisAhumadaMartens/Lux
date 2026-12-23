@@ -62,6 +62,9 @@ void UiMachine::SetConfig(UiConfig config) {
   }
   const std::uint64_t delivered = delivered_announcement_.load();
   DropDelivered(delivered);
+  if (config.time_mode != config_.time_mode) {
+    state_.time_choice.reset();
+  }
   config_ = std::move(config);
   state_.focus = ReconcileFocus(state_, config_);
   assert(CheckInvariants(state_, config_).empty());

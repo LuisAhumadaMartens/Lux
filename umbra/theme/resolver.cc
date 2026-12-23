@@ -27,6 +27,7 @@
 #include "umbra/theme/default_icons.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/manifest.h"
+#include "umbra/theme/options.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
@@ -122,6 +123,14 @@ class Loader {
     ReadContexts(*tokens);
     ReadOptions(manifest);
     ReadRouteControls(manifest);
+    if (const base::JsonValue::Object* filters =
+            AsObject(Member(manifest, "filters"))) {
+      data_->filters = *filters;
+    }
+    if (const base::JsonValue::Object* surfaces =
+            AsObject(Member(manifest, "surfaces"))) {
+      data_->surfaces = *surfaces;
+    }
     for (const std::string& path : AllFiles()) {
       LoadFile(path);
     }
@@ -241,6 +250,17 @@ class Loader {
   bool ok_ = true;
 };
 
+OptionDeclarations Declarations(const ThemeData& data) {
+  OptionDeclarations declared;
+  for (const auto& [name, option] : data.options) {
+    declared.emplace(
+        name,
+        DeclaredOption{.values = {option.values.begin(), option.values.end()},
+                       .default_value = option.default_value});
+  }
+  return declared;
+}
+
 std::string DescribeContexts(const Contexts& contexts) {
   return absl::StrCat("scheme=", contexts.scheme,
                       " contrast=", contexts.high_contrast ? "high" : "normal",
@@ -314,7 +334,22 @@ class Resolution {
                            animations)) {
       return nullptr;
     }
-    return Publish(std::move(candidates), std::move(animations));
+    std::map<std::string, ResolvedFilterStack> filters;
+    std::map<std::string, ResolvedSurface> surfaces;
+    ResolveSurfaces(
+        *data_,
+        [this](const base::JsonValue& value, const std::string& member) {
+          return ColourInPalette(value, member);
+        },
+        filters, surfaces);
+    if (!ok_) {
+      return nullptr;
+    }
+    std::shared_ptr<ResolvedTheme> theme =
+        Publish(std::move(candidates), std::move(animations));
+    theme->filters = std::move(filters);
+    theme->surfaces = std::move(surfaces);
+    return theme;
   }
 
  private:
@@ -325,38 +360,9 @@ class Resolution {
   }
 
   void ReadOptions() {
-    std::map<std::string, std::string> given;
-    std::set<std::string> repeated;
-    for (const std::string& entry : selection_->options) {
-      const size_t split = entry.find('=');
-      if (split == std::string::npos || split == 0) {
-        Error(
-            "theme.option.entry", entry,
-            absl::StrCat("the option entry \"", entry, "\" is not name=value"));
-        continue;
-      }
-      const std::string name = entry.substr(0, split);
-      if (!given.emplace(name, entry.substr(split + 1)).second) {
-        repeated.insert(name);
-      }
-    }
-    for (const auto& [name, option] : data_->options) {
-      if (repeated.contains(name)) {
-        Error("theme.option.duplicate", name,
-              absl::StrCat("the option ", name, " is given more than once"));
-        continue;
-      }
-      const auto value = given.find(name);
-      if (value == given.end()) {
-        options_[name] = option.default_value;
-      } else if (option.values.contains(value->second)) {
-        options_[name] = value->second;
-      } else {
-        Error("theme.option.value", name,
-              absl::StrCat("\"", value->second,
-                           "\" is not a value of the option ", name));
-      }
-    }
+    ok_ = ChooseOptions(Declarations(*data_), selection_->options, options_,
+                        *diagnostics_) &&
+          ok_;
   }
 
   void CheckContexts() {
@@ -629,6 +635,21 @@ class Resolution {
     candidates[name] = std::move(candidate);
   }
 
+  std::optional<Rgba> ColourInPalette(const base::JsonValue& value,
+                                      const std::string& member) {
+    references_ = 0;
+    expanding_.clear();
+    base::JsonValue substituted;
+    if (!Substitute(value, 0, substituted)) {
+      return std::nullopt;
+    }
+    const std::optional<PaletteColours> mapped = MapAll(substituted, member);
+    if (!mapped.has_value()) {
+      return std::nullopt;
+    }
+    return mapped->at(static_cast<size_t>(selection_->palette));
+  }
+
   std::vector<RouteTint> ResolveRouteControls() {
     std::vector<RouteTint> tints;
     for (const auto& [route, properties] : data_->route_controls) {
@@ -679,7 +700,7 @@ class Resolution {
     }
   }
 
-  std::shared_ptr<const ResolvedTheme> Publish(
+  std::shared_ptr<ResolvedTheme> Publish(
       std::map<std::string, Candidate> candidates,
       std::map<std::string, ResolvedAnimation> animations) {
     auto theme = std::make_shared<ResolvedTheme>();
@@ -689,6 +710,7 @@ class Resolution {
     theme->options = options_;
     theme->animations = std::move(animations);
     theme->icons = data_->icons;
+    theme->decorations = data_->decorations;
     const auto index = static_cast<size_t>(selection_->palette);
     for (auto& [name, candidate] : candidates) {
       ResolvedToken token;
@@ -735,6 +757,34 @@ bool LoadIcons(ThemeData& data, std::vector<Diagnostic>& diagnostics) {
     icons->emplace(name, *std::move(parsed));
   }
   data.icons = std::move(icons);
+  return true;
+}
+
+bool LoadDecorations(ThemeData& data, const base::JsonValue::Object& manifest,
+                     std::vector<Diagnostic>& diagnostics) {
+  auto decorations = std::make_shared<std::map<std::string, SvgIcon>>();
+  if (const base::JsonValue::Object* declared =
+          AsObject(Member(manifest, "decorations"))) {
+    for (const base::JsonMember& entry : *declared) {
+      const std::string* path = AsString(&entry.value);
+      const auto file =
+          path == nullptr ? data.files.end() : data.files.find(*path);
+      if (file == data.files.end()) {
+        Report(diagnostics, Severity::kError, "theme.file.missing",
+               "theme.json", absl::StrCat("/decorations/", entry.key),
+               absl::StrCat("the decoration ", entry.key, " has no file"));
+        return false;
+      }
+      absl::StatusOr<SvgIcon> parsed = ReadSvgIcon(file->second);
+      if (!parsed.ok()) {
+        Report(diagnostics, Severity::kError, "theme.decoration.invalid", *path,
+               "", absl::StrCat(entry.key, ": ", parsed.status().message()));
+        return false;
+      }
+      decorations->emplace(entry.key, *std::move(parsed));
+    }
+  }
+  data.decorations = std::move(decorations);
   return true;
 }
 
@@ -794,7 +844,8 @@ std::unique_ptr<ThemeResolver> ThemeResolver::Create(
                           .official = false,
                           .errors = 0};
   data->animations = ReadAnimations(context, *root);
-  if (!LoadIcons(*data, diagnostics)) {
+  if (!LoadIcons(*data, diagnostics) ||
+      !LoadDecorations(*data, *root, diagnostics)) {
     return nullptr;
   }
   bool accepted = true;
@@ -818,6 +869,10 @@ std::shared_ptr<const ResolvedTheme> ThemeResolver::Resolve(
 }
 
 const LayoutSet& ThemeResolver::Layouts() const { return data_->layouts; }
+
+OptionDeclarations ThemeResolver::Options() const {
+  return Declarations(*data_);
+}
 
 bool ThemeResolver::Select(const Selection& selection,
                            std::vector<Diagnostic>& diagnostics) {
