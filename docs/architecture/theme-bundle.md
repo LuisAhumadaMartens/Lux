@@ -123,6 +123,14 @@ checked as described in the next section. Colour mapping and contrast are checke
 `tools/design/theme_contract_cases.json` also drives the validator: every case the schema accepts must produce no
 error, apart from a layout that declares a rest slot and never places it, which the validator rejects by design.
 
+## Reading layouts
+
+`ReadLayouts` in `umbra/theme/layout.h` turns the validated `layouts` and `layoutDefaults` members into a `LayoutSet`:
+each layout's classes, slots, rest slot and regions in the contract order `top`, `centre`, `bottom`, `edge`.
+`ThemeResolver::Layouts` returns the set of the theme it loaded. `LayoutSelector::Select` picks a layout for a class
+and keeps the previous one when it fails. `umbra::ui` places controls in the selected layout; see
+[Theme layouts](ui.md#theme-layouts).
+
 ## Animations
 
 `animations` in `theme.json` follows ADR-0069's "Animation". The validator reads each slot with the bounds of the

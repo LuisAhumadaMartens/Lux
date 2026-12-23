@@ -25,6 +25,7 @@
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/default_icons.h"
+#include "umbra/theme/layout.h"
 #include "umbra/theme/manifest.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
@@ -782,6 +783,7 @@ std::unique_ptr<ThemeResolver> ThemeResolver::Create(
   if (root == nullptr || !Loader(*data, diagnostics).Load(*root)) {
     return nullptr;
   }
+  data->layouts = ReadLayouts(*root, contract);
   std::vector<Diagnostic> scratch;
   ManifestContext context{.files = &data->files,
                           .contract = &data->contract,
@@ -814,6 +816,8 @@ std::shared_ptr<const ResolvedTheme> ThemeResolver::Resolve(
     const Selection& selection, std::vector<Diagnostic>& diagnostics) const {
   return Resolution(*data_, selection, diagnostics).Run();
 }
+
+const LayoutSet& ThemeResolver::Layouts() const { return data_->layouts; }
 
 bool ThemeResolver::Select(const Selection& selection,
                            std::vector<Diagnostic>& diagnostics) {
