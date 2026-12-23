@@ -4,9 +4,19 @@ enum SettingThemeability {
     static func forKey(_ key: String) -> Self {
         switch key {
         case "ui.controls.auto_hide_ms": .optional
+        case "ui.controls.idle": .optional
         case "ui.layout.desktop": .optional
         case "ui.layout.mobile": .optional
         case "ui.layout.tv": .optional
+        case "ui.progress.knob": .required
+        case "ui.progress.preview": .required
+        case "ui.progress.proximity_px": .optional
+        case "ui.progress.rest": .required
+        case "ui.progress.segments": .required
+        case "ui.progress.wake": .required
+        case "ui.surface.glass.enabled": .optional
+        case "ui.time.mode": .required
+        case "ui.time.toggle": .optional
         case "ui.video.fit": .optional
         default: .no
         }

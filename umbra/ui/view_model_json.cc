@@ -99,6 +99,19 @@ constexpr std::array<std::string_view, 3> kSlots{"progress", "leading",
                                                  "trailing"};
 constexpr std::array<std::string_view, 3> kLayouts{"desktop", "mobile", "tv"};
 constexpr std::array<std::string_view, 3> kFits{"contain", "cover", "stretch"};
+constexpr std::array<std::string_view, 3> kProgressRests{"hidden", "line",
+                                                         "buffered"};
+constexpr std::array<std::string_view, 3> kProgressWakes{"always", "hover",
+                                                         "proximity"};
+constexpr std::array<std::string_view, 3> kProgressKnobs{"always", "awake",
+                                                         "never"};
+constexpr std::array<std::string_view, 2> kProgressSegments{"none", "chapters"};
+constexpr std::array<std::string_view, 3> kProgressPreviews{"none", "time",
+                                                            "thumbnail"};
+constexpr std::array<std::string_view, 5> kTimeModes{
+    "elapsed_total", "elapsed_remaining", "split_total", "split_remaining",
+    "remaining"};
+constexpr std::array<std::string_view, 2> kIdleModes{"hidden", "progress"};
 constexpr std::array<std::string_view, 2> kPoliteness{"polite", "assertive"};
 constexpr std::array<std::string_view, 2> kOwners{"ui", "provider"};
 constexpr std::array<std::string_view, 3> kSkips{"not_skippable", "waiting",
@@ -656,6 +669,42 @@ void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model) {
   out.Key("ad_band");
   WriteControlIds(out, controls, layout.ad_band);
   out.End('}');
+}
+
+void WriteProgressSection(JsonWriter& out, const ViewModel& view_model) {
+  const ProgressSection& progress = view_model.progress;
+  out.Begin('{');
+  out.Key("version");
+  out.Int(static_cast<std::int64_t>(progress.version));
+  out.Key("visible");
+  out.Bool(progress.visible);
+  out.Key("awake");
+  out.Bool(progress.awake);
+  out.Key("rest");
+  out.String(Name(kProgressRests, progress.rest));
+  out.Key("wake");
+  out.String(Name(kProgressWakes, progress.wake));
+  out.Key("proximity_px");
+  out.Int(progress.proximity_px);
+  out.Key("knob");
+  out.String(Name(kProgressKnobs, progress.knob));
+  out.Key("segments");
+  out.String(Name(kProgressSegments, progress.segments));
+  out.Key("preview");
+  out.String(Name(kProgressPreviews, progress.preview));
+  out.Key("idle");
+  out.String(Name(kIdleModes, progress.idle));
+  out.Key("time_mode");
+  out.String(Name(kTimeModes, progress.time_mode));
+  out.Key("time_toggle");
+  out.Bool(progress.time_toggle);
+  out.End('}');
+}
+
+std::string ProgressSectionToJson(const ViewModel& view_model) {
+  JsonWriter out(JsonStyle::kCompact);
+  WriteProgressSection(out, view_model);
+  return out.Take();
 }
 
 std::string LayoutSectionToJson(const ViewModel& view_model) {

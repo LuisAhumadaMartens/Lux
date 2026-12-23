@@ -324,6 +324,181 @@ since = "0.1.0"
 description = "Selects a named layout that serves the television class. An empty value selects the active theme's television default."
 
 [[settings]]
+key = "ui.progress.rest"
+type = "enum"
+default = "buffered"
+values = [
+  { value = "hidden", description = "Draw no track while it is at rest." },
+  { value = "line", description = "Draw the track line without the buffered range while it is at rest." },
+  { value = "buffered", description = "Draw the track line with the buffered range while it is at rest." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "required"
+apply = "live"
+since = "0.1.0"
+description = "How the progress track looks while it is not awake."
+
+
+[[settings]]
+key = "ui.progress.wake"
+type = "enum"
+default = "always"
+values = [
+  { value = "always", description = "The track is always awake while it is shown." },
+  { value = "hover", description = "The track wakes while the pointer is over it." },
+  { value = "proximity", description = "The track wakes while the pointer is within `ui.progress.proximity_px` of it." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "required"
+apply = "live"
+since = "0.1.0"
+description = "What wakes the progress track from its resting look. On touch and television layouts, where no pointer hovers, a track that wakes on hover or proximity is awake whenever the controls are visible."
+
+
+[[settings]]
+key = "ui.progress.proximity_px"
+type = "integer"
+default = 24
+range = { min = 0, max = 512 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Distance in logical pixels from the progress track within which the pointer wakes it when `ui.progress.wake` is `proximity`."
+
+
+[[settings]]
+key = "ui.progress.knob"
+type = "enum"
+default = "always"
+values = [
+  { value = "always", description = "Show the knob whether or not the track is awake." },
+  { value = "awake", description = "Show the knob only while the track is awake." },
+  { value = "never", description = "Never show the knob." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "required"
+apply = "live"
+since = "0.1.0"
+description = "When the progress track shows its knob."
+
+
+[[settings]]
+key = "ui.progress.segments"
+type = "enum"
+default = "none"
+values = [
+  { value = "none", description = "Draw one continuous track." },
+  { value = "chapters", description = "Split the track at chapter boundaries." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "required"
+apply = "live"
+since = "0.1.0"
+description = "Whether the progress track is split into segments."
+
+
+[[settings]]
+key = "ui.progress.preview"
+type = "enum"
+default = "time"
+values = [
+  { value = "none", description = "Show no preview while scrubbing or hovering." },
+  { value = "time", description = "Show the target time." },
+  { value = "thumbnail", description = "Show a thumbnail with the target time." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "required"
+apply = "live"
+since = "0.1.0"
+description = "What the progress track previews at the pointer or scrub position."
+
+
+[[settings]]
+key = "ui.time.mode"
+type = "enum"
+default = "elapsed_total"
+values = [
+  { value = "elapsed_total", description = "Elapsed time and total duration." },
+  { value = "elapsed_remaining", description = "Elapsed time and time remaining." },
+  { value = "split_total", description = "Elapsed time at one end of the track and total duration at the other." },
+  { value = "split_remaining", description = "Elapsed time at one end of the track and time remaining at the other." },
+  { value = "remaining", description = "Time remaining only." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "required"
+apply = "live"
+since = "0.1.0"
+description = "How the time display reads before the viewer cycles it."
+
+
+[[settings]]
+key = "ui.time.toggle"
+type = "string_list"
+default = []
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "The `ui.time.mode` values that a click on the time display cycles through, in order, wrapping at the end. Names that are not time modes are ignored. The empty default makes the time display inert."
+
+
+[[settings]]
+key = "ui.controls.idle"
+type = "enum"
+default = "hidden"
+values = [
+  { value = "hidden", description = "Hide the whole control layer, track included, when the controls hide." },
+  { value = "progress", description = "Keep the progress track visible when the controls hide." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "What remains of the control layer after the controls auto-hide."
+
+
+[[settings]]
+key = "ui.surface.glass.enabled"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Whether control surfaces draw as glass when the renderer supports it. Renderers that cannot draw glass use the solid surface."
+
+[[settings]]
 key = "ui.video.fit"
 type = "enum"
 default = "contain"

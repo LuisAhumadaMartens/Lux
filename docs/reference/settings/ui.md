@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-29 settings in the `ui` namespace. See the [settings reference index](README.md).
+39 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -39,6 +39,28 @@ Built-in controls to hide. The empty default hides none.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `no` |
+
+<a id="ui.controls.idle"></a>
+
+## `ui.controls.idle`
+
+What remains of the control layer after the controls auto-hide.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"hidden"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+| Value | Meaning |
+|-------|---------|
+| `hidden` | Hide the whole control layer, track included, when the controls hide. |
+| `progress` | Keep the progress track visible when the controls hide. |
 
 <a id="ui.controls.order"></a>
 
@@ -356,6 +378,139 @@ Mirrors captions to the platform while the caption overlay is suspended in pictu
 | Since | 0.1.0 |
 | Themeable | `no` |
 
+<a id="ui.progress.knob"></a>
+
+## `ui.progress.knob`
+
+When the progress track shows its knob.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"always"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `required` |
+
+| Value | Meaning |
+|-------|---------|
+| `always` | Show the knob whether or not the track is awake. |
+| `awake` | Show the knob only while the track is awake. |
+| `never` | Never show the knob. |
+
+<a id="ui.progress.preview"></a>
+
+## `ui.progress.preview`
+
+What the progress track previews at the pointer or scrub position.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"time"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `required` |
+
+| Value | Meaning |
+|-------|---------|
+| `none` | Show no preview while scrubbing or hovering. |
+| `time` | Show the target time. |
+| `thumbnail` | Show a thumbnail with the target time. |
+
+<a id="ui.progress.proximity_px"></a>
+
+## `ui.progress.proximity_px`
+
+Distance in logical pixels from the progress track within which the pointer wakes it when `ui.progress.wake` is `proximity`.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `24` |
+| Range | `0` to `512` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.progress.rest"></a>
+
+## `ui.progress.rest`
+
+How the progress track looks while it is not awake.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"buffered"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `required` |
+
+| Value | Meaning |
+|-------|---------|
+| `hidden` | Draw no track while it is at rest. |
+| `line` | Draw the track line without the buffered range while it is at rest. |
+| `buffered` | Draw the track line with the buffered range while it is at rest. |
+
+<a id="ui.progress.segments"></a>
+
+## `ui.progress.segments`
+
+Whether the progress track is split into segments.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"none"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `required` |
+
+| Value | Meaning |
+|-------|---------|
+| `none` | Draw one continuous track. |
+| `chapters` | Split the track at chapter boundaries. |
+
+<a id="ui.progress.wake"></a>
+
+## `ui.progress.wake`
+
+What wakes the progress track from its resting look. On touch and television layouts, where no pointer hovers, a track that wakes on hover or proximity is awake whenever the controls are visible.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"always"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `required` |
+
+| Value | Meaning |
+|-------|---------|
+| `always` | The track is always awake while it is shown. |
+| `hover` | The track wakes while the pointer is over it. |
+| `proximity` | The track wakes while the pointer is within `ui.progress.proximity_px` of it. |
+
 <a id="ui.spatial_navigation"></a>
 
 ## `ui.spatial_navigation`
@@ -397,6 +552,23 @@ Delay before the buffering spinner appears. The default of 500 ms follows #97.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `no` |
+
+<a id="ui.surface.glass.enabled"></a>
+
+## `ui.surface.glass.enabled`
+
+Whether control surfaces draw as glass when the renderer supports it. Renderers that cannot draw glass use the solid surface.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
 
 <a id="ui.theme.id"></a>
 
@@ -506,6 +678,48 @@ Location for trust snapshot updates. An empty value leaves fetching off.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `no` |
+
+<a id="ui.time.mode"></a>
+
+## `ui.time.mode`
+
+How the time display reads before the viewer cycles it.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"elapsed_total"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `required` |
+
+| Value | Meaning |
+|-------|---------|
+| `elapsed_total` | Elapsed time and total duration. |
+| `elapsed_remaining` | Elapsed time and time remaining. |
+| `split_total` | Elapsed time at one end of the track and total duration at the other. |
+| `split_remaining` | Elapsed time at one end of the track and time remaining at the other. |
+| `remaining` | Time remaining only. |
+
+<a id="ui.time.toggle"></a>
+
+## `ui.time.toggle`
+
+The `ui.time.mode` values that a click on the time display cycles through, in order, wrapping at the end. Names that are not time modes are ignored. The empty default makes the time display inert.
+
+| Field | Value |
+|-------|-------|
+| Type | `string_list` |
+| Default | `[]` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
 
 <a id="ui.tv.seek_step_ms"></a>
 
