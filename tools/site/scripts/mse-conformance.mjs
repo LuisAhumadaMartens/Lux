@@ -115,6 +115,16 @@ export const h264Clips = [
   },
 ];
 
+export async function readPlaybackProfile(page, source) {
+  const profile = await page.evaluate(() => globalThis.fixture.playbackProfile());
+  assert.ok(Number.isFinite(profile.firstFrameMs) && profile.firstFrameMs > 0, "Missing first video frame timing");
+  assert.ok(Number.isSafeInteger(profile.initialWasmHeapBytes) && profile.initialWasmHeapBytes > 0,
+    "Missing initial Wasm linear memory size");
+  assert.ok(Number.isSafeInteger(profile.peakWasmHeapBytes) &&
+    profile.peakWasmHeapBytes >= profile.initialWasmHeapBytes, "Invalid peak Wasm linear memory size");
+  return { source, ...profile };
+}
+
 export async function mediaSourceSupports(page, { mseType }) {
   if (mseType === undefined) {
     return true;

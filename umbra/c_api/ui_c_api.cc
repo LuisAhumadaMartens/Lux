@@ -37,7 +37,7 @@
 namespace {
 
 static_assert(std::variant_size_v<umbra::ui::Intent> ==
-              LUX_UI_INTENT_AD_CLICK_THROUGH + 1);
+              LUX_UI_INTENT_CYCLE_TIME_MODE + 1);
 static_assert(umbra::ui::kSections.size() == LUX_UI_VIEW_MODEL_SECTION_COUNT);
 static_assert(LUX_UI_VIEW_MODEL_SECTION_COUNT +
                   umbra::theme::kThemeSectionCount ==
@@ -323,6 +323,13 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
       return ui::PointerEntered{};
     case LUX_UI_INTENT_POINTER_LEFT:
       return ui::PointerLeft{};
+    case LUX_UI_INTENT_POINTER_TRACK_DISTANCE:
+      if (!std::isfinite(intent.value)) {
+        return std::nullopt;
+      }
+      return ui::PointerTrackDistance{.distance_px = intent.value};
+    case LUX_UI_INTENT_CYCLE_TIME_MODE:
+      return ui::CycleTimeMode{};
     case LUX_UI_INTENT_NAVIGATE:
       return Directed<ui::Navigate>(intent.argument);
     case LUX_UI_INTENT_BACK:
