@@ -189,6 +189,7 @@ export enum LuxUiSection {
   ThemePalette = 6,
   ThemeTokens = 7,
   ThemeIcons = 8,
+  Size = 9,
 }
 
 export enum LuxUiGamut {

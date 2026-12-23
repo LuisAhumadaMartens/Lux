@@ -41,9 +41,12 @@ static_assert(std::variant_size_v<umbra::ui::Intent> ==
 static_assert(umbra::ui::kSections.size() == LUX_UI_VIEW_MODEL_SECTION_COUNT);
 static_assert(LUX_UI_VIEW_MODEL_SECTION_COUNT +
                   umbra::theme::kThemeSectionCount ==
-              LUX_UI_SECTION_COUNT);
+              LUX_UI_SECTION_SIZE);
+static_assert(LUX_UI_SECTION_SIZE + 1 == LUX_UI_SECTION_COUNT);
 
 constexpr std::size_t kThemeFirst = LUX_UI_VIEW_MODEL_SECTION_COUNT;
+constexpr std::size_t kThemeEnd =
+    kThemeFirst + umbra::theme::kThemeSectionCount;
 constexpr std::size_t kFrameHeader = offsetof(lux_ui_frame, section_versions);
 constexpr std::size_t kMinimumFrameSize =
     kFrameHeader + (LUX_UI_VIEW_MODEL_SECTION_COUNT * sizeof(uint64_t));
@@ -62,6 +65,7 @@ struct UiContext {
   std::unique_ptr<umbra::ui::UiDriver> driver;
   std::shared_ptr<const umbra::ui::ViewModel> frame;
   std::array<std::optional<std::string>, LUX_UI_VIEW_MODEL_SECTION_COUNT> json;
+  std::optional<std::string> size_json;
   ThemeState theme;
   uint32_t gamut = LUX_UI_GAMUT_SRGB;
   umbra::player::Subscription config_watch;
@@ -685,8 +689,17 @@ lux_status lux_ui_take_frame(lux_ui_handle ui, lux_ui_frame* frame) {
     }
   }
   frame->changed_sections |= PinTheme(context.theme, covered);
-  for (std::size_t index = kThemeFirst; index < covered; ++index) {
+  for (std::size_t index = kThemeFirst; index < std::min(covered, kThemeEnd);
+       ++index) {
     versions[index] = context.theme.taken.at(index - kThemeFirst);
+  }
+  if (covered > LUX_UI_SECTION_SIZE) {
+    const std::uint64_t version = context.frame->size.version;
+    versions[LUX_UI_SECTION_SIZE] = version;
+    if (previous == nullptr || previous->size.version != version) {
+      frame->changed_sections |= 1U << LUX_UI_SECTION_SIZE;
+      context.size_json.reset();
+    }
   }
   return LUX_STATUS_OK;
 }
@@ -701,6 +714,12 @@ lux_status lux_ui_read_section(lux_ui_handle ui, uint32_t section, char* json,
   if (section >= LUX_UI_SECTION_COUNT || !ValidBuffer(json, json_size) ||
       context.frame == nullptr) {
     return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (section == LUX_UI_SECTION_SIZE) {
+    if (!context.size_json) {
+      context.size_json = umbra::ui::SizeSectionToJson(*context.frame);
+    }
+    return CopyText(*context.size_json, json, json_size);
   }
   if (section >= kThemeFirst) {
     const std::optional<std::string>& pinned =

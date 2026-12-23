@@ -17,6 +17,8 @@ export const LuxUiThemeSection = Object.freeze({
   THEME_ICONS: 8
 });
 
+export const LuxUiSizeSection = Object.freeze({ SIZE: 9 });
+
 export const LuxUiGamut = Object.freeze({ SRGB: 0, DISPLAY_P3: 1, REC2020: 2 });
 
 export const LuxUiPresentation = Object.freeze({

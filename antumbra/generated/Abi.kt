@@ -191,6 +191,7 @@ enum class LuxUiSection(val value: UInt) {
   ThemePalette(6u),
   ThemeTokens(7u),
   ThemeIcons(8u),
+  Size(9u),
 }
 
 enum class LuxUiGamut(val value: UInt) {

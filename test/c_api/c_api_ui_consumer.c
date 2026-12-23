@@ -8,8 +8,10 @@
 
 _Static_assert(LUX_UI_VIEW_MODEL_SECTION_COUNT == LUX_UI_SECTION_MODES + 1,
                "one slot per view model section");
-_Static_assert(LUX_UI_SECTION_COUNT == LUX_UI_SECTION_THEME_ICONS + 1,
+_Static_assert(LUX_UI_SECTION_COUNT == LUX_UI_SECTION_SIZE + 1,
                "one slot per section");
+_Static_assert(LUX_UI_SECTION_SIZE == LUX_UI_SECTION_THEME_ICONS + 1,
+               "the size section follows the theme sections");
 _Static_assert(sizeof(lux_ui_intent) == 24, "intent layout");
 _Static_assert(offsetof(lux_ui_intent, value) == 16, "intent layout");
 _Static_assert(sizeof(lux_ui_frame) == 16 + 8 * LUX_UI_SECTION_COUNT,
@@ -62,7 +64,9 @@ int RunCUiConsumer(lux_handle player) {
 
   lux_ui_frame frame = {.struct_size = sizeof(frame)};
   if (lux_ui_take_frame(ui, &frame) != LUX_STATUS_OK ||
-      frame.changed_sections != (1u << LUX_UI_VIEW_MODEL_SECTION_COUNT) - 1u) {
+      frame.changed_sections !=
+          (((1u << LUX_UI_VIEW_MODEL_SECTION_COUNT) - 1u) |
+           (1u << LUX_UI_SECTION_SIZE))) {
     return 2;
   }
   for (uint32_t section = 0; section < LUX_UI_VIEW_MODEL_SECTION_COUNT;

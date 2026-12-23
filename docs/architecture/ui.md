@@ -229,7 +229,7 @@ them in order as the clock advances. Nothing sleeps.
 [ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)
 sizes the player from a preferred aspect ratio that a renderer applies when the host leaves one dimension free. The
 machine computes it and publishes it in the **size** section, which holds `active`, `mode`, `latched` and the
-`aspect_ratio` as two integers. The section's JSON is `SizeSectionToJson`; it is not yet part of the C ABI frame.
+`aspect_ratio` as two integers. The section's JSON is `SizeSectionToJson`, and the C ABI frame publishes it as `LUX_UI_SECTION_SIZE` (see [Size section](ui-projection.md#size-section)).
 
 The configuration comes from five settings: `ui.size.mode`, `ui.size.aspect_ratio`,
 `ui.size.dynamic.min_aspect_ratio`, `ui.size.dynamic.max_aspect_ratio` and `ui.size.dynamic.follow_ads`, carried

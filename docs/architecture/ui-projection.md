@@ -314,15 +314,15 @@ added later:
 
 ### Frames and sections
 
-`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[9]}`: the six view model sections, then the three theme sections of [Theme sections](#theme-sections).
+`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[10]}`: the six view model sections, then the three theme sections of [Theme sections](#theme-sections), then the size section of [Size section](#size-section).
 
 - `section_versions[s]` is the version of section `s` (`LUX_UI_SECTION_*`) in the pinned snapshot.
 - Bit `s` of `changed_sections` is set when that version differs from the previous take. The first take sets the
-  six view model bits, and the three theme bits once the UI has a theme.
+  six view model bits and the size bit, and the three theme bits once the UI has a theme.
 - A caller sets `struct_size` to the size of the structure it was built with, and the call writes only what fits: the
-  header and at least the six view model versions, and the theme versions when the caller has room for them. A
-  renderer built before the theme sections therefore keeps working. It sees no theme bit and no theme version, and
-  never asks for a theme section.
+  header and at least the six view model versions, and the theme and size versions when the caller has room for
+  them. A renderer built before the theme sections or the size section therefore keeps working. It sees no bit and no
+  version of a section it does not know, and never asks for one.
 - `now_us` is the machine's clock at the take.
 - Taking a frame marks its announcements as delivered. The machine removes them at the next input, so each
   announcement appears in exactly one changed announcements section.
@@ -502,6 +502,27 @@ geometry as `commands` and not in `attributes`. A command is `["M", x, y]`, `["L
 or `["Z"]`, always absolute. The other attributes keep their validated text, so a paint can name `data-token`. The icons
 for platform routes (`airplay` and `cast`) are not replaceable and are not in the section.
 
+## Size section
+
+The size section (`SIZE`, 9) publishes the preferred aspect ratio that [Preferred aspect ratio](ui.md#preferred-aspect-ratio)
+computes. It is a view model section, but its number follows the theme sections because a section number is never
+reused and a number is only ever appended. It is not one of the first `LUX_UI_VIEW_MODEL_SECTION_COUNT` entries, and a
+renderer that wants it passes a frame structure that holds all `LUX_UI_SECTION_COUNT` versions.
+
+The JSON is the output of `SizeSectionToJson`:
+
+| Member | Value |
+| --- | --- |
+| `version` | The section's version. It rises once for each change of the section's content. |
+| `active` | `true` while the presentation is inline. Full screen and picture-in-picture ignore the section, so a renderer does not apply the ratio while it is `false`. |
+| `mode` | `"fixed"` or `"dynamic"`, from `ui.size.mode`. |
+| `latched` | `true` once the ratio comes from the picture of the source. It is `false` in `fixed` mode and before the first picture in `dynamic` mode. |
+| `aspect_ratio` | `{"width": w, "height": h}`, two positive integers. |
+
+The version follows the section, so a renderer re-reads it when the bit is set. A new latch raises it once. A
+rendition switch that keeps the ratio within one per cent of the latched one does not change the section, and so does
+not raise the version.
+
 ## Caption frames
 
 Captions are not a UI section. ADR-0035 resolves timing, layout and style in Umbra and leaves shaping and painting to
@@ -611,5 +632,7 @@ Animation, layout and the platform's accessibility objects stay with the rendere
   [Web binding for the UI projection](web-ui-binding.md), and `<lux-player>` renders its sections
   ([the element](web-player-element.md)). The caption layer that paints the [caption frames](#caption-frames) is
   described in [Web caption layer](web-caption-layer.md).
+- The web binding names `SIZE` (`LuxUiSizeSection`) but does not read the size section yet. The web player element
+  applies it in #1890.
 - Ad events reach the driver through `UiDriver::Dispatch` from C++ only; the `AdManager` feeds them in M5 (#164).
 - `UiDriver` reports no resample ratio from `Player`, so the playhead rate is the playback rate.

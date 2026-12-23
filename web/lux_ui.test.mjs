@@ -12,6 +12,7 @@ import {
   LuxUiLayout,
   LuxUiPresentation,
   LuxUiSection,
+  LuxUiSizeSection,
   LuxUiSlot,
   LuxUiThemeSection,
   LuxUiTriState,
@@ -340,7 +341,7 @@ test("the constant tables equal the C ABI", () => {
     assert.deepEqual({ ...table }, abiConstants(prefix), prefix);
   }
   const sections = abiConstants("LUX_UI_SECTION_");
-  assert.deepEqual({ ...LuxUiSection, ...LuxUiThemeSection }, sections);
+  assert.deepEqual({ ...LuxUiSection, ...LuxUiThemeSection, ...LuxUiSizeSection }, sections);
   assert.deepEqual(luxUiSectionNames.map((name) => sections[name.toUpperCase()]), [0, 1, 2, 3, 4, 5]);
 });
 
@@ -349,7 +350,7 @@ test("a renderer built against the view model sections keeps its frame size and 
   const modelSections = Object.keys(LuxUiSection).length;
   assert.equal(modelSections, luxUiSectionNames.length);
   assert.ok(Object.keys(sections).length > modelSections);
-  for (const name of Object.keys(LuxUiThemeSection)) {
+  for (const name of [...Object.keys(LuxUiThemeSection), ...Object.keys(LuxUiSizeSection)]) {
     assert.ok(sections[name] >= modelSections, name);
   }
   const context = setup();

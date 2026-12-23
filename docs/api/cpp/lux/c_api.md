@@ -517,8 +517,8 @@ passes the size of its own structure.
 
 \var lux_ui_frame::changed_sections
 A bit mask in which bit `s` is set when the version of section `s` differs from the previous take. Only the sections that
-`struct_size` covers appear. The first take sets the bit of every view model section, and of every theme section once the
-UI has a theme.
+`struct_size` covers appear. The first take sets the bit of every view model section and of the size section, and of every
+theme section once the UI has a theme.
 
 \var lux_ui_frame::now_us
 The UI clock at the take, in microseconds.
@@ -798,7 +798,7 @@ The URL player cannot play the source type.
 
 \def LUX_UI_VIEW_MODEL_SECTION_COUNT
 The number of view model sections, which are the first entries of `lux_ui_frame::section_versions`. The sections that
-the theme adds follow them.
+the theme adds follow them, and `LUX_UI_SECTION_SIZE` follows those.
 
 \def LUX_UI_SECTION_COUNT
 The number of UI sections, which is the length of `lux_ui_frame::section_versions`. A renderer built against an earlier
@@ -854,6 +854,11 @@ in the selected palette.
 
 \def LUX_UI_SECTION_THEME_ICONS
 Select the theme icons section: the path commands and attributes of every replaceable icon.
+
+\def LUX_UI_SECTION_SIZE
+Select the size section: whether the preferred aspect ratio applies, the sizing mode, whether the ratio is latched from the
+picture, and the ratio as two integers. It follows the theme sections so that the numbers of the earlier sections stay
+as they were.
 
 \def LUX_UI_GAMUT_SRGB
 The renderer shows sRGB only.
@@ -1567,7 +1572,7 @@ nothing and returns `LUX_STATUS_BUFFER_TOO_SMALL`. Retry with a buffer of that s
 the next `lux_ui_take_frame`. On success `*json_size` is the number of bytes copied, and the JSON is not
 zero-terminated. The first member of the object is `version`, the same number as the section's entry in
 `lux_ui_frame::section_versions`. The theme sections follow it with `schema`, the number of the section's document
-format.
+format. The size section holds `active`, `mode`, `latched` and `aspect_ratio`, which is `{width, height}`.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` when `section` is not a `LUX_UI_SECTION_*` value, when `json_size` is null, when
 `json` is null and the capacity is not zero, or when no frame has been taken yet. Returns `LUX_STATUS_INVALID_HANDLE`

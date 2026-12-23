@@ -286,6 +286,7 @@ values = [
   { name = "ThemePalette", c_name = "THEME_PALETTE", value = 6 },
   { name = "ThemeTokens", c_name = "THEME_TOKENS", value = 7 },
   { name = "ThemeIcons", c_name = "THEME_ICONS", value = 8 },
+  { name = "Size", c_name = "SIZE", value = 9 },
 ]
 
 [[enums]]
