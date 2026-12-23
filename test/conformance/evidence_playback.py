@@ -1,4 +1,5 @@
 import argparse
+import collections
 import contextlib
 import functools
 import http.server
@@ -177,7 +178,7 @@ class RangeHandler(http.server.BaseHTTPRequestHandler):
 
 class LoopbackServer:
     def __init__(self, root, manifest=None):
-        self._gets = set()
+        self._gets = collections.Counter()
         self._lock = threading.Lock()
         handler = functools.partial(
             RangeHandler, root=root.resolve(), manifest=manifest, record_get=self._record_get)
@@ -199,11 +200,15 @@ class LoopbackServer:
 
     def _record_get(self, path):
         with self._lock:
-            self._gets.add(path)
+            self._gets[path] += 1
+
+    def get_count(self, path):
+        with self._lock:
+            return self._gets[path]
 
     def missing_gets(self, required):
         with self._lock:
-            return sorted(set(required) - self._gets)
+            return sorted(set(required).difference(self._gets))
 
 
 def resolve_clip(assets, clip):

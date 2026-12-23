@@ -116,6 +116,7 @@ class Loader {
     data_->base_files = StringList(Member(*tokens, "base"));
     ReadContexts(*tokens);
     ReadOptions(manifest);
+    ReadRouteControls(manifest);
     for (const std::string& path : AllFiles()) {
       LoadFile(path);
     }
@@ -168,6 +169,26 @@ class Loader {
               AsObject(Member(*body, "tokens"))) {
         for (const base::JsonMember& entry : *files) {
           data.files[entry.key] = StringList(&entry.value);
+        }
+      }
+    }
+  }
+
+  void ReadRouteControls(const base::JsonValue::Object& manifest) {
+    const base::JsonValue::Object* routes =
+        AsObject(Member(manifest, "routeControls"));
+    if (routes == nullptr) {
+      return;
+    }
+    for (const base::JsonMember& route : *routes) {
+      const base::JsonValue::Object* style = AsObject(&route.value);
+      if (style == nullptr) {
+        continue;
+      }
+      for (const base::JsonMember& property : *style) {
+        if (const std::optional<std::string> target =
+                AliasTarget(&property.value)) {
+          data_->route_controls[route.key][property.key] = *target;
         }
       }
     }
@@ -269,10 +290,17 @@ class Resolution {
     if (!ok_) {
       return nullptr;
     }
+    const std::vector<RouteTint> tints = ResolveRouteControls();
+    if (!ok_) {
+      return nullptr;
+    }
     const std::string description =
         absl::StrCat(DescribeOptions(options_), ", ",
                      DescribeContexts(selection_->contexts));
-    if (!CheckContrast(*contract_, candidates, description, *diagnostics_)) {
+    const bool contrast =
+        CheckContrast(*contract_, candidates, description, *diagnostics_);
+    if (!CheckRouteContrast(candidates, tints, description, *diagnostics_) ||
+        !contrast) {
       return nullptr;
     }
     return Publish(std::move(candidates));
@@ -565,6 +593,56 @@ class Resolution {
       BuildShadowColours(candidate.value, name, candidate);
     }
     candidates[name] = std::move(candidate);
+  }
+
+  std::vector<RouteTint> ResolveRouteControls() {
+    std::vector<RouteTint> tints;
+    for (const auto& [route, properties] : data_->route_controls) {
+      for (const auto& [property, target] : properties) {
+        const std::string member =
+            absl::StrCat("routeControls.", route, ".", property);
+        base::JsonValue value;
+        if (!Substitute(
+                base::JsonValue{.value = absl::StrCat("{", target, "}")}, 0,
+                value)) {
+          continue;
+        }
+        if (property == "size") {
+          CheckRouteSize(member, value);
+          continue;
+        }
+        std::optional<PaletteColours> mapped;
+        if (ReadColour(value).ok()) {
+          mapped = MapAll(value, member);
+        } else {
+          Error("theme.route.type", member,
+                absl::StrCat(member, " refers to ", target,
+                             ", which is not a colour"));
+        }
+        if (mapped.has_value()) {
+          Candidate candidate;
+          candidate.type = "color";
+          candidate.value = std::move(value);
+          candidate.colours.push_back(*mapped);
+          tints.push_back(
+              RouteTint{.name = member, .colour = std::move(candidate)});
+        }
+      }
+    }
+    return tints;
+  }
+
+  void CheckRouteSize(const std::string& member, const base::JsonValue& value) {
+    const base::JsonValue::Object* object = AsObject(&value);
+    const std::optional<double> amount =
+        object == nullptr ? std::nullopt : AsNumber(Member(*object, "value"));
+    if (TokenValueProblem(member, "dimension", &value,
+                          contract_->max_transition_ms)
+            .has_value() ||
+        !amount.has_value() || *amount <= 0) {
+      Error("theme.route.type", member,
+            absl::StrCat(member, " must refer to a positive dimension"));
+    }
   }
 
   std::shared_ptr<const ResolvedTheme> Publish(

@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "fixture_source.h"
 #include "gtest/gtest.h"
 #include "ladder_fixture.h"
 #include "ladder_player_fixture.h"

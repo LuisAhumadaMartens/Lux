@@ -1,0 +1,9 @@
+scenario: open-failure-rejects-the-pending-play
+provenance: html-spec 4.8.12.5 dedicated media source failure steps, rejecting pending play promises after the error event; not recorded from a browser
+ignore: progress suspend
+step: set_src 3000
+expect: loadstart
+step: play
+expect: play waiting
+step: fail_open
+expect: error result:rejected
