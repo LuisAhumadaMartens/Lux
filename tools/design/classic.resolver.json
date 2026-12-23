@@ -8,13 +8,13 @@
       "description": "Primitive, semantic and component token tiers.",
       "sources": [
         {
-          "$ref": "./primitives.tokens.json"
+          "$ref": "../../themes/classic/tokens/primitives.tokens.json"
         },
         {
-          "$ref": "./semantic.tokens.json"
+          "$ref": "../../themes/classic/tokens/semantic.tokens.json"
         },
         {
-          "$ref": "./components.tokens.json"
+          "$ref": "../../themes/classic/tokens/components.tokens.json"
         }
       ]
     }
@@ -27,7 +27,7 @@
         "dark": [],
         "light": [
           {
-            "$ref": "./contexts/scheme-light.tokens.json"
+            "$ref": "../../themes/classic/tokens/scheme-light.tokens.json"
           }
         ]
       }
@@ -39,7 +39,7 @@
         "normal": [],
         "high": [
           {
-            "$ref": "./contexts/contrast-high.tokens.json"
+            "$ref": "../../themes/classic/tokens/contrast-high.tokens.json"
           }
         ]
       }
@@ -50,18 +50,18 @@
       "contexts": {
         "phone": [
           {
-            "$ref": "./contexts/density-phone.tokens.json"
+            "$ref": "../../themes/classic/tokens/density-phone.tokens.json"
           }
         ],
         "tablet": [
           {
-            "$ref": "./contexts/density-tablet.tokens.json"
+            "$ref": "../../themes/classic/tokens/density-tablet.tokens.json"
           }
         ],
         "desktop": [],
         "tv": [
           {
-            "$ref": "./contexts/density-tv.tokens.json"
+            "$ref": "../../themes/classic/tokens/density-tv.tokens.json"
           }
         ]
       }
@@ -73,7 +73,7 @@
         "full": [],
         "reduced": [
           {
-            "$ref": "./contexts/motion-reduced.tokens.json"
+            "$ref": "../../themes/classic/tokens/motion-reduced.tokens.json"
           }
         ]
       }
@@ -85,7 +85,7 @@
         "sdr": [],
         "hdr": [
           {
-            "$ref": "./contexts/dynamic-range-hdr.tokens.json"
+            "$ref": "../../themes/classic/tokens/dynamic-range-hdr.tokens.json"
           }
         ]
       }

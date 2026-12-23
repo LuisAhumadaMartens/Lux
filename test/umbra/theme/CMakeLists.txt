@@ -1,4 +1,5 @@
 add_executable(umbra_theme_unittests
+  animation_test.cc
   bundle_test.cc
   colour_test.cc
   corpus_test.cc

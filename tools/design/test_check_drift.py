@@ -1,10 +1,10 @@
 import pathlib
-import shutil
 import tempfile
 import unittest
 
 import check_drift
 import generate_tokens
+import token_fixture
 import token_model
 
 REPOSITORY = pathlib.Path(__file__).resolve().parents[2]
@@ -15,7 +15,7 @@ class DriftCheckTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = pathlib.Path(directory.name)
-        shutil.copytree(REPOSITORY / "themes/classic/tokens", self.root / "themes/classic/tokens")
+        token_fixture.copy_sources(self.root)
         rendered = generate_tokens.render(token_model.load(self.root / "themes/classic/tokens"))
         self.outputs = sorted(rendered)
         for relative, content in rendered.items():
