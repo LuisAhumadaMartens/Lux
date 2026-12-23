@@ -66,6 +66,3353 @@
       },
       {
         "kind": "TypeDecl",
+        "name": "LuxHTTPMethod",
+        "printedName": "LuxHTTPMethod",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "get",
+            "printedName": "get",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPMethod.Type) -> LuxConsumer.LuxHTTPMethod",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPMethod",
+                    "printedName": "LuxConsumer.LuxHTTPMethod",
+                    "usr": "s:11LuxConsumer0A10HTTPMethodO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPMethod.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPMethod",
+                        "printedName": "LuxConsumer.LuxHTTPMethod",
+                        "usr": "s:11LuxConsumer0A10HTTPMethodO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A10HTTPMethodO3getyA2CmF",
+            "mangledName": "$s11LuxConsumer0A10HTTPMethodO3getyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "head",
+            "printedName": "head",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPMethod.Type) -> LuxConsumer.LuxHTTPMethod",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPMethod",
+                    "printedName": "LuxConsumer.LuxHTTPMethod",
+                    "usr": "s:11LuxConsumer0A10HTTPMethodO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPMethod.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPMethod",
+                        "printedName": "LuxConsumer.LuxHTTPMethod",
+                        "usr": "s:11LuxConsumer0A10HTTPMethodO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A10HTTPMethodO4headyA2CmF",
+            "mangledName": "$s11LuxConsumer0A10HTTPMethodO4headyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "post",
+            "printedName": "post",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPMethod.Type) -> LuxConsumer.LuxHTTPMethod",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPMethod",
+                    "printedName": "LuxConsumer.LuxHTTPMethod",
+                    "usr": "s:11LuxConsumer0A10HTTPMethodO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPMethod.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPMethod",
+                        "printedName": "LuxConsumer.LuxHTTPMethod",
+                        "usr": "s:11LuxConsumer0A10HTTPMethodO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A10HTTPMethodO4postyA2CmF",
+            "mangledName": "$s11LuxConsumer0A10HTTPMethodO4postyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPMethod",
+                "printedName": "LuxConsumer.LuxHTTPMethod",
+                "usr": "s:11LuxConsumer0A10HTTPMethodO"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPMethod",
+                "printedName": "LuxConsumer.LuxHTTPMethod",
+                "usr": "s:11LuxConsumer0A10HTTPMethodO"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A10HTTPMethodO2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A10HTTPMethodO2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "hash",
+            "printedName": "hash(into:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Hasher",
+                "printedName": "Swift.Hasher",
+                "paramValueOwnership": "InOut",
+                "usr": "s:s6HasherV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A10HTTPMethodO4hash4intoys6HasherVz_tF",
+            "mangledName": "$s11LuxConsumer0A10HTTPMethodO4hash4intoys6HasherVz_tF",
+            "moduleName": "LuxConsumer",
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "hashValue",
+            "printedName": "hashValue",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A10HTTPMethodO9hashValueSivp",
+            "mangledName": "$s11LuxConsumer0A10HTTPMethodO9hashValueSivp",
+            "moduleName": "LuxConsumer",
+            "implicit": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A10HTTPMethodO9hashValueSivg",
+                "mangledName": "$s11LuxConsumer0A10HTTPMethodO9hashValueSivg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          }
+        ],
+        "declKind": "Enum",
+        "usr": "s:11LuxConsumer0A10HTTPMethodO",
+        "mangledName": "$s11LuxConsumer0A10HTTPMethodO",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Hashable",
+            "printedName": "Hashable",
+            "usr": "s:SH",
+            "mangledName": "$sSH"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxHTTPRequestClass",
+        "printedName": "LuxHTTPRequestClass",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "manifest",
+            "printedName": "manifest",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPRequestClass.Type) -> LuxConsumer.LuxHTTPRequestClass",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPRequestClass",
+                    "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                    "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPRequestClass.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPRequestClass",
+                        "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                        "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A16HTTPRequestClassO8manifestyA2CmF",
+            "mangledName": "$s11LuxConsumer0A16HTTPRequestClassO8manifestyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "licence",
+            "printedName": "licence",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPRequestClass.Type) -> LuxConsumer.LuxHTTPRequestClass",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPRequestClass",
+                    "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                    "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPRequestClass.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPRequestClass",
+                        "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                        "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A16HTTPRequestClassO7licenceyA2CmF",
+            "mangledName": "$s11LuxConsumer0A16HTTPRequestClassO7licenceyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "initialization",
+            "printedName": "initialization",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPRequestClass.Type) -> LuxConsumer.LuxHTTPRequestClass",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPRequestClass",
+                    "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                    "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPRequestClass.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPRequestClass",
+                        "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                        "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A16HTTPRequestClassO14initializationyA2CmF",
+            "mangledName": "$s11LuxConsumer0A16HTTPRequestClassO14initializationyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "media",
+            "printedName": "media",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPRequestClass.Type) -> LuxConsumer.LuxHTTPRequestClass",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPRequestClass",
+                    "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                    "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPRequestClass.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPRequestClass",
+                        "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                        "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A16HTTPRequestClassO5mediayA2CmF",
+            "mangledName": "$s11LuxConsumer0A16HTTPRequestClassO5mediayA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "prefetch",
+            "printedName": "prefetch",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPRequestClass.Type) -> LuxConsumer.LuxHTTPRequestClass",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPRequestClass",
+                    "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                    "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPRequestClass.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPRequestClass",
+                        "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                        "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A16HTTPRequestClassO8prefetchyA2CmF",
+            "mangledName": "$s11LuxConsumer0A16HTTPRequestClassO8prefetchyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPRequestClass",
+                "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPRequestClass",
+                "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A16HTTPRequestClassO2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A16HTTPRequestClassO2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "hash",
+            "printedName": "hash(into:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Hasher",
+                "printedName": "Swift.Hasher",
+                "paramValueOwnership": "InOut",
+                "usr": "s:s6HasherV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A16HTTPRequestClassO4hash4intoys6HasherVz_tF",
+            "mangledName": "$s11LuxConsumer0A16HTTPRequestClassO4hash4intoys6HasherVz_tF",
+            "moduleName": "LuxConsumer",
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "hashValue",
+            "printedName": "hashValue",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A16HTTPRequestClassO9hashValueSivp",
+            "mangledName": "$s11LuxConsumer0A16HTTPRequestClassO9hashValueSivp",
+            "moduleName": "LuxConsumer",
+            "implicit": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A16HTTPRequestClassO9hashValueSivg",
+                "mangledName": "$s11LuxConsumer0A16HTTPRequestClassO9hashValueSivg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          }
+        ],
+        "declKind": "Enum",
+        "usr": "s:11LuxConsumer0A16HTTPRequestClassO",
+        "mangledName": "$s11LuxConsumer0A16HTTPRequestClassO",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Hashable",
+            "printedName": "Hashable",
+            "usr": "s:SH",
+            "mangledName": "$sSH"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxHTTPPriority",
+        "printedName": "LuxHTTPPriority",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "low",
+            "printedName": "low",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPPriority.Type) -> LuxConsumer.LuxHTTPPriority",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPPriority",
+                    "printedName": "LuxConsumer.LuxHTTPPriority",
+                    "usr": "s:11LuxConsumer0A12HTTPPriorityO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPPriority.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPPriority",
+                        "printedName": "LuxConsumer.LuxHTTPPriority",
+                        "usr": "s:11LuxConsumer0A12HTTPPriorityO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A12HTTPPriorityO3lowyA2CmF",
+            "mangledName": "$s11LuxConsumer0A12HTTPPriorityO3lowyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "normal",
+            "printedName": "normal",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPPriority.Type) -> LuxConsumer.LuxHTTPPriority",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPPriority",
+                    "printedName": "LuxConsumer.LuxHTTPPriority",
+                    "usr": "s:11LuxConsumer0A12HTTPPriorityO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPPriority.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPPriority",
+                        "printedName": "LuxConsumer.LuxHTTPPriority",
+                        "usr": "s:11LuxConsumer0A12HTTPPriorityO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A12HTTPPriorityO6normalyA2CmF",
+            "mangledName": "$s11LuxConsumer0A12HTTPPriorityO6normalyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "high",
+            "printedName": "high",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPPriority.Type) -> LuxConsumer.LuxHTTPPriority",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPPriority",
+                    "printedName": "LuxConsumer.LuxHTTPPriority",
+                    "usr": "s:11LuxConsumer0A12HTTPPriorityO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPPriority.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPPriority",
+                        "printedName": "LuxConsumer.LuxHTTPPriority",
+                        "usr": "s:11LuxConsumer0A12HTTPPriorityO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A12HTTPPriorityO4highyA2CmF",
+            "mangledName": "$s11LuxConsumer0A12HTTPPriorityO4highyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPPriority",
+                "printedName": "LuxConsumer.LuxHTTPPriority",
+                "usr": "s:11LuxConsumer0A12HTTPPriorityO"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPPriority",
+                "printedName": "LuxConsumer.LuxHTTPPriority",
+                "usr": "s:11LuxConsumer0A12HTTPPriorityO"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A12HTTPPriorityO2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A12HTTPPriorityO2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "hash",
+            "printedName": "hash(into:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Hasher",
+                "printedName": "Swift.Hasher",
+                "paramValueOwnership": "InOut",
+                "usr": "s:s6HasherV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A12HTTPPriorityO4hash4intoys6HasherVz_tF",
+            "mangledName": "$s11LuxConsumer0A12HTTPPriorityO4hash4intoys6HasherVz_tF",
+            "moduleName": "LuxConsumer",
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "hashValue",
+            "printedName": "hashValue",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A12HTTPPriorityO9hashValueSivp",
+            "mangledName": "$s11LuxConsumer0A12HTTPPriorityO9hashValueSivp",
+            "moduleName": "LuxConsumer",
+            "implicit": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A12HTTPPriorityO9hashValueSivg",
+                "mangledName": "$s11LuxConsumer0A12HTTPPriorityO9hashValueSivg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          }
+        ],
+        "declKind": "Enum",
+        "usr": "s:11LuxConsumer0A12HTTPPriorityO",
+        "mangledName": "$s11LuxConsumer0A12HTTPPriorityO",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Hashable",
+            "printedName": "Hashable",
+            "usr": "s:SH",
+            "mangledName": "$sSH"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxHTTPProtocol",
+        "printedName": "LuxHTTPProtocol",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "unknown",
+            "printedName": "unknown",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPProtocol.Type) -> LuxConsumer.LuxHTTPProtocol",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPProtocol",
+                    "printedName": "LuxConsumer.LuxHTTPProtocol",
+                    "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPProtocol.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPProtocol",
+                        "printedName": "LuxConsumer.LuxHTTPProtocol",
+                        "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A12HTTPProtocolO7unknownyA2CmF",
+            "mangledName": "$s11LuxConsumer0A12HTTPProtocolO7unknownyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "http1_0",
+            "printedName": "http1_0",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPProtocol.Type) -> LuxConsumer.LuxHTTPProtocol",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPProtocol",
+                    "printedName": "LuxConsumer.LuxHTTPProtocol",
+                    "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPProtocol.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPProtocol",
+                        "printedName": "LuxConsumer.LuxHTTPProtocol",
+                        "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A12HTTPProtocolO7http1_0yA2CmF",
+            "mangledName": "$s11LuxConsumer0A12HTTPProtocolO7http1_0yA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "http1_1",
+            "printedName": "http1_1",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPProtocol.Type) -> LuxConsumer.LuxHTTPProtocol",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPProtocol",
+                    "printedName": "LuxConsumer.LuxHTTPProtocol",
+                    "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPProtocol.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPProtocol",
+                        "printedName": "LuxConsumer.LuxHTTPProtocol",
+                        "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A12HTTPProtocolO7http1_1yA2CmF",
+            "mangledName": "$s11LuxConsumer0A12HTTPProtocolO7http1_1yA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "http2",
+            "printedName": "http2",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPProtocol.Type) -> LuxConsumer.LuxHTTPProtocol",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPProtocol",
+                    "printedName": "LuxConsumer.LuxHTTPProtocol",
+                    "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPProtocol.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPProtocol",
+                        "printedName": "LuxConsumer.LuxHTTPProtocol",
+                        "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A12HTTPProtocolO5http2yA2CmF",
+            "mangledName": "$s11LuxConsumer0A12HTTPProtocolO5http2yA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "http3",
+            "printedName": "http3",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPProtocol.Type) -> LuxConsumer.LuxHTTPProtocol",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPProtocol",
+                    "printedName": "LuxConsumer.LuxHTTPProtocol",
+                    "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPProtocol.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPProtocol",
+                        "printedName": "LuxConsumer.LuxHTTPProtocol",
+                        "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A12HTTPProtocolO5http3yA2CmF",
+            "mangledName": "$s11LuxConsumer0A12HTTPProtocolO5http3yA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPProtocol",
+                "printedName": "LuxConsumer.LuxHTTPProtocol",
+                "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPProtocol",
+                "printedName": "LuxConsumer.LuxHTTPProtocol",
+                "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A12HTTPProtocolO2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A12HTTPProtocolO2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "hash",
+            "printedName": "hash(into:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Hasher",
+                "printedName": "Swift.Hasher",
+                "paramValueOwnership": "InOut",
+                "usr": "s:s6HasherV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A12HTTPProtocolO4hash4intoys6HasherVz_tF",
+            "mangledName": "$s11LuxConsumer0A12HTTPProtocolO4hash4intoys6HasherVz_tF",
+            "moduleName": "LuxConsumer",
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "hashValue",
+            "printedName": "hashValue",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A12HTTPProtocolO9hashValueSivp",
+            "mangledName": "$s11LuxConsumer0A12HTTPProtocolO9hashValueSivp",
+            "moduleName": "LuxConsumer",
+            "implicit": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A12HTTPProtocolO9hashValueSivg",
+                "mangledName": "$s11LuxConsumer0A12HTTPProtocolO9hashValueSivg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          }
+        ],
+        "declKind": "Enum",
+        "usr": "s:11LuxConsumer0A12HTTPProtocolO",
+        "mangledName": "$s11LuxConsumer0A12HTTPProtocolO",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Hashable",
+            "printedName": "Hashable",
+            "usr": "s:SH",
+            "mangledName": "$sSH"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxHTTPFailure",
+        "printedName": "LuxHTTPFailure",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "connection",
+            "printedName": "connection",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPFailure.Type) -> LuxConsumer.LuxHTTPFailure",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPFailure",
+                    "printedName": "LuxConsumer.LuxHTTPFailure",
+                    "usr": "s:11LuxConsumer0A11HTTPFailureO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPFailure.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPFailure",
+                        "printedName": "LuxConsumer.LuxHTTPFailure",
+                        "usr": "s:11LuxConsumer0A11HTTPFailureO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A11HTTPFailureO10connectionyA2CmF",
+            "mangledName": "$s11LuxConsumer0A11HTTPFailureO10connectionyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "timeout",
+            "printedName": "timeout",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPFailure.Type) -> LuxConsumer.LuxHTTPFailure",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPFailure",
+                    "printedName": "LuxConsumer.LuxHTTPFailure",
+                    "usr": "s:11LuxConsumer0A11HTTPFailureO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPFailure.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPFailure",
+                        "printedName": "LuxConsumer.LuxHTTPFailure",
+                        "usr": "s:11LuxConsumer0A11HTTPFailureO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A11HTTPFailureO7timeoutyA2CmF",
+            "mangledName": "$s11LuxConsumer0A11HTTPFailureO7timeoutyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "tls",
+            "printedName": "tls",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPFailure.Type) -> LuxConsumer.LuxHTTPFailure",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPFailure",
+                    "printedName": "LuxConsumer.LuxHTTPFailure",
+                    "usr": "s:11LuxConsumer0A11HTTPFailureO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPFailure.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPFailure",
+                        "printedName": "LuxConsumer.LuxHTTPFailure",
+                        "usr": "s:11LuxConsumer0A11HTTPFailureO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A11HTTPFailureO3tlsyA2CmF",
+            "mangledName": "$s11LuxConsumer0A11HTTPFailureO3tlsyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "redirect",
+            "printedName": "redirect",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPFailure.Type) -> LuxConsumer.LuxHTTPFailure",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPFailure",
+                    "printedName": "LuxConsumer.LuxHTTPFailure",
+                    "usr": "s:11LuxConsumer0A11HTTPFailureO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPFailure.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPFailure",
+                        "printedName": "LuxConsumer.LuxHTTPFailure",
+                        "usr": "s:11LuxConsumer0A11HTTPFailureO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A11HTTPFailureO8redirectyA2CmF",
+            "mangledName": "$s11LuxConsumer0A11HTTPFailureO8redirectyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Var",
+            "name": "invalidRequest",
+            "printedName": "invalidRequest",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(LuxConsumer.LuxHTTPFailure.Type) -> LuxConsumer.LuxHTTPFailure",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPFailure",
+                    "printedName": "LuxConsumer.LuxHTTPFailure",
+                    "usr": "s:11LuxConsumer0A11HTTPFailureO"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "LuxConsumer.LuxHTTPFailure.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPFailure",
+                        "printedName": "LuxConsumer.LuxHTTPFailure",
+                        "usr": "s:11LuxConsumer0A11HTTPFailureO"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "s:11LuxConsumer0A11HTTPFailureO14invalidRequestyA2CmF",
+            "mangledName": "$s11LuxConsumer0A11HTTPFailureO14invalidRequestyA2CmF",
+            "moduleName": "LuxConsumer"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPFailure",
+                "printedName": "LuxConsumer.LuxHTTPFailure",
+                "usr": "s:11LuxConsumer0A11HTTPFailureO"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPFailure",
+                "printedName": "LuxConsumer.LuxHTTPFailure",
+                "usr": "s:11LuxConsumer0A11HTTPFailureO"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A11HTTPFailureO2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A11HTTPFailureO2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "hash",
+            "printedName": "hash(into:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Hasher",
+                "printedName": "Swift.Hasher",
+                "paramValueOwnership": "InOut",
+                "usr": "s:s6HasherV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A11HTTPFailureO4hash4intoys6HasherVz_tF",
+            "mangledName": "$s11LuxConsumer0A11HTTPFailureO4hash4intoys6HasherVz_tF",
+            "moduleName": "LuxConsumer",
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Var",
+            "name": "hashValue",
+            "printedName": "hashValue",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A11HTTPFailureO9hashValueSivp",
+            "mangledName": "$s11LuxConsumer0A11HTTPFailureO9hashValueSivp",
+            "moduleName": "LuxConsumer",
+            "implicit": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A11HTTPFailureO9hashValueSivg",
+                "mangledName": "$s11LuxConsumer0A11HTTPFailureO9hashValueSivg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          }
+        ],
+        "declKind": "Enum",
+        "usr": "s:11LuxConsumer0A11HTTPFailureO",
+        "mangledName": "$s11LuxConsumer0A11HTTPFailureO",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Hashable",
+            "printedName": "Hashable",
+            "usr": "s:SH",
+            "mangledName": "$sSH"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxHTTPHeader",
+        "printedName": "LuxHTTPHeader",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "name",
+            "printedName": "name",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A10HTTPHeaderV4nameSSvp",
+            "mangledName": "$s11LuxConsumer0A10HTTPHeaderV4nameSSvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "String",
+                    "printedName": "Swift.String",
+                    "usr": "s:SS"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A10HTTPHeaderV4nameSSvg",
+                "mangledName": "$s11LuxConsumer0A10HTTPHeaderV4nameSSvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "value",
+            "printedName": "value",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A10HTTPHeaderV5valueSSvp",
+            "mangledName": "$s11LuxConsumer0A10HTTPHeaderV5valueSSvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "String",
+                    "printedName": "Swift.String",
+                    "usr": "s:SS"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A10HTTPHeaderV5valueSSvg",
+                "mangledName": "$s11LuxConsumer0A10HTTPHeaderV5valueSSvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(name:value:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPHeader",
+                "printedName": "LuxConsumer.LuxHTTPHeader",
+                "usr": "s:11LuxConsumer0A10HTTPHeaderV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:11LuxConsumer0A10HTTPHeaderV4name5valueACSS_SStcfc",
+            "mangledName": "$s11LuxConsumer0A10HTTPHeaderV4name5valueACSS_SStcfc",
+            "moduleName": "LuxConsumer",
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPHeader",
+                "printedName": "LuxConsumer.LuxHTTPHeader",
+                "usr": "s:11LuxConsumer0A10HTTPHeaderV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPHeader",
+                "printedName": "LuxConsumer.LuxHTTPHeader",
+                "usr": "s:11LuxConsumer0A10HTTPHeaderV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A10HTTPHeaderV2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A10HTTPHeaderV2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:11LuxConsumer0A10HTTPHeaderV",
+        "mangledName": "$s11LuxConsumer0A10HTTPHeaderV",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxHTTPByteRange",
+        "printedName": "LuxHTTPByteRange",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "offset",
+            "printedName": "offset",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt64",
+                "printedName": "Swift.UInt64",
+                "usr": "s:s6UInt64V"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A13HTTPByteRangeV6offsets6UInt64Vvp",
+            "mangledName": "$s11LuxConsumer0A13HTTPByteRangeV6offsets6UInt64Vvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "UInt64",
+                    "printedName": "Swift.UInt64",
+                    "usr": "s:s6UInt64V"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A13HTTPByteRangeV6offsets6UInt64Vvg",
+                "mangledName": "$s11LuxConsumer0A13HTTPByteRangeV6offsets6UInt64Vvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "length",
+            "printedName": "length",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "Swift.UInt64?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "UInt64",
+                    "printedName": "Swift.UInt64",
+                    "usr": "s:s6UInt64V"
+                  }
+                ],
+                "usr": "s:Sq"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A13HTTPByteRangeV6lengths6UInt64VSgvp",
+            "mangledName": "$s11LuxConsumer0A13HTTPByteRangeV6lengths6UInt64VSgvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Optional",
+                    "printedName": "Swift.UInt64?",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "UInt64",
+                        "printedName": "Swift.UInt64",
+                        "usr": "s:s6UInt64V"
+                      }
+                    ],
+                    "usr": "s:Sq"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A13HTTPByteRangeV6lengths6UInt64VSgvg",
+                "mangledName": "$s11LuxConsumer0A13HTTPByteRangeV6lengths6UInt64VSgvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(offset:length:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPByteRange",
+                "printedName": "LuxConsumer.LuxHTTPByteRange",
+                "usr": "s:11LuxConsumer0A13HTTPByteRangeV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "UInt64",
+                "printedName": "Swift.UInt64",
+                "usr": "s:s6UInt64V"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "Swift.UInt64?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "UInt64",
+                    "printedName": "Swift.UInt64",
+                    "usr": "s:s6UInt64V"
+                  }
+                ],
+                "hasDefaultArg": true,
+                "usr": "s:Sq"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:11LuxConsumer0A13HTTPByteRangeV6offset6lengthACs6UInt64V_AGSgtcfc",
+            "mangledName": "$s11LuxConsumer0A13HTTPByteRangeV6offset6lengthACs6UInt64V_AGSgtcfc",
+            "moduleName": "LuxConsumer",
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPByteRange",
+                "printedName": "LuxConsumer.LuxHTTPByteRange",
+                "usr": "s:11LuxConsumer0A13HTTPByteRangeV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPByteRange",
+                "printedName": "LuxConsumer.LuxHTTPByteRange",
+                "usr": "s:11LuxConsumer0A13HTTPByteRangeV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A13HTTPByteRangeV2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A13HTTPByteRangeV2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:11LuxConsumer0A13HTTPByteRangeV",
+        "mangledName": "$s11LuxConsumer0A13HTTPByteRangeV",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxHTTPRequest",
+        "printedName": "LuxHTTPRequest",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "method",
+            "printedName": "method",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPMethod",
+                "printedName": "LuxConsumer.LuxHTTPMethod",
+                "usr": "s:11LuxConsumer0A10HTTPMethodO"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A11HTTPRequestV6methodAA0A10HTTPMethodOvp",
+            "mangledName": "$s11LuxConsumer0A11HTTPRequestV6methodAA0A10HTTPMethodOvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPMethod",
+                    "printedName": "LuxConsumer.LuxHTTPMethod",
+                    "usr": "s:11LuxConsumer0A10HTTPMethodO"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV6methodAA0A10HTTPMethodOvg",
+                "mangledName": "$s11LuxConsumer0A11HTTPRequestV6methodAA0A10HTTPMethodOvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "requestClass",
+            "printedName": "requestClass",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPRequestClass",
+                "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A11HTTPRequestV12requestClassAA0acE0Ovp",
+            "mangledName": "$s11LuxConsumer0A11HTTPRequestV12requestClassAA0acE0Ovp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPRequestClass",
+                    "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                    "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV12requestClassAA0acE0Ovg",
+                "mangledName": "$s11LuxConsumer0A11HTTPRequestV12requestClassAA0acE0Ovg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "priority",
+            "printedName": "priority",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPPriority",
+                "printedName": "LuxConsumer.LuxHTTPPriority",
+                "usr": "s:11LuxConsumer0A12HTTPPriorityO"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A11HTTPRequestV8priorityAA0A12HTTPPriorityOvp",
+            "mangledName": "$s11LuxConsumer0A11HTTPRequestV8priorityAA0A12HTTPPriorityOvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPPriority",
+                    "printedName": "LuxConsumer.LuxHTTPPriority",
+                    "usr": "s:11LuxConsumer0A12HTTPPriorityO"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV8priorityAA0A12HTTPPriorityOvg",
+                "mangledName": "$s11LuxConsumer0A11HTTPRequestV8priorityAA0A12HTTPPriorityOvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "url",
+            "printedName": "url",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A11HTTPRequestV3urlSSvp",
+            "mangledName": "$s11LuxConsumer0A11HTTPRequestV3urlSSvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "String",
+                    "printedName": "Swift.String",
+                    "usr": "s:SS"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV3urlSSvg",
+                "mangledName": "$s11LuxConsumer0A11HTTPRequestV3urlSSvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "headers",
+            "printedName": "headers",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Array",
+                "printedName": "[LuxConsumer.LuxHTTPHeader]",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPHeader",
+                    "printedName": "LuxConsumer.LuxHTTPHeader",
+                    "usr": "s:11LuxConsumer0A10HTTPHeaderV"
+                  }
+                ],
+                "usr": "s:Sa"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A11HTTPRequestV7headersSayAA0A10HTTPHeaderVGvp",
+            "mangledName": "$s11LuxConsumer0A11HTTPRequestV7headersSayAA0A10HTTPHeaderVGvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Array",
+                    "printedName": "[LuxConsumer.LuxHTTPHeader]",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPHeader",
+                        "printedName": "LuxConsumer.LuxHTTPHeader",
+                        "usr": "s:11LuxConsumer0A10HTTPHeaderV"
+                      }
+                    ],
+                    "usr": "s:Sa"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV7headersSayAA0A10HTTPHeaderVGvg",
+                "mangledName": "$s11LuxConsumer0A11HTTPRequestV7headersSayAA0A10HTTPHeaderVGvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "body",
+            "printedName": "body",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Data",
+                "printedName": "Foundation.Data",
+                "usr": "s:10Foundation4DataV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A11HTTPRequestV4body10Foundation4DataVvp",
+            "mangledName": "$s11LuxConsumer0A11HTTPRequestV4body10Foundation4DataVvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Data",
+                    "printedName": "Foundation.Data",
+                    "usr": "s:10Foundation4DataV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV4body10Foundation4DataVvg",
+                "mangledName": "$s11LuxConsumer0A11HTTPRequestV4body10Foundation4DataVvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "range",
+            "printedName": "range",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "LuxConsumer.LuxHTTPByteRange?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPByteRange",
+                    "printedName": "LuxConsumer.LuxHTTPByteRange",
+                    "usr": "s:11LuxConsumer0A13HTTPByteRangeV"
+                  }
+                ],
+                "usr": "s:Sq"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A11HTTPRequestV5rangeAA0A13HTTPByteRangeVSgvp",
+            "mangledName": "$s11LuxConsumer0A11HTTPRequestV5rangeAA0A13HTTPByteRangeVSgvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Optional",
+                    "printedName": "LuxConsumer.LuxHTTPByteRange?",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPByteRange",
+                        "printedName": "LuxConsumer.LuxHTTPByteRange",
+                        "usr": "s:11LuxConsumer0A13HTTPByteRangeV"
+                      }
+                    ],
+                    "usr": "s:Sq"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV5rangeAA0A13HTTPByteRangeVSgvg",
+                "mangledName": "$s11LuxConsumer0A11HTTPRequestV5rangeAA0A13HTTPByteRangeVSgvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "includesCredentials",
+            "printedName": "includesCredentials",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A11HTTPRequestV19includesCredentialsSbvp",
+            "mangledName": "$s11LuxConsumer0A11HTTPRequestV19includesCredentialsSbvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Bool",
+                    "printedName": "Swift.Bool",
+                    "usr": "s:Sb"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV19includesCredentialsSbvg",
+                "mangledName": "$s11LuxConsumer0A11HTTPRequestV19includesCredentialsSbvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "allowsHTTPSDowngrade",
+            "printedName": "allowsHTTPSDowngrade",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A11HTTPRequestV20allowsHTTPSDowngradeSbvp",
+            "mangledName": "$s11LuxConsumer0A11HTTPRequestV20allowsHTTPSDowngradeSbvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Bool",
+                    "printedName": "Swift.Bool",
+                    "usr": "s:Sb"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV20allowsHTTPSDowngradeSbvg",
+                "mangledName": "$s11LuxConsumer0A11HTTPRequestV20allowsHTTPSDowngradeSbvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "maximumRedirects",
+            "printedName": "maximumRedirects",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A11HTTPRequestV16maximumRedirectsSivp",
+            "mangledName": "$s11LuxConsumer0A11HTTPRequestV16maximumRedirectsSivp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV16maximumRedirectsSivg",
+                "mangledName": "$s11LuxConsumer0A11HTTPRequestV16maximumRedirectsSivg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "connectTimeout",
+            "printedName": "connectTimeout",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Duration",
+                "printedName": "Swift.Duration",
+                "usr": "s:s8DurationV"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A11HTTPRequestV14connectTimeouts8DurationVvp",
+            "mangledName": "$s11LuxConsumer0A11HTTPRequestV14connectTimeouts8DurationVvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Duration",
+                    "printedName": "Swift.Duration",
+                    "usr": "s:s8DurationV"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV14connectTimeouts8DurationVvg",
+                "mangledName": "$s11LuxConsumer0A11HTTPRequestV14connectTimeouts8DurationVvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(method:requestClass:priority:url:headers:body:range:includesCredentials:allowsHTTPSDowngrade:maximumRedirects:connectTimeout:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPRequest",
+                "printedName": "LuxConsumer.LuxHTTPRequest",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPMethod",
+                "printedName": "LuxConsumer.LuxHTTPMethod",
+                "hasDefaultArg": true,
+                "usr": "s:11LuxConsumer0A10HTTPMethodO"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPRequestClass",
+                "printedName": "LuxConsumer.LuxHTTPRequestClass",
+                "hasDefaultArg": true,
+                "usr": "s:11LuxConsumer0A16HTTPRequestClassO"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPPriority",
+                "printedName": "LuxConsumer.LuxHTTPPriority",
+                "hasDefaultArg": true,
+                "usr": "s:11LuxConsumer0A12HTTPPriorityO"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "String",
+                "printedName": "Swift.String",
+                "usr": "s:SS"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Array",
+                "printedName": "[LuxConsumer.LuxHTTPHeader]",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPHeader",
+                    "printedName": "LuxConsumer.LuxHTTPHeader",
+                    "usr": "s:11LuxConsumer0A10HTTPHeaderV"
+                  }
+                ],
+                "hasDefaultArg": true,
+                "usr": "s:Sa"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Data",
+                "printedName": "Foundation.Data",
+                "hasDefaultArg": true,
+                "usr": "s:10Foundation4DataV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "LuxConsumer.LuxHTTPByteRange?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPByteRange",
+                    "printedName": "LuxConsumer.LuxHTTPByteRange",
+                    "usr": "s:11LuxConsumer0A13HTTPByteRangeV"
+                  }
+                ],
+                "hasDefaultArg": true,
+                "usr": "s:Sq"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "hasDefaultArg": true,
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "hasDefaultArg": true,
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "hasDefaultArg": true,
+                "usr": "s:Si"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Duration",
+                "printedName": "Swift.Duration",
+                "hasDefaultArg": true,
+                "usr": "s:s8DurationV"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:11LuxConsumer0A11HTTPRequestV6method12requestClass8priority3url7headers4body5range19includesCredentials20allowsHTTPSDowngrade16maximumRedirects14connectTimeoutAcA0A10HTTPMethodO_AA0acF0OAA0A12HTTPPriorityOSSSayAA0A10HTTPHeaderVG10Foundation4DataVAA0A13HTTPByteRangeVSgS2bSis8DurationVtcfc",
+            "mangledName": "$s11LuxConsumer0A11HTTPRequestV6method12requestClass8priority3url7headers4body5range19includesCredentials20allowsHTTPSDowngrade16maximumRedirects14connectTimeoutAcA0A10HTTPMethodO_AA0acF0OAA0A12HTTPPriorityOSSSayAA0A10HTTPHeaderVG10Foundation4DataVAA0A13HTTPByteRangeVSgS2bSis8DurationVtcfc",
+            "moduleName": "LuxConsumer",
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPRequest",
+                "printedName": "LuxConsumer.LuxHTTPRequest",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPRequest",
+                "printedName": "LuxConsumer.LuxHTTPRequest",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A11HTTPRequestV2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A11HTTPRequestV2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:11LuxConsumer0A11HTTPRequestV",
+        "mangledName": "$s11LuxConsumer0A11HTTPRequestV",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxHTTPResponse",
+        "printedName": "LuxHTTPResponse",
+        "children": [
+          {
+            "kind": "Var",
+            "name": "status",
+            "printedName": "status",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A12HTTPResponseV6statusSivp",
+            "mangledName": "$s11LuxConsumer0A12HTTPResponseV6statusSivp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A12HTTPResponseV6statusSivg",
+                "mangledName": "$s11LuxConsumer0A12HTTPResponseV6statusSivg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "headers",
+            "printedName": "headers",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Array",
+                "printedName": "[LuxConsumer.LuxHTTPHeader]",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPHeader",
+                    "printedName": "LuxConsumer.LuxHTTPHeader",
+                    "usr": "s:11LuxConsumer0A10HTTPHeaderV"
+                  }
+                ],
+                "usr": "s:Sa"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A12HTTPResponseV7headersSayAA0A10HTTPHeaderVGvp",
+            "mangledName": "$s11LuxConsumer0A12HTTPResponseV7headersSayAA0A10HTTPHeaderVGvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Array",
+                    "printedName": "[LuxConsumer.LuxHTTPHeader]",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "LuxHTTPHeader",
+                        "printedName": "LuxConsumer.LuxHTTPHeader",
+                        "usr": "s:11LuxConsumer0A10HTTPHeaderV"
+                      }
+                    ],
+                    "usr": "s:Sa"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A12HTTPResponseV7headersSayAA0A10HTTPHeaderVGvg",
+                "mangledName": "$s11LuxConsumer0A12HTTPResponseV7headersSayAA0A10HTTPHeaderVGvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "finalURL",
+            "printedName": "finalURL",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "Swift.String?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "String",
+                    "printedName": "Swift.String",
+                    "usr": "s:SS"
+                  }
+                ],
+                "usr": "s:Sq"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A12HTTPResponseV8finalURLSSSgvp",
+            "mangledName": "$s11LuxConsumer0A12HTTPResponseV8finalURLSSSgvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Optional",
+                    "printedName": "Swift.String?",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "String",
+                        "printedName": "Swift.String",
+                        "usr": "s:SS"
+                      }
+                    ],
+                    "usr": "s:Sq"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A12HTTPResponseV8finalURLSSSgvg",
+                "mangledName": "$s11LuxConsumer0A12HTTPResponseV8finalURLSSSgvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "networkProtocol",
+            "printedName": "networkProtocol",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPProtocol",
+                "printedName": "LuxConsumer.LuxHTTPProtocol",
+                "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A12HTTPResponseV15networkProtocolAA0A12HTTPProtocolOvp",
+            "mangledName": "$s11LuxConsumer0A12HTTPResponseV15networkProtocolAA0A12HTTPProtocolOvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPProtocol",
+                    "printedName": "LuxConsumer.LuxHTTPProtocol",
+                    "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A12HTTPResponseV15networkProtocolAA0A12HTTPProtocolOvg",
+                "mangledName": "$s11LuxConsumer0A12HTTPResponseV15networkProtocolAA0A12HTTPProtocolOvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "isBuffered",
+            "printedName": "isBuffered",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:11LuxConsumer0A12HTTPResponseV10isBufferedSbvp",
+            "mangledName": "$s11LuxConsumer0A12HTTPResponseV10isBufferedSbvp",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "HasStorage"
+            ],
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Bool",
+                    "printedName": "Swift.Bool",
+                    "usr": "s:Sb"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:11LuxConsumer0A12HTTPResponseV10isBufferedSbvg",
+                "mangledName": "$s11LuxConsumer0A12HTTPResponseV10isBufferedSbvg",
+                "moduleName": "LuxConsumer",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(status:headers:finalURL:networkProtocol:isBuffered:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPResponse",
+                "printedName": "LuxConsumer.LuxHTTPResponse",
+                "usr": "s:11LuxConsumer0A12HTTPResponseV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Array",
+                "printedName": "[LuxConsumer.LuxHTTPHeader]",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "LuxHTTPHeader",
+                    "printedName": "LuxConsumer.LuxHTTPHeader",
+                    "usr": "s:11LuxConsumer0A10HTTPHeaderV"
+                  }
+                ],
+                "hasDefaultArg": true,
+                "usr": "s:Sa"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "Swift.String?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "String",
+                    "printedName": "Swift.String",
+                    "usr": "s:SS"
+                  }
+                ],
+                "hasDefaultArg": true,
+                "usr": "s:Sq"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPProtocol",
+                "printedName": "LuxConsumer.LuxHTTPProtocol",
+                "hasDefaultArg": true,
+                "usr": "s:11LuxConsumer0A12HTTPProtocolO"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "hasDefaultArg": true,
+                "usr": "s:Sb"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:11LuxConsumer0A12HTTPResponseV6status7headers8finalURL15networkProtocol10isBufferedACSi_SayAA0A10HTTPHeaderVGSSSgAA0A12HTTPProtocolOSbtcfc",
+            "mangledName": "$s11LuxConsumer0A12HTTPResponseV6status7headers8finalURL15networkProtocol10isBufferedACSi_SayAA0A10HTTPHeaderVGSSSgAA0A12HTTPProtocolOSbtcfc",
+            "moduleName": "LuxConsumer",
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Function",
+            "name": "==",
+            "printedName": "==(_:_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Bool",
+                "printedName": "Swift.Bool",
+                "usr": "s:Sb"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPResponse",
+                "printedName": "LuxConsumer.LuxHTTPResponse",
+                "usr": "s:11LuxConsumer0A12HTTPResponseV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPResponse",
+                "printedName": "LuxConsumer.LuxHTTPResponse",
+                "usr": "s:11LuxConsumer0A12HTTPResponseV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A12HTTPResponseV2eeoiySbAC_ACtFZ",
+            "mangledName": "$s11LuxConsumer0A12HTTPResponseV2eeoiySbAC_ACtFZ",
+            "moduleName": "LuxConsumer",
+            "static": true,
+            "implicit": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:11LuxConsumer0A12HTTPResponseV",
+        "mangledName": "$s11LuxConsumer0A12HTTPResponseV",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxHTTPTask",
+        "printedName": "LuxHTTPTask",
+        "children": [
+          {
+            "kind": "Function",
+            "name": "cancel",
+            "printedName": "cancel()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A8HTTPTaskP6cancelyyF",
+            "mangledName": "$s11LuxConsumer0A8HTTPTaskP6cancelyyF",
+            "moduleName": "LuxConsumer",
+            "genericSig": "<Self where Self : LuxConsumer.LuxHTTPTask>",
+            "protocolReq": true,
+            "reqNewWitnessTableEntry": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "pause",
+            "printedName": "pause()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A8HTTPTaskP5pauseyyF",
+            "mangledName": "$s11LuxConsumer0A8HTTPTaskP5pauseyyF",
+            "moduleName": "LuxConsumer",
+            "genericSig": "<Self where Self : LuxConsumer.LuxHTTPTask>",
+            "protocolReq": true,
+            "reqNewWitnessTableEntry": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "resume",
+            "printedName": "resume()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A8HTTPTaskP6resumeyyF",
+            "mangledName": "$s11LuxConsumer0A8HTTPTaskP6resumeyyF",
+            "moduleName": "LuxConsumer",
+            "genericSig": "<Self where Self : LuxConsumer.LuxHTTPTask>",
+            "protocolReq": true,
+            "reqNewWitnessTableEntry": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Protocol",
+        "usr": "s:11LuxConsumer0A8HTTPTaskP",
+        "mangledName": "$s11LuxConsumer0A8HTTPTaskP",
+        "moduleName": "LuxConsumer",
+        "genericSig": "<Self : AnyObject, Self : Swift.Sendable>",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxHTTPTransport",
+        "printedName": "LuxHTTPTransport",
+        "children": [
+          {
+            "kind": "Function",
+            "name": "start",
+            "printedName": "start(_:exchange:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPTask",
+                "printedName": "any LuxConsumer.LuxHTTPTask",
+                "usr": "s:11LuxConsumer0A8HTTPTaskP"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPRequest",
+                "printedName": "LuxConsumer.LuxHTTPRequest",
+                "usr": "s:11LuxConsumer0A11HTTPRequestV"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPExchange",
+                "printedName": "LuxConsumer.LuxHTTPExchange",
+                "usr": "s:11LuxConsumer0A12HTTPExchangeV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A13HTTPTransportP5start_8exchangeAA0A8HTTPTask_pAA0A11HTTPRequestV_AA0A12HTTPExchangeVtF",
+            "mangledName": "$s11LuxConsumer0A13HTTPTransportP5start_8exchangeAA0A8HTTPTask_pAA0A11HTTPRequestV_AA0A12HTTPExchangeVtF",
+            "moduleName": "LuxConsumer",
+            "genericSig": "<Self where Self : LuxConsumer.LuxHTTPTransport>",
+            "protocolReq": true,
+            "reqNewWitnessTableEntry": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Protocol",
+        "usr": "s:11LuxConsumer0A13HTTPTransportP",
+        "mangledName": "$s11LuxConsumer0A13HTTPTransportP",
+        "moduleName": "LuxConsumer",
+        "genericSig": "<Self : AnyObject, Self : Swift.Sendable>",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "LuxHTTPExchange",
+        "printedName": "LuxHTTPExchange",
+        "children": [
+          {
+            "kind": "Function",
+            "name": "respond",
+            "printedName": "respond(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPResponse",
+                "printedName": "LuxConsumer.LuxHTTPResponse",
+                "usr": "s:11LuxConsumer0A12HTTPResponseV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A12HTTPExchangeV7respondyyAA0A12HTTPResponseVKF",
+            "mangledName": "$s11LuxConsumer0A12HTTPExchangeV7respondyyAA0A12HTTPResponseVKF",
+            "moduleName": "LuxConsumer",
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "receive",
+            "printedName": "receive(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Data",
+                "printedName": "Foundation.Data",
+                "usr": "s:10Foundation4DataV"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A12HTTPExchangeV7receiveyy10Foundation4DataVKF",
+            "mangledName": "$s11LuxConsumer0A12HTTPExchangeV7receiveyy10Foundation4DataVKF",
+            "moduleName": "LuxConsumer",
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "finish",
+            "printedName": "finish()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A12HTTPExchangeV6finishyyKF",
+            "mangledName": "$s11LuxConsumer0A12HTTPExchangeV6finishyyKF",
+            "moduleName": "LuxConsumer",
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          },
+          {
+            "kind": "Function",
+            "name": "fail",
+            "printedName": "fail(_:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Void",
+                "printedName": "()"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPFailure",
+                "printedName": "LuxConsumer.LuxHTTPFailure",
+                "usr": "s:11LuxConsumer0A11HTTPFailureO"
+              }
+            ],
+            "declKind": "Func",
+            "usr": "s:11LuxConsumer0A12HTTPExchangeV4failyyAA0A11HTTPFailureOKF",
+            "mangledName": "$s11LuxConsumer0A12HTTPExchangeV4failyyAA0A11HTTPFailureOKF",
+            "moduleName": "LuxConsumer",
+            "throwing": true,
+            "funcSelfKind": "NonMutating"
+          }
+        ],
+        "declKind": "Struct",
+        "usr": "s:11LuxConsumer0A12HTTPExchangeV",
+        "mangledName": "$s11LuxConsumer0A12HTTPExchangeV",
+        "moduleName": "LuxConsumer",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
         "name": "LuxError",
         "printedName": "LuxError",
         "children": [
@@ -7600,6 +10947,34 @@
             "declKind": "Constructor",
             "usr": "s:11LuxConsumer0A6PlayerCACyKcfc",
             "mangledName": "$s11LuxConsumer0A6PlayerCACyKcfc",
+            "moduleName": "LuxConsumer",
+            "declAttributes": [
+              "Custom"
+            ],
+            "throwing": true,
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(httpTransport:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "LuxPlayer",
+                "printedName": "LuxConsumer.LuxPlayer",
+                "usr": "s:11LuxConsumer0A6PlayerC"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "LuxHTTPTransport",
+                "printedName": "any LuxConsumer.LuxHTTPTransport",
+                "usr": "s:11LuxConsumer0A13HTTPTransportP"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:11LuxConsumer0A6PlayerC13httpTransportAcA0A13HTTPTransport_p_tKcfc",
+            "mangledName": "$s11LuxConsumer0A6PlayerC13httpTransportAcA0A13HTTPTransport_p_tKcfc",
             "moduleName": "LuxConsumer",
             "declAttributes": [
               "Custom"
