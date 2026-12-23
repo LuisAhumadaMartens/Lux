@@ -22,11 +22,14 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "penumbra/interface/default_port.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/c_api/abi.h"
+#include "umbra/c_api/host_http_transport.h"
 #include "umbra/c_api/player_bridge.h"
 #include "umbra/c_api/testing.h"
 #include "umbra/player/ad_breaks.h"
+#include "umbra/player/default_player.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
@@ -193,16 +196,105 @@ lux_status ToCStatus(const absl::Status& status) {
   }
 }
 
-struct PlayerContext {
+class TaskQueue {
+ public:
+  using Task = std::function<void()>;
+
+  TaskQueue(std::thread::id owner, void (*notify)(void*), void* user_data)
+      : owner_(owner), notify_(notify), user_data_(user_data) {}
+
+  void Post(Task task, std::chrono::microseconds delay) {
+    {
+      const std::scoped_lock lock(task_mutex_);
+      if (closed_) {
+        return;
+      }
+      const auto due = std::chrono::steady_clock::now() + delay;
+      const auto position =
+          std::ranges::upper_bound(tasks_, due, {}, &PostedTask::due);
+      tasks_.insert(position, {.due = due, .task = std::move(task)});
+    }
+    const bool pumped_before_returning =
+        owner_ == std::this_thread::get_id() && pumping_;
+    if (delay <= std::chrono::microseconds::zero() &&
+        !pumped_before_returning) {
+      Wake();
+    }
+  }
+
+  void Pump() {
+    if (pumping_) {
+      return;
+    }
+    pumping_ = true;
+    for (;;) {
+      PostedTask entry;
+      {
+        const std::scoped_lock lock(task_mutex_);
+        if (tasks_.empty() ||
+            tasks_.front().due > std::chrono::steady_clock::now()) {
+          break;
+        }
+        entry = std::move(tasks_.front());
+        tasks_.pop_front();
+      }
+      entry.task();
+    }
+    pumping_ = false;
+  }
+
+  void Silence() {
+    const std::scoped_lock lock(wake_mutex_);
+    silenced_ = true;
+  }
+
+  void Close() {
+    std::deque<PostedTask> dropped;
+    {
+      const std::scoped_lock lock(task_mutex_);
+      closed_ = true;
+      dropped.swap(tasks_);
+    }
+  }
+
+ private:
   struct PostedTask {
     std::chrono::steady_clock::time_point due;
-    std::function<void()> task;
+    Task task;
   };
 
+  void Wake() {
+    const std::scoped_lock lock(wake_mutex_);
+    if (!silenced_ && notify_ != nullptr) {
+      notify_(user_data_);
+    }
+  }
+
+  const std::thread::id owner_;
+  void (*const notify_)(void*);
+  void* const user_data_;
+  std::mutex task_mutex_;
+  std::deque<PostedTask> tasks_;
+  bool closed_ = false;
+  bool pumping_ = false;
+  std::recursive_mutex wake_mutex_;
+  bool silenced_ = false;
+};
+
+struct PlayerContext {
   struct QueuedEntry {
     lux_queue_entry entry;
     std::string detail;
   };
+
+  PlayerContext() = default;
+  PlayerContext(const PlayerContext&) = delete;
+  PlayerContext& operator=(const PlayerContext&) = delete;
+  ~PlayerContext() {
+    if (queue != nullptr) {
+      queue->Close();
+    }
+  }
 
   std::unique_ptr<umbra::player::Player> player;
   std::function<void(std::function<void()>, std::chrono::microseconds)>
@@ -218,9 +310,7 @@ struct PlayerContext {
   void (*notify)(void*) = nullptr;
   void* user_data = nullptr;
   uint64_t next_sequence = 1;
-  std::mutex task_mutex;
-  std::deque<PostedTask> tasks;
-  bool pumping_tasks = false;
+  std::shared_ptr<TaskQueue> queue;
   bool dispatching = false;
 };
 
@@ -426,24 +516,7 @@ void DropBufferedEvents(const std::shared_ptr<PlayerContext>& context) {
 }
 
 void PumpTasks(const std::shared_ptr<PlayerContext>& context) {
-  if (context->pumping_tasks) {
-    return;
-  }
-  context->pumping_tasks = true;
-  for (;;) {
-    PlayerContext::PostedTask entry;
-    {
-      const std::scoped_lock lock(context->task_mutex);
-      if (context->tasks.empty() ||
-          context->tasks.front().due > std::chrono::steady_clock::now()) {
-        break;
-      }
-      entry = std::move(context->tasks.front());
-      context->tasks.pop_front();
-    }
-    entry.task();
-  }
-  context->pumping_tasks = false;
+  context->queue->Pump();
 }
 
 constexpr uint32_t AbiEventType(umbra::player::EventType type) {
@@ -812,24 +885,27 @@ lux_status lux_player_create(const lux_player_config* config,
   if (has_headless && config->headless > 1) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
+  const lux_http_transport* http_transport =
+      config->struct_size >=
+              offsetof(lux_player_config, http_transport) + sizeof(void*)
+          ? config->http_transport
+          : nullptr;
+  if (http_transport != nullptr &&
+      !umbra::c_api::internal::IsValidHostHttpTransport(*http_transport)) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
   auto context = std::make_shared<PlayerContext>();
   context->notify = config->notify;
   context->user_data = config->user_data;
   umbra::player::PlayerOptions options;
   options.headless = has_headless && config->headless != 0;
-  options.post_task = [weak = std::weak_ptr<PlayerContext>(context)](
+  context->queue = std::make_shared<TaskQueue>(context->owner, context->notify,
+                                               context->user_data);
+  options.post_task = [weak = std::weak_ptr<TaskQueue>(context->queue)](
                           std::function<void()> task,
                           std::chrono::microseconds delay) {
-    if (const auto locked = weak.lock(); locked != nullptr) {
-      const std::scoped_lock lock(locked->task_mutex);
-      const auto due = std::chrono::steady_clock::now() + delay;
-      const auto position =
-          std::upper_bound(locked->tasks.begin(), locked->tasks.end(), due,
-                           [](std::chrono::steady_clock::time_point time,
-                              const PlayerContext::PostedTask& entry) {
-                             return time < entry.due;
-                           });
-      locked->tasks.insert(position, {.due = due, .task = std::move(task)});
+    if (const auto queue = weak.lock(); queue != nullptr) {
+      queue->Post(std::move(task), delay);
     }
   };
   context->post_task = options.post_task;
@@ -847,10 +923,21 @@ lux_status lux_player_create(const lux_player_config* config,
     const std::scoped_lock lock(GetApiState().creator_mutex);
     creator = GetApiState().player_creator;
   }
-  context->player = creator ? creator(std::move(options))
-                            : umbra::player::Player::Create(std::move(options));
+  std::shared_ptr<umbra::c_api::internal::HostHttpTransport> transport;
+  if (http_transport != nullptr) {
+    transport = std::make_shared<umbra::c_api::internal::HostHttpTransport>(
+        *http_transport, options.post_task);
+  }
+  context->player =
+      creator ? creator(std::move(options))
+              : umbra::player::internal::CreateDefaultPlayer(
+                    std::move(options),
+                    penumbra::PortServices{.http_transport = transport});
   if (context->player == nullptr) {
     return LUX_STATUS_UNSUPPORTED;
+  }
+  if (transport != nullptr) {
+    transport->AdoptUserData();
   }
   SubscribeAll(context);
   const std::scoped_lock lock(GetApiState().slots_mutex);
@@ -875,6 +962,7 @@ lux_status lux_player_destroy(lux_handle player) {
   if (const lux_status status = CheckOwner(context); status != 0) {
     return status;
   }
+  context->queue->Silence();
   umbra::c_api::internal::ReleasePlayerUi(player);
   umbra::c_api::internal::ReleasePlayerCaptions(player);
   const auto slot_id = static_cast<uint32_t>(player);

@@ -615,6 +615,31 @@ TEST(ApplePortTest, BuildsWithSystemDefaults) {
   EXPECT_TRUE((*port)->Log(LogLevel::kDebug, "system log").ok());
 }
 
+class AppTransport final : public HttpTransport {
+ public:
+  absl::StatusOr<std::unique_ptr<HttpRequestHandle>> Start(
+      HttpRequest request,
+      std::shared_ptr<HttpTransportCallbacks> callbacks) override {
+    static_cast<void>(request);
+    static_cast<void>(callbacks);
+    return absl::UnavailableError("not serving");
+  }
+  absl::Status Stop() override { return absl::OkStatus(); }
+};
+
+TEST(ApplePortTest, ARegisteredTransportReplacesUrlSessionAndTheUrlPlayer) {
+  const auto transport = std::make_shared<AppTransport>();
+  const auto port = CreateDefaultPort(false, std::nullopt, DisplayBox{},
+                                      {.http_transport = transport});
+  ASSERT_TRUE(port.ok()) << port.status();
+  const auto used = (*port)->GetHttpTransport();
+  ASSERT_TRUE(used.ok());
+  EXPECT_EQ(*used, transport);
+  const auto url_player = (*port)->GetUrlPlayerCapabilities();
+  ASSERT_TRUE(url_player.ok());
+  EXPECT_FALSE(url_player->supported);
+}
+
 TEST(ApplePortTest, TheDefaultPortUsesTheSystemCertificateStore) {
   const auto port = CreateDefaultPort(false, std::nullopt);
   EXPECT_TRUE(port.ok()) << port.status();

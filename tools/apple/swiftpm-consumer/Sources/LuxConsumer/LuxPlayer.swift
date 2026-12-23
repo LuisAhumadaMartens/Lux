@@ -470,6 +470,14 @@ public final class LuxPlayer {
     }
 
     public init() throws {
+        try create(httpTransport: nil)
+    }
+
+    public init(httpTransport: any LuxHTTPTransport) throws {
+        try create(httpTransport: HTTPTransportBridge(transport: httpTransport))
+    }
+
+    private func create(httpTransport: HTTPTransportBridge?) throws {
         var config = lux_player_config()
         config.struct_size = UInt32(MemoryLayout<lux_player_config>.size)
         config.notify = luxNotify
@@ -477,7 +485,20 @@ public final class LuxPlayer {
         notificationID = registration.id
         config.user_data = registration.userData
         do {
-            try Self.check(lux_player_create(&config, &handle))
+            if let httpTransport {
+                let retained = Unmanaged.passRetained(httpTransport)
+                var table = httpTransport.table()
+                let status = withUnsafePointer(to: &table) { table in
+                    config.http_transport = table
+                    return lux_player_create(&config, &handle)
+                }
+                if status != LUX_STATUS_OK {
+                    retained.release()
+                }
+                try Self.check(status)
+            } else {
+                try Self.check(lux_player_create(&config, &handle))
+            }
         } catch {
             NotificationRegistry.shared.remove(registration.id)
             notificationID = nil
