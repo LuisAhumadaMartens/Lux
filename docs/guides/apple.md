@@ -4,10 +4,11 @@
 released; see [ADR-0041](../adr/0041-releases-and-package-publication.md). Until then you build the XCFramework from a
 checkout and link it into a Swift package through a local-path binary target.
 
-This guide takes you from a checkout to a Swift package that creates a player and observes its events. It is honest
-about the state of the platform: the packaging, the C ABI wrapper and the event stream work today, but the Apple
-playback port is a separate work item, so a player built this way does not yet render video. The SwiftUI control
-overlay exists; see [SwiftUI renderer](../architecture/swiftui-renderer.md). [Apple binary packaging](../architecture/apple-packaging.md) tracks what ships.
+This guide takes you from a checkout to a Swift package that plays a stream, shows its picture, and observes its
+events. It is honest about the state of the platform: the package ships the Apple playback port, and a simulator test
+plays an H.264 MP4 clip over HTTP to its end. Playback on physical devices has not been verified. The SwiftUI control
+overlay exists; see [SwiftUI renderer](../architecture/swiftui-renderer.md).
+[Apple binary packaging](../architecture/apple-packaging.md) tracks what ships.
 
 ## Prerequisites
 
@@ -75,9 +76,24 @@ requires.
 `LuxPlayer` is a `@MainActor` class over the [C ABI](../adr/0038-sdk-bindings-through-a-public-c-abi.md). It mirrors the
 `HTMLMediaElement` contract: `setSource`, `load`, `play`, `pause`, `currentTime`, `duration`, `buffered`, `seekable`,
 `volume`, `playbackRate` and the live accessors `isAtLiveEdge`, `liveLatency` and `seekToLive`. Events arrive as an
-`AsyncStream<LuxEvent>`, one case per `HTMLMediaElement` event name. Settings go through `setSetting(_:for:)`, which
-writes the user layer, `setAppSetting(_:for:)`, which writes the app layer, and `resetUserSetting(for:)`, with the keys
-of the [settings reference](../reference/settings/README.md).
+`AsyncStream<LuxEvent>`, one case per `HTMLMediaElement` event name.
+
+## Change settings
+
+`setting(for:)` reads a setting, `setSetting(_:for:)` writes the user layer, `setAppSetting(_:for:)` writes the app
+layer and `resetUserSetting(for:)` clears the user value. `LuxSettings` has a typed `LuxSettingKey` for every setting
+of the [settings reference](../reference/settings/README.md) that applies to iOS, iPadOS or tvOS, generated from the
+same schema. The compiler then checks the type of each value, and enumerated settings have their own Swift enum:
+
+```swift
+try player.setSetting(150, for: LuxSettings.textFontSizePercent)
+try player.setSetting(.ambient, for: LuxSettings.audioSessionCategory)
+let languages: [String] = try player.setting(for: LuxSettings.tracksAudioPreferredLanguages)
+```
+
+The engine validates every value. A typed setter throws `LuxSettingError`, which names the setting and describes the
+values it accepts, and the previous value stays in force. Durations are whole milliseconds and byte sizes are bytes, as
+the key names and the reference say. The same methods also take the key as a string with a string value.
 
 The following function sets a setting, subscribes before it requests playback so that no event is missed, and returns
 the observation task. Cancel the task when you stop observing, and keep the player alive until then. `load()`
@@ -93,7 +109,7 @@ import LuxConsumer
 
 @MainActor
 func startPlayback(_ player: LuxPlayer, source: String) async throws -> Task<Void, Never> {
-    try player.setSetting("true", for: "text.enabled")
+    try player.setSetting(true, for: LuxSettings.textEnabled)
     try player.setSource(source)
     let events = player.events
     let observer = Task { @MainActor in
@@ -131,6 +147,28 @@ snapshot.
 A statistic that the player has not measured is `nil`, not zero. The values under `statistics.unstableDebug` can
 change meaning in any release.
 
+## Show the picture
+
+`LuxVideoView`, in the `LuxPlayerUI` product, is the SwiftUI view that shows a player's picture. Put it under the
+controls:
+
+```swift
+ZStack {
+    LuxVideoView(player: player)
+    LuxPlayerControls(model: controls)
+}
+```
+
+The view gives its layer to the player, which adds the video layer under it and keeps it the size of the view. The video
+keeps its aspect ratio inside those bounds. A player has one video output, so the view that attached last shows the
+picture, and dismantling an older view leaves it there. UIKit apps use `LuxVideoUIView` and set its `player` to `nil`
+when they are done with it, because the player holds the view's layer until then. Apps that manage layers themselves
+call `setVideoOutput(_:)` with any `CALayer`. Remote `http` and `https` sources need no extra set-up beyond your app's
+App Transport Security rules.
+
+The player runs its engine from a task on the main actor, which starts when you set a source and stops when you close
+the player.
+
 ## Run the tests on a simulator
 
 The package's `LuxConsumer-Package` XCTest scheme runs on the iPhone, iPad and Apple TV simulators that
@@ -149,7 +187,7 @@ xcodebuild test -project RemoteTesting/LuxRemote.xcodeproj -scheme LuxRemote \
 
 ## What is not here yet
 
-- The Apple playback port and the SwiftUI video host. The control overlay is in the `LuxPlayerUI` product.
+- Playback verified on physical devices, and local `file` sources.
 - Typed settings structs generated from the schema; the wrapper takes string values today.
 - A Homebrew-style one-line install. Packages arrive with 1.0.0.
 
