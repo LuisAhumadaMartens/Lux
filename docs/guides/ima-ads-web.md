@@ -272,7 +272,7 @@ The [Web ad matrix workflow](../process.md#continuous-integration) runs
 | Keyboard | Play and Skip work with the keyboard alone |
 | Shortcut | `k` during a break does not start the content |
 | Breaks | A mid-roll and a post-roll hold the content, and the content ends after the post-roll |
-| Canary | An overlay over the ad container is reported and takes the click, so the matrix cannot miss a masked ad |
+| Canary | An invisible overlay is reported, and a painted one takes the click, so the matrix cannot miss a masked ad |
 
 Chromium, Chrome and Edge play VP9 and Opus content with WebM ads; Firefox does the same. WebKit plays H.264 content
 with MP4 ads. The desktop profile runs everywhere, Chromium and Chrome add Android phone emulation, and WebKit adds
@@ -291,6 +291,9 @@ Known failures run as Node `todo` tests, so they report without failing the run.
 - In iPhone emulation IMA takes its custom-playback path, raises `Illegal constructor` inside its own script, and the
   content element keeps playing during the break
   ([#174](https://github.com/LuisAhumadaMartens/lux/issues/174)). This is emulation, not evidence about an iPhone.
+
+Chrome and Edge send a click to IMA's frame past an overlay that paints nothing, so for an invisible overlay the
+layering probe, not the click, is what fails the run.
 
 The matrix sets aside an error only when its top stack frame is in the IMA SDK, and logs it. Each run writes one JSON
 report per browser, which the [compatibility matrix](../../tools/compatibility/README.md) can take as evidence.

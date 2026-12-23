@@ -278,13 +278,19 @@ async function assertAdIsClear(page) {
   assert.equal(result.clear, true, JSON.stringify(result.obstructions));
 }
 
-const maskTheAd = (page) => page.evaluate(() => {
+const maskTheAd = (page, background = "rgba(0, 0, 0, 0.5)") => page.evaluate((paint) => {
   const mask = document.createElement("div");
   mask.id = "canary";
   mask.setAttribute("part", "canary");
-  mask.style.cssText = "position:absolute;inset:0;z-index:2147483647";
+  mask.style.cssText = `position:absolute;inset:0;z-index:2147483647;background:${paint}`;
+  mask.addEventListener("click", () => {
+    mask.dataset.clicked = "";
+  });
   globalThis.matrix.element.shadowRoot.querySelector(".root").append(mask);
-});
+  return new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame())));
+}, background);
+
+const unmaskTheAd = (page) => page.evaluate(() => globalThis.matrix.element.shadowRoot.querySelector("#canary").remove());
 
 async function startPreroll(run) {
   await press(run, control(run.page, "play_pause"));
@@ -445,13 +451,18 @@ const bodies = {
     await assertAdIsClear(run.page);
     await waitForAdEvent(run.page, "adskippablestatechange");
     await skipButton(run.page).waitFor({ state: "visible", timeout: AD_TIMEOUT });
+    await maskTheAd(run.page, "transparent");
+    assert.equal((await probe(run.page)).clear, false, "the probe misses an invisible mask");
+    await unmaskTheAd(run.page);
     await maskTheAd(run.page);
-    const masked = await probe(run.page);
-    assert.equal(masked.clear, false, "the probe misses the mask");
+    assert.equal((await probe(run.page)).clear, false, "the probe misses a painted mask");
     await press(run, skipButton(run.page));
-    await run.page.waitForTimeout(1500);
+    await run.page.waitForFunction(() => globalThis.matrix.element.shadowRoot.querySelector("#canary").dataset.clicked === "",
+      undefined, { timeout: 5000 }).catch((error) => {
+      throw new Error("the click went past the mask", { cause: error });
+    });
     assert.equal(await count(run.page, "adskip"), 0, "a click reached IMA through the mask");
-    await run.page.evaluate(() => globalThis.matrix.element.shadowRoot.querySelector("#canary").remove());
+    await unmaskTheAd(run.page);
     await assertAdIsClear(run.page);
     await press(run, skipButton(run.page));
     await waitForAdEvent(run.page, "adskip");
