@@ -19,7 +19,7 @@ export declare const LuxUiThemeSection: Readonly<{
   THEME_SURFACES: 10;
 }>;
 
-export declare const LuxUiSizeSection: Readonly<{ SIZE: 9 }>;
+export declare const LuxUiSizeSection: Readonly<{ SIZE: 11 }>;
 
 export declare const LuxUiGamut: Readonly<{ SRGB: 0; DISPLAY_P3: 1; REC2020: 2 }>;
 

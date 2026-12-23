@@ -19,7 +19,7 @@ export const LuxUiThemeSection = Object.freeze({
   THEME_SURFACES: 10
 });
 
-export const LuxUiSizeSection = Object.freeze({ SIZE: 9 });
+export const LuxUiSizeSection = Object.freeze({ SIZE: 11 });
 
 export const LuxUiGamut = Object.freeze({ SRGB: 0, DISPLAY_P3: 1, REC2020: 2 });
 
