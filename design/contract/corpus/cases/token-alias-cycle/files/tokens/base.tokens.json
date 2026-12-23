@@ -431,7 +431,7 @@
       "ui": {
         "$type": "fontFamily",
         "$value": [
-          "system-ui"
+          "system"
         ]
       }
     },
