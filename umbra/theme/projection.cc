@@ -18,11 +18,10 @@
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/token_value.h"
 
 namespace umbra::theme {
 namespace {
-
-constexpr double kRemPixels = 16;
 
 base::JsonValue Null() { return base::JsonValue{.value = nullptr}; }
 
@@ -83,26 +82,6 @@ base::JsonValue ColourValue(const Rgba& colour, Palette palette) {
       .Build();
 }
 
-double Pixels(const base::JsonValue* value) {
-  const base::JsonValue::Object* object = AsObject(value);
-  if (object == nullptr) {
-    return AsNumber(value).value_or(0);
-  }
-  const double amount = AsNumber(Member(*object, "value")).value_or(0);
-  const std::string* unit = AsString(Member(*object, "unit"));
-  return unit != nullptr && *unit == "rem" ? amount * kRemPixels : amount;
-}
-
-double Milliseconds(const base::JsonValue* value) {
-  const base::JsonValue::Object* object = AsObject(value);
-  if (object == nullptr) {
-    return AsNumber(value).value_or(0);
-  }
-  const double amount = AsNumber(Member(*object, "value")).value_or(0);
-  const std::string* unit = AsString(Member(*object, "unit"));
-  return unit != nullptr && *unit == "s" ? amount * 1000 : amount;
-}
-
 base::JsonValue ShadowValue(const ResolvedToken& token, Palette palette) {
   std::vector<const base::JsonValue*> layers;
   if (const base::JsonValue::Array* array = AsArray(&token.value)) {
@@ -121,10 +100,10 @@ base::JsonValue ShadowValue(const ResolvedToken& token, Palette palette) {
     items.push_back(
         ObjectBuilder()
             .Add("color", ColourValue(token.colours[index], palette))
-            .Add("offsetX", Number(Pixels(Member(*layer, "offsetX"))))
-            .Add("offsetY", Number(Pixels(Member(*layer, "offsetY"))))
-            .Add("blur", Number(Pixels(Member(*layer, "blur"))))
-            .Add("spread", Number(Pixels(Member(*layer, "spread"))))
+            .Add("offsetX", Number(PixelsOf(Member(*layer, "offsetX"))))
+            .Add("offsetY", Number(PixelsOf(Member(*layer, "offsetY"))))
+            .Add("blur", Number(PixelsOf(Member(*layer, "blur"))))
+            .Add("spread", Number(PixelsOf(Member(*layer, "spread"))))
             .Add("inset", Flag(AsBool(Member(*layer, "inset")).value_or(false)))
             .Build());
   }
@@ -162,10 +141,10 @@ base::JsonValue TokenValue(const ResolvedToken& token, Palette palette) {
                                  : ColourValue(token.colours.front(), palette);
   }
   if (type == "dimension") {
-    return Number(Pixels(&token.value));
+    return Number(PixelsOf(&token.value));
   }
   if (type == "duration") {
-    return Number(Milliseconds(&token.value));
+    return Number(MillisecondsOf(&token.value));
   }
   if (type == "number" || type == "fontWeight") {
     return Number(AsNumber(&token.value).value_or(0));

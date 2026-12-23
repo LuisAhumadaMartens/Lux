@@ -6,19 +6,21 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
-#include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/accessibility_bridge.h"
 #include "lux/desktop_ui/accessibility_publisher.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/compose.h"
+#include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/geometry.h"
+#include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/overlay_builder.h"
@@ -27,6 +29,8 @@
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/port_types.h"
 #include "umbra/player/text_track.h"
+#include "umbra/theme/resolver.h"
+#include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/state.h"
@@ -51,6 +55,18 @@ absl::StatusOr<std::unique_ptr<DesktopUi>> DesktopUi::Create(
   }
   ui->overlay_ = *std::move(overlay);
   ui->overlay_->SetInterfaceFaces(fonts->face, fonts->system_face);
+  std::shared_ptr<const umbra::theme::ThemeResolver> theme = options.theme;
+  if (theme == nullptr) {
+    absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{});
+    if (!opened.ok()) {
+      return opened.status();
+    }
+    theme = std::move(opened->resolver);
+  }
+  if (absl::Status themed = ui->SetTheme(std::move(theme), options.selection);
+      !themed.ok()) {
+    return themed;
+  }
   ui->overlay_->SetBeforeBuild([view = ui.get()] {
     const PresentationGeometry geometry = view->Geometry();
     if (view->snapshot_ != nullptr && geometry != view->geometry_) {
@@ -67,7 +83,6 @@ DesktopUi::DesktopUi(penumbra::desktop::WindowPresenter& presenter,
     : presenter_(presenter),
       driver_(driver),
       options_(options),
-      tokens_(design_tokens::Resolve(options.context, options.overrides)),
       catalogue_(options.locale) {}
 
 DesktopUi::~DesktopUi() {
@@ -77,20 +92,41 @@ DesktopUi::~DesktopUi() {
   presenter_.SetOverlaySource(nullptr);
 }
 
-void DesktopUi::SetTokens(const design_tokens::Context& context,
-                          const design_tokens::Overrides& overrides) {
-  options_.context = context;
-  options_.overrides = overrides;
-  tokens_ = design_tokens::Resolve(context, overrides);
+absl::Status DesktopUi::SetTheme(
+    std::shared_ptr<const umbra::theme::ThemeResolver> theme,
+    umbra::theme::Selection selection) {
+  if (theme == nullptr) {
+    return absl::InvalidArgumentError("A theme is required");
+  }
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  std::shared_ptr<const umbra::theme::ResolvedTheme> resolved =
+      theme->Resolve(selection, diagnostics);
+  if (resolved == nullptr) {
+    return absl::InvalidArgumentError(
+        diagnostics.empty() ? std::string("The theme cannot be resolved")
+                            : diagnostics.front().message);
+  }
+  if (resolved->icons != nullptr &&
+      (resolved_ == nullptr || resolved_->icons != resolved->icons)) {
+    if (absl::Status icons = overlay_->SetIcons(*resolved->icons);
+        !icons.ok()) {
+      return icons;
+    }
+  }
+  options_.theme = std::move(theme);
+  options_.selection = std::move(selection);
+  resolved_ = std::move(resolved);
+  style_ = StyleOf(*resolved_);
+  return absl::OkStatus();
 }
 
-void DesktopUi::SetMotion(design_tokens::Motion motion) {
-  if (options_.context.motion == motion) {
+void DesktopUi::SetReducedMotion(bool reduced) {
+  if (options_.selection.contexts.reduced_motion == reduced) {
     return;
   }
-  design_tokens::Context context = options_.context;
-  context.motion = motion;
-  SetTokens(context, options_.overrides);
+  umbra::theme::Selection selection = options_.selection;
+  selection.contexts.reduced_motion = reduced;
+  static_cast<void>(SetTheme(options_.theme, std::move(selection)));
 }
 
 absl::Status DesktopUi::ApplyInterfaceFonts(
@@ -220,21 +256,20 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   LayoutInput layout_input;
   layout_input.viewport = logical;
   layout_input.view_model = snapshot_.get();
-  layout_input.tokens = &tokens_;
+  layout_input.style = &style_;
   layout_input.shaper = shaper_.get();
   layout_input.catalogue = &catalogue_;
   layout_ = ComputeLayout(layout_input);
-  const Style style = StyleOf(tokens_);
   FrameInput input;
   input.view_model = snapshot_.get();
   input.layout = &layout_;
-  input.tokens = &tokens_;
+  input.style = &style_;
   input.shaper = shaper_.get();
   input.catalogue = &catalogue_;
   input.now_us = frame_time_us_;
   input.interaction = translator_.GetInteraction();
   input.chrome_alpha =
-      fade_.Advance(snapshot_->modes.chrome_visible, frame_time_us_, style);
+      fade_.Advance(snapshot_->modes.chrome_visible, frame_time_us_, style_);
   input.viewport = logical;
   input.video_rect = Rect{static_cast<float>(video.x) / density,
                           static_cast<float>(video.y) / density,

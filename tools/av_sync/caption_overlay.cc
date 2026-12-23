@@ -5,21 +5,25 @@
 #include <memory>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
-#include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/compose.h"
+#include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/embedded_font.h"
 #include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/overlay_builder.h"
+#include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "penumbra/desktop/av_sync_capture.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "umbra/player/webvtt_parser.h"
+#include "umbra/theme/resolver.h"
+#include "umbra/theme/theme_files.h"
 
 namespace lux::tools {
 
@@ -34,9 +38,7 @@ CaptionOverlay::CaptionOverlay(
     double playback_rate)
     : capture_(std::move(capture)),
       playback_rate_(playback_rate),
-      fonts_(std::make_shared<desktop_ui::CaptionFonts>(nullptr)),
-      tokens_(design_tokens::Resolve(design_tokens::Context{},
-                                     design_tokens::Overrides{})) {}
+      fonts_(std::make_shared<desktop_ui::CaptionFonts>(nullptr)) {}
 
 absl::StatusOr<std::shared_ptr<CaptionOverlay>> CaptionOverlay::Create(
     std::string_view webvtt,
@@ -54,6 +56,18 @@ absl::StatusOr<std::shared_ptr<CaptionOverlay>> CaptionOverlay::Create(
     return absl::InvalidArgumentError("the caption file has no cues");
   }
   overlay->cues_ = std::move(parsed.cues);
+  const absl::StatusOr<desktop_ui::DesktopTheme> theme =
+      desktop_ui::OpenDesktopTheme(desktop_ui::ThemeRequest{});
+  if (!theme.ok()) {
+    return theme.status();
+  }
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  const std::shared_ptr<const umbra::theme::ResolvedTheme> resolved =
+      theme->resolver->Resolve(umbra::theme::Selection{}, diagnostics);
+  if (resolved == nullptr) {
+    return absl::InternalError("the default theme cannot be resolved");
+  }
+  overlay->style_ = desktop_ui::StyleOf(*resolved);
   absl::StatusOr<std::unique_ptr<desktop_ui::FontFace>> face =
       desktop_ui::FontFace::Create(desktop_ui::EmbeddedFontData());
   if (!face.ok()) {
@@ -88,14 +102,14 @@ absl::StatusOr<penumbra::desktop::OverlayFrame> CaptionOverlay::BuildOverlay(
   desktop_ui::LayoutInput layout_input;
   layout_input.viewport = viewport;
   layout_input.view_model = &view_model_;
-  layout_input.tokens = &tokens_;
+  layout_input.style = &style_;
   layout_input.shaper = shaper_.get();
   layout_input.catalogue = &catalogue_;
   const desktop_ui::Layout layout = desktop_ui::ComputeLayout(layout_input);
   desktop_ui::FrameInput input;
   input.view_model = &view_model_;
   input.layout = &layout;
-  input.tokens = &tokens_;
+  input.style = &style_;
   input.shaper = shaper_.get();
   input.catalogue = &catalogue_;
   input.viewport = viewport;

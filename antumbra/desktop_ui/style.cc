@@ -1,78 +1,148 @@
 #include "lux/desktop_ui/style.h"
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <ratio>
+#include <string>
+#include <variant>
 
-#include "lux/design_tokens/design_tokens.h"
+#include "lux/design_tokens/theme_ids.h"
 #include "lux/desktop_ui/geometry.h"
+#include "umbra/base/json.h"
+#include "umbra/theme/colour.h"
+#include "umbra/theme/resolver.h"
+#include "umbra/theme/token_value.h"
 
 namespace lux::desktop_ui {
 namespace {
 
-std::int64_t Microseconds(design_tokens::Milliseconds duration) {
-  return std::chrono::duration_cast<std::chrono::microseconds>(duration)
-      .count();
-}
+using design_tokens::TokenId;
+
+constexpr std::size_t kControlPoints = sizeof(CubicBezier) / sizeof(double);
+constexpr std::int64_t kSpinnerDurations = 3;
+
+class Reader {
+ public:
+  explicit Reader(const umbra::theme::ResolvedTheme& theme) : theme_(&theme) {}
+
+  [[nodiscard]] float Pixels(TokenId id) const {
+    const umbra::theme::ResolvedToken* token = Find(id);
+    return token == nullptr
+               ? 0.0F
+               : static_cast<float>(umbra::theme::PixelsOf(&token->value));
+  }
+
+  [[nodiscard]] float Number(TokenId id) const {
+    return static_cast<float>(Value(Find(id)));
+  }
+
+  [[nodiscard]] std::int64_t Microseconds(TokenId id) const {
+    const umbra::theme::ResolvedToken* token = Find(id);
+    return token == nullptr
+               ? 0
+               : std::chrono::round<std::chrono::microseconds>(
+                     std::chrono::duration<double, std::milli>(
+                         umbra::theme::MillisecondsOf(&token->value)))
+                     .count();
+  }
+
+  [[nodiscard]] Rgba Colour(TokenId id) const {
+    const umbra::theme::ResolvedToken* token = Find(id);
+    if (token == nullptr || token->colours.empty()) {
+      return {};
+    }
+    const umbra::theme::Rgba& colour = token->colours.front();
+    return Rgba{
+        static_cast<float>(colour.red), static_cast<float>(colour.green),
+        static_cast<float>(colour.blue), static_cast<float>(colour.alpha)};
+  }
+
+  [[nodiscard]] CubicBezier Easing(TokenId id) const {
+    CubicBezier curve;
+    const umbra::theme::ResolvedToken* token = Find(id);
+    if (token == nullptr) {
+      return curve;
+    }
+    const auto* points =
+        std::get_if<umbra::base::JsonValue::Array>(&token->value.value);
+    if (points == nullptr || points->size() != kControlPoints) {
+      return curve;
+    }
+    curve.x1 = Value(points->at(0));
+    curve.y1 = Value(points->at(1));
+    curve.x2 = Value(points->at(2));
+    curve.y2 = Value(points->at(3));
+    return curve;
+  }
+
+ private:
+  [[nodiscard]] const umbra::theme::ResolvedToken* Find(TokenId id) const {
+    const auto found =
+        theme_->tokens.find(std::string(design_tokens::TokenName(id)));
+    return found == theme_->tokens.end() ? nullptr : &found->second;
+  }
+
+  [[nodiscard]] static double Value(const umbra::base::JsonValue& value) {
+    const auto* number = std::get_if<umbra::base::JsonNumber>(&value.value);
+    return number == nullptr ? 0 : number->AsDouble().value_or(0);
+  }
+
+  [[nodiscard]] static double Value(const umbra::theme::ResolvedToken* token) {
+    return token == nullptr ? 0 : Value(token->value);
+  }
+
+  const umbra::theme::ResolvedTheme* theme_;
+};
 
 }
 
-Style StyleOf(const design_tokens::Tokens& tokens) {
+Style StyleOf(const umbra::theme::ResolvedTheme& theme) {
+  const Reader read(theme);
   Style style;
-  style.tight = static_cast<float>(tokens.lux_token_spacing_stight);
-  style.small = static_cast<float>(tokens.lux_token_spacing_ssmall);
-  style.medium = static_cast<float>(tokens.lux_token_spacing_smedium);
-  style.large = static_cast<float>(tokens.lux_token_spacing_slarge);
-  style.extra_large =
-      static_cast<float>(tokens.lux_token_spacing_sextra_ularge);
-  style.target = static_cast<float>(tokens.lux_token_target_sminimum);
-  style.radius_small = static_cast<float>(tokens.lux_token_radius_ssmall);
-  style.radius_medium = static_cast<float>(tokens.lux_token_radius_smedium);
-  style.radius_large = static_cast<float>(tokens.lux_token_radius_slarge);
-  style.radius_pill = static_cast<float>(tokens.lux_token_radius_spill);
-  style.button_radius =
-      static_cast<float>(tokens.lux_token_player_sbutton_sradius);
-  style.font_body =
-      static_cast<float>(tokens.lux_token_typography_sfont_usize_sbody);
-  style.font_title =
-      static_cast<float>(tokens.lux_token_typography_sfont_usize_stitle);
-  style.font_caption =
-      static_cast<float>(tokens.lux_token_typography_sfont_usize_scaption);
-  style.disabled_opacity =
-      static_cast<float>(tokens.lux_token_opacity_sdisabled);
-  style.scrim = FromToken(tokens.lux_token_color_ssurface_sscrim);
-  style.elevated = FromToken(tokens.lux_token_color_ssurface_selevated);
-  style.border = FromToken(tokens.lux_token_color_sborder_ssubtle);
-  style.text_primary = FromToken(tokens.lux_token_color_stext_sprimary);
-  style.text_secondary = FromToken(tokens.lux_token_color_stext_ssecondary);
-  style.accent = FromToken(tokens.lux_token_color_saccent_splayed);
-  style.focus_ring = FromToken(tokens.lux_token_player_sfocus_sring);
-  style.track = FromToken(tokens.lux_token_player_sseekbar_strack);
-  style.played = FromToken(tokens.lux_token_player_sseekbar_splayed);
-  style.buffered = FromToken(tokens.lux_token_color_stext_ssecondary);
-  style.idle.background =
-      FromToken(tokens.lux_token_player_sbutton_sbackground);
-  style.idle.foreground =
-      FromToken(tokens.lux_token_player_sbutton_sforeground);
-  style.hover.background =
-      FromToken(tokens.lux_token_player_sbutton_sbackground_shover);
-  style.hover.foreground =
-      FromToken(tokens.lux_token_player_sbutton_sforeground_shover);
+  style.tight = read.Pixels(TokenId::kSpacingTight);
+  style.small = read.Pixels(TokenId::kSpacingSmall);
+  style.medium = read.Pixels(TokenId::kSpacingMedium);
+  style.large = read.Pixels(TokenId::kSpacingLarge);
+  style.extra_large = read.Pixels(TokenId::kSpacingExtra_large);
+  style.target = read.Pixels(TokenId::kTargetMinimum);
+  style.radius_small = read.Pixels(TokenId::kRadiusSmall);
+  style.radius_medium = read.Pixels(TokenId::kRadiusMedium);
+  style.radius_large = read.Pixels(TokenId::kRadiusLarge);
+  style.radius_pill = read.Pixels(TokenId::kRadiusPill);
+  style.button_radius = read.Pixels(TokenId::kPlayerButtonRadius);
+  style.font_body = read.Pixels(TokenId::kTypographyFont_sizeBody);
+  style.font_title = read.Pixels(TokenId::kTypographyFont_sizeTitle);
+  style.font_caption = read.Pixels(TokenId::kTypographyFont_sizeCaption);
+  style.disabled_opacity = read.Number(TokenId::kOpacityDisabled);
+  style.scrim = read.Colour(TokenId::kColorSurfaceScrim);
+  style.elevated = read.Colour(TokenId::kColorSurfaceElevated);
+  style.border = read.Colour(TokenId::kColorBorderSubtle);
+  style.text_primary = read.Colour(TokenId::kColorTextPrimary);
+  style.text_secondary = read.Colour(TokenId::kColorTextSecondary);
+  style.accent = read.Colour(TokenId::kColorAccentPlayed);
+  style.focus_ring = read.Colour(TokenId::kPlayerFocusRing);
+  style.track = read.Colour(TokenId::kPlayerSeekbarTrack);
+  style.played = read.Colour(TokenId::kPlayerSeekbarPlayed);
+  style.buffered = read.Colour(TokenId::kColorTextSecondary);
+  style.idle.background = read.Colour(TokenId::kPlayerButtonBackground);
+  style.idle.foreground = read.Colour(TokenId::kPlayerButtonForeground);
+  style.hover.background = read.Colour(TokenId::kPlayerButtonBackgroundHover);
+  style.hover.foreground = read.Colour(TokenId::kPlayerButtonForegroundHover);
   style.pressed.background =
-      FromToken(tokens.lux_token_player_sbutton_sbackground_spressed);
+      read.Colour(TokenId::kPlayerButtonBackgroundPressed);
   style.pressed.foreground =
-      FromToken(tokens.lux_token_player_sbutton_sforeground_spressed);
-  style.focus.background =
-      FromToken(tokens.lux_token_player_sbutton_sbackground_sfocus);
-  style.focus.foreground =
-      FromToken(tokens.lux_token_player_sbutton_sforeground_sfocus);
+      read.Colour(TokenId::kPlayerButtonForegroundPressed);
+  style.focus.background = read.Colour(TokenId::kPlayerButtonBackgroundFocus);
+  style.focus.foreground = read.Colour(TokenId::kPlayerButtonForegroundFocus);
   style.disabled.background =
-      FromToken(tokens.lux_token_player_sbutton_sbackground_sdisabled);
+      read.Colour(TokenId::kPlayerButtonBackgroundDisabled);
   style.disabled.foreground =
-      FromToken(tokens.lux_token_player_sbutton_sforeground_sdisabled);
-  style.fade_us = Microseconds(tokens.lux_token_motion_sduration_smedium);
+      read.Colour(TokenId::kPlayerButtonForegroundDisabled);
+  style.fade_us = read.Microseconds(TokenId::kMotionDurationMedium);
   style.spinner_period_us =
-      Microseconds(tokens.lux_token_motion_sduration_slong) * 3;
-  style.easing = tokens.lux_token_motion_seasing_sstandard;
+      read.Microseconds(TokenId::kMotionDurationLong) * kSpinnerDurations;
+  style.easing = read.Easing(TokenId::kMotionEasingStandard);
   return style;
 }
 

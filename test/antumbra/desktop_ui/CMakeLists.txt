@@ -5,7 +5,8 @@ add_executable(desktop_ui_unit_test accessibility_publisher_test.cc
   accessibility_tree_test.cc accessibility_update_test.cc font_memory_test.cc
   interface_fonts_test.cc unit_test.cc)
 target_compile_definitions(desktop_ui_unit_test PRIVATE
-  LUX_UI_CAPTION_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/captions")
+  LUX_UI_CAPTION_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/captions"
+  LUX_UI_LAYOUT_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tools/design/fixtures")
 target_include_directories(desktop_ui_unit_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"
   "${PROJECT_SOURCE_DIR}/umbra/player/internal_include"
@@ -37,6 +38,7 @@ target_include_directories(desktop_ui_golden_test PRIVATE
   "${PROJECT_SOURCE_DIR}/test/penumbra_desktop")
 target_compile_definitions(desktop_ui_golden_test PRIVATE
   LUX_UI_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
+  LUX_UI_LAYOUT_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tools/design/fixtures"
   LUX_UI_CAPTION_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/captions"
   LUX_UI_FONT_COLLECTION="${PROJECT_SOURCE_DIR}/test/fuzz/caption_font_fuzzer/corpus/mixed_collection"
   LUX_UI_ACTUAL_DIR="${CMAKE_CURRENT_BINARY_DIR}/actual")

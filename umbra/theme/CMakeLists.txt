@@ -53,7 +53,8 @@ add_library(umbra_theme STATIC
   svg_path.cc
   svg_shape.cc
   svg_writer.cc
-  theme_files.cc)
+  theme_files.cc
+  token_value.cc)
 add_library(umbra::theme ALIAS umbra_theme)
 set_target_properties(umbra_theme PROPERTIES EXPORT_NAME "umbra::theme")
 target_include_directories(umbra_theme PUBLIC

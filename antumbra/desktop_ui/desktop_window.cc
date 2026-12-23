@@ -30,6 +30,7 @@
 #include "lux/desktop_ui/accessibility_bridge.h"
 #include "lux/desktop_ui/caption_frame.h"
 #include "lux/desktop_ui/compose.h"
+#include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window_access.h"
 #include "lux/desktop_ui/motion.h"
@@ -55,6 +56,7 @@
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
+#include "umbra/theme/resolver.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/types.h"
@@ -207,6 +209,10 @@ class DesktopWindow::Impl final
     const bool rtl = SystemRightToLeft();
     options.config = umbra::player_ui::UiConfigFromSettings(
         player, umbra::ui::Layout::kDesktop, rtl);
+    theme_request_ = ThemeRequestFrom(
+        umbra::player::internal::SettingsAccess::Snapshot(player.settings()));
+    OpenTheme();
+    options.config.theme_layout = theme_.layout;
     options.post_delayed_task = [this](std::function<void()> task,
                                        umbra::ui::Micros delay_us) {
       static_cast<void>(umbra::player::internal::PostControlTask(
@@ -216,8 +222,9 @@ class DesktopWindow::Impl final
                                                     std::move(options));
     config_watch_ = umbra::player_ui::WatchUiConfig(
         player, umbra::ui::Layout::kDesktop, rtl,
-        [driver = driver_.get()](umbra::ui::UiConfig updated) {
-          driver->SetConfig(std::move(updated));
+        [this](umbra::ui::UiConfig updated) {
+          updated.theme_layout = theme_.layout;
+          driver_->SetConfig(std::move(updated));
         });
   }
 
@@ -364,6 +371,12 @@ class DesktopWindow::Impl final
 
   [[nodiscard]] const DesktopUi* Ui() const { return ui_.get(); }
 
+  [[nodiscard]] internal::ActiveTheme Theme() const {
+    return {.theme = theme_.id,
+            .layout =
+                theme_.layout == nullptr ? std::string() : theme_.layout->name};
+  }
+
   [[nodiscard]] const DrawList* DrawCommands() const {
     return ui_ == nullptr ? nullptr : &ui_->GetDrawList();
   }
@@ -483,7 +496,7 @@ class DesktopWindow::Impl final
       RefreshCaptionFrame(player_, *port_, *ui_, frame.media_time,
                           platform_preferences_);
     }
-    RefreshMotion();
+    RefreshAppearance();
     frame.animated = ui_->Frame();
     if (alive.Expired()) {
       return std::nullopt;
@@ -496,14 +509,66 @@ class DesktopWindow::Impl final
     return frame;
   }
 
-  void RefreshMotion() {
-    const auto preference =
-        umbra::player::internal::SettingsAccess::Snapshot(player_.settings())
-            .Get(umbra::settings::kUiMotionReduce);
+  static ThemeRequest ThemeRequestFrom(
+      const umbra::settings::Snapshot& snapshot) {
+    return ThemeRequest{
+        .id = snapshot.Get(umbra::settings::kUiThemeId),
+        .options = snapshot.Get(umbra::settings::kUiThemeOptions),
+        .layout = snapshot.Get(umbra::settings::kUiLayoutDesktop)};
+  }
+
+  void OpenTheme() {
+    absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(theme_request_);
+    if (!opened.ok()) {
+      LUX_LOG(kRender, kError)
+          << "Cannot open a theme: " << opened.status().message();
+      theme_ = {};
+      return;
+    }
+    theme_ = *std::move(opened);
+    for (const std::string& problem : theme_.problems) {
+      LUX_LOG(kRender, kWarning) << "Theme: " << problem;
+    }
+  }
+
+  void ApplyTheme() {
+    if (theme_.resolver == nullptr) {
+      return;
+    }
+    umbra::theme::Selection selection;
+    selection.contexts = ui_->Theme().contexts;
+    selection.options = theme_request_.options;
+    const absl::Status applied = ui_->SetTheme(theme_.resolver, selection);
+    if (!applied.ok()) {
+      LUX_LOG(kRender, kWarning)
+          << "Cannot apply the theme options: " << applied.message();
+      selection.options.clear();
+      static_cast<void>(ui_->SetTheme(theme_.resolver, std::move(selection)));
+    }
+  }
+
+  void RefreshTheme(const umbra::settings::Snapshot& snapshot) {
+    ThemeRequest request = ThemeRequestFrom(snapshot);
+    if (request == theme_request_) {
+      return;
+    }
+    theme_request_ = std::move(request);
+    OpenTheme();
+    umbra::ui::UiConfig config = driver_->Config();
+    config.theme_layout = theme_.layout;
+    driver_->SetConfig(std::move(config));
+    ApplyTheme();
+  }
+
+  void RefreshAppearance() {
+    const umbra::settings::Snapshot snapshot =
+        umbra::player::internal::SettingsAccess::Snapshot(player_.settings());
+    RefreshTheme(snapshot);
+    const auto preference = snapshot.Get(umbra::settings::kUiMotionReduce);
     const bool system_reduced =
         preference == umbra::settings::UiMotionReduce::kPlatform &&
         system_motion_.Reduced(driver_->NowMicros());
-    ui_->SetMotion(ResolveMotion(preference, system_reduced));
+    ui_->SetReducedMotion(ReducesMotion(preference, system_reduced));
   }
 
   void PresentFrame(std::int64_t lead_us) {
@@ -624,11 +689,15 @@ class DesktopWindow::Impl final
 
   void InitialiseUi() {
     absl::StatusOr<std::unique_ptr<DesktopUi>> created =
-        DesktopUi::Create(*presenter_, *driver_, DesktopUiOptions{});
+        DesktopUi::Create(*presenter_, *driver_,
+                          DesktopUiOptions{.theme = theme_.resolver,
+                                           .selection = {},
+                                           .locale = Locale::kEnglish});
     if (!created.ok()) {
       return;
     }
     ui_ = std::move(*created);
+    ApplyTheme();
     DesktopUi* const ui = ui_.get();
     ui_->SetAccessibilityBridge(CreatePlatformAccessibilityBridge(
         window_->window->get(), [ui](const AccessibilityRequest& request) {
@@ -696,6 +765,8 @@ class DesktopWindow::Impl final
   penumbra::desktop::WindowPresenter* presenter_ = nullptr;
   umbra::player_ui::PlayerUiAdapter adapter_;
   std::unique_ptr<umbra::ui::UiDriver> driver_;
+  ThemeRequest theme_request_;
+  DesktopTheme theme_;
 #ifdef LUX_DESKTOP_ADS
   std::shared_ptr<umbra::ads::BeaconDispatcher> ad_beacons_;
   std::unique_ptr<DesktopAdSession> ad_session_;
@@ -784,6 +855,11 @@ std::uint64_t internal::DesktopWindowAccess::RefreshCount(
 std::uint64_t internal::DesktopWindowAccess::EventCount(
     const DesktopWindow& window) {
   return window.impl_->EventCount();
+}
+
+internal::ActiveTheme internal::DesktopWindowAccess::Theme(
+    const DesktopWindow& window) {
+  return window.impl_->Theme();
 }
 
 const DesktopUi* internal::DesktopWindowAccess::Ui(

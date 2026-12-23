@@ -18,6 +18,7 @@
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
 #include "umbra/base/error_catalogue.h"
+#include "umbra/theme/layout.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
@@ -30,22 +31,7 @@ using umbra::ui::ControlView;
 using umbra::ui::Slot;
 
 constexpr float kVolumeSliderTargets = 3;
-
-struct Item {
-  const ControlView* control = nullptr;
-  float width = 0;
-};
-
-float Total(const std::vector<Item>& items, float gap) {
-  float total = 0;
-  for (const Item& item : items) {
-    total += item.width;
-  }
-  if (!items.empty()) {
-    total += gap * static_cast<float>(items.size() - 1);
-  }
-  return total;
-}
+constexpr float kProgressTargets = 3;
 
 float LineHeight(const FontMetrics& metrics, float font_size) {
   return (metrics.ascent + metrics.descent) * font_size;
@@ -296,6 +282,439 @@ void PlaceContentElements(Layout& layout, const LayoutInput& input,
   }
 }
 
+void ReserveDigits(std::string& text) {
+  for (char& character : text) {
+    if (character >= '0' && character <= '9') {
+      character = '0';
+    }
+  }
+}
+
+std::string LiveClockText(const umbra::ui::SeekBarSection& seek_bar,
+                          std::int64_t position_us,
+                          const StringCatalogue& catalogue, bool reserve) {
+  if (seek_bar.at_live_edge && !reserve) {
+    return {};
+  }
+  const std::int64_t span = seek_bar.window_end_us - seek_bar.window_start_us;
+  const std::int64_t behind =
+      reserve ? span
+              : std::max<std::int64_t>(seek_bar.window_end_us - position_us, 0);
+  std::string text = FormatClock(behind, behind >= kMicrosecondsPerHour);
+  if (reserve) {
+    ReserveDigits(text);
+  }
+  return catalogue.Resolve(
+      "time.behind_live",
+      {umbra::ui::TextArg{.name = "clock", .value = std::move(text)}});
+}
+
+enum class ElementKind { kControl, kSeek, kTime, kSpace };
+
+struct Element {
+  ElementKind kind = ElementKind::kSpace;
+  const ControlView* control = nullptr;
+  TimeSide side = TimeSide::kPrimary;
+  float width = 0;
+};
+
+struct RowPlan {
+  std::vector<Element> start;
+  std::optional<Element> flex;
+  std::vector<Element> end;
+  bool split = false;
+};
+
+struct RegionPlan {
+  std::vector<RowPlan> rows;
+  bool surface = false;
+};
+
+float Total(const std::vector<Element>& elements, float gap) {
+  float total = 0;
+  for (const Element& element : elements) {
+    total += element.width;
+  }
+  if (!elements.empty()) {
+    total += gap * static_cast<float>(elements.size() - 1);
+  }
+  return total;
+}
+
+bool HoldsContent(const umbra::ui::LayoutRowView& row) {
+  return std::ranges::any_of(row.items, [](const auto& item) {
+    return item.kind != umbra::theme::LayoutItemKind::kSpacer &&
+           item.kind != umbra::theme::LayoutItemKind::kTitle;
+  });
+}
+
+umbra::ui::LayoutItemView Item(umbra::theme::LayoutItemKind kind, bool grow) {
+  return umbra::ui::LayoutItemView{
+      .kind = kind, .slot = {}, .grow = grow, .controls = {}};
+}
+
+Element ControlElement(ElementKind kind, const ControlView* control,
+                       float width) {
+  return Element{.kind = kind,
+                 .control = control,
+                 .side = TimeSide::kPrimary,
+                 .width = width};
+}
+
+std::vector<umbra::ui::LayoutRegionView> TwoRows(
+    const std::vector<ControlView>& controls) {
+  using umbra::theme::LayoutItemKind;
+  using umbra::ui::LayoutItemView;
+  LayoutItemView progress = Item(LayoutItemKind::kProgress, true);
+  LayoutItemView leading = Item(LayoutItemKind::kSlot, false);
+  LayoutItemView trailing = Item(LayoutItemKind::kSlot, false);
+  for (const ControlView& control : controls) {
+    LayoutItemView* item = &trailing;
+    if (control.slot == Slot::kProgress) {
+      item = &progress;
+    } else if (control.slot == Slot::kLeading) {
+      item = &leading;
+    }
+    item->controls.push_back(control.id);
+  }
+  return {umbra::ui::LayoutRegionView{
+      .name = "bottom",
+      .surface = "band",
+      .rows = {
+          umbra::ui::LayoutRowView{.items = {std::move(progress)}},
+          umbra::ui::LayoutRowView{
+              .items = {
+                  std::move(leading), Item(LayoutItemKind::kTimePrimary, false),
+                  Item(LayoutItemKind::kSpacer, true), std::move(trailing)}}}}};
+}
+
+class Packer {
+ public:
+  explicit Packer(const LayoutInput& input)
+      : input_(&input),
+        style_(input.style),
+        view_model_(input.view_model),
+        metrics_(input.shaper->Metrics()),
+        rtl_(input.view_model->modes.control_bar_rtl) {}
+
+  Layout Run() {
+    layout_.viewport = input_->viewport;
+    const std::vector<umbra::ui::LayoutRegionView> regions =
+        view_model_->layout.active ? view_model_->layout.regions
+                                   : TwoRows(view_model_->controls.controls);
+    has_clock_ = std::ranges::any_of(
+        view_model_->controls.controls, [](const ControlView& control) {
+          return control.visible && control.id == ControlId::kSeekBar;
+        });
+    layout_.combined_time =
+        !HasItem(regions, umbra::theme::LayoutItemKind::kTimePrimary) ||
+        !HasItem(regions, umbra::theme::LayoutItemKind::kTimeSecondary);
+    const RegionPlan top = Plan(regions, "top");
+    const RegionPlan centre = Plan(regions, "centre");
+    RegionPlan bottom = Plan(regions, "bottom");
+    RegionPlan edge = Plan(regions, "edge");
+    PlaceAdBand(bottom.rows.empty() && !edge.rows.empty() ? edge : bottom);
+    PlaceRegions(top, centre, bottom, edge);
+    PlaceContentElements(layout_, *input_, *style_, layout_.band.height);
+    layout_.menu = PlaceMenu(*input_, layout_);
+    return std::move(layout_);
+  }
+
+ private:
+  static bool HasItem(const std::vector<umbra::ui::LayoutRegionView>& regions,
+                      umbra::theme::LayoutItemKind kind) {
+    return std::ranges::any_of(regions, [kind](const auto& region) {
+      return std::ranges::any_of(region.rows, [kind](const auto& row) {
+        return std::ranges::any_of(
+            row.items, [kind](const auto& item) { return item.kind == kind; });
+      });
+    });
+  }
+
+  [[nodiscard]] const ControlView* Visible(ControlId id) const {
+    const ControlView* control =
+        umbra::ui::FindControl(view_model_->controls.controls, id);
+    return control != nullptr && control->visible ? control : nullptr;
+  }
+
+  [[nodiscard]] float ClockWidth(TimeSide side) const {
+    const std::string text =
+        TimeText(view_model_->seek_bar, view_model_->progress.time_mode, side,
+                 layout_.combined_time, 0, *input_->catalogue, true);
+    return text.empty()
+               ? 0.0F
+               : input_->shaper->ShapeClock(text).advance * style_->font_body;
+  }
+
+  [[nodiscard]] std::vector<Element> Elements(
+      const umbra::ui::LayoutItemView& item) const {
+    using umbra::theme::LayoutItemKind;
+    std::vector<Element> elements;
+    switch (item.kind) {
+      case LayoutItemKind::kProgress:
+      case LayoutItemKind::kSlot:
+        for (const ControlId id : item.controls) {
+          const ControlView* control = Visible(id);
+          if (control == nullptr) {
+            continue;
+          }
+          const bool seek = id == ControlId::kSeekBar;
+          elements.push_back(ControlElement(
+              seek ? ElementKind::kSeek : ElementKind::kControl, control,
+              seek ? style_->target * kProgressTargets
+                   : ControlWidth(*control, *input_, *style_)));
+        }
+        break;
+      case LayoutItemKind::kTimePrimary:
+      case LayoutItemKind::kTimeSecondary: {
+        const TimeSide side =
+            layout_.combined_time || item.kind == LayoutItemKind::kTimePrimary
+                ? TimeSide::kPrimary
+                : TimeSide::kSecondary;
+        const float width = has_clock_ ? ClockWidth(side) : 0.0F;
+        if (width > 0) {
+          elements.push_back(Element{.kind = ElementKind::kTime,
+                                     .control = nullptr,
+                                     .side = side,
+                                     .width = width});
+        }
+        break;
+      }
+      case LayoutItemKind::kSpacer:
+        if (!item.grow) {
+          elements.push_back(
+              ControlElement(ElementKind::kSpace, nullptr, style_->small));
+        }
+        break;
+      case LayoutItemKind::kTitle:
+        break;
+    }
+    return elements;
+  }
+
+  [[nodiscard]] RowPlan PlanRow(const umbra::ui::LayoutRowView& row) const {
+    using umbra::theme::LayoutItemKind;
+    const bool grows = std::ranges::any_of(
+        row.items, [](const auto& item) { return item.grow; });
+    RowPlan plan;
+    for (const umbra::ui::LayoutItemView& item : row.items) {
+      std::vector<Element> elements = Elements(item);
+      const bool flexes =
+          !plan.split &&
+          (grows ? item.grow : item.kind == LayoutItemKind::kProgress);
+      std::vector<Element>& side = plan.split ? plan.end : plan.start;
+      if (!flexes) {
+        side.insert(side.end(), elements.begin(), elements.end());
+        continue;
+      }
+      plan.split = true;
+      if (item.kind == LayoutItemKind::kProgress && !elements.empty()) {
+        plan.flex = elements.front();
+      } else if (item.kind == LayoutItemKind::kSlot) {
+        plan.start.insert(plan.start.end(), elements.begin(), elements.end());
+      } else {
+        plan.end.insert(plan.end.end(), elements.begin(), elements.end());
+      }
+    }
+    return plan;
+  }
+
+  [[nodiscard]] RegionPlan Plan(
+      const std::vector<umbra::ui::LayoutRegionView>& regions,
+      std::string_view name) const {
+    RegionPlan plan;
+    for (const umbra::ui::LayoutRegionView& region : regions) {
+      if (region.name != name) {
+        continue;
+      }
+      plan.surface = !region.surface.empty();
+      for (const umbra::ui::LayoutRowView& row : region.rows) {
+        if (HoldsContent(row)) {
+          plan.rows.push_back(PlanRow(row));
+        }
+      }
+    }
+    return plan;
+  }
+
+  void PlaceAdBand(RegionPlan& region) const {
+    for (const ControlId id : view_model_->layout.ad_band) {
+      const ControlView* control = Visible(id);
+      if (control == nullptr) {
+        continue;
+      }
+      if (region.rows.empty()) {
+        RowPlan row;
+        row.split = true;
+        region.rows.push_back(std::move(row));
+      }
+      std::vector<Element>& side = id == ControlId::kSkipAd
+                                       ? region.rows.back().end
+                                       : region.rows.back().start;
+      side.push_back(ControlElement(ElementKind::kControl, control,
+                                    ControlWidth(*control, *input_, *style_)));
+    }
+  }
+
+  [[nodiscard]] float RowsHeight(const RegionPlan& region) const {
+    return style_->target * static_cast<float>(region.rows.size());
+  }
+
+  [[nodiscard]] float PaddedHeight(const RegionPlan& region) const {
+    return region.rows.empty()
+               ? 0.0F
+               : style_->small + RowsHeight(region) + style_->small;
+  }
+
+  void AddSurface(const RegionPlan& region, const Rect& area) {
+    if (region.surface && !area.Empty()) {
+      layout_.surfaces.push_back(area);
+    }
+  }
+
+  void PlaceRows(const RegionPlan& region, float top, bool centred,
+                 bool flush) {
+    for (const RowPlan& row : region.rows) {
+      PlaceRow(row, top, centred, flush);
+      top += style_->target;
+    }
+  }
+
+  void PlaceRegions(const RegionPlan& top, const RegionPlan& centre,
+                    const RegionPlan& bottom, const RegionPlan& edge) {
+    const float width = input_->viewport.width;
+    const float height = input_->viewport.height;
+    const float edge_height = RowsHeight(edge);
+    const float bottom_height = PaddedHeight(bottom);
+    const float bottom_y = height - edge_height - bottom_height;
+    layout_.band = Rect{0, bottom_y, width, bottom_height + edge_height};
+    PlaceAdElements(layout_, *input_, *style_, metrics_, style_->medium,
+                    style_->target);
+    const Rect top_area{0, 0, width, PaddedHeight(top)};
+    const float centre_height = RowsHeight(centre);
+    const Rect centre_area{0, (height - centre_height) / 2, width,
+                           centre_height};
+    AddSurface(top, top_area);
+    AddSurface(centre, centre_area);
+    AddSurface(bottom, Rect{0, bottom_y, width, bottom_height});
+    AddSurface(edge, Rect{0, height - edge_height, width, edge_height});
+    if (view_model_->modes.ad_active && !bottom.surface && !edge.surface &&
+        !layout_.band.Empty()) {
+      layout_.surfaces.push_back(layout_.band);
+    }
+    for (const Rect& area : {top_area, centre_area}) {
+      if (!area.Empty()) {
+        layout_.areas.push_back(area);
+      }
+    }
+    PlaceRows(top, style_->small, false, false);
+    PlaceRows(centre, centre_area.y, true, false);
+    PlaceRows(bottom, bottom_y + style_->small, false, false);
+    PlaceRows(edge, height - edge_height, false, true);
+  }
+
+  static void DropFirst(std::vector<Element>& elements, auto predicate) {
+    const auto found = std::ranges::find_if(elements, predicate);
+    if (found != elements.end()) {
+      elements.erase(found);
+    }
+  }
+
+  void Fit(std::vector<Element>& elements, float budget) const {
+    const float gap = style_->tight;
+    if (Total(elements, gap) > budget) {
+      DropFirst(elements, [](const Element& element) {
+        return element.control != nullptr &&
+               element.control->kind == ControlKind::kSlider;
+      });
+    }
+    if (Total(elements, gap) > budget) {
+      DropFirst(elements, [](const Element& element) {
+        return element.kind == ElementKind::kTime;
+      });
+    }
+    while (!elements.empty() && Total(elements, gap) > budget) {
+      elements.pop_back();
+    }
+  }
+
+  void PlaceElement(const Element& element, const Rect& hit) {
+    switch (element.kind) {
+      case ElementKind::kControl:
+        layout_.controls.push_back(
+            PlaceAny(*element.control, hit, *input_, *style_, metrics_));
+        break;
+      case ElementKind::kSeek:
+        layout_.controls.push_back(
+            PlaceControl(*element.control, hit, *style_, rtl_));
+        break;
+      case ElementKind::kTime: {
+        const bool primary = element.side == TimeSide::kPrimary;
+        (primary ? layout_.time_box : layout_.secondary_time_box) = hit;
+        (primary ? layout_.time_baseline : layout_.secondary_time_baseline) =
+            BaselineIn(metrics_, style_->font_body, hit.y, hit.height);
+        layout_.time_font_size = style_->font_body;
+        break;
+      }
+      case ElementKind::kSpace:
+        break;
+    }
+  }
+
+  void PlaceSide(const std::vector<Element>& elements, const Rect& row,
+                 float cursor) {
+    for (const Element& element : elements) {
+      PlaceElement(element, Rect{row.FromStart(cursor, element.width, rtl_),
+                                 row.y, element.width, row.height});
+      cursor += element.width + style_->tight;
+    }
+  }
+
+  void PlaceRow(const RowPlan& plan, float y, bool centred, bool flush) {
+    const Rect row{0, y, input_->viewport.width, style_->target};
+    const bool seek_only =
+        plan.flex.has_value() && plan.start.empty() && plan.end.empty();
+    const float pad = flush && seek_only ? 0.0F : style_->medium;
+    const float gap = style_->tight;
+    const float right = row.width - pad;
+    std::vector<Element> start = plan.start;
+    std::vector<Element> end = plan.end;
+    const float flex_width =
+        plan.flex.has_value() ? plan.flex->width + gap : 0.0F;
+    if (plan.flex.has_value()) {
+      Fit(end, right - pad - flex_width);
+    }
+    const float end_width = Total(end, gap);
+    Fit(start, right - end_width - gap - pad - flex_width);
+    const float start_width = Total(start, gap);
+    if (centred && !plan.split) {
+      PlaceSide(start, row, (row.width - start_width) / 2);
+      return;
+    }
+    PlaceSide(start, row, pad);
+    if (plan.flex.has_value()) {
+      const float from = pad + start_width + (start.empty() ? 0.0F : gap);
+      const float to = right - end_width - (end.empty() ? 0.0F : gap);
+      const float width = std::max(0.0F, to - from);
+      PlaceElement(*plan.flex, Rect{row.FromStart(from, width, rtl_), row.y,
+                                    width, row.height});
+      if (flush) {
+        Rect& track = layout_.controls.back().track;
+        track.y = row.Bottom() - track.height;
+      }
+    }
+    PlaceSide(end, row, right - end_width);
+  }
+
+  const LayoutInput* input_;
+  const Style* style_;
+  const umbra::ui::ViewModel* view_model_;
+  FontMetrics metrics_;
+  bool rtl_;
+  bool has_clock_ = false;
+  Layout layout_;
+};
+
 }
 
 const ControlLayout* Layout::Find(ControlId id) const {
@@ -330,33 +749,6 @@ double SliderFraction(const ControlLayout& control, float x) {
                     1.0);
 }
 
-namespace {
-
-std::string LiveClockText(const umbra::ui::SeekBarSection& seek_bar,
-                          std::int64_t position_us,
-                          const StringCatalogue& catalogue, bool reserve) {
-  if (seek_bar.at_live_edge && !reserve) {
-    return {};
-  }
-  const std::int64_t span = seek_bar.window_end_us - seek_bar.window_start_us;
-  const std::int64_t behind =
-      reserve ? span
-              : std::max<std::int64_t>(seek_bar.window_end_us - position_us, 0);
-  std::string text = FormatClock(behind, behind >= kMicrosecondsPerHour);
-  if (reserve) {
-    for (char& character : text) {
-      if (character >= '0' && character <= '9') {
-        character = '0';
-      }
-    }
-  }
-  return catalogue.Resolve(
-      "time.behind_live",
-      {umbra::ui::TextArg{.name = "clock", .value = std::move(text)}});
-}
-
-}
-
 std::string ClockText(const umbra::ui::SeekBarSection& seek_bar,
                       std::int64_t position_us,
                       const StringCatalogue& catalogue, bool reserve) {
@@ -370,113 +762,64 @@ std::string ClockText(const umbra::ui::SeekBarSection& seek_bar,
       seek_bar.duration_known ? seek_bar.duration_us : 0, with_hours);
   std::string text = absl::StrCat(elapsed, " / ", total);
   if (reserve) {
-    for (char& character : text) {
-      if (character >= '0' && character <= '9') {
-        character = '0';
-      }
-    }
+    ReserveDigits(text);
   }
   return text;
 }
 
-Layout ComputeLayout(const LayoutInput& input) {
-  const Style style = StyleOf(*input.tokens);
-  const umbra::ui::ViewModel& view_model = *input.view_model;
-  const FontMetrics metrics = input.shaper->Metrics();
-  Layout layout;
-  layout.viewport = input.viewport;
-  const float width = input.viewport.width;
-  const float height = input.viewport.height;
-  const bool rtl = view_model.modes.control_bar_rtl;
-  const float pad = style.medium;
-  const float seek_height = style.target;
-  const float band_height =
-      style.small + seek_height + style.target + style.small;
-  layout.band = Rect{0, height - band_height, width, band_height};
-  PlaceAdElements(layout, input, style, metrics, pad, seek_height);
-  const float seek_y = layout.band.y + style.small;
-  const float row_y = seek_y + seek_height;
-
-  std::vector<Item> leading;
-  std::vector<Item> trailing;
-  for (const ControlView& control : view_model.controls.controls) {
-    if (!control.visible) {
-      continue;
-    }
-    if (control.slot == Slot::kProgress) {
-      layout.controls.push_back(PlaceControl(
-          control, Rect{pad, seek_y, width - (2 * pad), seek_height}, style,
-          rtl));
-    } else if (control.slot == Slot::kLeading) {
-      leading.push_back(Item{.control = &control,
-                             .width = ControlWidth(control, input, style)});
-    } else {
-      trailing.push_back(Item{.control = &control, .width = style.target});
-    }
-  }
-  const bool has_clock = std::ranges::any_of(
-      view_model.controls.controls, [](const ControlView& control) {
-        return control.visible && control.slot == Slot::kProgress;
-      });
-  const std::string clock =
-      ClockText(view_model.seek_bar, 0, *input.catalogue, true);
-  const float clock_width =
-      input.shaper->ShapeClock(clock).advance * style.font_body;
-  if (has_clock) {
-    leading.push_back(Item{.control = nullptr, .width = clock_width});
-  }
-
-  const float gap = style.tight;
-  const float trailing_width = Total(trailing, gap);
-  const float trailing_x = width - pad - trailing_width;
-  const float budget = trailing_x - gap - pad;
-  const auto drop_first = [&](auto predicate) {
-    const auto found = std::ranges::find_if(leading, predicate);
-    if (found != leading.end()) {
-      leading.erase(found);
-    }
-  };
-  if (Total(leading, gap) > budget) {
-    drop_first([](const Item& item) {
-      return item.control != nullptr &&
-             item.control->kind == ControlKind::kSlider;
-    });
-  }
-  if (Total(leading, gap) > budget) {
-    drop_first([](const Item& item) { return item.control == nullptr; });
-  }
-  while (!leading.empty() && Total(leading, gap) > budget) {
-    leading.pop_back();
-  }
-
-  float cursor = pad;
-  for (const Item& item : leading) {
-    const Rect hit{layout.band.FromStart(cursor, item.width, rtl), row_y,
-                   item.width, style.target};
-    if (item.control != nullptr) {
-      layout.controls.push_back(
-          PlaceAny(*item.control, hit, input, style, metrics));
-    } else {
-      layout.time_box = hit;
-      layout.time_font_size = style.font_body;
-      layout.time_baseline =
-          BaselineIn(metrics, style.font_body, row_y, style.target);
-    }
-    cursor += item.width + gap;
-  }
-  cursor = trailing_x;
-  for (const Item& item : trailing) {
-    layout.controls.push_back(
-        PlaceControl(*item.control,
-                     Rect{layout.band.FromStart(cursor, item.width, rtl), row_y,
-                          item.width, style.target},
-                     style, rtl));
-    cursor += item.width + gap;
-  }
-
-  PlaceContentElements(layout, input, style, band_height);
-  layout.menu = PlaceMenu(input, layout);
-  return layout;
+bool Layout::InBand(Point point) const {
+  return band.Contains(point) ||
+         std::ranges::any_of(
+             areas, [point](const Rect& area) { return area.Contains(point); });
 }
+
+std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
+                     umbra::ui::TimeMode mode, TimeSide side, bool combined,
+                     std::int64_t position_us, const StringCatalogue& catalogue,
+                     bool reserve) {
+  const bool primary = side == TimeSide::kPrimary;
+  if (seek_bar.live) {
+    return primary ? LiveClockText(seek_bar, position_us, catalogue, reserve)
+                   : std::string();
+  }
+  const bool with_hours =
+      seek_bar.duration_known && seek_bar.duration_us >= kMicrosecondsPerHour;
+  const std::int64_t duration =
+      seek_bar.duration_known ? seek_bar.duration_us : 0;
+  const std::string elapsed = FormatClock(position_us, with_hours);
+  const std::string total = FormatClock(duration, with_hours);
+  const std::string remaining = absl::StrCat(
+      "-", FormatClock(std::max<std::int64_t>(duration - position_us, 0),
+                       with_hours));
+  std::string text;
+  switch (mode) {
+    case umbra::ui::TimeMode::kElapsedTotal:
+      text = primary ? absl::StrCat(elapsed, " / ", total) : std::string();
+      break;
+    case umbra::ui::TimeMode::kElapsedRemaining:
+      text = primary ? absl::StrCat(elapsed, " / ", remaining) : std::string();
+      break;
+    case umbra::ui::TimeMode::kSplitTotal:
+    case umbra::ui::TimeMode::kSplitRemaining: {
+      const std::string& far_end =
+          mode == umbra::ui::TimeMode::kSplitTotal ? total : remaining;
+      if (!primary) {
+        text = far_end;
+      } else {
+        text = combined ? absl::StrCat(elapsed, " / ", far_end) : elapsed;
+      }
+      break;
+    }
+    case umbra::ui::TimeMode::kRemaining:
+      text = primary ? remaining : std::string();
+      break;
+  }
+  if (reserve) {
+    ReserveDigits(text);
+  }
+  return text;
+}
+
+Layout ComputeLayout(const LayoutInput& input) { return Packer(input).Run(); }
 
 }

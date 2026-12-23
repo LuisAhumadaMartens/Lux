@@ -3,8 +3,8 @@
 
 #include <cstdint>
 
-#include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/geometry.h"
+#include "umbra/theme/resolver.h"
 
 namespace lux::desktop_ui {
 
@@ -46,10 +46,10 @@ struct Style {
   ButtonColours disabled;
   std::int64_t fade_us = 0;
   std::int64_t spinner_period_us = 0;
-  design_tokens::CubicBezier easing;
+  CubicBezier easing;
 };
 
-[[nodiscard]] Style StyleOf(const design_tokens::Tokens& tokens);
+[[nodiscard]] Style StyleOf(const umbra::theme::ResolvedTheme& theme);
 
 }
 

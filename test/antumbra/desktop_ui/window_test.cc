@@ -537,7 +537,7 @@ TEST_F(DesktopWindowLifetimeTest, TheMotionSettingReachesTheNextFrame) {
   }
   const auto fade_us = [this] {
     const DesktopUi* ui = internal::DesktopWindowAccess::Ui(*window_);
-    return ui == nullptr ? -1 : StyleOf(ui->Tokens()).fade_us;
+    return ui == nullptr ? -1 : ui->CurrentStyle().fade_us;
   };
   ASSERT_FALSE(
       player_->settings().Set("ui.motion.reduce", std::string("always")));
@@ -550,6 +550,33 @@ TEST_F(DesktopWindowLifetimeTest, TheMotionSettingReachesTheNextFrame) {
   RunPendingTasks();
   static_cast<void>(window_->RenderFrame());
   EXPECT_GT(fade_us(), 0);
+}
+
+TEST_F(DesktopWindowLifetimeTest, TheThemeSettingsReachTheNextFrame) {
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  const auto active = [this] {
+    return internal::DesktopWindowAccess::Theme(*window_);
+  };
+  EXPECT_EQ(active().theme, "cat.lux.theme.classic");
+  EXPECT_EQ(active().layout, "two_row");
+
+  ASSERT_FALSE(
+      player_->settings().Set("ui.theme.id", std::string("cat.lux.absent")));
+  ASSERT_FALSE(
+      player_->settings().Set("ui.layout.desktop", std::string("absent")));
+  RunPendingTasks();
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_EQ(active().theme, "cat.lux.theme.classic");
+  EXPECT_EQ(active().layout, "two_row");
+  const DesktopUi* ui = internal::DesktopWindowAccess::Ui(*window_);
+  ASSERT_NE(ui, nullptr);
+  EXPECT_EQ(ui->Theme().id, "cat.lux.theme.classic");
+  EXPECT_TRUE(
+      internal::DesktopWindowAccess::Driver(*window_).Config().theme_layout !=
+      nullptr);
 }
 
 SDL_Event MouseButton(SDL_EventType type, float x, float y) {

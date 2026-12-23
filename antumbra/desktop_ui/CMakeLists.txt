@@ -15,6 +15,7 @@ add_library(antumbra_desktop_ui STATIC
   animation.cc
   caption_fonts.cc
   compose.cc
+  desktop_theme.cc
   desktop_ui.cc
   desktop_window.cc
   draw_list.cc
@@ -56,6 +57,7 @@ target_link_libraries(antumbra_desktop_ui
     umbra::base
     umbra::caption_layout
     umbra::caption_preferences
+    umbra::embedded_themes
     umbra::settings
     umbra::text_analysis
     umbra::observability

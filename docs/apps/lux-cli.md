@@ -52,7 +52,7 @@ The window uses the Antumbra desktop controls. `Space`, `k` and `MediaPlayPause`
 `--log-level` sets this player's runtime log threshold. `--trace` takes a comma-separated list of categories, such as `player,buffer`, and writes matching trace records to stderr as they occur.
 When supplied, these flags override `--set` assignments for their corresponding observability settings, regardless of argument order. Without a flag, the corresponding `--set` value or schema default applies.
 
-`--evidence <path>` writes the playback evidence log to a file, one JSON line per line, with the header first
+`--evidence <path>` writes the playback evidence log to a file, one JSON line per line, with the header first A windowed run also writes one `theme` line that names the theme and the layout in use, such as `{"kind":"theme","theme":"cat.lux.theme.classic","layout":"two_row"}`.
 (see [playback evidence](../architecture/playback-evidence.md)). The file is created before the player, so a path that
 cannot be written is a usage error (exit 2) and playback never starts. The player drains its log every 100 ms and once
 more when it is destroyed, and the tool flushes the file before it exits, also when playback fails. A run that cannot
