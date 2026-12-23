@@ -851,16 +851,23 @@ class DesktopPort final : public Port,
       DesktopPortOptions options,
       std::unique_ptr<CaptionAppearanceSource> caption_appearance) {
     auto log_sink = std::make_shared<StderrLogSink>();
-    auto transport = CurlHttpTransport::Create(
-        {.ca_bundle_path = options.ca_bundle_path,
-         .log = [log_sink](LogLevel level, std::string_view message) {
-           static_cast<void>(log_sink->Log(level, message));
-         }});
-    if (!transport.ok()) {
-      return transport.status();
+    std::shared_ptr<HttpTransport> transport = options.http_transport;
+    if (transport == nullptr) {
+      auto created = CurlHttpTransport::Create(
+          {.ca_bundle_path = options.ca_bundle_path,
+           .log = [log_sink](LogLevel level, std::string_view message) {
+             static_cast<void>(log_sink->Log(level, message));
+           }});
+      if (!created.ok()) {
+        return created.status();
+      }
+      transport = *std::move(created);
+    } else if (options.ca_bundle_path.has_value()) {
+      return absl::InvalidArgumentError(
+          "a CA bundle applies only to the port's own HTTP transport");
     }
     return std::unique_ptr<DesktopPort>(
-        new DesktopPort(std::move(options), std::move(*transport),
+        new DesktopPort(std::move(options), std::move(transport),
                         std::move(log_sink), std::move(caption_appearance)));
   }
 
@@ -1148,7 +1155,7 @@ class DesktopPort final : public Port,
 
   absl::StatusOr<std::shared_ptr<HttpTransport>> GetHttpTransport() override {
     const PortCallScope scope;
-    return std::static_pointer_cast<HttpTransport>(transport_);
+    return transport_;
   }
 
   std::shared_ptr<CryptoProvider> GetCryptoProvider() override {
@@ -1429,7 +1436,7 @@ class DesktopPort final : public Port,
   };
 
   DesktopPort(DesktopPortOptions options,
-              std::shared_ptr<CurlHttpTransport> transport,
+              std::shared_ptr<HttpTransport> transport,
               std::shared_ptr<StderrLogSink> log_sink,
               std::unique_ptr<CaptionAppearanceSource> caption_appearance)
       : options_(std::move(options)),
@@ -1485,7 +1492,7 @@ class DesktopPort final : public Port,
   DesktopPortOptions options_;
   std::shared_ptr<WindowBinding> binding_;
   bool presenter_warning_logged_ = false;
-  std::shared_ptr<CurlHttpTransport> transport_;
+  std::shared_ptr<HttpTransport> transport_;
   std::shared_ptr<StderrLogSink> log_sink_;
   std::shared_ptr<CryptoProvider> crypto_ =
       std::make_shared<OpenSslCryptoProvider>();
@@ -1567,8 +1574,9 @@ namespace penumbra {
 
 absl::StatusOr<std::unique_ptr<Port>> CreateDefaultPort(
     bool headless, const std::optional<std::string>& ca_bundle_path,
-    DisplayBox headless_display) {
+    DisplayBox headless_display, PortServices services) {
   desktop::DesktopPortOptions options;
+  options.http_transport = std::move(services.http_transport);
   options.headless = headless;
   options.headless_display = headless_display;
   options.ca_bundle_path = ca_bundle_path;

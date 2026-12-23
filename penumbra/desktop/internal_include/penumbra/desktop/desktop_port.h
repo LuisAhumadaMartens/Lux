@@ -16,6 +16,7 @@
 #include "penumbra/desktop/video/surface_path.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoder_types.h"
+#include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
@@ -63,6 +64,7 @@ struct DesktopPortOptions {
   SrtProviderOptions srt;
   BufferBudgets buffer_budgets;
   std::optional<std::string> ca_bundle_path;
+  std::shared_ptr<HttpTransport> http_transport;
   std::function<absl::StatusOr<std::unique_ptr<AudioSink>>()>
       audio_sink_factory;
   std::function<absl::StatusOr<std::unique_ptr<VideoSink>>(OutputMode)>
