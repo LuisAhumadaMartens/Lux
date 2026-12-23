@@ -83,6 +83,7 @@ PLAYER_BINDINGS = {
     "settings": (["getSetting", "setSetting", "setAppSetting", "resetUserSetting"], "Bound through the C ABI settings getters, setters and user reset."),
     "DispatchEvents": ([], "Bound as the drain that the player schedules on the JavaScript event loop when the engine notifies it."),
     "AddEventListener": ([], "Bound as EventTarget.addEventListener with the event names of LuxPlayerEventMap."),
+    "SetVideoOutput": (None, "Not applicable because it takes a native window, and a page draws into its own elements."),
 }
 
 TEXT_TRACK_BINDINGS = {
@@ -158,7 +159,7 @@ def report():
     check_classified("Player", player_declarations, PLAYER_BINDINGS)
     bindings = json.loads(BINDINGS.read_text(encoding="utf-8"))
     methods = {name for name, _ in bindings["methods"]}
-    unbound = sorted({member for members, _ in PLAYER_BINDINGS.values() for member in members} - methods)
+    unbound = sorted({member for members, _ in PLAYER_BINDINGS.values() for member in members or []} - methods)
     if unbound:
         raise RuntimeError("Player bindings name missing LuxPlayer members: " + ", ".join(unbound))
 
@@ -198,8 +199,9 @@ def report():
     ]
     for name in sorted(PLAYER_BINDINGS):
         members, reason = PLAYER_BINDINGS[name]
-        surface = ", ".join(f"`LuxPlayer.{member.split(' ')[-1]}`" for member in members) or "—"
-        lines.append(f"| `Player::{name}` | {surface} | Bound | {reason} |")
+        status = "Not applicable" if members is None else "Bound"
+        surface = ", ".join(f"`LuxPlayer.{member.split(' ')[-1]}`" for member in members or []) or "—"
+        lines.append(f"| `Player::{name}` | {surface} | {status} | {reason} |")
     lines.extend([
         "",
         "## Text track declarations",
