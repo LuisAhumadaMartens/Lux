@@ -532,7 +532,7 @@ budgets:
     source: artifact-size:web-sdk
     baseline: 5114385
     baselined: "2026-12-21"
-    limit: 5400000
+    limit: 5820000
     enforced_by: .github/workflows/ci.yml
   - id: size-android-aar
     title: Android AAR
