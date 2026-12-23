@@ -1,0 +1,205 @@
+name: Web ad matrix
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - .github/workflows/ad-matrix.yml
+      - antumbra/generated/design-tokens.css
+      - penumbra/web/**
+      - test/fixtures/web/av_sync/**
+      - test/fixtures/web/hls_switch/**
+      - test/umbra/demux/fixtures/abr_baseline_160x90.mp4
+      - test/umbra/demux/fixtures/abr_high_320x180.mp4
+      - test/umbra/demux/fixtures/progressive_faststart.mp4
+      - test/umbra/demux/fixtures/webm_vp8_vorbis.webm
+      - tools/compatibility/generate.py
+      - tools/site/.nvmrc
+      - tools/site/demo/profiles.mjs
+      - tools/site/package.json
+      - tools/site/pnpm-lock.yaml
+      - tools/site/pnpm-workspace.yaml
+      - tools/site/scripts/ad-matrix*
+      - umbra/ads/**
+      - umbra/ads_ui/**
+      - umbra/c_api/**
+      - umbra/ui/**
+      - web/**
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/ad-matrix.yml
+      - antumbra/generated/design-tokens.css
+      - penumbra/web/**
+      - test/fixtures/web/av_sync/**
+      - test/fixtures/web/hls_switch/**
+      - test/umbra/demux/fixtures/abr_baseline_160x90.mp4
+      - test/umbra/demux/fixtures/abr_high_320x180.mp4
+      - test/umbra/demux/fixtures/progressive_faststart.mp4
+      - test/umbra/demux/fixtures/webm_vp8_vorbis.webm
+      - tools/compatibility/generate.py
+      - tools/site/.nvmrc
+      - tools/site/demo/profiles.mjs
+      - tools/site/package.json
+      - tools/site/pnpm-lock.yaml
+      - tools/site/pnpm-workspace.yaml
+      - tools/site/scripts/ad-matrix*
+      - umbra/ads/**
+      - umbra/ads_ui/**
+      - umbra/c_api/**
+      - umbra/ui/**
+      - web/**
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      canary_drill:
+        description: Mask the ad in every scenario to prove the matrix fails
+        type: boolean
+        default: false
+      live:
+        description: Run the Google sample ad tags as well
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  LUX_AD_MATRIX_CANARY: ${{ inputs.canary_drill && '1' || '0' }}
+  LUX_AD_MATRIX_RESULT_DIR: ${{ github.workspace }}/ad-results
+  LUX_AD_MATRIX_TRACE_DIR: ${{ github.workspace }}/ad-traces
+
+concurrency:
+  group: ad-matrix-${{ github.event.pull_request.number && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  matrix:
+    name: Ad UX regression matrix
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
+      VCPKG_DISABLE_METRICS: "1"
+      CMAKE_BUILD_PARALLEL_LEVEL: "3"
+      VCPKG_MAX_CONCURRENCY: "3"
+    steps:
+      - name: Check out Lux
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: src
+          persist-credentials: false
+      - name: Read the pinned SDK and vcpkg baseline
+        id: pins
+        working-directory: src
+        run: |
+          emsdk="$(cat cmake/emsdk-version.txt)"
+          [[ "$emsdk" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "emsdk=$emsdk" >> "$GITHUB_OUTPUT"
+          test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
+      - name: Check out vcpkg at the manifest baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/vcpkg
+          ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
+          path: vcpkg
+          persist-credentials: false
+      - name: Install Emscripten SDK manager
+        env:
+          EMSDK: ${{ runner.temp }}/emsdk
+          EMSDK_MANAGER_COMMIT: 35659964bc2762fffec0d257997fb61475f765b7
+          EMSDK_MANAGER_SHA256: e3ef5e4a46753aecc700ec72f81abda6d0601a262c5afe2669323ce2721a22b8
+        run: |
+          archive="$RUNNER_TEMP/emsdk.tar.gz"
+          curl -fsSL --retry 3 "https://github.com/emscripten-core/emsdk/archive/${EMSDK_MANAGER_COMMIT}.tar.gz" -o "$archive"
+          echo "${EMSDK_MANAGER_SHA256}  $archive" | sha256sum --check --strict
+          mkdir -p "$EMSDK"
+          tar -xzf "$archive" -C "$EMSDK" --strip-components=1
+      - name: Build the WebAssembly engine
+        working-directory: src
+        env:
+          EMSDK: ${{ runner.temp }}/emsdk
+        run: |
+          "$EMSDK/emsdk" install "${{ steps.pins.outputs.emsdk }}"
+          "$EMSDK/emsdk" activate "${{ steps.pins.outputs.emsdk }}"
+          source "$EMSDK/emsdk_env.sh"
+          mkdir -p "$GITHUB_WORKSPACE/vcpkg-cache"
+          ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          cmake --preset wasm-release
+          cmake --build --preset wasm-release --target lux_web_bindings
+      - name: Install pinned pnpm
+        env:
+          PNPM_VERSION: 12.16.1
+          PNPM_SHA256: 565ff81174a14f6f7bd5d84c1b17e51031a80230d370a1fe24be5d16bd02a825
+        run: |
+          archive="$RUNNER_TEMP/pnpm.tar.gz"
+          curl -fsSL --retry 3 "https://github.com/pnpm/pnpm/releases/download/v${PNPM_VERSION}/pnpm-linux-x64.tar.gz" -o "$archive"
+          echo "${PNPM_SHA256}  $archive" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/pnpm"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/pnpm"
+          echo "$RUNNER_TEMP/pnpm" >> "$GITHUB_PATH"
+      - name: Set up the site Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: src/tools/site/.nvmrc
+          package-manager-cache: false
+      - name: Install the locked Playwright dependency and browsers
+        id: browsers
+        working-directory: src/tools/site
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium firefox webkit chrome msedge
+      - name: Run the matrix in every browser
+        if: "!cancelled() && steps.browsers.outcome == 'success'"
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+        run: |
+          status=0
+          for browser in chromium chrome msedge firefox webkit; do
+            echo "::group::Ad matrix in $browser"
+            LUX_BROWSER="$browser" node --test --test-concurrency=1 scripts/ad-matrix.browser.test.mjs || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
+      - name: Run the live sample tags in every browser
+        if: "!cancelled() && steps.browsers.outcome == 'success' && (github.event_name == 'schedule' || inputs.live)"
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+          LUX_AD_MATRIX_LIVE: "1"
+        run: |
+          status=0
+          for browser in chromium chrome msedge firefox webkit; do
+            echo "::group::Live sample tags in $browser"
+            LUX_BROWSER="$browser" node --test --test-concurrency=1 scripts/ad-matrix.browser.test.mjs || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
+      - name: Regenerate the compatibility ads rows from this run
+        if: "!cancelled() && !inputs.canary_drill && steps.browsers.outcome == 'success'"
+        working-directory: src
+        run: |
+          mkdir -p tools/compatibility/ad-results
+          cp "$LUX_AD_MATRIX_RESULT_DIR"/*.json tools/compatibility/ad-results/
+          python3 tools/compatibility/generate.py
+          cp docs/compatibility.md "$LUX_AD_MATRIX_RESULT_DIR/compatibility.md"
+      - name: Upload the matrix results
+        if: "!cancelled() && steps.browsers.outcome == 'success'"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ad-matrix-results
+          path: ${{ env.LUX_AD_MATRIX_RESULT_DIR }}
+          if-no-files-found: error
+      - name: Upload failed matrix traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ad-matrix-traces
+          path: ${{ env.LUX_AD_MATRIX_TRACE_DIR }}
+          if-no-files-found: ignore
+          retention-days: 7
