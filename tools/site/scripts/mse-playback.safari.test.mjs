@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { evidence, trustedText, writeJsonEvidence, writePngEvidence } from "./browser-evidence.mjs";
 import {
   assertMsePlayback, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
+  readPlaybackProfile,
 } from "./mse-conformance.mjs";
 import { WebDriverPage, WebDriverSession, pageErrorScript, waitForWebDriver } from "./webdriver.mjs";
 
@@ -296,13 +297,7 @@ for (const clip of h264Clips) {
       assert.deepEqual(await page.pageErrors(), []);
       results.set(clip.source, "passed");
       if (measurePlayback) {
-        const profile = await page.evaluate(() => globalThis.fixture.playbackProfile());
-        assert.ok(Number.isFinite(profile.firstFrameMs) && profile.firstFrameMs > 0, "Missing first video frame timing");
-        assert.ok(Number.isSafeInteger(profile.initialWasmHeapBytes) && profile.initialWasmHeapBytes > 0,
-          "Missing initial Wasm linear memory size");
-        assert.ok(Number.isSafeInteger(profile.peakWasmHeapBytes) &&
-          profile.peakWasmHeapBytes >= profile.initialWasmHeapBytes, "Invalid peak Wasm linear memory size");
-        playbackProfile = { source: clip.source, ...profile };
+        playbackProfile = await readPlaybackProfile(page, clip.source);
         context.diagnostic(JSON.stringify(playbackProfile));
       }
     } catch (error) {
