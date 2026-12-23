@@ -841,6 +841,7 @@ public final class cat/lux/LuxUiIntent : java/lang/Enum {
 	public static final field AppForegrounded Lcat/lux/LuxUiIntent;
 	public static final field Back Lcat/lux/LuxUiIntent;
 	public static final field CancelPip Lcat/lux/LuxUiIntent;
+	public static final field CycleTimeMode Lcat/lux/LuxUiIntent;
 	public static final field EnterPip Lcat/lux/LuxUiIntent;
 	public static final field ExitPip Lcat/lux/LuxUiIntent;
 	public static final field FocusChrome Lcat/lux/LuxUiIntent;
@@ -860,6 +861,7 @@ public final class cat/lux/LuxUiIntent : java/lang/Enum {
 	public static final field PointerActivity Lcat/lux/LuxUiIntent;
 	public static final field PointerEntered Lcat/lux/LuxUiIntent;
 	public static final field PointerLeft Lcat/lux/LuxUiIntent;
+	public static final field PointerTrackDistance Lcat/lux/LuxUiIntent;
 	public static final field ScrubBegin Lcat/lux/LuxUiIntent;
 	public static final field ScrubCancel Lcat/lux/LuxUiIntent;
 	public static final field ScrubEnd Lcat/lux/LuxUiIntent;
@@ -910,8 +912,10 @@ public final class cat/lux/LuxUiSection : java/lang/Enum {
 	public static final field Menu Lcat/lux/LuxUiSection;
 	public static final field Modes Lcat/lux/LuxUiSection;
 	public static final field SeekBar Lcat/lux/LuxUiSection;
+	public static final field ThemeAnimations Lcat/lux/LuxUiSection;
 	public static final field ThemeIcons Lcat/lux/LuxUiSection;
 	public static final field ThemePalette Lcat/lux/LuxUiSection;
+	public static final field ThemeSurfaces Lcat/lux/LuxUiSection;
 	public static final field ThemeTokens Lcat/lux/LuxUiSection;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public final fun getValue-pVg5ArA ()I
