@@ -4,6 +4,7 @@ import cat.lux.LuxEventType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,6 +84,25 @@ class LuxPlayerSuspendTest {
         }
 
     @Test
+    fun aPrepareStartedWhileAnEventIsDeliveredKeepsWaiting() =
+        runTest {
+            val first = async(eager()) { runCatching { player.prepare("https://example.test/a.mp4") } }
+            player.drain()
+            val second =
+                async(eager()) {
+                    player.playbackState.first { it.readyState == 1 }
+                    runCatching { player.prepare("https://example.test/b.mp4") }
+                }
+
+            bindings.readyState = 1
+            emitAndDrain(LuxEventType.LoadedMetadata)
+
+            assertTrue(first.await().exceptionOrNull() is CancellationException)
+            assertFalse(second.isCompleted)
+            second.cancel()
+        }
+
+    @Test
     fun closingCancelsPendingCalls() =
         runTest {
             val preparing = async(eager()) { runCatching { player.prepare("https://example.test/a.mp4") } }
@@ -139,6 +159,17 @@ class LuxPlayerSuspendTest {
             val failure = outcome.await().exceptionOrNull() as LuxPlayException
             assertEquals(LuxPlayResult.NotAllowed, failure.result)
         }
+
+    @Test
+    fun playKeepsTheRequestIdsOfAwaitPlayToItself() {
+        val reserved = 1L shl 62
+
+        assertTrue(runCatching { player.play(reserved) }.exceptionOrNull() is IllegalArgumentException)
+        player.play(reserved - 1)
+
+        assertEquals(reserved - 1, bindings.lastPlayRequest)
+        assertEquals(listOf("play"), bindings.calls)
+    }
 
     @Test
     fun awaitPlayIgnoresTheResultsOfOtherRequests() =

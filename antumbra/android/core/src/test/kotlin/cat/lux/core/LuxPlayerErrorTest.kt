@@ -4,6 +4,7 @@ import cat.lux.ErrorCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.util.Locale
 
 class LuxPlayerErrorTest {
     @Test
@@ -17,8 +18,8 @@ class LuxPlayerErrorTest {
     @Test
     fun theDetailIsTheCatalogueCodeThatStartsTheMessage() {
         ErrorCode.entries.forEach {
-            assertEquals(it, LuxPlayerError(1, "LUX-%04d".format(it.code)).detail)
-            assertEquals(it, LuxPlayerError(1, "LUX-%04d: description".format(it.code)).detail)
+            assertEquals(it, LuxPlayerError(1, "LUX-%04d".format(Locale.ROOT, it.code)).detail)
+            assertEquals(it, LuxPlayerError(1, "LUX-%04d: description".format(Locale.ROOT, it.code)).detail)
         }
         assertNull(LuxPlayerError(1, "").detail)
         assertNull(LuxPlayerError(1, "LUX-0000: unknown").detail)
