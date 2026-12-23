@@ -19,6 +19,7 @@ sections and the effects; this page covers how the Swift package consumes them.
 | Model | `LuxUIModel` | An `@Observable` model that reloads only the sections whose version changed and forwards host effects to one handler. |
 | Messages | `LuxUIMessages` | Resolves catalogue keys and arguments to text for the user's locale. |
 | Views | `LuxPlayerControls` | The SwiftUI control overlay, error panel, spinner and settings menu. |
+| Video | `LuxVideoView`, `LuxVideoUIView` | The picture. The view hands its layer to `LuxPlayer.setVideoOutput(_:)`, and the Apple port keeps the video layer inside it at its size. |
 
 `LuxPlayer` gives the binding two package-level hooks, the raw handle and a drain observer. The notify hook that the
 player already uses to schedule `drainEvents()` also wakes the UI driver, so no second callback exists. A frame is
@@ -145,7 +146,6 @@ range at the largest accessibility text size. The test attaches the top and bott
 
 ## Not yet built
 
-- The video host: a `UIViewRepresentable` that hosts the video layer needs the Apple playback port.
 - Fullscreen and rotation hand-over with `UIWindowScene.requestGeometryUpdate(_:errorHandler:)`, and the layering
   slots that #214 needs.
 - Captions at the location D-15 chooses, with `MACaptionAppearance`.
