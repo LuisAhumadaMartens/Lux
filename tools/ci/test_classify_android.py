@@ -10,6 +10,7 @@ class ClassifyAndroidTest(unittest.TestCase):
                      "antumbra/generated/Abi.kt",
                      "tools/android/check_elf_alignment.py", "tools/android/emulator_tests.py",
                      "test/android/CMakeLists.txt", "test/umbra/base/json_test.cc",
+                     "test/umbra/ui/golden/idle.json",
                      "test/umbra/settings/parser_test.cc", "test/umbra_base_smoke_test.cc",
                      "tools/ci/classify_android.py",
                      "tools/ci/require_android_jobs.py", "umbra/pipeline/adaptive_source.cc",
