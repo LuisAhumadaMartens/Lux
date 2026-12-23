@@ -3,5 +3,10 @@
     "patch": "scenario_unknown_action.patch",
     "target": "scenario_fuzzer",
     "finding": "crash"
+  },
+  {
+    "patch": "theme_bundle_shape_read.patch",
+    "target": "theme_bundle_fuzzer",
+    "finding": "crash"
   }
 ]

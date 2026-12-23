@@ -3,7 +3,6 @@ import io
 import json
 import math
 import pathlib
-import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stderr
@@ -11,6 +10,7 @@ from contextlib import redirect_stderr
 import color_gamut
 import generate_tokens
 import golden_tokens
+import token_fixture
 import token_model
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -28,8 +28,9 @@ def color(space, components, alpha=None):
 class Fixture:
     def __init__(self):
         self.directory = tempfile.TemporaryDirectory()
-        self.root = pathlib.Path(self.directory.name) / "tokens"
-        shutil.copytree(TOKENS, self.root)
+        self.base = pathlib.Path(self.directory.name)
+        self.root = self.base / "themes/classic/tokens"
+        token_fixture.copy_sources(self.base)
 
     def edit(self, name, change):
         path = self.root / name
@@ -378,7 +379,8 @@ class FixtureTest(unittest.TestCase):
         self.assertIn("    --lux-color-oklch-narrow: oklch(65% 0.15 270 / 50%);", css)
         self.assertIn(
             "@media (color-gamut: p3) {\n  @supports (color: oklch(0 0 0)) {\n    :root,\n"
-            "    :host {\n      --lux-color-oklch-p3: oklch(65% 0.25 30);\n", css)
+            "    :host {\n      --lux-color-blue-500: oklch(66.2% 0.187 249.8);\n"
+            "      --lux-color-oklch-p3: oklch(65% 0.25 30);\n", css)
         self.assertIn(
             "@media (color-gamut: p3) {\n  @supports (color: color(display-p3 0 0 0)) {\n"
             "    :root,\n    :host {\n"
@@ -483,7 +485,7 @@ class FixtureTest(unittest.TestCase):
         def contrast(data):
             data["player"] = {"focus": {"ring": {"$root": component("{color.text.primary}")}}}
 
-        self.fixture.edit("contexts/contrast-high.tokens.json", contrast)
+        self.fixture.edit("contrast-high.tokens.json", contrast)
         with self.assertRaisesRegex(ValueError, "changes its public alias target"):
             self.fixture.load()
 
@@ -491,7 +493,7 @@ class FixtureTest(unittest.TestCase):
         def motion(data):
             data["motion"]["time"]["extra"] = documented({"value": 1, "unit": "ms"})
 
-        self.fixture.edit("contexts/motion-reduced.tokens.json", motion)
+        self.fixture.edit("motion-reduced.tokens.json", motion)
         with self.assertRaisesRegex(ValueError, "must not add or remove tokens"):
             self.fixture.load()
 
@@ -657,7 +659,7 @@ class OklchTest(unittest.TestCase):
             "color.neutral.500": "#64748b", "color.neutral.600": "#475569",
             "color.neutral.700": "#334155", "color.neutral.800": "#1e293b",
             "color.neutral.900": "#0f172a", "color.neutral.950": "#090e18",
-            "color.neutral.1000": "#000000", "color.blue.500": "#0ea5e9",
+            "color.neutral.1000": "#000000", "color.blue.500": "#0096ff",
             "color.blue.600": "#0284c7", "color.blue.700": "#0369a1",
             "color.scrim.media": "#000000", "color.scheme.high.focus": "#ffff00",
         }
@@ -671,10 +673,11 @@ class OklchTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual({source["colorSpace"] for source in token.authored}, {"oklch"})
                 value = token.values[catalogue.default_index]
-                self.assertEqual(value["colorSpace"], "srgb")
+                gamut_clipped = name == "color.blue.500"
+                self.assertEqual(value["colorSpace"], "display-p3" if gamut_clipped else "srgb")
                 self.assertEqual(generate_tokens.hex_color(value["srgb"]), previous[name])
                 expected = [int(previous[name][index:index + 2], 16) / 255 for index in (1, 3, 5)]
-                self.assert_close(value["srgb"], expected, 3)
+                self.assert_close(value["srgb"], expected, 2 if gamut_clipped else 3)
 
 
 if __name__ == "__main__":

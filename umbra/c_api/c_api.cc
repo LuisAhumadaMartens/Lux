@@ -933,14 +933,15 @@ lux_status lux_player_set_source(lux_handle player, const char* source,
   if (context == nullptr) {
     return LUX_STATUS_INVALID_HANDLE;
   }
-  if (source == nullptr || source_size == 0) {
+  if (ValidateBytes(source, source_size) != LUX_STATUS_OK) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   if (const lux_status status = CheckOwner(context); status != 0) {
     return status;
   }
   DropBufferedEvents(context);
-  context->player->set_src(std::string(source, source_size));
+  context->player->set_src(source_size == 0 ? std::string()
+                                            : std::string(source, source_size));
   PumpTasks(context);
   return LUX_STATUS_OK;
 }

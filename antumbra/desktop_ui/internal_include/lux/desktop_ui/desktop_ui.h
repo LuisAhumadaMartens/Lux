@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/accessibility_bridge.h"
@@ -19,6 +20,7 @@
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/input_translator.h"
+#include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/strings.h"
@@ -58,6 +60,8 @@ class DesktopUi {
   void SetTokens(const design_tokens::Context& context,
                  const design_tokens::Overrides& overrides);
   void SetMotion(design_tokens::Motion motion);
+  absl::Status SetInterfaceFont(std::vector<std::uint8_t> data);
+  absl::Status SetSystemFont(std::vector<std::uint8_t> data);
   void SetCaptionFonts(CaptionFontAttachments attachments);
   void SetCaptionCues(std::vector<umbra::player::TextCue> cues,
                       std::int64_t media_time_us);
@@ -83,14 +87,19 @@ class DesktopUi {
 
   [[nodiscard]] PresentationGeometry Geometry() const;
   bool ComposeFrame(const PresentationGeometry& geometry);
+  absl::Status ApplyInterfaceFonts(
+      std::shared_ptr<const std::vector<std::uint8_t>> inherited,
+      std::shared_ptr<const std::vector<std::uint8_t>> system);
 
   penumbra::desktop::WindowPresenter& presenter_;
   umbra::ui::UiDriver& driver_;
   DesktopUiOptions options_;
   design_tokens::Tokens tokens_;
   StringCatalogue catalogue_;
+  std::shared_ptr<const std::vector<std::uint8_t>> inherited_font_;
+  std::shared_ptr<const std::vector<std::uint8_t>> system_font_;
   std::shared_ptr<const FontFace> shared_face_;
-  std::unique_ptr<TextShaper> shaper_;
+  std::shared_ptr<TextShaper> shaper_;
   std::shared_ptr<UiOverlayBuilder> overlay_;
   InputTranslator translator_;
   ChromeFade fade_;

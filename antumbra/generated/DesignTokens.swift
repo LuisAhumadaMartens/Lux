@@ -701,7 +701,7 @@ public enum DesignTokens {
 
   private enum Defaults {
     static let lux_token_color_saccent_splayed: [Color] = [
-        srgb(0.05468, 0.64721, 0.91393),
+        wide(.displayP3, 0.25632, 0.57877, 0.96966, 1.0, 0.0, 0.58777, 0.99991),
       ]
     static let lux_token_color_sborder_ssubtle: [Color] = [
         srgb(0.39218, 0.45491, 0.54507),
@@ -740,7 +740,7 @@ public enum DesignTokens {
         srgb(0.79617, 0.83531, 0.88225),
       ]
     static let lux_token_color_sfocus_sring: [Color] = [
-        srgb(0.05468, 0.64721, 0.91393),
+        wide(.displayP3, 0.25632, 0.57877, 0.96966, 1.0, 0.0, 0.58777, 0.99991),
         srgb(0.99978, 0.99993, 0.0001),
         srgb(0.01172, 0.41178, 0.63142),
         srgb(0.0, 0.0, 0.0),
@@ -888,7 +888,7 @@ public enum DesignTokens {
         72.0,
       ]
     static let lux_token_typography_sfont_ufamily_sui: [[String]] = [
-        ["system-ui"],
+        ["inherit", "system"],
       ]
     static let lux_token_typography_sfont_usize_sbody: [Double] = [
         17.0,

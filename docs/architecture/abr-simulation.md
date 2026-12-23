@@ -161,3 +161,26 @@ up-switch buffer and a two-second minimum switch interval, the small thresholds 
 estimation the policy reaches the top rendition within 30 s of the step and each segment completes within half a second
 of its production. With request estimation the estimate follows the encoder bitrate and the policy never goes above the
 rendition it used before the step.
+
+The low-latency model also plays the stream out. The playhead starts three seconds behind the live edge, the target
+latency. An emission unit is due at its media start plus that latency. When its last byte arrives later, playback
+stalls for the difference, and the latency grows by the same amount. While the player is not stalled, it recovers
+3% of each unit's duration, the top of the catch-up band in [live latency](live-latency.md), until the latency is
+back at the target. `LowLatencyRun` reports the stall count, the total stall time, the highest latency and the latency
+after each segment.
+
+`low_latency_simulation_test.cc` fixes these limits for both protocols with burst estimation:
+
+- A step up from 1.2 to 8 Mbps and steps down from 8 Mbps to 4, 2.5 and 1.6 Mbps cause no stall. The latency stays at
+  the target, and the policy settles on a rendition the link sustains.
+- A collapse from 8 to 1.2 Mbps costs at most two seconds of stalls in total, never raises the latency by more than two
+  seconds, and ends within 300 ms of the target. The policy needs one segment to notice the drop, so a collapse of more
+  than about a factor of five cannot be stall-free. The measured figures are about 1.5 s (LL-DASH) and 1.7 s (LL-HLS) of
+  stalls.
+- The committed step drop, oscillation and ramp traces stall for at most 100 ms and never raise the latency by more
+  than 100 ms.
+- The committed outage trace, which carries nothing for 20 s, stalls for 15 to 20 s, never raises the latency by more
+  than 20 s, and recovers part of that delay before the trace ends.
+
+These runs model bandwidth, the estimator and the policy only. They keep the three-second buffer fixed in the policy
+snapshot and do not model the live latency controller, so they do not replace measurement against a live origin.

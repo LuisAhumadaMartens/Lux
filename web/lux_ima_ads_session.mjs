@@ -9,6 +9,9 @@ const FORWARDED_EVENTS = [
   "admute", "adunmute", "adbuffering",
 ];
 
+const OMID_MODES = ["limited", "creative", "full"];
+const PROBE_TRIGGERS = ["adbreakstart", "adstart"];
+
 export const IMA_SKIP_CODES = Object.freeze({
   webcodecs: "ima_unavailable_on_webcodecs",
   firstTap: "ima_first_tap_unavailable",
@@ -21,6 +24,22 @@ function clampTimeout(value) {
     return DEFAULT_TIMEOUT_MS;
   }
   return Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, Math.round(number)));
+}
+
+function isFramed(scope) {
+  try {
+    return scope.self !== scope.top;
+  } catch {
+    return true;
+  }
+}
+
+function resolveOmidAccess(requestedValue, scope) {
+  const requested = OMID_MODES.includes(requestedValue) ? requestedValue : "limited";
+  if (requested === "creative" && !isFramed(scope)) {
+    return { requested, applied: "limited", reason: "not_in_iframe" };
+  }
+  return { requested, applied: requested, reason: "" };
 }
 
 function readSetting(player, key, fallback) {
@@ -59,6 +78,9 @@ export function createImaAdsSession(deps, options) {
   let managerLoaded = false;
   let errorReported = false;
   const releasers = [];
+  let observer = null;
+  let fullscreen = false;
+  const probeOptions = options.layoutProbe === true ? {} : (options.layoutProbe || null);
 
   const emit = (type, detail) => {
     target.dispatchEvent(new CustomEvent(type, { detail: { type, ...detail } }));
@@ -76,7 +98,25 @@ export function createImaAdsSession(deps, options) {
     adContainer.toggleAttribute?.("data-active", active);
   };
 
+  const probe = (trigger) => {
+    if (probeOptions === null || typeof deps.probeAdLayering !== "function") {
+      return;
+    }
+    const result = deps.probeAdLayering({ container: adContainer, steps: probeOptions.steps });
+    if (!result.clear) {
+      emit("adlayoutviolation", { trigger, ...result });
+    }
+  };
+
+  const fit = (trigger) => {
+    if (ads?.fit({ fullscreen }) === true) {
+      probe(trigger);
+    }
+  };
+
   const teardownProvider = () => {
+    observer?.disconnect();
+    observer = null;
     bridge?.destroy();
     bridge = null;
     ads?.destroy();
@@ -150,7 +190,9 @@ export function createImaAdsSession(deps, options) {
       return;
     }
     if (state === "requesting") {
-      skip(IMA_SKIP_CODES.firstTap, "Play started before the ads manager loaded, so the pre-roll was skipped");
+      if (player.autoplay !== true) {
+        skip(IMA_SKIP_CODES.firstTap, "Play started before the ads manager loaded, so the pre-roll was skipped");
+      }
       return;
     }
     if (state === "ready") {
@@ -199,6 +241,14 @@ export function createImaAdsSession(deps, options) {
     for (const type of FORWARDED_EVENTS) {
       provider.addEventListener(type, onProviderEvent);
     }
+    for (const type of PROBE_TRIGGERS) {
+      provider.addEventListener(type, () => probe(type));
+    }
+    const ResizeObserverClass = options.ResizeObserver ?? scope.ResizeObserver;
+    if (typeof ResizeObserverClass === "function") {
+      observer = new ResizeObserverClass(() => fit("resize"));
+      observer.observe(adContainer);
+    }
     provider.addEventListener("adbreakstart", () => setBreakActive(true));
     provider.addEventListener("adbreakend", () => setBreakActive(false));
     provider.addEventListener("aderror", (event) => {
@@ -216,8 +266,11 @@ export function createImaAdsSession(deps, options) {
     if (player.autoplay === true || userActivated()) {
       tryInitialize();
     }
+    const omid = resolveOmidAccess(readSetting(player, "ads.ima.omid_access_mode", "limited"), scope);
+    emit("omidaccess", omid);
     try {
       await provider.requestAds({
+        omidAccessMode: omid.applied,
         adTagUrl: options.adTagUrl,
         adsResponse: options.adsResponse,
         adWillAutoPlay: player.autoplay === true,
@@ -275,6 +328,12 @@ export function createImaAdsSession(deps, options) {
     releasers.push(() => source.removeEventListener(type, handler, flags));
   };
 
+  if (typeof element?.addEventListener === "function") {
+    listen(element, "presentationresize", (event) => {
+      fullscreen = event.detail?.presentation === "fullscreen";
+      fit("presentation");
+    });
+  }
   listen(player, "outputcommitted", onCommitted);
   listen(player, "play", onPlay);
   listen(player, "emptied", onEmptied);

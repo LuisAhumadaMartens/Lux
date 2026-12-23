@@ -321,6 +321,12 @@ class Checker {
     } else if (const auto* object =
                    std::get_if<base::JsonValue::Object>(&value.value)) {
       for (const auto& [key, member] : *object) {
+        if (pointer.empty() && key == "$schema") {
+          const auto* schema = std::get_if<std::string>(&member.value);
+          if (schema != nullptr && schema->starts_with("https://")) {
+            continue;
+          }
+        }
         ScanAddresses(path, member,
                       absl::StrCat(pointer, "/", EscapePointer(key)));
       }

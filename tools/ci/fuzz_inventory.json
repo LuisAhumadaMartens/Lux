@@ -127,6 +127,15 @@
       ]
     },
     {
+      "name": "Vertical text orientation",
+      "sources": [
+        "umbra/text/vertical_orientation.cc"
+      ],
+      "targets": [
+        "vertical_orientation_fuzzer"
+      ]
+    },
+    {
       "name": "WebVTT",
       "sources": [
         "umbra/player/webvtt.cc",
@@ -347,12 +356,35 @@
       ]
     },
     {
+      "name": "Lottie animation import",
+      "sources": [
+        "antumbra/apps/lux-theme/lottie_import.cc"
+      ],
+      "targets": [
+        "lottie_import_fuzzer"
+      ]
+    },
+    {
       "name": "Theme colours",
       "sources": [
         "umbra/theme/colour.cc"
       ],
       "targets": [
         "theme_colour_fuzzer"
+      ]
+    },
+    {
+      "name": "Theme manifests and token files",
+      "sources": [
+        "umbra/base/json.cc",
+        "umbra/theme/contract.cc",
+        "umbra/theme/manifest.cc",
+        "umbra/theme/manifest_filters.cc",
+        "umbra/theme/manifest_layout.cc",
+        "umbra/theme/manifest_tokens.cc"
+      ],
+      "targets": [
+        "theme_manifest_fuzzer"
       ]
     },
     {

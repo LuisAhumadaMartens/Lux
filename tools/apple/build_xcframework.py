@@ -33,7 +33,13 @@ def run(command, cwd, environment=None):
     subprocess.run(command, cwd=cwd, env=environment, check=True)
 
 
-def archive_closure(build_dir):
+PROBES = {
+    "lux_apple_archive_probe": ("umbra_c_api", "C API"),
+    "lux_apple_conformance_probe": ("lux_conformance_driver", "Conformance driver"),
+}
+
+
+def archive_closure(build_dir, probe_name="lux_apple_archive_probe"):
     reply_dir = build_dir / ".cmake/api/v1/reply"
     indexes = sorted(reply_dir.glob("index-*.json"), key=lambda path: path.stat().st_mtime_ns)
     if not indexes:
@@ -49,7 +55,8 @@ def archive_closure(build_dir):
     def target_data(name):
         return json.loads((reply_dir / targets[name]["jsonFile"]).read_text(encoding="utf-8"))
 
-    probe = target_data("lux_apple_archive_probe")
+    required, label = PROBES[probe_name]
+    probe = target_data(probe_name)
     fragments = probe["link"]["commandFragments"]
     archives = {
         (build_dir / value).resolve()
@@ -58,14 +65,65 @@ def archive_closure(build_dir):
         for value in shlex.split(fragment["fragment"])
         if value.endswith(".a")
     }
-    api = target_data("umbra_c_api")
+    api = target_data(required)
     api_archive = (build_dir / api["artifacts"][0]["path"]).resolve()
     if api_archive not in archives:
-        raise RuntimeError("C API archive is missing from its CMake link closure")
+        raise RuntimeError(f"{label} archive is missing from its CMake link closure")
     missing = sorted(path for path in archives if not path.is_file())
     if missing:
         raise RuntimeError(f"Static libraries are missing: {', '.join(map(str, missing))}")
     return sorted(archives)
+
+
+def write_info(framework, identifier, name, sdk, platform, arch):
+    (framework / "Info.plist").write_text(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
+        "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+        "<plist version=\"1.0\"><dict>"
+        f"<key>CFBundleExecutable</key><string>{name}</string>"
+        f"<key>CFBundleIdentifier</key><string>{identifier}</string>"
+        f"<key>CFBundleName</key><string>{name}</string>"
+        "<key>CFBundlePackageType</key><string>FMWK</string>"
+        "<key>MinimumOSVersion</key><string>17.0</string>"
+        f"<key>LuxPlatform</key><string>{platform}</string>"
+        f"<key>LuxSDK</key><string>{sdk}</string>"
+        f"<key>LuxArchitecture</key><string>{arch}</string>"
+        "</dict></plist>\n",
+        encoding="utf-8",
+    )
+
+
+def conformance_archives(build_dir):
+    engine = set(archive_closure(build_dir))
+    archives = [
+        path
+        for path in archive_closure(build_dir, "lux_apple_conformance_probe")
+        if path not in engine
+    ]
+    if not archives:
+        raise RuntimeError("The conformance driver adds no archive to the engine closure")
+    return archives
+
+
+def create_conformance_framework(source, build_root, slice_name, preset, sdk, platform, arch):
+    archives = conformance_archives(build_root / preset)
+    slice_root = build_root / "conformance-slices" / slice_name
+    framework = slice_root / "LuxConformance.framework"
+    if slice_root.exists():
+        shutil.rmtree(slice_root)
+    (framework / "Headers").mkdir(parents=True)
+    (framework / "Modules").mkdir()
+    library = framework / "LuxConformance"
+    run(["xcrun", "libtool", "-static", "-o", str(library), *map(str, archives)], source)
+    shutil.copy2(
+        source / "test/conformance_driver/include/lux_conformance/driver.h",
+        framework / "Headers/driver.h",
+    )
+    shutil.copy2(source / "tools/apple/LuxConformance.h", framework / "Headers/LuxConformance.h")
+    shutil.copy2(source / "tools/apple/conformance.modulemap", framework / "Modules/module.modulemap")
+    write_info(framework, "cat.lux.sdk.conformance", "LuxConformance", sdk, platform, arch)
+    return framework
 
 
 def create_framework(source, build_root, slice_name, preset, sdk, platform, arch):
@@ -74,7 +132,10 @@ def create_framework(source, build_root, slice_name, preset, sdk, platform, arch
     query.parent.mkdir(parents=True, exist_ok=True)
     query.touch()
     run(["cmake", "--preset", preset, "-DLUX_APPLE_ARCHIVE_PROBE=ON"], source)
-    run(["cmake", "--build", "--preset", preset, "--target", "umbra_c_api"], source)
+    run(
+        ["cmake", "--build", "--preset", preset, "--target", "umbra_c_api", "lux_conformance_driver"],
+        source,
+    )
 
     archives = archive_closure(build_dir)
 
@@ -94,22 +155,7 @@ def create_framework(source, build_root, slice_name, preset, sdk, platform, arch
     shutil.copy2(source / "tools/apple/Lux.h", framework / "Headers" / "Lux.h")
     shutil.copy2(source / "tools/apple/module.modulemap", framework / "Modules/module.modulemap")
     shutil.copy2(source / "tools/apple/PrivacyInfo.xcprivacy", framework / "PrivacyInfo.xcprivacy")
-    (framework / "Info.plist").write_text(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-        "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
-        "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-        "<plist version=\"1.0\"><dict>"
-        "<key>CFBundleExecutable</key><string>Lux</string>"
-        "<key>CFBundleIdentifier</key><string>cat.lux.sdk</string>"
-        "<key>CFBundleName</key><string>Lux</string>"
-        "<key>CFBundlePackageType</key><string>FMWK</string>"
-        "<key>MinimumOSVersion</key><string>17.0</string>"
-        f"<key>LuxPlatform</key><string>{platform}</string>"
-        f"<key>LuxSDK</key><string>{sdk}</string>"
-        f"<key>LuxArchitecture</key><string>{arch}</string>"
-        "</dict></plist>\n",
-        encoding="utf-8",
-    )
+    write_info(framework, "cat.lux.sdk", "Lux", sdk, platform, arch)
     return framework
 
 
@@ -132,18 +178,30 @@ def main():
 
     args.build_root.mkdir(parents=True, exist_ok=True)
     frameworks = []
+    conformance = []
     for slice_name in slices:
         preset, sdk, platform, arch = SLICES[slice_name]
         framework = create_framework(
             args.source, args.build_root, slice_name, preset, sdk, platform, arch
         )
         frameworks.extend(["-framework", str(framework)])
+        driver = create_conformance_framework(
+            args.source, args.build_root, slice_name, preset, sdk, platform, arch
+        )
+        conformance.extend(["-framework", str(driver)])
         build_icon_bundle(args.source, args.build_root / "ui" / slice_name / "LuxIcons.bundle", sdk)
 
     xcframework = args.build_root / "Lux.xcframework"
     if xcframework.exists():
         shutil.rmtree(xcframework)
     run(["xcodebuild", "-create-xcframework", *frameworks, "-output", str(xcframework)], args.source)
+    conformance_xcframework = args.build_root / "LuxConformance.xcframework"
+    if conformance_xcframework.exists():
+        shutil.rmtree(conformance_xcframework)
+    run(
+        ["xcodebuild", "-create-xcframework", *conformance, "-output", str(conformance_xcframework)],
+        args.source,
+    )
     consumer = args.build_root / "swiftpm-consumer"
     if consumer.exists():
         shutil.rmtree(consumer)
@@ -158,6 +216,7 @@ def main():
     shutil.copytree(icons / "LuxIcons.xcassets", test_resources / "LuxIcons.xcassets")
     shutil.copy2(icons / "icon_tokens.json", test_resources)
     shutil.copytree(xcframework, consumer / "Frameworks/Lux.xcframework")
+    shutil.copytree(conformance_xcframework, consumer / "Frameworks/LuxConformance.xcframework")
     swift_cache = args.build_root / "swiftpm-cache"
     swift_config = args.build_root / "swiftpm-config"
     swift_security = args.build_root / "swiftpm-security"

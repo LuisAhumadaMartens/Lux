@@ -23,6 +23,9 @@ public enum LuxUISection: Int, Sendable, CaseIterable {
     case focus
     case announcements
     case modes
+    case themePalette
+    case themeTokens
+    case themeIcons
 }
 
 public enum LuxUIPresentation: Sendable, Equatable {
@@ -44,6 +47,20 @@ public enum LuxUIPresentation: Sendable, Equatable {
         case LUX_UI_PRESENTATION_FULLSCREEN: self = .fullscreen
         case LUX_UI_PRESENTATION_PICTURE_IN_PICTURE: self = .pictureInPicture
         default: return nil
+        }
+    }
+}
+
+public enum LuxUIGamut: Sendable, Equatable {
+    case srgb
+    case displayP3
+    case rec2020
+
+    fileprivate var rawValue: UInt32 {
+        switch self {
+        case .srgb: UInt32(LUX_UI_GAMUT_SRGB)
+        case .displayP3: UInt32(LUX_UI_GAMUT_DISPLAY_P3)
+        case .rec2020: UInt32(LUX_UI_GAMUT_REC2020)
         }
     }
 }
@@ -171,6 +188,8 @@ public enum LuxUIEffect: Sendable, Equatable {
     case skipAd
     case setCaptionMirroring(enabled: Bool)
     case adClickThrough
+    case adPause
+    case adResume
 }
 
 public struct LuxUIFrame: Sendable, Equatable {
@@ -288,6 +307,11 @@ public final class LuxUI {
         deliverFrame()
     }
 
+    public func reportGamut(_ gamut: LuxUIGamut) throws {
+        try Self.check(lux_ui_report_gamut(handle, gamut.rawValue))
+        deliverFrame()
+    }
+
     public func takeFrame() throws -> LuxUIFrame {
         var native = lux_ui_frame()
         native.struct_size = UInt32(MemoryLayout<lux_ui_frame>.size)
@@ -343,6 +367,8 @@ public final class LuxUI {
         case LUX_UI_EFFECT_SKIP_AD: return .skipAd
         case LUX_UI_EFFECT_SET_CAPTION_MIRRORING: return .setCaptionMirroring(enabled: native.enabled != 0)
         case LUX_UI_EFFECT_AD_CLICK_THROUGH: return .adClickThrough
+        case LUX_UI_EFFECT_AD_PAUSE: return .adPause
+        case LUX_UI_EFFECT_AD_RESUME: return .adResume
         default: return nil
         }
     }

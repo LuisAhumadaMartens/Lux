@@ -39,6 +39,7 @@ A port provides one `PortHarness` and one `PortCase`, then instantiates the suit
 
    | Hook | What it must do | Capability |
    |------|-----------------|------------|
+   | `AdaptPlayerConfig` | Change the player configuration that a suite is about to pass to `CreatePlayer`, for example to give the kit's synthetic streams the codec configuration and output mode that the port needs. Defaults to leaving it unchanged. | none |
    | `RequestData` | Make the player emit `NeedsData{track, max_samples}` for the current ticket, and return the `OnEvent` delivery status. A port that issues grants itself leaves it unimplemented. | `kDataRequestHook` |
    | `RequestDecoderData` | The same for a granular `Decoder`. | `kDataRequestHook` |
    | `LoadDecoderVideoFixture` | Return a video configuration, encoded samples, expected presentation times and dimensions for CPU-readable I420 output. Optionally supply reference frame digests and a digest function. | `kDecoderVideoFixture` |

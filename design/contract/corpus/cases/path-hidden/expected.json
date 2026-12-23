@@ -1,0 +1,13 @@
+{
+  "description": "A path whose segment starts with a dot.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.path.hidden",
+      "file": "icons/.play.svg",
+      "member": ""
+    }
+  ]
+}

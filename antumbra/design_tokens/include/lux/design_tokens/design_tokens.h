@@ -419,8 +419,16 @@ constexpr void VisitEntries(const Entries& entries, const Tokens& tokens,
   }
 }
 
-inline constexpr std::array<std::string_view, 1> kFontFamily0 = {{
-    "system-ui",
+inline constexpr Color kWideColor0 = {
+    .color_space = ColorSpace::kDisplayP3,
+    .components = MakeRgb(0.25632, 0.57877, 0.96966),
+    .alpha = 1.0,
+    .srgb = MakeRgb(0.0, 0.58777, 0.99991),
+};
+
+inline constexpr std::array<std::string_view, 2> kFontFamily0 = {{
+    "inherit",
+    "system",
 }};
 
 inline constexpr std::array<ShadowLayer, 1> kShadow0 = {{
@@ -514,7 +522,7 @@ struct Defaults {
 
 inline constexpr Defaults kDefaults = {
     .lux_token_color_saccent_splayed = {{
-        Srgb(0.05468, 0.64721, 0.91393),
+        kWideColor0,
     }},
     .lux_token_color_sborder_ssubtle = {{
         Srgb(0.39218, 0.45491, 0.54507),
@@ -553,7 +561,7 @@ inline constexpr Defaults kDefaults = {
         Srgb(0.79617, 0.83531, 0.88225),
     }},
     .lux_token_color_sfocus_sring = {{
-        Srgb(0.05468, 0.64721, 0.91393),
+        kWideColor0,
         Srgb(0.99978, 0.99993, 0.0001),
         Srgb(0.01172, 0.41178, 0.63142),
         Srgb(0.0, 0.0, 0.0),
