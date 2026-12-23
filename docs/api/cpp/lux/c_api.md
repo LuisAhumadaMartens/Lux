@@ -1143,6 +1143,15 @@ enabled. It uses no operand.
 Asks to open the advertiser's page for the ad; the UI emits `LUX_UI_EFFECT_AD_CLICK_THROUGH` when its
 `ad_learn_more` control is enabled. It uses no operand.
 
+\def LUX_UI_INTENT_POINTER_TRACK_DISTANCE
+Reports the distance in logical pixels from the pointer to the progress track, for a theme whose `ui.progress.wake` is
+`hover` or `proximity`. It uses the `value` operand: zero or less means the pointer is over the track. A `POINTER_LEFT`
+intent clears it. The value must be finite.
+
+\def LUX_UI_INTENT_CYCLE_TIME_MODE
+Asks to advance the time display to the next mode in `ui.time.toggle`, wrapping at the end. It does nothing when that
+setting is empty. It uses no operand.
+
 \fn uint32_t lux_c_api_version(void)
 Returns the ABI version implemented by the library.
 

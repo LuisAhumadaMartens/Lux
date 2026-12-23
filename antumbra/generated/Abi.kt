@@ -297,6 +297,8 @@ enum class LuxUiIntent(val value: UInt) {
   ToggleCaptions(41u),
   SeekToLive(42u),
   AdClickThrough(43u),
+  PointerTrackDistance(44u),
+  CycleTimeMode(45u),
 }
 
 sealed interface LuxEvent {
