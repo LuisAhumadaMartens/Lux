@@ -192,14 +192,56 @@ public enum LuxSettings {
         case platform
     }
 
+    public enum UiControlsIdle: String, Sendable, CaseIterable {
+        case hidden
+        case progress
+    }
+
     public enum UiControlsRtlLayout: String, Sendable, CaseIterable {
         case mirror
         case menusOnly = "menus-only"
     }
 
+    public enum UiProgressKnob: String, Sendable, CaseIterable {
+        case always
+        case awake
+        case never
+    }
+
+    public enum UiProgressPreview: String, Sendable, CaseIterable {
+        case none
+        case time
+        case thumbnail
+    }
+
+    public enum UiProgressRest: String, Sendable, CaseIterable {
+        case hidden
+        case line
+        case buffered
+    }
+
+    public enum UiProgressSegments: String, Sendable, CaseIterable {
+        case none
+        case chapters
+    }
+
+    public enum UiProgressWake: String, Sendable, CaseIterable {
+        case always
+        case hover
+        case proximity
+    }
+
     public enum UiThemeSignature: String, Sendable, CaseIterable {
         case optional
         case required
+    }
+
+    public enum UiTimeMode: String, Sendable, CaseIterable {
+        case elapsedTotal = "elapsed_total"
+        case elapsedRemaining = "elapsed_remaining"
+        case splitTotal = "split_total"
+        case splitRemaining = "split_remaining"
+        case remaining
     }
 
     public static let abrBandwidthMinSampleBytes = LuxSettingKey<Int>.integer(
@@ -966,6 +1008,10 @@ public enum LuxSettings {
         "ui.controls.hidden",
         allowedValues: "a comma-separated list of strings"
     )
+    public static let uiControlsIdle = LuxSettingKey<LuxSettings.UiControlsIdle>.enumeration(
+        "ui.controls.idle",
+        allowedValues: "one of: hidden, progress"
+    )
     public static let uiControlsOrder = LuxSettingKey<[String]>.list(
         "ui.controls.order",
         allowedValues: "a comma-separated list of strings"
@@ -1014,9 +1060,37 @@ public enum LuxSettings {
         "ui.pip.mirror_captions",
         allowedValues: "true or false"
     )
+    public static let uiProgressKnob = LuxSettingKey<LuxSettings.UiProgressKnob>.enumeration(
+        "ui.progress.knob",
+        allowedValues: "one of: always, awake, never"
+    )
+    public static let uiProgressPreview = LuxSettingKey<LuxSettings.UiProgressPreview>.enumeration(
+        "ui.progress.preview",
+        allowedValues: "one of: none, time, thumbnail"
+    )
+    public static let uiProgressProximityPx = LuxSettingKey<Int>.integer(
+        "ui.progress.proximity_px",
+        allowedValues: "an integer from 0 to 512"
+    )
+    public static let uiProgressRest = LuxSettingKey<LuxSettings.UiProgressRest>.enumeration(
+        "ui.progress.rest",
+        allowedValues: "one of: hidden, line, buffered"
+    )
+    public static let uiProgressSegments = LuxSettingKey<LuxSettings.UiProgressSegments>.enumeration(
+        "ui.progress.segments",
+        allowedValues: "one of: none, chapters"
+    )
+    public static let uiProgressWake = LuxSettingKey<LuxSettings.UiProgressWake>.enumeration(
+        "ui.progress.wake",
+        allowedValues: "one of: always, hover, proximity"
+    )
     public static let uiSpinnerDelayMs = LuxSettingKey<Int>.integer(
         "ui.spinner.delay_ms",
         allowedValues: "whole milliseconds from 0 to 9223372036854775807"
+    )
+    public static let uiSurfaceGlassEnabled = LuxSettingKey<Bool>.boolean(
+        "ui.surface.glass.enabled",
+        allowedValues: "true or false"
     )
     public static let uiThemeId = LuxSettingKey<String>.text(
         "ui.theme.id",
@@ -1041,6 +1115,14 @@ public enum LuxSettings {
     public static let uiThemeTrustUpdateUrl = LuxSettingKey<String>.text(
         "ui.theme.trust.update_url",
         allowedValues: "any string"
+    )
+    public static let uiTimeMode = LuxSettingKey<LuxSettings.UiTimeMode>.enumeration(
+        "ui.time.mode",
+        allowedValues: "one of: elapsed_total, elapsed_remaining, split_total, split_remaining, remaining"
+    )
+    public static let uiTimeToggle = LuxSettingKey<[String]>.list(
+        "ui.time.toggle",
+        allowedValues: "a comma-separated list of strings"
     )
     public static let uiTvSeekStepMs = LuxSettingKey<Int>.integer(
         "ui.tv.seek_step_ms",
