@@ -50,6 +50,17 @@ android {
         }
     }
 
+    buildTypes {
+        named("debug") {
+            externalNativeBuild {
+                cmake {
+                    targets += "lux_android_audio_test"
+                    targets += "lux_android_video_test"
+                }
+            }
+        }
+    }
+
     externalNativeBuild {
         cmake {
             path = repositoryRoot.resolve("CMakeLists.txt")
@@ -63,6 +74,7 @@ android {
 
     sourceSets.named("main") {
         kotlin.directories.add("build/generated/lux/kotlin")
+        kotlin.directories.add(repositoryRoot.resolve("penumbra/android/java").path)
     }
 
     publishing {
@@ -85,6 +97,7 @@ val apiBuild = tasks.register<KotlinApiBuildTask>("apiBuild") {
     outputApiFile.set(layout.buildDirectory.file("abi/lux-core.api"))
     runtimeClasspath.from(abiRuntime)
     ignoredPackages.add("cat.lux.settings")
+    ignoredPackages.add("cat.lux.port")
 }
 
 val apiCheck = tasks.register<KotlinApiCompareTask>("apiCheck") {

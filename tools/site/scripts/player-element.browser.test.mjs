@@ -882,6 +882,26 @@ test("a mouse click focuses a control without telling the machine", async () => 
   });
 });
 
+test("the video fit from the modes section sets how the picture fills the player box", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const fitOf = () => page.evaluate(() => {
+      const root = globalThis.fixture.element.shadowRoot;
+      return {
+        attribute: root.querySelector(".root").getAttribute("data-fit"),
+        video: getComputedStyle(root.querySelector("video")).objectFit,
+        canvas: getComputedStyle(root.querySelector("canvas")).objectFit,
+      };
+    });
+    assert.deepEqual(await fitOf(), { attribute: "contain", video: "contain", canvas: "contain" });
+    await update(page, { modes: { video_fit: "cover" } });
+    assert.deepEqual(await fitOf(), { attribute: "cover", video: "cover", canvas: "cover" });
+    await update(page, { modes: { video_fit: "stretch" } });
+    assert.deepEqual(await fitOf(), { attribute: "stretch", video: "fill", canvas: "fill" });
+    await update(page, { modes: { video_fit: "contain" } });
+    assert.deepEqual(await fitOf(), { attribute: "contain", video: "contain", canvas: "contain" });
+  });
+});
+
 test("Tab goes to the machine only while the chrome is hidden", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await update(page, { modes: { chrome_visible: false } });
