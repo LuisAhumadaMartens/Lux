@@ -161,12 +161,12 @@ values = [
   { value = "always", description = "Mode switches that blank the screen are also allowed." },
 ]
 unit = ""
-platforms = ["linux", "macos", "windows", "tvos"]
+platforms = ["linux", "macos", "windows", "tvos", "android", "google_tv"]
 audience = "end_user"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Display refresh-rate matching, ADR-0030. The default is `seamless`. On tvOS, any value other than `off` puts the content frame rate into the preferred display criteria while the system display-criteria matching switch is on; the system decides whether the switch blanks the screen."
+description = "Display refresh-rate matching, ADR-0030. The default is `seamless`. On tvOS, any value other than `off` puts the content frame rate into the preferred display criteria while the system display-criteria matching switch is on; the system decides whether the switch blanks the screen. On Android 11 and later the port asks the video surface for the content frame rate; Android 11 makes only switches that do not blank the screen, and Android 9 and 10 take no request."
 
 [[settings]]
 key = "playback.display.match_dynamic_range"
