@@ -89,6 +89,10 @@ class Port : public PlayerFactory,
   GetSubtitleCharsetConverter() const {
     return nullptr;
   }
+  virtual absl::Status SetVideoOutput(void* native_window) {
+    static_cast<void>(native_window);
+    return absl::UnimplementedError("the port does not take a video output");
+  }
   [[nodiscard]] virtual std::shared_ptr<const SystemFontProvider>
   GetSystemFontProvider() const {
     return nullptr;
