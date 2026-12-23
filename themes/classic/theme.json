@@ -59,7 +59,6 @@
   "routeControls": {
     "airplay": {
       "tint": "{color.control.foreground}",
-      "activeTint": "{color.accent.played}",
       "size": "{target.minimum}"
     },
     "cast": {
