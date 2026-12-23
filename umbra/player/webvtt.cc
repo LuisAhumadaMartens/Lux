@@ -779,8 +779,7 @@ class WebVttParser::Impl {
     if (key == "id") {
       region->id = value;
     }
-    if (key == "width" && !value.empty() && value.back() == '%' &&
-        Number(value.substr(0, value.size() - 1), &number)) {
+    if (key == "width" && Percentage(value, &number)) {
       region->width = number;
     }
     if (key == "lines" && !Unsigned(value, 10, &region->lines)) {
@@ -802,8 +801,8 @@ class WebVttParser::Impl {
     }
     double x = 0.0;
     double y = 0.0;
-    if (!Number(value.substr(0, comma), &x) ||
-        !Number(value.substr(comma + 1), &y)) {
+    if (!Percentage(value.substr(0, comma), &x) ||
+        !Percentage(value.substr(comma + 1), &y)) {
       return;
     }
     if (key == "regionanchor") {
@@ -912,6 +911,36 @@ class WebVttParser::Impl {
     }
   }
 
+  void ResolveCueRegion(TextCue* cue) const {
+    constexpr double kFullPercent = 100.0;
+    constexpr double kRegionLineHeightPercent = 6.0;
+    if (cue->region.empty() || !cue->line_auto || cue->size != kFullPercent ||
+        cue->vertical) {
+      return;
+    }
+    const auto found =
+        std::ranges::find_if(result.regions.rbegin(), result.regions.rend(),
+                             [cue](const WebVttRegion& candidate) {
+                               return candidate.id == cue->region;
+                             });
+    if (found == result.regions.rend()) {
+      return;
+    }
+    const double height =
+        std::min(kFullPercent,
+                 static_cast<double>(found->lines) * kRegionLineHeightPercent);
+    cue->has_region_box = true;
+    cue->region_width_percent = found->width;
+    cue->region_height_percent = height;
+    cue->region_x_percent =
+        found->viewport_anchor_x -
+        (found->region_anchor_x * found->width / kFullPercent);
+    cue->region_y_percent = found->viewport_anchor_y -
+                            (found->region_anchor_y * height / kFullPercent);
+    cue->region_mode =
+        found->scroll_up ? CueRegionMode::kScrollUp : CueRegionMode::kStacked;
+  }
+
   void ParseCue(const std::function<void(TextCue)>& callback) {
     std::string id;
     const size_t timing_index =
@@ -934,6 +963,7 @@ class WebVttParser::Impl {
     cue.id = StableHash(id + std::to_string(cue.start_time) +
                         std::to_string(cue_count));
     ParseCueSettings(settings, &cue);
+    ResolveCueRegion(&cue);
     const std::string text = JoinBlock(timing_index + 1, '\n');
     if (text.size() > options.max_cue_text_bytes ||
         cue_count >= options.max_cues) {

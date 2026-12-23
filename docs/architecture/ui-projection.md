@@ -129,7 +129,7 @@ loading until its `playing` event arrives.
 | `PlayerToggleCaptions` | The driver hides the showing caption track, or shows the one shown last, or the first; then the menu is rebuilt |
 | `StartTimer{kind, generation, delay}` | Posted as a delayed task that dispatches `TimerFired{kind, generation}` |
 | `MenuChoice` with `audio:<id>`, `quality:track:<id>`, `quality:auto`, `captions:track:<id>`, `captions:off` or `speed:<rate>` | Called on the `UiPlayer`, then the menu is rebuilt |
-| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested` | Appended to the host-effect queue |
+| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested`, `AdPauseRequested`, `AdResumeRequested` | Appended to the host-effect queue |
 
 The menu lists, in order, `audio` and `quality` when there is more than one choice, `captions` when the player has a
 subtitle or caption track (`captions:off`, then one `captions:track:<id>` per track; the chosen track is selected,
@@ -354,6 +354,8 @@ the difference. On the web both are `performance.now()` underneath, and the diff
 | `SKIP_AD` | — | Ask the ad provider to skip |
 | `SET_CAPTION_MIRRORING` | `enabled` | Mirror captions to native text tracks, or stop |
 | `AD_CLICK_THROUGH` | — | Ask the ad provider to register a click on the ad; the provider's click event names the page to open ([ADR-0065](../adr/0065-draw-learn-more-in-the-ad-band-and-keep-the-click-through-url-with-the-provider.md)) |
+| `AD_PAUSE` | — | Ask the ad provider to pause the creative |
+| `AD_RESUME` | — | Ask the ad provider to resume the creative |
 
 When `available` is 0 there is no effect and the text size is 0. An effect without text needs no buffer. When an
 effect has text and the buffer is too small, the call sets `available` to 1, writes the needed size, returns
@@ -555,6 +557,7 @@ the sections.
 | `preferences` | The resolved style, below |
 | `cues` | The showing text cues of every showing track, in track order and then cue order |
 | `region_backgrounds` | The background of every region that has showing cues and an authored background, one per track and region, each `{track, region, x, y, width, height, colour}`: the region rectangle in percent of the safe rectangle, clipped to it, and `colour` as `#rrggbbaa` with the region's opacity applied. A renderer paints each one beneath every cue, so cues of one region never stack their backgrounds. It follows the first cue of its region when the renderer moves that cue, and the viewer's window colour or opacity preference replaces it |
+| `region_flows` | The WebVTT regions that have showing cues, one per track and region, each `{track, region, x, y, width, height, scroll}`: the region rectangle in percent of the safe rectangle, clipped to it, and `scroll` true for `scroll:up`. A renderer lays the cues that name the region out inside the rectangle instead of using their own placement: each cue is as wide as the region, cues stack from the bottom edge in the order of `cues`, and the overflow is clipped. When `scroll` is true the older cues move up over 0.433 seconds as a newer one starts, as the WebVTT rendering rules ask. A cue whose region is not listed keeps its own placement |
 | `bitmap_cues` | The bitmap cues of those tracks that are active at the current time, each `{id, start_us, end_us, width, height}` with `id` a string; pixels do not cross the ABI |
 
 `preferences` is the result of `ResolveCaptionPreferences`: the field-by-field merge of the user's `text.*` settings

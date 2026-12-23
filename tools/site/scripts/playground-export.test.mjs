@@ -51,6 +51,7 @@ function workspace(t, files) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   cpSync(join(repository, "themes/classic/tokens"), join(root, "themes/classic/tokens"), { recursive: true });
   cpSync(join(repository, "design/contract/contract.json"), join(root, "design/contract/contract.json"));
+  cpSync(join(repository, "tools/design/classic.resolver.json"), join(root, "tools/design/classic.resolver.json"));
   for (const file of files ?? []) {
     writeFileSync(join(root, file.path), file.text);
   }

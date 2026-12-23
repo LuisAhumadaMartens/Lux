@@ -40,7 +40,9 @@ export const LuxUiEffect = Object.freeze({
   MENU_CHOICE: 3,
   SKIP_AD: 4,
   SET_CAPTION_MIRRORING: 5,
-  AD_CLICK_THROUGH: 6
+  AD_CLICK_THROUGH: 6,
+  AD_PAUSE: 7,
+  AD_RESUME: 8
 });
 
 export const LuxUiIntent = Object.freeze({

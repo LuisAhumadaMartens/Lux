@@ -72,6 +72,21 @@ The session keeps IMA's size in step with that geometry. A `ResizeObserver` on t
 transition switches IMA between its normal and fullscreen view modes. The same size and mode are never sent twice, and
 the call happens in the frame in which the container changes.
 
+### Fullscreen during a break
+
+An ad break keeps its layout in every presentation. The browser tests in
+`tools/site/scripts/player-element.browser.test.mjs` start a break with a full-bleed creative, enter and leave fullscreen,
+and assert from a screenshot that the creative covers the container, the band and the control bar are not covered, and
+`probeAdLayering` reports no obstruction. They run in a desktop browser (element fullscreen), in iPad and Android phone
+emulation, and with a break that starts while the player is already fullscreen. In iPhone emulation without element
+fullscreen, the break runs in pseudo-fullscreen with emulated safe-area insets in portrait and landscape, and the creative
+never reaches an inset. Each transition sends IMA the size of the container and the matching view mode once.
+A request for native video fullscreen during a break falls back to the automatic mode, so the browser never takes over the
+content element while an ad plays.
+
+The desktop renderer keeps the same band geometry from the design tokens at every window size and display scale, which
+the desktop UI tests check for fullscreen viewports and high-density displays.
+
 ### Checking the layout
 
 `probeAdLayering({ container, steps })` is a debug and test aid. It samples a `steps` by `steps` grid (4 by default,
@@ -244,3 +259,15 @@ The `ads.ima.vpaid_mode`, `ads.ima.max_redirects` and `ads.ima.disable_custom_pl
 defaults of D-24 and D-25. Hit-test sampling on every browser in D-22, the sample-tag clicks in mobile emulation
 and the check that the access mode reaches a live request URL need hosted browser runs against IMA itself
 ([#175](https://github.com/LuisAhumadaMartens/lux/issues/175)).
+
+Both iPhone custom-playback modes need a physical device, because emulation has neither Safari's element behaviour nor
+its safe areas, and the setting that selects between them waits for D-24 and D-25. Until then, the checklist for an iPhone
+in Safari is:
+
+1. Open a page with `<lux-player>` and an ad tag, and tap Play.
+2. During the ad, tap the fullscreen control. The player covers the whole screen, the ad stays visible, and nothing of the
+   ad or the band sits under the notch, the Dynamic Island or the home indicator.
+3. Rotate to landscape and back. The ad and its band follow the new safe area without a jump.
+4. Tap Skip or Learn more when the ad offers them, then leave fullscreen. The break continues or ends as the ad decides.
+5. Note the iOS and Safari versions and whether the ad played inside the content element, then repeat once with Low Power
+   Mode on.

@@ -14,6 +14,7 @@ add_executable(lux_theme_tool_test lux_theme_tool_test.cc)
 target_include_directories(lux_theme_tool_test PRIVATE
   "${PROJECT_SOURCE_DIR}/test/umbra/theme")
 target_compile_definitions(lux_theme_tool_test PRIVATE
+  LUX_THEME_CORPUS="${PROJECT_SOURCE_DIR}/design/contract/corpus"
   LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures")
 target_link_libraries(lux_theme_tool_test PRIVATE
   GTest::gtest_main lux_theme_tool umbra::theme penumbra::desktop_crypto
@@ -120,6 +121,13 @@ set_tests_properties(lux_theme_binary_rejects_missing_input PROPERTIES
   PASS_REGULAR_EXPRESSION "theme.input.missing")
 set_tests_properties(lux_theme_binary_usage
   lux_theme_binary_rejects_missing_input PROPERTIES
+  LABELS "cli_integration")
+
+add_test(NAME lux_theme_official_themes
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/design/check_themes.py"
+    --tool "$<TARGET_FILE:lux-theme>")
+set_tests_properties(lux_theme_official_themes PROPERTIES
   LABELS "cli_integration")
 
 foreach(_case IN ITEMS mp4 ts webm mkv)

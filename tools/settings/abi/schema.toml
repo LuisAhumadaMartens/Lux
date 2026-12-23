@@ -358,6 +358,8 @@ values = [
   { name = "SkipAd", c_name = "SKIP_AD", value = 4 },
   { name = "SetCaptionMirroring", c_name = "SET_CAPTION_MIRRORING", value = 5 },
   { name = "AdClickThrough", c_name = "AD_CLICK_THROUGH", value = 6 },
+  { name = "AdPause", c_name = "AD_PAUSE", value = 7 },
+  { name = "AdResume", c_name = "AD_RESUME", value = 8 },
 ]
 
 [[enums]]

@@ -5,6 +5,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "absl/strings/str_cat.h"
@@ -22,6 +23,7 @@ constexpr double kRemPixels = 16;
 constexpr double kLargeTextPixels = 24;
 constexpr double kLargeBoldTextPixels = 18.66;
 constexpr double kBoldWeight = 700;
+constexpr std::string_view kRouteBackground = "color.control.background";
 constexpr Rgba kBlack = {.red = 0, .green = 0, .blue = 0, .alpha = 1};
 
 struct Thresholds {
@@ -138,6 +140,41 @@ bool IsColour(const Candidate* candidate) {
          candidate->colours.size() == 1;
 }
 
+bool ReportPair(const PairColours& colours, const std::string& where,
+                const std::string& role, const Thresholds& thresholds,
+                const std::string& selection_description,
+                std::vector<Diagnostic>& diagnostics) {
+  bool passed = true;
+  for (const Palette palette : kPalettes) {
+    const std::optional<double> ratio = RatioIn(colours, palette);
+    if (!ratio.has_value()) {
+      passed = false;
+      Report(diagnostics, Severity::kError, "theme.contrast.backdrop", "",
+             where,
+             absl::StrCat(where, " in the ", PaletteName(palette),
+                          " palette needs an opaque backdrop under a "
+                          "translucent background; ",
+                          selection_description));
+    } else if (*ratio < thresholds.error) {
+      passed = false;
+      Report(diagnostics, Severity::kError, "theme.contrast.error", "", where,
+             absl::StrCat(where, " is ", Fixed(*ratio, 3), ":1 in the ",
+                          PaletteName(palette), " palette, below the ",
+                          Fixed(thresholds.error, 1), ":1 a ", role,
+                          " pair needs; ", selection_description));
+    } else if (thresholds.warning.has_value() && *ratio < *thresholds.warning) {
+      Report(diagnostics, Severity::kWarning, "theme.contrast.warning", "",
+             where,
+             absl::StrCat(where, " is ", Fixed(*ratio, 3), ":1 in the ",
+                          PaletteName(palette), " palette, between the ",
+                          Fixed(thresholds.error, 1), ":1 minimum and the ",
+                          Fixed(*thresholds.warning, 1), ":1 enhanced level; ",
+                          selection_description));
+    }
+  }
+  return passed;
+}
+
 }
 
 bool CheckContrast(const Contract& contract,
@@ -163,34 +200,31 @@ bool CheckContrast(const Contract& contract,
             ? absl::StrCat(pair.foreground, " on ", pair.background)
             : absl::StrCat(pair.foreground, " on ", pair.background, " over ",
                            pair.backdrop);
-    for (const Palette palette : kPalettes) {
-      const std::optional<double> ratio = RatioIn(colours, palette);
-      if (!ratio.has_value()) {
-        passed = false;
-        Report(diagnostics, Severity::kError, "theme.contrast.backdrop", "",
-               where,
-               absl::StrCat(where, " in the ", PaletteName(palette),
-                            " palette needs an opaque backdrop under a "
-                            "translucent background; ",
-                            selection_description));
-      } else if (*ratio < thresholds->error) {
-        passed = false;
-        Report(diagnostics, Severity::kError, "theme.contrast.error", "", where,
-               absl::StrCat(where, " is ", Fixed(*ratio, 3), ":1 in the ",
-                            PaletteName(palette), " palette, below the ",
-                            Fixed(thresholds->error, 1), ":1 a ", pair.role,
-                            " pair needs; ", selection_description));
-      } else if (thresholds->warning.has_value() &&
-                 *ratio < *thresholds->warning) {
-        Report(diagnostics, Severity::kWarning, "theme.contrast.warning", "",
-               where,
-               absl::StrCat(where, " is ", Fixed(*ratio, 3), ":1 in the ",
-                            PaletteName(palette), " palette, between the ",
-                            Fixed(thresholds->error, 1), ":1 minimum and the ",
-                            Fixed(*thresholds->warning, 1),
-                            ":1 enhanced level; ", selection_description));
-      }
-    }
+    passed = ReportPair(colours, where, pair.role, *thresholds,
+                        selection_description, diagnostics) &&
+             passed;
+  }
+  return passed;
+}
+
+bool CheckRouteContrast(const std::map<std::string, Candidate>& tokens,
+                        const std::vector<RouteTint>& tints,
+                        const std::string& selection_description,
+                        std::vector<Diagnostic>& diagnostics) {
+  const Candidate* background = Find(tokens, std::string(kRouteBackground));
+  if (!IsColour(background)) {
+    return true;
+  }
+  bool passed = true;
+  for (const RouteTint& tint : tints) {
+    const PairColours colours = {.foreground = &tint.colour,
+                                 .background = background,
+                                 .backdrop = nullptr};
+    passed =
+        ReportPair(colours, absl::StrCat(tint.name, " on ", kRouteBackground),
+                   "graphic", Thresholds{.error = 3, .warning = std::nullopt},
+                   selection_description, diagnostics) &&
+        passed;
   }
   return passed;
 }

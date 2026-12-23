@@ -421,8 +421,7 @@ Layout ComputeLayout(const LayoutInput& input) {
   const std::string clock =
       ClockText(view_model.seek_bar, 0, *input.catalogue, true);
   const float clock_width =
-      input.shaper->Shape(clock, TextDirection::kLeftToRight).advance *
-      style.font_body;
+      input.shaper->ShapeClock(clock).advance * style.font_body;
   if (has_clock) {
     leading.push_back(Item{.control = nullptr, .width = clock_width});
   }

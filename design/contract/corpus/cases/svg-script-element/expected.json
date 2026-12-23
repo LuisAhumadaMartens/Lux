@@ -1,0 +1,13 @@
+{
+  "description": "An icon with a script element.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.svg.invalid",
+      "file": "icons/play.svg",
+      "member": ""
+    }
+  ]
+}

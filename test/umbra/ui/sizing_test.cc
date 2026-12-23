@@ -378,6 +378,20 @@ TEST_F(SizingDriverTest, ANewPeriodWithADifferentPictureRelatches) {
             (AspectRatio{.width = 4, .height = 3}));
 }
 
+TEST_F(SizingDriverTest, APictureSampledDuringAPrerollLatchesAfterTheBreak) {
+  player_.sample.has_source = true;
+  Create();
+  driver_->Dispatch(EngineEvent{AdBreakStarted{.owner = AdInputOwner::kUi}});
+  player_.sample.picture = Picture(1920, 1080);
+  player_.Emit(PlayerSignal::kResize);
+  EXPECT_FALSE(driver_->TakeSnapshot()->size.latched);
+  driver_->Dispatch(EngineEvent{AdBreakEnded{}});
+  player_.Emit(PlayerSignal::kTimeUpdate);
+  const auto snapshot = driver_->TakeSnapshot();
+  EXPECT_TRUE(snapshot->size.latched);
+  EXPECT_EQ(snapshot->size.ratio, (AspectRatio{.width = 16, .height = 9}));
+}
+
 TEST_F(SizingDriverTest, ANewSourceForgetsThePreviousPicture) {
   player_.sample.has_source = true;
   Create();

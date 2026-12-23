@@ -233,6 +233,8 @@ enum class LuxUiEffect(val value: UInt) {
   SkipAd(4u),
   SetCaptionMirroring(5u),
   AdClickThrough(6u),
+  AdPause(7u),
+  AdResume(8u),
 }
 
 enum class LuxUiIntent(val value: UInt) {

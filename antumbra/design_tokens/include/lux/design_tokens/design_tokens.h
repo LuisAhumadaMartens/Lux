@@ -419,8 +419,9 @@ constexpr void VisitEntries(const Entries& entries, const Tokens& tokens,
   }
 }
 
-inline constexpr std::array<std::string_view, 1> kFontFamily0 = {{
-    "system-ui",
+inline constexpr std::array<std::string_view, 2> kFontFamily0 = {{
+    "inherit",
+    "system",
 }};
 
 inline constexpr std::array<ShadowLayer, 1> kShadow0 = {{

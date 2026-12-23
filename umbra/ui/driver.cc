@@ -18,6 +18,7 @@
 #include "umbra/ui/input.h"
 #include "umbra/ui/keyboard_map.h"
 #include "umbra/ui/player_menu.h"
+#include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/ui_player.h"
 #include "umbra/ui/view_model.h"
@@ -31,6 +32,8 @@ bool IsHostEffect(const Effect& effect) {
          std::holds_alternative<MenuChoice>(effect) ||
          std::holds_alternative<SkipAdRequested>(effect) ||
          std::holds_alternative<AdClickThroughRequested>(effect) ||
+         std::holds_alternative<AdPauseRequested>(effect) ||
+         std::holds_alternative<AdResumeRequested>(effect) ||
          std::holds_alternative<SetCaptionMirroring>(effect);
 }
 
@@ -132,6 +135,7 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
     case PlayerSignal::kTimeUpdate: {
       const PlayerSample sample = player_.Sample();
       SyncRanges(sample);
+      SyncPicture(sample);
       Dispatch(EngineEvent{TimeUpdate{.position_us = sample.position_us,
                                       .anchor_us = machine_.NowMicros()}});
       break;
@@ -323,14 +327,22 @@ void UiDriver::SyncMedia(const PlayerSample& sample) {
     Dispatch(EngineEvent{RateChanged{.rate = sample.rate,
                                      .resample_ratio = sample.resample_ratio}});
   }
-  if (sample.picture && sent_.picture != sample.picture) {
-    const bool new_period =
-        !sent_.picture || sent_.picture->period != sample.picture->period;
-    sent_.picture = sample.picture;
-    Dispatch(EngineEvent{
-        PictureChanged{.geometry = *sample.picture, .new_period = new_period}});
-  }
+  SyncPicture(sample);
   SyncRanges(sample);
+}
+
+void UiDriver::SyncPicture(const PlayerSample& sample) {
+  const bool in_break = InAdBreak(machine_.State());
+  const bool left_break = sent_picture_in_break_ && !in_break;
+  if (!sample.picture || (sent_.picture == sample.picture && !left_break)) {
+    return;
+  }
+  const bool new_period =
+      !sent_.picture || sent_.picture->period != sample.picture->period;
+  sent_.picture = sample.picture;
+  sent_picture_in_break_ = in_break;
+  Dispatch(EngineEvent{
+      PictureChanged{.geometry = *sample.picture, .new_period = new_period}});
 }
 
 void UiDriver::SyncRanges(const PlayerSample& sample) {

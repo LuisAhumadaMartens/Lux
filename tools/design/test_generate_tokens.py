@@ -3,7 +3,6 @@ import io
 import json
 import math
 import pathlib
-import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stderr
@@ -11,6 +10,7 @@ from contextlib import redirect_stderr
 import color_gamut
 import generate_tokens
 import golden_tokens
+import token_fixture
 import token_model
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -28,8 +28,9 @@ def color(space, components, alpha=None):
 class Fixture:
     def __init__(self):
         self.directory = tempfile.TemporaryDirectory()
-        self.root = pathlib.Path(self.directory.name) / "tokens"
-        shutil.copytree(TOKENS, self.root)
+        self.base = pathlib.Path(self.directory.name)
+        self.root = self.base / "themes/classic/tokens"
+        token_fixture.copy_sources(self.base)
 
     def edit(self, name, change):
         path = self.root / name
@@ -483,7 +484,7 @@ class FixtureTest(unittest.TestCase):
         def contrast(data):
             data["player"] = {"focus": {"ring": {"$root": component("{color.text.primary}")}}}
 
-        self.fixture.edit("contexts/contrast-high.tokens.json", contrast)
+        self.fixture.edit("contrast-high.tokens.json", contrast)
         with self.assertRaisesRegex(ValueError, "changes its public alias target"):
             self.fixture.load()
 
@@ -491,7 +492,7 @@ class FixtureTest(unittest.TestCase):
         def motion(data):
             data["motion"]["time"]["extra"] = documented({"value": 1, "unit": "ms"})
 
-        self.fixture.edit("contexts/motion-reduced.tokens.json", motion)
+        self.fixture.edit("motion-reduced.tokens.json", motion)
         with self.assertRaisesRegex(ValueError, "must not add or remove tokens"):
             self.fixture.load()
 

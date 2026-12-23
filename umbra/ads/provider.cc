@@ -114,6 +114,7 @@ ProviderResult BuiltInAdProvider::StartCreative(const Ad& ad,
   const std::uint64_t generation = ++ad_generation_;
   ++break_generation_;
   active_ad_ = ad;
+  paused_ = false;
   if (!IsOpenableClickThrough(active_ad_->click_through_url)) {
     active_ad_->click_through_url.clear();
   }
@@ -152,7 +153,8 @@ ProviderResult BuiltInAdProvider::StartCreative(const Ad& ad,
 }
 
 ProviderResult BuiltInAdProvider::PauseAd() {
-  if (active_ad_) {
+  if (active_ad_ && !paused_) {
+    paused_ = true;
     const AdProviderEvent event = Event(AdProviderEvent::Type::kAdPause);
     Emit(event);
   }
@@ -160,7 +162,8 @@ ProviderResult BuiltInAdProvider::PauseAd() {
 }
 
 ProviderResult BuiltInAdProvider::ResumeAd() {
-  if (active_ad_) {
+  if (active_ad_ && paused_) {
+    paused_ = false;
     const AdProviderEvent event = Event(AdProviderEvent::Type::kAdResume);
     Emit(event);
   }

@@ -1,0 +1,13 @@
+{
+  "description": "A theme that requires a newer contract than the player's.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.contract.newer",
+      "file": "theme.json",
+      "member": "/requires/contract"
+    }
+  ]
+}
