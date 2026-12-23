@@ -122,10 +122,10 @@ through the C ABI.
 | Components | There are no decoder candidates, and the decoder and sink factories return `Unimplemented`: the renderers are the decoder and the output. |
 | Transport | `UrlSessionHttpTransport`, and an HTTP byte-stream provider on top of it for progressive media. The provider is a copy of the web port's, because ports never depend on each other. |
 | URL player | The AVPlayer provider, so the path selection of [ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md) finds it. |
-| Other | No fallback demuxer and no elementary-stream providers. Log lines go to `os_log`. Caption preferences express no preference. The device memory signals report the physical memory from `hw.memsize`. |
+| Other | No fallback demuxer and no elementary-stream providers. Log lines go to `os_log`. Caption preferences report `enabled` only when the user's Media Accessibility display type is Always On (see the caption defaults in [CEA caption decoding](cea-caption-decoding.md)); every other display type, and every appearance value, expresses no preference. The device memory signals report the physical memory from `hw.memsize`. |
 
 `ApplePortOptions` replaces each of these with a fake in tests: the session factory, the transport, the platform probe,
-the URL player provider, the player options and the log function.
+the URL player provider, the caption display source, the player options and the log function.
 
 `penumbra_apple_port_test` covers the table above with the real renderers and the H.264 and AAC clips: the player
 lease, the stream types reaching the session factory, the punch-out answers, the dispatch runner's ordering and
