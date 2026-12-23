@@ -19,3 +19,13 @@ target_link_libraries(penumbra_desktop_udp
     absl::strings
     Threads::Threads)
 lux_target_options(penumbra_desktop_udp)
+
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+add_library(penumbra_desktop_crypto STATIC ../openssl_crypto_provider.cc)
+add_library(penumbra::desktop_crypto ALIAS penumbra_desktop_crypto)
+target_include_directories(penumbra_desktop_crypto PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/../internal_include")
+target_link_libraries(penumbra_desktop_crypto
+  PUBLIC penumbra::interface
+  PRIVATE OpenSSL::Crypto)
+lux_target_options(penumbra_desktop_crypto)

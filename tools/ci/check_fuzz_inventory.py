@@ -6,6 +6,8 @@ import re
 import subprocess
 import sys
 
+import fuzz_batch
+
 SOURCE_SUFFIXES = (".cc", ".mm")
 SOURCE_ROOTS = ("umbra/", "penumbra/", "antumbra/")
 TARGET_REGISTRATION = re.compile(r"^\s*NAME\s+([a-z][a-z0-9_]*_fuzzer)\s*$",
@@ -125,11 +127,33 @@ def check(inventory, files, targets, documented):
     return problems
 
 
+def build_problems(inventory, built):
+    problems = []
+    for module in inventory["modules"]:
+        missing = [target for target in module["targets"]
+                   if target not in built]
+        gap = bool(str(module.get("fuzz_build_gap", "")).strip())
+        label = f"module {module['name']!r}"
+        if missing and not gap:
+            problems.append(
+                f"{label} has no fuzz_build_gap, but the fuzz build does not "
+                f"register {', '.join(missing)}")
+        if gap and not missing:
+            problems.append(
+                f"{label} has a fuzz_build_gap, but the fuzz build registers "
+                "all of its targets; remove the gap")
+    return problems
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Fail when a parser of untrusted input has no fuzz target.")
     parser.add_argument("--root", type=pathlib.Path,
                         default=pathlib.Path(__file__).resolve().parents[2])
+    parser.add_argument(
+        "--build-dir", type=pathlib.Path, default=None,
+        help="A configured fuzz build directory: also compare the targets it "
+        "registers with the inventory")
     arguments = parser.parse_args(argv)
     root = arguments.root
     inventory = json.loads(
@@ -142,6 +166,9 @@ def main(argv=None):
     problems = check(inventory, files, targets,
                      documented_targets(readme_text))
     problems += regression_problems(files, replayed_corpora(cmake_text))
+    if arguments.build_dir is not None:
+        built = fuzz_batch.discover_targets(arguments.build_dir)
+        problems += build_problems(inventory, built)
     for problem in problems:
         print(problem, file=sys.stderr)
     modules = len(inventory["modules"])
