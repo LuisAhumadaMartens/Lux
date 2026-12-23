@@ -103,7 +103,7 @@ const statusBufferTooSmall = 4;
 
 const configSize = 12;
 const intentSize = 24;
-const frameSize = 64;
+const frameSize = 96;
 const effectSize = 24;
 const initialTextCapacity = 4096;
 const int32Min = -(2 ** 31);
@@ -177,6 +177,9 @@ function resolveLayout(value) {
 }
 
 function resolveSection(value) {
+  if (value === "size" || value === LuxUiSizeSection.SIZE) {
+    return LuxUiSizeSection.SIZE;
+  }
   if (typeof value === "string") {
     const index = luxUiSectionNames.indexOf(value);
     if (index >= 0) {
@@ -254,7 +257,7 @@ export class LuxUi extends EventTarget {
     this.frameToken = null;
     this.draining = false;
     this.versions = null;
-    this.sections = new Array(luxUiSectionNames.length).fill(null);
+    this.sections = new Array(LuxUiSizeSection.SIZE + 1).fill(null);
     this.clock = options.clock ?? (() => globalThis.performance.now());
     this.requestFrame = options.requestFrame ??
       (typeof globalThis.requestAnimationFrame === "function"
@@ -445,6 +448,7 @@ export class LuxUi extends EventTarget {
       versions[index] = Number(module.HEAPU64[((this.framePointer + 16) >>> 3) + index]);
     }
     this.versions = versions;
+    this.sizeVersion = Number(module.HEAPU64[((this.framePointer + 16) >>> 3) + LuxUiSizeSection.SIZE]);
     return Object.freeze({ changed, versions: Object.freeze(versions), now });
   }
 
@@ -454,7 +458,7 @@ export class LuxUi extends EventTarget {
     if (this.versions === null) {
       throw new LuxBindingError(statusInvalidArgument, "UI section read before the first frame");
     }
-    const version = this.versions[index];
+    const version = index === LuxUiSizeSection.SIZE ? this.sizeVersion : this.versions[index];
     const cached = this.sections[index];
     if (cached !== null && cached.version === version) {
       return cached.value;

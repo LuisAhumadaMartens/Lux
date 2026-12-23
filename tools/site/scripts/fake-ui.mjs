@@ -1,4 +1,5 @@
 const SECTION_NAMES = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
+const SIZE_CHANGED = 1 << 9;
 const MAPPED_KEYS = new Set([
   "Space", "k", "j", "l", "m", "f", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "Escape", "Tab", "Shift+Tab",
 ]);
@@ -90,6 +91,17 @@ export function defaultSections(overrides = {}) {
       rtl: overrides.rtl ?? false,
       control_bar_rtl: overrides.controlBarRtl ?? overrides.rtl ?? false,
     },
+    size: sizeSection({ mode: "fixed", latched: false, ...overrides.size }),
+  };
+}
+
+export function sizeSection(overrides = {}) {
+  return {
+    version: 1,
+    active: overrides.active ?? true,
+    mode: overrides.mode ?? "dynamic",
+    latched: overrides.latched ?? true,
+    aspect_ratio: overrides.aspect_ratio ?? { width: 16, height: 9 },
   };
 }
 
@@ -100,7 +112,7 @@ export class FakeLuxUi extends EventTarget {
     this.options = options;
     this.sections = structuredClone(sections);
     this.versions = SECTION_NAMES.map(() => 1);
-    this.pendingChanged = 63;
+    this.pendingChanged = 63 | (this.sections.size === undefined ? 0 : SIZE_CHANGED);
     this.calls = [];
     this.disposed = false;
     this.clock = null;
@@ -159,6 +171,10 @@ export class FakeLuxUi extends EventTarget {
         this.pendingChanged |= 1 << index;
       }
     });
+    if (Object.hasOwn(patch, "size")) {
+      this.sections.size = structuredClone({ ...this.sections.size, ...patch.size });
+      this.pendingChanged |= SIZE_CHANGED;
+    }
     this.emitFrame();
   }
 
@@ -168,6 +184,10 @@ export class FakeLuxUi extends EventTarget {
       this.versions[index] += 1;
       this.pendingChanged |= 1 << index;
     });
+    if (sections.size !== undefined) {
+      this.sections.size = structuredClone(sections.size);
+      this.pendingChanged |= SIZE_CHANGED;
+    }
     this.emitFrame();
   }
 

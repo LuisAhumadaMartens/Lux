@@ -635,7 +635,7 @@ Animation, layout and the platform's accessibility objects stay with the rendere
   [Web binding for the UI projection](web-ui-binding.md), and `<lux-player>` renders its sections
   ([the element](web-player-element.md)). The caption layer that paints the [caption frames](#caption-frames) is
   described in [Web caption layer](web-caption-layer.md).
-- The web binding names `SIZE` (`LuxUiSizeSection`) but does not read the size section yet. The web player element
-  applies it in #1890.
+- The web binding reads `SIZE` through `section("size")`, and the web player element
+  [applies it](web-player-element.md#preferred-aspect-ratio). The desktop window does not read it yet (#1891).
 - Ad events reach the driver through `UiDriver::Dispatch` from C++ only; the `AdManager` feeds them in M5 (#164).
 - `UiDriver` reports no resample ratio from `Player`, so the playhead rate is the playback rate.

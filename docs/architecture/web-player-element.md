@@ -71,6 +71,35 @@ grows in height when the wrapped controls need more space. The mobile player lea
 playback surface at least as tall as a control button. Tap it to hide or show the controls. Long settings menus
 scroll within the player on both layouts. As focus moves, the menu scrolls to keep the highlighted entry in view.
 
+## Preferred aspect ratio
+
+The element applies the `size` section of the UI, which carries the ratio that
+[Preferred aspect ratio](ui.md#preferred-aspect-ratio) computes: `ui.size.aspect_ratio` in `fixed` mode, and in
+`dynamic` mode the same value until the first picture and the picture's ratio, within the two bounds, afterwards.
+
+It writes `aspect-ratio` into a `:host` rule of its Shadow DOM, never into the `style` attribute, so every page rule
+for `<lux-player>` wins:
+
+- A page `aspect-ratio` replaces the preferred one.
+- A page that gives both `width` and `height` gets that box, because CSS ignores a ratio there.
+- A page that gives one of them gets the other from the ratio. A height alone therefore sets the width, instead of the
+  player filling its container.
+
+Before the UI exists the player is 16:9. Once a ratio applies, the element drops that built-in box from its root, so
+the ratio is kept on the host alone. While the height comes from the ratio, the player still grows to its contents: it
+is never lower than four minimum targets, and on `mobile` and `tv` never lower than its wrapped controls. For that
+growth the host clips with `clip-path` and layout containment while a ratio applies, not with paint containment, under
+which WebKit drops the content minimum.
+
+A new ratio is one transition of `motion.duration.medium`. It applies at once the first time, on the way back from
+fullscreen or picture-in-picture, and under reduced motion: `ui.motion.reduce` of `always`, or `platform` with
+`prefers-reduced-motion`. With `never`, the duration still follows the page's motion context, as
+[Accessibility](#accessibility) describes.
+
+While the section is not `active`, in fullscreen and picture-in-picture, the element ignores it and keeps the last
+ratio, so the page does not reflow behind the player. A browser sizes a fullscreen element to the screen whatever its
+ratio is.
+
 ## What the element draws
 
 Each frame the UI reports which sections changed. The element reads only those and updates the matching DOM.
@@ -78,6 +107,7 @@ Each frame the UI reports which sections changed. The element reads only those a
 | Section | What it draws |
 | --- | --- |
 | `controls` | One node per control, keyed by name and placed in its slot (`progress`, `leading`, `trailing`). A button gets its label from `label_key`, its icon from `icon_token`, `aria-pressed` from `pressed`, and `aria-haspopup` and `aria-expanded` from `expanded`. A slider gets its range, value and `aria-valuetext`. A control that is not visible is hidden, and one that is not enabled is disabled. A custom control shows its label when the icon token is not in the shared set. |
+| `size` | The `aspect-ratio` of the host, as [Preferred aspect ratio](#preferred-aspect-ratio) describes. |
 | `menu` | The open level of the settings menu with `menuitem`, `menuitemradio` and `menuitemcheckbox` rows. A submenu level has a back button above it. The highlighted row has DOM focus. Labels with unknown keys fall back to the key, so a stream's own text shows as given through `menu.literal`. |
 | `seek_bar` | Buffered ranges, cue markers, the played fraction and the time text, from the playhead. While the playhead's rate is not zero, the element repaints from `requestAnimationFrame` using the machine clock and does not read a section; it stops when the rate is zero or the controls are hidden. A scrub shows the scrub position. |
 | `focus` | DOM focus follows `focus.target` when the section changes. On the TV layout, focus stays on Statistics or Picture-in-Picture while toolbar navigation is active. |

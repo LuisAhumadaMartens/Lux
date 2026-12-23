@@ -1,7 +1,7 @@
 import { CaptionLayer } from "./caption_layer.mjs";
 import { CaptionMirror } from "./caption_mirror.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
-import { LuxUi, LuxUiEffect, luxUiSectionNames } from "./lux_ui.mjs";
+import { LuxUi, LuxUiEffect, LuxUiSizeSection, luxUiSectionNames } from "./lux_ui.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
 import { SwipeGesture } from "./swipe_gesture.mjs";
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
@@ -50,6 +50,9 @@ const SETTING_DEFAULTS = Object.freeze({
 });
 
 const SWIPE_CLICK_GUARD_MS = 50;
+
+const SIZE_CHANGED = 1 << LuxUiSizeSection.SIZE;
+const SIZE_TRANSITION = "aspect-ratio var(--lux-motion-duration-medium) var(--lux-motion-easing-standard)";
 
 const MOTION_CONTEXTS = Object.freeze({ always: "reduced", never: "full" });
 
@@ -205,6 +208,26 @@ const STYLE = `
   content: "";
   grid-area: 1 / 1;
   aspect-ratio: 16 / 9;
+}
+.frame[data-sized]:not([data-fullscreen]) {
+  min-height: min-content;
+  border-radius: inherit;
+}
+.frame[data-sized]:not([data-fullscreen]) > .root {
+  border-radius: inherit;
+}
+.frame[data-sized]:not([data-fullscreen]) > .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"] {
+  position: static;
+}
+.root[data-sized] {
+  aspect-ratio: auto;
+}
+.root[data-sized]:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"] {
+  min-height: min-content;
+}
+.root[data-sized]:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"]::before {
+  aspect-ratio: auto;
+  height: calc(var(--lux-target-minimum) * 4);
 }
 .surface {
   position: absolute;
@@ -691,6 +714,9 @@ export class LuxPlayerElement extends HTMLElement {
   #uiRtl = false;
   #layout = "desktop";
   #sections = {};
+  #sizeSheet = null;
+  #sizeRatio = null;
+  #sizeSuspended = false;
   #root = null;
   #parts = {};
   #controlNodes = new Map();
@@ -1316,6 +1342,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#sections = {};
     }
     this.#sections = {};
+    this.#clearSize();
     for (const entry of this.#controlNodes.values()) {
       entry.node.remove();
     }
@@ -1420,7 +1447,8 @@ export class LuxPlayerElement extends HTMLElement {
       surface, captions, overlay, spinnerIcon, error, adBand, stats, rotateHint, controls, menu, adContainer, politeLive, assertiveLive,
     ]);
     const frame = element("dialog", { part: "frame", class: "frame", role: "presentation" }, [root]);
-    shadow.append(sheet, frame);
+    this.#sizeSheet = element("style");
+    shadow.append(sheet, this.#sizeSheet, frame);
     this.#root = root;
     this.#frame = frame;
     this.#timeProbe = element("span", { class: "time-probe", "aria-hidden": "true" },
@@ -1506,6 +1534,10 @@ export class LuxPlayerElement extends HTMLElement {
         dirty.add(name);
       }
     });
+    if ((frame.changed & SIZE_CHANGED) !== 0) {
+      this.#sections.size = ui.section("size");
+      dirty.add("size");
+    }
     this.#applySections(dirty);
   }
 
@@ -1514,6 +1546,9 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const tabbingFromMenu = this.#parts.menu.inert;
+    if (dirty.has("size")) {
+      this.#applySize();
+    }
     if (dirty.has("modes")) {
       this.#applyMotion();
       this.#renderModes();
@@ -1538,6 +1573,40 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#renderStats();
     this.#syncPlayheadLoop();
+  }
+
+  #applySize() {
+    const size = this.#sections.size;
+    if (!size.active) {
+      this.#sizeSuspended = true;
+      return;
+    }
+    const ratio = `${size.aspect_ratio.width} / ${size.aspect_ratio.height}`;
+    const animate = this.#sizeRatio !== null && !this.#sizeSuspended && !this.#reducesMotion();
+    this.#sizeSuspended = false;
+    if (ratio === this.#sizeRatio) {
+      return;
+    }
+    this.#sizeRatio = ratio;
+    this.#sizeSheet.textContent = `:host { aspect-ratio: ${ratio}; transition: ${animate ? SIZE_TRANSITION : "none"}; contain: layout style; clip-path: inset(0); }`;
+    this.#frame.setAttribute("data-sized", "");
+    this.#root.setAttribute("data-sized", "");
+  }
+
+  #clearSize() {
+    this.#sizeRatio = null;
+    this.#sizeSuspended = false;
+    this.#sizeSheet.textContent = "";
+    this.#frame.removeAttribute("data-sized");
+    this.#root.removeAttribute("data-sized");
+  }
+
+  #reducesMotion() {
+    const context = motionContext(this.#setting("ui.motion.reduce"));
+    if (context !== null) {
+      return context === "reduced";
+    }
+    return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
   }
 
   #renderModes() {

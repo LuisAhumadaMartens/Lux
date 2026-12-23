@@ -2001,6 +2001,26 @@ test("automatic quality stays within the display box and rises when the element 
   }
 });
 
+test(`${browserName} sizes the element from the picture in dynamic mode`, { skip: skipDesktop }, async () => {
+  const { context, page, failures } = await openEngine({
+    "ui.size.mode": "dynamic",
+    "ui.size.aspect_ratio": "1:1",
+    "ui.size.dynamic.max_aspect_ratio": "4:3",
+  }, "/mse/hls-fmp4.m3u8");
+  try {
+    await ready(page);
+    await startPlayback(page, 1);
+    await page.waitForFunction(() => getComputedStyle(globalThis.fixture.element).aspectRatio === "4 / 3");
+    await page.waitForFunction(() => Math.round(globalThis.fixture.element.getBoundingClientRect().height) === 480);
+    assert.deepEqual(await fixture(page, `[element.videoElement.videoWidth * 3 > element.videoElement.videoHeight * 4,
+      Math.round(element.videoElement.getBoundingClientRect().height)]`), [true, 480]);
+    assert.deepEqual(await fixture(page, "[player.error, ...globalThis.fixture.errors]"), [null]);
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
 test("Chrome on Android locks landscape and keeps the controls visible in element fullscreen", {
   skip: skip || (!android && "Android Chrome player element test"),
 }, async () => {

@@ -63,11 +63,12 @@ calls `takeFrame()`, and when at least one section changed it raises one `frame`
 returned `{ changed, versions, now }`.
 
 - `changed` is the bit mask of `lux_ui_frame.changed_sections`. Bit `LuxUiSection.MODES` is set when the modes
-  section changed. The first frame sets all six bits.
+  section changed. The first frame sets all six of these bits and the bit of the size section
+  (`LuxUiSizeSection.SIZE`).
 - `versions` holds the six view model section versions and `now` the machine clock at the take, in microseconds. The
-  binding asks for a frame of six sections, so the theme sections (`LuxUiThemeSection`) that the C ABI also offers are
-  not reported to it until the web renderer reads them. A binding built against fewer sections works unchanged: the
-  C ABI writes only the versions that fit.
+  binding asks for a frame of every section, because the size section follows the theme sections
+  (`LuxUiThemeSection`). It reads no theme section until the web renderer draws themes. A binding built against fewer
+  sections works unchanged: the C ABI writes only the versions that fit.
 - `takeFrame()` can also be called directly. It takes the snapshot, so a frame that the app took itself is
   not reported again by the scheduled one.
 - Options `requestFrame`, `cancelFrame` and `clock` replace `requestAnimationFrame`, `cancelAnimationFrame` and
@@ -76,7 +77,8 @@ returned `{ changed, versions, now }`.
 
 `section(name)` returns the parsed section of the last taken frame. The result is cached per version, so a section
 that did not change is not read or parsed again, and the same object comes back. Treat it as read-only. A read
-before the first `takeFrame` throws with status 1.
+before the first `takeFrame` throws with status 1. `section("size")` reads the preferred aspect ratio of the
+[size section](ui-projection.md#size-section).
 
 `now()` returns the machine's clock in microseconds without calling the module. The UI reads `lux_ui_get_time` once
 at creation and keeps the difference to `performance.now()`, as [UI projection](ui-projection.md#playhead) asks. A
@@ -84,7 +86,8 @@ renderer computes the playhead between frames from `section("seek_bar").playhead
 
 ## Types and the constant tables
 
-`web/lux_ui.d.mts` declares the six sections, the frame, the effect detail, and the options. The sections are written
+`web/lux_ui.d.mts` declares the six view model sections, the size section, the frame, the effect detail, and the
+options. The sections are written
 by hand from the section documents in [UI projection](ui-projection.md#section-documents).
 Menus use `modes.rtl`. Controls and sliders use `modes.control_bar_rtl`, which is absent from older sections
 whose control bars always ran left to right.
@@ -98,7 +101,7 @@ whose control bars always ran left to right.
 | Suite | What it holds |
 | --- | --- |
 | `web_ui_test` (`web/lux_ui.test.mjs`) | The class against a fake module: creation, argument checks, intent bytes, effect order and text growth, keys, frames and their scheduling, section caching, the clock, both disposal orders, 200 create and dispose cycles, every golden fixture against the section schemas, and negative schema cases |
-| `web_bindings_wasm_test` (`web/bindings.wasm.test.mjs`) | The real wasm module under Node (`wasm-release` for the budget, `wasm-debug` with the scoping below): the first frame with six changed sections that all match their schema, effects and presentation, 1,000 scrub moves with no growth of the WASM heap and no JavaScript allocation beyond the engine's own 64-bit handle conversion, 500 create and dispose cycles, and disposing the player first |
+| `web_bindings_wasm_test` (`web/bindings.wasm.test.mjs`) | The real wasm module under Node (`wasm-release` for the budget, `wasm-debug` with the scoping below): the first frame with its six view model sections that all match their schema and the size section, effects and presentation, 1,000 scrub moves with no growth of the WASM heap and no JavaScript allocation beyond the engine's own 64-bit handle conversion, 500 create and dispose cycles, and disposing the player first |
 | `web_type_declarations_test` | A consumer of `LuxUi` that must compile and two misuses that must not |
 | `tools/site/scripts/ui-binding.browser.test.mjs` | Fullscreen from the effect listener inside a click and a key press, and scheduled frames in a browser |
 
