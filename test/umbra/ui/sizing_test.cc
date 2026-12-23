@@ -392,6 +392,39 @@ TEST_F(SizingDriverTest, APictureSampledDuringAPrerollLatchesAfterTheBreak) {
   EXPECT_EQ(snapshot->size.ratio, (AspectRatio{.width = 16, .height = 9}));
 }
 
+TEST_F(SizingDriverTest, ASecondAdWithTheSamePictureLatchesAgain) {
+  player_.sample.has_source = true;
+  Create();
+  UiConfig following = DynamicConfig();
+  following.size.follow_ads = true;
+  driver_->SetConfig(following);
+  player_.sample.picture = Picture(1920, 1080, 1);
+  player_.Emit(PlayerSignal::kResize);
+  player_.sample.picture = Picture(960, 720);
+  driver_->Dispatch(EngineEvent{AdBreakStarted{.owner = AdInputOwner::kUi}});
+  player_.Emit(PlayerSignal::kResize);
+  driver_->Dispatch(
+      EngineEvent{AdBreakStarted{.owner = AdInputOwner::kUi, .pod_index = 1}});
+  player_.Emit(PlayerSignal::kTimeUpdate);
+  EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 4, .height = 3}));
+}
+
+TEST_F(SizingDriverTest, AnAdPeriodDoesNotRelatchTheContent) {
+  player_.sample.has_source = true;
+  Create();
+  player_.sample.picture = Picture(1920, 1080, 1);
+  player_.Emit(PlayerSignal::kResize);
+  driver_->Dispatch(EngineEvent{AdBreakStarted{.owner = AdInputOwner::kUi}});
+  player_.sample.picture = Picture(640, 480, 0);
+  player_.Emit(PlayerSignal::kResize);
+  driver_->Dispatch(EngineEvent{AdBreakEnded{}});
+  player_.sample.picture = Picture(960, 720, 1);
+  player_.Emit(PlayerSignal::kTimeUpdate);
+  EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 16, .height = 9}));
+}
+
 TEST_F(SizingDriverTest, ANewSourceForgetsThePreviousPicture) {
   player_.sample.has_source = true;
   Create();

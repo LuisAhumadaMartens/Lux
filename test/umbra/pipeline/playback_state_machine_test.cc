@@ -2595,6 +2595,33 @@ TEST_F(MachineTest, ThePictureChangesWhenPresentationReachesTheNewPeriod) {
   EXPECT_EQ(std::ranges::count(Pull(), "resize"), 0);
 }
 
+TEST_F(MachineTest, ABufferedSeekRestoresThePictureOfTheReadAheadSamples) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  penumbra::StreamInfo tall_info = VideoStream().info;
+  auto& tall = std::get<penumbra::VideoInfo>(tall_info.format);
+  tall.display_width = 360;
+  tall.display_height = 640;
+  Inject(kVideoTrack, 0, "KKK", nullptr);
+  Inject(kAudioTrack, 0, "KKK", nullptr);
+  Inject(kVideoTrack, 300, "KKK", nullptr,
+         std::make_shared<const penumbra::StreamInfo>(tall_info));
+  Inject(kAudioTrack, 300, "KKK", nullptr);
+  Feed(2);
+  PortState(PlayerState::kReady);
+  Pull();
+
+  Seek(400);
+  EXPECT_TRUE(source_->seeks.empty());
+  std::optional<pipeline::PictureInfo> current;
+  Do([this, &current] { current = machine_->Picture(); });
+  EXPECT_EQ(current,
+            (pipeline::PictureInfo{
+                .display_width = 360, .display_height = 640, .period = 0}));
+}
+
 TEST_F(MachineTest, ASeekOutsideTheStoredRangeSeeksTheSourceWithOneTicket) {
   ToBuffered();
   Seek(2000);
@@ -5309,6 +5336,38 @@ TEST_F(TrackSwitchTest,
   EXPECT_EQ(Fake()->Truncations().size(), 1U);
   EXPECT_GE(machine_->GetReadyState(), ReadyState::kHaveFutureData);
   EXPECT_FALSE(machine_->GetError().has_value());
+}
+
+TEST_F(TrackSwitchTest, ARecalledPictureChangeIsForgotten) {
+  port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(200));
+  config_.buffer.forward_goal_ms = 3000;
+  Describe(6000);
+  source_->mark_access_points = true;
+  source_->keyframe_interval_ms = 2000;
+  Open();
+  Preroll();
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  const auto sized = [](int32_t width, int32_t height) {
+    penumbra::StreamInfo info = VideoStream().info;
+    auto& video = std::get<penumbra::VideoInfo>(info.format);
+    video.display_width = width;
+    video.display_height = height;
+    return std::make_shared<const penumbra::StreamInfo>(info);
+  };
+  source_->pending_configuration[kVideoTrack] = sized(360, 640);
+  ASSERT_TRUE(SelectVideo("v-high"));
+  Grant(kVideoTrack, 30);
+  source_->keyframe_interval_ms = 500;
+  source_->pending_configuration[kVideoTrack] = sized(1280, 720);
+  ASSERT_TRUE(SelectVideo("v-low"));
+  Grant(kVideoTrack, 30);
+  SetMediaTime(1600);
+  std::optional<pipeline::PictureInfo> current;
+  Do([this, &current] { current = machine_->Picture(); });
+  ASSERT_TRUE(current.has_value());
+  EXPECT_EQ(current->display_width, 1280);
+  EXPECT_EQ(current->display_height, 720);
 }
 
 TEST_F(TrackSwitchTest, ATruncatingPortNeverRecallsInsideTheGuard) {

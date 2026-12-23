@@ -83,6 +83,7 @@ class UiDriver final : private UiPlayer::Observer {
   PlayerSample sent_;
   bool has_sent_ = false;
   bool sent_picture_in_break_ = false;
+  std::optional<std::uint64_t> sent_content_period_;
   std::shared_ptr<const MenuNode> menu_;
   std::string manual_quality_id_;
   std::string last_text_id_;

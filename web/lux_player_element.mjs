@@ -366,8 +366,16 @@ video, canvas, .poster {
 .root[data-ad] .ad-container {
   inset: 0 0 var(--lux-ad-reserved) 0;
 }
-.root[data-ad] .captions {
+.root[data-ad] .captions,
+.root[data-ad] .controls :is(.progress, .time, [data-chrome]) {
   display: none;
+}
+.root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] .controls {
+  grid-area: 2 / 1;
+  margin-block-start: var(--lux-target-minimum);
+}
+.root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] :is(video, canvas, .poster, .surface) {
+  height: calc(100% - var(--lux-ad-reserved));
 }
 .ad-band {
   position: absolute;
@@ -736,6 +744,8 @@ export class LuxPlayerElement extends HTMLElement {
   #frame = null;
   #presentationController = null;
   #adLayoutObserver = null;
+  #adBreak = null;
+  #adFocusReturn = null;
   #menuKey = "";
   #menuHighlight = -1;
   #swallowSpaceKeyUp = false;
@@ -1021,6 +1031,52 @@ export class LuxPlayerElement extends HTMLElement {
     return this.#player === null ? false : this.#player.skipAdBreak?.() === true;
   }
 
+  handFocusToAd(moveFocus, { requested = false } = {}) {
+    const inside = this.#root.getRootNode().activeElement;
+    if (inside !== null && this.adContainer.contains(inside)) {
+      return moveFocus() === true;
+    }
+    const tv = this.#layout === "tv";
+    const allowed = requested
+      || (inside === null ? tv && this.#pageHasNoFocus() : tv || inside.matches(":focus-visible"));
+    if (!allowed) {
+      return false;
+    }
+    const previous = inside ?? (this.#pageHasNoFocus() ? this.#root : this.ownerDocument.activeElement);
+    if (moveFocus() !== true) {
+      return false;
+    }
+    this.#adFocusReturn = previous;
+    return true;
+  }
+
+  returnFocusFromAd() {
+    const target = this.#adFocusReturn;
+    if (target === null) {
+      return false;
+    }
+    this.#adFocusReturn = null;
+    const inside = this.#root.getRootNode().activeElement;
+    if (inside === null ? !this.#pageHasNoFocus() : !this.adContainer.contains(inside)) {
+      return false;
+    }
+    target.focus({ preventScroll: true });
+    if (target.getRootNode().activeElement !== target) {
+      this.#root.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
+  #pageHasNoFocus() {
+    const active = this.ownerDocument.activeElement;
+    return active === null || active === this.ownerDocument.body;
+  }
+
+  reportAdEvent(event) {
+    this.#rememberAdEvent(event);
+    return this.#forwardAdEvent(this.#ui, event);
+  }
+
   setAdRestrictionListener(listener) {
     this.#player?.setAdRestrictionListener?.(listener);
   }
@@ -1119,6 +1175,8 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }
     this.#disposeUi();
+    this.#adBreak = null;
+    this.#adFocusReturn = null;
     this.#listeners = [];
     this.#player = null;
     this.#fault = null;
@@ -1234,6 +1292,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.setAttribute("data-layout", layout);
     this.#createCaptionLayer();
     this.#restoreControls(ui);
+    this.#restoreAdBreak(ui);
     this.#applyFrame(ui.takeFrame());
   }
 
@@ -1246,6 +1305,50 @@ export class LuxPlayerElement extends HTMLElement {
         }
       } catch (error) {
         this.#reportUiError(error);
+      }
+    }
+  }
+
+  #rememberAdEvent(event) {
+    const type = event?.type;
+    if (type === "adbreakstart" || type === "adstart") {
+      this.#adBreak = { start: event, progress: null, skippable: null, pause: null };
+    } else if (type === "adbreakend" || type === "alladscompleted") {
+      this.#adBreak = null;
+    } else if (this.#adBreak !== null) {
+      if (type === "adprogress") {
+        this.#adBreak.progress = event;
+      } else if (type === "adskippablestatechange") {
+        this.#adBreak.skippable = event;
+      } else if (type === "adpause") {
+        this.#adBreak.pause = event;
+      } else if (type === "adresume") {
+        this.#adBreak.pause = null;
+      }
+    }
+  }
+
+  #forwardAdEvent(ui, event) {
+    if (ui === null || typeof ui.reportAdEvent !== "function") {
+      return false;
+    }
+    try {
+      ui.reportAdEvent(event);
+      return true;
+    } catch (error) {
+      this.#reportUiError(error);
+      return false;
+    }
+  }
+
+  #restoreAdBreak(ui) {
+    if (this.#adBreak === null) {
+      return;
+    }
+    const { start, progress, skippable, pause } = this.#adBreak;
+    for (const event of [start, progress, skippable, pause]) {
+      if (event !== null) {
+        this.#forwardAdEvent(ui, event);
       }
     }
   }
@@ -2072,6 +2175,9 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const focusable = entry.input ?? entry.node;
     const active = this.#root.getRootNode().activeElement;
+    if (active !== null && this.adContainer.contains(active)) {
+      return;
+    }
     if (active !== focusable && !(this.#canNavigateCustomChrome() && this.#parts.custom.contains(active))) {
       focusable.focus({ preventScroll: true });
     }
@@ -2375,6 +2481,11 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }
     if (key === "Tab" && this.#chromeVisible()) {
+      return;
+    }
+    if (key === "ArrowUp" && tv && this.#sections.modes?.ad.active
+      && !this.dispatchEvent(new CustomEvent("adfocusrequest", { cancelable: true }))) {
+      event.preventDefault();
       return;
     }
     const shortcuts = this.#shortcutsEnabled();

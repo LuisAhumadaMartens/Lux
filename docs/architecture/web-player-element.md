@@ -261,6 +261,16 @@ control bar. The ad container then ends above that inset plus one touch target, 
 strip between the container and the control bar, as ADR-0042 requires. Captions are hidden while `data-ad` is set. The
 inset is removed when the break ends.
 
+The seek bar, the content time, settings, the statistics button and the picture-in-picture button are hidden during a
+break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On the mobile
+and TV layouts in the inline presentation, shrinking the ad inside a 16:9 box would leave it a strip, so the band and the
+controls move below that box and the player grows for the length of the break.
+
+The element enters ad mode from the events passed to `reportAdEvent`, which `attachImaAds` calls during a real break. It
+keeps the state of the current break, so a UI rebuilt for a new language direction or factory returns to ad mode. A new
+player forgets it. A page with its own ad provider calls the same method for linear breaks, and applies the `uieffect`
+requests `SKIP_AD`, `AD_PAUSE` and `AD_RESUME` to that provider.
+
 ### Picture-in-picture
 
 The picture-in-picture button, `pip-button`, is custom chrome that sends `TOGGLE_PIP`. On the MSE path, where the
