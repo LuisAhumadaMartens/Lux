@@ -458,9 +458,12 @@ export function mapErrorCategory(category: string): 2 | 3 | 4;
 """
 
 
+def event_detail(name):
+    return EVENT_DETAILS.get(name) or 'LuxEventData<"%s">' % name
+
+
 def render_event_map(events):
-    entries = "\n".join(
-        f"  {name}: CustomEvent<{EVENT_DETAILS.get(name, f'LuxEventData<\"{name}\">')}>;" for name in events)
+    entries = "\n".join(f"  {name}: CustomEvent<{event_detail(name)}>;" for name in events)
     return f"export interface LuxPlayerEventMap {{\n{entries}\n}}\n\n"
 
 
