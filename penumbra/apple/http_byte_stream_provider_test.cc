@@ -662,7 +662,7 @@ std::string CompressingResponse(std::string_view request_head) {
   const bool compress =
       line != std::string::npos &&
       head.substr(line + 2, head.find("\r\n", line + 2) - line - 2)
-          .contains("gzip");
+              .find("gzip") != std::string::npos;
   const std::string body = compress
                                ? std::string(kGzipped.begin(), kGzipped.end())
                                : std::string("lux progressive body");
