@@ -1,0 +1,19 @@
+{
+  "description": "Two tokens that alias each other.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.alias.cycle",
+      "file": "tokens/base.tokens.json",
+      "member": "color.accent.played"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.alias.cycle",
+      "file": "tokens/base.tokens.json",
+      "member": "color.focus.ring"
+    }
+  ]
+}

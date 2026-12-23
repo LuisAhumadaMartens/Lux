@@ -168,6 +168,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::theme)
 
 lux_add_fuzz_target(
+  NAME theme_manifest_fuzzer
+  SOURCES theme_manifest_fuzzer/theme_manifest_fuzzer.cc
+  CORPUS theme_manifest_fuzzer/corpus
+  LIBRARIES umbra::theme)
+
+lux_add_fuzz_target(
   NAME theme_svg_fuzzer
   SOURCES theme_svg_fuzzer/theme_svg_fuzzer.cc
   CORPUS theme_svg_fuzzer/corpus

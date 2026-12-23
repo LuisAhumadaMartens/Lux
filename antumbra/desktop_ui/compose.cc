@@ -15,6 +15,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <ratio>
 #include <span>
 #include <string>
@@ -231,6 +232,7 @@ struct CaptionItem {
   const umbra::player::TextCue* cue = nullptr;
   CaptionPaint paint;
   Rect box;
+  std::optional<Rect> clip;
   bool placed = false;
 };
 
@@ -1131,6 +1133,154 @@ void PaintRegionBackgrounds(DrawList* list, const FrameInput& input,
   }
 }
 
+class ClipScope {
+ public:
+  ClipScope(DrawList* list, const CaptionItem& item) {
+    if (item.clip.has_value()) {
+      list_ = list;
+      list_->PushClip(*item.clip);
+    }
+  }
+  ClipScope(const ClipScope&) = delete;
+  ClipScope& operator=(const ClipScope&) = delete;
+  ~ClipScope() {
+    if (list_ != nullptr) {
+      list_->PopClip();
+    }
+  }
+
+ private:
+  DrawList* list_ = nullptr;
+};
+
+bool IsRegionFlow(const umbra::player::TextCue& cue) {
+  return cue.region_mode != umbra::player::CueRegionMode::kPlaced &&
+         cue.has_region_box && !cue.region.empty() &&
+         cue.ass_placement == umbra::player::AssCuePlacement::kNotAss &&
+         std::isfinite(cue.region_x_percent) &&
+         std::isfinite(cue.region_y_percent) &&
+         std::isfinite(cue.region_width_percent) &&
+         std::isfinite(cue.region_height_percent) &&
+         cue.region_width_percent > 0 && cue.region_height_percent > 0;
+}
+
+bool SameRegionFlow(const umbra::player::TextCue& left,
+                    const umbra::player::TextCue& right) {
+  return left.region == right.region &&
+         left.region_x_percent == right.region_x_percent &&
+         left.region_y_percent == right.region_y_percent &&
+         left.region_width_percent == right.region_width_percent &&
+         left.region_height_percent == right.region_height_percent;
+}
+
+Rect RegionFlowRect(const umbra::player::TextCue& cue, const Rect& safe) {
+  const auto full = static_cast<float>(std::centi::den);
+  return Rect{
+      safe.x + (safe.width * static_cast<float>(cue.region_x_percent) / full),
+      safe.y + (safe.height * static_cast<float>(cue.region_y_percent) / full),
+      safe.width * static_cast<float>(cue.region_width_percent) / full,
+      safe.height * static_cast<float>(cue.region_height_percent) / full};
+}
+
+float ScrollProgress(const umbra::player::TextCue& cue, double media_time) {
+  const double elapsed = media_time - cue.start_time;
+  return static_cast<float>(
+      std::clamp(elapsed / kCaptionRegionScrollSeconds, 0.0, 1.0));
+}
+
+void PlaceRegionFlows(std::vector<CaptionItem>& items,
+                      const std::vector<std::size_t>& flow, const Rect& safe,
+                      float padding, double media_time) {
+  std::vector<bool> done(flow.size(), false);
+  for (std::size_t first = 0; first < flow.size(); ++first) {
+    if (done[first]) {
+      continue;
+    }
+    const umbra::player::TextCue& lead = *items[flow[first]].cue;
+    std::vector<std::size_t> members;
+    for (std::size_t index = first; index < flow.size(); ++index) {
+      if (!done[index] && SameRegionFlow(lead, *items[flow[index]].cue)) {
+        done[index] = true;
+        members.push_back(flow[index]);
+      }
+    }
+    std::ranges::stable_sort(members, [&items](std::size_t a, std::size_t b) {
+      return items[a].cue->start_time < items[b].cue->start_time;
+    });
+    const Rect region = RegionFlowRect(lead, safe);
+    float bottom = region.Bottom();
+    float lag = 0;
+    const bool scrolls =
+        lead.region_mode == umbra::player::CueRegionMode::kScrollUp;
+    for (const std::size_t member : std::views::reverse(members)) {
+      CaptionItem& item = items[member];
+      const float height = item.paint.size.height + (2 * padding);
+      item.box = Rect{region.x, bottom - height + lag, region.width, height};
+      item.clip = region;
+      item.placed = true;
+      bottom -= height;
+      if (scrolls) {
+        lag += height * (1.0F - ScrollProgress(*item.cue, media_time));
+      }
+    }
+  }
+}
+
+struct CaptionCollection {
+  std::vector<CaptionItem> items;
+  CaptionGroup plain;
+  CaptionGroup ass;
+  std::vector<std::size_t> flow;
+};
+
+struct CaptionAreas {
+  Rect safe;
+  Rect ass;
+};
+
+CaptionCollection CollectCaptionItems(
+    const std::vector<const umbra::player::TextCue*>& active_cues,
+    const CaptionPaintContext& context, const CaptionAreas& areas,
+    double media_time) {
+  const float padding = context.style->small * context.scale;
+  CaptionCollection collection;
+  collection.items.resize(active_cues.size());
+  std::vector<std::string> regions;
+  for (std::size_t index = 0; index < active_cues.size(); ++index) {
+    const umbra::player::TextCue& cue = *active_cues[index];
+    CaptionItem& item = collection.items[index];
+    item.cue = &cue;
+    const bool is_ass =
+        cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
+    umbra::text::CaptionCueLayout layout = CaptionLayoutOf(cue, context);
+    const bool in_flow = IsRegionFlow(cue);
+    const float inline_extent =
+        cue.vertical ? areas.safe.height : areas.safe.width;
+    float max_width =
+        is_ass ? std::numeric_limits<float>::infinity()
+               : std::max(0.0F, (inline_extent * layout.size_percent /
+                                 static_cast<float>(std::centi::den)) -
+                                    (2 * padding));
+    if (in_flow) {
+      max_width =
+          std::max(0.0F, RegionFlowRect(cue, areas.safe).width - (2 * padding));
+    }
+    item.paint = ShapeCaption(cue, context, media_time, max_width,
+                              RunSizeFactor(cue, areas.ass));
+    if (in_flow) {
+      collection.flow.push_back(index);
+      continue;
+    }
+    layout.width = item.paint.size.width + (2 * padding);
+    layout.height = item.paint.size.height + (2 * padding);
+    layout.region_id = is_ass ? 0 : RegionId(cue.region, regions);
+    CaptionGroup& group = is_ass ? collection.ass : collection.plain;
+    group.layouts.push_back(layout);
+    group.indices.push_back(index);
+  }
+  return collection;
+}
+
 void PaintCaptions(DrawList* list, const FrameInput& input,
                    const Style& style) {
   const auto& preferences = input.caption_preferences;
@@ -1160,34 +1310,18 @@ void PaintCaptions(DrawList* list, const FrameInput& input,
   const float safe_height =
       std::max(0.0F, viewport.height - insets.top - insets.bottom);
   const float padding = style.small * scale;
-  std::vector<CaptionItem> items(active_cues.size());
-  CaptionGroup plain;
-  CaptionGroup ass;
-  std::vector<std::string> regions;
-  for (std::size_t index = 0; index < active_cues.size(); ++index) {
-    const umbra::player::TextCue& cue = *active_cues[index];
-    items[index].cue = &cue;
-    const bool is_ass =
-        cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
-    umbra::text::CaptionCueLayout layout = CaptionLayoutOf(cue, context);
-    const float inline_extent = cue.vertical ? safe_height : safe_width;
-    const float max_width =
-        is_ass ? std::numeric_limits<float>::infinity()
-               : std::max(0.0F, (inline_extent * layout.size_percent /
-                                 static_cast<float>(std::centi::den)) -
-                                    (2 * padding));
-    CaptionPaint paint = ShapeCaption(cue, context, media_time, max_width,
-                                      RunSizeFactor(cue, ass_area));
-    layout.width = paint.size.width + (2 * padding);
-    layout.height = paint.size.height + (2 * padding);
-    layout.region_id = is_ass ? 0 : RegionId(cue.region, regions);
-    CaptionGroup& group = is_ass ? ass : plain;
-    group.layouts.push_back(layout);
-    group.indices.push_back(index);
-    items[index].paint = std::move(paint);
-  }
+  const Rect safe_area{
+      viewport.x + insets.left, viewport.y + insets.top, safe_width,
+      safe_height};
+  CaptionCollection collection = CollectCaptionItems(
+      active_cues, context, CaptionAreas{.safe = safe_area, .ass = ass_area},
+      media_time);
+  std::vector<CaptionItem>& items = collection.items;
+  CaptionGroup& plain = collection.plain;
+  CaptionGroup& ass = collection.ass;
   PlaceCaptions(items, viewport, input, plain.layouts, plain.indices);
   PlaceCaptions(items, ass_area, input, ass.layouts, ass.indices);
+  PlaceRegionFlows(items, collection.flow, safe_area, padding, media_time);
   std::vector<const CaptionItem*> to_paint;
   for (const CaptionItem& item : items) {
     if (item.placed) {
@@ -1197,6 +1331,9 @@ void PaintCaptions(DrawList* list, const FrameInput& input,
   const float delta = CaptionOffsetDelta(input, to_paint);
   for (CaptionItem& item : items) {
     item.box.y += delta;
+    if (item.clip.has_value()) {
+      item.clip->y += delta;
+    }
   }
   if (std::ranges::any_of(to_paint, [](const CaptionItem* item) {
         return HasRegionFill(*item->cue);
@@ -1206,19 +1343,19 @@ void PaintCaptions(DrawList* list, const FrameInput& input,
          PlaceBoxes(viewport, input, false, plain.layouts, plain.indices)) {
       homes[home.item] = home.box;
     }
-    PaintRegionBackgrounds(
-        list, input, to_paint, homes, items,
-        Rect{viewport.x + insets.left, viewport.y + insets.top, safe_width,
-             std::max(0.0F, viewport.height - insets.top - insets.bottom)});
+    PaintRegionBackgrounds(list, input, to_paint, homes, items, safe_area);
   }
   for (const CaptionItem* item : to_paint) {
+    const ClipScope clip(list, *item);
     PaintCaptionWindow(list, *item, context);
   }
   for (const CaptionItem* item : to_paint) {
+    const ClipScope clip(list, *item);
     PaintCaptionBackground(list, *item, context);
     PaintCaptionRunBackgrounds(list, *item, context);
   }
   for (const CaptionItem* item : to_paint) {
+    const ClipScope clip(list, *item);
     PaintCaptionText(list, *item, context);
   }
 }

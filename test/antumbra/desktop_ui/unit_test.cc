@@ -1375,6 +1375,97 @@ umbra::player::TextCue RegionCue(std::string text) {
   return cue;
 }
 
+umbra::player::TextCue FlowCue(std::string text, double start,
+                               umbra::player::CueRegionMode mode) {
+  auto cue = CaptionCue(std::move(text));
+  cue.start_time = start;
+  cue.end_time = 10;
+  cue.region = "flow";
+  cue.has_region_box = true;
+  cue.region_x_percent = 20;
+  cue.region_y_percent = 50;
+  cue.region_width_percent = 40;
+  cue.region_height_percent = 30;
+  cue.region_mode = mode;
+  return cue;
+}
+
+std::vector<Rect> ClipRects(const DrawList& list) {
+  std::vector<Rect> clips;
+  for (const DrawCommand& command : list.Commands()) {
+    if (const auto* clip = std::get_if<PushClipCommand>(&command)) {
+      clips.push_back(clip->rect);
+    }
+  }
+  return clips;
+}
+
+TEST_F(ComposeTest, StackedRegionCuesFillTheRegionWidthFromTheBottomUp) {
+  const auto mode = umbra::player::CueRegionMode::kStacked;
+  const DrawList list = Captions(
+      {FlowCue("First", 0, mode), FlowCue("Second", 1, mode)}, 2000000);
+  const auto clips = ClipRects(list);
+  const auto boxes = CaptionBoxes(list);
+  ASSERT_EQ(boxes.size(), 2U);
+  ASSERT_EQ(clips.size(), 6U);
+  const Rect region = clips[0];
+  EXPECT_TRUE(std::ranges::all_of(
+      clips, [&region](const Rect& clip) { return clip == region; }));
+  EXPECT_FLOAT_EQ(region.width / 480, 0.4F);
+  EXPECT_FLOAT_EQ(region.height / 270, 0.3F);
+  EXPECT_FLOAT_EQ(boxes[0].x, region.x);
+  EXPECT_FLOAT_EQ(boxes[0].width, region.width);
+  EXPECT_FLOAT_EQ(boxes[1].width, region.width);
+  EXPECT_FLOAT_EQ(boxes[1].Bottom(), region.Bottom());
+  EXPECT_FLOAT_EQ(boxes[0].Bottom(), boxes[1].y);
+}
+
+TEST_F(ComposeTest, RegionCuesStackInStartOrderWhateverTheirInputOrder) {
+  const auto mode = umbra::player::CueRegionMode::kStacked;
+  const DrawList list = Captions(
+      {FlowCue("Second", 1, mode), FlowCue("First", 0, mode)}, 2000000);
+  const auto boxes = CaptionBoxes(list);
+  ASSERT_EQ(boxes.size(), 2U);
+  EXPECT_FLOAT_EQ(boxes[0].Bottom(), ClipRects(list).front().Bottom());
+  EXPECT_FLOAT_EQ(boxes[1].Bottom(), boxes[0].y);
+}
+
+TEST_F(ComposeTest, ScrollUpRegionRaisesOlderCuesOverTheTransition) {
+  const auto mode = umbra::player::CueRegionMode::kScrollUp;
+  const std::vector<umbra::player::TextCue> cues = {FlowCue("First", 0, mode),
+                                                    FlowCue("Second", 1, mode)};
+  const auto settled = CaptionBoxes(Captions(cues, 2000000));
+  const auto start = CaptionBoxes(Captions(cues, 1000000));
+  const auto middle = CaptionBoxes(Captions(cues, 1216500));
+  ASSERT_EQ(settled.size(), 2U);
+  ASSERT_EQ(start.size(), 2U);
+  ASSERT_EQ(middle.size(), 2U);
+  const float height = settled[1].height;
+  EXPECT_FLOAT_EQ(start[1].y, settled[1].y);
+  EXPECT_FLOAT_EQ(start[0].y, settled[0].y + height);
+  EXPECT_NEAR(middle[0].y, settled[0].y + (height / 2), 0.01F);
+  EXPECT_FLOAT_EQ(middle[1].y, settled[1].y);
+}
+
+TEST_F(ComposeTest, StackedRegionDoesNotAnimateAndClipsOverflow) {
+  const auto mode = umbra::player::CueRegionMode::kStacked;
+  const std::vector<umbra::player::TextCue> cues(8, FlowCue("Line", 0, mode));
+  const DrawList early = Captions(cues, 100000);
+  const DrawList later = Captions(cues, 3000000);
+  const auto early_boxes = CaptionBoxes(early);
+  const auto later_boxes = CaptionBoxes(later);
+  ASSERT_EQ(early_boxes.size(), 8U);
+  EXPECT_EQ(early_boxes, later_boxes);
+  const Rect region = ClipRects(early).front();
+  EXPECT_LT(early_boxes.front().y, region.y);
+}
+
+TEST_F(ComposeTest, PlacedRegionCuesKeepTheirOwnPlacement) {
+  auto cue = FlowCue("Placed", 0, umbra::player::CueRegionMode::kPlaced);
+  const DrawList list = Captions({cue}, 500000);
+  EXPECT_TRUE(ClipRects(list).empty());
+}
+
 TEST_F(ComposeTest, PaintsTheRegionBackgroundBeneathTheCaption) {
   const DrawList list = Captions({RegionCue("Region")}, 500000);
   const auto* fill = std::get_if<RoundedRectCommand>(list.Commands().data());
