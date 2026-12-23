@@ -1,7 +1,9 @@
 #include "loopback_http_server.h"
 
-#include <arpa/inet.h>
 #include <netinet/in.h>
+#include <sys/_endian.h>
+#include <sys/_types/_socklen_t.h>
+#include <sys/_types/_ssize_t.h>
 #include <sys/poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
