@@ -9,7 +9,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "absl/status/statusor.h"
@@ -22,6 +21,7 @@
 
 namespace {
 
+using umbra::theme::Contexts;
 using umbra::theme::Diagnostic;
 using umbra::theme::Palette;
 using umbra::theme::ResolvedTheme;
@@ -64,6 +64,55 @@ const BaseTheme& Base(bool corpus) {
   return corpus ? minimal : official;
 }
 
+Palette ReadPalette(std::string_view name) {
+  if (name == "p3") {
+    return Palette::kDisplayP3;
+  }
+  if (name == "rec2020") {
+    return Palette::kRec2020;
+  }
+  return Palette::kSrgb;
+}
+
+void ReadContext(std::string_view key, std::string_view value,
+                 Contexts& contexts) {
+  if (key == "scheme") {
+    contexts.scheme = value;
+  } else if (key == "contrast") {
+    contexts.high_contrast = value == "high";
+  } else if (key == "density") {
+    contexts.density = value;
+  } else if (key == "motion") {
+    contexts.reduced_motion = value == "reduced";
+  } else if (key == "dynamic-range") {
+    contexts.hdr = value == "hdr";
+  }
+}
+
+void ReadOverride(std::string_view value, Selection& selection) {
+  const size_t assign = value.find('=');
+  if (assign != std::string_view::npos) {
+    selection.token_overrides[std::string(value.substr(0, assign))] =
+        value.substr(assign + 1);
+  }
+}
+
+void ReadLine(std::string_view key, std::string_view value, Script& script) {
+  if (key == "file") {
+    script.file = value;
+  } else if (key == "theme") {
+    script.corpus = value == "corpus";
+  } else if (key == "palette") {
+    script.selection.palette = ReadPalette(value);
+  } else if (key == "option") {
+    script.selection.options.emplace_back(value);
+  } else if (key == "set") {
+    ReadOverride(value, script.selection);
+  } else {
+    ReadContext(key, value, script.selection.contexts);
+  }
+}
+
 Script ReadScript(std::string_view text) {
   Script script;
   while (!text.empty()) {
@@ -71,37 +120,8 @@ Script ReadScript(std::string_view text) {
     const std::string_view line = text.substr(0, end);
     text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
     const size_t split = line.find('=');
-    if (split == std::string_view::npos) {
-      continue;
-    }
-    const std::string_view key = line.substr(0, split);
-    const std::string_view value = line.substr(split + 1);
-    if (key == "file") {
-      script.file = value;
-    } else if (key == "theme") {
-      script.corpus = value == "corpus";
-    } else if (key == "scheme") {
-      script.selection.contexts.scheme = value;
-    } else if (key == "contrast") {
-      script.selection.contexts.high_contrast = value == "high";
-    } else if (key == "density") {
-      script.selection.contexts.density = value;
-    } else if (key == "motion") {
-      script.selection.contexts.reduced_motion = value == "reduced";
-    } else if (key == "dynamic-range") {
-      script.selection.contexts.hdr = value == "hdr";
-    } else if (key == "palette") {
-      script.selection.palette = value == "p3"        ? Palette::kDisplayP3
-                                 : value == "rec2020" ? Palette::kRec2020
-                                                      : Palette::kSrgb;
-    } else if (key == "option") {
-      script.selection.options.emplace_back(value);
-    } else if (key == "set") {
-      const size_t assign = value.find('=');
-      if (assign != std::string_view::npos) {
-        script.selection.token_overrides[std::string(value.substr(0, assign))] =
-            value.substr(assign + 1);
-      }
+    if (split != std::string_view::npos) {
+      ReadLine(line.substr(0, split), line.substr(split + 1), script);
     }
   }
   return script;
@@ -113,6 +133,14 @@ bool IsManifest(std::string_view document) {
       umbra::base::JsonLimits{.max_nesting = umbra::theme::kMaxJsonNesting,
                               .max_entries = umbra::theme::kMaxTokens});
   return parsed.ok() && parsed->Find("format") != nullptr;
+}
+
+std::string TargetFile(const Script& script, std::string_view document,
+                       const BaseTheme& base) {
+  if (!script.file.empty()) {
+    return script.file;
+  }
+  return IsManifest(document) ? std::string("theme.json") : base.replaced;
 }
 
 bool InRange(double value) {
@@ -158,10 +186,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
   const BaseTheme& base = Base(corpus);
   ThemeFiles files = base.files;
   if (!document.empty()) {
-    const std::string path = !script.file.empty()   ? script.file
-                             : IsManifest(document) ? std::string("theme.json")
-                                                    : base.replaced;
-    files[path] = document;
+    files[TargetFile(script, document, base)] = document;
   }
 
   std::vector<Diagnostic> created;
