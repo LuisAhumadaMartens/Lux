@@ -436,8 +436,9 @@ well-formed sequence. A number that is not finite is written as `null`.
 
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) step 4 publishes the
 resolved theme beside the view model. The sections follow the six view model sections, in the order of
-`LUX_UI_SECTION_*`: `THEME_PALETTE` (6), `THEME_TOKENS` (7) and `THEME_ICONS` (8). Fonts, resolved animations, surfaces
-and filter stacks join them as later numbers when their resolved forms exist, and each is an addition like these.
+`LUX_UI_SECTION_*`: `THEME_PALETTE` (6), `THEME_TOKENS` (7), `THEME_ICONS` (8), `THEME_ANIMATIONS` (9) and
+`THEME_SURFACES` (10). Fonts join them as a later number once the engine checks bundled faces, and that is an addition
+like these.
 
 A UI with no theme has version zero for each theme section, never sets a theme bit, and answers
 `lux_ui_read_section` for one with `LUX_STATUS_UNSUPPORTED` and a size of zero. The theme is attached by the code that
@@ -463,8 +464,9 @@ section changes. Setting the same theme or the same gamut again publishes nothin
 
 The renderer reports the widest gamut that the display and the renderer both show with `lux_ui_report_gamut`: sRGB,
 Display P3 or Rec. 2020. A UI starts in sRGB, which every renderer supports. The engine resolves the whole theme again
-in that one palette, so a gamut change moves every colour in `THEME_TOKENS` and the palette named in `THEME_PALETTE`
-in one snapshot. `THEME_ICONS` does not change, because an icon carries no colour of its own. A gamut reported before a
+in that one palette, so a gamut change moves every colour in `THEME_TOKENS`, `THEME_ANIMATIONS` and `THEME_SURFACES`,
+and the palette that those sections and `THEME_PALETTE` name, in one snapshot. `THEME_ICONS` does not change, because an
+icon or a decoration carries no colour of its own. A gamut reported before a
 theme exists applies when the theme attaches. The engine checks contrast in all three palettes when it registers a
 theme, so a theme that resolves in sRGB resolves in the others. If a palette cannot be resolved, the call returns
 `LUX_STATUS_UNSUPPORTED` and the previous palette stays.
@@ -506,9 +508,46 @@ geometry as `commands` and not in `attributes`. A command is `["M", x, y]`, `["L
 or `["Z"]`, always absolute. The other attributes keep their validated text, so a paint can name `data-token`. The icons
 for platform routes (`airplay` and `cast`) are not replaceable and are not in the section.
 
+`decorations` maps the name of each decoration of the theme to `{view_box, nodes}` of the same form. A surface names a
+decoration, and a `path` or `clip` keyframe can.
+
+### `theme_animations`
+
+`palette` repeats the palette of the snapshot, and `animations` maps the name of each animation slot that the theme fills
+to `{loop, alternate, duration_ms, delay_ms, tracks}`. The animations are those of the active motion context: with reduced
+motion, a slot that the theme gives no reduced form is absent. A track is
+`{target, property, origin, stop, stagger_ms, keyframes}`, where `origin` is `[x, y]` as fractions of the target and
+`stop` is the index of a gradient stop. A keyframe is `{offset, value, easing}`, with `offset` from 0 to 1. The `value`
+depends on the property.
+
+| Property | `value` |
+| --- | --- |
+| `opacity`, `rotate`, `dashOffset`, `stopOffset` | A number. |
+| `translate`, `scale`, `trim` | Two numbers. |
+| `path`, `clip` | The name of an icon or a decoration, or `from` or `to` for the icons of the slot. |
+| `fill`, `stroke`, `stopColor` | A colour, in the form of a `color` token. |
+
+`easing` shapes the way from its keyframe to the next one. It is `{kind: "linear"}`, `{kind: "curve", curve}` with the
+four numbers of a cubic Bézier curve, or `{kind: "samples", samples}` with progress values at equal steps of time, which
+is how a spring arrives. The engine has already sampled a colour change into linear steps along the OKLCH path, so a
+renderer mixes neighbouring colour keyframes linearly.
+
+### `theme_surfaces`
+
+`palette` repeats the palette of the snapshot. `surfaces` maps the name of each surface to `{kind}` and the members that
+its kind has: `color` for `solid` and `scrim`, and `tint`, `fallback` and `filter` for `glass`. A surface can also name a
+`decoration`. A renderer that cannot draw glass, or must not under
+[ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
+fills with `fallback`.
+
+`filters` maps the name of each filter stack to `{operations}`, in the order to apply them. An operation is `{op}` with
+the parameters of that operation as numbers, and `color` as a colour for `tint`. A stack that names a registered effect
+also has `effect`, which is `{name, parameters}`, and its `operations` are then the built-in fallback for a renderer that
+does not know the effect. The `ui.video.fill.filter` setting and the `filter` of a glass surface refer to these names.
+
 ## Size section
 
-The size section (`SIZE`, 9) publishes the preferred aspect ratio that [Preferred aspect ratio](ui.md#preferred-aspect-ratio)
+The size section (`SIZE`, 11) publishes the preferred aspect ratio that [Preferred aspect ratio](ui.md#preferred-aspect-ratio)
 computes. It is a view model section, but its number follows the theme sections because a section number is never
 reused and a number is only ever appended. It is not one of the first `LUX_UI_VIEW_MODEL_SECTION_COUNT` entries, and a
 renderer that wants it passes a frame structure that holds all `LUX_UI_SECTION_COUNT` versions.

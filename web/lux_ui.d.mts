@@ -15,6 +15,8 @@ export declare const LuxUiThemeSection: Readonly<{
   THEME_PALETTE: 6;
   THEME_TOKENS: 7;
   THEME_ICONS: 8;
+  THEME_ANIMATIONS: 9;
+  THEME_SURFACES: 10;
 }>;
 
 export declare const LuxUiSizeSection: Readonly<{ SIZE: 9 }>;
