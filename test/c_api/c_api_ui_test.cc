@@ -467,7 +467,7 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   const double infinity = std::numeric_limits<double>::infinity();
   const std::vector<lux_ui_intent> invalid = {
-      Intent(LUX_UI_INTENT_AD_CLICK_THROUGH + 1U),
+      Intent(LUX_UI_INTENT_CYCLE_TIME_MODE + 1U),
       Intent(LUX_UI_INTENT_NAVIGATE, LUX_UI_DIRECTION_RIGHT + 1),
       Intent(LUX_UI_INTENT_NAVIGATE, -1),
       Intent(LUX_UI_INTENT_MOVE_FOCUS, 9),
@@ -481,7 +481,9 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
       Intent(LUX_UI_INTENT_SEEK_TO_FRACTION, 0, nan),
       Intent(LUX_UI_INTENT_SCRUB_BEGIN, 0, infinity),
       Intent(LUX_UI_INTENT_SCRUB_MOVE, 0, -infinity),
-      Intent(LUX_UI_INTENT_SET_VOLUME, 0, nan)};
+      Intent(LUX_UI_INTENT_SET_VOLUME, 0, nan),
+      Intent(LUX_UI_INTENT_POINTER_TRACK_DISTANCE, 0, nan),
+      Intent(LUX_UI_INTENT_POINTER_TRACK_DISTANCE, 0, infinity)};
   for (const lux_ui_intent& intent : invalid) {
     EXPECT_EQ(lux_ui_dispatch(ui, &intent), LUX_STATUS_INVALID_ARGUMENT)
         << intent.kind << " " << intent.argument;
@@ -507,7 +509,7 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
 TEST_F(CApiUiTest, EveryIntentKindIsAccepted) {
   const lux_ui_handle ui = CreateUi();
   SetSource();
-  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_AD_CLICK_THROUGH; ++kind) {
+  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_CYCLE_TIME_MODE; ++kind) {
     int32_t argument = 0;
     if (kind == LUX_UI_INTENT_ACTIVATE || kind == LUX_UI_INTENT_FOCUS_CONTROL ||
         kind == LUX_UI_INTENT_ACTIVATE_CUSTOM) {
@@ -1117,13 +1119,6 @@ class CApiUiThemeTest : public CApiUiTest {
     return parsed.ok() ? *std::move(parsed) : Json{};
   }
 
-  static const Json::Object& Members(const Json& value) {
-    static const Json::Object kNone;
-    const auto* object = std::get_if<Json::Object>(&value.value);
-    EXPECT_NE(object, nullptr);
-    return object == nullptr ? kNone : *object;
-  }
-
   static std::string StringOf(const Json* value) {
     const auto* text =
         value == nullptr ? nullptr : std::get_if<std::string>(&value->value);
@@ -1162,26 +1157,42 @@ class CApiUiThemeTest : public CApiUiTest {
     return {};
   }
 
-  static std::vector<std::string> ColourSpaces(lux_ui_handle ui) {
-    const Json document = Parsed(Read(ui, LUX_UI_SECTION_THEME_TOKENS));
-    const Json* tokens = document.Find("tokens");
-    std::vector<std::string> spaces;
-    for (const umbra::base::JsonMember& member : Members(*tokens)) {
-      const Json* value = member.value.Find("value");
-      if (StringOf(member.value.Find("type")) == "color") {
-        spaces.push_back(StringOf(value->Find("space")));
-      } else if (StringOf(member.value.Find("type")) == "shadow") {
-        for (const Json& layer : std::get<Json::Array>(value->value)) {
-          spaces.push_back(StringOf(layer.Find("color")->Find("space")));
+  static void CollectSpaces(const Json& value,
+                            std::vector<std::string>& spaces) {
+    if (const auto* object = std::get_if<Json::Object>(&value.value)) {
+      for (const umbra::base::JsonMember& member : *object) {
+        if (member.key == "space") {
+          spaces.push_back(StringOf(&member.value));
         }
+        CollectSpaces(member.value, spaces);
       }
+    } else if (const auto* array = std::get_if<Json::Array>(&value.value)) {
+      for (const Json& item : *array) {
+        CollectSpaces(item, spaces);
+      }
+    }
+  }
+
+  static std::vector<std::string> ColourSpaces(lux_ui_handle ui) {
+    std::vector<std::string> spaces;
+    for (const uint32_t section :
+         {LUX_UI_SECTION_THEME_TOKENS, LUX_UI_SECTION_THEME_ANIMATIONS,
+          LUX_UI_SECTION_THEME_SURFACES}) {
+      std::vector<std::string> found;
+      CollectSpaces(Parsed(Read(ui, section)), found);
+      EXPECT_FALSE(found.empty()) << section;
+      spaces.insert(spaces.end(), found.begin(), found.end());
     }
     return spaces;
   }
 
-  static constexpr uint32_t kThemeBits = (1U << LUX_UI_SECTION_THEME_PALETTE) |
-                                         (1U << LUX_UI_SECTION_THEME_TOKENS) |
-                                         (1U << LUX_UI_SECTION_THEME_ICONS);
+  static constexpr uint32_t kColourBits =
+      (1U << LUX_UI_SECTION_THEME_PALETTE) |
+      (1U << LUX_UI_SECTION_THEME_TOKENS) |
+      (1U << LUX_UI_SECTION_THEME_ANIMATIONS) |
+      (1U << LUX_UI_SECTION_THEME_SURFACES);
+  static constexpr uint32_t kThemeBits =
+      kColourBits | (1U << LUX_UI_SECTION_THEME_ICONS);
 };
 
 TEST_F(CApiUiThemeTest,
@@ -1245,8 +1256,7 @@ TEST_F(CApiUiThemeTest,
               0.80323, 1.5e-5);
   ASSERT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3), LUX_STATUS_OK);
   const lux_ui_frame second = Take(ui);
-  EXPECT_EQ(second.changed_sections, Bit(LUX_UI_SECTION_THEME_PALETTE) |
-                                         Bit(LUX_UI_SECTION_THEME_TOKENS));
+  EXPECT_EQ(second.changed_sections, kColourBits);
   EXPECT_GT(Version(second, LUX_UI_SECTION_THEME_PALETTE),
             Version(first, LUX_UI_SECTION_THEME_PALETTE));
   EXPECT_GT(Version(second, LUX_UI_SECTION_THEME_TOKENS),
@@ -1267,8 +1277,7 @@ TEST_F(CApiUiThemeTest,
       "display-p3");
 
   ASSERT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020), LUX_STATUS_OK);
-  EXPECT_EQ(Take(ui).changed_sections, Bit(LUX_UI_SECTION_THEME_PALETTE) |
-                                           Bit(LUX_UI_SECTION_THEME_TOKENS));
+  EXPECT_EQ(Take(ui).changed_sections, kColourBits);
   for (const std::string& space : ColourSpaces(ui)) {
     EXPECT_EQ(space, "rec2020");
   }
@@ -1346,6 +1355,34 @@ TEST_F(CApiUiThemeTest, TheNewerSectionsStayChangedForARendererThatAsksLater) {
       lux_ui_read_section(ui, LUX_UI_SECTION_THEME_TOKENS, nullptr, &size),
       LUX_STATUS_BUFFER_TOO_SMALL);
   EXPECT_GT(size, 0U);
+}
+
+TEST_F(CApiUiThemeTest, ARendererBuiltForThreeThemeSectionsSeesNoLaterSection) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  lux_ui_frame frame{};
+  frame.struct_size = static_cast<uint32_t>(
+      offsetof(lux_ui_frame, section_versions) +
+      ((LUX_UI_SECTION_THEME_ICONS + 1U) * sizeof(uint64_t)));
+  ASSERT_EQ(lux_ui_take_frame(ui, &frame), LUX_STATUS_OK);
+  EXPECT_EQ(frame.changed_sections, kAllSections |
+                                        Bit(LUX_UI_SECTION_THEME_PALETTE) |
+                                        Bit(LUX_UI_SECTION_THEME_TOKENS) |
+                                        Bit(LUX_UI_SECTION_THEME_ICONS));
+  EXPECT_EQ(Version(frame, LUX_UI_SECTION_THEME_ANIMATIONS), 0U);
+  EXPECT_EQ(Version(frame, LUX_UI_SECTION_THEME_SURFACES), 0U);
+}
+
+TEST_F(CApiUiThemeTest, TheAnimationAndSurfaceSectionsCrossTheAbi) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  Take(ui);
+  const Json animations = Parsed(Read(ui, LUX_UI_SECTION_THEME_ANIMATIONS));
+  EXPECT_NE(animations.Find("animations")->Find("controls.show"), nullptr);
+  const Json surfaces = Parsed(Read(ui, LUX_UI_SECTION_THEME_SURFACES));
+  EXPECT_EQ(StringOf(surfaces.Find("surfaces")->Find("dock")->Find("filter")),
+            "frost");
+  EXPECT_NE(surfaces.Find("filters")->Find("frost"), nullptr);
 }
 
 TEST_F(CApiUiThemeTest, APinnedFrameKeepsItsPaletteWhileTheGamutChanges) {

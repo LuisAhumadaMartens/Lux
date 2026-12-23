@@ -25,6 +25,7 @@ class SampleBufferVideoRenderer {
   [[nodiscard]] virtual bool ReadyForMoreMediaData() const = 0;
   [[nodiscard]] virtual absl::Status Status() const = 0;
   [[nodiscard]] virtual bool RequiresFlushToResumeDecoding() const = 0;
+  [[nodiscard]] virtual bool CanResumeDecoding() const = 0;
   virtual void Flush() = 0;
 };
 
@@ -55,9 +56,11 @@ class SampleBufferVideoFeed {
   absl::Status Enqueue(uint64_t ticket, CMSampleBufferRef buffer,
                        MediaTime now);
   absl::Status Pump(MediaTime now);
+  [[nodiscard]] absl::Status Status() const;
 
   [[nodiscard]] bool NeedsKeyFrame() const { return needs_key_frame_; }
-  [[nodiscard]] bool Recovering() const { return recovering_; }
+  [[nodiscard]] bool Recovering() const { return cursor_ < journal_.size(); }
+  [[nodiscard]] bool Suspended() const;
   [[nodiscard]] size_t JournalSize() const { return journal_.size(); }
   [[nodiscard]] size_t JournalBytes() const { return journal_bytes_; }
   [[nodiscard]] const SampleBufferVideoFeedStats& Stats() const {
@@ -68,17 +71,21 @@ class SampleBufferVideoFeed {
   struct Entry {
     SampleBuffer buffer;
     size_t bytes = 0;
+    bool key_frame = false;
+    bool submitted = false;
   };
 
   absl::Status BeginRecovery();
-  absl::Status Resume(MediaTime now);
-  void Submit(CMSampleBufferRef buffer, MediaTime now);
+  absl::Status Advance(MediaTime now);
+  void Refeed(Entry& entry, MediaTime now);
+  bool Record(CMSampleBufferRef buffer, bool key_frame);
+  void DropBefore(size_t index);
+  void DropPassed(MediaTime now);
 
   SampleBufferVideoRenderer& renderer_;
   SampleBufferVideoFeedConfig config_;
   uint64_t ticket_ = 0;
   bool needs_key_frame_ = true;
-  bool recovering_ = false;
   bool journal_overflowed_ = false;
   size_t cursor_ = 0;
   size_t journal_bytes_ = 0;
