@@ -1,7 +1,6 @@
 #include "umbra/theme/resolver.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <map>
 #include <memory>
 #include <string>

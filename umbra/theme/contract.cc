@@ -1,6 +1,5 @@
 #include "umbra/theme/contract.h"
 
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <set>
