@@ -49,7 +49,8 @@ diff and logs. Never post DRM licence URLs, tokens or ad unit credentials.
 
 Pull requests run change classification, workflow lint, settings, compatibility and conformance manifest checks,
 WebAssembly size and startup reporting, and the aggregate check `ci-ok`. The changed paths select C++ formatting,
-design token checks, documentation prose and the site build.
+design token checks, documentation prose and the site build. A change to a C++ source, header or desktop shader,
+tests included, also runs a debug build with GCC 15 on Linux and the generated shader check.
 Editing the pull request description does not restart CI.
 
 Apply the `full-ci` label to run the native licence inventories and remote conformance probe. It also enables

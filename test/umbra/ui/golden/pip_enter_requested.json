@@ -257,7 +257,8 @@
       },
       "layout": "desktop",
       "rtl": false,
-      "control_bar_rtl": false
+      "control_bar_rtl": false,
+      "video_fit": "contain"
     }
   }
 }

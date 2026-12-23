@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 
 namespace penumbra::desktop {
@@ -36,9 +37,23 @@ std::optional<DisplayAspect> ComputeDisplayAspect(PixelSize visible,
 
 PixelRect FitInside(PixelRect bounds, DisplayAspect aspect);
 
+PixelRect CoverInside(PixelRect bounds, DisplayAspect aspect);
+
+PixelRect IntersectPixelRects(PixelRect first, PixelRect second);
+
 PixelRect FitVideoInTarget(PixelSize frame_size, PixelSize target,
                            Rational sample_aspect_ratio,
                            const std::optional<PixelRect>& bounds);
+
+struct VideoPlacement {
+  PixelRect picture;
+  PixelRect visible;
+};
+
+VideoPlacement PlaceVideoInTarget(PixelSize frame_size, PixelSize target,
+                                  Rational sample_aspect_ratio,
+                                  const std::optional<PixelRect>& bounds,
+                                  VideoFit fit);
 
 PixelSize ScaleToPixels(PixelSize logical, float pixel_density);
 

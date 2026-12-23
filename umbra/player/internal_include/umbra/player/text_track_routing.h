@@ -116,7 +116,8 @@ struct DashTextTiming {
     std::string_view bytes);
 [[nodiscard]] bool MapWebVttCues(std::vector<TextCue>& cues,
                                  std::optional<WebVttTimestampMap> map,
-                                 double segment_start_seconds);
+                                 double segment_start_seconds,
+                                 double container_offset_seconds = 0.0);
 struct TextTrackWarnings {
   bool out_of_subset = false;
 };
@@ -125,6 +126,16 @@ struct TextTrackWarnings {
 [[nodiscard]] bool LoadTextTrackPayload(
     TextTrack& track, std::string_view bytes, std::string fallback_encoding,
     bool auto_detect, double segment_start_seconds = 0.0,
+    TextTrackWarnings* warnings = nullptr, bool webvtt_style_blocks = true,
+    std::shared_ptr<const penumbra::SubtitleCharsetConverter>
+        charset_converter = nullptr);
+struct TextSegmentTiming {
+  double start_seconds = 0.0;
+  double container_offset_seconds = 0.0;
+};
+[[nodiscard]] bool LoadTextSegmentPayload(
+    TextTrack& track, std::string_view bytes, std::string fallback_encoding,
+    bool auto_detect, TextSegmentTiming timing,
     TextTrackWarnings* warnings = nullptr, bool webvtt_style_blocks = true,
     std::shared_ptr<const penumbra::SubtitleCharsetConverter>
         charset_converter = nullptr);
