@@ -59,7 +59,8 @@ byte, without waiting for the read timeout on a connection that the old network 
 ## Metrics
 
 Chunk arrival times are taken when the stack hands over the bytes. DNS, connect and TLS times are reported as
-unknown.
+unknown. `HttpEngine` names a protocol only where one was negotiated, so its cleartext requests report an unknown
+protocol.
 
 ## Tests
 

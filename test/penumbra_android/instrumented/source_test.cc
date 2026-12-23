@@ -474,7 +474,9 @@ TEST_P(AndroidSourceTest, EveryRequestReportsItsTiming) {
   ASSERT_EQ(observer_->reports.size(), 1U);
   const umbra::source::HttpRequestReport& report = observer_->reports[0];
   EXPECT_EQ(report.body_bytes, content.size());
-  EXPECT_EQ(report.protocol, HttpProtocol::kHttp1_1);
+  EXPECT_EQ(report.protocol, GetParam() == HttpStackKind::kHttpEngine
+                                 ? HttpProtocol::kUnknown
+                                 : HttpProtocol::kHttp1_1);
   EXPECT_FALSE(report.coarse_timing);
 }
 
