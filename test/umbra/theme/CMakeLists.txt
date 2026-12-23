@@ -4,6 +4,7 @@ add_executable(umbra_theme_unittests
   default_icons_test.cc
   folder_test.cc
   limits_test.cc
+  raster_test.cc
   manifest_test.cc
   resolver_test.cc
   svg_icon_test.cc)
