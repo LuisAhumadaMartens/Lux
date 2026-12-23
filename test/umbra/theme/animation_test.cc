@@ -525,5 +525,380 @@ TEST_F(AnimationTest, ResolutionIsDeterministic) {
   }
 }
 
+std::string Loop(const std::string& tracks,
+                 const std::string& duration = "1200",
+                 const std::string& extra = "") {
+  return absl::StrCat(R"({"duration_ms":)", duration, R"(,"tracks":[)", tracks,
+                      "]", extra, "}");
+}
+
+std::string Transition(const std::string& duration,
+                       const std::string& extra = "") {
+  return Loop(R"({"target":"icon","property":"opacity","keyframes":[)"
+              R"({"at":0,"value":1},{"at":1,"value":1}]})",
+              duration, extra);
+}
+
+std::string Track(const std::string& property, const std::string& value,
+                  const std::string& extra = "") {
+  return absl::StrCat(R"({"target":"icon","property":")", property, R"(",)",
+                      extra, R"("keyframes":[{"at":0,"value":)", value,
+                      R"(},{"at":1,"value":)", value, "}]}");
+}
+
+std::string Eased(const std::string& easing) {
+  return absl::StrCat(R"({"target":"icon","property":"rotate","keyframes":[)",
+                      R"({"at":0,"value":0,"easing":)", easing,
+                      R"(},{"at":1,"value":360}]})");
+}
+
+std::string Spring(const std::string& stiffness, const std::string& damping,
+                   const std::string& mass) {
+  return Eased(absl::StrCat(R"({"spring":{"stiffness":)", stiffness,
+                            R"(,"damping":)", damping, R"(,"mass":)", mass,
+                            "}}"));
+}
+
+std::string Offsets(const std::vector<std::string>& offsets) {
+  std::string keyframes;
+  for (const std::string& offset : offsets) {
+    absl::StrAppend(&keyframes, keyframes.empty() ? "" : ",", R"({"at":)",
+                    offset, R"(,"value":1})");
+  }
+  return absl::StrCat(R"({"target":"icon","property":"opacity","keyframes":[)",
+                      keyframes, "]}");
+}
+
+std::string EvenKeyframes(size_t count) {
+  std::vector<std::string> offsets;
+  offsets.reserve(count);
+  for (size_t index = 0; index < count; ++index) {
+    offsets.push_back(absl::StrCat(static_cast<double>(index) /
+                                   static_cast<double>(count - 1)));
+  }
+  return Offsets(offsets);
+}
+
+std::string StopTracks(size_t count) {
+  std::string tracks;
+  for (size_t index = 0; index < count; ++index) {
+    const std::string stop = absl::StrCat(R"("stop":)", index % 8, ",");
+    std::string track = Track("opacity", "1");
+    if (index < 8) {
+      track = Track("stop_offset", "0", stop);
+    } else if (index < 16) {
+      track = Track("stop_color", R"("{color.text.primary}")", stop);
+    }
+    absl::StrAppend(&tracks, index == 0 ? "" : ",", track);
+  }
+  return tracks;
+}
+
+struct Bound {
+  std::string name;
+  std::string slot;
+  std::string rule;
+  std::string at_limit;
+  std::string past_limit;
+};
+
+Bound ValueBound(const std::string& name, const std::string& property,
+                 const std::string& at_limit, const std::string& past_limit,
+                 const std::string& extra = "") {
+  return {.name = name,
+          .slot = "loading",
+          .rule = "theme.animation.value",
+          .at_limit = Loop(Track(property, at_limit, extra)),
+          .past_limit = Loop(Track(property, past_limit, extra))};
+}
+
+Bound OptionBound(const std::string& name, const std::string& rule,
+                  const std::string& at_limit, const std::string& past_limit) {
+  return {.name = name,
+          .slot = "loading",
+          .rule = rule,
+          .at_limit = Loop(at_limit),
+          .past_limit = Loop(past_limit)};
+}
+
+Bound TimingBound(const std::string& name, const std::string& slot,
+                  const std::string& at_limit, const std::string& past_limit) {
+  return {.name = name,
+          .slot = slot,
+          .rule = "theme.animation.timing",
+          .at_limit = at_limit,
+          .past_limit = past_limit};
+}
+
+std::vector<Bound> ValueBounds() {
+  const std::string stop = R"("stop":0,)";
+  return {
+      ValueBound("OpacityMinimum", "opacity", "0", "-0.001"),
+      ValueBound("OpacityMaximum", "opacity", "1", "1.001"),
+      ValueBound("TranslateXMinimum", "translate", "[-2,0]", "[-2.001,0]"),
+      ValueBound("TranslateXMaximum", "translate", "[2,0]", "[2.001,0]"),
+      ValueBound("TranslateYMinimum", "translate", "[0,-2]", "[0,-2.001]"),
+      ValueBound("TranslateYMaximum", "translate", "[0,2]", "[0,2.001]"),
+      ValueBound("ScaleXMinimum", "scale", "[0,1]", "[-0.001,1]"),
+      ValueBound("ScaleXMaximum", "scale", "[4,1]", "[4.001,1]"),
+      ValueBound("ScaleYMinimum", "scale", "[1,0]", "[1,-0.001]"),
+      ValueBound("ScaleYMaximum", "scale", "[1,4]", "[1,4.001]"),
+      ValueBound("RotateMinimum", "rotate", "-1080", "-1080.001"),
+      ValueBound("RotateMaximum", "rotate", "1080", "1080.001"),
+      ValueBound("TrimStartMinimum", "trim", "[0,1]", "[-0.001,1]"),
+      ValueBound("TrimStartMaximum", "trim", "[1,1]", "[1.001,1]"),
+      ValueBound("TrimEndMinimum", "trim", "[0,0]", "[0,-0.001]"),
+      ValueBound("TrimEndMaximum", "trim", "[0,1]", "[0,1.001]"),
+      ValueBound("DashOffsetMinimum", "dash_offset", "-1000", "-1000.001"),
+      ValueBound("DashOffsetMaximum", "dash_offset", "1000", "1000.001"),
+      ValueBound("StopOffsetMinimum", "stop_offset", "0", "-0.001", stop),
+      ValueBound("StopOffsetMaximum", "stop_offset", "1", "1.001", stop),
+  };
+}
+
+std::vector<Bound> OptionBounds() {
+  const auto origin = [](const std::string& value) {
+    return Track("opacity", "1", absl::StrCat(R"("origin":)", value, ","));
+  };
+  const auto stop = [](const std::string& value) {
+    return Track("stop_offset", "0", absl::StrCat(R"("stop":)", value, ","));
+  };
+  const auto stagger = [](const std::string& value) {
+    return Track("opacity", "1", absl::StrCat(R"("stagger_ms":)", value, ","));
+  };
+  const std::string origin_rule = "theme.animation.origin";
+  const std::string stop_rule = "theme.animation.stop";
+  const std::string stagger_rule = "theme.animation.stagger";
+  return {
+      OptionBound("OriginXMinimum", origin_rule, origin("[0,0.5]"),
+                  origin("[-0.001,0.5]")),
+      OptionBound("OriginXMaximum", origin_rule, origin("[1,0.5]"),
+                  origin("[1.001,0.5]")),
+      OptionBound("OriginYMinimum", origin_rule, origin("[0.5,0]"),
+                  origin("[0.5,-0.001]")),
+      OptionBound("OriginYMaximum", origin_rule, origin("[0.5,1]"),
+                  origin("[0.5,1.001]")),
+      OptionBound("StopIndexMinimum", stop_rule, stop("0"), stop("-1")),
+      OptionBound("StopIndexMaximum", stop_rule, stop("7"), stop("8")),
+      OptionBound("StaggerMinimum", stagger_rule, stagger("0"), stagger("-1")),
+      OptionBound("StaggerMaximum", stagger_rule, stagger("200"),
+                  stagger("201")),
+  };
+}
+
+std::vector<Bound> EasingBounds() {
+  const std::string rule = "theme.animation.easing";
+  const auto bound = [&rule](const std::string& name,
+                             const std::string& at_limit,
+                             const std::string& past_limit) {
+    return OptionBound(name, rule, at_limit, past_limit);
+  };
+  return {
+      bound("BezierX1Minimum", Eased("[0,0,1,1]"), Eased("[-0.001,0,1,1]")),
+      bound("BezierX1Maximum", Eased("[1,0,1,1]"), Eased("[1.001,0,1,1]")),
+      bound("BezierY1Minimum", Eased("[0,-1,1,1]"), Eased("[0,-1.001,1,1]")),
+      bound("BezierY1Maximum", Eased("[0,2,1,1]"), Eased("[0,2.001,1,1]")),
+      bound("BezierX2Minimum", Eased("[0,0,0,1]"), Eased("[0,0,-0.001,1]")),
+      bound("BezierX2Maximum", Eased("[0,0,1,1]"), Eased("[0,0,1.001,1]")),
+      bound("BezierY2Minimum", Eased("[0,0,1,-1]"), Eased("[0,0,1,-1.001]")),
+      bound("BezierY2Maximum", Eased("[0,0,1,2]"), Eased("[0,0,1,2.001]")),
+      bound("SpringStiffnessMinimum", Spring("1", "10", "1"),
+            Spring("0.999", "10", "1")),
+      bound("SpringStiffnessMaximum", Spring("1000", "10", "1"),
+            Spring("1000.001", "10", "1")),
+      bound("SpringDampingMinimum", Spring("100", "1", "1"),
+            Spring("100", "0.999", "1")),
+      bound("SpringDampingMaximum", Spring("100", "100", "1"),
+            Spring("100", "100.001", "1")),
+      bound("SpringMassMinimum", Spring("100", "10", "0.1"),
+            Spring("100", "10", "0.099")),
+      bound("SpringMassMaximum", Spring("100", "10", "10"),
+            Spring("100", "10", "10.001")),
+  };
+}
+
+std::vector<Bound> CountBounds() {
+  const std::string keyframe = "theme.animation.keyframe";
+  const std::string track = "theme.animation.track";
+  return {
+      OptionBound("KeyframesMinimum", keyframe, EvenKeyframes(2),
+                  Offsets({"0"})),
+      OptionBound("KeyframesMaximum", keyframe, EvenKeyframes(16),
+                  EvenKeyframes(17)),
+      OptionBound("FirstOffset", keyframe, Offsets({"0", "1"}),
+                  Offsets({"0.001", "1"})),
+      OptionBound("LastOffset", keyframe, Offsets({"0", "1"}),
+                  Offsets({"0", "0.999"})),
+      OptionBound("OffsetBelowZero", keyframe, Offsets({"0", "1"}),
+                  Offsets({"-0.001", "1"})),
+      OptionBound("OffsetAboveOne", keyframe, Offsets({"0", "1"}),
+                  Offsets({"0", "1.001"})),
+      OptionBound("OffsetsRise", keyframe, Offsets({"0", "0.5", "0.501", "1"}),
+                  Offsets({"0", "0.5", "0.5", "1"})),
+      OptionBound("TracksMinimum", track, StopTracks(1), ""),
+      OptionBound("TracksMaximum", track, StopTracks(16), StopTracks(17)),
+  };
+}
+
+std::vector<Bound> TimingBounds() {
+  const std::string track = Track("opacity", "1");
+  const auto loop = [&track](const std::string& duration) {
+    return Loop(track, duration);
+  };
+  const auto delayed = [](const std::string& duration,
+                          const std::string& delay) {
+    return Transition(duration, absl::StrCat(R"(,"delay_ms":)", delay));
+  };
+  const auto reduced_transition = [](const std::string& duration) {
+    return Transition("500",
+                      absl::StrCat(R"(,"reduced":)", Transition(duration)));
+  };
+  const auto reduced_loop = [&track](const std::string& duration) {
+    return Loop(track, "1200",
+                absl::StrCat(R"(,"reduced":)", Loop(track, duration)));
+  };
+  return {
+      TimingBound("TransitionMinimum", "playPause", Transition("1"),
+                  Transition("0")),
+      TimingBound("TransitionMaximum", "playPause", Transition("2000"),
+                  Transition("2001")),
+      TimingBound("DelayMinimum", "playPause", delayed("500", "0"),
+                  delayed("500", "-1")),
+      TimingBound("DelayMaximum", "playPause", delayed("500", "1000"),
+                  delayed("500", "1001")),
+      TimingBound("DelayAndDurationTotal", "playPause", delayed("1000", "1000"),
+                  delayed("1001", "1000")),
+      TimingBound("LoopMinimum", "loading", loop("250"), loop("249")),
+      TimingBound("LoopMaximum", "loading", loop("10000"), loop("10001")),
+      TimingBound("ReducedTransitionMinimum", "playPause",
+                  reduced_transition("1"), reduced_transition("0")),
+      TimingBound("ReducedTransitionMaximum", "playPause",
+                  reduced_transition("200"), reduced_transition("201")),
+      TimingBound("ReducedLoopMinimum", "loading", reduced_loop("1000"),
+                  reduced_loop("999")),
+      TimingBound("ReducedLoopMaximum", "loading", reduced_loop("10000"),
+                  reduced_loop("10001")),
+  };
+}
+
+class AnimationBoundTest : public AnimationTest,
+                           public testing::WithParamInterface<Bound> {};
+
+TEST_P(AnimationBoundTest, PassesAtTheLimitAndFailsPastIt) {
+  const Bound& bound = GetParam();
+  const std::string pointer = absl::StrCat("/animations/", bound.slot);
+  Set(pointer, bound.at_limit);
+  const std::vector<Diagnostic> diagnostics = Validate();
+  EXPECT_FALSE(HasErrors(diagnostics)) << Describe(diagnostics);
+  Set(pointer, bound.past_limit);
+  Rejected(bound.rule);
+}
+
+std::string BoundName(const testing::TestParamInfo<Bound>& info) {
+  return info.param.name;
+}
+
+INSTANTIATE_TEST_SUITE_P(Values, AnimationBoundTest,
+                         testing::ValuesIn(ValueBounds()), BoundName);
+INSTANTIATE_TEST_SUITE_P(Options, AnimationBoundTest,
+                         testing::ValuesIn(OptionBounds()), BoundName);
+INSTANTIATE_TEST_SUITE_P(Easings, AnimationBoundTest,
+                         testing::ValuesIn(EasingBounds()), BoundName);
+INSTANTIATE_TEST_SUITE_P(Counts, AnimationBoundTest,
+                         testing::ValuesIn(CountBounds()), BoundName);
+INSTANTIATE_TEST_SUITE_P(Timings, AnimationBoundTest,
+                         testing::ValuesIn(TimingBounds()), BoundName);
+
+std::string OpacityTrack(const std::vector<std::string>& values) {
+  std::string keyframes;
+  for (size_t index = 0; index < values.size(); ++index) {
+    absl::StrAppend(
+        &keyframes, index == 0 ? "" : ",", R"({"at":)",
+        static_cast<double>(index) / static_cast<double>(values.size() - 1),
+        R"(,"value":)", values[index], "}");
+  }
+  return absl::StrCat(R"({"target":"icon","property":"opacity","keyframes":[)",
+                      keyframes, "]}");
+}
+
+class AnimationFlashTest : public AnimationTest {
+ protected:
+  bool Flashes(const std::string& slot, const std::string& animation) {
+    Set(absl::StrCat("/animations/", slot), animation);
+    std::vector<Diagnostic> diagnostics;
+    const bool created = Create(diagnostics) != nullptr;
+    const bool flashes = HasRule(diagnostics, "theme.animation.flash");
+    EXPECT_NE(created, flashes) << Describe(diagnostics);
+    return flashes;
+  }
+};
+
+TEST_F(AnimationFlashTest, ATransitionMayFlashThreeTimesButNotFour) {
+  EXPECT_FALSE(
+      Flashes("playPause",
+              Loop(OpacityTrack({"1", "0", "1", "0", "1", "0", "1"}), "900")));
+  EXPECT_TRUE(Flashes("playPause", Loop(OpacityTrack({"1", "0", "1", "0", "1",
+                                                      "0", "1", "0", "1"}),
+                                        "900")));
+}
+
+TEST_F(AnimationFlashTest, ChangesExactlyOneSecondApartAreInDifferentWindows) {
+  const auto animation = [](const std::string& last_offset) {
+    std::string keyframes;
+    int index = 0;
+    for (const std::string& offset :
+         {std::string("0"), std::string("0.05"), std::string("0.1"),
+          std::string("0.15"), std::string("0.2"), std::string("0.25"),
+          std::string("0.3"), std::string("0.35"), last_offset,
+          std::string("1")}) {
+      const bool lit = index == 9 || index % 2 == 0;
+      absl::StrAppend(&keyframes, index == 0 ? "" : ",", R"({"at":)", offset,
+                      R"(,"value":)", lit ? "1" : "0", "}");
+      ++index;
+    }
+    return Loop(
+        absl::StrCat(R"({"target":"icon","property":"opacity","keyframes":[)",
+                     keyframes, "]}"),
+        "2000");
+  };
+  EXPECT_FALSE(Flashes("playPause", animation("0.55")));
+  EXPECT_TRUE(Flashes("playPause", animation("0.5495")));
+}
+
+TEST_F(AnimationFlashTest, AnAlternatingLoopCountsBothDirections) {
+  const std::string track = OpacityTrack({"1", "0", "1", "0", "1", "0", "1"});
+  const std::string alternate = R"(,"direction":"alternate")";
+  EXPECT_FALSE(Flashes("loading", Loop(track, "1000", alternate)));
+  EXPECT_TRUE(Flashes("loading", Loop(track, "750", alternate)));
+}
+
+TEST_F(AnimationFlashTest, ASwingOfExactlyOneTenthIsAFlash) {
+  for (const auto& [low, high] :
+       std::vector<std::pair<std::string, std::string>>{
+           {"0", "0.1"}, {"0.2", "0.3"}, {"0.9", "1"}}) {
+    EXPECT_TRUE(Flashes(
+        "loading", Loop(OpacityTrack({high, low, high, low, high}), "500")))
+        << low << " to " << high;
+  }
+}
+
+TEST_F(AnimationFlashTest, ASwingUnderOneTenthIsNotAFlash) {
+  EXPECT_FALSE(Flashes(
+      "loading", Loop(OpacityTrack({"1", "0.901", "1", "0.901", "1"}), "500")));
+}
+
+TEST_F(AnimationFlashTest, AFlashThatPeaksBetweenSamplesCounts) {
+  EXPECT_TRUE(Flashes("loading", Loop(OpacityTrack({"0", "0.1", "0"}), "250")));
+}
+
+TEST_F(AnimationFlashTest, AFlashAroundTheFirstValueCounts) {
+  EXPECT_TRUE(Flashes(
+      "loading",
+      Loop(OpacityTrack({"0.5", "0.56", "0.5", "0.44", "0.5"}), "250")));
+  EXPECT_TRUE(Flashes(
+      "loading",
+      Loop(OpacityTrack({"0.5", "0.44", "0.5", "0.56", "0.5"}), "250")));
+}
+
 }
 }

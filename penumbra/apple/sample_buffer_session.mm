@@ -105,6 +105,12 @@ class SystemSession final : public SampleBufferSession {
     }
   }
 
+  void WatchDecodingResumption(std::function<void()> wake) override {
+    if (video_ != nullptr) {
+      video_->SetDecodingResumptionCallback(wake);
+    }
+  }
+
   [[nodiscard]] CFTypeRef DisplayLayer() const override {
     return video_ != nullptr ? video_->DisplayLayer() : nullptr;
   }
