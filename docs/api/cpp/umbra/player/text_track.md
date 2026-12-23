@@ -59,6 +59,19 @@ The cue uses ASS/SSA alignment without an explicit valid position.
 \var umbra::player::AssCuePlacement::kPositioned
 The cue has an explicit valid ASS/SSA `\pos` position.
 
+\enum umbra::player::CueRegionMode
+Says how a renderer lays out a cue that belongs to a region whose geometry the cue carries.
+
+\var umbra::player::CueRegionMode::kPlaced
+The cue is placed by its own line, position and size settings. Any region box on the cue only describes a background.
+
+\var umbra::player::CueRegionMode::kStacked
+The cue joins the cues of its region in a box described by the cue's region rectangle. The box is as wide as the
+region, cues stack from its bottom edge in start-time order and whatever overflows the region is clipped.
+
+\var umbra::player::CueRegionMode::kScrollUp
+As `kStacked`, and the older cues of the region move up over 0.433 seconds when a newer cue starts.
+
 \struct umbra::player::StyledTextRun
 A cue text segment with voice, language and author emphasis.
 
@@ -112,9 +125,10 @@ Author colour from supported SubRip font tags, when present.
 
 \struct umbra::player::TextCue
 A positioned text cue with timed interval, styled runs, direction and ruby annotation.
-The trailing `vertical_growing_right` member defaults to `false`. Existing positional initialisers keep their
+The trailing `vertical_growing_right` and `region_mode` members default to `false` and `CueRegionMode::kPlaced`. Existing positional initialisers keep their
 field order. A structured binding that lists every member needs one more name. No earlier member moves, but the
-cue grows by one alignment unit: `sizeof(TextCue)` goes from 296 to 304 bytes on macOS arm64. `AddCue` takes a
+cue grows by one alignment unit when `vertical_growing_right` is added: `sizeof(TextCue)` goes from 296 to 304
+bytes on macOS arm64, and `region_mode` fits in the padding that follows it. `AddCue` takes a
 cue by value, and `cues()` returns a vector whose stride is that size, so a component built against the earlier
 header would write and read cues of the wrong size. The C++ API is source-compatible only: when updating to a
 header that adds a member, rebuild the library and every C++ component that exchanges cues with it.
@@ -184,6 +198,13 @@ Whether the cue uses vertical writing.
 \var umbra::player::TextCue::vertical_growing_right
 Whether the lines of a vertical cue progress from left to right, as WebVTT `vertical:lr` and TTML `tblr` ask.
 Lines progress from right to left when it is false. It has no effect unless `vertical` is set.
+
+\var umbra::player::TextCue::region_mode
+How a renderer lays out the cue within its region. WebVTT sets `kStacked` or `kScrollUp` on a cue that names a defined
+`REGION` and has automatic line, a size of 100 percent and horizontal writing, and then fills the `region_*_percent`
+members with the region rectangle in percent of the safe area: the width from `width`, the height as six percent per
+line of `lines`, and the origin from the viewport and region anchors. Other cues keep `kPlaced`. The C ABI styled cue
+does not carry region geometry, so a cue added or read back through it is always `kPlaced`.
 
 \var umbra::player::TextCue::size_is_region_extent
 Whether `size` came from a region extent rather than a cue setting. A vertical cue with this flag has its size along

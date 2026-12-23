@@ -432,6 +432,15 @@ cue-box fields of the cue model, and each format's adapter fills them:
   box overlaps it and it stays inside the available space. Equally distant positions resolve to the highest and then
   the leftmost, and the distance is measured from the position the cue asked for, before it was clamped into the
   available space.
+- **WebVTT regions.** A cue whose `TextCue::region_mode` is `kStacked` or `kScrollUp` skips the placement rules above.
+  The compositor finds the region rectangle in percent of the safe area, shapes each cue at the region width and
+  stacks the cues of one region from its bottom edge in start-time order. It clips the cue boxes and everything
+  painted with them to the region rectangle, so older lines leave through the top. For `kScrollUp` the compositor
+  moves every older cue down by the height of each newer cue that started less than 0.433 seconds ago, scaled by
+  the time left in that transition, so the lines rise linearly as a new cue arrives. The offset follows the media
+  time, so a seek into the transition shows the matching frame. A cue that ends does not animate: the cues above it
+  settle at once, because the compositor holds no history of ended cues. The caption position offset moves the
+  region with the other captions.
 - **CEA-608.** The decoder reports the first row that holds text and the smallest indent among its rows. The cue
   starts at that row of 15 and that column of 32, and each row keeps its indent relative to the smallest. Empty rows
   between text rows are not kept.
@@ -448,7 +457,7 @@ picture's centre instead of below it.
 
 ## Stubs and follow-ups
 
-- Caption composition accepts supplied text cues. Vertical writing, region scroll-up and font families stay open in
+- Caption composition accepts supplied text cues. Font families stay open in
   #140. The settings panel for caption styles (#160) and ad chrome (#164) are not drawn. The settings menu lists audio tracks and video quality only; text tracks and playback rate are not in it.
 - The Dear ImGui developer overlay is out of scope here; it needs a vcpkg review of its own and a place in the
   composition order after the UI.
