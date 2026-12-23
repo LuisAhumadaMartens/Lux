@@ -1,0 +1,13 @@
+{
+  "description": "A token file that the manifest names but the folder lacks.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.file.missing",
+      "file": "theme.json",
+      "member": "/tokens/base/1"
+    }
+  ]
+}
