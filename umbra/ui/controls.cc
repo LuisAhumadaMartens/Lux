@@ -10,6 +10,7 @@
 #include <variant>
 #include <vector>
 
+#include "umbra/theme/layout.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -230,11 +231,34 @@ bool Contains(const std::vector<std::string>& names, std::string_view name) {
   return std::ranges::find(names, name) != names.end();
 }
 
-std::size_t OrderIndex(const UiConfig& config, const std::string& name) {
-  const auto found = std::ranges::find(config.control_order, name);
-  return static_cast<std::size_t>(found - config.control_order.begin());
+void OrderByLayout(const theme::ThemeLayout& layout,
+                   const std::vector<std::string>& control_order,
+                   std::vector<ControlView>& views) {
+  const LayoutSection section = PlaceLayout(layout, views, control_order);
+  std::vector<ControlId> order;
+  for (const LayoutRegionView& region : section.regions) {
+    for (const LayoutRowView& row : region.rows) {
+      for (const LayoutItemView& item : row.items) {
+        order.insert(order.end(), item.controls.begin(), item.controls.end());
+      }
+    }
+  }
+  order.insert(order.end(), section.ad_band.begin(), section.ad_band.end());
+  const auto rank = [&order](ControlId id) {
+    return std::ranges::find(order, id) - order.begin();
+  };
+  std::ranges::stable_sort(
+      views, [&rank](const ControlView& lhs, const ControlView& rhs) {
+        return rank(lhs.id) < rank(rhs.id);
+      });
 }
 
+}
+
+std::size_t ControlOrderIndex(const std::vector<std::string>& control_order,
+                              std::string_view name) {
+  const auto found = std::ranges::find(control_order, name);
+  return static_cast<std::size_t>(found - control_order.begin());
 }
 
 const ControlView* FindControl(const std::vector<ControlView>& controls,
@@ -267,8 +291,12 @@ std::vector<ControlView> DeriveControls(const UiState& state,
         if (lhs.slot != rhs.slot) {
           return lhs.slot < rhs.slot;
         }
-        return OrderIndex(config, lhs.name) < OrderIndex(config, rhs.name);
+        return ControlOrderIndex(config.control_order, lhs.name) <
+               ControlOrderIndex(config.control_order, rhs.name);
       });
+  if (config.theme_layout != nullptr) {
+    OrderByLayout(*config.theme_layout, config.control_order, views);
+  }
   const bool chrome_visible = ChromeVisible(state);
   for (ControlView& view : views) {
     view.visible = view.visible && chrome_visible;
