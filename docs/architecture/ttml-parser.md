@@ -43,7 +43,8 @@ adjustments or adaptive rebasing, so aligning that path with the track compositi
 the original timing through demux and routing.
 
 This path is limited to resolved text indexes, the first representation and first initialisation section, up to 4096
-segments, and MP4 text signalled with the exact codec `stpp`.
+segments, and MP4 text signalled with the codec `stpp` or a value that starts with `stpp.`, such as
+`stpp.ttml.im1t`.
 The subtitle loader resolves relative initialisation and segment URLs against the effective MPD URL.
 Byte ranges, live text index refreshes, encrypted samples, and image subsamples remain outside this path.
 

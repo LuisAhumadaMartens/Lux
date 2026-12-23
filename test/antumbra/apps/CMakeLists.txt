@@ -10,6 +10,16 @@ lux_target_options(lux_cli_args_test)
 gtest_discover_tests(lux_cli_args_test
   TEST_PREFIX "lux_cli_args_test.")
 
+add_executable(lux_font_subsetter_test font_subsetter_test.cc)
+target_include_directories(lux_font_subsetter_test PRIVATE
+  "${PROJECT_SOURCE_DIR}/test/umbra/theme")
+target_link_libraries(lux_font_subsetter_test PRIVATE
+  GTest::gtest_main lux_theme_tool umbra::theme harfbuzz::harfbuzz-subset)
+lux_target_options(lux_font_subsetter_test)
+lux_disable_exceptions(lux_font_subsetter_test)
+gtest_discover_tests(lux_font_subsetter_test
+  TEST_PREFIX "lux_font_subsetter_test.")
+
 add_executable(lux_theme_tool_test lux_theme_tool_test.cc)
 target_include_directories(lux_theme_tool_test PRIVATE
   "${PROJECT_SOURCE_DIR}/test/umbra/theme")
@@ -18,7 +28,7 @@ target_compile_definitions(lux_theme_tool_test PRIVATE
   LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures")
 target_link_libraries(lux_theme_tool_test PRIVATE
   GTest::gtest_main lux_theme_tool umbra::theme penumbra::desktop_crypto
-  absl::strings)
+  harfbuzz::harfbuzz-subset absl::strings)
 lux_target_options(lux_theme_tool_test)
 lux_disable_exceptions(lux_theme_tool_test)
 gtest_discover_tests(lux_theme_tool_test
