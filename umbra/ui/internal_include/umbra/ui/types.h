@@ -16,7 +16,9 @@ using Micros = std::int64_t;
 
 inline constexpr Micros kValueTextIntervalUs = 5'000'000;
 inline constexpr Micros kPlayheadToleranceUs = 150'000;
+inline constexpr Micros kLateFrameHoldUs = 2'000'000;
 inline constexpr std::size_t kMaxCustomControls = 64;
+inline constexpr std::size_t kMaxPendingAnimations = 32;
 
 enum class ControlId : std::uint16_t {
   kPlayPause = 1,
@@ -56,7 +58,20 @@ enum class AdSkip { kNotSkippable, kWaiting, kAvailable };
 enum class AdPhase { kLoading, kPlaying, kPaused, kBuffering };
 enum class PresentationMode { kInline, kFullscreen, kPictureInPicture };
 enum class DefaultSeekMode { kAccurate, kFast };
-enum class TimerKind { kAutoHide, kSpinner, kValueText };
+enum class ProgressRest { kHidden, kLine, kBuffered };
+enum class ProgressWake { kAlways, kHover, kProximity };
+enum class ProgressKnob { kAlways, kAwake, kNever };
+enum class ProgressSegments { kNone, kChapters };
+enum class ProgressPreview { kNone, kTime, kThumbnail };
+enum class TimeMode {
+  kElapsedTotal,
+  kElapsedRemaining,
+  kSplitTotal,
+  kSplitRemaining,
+  kRemaining
+};
+enum class IdleMode { kHidden, kProgress };
+enum class TimerKind { kAutoHide, kSpinner, kValueText, kLateFrame };
 enum class MenuItemKind { kSubmenu, kChoice, kToggle };
 enum class SizeMode { kFixed, kDynamic };
 
@@ -85,6 +100,30 @@ struct PictureGeometry {
   friend bool operator==(const PictureGeometry&,
                          const PictureGeometry&) = default;
 };
+
+enum class AnimationSlot : std::uint8_t {
+  kControlsShow,
+  kControlsHide,
+  kLoading,
+  kBuffering,
+  kPlayPause,
+  kVolume,
+  kCaptionsToggle,
+  kFullscreenToggle,
+  kSeek,
+  kScrub,
+  kError
+};
+enum class AnimationDirection : std::uint8_t { kForwards, kBackwards };
+
+inline constexpr std::size_t kAnimationSlotCount = 11;
+
+[[nodiscard]] constexpr std::uint16_t AnimationSlotBit(AnimationSlot slot) {
+  return static_cast<std::uint16_t>(1U << static_cast<unsigned>(slot));
+}
+
+inline constexpr std::uint16_t kAllAnimationSlots =
+    static_cast<std::uint16_t>((1U << kAnimationSlotCount) - 1U);
 
 struct TimeRange {
   Micros start_us = 0;
@@ -132,6 +171,16 @@ struct UiConfig {
   std::vector<std::string> hidden_controls;
   std::vector<std::string> control_order;
   std::shared_ptr<const theme::ThemeLayout> theme_layout;
+  ProgressRest progress_rest = ProgressRest::kBuffered;
+  ProgressWake progress_wake = ProgressWake::kAlways;
+  std::int64_t progress_proximity_px = 24;
+  ProgressKnob progress_knob = ProgressKnob::kAlways;
+  ProgressSegments progress_segments = ProgressSegments::kNone;
+  ProgressPreview progress_preview = ProgressPreview::kTime;
+  TimeMode time_mode = TimeMode::kElapsedTotal;
+  std::vector<TimeMode> time_toggle;
+  IdleMode controls_idle = IdleMode::kHidden;
+  std::uint16_t animated_slots = 0;
   bool pip_auto_enter = false;
   bool pip_mirror_captions = true;
   bool ads_show_countdown = true;

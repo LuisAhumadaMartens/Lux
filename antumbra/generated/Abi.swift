@@ -189,7 +189,9 @@ public enum LuxUiSection: UInt32 {
   case themePalette = 6
   case themeTokens = 7
   case themeIcons = 8
-  case size = 9
+  case themeAnimations = 9
+  case themeSurfaces = 10
+  case size = 11
 }
 
 public enum LuxUiGamut: UInt32 {
@@ -280,6 +282,8 @@ public enum LuxUiIntent: UInt32 {
   case toggleCaptions = 41
   case seekToLive = 42
   case adClickThrough = 43
+  case pointerTrackDistance = 44
+  case cycleTimeMode = 45
 }
 
 public enum LuxEvent {

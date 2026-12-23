@@ -28,6 +28,11 @@ on:
   schedule:
     - cron: "41 9 * * *"
   workflow_dispatch:
+    inputs:
+      failure_drill:
+        description: Run a deliberately failing native test on every emulator leg to verify the failure reports
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -107,12 +112,16 @@ jobs:
           path: vcpkg
           persist-credentials: false
 
-      - name: Restore the vcpkg binary cache
+      - name: Restore the vcpkg and Gradle cache
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ github.workspace }}/vcpkg-cache
-          key: vcpkg-v1-android-${{ hashFiles('vcpkg.json', 'cmake/triplets/**', 'antumbra/android/gradle/libs.versions.toml') }}
+          path: |
+            ${{ github.workspace }}/vcpkg-cache
+            ~/.gradle/caches/modules-2
+            ~/.gradle/lux-wrapper-bootstrap
+            ~/.gradle/wrapper/dists
+          key: vcpkg-gradle-v1-android-${{ hashFiles('vcpkg.json', 'cmake/triplets/**', 'antumbra/android/**/*.gradle.kts', 'antumbra/android/gradle.properties', 'antumbra/android/gradle/**', 'antumbra/apps/android-sample/**/*.gradle.kts') }}
 
       - name: Bootstrap vcpkg
         run: ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
@@ -200,11 +209,15 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - name: Save the vcpkg binary cache
+      - name: Save the vcpkg and Gradle cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ github.workspace }}/vcpkg-cache
+          path: |
+            ${{ github.workspace }}/vcpkg-cache
+            ~/.gradle/caches/modules-2
+            ~/.gradle/lux-wrapper-bootstrap
+            ~/.gradle/wrapper/dists
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   android-smoke:
@@ -242,10 +255,9 @@ jobs:
       - name: Load the native library through the R8 sample app
         run: |
           set -euo pipefail
+          mkdir -p reports
           adb start-server
-          emulator -avd lux-smoke -no-window -no-snapshot -no-boot-anim -memory 4096 -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          emulator_pid=$!
-          trap 'kill "$emulator_pid" 2>/dev/null || true; tail -40 "$RUNNER_TEMP/emulator.log"' EXIT
+          setsid nohup emulator -avd lux-smoke -no-window -no-snapshot -no-boot-anim -memory 4096 -gpu swiftshader > reports/emulator.log 2>&1 &
           timeout 300 bash -c "adb wait-for-device; until [[ \$(adb shell getprop sys.boot_completed 2>/dev/null) == 1 ]]; do sleep 2; done"
           adb shell getconf PAGE_SIZE | tee "$RUNNER_TEMP/page-size.txt"
           test "$(tr -d '\r\n' < "$RUNNER_TEMP/page-size.txt")" = 16384
@@ -265,6 +277,24 @@ jobs:
           adb logcat -d | tail -80
           echo "::error::The sample app did not report the C API version"
           exit 1
+
+      - name: Collect logcat and a screenshot
+        if: failure()
+        run: |
+          mkdir -p reports
+          timeout 60 adb logcat -d > reports/logcat.txt || true
+          timeout 60 adb exec-out screencap -p > reports/screen.png || true
+          cp "$RUNNER_TEMP/sample.log" reports/ 2>/dev/null || true
+          tail -40 reports/emulator.log || true
+
+      - name: Upload the smoke test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-smoke-reports
+          path: reports
+          retention-days: 7
+          if-no-files-found: warn
 
   android-test-build:
     needs: gate
@@ -290,12 +320,16 @@ jobs:
           path: vcpkg
           persist-credentials: false
 
-      - name: Restore the vcpkg binary cache
+      - name: Restore the vcpkg and Gradle cache
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ github.workspace }}/vcpkg-cache
-          key: vcpkg-v1-android-tests-${{ hashFiles('vcpkg.json', 'cmake/triplets/**', 'antumbra/android/gradle/libs.versions.toml') }}
+          path: |
+            ${{ github.workspace }}/vcpkg-cache
+            ~/.gradle/caches/modules-2
+            ~/.gradle/lux-wrapper-bootstrap
+            ~/.gradle/wrapper/dists
+          key: vcpkg-gradle-v1-android-tests-${{ hashFiles('vcpkg.json', 'cmake/triplets/**', 'antumbra/android/**/*.gradle.kts', 'antumbra/android/gradle.properties', 'antumbra/android/gradle/**', 'antumbra/apps/android-sample/**/*.gradle.kts') }}
 
       - name: Bootstrap vcpkg
         run: ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
@@ -356,6 +390,7 @@ jobs:
           mkdir -p "$inputs"
           cp build/android-native/test/android/lux_android_base_tests "$inputs/"
           cp build/android-native/test/android/lux_android_settings_tests "$inputs/"
+          cp build/android-native/test/android/lux_android_canary_tests "$inputs/"
           cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" "$inputs/"
           cp antumbra/android/core/build/outputs/apk/androidTest/debug/lux-core-debug-androidTest.apk "$inputs/"
           ls -l "$inputs"
@@ -369,11 +404,15 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - name: Save the vcpkg binary cache
+      - name: Save the vcpkg and Gradle cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: ${{ github.workspace }}/vcpkg-cache
+          path: |
+            ${{ github.workspace }}/vcpkg-cache
+            ~/.gradle/caches/modules-2
+            ~/.gradle/lux-wrapper-bootstrap
+            ~/.gradle/wrapper/dists
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   android-emulator:
@@ -444,6 +483,7 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
       - name: Boot the emulator
+        id: boot
         run: |
           set -euo pipefail
           mkdir -p reports
@@ -454,13 +494,10 @@ jobs:
           adb shell getprop ro.product.cpu.abi
 
       - name: Check the page size
+        id: page-size
         env:
           EXPECTED_PAGE_SIZE: ${{ matrix.page_size }}
-        run: |
-          set -euo pipefail
-          actual="$(adb shell getconf PAGE_SIZE | tr -d '\r\n')"
-          echo "PAGE_SIZE=$actual"
-          test "$actual" = "$EXPECTED_PAGE_SIZE"
+        run: python3 tools/android/emulator_tests.py page-size --expected "$EXPECTED_PAGE_SIZE"
 
       - name: Run the native Umbra tests
         run: |
@@ -471,11 +508,20 @@ jobs:
             --report-directory reports/native
 
       - name: Run the instrumented tests
+        if: "!cancelled() && steps.page-size.outcome == 'success'"
         run: |
           python3 tools/android/emulator_tests.py instrumented \
             --apk inputs/lux-core-debug-androidTest.apk \
             --runner cat.lux.core.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/instrumented
+
+      - name: Run the deliberately failing canary
+        if: "!cancelled() && inputs.failure_drill && steps.page-size.outcome == 'success'"
+        run: |
+          python3 tools/android/emulator_tests.py native \
+            --binary inputs/lux_android_canary_tests \
+            --library inputs/libc++_shared.so \
+            --report-directory reports/canary
 
       - name: Collect logcat and a screenshot
         if: failure()

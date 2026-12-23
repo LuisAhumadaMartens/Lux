@@ -189,7 +189,9 @@ export enum LuxUiSection {
   ThemePalette = 6,
   ThemeTokens = 7,
   ThemeIcons = 8,
-  Size = 9,
+  ThemeAnimations = 9,
+  ThemeSurfaces = 10,
+  Size = 11,
 }
 
 export enum LuxUiGamut {
@@ -280,6 +282,8 @@ export enum LuxUiIntent {
   ToggleCaptions = 41,
   SeekToLive = 42,
   AdClickThrough = 43,
+  PointerTrackDistance = 44,
+  CycleTimeMode = 45,
 }
 
 export interface LuxLoadStartEvent {

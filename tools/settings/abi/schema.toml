@@ -286,7 +286,9 @@ values = [
   { name = "ThemePalette", c_name = "THEME_PALETTE", value = 6 },
   { name = "ThemeTokens", c_name = "THEME_TOKENS", value = 7 },
   { name = "ThemeIcons", c_name = "THEME_ICONS", value = 8 },
-  { name = "Size", c_name = "SIZE", value = 9 },
+  { name = "ThemeAnimations", c_name = "THEME_ANIMATIONS", value = 9 },
+  { name = "ThemeSurfaces", c_name = "THEME_SURFACES", value = 10 },
+  { name = "Size", c_name = "SIZE", value = 11 },
 ]
 
 [[enums]]
@@ -412,6 +414,8 @@ values = [
   { name = "ToggleCaptions", c_name = "TOGGLE_CAPTIONS", value = 41 },
   { name = "SeekToLive", c_name = "SEEK_TO_LIVE", value = 42 },
   { name = "AdClickThrough", c_name = "AD_CLICK_THROUGH", value = 43 },
+  { name = "PointerTrackDistance", c_name = "POINTER_TRACK_DISTANCE", value = 44 },
+  { name = "CycleTimeMode", c_name = "CYCLE_TIME_MODE", value = 45 },
 ]
 
 [event_struct]

@@ -17,8 +17,10 @@ cmake --workflow --preset apple-xcframework
 
 The result is `build/apple/Lux.xcframework`. Each framework slice contains the static Lux archive, the
 public C ABI header, a Clang module map and `PrivacyInfo.xcprivacy`. The archive includes the C ABI target and
-its static link dependencies as resolved by CMake, not unrelated archives from previous builds. The Apple
-playback port and IMA provider are separate work items; the SwiftUI control overlay is described in
+its static link dependencies as resolved by CMake, not unrelated archives from previous builds, pre-linked into one
+object as described in [Exported symbols](#exported-symbols). Every slice is built with `LUX_PORT=apple`, so
+`lux_player_create` returns a player that plays through the [Apple port](apple-sample-buffers.md). The IMA provider is
+a separate work item; the SwiftUI control overlay and video view are described in
 [SwiftUI renderer](swiftui-renderer.md). This package exposes the experimental C ABI defined by [ADR-0038](../adr/0038-sdk-bindings-through-a-public-c-abi.md).
 
 The slice configure presets are also available individually for local work: `apple-ios-arm64`,
@@ -92,13 +94,29 @@ xcrun xcresulttool get test-results tests --path apple-canary-results/Tests.xcre
 
 Look for the seeded test and its message in the result bundle and in `apple-canary-results/junit.xml`.
 
+## Exported symbols
+
+`build_xcframework.py` joins each slice with `ld -r` into a single relocatable object before archiving it. Only two
+groups of symbols stay global: the `lux_*` functions of the C ABI, and the engine symbols that the test-only
+conformance driver refers to. The list is computed from the built archives on every run. Everything else, including
+the copies of Abseil and the other dependencies, becomes local to the object. It cannot clash with a second copy
+that an app links, and apps cannot call the C++ API through this package; C++ hosts use the C++ SDK
+([ADR-0038](../adr/0038-sdk-bindings-through-a-public-c-abi.md)).
+
+Pre-linking also keeps one copy of each template and inline definition instead of one per translation unit, which
+made each slice about 30% smaller when compressed. The optimisation level is unchanged and local symbol names are
+kept for crash reports. The object keeps its subsections, so an app that links with `-dead_strip` still drops the
+functions it does not use. An app that links without it now carries the whole engine, and every system framework
+that any part of the engine refers to must be linked. The module map declares them: `libc++`, and the Apple
+frameworks that the engine and its port use.
+
 ## API conformance on the simulators
 
 The same build produces `build/apple/LuxConformance.xcframework`, a test-only companion that is never part of a
 release. It holds the conformance driver of
 [ADR-0071](../adr/0071-replay-the-api-conformance-traces-through-each-sdk-with-a-test-only-c-driver.md): the fake
 port, the fake source and four C functions that move them. Each slice contains only the archives that the driver adds
-to the engine's link closure, so linking it beside `Lux.xcframework` defines nothing twice. Only the package's test
+to the engine's link closure, so linking it beside `Lux.xcframework` defines no global symbol twice. Only the package's test
 target depends on it, and `package_xcframework.py` still zips `Lux.xcframework` alone.
 
 `testSharedEventTracesReplayThroughTheSwiftAPI` replays the event traces of the
@@ -109,7 +127,9 @@ fails when that file is stale.
 
 ## Swift SDK documentation and API baseline
 
-The repository forbids comments in source, so the public Swift symbols are documented in a DocC catalogue at `tools/apple/swiftpm-consumer/Sources/LuxConsumer/LuxConsumer.docc`. A landing page curates the symbols, and each public symbol has one extension file that carries its abstract. Add a file for every public symbol you add.
+The repository forbids comments in source, so the public Swift symbols are documented in a DocC catalogue at `tools/apple/swiftpm-consumer/Sources/LuxConsumer/LuxConsumer.docc`. A landing page curates the symbols, and each public symbol has one extension file that carries its abstract. Add a file for every public symbol you add, except for the generated settings keys described below.
+
+`tools/settings/generate.py` writes `LuxSettings`, a typed key for every setting that applies to iOS, iPadOS or tvOS, to `LuxSettings.swift`, and a test that reads and writes each key to `LuxSettingsCases.swift`. Both are committed and checked for drift with the other settings outputs. Their extension files are not committed: `swift_docc.py` renders them from the settings schema into a temporary copy of the catalogue, so a new setting is documented without a new file.
 
 The Apple package workflow runs `tools/apple/swift_docc.py` against the built iOS Simulator consumer. The script extracts the symbol graph, converts the catalogue with `docc` and treats every warning, including an unresolved link, as an error. It then reads the DocC coverage report and fails when a public symbol has no abstract. Operators and members that the compiler synthesises from standard-library protocols, such as `localizedDescription` and `!=`, are excluded because their documentation comes from the standard library. The workflow uploads the archive as `swift-sdk-docc.tar` in the `swift-sdk-docc` artefact, because DocC names operator pages such as `!=(_:_:).json` with characters that artefact paths cannot contain. Publishing the archive follows the documentation site decision (D-33) and is not part of this check.
 
@@ -126,7 +146,7 @@ The dump removes the tool arguments, which name local paths, so the baseline is 
 ## Swift playback example
 
 The experimental `LuxConsumer` wrapper is a packaging test harness, not a released Swift SDK. The following
-example uses its current string-based settings API, subscribes before requesting playback, and returns the
+example changes a setting through its typed key, subscribes before requesting playback, and returns the
 observation task to the caller. Cancel the task when observation is no longer needed, and keep the player alive
 until then. `load()` requests the load and does not wait for readiness. `play()` is asynchronous: it returns once
 playback has started and throws `LuxPlayError` when the player rejects the request.
@@ -137,7 +157,7 @@ import LuxConsumer
 
 @MainActor
 func startPlayback(_ player: LuxPlayer, source: String) async throws -> Task<Void, Never> {
-    try player.setSetting("true", for: "text.enabled")
+    try player.setSetting(true, for: LuxSettings.textEnabled)
     try player.setSource(source)
     let events = player.events
     let observer = Task { @MainActor in

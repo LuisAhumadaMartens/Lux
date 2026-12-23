@@ -345,6 +345,19 @@ class FakePort : public Port {
   void SetDeferredEndReports(bool deferred) {
     deferred_end_reports_ = deferred;
   }
+  absl::Status SetVideoOutput(void* native_window) override {
+    if (video_outputs_ == nullptr) {
+      return Port::SetVideoOutput(native_window);
+    }
+    video_outputs_->push_back(native_window);
+    return video_output_status_;
+  }
+  void RecordVideoOutputs(std::shared_ptr<std::vector<void*>> outputs) {
+    video_outputs_ = std::move(outputs);
+  }
+  void SetVideoOutputStatus(absl::Status status) {
+    video_output_status_ = std::move(status);
+  }
   void SetTruncationGuard(std::optional<TimeDelta> guard) {
     truncation_guard_ = guard;
   }
@@ -439,6 +452,8 @@ class FakePort : public Port {
   size_t caption_callbacks_ = 0;
   std::shared_ptr<CryptoProvider> crypto_;
   std::shared_ptr<const SubtitleCharsetConverter> subtitle_charset_converter_;
+  std::shared_ptr<std::vector<void*>> video_outputs_;
+  absl::Status video_output_status_;
   std::shared_ptr<FakeHttpTransport> http_ =
       std::make_shared<FakeHttpTransport>();
   std::shared_ptr<FakeByteStreamProvider> byte_streams_ =

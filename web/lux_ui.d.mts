@@ -15,9 +15,11 @@ export declare const LuxUiThemeSection: Readonly<{
   THEME_PALETTE: 6;
   THEME_TOKENS: 7;
   THEME_ICONS: 8;
+  THEME_ANIMATIONS: 9;
+  THEME_SURFACES: 10;
 }>;
 
-export declare const LuxUiSizeSection: Readonly<{ SIZE: 9 }>;
+export declare const LuxUiSizeSection: Readonly<{ SIZE: 11 }>;
 
 export declare const LuxUiGamut: Readonly<{ SRGB: 0; DISPLAY_P3: 1; REC2020: 2 }>;
 
@@ -93,6 +95,8 @@ export declare const LuxUiIntent: Readonly<{
   TOGGLE_CAPTIONS: 41;
   SEEK_TO_LIVE: 42;
   AD_CLICK_THROUGH: 43;
+  POINTER_TRACK_DISTANCE: 44;
+  CYCLE_TIME_MODE: 45;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;

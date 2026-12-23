@@ -10,7 +10,8 @@ import { promisify } from "node:util";
 
 import { contextOptions as demoContextOptions } from "../demo/profiles.mjs";
 import {
-  assertMsePlayback, assertOutputLog, h264Clips, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
+  assertMsePlayback, assertOutputLog, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback,
+  progressiveSource, readPlaybackProfile,
 } from "./mse-conformance.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
@@ -98,6 +99,7 @@ let browserVersion = null;
 let threadedFixtureRequestRejected = false;
 let threadedFixtureNotFound = false;
 const playbackResults = new Map();
+let playbackProfile;
 const run = promisify(execFile);
 
 before(async () => {
@@ -212,7 +214,7 @@ after(async () => {
 });
 
 async function openEngine(settings, source, initScript, {
-  width = 640, preparePage, contextOptions, tracePath, mode = defaultMode,
+  width = 640, preparePage, contextOptions, tracePath, mode = defaultMode, measurePlayback = false,
 } = {}) {
   const context = androidContext ?? await browser.newContext({ viewport: { width: 900, height: 600 }, ...contextOptions });
   let page;
@@ -243,7 +245,7 @@ async function openEngine(settings, source, initScript, {
       await page.addInitScript(initScript);
     }
     await page.goto(mode.isolated ? `${origin}/isolated` : `${origin}/`);
-    const wasm = await loadFixture(page, settings, source, width, mode.threading);
+    const wasm = await loadFixture(page, settings, source, width, mode.threading, { measurePlayback });
     assert.deepEqual(wasm, { isolated: mode.isolated, selectedThreaded: mode.threaded, sharedHeap: mode.threaded });
     return { context, page, failures, close };
   } catch (error) {
@@ -264,8 +266,7 @@ for (const mode of modes) {
     const label = mode === defaultMode ? browserName : `${browserName} (${mode.name})`;
     test(`${label} plays ${clip.format} through MSE from a trusted click`, { skip }, async (context) => {
       results.set(clip.source, "failed");
-      const played = await playMseFromClick(clip, context, mode);
-      results.set(clip.source, played ? "passed" : "unsupported");
+      await playMseFromClick(clip, context, mode, (status) => results.set(clip.source, status));
     });
   }
 }
@@ -289,7 +290,9 @@ after(async () => {
     status: playbackResults.get(mode.name).get(source) ?? "not-run",
   }));
   if (resultOutput && !threadedFailureDrill) {
-    await writeResult(resultOutput, { ...result, fixtures: fixtureResults(defaultMode) });
+    await writeResult(resultOutput, {
+      ...result, fixtures: fixtureResults(defaultMode), ...(playbackProfile && { playbackProfile }),
+    });
   }
   if (parity && parityOutput) {
     await writeResult(parityOutput, {
@@ -324,7 +327,7 @@ function playbackTracePath(mode, source) {
   return resolve(traceOutput, `${label}-${basename(source)}.zip`);
 }
 
-async function playMseFromClick(clip, context, mode) {
+async function playMseFromClick(clip, context, mode, report) {
   const { source } = clip;
   let tracePath;
   if (traceOutput) {
@@ -333,13 +336,16 @@ async function playMseFromClick(clip, context, mode) {
   }
   const injectFailure = threadedFailureDrill && mode.threaded && source === progressiveSource;
   const fixtureSource = injectFailure ? `${source}?wasm=threaded` : source;
-  const { page, failures, close } = await openEngine({}, fixtureSource, observeMsePlayback, { tracePath, mode });
+  const measurePlayback = android && mode === defaultMode && source === hlsFmp4Source;
+  const { page, failures, close } = await openEngine({}, fixtureSource, observeMsePlayback,
+    { tracePath, mode, measurePlayback });
   let passed = false;
   try {
     if (!(await mediaSourceSupports(page, clip))) {
       passed = true;
+      report("unsupported");
       context.skip(`MediaSource does not support ${clip.mseType}`);
-      return false;
+      return;
     }
     await assertMsePlayback(page, clip, context, {
       checkPolicy: !android,
@@ -359,6 +365,11 @@ async function playMseFromClick(clip, context, mode) {
     });
     assert.deepEqual(failures, []);
     passed = true;
+    report("passed");
+    if (measurePlayback) {
+      playbackProfile = await readPlaybackProfile(page, source);
+      context.diagnostic(JSON.stringify(playbackProfile));
+    }
   } finally {
     await close(!passed).catch((error) => {
       if (passed) {
@@ -367,7 +378,6 @@ async function playMseFromClick(clip, context, mode) {
       console.error(error);
     });
   }
-  return true;
 }
 
 async function ready(page) {
@@ -2680,6 +2690,7 @@ function tapSyncCapture() {
 }
 
 const syncMarkers = 11;
+const maximumClockSpreadMs = 5;
 
 test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser within the D-02 bounds", {
   skip: skipChromium,
@@ -2702,8 +2713,13 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
           const { contextTime, performanceTime } = capture.context.getOutputTimestamp();
           if (performanceTime > 0) {
             offsets.push(performanceTime - contextTime * 1000);
+            const before = performance.now();
+            const position = player.currentTime;
+            const rendered = capture.context.currentTime;
+            if (performance.now() - before < 1) {
+              clockSamples.push([before, position, rendered, contextTime + (before - performanceTime) / 1000]);
+            }
           }
-          clockSamples.push([performance.now(), player.currentTime, capture.context.currentTime]);
         }
         if (sampling) {
           requestAnimationFrame(sample);
@@ -2724,10 +2740,12 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
       const rate = (index) => clockSamples.length > 1
         ? (clockSamples.at(-1)[index] - clockSamples[0][index]) * 1000 / (clockSamples.at(-1)[0] - clockSamples[0][0])
         : null;
+      const ahead = clockSamples.map(([, position, , heard]) => (position - heard) * 1000);
       return {
         frames: capture.frames,
         windows: capture.windows,
-        series: clockSamples.filter((_, i) => i % 30 === 0).map(([w, c, x]) => [Math.round(w), Math.round((c - x) * 1000)]),
+        series: clockSamples.map(([w], i) => [Math.round(w), Math.round(ahead[i])]).filter((_, i) => i % 30 === 0),
+        clockSpread: ahead.length > 1 ? Math.max(...ahead) - Math.min(...ahead) : null,
         clockRate: rate(1),
         contextRate: rate(2),
         videoRate,
@@ -2753,7 +2771,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
     const reversed = run.windows.flatMap((window, index) => index > 0 && window.sample_position <= run.windows[index - 1].sample_position
       ? [[index, run.windows[index - 1].sample_position, window.sample_position]] : []);
     const summary = JSON.stringify({
-      series: run.series, clockRate: run.clockRate, contextRate: run.contextRate,
+      series: run.series, clockSpread: run.clockSpread, clockRate: run.clockRate, contextRate: run.contextRate,
       audioSpacing: spacing(audioOnsets), videoSpacing: spacing(videoOnsets),
       reversedWindows: reversed.length, firstReversed: reversed.slice(0, 4),
       frames: run.frames.length, windows: run.windows.length, sampleRate: run.sampleRate,
@@ -2767,6 +2785,7 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
       t.diagnostic(`display refreshes below ${minimumTickRate} Hz, so late flash frames are dropped by design and the analyser is not enforced ${summary}`);
       return;
     }
+    assert.ok(run.clockSpread !== null && run.clockSpread <= maximumClockSpreadMs, summary);
     const directory = await mkdtemp(join(tmpdir(), "lux-webcodecs-av-sync-"));
     try {
       const capture = join(directory, "capture.json");

@@ -1,0 +1,111 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+export const AD_HOST = "https://ads.lux.test";
+
+export const scenarios = Object.freeze([
+  Object.freeze({ id: "skip", title: "Skip a pre-roll and resume the content" }),
+  Object.freeze({ id: "learn-more", title: "Open Learn more and keep the break usable" }),
+  Object.freeze({ id: "fullscreen", title: "Skip in fullscreen and return to the page" }),
+  Object.freeze({ id: "keyboard", title: "Start and skip a pre-roll by keyboard" }),
+  Object.freeze({ id: "shortcut", title: "Keep the content paused when k is pressed during a break" }),
+  Object.freeze({ id: "breaks", title: "Resume after a mid-roll and finish after a post-roll" }),
+  Object.freeze({ id: "canary", title: "Detect an overlay that masks the ad" }),
+]);
+
+export const profiles = Object.freeze({
+  desktop: Object.freeze({ touch: false, context: Object.freeze({ viewport: Object.freeze({ width: 900, height: 700 }) }) }),
+  iphone: Object.freeze({ touch: true, device: "iphone" }),
+  android: Object.freeze({ touch: true, device: "android" }),
+});
+
+const openCodecs = Object.freeze({
+  content: "/content/master.m3u8", ad: "/ad.webm", shortAd: "/short-ad.webm", adType: "video/webm",
+});
+const h264 = Object.freeze({
+  content: "/content.mp4", ad: "/ad.mp4", shortAd: "/short-ad.mp4", adType: "video/mp4",
+});
+
+export const browsers = Object.freeze({
+  chromium: Object.freeze({ engine: "chromium", profiles: Object.freeze(["desktop", "android"]), media: openCodecs }),
+  chrome: Object.freeze({ engine: "chromium", channel: "chrome", profiles: Object.freeze(["desktop", "android"]), media: openCodecs }),
+  msedge: Object.freeze({ engine: "chromium", channel: "msedge", profiles: Object.freeze(["desktop"]), media: openCodecs }),
+  firefox: Object.freeze({ engine: "firefox", profiles: Object.freeze(["desktop"]), media: openCodecs }),
+  webkit: Object.freeze({ engine: "webkit", profiles: Object.freeze(["desktop", "iphone"]), media: h264 }),
+});
+
+const keyboardScenarios = Object.freeze(["keyboard", "shortcut"]);
+
+export function applicable(scenario, profile) {
+  return !keyboardScenarios.includes(scenario) || !profiles[profile].touch;
+}
+
+const iphoneRestoration = Object.freeze(["skip", "learn-more", "fullscreen", "breaks"]);
+
+export function knownFailure(scenario, profile) {
+  if (scenario === "shortcut") {
+    return "known failure, see #1912";
+  }
+  if (profile === "iphone" && iphoneRestoration.includes(scenario)) {
+    return "known failure in iPhone emulation, see #174";
+  }
+  return false;
+}
+
+function clock(seconds) {
+  const whole = Math.trunc(seconds);
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${pad(Math.trunc(whole / 3600))}:${pad(Math.trunc(whole / 60) % 60)}:${pad(whole % 60)}`;
+}
+
+function inlineAd({ id, media, type, duration, skipAfter }) {
+  const skip = skipAfter === undefined ? "" : ` skipoffset="${clock(skipAfter)}"`;
+  const beacon = (name) => `<![CDATA[${AD_HOST}/beacon/${id}/${name}]]>`;
+  const tracking = ["start", "complete", "skip"].map((name) => `<Tracking event="${name}">${beacon(name)}</Tracking>`).join("");
+  return `<Ad id="${id}"><InLine><AdSystem>Lux</AdSystem><AdTitle>Lux ad matrix</AdTitle>`
+    + `<Impression>${beacon("impression")}</Impression><Creatives><Creative><Linear${skip}>`
+    + `<Duration>${clock(duration)}</Duration><TrackingEvents>${tracking}</TrackingEvents>`
+    + `<VideoClicks><ClickThrough><![CDATA[${AD_HOST}/landing]]></ClickThrough><ClickTracking>${beacon("click")}</ClickTracking></VideoClicks>`
+    + `<MediaFiles><MediaFile delivery="progressive" type="${type}" width="640" height="360"><![CDATA[${media}]]></MediaFile></MediaFiles>`
+    + "</Linear></Creative></Creatives></InLine></Ad>";
+}
+
+export function vast(ad) {
+  return `<?xml version="1.0" encoding="UTF-8"?><VAST version="3.0">${inlineAd(ad)}</VAST>`;
+}
+
+export function vmap(breaks) {
+  const entries = breaks.map(({ offset, ad }) => `<vmap:AdBreak timeOffset="${offset === "end" ? "end" : `${clock(offset)}.000`}" breakType="linear" breakId="${ad.id}">`
+    + `<vmap:AdSource id="${ad.id}" allowMultipleAds="false" followRedirects="true"><vmap:VASTAdData>`
+    + `<VAST version="3.0">${inlineAd(ad)}</VAST>`
+    + "</vmap:VASTAdData></vmap:AdSource></vmap:AdBreak>").join("");
+  return `<?xml version="1.0" encoding="UTF-8"?><vmap:VMAP xmlns:vmap="http://www.iab.net/videosuite/vmap" version="1.0">${entries}</vmap:VMAP>`;
+}
+
+const imaSdkOrigin = "https://imasdk.googleapis.com";
+
+export function thrownByImaSdk(stack) {
+  const top = String(stack).split("\n").map((line) => line.trim()).find((line) => line.startsWith("at "));
+  const script = top?.match(/(?:^at |\()(https?:\/\/[^\s()]+):\d+:\d+\)?$/)?.[1];
+  return script !== undefined && URL.canParse(script) && new URL(script).origin === imaSdkOrigin;
+}
+
+export function resultReport({ browser, version, platform, environment, results }) {
+  return {
+    schema: 1,
+    browser,
+    version,
+    platform,
+    commit: environment.GITHUB_SHA ?? null,
+    runId: environment.GITHUB_RUN_ID ?? null,
+    runAttempt: environment.GITHUB_RUN_ATTEMPT ?? null,
+    results: browsers[browser].profiles.flatMap((profile) => scenarios
+      .filter(({ id }) => applicable(id, profile))
+      .map(({ id }) => ({ profile, scenario: id, status: results.get(`${profile}/${id}`) ?? "not-run" }))),
+  };
+}
+
+export async function writeReport(directory, report) {
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, `${report.browser}.json`), `${JSON.stringify(report, null, 2)}\n`);
+}

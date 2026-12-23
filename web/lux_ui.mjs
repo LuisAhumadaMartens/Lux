@@ -14,10 +14,12 @@ export const LuxUiSection = Object.freeze({
 export const LuxUiThemeSection = Object.freeze({
   THEME_PALETTE: 6,
   THEME_TOKENS: 7,
-  THEME_ICONS: 8
+  THEME_ICONS: 8,
+  THEME_ANIMATIONS: 9,
+  THEME_SURFACES: 10
 });
 
-export const LuxUiSizeSection = Object.freeze({ SIZE: 9 });
+export const LuxUiSizeSection = Object.freeze({ SIZE: 11 });
 
 export const LuxUiGamut = Object.freeze({ SRGB: 0, DISPLAY_P3: 1, REC2020: 2 });
 
@@ -89,7 +91,9 @@ export const LuxUiIntent = Object.freeze({
   APP_FOREGROUNDED: 40,
   TOGGLE_CAPTIONS: 41,
   SEEK_TO_LIVE: 42,
-  AD_CLICK_THROUGH: 43
+  AD_CLICK_THROUGH: 43,
+  POINTER_TRACK_DISTANCE: 44,
+  CYCLE_TIME_MODE: 45
 });
 
 export const luxUiSectionNames = Object.freeze([
