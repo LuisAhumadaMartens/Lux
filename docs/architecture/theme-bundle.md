@@ -123,52 +123,6 @@ animations as described under Animations. Colour mapping and contrast are checke
 `tools/design/theme_contract_cases.json` also drives the validator: every case the schema accepts must produce no
 error, apart from a layout that declares a rest slot and never places it, which the validator rejects by design.
 
-## Animations
-
-`animations` in `theme.json` follows ADR-0069's "Animation". The validator reads each slot with the bounds of the
-contract (`animations.limits`, the property lists and the slot table in `contract.json`) and checks the references that
-the schema cannot:
-
-- **Targets.** A target is `icon`, `icon.<part>`, `decoration.<name>`, `region.<name>`, `items`, `knob`, `track` or
-  `preview`, and its kind must be one the slot allows. A part must exist in at least one icon of the slot, as the
-  theme's own file or the embedded artwork. A decoration must be one the theme declares and a region one the contract
-  names. `path`, `trim`, `dash_offset`, `clip`, `fill`, `stroke` and the gradient stop properties act on vector content
-  only, so they take `icon`, `icon.<part>` or `decoration.<name>`. Two tracks may not animate the same property of one
-  target.
-- **Morphs.** The values of a `path` track are icons the theme may replace or decorations, and those of a `clip` track
-  are decorations. `from` and `to` stand for the icons of the slot, and `volume` accepts nothing else. All sources of
-  one track must have matching topology: the same parts by `id` (or by position when a shape has none) and, for each
-  part, the same subpaths, the same number of segments in each and the same closure. A part has at most 256 segments
-  (`theme.animation.morph.limit`).
-- **Rest.** A transition ends at rest, with full opacity, no offset, a scale of 1, a rotation that is a multiple of
-  360 degrees, an untrimmed stroke, no dash offset and the outline of that state's icon, wherever the state it reaches
-  draws the target. A reversible slot (`playPause`, `captionsToggle`, `fullscreenToggle` and `scrub`) is checked at
-  both ends, because playing it backwards reaches the first state. A forwards slot (`controls.show`, `volume`,
-  `error`) is checked at its end only. `controls.hide`, `seek` and every loop have no end state to check, and the
-  `preview` of `scrub` is not drawn before scrubbing. Colour keyframes are not checked against the target's own token,
-  which depends on the renderer.
-- **Reduced motion.** A `reduced` variant may animate `opacity`, `fill`, `stroke` and `stop_color` only. A transition
-  lasts at most 200 ms and a loop at least 1000 ms.
-
-The resolver publishes `ResolvedTheme::animations` for the selection's motion context. In the `reduced` context a slot
-that has a `reduced` variant plays it, and a slot without one is absent, which means the player shows the end state or
-the static icon. Each resolved animation holds explicit values:
-
-| Part | Resolved form |
-|------|---------------|
-| Offsets | Every keyframe keeps its offset. The easing of a keyframe shapes the segment to the next keyframe |
-| Easing | `linear`, a cubic Bézier as four numbers (a motion token is read from the resolved tokens and must be a `cubicBezier`), or the samples of a spring |
-| Spring | The unit step response of the mass, spring and damper, over the time it takes the envelope to fall below one thousandth, sampled at 64 evenly spaced points and rounded to six decimal places. The last sample is exactly 1, and an under-damped spring overshoots |
-| Colour tracks | Each segment is sampled along the OKLCH path between the two token colours (shortest hue arc, progress clamped to 0 to 1) and mapped into the selected palette. Segments are split until linear interpolation of the encoded values stays within ΔEOK 0.01 at seven points inside each part, which keeps it within the 0.02 the ADR allows, alpha included. An easing that cannot be sampled within that tolerance is `theme.animation.colour`. The easing is folded into the samples, so a colour keyframe is always linear |
-| Stagger | The track keeps `stagger_ms`. Target *n* starts *n* times that later, and the player caps the total at 400 ms (`kMaxTotalStaggerMs`) |
-
-Two checks need the tokens, so they run in the resolver for every context. A keyframe that names a token that is
-missing or has the wrong type is `theme.animation.token`. A flash is a pair of opposing changes of at least 0.1 in
-opacity or in relative luminance. An animation that flashes more than three times in any second, counting the repeated
-passes of a loop and the back and forth of an alternating loop, is `theme.animation.flash`. A colour keyframe of a loop
-must reach 3:1 against `color.surface.base` in all three palettes, with its alpha composited over that surface, because a loop has no end state at rest
-(`theme.animation.contrast`).
-
 ## Fonts
 
 `ValidateTheme` checks the shape of the `fonts` section. The files themselves are checked by the font sanitiser, which
@@ -229,6 +183,60 @@ part of the `desktop` vcpkg feature, so `lux-theme` always has it. The `LUX_THEM
 for the desktop port, selects the `theme-fonts` vcpkg feature for other ports and requires the `ots` package. The
 WebAssembly build leaves it off until the size it adds is measured. Drawing the sanitised faces in the renderers belongs to later issues of the
 theming programme.
+
+## Reading layouts
+
+`ReadLayouts` in `umbra/theme/layout.h` turns the validated `layouts` and `layoutDefaults` members into a `LayoutSet`:
+each layout's classes, slots, rest slot and regions in the contract order `top`, `centre`, `bottom`, `edge`.
+`ThemeResolver::Layouts` returns the set of the theme it loaded. `LayoutSelector::Select` picks a layout for a class
+and keeps the previous one when it fails. `umbra::ui` places controls in the selected layout; see
+[Theme layouts](ui.md#theme-layouts).
+
+## Animations
+
+`animations` in `theme.json` follows ADR-0069's "Animation". The validator reads each slot with the bounds of the
+contract (`animations.limits`, the property lists and the slot table in `contract.json`) and checks the references that
+the schema cannot:
+
+- **Targets.** A target is `icon`, `icon.<part>`, `decoration.<name>`, `region.<name>`, `items`, `knob`, `track` or
+  `preview`, and its kind must be one the slot allows. A part must exist in at least one icon of the slot, as the
+  theme's own file or the embedded artwork. A decoration must be one the theme declares and a region one the contract
+  names. `path`, `trim`, `dash_offset`, `clip`, `fill`, `stroke` and the gradient stop properties act on vector content
+  only, so they take `icon`, `icon.<part>` or `decoration.<name>`. Two tracks may not animate the same property of one
+  target.
+- **Morphs.** The values of a `path` track are icons the theme may replace or decorations, and those of a `clip` track
+  are decorations. `from` and `to` stand for the icons of the slot, and `volume` accepts nothing else. All sources of
+  one track must have matching topology: the same parts by `id` (or by position when a shape has none) and, for each
+  part, the same subpaths, the same number of segments in each and the same closure. A part has at most 256 segments
+  (`theme.animation.morph.limit`).
+- **Rest.** A transition ends at rest, with full opacity, no offset, a scale of 1, a rotation that is a multiple of
+  360 degrees, an untrimmed stroke, no dash offset and the outline of that state's icon, wherever the state it reaches
+  draws the target. A reversible slot (`playPause`, `captionsToggle`, `fullscreenToggle` and `scrub`) is checked at
+  both ends, because playing it backwards reaches the first state. A forwards slot (`controls.show`, `volume`,
+  `error`) is checked at its end only. `controls.hide`, `seek` and every loop have no end state to check, and the
+  `preview` of `scrub` is not drawn before scrubbing. Colour keyframes are not checked against the target's own token,
+  which depends on the renderer.
+- **Reduced motion.** A `reduced` variant may animate `opacity`, `fill`, `stroke` and `stop_color` only. A transition
+  lasts at most 200 ms and a loop at least 1000 ms.
+
+The resolver publishes `ResolvedTheme::animations` for the selection's motion context. In the `reduced` context a slot
+that has a `reduced` variant plays it, and a slot without one is absent, which means the player shows the end state or
+the static icon. Each resolved animation holds explicit values:
+
+| Part | Resolved form |
+|------|---------------|
+| Offsets | Every keyframe keeps its offset. The easing of a keyframe shapes the segment to the next keyframe |
+| Easing | `linear`, a cubic Bézier as four numbers (a motion token is read from the resolved tokens and must be a `cubicBezier`), or the samples of a spring |
+| Spring | The unit step response of the mass, spring and damper, over the time it takes the envelope to fall below one thousandth, sampled at 64 evenly spaced points and rounded to six decimal places. The last sample is exactly 1, and an under-damped spring overshoots |
+| Colour tracks | Each segment is sampled along the OKLCH path between the two token colours (shortest hue arc, progress clamped to 0 to 1) and mapped into the selected palette. Segments are split until linear interpolation of the encoded values stays within ΔEOK 0.01 at seven points inside each part, which keeps it within the 0.02 the ADR allows, alpha included. An easing that cannot be sampled within that tolerance is `theme.animation.colour`. The easing is folded into the samples, so a colour keyframe is always linear |
+| Stagger | The track keeps `stagger_ms`. Target *n* starts *n* times that later, and the player caps the total at 400 ms (`kMaxTotalStaggerMs`) |
+
+Two checks need the tokens, so they run in the resolver for every context. A keyframe that names a token that is
+missing or has the wrong type is `theme.animation.token`. A flash is a pair of opposing changes of at least 0.1 in
+opacity or in relative luminance. An animation that flashes more than three times in any second, counting the repeated
+passes of a loop and the back and forth of an alternating loop, is `theme.animation.flash`. A colour keyframe of a loop
+must reach 3:1 against `color.surface.base` in all three palettes, with its alpha composited over that surface, because a loop has no end state at rest
+(`theme.animation.contrast`).
 
 ## Resolving a theme
 

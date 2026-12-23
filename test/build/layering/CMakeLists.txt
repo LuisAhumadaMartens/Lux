@@ -86,3 +86,5 @@ _lux_layering_fixture(links cli_conditional_active fail
   "lux-cli: edge lux-cli -> umbra::player is not allowed")
 _lux_layering_fixture(links cli_conditional_inactive pass "")
 _lux_layering_fixture(links cli_absent pass "")
+_lux_layering_fixture(links player_links_theme_tool fail
+  "no animation importer in the player: edge lux::player -> lux_theme_tool is denied; path: lux-cli -> lux::player -> lux_theme_tool")

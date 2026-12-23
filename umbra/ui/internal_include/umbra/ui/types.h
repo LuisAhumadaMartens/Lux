@@ -3,9 +3,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <variant>
 #include <vector>
+
+#include "umbra/theme/layout.h"
 
 namespace umbra::ui {
 
@@ -101,6 +104,7 @@ struct UiConfig {
   bool mirror_control_bar = true;
   std::vector<std::string> hidden_controls;
   std::vector<std::string> control_order;
+  std::shared_ptr<const theme::ThemeLayout> theme_layout;
   bool pip_auto_enter = false;
   bool pip_mirror_captions = true;
   bool ads_show_countdown = true;

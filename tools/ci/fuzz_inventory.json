@@ -127,6 +127,15 @@
       ]
     },
     {
+      "name": "Vertical text orientation",
+      "sources": [
+        "umbra/text/vertical_orientation.cc"
+      ],
+      "targets": [
+        "vertical_orientation_fuzzer"
+      ]
+    },
+    {
       "name": "WebVTT",
       "sources": [
         "umbra/player/webvtt.cc",
@@ -344,6 +353,15 @@
       ],
       "targets": [
         "theme_bundle_fuzzer"
+      ]
+    },
+    {
+      "name": "Lottie animation import",
+      "sources": [
+        "antumbra/apps/lux-theme/lottie_import.cc"
+      ],
+      "targets": [
+        "lottie_import_fuzzer"
       ]
     },
     {

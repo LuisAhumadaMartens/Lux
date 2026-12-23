@@ -4,6 +4,7 @@ find_package(harfbuzz CONFIG REQUIRED GLOBAL)
 
 add_library(lux_theme_tool STATIC
   font_subsetter.cc
+  lottie_import.cc
   theme_tool.cc
   woff2_encoder.cc)
 target_include_directories(lux_theme_tool PUBLIC

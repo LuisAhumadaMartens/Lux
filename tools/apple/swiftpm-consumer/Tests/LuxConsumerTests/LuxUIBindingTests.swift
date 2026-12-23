@@ -21,10 +21,13 @@ final class LuxUIBindingTests: XCTestCase {
     func testFirstFrameReportsEverySection() throws {
         let (player, ui) = try makeUI()
         let frame = try ui.takeFrame()
-        XCTAssertEqual(frame.changedSections, Set(LuxUISection.allCases))
+        XCTAssertEqual(frame.changedSections, [.controls, .menu, .seekBar, .focus, .announcements, .modes])
         XCTAssertEqual(frame.versions.count, LuxUISection.allCases.count)
         let second = try ui.takeFrame()
         XCTAssertTrue(second.changedSections.isEmpty)
+        for section in [LuxUISection.themePalette, .themeTokens, .themeIcons] {
+            XCTAssertThrowsError(try ui.sectionJSON(section))
+        }
         withExtendedLifetime(player) {}
     }
 
