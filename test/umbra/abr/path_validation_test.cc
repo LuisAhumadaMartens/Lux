@@ -84,4 +84,25 @@ TEST_F(PathValidationTest, RejectsSymlinkEscapesAndOutputSymlinks) {
                std::runtime_error);
 }
 
+TEST_F(PathValidationTest, ChecksContainmentAgainstAnAllowedRoot) {
+  const fs::path outside = directory_ / "outside";
+  EXPECT_EQ(lux::tools::ValidatePath(outside / "secret.csv", false, outside),
+            fs::canonical(outside / "secret.csv"));
+  EXPECT_THROW(lux::tools::ValidatePath("input.csv", false, outside),
+               std::runtime_error);
+  EXPECT_THROW(lux::tools::ValidatePath(outside / ".." / "root" / "input.csv",
+                                        false, outside),
+               std::runtime_error);
+  EXPECT_THROW(lux::tools::ValidatePath("new.csv", true, outside),
+               std::runtime_error);
+}
+
+TEST_F(PathValidationTest, AcceptsOnlySinglePathComponentNames) {
+  EXPECT_EQ(lux::tools::ValidateName("classic"), fs::path("classic"));
+  for (const char* name :
+       {"", ".", "..", "a/b", "/classic", "classic/", "../classic"}) {
+    EXPECT_THROW(lux::tools::ValidateName(name), std::runtime_error) << name;
+  }
+}
+
 }
