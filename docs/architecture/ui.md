@@ -31,7 +31,8 @@ are described in [UI projection](ui-projection.md)
   values. `UiMachine` reads the injected `TickClock`, sequences the effects and publishes the snapshot.
 - Effects are values: `PlayerPlay`, `PlayerPause`, `PlayerSeek{position, precise}`, `PlayerSetVolume`,
   `PlayerSetMuted`, `PlayerToggleCaptions`, `PlayerSeekToLive`, `RequestPresentation`, `StartTimer`, `BackToApp`, `CustomAction`, `MenuChoice`,
-  `SkipAdRequested`, `SetCaptionMirroring{enabled}` and `AdClickThroughRequested`. A thin driver applies them to the player (ADR-0023) and to the embedder's runner.
+  `SkipAdRequested`, `SetCaptionMirroring{enabled}`, `AdClickThroughRequested`, `AdPauseRequested` and
+  `AdResumeRequested`. A thin driver applies them to the player (ADR-0023) and to the embedder's runner.
 - The machine reads no system clock and uses no randomness.
 
 ## Regions
@@ -270,6 +271,14 @@ track, as a point or a range, in a muted colour once played, and draw nothing fo
 specification shows as part of the content. Seeks during a break stay disabled by the ad mode, and the AdManager
 applies `ads.seek.play_skipped_breaks` and the `X-RESTRICT` rules to the seeks that reach it.
 
+## Play and pause during ads
+
+During a break the play/pause button shows Play when the provider reports a paused ad. In every other ad phase it
+shows Pause. Activating the button or using an enabled media shortcut requests the corresponding action from the
+provider. The provider's event updates the label and icon. The content keeps its paused flag, playhead and pending
+play requests, including during a pre-roll or after the content has ended.
+[ADR-0073](../adr/0073-route-ad-band-playback-to-the-provider.md)
+
 ## Learn more
 
 `ad_learn_more` is the built-in control that opens the advertiser's page during an ad break
@@ -292,7 +301,7 @@ Renderers normalise physical input into intents. The keyboard map is data in `ke
 
 | Key | Intent | Effect |
 |-----|--------|--------|
-| `Space`, `k`, `MediaPlayPause` | `TogglePlay` | Toggles at once and sends `PlayerPlay` or `PlayerPause` |
+| `Space`, `k`, `MediaPlayPause` | `TogglePlay` | Requests play or pause from the ad provider during a break or from the player during content |
 | `MediaPlay`, `MediaPause` | `Play`, `Pause` | |
 | `j`, `l` | `SeekSteps(∓2)` | Seeks two steps (`ui.controls.seek_step_ms`) |
 | `ArrowLeft`, `ArrowRight` | `Navigate` | Desktop: seek one step. TV: wake the chrome and move focus |

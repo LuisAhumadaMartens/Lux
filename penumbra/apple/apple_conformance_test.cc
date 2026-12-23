@@ -291,6 +291,20 @@ class AppleHarness final : public conformance::PortHarness {
 
   Port& UnderTest() override { return *port_; }
 
+  void AdaptPlayerConfig(PlayerConfig& config) override {
+    for (StreamConfig& stream : config.streams) {
+      const Clip& source =
+          stream.info.type() == StreamType::kVideo ? video_clip_ : audio_clip_;
+      stream.info.codec_config = source.info.codec_config;
+      stream.info.nal_unit_framing = source.info.nal_unit_framing;
+      stream.info.nal_length_size = source.info.nal_length_size;
+      stream.info.aac_framing = source.info.aac_framing;
+      if (stream.info.type() == StreamType::kVideo) {
+        stream.output_mode = OutputMode::kPunchOut;
+      }
+    }
+  }
+
   absl::Status AdvancePlayback([[maybe_unused]] Player& player,
                                absl::Duration elapsed) override {
     {
@@ -334,6 +348,9 @@ class AppleHarness final : public conformance::PortHarness {
   std::shared_ptr<HoldingRunner> runner_;
   std::shared_ptr<SessionRegistry> registry_;
   std::unique_ptr<Port> port_;
+  Clip video_clip_ =
+      LoadClip("h264_high_bframes.mp4", StreamType::kVideo, kVideoTrackId);
+  Clip audio_clip_ = LoadClip("aac_lc.m4a", StreamType::kAudio, kAudioTrackId);
 };
 
 std::unique_ptr<conformance::PortHarness> CreateHarness(
@@ -376,14 +393,28 @@ const std::vector<conformance::PortCase>& Cases() {
 
 namespace penumbra::conformance {
 
-LUX_PORT_CONFORMANCE_INSTANTIATE_ONE(PresentationConformance, AppleSampleBuffer,
-                                     penumbra::apple::Cases());
+#define LUX_APPLE_INSTANTIATE_SUITE(suite, ...)                  \
+  LUX_PORT_CONFORMANCE_INSTANTIATE_ONE(suite, AppleSampleBuffer, \
+                                       penumbra::apple::Cases());
 
-#define LUX_ALLOW_UNINSTANTIATED_SUITE(suite, ...) \
-  GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(suite);
+LUX_APPLE_INSTANTIATE_SUITE(LifecycleConformance)
+LUX_APPLE_INSTANTIATE_SUITE(FlowControlConformance)
+LUX_APPLE_INSTANTIATE_SUITE(SeekTicketConformance)
+LUX_APPLE_INSTANTIATE_SUITE(ClockConformance)
+LUX_APPLE_INSTANTIATE_SUITE(CallbackThreadingConformance)
+LUX_APPLE_INSTANTIATE_SUITE(ErrorReportingConformance)
+LUX_APPLE_INSTANTIATE_SUITE(CapabilityConformance)
+LUX_APPLE_INSTANTIATE_SUITE(OutputConformance)
+LUX_APPLE_INSTANTIATE_SUITE(ComponentConformance)
+LUX_APPLE_INSTANTIATE_SUITE(TransportConformance)
+LUX_APPLE_INSTANTIATE_SUITE(StreamProviderConformance)
+LUX_APPLE_INSTANTIATE_SUITE(FallbackDemuxerConformance)
+LUX_APPLE_INSTANTIATE_SUITE(PresentationConformance)
+LUX_APPLE_INSTANTIATE_SUITE(TruncationConformance)
+LUX_APPLE_INSTANTIATE_SUITE(EvidenceConformance)
 
-LUX_PORT_CONFORMANCE_SUITES(LUX_ALLOW_UNINSTANTIATED_SUITE)
+#undef LUX_APPLE_INSTANTIATE_SUITE
 
-#undef LUX_ALLOW_UNINSTANTIATED_SUITE
+GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(UrlPlayerConformance);
 
 }

@@ -11,6 +11,7 @@
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/layout.h"
+#include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
@@ -42,6 +43,7 @@ struct ResolvedTheme {
   Contexts contexts;
   std::map<std::string, std::string> options;
   std::map<std::string, ResolvedToken> tokens;
+  std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
 };
 
 struct ThemeData;

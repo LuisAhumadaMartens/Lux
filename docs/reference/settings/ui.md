@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-19 settings in the `ui` namespace. See the [settings reference index](README.md).
+28 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -21,6 +21,7 @@ Inactivity before the controls hide. The default of 3000 ms follows #97.
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `optional` |
 
 <a id="ui.controls.hidden"></a>
 
@@ -37,6 +38,7 @@ Built-in controls to hide. The empty default hides none.
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 <a id="ui.controls.order"></a>
 
@@ -53,6 +55,7 @@ Order of built-in controls within their slots. The empty default keeps the built
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 <a id="ui.controls.rtl_layout"></a>
 
@@ -69,6 +72,7 @@ Layout of playback controls in right-to-left locales.
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 | Value | Meaning |
 |-------|---------|
@@ -92,6 +96,7 @@ Keyboard and D-pad seek step. The default of 5000 ms follows #97. Ports may supp
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 <a id="ui.controls.volume_step"></a>
 
@@ -109,6 +114,7 @@ Keyboard volume step as a fraction of full scale. The default of 0.05 follows #9
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 <a id="ui.double_tap_seek.enabled"></a>
 
@@ -125,6 +131,7 @@ Whether a double tap on the left or right half of a touch screen seeks by the se
 | Audience | End user |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 <a id="ui.fullscreen.lock_orientation"></a>
 
@@ -141,6 +148,7 @@ Orientation lock requested in fullscreen on phones, following the maintainer dec
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 | Value | Meaning |
 |-------|---------|
@@ -163,6 +171,7 @@ Fullscreen presentation preference. Auto selects pseudo-fullscreen on iPhone and
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 | Value | Meaning |
 |-------|---------|
@@ -186,6 +195,7 @@ Lets a vertical swipe on the video enter fullscreen (swipe up) or leave it (swip
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 <a id="ui.keyboard_shortcuts.enabled"></a>
 
@@ -202,6 +212,58 @@ Whether the web player handles its single-key shortcuts for playback, seeking, v
 | Audience | End user |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
+
+<a id="ui.layout.desktop"></a>
+
+## `ui.layout.desktop`
+
+Selects a named layout that serves the desktop class. An empty value selects the active theme's desktop default.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `""` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.layout.mobile"></a>
+
+## `ui.layout.mobile`
+
+Selects a named layout that serves the mobile class. An empty value selects the active theme's mobile default.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `""` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.layout.tv"></a>
+
+## `ui.layout.tv`
+
+Selects a named layout that serves the television class. An empty value selects the active theme's television default.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `""` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
 
 <a id="ui.motion.reduce"></a>
 
@@ -218,6 +280,7 @@ Whether the player's controls fade, slide and animate, or change state at once. 
 | Audience | End user |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 | Value | Meaning |
 |-------|---------|
@@ -240,6 +303,7 @@ Publishes the title, position and rate to the system Now Playing surface and han
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 <a id="ui.pip.auto_enter"></a>
 
@@ -256,6 +320,7 @@ Requests picture-in-picture when playback is backgrounded where the platform sup
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 <a id="ui.pip.enabled"></a>
 
@@ -272,6 +337,7 @@ Allows picture-in-picture where the platform supports it.
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 <a id="ui.pip.mirror_captions"></a>
 
@@ -288,6 +354,7 @@ Mirrors captions to the platform while the caption overlay is suspended in pictu
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 <a id="ui.spatial_navigation"></a>
 
@@ -304,6 +371,7 @@ Arrow-key focus navigation between player controls, for TV remotes that deliver 
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
 
 | Value | Meaning |
 |-------|---------|
@@ -328,6 +396,116 @@ Delay before the buffering spinner appears. The default of 500 ms follows #97.
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |
+
+<a id="ui.theme.id"></a>
+
+## `ui.theme.id`
+
+Selects the registered theme with this identifier. An empty value selects the build's default theme.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `""` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `no` |
+
+<a id="ui.theme.options"></a>
+
+## `ui.theme.options`
+
+Theme option overrides as `name=value` entries. Options absent from the active theme are kept without applying them.
+
+| Field | Value |
+|-------|-------|
+| Type | `string_list` |
+| Default | `[]` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `no` |
+
+<a id="ui.theme.publishers"></a>
+
+## `ui.theme.publishers`
+
+Allowed publisher identities when signatures are required. Each entry contains the issuer, a space, and the identifier. An empty list permits any verified publisher.
+
+| Field | Value |
+|-------|-------|
+| Type | `string_list` |
+| Default | `[]` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `no` |
+
+<a id="ui.theme.signature"></a>
+
+## `ui.theme.signature`
+
+Signature policy used when selecting a theme. Invalid signatures cause rejection under either policy.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"optional"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `no` |
+
+| Value | Meaning |
+|-------|---------|
+| `optional` | Allow unsigned themes that otherwise pass validation. |
+| `required` | Allow only embedded, verified, and Lux official themes. |
+
+<a id="ui.theme.trust.max_age_days"></a>
+
+## `ui.theme.trust.max_age_days`
+
+Maximum trust snapshot age in days before verified and Lux official themes are reported as unverified. A value of 0 disables the age check.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `0` |
+| Range | `0` to `9223372036854775807` |
+| Unit | `days` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `no` |
+
+<a id="ui.theme.trust.update_url"></a>
+
+## `ui.theme.trust.update_url`
+
+Location for trust snapshot updates. An empty value leaves fetching off.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `""` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `no` |
 
 <a id="ui.tv.seek_step_ms"></a>
 
@@ -346,3 +524,4 @@ Seek step for one left or right press on a television remote while the scrubber 
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+| Themeable | `no` |

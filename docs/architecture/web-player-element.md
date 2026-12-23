@@ -43,7 +43,7 @@ running. The element never creates or disposes a player.
 | `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics and picture-in-picture controls and the rotate hint. |
 | `fullscreenMode`, `requestFullscreen()`, `exitFullscreen()` | The fullscreen mode in use or about to be used, and the calls that enter and leave it. See Fullscreen and picture-in-picture below. |
 | `videoElement`, `canvasElement` | The media surfaces for an output path to attach to. |
-| `adContainer` | The element an ad SDK draws in, above the controls. It takes pointer events only while it has the `data-active` attribute. See [IMA client-side ads on the web](../guides/ima-ads-web.md). |
+| `adContainer` | The element an ad SDK draws in, above the controls. It takes pointer events only while it has the `data-active` attribute, and while an ad break is active it ends above the ad band and the control bar. See [IMA client-side ads on the web](../guides/ima-ads-web.md). |
 | `uiFactory` | The function that creates the UI from the player and `{ layout, rtl }`. It defaults to `LuxUi.create`. Tests replace it with a fake that serves recorded sections. |
 | `ui` | The current UI object, or `null`. |
 
@@ -93,6 +93,17 @@ captions.
 
 The element has no timer. The auto-hide, the spinner delay and the value-text sampling are timers inside the
 machine, and the element only draws what the next frame says.
+
+## Fonts and the time display
+
+The element sets no `font-family`, so its text uses the font of the host page, which is the inherited font of
+[ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md); characters the page font lacks fall through to the browser's
+system fonts. The time display always requests tabular figures. A hidden probe made of the ten digits sits in the
+shadow root and a `ResizeObserver` watches it, so a change of font, whether the page font loads late or the page
+changes it, measures the digits again. When their widths differ with tabular figures on, the font has none, and
+`web/timecode.mjs` writes each digit of the time into an inline box as wide as the widest digit, in `em`. The time
+display then keeps its width from `0:00` to `9:59` and from `10:00` to `59:59`. A theme's bundled font arrives with the
+font sanitiser and is not used on the web yet.
 
 ## Input
 
@@ -209,8 +220,16 @@ Conflicts and how they are handled:
 
 After every fullscreen transition the element raises one `presentationresize` event on the element, two animation
 frames after the change so the layout is final. Its `detail` has `presentation`, `fullscreenMode`, `width` and
-`height`, measured on the fullscreen surface (the frame in pseudo-fullscreen, the element otherwise). The ad
-container of M5 subscribes to it to call `adsManager.resize`. A newer transition supersedes a pending event.
+`height`, measured on the fullscreen surface (the frame in pseudo-fullscreen, the element otherwise). The IMA
+session subscribes to it to call `adsManager.resize` with the matching view mode. A newer transition supersedes a pending event.
+
+### Ad geometry
+
+While `modes.ad.active` is true the root carries `data-ad`. The element measures how far the control bar reaches up from
+the bottom of the root and publishes it as `--lux-ad-controls-inset`, updated by a `ResizeObserver` on the root and the
+control bar. The ad container then ends above that inset plus one touch target, and the ad band fills that touch-target
+strip between the container and the control bar, as ADR-0042 requires. Captions are hidden while `data-ad` is set. The
+inset is removed when the break ends.
 
 ### Picture-in-picture
 
@@ -317,6 +336,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `web/presentation.test.mjs` (CTest `web_presentation_test`) drives `PresentationController` against a fake document,
   frame and video: mode selection, scroll lock and restore, the orientation lock for each value and for phones and
   other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.
+- `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
+  time with and without cells.
 - `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,
   dominance, duration, the edge guard, second fingers and cancellation.
 - `web/ui_format.test.mjs` (CTest `web_ui_format_test`) covers the formatter, locale resolution and every catalogue
@@ -327,7 +348,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   keys with the setting on and off, focus in both directions, the settings menu, announcements, the modes, fullscreen
   in all three modes, an iPhone profile with the rotate hint, the orientation lock, picture-in-picture and its
   automatic entry,
-  token restyling, `::part()` styling, slots, registered controls and their replay, localisation and detaching. `LUX_BROWSER` selects Firefox or WebKit
+  the host page font and the constant width of the time display from `0:00` to `59:59` with a font that has tabular
+  figures and with one whose `GSUB` table is stripped, token restyling, `::part()` styling, slots, registered controls and their replay, localisation and detaching. `LUX_BROWSER` selects Firefox or WebKit
   locally. Chromium compares screenshots of Arabic and Hebrew track menus and the controls in both direction
   modes against `test/web/ui_rtl/`. Run the element tests with `LUX_UPDATE_RTL_GOLDENS=1` to record them.
 - `tools/site/scripts/player-element-golden.browser.test.mjs` feeds the `view_model` of every file in

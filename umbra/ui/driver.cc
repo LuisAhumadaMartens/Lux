@@ -31,6 +31,8 @@ bool IsHostEffect(const Effect& effect) {
          std::holds_alternative<MenuChoice>(effect) ||
          std::holds_alternative<SkipAdRequested>(effect) ||
          std::holds_alternative<AdClickThroughRequested>(effect) ||
+         std::holds_alternative<AdPauseRequested>(effect) ||
+         std::holds_alternative<AdResumeRequested>(effect) ||
          std::holds_alternative<SetCaptionMirroring>(effect);
 }
 

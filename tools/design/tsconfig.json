@@ -21,5 +21,9 @@
     "skipLibCheck": false,
     "types": []
   },
-  "files": ["../../antumbra/generated/DesignTokens.ts", "golden/dump.ts"]
+  "files": [
+    "../../antumbra/generated/DesignTokens.ts",
+    "../../antumbra/generated/ThemeIds.ts",
+    "golden/dump.ts"
+  ]
 }

@@ -120,12 +120,9 @@ detaches.
 - Content that plays through a URL player, and content that is neither seekable nor buffered at the playhead,
   cannot take a break. The break fails with 405 and the content plays on.
 - The evidence stream records nothing while a creative plays.
-- The ad band decides between play and pause from the content's paused flag. A pre-roll that starts before the
-  content plays, a creative paused by a click-through and a post-roll therefore need a second activation, or change
-  what the content does after the break.
 
 **Follow-ups**
-- Give the UI machine an ad-directed play and pause that follows the ad phase, on every platform.
+- [ADR-0073](0073-route-ad-band-playback-to-the-provider.md) routes the ad band to the provider.
 - Move the session from the desktop renderer into Umbra when a second port renders its own ads.
 - Remote wrappers and VMAP schedules reach desktop playback through the same session.
 

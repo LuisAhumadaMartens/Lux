@@ -158,8 +158,8 @@ aliases and contexts resolve them; renderers use semantic and component tokens.
 | `target.size.minimum` | primitive | `dimension` | `--lux-target-size-minimum` | CSS only |  |  | 44 px | Minimum width and height for an interactive target in the desktop density context. |
 | `typography.font_family.android` | primitive | `fontFamily` | `--lux-typography-font_family-android` | CSS only |  |  | Roboto | Android platform system font stack. |
 | `typography.font_family.apple` | primitive | `fontFamily` | `--lux-typography-font_family-apple` | CSS only |  |  | SF Pro Text, SF Pro Display | Apple platform system font stack. |
-| `typography.font_family.system_ui` | primitive | `fontFamily` | `--lux-typography-font_family-system_ui` | CSS only |  |  | system-ui | Platform-neutral system UI fallback; platform-specific stacks are staged for renderer work. |
-| `typography.font_family.ui` | semantic | `fontFamily` | `--lux-typography-font_family-ui` | `lux_token_typography_sfont_ufamily_sui` |  | constant | system-ui | Platform-neutral system UI font family. |
+| `typography.font_family.system_ui` | primitive | `fontFamily` | `--lux-typography-font_family-system_ui` | CSS only |  |  | inherit, system | The contract default: the inherited font, then the system interface font. |
+| `typography.font_family.ui` | semantic | `fontFamily` | `--lux-typography-font_family-ui` | `lux_token_typography_sfont_ufamily_sui` |  | constant | inherit, system | Platform-neutral system UI font family. |
 | `typography.font_size.body` | semantic | `dimension` | `--lux-typography-font_size-body` | `lux_token_typography_sfont_usize_sbody` |  | `density` | 16 px | Default readable body size. |
 | `typography.font_size.caption` | semantic | `dimension` | `--lux-typography-font_size-caption` | `lux_token_typography_sfont_usize_scaption` |  | `density` | 12 px | Caption and metadata size. |
 | `typography.font_size.display` | semantic | `dimension` | `--lux-typography-font_size-display` | `lux_token_typography_sfont_usize_sdisplay` |  | `density` | 32 px | Prominent display size. |

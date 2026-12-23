@@ -31,15 +31,18 @@ add_library(umbra_theme STATIC
   default_icons.cc
   folder.cc
   layout.cc
+  font_order.cc
   manifest.cc
   manifest_filters.cc
   manifest_layout.cc
   manifest_tokens.cc
+  projection.cc
   resolver.cc
   svg_attributes.cc
   svg_icon.cc
   svg_path.cc
   svg_shape.cc
+  svg_writer.cc
   theme_files.cc)
 add_library(umbra::theme ALIAS umbra_theme)
 set_target_properties(umbra_theme PROPERTIES EXPORT_NAME "umbra::theme")

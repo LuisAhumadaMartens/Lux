@@ -218,6 +218,7 @@ template <class Alternative, class... Ts>
 }
 
 [[nodiscard]] bool IsPlaying(const UiState& state);
+[[nodiscard]] bool PlaybackControlPaused(const UiState& state);
 [[nodiscard]] bool InAdBreak(const UiState& state);
 [[nodiscard]] bool ChromeVisible(const UiState& state);
 [[nodiscard]] bool MenuIsOpen(const UiState& state);

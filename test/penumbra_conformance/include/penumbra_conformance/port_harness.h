@@ -134,6 +134,7 @@ class PortHarness {
  public:
   virtual ~PortHarness() = default;
   virtual Port& UnderTest() = 0;
+  virtual void AdaptPlayerConfig(PlayerConfig& config);
   virtual absl::Status RequestData(Player& player, uint32_t track_id,
                                    size_t max_samples);
   virtual absl::Status RequestDecoderData(Decoder& decoder, size_t count);
