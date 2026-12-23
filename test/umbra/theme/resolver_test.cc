@@ -449,6 +449,32 @@ TEST_F(ResolverTest, ChecksIntegratorOverridesBeforeUsingThem) {
               1e-5);
 }
 
+TEST_F(ResolverTest, AFontFamilyTokenNamesABundledFont) {
+  const std::string token = "typography.font_family.ui";
+  colours_[token] = R"(["text","inherit","system"])";
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+
+  Selection selection = Defaults();
+  std::vector<Diagnostic> diagnostics;
+  std::shared_ptr<const ResolvedTheme> theme =
+      resolver->Resolve(selection, diagnostics);
+  ASSERT_NE(theme, nullptr) << Describe(diagnostics);
+  EXPECT_EQ(Serialise(Token(*theme, token).value),
+            R"(["text","inherit","system"])");
+
+  selection.token_overrides[token] = R"(["text","system"])";
+  theme = resolver->Resolve(selection, diagnostics);
+  ASSERT_NE(theme, nullptr) << Describe(diagnostics);
+  EXPECT_EQ(Serialise(Token(*theme, token).value), R"(["text","system"])");
+
+  selection.token_overrides[token] = R"(["absent","system"])";
+  diagnostics.clear();
+  EXPECT_EQ(resolver->Resolve(selection, diagnostics), nullptr);
+  EXPECT_TRUE(HasRule(diagnostics, "theme.override.value"))
+      << Describe(diagnostics);
+}
+
 TEST_F(ResolverTest, AnOverrideThatFailsContrastIsRejected) {
   const std::unique_ptr<ThemeResolver> resolver = Create();
   ASSERT_NE(resolver, nullptr);

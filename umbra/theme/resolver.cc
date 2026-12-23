@@ -122,6 +122,7 @@ class Loader {
     ReadContexts(*tokens);
     ReadOptions(manifest);
     ReadRouteControls(manifest);
+    ReadFontKeys(manifest);
     for (const std::string& path : AllFiles()) {
       LoadFile(path);
     }
@@ -175,6 +176,15 @@ class Loader {
         for (const base::JsonMember& entry : *files) {
           data.files[entry.key] = StringList(&entry.value);
         }
+      }
+    }
+  }
+
+  void ReadFontKeys(const base::JsonValue::Object& manifest) {
+    if (const base::JsonValue::Object* fonts =
+            AsObject(Member(manifest, "fonts"))) {
+      for (const base::JsonMember& font : *fonts) {
+        data_->font_keys.insert(font.key);
       }
     }
   }
@@ -466,7 +476,8 @@ class Resolution {
       }
       overrides_.push_back(std::move(*parsed));
       if (const std::optional<std::string> problem = TokenValueProblem(
-              name, *type, &overrides_.back(), contract_->max_transition_ms)) {
+              name, *type, &overrides_.back(), contract_->max_transition_ms,
+              data_->font_keys)) {
         Error("theme.override.value", name, absl::StrCat(name, ": ", *problem));
         continue;
       }
@@ -613,8 +624,9 @@ class Resolution {
     if (!substituted) {
       return;
     }
-    if (const std::optional<std::string> problem = TokenValueProblem(
-            name, type, &candidate.value, contract_->max_transition_ms)) {
+    if (const std::optional<std::string> problem =
+            TokenValueProblem(name, type, &candidate.value,
+                              contract_->max_transition_ms, data_->font_keys)) {
       Error("theme.token.value", name, absl::StrCat(name, ": ", *problem));
       return;
     }
@@ -671,7 +683,7 @@ class Resolution {
     const std::optional<double> amount =
         object == nullptr ? std::nullopt : AsNumber(Member(*object, "value"));
     if (TokenValueProblem(member, "dimension", &value,
-                          contract_->max_transition_ms)
+                          contract_->max_transition_ms, data_->font_keys)
             .has_value() ||
         !amount.has_value() || *amount <= 0) {
       Error("theme.route.type", member,

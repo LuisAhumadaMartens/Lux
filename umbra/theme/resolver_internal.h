@@ -60,6 +60,7 @@ struct ThemeData {
   std::map<std::string, std::map<std::string, std::vector<std::string>>>
       context_files;
   std::map<std::string, OptionData> options;
+  std::set<std::string> font_keys;
   std::map<std::string, TokenFile> token_files;
   LayoutSet layouts;
   AnimationSet animations;
