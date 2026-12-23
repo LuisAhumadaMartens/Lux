@@ -41,6 +41,7 @@ class DesktopAdSession final : private umbra::ads::ContentController,
   void Tick();
   bool OnHostEffect(const umbra::ui::Effect& effect);
   void Resume();
+  void Resize(int width, int height);
   [[nodiscard]] std::optional<umbra::player::internal::LinearAdPlayback>
   Playback() const;
 

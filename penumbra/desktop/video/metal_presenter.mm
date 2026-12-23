@@ -739,7 +739,7 @@ class MetalPresenter::Impl {
                             const PresentRequest& request, const OverlayFrame& overlay);
   void DrawVideo(id<MTLRenderCommandEncoder> encoder, const BoundFrame& frame,
                  const ConversionParams& params, const std::optional<ToneMapParams>& tone_map,
-                 const PixelRect& video_rect);
+                 const VideoPlacement& placement);
   void Commit(id<MTLCommandBuffer> commands);
   bool WaitForCompletion(int seen);
   void WaitForRoom();
@@ -777,6 +777,7 @@ class MetalPresenter::Impl {
   std::optional<BoundFrame> current_;
   Rational sample_aspect_ratio_ = Rational::Of(1, 1);
   std::optional<PixelRect> bounds_;
+  VideoFit fit_ = VideoFit::kContain;
   RefreshRate refresh_rate_;
   Rational content_frame_rate_;
   DisplayRateMatchPlan rate_match_;
@@ -1521,19 +1522,22 @@ absl::Status MetalPresenter::Impl::BindFrame(const DecodedVideoFrame& frame,
 void MetalPresenter::Impl::DrawVideo(id<MTLRenderCommandEncoder> encoder, const BoundFrame& frame,
                                      const ConversionParams& params,
                                      const std::optional<ToneMapParams>& tone_map,
-                                     const PixelRect& video_rect) {
+                                     const VideoPlacement& placement) {
   [encoder setRenderPipelineState:(tone_map.has_value() ? tone_map_pipeline_ : pipeline_)->Get()];
-  const MTLViewport viewport = {.originX = static_cast<double>(video_rect.x),
-                                .originY = static_cast<double>(video_rect.y),
-                                .width = static_cast<double>(video_rect.width),
-                                .height = static_cast<double>(video_rect.height),
+  const MTLViewport viewport = {.originX = static_cast<double>(placement.picture.x),
+                                .originY = static_cast<double>(placement.picture.y),
+                                .width = static_cast<double>(placement.picture.width),
+                                .height = static_cast<double>(placement.picture.height),
                                 .znear = 0.0,
                                 .zfar = 1.0};
   [encoder setViewport:viewport];
-  const int32_t left = std::max(video_rect.x, 0);
-  const int32_t top = std::max(video_rect.y, 0);
-  const int32_t right = std::min(video_rect.x + video_rect.width, target_pixels_.width);
-  const int32_t bottom = std::min(video_rect.y + video_rect.height, target_pixels_.height);
+  const PixelRect clipped = IntersectPixelRects(
+      placement.visible,
+      PixelRect{.x = 0, .y = 0, .width = target_pixels_.width, .height = target_pixels_.height});
+  const int32_t left = clipped.x;
+  const int32_t top = clipped.y;
+  const int32_t right = clipped.x + clipped.width;
+  const int32_t bottom = clipped.y + clipped.height;
   if (right <= left || bottom <= top) {
     return;
   }
@@ -1568,10 +1572,10 @@ PixelRect MetalPresenter::Impl::EncodeVideoPass(id<MTLCommandBuffer> commands,
   pass.colorAttachments[0].storeAction = MTLStoreActionStore;
   pass.colorAttachments[0].clearColor = MTLClearColorMake(0.0, 0.0, 0.0, 1.0);
   id<MTLRenderCommandEncoder> const encoder = [commands renderCommandEncoderWithDescriptor:pass];
-  PixelRect video_rect;
+  VideoPlacement placement;
   if (current_.has_value()) {
-    video_rect = FitVideoInTarget(current_->size, target_pixels_, request.sample_aspect_ratio,
-                                  request.bounds);
+    placement = PlaceVideoInTarget(current_->size, target_pixels_, request.sample_aspect_ratio,
+                                   request.bounds, request.fit);
     const std::optional<ConversionParams> params = ComputeConversionParams(
         current_->format, current_->color, current_->size.width, current_->size.height);
     const HdrTransfer transfer = ClassifyTransfer(current_->color.transfer);
@@ -1581,15 +1585,17 @@ PixelRect MetalPresenter::Impl::EncodeVideoPass(id<MTLCommandBuffer> commands,
       tone_map = ComputeToneMapParams(transfer, SourceRange(transfer, request.hdr_static_metadata),
                                       request.tone_mapping, kReferenceWhiteNits);
     }
-    if (params.has_value() && video_rect.width > 0 && video_rect.height > 0) {
-      DrawVideo(encoder, *current_, *params, tone_map, video_rect);
+    if (params.has_value() && placement.visible.width > 0 && placement.visible.height > 0) {
+      DrawVideo(encoder, *current_, *params, tone_map, placement);
     }
   }
   if (overlay_ != nullptr) {
     overlay_->Draw(encoder, overlay, target_pixels_);
   }
   [encoder endEncoding];
-  return video_rect;
+  return IntersectPixelRects(
+      placement.visible,
+      PixelRect{.x = 0, .y = 0, .width = target_pixels_.width, .height = target_pixels_.height});
 }
 
 void MetalPresenter::Impl::Commit(id<MTLCommandBuffer> commands) {
@@ -1712,6 +1718,7 @@ absl::Status MetalPresenter::Impl::Present(const PresentRequest& request) {
     }
     sample_aspect_ratio_ = request.sample_aspect_ratio;
     bounds_ = request.bounds;
+    fit_ = request.fit;
     const absl::StatusOr<bool> usable = SyncPresentTarget();
     if (!usable.ok()) {
       CountDrop(request);
@@ -1869,7 +1876,10 @@ PixelRect MetalPresenter::Impl::VideoRect() const {
   if (!current_.has_value()) {
     return PixelRect{.x = 0, .y = 0, .width = 0, .height = 0};
   }
-  return FitVideoInTarget(current_->size, target_pixels_, sample_aspect_ratio_, bounds_);
+  return IntersectPixelRects(
+      PlaceVideoInTarget(current_->size, target_pixels_, sample_aspect_ratio_, bounds_, fit_)
+          .visible,
+      PixelRect{.x = 0, .y = 0, .width = target_pixels_.width, .height = target_pixels_.height});
 }
 
 absl::StatusOr<std::unique_ptr<MetalPresenter>> MetalPresenter::Create(

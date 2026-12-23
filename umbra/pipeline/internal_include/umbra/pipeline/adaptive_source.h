@@ -34,6 +34,11 @@ namespace umbra::pipeline {
 using HlsRenditionReportRequest =
     std::function<std::optional<std::string>(const std::string&)>;
 
+struct HlsTextPlacement {
+  std::optional<penumbra::MediaTime> start;
+  std::optional<penumbra::TimeDelta> container_offset;
+};
+
 struct AdaptiveSourceConfig {
   std::shared_ptr<const manifest::Presentation> presentation;
   std::string manifest_url;
@@ -91,6 +96,9 @@ class AdaptiveSource final : public SampleSource {
   [[nodiscard]] std::optional<absl::Time> DateAt(
       penumbra::MediaTime position) const override;
   [[nodiscard]] std::optional<absl::Time> TimelineStartDate() const override;
+  [[nodiscard]] bool IsHlsLive() const;
+  [[nodiscard]] HlsTextPlacement PlaceHlsTextSegment(
+      const manifest::Segment& segment) const;
   [[nodiscard]] absl::Status SelectRendition(fetch::StreamKind kind,
                                              const manifest::TrackId& track);
   [[nodiscard]] bool OnPlaylistFailover(fetch::StreamKind kind);
