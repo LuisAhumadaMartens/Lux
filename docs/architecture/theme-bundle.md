@@ -1,7 +1,7 @@
 # Theme folders and bundles
 
 `umbra::theme` is the first step of the resolver in [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): it
-reads a theme folder or a `.luxtheme` bundle, applies the limits and the content rules, and reports what it found.
+reads a theme folder or a `.lux` bundle, applies the limits and the content rules, and reports what it found.
 `ValidateTheme` then checks the manifest against the theme contract, `ThemeResolver` resolves the tokens, and
 `umbra/theme/projection.h` turns the resolved theme into the sections that the C ABI publishes. The headers are
 engine-internal and are not installed.
@@ -27,6 +27,10 @@ place of the newest warning in it, so a rejected theme always lists an error. Th
 even when the diagnostic list is full.
 
 ## The bundle format
+
+A bundle file has the extension `.lux`, which stands for Lux User eXperience: it carries the whole look and feel of
+the player, from tokens and layouts to icons, fonts and animations. GitHub Linguist maps `.lux` to the Lux programming
+language, so `.gitattributes` leaves these files out of the language statistics and never converts their line endings.
 
 A bundle is one JSON document in the canonical form of [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785):
 
