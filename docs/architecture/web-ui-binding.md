@@ -40,6 +40,7 @@ ui.dispose();
 | `dispatch(kind, { argument, value })` | Writes one reused `lux_ui_intent` and calls `lux_ui_dispatch`. `kind` is a `LuxUiIntent` name or value. A name or value that is not an intent, an `argument` that is not a 32-bit integer and a non-numeric `value` throw `TypeError` before the module is called. |
 | `dispatchKey(event)` | Maps `KeyboardEvent.key` to the shared key names (`" "` becomes `Space`, Shift with Tab becomes `Shift+Tab`) and returns whether the map handled the key. An event with Control, Alt or Meta held is not passed on and returns `false`, so browser shortcuts keep working. A renderer calls `preventDefault()` when the result is `true`. |
 | `notifyPresentation(mode)` | Reports the mode the platform is in, by `LuxUiPresentation` name or value. A renderer calls it for every change, including one the user caused with Escape. |
+| `reportAdEvent(event)` | Reports one ad provider event: `type` is `adbreakstart`, `adstart`, `adprogress`, `adskippablestatechange`, `adpause`, `adresume`, `adbreakend` or `alladscompleted`, with `currentTime`, `skipOffset`, `podPosition`, `podSize`, `skippable`, `providerRendersUi` and `providerOwnsSkip`. A module built without `lux_ui_report_ad_event` throws status 3. |
 | `reportGamut(gamut)` | Reports the widest colour gamut that the display and the renderer show, by `LuxUiGamut` name (`SRGB`, `DISPLAY_P3` or `REC2020`) or value. A renderer calls it again when the display changes. A module built without `lux_ui_report_gamut` throws status 3. |
 
 Every one of them first lets the machine run, then drains the host effects, then schedules a frame.
@@ -87,7 +88,9 @@ renderer computes the playhead between frames from `section("seek_bar").playhead
 `web/lux_ui.d.mts` declares the six sections, the frame, the effect detail, and the options. The sections are written
 by hand from the section documents in [UI projection](ui-projection.md#section-documents).
 Menus use `modes.rtl`. Controls and sliders use `modes.control_bar_rtl`, which is absent from older sections
-whose control bars always ran left to right.
+whose control bars always ran left to right. `modes.video_fit` is absent from older sections too and means `contain`.
+The element sets `data-fit` on its root from it, and the stylesheet gives the `video`, the `canvas` and the poster
+`object-fit` of `contain`, `cover` or `fill` to match.
 `web/lux_ui_schema.mjs` holds the same shapes as run-time schemas. It is a test helper and is not part of the SDK.
 
 `LuxUiIntent`, `LuxUiSection`, `LuxUiLayout`, `LuxUiPresentation`, `LuxUiDirection` and `LuxUiEffect` repeat the

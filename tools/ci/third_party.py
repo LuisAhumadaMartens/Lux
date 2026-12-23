@@ -368,6 +368,19 @@ def package_expression(spdx_path, port):
     return port_packages[0], spdx
 
 
+def port_manifest_path(args, manifest, port):
+    stock = pathlib.Path(args.vcpkg_root) / "ports" / port / "vcpkg.json"
+    if stock.is_file():
+        return stock
+    configuration = manifest.get("vcpkg-configuration", {})
+    overlays = configuration.get("overlay-ports", []) if isinstance(configuration, dict) else []
+    for overlay in overlays:
+        candidate = pathlib.Path(args.manifest).parent / overlay / port / "vcpkg.json"
+        if candidate.is_file():
+            return candidate
+    return stock
+
+
 def load_inventory(args):
     manifest_path = pathlib.Path(args.manifest)
     manifest = read_json(manifest_path)
@@ -399,8 +412,7 @@ def load_inventory(args):
     roots = manifest_roots(manifest, args.feature, args.triplet)
     graph = {}
     for port in packages:
-        port_path = pathlib.Path(args.vcpkg_root) / "ports" / port / "vcpkg.json"
-        port_manifest = read_json(port_path)
+        port_manifest = read_json(port_manifest_path(args, manifest, port))
         graph[port] = {
             "manifest": port_manifest,
             "dependency_roles": port_dependency_roles(

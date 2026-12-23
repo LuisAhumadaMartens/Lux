@@ -340,6 +340,18 @@ Highlights roll off with the ITU-R BT.2390 EETF.
 \var penumbra::ToneMappingAlgorithm::kClip
 Light above the SDR peak is clipped.
 
+\enum penumbra::VideoFit
+Value of the setting `ui.video.fit`.
+
+\var penumbra::VideoFit::kContain
+The whole picture is shown inside the output box, and the rest of the box is left to the fill.
+
+\var penumbra::VideoFit::kCover
+The picture fills the output box, and what falls outside the box is cropped.
+
+\var penumbra::VideoFit::kStretch
+The picture is distorted to the output box.
+
 \struct penumbra::DisplaySettings
 Resolved display settings that a player applies from creation and that `Player::SetDisplaySettings` replaces later.
 
@@ -354,8 +366,11 @@ Whether PQ and HLG video may be shown as HDR; HdrOutputMode::kAuto by default.
 \var ToneMappingAlgorithm penumbra::DisplaySettings::tone_mapping
 How PQ and HLG video is tone-mapped to SDR; ToneMappingAlgorithm::kBt2390 by default.
 
+\var VideoFit penumbra::DisplaySettings::fit
+How the picture sits in the output box; VideoFit::kContain by default.
+
 \fn constexpr bool penumbra::DisplaySettings::operator==(const DisplaySettings&, const DisplaySettings&)
-Compares the rate-matching and HDR policies.
+Compares the rate-matching, HDR and fit policies.
 
 \enum penumbra::AudioSessionCategory
 Value of the setting `audio.session.category`.

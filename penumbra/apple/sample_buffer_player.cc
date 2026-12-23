@@ -258,6 +258,18 @@ class Core final : public std::enable_shared_from_this<Core> {
   }
 
   void Open() {
+    if (feed_ != nullptr) {
+      session_->WatchDecodingResumption(
+          [weak = weak_from_this(), control = control_] {
+            static_cast<void>(control->PostTask(
+                [weak] {
+                  if (auto core = weak.lock()) {
+                    core->Update();
+                  }
+                },
+                absl::ZeroDuration()));
+          });
+    }
     session_->Hold(MediaTime::Zero());
     position_ = MediaTime::Zero();
     Update();
@@ -462,12 +474,23 @@ class Core final : public std::enable_shared_from_this<Core> {
     return snapshot;
   }
 
+  absl::Status Report(PortError error) {
+    if (stopped_) {
+      return absl::FailedPreconditionError("the player is stopped");
+    }
+    if (error.status.ok()) {
+      return absl::InvalidArgumentError("an error event needs a failed status");
+    }
+    return Deliver({.ticket = ticket_, .detail = std::move(error)});
+  }
+
   absl::Status Stop() {
     PortCallScope const scope;
     if (stopped_) {
       return absl::OkStatus();
     }
     stopped_ = true;
+    session_->WatchDecodingResumption({});
     session_->CancelWakes();
     session_->Hold(session_->Now());
     for (Track& track : tracks_) {
@@ -614,9 +637,8 @@ class Core final : public std::enable_shared_from_this<Core> {
   }
 
   absl::Status RendererStatus() const {
-    if (session_->Video() != nullptr) {
-      if (const absl::Status status = session_->Video()->Status();
-          !status.ok()) {
+    if (feed_ != nullptr) {
+      if (const absl::Status status = feed_->Status(); !status.ok()) {
         return status;
       }
     }
@@ -758,9 +780,14 @@ class Core final : public std::enable_shared_from_this<Core> {
     ScheduleWakes();
   }
 
+  [[nodiscard]] bool HasBacklog(const Track& track) const {
+    return track.type == StreamType::kVideo && feed_ != nullptr &&
+           feed_->Recovering() && !feed_->Suspended();
+  }
+
   void ScheduleWakes() {
     for (Track& track : tracks_) {
-      if (!track.staged.empty() && !track.wake_armed) {
+      if ((!track.staged.empty() || HasBacklog(track)) && !track.wake_armed) {
         track.wake_armed = true;
         const uint32_t id = track.Id();
         session_->WakeWhenReady(
@@ -964,6 +991,10 @@ class SampleBufferPlayer final : public Player {
   }
   absl::Status Stop() override { return core_->Stop(); }
 
+  absl::Status Report(PortError error) {
+    return core_->Report(std::move(error));
+  }
+
  private:
   std::shared_ptr<Core> core_;
   std::unique_ptr<SessionPlayback> session_playback_;
@@ -1003,7 +1034,11 @@ absl::Status ValidateConfig(
   if (config.input_mode != InputMode::kSamples) {
     return absl::UnimplementedError("the player takes samples only");
   }
-  if (config.output_mode.has_value() &&
+  const bool has_video =
+      std::ranges::any_of(config.streams, [](const StreamConfig& stream) {
+        return stream.info.type() == StreamType::kVideo;
+      });
+  if (has_video && config.output_mode.has_value() &&
       *config.output_mode != OutputMode::kPunchOut) {
     return absl::UnimplementedError(
         "the sample-buffer player presents video in punch-out mode only");
@@ -1041,7 +1076,7 @@ absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
       return absl::UnimplementedError(
           "encrypted streams need the media key path");
     }
-    if (type == StreamType::kVideo &&
+    if (type == StreamType::kVideo && config.output_mode.has_value() &&
         stream.output_mode != OutputMode::kPunchOut) {
       return absl::UnimplementedError(
           "the sample-buffer player presents video in punch-out mode only");
@@ -1113,6 +1148,15 @@ absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
   auto player = std::make_unique<SampleBufferPlayer>(std::move(core));
   player->AttachAudioSession(config.audio_session, audio_session, has_audio);
   return std::unique_ptr<Player>(std::move(player));
+}
+
+absl::Status InjectSampleBufferPlayerErrorForTesting(Player& player,
+                                                     PortError error) {
+  auto* const sample_player = dynamic_cast<SampleBufferPlayer*>(&player);
+  if (sample_player == nullptr) {
+    return absl::InvalidArgumentError("not a sample-buffer player");
+  }
+  return sample_player->Report(std::move(error));
 }
 
 }

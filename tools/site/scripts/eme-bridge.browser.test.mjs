@@ -153,7 +153,7 @@ const harness = async (path) => {
 };
 
 async function setUp(page, path) {
-  await page.evaluate(`(${harness.toString()})(${JSON.stringify(path)})`);
+  await page.evaluate(harness, path);
 }
 
 async function waitForUsable(page, kid) {
@@ -232,7 +232,7 @@ test("an iframe without encrypted-media fails with a 5002 permissions_policy err
     await page.goto(frameOrigin);
     const frame = await (await page.waitForSelector("#player")).contentFrame();
     await frame.waitForLoadState();
-    await frame.evaluate(`(${harness.toString()})("/licence")`);
+    await frame.evaluate(harness, "/licence");
     const error = await frame.evaluate(async () => {
       try {
         await globalThis.eme.bridge.Attach();

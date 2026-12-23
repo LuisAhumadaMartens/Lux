@@ -199,15 +199,18 @@ class FakeVideo final : public SampleBufferVideoRenderer {
   [[nodiscard]] bool RequiresFlushToResumeDecoding() const override {
     return requires_flush;
   }
+  [[nodiscard]] bool CanResumeDecoding() const override { return can_resume; }
   void Flush() override {
     ++flushes;
     enqueued.clear();
     requires_flush = false;
+    status = absl::OkStatus();
   }
 
   std::vector<SampleBuffer> enqueued;
   int64_t capacity = -1;
   bool requires_flush = false;
+  bool can_resume = true;
   absl::Status status;
   int flushes = 0;
 };
@@ -280,6 +283,9 @@ class FakeSession final : public SampleBufferSession {
     end_time = time;
     end_wake = std::move(wake);
   }
+  void WatchDecodingResumption(std::function<void()> wake) override {
+    resumption_wake = std::move(wake);
+  }
   void CancelWakes() override {
     audio_wake = nullptr;
     video_wake = nullptr;
@@ -310,6 +316,7 @@ class FakeSession final : public SampleBufferSession {
   std::function<void()> video_wake;
   std::function<void()> audio_wake;
   std::function<void()> end_wake;
+  std::function<void()> resumption_wake;
   MediaTime end_time = MediaTime::Unknown();
 
  private:
@@ -457,9 +464,17 @@ TEST(SampleBufferPlayerCreateTest, RejectsABadContractValue) {
   EXPECT_EQ(harness.Code(duplicate), absl::StatusCode::kInvalidArgument);
 }
 
+TEST(SampleBufferPlayerCreateTest, ChoosesPunchOutWhenNoModeIsCommitted) {
+  const CreateHarness harness;
+  PlayerConfig uncommitted = harness.config;
+  uncommitted.streams[0].output_mode = OutputMode::kTexture;
+  EXPECT_EQ(harness.Code(uncommitted), absl::StatusCode::kOk);
+}
+
 TEST(SampleBufferPlayerCreateTest, RefusesWhatThePathCannotPresent) {
   const CreateHarness harness;
   PlayerConfig texture = harness.config;
+  texture.output_mode = OutputMode::kPunchOut;
   texture.streams[0].output_mode = OutputMode::kTexture;
   EXPECT_EQ(harness.Code(texture), absl::StatusCode::kUnimplemented);
   PlayerConfig committed = harness.config;
@@ -474,6 +489,23 @@ TEST(SampleBufferPlayerCreateTest, RefusesWhatThePathCannotPresent) {
   PlayerConfig unsupported = harness.config;
   unsupported.streams[0].info.codec = CodecId::kVp8;
   EXPECT_FALSE(harness.Create(unsupported, harness.recorder).ok());
+}
+
+TEST(SampleBufferPlayerCreateTest, AcceptsACommittedTextureModeWithoutVideo) {
+  const CreateHarness harness;
+  const Clip audio = LoadClip("aac_lc.m4a", StreamType::kAudio);
+  PlayerConfig config;
+  config.streams.push_back({.info = audio.info,
+                            .encryption_scheme = std::nullopt,
+                            .output_mode = OutputMode::kTexture});
+  config.output_mode = OutputMode::kTexture;
+  const auto player = CreateSampleBufferPlayer(
+      config, harness.recorder,
+      {.session = std::make_unique<FakeSession>(false, true),
+       .control = harness.runner,
+       .options = {},
+       .audio_session = nullptr});
+  EXPECT_TRUE(player.ok()) << player.status();
 }
 
 TEST(SampleBufferPlayerCreateTest, RejectsInvalidOptions) {
@@ -938,6 +970,127 @@ TEST(SampleBufferPlayerErrorTest,
   EXPECT_TRUE(fixture.recorder->Errors().empty());
   EXPECT_FALSE(fixture.session->video.requires_flush);
   EXPECT_EQ(fixture.session->video.enqueued.size(), 6U);
+}
+
+SampleBufferPlayerOptions LongEnqueueAhead() {
+  SampleBufferPlayerOptions options;
+  options.enqueue_ahead = TimeDelta::FromSeconds(5);
+  return options;
+}
+
+TEST(SampleBufferPlayerBackgroundTest,
+     APausedPlayerIsFedAgainWhenTheApplicationReturns) {
+  Fixture fixture(false, true, LongEnqueueAhead());
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 5).ok());
+  ASSERT_EQ(fixture.session->video.enqueued.size(), 5U);
+  fixture.session->video.requires_flush = true;
+  fixture.session->video.can_resume = false;
+  fixture.session->video.status = absl::InternalError("interrupted");
+  FakeSession::Fire(fixture.session->video_wake);
+  fixture.Run();
+  EXPECT_EQ(fixture.session->video.flushes, 0);
+
+  fixture.session->video.can_resume = true;
+  ASSERT_TRUE(fixture.session->resumption_wake);
+  fixture.session->resumption_wake();
+  fixture.Run();
+  EXPECT_EQ(fixture.session->video.flushes, 1);
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 5U);
+  EXPECT_TRUE(fixture.recorder->Errors().empty());
+}
+
+TEST(SampleBufferPlayerBackgroundTest,
+     KeepsAudioAndTheClockRunningWhileVideoCannotDecode) {
+  Fixture fixture(true, false, LongEnqueueAhead());
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 10).ok());
+  ASSERT_TRUE(fixture.Write(kAudio, 0, 40).ok());
+  ASSERT_TRUE(fixture.session->running);
+  const size_t shown = fixture.session->video.enqueued.size();
+  fixture.session->video.requires_flush = true;
+  fixture.session->video.can_resume = false;
+  fixture.session->video.status = absl::InternalError("interrupted");
+  fixture.session->now = MediaTime::FromMilliseconds(40);
+  ASSERT_TRUE(fixture.Write(kVideo, 10, 5).ok());
+  EXPECT_TRUE(fixture.session->running);
+  EXPECT_EQ(fixture.session->video.enqueued.size(), shown);
+  EXPECT_EQ(fixture.session->video.flushes, 0);
+  EXPECT_TRUE(fixture.recorder->Errors().empty());
+
+  fixture.session->video.can_resume = true;
+  fixture.session->resumption_wake();
+  fixture.Run();
+  EXPECT_EQ(fixture.session->video.flushes, 1);
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 15U);
+  EXPECT_TRUE(fixture.recorder->Errors().empty());
+}
+
+TEST(SampleBufferPlayerBackgroundTest,
+     ARefeedContinuesWhenTheRendererIsReadyAgain) {
+  Fixture fixture(false, true, LongEnqueueAhead());
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 5).ok());
+  fixture.session->video.requires_flush = true;
+  fixture.session->video.capacity = 2;
+  fixture.session->resumption_wake();
+  fixture.Run();
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 2U);
+  ASSERT_TRUE(fixture.session->video_wake);
+  fixture.session->video.capacity = -1;
+  FakeSession::Fire(fixture.session->video_wake);
+  fixture.Run();
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 5U);
+  EXPECT_TRUE(fixture.recorder->Errors().empty());
+}
+
+TEST(SampleBufferPlayerBackgroundTest, AStoppedPlayerStopsWatching) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.session->resumption_wake);
+  ASSERT_TRUE(fixture.player->Stop().ok());
+  EXPECT_FALSE(fixture.session->resumption_wake);
+}
+
+uint32_t StressSeed() { return 20261223; }
+
+void SeekAndExpectNothingStale(Fixture& fixture, MediaTime position) {
+  const int flushes = fixture.session->video.flushes;
+  const size_t grants = fixture.recorder->Grants(kVideo).size();
+  const SeekTicket stale = fixture.ticket_;
+  fixture.Seek(position);
+  ASSERT_EQ(fixture.session->video.flushes, flushes + 1);
+  ASSERT_GT(fixture.recorder->Grants(kVideo).size(), grants);
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 1, stale).ok());
+  ASSERT_TRUE(fixture.session->video.enqueued.empty());
+  ASSERT_EQ(fixture.session->now, position);
+}
+
+void SeekAndRefill(Fixture& fixture, size_t target, size_t count) {
+  const std::vector<EncodedSample>& samples = fixture.video.samples;
+  const MediaTime position =
+      ToMediaTime(samples[target].pts, Rounding::kNearest)
+          .value_or(MediaTime::Unknown());
+  while (target > 0 && !samples[target].key_frame) {
+    --target;
+  }
+  ASSERT_NO_FATAL_FAILURE(SeekAndExpectNothingStale(fixture, position));
+  ASSERT_TRUE(fixture.Write(kVideo, target, count).ok());
+  ASSERT_EQ(fixture.session->video.enqueued.size(),
+            std::min(count, samples.size() - target));
+}
+
+TEST(SampleBufferPlayerStressTest,
+     AHundredRandomSeeksNeverStallOrShowAStaleFrame) {
+  Fixture fixture(false, true, LongEnqueueAhead());
+  std::mt19937 random(StressSeed());
+  std::uniform_int_distribution<size_t> pick(0,
+                                             fixture.video.samples.size() - 1);
+  for (int seek = 0; seek < 100; ++seek) {
+    SCOPED_TRACE(seek);
+    const size_t target = pick(random);
+    ASSERT_NO_FATAL_FAILURE(
+        SeekAndRefill(fixture, target, 1 + (pick(random) % 8)));
+  }
+  EXPECT_TRUE(fixture.recorder->Errors().empty());
 }
 
 TEST(SampleBufferPlayerControlTest, ValidatesItsArguments) {

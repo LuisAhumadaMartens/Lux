@@ -47,6 +47,11 @@ class VideoFrameSource {
       MediaTime fallback) noexcept {
     return TakeDueFrame(fallback);
   }
+  virtual std::optional<DecodedVideoFrame> TakeDueFrameAhead(
+      TimeDelta lead, MediaTime fallback) noexcept {
+    static_cast<void>(lead);
+    return TakeDueFrameAtCurrentTime(fallback);
+  }
 };
 
 struct DisplayBox {

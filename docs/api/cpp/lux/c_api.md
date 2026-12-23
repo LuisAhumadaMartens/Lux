@@ -101,7 +101,8 @@ returns `LUX_STATUS_UNSUPPORTED`.
 
 A renderer sends input with `lux_ui_dispatch` and `lux_ui_dispatch_key`, and
 reports the platform's presentation mode with `lux_ui_notify_presentation` and the widest colour gamut it shows with
-`lux_ui_report_gamut`. An
+`lux_ui_report_gamut`. A host
+whose ad provider it runs itself reports that provider's events with `lux_ui_report_ad_event`. An
 application adds its own controls with `lux_ui_register_control` and changes
 them with `lux_ui_update_control`.
 Output is pulled. `lux_ui_take_frame` pins the latest snapshot,
@@ -504,6 +505,38 @@ Reserved for future use. Set it to zero.
 \var lux_ui_intent::value
 The floating-point operand, which must be finite for a kind that uses it. A kind that does not use it ignores it.
 
+\struct lux_ui_ad_event
+One event that the host's ad provider observed, reported so that the UI enters, follows and leaves ad mode.
+
+\typedef lux_ui_ad_event
+The UI ad event structure.
+
+\var lux_ui_ad_event::struct_size
+The caller-supplied size, at least `sizeof(lux_ui_ad_event)`.
+
+\var lux_ui_ad_event::type
+The event, as a `LUX_UI_AD_EVENT_*` value.
+
+\var lux_ui_ad_event::flags
+A combination of `LUX_UI_AD_FLAG_*` values. The two provider flags describe the provider and are read when a break or a
+creative starts.
+
+\var lux_ui_ad_event::pod_position
+The position of the creative in its pod, counted from zero.
+
+\var lux_ui_ad_event::pod_size
+The number of creatives in the pod, or zero when the provider does not say.
+
+\var lux_ui_ad_event::reserved
+Set to zero.
+
+\var lux_ui_ad_event::position_seconds
+The position in the creative, read for `LUX_UI_AD_EVENT_PROGRESS`. A negative or non-finite value means unknown.
+
+\var lux_ui_ad_event::skip_offset_seconds
+The position from which the creative can be skipped, read for `LUX_UI_AD_EVENT_AD_START`. A negative or non-finite value
+means that it cannot be skipped.
+
 \struct lux_ui_frame
 The result of taking a frame: the section versions of the pinned snapshot and the sections that changed.
 
@@ -853,7 +886,15 @@ Select the theme tokens section: the value of every token of the resolved theme,
 in the selected palette.
 
 \def LUX_UI_SECTION_THEME_ICONS
-Select the theme icons section: the path commands and attributes of every replaceable icon.
+Select the theme icons section: the path commands and attributes of every replaceable icon and of every decoration of the
+theme.
+
+\def LUX_UI_SECTION_THEME_ANIMATIONS
+Select the theme animations section: the tracks and keyframes of every animation slot that the theme fills in the active
+motion context, with every colour in the selected palette.
+
+\def LUX_UI_SECTION_THEME_SURFACES
+Select the theme surfaces section: every surface and filter stack of the theme, with every colour in the selected palette.
 
 \def LUX_UI_GAMUT_SRGB
 The renderer shows sRGB only.
@@ -863,6 +904,36 @@ The display and the renderer show Display P3.
 
 \def LUX_UI_GAMUT_REC2020
 The display and the renderer show Rec. 2020.
+
+\def LUX_UI_AD_EVENT_BREAK_START
+A linear ad break started and the content is held. The UI enters ad mode.
+
+\def LUX_UI_AD_EVENT_AD_START
+A creative of the break started. It carries the pod position and the skip offset.
+
+\def LUX_UI_AD_EVENT_PROGRESS
+The creative advanced. It drives the skip countdown.
+
+\def LUX_UI_AD_EVENT_SKIPPABLE_STATE_CHANGE
+The creative became skippable, when `LUX_UI_AD_FLAG_SKIPPABLE` is set.
+
+\def LUX_UI_AD_EVENT_PAUSE
+The creative paused.
+
+\def LUX_UI_AD_EVENT_RESUME
+The creative resumed.
+
+\def LUX_UI_AD_EVENT_BREAK_END
+The break ended. The UI leaves ad mode.
+
+\def LUX_UI_AD_FLAG_SKIPPABLE
+The creative can be skipped now.
+
+\def LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI
+The provider draws its own ad controls, so the UI draws only the ad band.
+
+\def LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP
+The provider draws its own Skip control.
 
 \def LUX_UI_PRESENTATION_INLINE
 Inline presentation mode.
@@ -1079,6 +1150,15 @@ enabled. It uses no operand.
 \def LUX_UI_INTENT_AD_CLICK_THROUGH
 Asks to open the advertiser's page for the ad; the UI emits `LUX_UI_EFFECT_AD_CLICK_THROUGH` when its
 `ad_learn_more` control is enabled. It uses no operand.
+
+\def LUX_UI_INTENT_POINTER_TRACK_DISTANCE
+Reports the distance in logical pixels from the pointer to the progress track, for a theme whose `ui.progress.wake` is
+`hover` or `proximity`. It uses the `value` operand: zero or less means the pointer is over the track. A `POINTER_LEFT`
+intent clears it. The value must be finite.
+
+\def LUX_UI_INTENT_CYCLE_TIME_MODE
+Asks to advance the time display to the next mode in `ui.time.toggle`, wrapping at the end. It does nothing when that
+setting is empty. It uses no operand.
 
 \fn uint32_t lux_c_api_version(void)
 Returns the ABI version implemented by the library.
@@ -1392,6 +1472,18 @@ Reads the muted state as zero or one.
 \fn lux_status lux_player_set_muted(lux_handle player, uint8_t muted)
 Sets the muted state from zero or one.
 
+\fn lux_status lux_player_set_video_output(lux_handle player, void* native_window)
+Gives the player the native window to draw video into, or detaches the current
+one when the pointer is null. On Android the pointer is an `ANativeWindow*`; on
+Apple platforms it is a `CALayer*` that hosts the video layer. The
+player takes its own reference before it returns, so the caller may release its
+reference straight away. After the call returns, whatever the status, the player
+no longer draws into the previous window. The window stays attached across loads
+and source changes, and `lux_player_destroy` detaches it. Returns
+`LUX_STATUS_UNSUPPORTED` when the port does not take a window and
+`LUX_STATUS_INVALID_ARGUMENT` when the port refuses it, in which case no window
+is attached. See [ADR-0076](../../../adr/0076-draw-android-video-into-the-application-window.md).
+
 \fn lux_status lux_player_get_playback_rate(lux_handle player, double* rate)
 Reads the playback rate.
 
@@ -1593,6 +1685,20 @@ applies when a theme is attached. A call that changes nothing publishes nothing.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` when `gamut` is not a `LUX_UI_GAMUT_*` value. Returns
 `LUX_STATUS_UNSUPPORTED` when the theme cannot be resolved in the palette, in which case the previous palette stays.
+Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's
+owner thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
+
+\fn lux_status lux_ui_report_ad_event(lux_ui_handle ui, const lux_ui_ad_event* event)
+Reports one event of the host's ad provider to the UI.
+
+Report the events of linear breaks only, in the order the provider raised them, from
+`LUX_UI_AD_EVENT_BREAK_START` to `LUX_UI_AD_EVENT_BREAK_END`. A creative that plays beside the content must not be
+reported. While the UI is in ad mode, play and pause requests arrive from `lux_ui_poll_effect` as
+`LUX_UI_EFFECT_AD_PAUSE` and `LUX_UI_EFFECT_AD_RESUME` and do not reach the player, and the host applies them to its
+provider. Pause and resume events confirm the change. A progress, skippable, pause, resume or end event outside a break
+changes nothing.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` when `event` is null, its size is too small, or its type or flags are unknown.
 Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's
 owner thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
 

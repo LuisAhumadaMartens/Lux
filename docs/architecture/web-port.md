@@ -199,9 +199,10 @@ posts.
   written only after its signature and size check, and each JSON record is rebuilt from an explicit schema in
   `browser-evidence.mjs`. The schema coerces every field with `Number()` or `Boolean()` or maps it onto a fixed
   set of known values, and it drops everything else, so the file holds counts, flags and fixture names but no
-  text from the page. The suite gives its SafariDriver process up to 60 seconds to report readiness.
-  A startup timeout reports the most recent probe failure when one is available. The suite also reports
-  driver launch failures and early exits.
+  text from the page. The suite gives each SafariDriver process up to 60 seconds to report readiness.
+  If a process does not become ready or exits early, the suite kills it and starts another, up to three in total,
+  and logs each failed attempt. The last startup timeout reports the most recent probe failure when one is
+  available.
   Set `LUX_SAFARIDRIVER_URL` to use a driver that is already running.
   The pointer click comes from a WebDriver action, so the browser reports it as trusted.
   The WebDriver client has its own test against a fake driver (`node --test scripts/webdriver.test.mjs`). The

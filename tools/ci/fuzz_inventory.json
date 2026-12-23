@@ -374,6 +374,17 @@
       ]
     },
     {
+      "name": "Theme fonts",
+      "sources": [
+        "umbra/theme/font_sanitiser.cc",
+        "umbra/theme/font_sfnt.cc",
+        "umbra/theme/font_spdx.cc"
+      ],
+      "targets": [
+        "theme_font_fuzzer"
+        ]
+      },
+      {
       "name": "Theme manifests and token files",
       "sources": [
         "umbra/base/json.cc",
@@ -385,6 +396,18 @@
       ],
       "targets": [
         "theme_manifest_fuzzer"
+      ]
+    },
+    {
+      "name": "Theme resolution",
+      "sources": [
+        "umbra/theme/animation_easing.cc",
+        "umbra/theme/animation_resolve.cc",
+        "umbra/theme/contrast.cc",
+        "umbra/theme/resolver.cc"
+      ],
+      "targets": [
+        "theme_resolver_fuzzer"
       ]
     },
     {
@@ -541,6 +564,18 @@
         "penumbra/desktop/worker_decoder.cc"
       ],
       "reason": "Runs another decoder on a worker thread; its inputs are fuzzed through ffmpeg_decoder_fuzzer."
+    },
+    {
+      "sources": [
+        "penumbra/android/audio/audio_decoder.cc"
+      ],
+      "reason": "Hands samples to MediaCodec and parses no container or codec bytes itself; audio_codec_input.cc reads the codec configuration with the umbra::codec functions that codec_config_fuzzer runs."
+    },
+    {
+      "sources": [
+        "penumbra/android/video/video_decoder.cc"
+      ],
+      "reason": "Hands samples to MediaCodec and parses no bytes itself; codec_input.cc converts them with the umbra::codec functions that codec_config_fuzzer runs."
     },
     {
       "sources": [

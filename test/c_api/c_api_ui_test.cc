@@ -77,6 +77,19 @@ penumbra::StreamConfig VideoStreamConfig() {
   return stream;
 }
 
+lux_ui_ad_event AdEvent(uint32_t type, uint32_t flags = 0, double position = -1,
+                        double skip_offset = -1) {
+  lux_ui_ad_event event{};
+  event.struct_size = sizeof(event);
+  event.type = type;
+  event.flags = flags;
+  event.pod_position = 1;
+  event.pod_size = 3;
+  event.position_seconds = position;
+  event.skip_offset_seconds = skip_offset;
+  return event;
+}
+
 lux_ui_intent Intent(uint32_t kind, int32_t argument = 0, double value = 0) {
   lux_ui_intent intent{};
   intent.struct_size = sizeof(intent);
@@ -278,6 +291,27 @@ TEST_F(CApiUiTest, RightToLeftLayoutChangesTheBarAtTheNextFrame) {
   EXPECT_TRUE(Has(modes, R"("control_bar_rtl":false)"));
 }
 
+TEST_F(CApiUiTest, TheVideoFitFollowsTheSettingAtTheNextFrame) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("video_fit":"contain")"));
+
+  constexpr std::string_view kKey = "ui.video.fit";
+  constexpr std::string_view kCover = "cover";
+  ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
+                             kCover.data(), kCover.size()),
+            LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("video_fit":"cover")"));
+
+  constexpr std::string_view kStretch = "stretch";
+  ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
+                             kStretch.data(), kStretch.size()),
+            LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("video_fit":"stretch")"));
+}
+
 TEST_F(CApiUiTest, APlayerHasAtMostOneUi) {
   const lux_ui_handle first = CreateUi();
   lux_ui_config config{};
@@ -467,7 +501,7 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   const double infinity = std::numeric_limits<double>::infinity();
   const std::vector<lux_ui_intent> invalid = {
-      Intent(LUX_UI_INTENT_AD_CLICK_THROUGH + 1U),
+      Intent(LUX_UI_INTENT_CYCLE_TIME_MODE + 1U),
       Intent(LUX_UI_INTENT_NAVIGATE, LUX_UI_DIRECTION_RIGHT + 1),
       Intent(LUX_UI_INTENT_NAVIGATE, -1),
       Intent(LUX_UI_INTENT_MOVE_FOCUS, 9),
@@ -481,7 +515,9 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
       Intent(LUX_UI_INTENT_SEEK_TO_FRACTION, 0, nan),
       Intent(LUX_UI_INTENT_SCRUB_BEGIN, 0, infinity),
       Intent(LUX_UI_INTENT_SCRUB_MOVE, 0, -infinity),
-      Intent(LUX_UI_INTENT_SET_VOLUME, 0, nan)};
+      Intent(LUX_UI_INTENT_SET_VOLUME, 0, nan),
+      Intent(LUX_UI_INTENT_POINTER_TRACK_DISTANCE, 0, nan),
+      Intent(LUX_UI_INTENT_POINTER_TRACK_DISTANCE, 0, infinity)};
   for (const lux_ui_intent& intent : invalid) {
     EXPECT_EQ(lux_ui_dispatch(ui, &intent), LUX_STATUS_INVALID_ARGUMENT)
         << intent.kind << " " << intent.argument;
@@ -507,7 +543,7 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
 TEST_F(CApiUiTest, EveryIntentKindIsAccepted) {
   const lux_ui_handle ui = CreateUi();
   SetSource();
-  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_AD_CLICK_THROUGH; ++kind) {
+  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_CYCLE_TIME_MODE; ++kind) {
     int32_t argument = 0;
     if (kind == LUX_UI_INTENT_ACTIVATE || kind == LUX_UI_INTENT_FOCUS_CONTROL ||
         kind == LUX_UI_INTENT_ACTIVATE_CUSTOM) {
@@ -975,6 +1011,87 @@ TEST_F(CApiUiTest, AdPlaybackIntentsPollProviderEffectsEvenWithIdleContent) {
   EXPECT_GT(resumed.effect.sequence, held.effect.sequence);
 }
 
+TEST_F(CApiUiTest, ReportedAdEventsDriveAdMode) {
+  const lux_ui_handle ui = CreateUi();
+  constexpr uint32_t kFlags = LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI;
+  const auto start = AdEvent(LUX_UI_AD_EVENT_AD_START, kFlags, -1, 5);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &start), LUX_STATUS_OK);
+  Take(ui);
+  std::string modes = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(modes, R"("ad":{"active":true)")) << modes;
+  EXPECT_TRUE(Has(modes, R"("skip":"waiting")")) << modes;
+  EXPECT_TRUE(Has(modes, R"("countdown_seconds":5)")) << modes;
+  EXPECT_TRUE(Has(modes, R"("pod_index":2,"pod_size":3)")) << modes;
+
+  const auto progress = AdEvent(LUX_UI_AD_EVENT_PROGRESS, kFlags, 2.5);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &progress), LUX_STATUS_OK);
+  Take(ui);
+  modes = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(modes, R"("phase":"playing")")) << modes;
+  EXPECT_TRUE(Has(modes, R"("countdown_seconds":3)")) << modes;
+
+  const auto skippable = AdEvent(LUX_UI_AD_EVENT_SKIPPABLE_STATE_CHANGE,
+                                 kFlags | LUX_UI_AD_FLAG_SKIPPABLE);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &skippable), LUX_STATUS_OK);
+  Take(ui);
+  modes = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(modes, R"("skip":"available")")) << modes;
+
+  uint8_t handled = 0;
+  ASSERT_EQ(lux_ui_dispatch_key(ui, "k", 1, &handled), LUX_STATUS_OK);
+  EXPECT_EQ(handled, 1);
+  Polled polled = Poll(ui);
+  ASSERT_TRUE(polled.available);
+  EXPECT_EQ(polled.effect.kind, static_cast<uint32_t>(LUX_UI_EFFECT_AD_PAUSE));
+  uint8_t paused = 0;
+  ASSERT_EQ(lux_player_get_paused(player_handle_, &paused), LUX_STATUS_OK);
+  EXPECT_EQ(paused, 1);
+
+  const auto pause = AdEvent(LUX_UI_AD_EVENT_PAUSE, kFlags);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &pause), LUX_STATUS_OK);
+  ASSERT_EQ(lux_ui_dispatch_key(ui, "k", 1, &handled), LUX_STATUS_OK);
+  polled = Poll(ui);
+  ASSERT_TRUE(polled.available);
+  EXPECT_EQ(polled.effect.kind, static_cast<uint32_t>(LUX_UI_EFFECT_AD_RESUME));
+  const auto resume = AdEvent(LUX_UI_AD_EVENT_RESUME, kFlags);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &resume), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("phase":"playing")"));
+
+  const auto end = AdEvent(LUX_UI_AD_EVENT_BREAK_END);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &end), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("ad":{"active":false)"));
+}
+
+TEST_F(CApiUiTest, ABreakStartOffersNoSkipUntilTheCreativeStarts) {
+  const lux_ui_handle ui = CreateUi();
+  const auto start = AdEvent(LUX_UI_AD_EVENT_BREAK_START,
+                             LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP, -1, 5);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &start), LUX_STATUS_OK);
+  Take(ui);
+  const std::string modes = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(modes, R"("ad":{"active":true)")) << modes;
+  EXPECT_TRUE(Has(modes, R"("skip":"not_skippable")")) << modes;
+  EXPECT_TRUE(Has(modes, R"("phase":"loading")")) << modes;
+}
+
+TEST_F(CApiUiTest, AdEventsValidateTheirArguments) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_EQ(lux_ui_report_ad_event(ui, nullptr), LUX_STATUS_INVALID_ARGUMENT);
+  auto event = AdEvent(LUX_UI_AD_EVENT_BREAK_START);
+  event.struct_size = sizeof(event) - 1U;
+  EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
+  event = AdEvent(LUX_UI_AD_EVENT_BREAK_END + 1);
+  EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
+  event = AdEvent(LUX_UI_AD_EVENT_BREAK_START, 8);
+  EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(Take(ui).changed_sections, 0U);
+  event = AdEvent(LUX_UI_AD_EVENT_BREAK_START);
+  EXPECT_EQ(lux_ui_report_ad_event(0, &event), LUX_STATUS_INVALID_HANDLE);
+}
+
 TEST_F(CApiUiTest, ACustomControlIsHiddenDuringAnAdBreak) {
   const lux_ui_handle ui = CreateUi();
   constexpr std::string_view kName = "share";
@@ -1117,13 +1234,6 @@ class CApiUiThemeTest : public CApiUiTest {
     return parsed.ok() ? *std::move(parsed) : Json{};
   }
 
-  static const Json::Object& Members(const Json& value) {
-    static const Json::Object kNone;
-    const auto* object = std::get_if<Json::Object>(&value.value);
-    EXPECT_NE(object, nullptr);
-    return object == nullptr ? kNone : *object;
-  }
-
   static std::string StringOf(const Json* value) {
     const auto* text =
         value == nullptr ? nullptr : std::get_if<std::string>(&value->value);
@@ -1162,26 +1272,42 @@ class CApiUiThemeTest : public CApiUiTest {
     return {};
   }
 
-  static std::vector<std::string> ColourSpaces(lux_ui_handle ui) {
-    const Json document = Parsed(Read(ui, LUX_UI_SECTION_THEME_TOKENS));
-    const Json* tokens = document.Find("tokens");
-    std::vector<std::string> spaces;
-    for (const umbra::base::JsonMember& member : Members(*tokens)) {
-      const Json* value = member.value.Find("value");
-      if (StringOf(member.value.Find("type")) == "color") {
-        spaces.push_back(StringOf(value->Find("space")));
-      } else if (StringOf(member.value.Find("type")) == "shadow") {
-        for (const Json& layer : std::get<Json::Array>(value->value)) {
-          spaces.push_back(StringOf(layer.Find("color")->Find("space")));
+  static void CollectSpaces(const Json& value,
+                            std::vector<std::string>& spaces) {
+    if (const auto* object = std::get_if<Json::Object>(&value.value)) {
+      for (const umbra::base::JsonMember& member : *object) {
+        if (member.key == "space") {
+          spaces.push_back(StringOf(&member.value));
         }
+        CollectSpaces(member.value, spaces);
       }
+    } else if (const auto* array = std::get_if<Json::Array>(&value.value)) {
+      for (const Json& item : *array) {
+        CollectSpaces(item, spaces);
+      }
+    }
+  }
+
+  static std::vector<std::string> ColourSpaces(lux_ui_handle ui) {
+    std::vector<std::string> spaces;
+    for (const uint32_t section :
+         {LUX_UI_SECTION_THEME_TOKENS, LUX_UI_SECTION_THEME_ANIMATIONS,
+          LUX_UI_SECTION_THEME_SURFACES}) {
+      std::vector<std::string> found;
+      CollectSpaces(Parsed(Read(ui, section)), found);
+      EXPECT_FALSE(found.empty()) << section;
+      spaces.insert(spaces.end(), found.begin(), found.end());
     }
     return spaces;
   }
 
-  static constexpr uint32_t kThemeBits = (1U << LUX_UI_SECTION_THEME_PALETTE) |
-                                         (1U << LUX_UI_SECTION_THEME_TOKENS) |
-                                         (1U << LUX_UI_SECTION_THEME_ICONS);
+  static constexpr uint32_t kColourBits =
+      (1U << LUX_UI_SECTION_THEME_PALETTE) |
+      (1U << LUX_UI_SECTION_THEME_TOKENS) |
+      (1U << LUX_UI_SECTION_THEME_ANIMATIONS) |
+      (1U << LUX_UI_SECTION_THEME_SURFACES);
+  static constexpr uint32_t kThemeBits =
+      kColourBits | (1U << LUX_UI_SECTION_THEME_ICONS);
 };
 
 TEST_F(CApiUiThemeTest,
@@ -1245,8 +1371,7 @@ TEST_F(CApiUiThemeTest,
               0.80323, 1.5e-5);
   ASSERT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3), LUX_STATUS_OK);
   const lux_ui_frame second = Take(ui);
-  EXPECT_EQ(second.changed_sections, Bit(LUX_UI_SECTION_THEME_PALETTE) |
-                                         Bit(LUX_UI_SECTION_THEME_TOKENS));
+  EXPECT_EQ(second.changed_sections, kColourBits);
   EXPECT_GT(Version(second, LUX_UI_SECTION_THEME_PALETTE),
             Version(first, LUX_UI_SECTION_THEME_PALETTE));
   EXPECT_GT(Version(second, LUX_UI_SECTION_THEME_TOKENS),
@@ -1267,8 +1392,7 @@ TEST_F(CApiUiThemeTest,
       "display-p3");
 
   ASSERT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020), LUX_STATUS_OK);
-  EXPECT_EQ(Take(ui).changed_sections, Bit(LUX_UI_SECTION_THEME_PALETTE) |
-                                           Bit(LUX_UI_SECTION_THEME_TOKENS));
+  EXPECT_EQ(Take(ui).changed_sections, kColourBits);
   for (const std::string& space : ColourSpaces(ui)) {
     EXPECT_EQ(space, "rec2020");
   }
@@ -1346,6 +1470,34 @@ TEST_F(CApiUiThemeTest, TheNewerSectionsStayChangedForARendererThatAsksLater) {
       lux_ui_read_section(ui, LUX_UI_SECTION_THEME_TOKENS, nullptr, &size),
       LUX_STATUS_BUFFER_TOO_SMALL);
   EXPECT_GT(size, 0U);
+}
+
+TEST_F(CApiUiThemeTest, ARendererBuiltForThreeThemeSectionsSeesNoLaterSection) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  lux_ui_frame frame{};
+  frame.struct_size = static_cast<uint32_t>(
+      offsetof(lux_ui_frame, section_versions) +
+      ((LUX_UI_SECTION_THEME_ICONS + 1U) * sizeof(uint64_t)));
+  ASSERT_EQ(lux_ui_take_frame(ui, &frame), LUX_STATUS_OK);
+  EXPECT_EQ(frame.changed_sections, kAllSections |
+                                        Bit(LUX_UI_SECTION_THEME_PALETTE) |
+                                        Bit(LUX_UI_SECTION_THEME_TOKENS) |
+                                        Bit(LUX_UI_SECTION_THEME_ICONS));
+  EXPECT_EQ(Version(frame, LUX_UI_SECTION_THEME_ANIMATIONS), 0U);
+  EXPECT_EQ(Version(frame, LUX_UI_SECTION_THEME_SURFACES), 0U);
+}
+
+TEST_F(CApiUiThemeTest, TheAnimationAndSurfaceSectionsCrossTheAbi) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  Take(ui);
+  const Json animations = Parsed(Read(ui, LUX_UI_SECTION_THEME_ANIMATIONS));
+  EXPECT_NE(animations.Find("animations")->Find("controls.show"), nullptr);
+  const Json surfaces = Parsed(Read(ui, LUX_UI_SECTION_THEME_SURFACES));
+  EXPECT_EQ(StringOf(surfaces.Find("surfaces")->Find("dock")->Find("filter")),
+            "frost");
+  EXPECT_NE(surfaces.Find("filters")->Find("frost"), nullptr);
 }
 
 TEST_F(CApiUiThemeTest, APinnedFrameKeepsItsPaletteWhileTheGamutChanges) {

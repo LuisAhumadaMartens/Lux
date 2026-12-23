@@ -4098,6 +4098,36 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ui.controls.idle",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "hidden",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "hidden",
+        "description": "Hide the whole control layer, track included, when the controls hide."
+      },
+      {
+        "value": "progress",
+        "description": "Keep the progress track visible when the controls hide."
+      }
+    ],
+    "description": "What remains of the control layer after the controls auto-hide.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
     "key": "ui.controls.order",
     "group": "ui",
     "kind": "string_list",
@@ -4453,6 +4483,193 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ui.progress.knob",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "always",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "always",
+        "description": "Show the knob whether or not the track is awake."
+      },
+      {
+        "value": "awake",
+        "description": "Show the knob only while the track is awake."
+      },
+      {
+        "value": "never",
+        "description": "Never show the knob."
+      }
+    ],
+    "description": "When the progress track shows its knob.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "required"
+  },
+  {
+    "key": "ui.progress.preview",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "time",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "none",
+        "description": "Show no preview while scrubbing or hovering."
+      },
+      {
+        "value": "time",
+        "description": "Show the target time."
+      },
+      {
+        "value": "thumbnail",
+        "description": "Show a thumbnail with the target time."
+      }
+    ],
+    "description": "What the progress track previews at the pointer or scrub position.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "required"
+  },
+  {
+    "key": "ui.progress.proximity_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 24,
+    "minimum": 0,
+    "maximum": 512,
+    "rangeMessage": "ui.progress.proximity_px must be between 0 and 512 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Distance in logical pixels from the progress track within which the pointer wakes it when `ui.progress.wake` is `proximity`.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
+    "key": "ui.progress.rest",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "buffered",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "hidden",
+        "description": "Draw no track while it is at rest."
+      },
+      {
+        "value": "line",
+        "description": "Draw the track line without the buffered range while it is at rest."
+      },
+      {
+        "value": "buffered",
+        "description": "Draw the track line with the buffered range while it is at rest."
+      }
+    ],
+    "description": "How the progress track looks while it is not awake.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "required"
+  },
+  {
+    "key": "ui.progress.segments",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "none",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "none",
+        "description": "Draw one continuous track."
+      },
+      {
+        "value": "chapters",
+        "description": "Split the track at chapter boundaries."
+      }
+    ],
+    "description": "Whether the progress track is split into segments.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "required"
+  },
+  {
+    "key": "ui.progress.wake",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "always",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "always",
+        "description": "The track is always awake while it is shown."
+      },
+      {
+        "value": "hover",
+        "description": "The track wakes while the pointer is over it."
+      },
+      {
+        "value": "proximity",
+        "description": "The track wakes while the pointer is within `ui.progress.proximity_px` of it."
+      }
+    ],
+    "description": "What wakes the progress track from its resting look. On touch and television layouts, where no pointer hovers, a track that wakes on hover or proximity is awake whenever the controls are visible.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "required"
+  },
+  {
     "key": "ui.spatial_navigation",
     "group": "ui",
     "kind": "enum",
@@ -4504,6 +4721,27 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": ""
+  },
+  {
+    "key": "ui.surface.glass.enabled",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether control surfaces draw as glass when the renderer supports it. Renderers that cannot draw glass use the solid surface.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
   },
   {
     "key": "ui.theme.id",
@@ -4633,5 +4871,102 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": ""
+  },
+  {
+    "key": "ui.time.mode",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "elapsed_total",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "elapsed_total",
+        "description": "Elapsed time and total duration."
+      },
+      {
+        "value": "elapsed_remaining",
+        "description": "Elapsed time and time remaining."
+      },
+      {
+        "value": "split_total",
+        "description": "Elapsed time at one end of the track and total duration at the other."
+      },
+      {
+        "value": "split_remaining",
+        "description": "Elapsed time at one end of the track and time remaining at the other."
+      },
+      {
+        "value": "remaining",
+        "description": "Time remaining only."
+      }
+    ],
+    "description": "How the time display reads before the viewer cycles it.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "required"
+  },
+  {
+    "key": "ui.time.toggle",
+    "group": "ui",
+    "kind": "string_list",
+    "control": "list",
+    "default": [],
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "The `ui.time.mode` values that a click on the time display cycles through, in order, wrapping at the end. Names that are not time modes are ignored. The empty default makes the time display inert.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
+    "key": "ui.video.fit",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "contain",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "contain",
+        "description": "Show the whole picture inside the box and leave the rest to the fill."
+      },
+      {
+        "value": "cover",
+        "description": "Fill the box with the picture and crop what falls outside it."
+      },
+      {
+        "value": "stretch",
+        "description": "Distort the picture to the box."
+      }
+    ],
+    "description": "How the picture sits in the player box. Captions and controls are laid out in the box, so cover never pushes a caption out of view. A theme sets it with the manifest member fit. Apple and Android apply it once their presenters land.",
+    "apply": "live",
+    "audience": "end_user",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
   }
 ];

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 
-import { WebDriverError, WebDriverPage, WebDriverSession, pageErrorScript, waitForWebDriver } from "./webdriver.mjs";
+import {
+  WebDriverError, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript, waitForWebDriver,
+} from "./webdriver.mjs";
 
 const requests = [];
 let server;
@@ -102,6 +105,83 @@ test("driver readiness cancels an unanswered status request when the child exits
   }
 });
 
+function fakeDriver() {
+  const driver = new EventEmitter();
+  driver.signals = [];
+  driver.kill = (signal) => driver.signals.push(signal);
+  return driver;
+}
+
+function starter(...behaviours) {
+  const drivers = [];
+  return {
+    drivers,
+    async start() {
+      const driver = fakeDriver();
+      drivers.push(driver);
+      behaviours.shift()?.(driver);
+      return { driver, endpoint };
+    },
+  };
+}
+
+const exits = (driver) => {
+  onStatusRequest = () => {
+    onStatusRequest = undefined;
+    driver.emit("exit", null, "SIGSEGV");
+  };
+};
+
+test("driver launch returns the first driver that reports ready and leaves it running", async () => {
+  statusReplies = [[200, { ready: true }]];
+  const { drivers, start } = starter();
+  const launched = await launchWebDriver(start, { attempts: 3 });
+  assert.equal(launched.driver, drivers[0]);
+  assert.equal(launched.endpoint, endpoint);
+  assert.equal(drivers.length, 1);
+  assert.deepEqual(drivers[0].signals, []);
+  assert.equal(drivers[0].listenerCount("exit"), 0);
+  assert.equal(drivers[0].listenerCount("error"), 0);
+});
+
+test("driver launch kills a driver that never becomes ready and starts another", { timeout: 5000 }, async () => {
+  statusReplies = [];
+  const failures = [];
+  const { drivers, start } = starter(undefined, () => { statusReplies = [[200, { ready: true }]]; });
+  const launched = await launchWebDriver(start, {
+    attempts: 3,
+    timeout: 100,
+    onRetry: (attempt, error) => failures.push([attempt, error.message]),
+  });
+  assert.equal(launched.driver, drivers[1]);
+  assert.deepEqual(drivers[0].signals, ["SIGKILL"]);
+  assert.deepEqual(drivers[1].signals, []);
+  assert.deepEqual(failures, [[1, "WebDriver did not become ready within 100 ms"]]);
+});
+
+test("driver launch replaces a driver that exits during startup", { timeout: 1500 }, async () => {
+  statusReplies = [];
+  const failures = [];
+  const { drivers, start } = starter(exits, () => { statusReplies = [[200, { ready: true }]]; });
+  const launched = await launchWebDriver(start, {
+    attempts: 3,
+    onRetry: (attempt, error) => failures.push([attempt, error.message]),
+  });
+  assert.equal(launched.driver, drivers[1]);
+  assert.deepEqual(failures, [[1, "WebDriver exited with SIGSEGV"]]);
+});
+
+test("driver launch gives up after its last attempt and leaves no driver running", { timeout: 5000 }, async () => {
+  statusReplies = [];
+  const { drivers, start } = starter();
+  let retries = 0;
+  await assert.rejects(
+    launchWebDriver(start, { attempts: 2, timeout: 100, onRetry: () => { retries += 1; } }),
+    { message: "WebDriver did not become ready within 100 ms" });
+  assert.equal(retries, 1);
+  assert.deepEqual(drivers.map((driver) => driver.signals), [["SIGKILL"], ["SIGKILL"]]);
+});
+
 test("a session reports the browser the driver started", async () => {
   const { session } = await open();
   assert.equal(session.id, "abc");
@@ -170,7 +250,8 @@ test("evaluate runs a function with its argument and waits for promises", async 
   assert.equal(await page.evaluate(({ left, right }) => left + right, { left: 2, right: 3 }), 5);
   assert.equal(await page.evaluate(async (value) => value * 2, 21), 42);
   assert.equal(await page.evaluate(() => undefined), null);
-  assert.deepEqual(await page.evaluate("({ nested: [1, 2] })"), { nested: [1, 2] });
+  assert.deepEqual(await page.evaluate(() => ({ nested: [1, 2] })), { nested: [1, 2] });
+  await assert.rejects(page.evaluate("globalThis"), TypeError);
 });
 
 test("evaluate rejects with the page error", async () => {

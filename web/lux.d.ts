@@ -323,6 +323,7 @@ export interface LuxModule {
   readonly _lux_player_set_volume: (handle: bigint, value: number) => number;
   readonly _lux_player_get_muted: (handle: bigint, value: number) => number;
   readonly _lux_player_set_muted: (handle: bigint, value: number) => number;
+  readonly _lux_player_set_video_output: (handle: bigint, nativeWindow: number) => number;
   readonly _lux_player_get_playback_rate: (handle: bigint, value: number) => number;
   readonly _lux_player_set_playback_rate: (handle: bigint, value: number) => number;
   readonly _lux_player_get_ready_state: (handle: bigint, value: number) => number;
@@ -367,6 +368,7 @@ export interface LuxModule {
   readonly _lux_ui_dispatch_key?: (ui: bigint, key: number, keySize: number, handled: number) => number;
   readonly _lux_ui_notify_presentation?: (ui: bigint, presentation: number) => number;
   readonly _lux_ui_report_gamut?: (ui: bigint, gamut: number) => number;
+  readonly _lux_ui_report_ad_event?: (ui: bigint, event: number) => number;
   readonly _lux_ui_take_frame?: (ui: bigint, frame: number) => number;
   readonly _lux_ui_read_section?: (ui: bigint, section: number, json: number, size: number) => number;
   readonly _lux_ui_poll_effect?: (ui: bigint, effect: number, text: number, size: number, available: number) => number;

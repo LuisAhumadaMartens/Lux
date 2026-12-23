@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "umbra/base/error_catalogue.h"
+#include "umbra/ui/animation.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 
@@ -115,6 +116,44 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   section.layout = config.layout;
   section.rtl = config.rtl;
   section.control_bar_rtl = config.ControlBarRtl();
+  section.video_fit = config.video_fit;
+  return section;
+}
+
+bool TrackWokenByPointer(const UiState& state, const UiConfig& config) {
+  if (!state.track_distance_px) {
+    return false;
+  }
+  const double distance = *state.track_distance_px;
+  if (config.progress_wake == ProgressWake::kProximity) {
+    return distance <= static_cast<double>(config.progress_proximity_px);
+  }
+  return distance <= 0;
+}
+
+ProgressSection ProgressOf(const UiState& state, const UiConfig& config) {
+  ProgressSection section;
+  const bool present = !InAdBreak(state) && !InPip(state);
+  const bool chrome = ChromeVisible(state);
+  section.visible =
+      present && (chrome || config.controls_idle == IdleMode::kProgress);
+  const bool pointerless = config.layout != Layout::kDesktop;
+  bool awake = config.progress_wake == ProgressWake::kAlways ||
+               Is<scrub::Scrubbing>(state.scrub) || (pointerless && chrome) ||
+               TrackWokenByPointer(state, config);
+  if (const auto* on = std::get_if<focus::On>(&state.focus)) {
+    awake = awake || on->target == ControlId::kSeekBar;
+  }
+  section.awake = section.visible && awake;
+  section.rest = config.progress_rest;
+  section.wake = config.progress_wake;
+  section.proximity_px = config.progress_proximity_px;
+  section.knob = config.progress_knob;
+  section.segments = config.progress_segments;
+  section.preview = config.progress_preview;
+  section.idle = config.controls_idle;
+  section.time_mode = EffectiveTimeMode(state, config);
+  section.time_toggle = !config.time_toggle.empty();
   return section;
 }
 
@@ -135,7 +174,9 @@ bool VersionsDiffer(const ViewModel& lhs, const ViewModel& rhs) {
          lhs.focus.version != rhs.focus.version ||
          lhs.announcements.version != rhs.announcements.version ||
          lhs.modes.version != rhs.modes.version ||
-         lhs.layout.version != rhs.layout.version;
+         lhs.layout.version != rhs.layout.version ||
+         lhs.progress.version != rhs.progress.version ||
+         lhs.animations.version != rhs.animations.version;
 }
 
 ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
@@ -151,6 +192,10 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   next.focus = FocusOf(state, next.controls.controls, config);
   next.announcements.queue = state.announcements;
   next.modes = ModesOf(state, config);
+  next.progress = ProgressOf(state, config);
+  next.animations.give_way = AnimationGivesWay(state);
+  next.animations.starts = state.animations;
+  next.animations.loops = RunningAnimationLoops(state, config);
   Bump(next.controls, previous.controls);
   Bump(next.menu, previous.menu);
   Bump(next.seek_bar, previous.seek_bar);
@@ -158,6 +203,8 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   Bump(next.announcements, previous.announcements);
   Bump(next.modes, previous.modes);
   Bump(next.layout, previous.layout);
+  Bump(next.progress, previous.progress);
+  Bump(next.animations, previous.animations);
   return next;
 }
 

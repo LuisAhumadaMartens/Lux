@@ -9,7 +9,8 @@ import yaml
 
 from require_android_jobs import ALWAYS_JOBS as ANDROID_ALWAYS_JOBS, ANDROID_JOBS
 from require_apple_jobs import ALWAYS_JOBS, MACOS_JOBS
-from require_ci_jobs import FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JOBS
+from require_ci_jobs import (FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JOBS,
+                             REDUCED_PULL_REQUEST_JOBS)
 
 
 WORKFLOWS = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows"
@@ -24,6 +25,23 @@ class WorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.text, cls.workflow = load("ci.yml")
+
+    def test_parser_instruction_job_builds_every_budgeted_benchmark_and_gates_it(self):
+        job = self.workflow["jobs"]["parser-instructions"]
+        self.assertEqual(job["if"], "needs.changes.outputs.parser_perf == 'true'")
+        self.assertNotIn("continue-on-error", job)
+        steps = {step["name"]: step for step in job["steps"]}
+        budgets = (WORKFLOWS.parents[1] / "perf/budgets.yaml").read_text()
+        executables = set(re.findall(r"source: callgrind:([a-z_]+):", budgets))
+        self.assertTrue(executables)
+        built = shlex.split(steps["Build the parser benchmarks"]["run"].replace("\\\n", " "))
+        self.assertEqual(set(built[built.index("--target") + 1:]), executables)
+        check = steps["Check the instruction budgets"]
+        self.assertIn("check --gate ci --source callgrind", check["run"])
+        self.assertEqual(check["shell"], "bash")
+        self.assertNotIn("if", check)
+        self.assertNotIn("continue-on-error", check)
+        self.assertIn("parser-instructions", self.workflow["jobs"]["ci-ok"]["needs"])
 
     def test_pull_request_activities_and_full_run_triggers(self):
         self.assertCountEqual(
@@ -104,6 +122,13 @@ class WorkflowTest(unittest.TestCase):
                 condition = f"{prefix}needs.changes.outputs.{flag} == 'true'"
                 conditions.update(dict.fromkeys(names, condition))
         conditions["wasm"] = f"github.event_name == 'pull_request' || ({conditions['wasm']})"
+        for flag, names in REDUCED_PULL_REQUEST_JOBS.items():
+            self.assertEqual(jobs["changes"]["outputs"][flag],
+                             f"${{{{ steps.classify.outputs.{flag} }}}}")
+            conditions.update(dict.fromkeys(
+                names, "github.event_name == 'pull_request' && "
+                "needs.changes.outputs.full_ci == 'false' && "
+                f"needs.changes.outputs.{flag} == 'true'"))
         self.assertEqual(set(conditions), set(gate["needs"]))
         for name, condition in conditions.items():
             with self.subTest(job=name):
@@ -373,6 +398,25 @@ class WorkflowTest(unittest.TestCase):
         for name in ("Export C++ coverage", "Export web coverage",
                      "Upload coverage for publishing"):
             self.assertEqual(steps[name]["if"], "matrix.coverage == 'ON'")
+
+    def test_gcc_pull_request_build_matches_the_linux_gcc_matrix_leg(self):
+        build = self.workflow["jobs"]["build"]
+        job = self.workflow["jobs"]["gcc-pull-request"]
+        leg = next(entry for entry in build["strategy"]["matrix"]["include"]
+                   if entry["id"] == "linux-gcc")
+        self.assertEqual((job["env"]["CC"], job["env"]["CXX"], job["runs-on"]),
+                         (leg["cc"], leg["cxx"], leg["runner"]))
+        steps = {step["name"]: step for step in job["steps"]}
+        matrix_steps = {step["name"]: step for step in build["steps"]}
+        key = steps["Restore the vcpkg binary cache"]["with"]["key"]
+        self.assertEqual(
+            key, matrix_steps["Restore the vcpkg binary cache"]["with"]["key"]
+            .replace("${{ matrix.id }}", leg["id"])
+            .replace("${{ matrix.triplet }}", leg["triplet"]))
+        self.assertEqual(steps["Build debug"]["run"], "cmake --build --preset debug -- -k 0")
+        self.assertIn("'^shader_outputs_match_sources$' --no-tests=error",
+                      steps["Check generated shaders"]["run"])
+        self.assertEqual(steps["Upload regenerated shaders"]["if"], "failure()")
 
     def test_coverage_publishing_runs_no_pull_request_code(self):
         job = self.workflow["jobs"]["coverage"]
@@ -1017,13 +1061,59 @@ class AndroidWorkflowTest(unittest.TestCase):
         self.assertEqual(upload["if"], "failure()")
         self.assertEqual(upload["with"]["path"], "reports")
 
+    def test_instrumented_tests_run_even_when_a_native_test_failed(self):
+        steps = self.workflow["jobs"]["android-emulator"]["steps"]
+        page_size = next(step for step in steps if step.get("name") == "Check the page size")
+        self.assertIn("emulator_tests.py page-size", page_size["run"])
+        instrumented = next(step for step in steps
+                            if step.get("name") == "Run the instrumented tests")
+        self.assertEqual(instrumented["if"],
+                         f"!cancelled() && steps.{page_size['id']}.outcome == 'success'")
+
+    def test_failure_drill_runs_the_canary_only_on_request(self):
+        inputs = self.workflow["on"]["workflow_dispatch"]["inputs"]
+        self.assertEqual(str(inputs["failure_drill"]["default"]).lower(), "false")
+        steps = self.workflow["jobs"]["android-emulator"]["steps"]
+        canary = [step for step in steps
+                  if "lux_android_canary_tests" in step.get("run", "")]
+        self.assertEqual(len(canary), 1)
+        self.assertEqual(
+            canary[0]["if"],
+            "!cancelled() && inputs.failure_drill && steps.page-size.outcome == 'success'")
+        names = [step.get("name") for step in steps]
+        self.assertLess(names.index(canary[0]["name"]),
+                        names.index("Collect logcat and a screenshot"))
+
+    def test_smoke_failure_publishes_logcat(self):
+        steps = self.workflow["jobs"]["android-smoke"]["steps"]
+        text = "\n".join(step.get("run", "") for step in steps)
+        self.assertIn("adb logcat -d > reports/logcat.txt", text)
+        upload = next(step for step in steps
+                      if step.get("name") == "Upload the smoke test reports")
+        self.assertEqual(upload["if"], "failure()")
+        self.assertEqual(upload["with"]["path"], "reports")
+
+    def test_gradle_downloads_share_the_cache_of_each_build_job(self):
+        keys = set()
+        for name in ("android-aar", "android-test-build"):
+            with self.subTest(job=name):
+                restore = next(step for step in self.workflow["jobs"][name]["steps"]
+                               if step.get("id") == "cache")
+                for path in ("~/.gradle/caches/modules-2", "~/.gradle/wrapper/dists",
+                             "~/.gradle/lux-wrapper-bootstrap"):
+                    self.assertIn(path, restore["with"]["path"])
+                self.assertIn("antumbra/android/gradle/**", restore["with"]["key"])
+                keys.add(restore["with"]["key"])
+        self.assertEqual(len(keys), 2)
+
     def test_test_build_compiles_the_native_tests_and_the_instrumented_apk_for_x86_64(self):
         steps = self.workflow["jobs"]["android-test-build"]["steps"]
         text = "\n".join(step.get("run", "") for step in steps)
         for fragment in ("-DANDROID_ABI=x86_64", "-DLUX_BUILD_TESTS=ON", "-DLUX_PORT=none",
                          "--target lux_android_native_tests",
                          "-Plux.abis=x86_64 :core:assembleDebugAndroidTest",
-                         "libc++_shared.so", "lux-core-debug-androidTest.apk"):
+                         "libc++_shared.so", "lux-core-debug-androidTest.apk",
+                         "lux_android_canary_tests"):
             self.assertIn(fragment, text)
 
     def test_summary_job_checks_every_job_against_the_gate(self):
@@ -1053,7 +1143,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
     exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift"),
                                   ("web-conformance.yml", "browsers")})
     label_aware_workflows = frozenset({
-        "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
+        "ad-matrix.yml", "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
         "fuzz-continuous.yml", "live-acceptance.yml", "web-conformance.yml"})
     per_commit_workflows = frozenset({"codeql.yml"})
     pull_request_only_workflows = frozenset({"cancel-closed-pr.yml"})

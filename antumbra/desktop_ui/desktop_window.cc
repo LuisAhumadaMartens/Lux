@@ -348,6 +348,17 @@ class DesktopWindow::Impl final
 #endif
   }
 
+  void ResizeAd() {
+#ifdef LUX_DESKTOP_ADS
+    int width = 0;
+    int height = 0;
+    if (ad_session_ &&
+        SDL_GetWindowSizeInPixels(window_->window->get(), &width, &height)) {
+      ad_session_->Resize(width, height);
+    }
+#endif
+  }
+
   void ResumeAd() {
 #ifdef LUX_DESKTOP_ADS
     if (!ad_call_active_ && OnAdControlSequence() && ad_session_) {
@@ -504,6 +515,7 @@ class DesktopWindow::Impl final
         preference == umbra::settings::UiMotionReduce::kPlatform &&
         system_motion_.Reduced(driver_->NowMicros());
     ui_->SetMotion(ResolveMotion(preference, system_reduced));
+    ReportSystemMotion(*driver_, preference, system_reduced);
   }
 
   void PresentFrame(std::int64_t lead_us) {
@@ -608,6 +620,9 @@ class DesktopWindow::Impl final
       }
       DrainHostEffects();
       return !alive.Expired();
+    }
+    if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
+      ResizeAd();
     }
     if (ui_ != nullptr) {
       static_cast<void>(ui_->HandleEvent(event));

@@ -21,7 +21,7 @@ extern "C" {
 #define LUX_PLAY_ABORT 3
 
 #define LUX_UI_VIEW_MODEL_SECTION_COUNT 6U
-#define LUX_UI_SECTION_COUNT 9U
+#define LUX_UI_SECTION_COUNT 11U
 #define LUX_TIMED_METADATA_EMSG 0U
 #define LUX_TIMED_METADATA_ID3 1U
 #define LUX_AD_RESTRICTION_SEEK 0U
@@ -255,6 +255,17 @@ typedef struct lux_ui_intent {
   double value;
 } lux_ui_intent;
 
+typedef struct lux_ui_ad_event {
+  uint32_t struct_size;
+  uint32_t type;
+  uint32_t flags;
+  uint32_t pod_position;
+  uint32_t pod_size;
+  uint32_t reserved;
+  double position_seconds;
+  double skip_offset_seconds;
+} lux_ui_ad_event;
+
 typedef struct lux_ui_frame {
   uint32_t struct_size;
   uint32_t changed_sections;
@@ -368,6 +379,7 @@ lux_status lux_player_get_volume(lux_handle player, double* volume);
 lux_status lux_player_set_volume(lux_handle player, double volume);
 lux_status lux_player_get_muted(lux_handle player, uint8_t* muted);
 lux_status lux_player_set_muted(lux_handle player, uint8_t muted);
+lux_status lux_player_set_video_output(lux_handle player, void* native_window);
 lux_status lux_player_get_playback_rate(lux_handle player, double* rate);
 lux_status lux_player_set_playback_rate(lux_handle player, double rate);
 lux_status lux_player_get_ready_state(lux_handle player, uint32_t* state);
@@ -462,6 +474,8 @@ lux_status lux_ui_dispatch_key(lux_ui_handle ui, const char* key,
                                size_t key_size, uint8_t* handled);
 lux_status lux_ui_notify_presentation(lux_ui_handle ui, uint32_t presentation);
 lux_status lux_ui_report_gamut(lux_ui_handle ui, uint32_t gamut);
+lux_status lux_ui_report_ad_event(lux_ui_handle ui,
+                                  const lux_ui_ad_event* event);
 lux_status lux_ui_take_frame(lux_ui_handle ui, lux_ui_frame* frame);
 lux_status lux_ui_read_section(lux_ui_handle ui, uint32_t section, char* json,
                                size_t* json_size);
