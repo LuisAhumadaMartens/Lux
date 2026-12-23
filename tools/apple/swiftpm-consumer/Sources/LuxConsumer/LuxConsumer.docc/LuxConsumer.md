@@ -24,6 +24,21 @@ Swift access to the Lux player on iOS and tvOS.
 - ``LuxTimedMetadata``
 - ``LuxTimedMetadataKind``
 
+### Supplying the network stack
+
+- ``LuxHTTPTransport``
+- ``LuxHTTPTask``
+- ``LuxHTTPExchange``
+- ``LuxHTTPRequest``
+- ``LuxHTTPResponse``
+- ``LuxHTTPHeader``
+- ``LuxHTTPByteRange``
+- ``LuxHTTPMethod``
+- ``LuxHTTPRequestClass``
+- ``LuxHTTPPriority``
+- ``LuxHTTPProtocol``
+- ``LuxHTTPFailure``
+
 ### Changing settings
 
 - ``LuxSettings``

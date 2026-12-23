@@ -33,6 +33,7 @@
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/default_port.h"
+#include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/interface.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
@@ -1227,6 +1228,44 @@ TEST(DesktopPortTest, TheDefaultPortPassesTheHeadlessDisplayOn) {
   ASSERT_TRUE(sink.ok());
   EXPECT_EQ((*sink)->GetDisplayBox(),
             (DisplayBox{.width = 640, .height = 360}));
+}
+
+class AppTransport final : public penumbra::HttpTransport {
+ public:
+  absl::StatusOr<std::unique_ptr<penumbra::HttpRequestHandle>> Start(
+      penumbra::HttpRequest request,
+      std::shared_ptr<penumbra::HttpTransportCallbacks> callbacks) override {
+    static_cast<void>(request);
+    static_cast<void>(callbacks);
+    ++started;
+    return absl::UnavailableError("not serving");
+  }
+  absl::Status Stop() override {
+    ++stopped;
+    return absl::OkStatus();
+  }
+  int started = 0;
+  int stopped = 0;
+};
+
+TEST(DesktopPortTest, ARegisteredTransportReplacesLibcurl) {
+  const auto transport = std::make_shared<AppTransport>();
+  {
+    auto port = penumbra::CreateDefaultPort(true, std::nullopt, DisplayBox{},
+                                            {.http_transport = transport});
+    ASSERT_TRUE(port.ok()) << port.status();
+    const auto used = (*port)->GetHttpTransport();
+    ASSERT_TRUE(used.ok());
+    EXPECT_EQ(*used, transport);
+  }
+  EXPECT_EQ(transport->stopped, 1);
+}
+
+TEST(DesktopPortTest, ACaBundleCannotApplyToARegisteredTransport) {
+  const auto port = penumbra::CreateDefaultPort(
+      true, std::string("/tmp/ca.pem"), DisplayBox{},
+      {.http_transport = std::make_shared<AppTransport>()});
+  EXPECT_EQ(port.status().code(), absl::StatusCode::kInvalidArgument);
 }
 
 }
