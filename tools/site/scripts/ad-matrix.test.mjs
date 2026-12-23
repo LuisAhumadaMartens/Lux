@@ -33,6 +33,7 @@ test("a playlist places each break at its offset", () => {
 test("touch profiles leave out the keyboard scenarios", () => {
   for (const [name, { touch }] of Object.entries(profiles)) {
     assert.equal(applicable("keyboard", name), !touch, name);
+    assert.equal(applicable("remote", name), !touch, name);
     assert.equal(applicable("shortcut", name), !touch, name);
     assert.equal(applicable("skip", name), true, name);
   }
