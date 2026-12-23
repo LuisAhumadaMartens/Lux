@@ -852,14 +852,12 @@ bool LoadIcons(ThemeData& data, std::vector<Diagnostic>& diagnostics) {
   for (const auto& [name, icon] : *resolved) {
     absl::StatusOr<SvgIcon> parsed = ReadSvgIcon(icon.svg);
     if (!parsed.ok()) {
-      Report(diagnostics, Severity::kError, "theme.icon.invalid",
-             absl::StrCat("icons/", name, ".svg"), "",
+      Report(diagnostics, Severity::kError, "theme.icon.invalid", icon.file, "",
              absl::StrCat(name, ": ", parsed.status().message()));
       return false;
     }
     accepted = CheckPaintTokenNames(data.contract, *parsed, "theme.icon.token",
-                                    absl::StrCat("icons/", name, ".svg"),
-                                    diagnostics) &&
+                                    icon.file, diagnostics) &&
                accepted;
     icons->emplace(name, *std::move(parsed));
   }

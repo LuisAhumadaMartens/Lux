@@ -871,17 +871,18 @@ TEST_F(ResolverTest, APaintTokenNamingAColourOfTheContractIsAccepted) {
 TEST_F(ResolverTest, APaintTokenThatIsNotAColourTokenIsRejected) {
   colours_["color.accent.played"] = Quote("#80c0ff");
   Edit(manifest_, "set", "/decorations/glow", Parse(R"("art/glow.svg")"));
+  Edit(manifest_, "set", "/icons/play", Parse(R"("art/arrow.svg")"));
   ThemeFiles files = Files();
-  files["icons/play.svg"] = PaintedIcon("color.accent", "spacing.small");
+  files["art/arrow.svg"] = PaintedIcon("color.accent", "spacing.small");
   files["art/glow.svg"] = PaintedIcon("color.accent.played", "color.base");
   std::vector<Diagnostic> diagnostics;
   EXPECT_EQ(ThemeResolver::Create(std::move(files), contract_, diagnostics),
             nullptr);
-  EXPECT_EQ(CountRule(diagnostics, "theme.icon.token", "icons/play.svg",
+  EXPECT_EQ(CountRule(diagnostics, "theme.icon.token", "art/arrow.svg",
                       "color.accent"),
             1U)
       << Describe(diagnostics);
-  EXPECT_EQ(CountRule(diagnostics, "theme.icon.token", "icons/play.svg",
+  EXPECT_EQ(CountRule(diagnostics, "theme.icon.token", "art/arrow.svg",
                       "spacing.small"),
             1U)
       << Describe(diagnostics);
