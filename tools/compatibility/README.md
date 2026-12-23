@@ -45,8 +45,9 @@ Support floors and release-test candidates come from `matrix.json`.
 
 The hosted simulator step launches Safari after each device boots and then starts its WebDriver suite. Hosted
 simulators can take longer than SafariDriver waits for Safari to register with Web Inspector, so the suite retries a
-timed-out session up to three times on the same simulator and logs each failed attempt. The step allows 30 minutes for
-both devices. On failure, the job log names the simulator and records any Safari and Web Inspector entries before
+timed-out session up to three times on the same simulator and logs each failed attempt. Desktop Safari gets the same
+session retries. On either, the suite also replaces a SafariDriver process that does not become ready, up to three
+processes in total. The step allows 30 minutes for both devices. On failure, the job log names the simulator and records any Safari and Web Inspector entries before
 deleting the device.
 
 When HLS fMP4 playback and measurement pass on either Safari simulator, its report includes a `playbackProfile`. The

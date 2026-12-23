@@ -35,6 +35,18 @@ Selects the keyframe immediately before the requested position.
 \var umbra::player::FastSeekSnap::kNearest
 Selects the keyframe closest to the requested position.
 
+\enum umbra::player::VideoOutputResult
+The outcome of Player::SetVideoOutput().
+
+\var umbra::player::VideoOutputResult::kAccepted
+The port took the window, or detached the previous one.
+
+\var umbra::player::VideoOutputResult::kUnsupported
+The port does not take a window.
+
+\var umbra::player::VideoOutputResult::kRejected
+The port refused the window, and none is attached.
+
 \var umbra::player::PlayerOptions::post_task
 Posts a task to the sequence that owns the player, to run after the delay. Required.
 
@@ -557,6 +569,13 @@ HTML counterpart: `muted`.
 Sets whether the audio is muted.
 
 HTML counterpart: setting `muted`. Muting keeps `volume`.
+
+\fn VideoOutputResult umbra::player::Player::SetVideoOutput(void* native_window)
+Gives the port the native window to draw video into, or detaches the current one when the pointer is null.
+
+The platform defines the pointer's type, which is `ANativeWindow*` on Android. The port takes its own reference before
+the call returns, and after it returns, whatever the result, no longer draws into the previous window. The window stays
+across loads and source changes, and destroying the player detaches it. No HTML counterpart.
 
 \fn std::optional<MediaError> umbra::player::Player::error() const
 Returns the fatal error, or an empty value when there is none.
