@@ -188,10 +188,15 @@ directly and nothing else. Umbra targets keep their existing scope, so a platfor
 the Android build fails the same check as on desktop. CMake writes `layering/link-graph-<CONFIG>.tsv` into each
 ABI's build directory and CI runs the checker on all of them.
 
+## Size budget
+
+The `android-aar` job fails when `lux-core-release.aar` exceeds the `size-android-aar` limit in `perf/budgets.yaml`.
+[Performance budgets](performance-budgets.md#android-aar-size) records the baseline and the headroom.
+
 ## What is not here yet
 
 - JNI bindings beyond the version call (#182).
 - A Penumbra Android port: the build uses `LUX_PORT=none` until MediaCodec and AudioTrack land
   ([ADR-0044](../adr/0044-use-surfaceview-java-mediacodec-and-audiotrack-on-android.md)).
 - Code in `:compose` and `:ima`.
-- Publishing to Maven Central and the AAR size budget (`size-android-aar` in `perf/budgets.yaml`).
+- Publishing to Maven Central.
