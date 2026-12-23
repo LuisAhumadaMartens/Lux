@@ -215,5 +215,6 @@ export const settingKinds = Object.freeze({
   "ui.theme.trust.max_age_days": "integer",
   "ui.theme.trust.update_url": "string",
   "ui.time.mode": "enum",
-  "ui.time.toggle": "string_list"
+  "ui.time.toggle": "string_list",
+  "ui.video.fit": "enum"
 });
