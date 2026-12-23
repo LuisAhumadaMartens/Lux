@@ -64,6 +64,7 @@ class ProgressiveSource final : public SampleSource {
             penumbra::MediaTime decode_position) override;
   [[nodiscard]] bool SelectAudioTrack(std::string_view id) override;
   [[nodiscard]] bool SelectVideoTrack(std::string_view id) override;
+  [[nodiscard]] bool CanRefetch() const override;
   [[nodiscard]] bool RestartTrack(penumbra::SeekTicket ticket,
                                   uint32_t track_id,
                                   const TrackRestart& window) override;

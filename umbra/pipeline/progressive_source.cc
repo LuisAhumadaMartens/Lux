@@ -189,9 +189,7 @@ class ProgressiveSource::Impl final
           seek_map_ = std::move(seek_map);
           MaybeOpen();
         },
-        [this](penumbra::EncodedSample sample) {
-          OnSample(std::move(sample));
-        },
+        [this](penumbra::EncodedSample sample) { OnSample(std::move(sample)); },
         text_observer_);
     auto created = demux::CreateProgressiveDemuxer(result->type, *output_);
     if (!created.ok()) {
@@ -391,11 +389,20 @@ class ProgressiveSource::Impl final
     }
     penumbra::CapabilityRequest request;
     request.stream = *candidate->second;
-    request.mime_type = candidate->second->type() == penumbra::StreamType::kVideo
-                            ? "video/mp4"
-                            : "audio/mp4";
+    request.mime_type =
+        candidate->second->type() == penumbra::StreamType::kVideo ? "video/mp4"
+                                                                  : "audio/mp4";
     const auto answer = capabilities_->QueryDecoding(request);
     return !answer.ok() || answer->supported;
+  }
+
+  bool CanRefetch() const {
+    return data_source_->Info().seekable && seek_map_ != nullptr &&
+           seek_map_->IsSeekable();
+  }
+
+  bool MayRefetchLater() const {
+    return data_source_->Info().seekable && (reads_.empty() || CanRefetch());
   }
 
   bool ContinuesInPlace(uint32_t input, uint32_t playing) const {
@@ -432,8 +439,7 @@ class ProgressiveSource::Impl final
       return true;
     }
     if (!Decodes(*input, *playing) ||
-        (!data_source_->Info().seekable &&
-         !ContinuesInPlace(*input, *playing))) {
+        (!MayRefetchLater() && !ContinuesInPlace(*input, *playing))) {
       return false;
     }
     playing = input;
@@ -459,7 +465,7 @@ class ProgressiveSource::Impl final
         ticket != ticket_ || scan_.has_value() || pending_scan_.has_value() ||
         pending_seek_.has_value() || !window.earliest.is_finite() ||
         (track_id != audio_track_id_ && track_id != video_track_id_) ||
-        !data_source_->Info().seekable || !seek_map_->IsSeekable()) {
+        !CanRefetch()) {
       return false;
     }
     const penumbra::MediaTime target = RestartTarget(track_id, window.earliest);
@@ -502,8 +508,8 @@ class ProgressiveSource::Impl final
     replay_through_.reset();
     for (auto& [id, read] : reads_) {
       read.skip_through = read.forwarded;
-      if (read.forwarded.has_value() &&
-          (!replay_through_.has_value() || *read.forwarded > *replay_through_)) {
+      if (read.forwarded.has_value() && (!replay_through_.has_value() ||
+                                         *read.forwarded > *replay_through_)) {
         replay_through_ = read.forwarded;
       }
     }
@@ -983,6 +989,7 @@ bool ProgressiveSource::SelectAudioTrack(std::string_view id) {
 bool ProgressiveSource::SelectVideoTrack(std::string_view id) {
   return impl_->SelectTrack(id, penumbra::StreamType::kVideo);
 }
+bool ProgressiveSource::CanRefetch() const { return impl_->CanRefetch(); }
 bool ProgressiveSource::RestartTrack(penumbra::SeekTicket ticket,
                                      uint32_t track_id,
                                      const TrackRestart& window) {

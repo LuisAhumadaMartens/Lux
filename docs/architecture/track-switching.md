@@ -129,8 +129,8 @@ at its own next access point.
 A stream that differs from the first one only in its language keeps that stream's configuration, so the port is not
 asked to change anything.
 
-A source that cannot seek cannot read the file again. The selection then takes effect from the data still to be read,
-and it is refused when the port could not change to the new configuration in place.
+A source that cannot seek, or has no seek index, cannot read the file again. The selection then takes effect from the
+data still to be read, and it is refused when the port could not change to the new configuration in place.
 
 ## A port that cannot change in place
 
@@ -223,6 +223,10 @@ The state machine keeps no switch state of its own: `SampleStore::Replacing` is 
 | Replacing | The stream ends unjoined and the old run was open (`kAborted`) | Recover as for a recreated player: refetch every track at the current position | Steady |
 | Replacing | A seek | `Rewind` refuses, so the store is cleared and the source seeks | Steady |
 | Any | `AppendReplacement` fails | A fatal player error: the source broke the restart contract | — |
+
+A selection that has not joined leaves samples of the old stream in the store, for example after playback ended. Until
+a replacement joins or the store is emptied, a seek does not rewind the store: it asks the source again, unless
+`SampleSource::CanRefetch` answers that the source cannot.
 
 Fill rule: a replacing track is requested whenever no request is outstanding for it, whatever its buffered end and
 its end mark say, because the old run's level says nothing about the replacement. The byte budget still applies.

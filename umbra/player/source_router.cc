@@ -156,6 +156,7 @@ class RoutedSource final : public pipeline::SampleSource {
   [[nodiscard]] size_t QueuedVideoContinuation() const override {
     return impl_->QueuedVideoContinuation();
   }
+  [[nodiscard]] bool CanRefetch() const override { return impl_->CanRefetch(); }
   [[nodiscard]] bool RestartTrack(
       penumbra::SeekTicket ticket, uint32_t track_id,
       const pipeline::TrackRestart& window) override {
@@ -1570,6 +1571,10 @@ class RoutedSource final : public pipeline::SampleSource {
 
     size_t QueuedVideoContinuation() const {
       return active_ == nullptr ? 0 : active_->QueuedVideoContinuation();
+    }
+
+    bool CanRefetch() const {
+      return active_ == nullptr || active_->CanRefetch();
     }
 
     bool RestartTrack(penumbra::SeekTicket ticket, uint32_t track_id,

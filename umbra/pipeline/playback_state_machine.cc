@@ -2375,7 +2375,11 @@ absl::Status PlaybackStateMachine::IssueSeek(
     return absl::InternalError("source returned an invalid seek point");
   }
   position_ = point.presentation_time;
-  const bool from_store = source_ != nullptr &&
+  const bool store_outdated =
+      source_ != nullptr &&
+      std::ranges::any_of(tracks_, &TrackState::unspliced_selection) &&
+      source_->CanRefetch();
+  const bool from_store = source_ != nullptr && !store_outdated &&
                           store_.Covers(point.presentation_time) &&
                           store_.Rewind(point.decode_time);
   port_state_ = PortState::kNone;
@@ -2427,6 +2431,7 @@ void PlaybackStateMachine::ResetTracks() {
     track.grant = 0;
     track.requested = 0;
     track.eos_written = false;
+    track.unspliced_selection = false;
   }
 }
 
@@ -2463,6 +2468,7 @@ void PlaybackStateMachine::RestartForSelection(penumbra::StreamType type) {
   const auto found = std::ranges::find(tracks_, type, &TrackState::type);
   if (found != tracks_.end()) {
     found->reselected = true;
+    found->unspliced_selection = true;
   }
   static_cast<void>(RestartTrack(type, 0));
 }
@@ -2833,7 +2839,8 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
                        .grant = 0,
                        .requested = 0,
                        .eos_written = false,
-                       .reselected = false});
+                       .reselected = false,
+                       .unspliced_selection = false});
   }
   opened_ = true;
   if (duration_ != penumbra::MediaTime::Unknown()) {
@@ -3295,6 +3302,7 @@ bool PlaybackStateMachine::AppendReplacement(
   if (!splice->joined) {
     return true;
   }
+  track.unspliced_selection = false;
   if (player_ != nullptr && (splice->recalled || track.eos_written)) {
     const absl::Status status =
         player_->TruncateTrack(ticket_, track.track_id, splice->at);
@@ -3313,8 +3321,9 @@ bool PlaybackStateMachine::AppendReplacement(
 bool PlaybackStateMachine::AdoptConfigurations(
     uint32_t track_id, std::span<const penumbra::EncodedSample> samples) {
   const auto found = std::ranges::find(
-      description_.streams, track_id,
-      [](const penumbra::StreamConfig& stream) { return stream.info.track_id; });
+      description_.streams, track_id, [](const penumbra::StreamConfig& stream) {
+        return stream.info.track_id;
+      });
   if (found == description_.streams.end()) {
     return false;
   }

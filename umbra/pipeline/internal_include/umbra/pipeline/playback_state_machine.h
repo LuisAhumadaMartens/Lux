@@ -244,6 +244,7 @@ class PlaybackStateMachine {
     size_t requested = 0;
     bool eos_written = false;
     bool reselected = false;
+    bool unspliced_selection = false;
   };
 
   struct LiveCatchUp {

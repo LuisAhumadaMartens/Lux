@@ -2622,7 +2622,8 @@ TEST_F(DefaultDesktopPlayerE2ETest, TracingRecordsDemuxHandOffsAndCounters) {
   EXPECT_EQ(begun, stepped);
 }
 
-TEST_F(DefaultDesktopPlayerE2ETest, SwitchingAudioTracksOfAFileChangesTheSound) {
+TEST_F(DefaultDesktopPlayerE2ETest,
+       SwitchingAudioTracksOfAFileChangesTheSound) {
   umbra::base::TestTaskEnvironment environment;
   const auto runner = environment.CreateSequencedTaskRunner(
       umbra::base::TaskPriority::kControl);
@@ -2711,8 +2712,7 @@ TEST_F(DefaultDesktopPlayerE2ETest, SwitchingAudioTracksOfAFileChangesTheSound) 
   EXPECT_FALSE(has_error);
   EXPECT_EQ(next, switches.size());
   EXPECT_TRUE(ended) << "position " << position;
-  EXPECT_EQ(device->StartedRates(),
-            (std::vector<int>{48000, 44100, 48000}));
+  EXPECT_EQ(device->StartedRates(), (std::vector<int>{48000, 44100, 48000}));
 }
 
 TEST_F(DefaultDesktopPlayerE2ETest, PlaybackRatesReachTheHeadlessDesktopPort) {
