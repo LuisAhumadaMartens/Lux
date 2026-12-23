@@ -126,6 +126,20 @@ lux_target_options(penumbra_apple_url_player)
 target_compile_options(penumbra_apple_url_player PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 
+add_library(penumbra_apple_caption STATIC
+  caption_preferences.cc
+  system_caption_display_source.mm)
+add_library(penumbra::apple_caption ALIAS penumbra_apple_caption)
+target_include_directories(penumbra_apple_caption PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
+target_link_libraries(penumbra_apple_caption
+  PUBLIC penumbra::interface
+  PRIVATE penumbra::apple_capability "-framework Foundation"
+  "-framework MediaAccessibility")
+lux_target_options(penumbra_apple_caption)
+target_compile_options(penumbra_apple_caption PRIVATE
+  "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+
 add_library(penumbra_apple_port STATIC
   apple_port.cc
   default_port.cc
@@ -135,8 +149,8 @@ target_include_directories(penumbra_apple_port PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
 target_link_libraries(penumbra_apple_port
   PUBLIC penumbra::interface penumbra::apple_player penumbra::apple_capability
-  penumbra::apple_http penumbra::apple_url_player absl::status absl::statusor
-  absl::time
+  penumbra::apple_caption penumbra::apple_http penumbra::apple_url_player
+  absl::status absl::statusor absl::time
   PRIVATE absl::strings "-framework CoreFoundation")
 lux_target_options(penumbra_apple_port)
 
@@ -167,6 +181,20 @@ if(LUX_BUILD_TESTS)
     "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
   gtest_discover_tests(penumbra_apple_capability_test
     TEST_PREFIX "penumbra_apple_capability_test."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_caption_test
+    caption_preferences_test.cc
+    system_caption_display_source_test.mm)
+  target_link_libraries(penumbra_apple_caption_test PRIVATE
+    penumbra::apple_caption GTest::gtest_main Threads::Threads
+    "-framework Foundation" "-framework MediaAccessibility")
+  lux_target_options(penumbra_apple_caption_test)
+  target_compile_options(penumbra_apple_caption_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+  gtest_discover_tests(penumbra_apple_caption_test
+    TEST_PREFIX "penumbra_apple_caption_test."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
 
