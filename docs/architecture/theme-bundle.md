@@ -122,6 +122,14 @@ checked as described in the next section. Colour mapping and contrast are checke
 `tools/design/theme_contract_cases.json` also drives the validator: every case the schema accepts must produce no
 error, apart from a layout that declares a rest slot and never places it, which the validator rejects by design.
 
+## Reading layouts
+
+`ReadLayouts` in `umbra/theme/layout.h` turns the validated `layouts` and `layoutDefaults` members into a `LayoutSet`:
+each layout's classes, slots, rest slot and regions in the contract order `top`, `centre`, `bottom`, `edge`.
+`ThemeResolver::Layouts` returns the set of the theme it loaded. `LayoutSelector::Select` picks a layout for a class
+and keeps the previous one when it fails. `umbra::ui` places controls in the selected layout; see
+[Theme layouts](ui.md#theme-layouts).
+
 ## Animations
 
 `animations` in `theme.json` follows ADR-0069's "Animation". The validator reads each slot with the bounds of the
@@ -325,6 +333,10 @@ directory under `cases` describes one theme as a change to `base`:
   `rule`, `file` and `member`. Messages are not part of the corpus. A case with no diagnostics must pass, and
   `theme.icon.omitted` warnings are not listed.
 
+`base` passes every contrast check, so a case with no diagnostics is accepted by `lux-theme check` as well as by the
+validator. Under `--strict`, which is how `lux-theme` checks an official theme, a missing icon is reported as
+`theme.icon.omitted` instead of `theme.icon.required`.
+
 A consumer copies `base`, applies the case and checks the folder. The corpus has no case whose paths differ only in
 letter case, because common file systems cannot hold both. The path rules for upper case are covered by the bundle
 tests.
@@ -334,7 +346,8 @@ tests.
 `umbra_theme_unittests` and the `Json` tests of `umbra_base_unittests` cover each limit at the limit and one past it,
 each path and file rule, round trips, canonical output, and a folder on disk. The manifest tests validate the three
 example manifests of the contract, each rule above, and the schema case corpus. The corpus tests read every case
-from a folder on disk, compare its diagnostics with the expected ones, and pack and unpack each valid case. The colour
+from a folder on disk, compare its diagnostics with the expected ones, and pack and unpack each valid case. The
+`lux-theme` tests run `check --json` on every case and compare the diagnostics the same way. The colour
 tests compare the mapping with reference vectors, and the resolver tests cover every rule in the sections above. The
 `theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_manifest_fuzzer` and `theme_svg_fuzzer` targets are described in
 the [fuzz README](../../test/fuzz/README.md).

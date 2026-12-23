@@ -73,7 +73,7 @@ SeekBarSection SeekBarOf(const UiState& state) {
 
 FocusSection FocusOf(const UiState& state,
                      const std::vector<ControlView>& controls,
-                     bool control_bar_rtl) {
+                     const UiConfig& config) {
   FocusSection section;
   if (const auto* on = std::get_if<focus::On>(&state.focus)) {
     section.target = on->target;
@@ -81,7 +81,7 @@ FocusSection FocusOf(const UiState& state,
   } else {
     section.restore = std::get<focus::None>(state.focus).restore;
   }
-  section.edges = BuildFocusEdges(controls, control_bar_rtl);
+  section.edges = BuildFocusEdges(controls, config);
   return section;
 }
 
@@ -135,7 +135,8 @@ bool VersionsDiffer(const ViewModel& lhs, const ViewModel& rhs) {
          lhs.seek_bar.version != rhs.seek_bar.version ||
          lhs.focus.version != rhs.focus.version ||
          lhs.announcements.version != rhs.announcements.version ||
-         lhs.modes.version != rhs.modes.version;
+         lhs.modes.version != rhs.modes.version ||
+         lhs.layout.version != rhs.layout.version;
 }
 
 ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
@@ -144,7 +145,11 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   next.controls.controls = DeriveControls(state, config);
   next.menu = MenuOf(state);
   next.seek_bar = SeekBarOf(state);
-  next.focus = FocusOf(state, next.controls.controls, config.ControlBarRtl());
+  if (config.theme_layout != nullptr) {
+    next.layout = PlaceLayout(*config.theme_layout, next.controls.controls,
+                              config.control_order);
+  }
+  next.focus = FocusOf(state, next.controls.controls, config);
   next.announcements.queue = state.announcements;
   next.modes = ModesOf(state, config);
   Bump(next.controls, previous.controls);
@@ -153,6 +158,7 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   Bump(next.focus, previous.focus);
   Bump(next.announcements, previous.announcements);
   Bump(next.modes, previous.modes);
+  Bump(next.layout, previous.layout);
   return next;
 }
 

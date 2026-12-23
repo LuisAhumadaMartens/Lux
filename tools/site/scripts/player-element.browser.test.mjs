@@ -2076,6 +2076,61 @@ for (const [name, device, init, full, inline] of fullscreenDevices) {
   });
 }
 
+const podPositions = [
+  { pod_index: 1, pod_size: 1, skip: "not_skippable" },
+  { pod_index: 1, pod_size: 3, skip: "waiting" },
+  { pod_index: 2, pod_size: 3, skip: "available" },
+  { pod_index: 3, pod_size: 3, skip: "available" },
+];
+
+const placeAdControls = (page) => fixture(page, `(() => {
+  globalThis.adClicks = [];
+  element.adContainer.replaceChildren();
+  for (const [name, anchor] of [["skip", "right:0;bottom:0"], ["learn-more", "left:0;top:0"]]) {
+    const button = document.createElement("button");
+    button.textContent = name;
+    button.style.cssText = "position:absolute;width:90px;height:40px;" + anchor;
+    button.addEventListener("click", () => globalThis.adClicks.push(name));
+    element.adContainer.append(button);
+  }
+  return 0;
+})()`);
+
+const pressAdControl = async (page, device, name) => {
+  const box = await page.locator(`lux-player button:text-is("${name}")`).boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  if (device.hasTouch === true) {
+    await page.touchscreen.tap(x, y);
+  } else {
+    await page.mouse.click(x, y);
+  }
+};
+
+for (const [name, device, init] of [
+  ["a desktop browser", { viewport: { width: 800, height: 600 } }, undefined],
+  ["an iPad", ipad, undefined],
+  ["an Android phone", pixel, orientationLock],
+]) {
+  test(`at every pod position the container is clear and Skip and Learn more receive real input on ${name}`, { skip: device.isMobile === true && browserName !== "chromium" && "Requires Chromium touch event injection" }, async () => {
+    await withPlayer(device, { settings: defaults, state: playing, init: init ?? null }, async (page) => {
+      await startAdBreak(page);
+      for (const position of podPositions) {
+        await update(page, { modes: { ad: { ...adMode, ...position } } });
+        await placeAdControls(page);
+        await nextFrames(page);
+        const probe = await fixture(page, "(async () => { const { probeAdLayering } = await import('/web/ima_layering_probe.mjs'); return probeAdLayering({ container: element.adContainer, steps: 8 }); })()");
+        const where = JSON.stringify({ position, obstructions: probe.obstructions });
+        assert.equal(probe.clear, true, where);
+        for (const control of ["skip", "learn-more"]) {
+          await pressAdControl(page, device, control);
+        }
+        assert.deepEqual(await page.evaluate(() => globalThis.adClicks), ["skip", "learn-more"], where);
+      }
+    });
+  });
+}
+
 test("an ad break that starts while the player is already fullscreen fills it", async () => {
   await withPlayer({ viewport: { width: 800, height: 600 } }, { settings: defaults, state: playing }, async (page) => {
     await attachRefitRecorder(page);
