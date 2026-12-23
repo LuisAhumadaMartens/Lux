@@ -16,7 +16,7 @@ FACE = "test/antumbra/desktop_ui/captions/noto_sans_hebrew_subset.ttf"
 FACE_LICENCE = "test/antumbra/desktop_ui/captions/noto_sans_hebrew_OFL.txt"
 SUPPLIED = {"fonts": {"fonts/hebrew.ttf": FACE, "fonts/ofl.txt": FACE_LICENCE}}
 SOURCE_ROOTS = ("umbra/theme", "antumbra/apps/lux-theme")
-FENCE = re.compile(r"^```(json|svg)\b([^\n]*)\n(.*?)^```", re.MULTILINE | re.DOTALL)
+FENCE = re.compile(r"^```(json|xml)\b([^\n]*)\n(.*?)^```", re.MULTILINE | re.DOTALL)
 TITLE = re.compile(r"title=\"([^\"]+)\"")
 RULE = re.compile(r"`(theme\.[a-z_]+\.[a-z_.]+)`")
 

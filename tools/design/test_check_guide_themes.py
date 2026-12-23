@@ -37,7 +37,7 @@ class GuideThemesTest(unittest.TestCase):
         write(self.root, "test/themes/guide/icons/theme.patch.json", patch + "\n")
         self.shown = (
             f"```json title=\"test/themes/guide/icons/theme.patch.json\"\n{patch}\n```\n"
-            "```svg title=\"test/themes/guide/icons/icons/play.svg\"\nnew\n```\n")
+            "```xml title=\"test/themes/guide/icons/icons/play.svg\"\nnew\n```\n")
         write(self.root, self.icons, self.shown)
 
     def test_composes_an_example_over_the_starting_theme(self):

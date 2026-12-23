@@ -69,7 +69,7 @@ shapes as paths, so the packed file does not look like the one you drew.
 Paint with `currentColor` and the icon follows the colour of its control, in every scheme and contrast level. This
 spinner fades from nothing to the control colour along a gradient:
 
-```svg title="test/themes/guide/icons/icons/spinner.svg"
+```xml title="test/themes/guide/icons/icons/spinner.svg"
 <svg viewBox="0 0 24 24">
   <defs>
     <linearGradient id="tail" x1="0" y1="0" x2="1" y2="1">
@@ -83,7 +83,7 @@ spinner fades from nothing to the control colour along a gradient:
 
 To paint one shape or gradient stop with a particular colour, name a colour token of the contract in `data-token`:
 
-```svg title="test/themes/guide/icons/icons/error.svg"
+```xml title="test/themes/guide/icons/icons/error.svg"
 <svg viewBox="0 0 24 24">
   <circle id="ring" cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/>
   <rect id="stem" x="11" y="6" width="2" height="8" data-token="color.accent.played"/>
@@ -99,7 +99,7 @@ token, and it runs no contrast test on colours named this way, so check both you
 Give a shape an `id` and it becomes a **part**. An animation can then move it on its own as `icon.<id>`. This volume icon
 has three:
 
-```svg title="test/themes/guide/icons/icons/volume-on.svg"
+```xml title="test/themes/guide/icons/icons/volume-on.svg"
 <svg viewBox="0 0 24 24">
   <path id="speaker" d="M 3 9 L 7 9 L 12 5 L 12 19 L 7 15 L 3 15 Z"/>
   <path id="near" d="M 15 8 C 17 10 17 14 15 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
