@@ -1,0 +1,13 @@
+{
+  "description": "An icon without a view box.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.svg.invalid",
+      "file": "icons/play.svg",
+      "member": ""
+    }
+  ]
+}

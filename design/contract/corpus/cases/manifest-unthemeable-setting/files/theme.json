@@ -1,0 +1,103 @@
+{
+  "format": 1,
+  "id": "cat.example.corpus",
+  "name": "Corpus",
+  "version": "1.0.0",
+  "description": "The valid theme that every corpus case starts from.",
+  "licence": "Apache-2.0",
+  "requires": {
+    "contract": 1
+  },
+  "schemes": [
+    "dark"
+  ],
+  "sizing": "dynamic",
+  "aspectRatio": "16:9",
+  "tokens": {
+    "base": [
+      "tokens/base.tokens.json"
+    ]
+  },
+  "icons": {
+    "play": "icons/play.svg"
+  },
+  "surfaces": {
+    "band": {
+      "kind": "scrim",
+      "color": "{color.surface.scrim}"
+    }
+  },
+  "layoutDefaults": {
+    "desktop": "inline",
+    "mobile": "inline",
+    "tv": "inline"
+  },
+  "layouts": {
+    "inline": {
+      "description": "Buttons, elapsed time, scrubber, remaining time, buttons.",
+      "classes": [
+        "desktop",
+        "mobile",
+        "tv"
+      ],
+      "slots": {
+        "leading": [
+          "play_pause",
+          "mute",
+          "volume",
+          "live"
+        ],
+        "trailing": [
+          "settings",
+          "fullscreen"
+        ]
+      },
+      "rest": "trailing",
+      "regions": {
+        "bottom": {
+          "surface": "band",
+          "rows": [
+            [
+              {
+                "item": "slot",
+                "slot": "leading"
+              },
+              {
+                "item": "time_primary"
+              },
+              {
+                "item": "progress",
+                "grow": true
+              },
+              {
+                "item": "time_secondary"
+              },
+              {
+                "item": "slot",
+                "slot": "trailing"
+              }
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "settings": {
+    "ui.progress.rest": "hidden",
+    "ui.progress.wake": "proximity",
+    "ui.progress.proximity_px": 96,
+    "ui.progress.knob": "awake",
+    "ui.progress.segments": "none",
+    "ui.progress.preview": "time",
+    "ui.time.mode": "split_remaining",
+    "ui.time.toggle": [
+      "split_remaining",
+      "split_total"
+    ],
+    "ui.controls.auto_hide_ms": 2500,
+    "ui.controls.idle": "hidden",
+    "ui.video.fill.mode": "solid",
+    "ui.video.fill.color": "{player.video.backdrop}",
+    "playback.autoplay": true
+  }
+}

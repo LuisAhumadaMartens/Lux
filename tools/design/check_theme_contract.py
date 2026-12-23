@@ -408,6 +408,8 @@ def design_value_errors(directory):
     for path in sorted(directory.rglob("*")):
         if not path.is_file() or path.suffix == ".md":
             continue
+        if path.relative_to(directory).parts[:2] == ("contract", "corpus"):
+            continue
         if path.suffix != ".json" or path.relative_to(directory).parts[0] not in ("contract", "icons"):
             found.append(f"{path}: design data belongs in the contract or the default icon set")
         elif path.name.endswith((".tokens.json", ".theme.json")) or has_theme_value(load_json(path)):

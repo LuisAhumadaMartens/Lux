@@ -1,0 +1,13 @@
+{
+  "description": "theme.json without the required name.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.manifest.required",
+      "file": "theme.json",
+      "member": "/name"
+    }
+  ]
+}
