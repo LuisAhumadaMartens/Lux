@@ -19,6 +19,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "driver_harness.h"
 #include "harness.h"
 #include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/animation.h"
@@ -873,6 +874,18 @@ TEST(MotionTest, TheSystemPreferenceIsReadAtMostOncePerInterval) {
   reduced = false;
   EXPECT_FALSE(preference.Reduced(10));
   EXPECT_EQ(reads, 3);
+}
+
+TEST(MotionTest, OnlyThePlatformSettingReportsTheSystemPreference) {
+  using umbra::settings::UiMotionReduce;
+  testing::DriverHarness harness;
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kAlways, true);
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kNever, true);
+  EXPECT_FALSE(harness.Driver().State().system_reduced_motion);
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kPlatform, true);
+  EXPECT_TRUE(harness.Driver().State().system_reduced_motion);
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kPlatform, false);
+  EXPECT_FALSE(harness.Driver().State().system_reduced_motion);
 }
 
 class LayoutTest : public ::testing::Test {
