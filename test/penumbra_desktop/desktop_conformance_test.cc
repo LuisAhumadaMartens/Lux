@@ -73,6 +73,7 @@ class DesktopHarness final : public conformance::PortHarness {
          .srt = {},
          .buffer_budgets = {},
          .ca_bundle_path = {},
+         .http_transport = {},
          .audio_sink_factory = {},
          .video_sink_factory =
              [this](OutputMode mode) { return CreateRecordingVideoSink(mode); },

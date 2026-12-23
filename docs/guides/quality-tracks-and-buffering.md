@@ -10,7 +10,7 @@ quoted here.
 
 Adaptive rendition selection is on by default (`abr.enabled`). Lux measures the link while it fetches segments, keeps a
 fast and a slow bandwidth estimate and switches at a segment boundary. It never switches up before
-`abr.switch_buffer_ms` (8000 by default) of media is buffered, and it applies the caps below before anything else
+`abr.switch_buffer_ms` (8000 by default, and at most half the target latency in a live stream) of media is buffered, and it applies the caps below before anything else
 votes. Until the first sample exists it assumes `abr.default_bandwidth_bps` (1 Mbit/s by default).
 
 Three settings limit what the choice may select:

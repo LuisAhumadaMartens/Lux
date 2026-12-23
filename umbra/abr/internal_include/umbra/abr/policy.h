@@ -34,6 +34,7 @@ struct AbrSnapshot {
   FilterPolicy filter_policy;
   std::vector<RenditionCapability> rendition_capabilities;
   bool force_frame_rate_change = false;
+  std::int64_t live_target_latency_ms = 0;
 };
 
 struct AbrPolicyConfig {

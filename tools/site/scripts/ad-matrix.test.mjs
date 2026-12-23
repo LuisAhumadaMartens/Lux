@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import {
-  AD_HOST, applicable, browsers, knownFailure, omidClient, omidScript, profiles, resultReport, scenarios, thrownByImaSdk,
+  AD_HOST, applicable, browsers, omidClient, omidScript, profiles, resultReport, scenarios, thrownByImaSdk,
   vast, vastPod, vmap, writeReport,
 } from "./ad-matrix.mjs";
 
@@ -107,16 +107,6 @@ test("touch profiles leave out the keyboard scenarios", () => {
     assert.equal(applicable("shortcut", name), !touch, name);
     assert.equal(applicable("skip", name), true, name);
   }
-});
-
-test("the canary is never a known failure", () => {
-  for (const name of Object.keys(profiles)) {
-    assert.equal(knownFailure("canary", name), false, name);
-  }
-  assert.equal(knownFailure("shortcut", "desktop"), false);
-  assert.equal(knownFailure("controls", "android"), false);
-  assert.match(knownFailure("skip", "iphone"), /#174/);
-  assert.equal(knownFailure("skip", "desktop"), false);
 });
 
 test("only an error thrown by the IMA SDK itself is set aside", () => {

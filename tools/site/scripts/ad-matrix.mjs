@@ -45,15 +45,6 @@ export function applicable(scenario, profile) {
   return !keyboardScenarios.includes(scenario) || !profiles[profile].touch;
 }
 
-const iphoneRestoration = Object.freeze(["skip", "learn-more", "fullscreen", "controls", "breaks", "pod", "resize", "omid"]);
-
-export function knownFailure(scenario, profile) {
-  if (profile === "iphone" && iphoneRestoration.includes(scenario)) {
-    return "known failure in iPhone emulation, see #174";
-  }
-  return false;
-}
-
 function clock(seconds) {
   const whole = Math.trunc(seconds);
   const pad = (value) => String(value).padStart(2, "0");

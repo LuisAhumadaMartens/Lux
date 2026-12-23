@@ -42,8 +42,16 @@ bool IsUnicodeRange(std::string_view text) {
   if (dash == std::string_view::npos) {
     return IsRangeBound(text);
   }
-  return IsRangeBound(text.substr(0, dash)) &&
-         IsRangeBound(text.substr(dash + 1));
+  const std::string_view first = text.substr(0, dash);
+  const std::string_view last = text.substr(dash + 1);
+  if (!IsRangeBound(first) || !IsRangeBound(last)) {
+    return false;
+  }
+  constexpr size_t kWidth = 6;
+  const auto padded = [](std::string_view bound) {
+    return std::string(kWidth - bound.size(), '0').append(bound);
+  };
+  return padded(first) <= padded(last);
 }
 
 bool IsFeatureTag(std::string_view text) {
