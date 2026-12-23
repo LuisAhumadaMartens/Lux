@@ -130,7 +130,8 @@ RunResult RunSteadyLink(const std::vector<Rung>& ladder, std::int64_t link_bps,
         .candidates = candidates,
         .filter_policy = filter,
         .rendition_capabilities = {},
-        .force_frame_rate_change = true};
+        .force_frame_rate_change = true,
+        .live_target_latency_ms = 0};
     const AbrDecision decision = policy->Decide(snapshot);
     if (decision.rendition_id == 0 || decision.rendition_id > ladder.size()) {
       ADD_FAILURE() << "invalid rendition " << decision.rendition_id

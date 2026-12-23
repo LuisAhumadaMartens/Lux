@@ -66,7 +66,8 @@ TEST(AbrSimulationTest, EncoderPacedBurstsRevealCapacityIncrease) {
                        .candidates = candidates,
                        .filter_policy = {},
                        .rendition_capabilities = {},
-                       .force_frame_rate_change = false};
+                       .force_frame_rate_change = false,
+                       .live_target_latency_ms = 0};
   const auto policy = CreateAbrPolicy();
   EXPECT_EQ(policy->Decide(snapshot).rendition_id, 1U);
   snapshot.bandwidth_estimate_bps = burst.bandwidth_bps;

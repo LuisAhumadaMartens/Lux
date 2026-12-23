@@ -305,7 +305,8 @@ Result Run(const Trace& trace, const std::string& configuration_name) {
                                .candidates = renditions,
                                .filter_policy = {},
                                .rendition_capabilities = {},
-                               .force_frame_rate_change = false};
+                               .force_frame_rate_change = false,
+                               .live_target_latency_ms = 0};
     const AbrDecision decision = policy->Decide(snapshot);
     const auto selected =
         std::ranges::find_if(renditions, [&decision](const Rendition& item) {
