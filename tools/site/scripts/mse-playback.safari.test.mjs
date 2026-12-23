@@ -11,7 +11,7 @@ import { evidence, trustedText, writeJsonEvidence, writePngEvidence } from "./br
 import {
   assertMsePlayback, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
 } from "./mse-conformance.mjs";
-import { WebDriverPage, WebDriverSession, pageErrorScript, waitForWebDriver } from "./webdriver.mjs";
+import { WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript } from "./webdriver.mjs";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
@@ -30,7 +30,7 @@ const simulatorBrowsers = new Map([
 const browser = simulator === undefined ? "safari" : simulatorBrowsers.get(simulator);
 const platform = simulator ? "ios-simulator" : process.platform;
 const playButton = ["lux-player", "[data-control=play_pause]"];
-const sessionAttempts = 3;
+const startAttempts = 3;
 
 const types = new Map([
   [".mjs", "text/javascript"],
@@ -113,20 +113,14 @@ function freePort() {
 
 async function startDriver() {
   const port = await freePort();
-  const address = `http://127.0.0.1:${port}`;
-  const startup = new AbortController();
-  driver = spawn("safaridriver", ["-p", String(port)], { stdio: ["ignore", "inherit", "inherit"] });
-  const onExit = (code, signal) => startup.abort(new Error(`safaridriver exited with ${signal ?? code}`));
-  const onError = (error) => startup.abort(error);
-  driver.once("exit", onExit);
-  driver.once("error", onError);
-  try {
-    await waitForWebDriver(address, { signal: startup.signal });
-    return address;
-  } finally {
-    driver.off("exit", onExit);
-    driver.off("error", onError);
-  }
+  return {
+    driver: spawn("safaridriver", ["-p", String(port)], { stdio: ["ignore", "inherit", "inherit"] }),
+    endpoint: `http://127.0.0.1:${port}`,
+  };
+}
+
+function reportRetry(step) {
+  return (attempt, error) => console.log(`${browser} ${step} attempt ${attempt} of ${startAttempts} failed: ${error.message}`);
 }
 
 function serve(request, response) {
@@ -188,16 +182,17 @@ before(async () => {
     server.listen(0, "127.0.0.1", resolveListen);
   });
   origin = `http://127.0.0.1:${server.address().port}`;
-  endpoint = external ?? await startDriver();
+  if (external) {
+    endpoint = external;
+  } else {
+    ({ driver, endpoint } = await launchWebDriver(startDriver, { attempts: startAttempts, onRetry: reportRetry("driver start") }));
+  }
   session = await WebDriverSession.create(endpoint, {
     browserName: "safari",
     timeouts: { script: 60000 },
     ...(simulator && { platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": simulator }),
     ...(simulatorUdid && { "safari:deviceUDID": simulatorUdid }),
-  }, {
-    attempts: simulator ? sessionAttempts : 1,
-    onRetry: (attempt, error) => console.log(`${browser} session attempt ${attempt} of ${sessionAttempts} failed: ${error.message}`),
-  });
+  }, { attempts: startAttempts, onRetry: reportRetry("session") });
   if (!simulator) {
     await session.setWindowRect({ x: 0, y: 0, width: 900, height: 700 });
   }
