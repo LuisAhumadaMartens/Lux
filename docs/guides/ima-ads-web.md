@@ -272,6 +272,9 @@ The [Web ad matrix workflow](../process.md#continuous-integration) runs
 | Keyboard | Play and Skip work with the keyboard alone |
 | Shortcut | `k` during a break does not start the content |
 | Breaks | A mid-roll and a post-roll hold the content, and the content ends after the post-roll |
+| Pod | Hit-test sampling finds nothing over the ad at the first, middle and last position of a pod, before and after Skip is offered |
+| Resize | A narrower viewport, the old viewport, fullscreen and inline each resize the ad within one frame of the player |
+| OMID | A verification script run by IMA reads the access mode `limited` by default, and `full` when the setting asks for it |
 | Canary | An invisible overlay is reported, and a painted one takes the click, so the matrix cannot miss a masked ad |
 
 Chromium, Chrome and Edge play VP9 and Opus content with WebM ads; Firefox does the same. WebKit plays H.264 content
@@ -306,9 +309,9 @@ The golden event sequences, Safari itself, and the network-log check that Lux se
 browser runs. On iPhone, where IMA plays ads in the content element, detaching and restoring
 the MSE source is the decision D-25 ([#25](https://github.com/LuisAhumadaMartens/lux/issues/25)) still has to settle.
 The `ads.ima.vpaid_mode`, `ads.ima.max_redirects` and `ads.ima.disable_custom_playback_ios` settings wait for the
-defaults of D-24 and D-25. Hit-test sampling on every browser in D-22, the sample-tag clicks in mobile emulation
-and the check that the access mode reaches a live request URL need hosted browser runs against IMA itself
-([#175](https://github.com/LuisAhumadaMartens/lux/issues/175)).
+defaults of D-24 and D-25. The matrix samples hit tests and reads the access mode in Playwright builds, Chrome and
+Edge against fixture tags. The run against Google's live sample tag only skips one pre-roll, and iPhone emulation
+is a known failure ([#174](https://github.com/LuisAhumadaMartens/lux/issues/174)).
 
 Both iPhone custom-playback modes need a physical device, because emulation has neither Safari's element behaviour nor
 its safe areas, and the setting that selects between them waits for D-24 and D-25. Until then, the checklist for an iPhone

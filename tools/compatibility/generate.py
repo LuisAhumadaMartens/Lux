@@ -22,8 +22,8 @@ AD_PROFILES = {"desktop": "desktop viewport", "iphone": "iPhone emulation", "and
 AD_STATUSES = {"passed", "failed", "not-run"}
 AD_CANARY = "canary"
 AD_ROWS = {
-    "Client-side VAST 4 / VMAP": ("skip", "learn-more", "keyboard", "shortcut", "controls", "breaks"),
-    "Styled fullscreen during ads": ("fullscreen",),
+    "Client-side VAST 4 / VMAP": ("skip", "learn-more", "keyboard", "shortcut", "controls", "breaks", "pod", "omid"),
+    "Styled fullscreen during ads": ("fullscreen", "resize"),
 }
 AD_TOUCH_PROFILES = {"iphone", "android"}
 AD_KEYBOARD_SCENARIOS = {"keyboard", "shortcut"}
