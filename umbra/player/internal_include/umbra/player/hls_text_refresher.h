@@ -76,6 +76,7 @@ class HlsTextRefresher final
   int failures_ = 0;
   bool dynamic_ = false;
   bool retry_armed_ = false;
+  bool placement_pending_ = false;
   bool dormant_ = false;
   bool stopped_ = false;
 };

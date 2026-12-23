@@ -174,6 +174,7 @@ void HlsTextRefresher::UpdateTargetDuration(
 }
 
 void HlsTextRefresher::RequestSegments() {
+  placement_pending_ = false;
   for (const manifest::Segment& segment : window_) {
     if (stopped_) {
       return;
@@ -183,6 +184,7 @@ void HlsTextRefresher::RequestSegments() {
       continue;
     }
     if (dynamic_ && !config_.place(segment).start.has_value()) {
+      placement_pending_ = true;
       ScheduleRetry();
       continue;
     }
@@ -273,7 +275,9 @@ void HlsTextRefresher::ScheduleRetry() {
           return;
         }
         self->retry_armed_ = false;
-        self->RequestSegments();
+        if (self->placement_pending_) {
+          self->RequestSegments();
+        }
         self->DeliverWaiting();
       },
       kPlacementRetry);

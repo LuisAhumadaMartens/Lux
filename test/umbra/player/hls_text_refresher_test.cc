@@ -234,6 +234,16 @@ TEST_F(HlsTextRefresherTest, RetriesAFailedSegmentOnTheNextReload) {
   EXPECT_EQ(delivered_.size(), 1U);
 }
 
+TEST_F(HlsTextRefresherTest, DoesNotRefetchAFailedSegmentWhileCuesWait) {
+  offset_.reset();
+  responses_[kPlaylist] = Playlist(0, 2, true);
+  responses_.erase(Segment(0));
+  responses_[Segment(1)] = kMapped;
+  Start();
+  Advance(absl::Seconds(2));
+  EXPECT_EQ(Requests(Segment(0)), 1U);
+}
+
 TEST_F(HlsTextRefresherTest, WaitsUntilALiveSegmentCanBePlaced) {
   placeable_ = false;
   responses_[kPlaylist] = Playlist(0, 1);
