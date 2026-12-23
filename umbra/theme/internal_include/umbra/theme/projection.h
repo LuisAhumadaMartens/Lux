@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "umbra/theme/colour.h"
+#include "umbra/theme/layout.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
 
@@ -62,8 +63,14 @@ class ThemeFeed {
   ThemeFeed& operator=(const ThemeFeed&) = delete;
   virtual ~ThemeFeed() = default;
 
-  virtual bool SelectPalette(Palette palette,
-                             std::vector<Diagnostic>& diagnostics) = 0;
+  virtual bool Select(Palette palette, const Contexts& contexts,
+                      std::vector<Diagnostic>& diagnostics) = 0;
+
+  [[nodiscard]] virtual std::shared_ptr<const ThemeLayout> SelectLayout(
+      std::string_view layout_class, std::string_view requested,
+      std::vector<Diagnostic>& diagnostics) = 0;
+
+  [[nodiscard]] virtual const Contexts& DefaultContexts() const = 0;
 
   [[nodiscard]] virtual const SectionBodies& Bodies() const = 0;
 };

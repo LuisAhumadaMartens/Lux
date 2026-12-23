@@ -3,6 +3,8 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -16,6 +18,11 @@ namespace umbra::player_ui {
 [[nodiscard]] ui::Micros SecondsToMicros(double seconds);
 [[nodiscard]] ui::UiConfig UiConfigFromSettings(const player::Player& player,
                                                 ui::Layout layout, bool rtl);
+
+[[nodiscard]] std::string UiLayoutOverride(const player::Player& player,
+                                           ui::Layout layout);
+[[nodiscard]] std::optional<bool> UiReducedMotionOverride(
+    const player::Player& player);
 
 [[nodiscard]] bool IsUiConfigSetting(std::string_view key);
 [[nodiscard]] player::Subscription WatchUiConfig(

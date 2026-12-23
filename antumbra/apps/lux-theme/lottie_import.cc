@@ -368,9 +368,10 @@ class Importer {
       return;
     }
     const std::optional<double> type = NumberOf(node.Find("ty"));
-    if (!type.has_value() || static_cast<int64_t>(*type) != 4) {
+    if (!type.has_value() || *type != 4) {
+      const bool is_known = type.has_value() && *type >= 0 && *type <= 100;
       Error("lottie.layer.type", pointer,
-            absl::StrCat(LayerKind(type ? static_cast<int64_t>(*type) : -1),
+            absl::StrCat(LayerKind(is_known ? static_cast<int64_t>(*type) : -1),
                          " are not supported; use shape layers"));
       return;
     }
@@ -959,7 +960,8 @@ class Importer {
     const Json* gradient = item.Find("g");
     const std::optional<double> count =
         NumberOf(gradient == nullptr ? nullptr : gradient->Find("p"));
-    if (!count.has_value() || *count < 1) {
+    if (!count.has_value() || *count < 1 ||
+        *count > static_cast<double>(kMaxLottieBytes)) {
       Error("lottie.gradient", pointer + "/g", "the gradient has no stops");
       return;
     }

@@ -191,12 +191,41 @@ public enum LuxUiSection: UInt32 {
   case themeIcons = 8
   case themeAnimations = 9
   case themeSurfaces = 10
+  case layout = 11
+  case progress = 12
 }
 
 public enum LuxUiGamut: UInt32 {
   case srgb = 0
   case displayP3 = 1
   case rec2020 = 2
+}
+
+public enum LuxUiScheme: UInt32 {
+  case dark = 0
+  case light = 1
+}
+
+public enum LuxUiContrast: UInt32 {
+  case standard = 0
+  case high = 1
+}
+
+public enum LuxUiDensity: UInt32 {
+  case desktop = 0
+  case phone = 1
+  case tablet = 2
+  case tv = 3
+}
+
+public enum LuxUiMotion: UInt32 {
+  case full = 0
+  case reduced = 1
+}
+
+public enum LuxUiDynamicRange: UInt32 {
+  case sdr = 0
+  case hdr = 1
 }
 
 public enum LuxUiPresentation: UInt32 {

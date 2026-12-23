@@ -6,6 +6,7 @@ endif()
 add_library(umbra_player STATIC
   ${_lux_png_sources}
   can_play_type.cc
+  dash_text_loader.cc
   hls_text_refresher.cc
   ass_parser.cc
   ../text/cea_decoder.cc

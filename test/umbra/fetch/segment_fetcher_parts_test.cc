@@ -577,6 +577,42 @@ TEST(SegmentFetcherPartsTest, SwitchContinuesAtAnIndependentPartOfTheNewTrack) {
               ElementsAre(0, 500, 1000, 1500, 0, 500));
 }
 
+TEST(SegmentFetcherPartsTest, SwitchToAStalePlaylistWaitsForTheRefresh) {
+  PartFixture test;
+  const PartOptions options{
+      .byte_ranges = false, .independent = {0, 2}, .gaps = {}};
+  test.Start(
+      {.complete = 3, .open_parts = 2, .hint = std::nullopt, .parts = options},
+      Seconds(12));
+  EXPECT_THAT(test.Requests(), ElementsAre("seg3.part0.m4s", "seg3.part1.m4s"));
+
+  test.fixture.Select(StreamKind::kVideo,
+                      MakeTrack("video-low", StreamKind::kVideo,
+                                MakePartIndex({.complete = 1,
+                                               .open_parts = 2,
+                                               .hint = std::nullopt,
+                                               .parts = options})),
+                      SwitchMode::kAfterInFlight, true);
+  test.fixture.Settle();
+  EXPECT_THAT(test.Requests(), ElementsAre("seg3.part0.m4s", "seg3.part1.m4s"));
+
+  test.fixture.Run([&test, &options] {
+    EXPECT_TRUE(test.fixture.fetcher
+                    ->UpdateTrack(StreamKind::kVideo,
+                                  MakeTrack("video-low", StreamKind::kVideo,
+                                            MakePartIndex({.complete = 3,
+                                                           .open_parts = 3,
+                                                           .hint = std::nullopt,
+                                                           .parts = options})),
+                                  true)
+                    .ok());
+  });
+  test.fixture.Settle();
+  EXPECT_THAT(test.Requests(), ElementsAre("seg3.part0.m4s", "seg3.part1.m4s",
+                                           "seg3.part2.m4s"));
+  EXPECT_THAT(test.fixture.sink->errors, IsEmpty());
+}
+
 TEST(SegmentFetcherPartsTest, EmergencySwitchLetsAStartedParentFinish) {
   FetchConfig config;
   config.max_media_requests_per_stream = 2;
