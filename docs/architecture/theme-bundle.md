@@ -66,6 +66,7 @@ a dot, or use a character outside `a-z`, `0-9`, `.`, `_` and `-`. The rules are 
 No string in a JSON file may look like an address: `scheme://`, a leading `//`, or the schemes `data:`, `javascript:`,
 `file:`, `blob:`, `mailto:`, `tel:`, `about:`, `http:`, `https:` and `ftp:`. The diagnostic names the file and the
 member as a JSON Pointer (`theme.json.address`).
+The one exception is a `$schema` member at the root of a JSON file whose value starts with `https://`. Editors read it and the player never fetches it.
 
 ## SVG icons and decorations
 
@@ -255,6 +256,25 @@ resolved: the platform draws them, and `theme.icon.route` rejects a theme that s
 The strict check for official themes is `ValidateTheme` with `ValidationOptions::official` set: a replaceable icon the
 theme omits is then a `theme.icon.required` error instead of a `theme.icon.omitted` warning. The `--strict` mode of the
 future `lux-theme check` command sets that option.
+
+## Official themes
+
+Official themes live in `themes/<name>/`, and `themes/index.json` lists them in order. The file holds `format`, which
+is `1`, and `themes`, a list of objects with exactly an `id` and a `path`. The first entry is the default look. The
+`id` is the reverse-DNS identifier of the theme and `path` is a lower-case folder name under `themes/`.
+`python3 tools/design/check_themes.py` rejects an index that is malformed, lists a folder that does not exist, lists
+a theme twice, or disagrees with the `id` in a manifest. It also rejects a folder under `themes/` that the index
+does not list. With `--tool` it runs `lux-theme check --strict` on every listed theme and fails on any error. A
+contrast warning does not fail the check.
+
+The first official theme is `themes/classic/`. It holds the look that Lux shipped before themes, with no visual
+change: the primitive, semantic and component tokens and their five contexts in `tokens/`, one icon file for each
+replaceable icon in `icons/`, a two-row layout for desktop and mobile and a TV variant, and the settings that the
+contract marks as required. `python3 tools/design/generate_theme_icons.py` writes the icon files from
+`design/icons/icons.json`, so the embedded fallback artwork and the theme's own icons cannot differ.
+
+A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
+the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
 
 ## Limits
 

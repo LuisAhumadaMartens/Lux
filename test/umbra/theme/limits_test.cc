@@ -248,6 +248,29 @@ TEST(ThemeContentTest, ProseAndRatiosAreNotAddresses) {
   ExpectAccepted(files);
 }
 
+TEST(ThemeContentTest, TheRootSchemaMemberOfAJsonFileIsNotAnAddress) {
+  ThemeFiles files = MinimalTheme();
+  files["theme.json"] =
+      R"({"$schema":"https://lux.cat/schemas/theme/1/theme.schema.json",)"
+      R"("id":"cat.example.dusk","name":"Dusk","version":"1.0.0"})";
+  files["tokens/base.tokens.json"] =
+      R"({"$schema":"https://www.designtokens.org/schemas/2025.10/format.json",)"
+      R"("color":{"accent":{"$type":"color","$value":"{color.base}"},)"
+      R"("base":{"$type":"color","$value":"#112233"}}})";
+  ExpectAccepted(files);
+}
+
+TEST(ThemeContentTest, OnlyAnHttpsSchemaAtTheRootIsExempt) {
+  for (const char* member :
+       {R"("nested":{"$schema":"https://example.com/s.json"})",
+        R"x("$schema":"javascript:alert(1)")x",
+        R"("$schema":"http://example.com/s.json")"}) {
+    ThemeFiles files = MinimalTheme();
+    files["theme.json"] = std::string(R"({"id":"a.b.c",)") + member + "}";
+    ExpectRejected(files, "theme.json.address");
+  }
+}
+
 TEST(ThemeContentTest, TokenFilesAreScannedForAddressesToo) {
   ThemeFiles files = MinimalTheme();
   files["tokens/base.tokens.json"] =
