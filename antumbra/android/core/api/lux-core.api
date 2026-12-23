@@ -819,6 +819,26 @@ public final class cat/lux/LuxUiAdFlag : java/lang/Enum {
 	public static fun values ()[Lcat/lux/LuxUiAdFlag;
 }
 
+public final class cat/lux/LuxUiContrast : java/lang/Enum {
+	public static final field High Lcat/lux/LuxUiContrast;
+	public static final field Standard Lcat/lux/LuxUiContrast;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getValue-pVg5ArA ()I
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxUiContrast;
+	public static fun values ()[Lcat/lux/LuxUiContrast;
+}
+
+public final class cat/lux/LuxUiDensity : java/lang/Enum {
+	public static final field Desktop Lcat/lux/LuxUiDensity;
+	public static final field Phone Lcat/lux/LuxUiDensity;
+	public static final field Tablet Lcat/lux/LuxUiDensity;
+	public static final field Tv Lcat/lux/LuxUiDensity;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getValue-pVg5ArA ()I
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxUiDensity;
+	public static fun values ()[Lcat/lux/LuxUiDensity;
+}
+
 public final class cat/lux/LuxUiDirection : java/lang/Enum {
 	public static final field Down Lcat/lux/LuxUiDirection;
 	public static final field Left Lcat/lux/LuxUiDirection;
@@ -828,6 +848,15 @@ public final class cat/lux/LuxUiDirection : java/lang/Enum {
 	public final fun getValue-pVg5ArA ()I
 	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxUiDirection;
 	public static fun values ()[Lcat/lux/LuxUiDirection;
+}
+
+public final class cat/lux/LuxUiDynamicRange : java/lang/Enum {
+	public static final field Hdr Lcat/lux/LuxUiDynamicRange;
+	public static final field Sdr Lcat/lux/LuxUiDynamicRange;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getValue-pVg5ArA ()I
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxUiDynamicRange;
+	public static fun values ()[Lcat/lux/LuxUiDynamicRange;
 }
 
 public final class cat/lux/LuxUiEffect : java/lang/Enum {
@@ -919,6 +948,15 @@ public final class cat/lux/LuxUiLayout : java/lang/Enum {
 	public static fun values ()[Lcat/lux/LuxUiLayout;
 }
 
+public final class cat/lux/LuxUiMotion : java/lang/Enum {
+	public static final field Full Lcat/lux/LuxUiMotion;
+	public static final field Reduced Lcat/lux/LuxUiMotion;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getValue-pVg5ArA ()I
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxUiMotion;
+	public static fun values ()[Lcat/lux/LuxUiMotion;
+}
+
 public final class cat/lux/LuxUiPresentation : java/lang/Enum {
 	public static final field Fullscreen Lcat/lux/LuxUiPresentation;
 	public static final field Inline Lcat/lux/LuxUiPresentation;
@@ -929,12 +967,23 @@ public final class cat/lux/LuxUiPresentation : java/lang/Enum {
 	public static fun values ()[Lcat/lux/LuxUiPresentation;
 }
 
+public final class cat/lux/LuxUiScheme : java/lang/Enum {
+	public static final field Dark Lcat/lux/LuxUiScheme;
+	public static final field Light Lcat/lux/LuxUiScheme;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getValue-pVg5ArA ()I
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxUiScheme;
+	public static fun values ()[Lcat/lux/LuxUiScheme;
+}
+
 public final class cat/lux/LuxUiSection : java/lang/Enum {
 	public static final field Announcements Lcat/lux/LuxUiSection;
 	public static final field Controls Lcat/lux/LuxUiSection;
 	public static final field Focus Lcat/lux/LuxUiSection;
+	public static final field Layout Lcat/lux/LuxUiSection;
 	public static final field Menu Lcat/lux/LuxUiSection;
 	public static final field Modes Lcat/lux/LuxUiSection;
+	public static final field Progress Lcat/lux/LuxUiSection;
 	public static final field SeekBar Lcat/lux/LuxUiSection;
 	public static final field ThemeAnimations Lcat/lux/LuxUiSection;
 	public static final field ThemeIcons Lcat/lux/LuxUiSection;
