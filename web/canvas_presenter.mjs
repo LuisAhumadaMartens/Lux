@@ -53,8 +53,12 @@ function createResources(gl) {
   return { program, texture };
 }
 
-function fit(width, height, displayWidth, displayHeight) {
-  const scale = Math.min(width / displayWidth, height / displayHeight);
+export const videoFits = Object.freeze(["contain", "cover", "stretch"]);
+
+function place(width, height, displayWidth, displayHeight, mode) {
+  if (mode === "stretch") return { x: 0, y: 0, width, height };
+  const choose = mode === "cover" ? Math.max : Math.min;
+  const scale = choose(width / displayWidth, height / displayHeight);
   const fittedWidth = Math.max(1, Math.round(displayWidth * scale));
   const fittedHeight = Math.max(1, Math.round(displayHeight * scale));
   return {
@@ -95,6 +99,7 @@ export class CanvasPresenter {
   #pendingFrame = null;
   #lastTimestamp = null;
   #intervals = [];
+  #fit = "contain";
 
   constructor({
     canvas, video, frameRegistry, onTick, onRestored,
@@ -180,6 +185,14 @@ export class CanvasPresenter {
     return { width: devicePixels(box.width, scale), height: devicePixels(box.height, scale) };
   }
 
+  setFit(mode) {
+    this.#fit = videoFits.includes(mode) ? mode : "contain";
+  }
+
+  get fit() {
+    return this.#fit;
+  }
+
   draw(frameId, displayWidth, displayHeight) {
     if (!this.#running || !Number.isFinite(displayWidth) || displayWidth <= 0
         || !Number.isFinite(displayHeight) || displayHeight <= 0) return false;
@@ -198,13 +211,13 @@ export class CanvasPresenter {
         gl.bindTexture(gl.TEXTURE_2D, this.#resources.texture);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
         if (gl.getError() !== gl.NO_ERROR) return false;
-        const fitted = fit(bufferWidth, bufferHeight, displayWidth, displayHeight);
+        const fitted = place(bufferWidth, bufferHeight, displayWidth, displayHeight, this.#fit);
         this.clear();
         gl.viewport(fitted.x, bufferHeight - fitted.y - fitted.height, fitted.width, fitted.height);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         return gl.getError() === gl.NO_ERROR;
       }
-      const fitted = fit(width, height, displayWidth, displayHeight);
+      const fitted = place(width, height, displayWidth, displayHeight, this.#fit);
       this.clear();
       this.#context2d.drawImage(frame, fitted.x, fitted.y, fitted.width, fitted.height);
       return true;
