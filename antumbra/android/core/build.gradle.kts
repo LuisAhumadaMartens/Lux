@@ -44,6 +44,8 @@ android {
                 cmake {
                     targets += "lux_android_capability_test"
                     targets += "lux_android_captions_test"
+                    targets += "lux_android_audio_test"
+                    targets += "lux_android_video_test"
                 }
             }
         }

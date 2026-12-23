@@ -185,7 +185,7 @@ def create_framework(source, build_root, slice_name, preset, sdk, platform, arch
     query.touch()
     run(["cmake", "--preset", preset, "-DLUX_APPLE_ARCHIVE_PROBE=ON"], source)
     run(
-        ["cmake", "--build", "--preset", preset, "--target", "umbra_c_api", "lux_conformance_driver"],
+        ["cmake", "--build", "--preset", preset, "--target", "umbra_c_api", "lux_conformance_driver", *PROBES],
         source,
     )
 
@@ -264,6 +264,7 @@ def main():
     test_resources.mkdir()
     shutil.copytree(icons / "LuxIcons.xcassets", test_resources / "LuxIcons.xcassets")
     shutil.copy2(icons / "icon_tokens.json", test_resources)
+    shutil.copy2(args.source / "test/fixtures/decode/h264_high_bframes.mp4", test_resources)
     shutil.copytree(xcframework, consumer / "Frameworks/Lux.xcframework")
     shutil.copytree(conformance_xcframework, consumer / "Frameworks/LuxConformance.xcframework")
     swift_cache = args.build_root / "swiftpm-cache"

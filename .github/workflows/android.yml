@@ -19,6 +19,8 @@ on:
       - penumbra/reference_player/**
       - test/android/**
       - test/penumbra_android_capability/**
+      - test/penumbra_android_audio/**
+      - test/penumbra_android_video/**
       - test/umbra/base/**
       - test/umbra/settings/**
       - test/umbra_base_smoke_test.cc

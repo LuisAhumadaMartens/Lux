@@ -250,7 +250,7 @@ class GpuPresenter final : public WindowPresenter {
                  const BoundFrame& frame, const ConversionParams& params,
                  const std::optional<ToneMapParams>& tone_map,
                  SDL_GPUGraphicsPipeline* pipeline,
-                 const PixelRect& video_rect);
+                 const VideoPlacement& placement);
   void RecordPresented(const PresentRequest& request, int64_t acquire_ticks,
                        int64_t submit_ticks, const PixelRect& video_rect);
   void CountDrop(const PresentRequest& request);
@@ -275,6 +275,7 @@ class GpuPresenter final : public WindowPresenter {
   std::optional<BoundFrame> current_;
   Rational sample_aspect_ratio_ = Rational::Of(1, 1);
   std::optional<PixelRect> bounds_;
+  VideoFit fit_ = VideoFit::kContain;
   TexturePtr offscreen_target_;
   TexturePtr hdr10_scene_;
   PixelSize hdr10_scene_size_;

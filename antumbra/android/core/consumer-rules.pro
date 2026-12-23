@@ -6,3 +6,8 @@
 }
 -keep class cat.lux.port.LuxCapabilityProbe { *; }
 -keep class cat.lux.port.LuxCaptionProbe { *; }
+-keep class cat.lux.port.LuxAudioCodec { *; }
+-keep class cat.lux.port.LuxAudioTrack { *; }
+-keep class cat.lux.port.LuxVideoCodec { *; }
+-keep class cat.lux.port.LuxPlaceholderSurface { *; }
+-keep class cat.lux.port.LuxVsync { *; }

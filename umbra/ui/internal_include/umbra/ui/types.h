@@ -16,7 +16,9 @@ using Micros = std::int64_t;
 
 inline constexpr Micros kValueTextIntervalUs = 5'000'000;
 inline constexpr Micros kPlayheadToleranceUs = 150'000;
+inline constexpr Micros kLateFrameHoldUs = 2'000'000;
 inline constexpr std::size_t kMaxCustomControls = 64;
+inline constexpr std::size_t kMaxPendingAnimations = 32;
 
 enum class ControlId : std::uint16_t {
   kPlayPause = 1,
@@ -49,6 +51,7 @@ enum class Role {
 };
 enum class Slot { kProgress, kLeading, kTrailing };
 enum class Layout { kDesktop, kMobile, kTv };
+enum class VideoFit { kContain, kCover, kStretch };
 enum class Politeness { kPolite, kAssertive };
 enum class AdInputOwner { kUi, kProvider };
 enum class AdKeyboardShortcuts { kNone, kMediaKeysOnly, kAll };
@@ -69,8 +72,32 @@ enum class TimeMode {
   kRemaining
 };
 enum class IdleMode { kHidden, kProgress };
-enum class TimerKind { kAutoHide, kSpinner, kValueText };
+enum class TimerKind { kAutoHide, kSpinner, kValueText, kLateFrame };
 enum class MenuItemKind { kSubmenu, kChoice, kToggle };
+
+enum class AnimationSlot : std::uint8_t {
+  kControlsShow,
+  kControlsHide,
+  kLoading,
+  kBuffering,
+  kPlayPause,
+  kVolume,
+  kCaptionsToggle,
+  kFullscreenToggle,
+  kSeek,
+  kScrub,
+  kError
+};
+enum class AnimationDirection : std::uint8_t { kForwards, kBackwards };
+
+inline constexpr std::size_t kAnimationSlotCount = 11;
+
+[[nodiscard]] constexpr std::uint16_t AnimationSlotBit(AnimationSlot slot) {
+  return static_cast<std::uint16_t>(1U << static_cast<unsigned>(slot));
+}
+
+inline constexpr std::uint16_t kAllAnimationSlots =
+    static_cast<std::uint16_t>((1U << kAnimationSlotCount) - 1U);
 
 struct TimeRange {
   Micros start_us = 0;
@@ -115,6 +142,7 @@ struct UiConfig {
   Layout layout = Layout::kDesktop;
   bool rtl = false;
   bool mirror_control_bar = true;
+  VideoFit video_fit = VideoFit::kContain;
   std::vector<std::string> hidden_controls;
   std::vector<std::string> control_order;
   std::shared_ptr<const theme::ThemeLayout> theme_layout;
@@ -127,6 +155,7 @@ struct UiConfig {
   TimeMode time_mode = TimeMode::kElapsedTotal;
   std::vector<TimeMode> time_toggle;
   IdleMode controls_idle = IdleMode::kHidden;
+  std::uint16_t animated_slots = 0;
   bool pip_auto_enter = false;
   bool pip_mirror_captions = true;
   bool ads_show_countdown = true;
