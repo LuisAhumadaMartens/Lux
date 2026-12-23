@@ -327,6 +327,8 @@ class PlaybackStateMachine {
                           const std::vector<SampleRenditionChange>& changes);
   void ApplyDuePicture();
   void ClearPendingPictures();
+  void DropPendingPicturesFrom(penumbra::MediaTime from);
+  void RestorePictureFromStore();
   void SetUrlPicture(std::int32_t width, std::int32_t height);
   void RecordRenditionChanges(
       std::uint32_t track_id,

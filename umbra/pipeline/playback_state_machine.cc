@@ -1830,6 +1830,31 @@ void PlaybackStateMachine::ClearPendingPictures() {
   pending_periods_.clear();
 }
 
+void PlaybackStateMachine::DropPendingPicturesFrom(penumbra::MediaTime from) {
+  const auto recalled = [from](const auto& pending) {
+    return pending.from.is_finite() && pending.from >= from;
+  };
+  std::erase_if(pending_sizes_, recalled);
+  std::erase_if(pending_periods_, recalled);
+}
+
+void PlaybackStateMachine::RestorePictureFromStore() {
+  if (!picture_.has_value()) {
+    return;
+  }
+  for (const penumbra::StreamConfig& stream : description_.streams) {
+    const std::shared_ptr<const penumbra::StreamInfo> next =
+        store_.NextConfiguration(stream.info.track_id);
+    if (next == nullptr) {
+      continue;
+    }
+    if (const auto* info = std::get_if<penumbra::VideoInfo>(&next->format)) {
+      SetPicture(info->display_width, info->display_height, picture_->period);
+      return;
+    }
+  }
+}
+
 void PlaybackStateMachine::InitPicture() {
   ClearPendingPictures();
   picture_.reset();
@@ -2487,6 +2512,7 @@ absl::Status PlaybackStateMachine::IssueSeek(
   FlushDroppedFrames();
   port_dropped_frames_ = 0;
   if (from_store) {
+    RestorePictureFromStore();
     RestartTracks();
   } else {
     store_.Clear();
@@ -3378,6 +3404,9 @@ bool PlaybackStateMachine::AppendReplacement(
   }
   if (!splice->joined) {
     return true;
+  }
+  if (splice->recalled && track.type == penumbra::StreamType::kVideo) {
+    DropPendingPicturesFrom(splice->at);
   }
   if (player_ != nullptr && (splice->recalled || track.eos_written)) {
     const absl::Status status =

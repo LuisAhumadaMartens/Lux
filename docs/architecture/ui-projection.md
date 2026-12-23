@@ -108,9 +108,12 @@ The driver turns a signal into engine events for the machine.
 | `kTracksChanged` | `SetMenu`, when the menu differs |
 | `kPlayRejected` | `PlayRejected` |
 
-The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live presentation), `VolumeChanged`, `RateChanged` and `PictureChanged` (only once the sample carries a picture, and marked `new_period` when its period number differs from the last one sent).
-The **ranges** are `SeekableChanged` and `BufferedChanged`. The driver remembers what it last sent and sends an
-event only when the value differs, so a `timeupdate` with unchanged ranges reduces one input, not three.
+The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live
+presentation), `VolumeChanged`, `RateChanged` and `PictureChanged` (only once the sample carries a picture, and marked
+`new_period` when its period number differs from the last content period sent, or, in an ad break, from the last one
+sent; an ad's picture is sent again when a new break has cleared its latch). The **ranges** are `SeekableChanged` and
+`BufferedChanged`. The driver remembers what it last sent and sends an event only when the value differs, so a
+`timeupdate` with unchanged ranges reduces one input, not three.
 
 ### Attaching
 

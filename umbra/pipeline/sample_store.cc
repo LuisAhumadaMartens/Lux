@@ -561,6 +561,15 @@ std::optional<SampleStore::AccessPoints> SampleStore::VideoAccessPointsAround(
   return points;
 }
 
+std::shared_ptr<const penumbra::StreamInfo> SampleStore::NextConfiguration(
+    std::uint32_t track_id) const {
+  const auto track = std::ranges::find(tracks_, track_id, &Track::track_id);
+  if (track == tracks_.end() || track->cursor >= track->entries.size()) {
+    return nullptr;
+  }
+  return track->entries[track->cursor].configuration;
+}
+
 bool SampleStore::Rewind(penumbra::MediaTime position) {
   if (tracks_.empty() || !position.is_finite() ||
       std::ranges::any_of(tracks_, &Track::replacing)) {

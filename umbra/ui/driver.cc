@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -336,11 +337,19 @@ void UiDriver::SyncMedia(const PlayerSample& sample) {
 void UiDriver::SyncPicture(const PlayerSample& sample) {
   const bool in_break = InAdBreak(machine_.State());
   const bool left_break = sent_picture_in_break_ && !in_break;
-  if (!sample.picture || (sent_.picture == sample.picture && !left_break)) {
+  const bool ad_latch_cleared =
+      in_break && sent_picture_in_break_ && !machine_.State().picture.ad;
+  if (!sample.picture ||
+      (sent_.picture == sample.picture && !left_break && !ad_latch_cleared)) {
     return;
   }
+  const std::uint64_t period = sample.picture->period;
   const bool new_period =
-      !sent_.picture || sent_.picture->period != sample.picture->period;
+      in_break ? !sent_.picture || sent_.picture->period != period
+               : sent_content_period_ != period;
+  if (!in_break) {
+    sent_content_period_ = period;
+  }
   sent_.picture = sample.picture;
   sent_picture_in_break_ = in_break;
   Dispatch(EngineEvent{
