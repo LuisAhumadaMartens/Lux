@@ -171,6 +171,15 @@ names the two tokens and the backdrop, the ratio found, the ratio required, the 
 the contexts. The ADR vector, `oklch(76% 0.27 220)` over `#484848`, gives 4.556, 4.554 and 4.451, so the selection is
 rejected on every device because the Rec. 2020 palette fails.
 
+### Route controls
+
+The `routeControls` map of the manifest is resolved with the tokens, after every overlay and override. A `tint` or
+`activeTint` must refer to a colour token and a `size` to a dimension token greater than zero; anything else is
+`theme.route.type`, and a reference to a token the selection does not define is `theme.token.alias`. Each resolved tint
+is then checked as a `graphic` pair, at 3:1 in all three palettes, against `color.control.background`, the fill of the
+control bar that the platform button sits on. The message names the member and the
+background, and a failure rejects the selection like any other contrast error.
+
 ## Projecting a theme
 
 `ResolvedTheme` also holds the icons: `ThemeResolver::Create` resolves every replaceable icon of the contract, from the
@@ -198,8 +207,7 @@ resolved: the platform draws them, and `theme.icon.route` rejects a theme that s
 
 The strict check for official themes is `ValidateTheme` with `ValidationOptions::official` set: a replaceable icon the
 theme omits is then a `theme.icon.required` error instead of a `theme.icon.omitted` warning. The `--strict` mode of the
-future `lux-theme check` command sets that option. The contrast check of the route-control tokens belongs to the colour
-resolver, which is a separate issue of the theming programme.
+future `lux-theme check` command sets that option.
 
 ## Limits
 
