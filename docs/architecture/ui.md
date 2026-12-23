@@ -145,7 +145,9 @@ already reduced state of the regions before it, and returns only its own region.
    is not hidden while it is pinned. It is always hidden in PiP, and any exit from PiP wakes it.
 9. **Focus.** Applies the focus intent, then hands focus to the nearest focusable control when the target stops being
    focusable, and clears focus when the chrome hides, keeping the target as the restore target. Focus moves to the
-   skip control when it becomes available in an ad break.
+   skip control when it becomes available in an ad break. When the break ends, focus returns to the control the viewer
+   was on before the break moved it, unless the viewer has chosen another control since. Skip and Learn more are never
+   returned to.
 10. **Playhead rule.** Rebases the playhead when the effective rate changes.
 11. **Value rule.** Samples the slider value text and arms its timer while playing.
 12. **Announcement rule.** Compares the previous and next state and queues announcements.
