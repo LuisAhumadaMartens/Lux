@@ -27,7 +27,7 @@ numbers.
 | Setting | Value | Where |
 |---------|-------|-------|
 | Android Gradle plugin | 9.5.3 | `gradle/libs.versions.toml` |
-| Gradle | 9.9.4, checksum-pinned wrapper | `gradle/wrapper/gradle-wrapper.properties` |
+| Gradle | 9.9.4, checksum-pinned distribution | `gradle/wrapper/gradle-wrapper.properties` |
 | NDK | r29 (29.0.14206865), Clang 21 with libc++ 21, which meets the [ADR-0013](../adr/0013-cpp-language-standard.md) floor | `gradle/libs.versions.toml` |
 | `minSdk` | 28, per [ADR-0039](../adr/0039-compatibility-matrix-and-support-tiers.md) | `gradle.properties` |
 | ABIs | `arm64-v8a`, `armeabi-v7a`, `x86_64` | `gradle.properties` |
@@ -74,6 +74,13 @@ cd antumbra/android
 
 `local.properties` is not committed. `cmake.dir` is needed because the Android SDK ships an older CMake than the
 root project requires.
+
+The repository does not hold `gradle/wrapper/gradle-wrapper.jar`, because a committed binary fails the OpenSSF
+Scorecard Binary-Artifacts check. `./gradlew` creates the jar on first use by running
+`tools/android/bootstrap_gradle_wrapper.py`, which downloads the Gradle distribution named in
+`gradle-wrapper.properties`, refuses it unless it matches `distributionSha256Sum`, and generates the jar with the
+distribution's own `wrapper` task. The distribution is cached under `$GRADLE_USER_HOME/lux-wrapper-bootstrap`, and
+the jar is ignored by Git. On Windows, run the script with Python once before `gradlew.bat`.
 
 ## 16 KB page sizes
 
