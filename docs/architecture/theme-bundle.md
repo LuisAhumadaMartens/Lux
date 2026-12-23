@@ -95,6 +95,33 @@ with a step size derived from the major radius to keep interpolation error below
 The bundle checker reports the file and either `theme.svg.invalid` or `theme.svg.limit`.
 The `airplay` and `cast` glyphs belong to the platform.
 
+## Rasterising icons
+
+`RasteriseIcon` draws a parsed icon into an 8-bit coverage bitmap of at most 1024 by 1024 pixels. It is the first
+step of the desktop coverage atlas: the renderer rasterises each icon once when a theme activates, at the physical
+size it needs. The view box maps to the bitmap with uniform scale and is centred, as `preserveAspectRatio` would.
+
+Curves flatten to polylines within 0.01 pixels. Fills sample 32 sub-scanlines per pixel row and integrate horizontal
+coverage exactly on each, so an edge that crosses a pixel contributes its covered fraction and no antialiasing filter
+is involved. Both fill rules apply, and a shape can fill, stroke or do both.
+
+A stroke has a width, butt, square or round caps, mitre, round or bevel joins, a mitre limit, a dash array and a dash
+offset. A mitre beyond the limit falls back to a bevel. Dashes follow the path length, a closed path merges its first
+and last dash, and a zero-length dash with round caps draws a dot. A dash pattern that needs more than a million
+vertices fails with `kResourceExhausted`.
+
+Linear and radial gradients use `objectBoundingBox` or `userSpaceOnUse` units, any spread method and a focal point.
+Because the bitmap holds coverage only, a gradient contributes its stop opacity and not its colour; the renderer
+tints the coverage with the token colour. A gradient in bounding-box units on a shape with an empty bounding box
+paints nothing, as in SVG.
+
+A clip path is the union of its shapes under the clip rule, in user-space or bounding-box units, and clips nest.
+Opacity on a group applies to the group as one layer. Separate shapes composite with source-over.
+
+The rasteriser is deterministic and never reads a clock or thread state. It bounds nesting, vertices and total work,
+and returns `kInvalidArgument` for out-of-range geometry or sizes and `kResourceExhausted` beyond a budget. The
+`theme_svg_fuzzer` target rasterises every icon it can read.
+
 ## Validation against the contract
 
 `ValidateTheme` reads `theme.json` and the token files it names, and compares them with the contract in
