@@ -186,17 +186,24 @@ class Loader {
           data.files[entry.key] = StringList(&entry.value);
         }
       }
-      if (const base::JsonValue::Object* overlays =
-              AsObject(Member(*body, "settings"))) {
-        for (const base::JsonMember& overlay : *overlays) {
-          const base::JsonValue::Object* values = AsObject(&overlay.value);
-          if (values == nullptr) {
-            continue;
-          }
-          for (const base::JsonMember& setting : *values) {
-            data.settings[overlay.key][setting.key] = setting.value;
-          }
-        }
+      ReadOptionSettings(*body, data);
+    }
+  }
+
+  static void ReadOptionSettings(const base::JsonValue::Object& body,
+                                 OptionData& data) {
+    const base::JsonValue::Object* overlays =
+        AsObject(Member(body, "settings"));
+    if (overlays == nullptr) {
+      return;
+    }
+    for (const base::JsonMember& overlay : *overlays) {
+      const base::JsonValue::Object* values = AsObject(&overlay.value);
+      if (values == nullptr) {
+        continue;
+      }
+      for (const base::JsonMember& setting : *values) {
+        data.settings[overlay.key][setting.key] = setting.value;
       }
     }
   }
