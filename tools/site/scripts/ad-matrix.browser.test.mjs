@@ -455,11 +455,11 @@ for (const profile of browsers[browserName]?.profiles ?? []) {
         try {
           await bodies[id](run);
           assert.deepEqual(run.failures, []);
-          results.set(key, "passed");
           failed = false;
         } finally {
           await run.close(failed);
         }
+        results.set(key, "passed");
       });
     }
   });
