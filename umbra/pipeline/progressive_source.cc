@@ -263,7 +263,7 @@ class ProgressiveSource::Impl final
     sink_->OnOpened(std::move(description));
   }
 
-  void RefineDuration() {
+  void RefineDuration() const {
     if (sink_ == nullptr || !seek_map_->RefinesDuration() ||
         !seek_map_->Duration().is_finite()) {
       return;

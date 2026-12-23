@@ -7,6 +7,7 @@
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -20,6 +21,7 @@
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "test_support.h"
+#include "umbra/demux/demuxer.h"
 
 namespace umbra::demux {
 namespace {
@@ -437,10 +439,10 @@ TEST(PackedAudioDemuxerTest, EstimatesDurationFromTheSourceSize) {
   test::RecordingOutput output;
   Mp3Demuxer demuxer(output);
   demuxer.SetSourceInfo(bytes.size(), true);
-  Feed(demuxer, bytes, 31 * 417);
+  Feed(demuxer, bytes, size_t{31} * 417);
   ASSERT_EQ(output.samples.size(), 31U);
   EXPECT_EQ(output.seek_map, nullptr);
-  Feed(demuxer, bytes, 32 * 417);
+  Feed(demuxer, bytes, size_t{32} * 417);
   ASSERT_NE(output.seek_map, nullptr);
   EXPECT_EQ(output.seek_map->Duration(), Mp3Duration(100));
   EXPECT_TRUE(output.seek_map->RefinesDuration());
@@ -465,7 +467,7 @@ TEST(PackedAudioDemuxerTest, RefinesTheEstimateWhenTheBitrateChanges) {
   test::RecordingOutput output;
   Mp3Demuxer demuxer(output);
   demuxer.SetSourceInfo(bytes.size(), true);
-  Feed(demuxer, bytes, 32 * 417);
+  Feed(demuxer, bytes, size_t{32} * 417);
   ASSERT_NE(output.seek_map, nullptr);
   const penumbra::TimeDelta first = output.seek_map->Duration();
   EXPECT_GT(first, Mp3Duration(200));
@@ -497,7 +499,7 @@ TEST(PackedAudioDemuxerTest, AnEarlierSeekMapReachesFramesReadLater) {
   test::RecordingOutput output;
   Mp3Demuxer demuxer(output);
   demuxer.SetSourceInfo(bytes.size(), true);
-  Feed(demuxer, bytes, 32 * 417);
+  Feed(demuxer, bytes, size_t{32} * 417);
   ASSERT_NE(output.seek_map, nullptr);
   const std::shared_ptr<const SeekMap> early = output.seek_map;
   Feed(demuxer, bytes, bytes.size());

@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -238,6 +239,51 @@ TEST_F(ProgressiveSourceTest, OpensRawAudioWithADurationAndASeekableRange) {
               sink->description->duration);
     EXPECT_TRUE(sink->description->seekable_on_resume);
   }
+}
+
+TEST_F(ProgressiveSourceTest, SeeksRawAudioPastAndBehindTheFramesReadSoFar) {
+  std::vector<uint8_t> bytes;
+  for (size_t index = 0; index < 128; ++index) {
+    std::vector<uint8_t> frame(417, 0);
+    frame[0] = 0xff;
+    frame[1] = 0xfb;
+    frame[2] = 0x90;
+    frame[3] = 0x64;
+    bytes.insert(bytes.end(), frame.begin(), frame.end());
+  }
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      std::move(bytes), true, true, runner_);
+  auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+  ASSERT_TRUE(created.ok());
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = source.get(), sink] { source->Open(sink); }));
+  Run();
+  ASSERT_TRUE(sink->description.has_value());
+  const uint32_t track_id = sink->description->streams.front().info.track_id;
+  const auto seek_and_read = [&](penumbra::SeekTicket ticket,
+                                 penumbra::MediaTime target) {
+    sink->first_sample.reset();
+    sink->samples = 0;
+    ASSERT_TRUE(
+        runner_->PostTask([source = source.get(), ticket, target, track_id] {
+          source->Seek(ticket, target);
+          source->RequestSamples(ticket, track_id, 1000);
+        }));
+    Run();
+  };
+
+  seek_and_read(2, penumbra::MediaTime::FromMilliseconds(2000));
+  ASSERT_TRUE(sink->first_sample.has_value());
+  EXPECT_EQ(sink->first_sample->pts.value, 31 * 1152);
+  EXPECT_EQ(sink->samples, 97U);
+
+  seek_and_read(3, penumbra::MediaTime::FromMilliseconds(500));
+  ASSERT_TRUE(sink->first_sample.has_value());
+  EXPECT_EQ(sink->first_sample->pts.value, 19 * 1152);
+  EXPECT_EQ(sink->samples, 109U);
+  EXPECT_FALSE(sink->error.has_value());
 }
 
 TEST_F(ProgressiveSourceTest, ReportsRawAudioDurationRefinementsAfterOpening) {
