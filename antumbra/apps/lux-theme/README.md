@@ -44,6 +44,9 @@ It reads transform, opacity, path, trim, fill, stroke and gradient keyframes, an
 
 The [animation guide](../../../docs/guides/animating-a-theme.md#from-lottie) describes the layer names and the rules for morphing paths.
 
+The guides to [theme icons](../../../docs/guides/theme-icons.md) and
+[theme fonts](../../../docs/guides/theme-fonts.md) show what an author writes.
+
 ## Machine-readable output
 
 With `--json`, the tool prints one JSON document on standard output and nothing on standard error:

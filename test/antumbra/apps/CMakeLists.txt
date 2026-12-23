@@ -140,6 +140,13 @@ add_test(NAME lux_theme_official_themes
 set_tests_properties(lux_theme_official_themes PROPERTIES
   LABELS "cli_integration")
 
+add_test(NAME lux_theme_guide_examples
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/design/check_guide_themes.py"
+    --tool "$<TARGET_FILE:lux-theme>")
+set_tests_properties(lux_theme_guide_examples PROPERTIES
+  LABELS "cli_integration")
+
 foreach(_case IN ITEMS mp4 ts webm mkv)
   if(_case STREQUAL "mp4")
     set(_media "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/progressive_faststart.mp4")
