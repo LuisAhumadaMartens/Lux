@@ -806,6 +806,19 @@ TEST_F(CApiUiTest, ARendererThatDoesNotCoverTheSizeSectionNeverSeesIt) {
   EXPECT_EQ(frame.section_versions[LUX_UI_SECTION_SIZE], 0xDEADBEEF);
 }
 
+TEST_F(CApiUiTest, ASmallerFrameStillRefreshesTheSizeSection) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE),
+                  R"("aspect_ratio":{"width":16,"height":9})"));
+  SetSetting(player_handle_, "ui.size.aspect_ratio", "4:3");
+  lux_ui_frame frame{};
+  frame.struct_size = kViewModelFrameSize;
+  ASSERT_EQ(lux_ui_take_frame(ui, &frame), LUX_STATUS_OK);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE),
+                  R"("aspect_ratio":{"width":4,"height":3})"));
+}
+
 TEST_F(CApiUiTest, ADestroyedUiStopsListeningToSettings) {
   const lux_ui_handle ui = CreateUi();
   ASSERT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);

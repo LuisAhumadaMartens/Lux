@@ -697,12 +697,16 @@ lux_status lux_ui_take_frame(lux_ui_handle ui, lux_ui_frame* frame) {
        ++index) {
     versions[index] = context.theme.taken.at(index - kThemeFirst);
   }
+  const std::uint64_t size_version = context.frame->size.version;
+  const bool size_changed =
+      previous == nullptr || previous->size.version != size_version;
+  if (size_changed) {
+    context.size_json.reset();
+  }
   if (covered > LUX_UI_SECTION_SIZE) {
-    const std::uint64_t version = context.frame->size.version;
-    versions[LUX_UI_SECTION_SIZE] = version;
-    if (previous == nullptr || previous->size.version != version) {
+    versions[LUX_UI_SECTION_SIZE] = size_version;
+    if (size_changed) {
       frame->changed_sections |= 1U << LUX_UI_SECTION_SIZE;
-      context.size_json.reset();
     }
   }
   return LUX_STATUS_OK;
