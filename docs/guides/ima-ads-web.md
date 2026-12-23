@@ -325,8 +325,7 @@ a blocked or silent SDK gives one `aderror` and the content starts, and tearing 
 Chromium, Chrome and Edge play VP9 and Opus content with WebM ads; Firefox does the same. WebKit plays H.264 content
 with MP4 ads. The desktop profile runs everywhere, Chromium and Chrome add Android phone emulation, and WebKit adds
 iPhone emulation. Set `LUX_AD_MATRIX_CANARY=1` to mask the ad in the scenarios, which must fail the run, and
-`LUX_AD_MATRIX_LIVE=1` to run Google's skippable sample tag instead of the fixtures. That tag has no WebM creative, so
-a Chromium build without H.264, such as Playwright's on Linux, skips the live run. To run one browser after building
+`LUX_AD_MATRIX_LIVE=1` to run Google's skippable sample tag instead of the fixtures. To run one browser after building
 `wasm-release`:
 
 ```sh

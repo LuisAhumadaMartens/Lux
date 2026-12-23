@@ -217,16 +217,6 @@ async function openPlayer(profileName, traceName, {
   }
 }
 
-async function playsH264() {
-  const page = await browser.newPage();
-  try {
-    return await page.evaluate((type) => document.createElement("video").canPlayType(type) !== "",
-      'video/mp4; codecs="avc1.42E01E, mp4a.40.2"');
-  } finally {
-    await page.close();
-  }
-}
-
 const count = (page, type) => page.evaluate((name) => globalThis.matrix.events.filter((event) => event.type === name).length, type);
 
 async function waitForAdEvent(page, type, times = 1) {
@@ -553,11 +543,7 @@ for (const profile of browsers[browserName]?.profiles ?? []) {
   });
 
   describe(`${browserName} ${profile} with live sample tags`, { skip: skip || (!live && "set LUX_AD_MATRIX_LIVE=1") }, () => {
-    test("Skip a live pre-roll and resume the content", async (context) => {
-      if (browserName === "chromium" && !await playsH264()) {
-        context.skip("the sample tag has no creative that a Chromium build without H.264 can play");
-        return;
-      }
+    test("Skip a live pre-roll and resume the content", async () => {
       const run = await openPlayer(profile, `${browserName}-${profile}-live`, { tag: `${liveTags.skippable}${Date.now()}` });
       let failed = true;
       try {
