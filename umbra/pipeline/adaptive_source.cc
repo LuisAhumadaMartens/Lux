@@ -1086,8 +1086,16 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       Fail(status);
       return;
     }
+    PublishDashPresentation();
     StartDashRefresher();
     ScheduleLiveTimelineTick();
+  }
+
+  void PublishDashPresentation() const {
+    if (!closed_ && config_.on_dash_presentation &&
+        config_.presentation->protocol == manifest::Protocol::kDash) {
+      config_.on_dash_presentation(config_.presentation, config_.manifest_url);
+    }
   }
 
   absl::Status ConfigureDashStartPosition(absl::Time now) {
@@ -2046,6 +2054,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     PublishLiveTimeline();
     RefreshHlsSelection();
     ResumeAwaitingPeriods();
+    PublishDashPresentation();
   }
 
   [[nodiscard]] bool LowLatencyEnabled() const {
