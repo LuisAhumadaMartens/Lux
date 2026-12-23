@@ -26,6 +26,7 @@ Rows include the complete installed dependency closure. Linkage is detected from
 |------|---------|-----------------------------------|-------------------|----------------|------|---------|-----------------|
 | `abseil` | `20260107.1#3` | `Apache-2.0` | static | core | target dependency | Abseil is an open-source collection of C++ library code designed to augment the C++ standard library. The Abseil library code is collected from Google's own C++ code base, has been extensively tested and used in production, and is the same code we depend on in our daily coding lives. | [source](https://github.com/abseil/abseil-cpp) |
 | `benchmark` | `1.9.5` | `Apache-2.0` | static | tests | target dependency | A library to benchmark code snippets, similar to unit tests. | [source](https://github.com/google/benchmark) |
+| `brotli` | `1.2.1` | `MIT` | static | desktop | target dependency | a generic-purpose lossless compression algorithm that compresses data using a combination of a modern variant of the LZ77 algorithm, Huffman coding and 2nd order context modeling. | [source](https://github.com/google/brotli) |
 | `curl` | `8.24.0` | `BSD-3-Clause AND ISC AND curl` | static | desktop | target dependency | A library for transferring data with URLs | [source](https://curl.se/) |
 | `dav1d` | `1.5.4` | `BSD-2-Clause AND ISC` | static | desktop | target dependency | dav1d is a new open-source AV1 decoder developed by the VideoLAN and FFmpeg communities and sponsored by the Alliance for Open Media. | [source](https://code.videolan.org/videolan/dav1d) |
 | `ffmpeg` | `9.1` | `LicenseRef-vcpkg-null (reviewed as LGPL-2.1-or-later, exercised under LGPL 2.1; ADR-0014, FFmpeg approval for the narrowed overlay port of #85; source metadata is recorded as LicenseRef-vcpkg-null and the installed copyright selects LGPL 2.1 terms.)` | dynamic | desktop | target dependency | A library to decode, encode, transcode, mux, demux, stream, filter and play pretty much anything that humans and machines have created. | [source](https://ffmpeg.org) |
@@ -37,6 +38,7 @@ Rows include the complete installed dependency closure. Linkage is detected from
 | `libunibreak` | `7.0` | `zlib-acknowledgement (reviewed as zlib-acknowledgement; retain the copyright and permission notice, and mark altered source versions; ADR-0014 version-specific review for portable text layout; acceptance recorded by merging this issue.)` | static | core | target dependency | an implementation of the line breaking and word breaking algorithms as described in [Unicode Standard Annex 14] 1 and [Unicode Standard Annex 29] 2. Check the project's [home page] 3 for up-to-date information. | [source](https://github.com/adah1972/libunibreak) |
 | `nghttp2` | `1.70.0` | `MIT` | static | desktop | target dependency | Implementation of the Hypertext Transfer Protocol version 2 in C | [source](https://github.com/nghttp2/nghttp2) |
 | `openssl` | `3.5.10` | `Apache-2.0` | static | desktop | target dependency | OpenSSL is an open source project that provides a robust, commercial-grade, and full-featured toolkit for the Transport Layer Security (TLS) and Secure Sockets Layer (SSL) protocols. It is also a general-purpose cryptography library. | [source](https://www.openssl.org) |
+| `ots` | `9.3.0` | `BSD-3-Clause` | static | desktop | target dependency | OpenType Sanitizer | [source](https://github.com/khaledhosny/ots) |
 | `pkgconf` | `3.0.3#1` | `LicenseRef-vcpkg-null (reviewed as LicenseRef-pkgconf-COPYING, a permissive ISC-style notice whose warranty disclaimer differs from canonical ISC; build-time host tool, not distributed; ADR-0014 reviewed exception by LuisAhumadaMartens on 2026-11-01.)` | static | desktop | build tool | pkgconf is a program which helps to configure compiler and linker flags for development libraries. It is similar to pkg-config from freedesktop.org. | [source](https://github.com/pkgconf/pkgconf) |
 | `sdl3` | `3.4.18` | `Apache-2.0 AND BSD-3-Clause AND MIT AND Zlib` | static | desktop | target dependency | Simple DirectMedia Layer is a cross-platform development library designed to provide low level access to audio, keyboard, mouse, joystick, and graphics hardware via OpenGL and Direct3D. | [source](https://www.libsdl.org) |
 | `sheenbidi` | `3.0.0` | `Apache-2.0` | static | core | target dependency | SheenBidi is a lightweight, fast and stable implementation of the Unicode Bidirectional Algorithm. | [source](https://github.com/Tehreer/SheenBidi) |
@@ -45,6 +47,7 @@ Rows include the complete installed dependency closure. Linkage is detected from
 | `vcpkg-cmake-get-vars` | `2025-05-29` | `MIT` | not applicable | desktop | build tool | Not specified by vcpkg | [source](https://github.com/microsoft/vcpkg/tree/9a5dfef5d1a0438a7d24856a85bd60f309d355e9/ports/vcpkg-cmake-get-vars) |
 | `vcpkg-pkgconfig-get-modules` | `2024-04-03` | `MIT` | not applicable | desktop | build tool | Not specified by vcpkg | [source](https://github.com/microsoft/vcpkg/tree/9a5dfef5d1a0438a7d24856a85bd60f309d355e9/ports/vcpkg-pkgconfig-get-modules) |
 | `vcpkg-tool-meson` | `1.12.1` | `Apache-2.0 AND MIT` | not applicable | desktop | build tool | Meson build system | [source](https://github.com/mesonbuild/meson) |
+| `woff2` | `1.0.2#5` | `NOASSERTION (reviewed as MIT, from the permission notice in the installed copyright; ADR-0069 and ADR-0014 (#1753): the OpenType Sanitizer decodes WOFF2 through this library, and lux-theme encodes WOFF2 with it. The vcpkg metadata declares no licence; the installed copyright is the MIT licence.)` | static | desktop | target dependency | font compression reference code | [source](https://github.com/google/woff2@v1.0.2) |
 | `zlib` | `1.4` | `Zlib` | static | desktop | target dependency | A compression library | [source](https://www.zlib.net/) |
 
 ### `x64-linux`
@@ -57,6 +60,7 @@ Rows include the complete installed dependency closure. Linkage is detected from
 | `abseil` | `20260107.1#3` | `Apache-2.0` | static | core | target dependency | Abseil is an open-source collection of C++ library code designed to augment the C++ standard library. The Abseil library code is collected from Google's own C++ code base, has been extensively tested and used in production, and is the same code we depend on in our daily coding lives. | [source](https://github.com/abseil/abseil-cpp) |
 | `alsa` | `1.2.17pre1` | `LGPL-2.1-or-later (reviewed as LGPL-2.1-or-later, exercised under LGPL 2.1; ADR-0030 and ADR-0014: the Linux audio backend of the desktop sdl3 port (#69). SDL loads libasound at run time, so no ALSA code is linked into an Lux artefact, and the library stays a separately replaceable shared object.)` | dynamic | desktop | target and build dependency | The Advanced Linux Sound Architecture (ALSA) - library | [source](https://www.alsa-project.org/) |
 | `benchmark` | `1.9.5` | `Apache-2.0` | static | tests | target dependency | A library to benchmark code snippets, similar to unit tests. | [source](https://github.com/google/benchmark) |
+| `brotli` | `1.2.1` | `MIT` | static | desktop | target dependency | a generic-purpose lossless compression algorithm that compresses data using a combination of a modern variant of the LZ77 algorithm, Huffman coding and 2nd order context modeling. | [source](https://github.com/google/brotli) |
 | `curl` | `8.24.0` | `BSD-3-Clause AND ISC AND curl` | static | desktop | target dependency | A library for transferring data with URLs | [source](https://curl.se/) |
 | `dav1d` | `1.5.4` | `BSD-2-Clause AND ISC` | static | desktop | target dependency | dav1d is a new open-source AV1 decoder developed by the VideoLAN and FFmpeg communities and sponsored by the Alliance for Open Media. | [source](https://code.videolan.org/videolan/dav1d) |
 | `directx-dxc` | `2026-11-26` | `LicenseRef-vcpkg-null (reviewed as LicenseRef-DXC-LICENSE-TXT-NCSA, the University of Illinois/NCSA licence that opens DirectXShaderCompiler's LICENSE.TXT; build-time host tool, not distributed; ADR-0030 and ADR-0014: DXC as a build-only tool. The maintainer accepts this entry by merging the pull request.)` | dynamic | desktop | build tool | DirectX Shader Compiler (LLVM/Clang) | [source](https://github.com/microsoft/DirectXShaderCompiler) |
@@ -69,6 +73,7 @@ Rows include the complete installed dependency closure. Linkage is detected from
 | `libunibreak` | `7.0` | `zlib-acknowledgement (reviewed as zlib-acknowledgement; retain the copyright and permission notice, and mark altered source versions; ADR-0014 version-specific review for portable text layout; acceptance recorded by merging this issue.)` | static | core | target dependency | an implementation of the line breaking and word breaking algorithms as described in [Unicode Standard Annex 14] 1 and [Unicode Standard Annex 29] 2. Check the project's [home page] 3 for up-to-date information. | [source](https://github.com/adah1972/libunibreak) |
 | `nghttp2` | `1.70.0` | `MIT` | static | desktop | target dependency | Implementation of the Hypertext Transfer Protocol version 2 in C | [source](https://github.com/nghttp2/nghttp2) |
 | `openssl` | `3.5.10` | `Apache-2.0` | static | desktop | target dependency | OpenSSL is an open source project that provides a robust, commercial-grade, and full-featured toolkit for the Transport Layer Security (TLS) and Secure Sockets Layer (SSL) protocols. It is also a general-purpose cryptography library. | [source](https://www.openssl.org) |
+| `ots` | `9.3.0` | `BSD-3-Clause` | static | desktop | target dependency | OpenType Sanitizer | [source](https://github.com/khaledhosny/ots) |
 | `pkgconf` | `3.0.3#1` | `LicenseRef-vcpkg-null (reviewed as LicenseRef-pkgconf-COPYING, a permissive ISC-style notice whose warranty disclaimer differs from canonical ISC; build-time host tool, not distributed; ADR-0014 reviewed exception by LuisAhumadaMartens on 2026-11-01.)` | static | desktop | build tool | pkgconf is a program which helps to configure compiler and linker flags for development libraries. It is similar to pkg-config from freedesktop.org. | [source](https://github.com/pkgconf/pkgconf) |
 | `sdl3` | `3.4.18` | `Apache-2.0 AND BSD-3-Clause AND MIT AND Zlib` | static | desktop | target and build dependency | Simple DirectMedia Layer is a cross-platform development library designed to provide low level access to audio, keyboard, mouse, joystick, and graphics hardware via OpenGL and Direct3D. | [source](https://www.libsdl.org) |
 | `sdl3-shadercross` | `3.0.0-preview2` | `Zlib` | static | desktop | build tool | This is a library for translating shaders to different formats, intended for use with SDL's GPU API. It takes SPIRV or HLSL as the source and outputs DXBC, DXIL, SPIRV, MSL, or HLSL. | [source](https://www.libsdl.org) |
@@ -81,6 +86,7 @@ Rows include the complete installed dependency closure. Linkage is detected from
 | `vcpkg-make` | `2026-07-09#2` | `LicenseRef-vcpkg-null (reviewed as MIT, the vcpkg licence that covers the CMake scripts; the installed copyright also carries the GPL-2.0-or-later text of the Automake scripts, which stay on the build host; build-time host tool, not distributed; ADR-0014 reviewed exception for the Linux audio backend (#69).)` | not applicable | desktop | build tool | Not specified by vcpkg | [source](https://ftpmirror.gnu.org/gnu/automake/automake-1.17.tar.gz) |
 | `vcpkg-pkgconfig-get-modules` | `2024-04-03` | `MIT` | not applicable | desktop | build tool | Not specified by vcpkg | [source](https://github.com/microsoft/vcpkg/tree/9a5dfef5d1a0438a7d24856a85bd60f309d355e9/ports/vcpkg-pkgconfig-get-modules) |
 | `vcpkg-tool-meson` | `1.12.1` | `Apache-2.0 AND MIT` | not applicable | desktop | build tool | Meson build system | [source](https://github.com/mesonbuild/meson) |
+| `woff2` | `1.0.2#5` | `NOASSERTION (reviewed as MIT, from the permission notice in the installed copyright; ADR-0069 and ADR-0014 (#1753): the OpenType Sanitizer decodes WOFF2 through this library, and lux-theme encodes WOFF2 with it. The vcpkg metadata declares no licence; the installed copyright is the MIT licence.)` | static | desktop | target dependency | font compression reference code | [source](https://github.com/google/woff2@v1.0.2) |
 | `zlib` | `1.4` | `Zlib` | static | desktop | target dependency | A compression library | [source](https://www.zlib.net/) |
 <!-- END GENERATED VCPKG INVENTORY -->
 
@@ -231,6 +237,23 @@ python3 tools/ci/third_party.py generate --triplet x64-linux \
 [ADR-0030](docs/adr/0030-desktop-graphics-audio-and-ui-renderer.md) draws the desktop UI's text with HarfBuzz and
 FreeType and one bundled font. Both libraries are target dependencies of the `desktop` feature, installed with
 `default-features` off.
+
+### OpenType Sanitizer and its decoders (#1753)
+
+[ADR-0069](docs/adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) passes every bundled
+theme font through the OpenType Sanitizer before a text stack sees it, and ADR-0059 records why Lux does not write a
+font sanitiser itself. The `desktop` feature selects the `ots` port, an overlay in
+[`cmake/ports/ots`](cmake/ports/ots) that pins OTS 9.3.0 and builds a static library with the Graphite tables off.
+`lux-theme` links it always; the player links it behind `LUX_THEME_FONTS`.
+
+| Port | Pinned version | Terms | Record |
+|------|----------------|-------|--------|
+| `ots` | `9.3.0` | `BSD-3-Clause`, on the automatic list | No review needed. The overlay manifest declares the licence and the installed copyright is OTS's `LICENSE`. |
+| `woff2` | `1.0.2#5` | Metadata is `NOASSERTION`. The installed copyright is the MIT licence. | Reviewed exception resolving to `MIT`, keyed to the SHA-256 of the installed copyright. |
+| `brotli` | `1.2.1` | `MIT`, on the automatic list | No review needed. |
+
+The copyright notices of all three accompany every distributed `lux-theme` binary and every player build that sets
+`LUX_THEME_FONTS`.
 
 ### Reviewed exception: `harfbuzz` (#329)
 

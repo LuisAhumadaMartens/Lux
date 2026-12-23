@@ -49,6 +49,7 @@ jobs:
       cpp_reference: ${{ steps.classify.outputs.cpp_reference }}
       wasm: ${{ steps.classify.outputs.wasm }}
       av_sync: ${{ steps.classify.outputs.av_sync }}
+      parser_perf: ${{ steps.classify.outputs.parser_perf }}
       gcc: ${{ steps.classify.outputs.gcc }}
       llvm_major: ${{ steps.llvm.outputs.major }}
     steps:
@@ -1069,6 +1070,77 @@ jobs:
       contents: read
     uses: ./.github/workflows/demo-smoke.yml
 
+  parser-instructions:
+    name: Gate parser instruction counts
+    needs: changes
+    if: needs.changes.outputs.parser_perf == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      CC: gcc-15
+      CXX: g++-15
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
+      VCPKG_DISABLE_METRICS: "1"
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - name: Check out Lux
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: src
+          persist-credentials: false
+      - name: Verify the vcpkg baseline
+        run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
+      - name: Check out vcpkg at the baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/vcpkg
+          ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
+          path: vcpkg
+          persist-credentials: false
+      - name: Install Valgrind
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends valgrind
+      - name: Record the toolchain
+        run: |
+          "$CXX" --version | head -n 1
+          valgrind --version
+          ldd --version | head -n 1
+      - name: Bootstrap vcpkg
+        run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - name: Restore the vcpkg binary cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-${{ hashFiles('src/vcpkg.json', 'src/cmake/triplets/**') }}
+          restore-keys: |
+            vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
+      - name: Configure the engine without a port
+        run: cmake --preset release -DLUX_PORT=none
+      - name: Build the parser benchmarks
+        run: |
+          cmake --build --preset release --target hls_parser_benchmark dash_mpd_parser_benchmark \
+            demux_benchmark text_parser_benchmark
+      - name: Count parser instructions
+        run: |
+          python3 tools/perf/budgets.py collect instructions --build-dir build/release \
+            --output "$RUNNER_TEMP/parser-instructions.json"
+      - name: Check the instruction budgets
+        shell: bash
+        run: |
+          python3 tools/perf/budgets.py check --gate ci --source callgrind \
+            --results "$RUNNER_TEMP/parser-instructions.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload the instruction counts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: parser-instructions
+          path: ${{ runner.temp }}/parser-instructions.json
+          if-no-files-found: ignore
+
   gcc-pull-request:
     name: Linux x64 GCC 15 (pull request)
     needs: changes
@@ -1955,6 +2027,7 @@ jobs:
       - av_sync
       - compatibility
       - build
+      - parser-instructions
       - gcc-pull-request
       - format
       - tidy

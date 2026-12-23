@@ -164,6 +164,18 @@ ui::ProgressPreview ToProgressPreview(settings::UiProgressPreview value) {
   return ui::ProgressPreview::kTime;
 }
 
+ui::MotionPreference ToMotionPreference(settings::UiMotionReduce value) {
+  switch (value) {
+    case settings::UiMotionReduce::kAlways:
+      return ui::MotionPreference::kReduced;
+    case settings::UiMotionReduce::kNever:
+      return ui::MotionPreference::kFull;
+    case settings::UiMotionReduce::kPlatform:
+      break;
+  }
+  return ui::MotionPreference::kPlatform;
+}
+
 bool IsMenuTrack(const player::TextTrack& track) {
   return track.kind() == player::TextTrackKind::kSubtitles ||
          track.kind() == player::TextTrackKind::kCaptions;
@@ -227,6 +239,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
                                  settings::UiControlsIdle::kProgress
                              ? ui::IdleMode::kProgress
                              : ui::IdleMode::kHidden;
+  config.motion = ToMotionPreference(snapshot.Get(settings::kUiMotionReduce));
   config.pip_auto_enter = snapshot.Get(settings::kUiPipAutoEnter);
   config.pip_mirror_captions = snapshot.Get(settings::kUiPipMirrorCaptions);
   config.ads_show_countdown = snapshot.Get(settings::kAdsUiShowCountdown);

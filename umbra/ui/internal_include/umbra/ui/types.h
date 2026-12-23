@@ -90,6 +90,7 @@ enum class AnimationSlot : std::uint8_t {
   kError
 };
 enum class AnimationDirection : std::uint8_t { kForwards, kBackwards };
+enum class MotionPreference : std::uint8_t { kPlatform, kReduced, kFull };
 
 inline constexpr std::size_t kAnimationSlotCount = 11;
 
@@ -159,6 +160,8 @@ struct UiConfig {
   std::vector<TimeMode> time_toggle;
   IdleMode controls_idle = IdleMode::kHidden;
   std::uint16_t animated_slots = 0;
+  std::uint16_t reduced_animation_slots = 0;
+  MotionPreference motion = MotionPreference::kPlatform;
   bool pip_auto_enter = false;
   bool pip_mirror_captions = true;
   bool ads_show_countdown = true;

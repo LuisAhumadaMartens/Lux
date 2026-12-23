@@ -1,7 +1,7 @@
 # Theme folders and bundles
 
 `umbra::theme` is the first step of the resolver in [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): it
-reads a theme folder or a `.luxtheme` bundle, applies the limits and the content rules, and reports what it found.
+reads a theme folder or a `.lux` bundle, applies the limits and the content rules, and reports what it found.
 `ValidateTheme` then checks the manifest against the theme contract, `ThemeResolver` resolves the tokens, and
 `umbra/theme/projection.h` turns the resolved theme into the sections that the C ABI publishes. The headers are
 engine-internal and are not installed.
@@ -27,6 +27,10 @@ place of the newest warning in it, so a rejected theme always lists an error. Th
 even when the diagnostic list is full.
 
 ## The bundle format
+
+A bundle file has the extension `.lux`, which stands for Lux User eXperience: it carries the whole look and feel of
+the player, from tokens and layouts to icons, fonts and animations. GitHub Linguist maps `.lux` to the Lux programming
+language, so `.gitattributes` leaves these files out of the language statistics and never converts their line endings.
 
 A bundle is one JSON document in the canonical form of [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785):
 
@@ -106,6 +110,7 @@ token path. It returns false when it reports an error. A warning does not change
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
 | Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
 | Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` is a warning for each replaceable icon the theme leaves out, and `theme.icon.required` is the error that replaces it when `ValidationOptions::official` is set; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
+| Fonts | `theme.font.name`, `family`, `licence`, `licence_file`, `faces`, `face`, `weight`, `style`, `ranges`, `features`, `member` and `limit` check the `fonts` section against the schema: at most two families and four faces in total, an SPDX licence expression, a licence text file with content, and face files that the theme contains; `theme.file.missing` names a missing file. |
 
 Token ranges follow the contract: opacity from 0 to 1, a layer not below 0, a dimension of at least 0 in `px` or
 `rem`, a duration of at most the contract's transition limit, cubic Bézier abscissas from 0 to 1, a font weight from 1
@@ -118,10 +123,52 @@ font, then the system font, which is always last. Setting values are checked for
 aspect ratios and the fill mode are checked against their values. The settings registry checks the remaining
 settings when the theme layer is applied.
 
-The validator checks the font family token but not the font files; those belong to a later issue of the theming programme. Animations are
+The validator checks the font family token and the `fonts` section, but not the font files. Animations are
 checked as described in the next section. Colour mapping and contrast are checked by the resolver described below. The test corpus in
 `tools/design/theme_contract_cases.json` also drives the validator: every case the schema accepts must produce no
 error, apart from a layout that declares a rest slot and never places it, which the validator rejects by design.
+
+## Fonts
+
+`ValidateTheme` checks the shape of the `fonts` section. The files themselves are checked by the font sanitiser, which
+is separate because it needs the OpenType Sanitizer ([OTS](https://github.com/khaledhosny/ots)) and a theme without
+fonts never needs it. The pieces, all in `umbra::theme`:
+
+| Piece | Does |
+|-------|------|
+| `FontSanitiser` | The interface of one check-and-rewrite step. `CreateOpenTypeSanitiser()` returns the OTS-based implementation from the `umbra::theme_font_sanitiser` library, which exists when the build has the `ots` port. |
+| `LoadThemeFonts(files, sanitiser, diagnostics)` | Returns the families a runtime theme may use, each face carrying the sanitiser's output bytes and never the stored bytes. A face that fails drops its whole family with a warning that names the failing rule, and the theme still loads. A null sanitiser skips every family with the warning `font_sanitiser_unavailable`. `ThemeFonts::Keys()` is the set that `ResolveFontOrder` takes as accepted keys. |
+| `RewriteThemeFonts(files, sanitiser, mode, encoder, diagnostics)` | Replaces each face in a set of files with the sanitiser's output. A face that fails is an error. `.woff2` faces are written back as WOFF2 through the `encoder` callback. |
+
+A sanitiser call takes the stored bytes and a mode. The checks run in this order, and the first failure names its rule:
+
+| Order | Check | Rule |
+|-------|-------|------|
+| 1 | The face is at most 256 KiB as stored, before anything reads it. | `theme.font.size` |
+| 2 | The bytes are a TrueType, OpenType or WOFF2 font. Collections and WOFF 1 are not accepted. | `theme.font.format` |
+| 3 | The font is at most 1 MiB unpacked. For WOFF2 this is the size its header declares, which the decoder also enforces. | `theme.font.unpacked` |
+| 4 | At run time, the font has no `fpgm`, `prep` or `cvt ` table. | `theme.font.hinting` |
+| 5 | OTS accepts the font and rewrites it. Its first error message is kept. | `theme.font.sanitiser` |
+| 6 | The rewrite has at most 2048 glyphs and is at most 1 MiB. | `theme.font.glyphs`, `theme.font.unpacked` |
+| 7 | The `OS/2` table does not forbid embedding: `fsType` has neither restricted-licence (0x0002) nor bitmap-only (0x0200) set. | `theme.font.embedding` |
+| 8 | At run time, no glyph carries instructions. | `theme.font.hinting` |
+
+The pack mode, used by `lux-theme`, does not reject hinting. It drops the three tables through OTS's table action, then
+removes the instructions of every simple and composite glyph, rewrites `glyf` and `loca` in the long format, and runs
+the result through OTS again, so the stored font is the sanitiser's own output. `lux-theme check` applies the pack
+rules to a folder and the run-time rules to a `.luxtheme` bundle, because a bundle is what a player registers. The
+stored size of all faces together is limited by `theme.limit.fonts`, and the packer reports `theme.font.size` when a
+rewritten face grows past its limit.
+
+`font_sfnt.h` holds the small sfnt reader and writer behind these checks: the table directory of an sfnt or WOFF2 file,
+the glyph count, the embedding flags, the glyph-instruction scan and strip, and `BuildSfnt`. It reads only what the
+checks need, with every offset and length bounds-checked.
+
+OTS is built from the overlay port in [`cmake/ports/ots`](../../cmake/ports/ots), with the Graphite tables off. It is
+part of the `desktop` vcpkg feature, so `lux-theme` always has it. The `LUX_THEME_FONTS` CMake option, on by default
+for the desktop port, selects the `theme-fonts` vcpkg feature for other ports and requires the `ots` package. The
+WebAssembly build leaves it off until the size it adds is measured. Subsetting with HarfBuzz and drawing the sanitised
+faces in the renderers belong to later issues of the theming programme.
 
 ## Reading layouts
 
@@ -371,11 +418,13 @@ tests.
 ## Tests
 
 `umbra_theme_unittests` and the `Json` tests of `umbra_base_unittests` cover each limit at the limit and one past it,
-each path and file rule, round trips, canonical output, and a folder on disk. The manifest tests validate the three
+each path and file rule, round trips, canonical output, and a folder on disk. The font tests build small TrueType
+fonts in memory, validate the `fonts` section, and run the real sanitiser on them and on the Noto subsets of the caption
+tests (`umbra_theme_font_sanitiser_tests`). The manifest tests validate the three
 example manifests of the contract, each rule above, and the schema case corpus. The corpus tests read every case
 from a folder on disk, compare its diagnostics with the expected ones, and pack and unpack each valid case. The
 `lux-theme` tests run `check --json` on every case and compare the diagnostics the same way. The corpus tests also
 give every case that is not an official one to `ThemeResolver::Create`, which must accept exactly the cases without
 diagnostics. The colour tests compare the mapping with reference vectors, and the resolver tests cover every rule in
-the sections above. The `theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_manifest_fuzzer`,
+the sections above. The `theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_font_fuzzer`, `theme_manifest_fuzzer`,
 `theme_resolver_fuzzer` and `theme_svg_fuzzer` targets are described in the [fuzz README](../../test/fuzz/README.md).
