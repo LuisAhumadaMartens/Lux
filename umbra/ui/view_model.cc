@@ -157,7 +157,8 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   next.menu = MenuOf(state);
   next.seek_bar = SeekBarOf(state);
   if (config.theme_layout != nullptr) {
-    next.layout = PlaceLayout(*config.theme_layout, next.controls.controls);
+    next.layout = PlaceLayout(*config.theme_layout, next.controls.controls,
+                              config.control_order);
   }
   next.focus = FocusOf(state, next.controls.controls, config);
   next.announcements.queue = state.announcements;
