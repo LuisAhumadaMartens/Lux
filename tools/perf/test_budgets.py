@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import budgets
+import instruction_count
 import playback_profile
 import rebuffer
 import seek_latency
@@ -104,12 +105,14 @@ class RepositoryBudgetsTest(unittest.TestCase):
             failures = budgets.compare(self.document, values)
             self.assertEqual(len(failures), 1, item["id"])
             self.assertIn(item["id"], failures[0])
-        self.assertTrue({"benchmark", "file-size", "wasm-size", "wasm-memory", "js-heap",
-                         "first-frame"} <= kinds)
+        self.assertTrue({"benchmark", "callgrind", "file-size", "wasm-size", "wasm-memory",
+                         "js-heap", "first-frame"} <= kinds)
 
     def test_the_microbenchmark_sources_name_real_benchmarks(self):
         root = budgets.ROOT
-        for executable, wanted in budgets.benchmark_requests(self.document).items():
+        requests = [*budgets.benchmark_requests(self.document).items(),
+                    *budgets.benchmark_requests(self.document, "callgrind").items()]
+        for executable, wanted in requests:
             sources = list(root.rglob(f"{executable}.cc"))
             self.assertEqual(len(sources), 1, executable)
             text = sources[0].read_text(encoding="utf-8")
@@ -361,6 +364,82 @@ class CollectTest(unittest.TestCase):
         item = entry(id="size-tool", source="file-size:test/absent")
         with self.assertRaisesRegex(budgets.BudgetError, "does not exist"):
             budgets.collect_file_sizes(document(item), self.root / "build")
+
+
+def instruction_entry(**overrides):
+    return entry(**{"id": "instructions-parse", "metric": "parser-instructions", "unit": "count",
+                    "gate": "ci", "source": "callgrind:parser_benchmark:Parse/100",
+                    "enforced_by": "check.mjs", "baseline": 1000, "limit": 1100, **overrides})
+
+
+@unittest.skipIf(sys.platform == "win32", "fake tools use a POSIX shebang")
+class CollectInstructionsTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.build = self.root / "build"
+        self.build.mkdir()
+        self.benchmark = self.script("parser_benchmark", "")
+
+    def script(self, name, body):
+        path = self.build / name
+        path.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8")
+        path.chmod(path.stat().st_mode | stat.S_IXUSR)
+        return path
+
+    def fake_valgrind(self, setup=500000, each=1000, ran="iterations", status=0, totals=1):
+        return self.script("valgrind", f"""import json, re, sys
+options = dict(argument.lstrip("-").split("=", 1) for argument in sys.argv[1:] if "=" in argument)
+iterations = int(options["benchmark_min_time"].rstrip("x"))
+name = options["benchmark_filter"].strip("^$").replace("\\\\", "")
+count = {setup} + iterations * {each}
+if "--trace-children=yes" not in sys.argv:
+    open(options["callgrind-out-file"], "w").close()
+    print(json.dumps({{"benchmarks": [{{"name": name, "iterations": iterations}}]}}))
+    sys.exit(0)
+with open(options["callgrind-out-file"], "w") as profile:
+    profile.write("events: Ir\\nsummary: 1\\n" + f"totals: {{count}}\\n" * {totals})
+print(json.dumps({{"benchmarks": [{{"name": name, "iterations": {ran}}}]}}))
+sys.exit({status})
+""")
+
+    def collect(self, valgrind):
+        def runner(executable, name, iterations):
+            return instruction_count.run_callgrind(executable, name, iterations, valgrind)
+
+        return budgets.collect_instructions(document(instruction_entry()), self.build, runner)
+
+    def test_setup_and_warm_up_cancel_out(self):
+        self.assertEqual(self.collect(self.fake_valgrind()), {"instructions-parse": 1000})
+
+    def test_a_seeded_regression_in_the_parser_fails_the_check(self):
+        item = instruction_entry()
+        for each, expected in ((item["limit"], []), (item["limit"] + 1, ["instructions-parse"])):
+            values = self.collect(self.fake_valgrind(each=each))
+            failures = budgets.compare(document(item), values, ("ci",))
+            self.assertEqual([failure.partition(":")[0] for failure in failures], expected)
+
+    def test_a_different_iteration_count_is_an_error(self):
+        with self.assertRaisesRegex(budgets.BudgetError, "expected one successful run of 1 iter"):
+            self.collect(self.fake_valgrind(ran="iterations + 1"))
+
+    def test_a_failing_run_is_an_error(self):
+        with self.assertRaisesRegex(budgets.BudgetError, "failed under Callgrind with status 3"):
+            self.collect(self.fake_valgrind(status=3))
+
+    def test_output_without_one_total_is_an_error(self):
+        for totals in (0, 2):
+            with self.assertRaisesRegex(budgets.BudgetError, f"has {totals} totals lines"):
+                self.collect(self.fake_valgrind(totals=totals))
+
+    def test_counts_that_do_not_grow_are_an_error(self):
+        with self.assertRaisesRegex(budgets.BudgetError, "did not execute more instructions"):
+            self.collect(self.fake_valgrind(each=0))
+
+    def test_a_missing_valgrind_is_an_error(self):
+        with self.assertRaisesRegex(budgets.BudgetError, "cannot run"):
+            self.collect(self.build / "absent")
 
 
 class CollectFirstFrameTest(unittest.TestCase):
@@ -734,6 +813,34 @@ class CommandLineTest(unittest.TestCase):
                 code, _, error = self.run_main("check-artifact-size", wrong_id, str(artifact))
                 self.assertEqual(code, 2)
                 self.assertIn("no measured CI artifact-size budget", error)
+
+    def test_checking_one_source_requires_every_one_of_its_measurements(self):
+        document = budgets.load_budgets(budgets.DEFAULT_BUDGETS)
+        counted = [item for item in document["budgets"]
+                   if item.get("source", "").startswith("callgrind:")]
+        self.assertEqual(len(counted), 8)
+        with tempfile.TemporaryDirectory() as directory:
+            results = Path(directory) / "results.json"
+            command = ("check", "--gate", "ci", "--source", "callgrind", "--results", str(results))
+            values = {item["id"]: item["limit"] for item in counted}
+            budgets.write_values(results, values)
+            code, output, _ = self.run_main(*command)
+            self.assertEqual(code, 0)
+            self.assertIn("8 budgets within their limits", output)
+            for item in counted:
+                budgets.write_values(results, {**values, item["id"]: item["limit"] + 1})
+                code, _, error = self.run_main(*command)
+                self.assertEqual(code, 1)
+                self.assertIn(f"{item['id']}: {item['limit'] + 1} count exceeds", error)
+                budgets.write_values(results, {key: value for key, value in values.items()
+                                               if key != item["id"]})
+                code, _, error = self.run_main(*command)
+                self.assertEqual(code, 1)
+                self.assertIn(f"{item['id']}: no measurement", error)
+            code, _, error = self.run_main("check", "--gate", "device", "--source", "callgrind",
+                                           "--results", str(results))
+            self.assertEqual(code, 2)
+            self.assertIn("no device budget has a callgrind source", error)
 
     def test_a_broken_budgets_file_is_reported(self):
         with tempfile.TemporaryDirectory() as directory:
