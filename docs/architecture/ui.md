@@ -253,10 +253,13 @@ from the last one it sent.
 - `active` is false in full screen and picture-in-picture, which ignore sizing. The ratio is unchanged.
 
 A new latch changes the section once, so its `version` is the renderer's cue for one transition of
-`motion.duration.medium`, or an immediate change under reduced motion. The player does not yet report the display
-size, sample aspect ratio or rotation of the picture, so `PlayerSample::picture` stays empty and dynamic mode
-keeps the placeholder until it does. Applying the ratio in the web element and the desktop window, and adding the
-section to the C ABI frame, are open under #1741.
+`motion.duration.medium`, or an immediate change under reduced motion.
+
+The player reports the picture through an internal accessor, described in
+[Picture geometry](ui-projection.md#picture-geometry). It reports the display size with the sample aspect ratio
+already applied, so the adapter sends a sample aspect ratio of 1:1, and no rotation, because no demuxer or URL player
+reports one yet. A rotation that a platform applies before it reports the size is already in the size. Applying the
+ratio in the web element and the desktop window, and adding the section to the C ABI frame, are open under #1741.
 
 ## ViewModel and snapshots
 

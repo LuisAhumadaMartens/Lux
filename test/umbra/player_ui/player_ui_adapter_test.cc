@@ -600,6 +600,21 @@ TEST_F(PlayerUiAdapterTest, AnEmptyPlayerSamplesAsIdle) {
   EXPECT_EQ(sample.rate, 1.0);
   EXPECT_EQ(sample.resample_ratio, 1.0);
   EXPECT_FALSE(sample.error.has_value());
+  EXPECT_FALSE(sample.picture.has_value());
+}
+
+TEST_F(PlayerUiAdapterTest, SampleReportsThePictureOfTheOpenedSource) {
+  Attach();
+  EXPECT_FALSE(Sample().picture.has_value());
+  ToPrerolled();
+  const ui::PlayerSample sample = Sample();
+  ASSERT_TRUE(sample.picture.has_value());
+  EXPECT_EQ(*sample.picture, (ui::PictureGeometry{.display_width = 640,
+                                                  .display_height = 360,
+                                                  .sar_width = 1,
+                                                  .sar_height = 1,
+                                                  .rotation_degrees = 0,
+                                                  .period = 0}));
 }
 
 TEST_F(PlayerUiAdapterTest, SampleHasASourceBeforeItsMetadata) {

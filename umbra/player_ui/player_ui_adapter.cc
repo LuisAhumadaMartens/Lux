@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "absl/time/time.h"
+#include "umbra/pipeline/picture_info.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
@@ -295,6 +296,16 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
   sample.rate = player_.playback_rate();
   if (const std::optional<player::MediaError> error = player_.error()) {
     sample.error = error->detail().code;
+  }
+  if (const std::optional<pipeline::PictureInfo> picture =
+          player::internal::PlayerAccess::Picture(player_)) {
+    sample.picture =
+        ui::PictureGeometry{.display_width = picture->display_width,
+                            .display_height = picture->display_height,
+                            .sar_width = 1,
+                            .sar_height = 1,
+                            .rotation_degrees = 0,
+                            .period = picture->period};
   }
   return sample;
 }

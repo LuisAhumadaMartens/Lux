@@ -319,6 +319,19 @@ class RecordingSink : public SampleSink {
       samples.push_back(std::move(sample));
     }
   }
+  [[nodiscard]] bool WantsRenditionProvenance() const override {
+    return wants_provenance;
+  }
+  void OnSamplesWithRenditions(penumbra::SeekTicket ticket, uint32_t track_id,
+                               std::vector<penumbra::EncodedSample> values,
+                               SampleRenditions provenance) override {
+    for (size_t index = 0; index < values.size(); ++index) {
+      if (track_id == 1 && provenance[index] != nullptr) {
+        periods.push_back(provenance[index]->period);
+      }
+    }
+    OnSamples(ticket, track_id, std::move(values));
+  }
   void OnEndOfStream(penumbra::SeekTicket ticket, uint32_t track_id) override {
     ended_tickets.push_back(ticket);
     ended_tracks.push_back(track_id);
@@ -364,6 +377,8 @@ class RecordingSink : public SampleSink {
   std::vector<TrackUpdate> track_updates;
   std::vector<penumbra::EncodedSample> samples;
   std::vector<penumbra::SeekTicket> sample_tickets;
+  bool wants_provenance = false;
+  std::vector<std::int64_t> periods;
   std::vector<uint32_t> sample_track_ids;
   std::vector<uint32_t> ended_tracks;
   std::vector<penumbra::SeekTicket> ended_tickets;
@@ -4320,6 +4335,19 @@ TEST(AdaptiveSourceTest,
   EXPECT_EQ(records.back().media_time_us,
             SamplePtsUs(VideoSamples(*fixture.sink).front()));
   EXPECT_EQ(fixture.evidence->Count(), 3U);
+  fixture.Close();
+}
+
+TEST(AdaptiveSourceTest, RenditionProvenanceCarriesTheDiscontinuityAsAPeriod) {
+  HlsSeekFixture fixture;
+  fixture.sink->wants_provenance = true;
+  fixture.Start({0, 1}, {"h264_aac.ts", "h264_aac_rebased.ts"});
+  fixture.Request(1);
+  const std::vector<std::int64_t>& periods = fixture.sink->periods;
+  ASSERT_FALSE(periods.empty());
+  EXPECT_EQ(periods.front(), 0);
+  EXPECT_EQ(periods.back(), 1);
+  EXPECT_TRUE(std::ranges::is_sorted(periods));
   fixture.Close();
 }
 

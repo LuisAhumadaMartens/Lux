@@ -65,6 +65,7 @@
 #include "umbra/pipeline/event_queue.h"
 #include "umbra/pipeline/live_timeline_builder.h"
 #include "umbra/pipeline/media_events.h"
+#include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/playback_path.h"
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
@@ -2652,6 +2653,10 @@ class Player::Impl {
                        : machine_.PresentationTime();
   }
 
+  std::optional<pipeline::PictureInfo> Picture() {
+    return ad_machine_ ? ad_machine_->Picture() : machine_.Picture();
+  }
+
   std::shared_ptr<penumbra::Port> GetPort() const { return port_; }
   bool RunsOnControlSequence() const {
     return control_ != nullptr && control_->RunsTasksInCurrentSequence();
@@ -3097,6 +3102,10 @@ CaptionFontSnapshot GetCaptionFonts(Player& player) {
 
 std::shared_ptr<penumbra::Port> PlayerAccess::GetPort(Player& player) {
   return player.impl_->GetPort();
+}
+
+std::optional<pipeline::PictureInfo> PlayerAccess::Picture(Player& player) {
+  return player.impl_->Picture();
 }
 
 penumbra::MediaTime PlayerAccess::PresentationTime(Player& player) {

@@ -55,9 +55,34 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
 
 `PlayerUiAdapter` forwards each call to `Player` and each player event to the matching signal. A `play()` that is
 rejected as not allowed or not supported raises `kPlayRejected`; an aborted one raises nothing, because the pause
-that aborted it raises `kPause`. `Player` does not expose a resample ratio, so the adapter reports 1. It does not yet expose the picture's geometry
-either, so the adapter leaves the sample's picture empty; the resize event is forwarded as `kResize` so that the
-driver samples it once the player reports it.
+that aborted it raises `kPause`. `Player` does not expose a resample ratio, so the adapter reports 1. The adapter fills
+the sample's picture from the player's internal accessor, and forwards the `resize` event as `kResize` so that the
+driver samples it when the size changes.
+
+### Picture geometry
+
+The picture geometry crosses Umbra's playback state machine, `Player` and the UI adapter, and it does not touch the
+public API.
+
+- **Seam.** `PlaybackStateMachine::Picture()` returns a `PictureInfo` with the display width and height and a period
+  number, or nothing before the first usable picture. `internal::PlayerAccess::Picture` reads it from the ad machine
+  while a creative plays and from the content machine otherwise, and `PlayerUiAdapter::Sample` converts it into a
+  `PictureGeometry`. The accessor is internal, so no installed header, `kApiVersion` or binding changes. A public
+  `videoWidth` and `videoHeight` stay possible later, built on the same state, and are recorded in
+  `pending-decisions.md`.
+- **Size.** The display size is `VideoInfo::display_width` by `display_height`, which already include the sample
+  aspect ratio. A URL player reports the size its engine gives. Each is the value of the picture the viewer sees, and
+  the machine fires `resize` when it changes, as HTML defines for `videoWidth` and `videoHeight`.
+- **Timing.** A stream's size comes from the configuration announced on a sample. The machine notes each change with
+  the sample's presentation time and applies it when the playback position reaches that time, so a rendition that is
+  buffered but not yet on screen changes nothing. A seek drops the changes not yet applied, and the size stays as it was until the next
+  announcement.
+- **Period.** The period number comes with the rendition provenance of each sample. For DASH it is the index of the
+  period that owns the rendition. For HLS it is the segment's discontinuity sequence. It is zero for URL playback and
+  for a stream whose source reports no provenance. A period change alone raises no `resize`; the driver reads it with
+  the next sample, so a period whose size does not change never moves the latch.
+- **Rotation.** The accessor carries none. A URL player's size is already rotated, and no demuxer reads a rotation
+  matrix yet, so the adapter reports zero.
 
 ## Signals to engine events
 

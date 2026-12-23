@@ -332,9 +332,13 @@ std::vector<penumbra::EncodedSample> SampleStore::Read(
           penumbra::ToMediaTime(sample.pts.is_known() ? sample.pts : sample.dts,
                                 penumbra::Rounding::kNearest);
       const SampleRendition& rendition = *entry.rendition;
-      changes->push_back({.time = time.value_or(penumbra::MediaTime::Unknown()),
-                          .index = rendition.index,
-                          .bitrate = rendition.bitrate});
+      changes->push_back(
+          {.time = time.value_or(penumbra::MediaTime::Unknown()),
+           .index = rendition.index,
+           .bitrate = rendition.bitrate,
+           .period = rendition.period,
+           .new_variant = track->delivered_rendition == nullptr ||
+                          !track->delivered_rendition->SameVariant(rendition)});
     }
     track->delivered_rendition = entry.rendition;
     if (entry.end.is_finite() &&
