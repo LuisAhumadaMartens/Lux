@@ -795,6 +795,30 @@ public final class cat/lux/LuxTimeUpdateEvent : cat/lux/LuxEvent {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class cat/lux/LuxUiAdEvent : java/lang/Enum {
+	public static final field AdStart Lcat/lux/LuxUiAdEvent;
+	public static final field BreakEnd Lcat/lux/LuxUiAdEvent;
+	public static final field BreakStart Lcat/lux/LuxUiAdEvent;
+	public static final field Pause Lcat/lux/LuxUiAdEvent;
+	public static final field Progress Lcat/lux/LuxUiAdEvent;
+	public static final field Resume Lcat/lux/LuxUiAdEvent;
+	public static final field SkippableStateChange Lcat/lux/LuxUiAdEvent;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getValue-pVg5ArA ()I
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxUiAdEvent;
+	public static fun values ()[Lcat/lux/LuxUiAdEvent;
+}
+
+public final class cat/lux/LuxUiAdFlag : java/lang/Enum {
+	public static final field ProviderOwnsSkip Lcat/lux/LuxUiAdFlag;
+	public static final field ProviderRendersUi Lcat/lux/LuxUiAdFlag;
+	public static final field Skippable Lcat/lux/LuxUiAdFlag;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getValue-pVg5ArA ()I
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxUiAdFlag;
+	public static fun values ()[Lcat/lux/LuxUiAdFlag;
+}
+
 public final class cat/lux/LuxUiDirection : java/lang/Enum {
 	public static final field Down Lcat/lux/LuxUiDirection;
 	public static final field Left Lcat/lux/LuxUiDirection;
