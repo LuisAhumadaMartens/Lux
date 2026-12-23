@@ -697,7 +697,7 @@ std::vector<std::string> SpokenWhileLoadingAndStalling(bool reduced) {
     for (const Announcement& announcement : snapshot->announcements.queue) {
       spoken.push_back(announcement.key);
     }
-    spoken.push_back(snapshot->modes.spinner ? "spinner" : "no spinner");
+    spoken.emplace_back(snapshot->modes.spinner ? "spinner" : "no spinner");
     spoken.push_back(std::to_string(static_cast<int>(snapshot->modes.phase)));
   };
   harness.Send(LoadStarted{});

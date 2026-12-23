@@ -55,6 +55,18 @@ ui::AdKeyboardShortcuts ToAdShortcuts(
   return ui::AdKeyboardShortcuts::kMediaKeysOnly;
 }
 
+ui::MotionPreference ToMotionPreference(settings::UiMotionReduce value) {
+  switch (value) {
+    case settings::UiMotionReduce::kAlways:
+      return ui::MotionPreference::kReduced;
+    case settings::UiMotionReduce::kNever:
+      return ui::MotionPreference::kFull;
+    case settings::UiMotionReduce::kPlatform:
+      break;
+  }
+  return ui::MotionPreference::kPlatform;
+}
+
 bool IsMenuTrack(const player::TextTrack& track) {
   return track.kind() == player::TextTrackKind::kSubtitles ||
          track.kind() == player::TextTrackKind::kCaptions;
@@ -75,18 +87,6 @@ ui::Micros SecondsToMicros(double seconds) {
     return kMin;
   }
   return static_cast<std::int64_t>(std::llround(seconds * kMicrosPerSecond));
-}
-
-ui::MotionPreference ToMotionPreference(settings::UiMotionReduce value) {
-  switch (value) {
-    case settings::UiMotionReduce::kAlways:
-      return ui::MotionPreference::kReduced;
-    case settings::UiMotionReduce::kNever:
-      return ui::MotionPreference::kFull;
-    case settings::UiMotionReduce::kPlatform:
-      break;
-  }
-  return ui::MotionPreference::kPlatform;
 }
 
 ui::UiConfig UiConfigFromSettings(const player::Player& player,
