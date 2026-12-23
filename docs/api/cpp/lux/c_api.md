@@ -1390,6 +1390,17 @@ Reads the muted state as zero or one.
 \fn lux_status lux_player_set_muted(lux_handle player, uint8_t muted)
 Sets the muted state from zero or one.
 
+\fn lux_status lux_player_set_video_output(lux_handle player, void* native_window)
+Gives the player the native window to draw video into, or detaches the current
+one when the pointer is null. On Android the pointer is an `ANativeWindow*`. The
+player takes its own reference before it returns, so the caller may release its
+reference straight away. After the call returns, whatever the status, the player
+no longer draws into the previous window. The window stays attached across loads
+and source changes, and `lux_player_destroy` detaches it. Returns
+`LUX_STATUS_UNSUPPORTED` when the port does not take a window and
+`LUX_STATUS_INVALID_ARGUMENT` when the port refuses it, in which case no window
+is attached. See [ADR-0076](../../../adr/0076-draw-android-video-into-the-application-window.md).
+
 \fn lux_status lux_player_get_playback_rate(lux_handle player, double* rate)
 Reads the playback rate.
 

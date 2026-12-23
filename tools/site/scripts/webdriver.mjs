@@ -142,6 +142,30 @@ async function request(endpoint, method, path, body, signal) {
   return payload.value;
 }
 
+export async function launchWebDriver(start, { attempts = 1, onRetry, ...readiness } = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    const { driver, endpoint } = await start();
+    const startup = new AbortController();
+    const onExit = (code, signal) => startup.abort(new Error(`WebDriver exited with ${signal ?? code}`));
+    const onError = (error) => startup.abort(error);
+    driver.once("exit", onExit);
+    driver.once("error", onError);
+    try {
+      await waitForWebDriver(endpoint, { ...readiness, signal: startup.signal });
+      return { driver, endpoint };
+    } catch (error) {
+      driver.kill("SIGKILL");
+      if (attempt >= attempts) {
+        throw error;
+      }
+      await onRetry?.(attempt, error);
+    } finally {
+      driver.off("exit", onExit);
+      driver.off("error", onError);
+    }
+  }
+}
+
 const settle = `
   const done = arguments[arguments.length - 1];
   const [source, argument] = arguments;
