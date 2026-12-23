@@ -1,0 +1,51 @@
+#ifndef UMBRA_THEME_THEME_FONTS_H_
+#define UMBRA_THEME_THEME_FONTS_H_
+
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "umbra/theme/font_sanitiser.h"
+#include "umbra/theme/theme_files.h"
+
+namespace umbra::theme {
+
+struct ThemeFontFace {
+  std::string file;
+  int32_t weight_low = 400;
+  int32_t weight_high = 400;
+  bool italic = false;
+  std::string bytes;
+};
+
+struct ThemeFontFamily {
+  std::string key;
+  std::string family;
+  std::string licence;
+  std::vector<ThemeFontFace> faces;
+};
+
+struct ThemeFonts {
+  std::vector<ThemeFontFamily> families;
+
+  [[nodiscard]] std::set<std::string> Keys() const;
+};
+
+using Woff2Encoder =
+    std::function<std::optional<std::string>(std::string_view sfnt)>;
+
+[[nodiscard]] ThemeFonts LoadThemeFonts(const ThemeFiles& files,
+                                        const FontSanitiser* sanitiser,
+                                        std::vector<Diagnostic>& diagnostics);
+
+bool RewriteThemeFonts(ThemeFiles& files, const FontSanitiser& sanitiser,
+                       FontMode mode, const Woff2Encoder& encoder,
+                       std::vector<Diagnostic>& diagnostics);
+
+}
+
+#endif

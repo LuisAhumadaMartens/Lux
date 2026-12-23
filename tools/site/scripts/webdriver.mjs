@@ -191,8 +191,10 @@ export class WebDriverPage {
   }
 
   async evaluate(script, argument) {
-    const source = typeof script === "function" ? script.toString() : `() => (${script})`;
-    const outcome = await this.#session.executeAsync(settle, [source, argument ?? null]);
+    if (typeof script !== "function") {
+      throw new TypeError("WebDriverPage runs functions, not source strings");
+    }
+    const outcome = await this.#session.executeAsync(settle, [script.toString(), argument ?? null]);
     if (!outcome.ok) {
       throw new Error(outcome.message);
     }
