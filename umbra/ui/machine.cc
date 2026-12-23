@@ -73,6 +73,9 @@ void UiMachine::SetConfig(UiConfig config) {
   DropDelivered(delivered);
   DropDeliveredAnimations(animations);
   config_ = std::move(config);
+  std::erase_if(state_.animations, [this](const AnimationStart& item) {
+    return (config_.animated_slots & AnimationSlotBit(item.slot)) == 0;
+  });
   state_.focus = ReconcileFocus(state_, config_);
   assert(CheckInvariants(state_, config_).empty());
   Publish(delivered, animations);

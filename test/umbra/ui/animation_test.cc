@@ -114,6 +114,34 @@ TEST_F(AnimationSlots, PlayPauseDoesNotRestartWhenTheIconIsUnchanged) {
   EXPECT_TRUE(Starts(harness_).empty());
 }
 
+TEST_F(AnimationSlots, PlayPauseDirectionFollowsTheAdIconDuringAnAd) {
+  harness_.Send(TogglePlay{});
+  harness_.Send(AdBreakStarted{.owner = AdInputOwner::kUi});
+  harness_.Send(AdPlaybackStarted{});
+  static_cast<void>(Starts(harness_));
+  harness_.Send(AdPlaybackPaused{});
+  const auto starts = Starts(harness_);
+  ASSERT_EQ(starts.size(), 1U);
+  EXPECT_EQ(starts[0].slot, AnimationSlot::kPlayPause);
+  EXPECT_EQ(starts[0].direction, AnimationDirection::kBackwards);
+  EXPECT_EQ(starts[0].from, "icon.pause");
+  EXPECT_EQ(starts[0].to, "icon.play");
+}
+
+TEST_F(AnimationSlots, AnUnreadStartJumpsToTheEndOnceAnimationsGiveWay) {
+  harness_.Send(TogglePlay{});
+  harness_.Send(FrameLate{});
+  const auto starts = Starts(harness_);
+  ASSERT_EQ(starts.size(), 1U);
+  EXPECT_TRUE(starts[0].at_end);
+}
+
+TEST_F(AnimationSlots, AnUnreadStartIsDroppedWhenItsSlotIsNoLongerAssigned) {
+  harness_.Send(TogglePlay{});
+  harness_.Machine().SetConfig(Animated(0));
+  EXPECT_TRUE(Starts(harness_).empty());
+}
+
 TEST_F(AnimationSlots, VolumeAlwaysRunsForwardsBetweenItsIcons) {
   harness_.Send(ToggleMute{});
   auto starts = Starts(harness_);

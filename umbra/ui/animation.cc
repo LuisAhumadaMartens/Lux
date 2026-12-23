@@ -73,7 +73,7 @@ void CollectControls(const UiState& previous, const UiState& next,
                      const std::vector<ControlView>& after,
                      std::vector<Candidate>& found) {
   AddIconChange(found, AnimationSlot::kPlayPause, ControlId::kPlayPause, before,
-                after, !next.media.paused);
+                after, !PlaybackControlPaused(next));
   AddIconChange(found, AnimationSlot::kVolume, ControlId::kMute, before, after,
                 true);
   const bool was_full = Is<presentation::Fullscreen>(previous.presentation);
@@ -193,6 +193,11 @@ void StartAnimations(UiState& next, const UiState& previous,
   CollectInput(previous, input, found);
   CollectError(previous, next, found);
   const bool give_way = AnimationGivesWay(next);
+  if (give_way) {
+    for (AnimationStart& pending : next.animations) {
+      pending.at_end = true;
+    }
+  }
   for (Candidate& candidate : found) {
     if ((config.animated_slots & AnimationSlotBit(candidate.slot)) == 0 ||
         !MayStart(candidate.slot, next)) {
