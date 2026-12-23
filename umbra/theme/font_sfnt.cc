@@ -253,7 +253,7 @@ std::optional<GlyphParts> ParseGlyph(std::string_view glyph) {
       return std::nullopt;
     }
     parts.component_flag_offsets.push_back(at);
-    instructions = (*flags & kWeHaveInstructions) != 0;
+    instructions = instructions || (*flags & kWeHaveInstructions) != 0;
     at += 4 + ((*flags & kArgumentsAreWords) != 0 ? 4 : 2);
     if ((*flags & kHaveScale) != 0) {
       at += 2;

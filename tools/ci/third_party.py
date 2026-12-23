@@ -747,7 +747,10 @@ def exception_evidence_matches(record, entry, vcpkg_root):
     expected_manifest_license = entry.get("expected_manifest_license", "not-specified")
     if expected_manifest_license != "not-specified":
         manifest_path = vcpkg_root / "ports" / record["port"] / "vcpkg.json"
-        port_manifest = read_json(manifest_path)
+        if manifest_path.is_file():
+            port_manifest = read_json(manifest_path)
+        else:
+            port_manifest = record.get("port_manifest", {})
         if port_manifest.get("license", "missing") != expected_manifest_license:
             return False, f"{manifest_path} license field does not match the reviewed exception"
     expected_features = entry.get("port_features")
