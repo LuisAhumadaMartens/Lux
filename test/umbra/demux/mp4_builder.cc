@@ -148,19 +148,22 @@ Bytes AacEsdsBox() {
 
 }
 
-Bytes QuickTimeAacSampleEntryPayload() {
-  Writer wave;
-  wave.Add(Box("frma", Writer().Text("mp4a").Data()))
-      .Add(Box("mp4a", Bytes(4, 0)))
-      .Add(AacEsdsBox())
-      .U32(8)
-      .U32(0);
+Bytes QuickTimeSampleEntryPayload(const std::vector<Bytes>& wave_boxes) {
   Writer entry;
   entry.Zeros(6).U16(1).U16(1).U16(0).U32(0).U16(2).U16(16).U16(0xFFFE).U16(0);
   entry.U32(44100U << 16).U32(1024).U32(0).U32(0).U32(2);
-  entry.Add(Box("wave", wave.Data()));
+  if (!wave_boxes.empty()) {
+    Writer wave;
+    wave.Add(Concat(wave_boxes)).U32(8).U32(0);
+    entry.Add(Box("wave", wave.Data()));
+  }
   entry.Add(FullBox("chan", 0, 0, Bytes(12, 0)));
   return entry.Data();
+}
+
+Bytes QuickTimeAacSampleEntryPayload() {
+  return QuickTimeSampleEntryPayload({Box("frma", Writer().Text("mp4a").Data()),
+                                      Box("mp4a", Bytes(4, 0)), AacEsdsBox()});
 }
 
 namespace {

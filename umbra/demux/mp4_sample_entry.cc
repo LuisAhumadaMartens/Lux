@@ -58,6 +58,7 @@ constexpr uint32_t kDvhe = FourCc('d', 'v', 'h', 'e');
 constexpr uint32_t kVp09 = FourCc('v', 'p', '0', '9');
 constexpr uint32_t kAv01 = FourCc('a', 'v', '0', '1');
 constexpr uint32_t kMp4a = FourCc('m', 'p', '4', 'a');
+constexpr uint32_t kQuickTimeMp3 = FourCc('.', 'm', 'p', '3');
 constexpr uint32_t kTx3g = FourCc('t', 'x', '3', 'g');
 constexpr uint32_t kWvtt = FourCc('w', 'v', 't', 't');
 constexpr uint32_t kStpp = FourCc('s', 't', 'p', 'p');
@@ -156,6 +157,12 @@ absl::StatusOr<AudioEntry> ReadAudioEntry(std::span<const uint8_t> payload) {
   LUX_ASSIGN_OR_RETURN(const std::span<const uint8_t> rest,
                        reader.Take(reader.remaining()));
   LUX_ASSIGN_OR_RETURN(entry.children, SplitChildren(rest, kSampleEntryDepth));
+  if (const ChildBox* wave = FindChild(entry.children, kWave);
+      wave != nullptr) {
+    LUX_ASSIGN_OR_RETURN(const std::vector<ChildBox> nested,
+                         SplitChildren(wave->payload, kSampleEntryDepth + 1));
+    entry.children.insert(entry.children.end(), nested.begin(), nested.end());
+  }
   return entry;
 }
 
@@ -456,26 +463,13 @@ penumbra::AudioInfo EntryAudioInfo(const AudioEntry& entry) {
   return info;
 }
 
-absl::StatusOr<EsdsInfo> ReadEsdsChild(const AudioEntry& audio) {
-  std::vector<ChildBox> wave_children;
+absl::StatusOr<SampleEntryInfo> BuildMp4a(const AudioEntry& audio,
+                                          const SampleEntryContext& context) {
   const ChildBox* box = FindChild(audio.children, kEsds);
-  if (box == nullptr) {
-    if (const ChildBox* wave = FindChild(audio.children, kWave);
-        wave != nullptr) {
-      LUX_ASSIGN_OR_RETURN(wave_children,
-                           SplitChildren(wave->payload, kSampleEntryDepth + 1));
-      box = FindChild(wave_children, kEsds);
-    }
-  }
   if (box == nullptr) {
     return codec::Corrupt("mp4a sample entry has no esds box");
   }
-  return ParseEsds(box->payload);
-}
-
-absl::StatusOr<SampleEntryInfo> BuildMp4a(const AudioEntry& audio,
-                                          const SampleEntryContext& context) {
-  LUX_ASSIGN_OR_RETURN(const EsdsInfo esds, ReadEsdsChild(audio));
+  LUX_ASSIGN_OR_RETURN(const EsdsInfo esds, ParseEsds(box->payload));
   if (esds.object_type_indication == kObjectTypeMp3Layer3 ||
       esds.object_type_indication == kObjectTypeMp3Layer2) {
     codec::Mp4aCodec description;
@@ -489,6 +483,13 @@ absl::StatusOr<SampleEntryInfo> BuildMp4a(const AudioEntry& audio,
   description.object_type_indication = esds.object_type_indication;
   return MakeEntry(context, description, esds.decoder_specific_info,
                    codec::ToAudioInfo(config));
+}
+
+absl::StatusOr<SampleEntryInfo> BuildQuickTimeMp3(
+    const AudioEntry& audio, const SampleEntryContext& context) {
+  codec::Mp4aCodec description;
+  description.object_type_indication = kObjectTypeMp3Layer3;
+  return MakeEntry(context, description, {}, EntryAudioInfo(audio));
 }
 
 absl::StatusOr<SampleEntryInfo> BuildOpus(const AudioEntry& audio,
@@ -569,6 +570,9 @@ absl::StatusOr<SampleEntryInfo> ParseAudio(uint32_t fourcc,
   if (fourcc == kMp4a) {
     return BuildMp4a(audio, context);
   }
+  if (fourcc == kQuickTimeMp3) {
+    return BuildQuickTimeMp3(audio, context);
+  }
   if (fourcc == kOpus) {
     return BuildOpus(audio, context);
   }
@@ -588,8 +592,8 @@ bool IsVisualFourCc(uint32_t fourcc) {
 }
 
 bool IsAudioFourCc(uint32_t fourcc) {
-  return fourcc == kMp4a || fourcc == kOpus || fourcc == kAc3 ||
-         fourcc == kEc3 || fourcc == kFlac;
+  return fourcc == kMp4a || fourcc == kQuickTimeMp3 || fourcc == kOpus ||
+         fourcc == kAc3 || fourcc == kEc3 || fourcc == kFlac;
 }
 
 absl::StatusOr<std::vector<ChildBox>> ProtectedEntryChildren(

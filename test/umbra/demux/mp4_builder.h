@@ -140,6 +140,7 @@ struct FragmentedFile {
 
 Bytes SampleBytes(uint32_t track_id, size_t index, uint32_t size);
 Bytes AvcSampleEntryPayload();
+Bytes QuickTimeSampleEntryPayload(const std::vector<Bytes>& wave_boxes);
 Bytes QuickTimeAacSampleEntryPayload();
 Bytes Ftyp();
 BuiltFile BuildProgressive(const ProgressiveSpec& spec);
