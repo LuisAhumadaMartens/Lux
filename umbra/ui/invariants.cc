@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <variant>
@@ -35,6 +36,10 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
     if (!pinned->menu && !pinned->pointer && !pinned->scrub) {
       violations.emplace_back("the chrome is pinned for no reason");
     }
+  }
+  if (state.track_distance_px && (*state.track_distance_px < 0 ||
+                                  !std::isfinite(*state.track_distance_px))) {
+    violations.emplace_back("the track distance is negative or not finite");
   }
   if (state.media.playhead.rate != EffectiveRate(state)) {
     violations.emplace_back("the playhead rate is not the effective rate");

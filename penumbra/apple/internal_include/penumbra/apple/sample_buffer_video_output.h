@@ -22,7 +22,10 @@ class SampleBufferVideoOutput final : public SampleBufferVideoRenderer {
   [[nodiscard]] bool ReadyForMoreMediaData() const override;
   [[nodiscard]] absl::Status Status() const override;
   [[nodiscard]] bool RequiresFlushToResumeDecoding() const override;
+  [[nodiscard]] bool CanResumeDecoding() const override;
   void Flush() override;
+
+  void SetDecodingResumptionCallback(const std::function<void()>& callback);
 
   void SetReadyCallback(std::function<void()> callback);
   void ClearReadyCallback();
