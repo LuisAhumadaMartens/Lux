@@ -41,7 +41,7 @@ The code is in `antumbra/desktop_ui/` (target `lux::desktop_ui`, namespace `lux:
 
 ## Draw list
 
-The draw list is backend-neutral. Its primitives are rounded rectangles with an optional border, SDF icons, glyphs
+The draw list is backend-neutral. Its primitives are rounded rectangles with an optional border, coverage icons, glyphs
 and push and pop of a clip rectangle. Coordinates are logical pixels; the overlay builder multiplies by the window's pixel
 density. `DrawList::Describe()` prints it as text, which the tests use for determinism.
 
@@ -75,9 +75,16 @@ attached face that already has the requested style is drawn as it is. Interface 
 
 ## Icons
 
-`IconSdfAtlas` loads the generated shared icon atlas into a 512 by 512 `R8` texture of 64 pixel cells. The fragment
-shader anti-aliases the edge from the field's screen-space derivative. `IconFromToken` maps the ViewModel's
-`icon_token` strings to atlas cells and falls back to a dot. The source paths, generated platform assets and
+`IconCoverageAtlas` draws the active theme's icons into an `R8` coverage atlas when the overlay builder first
+meets a display density, when the density changes and when a theme is activated through `UiOverlayBuilder::SetIcons`.
+Each icon is rasterised from its SVG with `umbra::theme::RasteriseIcon`, which accepts cubic curves, strokes with
+caps, joins and dashes, linear and radial gradients and clip paths. The default set is the contract's embedded
+icons, which `DefaultIconSet` returns. A cell is the 24-unit grid at a whole number of pixels per unit plus a padding
+of transparent pixels, laid out eight to a row. The pixels per unit are two for each whole step of the display
+density, up to a density of four, so an icon is never magnified. `UiOverlayBuilder::RedrawIcon` redraws a single cell
+for an animated part and uploads only that rectangle. A theme that lacks an icon is rejected and the previous atlas
+stays in use. The fragment shader reads the coverage directly. `IconFromToken` maps the ViewModel's `icon_token`
+strings to atlas cells and falls back to a dot. The source paths, generated platform assets and
 verification are described in [shared icons](shared-icons.md).
 
 ## Shaders
@@ -86,7 +93,7 @@ verification are described in [shared icons](shared-icons.md).
 check as the video shaders ([Shaders](desktop-video.md#shaders)). One pipeline draws everything. Each vertex carries a
 position, a texture coordinate, a colour, the shape (half size, radius, border width), a border colour, a local
 position and a kind. The kind selects a rounded box (a signed-distance rectangle with a one pixel anti-aliased edge and
-an inner border), a glyph (coverage from the glyph atlas) or an icon (coverage from the icon field). The output is
+an inner border), a glyph (coverage from the glyph atlas) or an icon (coverage from the icon atlas). The output is
 premultiplied alpha, and the blend is `ONE`, `ONE_MINUS_SRC_ALPHA`. Colours are the tokens' sRGB values, written
 to the encoded `SDR` target like the video, with no conversion. Clip rectangles are scissor rectangles, so the draw
 list is split into one draw call per clip change.

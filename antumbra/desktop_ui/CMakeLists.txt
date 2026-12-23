@@ -8,11 +8,6 @@ lux_embed_blob("${_font_source}" "lux/desktop_ui/embedded_font.h"
   "lux::desktop_ui" EmbeddedFontData
   "${CMAKE_CURRENT_SOURCE_DIR}/fonts/Inter-Regular.ttf")
 
-set(_icon_source "${CMAKE_CURRENT_BINARY_DIR}/embedded_icons.cc")
-lux_embed_blob("${_icon_source}" "lux/desktop_ui/embedded_icons.h"
-  "lux::desktop_ui" EmbeddedIconsData
-  "${CMAKE_CURRENT_SOURCE_DIR}/generated/icon_atlas.bin")
-
 add_library(antumbra_desktop_ui STATIC
   accessibility_publisher.cc
   accessibility_tree.cc
@@ -37,8 +32,7 @@ add_library(antumbra_desktop_ui STATIC
   style.cc
   text_shaper.cc
   text_wrap.cc
-  "${_font_source}"
-  "${_icon_source}")
+  "${_font_source}")
 add_library(lux::desktop_ui ALIAS antumbra_desktop_ui)
 set_target_properties(antumbra_desktop_ui PROPERTIES
   EXPORT_NAME "lux::desktop_ui")
@@ -52,6 +46,7 @@ target_link_libraries(antumbra_desktop_ui
     umbra::player
     umbra::ui
     umbra::player_ui
+    umbra::theme
     penumbra::desktop_port
     SDL3::SDL3
     absl::status
