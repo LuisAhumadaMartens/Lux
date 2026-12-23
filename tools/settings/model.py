@@ -1,5 +1,4 @@
 import dataclasses
-import pathlib
 
 import validate
 
@@ -15,6 +14,7 @@ class Setting:
     platforms: tuple
     audience: str
     stability: str
+    themeable: str
     apply: str
     auto_policy: str
     deprecated: bool
@@ -39,8 +39,7 @@ class Model:
 
 
 def build(directory):
-    release, settings, aliases = validate.validate_documents(
-        validate.read_directory(pathlib.Path(directory)))
+    release, settings, aliases = validate.validate_directory(directory)
     result = []
     for key in sorted(settings):
         record = settings[key]
@@ -57,6 +56,7 @@ def build(directory):
                             for name in record["platforms"]),
             audience=record["audience"],
             stability=record["stability"],
+            themeable=record.get("themeable", "no"),
             apply=record["apply"],
             auto_policy=record.get("auto", {}).get("policy", ""),
             deprecated=deprecation is not None,
