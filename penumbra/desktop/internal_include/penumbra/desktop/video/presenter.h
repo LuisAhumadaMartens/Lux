@@ -185,6 +185,7 @@ struct PresentRequest {
   HdrStaticMetadata hdr_static_metadata = {};
   HdrOutputMode hdr_output = HdrOutputMode::kAuto;
   ToneMappingAlgorithm tone_mapping = ToneMappingAlgorithm::kBt2390;
+  VideoFit fit = VideoFit::kContain;
 };
 
 struct RgbaImage {
