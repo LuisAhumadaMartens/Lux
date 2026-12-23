@@ -15,6 +15,7 @@ class RangeLoopTest(unittest.TestCase):
             'for (const std::optional<std::string>& x : {"a"}) {}',
             'for (const std::u8string& x : {u8"a"}) {}',
             'for (const std::string& x : {R"(a)"}) {}',
+            'for (const std::string& x : {"a \\"b\\""}) {}',
             'for (const std::string &x\n     : {\n         "a"}) {}',
         ):
             with self.subTest(loop=loop):
@@ -29,6 +30,8 @@ class RangeLoopTest(unittest.TestCase):
             'for (const char* const& x : {"a"}) {}',
             'for (const std::string& x : names) {}',
             'for (const std::string& x : {first, second}) {}',
+            'for (const std::string& x : {"a"s, "b"s}) {}',
+            'for (const std::string_view& x : {"a"sv}) {}',
             'for (const int& x : {1, 2}) {}',
             'for (const std::string& x :\n'
             '     std::vector<std::string>{"a"}) {}',

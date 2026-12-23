@@ -8,7 +8,7 @@ _TYPE = r"(?!auto\b)[\w:]+(?:\s*<[^;{}()]*>)?"
 LOOP = re.compile(
     rf"\bfor\s*\(\s*(?:const\s+{_TYPE}|\b{_TYPE}\s+const)\s*&\s*"
     r"(?:\w+|\[[^\]]*\])\s*:\s*\{\s*"
-    r'(?:u8|[uUL])?R?"')
+    r'(?:u8|[uUL])?(?:R"|"(?:[^"\\\n]|\\.)*"(?!\w))')
 MESSAGE = (
     "the loop variable is a reference to a temporary built from each string "
     "literal, which GCC rejects (-Wrange-loop-construct); declare it by value, "
