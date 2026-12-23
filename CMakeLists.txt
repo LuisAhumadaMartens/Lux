@@ -297,6 +297,16 @@ install(FILES
   "${CMAKE_CURRENT_BINARY_DIR}/LuxConfigVersion.cmake"
   DESTINATION "${_lux_package_dir}")
 
+if(LUX_WARNINGS_AS_ERRORS AND PROJECT_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING
+    AND EXISTS "${PROJECT_SOURCE_DIR}/.git")
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_custom_target(lux_range_loop_check ALL
+    COMMAND "${Python3_EXECUTABLE}" -B
+      "${PROJECT_SOURCE_DIR}/tools/ci/check_range_loops.py"
+    COMMENT "Checking range-for loops over string literals"
+    VERBATIM)
+endif()
+
 if(LUX_BUILD_TESTS)
   if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
     add_subdirectory(test/wasm)
