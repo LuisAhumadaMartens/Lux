@@ -101,7 +101,7 @@ loading until its `playing` event arrives.
 | `PlayerToggleCaptions` | The driver hides the showing caption track, or shows the one shown last, or the first; then the menu is rebuilt |
 | `StartTimer{kind, generation, delay}` | Posted as a delayed task that dispatches `TimerFired{kind, generation}` |
 | `MenuChoice` with `audio:<id>`, `quality:track:<id>`, `quality:auto`, `captions:track:<id>`, `captions:off` or `speed:<rate>` | Called on the `UiPlayer`, then the menu is rebuilt |
-| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested` | Appended to the host-effect queue |
+| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested`, `AdPauseRequested`, `AdResumeRequested` | Appended to the host-effect queue |
 
 The menu lists, in order, `audio` and `quality` when there is more than one choice, `captions` when the player has a
 subtitle or caption track (`captions:off`, then one `captions:track:<id>` per track; the chosen track is selected,
@@ -326,6 +326,8 @@ the difference. On the web both are `performance.now()` underneath, and the diff
 | `SKIP_AD` | — | Ask the ad provider to skip |
 | `SET_CAPTION_MIRRORING` | `enabled` | Mirror captions to native text tracks, or stop |
 | `AD_CLICK_THROUGH` | — | Ask the ad provider to register a click on the ad; the provider's click event names the page to open ([ADR-0065](../adr/0065-draw-learn-more-in-the-ad-band-and-keep-the-click-through-url-with-the-provider.md)) |
+| `AD_PAUSE` | — | Ask the ad provider to pause the creative |
+| `AD_RESUME` | — | Ask the ad provider to resume the creative |
 
 When `available` is 0 there is no effect and the text size is 0. An effect without text needs no buffer. When an
 effect has text and the buffer is too small, the call sets `available` to 1, writes the needed size, returns

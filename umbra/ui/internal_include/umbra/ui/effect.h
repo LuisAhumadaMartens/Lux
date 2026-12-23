@@ -40,6 +40,8 @@ struct MenuChoice {
 };
 struct SkipAdRequested {};
 struct AdClickThroughRequested {};
+struct AdPauseRequested {};
+struct AdResumeRequested {};
 struct SetCaptionMirroring {
   bool enabled = false;
 };
@@ -49,7 +51,7 @@ using Effect =
                  PlayerSetMuted, PlayerToggleCaptions, PlayerSeekToLive,
                  RequestPresentation, StartTimer, BackToApp, CustomAction,
                  MenuChoice, SkipAdRequested, SetCaptionMirroring,
-                 AdClickThroughRequested>;
+                 AdClickThroughRequested, AdPauseRequested, AdResumeRequested>;
 
 struct SequencedEffect {
   std::uint64_t sequence = 0;

@@ -159,6 +159,7 @@ class BuiltInAdProvider final : public ProviderLifecycle {
   bool skippable_ = false;
   bool active_break_ = false;
   bool destroyed_ = false;
+  bool paused_ = false;
 };
 
 }
