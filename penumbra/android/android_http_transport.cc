@@ -59,6 +59,9 @@ std::optional<Url> ParseUrl(std::string_view text) {
   }
   std::string_view authority = text.substr(scheme_end + 3);
   authority = authority.substr(0, authority.find_first_of("/?#"));
+  if (authority.find('\\') != std::string_view::npos) {
+    return std::nullopt;
+  }
   if (const size_t at = authority.rfind('@'); at != std::string_view::npos) {
     authority.remove_prefix(at + 1);
   }

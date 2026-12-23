@@ -128,6 +128,7 @@ TEST_F(AndroidHttpTransportTest, StartRejectsInvalidRequests) {
                                          "http://host:+80/",
                                          "http://host:8a/",
                                          "http://[::1/",
+                                         "https://evil.test\\@host/",
                                          "http://[::1]x/",
                                          "http://ho st/",
                                          "http://host/a\r\nb"};
@@ -314,6 +315,16 @@ TEST_F(AndroidHttpTransportTest, CredentialsStayOnTheirOrigin) {
   const StackRequest& sent = stack_->Exchange(2)->request;
   ASSERT_EQ(sent.headers.size(), 1U);
   EXPECT_EQ(sent.headers[0].name, "X-Kept");
+}
+
+TEST_F(AndroidHttpTransportTest, ARedirectWithABackslashedHostIsRefused) {
+  HttpRequest request = Request("https://host/a");
+  request.headers = {{.name = "Authorization", .value = "Bearer t"}};
+  const auto handle = Start(std::move(request));
+  Events(0)->OnResponse(Response(302, "https://evil.test\\@host/b"));
+  EXPECT_EQ(stack_->Opened(), 1U);
+  ASSERT_EQ(recorder_->errors.size(), 1U);
+  EXPECT_EQ(recorder_->errors[0].code(), absl::StatusCode::kFailedPrecondition);
 }
 
 TEST_F(AndroidHttpTransportTest, RedirectsStopAtTheLimit) {
