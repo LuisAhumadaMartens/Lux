@@ -125,9 +125,9 @@ the eight seconds that `abr.switch_buffer_ms` asks for, and it would stay on its
 While the source publishes a live timeline, it puts the target latency in the snapshot
 (`live_target_latency_ms`), and the policy caps three thresholds at half of it: `abr.switch_buffer_ms`,
 `low_buffer_ms` and the minimum switch interval. A smaller configured value still applies. At a four-second target
-that is a two-second up-switch gate and two seconds between switches. A target of 16 seconds or more leaves the
-default up-switch gate as it is. The minimum switch interval keeps its three seconds from a target of six seconds
-upwards. The startup rule and the emergency rule do not change.
+that is a two-second up-switch gate and two seconds between switches. The defaults stay as they are from a target
+of 16 seconds for the up-switch gate, 20 seconds for `low_buffer_ms` and six seconds for the minimum switch interval.
+The startup rule and the emergency rule do not change.
 
 ## Forward depth
 
