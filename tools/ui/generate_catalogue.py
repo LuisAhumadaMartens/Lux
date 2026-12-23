@@ -11,6 +11,7 @@ LOCALES = ("en", "ru")
 PSEUDO_LOCALES = ("en-XA", "ar-XB")
 LOCALE_DIRECTIONS = {"en": "ltr", "ru": "ltr", "en-XA": "ltr", "ar-XB": "rtl"}
 ARGUMENT_TYPES = {"number", "string"}
+NON_STRING_SOURCES = ("animation.cc",)
 KEY_PATTERN = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+")
 
 
@@ -433,7 +434,8 @@ def render_android(platform_data, locale):
 
 
 def source_keys(root):
-    paths = sorted((root / "umbra/ui").glob("*.cc"))
+    paths = [path for path in sorted((root / "umbra/ui").glob("*.cc"))
+             if path.name not in NON_STRING_SOURCES]
     paths += sorted((root / "antumbra/desktop_ui").glob("*.cc"))
     references = set()
     pattern = re.compile(r'"([a-z][a-z0-9_]*\.[a-z][a-z0-9_.]*)"')
