@@ -30,7 +30,9 @@ constexpr double kRefineMargin = 0.5;
 constexpr std::array<double, 7> kCheckFractions = {0.125, 0.25, 0.375, 0.5,
                                                    0.625, 0.75, 0.875};
 constexpr double kFlashSwing = 0.1;
-constexpr int64_t kFlashWindowMs = 1000;
+constexpr double kFlashSwingTolerance = 1e-9;
+constexpr double kFlashWindowMs = 1000;
+constexpr double kFlashWindowToleranceMs = 1e-6;
 constexpr int64_t kSampleStepMs = 2;
 constexpr int64_t kLoopHorizonMs = 3000;
 constexpr double kGraphicContrast = 3;
@@ -39,6 +41,11 @@ constexpr const char* kLoopBackground = "color.surface.base";
 struct Sample {
   double time = 0;
   Rgba colour;
+};
+
+struct Instant {
+  double time = 0;
+  double position = 0;
 };
 
 Rgba Mix(const Rgba& first, const Rgba& second, double amount) {
@@ -326,34 +333,45 @@ class Resolver {
     return Luminance(Mix(first.colour, second.colour, local), palette_);
   }
 
-  static int64_t CountFlashes(const std::vector<double>& series,
+  static int64_t CountFlashes(const std::vector<Instant>& instants,
+                              const std::vector<double>& series,
                               bool include_tail) {
-    std::vector<int64_t> changes;
+    constexpr double swing = kFlashSwing - kFlashSwingTolerance;
+    std::vector<double> changes;
     if (series.size() < 2) {
       return 0;
     }
-    double pivot = series.front();
-    double extreme = pivot;
-    int64_t extreme_time = 0;
+    double low = series.front();
+    double high = series.front();
+    double low_time = 0;
+    double high_time = 0;
+    double extreme = 0;
+    double extreme_time = 0;
     int direction = 0;
     for (size_t index = 1; index < series.size(); ++index) {
       const double value = series[index];
-      const auto time = static_cast<int64_t>(index) * kSampleStepMs;
+      const double time = instants[index].time;
       if (direction == 0) {
-        if (std::abs(value - pivot) >= kFlashSwing) {
-          direction = value > pivot ? 1 : -1;
+        if (value > high) {
+          high = value;
+          high_time = time;
+        }
+        if (value < low) {
+          low = value;
+          low_time = time;
+        }
+        if (high - low >= swing) {
+          direction = high_time > low_time ? 1 : -1;
           extreme = value;
           extreme_time = time;
         }
         continue;
       }
-      const double signed_value = value * direction;
-      if (signed_value > extreme * direction) {
+      if (value * direction > extreme * direction) {
         extreme = value;
         extreme_time = time;
-      } else if ((extreme - value) * direction >= kFlashSwing) {
+      } else if ((extreme - value) * direction >= swing) {
         changes.push_back(extreme_time);
-        pivot = extreme;
         extreme = value;
         extreme_time = time;
         direction = -direction;
@@ -362,12 +380,16 @@ class Resolver {
     if (include_tail && direction != 0) {
       changes.push_back(extreme_time);
     }
+    return MostFlashesInAWindow(changes);
+  }
+
+  static int64_t MostFlashesInAWindow(const std::vector<double>& changes) {
     int64_t worst = 0;
     for (size_t start = 0; start < changes.size(); ++start) {
       int64_t inside = 0;
-      for (size_t index = start;
-           index < changes.size() &&
-           changes[index] - changes[start] < kFlashWindowMs;
+      for (size_t index = start; index < changes.size() &&
+                                 changes[index] - changes[start] <
+                                     kFlashWindowMs - kFlashWindowToleranceMs;
            ++index) {
         ++inside;
       }
@@ -389,6 +411,31 @@ class Resolver {
     return position;
   }
 
+  static std::vector<Instant> Instants(const ResolvedTrack& track,
+                                       const AnimationSpec& spec,
+                                       int64_t period, int64_t horizon) {
+    std::vector<Instant> instants;
+    const auto length = static_cast<double>(spec.duration_ms);
+    for (int64_t pass = 0; pass * spec.duration_ms < horizon; ++pass) {
+      const bool backwards = spec.alternate && pass % 2 == 1;
+      const auto start = static_cast<double>(pass * spec.duration_ms);
+      const size_t count = track.keyframes.size();
+      for (size_t index = 0; index < count; ++index) {
+        const double offset =
+            track.keyframes[backwards ? count - 1 - index : index].offset;
+        const double elapsed = backwards ? 1 - offset : offset;
+        instants.push_back(
+            Instant{.time = start + (elapsed * length), .position = offset});
+      }
+    }
+    for (int64_t time = 0; time <= horizon; time += kSampleStepMs) {
+      instants.push_back(Instant{.time = static_cast<double>(time),
+                                 .position = Position(time, spec, period)});
+    }
+    std::ranges::stable_sort(instants, {}, &Instant::time);
+    return instants;
+  }
+
   bool CheckFlashes(const AnimationSpec& spec,
                     const ResolvedAnimation& animation) {
     bool valid = true;
@@ -403,11 +450,15 @@ class Resolver {
           !IsColourProperty(track.property)) {
         continue;
       }
+      const std::vector<Instant> instants =
+          Instants(track, spec, period, horizon);
       std::vector<double> series;
-      for (int64_t time = 0; time <= horizon; time += kSampleStepMs) {
-        series.push_back(ValueAt(track, Position(time, spec, period)));
+      series.reserve(instants.size());
+      for (const Instant& instant : instants) {
+        series.push_back(ValueAt(track, instant.position));
       }
-      if (CountFlashes(series, !spec.is_loop) > kMaxFlashesPerSecond) {
+      if (CountFlashes(instants, series, !spec.is_loop) >
+          kMaxFlashesPerSecond) {
         Error("theme.animation.flash",
               Child(spec.tracks[index].pointer, "keyframes"),
               absl::StrCat("the ", PropertyName(track.property), " of ",
