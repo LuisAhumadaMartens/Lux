@@ -255,7 +255,8 @@ before any presenter is attached. `WindowAspectKeeper` (`window_sizing.cc`) does
   going from 16:9 to 4:3 and back returns to the first size. The top left corner stays where it is. The window does not
   grow past the usable area of the display to the right of and below that corner, and is not made smaller than its
   minimum size; where the two conflict, the minimum wins. A size the person chooses afterwards is left alone until the
-  ratio changes again.
+  ratio changes again. The resize is immediate: the window does not animate it over `motion.duration.medium` as
+  ADR-0070 describes for a player box, whatever the motion preference.
 - **Placeholder.** In `dynamic` mode the ratio falls back to `ui.size.aspect_ratio` when a new load starts. A window
   that already has a ratio keeps it until the next picture latches, so it does not resize twice between two items.
 - **Full screen.** The lock is released, and leaving full screen restores it, resizing first if the ratio changed in
