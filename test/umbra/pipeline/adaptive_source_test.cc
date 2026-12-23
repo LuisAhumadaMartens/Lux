@@ -8220,7 +8220,7 @@ void RunDashCachedInitialisationSeek(int reentrant_mode) {
     presentation.duration = penumbra::TimeDelta::Unknown();
     manifest::LiveInfo live;
     live.availability_start_time = absl::UnixEpoch();
-    live.suggested_presentation_delay = penumbra::TimeDelta::FromSeconds(4);
+    live.suggested_presentation_delay = penumbra::TimeDelta::FromSeconds(8);
     live.target_segment_duration = penumbra::TimeDelta::FromSeconds(4);
     presentation.live = live;
     config.wall_clock = [] { return absl::UnixEpoch() + absl::Seconds(10); };
