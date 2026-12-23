@@ -544,6 +544,12 @@
     },
     {
       "sources": [
+        "penumbra/android/video/video_decoder.cc"
+      ],
+      "reason": "Hands samples to MediaCodec and parses no bytes itself; codec_input.cc converts them with the umbra::codec functions that codec_config_fuzzer runs."
+    },
+    {
+      "sources": [
         "penumbra/web/webcodecs/webcodecs_decoder.cc"
       ],
       "reason": "Hands samples to the browser's WebCodecs decoders and parses no bytes itself."
