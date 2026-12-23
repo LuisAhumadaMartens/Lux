@@ -108,7 +108,11 @@ about 2% above those measurements.
 | Threaded | WASM raw | 2819327 | 2876000 |
 | Threaded | WASM gzip | 1080109 | 1103000 |
 | Single-threaded | WASM Brotli | 808437 | 826000 |
-| Threaded | WASM Brotli | 809224 | 826000 |
+| Threaded | WASM Brotli | 809224 | 830000 |
+
+The threaded Brotli limit was later raised from 826000 to 830000 bytes. A compiled theme holds its layouts and a variant
+for every context that a renderer reports, so a player needs no runtime theme loader. With this data the threaded module
+measured 826508 Brotli bytes on macOS.
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
 On pull requests, the debug build and conformance suites run when the changed paths select WASM and the
