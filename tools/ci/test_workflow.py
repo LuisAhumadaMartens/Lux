@@ -1025,7 +1025,7 @@ class AndroidWorkflowTest(unittest.TestCase):
         for fragment in ("-DANDROID_ABI=x86_64", "-DLUX_BUILD_TESTS=ON", "-DLUX_PORT=none",
                          "--target lux_android_native_tests",
                          "-Plux.abis=x86_64 :core:assembleDebugAndroidTest",
-                         "libc++_shared.so", "core-debug-androidTest.apk"):
+                         "libc++_shared.so", "lux-core-debug-androidTest.apk"):
             self.assertIn(fragment, text)
 
     def test_summary_job_checks_every_job_against_the_gate(self):

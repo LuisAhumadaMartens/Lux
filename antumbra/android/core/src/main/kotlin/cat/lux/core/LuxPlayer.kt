@@ -406,15 +406,15 @@ public class LuxPlayer internal constructor(
     private fun LongArray.optionalLong(): Long? = if (this[0] != 0L) this[1] else null
 
     private companion object {
-        const val DEFAULT_PUMP_INTERVAL_MILLIS = 16L
-        const val ENTRY_LONG_COUNT = 6
-        const val ENTRY_DOUBLE_COUNT = 2
-        const val STATISTICS_LONG_COUNT = 11
-        const val STATISTICS_DOUBLE_COUNT = 7
-        const val TIME_RANGES_BUFFERED = 0
-        const val TIME_RANGES_SEEKABLE = 1
-        const val QUEUE_PLAY_RESULT = 1L
-        const val FIRST_INTERNAL_PLAY_REQUEST = 1L shl 62
+        private const val DEFAULT_PUMP_INTERVAL_MILLIS = 16L
+        private const val ENTRY_LONG_COUNT = 6
+        private const val ENTRY_DOUBLE_COUNT = 2
+        private const val STATISTICS_LONG_COUNT = 11
+        private const val STATISTICS_DOUBLE_COUNT = 7
+        private const val TIME_RANGES_BUFFERED = 0
+        private const val TIME_RANGES_SEEKABLE = 1
+        private const val QUEUE_PLAY_RESULT = 1L
+        private const val FIRST_INTERNAL_PLAY_REQUEST = 1L shl 62
     }
 }
 
