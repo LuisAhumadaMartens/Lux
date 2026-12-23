@@ -84,7 +84,7 @@ The demuxer reports through a `DemuxerOutput` that the caller supplies at constr
 | Callback | Carries |
 |----------|---------|
 | `OnStreams` | The `penumbra::StreamInfo` of every playable track: codec, RFC 6381 string, configuration record, exact time base, language and video or audio description. It is called again when a new initialisation segment changes the tracks. |
-| `OnSeekMap` | A `SeekMap`: `IsSeekable()`, `Duration()` and `SeekPointFor(time)`, which returns the time and byte offset of the nearest sync point at or before the target. A map is immutable; the demuxer emits a new one when it learns more (for example when a `sidx` box arrives). |
+| `OnSeekMap` | A `SeekMap`: `IsSeekable()`, `Duration()` and `SeekPointFor(time)`, which returns the time and byte offset of the nearest sync point at or before the target. A map's duration never changes; the demuxer emits a new one when it learns more (for example when a `sidx` box arrives). |
 | `OnSample` | A `penumbra::EncodedSample`, **unchanged from #51**: exact `Timestamp`s in the track's time base, key-frame and discontinuity flags, a `config_change` on the first sample of a new sample description, and `trim_start` and `trim_end`. |
 | `OnMetadataStream`, `OnTimedMetadata` | Timed metadata as separate streams, see below. |
 | `OnFontAttachments` | A replacement set of owned font payloads for the current Matroska segment. An empty set clears the previous fonts. |
@@ -256,13 +256,27 @@ frames. The demuxer reads them as one sample, so the sample duration is one
 frame, the `dec3` configuration records the dependent substreams, and a
 dependent frame that has no independent frame before it is dropped.
 
-The seek map records each parsed frame boundary, so a seek after parsing has
-reached its target starts at a frame no later than the requested time.
-Replaying an indexed frame preserves its original sample timestamp and index entry. Xing,
-Info and VBRI metadata frames are skipped as audio and their frame counts
-provide duration; otherwise duration is the sum of parsed frame durations.
-LAME and Lavc encoder delay and padding are mapped to `trim_start` and
-`trim_end` without shifting the audio timestamps.
+The seek map records each parsed frame boundary, and every map shares that
+growing index, so a seek starts at the last indexed frame no later than the
+requested time. A seek past the indexed frames therefore reads forward to its
+target. Replaying an indexed frame preserves its original sample timestamp and
+index entry. LAME and Lavc encoder delay and padding are mapped to
+`trim_start` and `trim_end` without shifting the audio timestamps.
+
+A raw file states no duration of its own, so the first seek map waits until the
+demuxer can give one:
+
+1. Xing, Info and VBRI metadata frames are skipped as audio, and their frame
+   counts give the duration from the first audio frame.
+2. Otherwise, with a known source size, the duration is estimated from the mean
+   size of the indexed frames after 32 of them. The estimate is revisited each
+   time the index doubles and published again when it moves by more than 0.5%.
+3. Without a source size the duration is unknown.
+
+At the end of the input the duration is the sum of the parsed frame durations,
+unless a metadata frame gave it. The progressive source forwards a later
+duration from such a map as a `durationchange` and moves the seekable range
+with it.
 
 ID3v2 tags and an ID3v1 trailer are surfaced as `kId3` timed-metadata payloads.
 The original tag bytes are retained, allowing consumers to interpret title,

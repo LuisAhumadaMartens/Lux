@@ -758,6 +758,30 @@ class CommandLineTest(unittest.TestCase):
     def test_artifact_size_checks_the_xcframework_archive(self):
         self.assert_artifact_size_budget("size-apple-xcframework", "Lux.xcframework.zip")
 
+    def test_artifact_size_checks_the_android_core_aar(self):
+        self.assert_artifact_size_budget("size-android-aar", "lux-core-release.aar")
+
+    def test_install_size_budget_fails_one_byte_over_its_limit(self):
+        document = budgets.load_budgets(budgets.DEFAULT_BUDGETS)
+        entry = next(item for item in document["budgets"]
+                     if item["id"] == "size-desktop-install-linux")
+        with tempfile.TemporaryDirectory() as directory:
+            results = Path(directory) / "linux-install-size.json"
+            command = ("check", "--gate", "ci", "--source", "install-size",
+                       "--results", str(results))
+            budgets.write_values(results, {entry["id"]: entry["limit"]})
+            code, output, _ = self.run_main(*command)
+            self.assertEqual(code, 0)
+            self.assertIn("1 budgets within their limits", output)
+            budgets.write_values(results, {entry["id"]: entry["limit"] + 1})
+            code, _, error = self.run_main(*command)
+            self.assertEqual(code, 1)
+            self.assertIn(f"{entry['id']}: {entry['limit'] + 1} bytes exceeds", error)
+            budgets.write_values(results, {})
+            code, _, error = self.run_main(*command)
+            self.assertEqual(code, 1)
+            self.assertIn(entry["id"], error)
+
     def test_measures_only_regular_files_in_the_install_tree(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
