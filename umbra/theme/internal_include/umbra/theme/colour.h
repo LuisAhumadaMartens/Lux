@@ -39,6 +39,12 @@ struct Rgba {
 
 [[nodiscard]] Rgba ToExtendedSrgb(const Rgba& colour, Palette palette);
 
+[[nodiscard]] Colour MixOklch(const Colour& from, const Colour& to,
+                              double amount);
+
+[[nodiscard]] double DeltaEok(const Rgba& first, const Rgba& second,
+                              Palette palette);
+
 [[nodiscard]] double RelativeLuminance(const Rgba& extended_srgb);
 
 [[nodiscard]] double ContrastRatio(double first_luminance,
