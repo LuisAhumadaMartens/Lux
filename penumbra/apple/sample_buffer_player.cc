@@ -474,6 +474,16 @@ class Core final : public std::enable_shared_from_this<Core> {
     return snapshot;
   }
 
+  absl::Status Report(PortError error) {
+    if (stopped_) {
+      return absl::FailedPreconditionError("the player is stopped");
+    }
+    if (error.status.ok()) {
+      return absl::InvalidArgumentError("an error event needs a failed status");
+    }
+    return Deliver({.ticket = ticket_, .detail = std::move(error)});
+  }
+
   absl::Status Stop() {
     PortCallScope const scope;
     if (stopped_) {
@@ -981,6 +991,10 @@ class SampleBufferPlayer final : public Player {
   }
   absl::Status Stop() override { return core_->Stop(); }
 
+  absl::Status Report(PortError error) {
+    return core_->Report(std::move(error));
+  }
+
  private:
   std::shared_ptr<Core> core_;
   std::unique_ptr<SessionPlayback> session_playback_;
@@ -1130,6 +1144,15 @@ absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
   auto player = std::make_unique<SampleBufferPlayer>(std::move(core));
   player->AttachAudioSession(config.audio_session, audio_session, has_audio);
   return std::unique_ptr<Player>(std::move(player));
+}
+
+absl::Status InjectSampleBufferPlayerErrorForTesting(Player& player,
+                                                     PortError error) {
+  auto* const sample_player = dynamic_cast<SampleBufferPlayer*>(&player);
+  if (sample_player == nullptr) {
+    return absl::InvalidArgumentError("not a sample-buffer player");
+  }
+  return sample_player->Report(std::move(error));
 }
 
 }
