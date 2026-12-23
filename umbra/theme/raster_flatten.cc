@@ -12,7 +12,7 @@
 namespace umbra::theme {
 namespace {
 
-constexpr int kMaxCubicSteps = 256;
+constexpr int kMaxCubicSteps = 1 << 15;
 
 bool InRange(Vec2 p) {
   return std::isfinite(p.x) && std::isfinite(p.y) &&

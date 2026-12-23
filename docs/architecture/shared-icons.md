@@ -5,12 +5,12 @@ the names already emitted by the headless UI. Unknown desktop tokens fall back t
 icons are not yet supported by the desktop renderer.
 
 Run `python3 tools/icons/generate.py` after changing the source, and commit its outputs. The generator accepts closed
-absolute `M`, `L`, `C` and `Z` paths on a 24-unit grid, which is the normalised form that `lux-theme pack` writes.
-Every point, including the control points of a curve, must lie inside the grid. A subpath made only of lines must be
-simple, with no self-intersections, touching non-adjacent edges, repeated vertices or overlapping adjacent edges, and
-the line-only subpaths of one icon must have the same winding. A subpath with a curve needs at least two distinct end
-points. The desktop renderer rasterises the paths at run time, so the generator no longer emits an atlas. It
-emits:
+absolute `M`, `L`, `C` and `Z` paths on a 24-unit grid, with one space after each command letter and between numbers.
+This is stricter than the form that `lux-theme pack` writes, which has no space after a command letter. Every point,
+including the control points of a curve, must lie inside the grid. A subpath made only of lines must be simple, with no
+self-intersections, touching non-adjacent edges, repeated vertices or overlapping adjacent edges, and the line-only
+subpaths of one icon must have the same winding. A subpath with a curve needs at least two distinct end points. The
+desktop renderer rasterises the paths at run time, so the generator no longer emits an atlas. It emits:
 
 - a desktop icon token table and a table of icon names;
 - SVG files and a token map under `web/generated/icons/`;

@@ -497,6 +497,48 @@ TEST(RasteriseIcon, ShapesDrawnFromPrimitives) {
   EXPECT_EQ(At(bitmap, 4, 4), 0);
 }
 
+TEST(RasteriseIcon, FollowsAHugeCurveWithinTheFlatnessTolerance) {
+  const auto bitmap =
+      Render(Svg("499488 749000 1024 1024",
+                 "<path d='M0 0C0 1000000 1000000 1000000 1000000 0Z'/>"),
+             1024, 1024);
+  EXPECT_EQ(At(bitmap, 0, 997), 255);
+}
+
+TEST(RasteriseIcon, StrokesASegmentOfSubnormalLength) {
+  const auto bitmap =
+      Render(Svg("0 0 8 8",
+                 "<path d='M0 0L1e-320 0' fill='none' stroke='currentColor' "
+                 "stroke-width='4' stroke-linecap='round'/>"),
+             8, 8);
+  EXPECT_EQ(At(bitmap, 0, 0), 255);
+  EXPECT_EQ(At(bitmap, 4, 4), 0);
+}
+
+TEST(RasteriseIcon, RejectsGradientCoordinatesThatWouldOverflow) {
+  const auto status = RenderStatus(
+      Svg("0 0 8 8",
+          "<linearGradient id='g' gradientUnits='userSpaceOnUse' x1='-1e200' "
+          "x2='1e200'><stop offset='0' stop-opacity='0'/><stop offset='1'/>"
+          "</linearGradient><rect width='8' height='8' fill='url(#g)'/>"),
+      8, 8);
+  EXPECT_EQ(status.code(), absl::StatusCode::kInvalidArgument);
+}
+
+TEST(RasteriseIcon, ResolvesANestedClipInTheReferencingCoordinates) {
+  const auto bitmap = Render(
+      Svg("0 0 8 8",
+          "<clipPath id='inner'><rect width='0.5' height='8'/></clipPath>"
+          "<clipPath id='outer' clipPathUnits='objectBoundingBox'>"
+          "<rect width='1' height='1' clip-path='url(#inner)'/></clipPath>"
+          "<rect x='2' width='4' height='8' clip-path='url(#outer)'/>"),
+      16, 16);
+  EXPECT_EQ(At(bitmap, 4, 8), 255);
+  EXPECT_EQ(At(bitmap, 7, 8), 255);
+  EXPECT_EQ(At(bitmap, 8, 8), 0);
+  EXPECT_EQ(At(bitmap, 11, 8), 0);
+}
+
 TEST(RasteriseIcon, RejectsBadSizes) {
   const std::string svg = Svg("0 0 4 4", "<rect width='4' height='4'/>");
   EXPECT_EQ(RenderStatus(svg, 0, 4).code(), absl::StatusCode::kInvalidArgument);

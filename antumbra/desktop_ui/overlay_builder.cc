@@ -328,7 +328,9 @@ void UiOverlayBuilder::AppendImage(const ImageCommand& image, float density) {
 void UiOverlayBuilder::CollectImageUpdates() {
   image_updates_.clear();
   image_pixels_.clear();
-  released_images_.clear();
+  if (!std::exchange(keep_releases_, false)) {
+    released_images_.clear();
+  }
   for (auto it = images_.begin(); it != images_.end();) {
     ResidentImage& resident = it->second;
     if (!resident.used) {
@@ -532,6 +534,22 @@ void UiOverlayBuilder::CollectAtlasUpdates() {
   updates_.push_back(update);
   atlas_.ClearDirty();
   glyphs_sent_ = true;
+}
+
+void UiOverlayBuilder::DiscardOverlay() {
+  for (const OverlayAtlasUpdate& update : updates_) {
+    bool& sent =
+        update.atlas == OverlayAtlas::kIcons ? icons_sent_ : glyphs_sent_;
+    sent = false;
+  }
+  for (const OverlayImageUpdate& update : image_updates_) {
+    for (auto& [cue, resident] : images_) {
+      if (resident.key == update.id) {
+        resident.sent = false;
+      }
+    }
+  }
+  keep_releases_ = true;
 }
 
 absl::StatusOr<OverlayFrame> UiOverlayBuilder::BuildOverlay(

@@ -1,13 +1,16 @@
 #include "raster_paint.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "raster_geometry.h"
 #include "svg_shape.h"
@@ -15,6 +18,8 @@
 
 namespace umbra::theme {
 namespace {
+
+constexpr double kMaxGradientCoordinate = 1.0e12;
 
 struct Length {
   double value = 0;
@@ -70,15 +75,14 @@ double StopsAt(const std::vector<GradientStop>& stops, double t) {
   if (t <= stops.front().offset) {
     return stops.front().alpha;
   }
-  for (size_t i = 1; i < stops.size(); ++i) {
-    if (t < stops[i].offset) {
-      const GradientStop& low = stops[i - 1];
-      const GradientStop& high = stops[i];
-      const double span = high.offset - low.offset;
-      return low.alpha + ((high.alpha - low.alpha) * (t - low.offset) / span);
-    }
+  const auto high =
+      std::ranges::upper_bound(stops, t, {}, &GradientStop::offset);
+  if (high == stops.end()) {
+    return stops.back().alpha;
   }
-  return stops.back().alpha;
+  const GradientStop& low = *std::prev(high);
+  const double span = high->offset - low.offset;
+  return low.alpha + ((high->alpha - low.alpha) * (t - low.offset) / span);
 }
 
 GradientSpread ReadSpread(const SvgNode& node) {
@@ -153,6 +157,14 @@ absl::StatusOr<Gradient> ReadGradient(const SvgIcon& icon,
     ReadRadial(node, view, gradient);
   } else {
     ReadLinear(node, view, gradient);
+  }
+  const std::array coordinates = {gradient.x1, gradient.y1, gradient.x2,
+                                  gradient.y2, gradient.fx, gradient.fy,
+                                  gradient.fr};
+  if (!std::ranges::all_of(coordinates, [](double value) {
+        return std::abs(value) <= kMaxGradientCoordinate;
+      })) {
+    return absl::InvalidArgumentError("icon gradient is out of range");
   }
   double previous = 0;
   for (const size_t stop_index : stops) {
