@@ -16,8 +16,11 @@ on:
       - penumbra/android/**
       - penumbra/interface/**
       - penumbra/protocol/**
+      - penumbra/reference_player/**
       - test/android/**
       - test/penumbra_android/**
+      - test/penumbra_android_audio/**
+      - test/penumbra_android_video/**
       - test/penumbra_conformance/**
       - test/penumbra_desktop/http_test_server.*
       - test/penumbra_interface/**

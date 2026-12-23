@@ -6,6 +6,8 @@ import { LuxBindingError, LuxPlayer } from "./lux.mjs";
 import {
   LuxUi,
   LuxUiDirection,
+  LuxUiAdEvent,
+  LuxUiAdFlag,
   LuxUiEffect,
   LuxUiGamut,
   LuxUiIntent,
@@ -200,6 +202,16 @@ function createModule({ withUi = true } = {}) {
     this.log.push({ gamut });
     return 0;
   };
+  module._lux_ui_report_ad_event = function (ui, event) {
+    if (!this.uis.has(ui)) return 2;
+    const base = event >>> 2;
+    this.log.push({
+      ad: [...this.HEAPU32.subarray(base, base + 6)],
+      position: this.HEAPF64[(event + 24) >>> 3],
+      skipOffset: this.HEAPF64[(event + 32) >>> 3]
+    });
+    return 0;
+  };
   module._lux_ui_take_frame = function (ui, frame) {
     if (!this.uis.has(ui)) return 2;
     if (this.HEAPU32[frame >>> 2] < 64) return 1;
@@ -333,6 +345,8 @@ test("the constant tables equal the C ABI", () => {
     ["LUX_UI_DIRECTION_", LuxUiDirection],
     ["LUX_UI_SLOT_", LuxUiSlot],
     ["LUX_UI_TRISTATE_", LuxUiTriState],
+    ["LUX_UI_AD_EVENT_", LuxUiAdEvent],
+    ["LUX_UI_AD_FLAG_", LuxUiAdFlag],
     ["LUX_UI_EFFECT_", LuxUiEffect],
     ["LUX_UI_INTENT_", LuxUiIntent]
   ];
@@ -367,6 +381,37 @@ test("the widest gamut is reported by name or number", () => {
   assert.throws(() => ui.reportGamut("p3"), TypeError);
   assert.throws(() => ui.reportGamut(3), TypeError);
   teardown(context);
+});
+
+test("an ad event crosses as one fixed struct", () => {
+  const context = setup();
+  const { module, ui } = context;
+  ui.reportAdEvent({
+    type: "adstart", podPosition: 1, podSize: 3, skipOffset: 5, skippable: true, providerRendersUi: true,
+    providerOwnsSkip: true
+  });
+  ui.reportAdEvent({ type: "adprogress", currentTime: 2.5, podPosition: -1, podSize: 1.5 });
+  ui.reportAdEvent({ type: "alladscompleted", currentTime: Number.NaN });
+  assert.deepEqual(module.log[0], {
+    ad: [40, LuxUiAdEvent.AD_START, 7, 1, 3, 0], position: Number.NaN, skipOffset: 5
+  });
+  assert.deepEqual(module.log[1], {
+    ad: [40, LuxUiAdEvent.PROGRESS, 0, 0, 0, 0], position: 2.5, skipOffset: Number.NaN
+  });
+  assert.equal(module.log[2].ad[1], LuxUiAdEvent.BREAK_END);
+  assert.throws(() => ui.reportAdEvent({ type: "adquartile" }), TypeError);
+  assert.throws(() => ui.reportAdEvent(null), TypeError);
+  teardown(context);
+});
+
+test("an ad event report names a module built without it", () => {
+  const module = createModule();
+  delete module._lux_ui_report_ad_event;
+  const player = LuxPlayer.create(module);
+  const ui = LuxUi.create(player, { requestFrame: null });
+  assert.throws(() => ui.reportAdEvent({ type: "adbreakstart" }),
+    (error) => error instanceof LuxBindingError && error.status === 3);
+  teardown({ player, ui });
 });
 
 test("a gamut report names a module built without it", () => {
