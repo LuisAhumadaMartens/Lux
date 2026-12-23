@@ -2,6 +2,7 @@
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_video.h>
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -70,6 +71,28 @@ std::string Clickable(std::string_view origin) {
       origin, "progressive_faststart.mp4", "progressive", "video/mp4",
       "avc1.4d401e",
       absl::Substitute("<ClickTracking>$0click</ClickTracking>", origin));
+}
+
+std::string SizedPod(std::string_view origin) {
+  std::string ads;
+  for (const int sequence : {1, 2}) {
+    absl::StrAppend(&ads, absl::Substitute(R"xml(
+<Ad id="ad-$1" sequence="$1"><InLine>
+  <Creatives><Creative><Linear skipoffset="25%">
+    <Duration>00:00:02</Duration>
+    <MediaFiles>
+      <MediaFile delivery="progressive" type="video/mp4" width="160" height="90" codec="avc1.4d401e">
+        $0progressive_faststart.mp4
+      </MediaFile>
+      <MediaFile delivery="progressive" type="video/mp4" width="1280" height="720" codec="avc1.4d401f">
+        $0absent_large_rendition.mp4
+      </MediaFile>
+    </MediaFiles>
+  </Linear></Creative></Creatives>
+</InLine></Ad>)xml",
+                                           origin, sequence));
+  }
+  return absl::StrCat(R"xml(<VAST version="4.3">)xml", ads, "</VAST>");
 }
 
 SDL_Event MouseButton(SDL_EventType type, float x, float y) {
@@ -221,6 +244,45 @@ class VastWindowConformance : public testing::Test {
               nullptr);
   }
 
+  const Layout& CurrentLayout() {
+    return internal::DesktopWindowAccess::Ui(*window_)->GetLayout();
+  }
+
+  bool LayoutFills(SDL_Window* window) {
+    int width = 0;
+    int height = 0;
+    const float density = SDL_GetWindowPixelDensity(window);
+    if (density <= 0 || !SDL_GetWindowSizeInPixels(window, &width, &height)) {
+      return false;
+    }
+    const Size viewport = CurrentLayout().viewport;
+    return std::abs((viewport.width * density) - static_cast<float>(width)) <
+               1 &&
+           std::abs((viewport.height * density) - static_cast<float>(height)) <
+               1;
+  }
+
+  void ExpectAdBandFits(std::string_view when) {
+    const Layout& layout = CurrentLayout();
+    EXPECT_FLOAT_EQ(layout.band.x, 0) << when;
+    EXPECT_FLOAT_EQ(layout.band.width, layout.viewport.width) << when;
+    EXPECT_FLOAT_EQ(layout.band.Bottom(), layout.viewport.height) << when;
+    EXPECT_FLOAT_EQ(layout.provider_reserved.width, layout.viewport.width)
+        << when;
+    EXPECT_FLOAT_EQ(layout.provider_reserved.Bottom(), layout.band.y) << when;
+    ASSERT_TRUE(layout.ad_position.has_value()) << when;
+    for (const umbra::ui::ControlId id :
+         {umbra::ui::ControlId::kPlayPause, umbra::ui::ControlId::kSkipAd,
+          umbra::ui::ControlId::kFullscreen}) {
+      const ControlLayout* control = layout.Find(id);
+      ASSERT_NE(control, nullptr) << when;
+      EXPECT_GE(control->hit.x, 0) << when;
+      EXPECT_LE(control->hit.Right(), layout.viewport.width) << when;
+      EXPECT_GE(control->hit.y, layout.band.y) << when;
+      EXPECT_LE(control->hit.Bottom(), layout.viewport.height) << when;
+    }
+  }
+
   bool Play(std::string_view xml) {
     return window_->PlayVast(xml, [errors = errors_](std::string_view code) {
       errors->emplace_back(code);
@@ -303,6 +365,60 @@ TEST_F(VastWindowConformance, HostCanCloseWindowWhileCheckingAdSequence) {
   EXPECT_FALSE(window_->PlayVast(Creative(origin_)));
   EXPECT_EQ(window_, nullptr);
   EXPECT_FALSE(player_->current_ad_break().has_value());
+}
+
+TEST_F(VastWindowConformance,
+       FullscreenDuringABreakResizesTheAdAndItsControls) {
+  int windows = 0;
+  SDL_Window** const list = SDL_GetWindows(&windows);
+  ASSERT_EQ(windows, 1);
+  SDL_Window* const window = *list;
+  SDL_free(static_cast<void*>(list));
+  ASSERT_TRUE(SDL_SetWindowSize(window, 320, 180));
+  ASSERT_TRUE(SDL_SyncWindow(window));
+  ASSERT_TRUE(window_->PumpEvents());
+
+  ASSERT_TRUE(Play(SizedPod(origin_)));
+  ASSERT_TRUE(PumpUntil([this] { return AdActive() && SkipAvailable(); }));
+  ASSERT_NO_FATAL_FAILURE(ActivatePlayPause("control.pause"));
+  ASSERT_TRUE(PumpUntil([this] { return AdPaused(); }));
+  ASSERT_TRUE(PumpUntil([this, window] { return LayoutFills(window); }));
+  ASSERT_NO_FATAL_FAILURE(ExpectAdBandFits("windowed"));
+  const float windowed_width = CurrentLayout().viewport.width;
+  const Layout windowed = CurrentLayout();
+  EXPECT_TRUE(errors_->empty());
+
+  ASSERT_NO_FATAL_FAILURE(Click(umbra::ui::ControlId::kFullscreen));
+  static_cast<void>(SDL_SyncWindow(window));
+  if ((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0) {
+    GTEST_SKIP() << "Fullscreen is unavailable";
+  }
+  ASSERT_TRUE(PumpUntil([this, window, windowed_width] {
+    return LayoutFills(window) &&
+           CurrentLayout().viewport.width > windowed_width;
+  }));
+  ASSERT_TRUE(AdActive());
+  ASSERT_NO_FATAL_FAILURE(ExpectAdBandFits("fullscreen"));
+  const Layout& fullscreen = CurrentLayout();
+  EXPECT_FLOAT_EQ(fullscreen.band.height, windowed.band.height);
+  for (const umbra::ui::ControlId id :
+       {umbra::ui::ControlId::kPlayPause, umbra::ui::ControlId::kFullscreen}) {
+    const ControlLayout* before = windowed.Find(id);
+    const ControlLayout* after = fullscreen.Find(id);
+    ASSERT_NE(before, nullptr);
+    ASSERT_NE(after, nullptr);
+    EXPECT_FLOAT_EQ(after->hit.width, before->hit.width);
+    EXPECT_FLOAT_EQ(after->hit.height, before->hit.height);
+    EXPECT_FLOAT_EQ(after->icon.width, before->icon.width);
+  }
+
+  ASSERT_NO_FATAL_FAILURE(Click(umbra::ui::ControlId::kSkipAd));
+  EXPECT_TRUE(PumpUntil([this] { return !errors_->empty(); }))
+      << "The second ad kept the rendition for the small window";
+  EXPECT_EQ(*errors_, (std::vector<std::string>{"401"}));
+
+  ASSERT_TRUE(SDL_SetWindowFullscreen(window, false));
+  static_cast<void>(SDL_SyncWindow(window));
 }
 
 TEST_F(VastWindowConformance, SkipsAtTheOffsetAndRestoresTheContentPlayhead) {

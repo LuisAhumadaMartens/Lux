@@ -1,0 +1,13 @@
+{
+  "animations": {
+    "controls.show": {
+      "duration_ms": 260,
+      "tracks": [
+        { "target": "items", "property": "scale", "stagger_ms": 24,
+          "keyframes": [{ "at": 0, "value": [0.8, 0.8],
+                          "easing": { "spring": { "stiffness": 320, "damping": 24, "mass": 1 } } },
+                        { "at": 1, "value": [1, 1] }] }
+      ]
+    }
+  }
+}

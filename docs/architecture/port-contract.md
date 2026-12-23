@@ -29,7 +29,7 @@ Version 29 (#205, ADR-0074) adds `PlaybackRequested`, the `PlayerEvent::detail` 
 Version 31 (#185, ADR-0076) adds `Port::SetVideoOutput` and `VideoFrameSource::TakeDueFrameAhead` ([video output](#video-output)); the first returns `kUnimplemented` by default, so a port that draws into its own layer or window needs no code, and a sink that draws the frame due now has no use for the second.
 
 Version 32 (#1742, ADR-0070) adds `VideoFit` and `DisplaySettings::fit`, the value of `ui.video.fit` that a presenter applies to the picture ([display settings](#display-settings)); the field defaults to `kContain`, which is the earlier behaviour, so a port that never fits a picture differently needs no code beyond following the wider structure.
-Version 34 (#1743, ADR-0070) adds `VideoFill`, `VideoColour` and `DisplaySettings::fill`, which a presenter draws where the picture does not ([display settings](#display-settings)), and the port capability `FrameSampling` with `VideoSink::GetFrameSampling` and `PlaybackSnapshot::frame_sampling` ([frame sampling](#frame-sampling)); the fill defaults to opaque black and the capability to `kNone`, so a port that draws no fill and offers no sampling needs no code beyond following the wider structures.
+Version 35 (#1743, ADR-0070) adds `VideoFill`, `VideoColour` and `DisplaySettings::fill`, which a presenter draws where the picture does not ([display settings](#display-settings)), and the port capability `FrameSampling` with `VideoSink::GetFrameSampling` and `PlaybackSnapshot::frame_sampling` ([frame sampling](#frame-sampling)); the fill defaults to opaque black and the capability to `kNone`, so a port that draws no fill and offers no sampling needs no code beyond following the wider structures.
 Reject a mismatch with `kInvalidArgument`; never guess a compatible layout. A source-incompatible change (including a new pure virtual method, changed ownership/thread semantics or changed enum meaning) increments the integer. Additive optional value fields may keep the version only when their defaults preserve old behaviour. Enum values cannot be reused or silently reinterpreted. There is no
 stable binary ABI: core and ports rebuild together with one toolchain. An out-of-tree installed port contract
 requires a separately reviewed packaging/ABI decision.
@@ -306,7 +306,7 @@ ADR-0070 raises the contract version for this field, which is version 32. A port
 showing the picture contained.
 
 `fill` (`VideoFill`) is the resolved value of `ui.video.fill.mode` and `ui.video.fill.color`, and it makes the
-contract version 34. Umbra resolves the colour: a token reference such as `{player.video.backdrop}` is looked up in the
+contract version 35. Umbra resolves the colour: a token reference such as `{player.video.backdrop}` is looked up in the
 active theme and a literal colour is parsed, so a port only ever receives an 8-bit sRGB `VideoColour` with straight
 alpha. With `kSolid`, the presenter draws that colour in the part of the output box that the picture does not
 cover, behind the picture, in the same pass that draws it. `kAmbient` asks for a filtered copy of the picture there

@@ -402,6 +402,25 @@ test("a UI is created with the layout and direction of the surface and disposed 
   });
 });
 
+test("reported ad events reach the UI, survive a rebuild and end with their player", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const reported = () => fixture(page, "globalThis.fixture.ui.calls.filter((call) => call[0] === 'ad').map((call) => call[1])");
+    assert.equal(await fixture(page, "['adbreakstart', 'adstart', 'adprogress', 'adprogress', 'adpause']"
+      + ".every((type) => element.reportAdEvent({ type }))"), true);
+    assert.deepEqual(await reported(), ["adbreakstart", "adstart", "adprogress", "adprogress", "adpause"]);
+    await fixture(page, "(element.uiFactory = element.uiFactory, 0)");
+    assert.deepEqual(await reported(), ["adstart", "adprogress", "adpause"]);
+    await fixture(page, "(element.reportAdEvent({ type: 'adresume' }), element.reportAdEvent({ type: 'adbreakend' }),"
+      + " element.uiFactory = element.uiFactory, 0)");
+    assert.deepEqual(await reported(), []);
+    await fixture(page, "(element.reportAdEvent({ type: 'adbreakstart' }), globalThis.fixture.player = player,"
+      + " element.detachPlayer(), 0)");
+    assert.equal(await fixture(page, "element.reportAdEvent({ type: 'adpause' })"), false);
+    await fixture(page, "(element.player = globalThis.fixture.player, 0)");
+    assert.deepEqual(await reported(), []);
+  });
+});
+
 test("a player without a UI module leaves the element working and reports the failure", async () => {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -2197,5 +2216,77 @@ test("an ad break in iPhone pseudo-fullscreen stays inside the safe area in port
     await page.waitForFunction(() => globalThis.refits.at(-1).fullscreen === false);
     assert.equal(await fixture(page, "element.shadowRoot.querySelector('.frame').open"), false);
     await page.evaluate(() => globalThis.fixture.session.destroy());
+  });
+});
+
+const addSkipButton = (page) => fixture(page, "(element.adContainer.append(Object.assign(document.createElement('button'),"
+  + " { id: 'skip', textContent: 'Skip' })), 0)");
+const handFocus = (page, options = {}) => fixture(page, `element.handFocusToAd(() => {
+  element.shadowRoot.getElementById('skip').focus();
+  return true;
+}, ${JSON.stringify(options)})`);
+const returnFocus = (page) => fixture(page, "element.returnFocusFromAd()");
+const focusedIn = (page) => fixture(page, "(element.shadowRoot.activeElement?.id || element.shadowRoot.activeElement?.getAttribute('data-control'))"
+  + " ?? element.shadowRoot.activeElement?.getAttribute('part') ?? document.activeElement?.id");
+
+test("focus moves to the ad for keyboard users and returns to where it was", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await addSkipButton(page);
+    assert.equal(await handFocus(page), false);
+    assert.equal(await returnFocus(page), false);
+    await page.locator("lux-player [data-control=mute]").focus();
+    assert.equal(await handFocus(page), true);
+    assert.equal(await focusedIn(page), "skip");
+    assert.equal(await returnFocus(page), true);
+    assert.equal(await focusedIn(page), "mute");
+    assert.equal(await returnFocus(page), false);
+    await update(page, { focus: { target: "mute" } });
+    assert.equal(await handFocus(page), true);
+    await update(page, { focus: { target: "mute" } });
+    assert.equal(await focusedIn(page), "skip");
+    assert.equal(await returnFocus(page), true);
+    await page.getByRole("button", { name: "Play" }).click();
+    assert.equal(await handFocus(page), false);
+    await page.evaluate(() => document.body.append(Object.assign(document.createElement("button"), { id: "outside", textContent: "Outside" })));
+    await page.locator("#outside").focus();
+    assert.equal(await handFocus(page), false);
+    assert.equal(await handFocus(page, { requested: true }), true);
+    assert.equal(await focusedIn(page), "skip");
+    assert.equal(await returnFocus(page), true);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "outside");
+    assert.equal(await handFocus(page, { requested: true }), true);
+    await page.locator("#outside").focus();
+    assert.equal(await returnFocus(page), false);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "outside");
+  });
+});
+
+test("on the tv layout an unfocused page hands focus to the ad and ArrowUp asks for it again", async () => {
+  await withPlayer({}, { settings: { ...defaults, "ui.spatial_navigation": "on" }, state: playing }, async (page) => {
+    await addSkipButton(page);
+    assert.equal(await handFocus(page), true);
+    assert.equal(await focusedIn(page), "skip");
+    assert.equal(await returnFocus(page), true);
+    assert.equal(await focusedIn(page), "root");
+    await fixture(page, "(globalThis.fixture.requests = 0, element.addEventListener('adfocusrequest', (event) => {"
+      + " globalThis.fixture.requests += 1; if (globalThis.fixture.accept) event.preventDefault(); }), 0)");
+    const requests = () => page.evaluate(() => globalThis.fixture.requests);
+    await clearCalls(page);
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await requests(), 0);
+    await startAdBreak(page);
+    await clearCalls(page);
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await requests(), 1);
+    const unhandled = (await rawIntents(page)).length + (await keys(page)).length;
+    assert.ok(unhandled > 0);
+    await page.evaluate(() => {
+      globalThis.fixture.accept = true;
+    });
+    await clearCalls(page);
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await requests(), 2);
+    assert.deepEqual(await rawIntents(page), []);
+    assert.deepEqual(await keys(page), []);
   });
 });
