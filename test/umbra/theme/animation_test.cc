@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -157,7 +158,7 @@ TEST_F(AnimationTest, TargetsStayWithinTheirSlot) {
   const std::string track =
       R"({"target":"%s","property":"opacity","keyframes":[)"
       R"({"at":0,"value":1},{"at":1,"value":1}]})";
-  for (const std::string& target :
+  for (const std::string_view target :
        {"region.bottom", "items", "knob", "decoration.ghost", "icon.ghost",
         "region.nowhere", "icon.a.b", "preview"}) {
     manifest_ =
