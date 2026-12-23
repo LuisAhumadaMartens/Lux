@@ -101,7 +101,7 @@ loading until its `playing` event arrives.
 | `PlayerToggleCaptions` | The driver hides the showing caption track, or shows the one shown last, or the first; then the menu is rebuilt |
 | `StartTimer{kind, generation, delay}` | Posted as a delayed task that dispatches `TimerFired{kind, generation}` |
 | `MenuChoice` with `audio:<id>`, `quality:track:<id>`, `quality:auto`, `captions:track:<id>`, `captions:off` or `speed:<rate>` | Called on the `UiPlayer`, then the menu is rebuilt |
-| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested` | Appended to the host-effect queue |
+| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested`, `AdPauseRequested`, `AdResumeRequested` | Appended to the host-effect queue |
 
 The menu lists, in order, `audio` and `quality` when there is more than one choice, `captions` when the player has a
 subtitle or caption track (`captions:off`, then one `captions:track:<id>` per track; the chosen track is selected,
@@ -243,6 +243,8 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `OPEN_MENU`, `MENU_BACK`, `MENU_ACTIVATE` | — | — |
 | `MENU_PICK` | Index in the open menu level, 0 or more | — |
 | `SKIP_AD` | — | — |
+| `POINTER_TRACK_DISTANCE` | — | Distance from the pointer to the progress track in logical pixels; zero or less means over the track |
+| `CYCLE_TIME_MODE` | — | — |
 | `ENTER_PIP`, `EXIT_PIP`, `TOGGLE_PIP`, `CANCEL_PIP`, `APP_BACKGROUNDED`, `APP_FOREGROUNDED`, `TOGGLE_CAPTIONS`, `SEEK_TO_LIVE`, `AD_CLICK_THROUGH` | — | — |
 
 The kinds are numbered in the order of the `Intent` variant, and a static assertion ties the last one to the
@@ -326,6 +328,8 @@ the difference. On the web both are `performance.now()` underneath, and the diff
 | `SKIP_AD` | — | Ask the ad provider to skip |
 | `SET_CAPTION_MIRRORING` | `enabled` | Mirror captions to native text tracks, or stop |
 | `AD_CLICK_THROUGH` | — | Ask the ad provider to register a click on the ad; the provider's click event names the page to open ([ADR-0065](../adr/0065-draw-learn-more-in-the-ad-band-and-keep-the-click-through-url-with-the-provider.md)) |
+| `AD_PAUSE` | — | Ask the ad provider to pause the creative |
+| `AD_RESUME` | — | Ask the ad provider to resume the creative |
 
 When `available` is 0 there is no effect and the text size is 0. An effect without text needs no buffer. When an
 effect has text and the buffer is too small, the call sets `available` to 1, writes the needed size, returns
@@ -413,8 +417,9 @@ well-formed sequence. A number that is not finite is written as `null`.
 
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) step 4 publishes the
 resolved theme beside the view model. The sections follow the six view model sections, in the order of
-`LUX_UI_SECTION_*`: `THEME_PALETTE` (6), `THEME_TOKENS` (7) and `THEME_ICONS` (8). Fonts, resolved animations, surfaces
-and filter stacks join them as later numbers when their resolved forms exist, and each is an addition like these.
+`LUX_UI_SECTION_*`: `THEME_PALETTE` (6), `THEME_TOKENS` (7), `THEME_ICONS` (8), `THEME_ANIMATIONS` (9) and
+`THEME_SURFACES` (10). Fonts join them as a later number once the engine checks bundled faces, and that is an addition
+like these.
 
 A UI with no theme has version zero for each theme section, never sets a theme bit, and answers
 `lux_ui_read_section` for one with `LUX_STATUS_UNSUPPORTED` and a size of zero. The theme is attached by the code that
@@ -440,8 +445,9 @@ section changes. Setting the same theme or the same gamut again publishes nothin
 
 The renderer reports the widest gamut that the display and the renderer both show with `lux_ui_report_gamut`: sRGB,
 Display P3 or Rec. 2020. A UI starts in sRGB, which every renderer supports. The engine resolves the whole theme again
-in that one palette, so a gamut change moves every colour in `THEME_TOKENS` and the palette named in `THEME_PALETTE`
-in one snapshot. `THEME_ICONS` does not change, because an icon carries no colour of its own. A gamut reported before a
+in that one palette, so a gamut change moves every colour in `THEME_TOKENS`, `THEME_ANIMATIONS` and `THEME_SURFACES`,
+and the palette that those sections and `THEME_PALETTE` name, in one snapshot. `THEME_ICONS` does not change, because an
+icon or a decoration carries no colour of its own. A gamut reported before a
 theme exists applies when the theme attaches. The engine checks contrast in all three palettes when it registers a
 theme, so a theme that resolves in sRGB resolves in the others. If a palette cannot be resolved, the call returns
 `LUX_STATUS_UNSUPPORTED` and the previous palette stays.
@@ -483,6 +489,43 @@ geometry as `commands` and not in `attributes`. A command is `["M", x, y]`, `["L
 or `["Z"]`, always absolute. The other attributes keep their validated text, so a paint can name `data-token`. The icons
 for platform routes (`airplay` and `cast`) are not replaceable and are not in the section.
 
+`decorations` maps the name of each decoration of the theme to `{view_box, nodes}` of the same form. A surface names a
+decoration, and a `path` or `clip` keyframe can.
+
+### `theme_animations`
+
+`palette` repeats the palette of the snapshot, and `animations` maps the name of each animation slot that the theme fills
+to `{loop, alternate, duration_ms, delay_ms, tracks}`. The animations are those of the active motion context: with reduced
+motion, a slot that the theme gives no reduced form is absent. A track is
+`{target, property, origin, stop, stagger_ms, keyframes}`, where `origin` is `[x, y]` as fractions of the target and
+`stop` is the index of a gradient stop. A keyframe is `{offset, value, easing}`, with `offset` from 0 to 1. The `value`
+depends on the property.
+
+| Property | `value` |
+| --- | --- |
+| `opacity`, `rotate`, `dashOffset`, `stopOffset` | A number. |
+| `translate`, `scale`, `trim` | Two numbers. |
+| `path`, `clip` | The name of an icon or a decoration, or `from` or `to` for the icons of the slot. |
+| `fill`, `stroke`, `stopColor` | A colour, in the form of a `color` token. |
+
+`easing` shapes the way from its keyframe to the next one. It is `{kind: "linear"}`, `{kind: "curve", curve}` with the
+four numbers of a cubic Bézier curve, or `{kind: "samples", samples}` with progress values at equal steps of time, which
+is how a spring arrives. The engine has already sampled a colour change into linear steps along the OKLCH path, so a
+renderer mixes neighbouring colour keyframes linearly.
+
+### `theme_surfaces`
+
+`palette` repeats the palette of the snapshot. `surfaces` maps the name of each surface to `{kind}` and the members that
+its kind has: `color` for `solid` and `scrim`, and `tint`, `fallback` and `filter` for `glass`. A surface can also name a
+`decoration`. A renderer that cannot draw glass, or must not under
+[ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
+fills with `fallback`.
+
+`filters` maps the name of each filter stack to `{operations}`, in the order to apply them. An operation is `{op}` with
+the parameters of that operation as numbers, and `color` as a colour for `tint`. A stack that names a registered effect
+also has `effect`, which is `{name, parameters}`, and its `operations` are then the built-in fallback for a renderer that
+does not know the effect. The `ui.video.fill.filter` setting and the `filter` of a glass surface refer to these names.
+
 ## Caption frames
 
 Captions are not a UI section. ADR-0035 resolves timing, layout and style in Umbra and leaves shaping and painting to
@@ -515,6 +558,7 @@ the sections.
 | `preferences` | The resolved style, below |
 | `cues` | The showing text cues of every showing track, in track order and then cue order |
 | `region_backgrounds` | The background of every region that has showing cues and an authored background, one per track and region, each `{track, region, x, y, width, height, colour}`: the region rectangle in percent of the safe rectangle, clipped to it, and `colour` as `#rrggbbaa` with the region's opacity applied. A renderer paints each one beneath every cue, so cues of one region never stack their backgrounds. It follows the first cue of its region when the renderer moves that cue, and the viewer's window colour or opacity preference replaces it |
+| `region_flows` | The WebVTT regions that have showing cues, one per track and region, each `{track, region, x, y, width, height, scroll}`: the region rectangle in percent of the safe rectangle, clipped to it, and `scroll` true for `scroll:up`. A renderer lays the cues that name the region out inside the rectangle instead of using their own placement: each cue is as wide as the region, cues stack from the bottom edge in the order of `cues`, and the overflow is clipped. When `scroll` is true the older cues move up over 0.433 seconds as a newer one starts, as the WebVTT rendering rules ask. A cue whose region is not listed keeps its own placement |
 | `bitmap_cues` | The bitmap cues of those tracks that are active at the current time, each `{id, start_us, end_us, width, height}` with `id` a string; pixels do not cross the ABI |
 
 `preferences` is the result of `ResolveCaptionPreferences`: the field-by-field merge of the user's `text.*` settings

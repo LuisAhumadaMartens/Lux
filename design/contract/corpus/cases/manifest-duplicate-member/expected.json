@@ -1,0 +1,13 @@
+{
+  "description": "A repeated member name.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.json.syntax",
+      "file": "theme.json",
+      "member": ""
+    }
+  ]
+}

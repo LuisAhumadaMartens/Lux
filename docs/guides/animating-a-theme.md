@@ -224,10 +224,58 @@ Three more rules keep an animation from getting in a person's way:
 
 ## From Lottie
 
-A converter, `lux-theme import-lottie`, is planned for after the engine. It will turn shape layers with
-transform, opacity, path, trim, fill, stroke and gradient keyframes into tracks, and refuse a file that uses
-expressions, images, text, effects, mattes or time remapping. It runs on your machine. The player never
-contains a Lottie runtime.
+If you draw in a tool that exports Lottie, `lux-theme import-lottie` turns one export into the animation of one slot.
+It runs on your machine. The player never contains a Lottie runtime.
+
+```sh
+lux-theme import-lottie --slot playPause -o my-theme play-pause.json
+```
+
+The command writes `my-theme/animation.json`, and any decorations the animation needs under `my-theme/decorations/`.
+Copy the `animation` member into `animations.playPause` of `theme.json`, and the entries of `decorations` into the
+`decorations` member, then run `lux-theme check` on the theme. The converter does not edit your manifest.
+
+What it reads:
+
+- Shape layers with a transform (opacity, rotation, scale and position), path keyframes, trim paths, fills,
+  strokes and gradients, and their easing curves.
+- The composition's frame rate and in and out points set `duration_ms`. A keyframe's time becomes `at`.
+- Name a layer for what it animates: `icon`, `items`, `knob`, `track`, `preview`, `region.<name>`,
+  `decoration.<name>`, or the `id` of a part of the icon. Two layers cannot animate the same target.
+- Name each path of a morphing layer with the `id` of its part.
+- Position keyframes become `translate` as fractions of the composition, measured from the layer's resting position.
+  A layer turns about its position, which becomes `origin` when it is not the centre.
+
+A path animation becomes a `path` track. The first and last keyframe refer to the icons of the slot (`play` and
+`pause` for `playPause`, `from` and `to` for `volume`), so your theme must draw those icons with the same outline as
+the Lottie file. Every other keyframe becomes a decoration called `morph_<layer>_<n>`. A closed Lottie path with *n*
+points has *n* segments, because its last segment returns to the first point. Draw the matching icon with that
+closing segment written out.
+
+A Lottie colour is a literal value, and a theme colour is always a token. Map each colour with `--colour`:
+
+```sh
+lux-theme import-lottie --slot loading --colour '#ff3b30={color.accent.played}' \
+  --colour '#ffffff={color.text.primary}' -o my-theme loading.json
+```
+
+A colour with no mapping is an error that names the colour.
+
+The converter refuses what a theme cannot play, and each error names the feature and where it is in the file:
+
+| Feature | Rule |
+|---------|------|
+| Expressions | `lottie.expression` |
+| Image, text, solid, null, audio, camera and precomposition layers, and image assets | `lottie.layer.type`, `lottie.assets` |
+| Effects | `lottie.effects` |
+| Mattes and masks | `lottie.matte`, `lottie.mask` |
+| Time remapping, layer start times and time stretch | `lottie.time_remap`, `lottie.layer.timing` |
+| Layer parenting and separate position dimensions | `lottie.parent`, `lottie.position.split` |
+| Hold keyframes | `lottie.keyframe.hold` |
+| Animated group transforms, rectangles, ellipses and stars | `lottie.group.transform`, `lottie.shape.geometry` |
+
+The converter does not write a `reduced` variant. Add one by hand, as described in
+[Reduced motion](#reduced-motion).
 
 ## See also
 

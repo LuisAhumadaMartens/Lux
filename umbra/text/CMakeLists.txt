@@ -22,7 +22,10 @@ lux_disable_exceptions(umbra_caption_preferences)
 install(TARGETS umbra_caption_preferences EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
-add_library(umbra_text_analysis STATIC layout.cc)
+add_library(umbra_text_analysis STATIC
+  layout.cc
+  vertical_orientation.cc
+  vertical_orientation_table.cc)
 add_library(umbra::text_analysis ALIAS umbra_text_analysis)
 set_target_properties(umbra_text_analysis PROPERTIES
   EXPORT_NAME "umbra::text_analysis")

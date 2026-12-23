@@ -333,6 +333,7 @@ export interface LuxModule {
   readonly _lux_player_set_volume: (handle: bigint, value: number) => number;
   readonly _lux_player_get_muted: (handle: bigint, value: number) => number;
   readonly _lux_player_set_muted: (handle: bigint, value: number) => number;
+  readonly _lux_player_set_video_output: (handle: bigint, nativeWindow: number) => number;
   readonly _lux_player_get_playback_rate: (handle: bigint, value: number) => number;
   readonly _lux_player_set_playback_rate: (handle: bigint, value: number) => number;
   readonly _lux_player_get_ready_state: (handle: bigint, value: number) => number;
@@ -458,9 +459,12 @@ export function mapErrorCategory(category: string): 2 | 3 | 4;
 """
 
 
+def event_detail(name):
+    return EVENT_DETAILS.get(name) or 'LuxEventData<"%s">' % name
+
+
 def render_event_map(events):
-    entries = "\n".join(
-        f"  {name}: CustomEvent<{EVENT_DETAILS.get(name, f'LuxEventData<\"{name}\">')}>;" for name in events)
+    entries = "\n".join(f"  {name}: CustomEvent<{event_detail(name)}>;" for name in events)
     return f"export interface LuxPlayerEventMap {{\n{entries}\n}}\n\n"
 
 

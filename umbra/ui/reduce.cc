@@ -91,6 +91,7 @@ bool IsActivity(const Input& input) {
   }
   return !(std::holds_alternative<HideControls>(*intent) ||
            std::holds_alternative<PointerLeft>(*intent) ||
+           std::holds_alternative<PointerTrackDistance>(*intent) ||
            std::holds_alternative<PassBack>(*intent));
 }
 
@@ -240,11 +241,12 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
     const ControlView* control = FindControl(*view.controls, id);
     return control != nullptr && control->enabled;
   };
+  const bool can_play_pause = InAdBreak(prev) || PlaybackAvailable(prev);
   return std::visit(
       Overloaded{
-          [&](const TogglePlay&) { return allow(PlaybackAvailable(prev)); },
-          [&](const Play&) { return allow(PlaybackAvailable(prev)); },
-          [&](const Pause&) { return allow(PlaybackAvailable(prev)); },
+          [&](const TogglePlay&) { return allow(can_play_pause); },
+          [&](const Play&) { return allow(can_play_pause); },
+          [&](const Pause&) { return allow(can_play_pause); },
           [&](const SeekSteps&) {
             return allow(CanSeek(prev) && !Is<scrub::Scrubbing>(prev.scrub));
           },
@@ -252,6 +254,12 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
             return allow(CanSeek(prev) && !Is<scrub::Scrubbing>(prev.scrub));
           },
           [&](const ScrubBegin&) { return allow(CanSeek(prev)); },
+          [&](const PointerTrackDistance& track) {
+            return allow(std::isfinite(track.distance_px));
+          },
+          [&](const CycleTimeMode&) {
+            return allow(!view.config->time_toggle.empty());
+          },
           [&](const EnterPip&) {
             return NormalizePip(prev, *view.config, intent);
           },
@@ -410,6 +418,42 @@ void ReduceCatalog(UiState& next, const Input& input) {
   }
 }
 
+void ReduceTrackPointer(UiState& next, const Input& input) {
+  if (const auto* track = As<PointerTrackDistance>(input)) {
+    next.track_distance_px = std::max(track->distance_px, 0.0);
+  } else if (As<PointerLeft>(input) != nullptr) {
+    next.track_distance_px.reset();
+  }
+}
+
+std::size_t NextTimePosition(const std::vector<TimeMode>& cycle,
+                             const std::optional<TimeChoice>& choice,
+                             TimeMode current) {
+  if (choice && choice->position < cycle.size() &&
+      cycle[choice->position] == current) {
+    return (choice->position + 1) % cycle.size();
+  }
+  const auto found = std::ranges::find(cycle, current);
+  if (found == cycle.end()) {
+    return 0;
+  }
+  return (static_cast<std::size_t>(found - cycle.begin()) + 1) % cycle.size();
+}
+
+void ReduceTimeChoice(UiState& next, const UiState& prev,
+                      const UiConfig& config, const Input& input) {
+  if (As<CycleTimeMode>(input) != nullptr && !config.time_toggle.empty()) {
+    const std::size_t position = NextTimePosition(
+        config.time_toggle, prev.time_choice, EffectiveTimeMode(prev, config));
+    next.time_choice = TimeChoice{.mode = config.time_toggle[position],
+                                  .configured = config.time_mode,
+                                  .position = position};
+  } else if (next.time_choice &&
+             next.time_choice->configured != config.time_mode) {
+    next.time_choice.reset();
+  }
+}
+
 void JumpTo(Media& media, Micros position_us, Micros now_us) {
   const Micros clamped = ClampToWindow(media, position_us);
   media.playhead = Playhead{
@@ -439,15 +483,24 @@ void SeekTo(Media& media, Micros target_us, Micros now_us, bool precise,
 
 void ReducePlayIntent(Media& media, const View& view, const Input& input,
                       Fx& fx) {
+  const bool was_paused = PlaybackControlPaused(*view.prev);
   std::optional<bool> paused;
   if (As<TogglePlay>(input) != nullptr) {
-    paused = !media.paused;
+    paused = !was_paused;
   } else if (As<Play>(input) != nullptr) {
     paused = false;
   } else if (As<Pause>(input) != nullptr) {
     paused = true;
   }
-  if (!paused || *paused == media.paused) {
+  if (!paused || *paused == was_paused) {
+    return;
+  }
+  if (InAdBreak(*view.prev)) {
+    if (*paused) {
+      fx.Emit(AdPauseRequested{});
+    } else {
+      fx.Emit(AdResumeRequested{});
+    }
     return;
   }
   media.paused = *paused;
@@ -1122,7 +1175,7 @@ std::optional<ControlId> TabTarget(const std::vector<ControlView>& controls,
 std::optional<ControlId> EdgeTarget(const View& view, ControlId from,
                                     Direction direction) {
   for (const FocusEdges& edges :
-       BuildFocusEdges(*view.controls, view.config->ControlBarRtl())) {
+       BuildFocusEdges(*view.controls, *view.config)) {
     if (edges.id != from) {
       continue;
     }
@@ -1334,6 +1387,8 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   const Input& in = *normalized;
   Fx fx{.effects = {}, .next_timer = previous.next_timer};
   ReduceCatalog(next, in);
+  ReduceTrackPointer(next, in);
+  ReduceTimeChoice(next, previous, config, in);
   next.media = ReduceMedia(previous.media, in, view, fx);
   next.playback = ReducePlayback(previous.playback, view, in, fx);
   next.ad = ReduceAd(previous.ad, in);

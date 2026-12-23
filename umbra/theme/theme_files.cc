@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cstddef>
 #include <initializer_list>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -321,6 +322,12 @@ class Checker {
     } else if (const auto* object =
                    std::get_if<base::JsonValue::Object>(&value.value)) {
       for (const auto& [key, member] : *object) {
+        if (pointer.empty() && key == "$schema") {
+          const auto* schema = std::get_if<std::string>(&member.value);
+          if (schema != nullptr && schema->starts_with("https://")) {
+            continue;
+          }
+        }
         ScanAddresses(path, member,
                       absl::StrCat(pointer, "/", EscapePointer(key)));
       }
@@ -471,6 +478,15 @@ bool HasErrors(const std::vector<Diagnostic>& diagnostics) {
 void Report(std::vector<Diagnostic>& diagnostics, Severity severity,
             std::string rule, std::string file, std::string member,
             std::string message) {
+  Diagnostic diagnostic{.severity = severity,
+                        .rule = std::move(rule),
+                        .file = std::move(file),
+                        .member = std::move(member),
+                        .message = std::move(message)};
+  if (diagnostics.size() < kMaxDiagnostics) {
+    diagnostics.push_back(std::move(diagnostic));
+    return;
+  }
   if (diagnostics.size() == kMaxDiagnostics) {
     diagnostics.push_back(
         Diagnostic{.severity = Severity::kWarning,
@@ -478,16 +494,20 @@ void Report(std::vector<Diagnostic>& diagnostics, Severity severity,
                    .file = "",
                    .member = "",
                    .message = "further diagnostics are not listed"});
+  }
+  if (severity != Severity::kError) {
     return;
   }
-  if (diagnostics.size() > kMaxDiagnostics) {
-    return;
+  const auto marker = std::prev(diagnostics.end());
+  const auto warning =
+      std::find_if(std::make_reverse_iterator(marker), diagnostics.rend(),
+                   [](const Diagnostic& listed) {
+                     return listed.severity == Severity::kWarning;
+                   });
+  if (warning != diagnostics.rend()) {
+    std::rotate(std::prev(warning.base()), warning.base(), marker);
+    *std::prev(marker) = std::move(diagnostic);
   }
-  diagnostics.push_back(Diagnostic{.severity = severity,
-                                   .rule = std::move(rule),
-                                   .file = std::move(file),
-                                   .member = std::move(member),
-                                   .message = std::move(message)});
 }
 
 bool IsJsonFile(std::string_view path) {

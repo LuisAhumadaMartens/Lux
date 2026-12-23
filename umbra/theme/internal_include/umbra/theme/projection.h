@@ -17,12 +17,19 @@ namespace umbra::theme {
 
 inline constexpr int kProjectionSchema = 1;
 
-enum class ThemeSection : std::uint8_t { kPalette, kTokens, kIcons };
+enum class ThemeSection : std::uint8_t {
+  kPalette,
+  kTokens,
+  kIcons,
+  kAnimations,
+  kSurfaces
+};
 
-inline constexpr size_t kThemeSectionCount = 3;
+inline constexpr size_t kThemeSectionCount = 5;
 
 inline constexpr std::array<ThemeSection, kThemeSectionCount> kThemeSections = {
-    ThemeSection::kPalette, ThemeSection::kTokens, ThemeSection::kIcons};
+    ThemeSection::kPalette, ThemeSection::kTokens, ThemeSection::kIcons,
+    ThemeSection::kAnimations, ThemeSection::kSurfaces};
 
 using SectionBodies = std::array<std::string, kThemeSectionCount>;
 

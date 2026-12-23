@@ -94,6 +94,32 @@ class LinkLayeringTests(unittest.TestCase):
             "links port penumbra::web from port penumbra::desktop" in violation
             for violation in violations))
 
+    def test_the_animation_importer_may_not_reach_the_player(self):
+        violations, _ = self.check_graph(
+            {
+                "player": "lux::player",
+                "umbra": "umbra::player",
+                "tool": "lux_theme_tool",
+            },
+            {
+                "player": ["umbra"],
+                "umbra": ["tool"],
+                "tool": [],
+            },
+        )
+
+        self.assertTrue(any(
+            "edge umbra::player -> lux_theme_tool is denied" in violation
+            for violation in violations))
+
+    def test_the_animation_importer_may_link_its_own_dependencies(self):
+        violations, _ = self.check_graph(
+            {"tool": "lux_theme_tool", "theme": "umbra::theme"},
+            {"tool": ["theme"], "theme": []},
+        )
+
+        self.assertEqual(violations, [])
+
 
 if __name__ == "__main__":
     unittest.main()

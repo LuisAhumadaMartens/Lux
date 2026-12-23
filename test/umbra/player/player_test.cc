@@ -23,6 +23,7 @@
 #include "absl/time/time.h"
 #include "fake_sample_source.h"
 #include "fake_subtitle_charset_converter.h"
+#include "fixture_source.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoder_types.h"
@@ -2263,7 +2264,8 @@ TEST_F(PlayerTest, PublicCreateBuildsAPlayerThatResolvesSourceProviders) {
   EXPECT_EQ(player->network_state(), NetworkState::kIdle);
   EXPECT_EQ(player->CanPlayType("video/mp4"), CanPlayTypeResult::kMaybe);
 }
-#elif !defined(LUX_PLAYER_APPLE_PORT)
+#else
+#ifndef LUX_PLAYER_APPLE_PORT
 TEST_F(PlayerTest, PublicCreateWithoutAPortFailsTheLoadWithASourceError) {
   std::vector<std::function<void()>> posted;
   PlayerOptions options;
@@ -2285,6 +2287,7 @@ TEST_F(PlayerTest, PublicCreateWithoutAPortFailsTheLoadWithASourceError) {
   EXPECT_EQ(error->message().rfind("LUX-", 0), 0U);
   EXPECT_EQ(player->network_state(), NetworkState::kNoSource);
 }
+#endif
 #endif
 
 TEST_F(PlayerTest, PublicCreateAppliesLogLevelAndTraceCategories) {

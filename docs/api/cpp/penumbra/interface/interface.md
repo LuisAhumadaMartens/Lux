@@ -18,8 +18,9 @@ Version 27 adds `AudioSink::OutputLatencyIncludesQueue` so the reference player 
 Version 28 adds `HashAlgorithm::kSha384` and `CryptoProvider::VerifySignature`, an optional strict verification of ECDSA P-256, ECDSA P-384 and Ed25519 signatures.
 Version 29 adds `PlaybackRequested`, the event with which a port asks Umbra to pause or resume playback.
 Version 30 adds `SubtitleCharsetConverter` and `Port::GetSubtitleCharsetConverter`, an optional strict conversion of Shift_JIS and GB18030 subtitle bytes to UTF-8.
-Version 31 adds `VideoFit` and `DisplaySettings::fit`, the value of the setting `ui.video.fit` that a presenter applies to the picture.
-Version 32 adds `VideoFill`, `VideoColour` and `DisplaySettings::fill`, the solid fill that a presenter draws where the picture does not, and `FrameSampling` with `VideoSink::GetFrameSampling` and `PlaybackSnapshot::frame_sampling`, the port capability that tells Umbra whether it can read the presented picture back.
+Version 31 adds `Port::SetVideoOutput` and `VideoFrameSource::TakeDueFrameAhead`, with which an embedder gives the port its video window.
+Version 32 adds `VideoFit` and `DisplaySettings::fit`, the value of the setting `ui.video.fit` that a presenter applies to the picture.
+Version 33 adds `VideoFill`, `VideoColour` and `DisplaySettings::fill`, the solid fill that a presenter draws where the picture does not, and `FrameSampling` with `VideoSink::GetFrameSampling` and `PlaybackSnapshot::frame_sampling`, the port capability that tells Umbra whether it can read the presented picture back.
 PlayerConfig::api_version, UrlPlayerConfig::api_version and PortLimits::api_version must equal it, and a port rejects a mismatch with
 `kInvalidArgument` instead of guessing a compatible layout. A source-incompatible change, such as a new pure
 virtual method, changed ownership or thread semantics, or a changed enumerator meaning, increments it. There is

@@ -2170,6 +2170,56 @@ TEST_F(ReferenceVideoPlayerTest, SinkPullsAtTheLiveClockBetweenControlTasks) {
   Stop();
 }
 
+TEST_F(ReferenceVideoPlayerTest, ASinkTakesTheFrameDueALeadAhead) {
+  Create();
+  ASSERT_GE(FeedVideo(0, 8), 4);
+  ASSERT_NE(port_.frames, nullptr);
+  const MediaTime start = MediaTimeNow();
+  ASSERT_EQ(start, MediaTime::Zero());
+  ASSERT_TRUE(port_.frames->TakeDueFrameAtCurrentTime(start).has_value());
+  EXPECT_FALSE(port_.frames->TakeDueFrameAtCurrentTime(start).has_value());
+
+  const auto next =
+      port_.frames->TakeDueFrameAhead(TimeDelta::FromMilliseconds(34), start);
+
+  ASSERT_TRUE(next.has_value());
+  EXPECT_EQ(next->presentation_time, MediaTime::FromMicroseconds(33'333));
+  EXPECT_EQ(MediaTimeNow(), start);
+  EXPECT_EQ(DroppedFrames(), 0U);
+  Stop();
+}
+
+TEST_F(ReferenceVideoPlayerTest, ALeadThatIsNotAheadTakesAtTheCurrentTime) {
+  Create();
+  ASSERT_GE(FeedVideo(0, 8), 4);
+  const MediaTime start = MediaTimeNow();
+  ASSERT_TRUE(port_.frames->TakeDueFrameAtCurrentTime(start).has_value());
+
+  EXPECT_FALSE(
+      port_.frames->TakeDueFrameAhead(TimeDelta::Unknown(), start).has_value());
+  EXPECT_FALSE(port_.frames->TakeDueFrameAhead(TimeDelta::Infinite(), start)
+                   .has_value());
+  EXPECT_FALSE(
+      port_.frames->TakeDueFrameAhead(TimeDelta::FromMilliseconds(-500), start)
+          .has_value());
+  EXPECT_EQ(DroppedFrames(), 0U);
+  Stop();
+}
+
+TEST_F(ReferenceVideoPlayerTest, ALeadDoesNotMoveAPausedClock) {
+  Create();
+  ASSERT_GE(FeedVideo(0, 8), 4);
+  const MediaTime start = MediaTimeNow();
+  ASSERT_TRUE(port_.frames->TakeDueFrameAtCurrentTime(start).has_value());
+  Run([&] { ASSERT_TRUE(player_->SetPlaybackRate(0).ok()); });
+
+  EXPECT_FALSE(
+      port_.frames->TakeDueFrameAhead(TimeDelta::FromMilliseconds(500), start)
+          .has_value());
+  EXPECT_EQ(DroppedFrames(), 0U);
+  Stop();
+}
+
 TEST_F(ReferenceVideoPlayerTest, AFailedClockReadLeavesTheFrameQueued) {
   bool fail_read = false;
   Create(1.0, [&] {

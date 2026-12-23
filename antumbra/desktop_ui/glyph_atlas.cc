@@ -81,7 +81,8 @@ absl::StatusOr<AtlasGlyph> GlyphAtlas::Lookup(const FontFace& font,
       face_id, glyph,
       static_cast<std::int32_t>(std::lround(pixel_size * kSizeQuantum)),
       static_cast<std::uint8_t>((style.bold ? 1U : 0U) |
-                                (style.italic ? 2U : 0U))};
+                                (style.italic ? 2U : 0U) |
+                                (style.sideways ? 4U : 0U))};
   const auto found = glyphs_.find(key);
   if (found != glyphs_.end()) {
     return found->second;

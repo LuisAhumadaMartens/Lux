@@ -1,8 +1,18 @@
+add_library(umbra_player_fixture_source STATIC fixture_source.cc)
+add_library(lux_test::fixture_source ALIAS umbra_player_fixture_source)
+target_include_directories(umbra_player_fixture_source PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(umbra_player_fixture_source PUBLIC
+  umbra::player umbra::pipeline penumbra::interface)
+lux_target_options(umbra_player_fixture_source)
+lux_disable_exceptions(umbra_player_fixture_source)
+
 add_library(umbra_player_test_support STATIC player_fixture.cc)
 add_library(lux_test::player_fixture ALIAS umbra_player_test_support)
 target_include_directories(umbra_player_test_support PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(umbra_player_test_support PUBLIC
+  lux_test::fixture_source
   umbra::player umbra::pipeline lux_test::fake_sample_source
   lux_test::fake_port umbra::base_test_support umbra::observability
   umbra::settings GTest::gtest)
@@ -37,6 +47,7 @@ add_executable(umbra_player_unittests
   server_guided_player_test.cc
   client_side_player_test.cc
   timed_metadata_player_test.cc
+  video_output_player_test.cc
   adaptation_limits_player_test.cc
   can_play_type_test.cc
   delivery_statistics_player_test.cc

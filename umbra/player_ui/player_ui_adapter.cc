@@ -1,5 +1,6 @@
 #include "umbra/player_ui/player_ui_adapter.h"
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -7,6 +8,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -73,6 +75,95 @@ ui::VideoFillMode ToVideoFillMode(settings::UiVideoFillMode value) {
              : ui::VideoFillMode::kSolid;
 }
 
+ui::TimeMode ToTimeMode(settings::UiTimeMode value) {
+  switch (value) {
+    case settings::UiTimeMode::kElapsedTotal:
+      return ui::TimeMode::kElapsedTotal;
+    case settings::UiTimeMode::kElapsedRemaining:
+      return ui::TimeMode::kElapsedRemaining;
+    case settings::UiTimeMode::kSplitTotal:
+      return ui::TimeMode::kSplitTotal;
+    case settings::UiTimeMode::kSplitRemaining:
+      return ui::TimeMode::kSplitRemaining;
+    case settings::UiTimeMode::kRemaining:
+      return ui::TimeMode::kRemaining;
+  }
+  return ui::TimeMode::kElapsedTotal;
+}
+
+std::optional<ui::TimeMode> ParseTimeMode(std::string_view name) {
+  constexpr std::array<std::pair<std::string_view, ui::TimeMode>, 5> kModes{
+      {{"elapsed_total", ui::TimeMode::kElapsedTotal},
+       {"elapsed_remaining", ui::TimeMode::kElapsedRemaining},
+       {"split_total", ui::TimeMode::kSplitTotal},
+       {"split_remaining", ui::TimeMode::kSplitRemaining},
+       {"remaining", ui::TimeMode::kRemaining}}};
+  for (const auto& [text, mode] : kModes) {
+    if (text == name) {
+      return mode;
+    }
+  }
+  return std::nullopt;
+}
+
+std::vector<ui::TimeMode> ToTimeToggle(const std::vector<std::string>& names) {
+  std::vector<ui::TimeMode> modes;
+  for (const std::string& name : names) {
+    if (const std::optional<ui::TimeMode> mode = ParseTimeMode(name)) {
+      modes.push_back(*mode);
+    }
+  }
+  return modes;
+}
+
+ui::ProgressRest ToProgressRest(settings::UiProgressRest value) {
+  switch (value) {
+    case settings::UiProgressRest::kHidden:
+      return ui::ProgressRest::kHidden;
+    case settings::UiProgressRest::kLine:
+      return ui::ProgressRest::kLine;
+    case settings::UiProgressRest::kBuffered:
+      return ui::ProgressRest::kBuffered;
+  }
+  return ui::ProgressRest::kBuffered;
+}
+
+ui::ProgressWake ToProgressWake(settings::UiProgressWake value) {
+  switch (value) {
+    case settings::UiProgressWake::kAlways:
+      return ui::ProgressWake::kAlways;
+    case settings::UiProgressWake::kHover:
+      return ui::ProgressWake::kHover;
+    case settings::UiProgressWake::kProximity:
+      return ui::ProgressWake::kProximity;
+  }
+  return ui::ProgressWake::kAlways;
+}
+
+ui::ProgressKnob ToProgressKnob(settings::UiProgressKnob value) {
+  switch (value) {
+    case settings::UiProgressKnob::kAlways:
+      return ui::ProgressKnob::kAlways;
+    case settings::UiProgressKnob::kAwake:
+      return ui::ProgressKnob::kAwake;
+    case settings::UiProgressKnob::kNever:
+      return ui::ProgressKnob::kNever;
+  }
+  return ui::ProgressKnob::kAlways;
+}
+
+ui::ProgressPreview ToProgressPreview(settings::UiProgressPreview value) {
+  switch (value) {
+    case settings::UiProgressPreview::kNone:
+      return ui::ProgressPreview::kNone;
+    case settings::UiProgressPreview::kTime:
+      return ui::ProgressPreview::kTime;
+    case settings::UiProgressPreview::kThumbnail:
+      return ui::ProgressPreview::kThumbnail;
+  }
+  return ui::ProgressPreview::kTime;
+}
+
 bool IsMenuTrack(const player::TextTrack& track) {
   return track.kind() == player::TextTrackKind::kSubtitles ||
          track.kind() == player::TextTrackKind::kCaptions;
@@ -117,6 +208,27 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.video_fill_mode =
       ToVideoFillMode(snapshot.Get(settings::kUiVideoFillMode));
   config.video_fill_color = snapshot.Get(settings::kUiVideoFillColor);
+}
+
+  config.progress_rest =
+      ToProgressRest(snapshot.Get(settings::kUiProgressRest));
+  config.progress_wake =
+      ToProgressWake(snapshot.Get(settings::kUiProgressWake));
+  config.progress_proximity_px = snapshot.Get(settings::kUiProgressProximityPx);
+  config.progress_knob =
+      ToProgressKnob(snapshot.Get(settings::kUiProgressKnob));
+  config.progress_segments = snapshot.Get(settings::kUiProgressSegments) ==
+                                     settings::UiProgressSegments::kChapters
+                                 ? ui::ProgressSegments::kChapters
+                                 : ui::ProgressSegments::kNone;
+  config.progress_preview =
+      ToProgressPreview(snapshot.Get(settings::kUiProgressPreview));
+  config.time_mode = ToTimeMode(snapshot.Get(settings::kUiTimeMode));
+  config.time_toggle = ToTimeToggle(snapshot.Get(settings::kUiTimeToggle));
+  config.controls_idle = snapshot.Get(settings::kUiControlsIdle) ==
+                                 settings::UiControlsIdle::kProgress
+                             ? ui::IdleMode::kProgress
+                             : ui::IdleMode::kHidden;
   config.pip_auto_enter = snapshot.Get(settings::kUiPipAutoEnter);
   config.pip_mirror_captions = snapshot.Get(settings::kUiPipMirrorCaptions);
   config.ads_show_countdown = snapshot.Get(settings::kAdsUiShowCountdown);

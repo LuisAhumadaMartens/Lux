@@ -16,6 +16,13 @@ bool IsPlaying(const UiState& state) {
 
 bool InAdBreak(const UiState& state) { return Is<ad::Break>(state.ad); }
 
+bool PlaybackControlPaused(const UiState& state) {
+  if (const auto* ad = std::get_if<ad::Break>(&state.ad)) {
+    return ad->phase == AdPhase::kPaused;
+  }
+  return state.media.paused;
+}
+
 bool InPip(const UiState& state) {
   return Is<presentation::PictureInPicture>(state.presentation);
 }
@@ -43,6 +50,13 @@ bool PlaybackAvailable(const UiState& state) {
 bool ProviderOwnsInput(const UiState& state) {
   const auto* adbreak = std::get_if<ad::Break>(&state.ad);
   return adbreak != nullptr && adbreak->owner == AdInputOwner::kProvider;
+}
+
+TimeMode EffectiveTimeMode(const UiState& state, const UiConfig& config) {
+  if (state.time_choice && state.time_choice->configured == config.time_mode) {
+    return state.time_choice->mode;
+  }
+  return config.time_mode;
 }
 
 Micros ClampToWindow(const Media& media, Micros position_us) {

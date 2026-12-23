@@ -78,6 +78,9 @@ target_link_libraries(penumbra_apple_video
   PUBLIC penumbra::interface penumbra::apple_core_media absl::status
   PRIVATE absl::strings "-framework Foundation" "-framework AVFoundation"
   "-framework CoreFoundation" "-framework CoreMedia" "-framework QuartzCore")
+if(CMAKE_OSX_SYSROOT MATCHES "appletv|iphone")
+  target_link_libraries(penumbra_apple_video PRIVATE "-framework UIKit")
+endif()
 lux_target_options(penumbra_apple_video)
 target_compile_options(penumbra_apple_video PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
@@ -126,6 +129,20 @@ lux_target_options(penumbra_apple_url_player)
 target_compile_options(penumbra_apple_url_player PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 
+add_library(penumbra_apple_caption STATIC
+  caption_preferences.cc
+  system_caption_display_source.mm)
+add_library(penumbra::apple_caption ALIAS penumbra_apple_caption)
+target_include_directories(penumbra_apple_caption PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
+target_link_libraries(penumbra_apple_caption
+  PUBLIC penumbra::interface
+  PRIVATE penumbra::apple_capability "-framework Foundation"
+  "-framework MediaAccessibility")
+lux_target_options(penumbra_apple_caption)
+target_compile_options(penumbra_apple_caption PRIVATE
+  "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+
 add_library(penumbra_apple_port STATIC
   apple_port.cc
   default_port.cc
@@ -135,8 +152,8 @@ target_include_directories(penumbra_apple_port PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
 target_link_libraries(penumbra_apple_port
   PUBLIC penumbra::interface penumbra::apple_player penumbra::apple_capability
-  penumbra::apple_http penumbra::apple_url_player absl::status absl::statusor
-  absl::time
+  penumbra::apple_caption penumbra::apple_http penumbra::apple_url_player
+  absl::status absl::statusor absl::time
   PRIVATE absl::strings "-framework CoreFoundation")
 lux_target_options(penumbra_apple_port)
 
@@ -167,6 +184,20 @@ if(LUX_BUILD_TESTS)
     "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
   gtest_discover_tests(penumbra_apple_capability_test
     TEST_PREFIX "penumbra_apple_capability_test."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_caption_test
+    caption_preferences_test.cc
+    system_caption_display_source_test.mm)
+  target_link_libraries(penumbra_apple_caption_test PRIVATE
+    penumbra::apple_caption GTest::gtest_main Threads::Threads
+    "-framework Foundation" "-framework MediaAccessibility")
+  lux_target_options(penumbra_apple_caption_test)
+  target_compile_options(penumbra_apple_caption_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+  gtest_discover_tests(penumbra_apple_caption_test
+    TEST_PREFIX "penumbra_apple_caption_test."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
 
@@ -328,6 +359,9 @@ if(LUX_BUILD_TESTS)
       --executable "$<TARGET_FILE:penumbra_apple_conformance_test>"
       --output "${CMAKE_CURRENT_BINARY_DIR}/apple_port_conformance_report.json"
       --port AppleSampleBuffer
+      --ran AppleSampleBuffer:LifecycleConformance
+      --ran AppleSampleBuffer:SeekTicketConformance
+      --ran AppleSampleBuffer:CapabilityConformance
       --ran AppleSampleBuffer:PresentationConformance)
   set_tests_properties(penumbra_apple_conformance_report PROPERTIES TIMEOUT 300)
 endif()

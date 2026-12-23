@@ -248,6 +248,29 @@ TEST(ThemeContentTest, ProseAndRatiosAreNotAddresses) {
   ExpectAccepted(files);
 }
 
+TEST(ThemeContentTest, TheRootSchemaMemberOfAJsonFileIsNotAnAddress) {
+  ThemeFiles files = MinimalTheme();
+  files["theme.json"] =
+      R"({"$schema":"https://lux.cat/schemas/theme/1/theme.schema.json",)"
+      R"("id":"cat.example.dusk","name":"Dusk","version":"1.0.0"})";
+  files["tokens/base.tokens.json"] =
+      R"({"$schema":"https://www.designtokens.org/schemas/2025.10/format.json",)"
+      R"("color":{"accent":{"$type":"color","$value":"{color.base}"},)"
+      R"("base":{"$type":"color","$value":"#112233"}}})";
+  ExpectAccepted(files);
+}
+
+TEST(ThemeContentTest, OnlyAnHttpsSchemaAtTheRootIsExempt) {
+  for (const char* member :
+       {R"("nested":{"$schema":"https://example.com/s.json"})",
+        R"x("$schema":"javascript:alert(1)")x",
+        R"("$schema":"http://example.com/s.json")"}) {
+    ThemeFiles files = MinimalTheme();
+    files["theme.json"] = std::string(R"({"id":"a.b.c",)") + member + "}";
+    ExpectRejected(files, "theme.json.address");
+  }
+}
+
 TEST(ThemeContentTest, TokenFilesAreScannedForAddressesToo) {
   ThemeFiles files = MinimalTheme();
   files["tokens/base.tokens.json"] =
@@ -295,6 +318,30 @@ TEST(ThemeContentTest, DiagnosticsAreCappedWithANotice) {
   EXPECT_EQ(diagnostics.size(), kMaxDiagnostics + 1);
   EXPECT_TRUE(
       HasRule(diagnostics, "theme.diagnostics.truncated", Severity::kWarning));
+}
+
+TEST(ThemeContentTest, AnErrorTakesTheLastWarningsPlaceInAFullList) {
+  std::vector<Diagnostic> diagnostics;
+  for (size_t index = 0; index < kMaxDiagnostics + 1; ++index) {
+    Report(diagnostics, Severity::kWarning, "theme.test.warning", "", "", "");
+  }
+  Report(diagnostics, Severity::kError, "theme.test.first", "", "", "");
+  Report(diagnostics, Severity::kError, "theme.test.second", "", "", "");
+  ASSERT_EQ(diagnostics.size(), kMaxDiagnostics + 1);
+  EXPECT_EQ(diagnostics[kMaxDiagnostics - 2].rule, "theme.test.first");
+  EXPECT_EQ(diagnostics[kMaxDiagnostics - 1].rule, "theme.test.second");
+  EXPECT_EQ(diagnostics[kMaxDiagnostics].rule, "theme.diagnostics.truncated");
+}
+
+TEST(ThemeContentTest, AListFullOfErrorsKeepsTheEarliest) {
+  std::vector<Diagnostic> diagnostics;
+  for (size_t index = 0; index < kMaxDiagnostics; ++index) {
+    Report(diagnostics, Severity::kError, "theme.test.early", "", "", "");
+  }
+  Report(diagnostics, Severity::kError, "theme.test.late", "", "", "");
+  ASSERT_EQ(diagnostics.size(), kMaxDiagnostics + 1);
+  EXPECT_FALSE(HasRule(diagnostics, "theme.test.late"));
+  EXPECT_EQ(diagnostics[kMaxDiagnostics].rule, "theme.diagnostics.truncated");
 }
 
 }

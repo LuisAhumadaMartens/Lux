@@ -1,3 +1,4 @@
+#include <cmath>
 #include <string>
 #include <variant>
 #include <vector>
@@ -34,6 +35,10 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
     if (!pinned->menu && !pinned->pointer && !pinned->scrub) {
       violations.emplace_back("the chrome is pinned for no reason");
     }
+  }
+  if (state.track_distance_px && (*state.track_distance_px < 0 ||
+                                  !std::isfinite(*state.track_distance_px))) {
+    violations.emplace_back("the track distance is negative or not finite");
   }
   if (state.media.playhead.rate != EffectiveRate(state)) {
     violations.emplace_back("the playhead rate is not the effective rate");
@@ -76,8 +81,7 @@ void CheckControls(const UiState& state, const UiConfig& config,
           "the focus target is not a visible, enabled, focusable control");
     }
   }
-  for (const FocusEdges& edges :
-       BuildFocusEdges(controls, config.ControlBarRtl())) {
+  for (const FocusEdges& edges : BuildFocusEdges(controls, config)) {
     for (const auto& edge : {edges.up, edges.down, edges.left, edges.right}) {
       if (edge && FindControl(controls, *edge) == nullptr) {
         violations.emplace_back("a focus edge names a missing control");
