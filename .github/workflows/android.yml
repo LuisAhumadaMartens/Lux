@@ -191,7 +191,7 @@ jobs:
         run: ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64 :core:assembleDebugAndroidTest
 
       - name: Check the instrumented test package
-        run: test -s antumbra/android/core/build/outputs/apk/androidTest/debug/core-debug-androidTest.apk
+        run: test -s antumbra/android/core/build/outputs/apk/androidTest/debug/lux-core-debug-androidTest.apk
 
       - name: Upload the AARs, the R8 sample app and the instrumented tests
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -200,7 +200,7 @@ jobs:
           path: |
             antumbra/android/*/build/outputs/aar/*-release.aar
             antumbra/apps/android-sample/build/outputs/apk/release/android-sample-release.apk
-            antumbra/android/core/build/outputs/apk/androidTest/debug/core-debug-androidTest.apk
+            antumbra/android/core/build/outputs/apk/androidTest/debug/lux-core-debug-androidTest.apk
           retention-days: 7
           if-no-files-found: error
 
@@ -277,7 +277,7 @@ jobs:
           adb wait-for-device
           adb shell setprop dalvik.vm.checkjni true || true
           adb logcat -c
-          test_apk="$(find packages -name core-debug-androidTest.apk -print -quit)"
+          test_apk="$(find packages -name lux-core-debug-androidTest.apk -print -quit)"
           test -n "$test_apk"
           adb install -t "$test_apk"
           adb shell am instrument -w cat.lux.core.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/instrument.log"
