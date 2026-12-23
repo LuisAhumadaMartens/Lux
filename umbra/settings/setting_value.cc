@@ -29,6 +29,10 @@ constexpr std::size_t kMaxShownValueBytes = 64;
 constexpr std::size_t kMaxSrtStreamIdBytes = 512;
 constexpr std::string_view kSrtStreamIdFormat = "srt_streamid";
 constexpr std::string_view kSrtStreamIdAllowed = "a string of up to 512 bytes";
+constexpr std::string_view kAspectRatioFormat = "aspect_ratio";
+constexpr std::string_view kOptionalAspectRatioFormat = "optional_aspect_ratio";
+constexpr std::string_view kAspectRatioAllowed =
+    "two integers from 1 to 10000 separated by a colon";
 constexpr int kShortPrecision = 6;
 constexpr int kRoundTripPrecision = 17;
 
@@ -49,6 +53,40 @@ bool IsRgbHex(std::string_view value) {
     return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
            (c >= 'A' && c <= 'F');
   });
+}
+
+bool IsAspectRatioComponent(std::string_view part) {
+  constexpr std::size_t kMaxShortComponentDigits = 4;
+  return part == "10000" ||
+         (!part.empty() && part.size() <= kMaxShortComponentDigits &&
+          part.front() != '0' && std::ranges::all_of(part, [](char c) {
+            return c >= '0' && c <= '9';
+          }));
+}
+
+bool IsAspectRatio(std::string_view value) {
+  const std::size_t colon = value.find(':');
+  return colon != std::string_view::npos &&
+         IsAspectRatioComponent(value.substr(0, colon)) &&
+         IsAspectRatioComponent(value.substr(colon + 1));
+}
+
+std::optional<std::string> FindStringFormatViolation(std::string_view format,
+                                                     std::string_view value) {
+  if (format == "rgb_hex" && !IsRgbHex(value)) {
+    return "not a colour in #RRGGBB form";
+  }
+  if (format == kSrtStreamIdFormat && value.size() > kMaxSrtStreamIdBytes) {
+    return "exceeds the SRT stream identifier length limit";
+  }
+  if (format == kAspectRatioFormat && !IsAspectRatio(value)) {
+    return absl::StrCat("expected ", kAspectRatioAllowed);
+  }
+  if (format == kOptionalAspectRatioFormat && !value.empty() &&
+      !IsAspectRatio(value)) {
+    return absl::StrCat("expected an empty string or ", kAspectRatioAllowed);
+  }
+  return std::nullopt;
 }
 
 std::string_view TypeName(ValueType type) {
@@ -177,14 +215,9 @@ std::optional<std::string> FindViolation(const SettingInfo& info,
       }
     }
   }
-  if (info.type == ValueType::kString && info.string_format == "rgb_hex" &&
-      !IsRgbHex(std::get<std::string>(value))) {
-    return "not a colour in #RRGGBB form";
-  }
-  if (info.type == ValueType::kString &&
-      info.string_format == kSrtStreamIdFormat &&
-      std::get<std::string>(value).size() > kMaxSrtStreamIdBytes) {
-    return "exceeds the SRT stream identifier length limit";
+  if (info.type == ValueType::kString && !info.string_format.empty()) {
+    return FindStringFormatViolation(info.string_format,
+                                     std::get<std::string>(value));
   }
   return std::nullopt;
 }
@@ -216,6 +249,12 @@ std::string DescribeAllowed(const SettingInfo& info) {
       }
       if (info.string_format == kSrtStreamIdFormat) {
         return std::string(kSrtStreamIdAllowed);
+      }
+      if (info.string_format == kAspectRatioFormat) {
+        return std::string(kAspectRatioAllowed);
+      }
+      if (info.string_format == kOptionalAspectRatioFormat) {
+        return absl::StrCat("an empty string or ", kAspectRatioAllowed);
       }
       return info.allowed.empty() ? "any string"
                                   : absl::StrCat("one of: ", choices);

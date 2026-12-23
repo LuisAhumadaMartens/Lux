@@ -44,6 +44,11 @@ class FakeAds extends EventTarget {
     return true;
   }
 
+  fit(options) {
+    this.fits = [...(this.fits ?? []), options];
+    return FakeAds.fitResult;
+  }
+
   destroy() {
     this.calls.push("destroy");
   }
@@ -54,13 +59,16 @@ class FakeAds extends EventTarget {
 }
 FakeAds.instances = [];
 FakeAds.requestMode = "resolve";
+FakeAds.fitResult = true;
 
 function createHarness({
   settings = {}, autoplay = false, muted = false, committed = null, loadOutcome = "resolve", requestMode = "resolve",
+  scope = { navigator: {} }, layoutProbe, probeResults = [], observers = [],
 } = {}) {
   FakeAds.instances = [];
   FakeAds.requestMode = requestMode;
-  const calls = { load: [], bridges: [], destroyedBridges: 0 };
+  FakeAds.fitResult = true;
+  const calls = { load: [], bridges: [], destroyedBridges: 0, probes: [] };
   let release = null;
   const deps = {
     loadImaSdk: (options) => {
@@ -76,6 +84,10 @@ function createHarness({
       return Promise.resolve({ sdk: true });
     },
     LuxImaAds: FakeAds,
+    probeAdLayering: (options) => {
+      calls.probes.push(options);
+      return probeResults.shift() ?? { clear: true, obstructions: [], samples: 4, rect: { x: 0, y: 0, width: 1, height: 1 } };
+    },
     bridgeImaAds: (options) => {
       calls.bridges.push(options);
       return { destroy: () => { calls.destroyedBridges += 1; } };
@@ -95,16 +107,33 @@ function createHarness({
     active: () => attributes.has("data-active"),
   };
   const gestureTarget = new EventTarget();
-  const element = { player, videoElement: { video: true }, adContainer, cueMarkers: [] };
+  const element = Object.assign(new EventTarget(), { player, videoElement: { video: true }, adContainer, cueMarkers: [] });
+  element.fire = (type, detail) => element.dispatchEvent(new CustomEvent(type, { detail }));
   const session = createImaAdsSession(deps, {
-    element, adTagUrl: "https://ads.example/vast", gestureTarget, scope: { navigator: {} },
+    element,
+    adTagUrl: "https://ads.example/vast",
+    gestureTarget,
+    scope,
+    layoutProbe,
+    ResizeObserver: class {
+      constructor(callback) {
+        this.callback = callback;
+        this.observed = [];
+        this.disconnected = 0;
+        observers.push(this);
+      }
+
+      observe(target) { this.observed.push(target); }
+
+      disconnect() { this.disconnected += 1; }
+    },
   });
   const events = [];
-  for (const type of ["aderror", "statechange", "adsloaded"]) {
+  for (const type of ["aderror", "statechange", "adsloaded", "omidaccess", "adlayoutviolation"]) {
     session.addEventListener(type, (event) => events.push([type, event.detail]));
   }
   return {
-    session, player, element, calls, events, gestureTarget, adContainer,
+    session, player, element, calls, events, gestureTarget, adContainer, observers,
     commit: (path) => {
       player.committedOutput = path;
       player.dispatchEvent(new CustomEvent("outputcommitted", { detail: { type: "outputcommitted", path } }));
@@ -119,6 +148,8 @@ function createHarness({
     states: () => events.filter(([type]) => type === "statechange").map(([, detail]) => detail.state),
   };
 }
+
+const emitted = (harness, type) => harness.events.filter(([name]) => name === type).map(([, detail]) => detail);
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -551,4 +582,131 @@ test("attachImaAds drives the real provider and bridge from commitment to pre-ro
   session.destroy();
   assert.ok(log.includes("manager.destroy"));
   assert.ok(log.includes("loader.destroy"));
+});
+
+test("the OMID access mode setting reaches the ad request and is reported once", async () => {
+  const harness = createHarness({ settings: { "ads.ima.omid_access_mode": "full" } });
+  harness.commit("mse");
+  await settle();
+  const [ads] = FakeAds.instances;
+  assert.equal(ads.description.omidAccessMode, "full");
+  assert.deepEqual(emitted(harness, "omidaccess"), [{ type: "omidaccess", requested: "full", applied: "full", reason: "" }]);
+});
+
+test("the OMID access mode defaults to limited and ignores values outside the enumeration", async () => {
+  for (const value of [undefined, "domain", 4]) {
+    const harness = createHarness({ settings: { "ads.ima.omid_access_mode": value } });
+    harness.commit("mse");
+    await settle();
+    assert.equal(FakeAds.instances[0].description.omidAccessMode, "limited");
+    assert.equal(emitted(harness, "omidaccess")[0].reason, "");
+  }
+});
+
+test("creative access needs an iframe and otherwise falls back to limited", async () => {
+  const unframed = {};
+  unframed.self = unframed;
+  unframed.top = unframed;
+  unframed.navigator = {};
+  const alone = createHarness({ settings: { "ads.ima.omid_access_mode": "creative" }, scope: unframed });
+  alone.commit("mse");
+  await settle();
+  assert.equal(FakeAds.instances[0].description.omidAccessMode, "limited");
+  assert.deepEqual(emitted(alone, "omidaccess"), [
+    { type: "omidaccess", requested: "creative", applied: "limited", reason: "not_in_iframe" },
+  ]);
+  const framed = { self: {}, top: {}, navigator: {} };
+  const inside = createHarness({ settings: { "ads.ima.omid_access_mode": "creative" }, scope: framed });
+  inside.commit("mse");
+  await settle();
+  assert.equal(FakeAds.instances[0].description.omidAccessMode, "creative");
+  assert.equal(emitted(inside, "omidaccess")[0].reason, "");
+});
+
+test("a cross-origin top window still counts as an iframe", async () => {
+  const scope = { navigator: {}, self: {} };
+  Object.defineProperty(scope, "top", { get() { throw new Error("blocked"); } });
+  const harness = createHarness({ settings: { "ads.ima.omid_access_mode": "creative" }, scope });
+  harness.commit("mse");
+  await settle();
+  assert.equal(FakeAds.instances[0].description.omidAccessMode, "creative");
+});
+
+test("the ad container is observed and every size change refits the provider", async () => {
+  const observers = [];
+  const harness = createHarness({ observers });
+  harness.commit("mse");
+  await settle();
+  assert.equal(observers.length, 1);
+  assert.deepEqual(observers[0].observed, [harness.adContainer]);
+  observers[0].callback();
+  observers[0].callback();
+  assert.deepEqual(FakeAds.instances[0].fits, [{ fullscreen: false }, { fullscreen: false }]);
+});
+
+test("the fullscreen hook refits with the fullscreen view mode and returning inline restores it", async () => {
+  const harness = createHarness();
+  harness.commit("mse");
+  await settle();
+  const presentation = (name) => harness.element.fire("presentationresize", { presentation: name });
+  presentation("fullscreen");
+  presentation("inline");
+  presentation("picture_in_picture");
+  assert.deepEqual(FakeAds.instances[0].fits, [{ fullscreen: true }, { fullscreen: false }, { fullscreen: false }]);
+});
+
+test("a provider that never reaches a manager is not refit and the observer goes with the session", async () => {
+  const observers = [];
+  const harness = createHarness({ observers, loadOutcome: "hold" });
+  harness.commit("mse");
+  assert.equal(observers.length, 0);
+  harness.release();
+  await settle();
+  assert.equal(observers.length, 1);
+  harness.session.destroy();
+  assert.equal(observers[0].disconnected, 1);
+});
+
+test("the layout probe is off by default and runs nothing", async () => {
+  const harness = createHarness();
+  harness.commit("mse");
+  await settle();
+  FakeAds.instances[0].emit("adbreakstart", { breakId: "b" });
+  FakeAds.instances[0].emit("adstart");
+  assert.equal(harness.calls.probes.length, 0);
+});
+
+test("the layout probe samples the container at break start, ad start and after a refit", async () => {
+  const observers = [];
+  const harness = createHarness({ layoutProbe: { steps: 3 }, observers });
+  harness.commit("mse");
+  await settle();
+  const [ads] = FakeAds.instances;
+  ads.emit("adbreakstart", { breakId: "b" });
+  ads.emit("adstart");
+  observers[0].callback();
+  FakeAds.fitResult = false;
+  observers[0].callback();
+  assert.equal(harness.calls.probes.length, 3);
+  assert.deepEqual(harness.calls.probes.map((call) => call.steps), [3, 3, 3]);
+  assert.equal(harness.calls.probes[0].container, harness.adContainer);
+  assert.deepEqual(emitted(harness, "adlayoutviolation"), []);
+});
+
+test("an obstruction found by the probe becomes one adlayoutviolation naming the trigger", async () => {
+  const obstruction = { kind: "hit", part: "controls", x: 10, y: 20 };
+  const harness = createHarness({
+    layoutProbe: true,
+    probeResults: [{ clear: false, obstructions: [obstruction], samples: 16, rect: { x: 0, y: 0, width: 640, height: 360 } }],
+  });
+  harness.commit("mse");
+  await settle();
+  FakeAds.instances[0].emit("adstart");
+  FakeAds.instances[0].emit("adstart");
+  const [violation] = emitted(harness, "adlayoutviolation");
+  assert.equal(emitted(harness, "adlayoutviolation").length, 1);
+  assert.equal(violation.trigger, "adstart");
+  assert.deepEqual(violation.obstructions, [obstruction]);
+  assert.equal(violation.samples, 16);
+  assert.equal(harness.calls.probes[0].steps, undefined);
 });

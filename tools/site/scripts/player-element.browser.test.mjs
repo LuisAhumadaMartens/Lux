@@ -171,6 +171,152 @@ test("the ad container sits above the controls and takes pointer events only dur
   });
 });
 
+const adMode = { active: true, owner: "ad", skip: "waiting", phase: "playing", provider_owns_skip: true, show_countdown: true, show_pod_position: true, countdown_seconds: 3, pod_index: 1, pod_size: 2 };
+
+const startAdBreak = async (page) => {
+  await update(page, { modes: { ad: adMode } });
+  await fixture(page, "(element.adContainer.toggleAttribute('data-active', true), 0)");
+};
+
+const rects = (page) => fixture(page, `(() => {
+  const box = (node) => { const r = node.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+  const parts = element.shadowRoot;
+  return { root: box(parts.querySelector('.root')), container: box(element.adContainer), band: box(parts.querySelector('.ad-band')), controls: box(parts.querySelector('.controls')) };
+})()`);
+
+test("during an ad break the container stops above the band and the controls, and nothing of Lux covers it", async () => {
+  await withPlayer({}, {
+    settings: defaults,
+    attributes: "src=\"https://media.example/a.m3u8\" controls",
+    state: { ...playing, currentTime: 0 },
+    sections: { phase: "playing" },
+  }, async (page) => {
+    await startAdBreak(page);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const box = await rects(page);
+    assert.ok(box.container.bottom <= box.band.top + 0.5, JSON.stringify(box));
+    assert.ok(box.band.bottom <= box.controls.top + 0.5, JSON.stringify(box));
+    assert.equal(box.container.top, box.root.top);
+    const probe = await fixture(page, "(async () => { const { probeAdLayering } = await import('/web/ima_layering_probe.mjs'); return probeAdLayering({ container: element.adContainer, steps: 8 }); })()");
+    assert.equal(probe.clear, true, JSON.stringify(probe.obstructions));
+    assert.equal(probe.samples, 64);
+    assert.equal(await fixture(page, "getComputedStyle(element.shadowRoot.querySelector('.captions')).display"), "none");
+    await update(page, { modes: { ad: { ...adMode, active: false } } });
+    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.root').style.getPropertyValue('--lux-ad-controls-inset')"), "");
+    const after = await rects(page);
+    assert.equal(after.container.bottom, after.root.bottom);
+  });
+});
+
+test("the probe reports Lux chrome that overlaps the ad container", async () => {
+  await withPlayer({}, {
+    settings: defaults,
+    attributes: "src=\"https://media.example/a.m3u8\" controls",
+    state: { ...playing, currentTime: 0 },
+    sections: { phase: "playing" },
+  }, async (page) => {
+    await startAdBreak(page);
+    await fixture(page, "((() => { const node = document.createElement('div'); node.setAttribute('part', 'intruder'); node.style.cssText = 'position:absolute;inset:0;z-index:99999'; element.shadowRoot.querySelector('.root').append(node); })(), 0)");
+    const probe = await fixture(page, "(async () => { const { probeAdLayering } = await import('/web/ima_layering_probe.mjs'); return probeAdLayering({ container: element.adContainer, steps: 4 }); })()");
+    assert.equal(probe.clear, false);
+    assert.ok(probe.obstructions.some((item) => item.kind === "hit" && item.part === "intruder"), JSON.stringify(probe.obstructions));
+    assert.ok(probe.obstructions.some((item) => item.kind === "overlap" && item.part === "intruder"), JSON.stringify(probe.obstructions));
+  });
+});
+
+test("skip and learn more inside the container receive real clicks while the band's controls stay reachable", async () => {
+  await withPlayer({}, {
+    settings: defaults,
+    attributes: "src=\"https://media.example/a.m3u8\" controls",
+    state: { ...playing, currentTime: 0 },
+    sections: { phase: "playing" },
+  }, async (page) => {
+    await startAdBreak(page);
+    await fixture(page, `(() => {
+      globalThis.adClicks = [];
+      for (const [name, anchor] of [["skip", "right:0;bottom:0"], ["learn-more", "left:0;top:0"]]) {
+        const button = document.createElement("button");
+        button.textContent = name;
+        button.style.cssText = "position:absolute;width:90px;height:40px;" + anchor;
+        button.addEventListener("click", () => globalThis.adClicks.push(name));
+        element.adContainer.append(button);
+      }
+      return 0;
+    })()`);
+    for (const name of ["skip", "learn-more"]) {
+      await page.locator(`lux-player button:text-is("${name}")`).click();
+    }
+    assert.deepEqual(await page.evaluate(() => globalThis.adClicks), ["skip", "learn-more"]);
+    const box = await rects(page);
+    const target = await fixture(page, `(() => {
+      const x = ${(box.controls.left + box.controls.right) / 2};
+      const y = ${(box.controls.top + box.controls.bottom) / 2};
+      const top = element.shadowRoot.elementsFromPoint(x, y)[0];
+      return element.adContainer.contains(top) ? "container" : top.closest('.controls') ? "controls" : top.className;
+    })()`);
+    assert.equal(target, "controls");
+  });
+});
+
+test("the session refits the ad when the player resizes and when it enters fullscreen", async () => {
+  await withPlayer({}, {
+    settings: defaults,
+    attributes: "src=\"https://media.example/a.m3u8\" controls",
+    state: { ...playing, currentTime: 0 },
+    sections: { phase: "playing" },
+  }, async (page) => {
+    await page.evaluate(async () => {
+      const { createImaAdsSession } = await import("/web/lux_ima_ads_session.mjs");
+      const { element, player } = globalThis.fixture;
+      globalThis.refits = [];
+      class FakeAds extends EventTarget {
+        constructor(options) {
+          super();
+          this.container = options.adContainer;
+        }
+
+        initialize() {}
+
+        requestAds() {
+          return Promise.resolve({ cuePoints: [] });
+        }
+
+        start() {
+          return true;
+        }
+
+        fit(options) {
+          globalThis.refits.push({ width: this.container.clientWidth, height: this.container.clientHeight, fullscreen: options.fullscreen });
+          return true;
+        }
+
+        destroy() {}
+      }
+      player.committedOutput = "mse";
+      player.getSetting = () => undefined;
+      globalThis.fixture.session = createImaAdsSession({
+        loadImaSdk: () => Promise.resolve({}),
+        LuxImaAds: FakeAds,
+        bridgeImaAds: () => ({ destroy() {} }),
+        probeAdLayering: undefined,
+      }, { element, adTagUrl: "https://ads.example/vast" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await startAdBreak(page);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.evaluate(() => { globalThis.refits.length = 0; });
+    await fixture(page, "(element.style.width = '480px', 0)");
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+    const [first] = await page.evaluate(() => globalThis.refits);
+    assert.ok(first, "the container size change reached the provider within a frame");
+    assert.equal(first.width, 480);
+    assert.equal(first.fullscreen, false);
+    await fixture(page, "(element.dispatchEvent(new CustomEvent('presentationresize', { detail: { presentation: 'fullscreen' } })), 0)");
+    assert.equal((await page.evaluate(() => globalThis.refits)).at(-1).fullscreen, true);
+    await page.evaluate(() => globalThis.fixture.session.destroy());
+  });
+});
+
 test("the source is applied when the player is attached after the attribute", async () => {
   const { context, page } = await open({}, { settings: defaults, attributes: "controls" });
   try {

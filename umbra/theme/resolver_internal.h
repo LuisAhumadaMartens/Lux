@@ -1,0 +1,66 @@
+#ifndef UMBRA_THEME_RESOLVER_INTERNAL_H_
+#define UMBRA_THEME_RESOLVER_INTERNAL_H_
+
+#include <array>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "umbra/base/json.h"
+#include "umbra/theme/colour.h"
+#include "umbra/theme/contract.h"
+#include "umbra/theme/svg_icon.h"
+#include "umbra/theme/theme_files.h"
+
+namespace umbra::theme {
+
+using PaletteColours = std::array<Rgba, 3>;
+
+struct Candidate {
+  std::string type;
+  base::JsonValue value;
+  std::vector<PaletteColours> colours;
+};
+
+struct Token {
+  std::string type;
+  const base::JsonValue* value = nullptr;
+  std::string file;
+};
+
+using TokenTable = std::map<std::string, Token>;
+
+struct TokenFile {
+  base::JsonValue document;
+  TokenTable table;
+};
+
+struct OptionData {
+  std::set<std::string> values;
+  std::string default_value;
+  std::map<std::string, std::vector<std::string>> files;
+};
+
+struct ThemeData {
+  Contract contract;
+  ThemeFiles files;
+  std::string id;
+  std::vector<std::string> schemes;
+  std::vector<std::string> base_files;
+  std::map<std::string, std::map<std::string, std::vector<std::string>>>
+      context_files;
+  std::map<std::string, OptionData> options;
+  std::map<std::string, TokenFile> token_files;
+  std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
+};
+
+bool CheckContrast(const Contract& contract,
+                   const std::map<std::string, Candidate>& tokens,
+                   const std::string& selection_description,
+                   std::vector<Diagnostic>& diagnostics);
+
+}
+
+#endif
