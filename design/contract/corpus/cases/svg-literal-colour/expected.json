@@ -1,0 +1,13 @@
+{
+  "description": "An icon that hard-codes a colour.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.svg.invalid",
+      "file": "icons/play.svg",
+      "member": ""
+    }
+  ]
+}

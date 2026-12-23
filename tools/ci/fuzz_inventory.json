@@ -364,6 +364,20 @@
       ],
       "targets": [
         "theme_font_fuzzer"
+        ]
+      },
+      {
+      "name": "Theme manifests and token files",
+      "sources": [
+        "umbra/base/json.cc",
+        "umbra/theme/contract.cc",
+        "umbra/theme/manifest.cc",
+        "umbra/theme/manifest_filters.cc",
+        "umbra/theme/manifest_layout.cc",
+        "umbra/theme/manifest_tokens.cc"
+      ],
+      "targets": [
+        "theme_manifest_fuzzer"
       ]
     },
     {

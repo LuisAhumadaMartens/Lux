@@ -424,6 +424,15 @@ class TokenAndIconTest(unittest.TestCase):
                 data.write_text(value, encoding="utf-8")
                 self.assertTrue(any("authored theme values" in m for m in check.design_value_errors(directory)))
 
+    def test_design_skips_the_theme_corpus_cases(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = pathlib.Path(temporary)
+            case = directory / "contract" / "corpus" / "cases" / "duplicate" / "files"
+            case.mkdir(parents=True)
+            (case / "theme.json").write_text('{"format": 1, "format": 2}', encoding="utf-8")
+            (case.parent.parent.parent / "base.tokens.json").write_text('{"a": {"$value": 1}}', encoding="utf-8")
+            self.assertEqual(check.design_value_errors(directory), [])
+
     def test_the_icon_set_matches_the_contract(self):
         document = check.load_json(ROOT / "design/icons/icons.json")
         self.assertEqual(check.icon_set_errors(CONTRACT, document), [])

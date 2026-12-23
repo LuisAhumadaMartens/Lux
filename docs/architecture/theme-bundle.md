@@ -279,12 +279,31 @@ nesting and member limits, rejects duplicate member names and text that is not U
 exact integer reads by content steering. `SerializeCanonicalJson` sorts members by UTF-16 code unit, writes numbers
 in their canonical form, and escapes strings only where JSON requires it.
 
+## Conformance corpus
+
+[`design/contract/corpus`](../../design/contract/corpus) holds theme folders with the diagnostics each must produce, so
+that the runtime validator, `lux-theme` and the playground check one set of cases. `base` is a valid theme. Each
+directory under `cases` describes one theme as a change to `base`:
+
+- `files` holds the files to add or replace, under their paths in the theme folder. It is absent when the case changes
+  no file.
+- `expected.json` has a `description`, a `delete` list of paths to remove from the copy of `base`, `official` (the
+  strict check for official themes), and `diagnostics`: every diagnostic the case must report, each with `severity`,
+  `rule`, `file` and `member`. Messages are not part of the corpus. A case with no diagnostics must pass, and
+  `theme.icon.omitted` warnings are not listed.
+
+A consumer copies `base`, applies the case and checks the folder. The corpus has no case whose paths differ only in
+letter case, because common file systems cannot hold both. The path rules for upper case are covered by the bundle
+tests.
+
 ## Tests
 
 `umbra_theme_unittests` and the `Json` tests of `umbra_base_unittests` cover each limit at the limit and one past it,
 each path and file rule, round trips, canonical output, and a folder on disk. The font tests build small TrueType
 fonts in memory, validate the `fonts` section, and run the real sanitiser on them and on the Noto subsets of the caption
-tests (`umbra_theme_font_sanitiser_tests`). The manifest tests validate the three
-example manifests of the contract, each rule above, and the schema case corpus. The `theme_bundle_fuzzer` target is
-described in the [fuzz README](../../test/fuzz/README.md), as is `theme_colour_fuzzer`. The colour tests compare the
-mapping with reference vectors, and the resolver tests cover every rule in the sections above.
+tests (`umbra_theme_font_sanitiser_tests`). The manifest tests validate the three example manifests of the contract,
+each rule above, and the schema case corpus. The corpus tests read every case from a folder on disk, compare its
+diagnostics with the expected ones, and pack and unpack each valid case. The colour tests compare the mapping with
+reference vectors, and the resolver tests cover every rule in the sections above. The `theme_bundle_fuzzer`,
+`theme_colour_fuzzer`, `theme_font_fuzzer`, `theme_manifest_fuzzer` and `theme_svg_fuzzer` targets are described in
+the [fuzz README](../../test/fuzz/README.md).
