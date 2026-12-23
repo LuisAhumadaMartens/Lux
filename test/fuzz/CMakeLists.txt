@@ -217,6 +217,14 @@ lux_add_fuzz_target(
   CORPUS theme_colour_fuzzer/corpus
   LIBRARIES umbra::theme)
 
+if(TARGET umbra::theme_font_sanitiser)
+  lux_add_fuzz_target(
+    NAME theme_font_fuzzer
+    SOURCES theme_font_fuzzer/theme_font_fuzzer.cc
+    CORPUS theme_font_fuzzer/corpus
+    LIBRARIES umbra::theme_font_sanitiser)
+endif()
+
 lux_add_fuzz_target(
   NAME theme_manifest_fuzzer
   SOURCES theme_manifest_fuzzer/theme_manifest_fuzzer.cc

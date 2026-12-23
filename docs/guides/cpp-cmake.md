@@ -19,7 +19,7 @@ cmake --install build/release --prefix "$HOME/lux-install"
 
 `LUX_PORT` selects the Penumbra port: `desktop` (the default), `apple` or `none`. `none` installs only Umbra and the
 Penumbra interface, for an integrator who supplies their own port. `LUX_BUILD_UI=ON` adds the headless UI module and,
-on the desktop port, the desktop window. `LUX_BUILD_ADS=ON` adds the ad scheduling module.
+on the desktop port, the desktop window. `LUX_BUILD_ADS=ON` adds the ad scheduling module. `LUX_THEME_FONTS` links the OpenType Sanitizer for fonts in runtime themes; it is on by default for the desktop port and off elsewhere.
 
 ## Find the package
 

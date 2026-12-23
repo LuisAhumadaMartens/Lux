@@ -16,6 +16,7 @@
 #include "absl/strings/escaping.h"
 #include "absl/strings/str_cat.h"
 #include "corpus_support.h"
+#include "font_test_support.h"
 #include "gtest/gtest.h"
 #include "manifest_test_support.h"
 #include "penumbra/desktop/openssl_crypto_provider.h"
@@ -24,7 +25,9 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/bundle.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/font_sanitiser.h"
 #include "umbra/theme/theme_files.h"
+#include "woff2_encoder.h"
 
 namespace lux::theme_tool {
 namespace {
@@ -34,6 +37,8 @@ namespace base = umbra::base;
 using theme::corpus_testing::CorpusCase;
 using theme::corpus_testing::LoadCorpus;
 using theme::corpus_testing::Materialise;
+using theme::font_testing::FontSpec;
+using theme::font_testing::TrueTypeFont;
 using theme::manifest_testing::Edit;
 using theme::manifest_testing::FilesFor;
 using theme::manifest_testing::Parse;
@@ -100,7 +105,14 @@ class ThemeToolTest : public testing::Test {
 
   [[nodiscard]] theme::ThemeFiles Files(
       const std::map<std::string, std::string>& colours) const {
-    return FilesFor(Serialise(manifest_), theme::EmbeddedContract(), colours);
+    theme::ThemeFiles files =
+        FilesFor(Serialise(manifest_), theme::EmbeddedContract(), colours);
+    files["fonts/example-sans-variable.woff2"] = Woff2(FontSpec{});
+    return files;
+  }
+
+  [[nodiscard]] static std::string Woff2(const FontSpec& spec) {
+    return EncodeWoff2(TrueTypeFont(spec)).value_or("");
   }
 
   [[nodiscard]] std::filesystem::path Folder(
@@ -177,6 +189,80 @@ TEST_F(ThemeToolTest, CheckAcceptsAThemeFolder) {
   EXPECT_EQ(outcome.status, kExitOk) << outcome.err;
   EXPECT_NE(outcome.out.find("accepted with 0 warnings"), std::string::npos)
       << outcome.out;
+}
+
+TEST_F(ThemeToolTest, CheckRejectsAFontTheSanitiserRefuses) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] = "not a font";
+  const Outcome outcome = Run({"check", Folder("badfont", files).string()});
+  EXPECT_EQ(outcome.status, kExitRejected);
+  EXPECT_NE(outcome.err.find("theme.font.format"), std::string::npos)
+      << outcome.err;
+}
+
+TEST_F(ThemeToolTest, CheckAcceptsAHintedFontBecausePackStripsIt) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] =
+      Woff2(FontSpec{.glyphs = 3,
+                     .hinting_tables = true,
+                     .glyph_instructions = true,
+                     .composite_instructions = true});
+  const Outcome outcome = Run({"check", Folder("hinted", files).string()});
+  EXPECT_EQ(outcome.status, kExitOk) << outcome.err;
+}
+
+TEST_F(ThemeToolTest,
+       PackStoresTheRewrittenFontAndABundleCheckHoldsItToRuntimeRules) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] =
+      Woff2(FontSpec{.glyphs = 3,
+                     .hinting_tables = true,
+                     .glyph_instructions = true,
+                     .composite_instructions = true});
+  const std::string output = (root_ / "font.luxtheme").string();
+  const Outcome packed =
+      Run({"pack", Folder("fontpack", files).string(), "-o", output});
+  ASSERT_EQ(packed.status, kExitOk) << packed.err;
+  std::vector<theme::Diagnostic> diagnostics;
+  const auto unpacked = theme::UnpackBundle(ReadBytes(output), diagnostics);
+  ASSERT_TRUE(unpacked.has_value());
+  const std::string& stored = unpacked->at("fonts/example-sans-variable.woff2");
+  EXPECT_EQ(stored.substr(0, 4), "wOF2");
+  EXPECT_NE(stored, files.at("fonts/example-sans-variable.woff2"));
+  EXPECT_EQ(Run({"check", output}).status, kExitOk);
+}
+
+TEST_F(ThemeToolTest, CheckingABundleWithAHintedFontRejectsIt) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] =
+      Woff2(FontSpec{.glyphs = 2,
+                     .hinting_tables = true,
+                     .glyph_instructions = false,
+                     .composite_instructions = false});
+  const std::string folder = Folder("handmade", files).string();
+  std::vector<theme::Diagnostic> diagnostics;
+  const auto read = theme::PackBundle(files, diagnostics);
+  ASSERT_TRUE(read.has_value());
+  const std::string bundle = (root_ / "handmade.luxtheme").string();
+  std::ofstream(bundle, std::ios::binary) << *read;
+  const Outcome outcome = Run({"check", bundle});
+  EXPECT_EQ(outcome.status, kExitRejected);
+  EXPECT_NE(outcome.err.find("theme.font.hinting"), std::string::npos)
+      << outcome.err;
+  EXPECT_EQ(Run({"check", folder}).status, kExitOk);
+}
+
+TEST_F(ThemeToolTest, PackRefusesAFontOverTheLimitsAndWritesNothing) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] =
+      Woff2(FontSpec{.glyphs = theme::kMaxFontGlyphs + 1});
+  const std::string output = (root_ / "never-font.luxtheme").string();
+  const Outcome outcome =
+      Run({"pack", Folder("glyphs", files).string(), "-o", output});
+  EXPECT_EQ(outcome.status, kExitRejected);
+  EXPECT_NE(outcome.err.find("theme.font.glyphs"), std::string::npos)
+      << outcome.err;
+  EXPECT_FALSE(std::filesystem::exists(output));
 }
 
 TEST_F(ThemeToolTest, CheckRejectsABrokenThemeWithDiagnostics) {
