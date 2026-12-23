@@ -21,8 +21,9 @@ class AndroidAudioDecoder final : public Decoder {
   static constexpr size_t kGrantSamples = 4;
 
   static absl::StatusOr<std::unique_ptr<Decoder>> Create(
-      AudioCodecPlatform& platform, std::shared_ptr<CodecSequence> sequence,
-      std::string decoder_name, const StreamConfig& config, SeekTicket ticket,
+      AudioCodecPlatform& platform,
+      const std::shared_ptr<CodecSequence>& sequence, std::string decoder_name,
+      const StreamConfig& config, SeekTicket ticket,
       std::shared_ptr<DecoderCallbacks> callbacks);
 
   AndroidAudioDecoder(const AndroidAudioDecoder&) = delete;

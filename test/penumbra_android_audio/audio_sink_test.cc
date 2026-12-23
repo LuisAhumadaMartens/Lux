@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <span>
@@ -12,6 +13,7 @@
 
 #include "absl/status/status.h"
 #include "fake_audio.h"
+#include "penumbra/android/audio_platform.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/reference_player/audio_ring.h"
@@ -178,7 +180,7 @@ TEST_F(AudioSinkTest, ExtrapolatesLatencyFromTheTimestamp) {
   const int64_t presented = 20 + 960;
   EXPECT_EQ(Track().written, script_->buffer_frames + 2'000);
   EXPECT_EQ(LatencyMicros(),
-            Microseconds(script_->buffer_frames + 4 * kChunk - presented));
+            Microseconds(script_->buffer_frames + (4 * kChunk) - presented));
 }
 
 TEST_F(AudioSinkTest, KeepsTheLastTimestampWhenNoneIsReported) {
@@ -218,8 +220,9 @@ TEST_F(AudioSinkTest, ReopensOnARouteChangeAndReplaysWhatWasNotPlayed) {
   EXPECT_TRUE(first->released);
   EXPECT_TRUE(Track().playing);
   EXPECT_EQ(sink_.Reopens(), 1);
-  EXPECT_EQ(Track().samples,
-            Counting(2 * 1'000 + 1, 2 * 1'000 + 2 * Track().written));
+  EXPECT_EQ(
+      Track().samples,
+      Counting((2 * 1'000) + 1, (int64_t{2} * 1'000) + (2 * Track().written)));
 }
 
 TEST_F(AudioSinkTest, ReopensADeadTrackWithoutSkippingFrames) {
@@ -235,7 +238,7 @@ TEST_F(AudioSinkTest, ReopensADeadTrackWithoutSkippingFrames) {
   ASSERT_EQ(script_->tracks.size(), 2U);
   EXPECT_EQ(sink_.Reopens(), 1);
   ASSERT_FALSE(Track().samples.empty());
-  EXPECT_EQ(Track().samples.front(), 2 * (1'000 + kChunk) + 1);
+  EXPECT_EQ(Track().samples.front(), (2 * (1'000 + kChunk)) + 1);
   EXPECT_EQ(Track().samples,
             Counting(static_cast<int64_t>(Track().samples.front()),
                      static_cast<int64_t>(Track().samples.back())));
@@ -265,7 +268,7 @@ TEST_F(AudioSinkTest, FlushDropsWhatWasQueued) {
   EXPECT_FALSE(sink_.GetOutputLatency()->is_finite());
   pacer_->Run();
   ASSERT_EQ(script_->tracks.size(), 2U);
-  EXPECT_EQ(Track().samples.front(), 2 * 4'800 + 1);
+  EXPECT_EQ(Track().samples.front(), (2 * 4'800) + 1);
   EXPECT_EQ(sink_.Reopens(), 0);
 }
 
@@ -296,7 +299,7 @@ TEST_F(AudioSinkTest, StopReleasesTheTrackAndEndsTheSink) {
 TEST_F(AudioSinkTest, PlaysTheReferencePlayersAudioRing) {
   auto ring = std::make_shared<AudioRing>(2, kRate, kRate, false,
                                           [] { return int64_t{0}; });
-  std::vector<float> samples(2 * 960, 0.5F);
+  std::vector<float> samples(size_t{2} * 960, 0.5F);
   ASSERT_EQ(ring->Push(samples, MediaTime::FromMicroseconds(1'000'000),
                        20'000.0 / 960, 0, false),
             960U);

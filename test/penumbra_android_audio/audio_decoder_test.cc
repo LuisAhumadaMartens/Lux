@@ -13,9 +13,16 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/status/statusor.h"
 #include "fake_audio.h"
+#include "penumbra/android/audio_platform.h"
+#include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/encoded_sample.h"
+#include "penumbra/interface/encryption_info.h"
+#include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra_android_video/fake_codec.h"
@@ -33,7 +40,7 @@ class Recorder final : public DecoderCallbacks {
   }
 
   template <typename T>
-  std::vector<T> All() const {
+  [[nodiscard]] std::vector<T> All() const {
     std::vector<T> matching;
     for (const DecoderEvent& event : events) {
       if (const auto* detail = std::get_if<T>(&event.detail)) {
@@ -95,7 +102,7 @@ class AudioDecoderTest : public testing::Test {
         sequence_(std::make_shared<FakeSequence>()),
         recorder_(std::make_shared<Recorder>()) {}
 
-  absl::StatusOr<std::unique_ptr<Decoder>> Create(StreamConfig config) {
+  absl::StatusOr<std::unique_ptr<Decoder>> Create(const StreamConfig& config) {
     return AndroidAudioDecoder::Create(platform_, sequence_, "c2.test.decoder",
                                        config, 1, recorder_);
   }

@@ -67,7 +67,7 @@ class FakeTrack final : public AudioOutputTrack {
     const int64_t queued =
         record_->written -
         static_cast<int64_t>(record_->head - script_->initial_head);
-    const int64_t frames =
+    const auto frames =
         std::min<int64_t>({static_cast<int64_t>(interleaved.size() / channels),
                            script_->buffer_frames - queued,
                            static_cast<int64_t>(script_->max_write_frames)});

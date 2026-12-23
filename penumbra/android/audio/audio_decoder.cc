@@ -26,6 +26,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
 
 namespace penumbra::android {
@@ -424,8 +425,9 @@ class AndroidAudioDecoder::Core final
 };
 
 absl::StatusOr<std::unique_ptr<Decoder>> AndroidAudioDecoder::Create(
-    AudioCodecPlatform& platform, std::shared_ptr<CodecSequence> sequence,
-    std::string decoder_name, const StreamConfig& config, SeekTicket ticket,
+    AudioCodecPlatform& platform,
+    const std::shared_ptr<CodecSequence>& sequence, std::string decoder_name,
+    const StreamConfig& config, SeekTicket ticket,
     std::shared_ptr<DecoderCallbacks> callbacks) {
   if (sequence == nullptr || callbacks == nullptr) {
     return absl::InvalidArgumentError(
