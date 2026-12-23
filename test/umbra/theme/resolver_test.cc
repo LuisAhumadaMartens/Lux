@@ -146,6 +146,7 @@ TEST_F(ResolverTest, RegistersAThemeWhoseEveryContextPassesContrast) {
 }
 
 TEST_F(ResolverTest, EveryFixtureThemeRegistersAndSelectsInAllThreePalettes) {
+  colours_["color.accent.played"] = Quote("#80c0ff");
   for (const std::string name : {"harbour", "slate", "thread"}) {
     SCOPED_TRACE(name);
     const ThemeFiles files = FilesFor(
