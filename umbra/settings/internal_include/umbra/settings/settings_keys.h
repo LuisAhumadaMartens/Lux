@@ -285,6 +285,11 @@ enum class TextStyleSource {
   kPlatform,
 };
 
+enum class UiControlsIdle {
+  kHidden,
+  kProgress,
+};
+
 enum class UiControlsRtlLayout {
   kMirror,
   kMenusOnly,
@@ -309,6 +314,35 @@ enum class UiMotionReduce {
   kNever,
 };
 
+enum class UiProgressKnob {
+  kAlways,
+  kAwake,
+  kNever,
+};
+
+enum class UiProgressPreview {
+  kNone,
+  kTime,
+  kThumbnail,
+};
+
+enum class UiProgressRest {
+  kHidden,
+  kLine,
+  kBuffered,
+};
+
+enum class UiProgressSegments {
+  kNone,
+  kChapters,
+};
+
+enum class UiProgressWake {
+  kAlways,
+  kHover,
+  kProximity,
+};
+
 enum class UiSpatialNavigation {
   kAuto,
   kOn,
@@ -318,6 +352,14 @@ enum class UiSpatialNavigation {
 enum class UiThemeSignature {
   kOptional,
   kRequired,
+};
+
+enum class UiTimeMode {
+  kElapsedTotal,
+  kElapsedRemaining,
+  kSplitTotal,
+  kSplitRemaining,
+  kRemaining,
 };
 
 enum class VideoHdrMode {
@@ -564,35 +606,45 @@ inline constexpr Key<std::vector<std::string>> kTracksAudioPreferredLanguages{
     222};
 inline constexpr Key<absl::Duration> kUiControlsAutoHideMs{223};
 inline constexpr Key<std::vector<std::string>> kUiControlsHidden{224};
-inline constexpr Key<std::vector<std::string>> kUiControlsOrder{225};
-inline constexpr Key<UiControlsRtlLayout> kUiControlsRtlLayout{226};
-inline constexpr Key<absl::Duration> kUiControlsSeekStepMs{227};
-inline constexpr Key<double> kUiControlsVolumeStep{228};
-inline constexpr Key<bool> kUiDoubleTapSeekEnabled{229};
+inline constexpr Key<UiControlsIdle> kUiControlsIdle{225};
+inline constexpr Key<std::vector<std::string>> kUiControlsOrder{226};
+inline constexpr Key<UiControlsRtlLayout> kUiControlsRtlLayout{227};
+inline constexpr Key<absl::Duration> kUiControlsSeekStepMs{228};
+inline constexpr Key<double> kUiControlsVolumeStep{229};
+inline constexpr Key<bool> kUiDoubleTapSeekEnabled{230};
 inline constexpr Key<UiFullscreenLockOrientation> kUiFullscreenLockOrientation{
-    230};
-inline constexpr Key<UiFullscreenMode> kUiFullscreenMode{231};
-inline constexpr Key<bool> kUiFullscreenSwipeGesture{232};
-inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{233};
-inline constexpr Key<std::string> kUiLayoutDesktop{234};
-inline constexpr Key<std::string> kUiLayoutMobile{235};
-inline constexpr Key<std::string> kUiLayoutTv{236};
-inline constexpr Key<UiMotionReduce> kUiMotionReduce{237};
-inline constexpr Key<bool> kUiNowPlayingEnabled{238};
-inline constexpr Key<bool> kUiPipAutoEnter{239};
-inline constexpr Key<bool> kUiPipEnabled{240};
-inline constexpr Key<bool> kUiPipMirrorCaptions{241};
-inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{242};
-inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{243};
-inline constexpr Key<std::string> kUiThemeId{244};
-inline constexpr Key<std::vector<std::string>> kUiThemeOptions{245};
-inline constexpr Key<std::vector<std::string>> kUiThemePublishers{246};
-inline constexpr Key<UiThemeSignature> kUiThemeSignature{247};
-inline constexpr Key<std::int64_t> kUiThemeTrustMaxAgeDays{248};
-inline constexpr Key<std::string> kUiThemeTrustUpdateUrl{249};
-inline constexpr Key<absl::Duration> kUiTvSeekStepMs{250};
-inline constexpr Key<VideoHdrMode> kVideoHdrMode{251};
-inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{252};
+    231};
+inline constexpr Key<UiFullscreenMode> kUiFullscreenMode{232};
+inline constexpr Key<bool> kUiFullscreenSwipeGesture{233};
+inline constexpr Key<bool> kUiKeyboardShortcutsEnabled{234};
+inline constexpr Key<std::string> kUiLayoutDesktop{235};
+inline constexpr Key<std::string> kUiLayoutMobile{236};
+inline constexpr Key<std::string> kUiLayoutTv{237};
+inline constexpr Key<UiMotionReduce> kUiMotionReduce{238};
+inline constexpr Key<bool> kUiNowPlayingEnabled{239};
+inline constexpr Key<bool> kUiPipAutoEnter{240};
+inline constexpr Key<bool> kUiPipEnabled{241};
+inline constexpr Key<bool> kUiPipMirrorCaptions{242};
+inline constexpr Key<UiProgressKnob> kUiProgressKnob{243};
+inline constexpr Key<UiProgressPreview> kUiProgressPreview{244};
+inline constexpr Key<std::int64_t> kUiProgressProximityPx{245};
+inline constexpr Key<UiProgressRest> kUiProgressRest{246};
+inline constexpr Key<UiProgressSegments> kUiProgressSegments{247};
+inline constexpr Key<UiProgressWake> kUiProgressWake{248};
+inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{249};
+inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{250};
+inline constexpr Key<bool> kUiSurfaceGlassEnabled{251};
+inline constexpr Key<std::string> kUiThemeId{252};
+inline constexpr Key<std::vector<std::string>> kUiThemeOptions{253};
+inline constexpr Key<std::vector<std::string>> kUiThemePublishers{254};
+inline constexpr Key<UiThemeSignature> kUiThemeSignature{255};
+inline constexpr Key<std::int64_t> kUiThemeTrustMaxAgeDays{256};
+inline constexpr Key<std::string> kUiThemeTrustUpdateUrl{257};
+inline constexpr Key<UiTimeMode> kUiTimeMode{258};
+inline constexpr Key<std::vector<std::string>> kUiTimeToggle{259};
+inline constexpr Key<absl::Duration> kUiTvSeekStepMs{260};
+inline constexpr Key<VideoHdrMode> kVideoHdrMode{261};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{262};
 
 [[nodiscard]] Registry GetRegistry();
 
@@ -963,6 +1015,13 @@ struct EnumNames<TextStyleSource> {
 };
 
 template <>
+struct EnumNames<UiControlsIdle> {
+  static constexpr std::string_view kNames =
+      "hidden\n"
+      "progress\n";
+};
+
+template <>
 struct EnumNames<UiControlsRtlLayout> {
   static constexpr std::string_view kNames =
       "mirror\n"
@@ -995,6 +1054,45 @@ struct EnumNames<UiMotionReduce> {
 };
 
 template <>
+struct EnumNames<UiProgressKnob> {
+  static constexpr std::string_view kNames =
+      "always\n"
+      "awake\n"
+      "never\n";
+};
+
+template <>
+struct EnumNames<UiProgressPreview> {
+  static constexpr std::string_view kNames =
+      "none\n"
+      "time\n"
+      "thumbnail\n";
+};
+
+template <>
+struct EnumNames<UiProgressRest> {
+  static constexpr std::string_view kNames =
+      "hidden\n"
+      "line\n"
+      "buffered\n";
+};
+
+template <>
+struct EnumNames<UiProgressSegments> {
+  static constexpr std::string_view kNames =
+      "none\n"
+      "chapters\n";
+};
+
+template <>
+struct EnumNames<UiProgressWake> {
+  static constexpr std::string_view kNames =
+      "always\n"
+      "hover\n"
+      "proximity\n";
+};
+
+template <>
 struct EnumNames<UiSpatialNavigation> {
   static constexpr std::string_view kNames =
       "auto\n"
@@ -1007,6 +1105,16 @@ struct EnumNames<UiThemeSignature> {
   static constexpr std::string_view kNames =
       "optional\n"
       "required\n";
+};
+
+template <>
+struct EnumNames<UiTimeMode> {
+  static constexpr std::string_view kNames =
+      "elapsed_total\n"
+      "elapsed_remaining\n"
+      "split_total\n"
+      "split_remaining\n"
+      "remaining\n";
 };
 
 template <>

@@ -7,6 +7,7 @@
 #include <CoreMedia/CMSampleBuffer.h>
 #include <CoreMedia/CMTime.h>
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -81,62 +82,143 @@ uint64_t SampleBufferVideoFeed::Flush() {
   journal_.clear();
   journal_bytes_ = 0;
   journal_overflowed_ = false;
-  recovering_ = false;
   needs_key_frame_ = true;
   cursor_ = 0;
   return ++ticket_;
 }
 
-void SampleBufferVideoFeed::Submit(CMSampleBufferRef buffer, MediaTime now) {
-  if (MarkIfLate(buffer, now)) {
-    ++stats_.late;
+absl::Status SampleBufferVideoFeed::Status() const {
+  absl::Status status = renderer_.Status();
+  if (renderer_.RequiresFlushToResumeDecoding()) {
+    return absl::OkStatus();
   }
-  renderer_.Enqueue(buffer);
+  return status;
+}
+
+bool SampleBufferVideoFeed::Suspended() const {
+  return renderer_.RequiresFlushToResumeDecoding() &&
+         !renderer_.CanResumeDecoding();
 }
 
 absl::Status SampleBufferVideoFeed::BeginRecovery() {
   ++stats_.recoveries;
   renderer_.Flush();
+  cursor_ = 0;
   if (journal_overflowed_) {
     ++stats_.unrecoverable;
     journal_.clear();
     journal_bytes_ = 0;
     journal_overflowed_ = false;
     needs_key_frame_ = true;
-    recovering_ = false;
     ++ticket_;
     return absl::DataLossError(
         "The decoder session was lost and the frames since the last key frame "
         "are gone; restart "
         "from a key frame");
   }
-  recovering_ = !journal_.empty();
-  cursor_ = 0;
   return absl::OkStatus();
 }
 
-absl::Status SampleBufferVideoFeed::Resume(MediaTime now) {
-  while (cursor_ < journal_.size() && renderer_.ReadyForMoreMediaData()) {
-    Submit(journal_[cursor_].buffer.get(), now);
+void SampleBufferVideoFeed::Refeed(Entry& entry, MediaTime now) {
+  CMSampleBufferRef buffer = entry.buffer.get();
+  MarkIfLate(buffer, now);
+  renderer_.Enqueue(buffer);
+  if (entry.submitted) {
     ++stats_.refed;
+  } else {
+    ++stats_.enqueued;
+    entry.submitted = true;
+  }
+}
+
+absl::Status SampleBufferVideoFeed::Advance(MediaTime now) {
+  DropPassed(now);
+  if (renderer_.RequiresFlushToResumeDecoding()) {
+    if (!renderer_.CanResumeDecoding()) {
+      return absl::OkStatus();
+    }
+    if (absl::Status lost = BeginRecovery(); !lost.ok()) {
+      return lost;
+    }
+  }
+  while (cursor_ < journal_.size() && renderer_.ReadyForMoreMediaData()) {
+    Refeed(journal_[cursor_], now);
     ++cursor_;
   }
   if (cursor_ < journal_.size()) {
     return absl::ResourceExhaustedError(
         "The renderer is not ready for the frames being re-fed");
   }
-  recovering_ = false;
   return absl::OkStatus();
 }
 
-absl::Status SampleBufferVideoFeed::Pump(MediaTime now) {
-  if (!recovering_) {
-    return absl::OkStatus();
+void SampleBufferVideoFeed::DropBefore(size_t index) {
+  const auto end = journal_.begin() + static_cast<std::ptrdiff_t>(index);
+  for (auto entry = journal_.begin(); entry != end; ++entry) {
+    journal_bytes_ -= entry->bytes;
   }
-  if (absl::Status failure = renderer_.Status(); !failure.ok()) {
+  journal_.erase(journal_.begin(), end);
+  cursor_ -= std::min(cursor_, index);
+}
+
+void SampleBufferVideoFeed::DropPassed(MediaTime now) {
+  if (!now.is_finite()) {
+    return;
+  }
+  const CMTime playhead = ToCoreMediaTime(now);
+  size_t first_needed = 0;
+  for (size_t index = 1; index < journal_.size(); ++index) {
+    const CMTime start = CMSampleBufferGetOutputPresentationTimeStamp(
+        journal_[index].buffer.get());
+    if (journal_[index].key_frame && CMTIME_IS_NUMERIC(start) &&
+        CMTimeCompare(start, playhead) <= 0) {
+      first_needed = index;
+    }
+  }
+  DropBefore(first_needed);
+}
+
+bool SampleBufferVideoFeed::Record(CMSampleBufferRef buffer, bool key_frame) {
+  if (key_frame) {
+    journal_overflowed_ = false;
+    needs_key_frame_ = false;
+  }
+  if (journal_overflowed_) {
+    return false;
+  }
+  const size_t bytes = CMSampleBufferGetTotalSampleSize(buffer);
+  while (journal_bytes_ + bytes > config_.max_recovery_bytes &&
+         !journal_.empty()) {
+    size_t next_group = key_frame ? journal_.size() : 1;
+    while (next_group < journal_.size() && !journal_[next_group].key_frame) {
+      ++next_group;
+    }
+    if (!key_frame && next_group == journal_.size()) {
+      break;
+    }
+    DropBefore(next_group);
+  }
+  if (journal_bytes_ + bytes > config_.max_recovery_bytes) {
+    journal_overflowed_ = true;
+    journal_.clear();
+    journal_bytes_ = 0;
+    cursor_ = 0;
+    return false;
+  }
+  CFRetain(buffer);
+  journal_.push_back(Entry{.buffer = SampleBuffer(buffer),
+                           .bytes = bytes,
+                           .key_frame = key_frame,
+                           .submitted = false});
+  journal_bytes_ += bytes;
+  return true;
+}
+
+absl::Status SampleBufferVideoFeed::Pump(MediaTime now) {
+  if (absl::Status failure = Status(); !failure.ok()) {
     return failure;
   }
-  return Resume(now);
+  return Advance(now);
 }
 
 absl::Status SampleBufferVideoFeed::Enqueue(uint64_t ticket,
@@ -149,7 +231,7 @@ absl::Status SampleBufferVideoFeed::Enqueue(uint64_t ticket,
   if (buffer == nullptr) {
     return absl::InvalidArgumentError("A sample buffer is required");
   }
-  if (absl::Status failure = renderer_.Status(); !failure.ok()) {
+  if (absl::Status failure = Status(); !failure.ok()) {
     return failure;
   }
   const bool key_frame = IsKeyFrame(buffer);
@@ -157,40 +239,27 @@ absl::Status SampleBufferVideoFeed::Enqueue(uint64_t ticket,
     return absl::FailedPreconditionError(
         "The first sample after a flush must be a key frame");
   }
-  if (!recovering_ && renderer_.RequiresFlushToResumeDecoding()) {
-    if (absl::Status lost = BeginRecovery(); !lost.ok()) {
-      return lost;
-    }
+  if (absl::Status pending = Advance(now); !pending.ok()) {
+    return pending;
   }
-  if (recovering_) {
-    if (absl::Status pending = Resume(now); !pending.ok()) {
-      return pending;
-    }
-  }
-  if (!renderer_.ReadyForMoreMediaData()) {
+  const bool suspended = Suspended();
+  if (!suspended && !renderer_.ReadyForMoreMediaData()) {
     return absl::ResourceExhaustedError(
         "The renderer is not ready for more media data");
   }
-  if (key_frame) {
-    journal_.clear();
-    journal_bytes_ = 0;
-    journal_overflowed_ = false;
-    needs_key_frame_ = false;
-  }
-  const size_t bytes = CMSampleBufferGetTotalSampleSize(buffer);
-  if (!journal_overflowed_) {
-    if (journal_bytes_ + bytes > config_.max_recovery_bytes) {
-      journal_overflowed_ = true;
-      journal_.clear();
-      journal_bytes_ = 0;
-    } else {
-      CFRetain(buffer);
-      journal_.push_back(Entry{.buffer = SampleBuffer(buffer), .bytes = bytes});
-      journal_bytes_ += bytes;
+  const bool recorded = Record(buffer, key_frame);
+  if (!suspended) {
+    if (MarkIfLate(buffer, now)) {
+      ++stats_.late;
+    }
+    renderer_.Enqueue(buffer);
+    ++stats_.enqueued;
+    if (recorded) {
+      journal_.back().submitted = true;
+      cursor_ = journal_.size();
     }
   }
-  Submit(buffer, now);
-  ++stats_.enqueued;
+  DropPassed(now);
   return absl::OkStatus();
 }
 
