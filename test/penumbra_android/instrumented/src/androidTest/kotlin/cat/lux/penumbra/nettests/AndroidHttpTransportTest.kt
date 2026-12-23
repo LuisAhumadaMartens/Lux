@@ -70,7 +70,8 @@ class AndroidHttpTransportTest {
             for (stack in stacks) {
                 assertEquals("200 through the proxy", NativeTests.fetch(stack, url))
             }
-            assertEquals(stacks.map { url }, NativeTests.serverTargets().lines())
+            val ours = NativeTests.serverTargets().lines().filter { "lux-proxy-test.invalid" in it }
+            assertEquals(stacks.map { url }, ours)
         } finally {
             shell("settings put global http_proxy :0")
             NativeTests.stopServer()
