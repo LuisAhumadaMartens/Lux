@@ -398,6 +398,18 @@
       ]
     },
     {
+      "name": "Theme resolution",
+      "sources": [
+        "umbra/theme/animation_easing.cc",
+        "umbra/theme/animation_resolve.cc",
+        "umbra/theme/contrast.cc",
+        "umbra/theme/resolver.cc"
+      ],
+      "targets": [
+        "theme_resolver_fuzzer"
+      ]
+    },
+    {
       "name": "Theme SVG icons",
       "sources": [
         "umbra/theme/svg_attributes.cc",

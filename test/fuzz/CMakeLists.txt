@@ -184,14 +184,34 @@ lux_add_fuzz_target(
 lux_add_fuzz_target(
   NAME theme_manifest_fuzzer
   SOURCES theme_manifest_fuzzer/theme_manifest_fuzzer.cc
-  CORPUS theme_manifest_fuzzer/corpus
+  CORPUS theme_manifest_fuzzer/corpus ../../themes/classic
+    ../../design/contract/corpus
   LIBRARIES umbra::theme)
 
 lux_add_fuzz_target(
   NAME theme_svg_fuzzer
   SOURCES theme_svg_fuzzer/theme_svg_fuzzer.cc
-  CORPUS theme_svg_fuzzer/corpus
+  CORPUS theme_svg_fuzzer/corpus ../../themes/classic/icons
   LIBRARIES umbra::theme)
+
+lux_add_fuzz_target(
+  NAME theme_resolver_fuzzer
+  SOURCES theme_resolver_fuzzer/theme_resolver_fuzzer.cc
+  CORPUS theme_resolver_fuzzer/corpus ../../themes/classic
+    ../../design/contract/corpus
+  LIBRARIES umbra::theme)
+if(LUX_FUZZING)
+  foreach(_target IN ITEMS umbra_base umbra_theme)
+    target_compile_options(${_target} PRIVATE -O1)
+  endforeach()
+endif()
+foreach(_target IN ITEMS theme_resolver_fuzzer theme_resolver_fuzzer_replay)
+  if(TARGET ${_target})
+    target_compile_definitions(${_target} PRIVATE
+      LUX_FUZZ_OFFICIAL_THEME="${PROJECT_SOURCE_DIR}/themes/classic"
+      LUX_FUZZ_CORPUS_THEME="${PROJECT_SOURCE_DIR}/design/contract/corpus/base")
+  endif()
+endforeach()
 
 lux_add_fuzz_target(
   NAME mp4_demuxer_fuzzer
