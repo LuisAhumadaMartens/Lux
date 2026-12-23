@@ -6,7 +6,7 @@ import Network
 import UIKit
 import XCTest
 
-private final class ClipServer: Sendable {
+final class ClipServer: Sendable {
     private let listener: NWListener
     private let clip: Data
     private let queue = DispatchQueue(label: "cat.lux.tests.clip-server")
