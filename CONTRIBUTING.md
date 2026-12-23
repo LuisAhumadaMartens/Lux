@@ -444,6 +444,16 @@ a JDK, the Kotlin compiler and, on macOS, Swift; the tools are pinned in
 [Generated outputs](design/README.md#generated-outputs) explains the outputs,
 the unit mapping and colour handling, and lists the commands.
 
+### Official themes
+
+Official themes are folders under `themes/`, listed in order in `themes/index.json`; the first entry is the default
+look. Each folder holds `theme.json`, `tokens/`, `icons/`, `preview.svg` and `LICENCE`, and every file in it must
+pass `lux-theme check --strict`. The icons of a theme come from `design/icons/icons.json`: after changing that file,
+run `python3 tools/design/generate_theme_icons.py`, and `--check` fails on any difference. `python3
+tools/design/check_themes.py` checks the index against the folders; with `--tool <path to lux-theme>` it also runs
+the strict check on every listed theme. CI runs both whenever `design/`, `themes/` or `umbra/theme/` changes.
+[The theme folder reference](docs/architecture/theme-bundle.md) describes the format.
+
 ### Settings
 
 Settings are declared in `settings/schema/` and generate the committed C++ registry. After editing the schema,
@@ -641,6 +651,12 @@ that build them pass their HTML trees to the assembly step with `--subtree <rout
 other route or a collision with a documentation page. The weekly `Pages` run checks external links with retries.
 To run the same checks on demand without deploying, use `gh workflow run pages.yml --ref main`. The separate
 `Deploy Pages` workflow checks external links by default before publishing the site.
+
+[`tools/site/lychee.toml`](tools/site/lychee.toml) excludes the hosts that answer GitHub runner addresses with a
+refusal no site change can fix: GitHub's security pages return 404 to
+anonymous clients, cppreference.com and the Khronos registry return 403, gnu.org's old licence pages stall, and
+Google's Blogger hosts (`ads-developers.googleblog.com` and `testing.googleblog.com`) redirect runner addresses to a
+CAPTCHA page with a 429 status. Check any link to an excluded host by hand when you add it.
 
 The **Check documentation prose** job runs two more checks:
 

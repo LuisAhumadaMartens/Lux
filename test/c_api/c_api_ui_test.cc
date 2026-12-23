@@ -951,6 +951,30 @@ TEST_F(CApiUiTest, ControlRegistrationStopsAtSixtyFourControls) {
             LUX_STATUS_INVALID_ARGUMENT);
 }
 
+TEST_F(CApiUiTest, AdPlaybackIntentsPollProviderEffectsEvenWithIdleContent) {
+  const lux_ui_handle ui = CreateUi();
+  auto* driver = umbra::c_api::testing::FindUiDriver(ui);
+  ASSERT_NE(driver, nullptr);
+  driver->Dispatch(umbra::ui::AdBreakStarted{});
+  const auto pause = Intent(LUX_UI_INTENT_PAUSE);
+  const auto play = Intent(LUX_UI_INTENT_PLAY);
+  ASSERT_EQ(lux_ui_dispatch(ui, &play), LUX_STATUS_OK);
+  EXPECT_FALSE(Poll(ui).available);
+  ASSERT_EQ(lux_ui_dispatch(ui, &pause), LUX_STATUS_OK);
+  const Polled held = Poll(ui);
+  ASSERT_TRUE(held.available);
+  EXPECT_EQ(held.effect.kind, static_cast<uint32_t>(LUX_UI_EFFECT_AD_PAUSE));
+  driver->Dispatch(umbra::ui::AdPlaybackPaused{});
+  ASSERT_EQ(lux_ui_dispatch(ui, &pause), LUX_STATUS_OK);
+  EXPECT_FALSE(Poll(ui).available);
+  ASSERT_EQ(lux_ui_dispatch(ui, &play), LUX_STATUS_OK);
+  const Polled resumed = Poll(ui);
+  ASSERT_TRUE(resumed.available);
+  EXPECT_EQ(resumed.effect.kind,
+            static_cast<uint32_t>(LUX_UI_EFFECT_AD_RESUME));
+  EXPECT_GT(resumed.effect.sequence, held.effect.sequence);
+}
+
 TEST_F(CApiUiTest, ACustomControlIsHiddenDuringAnAdBreak) {
   const lux_ui_handle ui = CreateUi();
   constexpr std::string_view kName = "share";
@@ -1062,8 +1086,12 @@ class CApiUiThemeTest : public CApiUiTest {
         manifest, contract, PassingColours());
     for (auto& [path, content] : files) {
       if (path.starts_with("icons/") && path.ends_with(".svg")) {
-        content =
-            R"(<svg viewBox="0 0 24 24"><path d="M2 2L22 2L22 22Z"/></svg>)";
+        constexpr std::string_view kFixture = R"(d="M 1 1 L 5 1 L 5 5 Z")";
+        constexpr std::string_view kTriangle = R"(d="M2 2L22 2L22 22Z")";
+        for (std::size_t at = content.find(kFixture); at != std::string::npos;
+             at = content.find(kFixture, at + kTriangle.size())) {
+          content.replace(at, kFixture.size(), kTriangle);
+        }
       }
     }
     std::vector<umbra::theme::Diagnostic> diagnostics;

@@ -35,6 +35,8 @@ enum class TextTrackListEventType : uint8_t {
 
 enum class AssCuePlacement : uint8_t { kNotAss, kAligned, kPositioned };
 
+enum class CueRegionMode : uint8_t { kPlaced, kStacked, kScrollUp };
+
 struct StyledTextRun {
   std::string text;
   std::string voice;
@@ -87,6 +89,7 @@ struct TextCue {
   double region_width_percent = 100.0;
   double region_height_percent = 100.0;
   bool vertical_growing_right = false;
+  CueRegionMode region_mode = CueRegionMode::kPlaced;
 };
 
 struct BitmapCue {

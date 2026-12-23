@@ -5,7 +5,8 @@ from require_ci_jobs import validation_error
 
 ALWAYS = {"changes", "actionlint", "attribution", "settings", "conformance",
           "compatibility"}
-CHEAP = {"format", "tokens", "tokens_swift", "tokens_validate", "prose", "site"}
+CHEAP = {"format", "tokens", "tokens_swift", "tokens_validate", "themes_official", "prose",
+         "site"}
 HEAVY = {"tidy", "build", "sanitizers", "fuzz", "windows", "av_sync", "wasm",
          "cpp-reference", "licence", "conformance-remote"}
 FLAGS = ("cxx", "av_sync", "wasm", "cpp_reference", "tokens", "site")

@@ -82,11 +82,13 @@ void AdUiBridge::OnProviderEvent(const ads::AdProviderEvent& event) {
       break;
     case Type::kAdPause:
       if (in_ad_mode_) {
+        awaiting_first_progress_ = false;
         dispatch_ui_(ui::AdPlaybackPaused{});
       }
       break;
     case Type::kAdResume:
       if (in_ad_mode_) {
+        awaiting_first_progress_ = false;
         dispatch_ui_(ui::AdPlaybackResumed{});
       }
       break;
@@ -117,6 +119,14 @@ bool AdUiBridge::OnHostEffect(const ui::Effect& effect) {
     ReportRefusal("click", provider_.ClickAd());
     return true;
   }
+  if (std::holds_alternative<ui::AdPauseRequested>(effect)) {
+    ReportRefusal("pause", provider_.PauseAd());
+    return true;
+  }
+  if (std::holds_alternative<ui::AdResumeRequested>(effect)) {
+    ReportRefusal("resume", provider_.ResumeAd());
+    return true;
+  }
   return false;
 }
 
@@ -125,7 +135,7 @@ void AdUiBridge::LeaveAdMode() {
     return;
   }
   in_ad_mode_ = false;
-  playing_ = false;
+  awaiting_first_progress_ = false;
   skip_available_ = false;
   countdown_seconds_ = 0;
   skip_offset_ = penumbra::TimeDelta::Unknown();
@@ -134,7 +144,7 @@ void AdUiBridge::LeaveAdMode() {
 
 void AdUiBridge::EnterAd(const ads::AdProviderEvent& event, bool started) {
   in_ad_mode_ = true;
-  playing_ = false;
+  awaiting_first_progress_ = true;
   skip_available_ = false;
   skip_offset_ = started ? event.skip_offset : penumbra::TimeDelta::Unknown();
   countdown_seconds_ = SecondsUntil(skip_offset_, penumbra::TimeDelta::Zero());
@@ -153,8 +163,8 @@ void AdUiBridge::OnProgress(const ads::AdProviderEvent& event) {
   if (!in_ad_mode_) {
     return;
   }
-  if (!playing_) {
-    playing_ = true;
+  if (awaiting_first_progress_) {
+    awaiting_first_progress_ = false;
     dispatch_ui_(ui::AdPlaybackStarted{});
   }
   const std::int64_t remaining = SecondsUntil(skip_offset_, event.current_time);
