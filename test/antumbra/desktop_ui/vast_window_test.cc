@@ -56,24 +56,20 @@ std::string Creative(std::string_view origin,
       <Tracking event="resume">$0resume</Tracking>
       <Tracking event="complete">$0complete</Tracking>
     </TrackingEvents>
-    <VideoClicks><ClickThrough>$0landing</ClickThrough></VideoClicks>
+    <VideoClicks><ClickThrough>$0landing</ClickThrough>$5</VideoClicks>
     <MediaFiles><MediaFile delivery="$2" type="$3" width="160" height="90" codec="$4">
       $0$1
     </MediaFile></MediaFiles>
-    $5
   </Linear></Creative></Creatives>
 </InLine></Ad></VAST>)xml",
                           origin, path, delivery, mime, codec, clicks);
 }
 
 std::string Clickable(std::string_view origin) {
-  return Creative(origin, "progressive_faststart.mp4", "progressive",
-                  "video/mp4", "avc1.4d401e",
-                  absl::Substitute(R"xml(<VideoClicks>
-      <ClickThrough>$0landing</ClickThrough>
-      <ClickTracking>$0click</ClickTracking>
-    </VideoClicks>)xml",
-                                   origin));
+  return Creative(
+      origin, "progressive_faststart.mp4", "progressive", "video/mp4",
+      "avc1.4d401e",
+      absl::Substitute("<ClickTracking>$0click</ClickTracking>", origin));
 }
 
 SDL_Event MouseButton(SDL_EventType type, float x, float y) {
