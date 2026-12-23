@@ -287,6 +287,29 @@ TEST(RasteriseIcon, RejectsDashPatternsThatAreTooFine) {
   EXPECT_EQ(status.code(), absl::StatusCode::kResourceExhausted);
 }
 
+TEST(RasteriseIcon, RejectsDashesTooSmallToAdvance) {
+  const auto status =
+      RenderStatus(Svg("0 0 8 8",
+                       "<path d='M0 4H8' fill='none' stroke='currentColor' "
+                       "stroke-dasharray='1e-30'/>"),
+                   8, 8);
+  EXPECT_EQ(status.code(), absl::StatusCode::kResourceExhausted) << status;
+}
+
+TEST(RasteriseIcon, RejectsStrokesOutsideTheCoordinateRange) {
+  for (const std::string_view stroke :
+       {"stroke-width='1e308'", "stroke-width='1e200'",
+        "stroke-dasharray='1e308 1e308'",
+        "stroke-dasharray='1' stroke-dashoffset='1e308'"}) {
+    const auto status = RenderStatus(
+        Svg("0 0 8 8", absl::StrCat("<path d='M0 4H8L4 8' fill='none' "
+                                    "stroke='currentColor' ",
+                                    stroke, "/>")),
+        16, 16);
+    EXPECT_EQ(status.code(), absl::StatusCode::kInvalidArgument) << stroke;
+  }
+}
+
 TEST(RasteriseIcon, ScalesStrokeWidthWithTheIcon) {
   const std::string svg = Svg(
       "0 0 10 10",

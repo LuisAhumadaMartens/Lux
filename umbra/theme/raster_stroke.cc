@@ -15,6 +15,7 @@ namespace umbra::theme {
 namespace {
 
 constexpr size_t kMaxDashPieces = size_t{1} << 16;
+constexpr size_t kMaxDashSwitches = 4 * kMaxDashPieces;
 constexpr double kPi = std::numbers::pi;
 constexpr double kMinArcStep = 0.01;
 constexpr double kParallel = 1.0e-9;
@@ -23,6 +24,10 @@ double Dot(Vec2 a, Vec2 b) { return (a.x * b.x) + (a.y * b.y); }
 double Cross(Vec2 a, Vec2 b) { return (a.x * b.y) - (a.y * b.x); }
 double Length(Vec2 a) { return std::hypot(a.x, a.y); }
 Vec2 Left(Vec2 d) { return {.x = -d.y, .y = d.x}; }
+
+bool Measurable(double value) {
+  return std::isfinite(value) && std::abs(value) <= kMaxRasterCoordinate;
+}
 
 Vec2 Direction(Vec2 from, Vec2 to) {
   const Vec2 d = to - from;
@@ -270,6 +275,10 @@ class Dasher {
         }
         return;
       }
+      if (++switches_ > kMaxDashSwitches) {
+        status_ = absl::ResourceExhaustedError("dash pattern is too fine");
+        return;
+      }
       position += remaining_;
       const Vec2 at = position >= length ? b : a + d * position;
       if (on_) {
@@ -332,6 +341,7 @@ class Dasher {
   bool on_ = true;
   bool piece_dot_ = false;
   bool switched_ = false;
+  size_t switches_ = 0;
   Polyline piece_;
   std::vector<Polyline> pieces_;
   absl::Status status_;
@@ -343,6 +353,10 @@ absl::StatusOr<Rings> StrokeLines(const std::vector<Polyline>& lines,
                                   const StrokeStyle& style) {
   if (!(style.width > 0)) {
     return Rings{};
+  }
+  if (!Measurable(style.width) || !std::isfinite(style.dash_offset) ||
+      !std::ranges::all_of(style.dashes, Measurable)) {
+    return absl::InvalidArgumentError("stroke geometry is out of range");
   }
   std::vector<Polyline> source = lines;
   std::vector<double> pattern = style.dashes;
