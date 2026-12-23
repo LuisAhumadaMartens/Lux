@@ -165,7 +165,8 @@ event struct does not carry them. This includes `ErrorEvent.error` and `WarningE
 ## Settings and Penumbra registration
 
 Settings get and set are bound through `lux_settings_get` and `lux_settings_set`. The app layer and the user reset
-are bound through `lux_settings_set_app` and `lux_settings_reset_user`.
+are bound through `lux_settings_set_app` and `lux_settings_reset_user`. `LuxSettings`, generated from the
+settings schema, adds a typed key for each setting that applies to iOS, iPadOS or tvOS.
 Penumbra registration is excluded: the current C ABI creates the reference player with an unavailable
 factory, and no Apple port registration entry point exists in the dependency branch. The Swift wrapper
 exposes player creation and reports unsupported operations through `LuxError.unsupported`.
