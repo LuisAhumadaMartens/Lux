@@ -1,5 +1,5 @@
 const SECTION_NAMES = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
-const SIZE_CHANGED = 1 << 9;
+const SIZE_CHANGED = 1 << 11;
 const MAPPED_KEYS = new Set([
   "Space", "k", "j", "l", "m", "f", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "Escape", "Tab", "Shift+Tab",
 ]);

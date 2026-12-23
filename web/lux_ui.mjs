@@ -107,7 +107,7 @@ const statusBufferTooSmall = 4;
 
 const configSize = 12;
 const intentSize = 24;
-const frameSize = 96;
+const frameSize = 16 + ((LuxUiSizeSection.SIZE + 1) * 8);
 const effectSize = 24;
 const initialTextCapacity = 4096;
 const int32Min = -(2 ** 31);
