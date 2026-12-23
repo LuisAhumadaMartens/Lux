@@ -80,6 +80,19 @@ penumbra::StreamConfig VideoStreamConfig() {
   return stream;
 }
 
+lux_ui_ad_event AdEvent(uint32_t type, uint32_t flags = 0, double position = -1,
+                        double skip_offset = -1) {
+  lux_ui_ad_event event{};
+  event.struct_size = sizeof(event);
+  event.type = type;
+  event.flags = flags;
+  event.pod_position = 1;
+  event.pod_size = 3;
+  event.position_seconds = position;
+  event.skip_offset_seconds = skip_offset;
+  return event;
+}
+
 lux_ui_intent Intent(uint32_t kind, int32_t argument = 0, double value = 0) {
   lux_ui_intent intent{};
   intent.struct_size = sizeof(intent);
@@ -978,6 +991,87 @@ TEST_F(CApiUiTest, AdPlaybackIntentsPollProviderEffectsEvenWithIdleContent) {
   EXPECT_EQ(resumed.effect.kind,
             static_cast<uint32_t>(LUX_UI_EFFECT_AD_RESUME));
   EXPECT_GT(resumed.effect.sequence, held.effect.sequence);
+}
+
+TEST_F(CApiUiTest, ReportedAdEventsDriveAdMode) {
+  const lux_ui_handle ui = CreateUi();
+  constexpr uint32_t kFlags = LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI;
+  const auto start = AdEvent(LUX_UI_AD_EVENT_AD_START, kFlags, -1, 5);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &start), LUX_STATUS_OK);
+  Take(ui);
+  std::string modes = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(modes, R"("ad":{"active":true)")) << modes;
+  EXPECT_TRUE(Has(modes, R"("skip":"waiting")")) << modes;
+  EXPECT_TRUE(Has(modes, R"("countdown_seconds":5)")) << modes;
+  EXPECT_TRUE(Has(modes, R"("pod_index":2,"pod_size":3)")) << modes;
+
+  const auto progress = AdEvent(LUX_UI_AD_EVENT_PROGRESS, kFlags, 2.5);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &progress), LUX_STATUS_OK);
+  Take(ui);
+  modes = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(modes, R"("phase":"playing")")) << modes;
+  EXPECT_TRUE(Has(modes, R"("countdown_seconds":3)")) << modes;
+
+  const auto skippable = AdEvent(LUX_UI_AD_EVENT_SKIPPABLE_STATE_CHANGE,
+                                 kFlags | LUX_UI_AD_FLAG_SKIPPABLE);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &skippable), LUX_STATUS_OK);
+  Take(ui);
+  modes = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(modes, R"("skip":"available")")) << modes;
+
+  uint8_t handled = 0;
+  ASSERT_EQ(lux_ui_dispatch_key(ui, "k", 1, &handled), LUX_STATUS_OK);
+  EXPECT_EQ(handled, 1);
+  Polled polled = Poll(ui);
+  ASSERT_TRUE(polled.available);
+  EXPECT_EQ(polled.effect.kind, static_cast<uint32_t>(LUX_UI_EFFECT_AD_PAUSE));
+  uint8_t paused = 0;
+  ASSERT_EQ(lux_player_get_paused(player_handle_, &paused), LUX_STATUS_OK);
+  EXPECT_EQ(paused, 1);
+
+  const auto pause = AdEvent(LUX_UI_AD_EVENT_PAUSE, kFlags);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &pause), LUX_STATUS_OK);
+  ASSERT_EQ(lux_ui_dispatch_key(ui, "k", 1, &handled), LUX_STATUS_OK);
+  polled = Poll(ui);
+  ASSERT_TRUE(polled.available);
+  EXPECT_EQ(polled.effect.kind, static_cast<uint32_t>(LUX_UI_EFFECT_AD_RESUME));
+  const auto resume = AdEvent(LUX_UI_AD_EVENT_RESUME, kFlags);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &resume), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("phase":"playing")"));
+
+  const auto end = AdEvent(LUX_UI_AD_EVENT_BREAK_END);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &end), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("ad":{"active":false)"));
+}
+
+TEST_F(CApiUiTest, ABreakStartOffersNoSkipUntilTheCreativeStarts) {
+  const lux_ui_handle ui = CreateUi();
+  const auto start = AdEvent(LUX_UI_AD_EVENT_BREAK_START,
+                             LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP, -1, 5);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &start), LUX_STATUS_OK);
+  Take(ui);
+  const std::string modes = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(modes, R"("ad":{"active":true)")) << modes;
+  EXPECT_TRUE(Has(modes, R"("skip":"not_skippable")")) << modes;
+  EXPECT_TRUE(Has(modes, R"("phase":"loading")")) << modes;
+}
+
+TEST_F(CApiUiTest, AdEventsValidateTheirArguments) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_EQ(lux_ui_report_ad_event(ui, nullptr), LUX_STATUS_INVALID_ARGUMENT);
+  auto event = AdEvent(LUX_UI_AD_EVENT_BREAK_START);
+  event.struct_size = sizeof(event) - 1U;
+  EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
+  event = AdEvent(LUX_UI_AD_EVENT_BREAK_END + 1);
+  EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
+  event = AdEvent(LUX_UI_AD_EVENT_BREAK_START, 8);
+  EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(Take(ui).changed_sections, 0U);
+  event = AdEvent(LUX_UI_AD_EVENT_BREAK_START);
+  EXPECT_EQ(lux_ui_report_ad_event(0, &event), LUX_STATUS_INVALID_HANDLE);
 }
 
 TEST_F(CApiUiTest, ACustomControlIsHiddenDuringAnAdBreak) {

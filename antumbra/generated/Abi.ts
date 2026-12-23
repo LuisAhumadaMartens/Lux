@@ -253,6 +253,22 @@ export enum LuxUiTriState {
   Unchanged = 2,
 }
 
+export enum LuxUiAdEvent {
+  BreakStart = 0,
+  AdStart = 1,
+  Progress = 2,
+  SkippableStateChange = 3,
+  Pause = 4,
+  Resume = 5,
+  BreakEnd = 6,
+}
+
+export enum LuxUiAdFlag {
+  Skippable = 1,
+  ProviderRendersUi = 2,
+  ProviderOwnsSkip = 4,
+}
+
 export enum LuxUiEffect {
   RequestPresentation = 0,
   BackToApp = 1,

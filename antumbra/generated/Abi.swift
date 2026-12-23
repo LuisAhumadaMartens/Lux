@@ -253,6 +253,22 @@ public enum LuxUiTriState: UInt32 {
   case unchanged = 2
 }
 
+public enum LuxUiAdEvent: UInt32 {
+  case breakStart = 0
+  case adStart = 1
+  case progress = 2
+  case skippableStateChange = 3
+  case pause = 4
+  case resume = 5
+  case breakEnd = 6
+}
+
+public enum LuxUiAdFlag: UInt32 {
+  case skippable = 1
+  case providerRendersUi = 2
+  case providerOwnsSkip = 4
+}
+
 public enum LuxUiEffect: UInt32 {
   case requestPresentation = 0
   case backToApp = 1

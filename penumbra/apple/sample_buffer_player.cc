@@ -1020,7 +1020,11 @@ absl::Status ValidateConfig(
   if (config.input_mode != InputMode::kSamples) {
     return absl::UnimplementedError("the player takes samples only");
   }
-  if (config.output_mode.has_value() &&
+  const bool has_video =
+      std::ranges::any_of(config.streams, [](const StreamConfig& stream) {
+        return stream.info.type() == StreamType::kVideo;
+      });
+  if (has_video && config.output_mode.has_value() &&
       *config.output_mode != OutputMode::kPunchOut) {
     return absl::UnimplementedError(
         "the sample-buffer player presents video in punch-out mode only");
@@ -1058,7 +1062,7 @@ absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
       return absl::UnimplementedError(
           "encrypted streams need the media key path");
     }
-    if (type == StreamType::kVideo &&
+    if (type == StreamType::kVideo && config.output_mode.has_value() &&
         stream.output_mode != OutputMode::kPunchOut) {
       return absl::UnimplementedError(
           "the sample-buffer player presents video in punch-out mode only");

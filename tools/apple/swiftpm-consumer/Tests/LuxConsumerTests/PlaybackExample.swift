@@ -2,7 +2,7 @@ import LuxConsumer
 
 @MainActor
 func startPlayback(_ player: LuxPlayer, source: String) async throws -> Task<Void, Never> {
-    try player.setSetting("true", for: "text.enabled")
+    try player.setSetting(true, for: LuxSettings.textEnabled)
     try player.setSource(source)
     let events = player.events
     let observer = Task { @MainActor in

@@ -94,7 +94,7 @@ runs only on the control sequence, and a platform callback only posts a task to 
 
 | Piece | Behaviour |
 |-------|-----------|
-| Streams | One video stream in punch-out mode and one audio stream at most. H.264, HEVC and AV1 video and AAC, AC-3 and E-AC-3 audio, as far as the conversions go. Text streams, fragments, encrypted streams and a committed texture mode return `Unimplemented` at creation or write. |
+| Streams | One video stream in punch-out mode and one audio stream at most. H.264, HEVC and AV1 video and AAC, AC-3 and E-AC-3 audio, as far as the conversions go. Text streams, fragments, encrypted streams and a committed texture mode with video return `Unimplemented` at creation or write. A committed output mode concerns video, so a player with audio alone accepts `texture`, the mode its audio answers. |
 | Clock | The synchroniser. `GetSnapshot` reads it, `Seek` and `Flush` set it with `Hold`, and the controller decides when it runs. |
 | States | `PresentationController` with a video preroll of one sample, an audio preroll of 200 ms and a high watermark of `enqueue_ahead`. The events are those of the reference player. |
 | Grants | Sized from the missing time and the duration of the last sample, at most 30 video or 48 audio samples, and withheld while a full grant waits in the staging list. |
@@ -121,6 +121,7 @@ through the C ABI.
 | --- | --- |
 | Players | One player at a time. `CreatePlayer` builds a `SampleBufferSession` for the streams of the configuration (video, audio or both) with the session factory, hands it to `CreateSampleBufferPlayer` and wraps the result in a lease. A second player fails with `ResourceExhausted` until the first is destroyed. |
 | Display layer | `GetApplePlayerDisplayLayer(player)` returns the `AVSampleBufferDisplayLayer` of a player of this port, or null. The player retains it, so it outlives the session. |
+| Video output | `Port::SetVideoOutput` takes the host `CALayer*` and shows the layer of the current player inside it, as the [port contract](port-contract.md#video-output) describes. |
 | Control runner | The embedder's runner, set with `SetControlTaskRunner`. A port with none creates a serial dispatch queue on demand. A player cannot be created before one exists. |
 | Capabilities | The `AppleCapabilityProvider` answers, except that a supported video stream offers punch-out only, as ADR-0067 requires. `CanChangeType` is false for punch-out video, so Umbra recreates the player when the codec parameters change. |
 | Components | There are no decoder candidates, and the decoder and sink factories return `Unimplemented`: the renderers are the decoder and the output. |
