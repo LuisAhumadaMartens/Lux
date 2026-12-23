@@ -639,6 +639,7 @@ class AvPlayerUrlPlayer::Impl : public std::enable_shared_from_this<Impl> {
     }
     [player_ pause];
     layer_.player = nil;
+    [layer_ removeFromSuperlayer];
     [player_ replaceCurrentItemWithPlayerItem:nil];
   }
 

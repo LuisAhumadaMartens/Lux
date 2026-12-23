@@ -18,8 +18,9 @@ cmake --workflow --preset apple-xcframework
 The result is `build/apple/Lux.xcframework`. Each framework slice contains the static Lux archive, the
 public C ABI header, a Clang module map and `PrivacyInfo.xcprivacy`. The archive includes the C ABI target and
 its static link dependencies as resolved by CMake, not unrelated archives from previous builds, pre-linked into one
-object as described in [Exported symbols](#exported-symbols). The Apple
-playback port and IMA provider are separate work items; the SwiftUI control overlay is described in
+object as described in [Exported symbols](#exported-symbols). Every slice is built with `LUX_PORT=apple`, so
+`lux_player_create` returns a player that plays through the [Apple port](apple-sample-buffers.md). The IMA provider is
+a separate work item; the SwiftUI control overlay and video view are described in
 [SwiftUI renderer](swiftui-renderer.md). This package exposes the experimental C ABI defined by [ADR-0038](../adr/0038-sdk-bindings-through-a-public-c-abi.md).
 
 The slice configure presets are also available individually for local work: `apple-ios-arm64`,
@@ -106,7 +107,8 @@ Pre-linking also keeps one copy of each template and inline definition instead o
 made each slice about 30% smaller when compressed. The optimisation level is unchanged and local symbol names are
 kept for crash reports. The object keeps its subsections, so an app that links with `-dead_strip` still drops the
 functions it does not use. An app that links without it now carries the whole engine, and every system framework
-that any part of the engine refers to must be linked. The module map declares them: `libc++` and CoreFoundation.
+that any part of the engine refers to must be linked. The module map declares them: `libc++`, and the Apple
+frameworks that the engine and its port use.
 
 ## API conformance on the simulators
 
