@@ -397,6 +397,9 @@ public final class LuxPlayer {
     func refreshState() {
         guard handle != 0 else { return }
         observedState?.refresh(from: self)
+        if handle == 0 {
+            observedState?.refresh(from: nil)
+        }
     }
 
     package var rawHandle: lux_handle { handle }

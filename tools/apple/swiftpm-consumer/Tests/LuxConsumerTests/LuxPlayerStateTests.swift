@@ -43,6 +43,7 @@ final class LuxPlayerStateTests: XCTestCase {
         XCTAssertTrue(state.duration.isNaN, file: file, line: line)
         XCTAssertTrue(state.isPaused, file: file, line: line)
         XCTAssertNil(state.mediaError, file: file, line: line)
+        XCTAssertTrue(state.currentAdBreakTime.isNaN, file: file, line: line)
         XCTAssertEqual(state.audioTracks, [], file: file, line: line)
         XCTAssertEqual(state.videoTracks, [], file: file, line: line)
         XCTAssertEqual(state.buffered, [], file: file, line: line)

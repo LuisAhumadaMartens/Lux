@@ -33,7 +33,7 @@ public final class LuxPlayerState {
     public private(set) var contentTime = 0.0
     public private(set) var adBreaks: [LuxAdBreak] = []
     public private(set) var currentAdBreak: LuxAdBreak?
-    public private(set) var currentAdBreakTime = 0.0
+    public private(set) var currentAdBreakTime = Double.nan
     public private(set) var canSkipAdBreak = false
 
     init() {}
@@ -68,7 +68,7 @@ public final class LuxPlayerState {
         set(\.contentTime) { try player?.contentTime ?? 0 }
         set(\.adBreaks) { try player?.adBreaks ?? [] }
         set(\.currentAdBreak) { try player?.currentAdBreak }
-        set(\.currentAdBreakTime) { try player?.currentAdBreakTime ?? 0 }
+        set(\.currentAdBreakTime) { try player?.currentAdBreakTime ?? .nan }
         set(\.canSkipAdBreak) { try player?.canSkipAdBreak ?? false }
     }
 
