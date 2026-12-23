@@ -368,9 +368,9 @@ theme is active, and every rule above applies unchanged. When it is set, `umbra:
 
 `LayoutSelector` in `umbra/theme/layout.h` chooses the layout. An empty `ui.layout.<class>` selects the manifest's
 `layoutDefaults` entry for the class, whatever the key order of `layouts`. A named layout must exist and serve the class.
-A failed selection returns a diagnostic with the rule `theme.layout.select` and keeps the previous layout. The settings
-keys that feed it arrive with the theme settings layer. The layout section is not yet one of the sections the C ABI
-projects; the projection belongs to the theming programme's C ABI issue.
+A failed selection returns a diagnostic with the rule `theme.layout.select` and keeps the previous layout. The C ABI
+selects the layout when a theme attaches and again when a `ui.layout.<class>` setting changes, and publishes the result
+as the [`layout` section](ui-projection.md#layout). The theme's own settings layer is not applied yet.
 
 ### Progress track, time display and idle state
 
