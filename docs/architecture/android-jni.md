@@ -64,10 +64,10 @@ fails CI.
 ## Tests
 
 [`LuxPlayerBindingsTest`](../../antumbra/android/core/src/androidTest/kotlin/cat/lux/core/LuxPlayerBindingsTest.kt)
-runs on the 16 KB page-size emulator in the `android-smoke` job with CheckJNI enabled. The job fails when logcat
-contains `JNI DETECTED ERROR`. The tests cover the version handshake, status and error code parity, property
-and settings round trips, exception mapping (wrong thread, bad index, stale handle), use after close, the leak
-check and event delivery on the main looper.
+runs with CheckJNI enabled on every image of the [emulator matrix](android-packaging.md#emulator-tests). CheckJNI
+aborts the process on a JNI error, which fails the run. The tests cover the version handshake, status and error
+code parity, property and settings round trips, exception mapping (wrong thread, bad index, stale handle), use
+after close, the leak check and event delivery on the main looper.
 
 The `androidTest` dependencies (`androidx.test:runner`, `androidx.test.ext:junit` and `junit`) are
 test-only and are not packaged into the AAR.

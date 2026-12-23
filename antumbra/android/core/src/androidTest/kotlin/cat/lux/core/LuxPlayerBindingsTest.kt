@@ -83,12 +83,13 @@ class LuxPlayerBindingsTest {
                 assertEquals(0.5, player.defaultPlaybackRate, 0.0)
                 player.preload = LuxPreload.Metadata
                 assertEquals(LuxPreload.Metadata, player.preload)
+                assertNull(player.error)
                 player.source = "https://example.test/video.mp4"
                 assertEquals("https://example.test/video.mp4", player.source)
                 assertTrue(player.paused)
                 assertFalse(player.ended)
                 assertTrue(player.buffered.isEmpty())
-                assertNull(player.error)
+                assertEquals(ErrorCode.CodecUnsupported, player.error?.code)
                 assertNull(player.startDateMillis)
                 assertNull(player.liveLatency)
                 assertNotNull(player.statistics)

@@ -375,6 +375,9 @@ public final class LuxPlayer {
     private var drainObservers: [UUID: @MainActor () -> Void] = [:]
     private var nextPlayRequest: UInt64 = 1
     private var playContinuations: [UInt64: CheckedContinuation<Void, any Error>] = [:]
+    private var nextLoadRequest: UInt64 = 1
+    private var pendingLoad: (request: UInt64, continuation: CheckedContinuation<Void, any Error>)?
+    private static let networkIdle: UInt32 = 1
 
     package var rawHandle: lux_handle { handle }
 
@@ -496,6 +499,7 @@ public final class LuxPlayer {
         for continuation in playContinuations.values {
             continuation.resume(throwing: LuxPlayError(reason: .aborted))
         }
+        pendingLoad?.continuation.resume(throwing: Self.abortedLoad)
         if handle != 0 {
             let status = lux_player_destroy(handle)
             if status == LUX_STATUS_WRONG_THREAD {
@@ -515,6 +519,7 @@ public final class LuxPlayer {
         if !playContinuations.isEmpty {
             deliverQueuedEntries(discardEvents: true)
         }
+        settlePendingLoad()
         try Self.check(lux_player_destroy(handle))
         handle = 0
         if let notificationID {
@@ -534,6 +539,7 @@ public final class LuxPlayer {
         }
         metadataContinuations.removeAll()
         failPendingPlays(with: LuxPlayError(reason: .aborted))
+        abortPendingLoad()
     }
 
     public var source: String {
@@ -551,15 +557,73 @@ public final class LuxPlayer {
 
     public func setSource(_ source: String) throws {
         try settlePlaysBeforeLoad()
+        settlePendingLoad()
         let bytes = Array(source.utf8)
         try bytes.withUnsafeBufferPointer { buffer in
             try Self.check(lux_player_set_source(handle, buffer.baseAddress, buffer.count))
         }
+        abortPendingLoad()
     }
 
     public func load() throws {
         try settlePlaysBeforeLoad()
+        settlePendingLoad()
         try Self.check(lux_player_load(handle))
+        abortPendingLoad()
+    }
+
+    public func load(_ source: String) async throws {
+        let request = nextLoadRequest
+        nextLoadRequest &+= 1
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                do {
+                    try setSource(source)
+                    pendingLoad = (request, continuation)
+                    settlePendingLoad()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.finishLoad(request, with: .failure(CancellationError()))
+            }
+        }
+    }
+
+    private nonisolated static var abortedLoad: LuxMediaError {
+        LuxMediaError(code: 1, message: "The load was aborted before the media metadata arrived")
+    }
+
+    private func settlePendingLoad() {
+        guard let request = pendingLoad?.request else { return }
+        do {
+            if try readyState > 0 {
+                finishLoad(request, with: .success(()))
+            } else if let failure = try mediaError() {
+                finishLoad(request, with: .failure(failure))
+            } else if try preload == .none, try networkState == Self.networkIdle {
+                finishLoad(request, with: .success(()))
+            }
+        } catch {
+            finishLoad(request, with: .failure(error))
+        }
+    }
+
+    private func abortPendingLoad() {
+        guard let request = pendingLoad?.request else { return }
+        finishLoad(request, with: .failure(Self.abortedLoad))
+    }
+
+    private func finishLoad(_ request: UInt64, with result: Result<Void, any Error>) {
+        guard let pending = pendingLoad, pending.request == request else { return }
+        pendingLoad = nil
+        pending.continuation.resume(with: result)
     }
 
     private func startupFailureAfterMetadata() throws -> LuxPlayError? {
@@ -1131,6 +1195,7 @@ public final class LuxPlayer {
 
     public func drainEvents() {
         deliverQueuedEntries()
+        settlePendingLoad()
         deliverAdRestrictions()
         deliverTimedMetadata()
         for observer in drainObservers.values {
@@ -1275,7 +1340,7 @@ public final class LuxPlayer {
         return ranges
     }
 
-    private static func check(_ status: lux_status) throws {
+    static func check(_ status: lux_status) throws {
         switch status {
         case LUX_STATUS_OK:
             return

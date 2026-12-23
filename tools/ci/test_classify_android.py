@@ -7,7 +7,10 @@ class ClassifyAndroidTest(unittest.TestCase):
     def test_android_and_engine_paths_select_the_android_jobs(self):
         for path in (".github/workflows/android.yml", "antumbra/android/core/build.gradle.kts",
                      "antumbra/apps/android-sample/build.gradle.kts",
-                     "tools/android/check_elf_alignment.py", "tools/ci/classify_android.py",
+                     "tools/android/check_elf_alignment.py", "tools/android/emulator_tests.py",
+                     "test/android/CMakeLists.txt", "test/umbra/base/json_test.cc",
+                     "test/umbra/settings/parser_test.cc", "test/umbra_base_smoke_test.cc",
+                     "tools/ci/classify_android.py",
                      "tools/ci/require_android_jobs.py", "umbra/pipeline/adaptive_source.cc",
                      "penumbra/interface/include/player.h", "penumbra/protocol/live.h",
                      "cmake/toolchains/android-vcpkg.cmake", "CMakeLists.txt", "vcpkg.json",
@@ -20,7 +23,8 @@ class ClassifyAndroidTest(unittest.TestCase):
         for path in ("penumbra/apple/Sources/Player.swift", "penumbra/desktop/player.cc",
                      "docs/process.md", "web/player.mjs", ".github/workflows/apple.yml",
                      "tools/androidish/run.py", "antumbra/apps/lux-cli/main.cc",
-                     "tools/apple/x.py"):
+                     "tools/apple/x.py", "test/umbra/text/ttml_test.cc",
+                     "test/umbra/base_extra/x.cc"):
             with self.subTest(path=path):
                 self.assertFalse(is_android_input(path))
 

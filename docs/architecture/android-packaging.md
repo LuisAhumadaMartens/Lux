@@ -27,7 +27,7 @@ numbers.
 | Setting | Value | Where |
 |---------|-------|-------|
 | Android Gradle plugin | 9.5.3 | `gradle/libs.versions.toml` |
-| Gradle | 9.9.4, checksum-pinned wrapper | `gradle/wrapper/gradle-wrapper.properties` |
+| Gradle | 9.9.4, checksum-pinned distribution | `gradle/wrapper/gradle-wrapper.properties` |
 | NDK | r29 (29.0.14206865), Clang 21 with libc++ 21, which meets the [ADR-0013](../adr/0013-cpp-language-standard.md) floor | `gradle/libs.versions.toml` |
 | `minSdk` | 28, per [ADR-0039](../adr/0039-compatibility-matrix-and-support-tiers.md) | `gradle.properties` |
 | ABIs | `arm64-v8a`, `armeabi-v7a`, `x86_64` | `gradle.properties` |
@@ -75,6 +75,13 @@ cd antumbra/android
 `local.properties` is not committed. `cmake.dir` is needed because the Android SDK ships an older CMake than the
 root project requires.
 
+The repository does not hold `gradle/wrapper/gradle-wrapper.jar`, because a committed binary fails the OpenSSF
+Scorecard `Binary-Artifacts` check. `./gradlew` creates the jar on first use by running
+`tools/android/bootstrap_gradle_wrapper.py`, which downloads the Gradle distribution named in
+`gradle-wrapper.properties`, refuses it unless it matches `distributionSha256Sum`, and generates the jar with the
+distribution's own `wrapper` task. The distribution is cached under `$GRADLE_USER_HOME/lux-wrapper-bootstrap`, and
+the jar is ignored by Git. On Windows, run the script with Python once before `gradlew.bat`.
+
 ## 16 KB page sizes
 
 Android 15 and later devices can use 16 KB memory pages. The build does not trust the toolchain to produce
@@ -109,8 +116,10 @@ public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still reso
 | Job | What it checks |
 |-----|----------------|
 | `gate` | Decides from the changed paths whether the Android jobs run; `main`, the schedule and the `full-ci` label always run them |
-| `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the instrumented test APK for x86_64, and an upload of the AARs, the sample APK and the test APK |
-| `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator and waits for it to log the C API version from `liblux.so`, then runs the instrumented JNI binding tests with CheckJNI enabled |
+| `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, and an upload of the AARs and the sample APK |
+| `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator and waits for it to log the C API version from `liblux.so` |
+| `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test package of `:core`, then uploads both as the emulator inputs |
+| `android-emulator` | Runs the native and instrumented tests on every image in the matrix below, and publishes logcat, a screenshot and the test reports when a leg fails |
 | `android-ok` | Summarises the results against the gate, so a skipped job passes only when the gate skipped it |
 
 Engine changes (`umbra/`, `penumbra/interface/`, `cmake/`, `vcpkg.json`) also run these jobs, because a portable
@@ -118,6 +127,41 @@ engine change can break the Android build. Requiring `android-ok` in the branch 
 for `apple-ok` in [process.md](../process.md).
 
 The workflow uses the Android SDK and NDK only on GitHub's runners. They are not installed on development Macs.
+
+## Emulator tests
+
+`android-emulator` boots each emulator image on a Linux runner with KVM and runs two kinds of test on it. Emulator
+decoders are software-only, so checks that need a hardware decoder belong to the reference-device runs, not here.
+
+| Leg | System image | Page size |
+|-----|--------------|-----------|
+| `phone-api28` | `android-28;google_apis;x86_64`, the `minSdk` floor | 4 KB |
+| `phone-api36` | `android-36;google_apis;x86_64`, the latest level | 4 KB |
+| `phone-16kb-api36` | `android-36;google_apis_ps16k;x86_64` | 16 KB |
+| `android-tv-api36` | `android-36;android-tv;x86_64` | 4 KB |
+| `google-tv-api36` | `android-36;google-tv;x86_64` | 4 KB |
+| `atd-api36` | `android-36;aosp_atd;x86_64`, the headless image for fast runs | 4 KB |
+
+Android TV images older than API 36 exist only for 32-bit x86, which the AAR does not build, so the TV legs run at
+API 36 only. Each leg asserts the page size it expects before running any test.
+
+- **Native tests.** `lux_android_base_tests` and `lux_android_settings_tests` are built from the Umbra base and
+  settings test sources by [`test/android/CMakeLists.txt`](../../test/android/CMakeLists.txt), which the root
+  project adds instead of `test/` when it is configured for Android. They are not registered with CTest, because
+  CTest cannot run them on the host. `tools/android/emulator_tests.py native` pushes each binary and
+  `libc++_shared.so` to `/data/local/tmp`, runs it with `--gtest_output=xml`, pulls the XML report and prints one
+  line per test. A binary that crashes or writes no report fails the leg, and so does a run in which no test ran.
+  Tests that read fixture files from the source tree (the X.509 and timestamp token tests) are left out, because
+  the files are not on the device.
+- **Instrumented tests.** The tests in `core/src/androidTest` run through `am instrument`. `LuxLibraryTest` checks
+  that the packaged library loads, reports the C API version and runs on the emulated ABI, and
+  `LuxPlayerBindingsTest` covers the [JNI bindings](android-jni.md). `emulator_tests.py instrumented` turns CheckJNI
+  on before the run and parses the raw instrumentation output, so a CheckJNI abort, any other crashed process, an
+  unfinished run and an empty run all fail.
+
+To add a native test, add its sources to a target in `test/android/CMakeLists.txt`, add the target to
+`lux_android_native_tests` and pass its binary with `--binary` in the workflow. The matrix and the page-size
+expectations are checked by `tools/ci/test_workflow.py`.
 
 ## Layer dependency check
 

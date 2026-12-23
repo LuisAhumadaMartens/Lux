@@ -267,6 +267,37 @@ class ContractReader {
         Object(Member(animations, "limits"), "animations.limits");
     contract.max_transition_ms =
         Integer(Member(limits, "transitionMs"), "animations.limits");
+    contract.max_delay_ms =
+        Integer(Member(limits, "delayMs"), "animations.limits");
+    contract.loop_min_ms =
+        Integer(Member(limits, "loopMinMs"), "animations.limits");
+    contract.loop_max_ms =
+        Integer(Member(limits, "loopMaxMs"), "animations.limits");
+    contract.reduced_transition_ms =
+        Integer(Member(limits, "reducedTransitionMs"), "animations.limits");
+    contract.reduced_loop_min_ms =
+        Integer(Member(limits, "reducedLoopMinMs"), "animations.limits");
+    contract.max_keyframes =
+        Integer(Member(limits, "keyframes"), "animations.limits");
+    contract.max_tracks =
+        Integer(Member(limits, "tracks"), "animations.limits");
+    contract.max_stagger_ms =
+        Integer(Member(limits, "staggerMs"), "animations.limits");
+    contract.animation_properties =
+        Strings(Member(animations, "properties"), "animations.properties");
+    contract.reduced_animation_properties =
+        Strings(Member(animations, "reducedProperties"),
+                "animations.reducedProperties");
+    for (const base::JsonMember& slot :
+         Object(Member(animations, "slots"), "animations.slots")) {
+      const base::JsonValue::Object& body = Object(&slot.value, slot.key);
+      AnimationSlot parsed;
+      parsed.is_loop = String(Member(body, "kind"), slot.key) == "loop";
+      parsed.direction = String(Member(body, "direction"), slot.key);
+      parsed.icons = StringList(Member(body, "icons"), slot.key);
+      parsed.targets = Strings(Member(body, "targets"), slot.key);
+      contract.animation_slots[slot.key] = std::move(parsed);
+    }
   }
 
   const base::JsonValue* root_;
