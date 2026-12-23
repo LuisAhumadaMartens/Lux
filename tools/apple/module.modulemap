@@ -2,5 +2,6 @@ framework module Lux {
   umbrella header "Lux.h"
   export *
   link "c++"
+  link framework "CoreFoundation"
   module * { export * }
 }

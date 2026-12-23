@@ -249,11 +249,54 @@ Lux code sends no tracking request. It does not preload, and it needs the conten
 pending request. It is safe to call more than once. Destroying the provider, or requesting new ads, drops an active
 break without an `adbreakend`, because the page is tearing the break down itself.
 
+## Regression matrix
+
+The [Web ad matrix workflow](../process.md#continuous-integration) runs
+`tools/site/scripts/ad-matrix.browser.test.mjs`, which plays the built engine and the real IMA SDK behind
+`<lux-player>`. Playwright answers the ad tag from a fixture, so no scenario depends on a live ad server.
+
+| Scenario | What it proves |
+|---|---|
+| Skip | Skip is offered only after the skip offset, a real click on it ends the break, and the content plays |
+| Learn more | A real click opens the landing page, the break stays usable, and the content resumes |
+| Fullscreen | A break that starts in fullscreen fills it, can be skipped, and leaving fullscreen keeps the content playing |
+| Keyboard | Play and Skip work with the keyboard alone |
+| Shortcut | `k` during a break does not start the content |
+| Breaks | A mid-roll and a post-roll hold the content, and the content ends after the post-roll |
+| Canary | An invisible overlay is reported, and a painted one takes the click, so the matrix cannot miss a masked ad |
+
+Chromium, Chrome and Edge play VP9 and Opus content with WebM ads; Firefox does the same. WebKit plays H.264 content
+with MP4 ads. The desktop profile runs everywhere, Chromium and Chrome add Android phone emulation, and WebKit adds
+iPhone emulation. Set `LUX_AD_MATRIX_CANARY=1` to mask the ad in the scenarios, which must fail the run, and
+`LUX_AD_MATRIX_LIVE=1` to run Google's skippable sample tag instead of the fixtures. To run one browser after building
+`wasm-release`:
+
+```sh
+cd tools/site
+LUX_TEST_WASM_BINDINGS=1 LUX_BROWSER=chromium node --test scripts/ad-matrix.browser.test.mjs
+```
+
+Two known failures run as Node `todo` tests, so they report without failing the run. `knownFailure` in
+`tools/site/scripts/ad-matrix.mjs` lists them; remove an entry with its fix.
+
+- A session does not yet put the element into ad mode ([#1912](https://github.com/LuisAhumadaMartens/lux/issues/1912)).
+  Until it does, the band stays hidden, the ad container covers the controls, and `k` starts the content under the ad.
+- In iPhone emulation IMA takes its custom-playback path, raises `Illegal constructor` inside its own script, and the
+  content element keeps playing during the break
+  ([#174](https://github.com/LuisAhumadaMartens/lux/issues/174)). This is emulation, not evidence about an iPhone.
+
+Chrome and Edge send a click to IMA's frame past an overlay that paints nothing, so for an invisible overlay the
+layering probe, not the click, is what fails the run.
+
+The matrix sets aside an error only when its top stack frame is in the IMA SDK, and logs it. Each run writes one JSON
+report per browser, which the [compatibility matrix](../../tools/compatibility/README.md) can take as evidence.
+
 ## Not covered yet
 
-Playwright runs against IMA's sample tags, VMAP pre-, mid- and post-rolls on the MSE path, the golden event
-sequences, content resumption on every supported browser including iPhone, and the network-log check that Lux sends no
-tracking request need hosted browser runs. On iPhone, where IMA plays ads in the content element, detaching and restoring
+The desktop player has no production ad caller, so the matrix has no desktop rows. Real devices wait for D-22.
+
+The golden event sequences, Safari itself, and the network-log check that Lux sends no tracking request need hosted
+browser runs. On iPhone, where IMA plays ads in the content element, detaching and restoring
 the MSE source is the decision D-25 ([#25](https://github.com/LuisAhumadaMartens/lux/issues/25)) still has to settle.
 The `ads.ima.vpaid_mode`, `ads.ima.max_redirects` and `ads.ima.disable_custom_playback_ios` settings wait for the
 defaults of D-24 and D-25. Hit-test sampling on every browser in D-22, the sample-tag clicks in mobile emulation

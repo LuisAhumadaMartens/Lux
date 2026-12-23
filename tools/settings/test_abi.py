@@ -100,7 +100,8 @@ class AbiGeneratorTest(unittest.TestCase):
             ("LUX_UI_LAYOUT_", "DESKTOP MOBILE TV"),
             ("LUX_UI_SECTION_",
              "CONTROLS MENU SEEK_BAR FOCUS ANNOUNCEMENTS MODES "
-             "THEME_PALETTE THEME_TOKENS THEME_ICONS"),
+             "THEME_PALETTE THEME_TOKENS THEME_ICONS "
+             "THEME_ANIMATIONS THEME_SURFACES"),
             ("LUX_UI_GAMUT_", "SRGB DISPLAY_P3 REC2020"),
             ("LUX_UI_PRESENTATION_", "INLINE FULLSCREEN PICTURE_IN_PICTURE"),
             ("LUX_UI_DIRECTION_", "UP DOWN LEFT RIGHT"),
@@ -120,7 +121,7 @@ class AbiGeneratorTest(unittest.TestCase):
                 "MENU_PICK SKIP_AD ACTIVATE_CUSTOM PASS_BACK ENTER_PIP "
                 "EXIT_PIP TOGGLE_PIP CANCEL_PIP APP_BACKGROUNDED "
                 "APP_FOREGROUNDED TOGGLE_CAPTIONS SEEK_TO_LIVE "
-                "AD_CLICK_THROUGH")),
+                "AD_CLICK_THROUGH POINTER_TRACK_DISTANCE CYCLE_TIME_MODE")),
         ]
         for prefix, names in groups:
             expected.update({prefix + name: str(index)

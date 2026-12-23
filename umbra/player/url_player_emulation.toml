@@ -378,6 +378,12 @@ note = "Umbra clears the reported break; the URL player is not involved."
 
 [[member]]
 kind = "extension"
+name = "setVideoOutput"
+support = "full"
+note = "Umbra hands the window to the port, which applies it to a URL player as to any other."
+
+[[member]]
+kind = "extension"
 name = "setAdTimeMapping"
 support = "full"
 note = "Umbra asks the provider's mapping; the URL player is not involved."

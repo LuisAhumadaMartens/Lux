@@ -2653,6 +2653,28 @@ class Player::Impl {
   }
 
   std::shared_ptr<penumbra::Port> GetPort() const { return port_; }
+
+  VideoOutputResult SetVideoOutput(void* native_window) {
+    if (port_ == nullptr) {
+      return VideoOutputResult::kUnsupported;
+    }
+    const absl::Status status = port_->SetVideoOutput(native_window);
+    video_output_attached_ = status.ok() && native_window != nullptr;
+    if (status.ok()) {
+      return VideoOutputResult::kAccepted;
+    }
+    if (absl::IsUnimplemented(status)) {
+      return VideoOutputResult::kUnsupported;
+    }
+    Log(TraceCategory::kPlayer, LogLevel::kWarning, "video output rejected");
+    return VideoOutputResult::kRejected;
+  }
+
+  void DetachVideoOutput() {
+    if (video_output_attached_) {
+      static_cast<void>(SetVideoOutput(nullptr));
+    }
+  }
   bool RunsOnControlSequence() const {
     return control_ != nullptr && control_->RunsTasksInCurrentSequence();
   }
@@ -2994,6 +3016,7 @@ class Player::Impl {
   std::shared_ptr<penumbra::PlayerFactory> factory_;
   std::shared_ptr<penumbra::CapabilityProvider> capabilities_;
   std::shared_ptr<penumbra::Port> port_;
+  bool video_output_attached_ = false;
   std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter_;
   internal::SourceResolver resolve_source_;
   internal::TextTrackUrlLoader load_text_track_;
@@ -3173,7 +3196,11 @@ bool PostControlTask(Player& player, std::function<void()> task,
 
 Player::Player(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 
-Player::~Player() = default;
+Player::~Player() {
+  if (impl_ != nullptr) {
+    impl_->DetachVideoOutput();
+  }
+}
 
 const std::string& Player::src() const { return impl_->src(); }
 
@@ -3352,6 +3379,10 @@ bool Player::set_volume(double volume) { return impl_->SetVolume(volume); }
 bool Player::muted() const { return impl_->Machine().IsMuted(); }
 
 void Player::set_muted(bool muted) { impl_->SetMuted(muted); }
+
+VideoOutputResult Player::SetVideoOutput(void* native_window) {
+  return impl_->SetVideoOutput(native_window);
+}
 
 std::optional<MediaError> Player::error() const { return impl_->Error(); }
 

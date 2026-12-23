@@ -6,9 +6,19 @@ internal enum class SettingThemeability {
   companion object {
     fun forKey(key: String): SettingThemeability = when (key) {
       "ui.controls.auto_hide_ms" -> OPTIONAL
+      "ui.controls.idle" -> OPTIONAL
       "ui.layout.desktop" -> OPTIONAL
       "ui.layout.mobile" -> OPTIONAL
       "ui.layout.tv" -> OPTIONAL
+      "ui.progress.knob" -> REQUIRED
+      "ui.progress.preview" -> REQUIRED
+      "ui.progress.proximity_px" -> OPTIONAL
+      "ui.progress.rest" -> REQUIRED
+      "ui.progress.segments" -> REQUIRED
+      "ui.progress.wake" -> REQUIRED
+      "ui.surface.glass.enabled" -> OPTIONAL
+      "ui.time.mode" -> REQUIRED
+      "ui.time.toggle" -> OPTIONAL
       else -> NO
     }
   }
