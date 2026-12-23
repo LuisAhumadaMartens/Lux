@@ -11,6 +11,7 @@
 #include "absl/status/status.h"
 #include "absl/time/time.h"
 #include "fake_sample_source.h"
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
@@ -447,6 +448,38 @@ TEST_F(ClientSidePlayerTest, PauseAndPlayReachTheCreative) {
   Dispatch();
   ASSERT_FALSE(results_.empty());
   EXPECT_EQ(results_.back().code, PlayResultCode::kNotAllowed);
+}
+
+TEST_F(ClientSidePlayerTest, VolumeAndMuteReachTheCreativeAndCarryBack) {
+  Start();
+  PlayTo(9);
+  Do([&] {
+    EXPECT_TRUE(player_->set_volume(0.5));
+    player_->set_muted(true);
+  });
+  const auto ad = Creative();
+  Do([&] { ad->CompleteOpen(); });
+  Preroll();
+  PortState(PlayerState::kPresenting);
+  Do([&] {
+    auto* creative = Fake();
+    ASSERT_FALSE(creative->Volumes().empty());
+    EXPECT_THAT(creative->Volumes(), testing::Each(0.0));
+    player_->set_muted(false);
+    EXPECT_DOUBLE_EQ(creative->Volumes().back(), 0.5);
+    EXPECT_TRUE(player_->set_volume(0.25));
+    EXPECT_DOUBLE_EQ(creative->Volumes().back(), 0.25);
+    player_->set_muted(true);
+    EXPECT_DOUBLE_EQ(creative->Volumes().back(), 0.0);
+    internal::EndLinearAd(*player_);
+  });
+  Preroll();
+  Do([&] {
+    ASSERT_FALSE(Fake()->Volumes().empty());
+    EXPECT_THAT(Fake()->Volumes(), testing::Each(0.0));
+    player_->set_muted(false);
+    EXPECT_DOUBLE_EQ(Fake()->Volumes().back(), 0.25);
+  });
 }
 
 TEST_F(ClientSidePlayerTest, PausedPodKeepsItsNextCreativeHeld) {
