@@ -116,6 +116,7 @@ class Loader {
     data_->base_files = StringList(Member(*tokens, "base"));
     ReadContexts(*tokens);
     ReadOptions(manifest);
+    ReadSettings(manifest);
     for (const std::string& path : AllFiles()) {
       LoadFile(path);
     }
@@ -146,6 +147,20 @@ class Loader {
     }
   }
 
+  void ReadSettings(const base::JsonValue::Object& manifest) {
+    for (const auto& [member, key] : data_->contract.member_settings) {
+      if (const base::JsonValue* value = Member(manifest, member)) {
+        data_->settings[key] = *value;
+      }
+    }
+    if (const base::JsonValue::Object* settings =
+            AsObject(Member(manifest, "settings"))) {
+      for (const base::JsonMember& setting : *settings) {
+        data_->settings[setting.key] = setting.value;
+      }
+    }
+  }
+
   void ReadOptions(const base::JsonValue::Object& manifest) {
     const base::JsonValue::Object* options =
         AsObject(Member(manifest, "options"));
@@ -168,6 +183,18 @@ class Loader {
               AsObject(Member(*body, "tokens"))) {
         for (const base::JsonMember& entry : *files) {
           data.files[entry.key] = StringList(&entry.value);
+        }
+      }
+      if (const base::JsonValue::Object* overlays =
+              AsObject(Member(*body, "settings"))) {
+        for (const base::JsonMember& overlay : *overlays) {
+          const base::JsonValue::Object* values = AsObject(&overlay.value);
+          if (values == nullptr) {
+            continue;
+          }
+          for (const base::JsonMember& setting : *values) {
+            data.settings[overlay.key][setting.key] = setting.value;
+          }
         }
       }
     }
@@ -575,6 +602,20 @@ class Resolution {
     theme->contexts = selection_->contexts;
     theme->options = options_;
     theme->icons = data_->icons;
+    theme->settings = data_->settings;
+    for (const auto& [name, value] : options_) {
+      const auto option = data_->options.find(name);
+      if (option == data_->options.end()) {
+        continue;
+      }
+      const auto overlay = option->second.settings.find(value);
+      if (overlay == option->second.settings.end()) {
+        continue;
+      }
+      for (const auto& [key, setting] : overlay->second) {
+        theme->settings[key] = setting;
+      }
+    }
     const auto index = static_cast<size_t>(selection_->palette);
     for (auto& [name, candidate] : candidates) {
       ResolvedToken token;

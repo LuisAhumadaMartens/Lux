@@ -136,10 +136,17 @@ enum class ToneMappingAlgorithm : uint8_t {
   kClip,
 };
 
+enum class VideoFit : uint8_t {
+  kContain,
+  kCover,
+  kStretch,
+};
+
 struct DisplaySettings {
   DisplayRateMatch rate_match = DisplayRateMatch::kSeamless;
   HdrOutputMode hdr_output = HdrOutputMode::kAuto;
   ToneMappingAlgorithm tone_mapping = ToneMappingAlgorithm::kBt2390;
+  VideoFit fit = VideoFit::kContain;
 
   friend constexpr bool operator==(const DisplaySettings&,
                                    const DisplaySettings&) = default;

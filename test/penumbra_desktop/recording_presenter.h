@@ -36,6 +36,7 @@ class RecordingPresenter final : public Presenter {
     hdr_static_metadata_ = request.hdr_static_metadata;
     hdr_output_ = request.hdr_output;
     tone_mapping_ = request.tone_mapping;
+    fit_ = request.fit;
     return absl::OkStatus();
   }
 
@@ -99,6 +100,8 @@ class RecordingPresenter final : public Presenter {
     return tone_mapping_;
   }
 
+  [[nodiscard]] VideoFit LastFit() const { return fit_; }
+
   [[nodiscard]] Rational ContentFrameRate() const {
     return content_frame_rate_;
   }
@@ -117,6 +120,7 @@ class RecordingPresenter final : public Presenter {
   HdrStaticMetadata hdr_static_metadata_;
   HdrOutputMode hdr_output_ = HdrOutputMode::kAuto;
   ToneMappingAlgorithm tone_mapping_ = ToneMappingAlgorithm::kBt2390;
+  VideoFit fit_ = VideoFit::kContain;
   Rational content_frame_rate_;
   std::vector<DisplayRateMatch> rate_match_modes_;
 };

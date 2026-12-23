@@ -314,6 +314,12 @@ enum class UiThemeSignature {
   kRequired,
 };
 
+enum class UiVideoFit {
+  kContain,
+  kCover,
+  kStretch,
+};
+
 enum class VideoHdrMode {
   kAuto,
   kSdr,
@@ -583,8 +589,9 @@ inline constexpr Key<UiThemeSignature> kUiThemeSignature{245};
 inline constexpr Key<std::int64_t> kUiThemeTrustMaxAgeDays{246};
 inline constexpr Key<std::string> kUiThemeTrustUpdateUrl{247};
 inline constexpr Key<absl::Duration> kUiTvSeekStepMs{248};
-inline constexpr Key<VideoHdrMode> kVideoHdrMode{249};
-inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{250};
+inline constexpr Key<UiVideoFit> kUiVideoFit{249};
+inline constexpr Key<VideoHdrMode> kVideoHdrMode{250};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{251};
 
 [[nodiscard]] Registry GetRegistry();
 
@@ -991,6 +998,14 @@ struct EnumNames<UiThemeSignature> {
   static constexpr std::string_view kNames =
       "optional\n"
       "required\n";
+};
+
+template <>
+struct EnumNames<UiVideoFit> {
+  static constexpr std::string_view kNames =
+      "contain\n"
+      "cover\n"
+      "stretch\n";
 };
 
 template <>

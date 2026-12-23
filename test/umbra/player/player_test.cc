@@ -289,6 +289,35 @@ TEST_F(PlayerTest, HdrDisplaySettingsApplyAtTheNextLoad) {
             penumbra::DisplayRateMatch::kOff);
 }
 
+TEST_F(PlayerTest, VideoFitAppliesAtLoadAndWhilePlaying) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fit", std::string("cover"))
+                     .has_value());
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.fit, penumbra::VideoFit::kCover);
+  EXPECT_TRUE(Fake()->DisplayUpdates().empty());
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fit", std::string("stretch"))
+                     .has_value());
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 1U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fit, penumbra::VideoFit::kStretch);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().tone_mapping,
+            penumbra::ToneMappingAlgorithm::kBt2390);
+
+  SetSrc("https://example.test/b.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.fit, penumbra::VideoFit::kStretch);
+}
+
 TEST_F(PlayerTest, FramesTheRendererDroppedReachTheStatistics) {
   Create();
   SetSrc("https://example.test/a.mp4");

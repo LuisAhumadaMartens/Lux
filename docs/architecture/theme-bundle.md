@@ -166,6 +166,15 @@ names the two tokens and the backdrop, the ratio found, the ratio required, the 
 the contexts. The ADR vector, `oklch(76% 0.27 220)` over `#484848`, gives 4.556, 4.554 and 4.451, so the selection is
 rejected on every device because the Rec. 2020 palette fails.
 
+## Theme-layer settings
+
+`ResolvedTheme::settings` holds the values the theme layer of the settings registry takes from the theme: the
+manifest members `fit`, `sizing` and `aspectRatio` under the keys the contract names (`ui.video.fit`,
+`ui.size.mode` and `ui.size.aspect_ratio`), the entries of `settings`, and the `settings` overlay of the value each
+option has in the selection, which wins over the theme's own value. A member the theme leaves out has no entry, so
+the lower layers decide. `Store::ReplaceTheme` takes these entries when a theme is selected, and an integrator or
+user value outranks them key by key, as [settings](settings.md) describes.
+
 ## Projecting a theme
 
 `ResolvedTheme` also holds the icons: `ThemeResolver::Create` resolves every replaceable icon of the contract, from the

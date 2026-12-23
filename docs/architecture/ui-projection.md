@@ -391,8 +391,11 @@ the argument `text`.
 `{code, retryable}` with the catalogue code), `chrome_visible`, `ad` (`{active, owner, skip, phase,
 provider_owns_skip, show_countdown, show_pod_position, countdown_seconds, pod_index, pod_size}`), `presentation`
 (`inline`, `fullscreen` or `picture_in_picture`), `pip` (`{suspended, held, restore, captions_mirrored}`), `layout`
-(`desktop`, `mobile` or `tv`), `rtl` (locale and menu direction) and `control_bar_rtl` (control and timeline
-direction). Both direction fields are booleans. A true value means right to left.
+(`desktop`, `mobile` or `tv`), `rtl` (locale and menu direction), `control_bar_rtl` (control and timeline
+direction) and `video_fit` (`contain`, `cover` or `stretch`, the value of `ui.video.fit`). Both direction fields are
+booleans. A true value means right to left. A renderer that draws the picture itself applies `video_fit`; the layout
+of captions and controls does not depend on it, because they sit in the player box and not in the cropped picture.
+`video_fit` is absent from sections written before the key existed, and a renderer then takes `contain`.
 
 ### Text safety
 

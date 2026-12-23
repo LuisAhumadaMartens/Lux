@@ -142,6 +142,48 @@ TEST_F(StoreTest, ThemeLayerResolvesEachKeyInPrecedenceOrder) {
   EXPECT_EQ(store_.Get(desktop), "port");
 }
 
+TEST_F(StoreTest, VideoFitFollowsTheThemeUntilAnIntegratorOrUserValueWins) {
+  using Setting = Store::ThemeSetting;
+  EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kContain);
+
+  const std::array cover{Setting{"ui.video.fit", std::string("cover")}};
+  ASSERT_TRUE(store_.ReplaceTheme(cover).ok());
+  EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kCover);
+
+  ASSERT_TRUE(
+      store_.Set(Layer::kIntegrator, kUiVideoFit, UiVideoFit::kStretch).ok());
+  EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kStretch);
+  store_.Reset(Layer::kIntegrator, kUiVideoFit);
+  EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kCover);
+
+  const std::array bad{Setting{"ui.video.fit", std::string("fill")}};
+  EXPECT_TRUE(absl::IsInvalidArgument(store_.ReplaceTheme(bad)));
+  EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kCover);
+}
+
+TEST_F(StoreTest, AUserChoiceOfFitSurvivesAThemeSwitchAndALockBlocksIt) {
+  using Setting = Store::ThemeSetting;
+  const std::array first{Setting{"ui.video.fit", std::string("cover")}};
+  const std::array second{Setting{"ui.video.fit", std::string("stretch")}};
+  ASSERT_TRUE(store_.ReplaceTheme(first).ok());
+  ASSERT_TRUE(store_.Set(Layer::kUser, kUiVideoFit, UiVideoFit::kContain).ok());
+  EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kContain);
+
+  ASSERT_TRUE(store_.ReplaceTheme(second).ok());
+  EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kContain);
+  store_.ClearTheme();
+  EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kContain);
+
+  store_.Reset(Layer::kUser, kUiVideoFit);
+  ASSERT_TRUE(store_.ReplaceTheme(second).ok());
+  ASSERT_TRUE(
+      store_.Set(Layer::kIntegrator, kUiVideoFit, UiVideoFit::kCover).ok());
+  store_.SetUserLocked(kUiVideoFit, true);
+  EXPECT_TRUE(absl::IsInvalidArgument(
+      store_.Set(Layer::kUser, kUiVideoFit, UiVideoFit::kContain)));
+  EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kCover);
+}
+
 TEST_F(StoreTest, RejectsNonThemeableSettingsWithoutChangingActiveTheme) {
   using Setting = Store::ThemeSetting;
   const std::array active{Setting{"ui.layout.desktop", std::string("active")}};

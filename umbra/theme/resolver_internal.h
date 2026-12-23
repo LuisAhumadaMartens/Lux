@@ -41,6 +41,7 @@ struct OptionData {
   std::set<std::string> values;
   std::string default_value;
   std::map<std::string, std::vector<std::string>> files;
+  std::map<std::string, std::map<std::string, base::JsonValue>> settings;
 };
 
 struct ThemeData {
@@ -53,6 +54,7 @@ struct ThemeData {
       context_files;
   std::map<std::string, OptionData> options;
   std::map<std::string, TokenFile> token_files;
+  std::map<std::string, base::JsonValue> settings;
   std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
 };
 

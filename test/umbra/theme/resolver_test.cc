@@ -163,6 +163,52 @@ TEST_F(ResolverTest, PublishesAnImmutableSnapshotOnSelection) {
   EXPECT_TRUE(Token(*theme, "radius.medium").colours.empty());
 }
 
+const base::JsonValue& Setting(const ResolvedTheme& theme,
+                               const std::string& key) {
+  static const base::JsonValue kMissing;
+  const auto found = theme.settings.find(key);
+  EXPECT_NE(found, theme.settings.end()) << key;
+  return found == theme.settings.end() ? kMissing : found->second;
+}
+
+TEST_F(ResolverTest, PublishesTheThemeLayerSettingsWithTheNamedMembers) {
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  std::vector<Diagnostic> diagnostics;
+  const std::shared_ptr<const ResolvedTheme> theme =
+      resolver->Resolve(Defaults(), diagnostics);
+  ASSERT_NE(theme, nullptr) << Describe(diagnostics);
+  EXPECT_EQ(Serialise(Setting(*theme, "ui.video.fit")), R"("cover")");
+  EXPECT_EQ(Serialise(Setting(*theme, "ui.progress.rest")), R"("line")");
+  EXPECT_EQ(Serialise(Setting(*theme, "ui.surface.glass.enabled")), "true");
+}
+
+TEST_F(ResolverTest, ALeftOutFitLeavesTheKeyToTheLowerLayers) {
+  Edit(manifest_, "remove", "/fit", base::JsonValue());
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  std::vector<Diagnostic> diagnostics;
+  const std::shared_ptr<const ResolvedTheme> theme =
+      resolver->Resolve(Defaults(), diagnostics);
+  ASSERT_NE(theme, nullptr) << Describe(diagnostics);
+  EXPECT_FALSE(theme->settings.contains("ui.video.fit"));
+}
+
+TEST_F(ResolverTest, OptionValuesOverlayTheThemeSettings) {
+  overlays_["tokens/dock-bare.tokens.json"] = {
+      {"color.accent.played", Quote("#aa00aa")}};
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  std::vector<Diagnostic> diagnostics;
+  Selection bare = Defaults();
+  bare.options = {"dock=bare"};
+  const std::shared_ptr<const ResolvedTheme> theme =
+      resolver->Resolve(bare, diagnostics);
+  ASSERT_NE(theme, nullptr) << Describe(diagnostics);
+  EXPECT_EQ(Serialise(Setting(*theme, "ui.surface.glass.enabled")), "false");
+  EXPECT_EQ(Serialise(Setting(*theme, "ui.video.fit")), R"("cover")");
+}
+
 TEST_F(ResolverTest, EmitsOnlyTheSelectedPalette) {
   const std::unique_ptr<ThemeResolver> resolver = Create();
   ASSERT_NE(resolver, nullptr);

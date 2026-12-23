@@ -7,6 +7,7 @@ enum SettingThemeability {
         case "ui.layout.desktop": .optional
         case "ui.layout.mobile": .optional
         case "ui.layout.tv": .optional
+        case "ui.video.fit": .optional
         default: .no
         }
     }

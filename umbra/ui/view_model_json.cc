@@ -97,6 +97,7 @@ constexpr std::array<std::string_view, 6> kRoles{
 constexpr std::array<std::string_view, 3> kSlots{"progress", "leading",
                                                  "trailing"};
 constexpr std::array<std::string_view, 3> kLayouts{"desktop", "mobile", "tv"};
+constexpr std::array<std::string_view, 3> kFits{"contain", "cover", "stretch"};
 constexpr std::array<std::string_view, 2> kPoliteness{"polite", "assertive"};
 constexpr std::array<std::string_view, 2> kOwners{"ui", "provider"};
 constexpr std::array<std::string_view, 3> kSkips{"not_skippable", "waiting",
@@ -437,6 +438,8 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   out.Bool(modes.rtl);
   out.Key("control_bar_rtl");
   out.Bool(modes.control_bar_rtl);
+  out.Key("video_fit");
+  out.String(Name(kFits, modes.video_fit));
   out.End('}');
 }
 

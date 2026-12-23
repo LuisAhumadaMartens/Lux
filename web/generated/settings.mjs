@@ -199,5 +199,6 @@ export const settingKinds = Object.freeze({
   "ui.theme.publishers": "string_list",
   "ui.theme.signature": "enum",
   "ui.theme.trust.max_age_days": "integer",
-  "ui.theme.trust.update_url": "string"
+  "ui.theme.trust.update_url": "string",
+  "ui.video.fit": "enum"
 });

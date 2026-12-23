@@ -251,6 +251,18 @@ penumbra::ToneMappingAlgorithm ToToneMappingAlgorithm(
   return penumbra::ToneMappingAlgorithm::kBt2390;
 }
 
+penumbra::VideoFit ToVideoFit(settings::UiVideoFit fit) {
+  switch (fit) {
+    case settings::UiVideoFit::kContain:
+      return penumbra::VideoFit::kContain;
+    case settings::UiVideoFit::kCover:
+      return penumbra::VideoFit::kCover;
+    case settings::UiVideoFit::kStretch:
+      return penumbra::VideoFit::kStretch;
+  }
+  return penumbra::VideoFit::kContain;
+}
+
 penumbra::AudioSessionSettings ReadAudioSessionSettings(
     const settings::Snapshot& snapshot) {
   penumbra::AudioSessionSettings result;
@@ -1092,7 +1104,8 @@ class Player::Impl {
              settings.Get(settings::kPlaybackDisplayRateMatch)),
          .hdr_output = ToHdrOutputMode(settings.Get(settings::kVideoHdrMode)),
          .tone_mapping = ToToneMappingAlgorithm(
-             settings.Get(settings::kVideoToneMappingAlgorithm))});
+             settings.Get(settings::kVideoToneMappingAlgorithm)),
+         .fit = ToVideoFit(settings.Get(settings::kUiVideoFit))});
     machine_.SetAudioSessionSettings(ReadAudioSessionSettings(settings));
     ConfigureDecryption(settings);
     if (!src_set_) {
@@ -2793,6 +2806,13 @@ class Player::Impl {
       penumbra::DisplaySettings display = machine_.GetDisplaySettings();
       display.rate_match = ToDisplayRateMatch(
           settings_.impl_->Store().Get(settings::kPlaybackDisplayRateMatch));
+      machine_.SetDisplaySettings(display);
+      return true;
+    }
+    if (key == "ui.video.fit") {
+      penumbra::DisplaySettings display = machine_.GetDisplaySettings();
+      display.fit =
+          ToVideoFit(settings_.impl_->Store().Get(settings::kUiVideoFit));
       machine_.SetDisplaySettings(display);
       return true;
     }

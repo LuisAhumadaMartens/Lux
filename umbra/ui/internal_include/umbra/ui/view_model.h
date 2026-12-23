@@ -142,6 +142,7 @@ struct ModesSection {
   Layout layout = Layout::kDesktop;
   bool rtl = false;
   bool control_bar_rtl = false;
+  VideoFit video_fit = VideoFit::kContain;
   friend bool operator==(const ModesSection&, const ModesSection&) = default;
 };
 

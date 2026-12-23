@@ -55,6 +55,18 @@ ui::AdKeyboardShortcuts ToAdShortcuts(
   return ui::AdKeyboardShortcuts::kMediaKeysOnly;
 }
 
+ui::VideoFit ToVideoFit(settings::UiVideoFit value) {
+  switch (value) {
+    case settings::UiVideoFit::kContain:
+      return ui::VideoFit::kContain;
+    case settings::UiVideoFit::kCover:
+      return ui::VideoFit::kCover;
+    case settings::UiVideoFit::kStretch:
+      return ui::VideoFit::kStretch;
+  }
+  return ui::VideoFit::kContain;
+}
+
 bool IsMenuTrack(const player::TextTrack& track) {
   return track.kind() == player::TextTrackKind::kSubtitles ||
          track.kind() == player::TextTrackKind::kCaptions;
@@ -95,6 +107,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
                               settings::UiControlsRtlLayout::kMirror;
   config.hidden_controls = snapshot.Get(settings::kUiControlsHidden);
   config.control_order = snapshot.Get(settings::kUiControlsOrder);
+  config.video_fit = ToVideoFit(snapshot.Get(settings::kUiVideoFit));
   config.pip_auto_enter = snapshot.Get(settings::kUiPipAutoEnter);
   config.pip_mirror_captions = snapshot.Get(settings::kUiPipMirrorCaptions);
   config.ads_show_countdown = snapshot.Get(settings::kAdsUiShowCountdown);

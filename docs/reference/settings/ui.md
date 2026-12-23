@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-28 settings in the `ui` namespace. See the [settings reference index](README.md).
+29 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -525,3 +525,26 @@ Seek step for one left or right press on a television remote while the scrubber 
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `no` |
+
+<a id="ui.video.fit"></a>
+
+## `ui.video.fit`
+
+How the picture sits in the player box. Captions and controls are laid out in the box, so cover never pushes a caption out of view. A theme sets it with the manifest member fit. Apple and Android apply it once their presenters land.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"contain"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | End user |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+| Value | Meaning |
+|-------|---------|
+| `contain` | Show the whole picture inside the box and leave the rest to the fill. |
+| `cover` | Fill the box with the picture and crop what falls outside it. |
+| `stretch` | Distort the picture to the box. |

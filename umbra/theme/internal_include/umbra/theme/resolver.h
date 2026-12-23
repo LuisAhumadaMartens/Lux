@@ -42,6 +42,7 @@ struct ResolvedTheme {
   Contexts contexts;
   std::map<std::string, std::string> options;
   std::map<std::string, ResolvedToken> tokens;
+  std::map<std::string, base::JsonValue> settings;
   std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
 };
 
