@@ -853,7 +853,15 @@ Select the theme tokens section: the value of every token of the resolved theme,
 in the selected palette.
 
 \def LUX_UI_SECTION_THEME_ICONS
-Select the theme icons section: the path commands and attributes of every replaceable icon.
+Select the theme icons section: the path commands and attributes of every replaceable icon and of every decoration of the
+theme.
+
+\def LUX_UI_SECTION_THEME_ANIMATIONS
+Select the theme animations section: the tracks and keyframes of every animation slot that the theme fills in the active
+motion context, with every colour in the selected palette.
+
+\def LUX_UI_SECTION_THEME_SURFACES
+Select the theme surfaces section: every surface and filter stack of the theme, with every colour in the selected palette.
 
 \def LUX_UI_GAMUT_SRGB
 The renderer shows sRGB only.
@@ -1079,6 +1087,15 @@ enabled. It uses no operand.
 \def LUX_UI_INTENT_AD_CLICK_THROUGH
 Asks to open the advertiser's page for the ad; the UI emits `LUX_UI_EFFECT_AD_CLICK_THROUGH` when its
 `ad_learn_more` control is enabled. It uses no operand.
+
+\def LUX_UI_INTENT_POINTER_TRACK_DISTANCE
+Reports the distance in logical pixels from the pointer to the progress track, for a theme whose `ui.progress.wake` is
+`hover` or `proximity`. It uses the `value` operand: zero or less means the pointer is over the track. A `POINTER_LEFT`
+intent clears it. The value must be finite.
+
+\def LUX_UI_INTENT_CYCLE_TIME_MODE
+Asks to advance the time display to the next mode in `ui.time.toggle`, wrapping at the end. It does nothing when that
+setting is empty. It uses no operand.
 
 \fn uint32_t lux_c_api_version(void)
 Returns the ABI version implemented by the library.
@@ -1394,7 +1411,8 @@ Sets the muted state from zero or one.
 
 \fn lux_status lux_player_set_video_output(lux_handle player, void* native_window)
 Gives the player the native window to draw video into, or detaches the current
-one when the pointer is null. On Android the pointer is an `ANativeWindow*`. The
+one when the pointer is null. On Android the pointer is an `ANativeWindow*`; on
+Apple platforms it is a `CALayer*` that hosts the video layer. The
 player takes its own reference before it returns, so the caller may release its
 reference straight away. After the call returns, whatever the status, the player
 no longer draws into the previous window. The window stays attached across loads

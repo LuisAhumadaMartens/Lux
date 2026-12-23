@@ -198,13 +198,17 @@ not report the triple. A [URL player](#url-player) never refuses a start.
 
 [ADR-0076](../adr/0076-draw-android-video-into-the-application-window.md) lets an embedder that owns the
 view give the port its native window. `Port::SetVideoOutput` takes an opaque pointer whose type the platform defines,
-`ANativeWindow*` on Android, and null detaches. The port applies the window to the players it has made and to those it
+`ANativeWindow*` on Android and `CALayer*` on Apple platforms, and null detaches. The port applies the window to the players it has made and to those it
 makes later, until the next call.
 
 The port takes its own reference before it returns. When the call returns, whatever the status, the port no longer
 draws into the previous window, so a status other than OK leaves none attached. A platform destroys a view's surface
 as soon as its callback returns, which is why a port may not finish a detach later. Umbra detaches an attached window
 before it destroys a player. A port that draws into its own layer or window keeps the default, `kUnimplemented`.
+
+The Apple port keeps its own display layer and player layer, and adds the one in use to the host layer, under the
+host's own sublayers, at the size of the host's bounds. It follows later changes of those bounds. It changes the layer
+tree on the control sequence, so a host that belongs to a view needs a control sequence that runs on the main thread.
 
 A sink that must hand a frame to the platform before the vsync that shows it calls
 `VideoFrameSource::TakeDueFrameAhead` with the time until that vsync. The reference player then selects for its clock

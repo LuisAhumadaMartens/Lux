@@ -2,8 +2,10 @@
 #define UMBRA_THEME_RESOLVER_INTERNAL_H_
 
 #include <array>
+#include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -14,6 +16,7 @@
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/layout.h"
+#include "umbra/theme/resolver.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
@@ -65,7 +68,17 @@ struct ThemeData {
   AnimationSet animations;
   std::map<std::string, std::map<std::string, std::string>> route_controls;
   std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
+  std::shared_ptr<const std::map<std::string, SvgIcon>> decorations;
+  base::JsonValue::Object filters;
+  base::JsonValue::Object surfaces;
 };
+
+using ColourResolver = std::function<std::optional<Rgba>(
+    const base::JsonValue& value, const std::string& member)>;
+
+void ResolveSurfaces(const ThemeData& data, const ColourResolver& colour,
+                     std::map<std::string, ResolvedFilterStack>& filters,
+                     std::map<std::string, ResolvedSurface>& surfaces);
 
 bool ResolveAnimations(const ThemeData& data,
                        const std::map<std::string, Candidate>& tokens,

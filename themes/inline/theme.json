@@ -1,0 +1,97 @@
+{
+  "$schema": "https://lux.cat/schemas/theme/1/theme.schema.json",
+  "format": 1,
+  "id": "cat.lux.theme.inline",
+  "name": "Inline",
+  "version": "1.0.0",
+  "description": "One inline row: the scrubber sits between the split time displays, and its track rests invisible until the pointer comes near.",
+  "licence": "Apache-2.0",
+  "requires": { "contract": 1 },
+  "schemes": ["dark", "light"],
+  "sizing": "dynamic",
+  "aspectRatio": "16:9",
+  "tokens": {
+    "base": [
+      "tokens/primitives.tokens.json",
+      "tokens/semantic.tokens.json",
+      "tokens/components.tokens.json"
+    ],
+    "contexts": {
+      "scheme": { "light": ["tokens/scheme-light.tokens.json"] },
+      "contrast": { "high": ["tokens/contrast-high.tokens.json"] },
+      "density": {
+        "phone": ["tokens/density-phone.tokens.json"],
+        "tablet": ["tokens/density-tablet.tokens.json"],
+        "tv": ["tokens/density-tv.tokens.json"]
+      },
+      "motion": { "reduced": ["tokens/motion-reduced.tokens.json"] },
+      "dynamic-range": { "hdr": ["tokens/dynamic-range-hdr.tokens.json"] }
+    }
+  },
+  "routeControls": {
+    "airplay": { "tint": "{color.control.foreground}", "size": "{target.minimum}" },
+    "cast": { "tint": "{color.control.foreground}" }
+  },
+  "icons": {
+    "play": "icons/play.svg",
+    "pause": "icons/pause.svg",
+    "volume_on": "icons/volume-on.svg",
+    "volume_low": "icons/volume-low.svg",
+    "volume_off": "icons/volume-off.svg",
+    "fullscreen_enter": "icons/fullscreen-enter.svg",
+    "fullscreen_exit": "icons/fullscreen-exit.svg",
+    "settings": "icons/settings.svg",
+    "skip_ad": "icons/skip-ad.svg",
+    "error": "icons/error.svg",
+    "dot": "icons/dot.svg",
+    "seek": "icons/seek.svg",
+    "seek_back": "icons/seek-back.svg",
+    "seek_forward": "icons/seek-forward.svg",
+    "pip": "icons/pip.svg",
+    "captions": "icons/captions.svg",
+    "spinner": "icons/spinner.svg",
+    "open_external": "icons/open-external.svg"
+  },
+  "surfaces": { "band": { "kind": "scrim", "color": "{color.surface.scrim}" } },
+  "layoutDefaults": { "desktop": "inline", "mobile": "inline", "tv": "inline" },
+  "layouts": {
+    "inline": {
+      "description": "Buttons, elapsed time, scrubber, remaining time, buttons.",
+      "classes": ["desktop", "mobile", "tv"],
+      "slots": {
+        "leading": ["play_pause", "mute", "volume", "live"],
+        "trailing": ["settings", "fullscreen"]
+      },
+      "rest": "trailing",
+      "regions": {
+        "bottom": {
+          "surface": "band",
+          "rows": [
+            [
+              { "item": "slot", "slot": "leading" },
+              { "item": "time_primary" },
+              { "item": "progress", "grow": true },
+              { "item": "time_secondary" },
+              { "item": "slot", "slot": "trailing" }
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "settings": {
+    "ui.progress.rest": "hidden",
+    "ui.progress.wake": "proximity",
+    "ui.progress.proximity_px": 96,
+    "ui.progress.knob": "awake",
+    "ui.progress.segments": "none",
+    "ui.progress.preview": "time",
+    "ui.time.mode": "split_remaining",
+    "ui.time.toggle": ["split_remaining", "split_total"],
+    "ui.controls.auto_hide_ms": 2500,
+    "ui.controls.idle": "hidden",
+    "ui.video.fill.mode": "solid",
+    "ui.video.fill.color": "{player.video.backdrop}"
+  },
+  "preview": "preview.svg"
+}
