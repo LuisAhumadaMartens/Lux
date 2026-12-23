@@ -150,8 +150,8 @@ font, then the system font, which is always last. Setting values are checked for
 aspect ratios and the fill mode are checked against their values. The settings registry checks the remaining
 settings when the theme layer is applied.
 
-The validator checks the font family token and the `fonts` section, but not the font files. Animations are
-checked as described in the next section. Colour mapping and contrast are checked by the resolver described below. The test corpus in
+The validator checks the font family token and the `fonts` section; the font files are checked as described under Fonts, and
+animations as described under Animations. Colour mapping and contrast are checked by the resolver described below. The test corpus in
 `tools/design/theme_contract_cases.json` also drives the validator: every case the schema accepts must produce no
 error, apart from a layout that declares a rest slot and never places it, which the validator rejects by design.
 
@@ -165,7 +165,7 @@ fonts never needs it. The pieces, all in `umbra::theme`:
 |-------|------|
 | `FontSanitiser` | The interface of one check-and-rewrite step. `CreateOpenTypeSanitiser()` returns the OTS-based implementation from the `umbra::theme_font_sanitiser` library, which exists when the build has the `ots` port. |
 | `LoadThemeFonts(files, sanitiser, diagnostics)` | Returns the families a runtime theme may use, each face carrying the sanitiser's output bytes and never the stored bytes. A face that fails drops its whole family with a warning that names the failing rule, and the theme still loads. A null sanitiser skips every family with the warning `font_sanitiser_unavailable`. `ThemeFonts::Keys()` is the set that `ResolveFontOrder` takes as accepted keys. |
-| `RewriteThemeFonts(files, sanitiser, mode, encoder, diagnostics)` | Replaces each face in a set of files with the sanitiser's output. A face that fails is an error. `.woff2` faces are written back as WOFF2 through the `encoder` callback. |
+| `RewriteThemeFonts(files, sanitiser, mode, encoder, subsetter, diagnostics)` | Replaces each face in a set of files with the sanitiser's output. A face that fails is an error. In pack mode a non-empty `subsetter` callback first subsets each face. `.woff2` faces are written back as WOFF2 through the `encoder` callback. |
 
 A sanitiser call takes the stored bytes and a mode. The checks run in this order, and the first failure names its rule:
 
@@ -187,6 +187,25 @@ rules to a folder and the run-time rules to a `.lux` bundle, because a bundle is
 stored size of all faces together is limited by `theme.limit.fonts`, and the packer reports `theme.font.size` when a
 rewritten face grows past its limit.
 
+Subsetting is the one step that needs HarfBuzz, so it sits behind the `FontSubsetter` callback and `umbra::theme`
+never links the library. `lux-theme` supplies the callback from `font_subsetter.cc`, which links HarfBuzz's subsetter
+and is the only target in the repository that does. The packer subsets each face, after the sanitiser has accepted it
+and before the sanitiser checks the result again, to the manifest's `unicodeRanges` (by default Basic Latin, Latin-1
+Supplement and General Punctuation). It keeps the layout features the family lists in `features` and always `tnum`, drops
+hinting, and keeps only the English name records that identify the font. The output of one input is the same bytes on
+every run. The checks add three rules:
+
+| Rule | Severity | Meaning |
+|------|----------|---------|
+| `theme.font.subset` | Error | HarfBuzz could not subset the face. |
+| `theme.font.ranges` | Error | A range in `unicodeRanges` ends before it starts. |
+| `theme.font.reserved_name` | Warning | The font's copyright or licence name record, or the family's `licenceFile`, declares a reserved font name and the subset still uses that name in its family, full or PostScript name. The SIL Open Font License treats subsetting as modification, so the font has to be renamed before it is packed. `--strict` turns the warning into an error. |
+| `theme.limit.fonts.official` | Error, `--strict` only | The faces of the theme total more than 128 KiB after subsetting. |
+
+The layering check keeps HarfBuzz's subsetter out of every player binary: the `forbidden` section of
+[`tools/layering/allowlist.json`](../../tools/layering/allowlist.json) fails the target-graph test when any Umbra, Penumbra or
+`lux::` target reaches `harfbuzz::harfbuzz-subset`.
+
 `font_sfnt.h` holds the small sfnt reader and writer behind these checks: the table directory of an sfnt or WOFF2 file,
 the glyph count, the embedding flags, the glyph-instruction scan and strip, and `BuildSfnt`. It reads only what the
 checks need, with every offset and length bounds-checked.
@@ -194,8 +213,8 @@ checks need, with every offset and length bounds-checked.
 OTS is built from the overlay port in [`cmake/ports/ots`](../../cmake/ports/ots), with the Graphite tables off. It is
 part of the `desktop` vcpkg feature, so `lux-theme` always has it. The `LUX_THEME_FONTS` CMake option, on by default
 for the desktop port, selects the `theme-fonts` vcpkg feature for other ports and requires the `ots` package. The
-WebAssembly build leaves it off until the size it adds is measured. Subsetting with HarfBuzz and drawing the sanitised
-faces in the renderers belong to later issues of the theming programme.
+WebAssembly build leaves it off until the size it adds is measured. Drawing the sanitised faces in the renderers belongs to later issues of the
+theming programme.
 
 ## Reading layouts
 

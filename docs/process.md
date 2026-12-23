@@ -86,7 +86,8 @@ A pull request that changes a `.cc`, `.h` or `.inc` file (tests and `.in` templa
 full suite already builds that leg. It builds the `debug` preset and checks that the generated shaders match
 their sources, without running the test suite. GCC rejects some code that Clang accepts, for example a
 range-based `for` loop that binds `const std::string&` to string literals: Clang does not report that loop when
-the temporary has a destructor. When the shader check fails, the `shaders-regenerated` artefact holds the files
+the temporary has a destructor, so local builds also run `tools/ci/check_range_loops.py` (see
+[Contributing](../CONTRIBUTING.md)). When the shader check fails, the `shaders-regenerated` artefact holds the files
 to commit.
 
 Apply `full-ci` to run both native licence

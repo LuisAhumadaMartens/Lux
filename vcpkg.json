@@ -86,12 +86,16 @@
       ]
     },
     "port-fuzz": {
-      "description": "FFmpeg and OpenSSL libraries for fuzzing desktop port code in the fuzz preset",
+      "description": "FFmpeg, HarfBuzz and OpenSSL libraries for fuzzing desktop code in the fuzz preset",
       "dependencies": [
         {
           "name": "ffmpeg",
           "default-features": false,
           "features": ["avcodec"]
+        },
+        {
+          "name": "harfbuzz",
+          "default-features": false
         },
         "openssl"
       ]

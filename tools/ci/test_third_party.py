@@ -611,6 +611,14 @@ class ThirdPartyTest(unittest.TestCase):
         self.assertIn("| `only-here` | `3.0` | `MIT` |",
                       self.output.read_text(encoding="utf-8"))
 
+    def test_overlay_port_evidence_reads_the_installed_manifest(self):
+        record = {"port": "overlay-only", "port_features": [], "copyright": "",
+                  "upstream": None, "port_manifest": {"license": "MIT"}}
+        matches, reason = third_party.exception_evidence_matches(
+            record, {"expected_manifest_license": "Zlib"}, self.vcpkg)
+        self.assertFalse(matches)
+        self.assertIn("license field does not match", reason)
+
 
 if __name__ == "__main__":
     unittest.main()
