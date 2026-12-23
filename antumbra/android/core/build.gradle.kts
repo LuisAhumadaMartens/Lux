@@ -1,3 +1,7 @@
+import kotlinx.validation.KotlinApiBuildTask
+import kotlinx.validation.KotlinApiCompareTask
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
 plugins {
     alias(libs.plugins.android.library)
 }
@@ -9,7 +13,7 @@ val generatedKotlin = layout.buildDirectory.dir("generated/lux/kotlin")
 
 val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
     from(repositoryRoot.resolve("antumbra/generated")) {
-        include("Abi.kt", "ErrorCode.kt")
+        include("Abi.kt", "ErrorCode.kt", "Settings.kt")
     }
     into(generatedKotlin)
 }
@@ -66,6 +70,33 @@ android {
     }
 }
 
+kotlin {
+    explicitApi()
+}
+
+val abiRuntime = configurations.create("abiRuntime") {
+    isCanBeConsumed = false
+}
+
+val apiBuild = tasks.register<KotlinApiBuildTask>("apiBuild") {
+    inputClassesDirs.from(
+        tasks.named<KotlinCompile>("compileReleaseKotlin").flatMap { it.destinationDirectory },
+    )
+    outputApiFile.set(layout.buildDirectory.file("abi/lux-core.api"))
+    runtimeClasspath.from(abiRuntime)
+    ignoredPackages.add("cat.lux.settings")
+}
+
+val apiCheck = tasks.register<KotlinApiCompareTask>("apiCheck") {
+    projectApiFile.set(layout.projectDirectory.file("api/lux-core.api"))
+    generatedApiFile.set(apiBuild.flatMap { it.outputApiFile })
+}
+
+tasks.register<Copy>("apiDump") {
+    from(apiBuild.flatMap { it.outputApiFile })
+    into(layout.projectDirectory.dir("api"))
+}
+
 tasks.configureEach {
     if (name != syncGeneratedKotlin.name && !name.startsWith("clean")) {
         dependsOn(syncGeneratedKotlin)
@@ -73,6 +104,15 @@ tasks.configureEach {
 }
 
 dependencies {
+    api(libs.kotlinx.coroutines.android)
+    api(libs.androidx.lifecycle.common)
+    add(abiRuntime.name, libs.asm)
+    add(abiRuntime.name, libs.asm.tree)
+    add(abiRuntime.name, libs.kotlin.metadata.jvm)
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.androidx.lifecycle.runtime)
+    androidTestImplementation(libs.androidx.lifecycle.runtime)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.junit)

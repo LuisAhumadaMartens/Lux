@@ -368,5 +368,47 @@ class GeneratorTest(unittest.TestCase):
                 model.build(directory)
 
 
+class KotlinSettingsEmitterTest(unittest.TestCase):
+    PATH = "out/Settings.kt"
+
+    def render(self, platforms=("android", "google_tv")):
+        emitter = emitters.EMITTERS["kotlin_settings"](
+            {"path": self.PATH, "platforms": list(platforms)})
+        return emitter.render(model.build(generate.ROOT / "settings/schema"))[self.PATH]
+
+    def test_keys_carry_the_schema_type(self):
+        text = self.render()
+        for line in (
+                'public val PLAYBACK_LIFECYCLE_PAUSE_ON_STOP: LuxSettingKey<Boolean> = '
+                'booleanSetting("playback.lifecycle.pause_on_stop")',
+                'public val PLAYBACK_RATE_MAX: LuxSettingKey<Double> = '
+                'doubleSetting("playback.rate.max")',
+                'public val PLAYBACK_VIDEO_SURFACE_TYPE: LuxSettingKey<PlaybackVideoSurfaceType> = '
+                'enumSetting("playback.video.surface_type", PlaybackVideoSurfaceType.entries)'):
+            with self.subTest(line=line):
+                self.assertIn(line, text)
+
+    def test_enum_values_that_start_with_a_digit_stay_identifiers(self):
+        self.assertIn('  Value16("16"),', self.render())
+
+    def test_only_settings_for_the_platforms_are_emitted(self):
+        self.assertNotIn('"playback.path"', self.render())
+        self.assertIn('"ui.tv.seek_step_ms"', self.render())
+        self.assertNotIn('"ui.tv.seek_step_ms"', self.render(("android",)))
+
+    def test_every_key_is_listed(self):
+        text = self.render()
+        declared = [line.split()[2].rstrip(":") for line in text.splitlines()
+                    if line.startswith("  public val ") and "LuxSettingKey<" in line
+                    and " = " in line]
+        listed = [line.strip().rstrip(",") for line in text.split("get() = listOf(\n")[1]
+                  .split("    )")[0].splitlines()]
+        self.assertEqual(listed, declared)
+
+    def test_an_unknown_platform_is_rejected(self):
+        with self.assertRaises(emitters.EmitError):
+            self.render(("amiga",))
+
+
 if __name__ == "__main__":
     unittest.main()

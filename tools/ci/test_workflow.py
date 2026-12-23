@@ -938,7 +938,7 @@ class AndroidWorkflowTest(unittest.TestCase):
         for path in ("CMakeLists.txt", "CMakePresets.json", "cmake/**", "vcpkg.json",
                      "umbra/**", "penumbra/interface/**", "penumbra/protocol/**",
                      "antumbra/android/**", "antumbra/apps/android-sample/**",
-                     "tools/android/**", "tools/layering/**",
+                     "antumbra/generated/**", "tools/android/**", "tools/layering/**",
                      "docs/architecture/android-packaging.md",
                      "tools/ci/classify_android.py", "tools/ci/require_android_jobs.py",
                      ".github/workflows/android.yml"):
@@ -972,7 +972,9 @@ class AndroidWorkflowTest(unittest.TestCase):
                          "check_layering.py includes --root .",
                          "--library liblux.so --library libc++_shared.so",
                          "-Wl,-z,max-page-size=4096",
-                         "The alignment check accepted a library linked for 4 KB pages"):
+                         "The alignment check accepted a library linked for 4 KB pages",
+                         ":core:testDebugUnitTest", ":core:apiCheck",
+                         "The API check accepted a change the baseline does not record"):
             self.assertIn(fragment, text)
         self.assertEqual(self.workflow["jobs"]["android-aar"]["env"]["ABIS"],
                          "arm64-v8a armeabi-v7a x86_64")

@@ -17,6 +17,7 @@ ANDROID_FILES = frozenset({
 ANDROID_PREFIXES = (
     "antumbra/android/",
     "antumbra/apps/android-sample/",
+    "antumbra/generated/",
     "cmake/",
     "penumbra/interface/",
     "penumbra/protocol/",

@@ -7,6 +7,7 @@ class ClassifyAndroidTest(unittest.TestCase):
     def test_android_and_engine_paths_select_the_android_jobs(self):
         for path in (".github/workflows/android.yml", "antumbra/android/core/build.gradle.kts",
                      "antumbra/apps/android-sample/build.gradle.kts",
+                     "antumbra/generated/Abi.kt",
                      "tools/android/check_elf_alignment.py", "tools/ci/classify_android.py",
                      "tools/ci/require_android_jobs.py", "umbra/pipeline/adaptive_source.cc",
                      "penumbra/interface/include/player.h", "penumbra/protocol/live.h",
