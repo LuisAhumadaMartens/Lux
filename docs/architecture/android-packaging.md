@@ -126,7 +126,14 @@ Engine changes (`umbra/`, `penumbra/interface/`, `cmake/`, `vcpkg.json`) also ru
 engine change can break the Android build. Requiring `android-ok` in the branch ruleset is a maintainer step, as
 for `apple-ok` in [process.md](../process.md).
 
-Gradle's distribution and downloaded dependencies share each build job's vcpkg cache, which only `main` saves. The NDK is not cached, because the runner image already carries the pinned version and `sdkmanager` installs it
+Gradle's distribution and downloaded dependencies share each build job's vcpkg cache, which only `main` saves.
+The cache key holds one hash of the vcpkg inputs and another of the Gradle files. A branch that changes only Gradle
+files restores the newest cache of the same job and vcpkg inputs, so it downloads only what it adds. Maven Central
+limits how fast shared runners may download, so both build jobs run Gradle through `tools/android/retry_gradle.py`.
+It repeats a build that failed with HTTP 429 or a server error after 30, 60, 120 and 240 seconds. Other failures
+end the job at once.
+
+The NDK is not cached, because the runner image already carries the pinned version and `sdkmanager` installs it
 when it does not. AVD snapshots are not cached: six emulator images would crowd the other caches out of the
 repository's 10 GB allowance, so each leg boots cold.
 

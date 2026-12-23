@@ -1010,6 +1010,29 @@ class AndroidWorkflowTest(unittest.TestCase):
                 self.assertIn("gate", jobs[name]["needs"])
         self.assertIn("android-aar", jobs["android-smoke"]["needs"])
 
+    def test_gradle_builds_retry_refused_downloads(self):
+        builds = {"android-aar": "assembleRelease",
+                  "android-test-build": ":core:assembleDebugAndroidTest"}
+        for name, task in builds.items():
+            with self.subTest(job=name):
+                (build,) = [step["run"] for step in self.workflow["jobs"][name]["steps"]
+                            if task in step.get("run", "")]
+                self.assertIn("python3 ../../tools/android/retry_gradle.py ./gradlew ", build)
+
+    def test_changed_gradle_files_restore_a_cache_of_the_same_job(self):
+        caches = {}
+        for name in ("android-aar", "android-test-build"):
+            (caches[name],) = [step["with"] for step in self.workflow["jobs"][name]["steps"]
+                               if step.get("uses", "").startswith("actions/cache/restore@")]
+        for name, cache in caches.items():
+            with self.subTest(job=name):
+                self.assertTrue(cache["key"].startswith(cache["restore-keys"]))
+                self.assertIn("vcpkg.json", cache["restore-keys"])
+                self.assertNotIn("gradle.kts", cache["restore-keys"])
+                others = [other["key"] for job, other in caches.items() if job != name]
+                self.assertFalse([key for key in others
+                                  if key.startswith(cache["restore-keys"])])
+
     def test_build_checks_alignment_negative_case_layering_and_every_abi(self):
         text = "\n".join(step.get("run", "")
                          for step in self.workflow["jobs"]["android-aar"]["steps"])
