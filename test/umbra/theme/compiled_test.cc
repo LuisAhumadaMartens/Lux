@@ -376,7 +376,7 @@ TEST(CompiledThemeFormatTest, AnotherMagicFormatSchemaOrSectionCountIsRefused) {
 }
 
 TEST(CompiledThemeFormatTest, ABodyMayNotNameAnAbsentPartOrGrowUnbounded) {
-  const std::string large(kMaxCompiledBodyBytes / 2 + 1, 'x');
+  const std::string large((kMaxCompiledBodyBytes / 2) + 1, 'x');
   const auto read = [](std::string_view fragment,
                        std::initializer_list<std::uint32_t> chunk,
                        std::initializer_list<std::uint32_t> body) {

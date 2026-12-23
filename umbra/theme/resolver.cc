@@ -23,6 +23,7 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/default_icons.h"
 #include "umbra/theme/layout.h"

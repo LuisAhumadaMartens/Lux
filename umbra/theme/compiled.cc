@@ -15,7 +15,9 @@
 #include <vector>
 
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/feed.h"
+#include "umbra/theme/layout.h"
 #include "umbra/theme/options.h"
 #include "umbra/theme/theme_files.h"
 

@@ -3,6 +3,7 @@
 #include <SDL3/SDL_events.h>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>

@@ -56,7 +56,6 @@
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
-#include "umbra/theme/resolver.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/types.h"

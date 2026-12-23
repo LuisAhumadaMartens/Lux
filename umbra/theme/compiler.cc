@@ -125,6 +125,24 @@ std::vector<Contexts> CompiledContexts(
   return all;
 }
 
+struct Variants {
+  Tables tables;
+  std::vector<size_t> bodies;
+
+  bool Add(const ResolvedTheme& theme, std::vector<Diagnostic>& diagnostics) {
+    const SectionBodies projected = ProjectTheme(theme);
+    for (const std::string& body : std::views::drop(projected, 1)) {
+      if (body.size() > kMaxCompiledBodyBytes) {
+        Report(diagnostics, Severity::kError, "theme.compile.size",
+               "theme.json", "", "a compiled section is larger than the limit");
+        return false;
+      }
+      bodies.push_back(tables.Add(body));
+    }
+    return true;
+  }
+};
+
 void AppendTexts(std::string& output, const std::vector<std::string>& texts) {
   AppendNumber(output, texts.size());
   for (const std::string& text : texts) {
@@ -195,7 +213,7 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
                " combinations of option values");
     return std::nullopt;
   }
-  const std::vector<std::string> schemes = resolver.Schemes();
+  const std::vector<std::string>& schemes = resolver.Schemes();
   const std::vector<std::string> densities = resolver.Densities();
   if (schemes.empty() || schemes.size() > kMaxCompiledAxisValues ||
       densities.empty() || densities.size() > kMaxCompiledAxisValues) {
@@ -208,8 +226,7 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
   }
   const std::vector<Contexts> contexts = CompiledContexts(schemes, densities);
   std::string id;
-  Tables tables;
-  std::vector<size_t> variants;
+  Variants variants;
   for (size_t combination = 0; combination < *combinations; ++combination) {
     for (const Palette palette : kPalettes) {
       for (const Contexts& context : contexts) {
@@ -219,20 +236,10 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
         selection.contexts = context;
         const std::shared_ptr<const ResolvedTheme> theme =
             resolver.Resolve(selection, diagnostics);
-        if (theme == nullptr) {
+        if (theme == nullptr || !variants.Add(*theme, diagnostics)) {
           return std::nullopt;
         }
         id = theme->id;
-        const SectionBodies projected = ProjectTheme(*theme);
-        for (const std::string& body : std::views::drop(projected, 1)) {
-          if (body.size() > kMaxCompiledBodyBytes) {
-            Report(diagnostics, Severity::kError, "theme.compile.size",
-                   "theme.json", "",
-                   "a compiled section is larger than the limit");
-            return std::nullopt;
-          }
-          variants.push_back(tables.Add(body));
-        }
       }
     }
   }
@@ -257,14 +264,14 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
   AppendTexts(output, schemes);
   AppendTexts(output, densities);
   AppendLayouts(output, resolver.Layouts());
-  AppendNumber(output, tables.fragments.Ordered().size());
-  for (const std::string& fragment : tables.fragments.Ordered()) {
+  AppendNumber(output, variants.tables.fragments.Ordered().size());
+  for (const std::string& fragment : variants.tables.fragments.Ordered()) {
     AppendText(output, fragment);
   }
-  AppendLists(output, tables.chunks.Ordered());
-  AppendLists(output, tables.bodies.Ordered());
-  AppendNumber(output, variants.size() / kCompiledSectionCount);
-  for (const size_t body : variants) {
+  AppendLists(output, variants.tables.chunks.Ordered());
+  AppendLists(output, variants.tables.bodies.Ordered());
+  AppendNumber(output, variants.bodies.size() / kCompiledSectionCount);
+  for (const size_t body : variants.bodies) {
     AppendNumber(output, body);
   }
   return output;

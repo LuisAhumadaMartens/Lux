@@ -54,6 +54,7 @@
 #include "umbra/player/player_access.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
+#include "umbra/theme/resolver.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"

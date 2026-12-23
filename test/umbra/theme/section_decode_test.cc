@@ -1,9 +1,9 @@
 #include "umbra/theme/section_decode.h"
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <ios>
 #include <iterator>
 #include <memory>
 #include <optional>

@@ -2,18 +2,14 @@
 
 #include <array>
 #include <map>
-#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-#include "absl/strings/str_cat.h"
 #include "json_access.h"
-#include "manifest_internal.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/contract.h"
-#include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
 namespace {
