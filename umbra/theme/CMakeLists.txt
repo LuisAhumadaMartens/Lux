@@ -42,6 +42,11 @@ add_library(umbra_theme STATIC
   manifest_layout.cc
   manifest_tokens.cc
   projection.cc
+  raster.cc
+  raster_flatten.cc
+  raster_paint.cc
+  raster_scan.cc
+  raster_stroke.cc
   resolver.cc
   svg_attributes.cc
   svg_icon.cc

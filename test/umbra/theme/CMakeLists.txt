@@ -9,6 +9,7 @@ add_executable(umbra_theme_unittests
   font_order_test.cc
   library_test.cc
   limits_test.cc
+  raster_test.cc
   manifest_test.cc
   official_themes_test.cc
   projection_test.cc

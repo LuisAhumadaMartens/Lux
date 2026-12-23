@@ -5,18 +5,19 @@ the names already emitted by the headless UI. Unknown desktop tokens fall back t
 icons are not yet supported by the desktop renderer.
 
 Run `python3 tools/icons/generate.py` after changing the source, and commit its outputs. The generator accepts closed
-absolute `M` and `L` polygon paths on a 24-unit grid. Each polygon must be simple, with no self-intersections,
-touching non-adjacent edges, repeated vertices, or overlapping adjacent edges. The generator also rejects polygons
-that become invalid at raster precision. Subpaths must have the same winding and their filled regions are combined.
-These restrictions keep the desktop even-odd rasterisation consistent with the vector assets' non-zero fill. It
+absolute `M`, `L`, `C` and `Z` paths on a 24-unit grid, which is the normalised form that `lux-theme pack` writes.
+Every point, including the control points of a curve, must lie inside the grid. A subpath made only of lines must be
+simple, with no self-intersections, touching non-adjacent edges, repeated vertices or overlapping adjacent edges, and
+the line-only subpaths of one icon must have the same winding. A subpath with a curve needs at least two distinct end
+points. The desktop renderer rasterises the paths at run time, so the generator no longer emits an atlas. It
 emits:
 
-- an embedded desktop signed-distance-field atlas and token table;
+- a desktop icon token table and a table of icon names;
 - SVG files and a token map under `web/generated/icons/`;
 - Android vector drawables and a token map under `antumbra/generated/android/`;
 - an Apple vector asset catalogue and token map under `antumbra/generated/apple/`.
 
-The desktop renderer consumes its atlas now. The WASM build copies the web assets and a token-to-URL resolver to
+The desktop renderer builds its coverage atlas from the icon set of the active theme, see [desktop UI](desktop-ui.md#icons). The WASM build copies the web assets and a token-to-URL resolver to
 `build/<preset>/web/ui/`; the resolver returns `null` for unknown tokens. Android's generated `res` directory
 contains vector drawables and parallel `lux_icon_tokens` and `lux_icon_drawables` resource arrays for aliases.
 The [Apple packaging workflow](apple-packaging.md) builds a separate icon bundle for each slice. Web, Android and
@@ -24,7 +25,7 @@ Apple UI renderers are future work and do not yet consume these assets. Android 
 separate from those renderers. The source paths are Lux-owned; no third-party icon licence is required.
 
 `python3 tools/icons/generate.py --check` detects missing, changed and unexpected generated files. The icon tests
-compare platform paths and token maps to the source, check the atlas silhouette and compare the icon sheet against
+compare platform paths and token maps to the source, compare the icon sheet against
 the reviewed golden image. `tools/icons/check_literals.py` checks renderer code for literal vector paths outside
 the generated set. The lint heuristically recognises literal Core Graphics path calls, Kotlin path calls including
 relative and named-coordinate curves, and Canvas path arcs, ellipses and rectangles; it is not a complete language
