@@ -105,6 +105,29 @@ TEST(TextShapingTest, RightToLeftDirectionReversesTheVisualOrder) {
   EXPECT_NEAR(rtl.advance, ltr.advance, 0.05F);
 }
 
+TEST(TextShapingTest, TopToBottomDirectionAdvancesAlongTheColumn) {
+  const ShapedText shaped = Shaper().Shape("abc", TextDirection::kTopToBottom);
+  ASSERT_EQ(shaped.glyphs.size(), 3U);
+  EXPECT_EQ(shaped.direction, TextDirection::kTopToBottom);
+  float total = 0;
+  for (const ShapedGlyph& glyph : shaped.glyphs) {
+    EXPECT_FLOAT_EQ(glyph.x_advance, 0.0F);
+    EXPECT_GT(glyph.y_advance, 0.0F);
+    EXPECT_LT(glyph.x_offset, 0.0F);
+    total += glyph.y_advance;
+  }
+  EXPECT_FLOAT_EQ(shaped.advance, total);
+}
+
+TEST(TextShapingTest, HorizontalDirectionsLeaveTheColumnAdvanceAtZero) {
+  for (const TextDirection direction :
+       {TextDirection::kLeftToRight, TextDirection::kRightToLeft}) {
+    for (const ShapedGlyph& glyph : Shaper().Shape("abc", direction).glyphs) {
+      EXPECT_FLOAT_EQ(glyph.y_advance, 0.0F);
+    }
+  }
+}
+
 TEST(TextShapingTest, EmptyTextShapesToNothing) {
   const ShapedText shaped = Shaper().Shape("", TextDirection::kLeftToRight);
   EXPECT_TRUE(shaped.glyphs.empty());
@@ -289,6 +312,39 @@ TEST(FontFaceTest, SyntheticBoldThickensAndSyntheticItalicShearsTheGlyph) {
   EXPECT_GT(both->width, bold->width);
 }
 
+TEST(FontFaceTest, SidewaysGlyphsTurnAQuarterClockwise) {
+  const std::unique_ptr<FontFace> face = *FontFace::Create(EmbeddedFontData());
+  const std::uint32_t glyph =
+      Shaper().Shape("L", TextDirection::kLeftToRight).glyphs.front().glyph;
+  const auto upright = face->Rasterise(glyph, 60.0F);
+  const auto turned =
+      face->Rasterise(glyph, 60.0F, GlyphStyle{.sideways = true});
+  ASSERT_TRUE(upright.has_value());
+  ASSERT_TRUE(turned.has_value());
+  EXPECT_NEAR(turned->width, upright->height, 1);
+  EXPECT_NEAR(turned->height, upright->width, 1);
+  const auto row_ink = [](const GlyphBitmap& bitmap, int row) {
+    std::uint64_t total = 0;
+    std::uint64_t weighted = 0;
+    for (int column = 0; column < bitmap.width; ++column) {
+      const auto value =
+          bitmap.pixels.at((static_cast<std::size_t>(row) *
+                            static_cast<std::size_t>(bitmap.width)) +
+                           static_cast<std::size_t>(column));
+      total += value;
+      weighted += static_cast<std::uint64_t>(value) *
+                  static_cast<std::uint64_t>(column);
+    }
+    return std::pair{total, total == 0 ? 0.0
+                                       : static_cast<double>(weighted) /
+                                             static_cast<double>(total)};
+  };
+  const auto top = row_ink(*turned, 0);
+  const auto bottom = row_ink(*turned, turned->height - 1);
+  EXPECT_GT(top.first, 2 * bottom.first);
+  EXPECT_LT(bottom.second, top.second - 5.0);
+}
+
 TEST(GlyphAtlasTest, CachesEachSyntheticStyleSeparately) {
   const std::unique_ptr<FontFace> face = *FontFace::Create(EmbeddedFontData());
   GlyphAtlas atlas(256);
@@ -297,16 +353,20 @@ TEST(GlyphAtlasTest, CachesEachSyntheticStyleSeparately) {
   const auto regular = atlas.Lookup(*face, glyph, 16.0F);
   const auto bold = atlas.Lookup(*face, glyph, 16.0F, 0, {.bold = true});
   const auto italic = atlas.Lookup(*face, glyph, 16.0F, 0, {.italic = true});
+  const auto sideways =
+      atlas.Lookup(*face, glyph, 16.0F, 0, {.sideways = true});
   ASSERT_TRUE(regular.ok());
+  ASSERT_TRUE(sideways.ok());
+  EXPECT_NE(sideways->u0, regular->u0);
   ASSERT_TRUE(bold.ok());
   ASSERT_TRUE(italic.ok());
-  EXPECT_EQ(atlas.GlyphCount(), 3U);
+  EXPECT_EQ(atlas.GlyphCount(), 4U);
   EXPECT_NE(regular->u0, bold->u0);
   EXPECT_NE(bold->u0, italic->u0);
   const auto again = atlas.Lookup(*face, glyph, 16.0F, 0, {.bold = true});
   ASSERT_TRUE(again.ok());
   EXPECT_EQ(again->u0, bold->u0);
-  EXPECT_EQ(atlas.GlyphCount(), 3U);
+  EXPECT_EQ(atlas.GlyphCount(), 4U);
 }
 
 TEST(GlyphAtlasTest, ReportsFullnessAndRecoversAfterReset) {
@@ -1546,7 +1606,24 @@ TEST_F(ComposeTest, UnderlineClearanceDoesNotWidenTheAuthoredLineHeight) {
       plain);
 }
 
-TEST_F(ComposeTest, VerticalImscExtentPreservesHorizontalFallback) {
+std::vector<GlyphCommand> GlyphCommands(const DrawList& list) {
+  std::vector<GlyphCommand> glyphs;
+  for (const DrawCommand& command : list.Commands()) {
+    if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
+      glyphs.push_back(*glyph);
+    }
+  }
+  return glyphs;
+}
+
+umbra::player::TextCue VerticalCue(std::string text, bool growing_right) {
+  auto cue = CaptionCue(std::move(text));
+  cue.vertical = true;
+  cue.vertical_growing_right = growing_right;
+  return cue;
+}
+
+TEST_F(ComposeTest, VerticalImscExtentSetsTheInlineExtent) {
   auto document = umbra::text::ParseTtml(
       "<tt><head><layout><region xml:id='r' tts:origin='5% 5%' "
       "tts:extent='90% 5%' tts:writingMode='tbrl'/></layout></head>"
@@ -1562,13 +1639,12 @@ TEST_F(ComposeTest, VerticalImscExtentPreservesHorizontalFallback) {
   const auto baseline = CaptionBoxes(Captions(cues, 500000));
   ASSERT_EQ(actual.size(), 1U);
   ASSERT_EQ(baseline.size(), 1U);
-  EXPECT_FLOAT_EQ(actual.front().width, baseline.front().width);
-  EXPECT_FLOAT_EQ(actual.front().height, baseline.front().height);
+  EXPECT_LT(actual.front().height, baseline.front().height);
+  EXPECT_LE(actual.front().height, (270.0F * 0.05F) + 0.01F);
 }
 
-TEST_F(ComposeTest, VerticalWebVttSizeStillSetsTheDesktopWrapWidth) {
-  auto narrow = CaptionCue("Several words fit on one line");
-  narrow.vertical = true;
+TEST_F(ComposeTest, VerticalWebVttSizeSetsTheDesktopWrapHeight) {
+  auto narrow = VerticalCue("Several words fit on one line", false);
   narrow.size = 20;
   auto full = narrow;
   full.size = 100;
@@ -1576,8 +1652,104 @@ TEST_F(ComposeTest, VerticalWebVttSizeStillSetsTheDesktopWrapWidth) {
   const auto full_boxes = CaptionBoxes(Captions({full}, 500000));
   ASSERT_EQ(narrow_boxes.size(), 1U);
   ASSERT_EQ(full_boxes.size(), 1U);
-  EXPECT_GT(narrow_boxes.front().height, full_boxes.front().height);
-  EXPECT_LT(narrow_boxes.front().width, full_boxes.front().width);
+  EXPECT_LT(narrow_boxes.front().height, full_boxes.front().height);
+  EXPECT_GT(narrow_boxes.front().width, full_boxes.front().width);
+}
+
+TEST_F(ComposeTest, VerticalLatinTextRunsDownTheColumnSideways) {
+  const auto glyphs =
+      GlyphCommands(Captions({VerticalCue("abc", false)}, 500000));
+  ASSERT_EQ(glyphs.size(), 3U);
+  for (std::size_t index = 0; index < glyphs.size(); ++index) {
+    EXPECT_TRUE(glyphs[index].style.sideways);
+    EXPECT_FLOAT_EQ(glyphs[index].origin.x, glyphs.front().origin.x);
+    if (index > 0) {
+      EXPECT_GT(glyphs[index].origin.y, glyphs[index - 1].origin.y);
+    }
+  }
+}
+
+TEST_F(ComposeTest, HorizontalCuesNeverUseSidewaysGlyphs) {
+  for (const GlyphCommand& glyph :
+       GlyphCommands(Captions({CaptionCue("abc")}, 500000))) {
+    EXPECT_FALSE(glyph.style.sideways);
+  }
+}
+
+TEST_F(ComposeTest, VerticalCjkTextIsUprightAndAdvancesDownTheColumn) {
+  const auto glyphs = GlyphCommands(Captions(
+      {VerticalCue("\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E", false)}, 500000));
+  ASSERT_EQ(glyphs.size(), 3U);
+  const float pitch = glyphs[1].origin.y - glyphs[0].origin.y;
+  EXPECT_GT(pitch, 0.0F);
+  for (std::size_t index = 0; index < glyphs.size(); ++index) {
+    EXPECT_FALSE(glyphs[index].style.sideways);
+    EXPECT_FLOAT_EQ(glyphs[index].origin.x, glyphs.front().origin.x);
+  }
+  EXPECT_NEAR(glyphs[2].origin.y - glyphs[1].origin.y, pitch, 0.001F);
+}
+
+TEST_F(ComposeTest, VerticalMixedTextSwitchesOrientationPerRun) {
+  const auto glyphs = GlyphCommands(Captions({VerticalCue("a\xE6\x97\xA5"
+                                                          "b",
+                                                          false)},
+                                             500000));
+  ASSERT_EQ(glyphs.size(), 3U);
+  EXPECT_TRUE(glyphs[0].style.sideways);
+  EXPECT_FALSE(glyphs[1].style.sideways);
+  EXPECT_TRUE(glyphs[2].style.sideways);
+  EXPECT_GT(glyphs[1].origin.y, glyphs[0].origin.y);
+  EXPECT_GT(glyphs[2].origin.y, glyphs[1].origin.y);
+}
+
+TEST_F(ComposeTest, VerticalRightToLeftCuesStackColumnsFromTheRight) {
+  auto cue = VerticalCue("a\nb", false);
+  cue.alignment = "start";
+  const auto glyphs = GlyphCommands(Captions({cue}, 500000));
+  ASSERT_EQ(glyphs.size(), 2U);
+  EXPECT_GT(glyphs[0].origin.x, glyphs[1].origin.x);
+  EXPECT_FLOAT_EQ(glyphs[0].origin.y, glyphs[1].origin.y);
+}
+
+TEST_F(ComposeTest, VerticalLeftToRightCuesStackColumnsFromTheLeft) {
+  const auto glyphs =
+      GlyphCommands(Captions({VerticalCue("a\nb", true)}, 500000));
+  ASSERT_EQ(glyphs.size(), 2U);
+  EXPECT_LT(glyphs[0].origin.x, glyphs[1].origin.x);
+}
+
+TEST_F(ComposeTest, VerticalBoxIsAsTallAsTheColumnAndAsWideAsTheColumns) {
+  const auto one =
+      CaptionBoxes(Captions({VerticalCue("abcdef", false)}, 500000));
+  const auto two =
+      CaptionBoxes(Captions({VerticalCue("abcdef\nabcdef", false)}, 500000));
+  ASSERT_EQ(one.size(), 1U);
+  ASSERT_EQ(two.size(), 1U);
+  EXPECT_GT(one.front().height, one.front().width);
+  EXPECT_FLOAT_EQ(two.front().height, one.front().height);
+  EXPECT_GT(two.front().width, one.front().width);
+}
+
+TEST_F(ComposeTest, VerticalUnderlineIsAThinBarAlongTheRun) {
+  auto cue = VerticalCue("abc", false);
+  cue.runs[0].underline = true;
+  const DrawList list = Captions({cue}, 500000);
+  const auto plain =
+      CaptionBoxes(Captions({VerticalCue("abc", false)}, 500000));
+  const auto boxes = CaptionBoxes(list);
+  ASSERT_EQ(boxes.size(), plain.size() + 1);
+  const Rect& bar = boxes.back();
+  EXPECT_GT(bar.height, bar.width * 3);
+  EXPECT_FLOAT_EQ(boxes.front().height, plain.front().height);
+}
+
+TEST_F(ComposeTest, VerticalRunBackgroundsCoverTheRunAlongTheColumn) {
+  auto cue = VerticalCue("abc", false);
+  cue.runs[0].has_background_color = true;
+  cue.runs[0].background_argb = 0xFF204060;
+  const auto boxes = CaptionBoxes(Captions({cue}, 500000));
+  ASSERT_FALSE(boxes.empty());
+  EXPECT_GT(boxes.back().height, boxes.back().width);
 }
 
 TEST_F(ComposeTest, ExplicitFamilyPreferenceOverridesTheAttachedAuthorFont) {

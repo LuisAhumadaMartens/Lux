@@ -829,6 +829,21 @@ TEST_P(CaptionGoldenTest, RightToLeftCue) {
   Golden("caption_right_to_left", {std::move(cue)}, kPresentationOffsetSeconds);
 }
 
+TEST_P(CaptionGoldenTest, VerticalRightToLeftCue) {
+  TextCue cue = PlainCue("Vertical caption\nSecond column");
+  cue.vertical = true;
+  Golden("caption_vertical_right_to_left", {std::move(cue)},
+         kPresentationOffsetSeconds);
+}
+
+TEST_P(CaptionGoldenTest, VerticalLeftToRightCue) {
+  TextCue cue = PlainCue("Vertical caption\nSecond column");
+  cue.vertical = true;
+  cue.vertical_growing_right = true;
+  Golden("caption_vertical_left_to_right", {std::move(cue)},
+         kPresentationOffsetSeconds);
+}
+
 TEST_P(CaptionGoldenTest, TextColourPreference) {
   penumbra::CaptionPreferences preferences;
   preferences.text_color =
