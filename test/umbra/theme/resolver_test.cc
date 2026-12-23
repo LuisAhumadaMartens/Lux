@@ -178,7 +178,7 @@ TEST_F(ResolverTest, PublishesAnImmutableSnapshotOnSelection) {
   ASSERT_NE(theme, nullptr);
   EXPECT_EQ(theme->id, "cat.lux.theme.harbour");
   EXPECT_EQ(theme->palette, Palette::kSrgb);
-  const ResolvedToken& text = Token(*theme, "color.text.primary");
+  const ResolvedToken text = Token(*theme, "color.text.primary");
   EXPECT_EQ(text.type, "color");
   ASSERT_EQ(text.colours.size(), 1U);
   EXPECT_EQ(text.colours[0],
@@ -630,7 +630,7 @@ TEST_F(ResolverTest, ShadowTokensCarryOneColourPerLayer) {
   const std::shared_ptr<const ResolvedTheme> theme =
       resolver->Resolve(Defaults(), diagnostics);
   ASSERT_NE(theme, nullptr) << Describe(diagnostics);
-  const ResolvedToken& shadow = Token(*theme, "elevation.panel");
+  const ResolvedToken shadow = Token(*theme, "elevation.panel");
   ASSERT_EQ(shadow.colours.size(), 2U);
   EXPECT_EQ(shadow.colours[0].alpha, 0.5);
   EXPECT_EQ(shadow.colours[1], Token(*theme, "color.text.primary").colours[0]);
