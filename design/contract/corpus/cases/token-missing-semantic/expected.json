@@ -1,0 +1,13 @@
+{
+  "description": "A semantic token absent from the base file.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.token.missing",
+      "file": "theme.json",
+      "member": "/tokens/base"
+    }
+  ]
+}

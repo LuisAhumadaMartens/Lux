@@ -9,7 +9,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <fstream>
 #include <functional>
+#include <ios>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -117,6 +120,77 @@ TEST_P(DesktopUiGoldenTest, ReducedMotionStopsTheChromeFade) {
   EXPECT_EQ(StyleOf(rig->ui->Tokens()).spinner_period_us, 0);
   rig->ui->SetMotion(design_tokens::Motion::kFull);
   EXPECT_GT(StyleOf(rig->ui->Tokens()).fade_us, 0);
+}
+
+std::vector<std::uint8_t> ReadCaptionFixture(const std::string& name) {
+  std::ifstream stream(std::string(LUX_UI_CAPTION_FIXTURE_DIR) + "/" + name,
+                       std::ios::binary);
+  return {std::istreambuf_iterator<char>(stream),
+          std::istreambuf_iterator<char>()};
+}
+
+std::size_t GlyphsOfFace(const DrawList& list, std::size_t face_id) {
+  std::size_t count = 0;
+  for (const DrawCommand& command : list.Commands()) {
+    const auto* glyph = std::get_if<GlyphCommand>(&command);
+    count += glyph != nullptr && glyph->face_id == face_id ? 1U : 0U;
+  }
+  return count;
+}
+
+TEST_P(DesktopUiGoldenTest,
+       AnInterfaceFontReplacesTheBundledFontOnTheNextFrame) {
+  std::unique_ptr<Rig> rig = MakeRig(Options());
+  if (rig == nullptr) {
+    return;
+  }
+  testing::Playing(rig->harness);
+  rig->ui->Frame(0);
+  const DrawList bundled = rig->ui->GetDrawList();
+  EXPECT_EQ(GlyphsOfFace(bundled, kSystemFaceId), 0U);
+  ASSERT_TRUE(
+      rig->ui
+          ->SetInterfaceFont(ReadCaptionFixture("noto_sans_hebrew_subset.ttf"))
+          .ok());
+  rig->ui->Frame(0);
+  EXPECT_NE(rig->ui->GetDrawList(), bundled);
+  EXPECT_GT(GlyphsOfFace(rig->ui->GetDrawList(), kSystemFaceId), 0U);
+  ASSERT_TRUE(rig->ui->SetInterfaceFont({}).ok());
+  rig->ui->Frame(0);
+  EXPECT_EQ(rig->ui->GetDrawList(), bundled);
+}
+
+TEST_P(DesktopUiGoldenTest, AnUnreadableInterfaceFontKeepsTheCurrentFonts) {
+  std::unique_ptr<Rig> rig = MakeRig(Options());
+  if (rig == nullptr) {
+    return;
+  }
+  testing::Playing(rig->harness);
+  rig->ui->Frame(0);
+  const DrawList before = rig->ui->GetDrawList();
+  EXPECT_FALSE(rig->ui->SetInterfaceFont({1, 2, 3, 4}).ok());
+  EXPECT_FALSE(rig->ui->SetSystemFont({1, 2, 3, 4}).ok());
+  rig->ui->Frame(0);
+  EXPECT_EQ(rig->ui->GetDrawList(), before);
+}
+
+TEST_P(DesktopUiGoldenTest,
+       ACaptionInAScriptTheFirstFontLacksUsesTheSystemFont) {
+  std::unique_ptr<Rig> rig = MakeRig(Options());
+  if (rig == nullptr) {
+    return;
+  }
+  testing::Playing(rig->harness);
+  ASSERT_TRUE(
+      rig->ui->SetSystemFont(ReadCaptionFixture("noto_sans_arabic_subset.ttf"))
+          .ok());
+  ASSERT_TRUE(rig->ui
+                  ->SetInterfaceFont(std::vector<std::uint8_t>(
+                      EmbeddedFontData().begin(), EmbeddedFontData().end()))
+                  .ok());
+  rig->ui->SetCaptionCues({CaptionCue("مرحبا")}, 500000);
+  rig->ui->Frame(0);
+  EXPECT_GT(GlyphsOfFace(rig->ui->GetDrawList(), kSystemFaceId), 0U);
 }
 
 TEST_P(DesktopUiGoldenTest, CaptionPreferencesApplyOnTheNextFrame) {

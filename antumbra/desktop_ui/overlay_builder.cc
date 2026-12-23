@@ -22,6 +22,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/glyph_atlas.h"
 #include "lux/desktop_ui/icons.h"
+#include "lux/desktop_ui/text_shaper.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "umbra/observability/log.h"
@@ -360,6 +361,17 @@ void UiOverlayBuilder::CollectImageUpdates() {
   }
 }
 
+void UiOverlayBuilder::SetInterfaceFaces(
+    std::shared_ptr<const FontFace> primary,
+    std::shared_ptr<const FontFace> system) {
+  if (primary == nullptr) {
+    return;
+  }
+  font_ = std::move(primary);
+  system_font_ = std::move(system);
+  atlas_.Reset();
+}
+
 void UiOverlayBuilder::SetDrawList(DrawList list,
                                    std::shared_ptr<const CaptionFonts> fonts) {
   draw_list_ = std::move(list);
@@ -371,15 +383,18 @@ void UiOverlayBuilder::SetDrawList(DrawList list,
 
 bool UiOverlayBuilder::AppendGlyph(const GlyphCommand& glyph, float density,
                                    bool allow_failure) {
-  const auto* face = glyph.face_id == 0 || caption_fonts_ == nullptr
+  const bool system = glyph.face_id == kSystemFaceId;
+  const auto* face = glyph.face_id == 0 || system || caption_fonts_ == nullptr
                          ? nullptr
                          : caption_fonts_->Find(glyph.face_id);
-  if (glyph.face_id != 0 && face == nullptr) {
+  if (glyph.face_id != 0 && face == nullptr &&
+      !(system && system_font_ != nullptr)) {
     return true;
   }
+  const FontFace& plain = system ? *system_font_ : *font_;
   const float pixel_size = glyph.font_size * density;
   auto found =
-      atlas_.Lookup(face == nullptr ? *font_ : *face->rasteriser, glyph.glyph,
+      atlas_.Lookup(face == nullptr ? plain : *face->rasteriser, glyph.glyph,
                     pixel_size, glyph.face_id, glyph.style);
   if (!found.ok() && face != nullptr &&
       absl::IsInvalidArgument(found.status())) {

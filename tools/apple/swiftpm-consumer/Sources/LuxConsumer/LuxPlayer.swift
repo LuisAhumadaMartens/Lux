@@ -77,6 +77,32 @@ public struct LuxMediaError: Error, Sendable, Equatable {
     }
 }
 
+public enum LuxPlayErrorReason: Sendable, Equatable {
+    case notAllowed
+    case notSupported
+    case aborted
+    case unknown(UInt32)
+
+    fileprivate init(rawValue: UInt32) {
+        switch rawValue {
+        case 1: self = .notAllowed
+        case 2: self = .notSupported
+        case 3: self = .aborted
+        default: self = .unknown(rawValue)
+        }
+    }
+}
+
+public struct LuxPlayError: Error, Sendable, Equatable {
+    public let reason: LuxPlayErrorReason
+    public let mediaError: LuxMediaError?
+
+    public init(reason: LuxPlayErrorReason, mediaError: LuxMediaError? = nil) {
+        self.reason = reason
+        self.mediaError = mediaError
+    }
+}
+
 public enum LuxPreload: Sendable, Equatable {
     case none
     case metadata
@@ -347,6 +373,8 @@ public final class LuxPlayer {
     private var restrictionContinuations: [UUID: AsyncStream<LuxAdRestriction>.Continuation] = [:]
     private var metadataContinuations: [UUID: AsyncStream<LuxTimedMetadata>.Continuation] = [:]
     private var drainObservers: [UUID: @MainActor () -> Void] = [:]
+    private var nextPlayRequest: UInt64 = 1
+    private var playContinuations: [UInt64: CheckedContinuation<Void, any Error>] = [:]
 
     package var rawHandle: lux_handle { handle }
 
@@ -465,6 +493,9 @@ public final class LuxPlayer {
         for continuation in metadataContinuations.values {
             continuation.finish()
         }
+        for continuation in playContinuations.values {
+            continuation.resume(throwing: LuxPlayError(reason: .aborted))
+        }
         if handle != 0 {
             let status = lux_player_destroy(handle)
             if status == LUX_STATUS_WRONG_THREAD {
@@ -481,6 +512,9 @@ public final class LuxPlayer {
 
     public func close() throws {
         guard handle != 0 else { return }
+        if !playContinuations.isEmpty {
+            deliverQueuedEntries(discardEvents: true)
+        }
         try Self.check(lux_player_destroy(handle))
         handle = 0
         if let notificationID {
@@ -499,6 +533,7 @@ public final class LuxPlayer {
             continuation.finish()
         }
         metadataContinuations.removeAll()
+        failPendingPlays(with: LuxPlayError(reason: .aborted))
     }
 
     public var source: String {
@@ -515,6 +550,7 @@ public final class LuxPlayer {
     }
 
     public func setSource(_ source: String) throws {
+        try settlePlaysBeforeLoad()
         let bytes = Array(source.utf8)
         try bytes.withUnsafeBufferPointer { buffer in
             try Self.check(lux_player_set_source(handle, buffer.baseAddress, buffer.count))
@@ -522,11 +558,61 @@ public final class LuxPlayer {
     }
 
     public func load() throws {
+        try settlePlaysBeforeLoad()
         try Self.check(lux_player_load(handle))
     }
 
-    public func play() throws {
-        try Self.check(lux_player_play(handle))
+    private func startupFailureAfterMetadata() throws -> LuxPlayError? {
+        guard let cause = try mediaError(), try readyState > 0 else { return nil }
+        return LuxPlayError(reason: .notSupported, mediaError: cause)
+    }
+
+    private func settlePlaysBeforeLoad() throws {
+        if !playContinuations.isEmpty, try startupFailureAfterMetadata() != nil {
+            deliverQueuedEntries(discardEvents: true)
+        }
+    }
+
+    public func play() async throws {
+        let request = nextPlayRequest
+        nextPlayRequest &+= 1
+        do {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                    if Task.isCancelled {
+                        continuation.resume(throwing: CancellationError())
+                        return
+                    }
+                    do {
+                        if let failure = try startupFailureAfterMetadata() {
+                            throw failure
+                        }
+                        try Self.check(lux_player_play_with_id(handle, request))
+                        playContinuations[request] = continuation
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+            } onCancel: {
+                Task { @MainActor [weak self] in
+                    self?.finishPlay(request, with: .failure(CancellationError()))
+                }
+            }
+        } catch let error as LuxPlayError where error.reason == .aborted && Task.isCancelled {
+            throw CancellationError()
+        }
+    }
+
+    private func finishPlay(_ request: UInt64, with result: Result<Void, any Error>) {
+        playContinuations.removeValue(forKey: request)?.resume(with: result)
+    }
+
+    private func failPendingPlays(with error: any Error) {
+        let pending = playContinuations.values
+        playContinuations.removeAll()
+        for continuation in pending {
+            continuation.resume(throwing: error)
+        }
     }
 
     public func pause() throws {
@@ -1044,7 +1130,7 @@ public final class LuxPlayer {
     }
 
     public func drainEvents() {
-        deliverPolledEvents()
+        deliverQueuedEntries()
         deliverAdRestrictions()
         deliverTimedMetadata()
         for observer in drainObservers.values {
@@ -1052,21 +1138,55 @@ public final class LuxPlayer {
         }
     }
 
-    private func deliverPolledEvents() {
-        var event = lux_event()
-        event.struct_size = UInt32(MemoryLayout<lux_event>.size)
+    private func deliverQueuedEntries(discardEvents: Bool = false) {
+        var entry = lux_queue_entry()
+        entry.struct_size = UInt32(MemoryLayout<lux_queue_entry>.size)
         while true {
             var available: UInt8 = 0
-            guard lux_player_poll_event(handle, &event, &available) == LUX_STATUS_OK,
-                  available != 0 else {
+            var size = 0
+            var detail: [CChar] = []
+            var status = lux_player_poll_entry_with_detail(handle, &entry, nil, &size, &available)
+            if status == LUX_STATUS_BUFFER_TOO_SMALL {
+                detail = [CChar](repeating: 0, count: size)
+                status = lux_player_poll_entry_with_detail(handle, &entry, &detail, &size, &available)
+            }
+            guard status == LUX_STATUS_OK, available != 0 else {
                 return
             }
-            if let mapped = Self.map(event) {
+            if entry.kind == UInt32(LUX_QUEUE_PLAY_RESULT) {
+                if entry.play_result == UInt32(LUX_PLAY_OK) {
+                    finishPlay(entry.request_id, with: .success(()))
+                } else {
+                    finishPlay(entry.request_id, with: .failure(Self.playError(entry.play_result, detail: detail)))
+                }
+            } else {
+                if entry.event.type == UInt32(LUX_EVENT_ERROR), !playContinuations.isEmpty {
+                    do {
+                        if let failure = try startupFailureAfterMetadata() {
+                            failPendingPlays(with: failure)
+                        }
+                    } catch {
+                        failPendingPlays(with: error)
+                    }
+                }
+                guard !discardEvents, let mapped = Self.map(entry.event) else { continue }
                 for continuation in eventContinuations.values {
                     continuation.yield(mapped)
                 }
             }
         }
+    }
+
+    private static func playError(_ result: UInt32, detail: [CChar]) -> LuxPlayError {
+        let data = Data(detail.map { UInt8(bitPattern: $0) })
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let code = object["mediaCode"] as? NSNumber,
+              let message = object["message"] as? String else {
+            return LuxPlayError(reason: .init(rawValue: result))
+        }
+        return LuxPlayError(
+            reason: .init(rawValue: result),
+            mediaError: LuxMediaError(code: code.uint32Value, message: message))
     }
 
     private func deliverAdRestrictions() {

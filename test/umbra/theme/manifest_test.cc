@@ -211,6 +211,12 @@ TEST(ManifestTest, TokenValuesAreCheckedAgainstTheirRanges) {
       {"motion.easing.standard", "[1.5,0,0,1]"},
       {"motion.easing.standard", "[0,0,1]"},
       {"typography.font_family.ui", "[]"},
+      {"typography.font_family.ui", R"(["Helvetica","system"])"},
+      {"typography.font_family.ui", R"(["helvetica","system"])"},
+      {"typography.font_family.ui", R"(["inherit"])"},
+      {"typography.font_family.ui", R"(["system","inherit"])"},
+      {"typography.font_family.ui", R"("Helvetica")"},
+      {"typography.font_family.ui", R"(["inherit",3,"system"])"},
       {"color.text.primary", R"("not a colour")"},
       {"color.text.primary", R"({"colorSpace":"cmyk","components":[0,0,0]})"},
       {"color.text.primary",
@@ -231,7 +237,9 @@ TEST(ManifestTest, TokenValuesInsideTheirRangesPass) {
       {"motion.duration.long", R"({"value":2000,"unit":"ms"})"},
       {"motion.duration.long", R"({"value":2,"unit":"s"})"},
       {"motion.easing.emphasized", "[0.2,0,0,1.4]"},
-      {"typography.font_family.ui", R"("system-ui")"},
+      {"typography.font_family.ui", R"(["inherit","system"])"},
+      {"typography.font_family.ui", R"("system")"},
+      {"typography.font_family.ui", R"(["system"])"},
       {"color.text.primary", R"("#ffffff")"},
       {"color.text.primary", R"("{color.text.secondary}")"},
   };
@@ -423,12 +431,12 @@ TEST(ManifestTest, OptionsNeedDeclaredValuesAndDefaults) {
 
 TEST(ManifestTest, OmittedIconsWarnWithoutFailing) {
   const std::vector<Diagnostic> diagnostics =
-      ValidateEdited("slate", {{"remove", "/icons/play", ""}});
+      ValidateEdited("slate", {{"remove", "/icons/settings", ""}});
   EXPECT_FALSE(HasErrors(diagnostics)) << Describe(diagnostics);
   const Diagnostic* warning = Find(diagnostics, "theme.icon.omitted");
   ASSERT_NE(warning, nullptr);
   EXPECT_EQ(warning->severity, Severity::kWarning);
-  EXPECT_EQ(warning->member, "/icons/play");
+  EXPECT_EQ(warning->member, "/icons/settings");
   const std::vector<Diagnostic> none =
       ValidateEdited("thread", {{"set", "/icons", "{}"}});
   EXPECT_FALSE(HasErrors(none));
@@ -805,6 +813,15 @@ TEST_F(CaseTest, EverySchemaCaseThatIsValidPassesTheValidator) {
       EXPECT_TRUE(HasRule(diagnostics, "theme.layout.placement"));
       continue;
     }
+    if (name == "no icons section" || name == "empty icons section") {
+      EXPECT_TRUE(HasRule(diagnostics, "theme.animation.target"));
+      EXPECT_TRUE(HasRule(diagnostics, "theme.animation.topology"));
+      continue;
+    }
+    if (name == "track with sixteen keyframes") {
+      EXPECT_TRUE(HasRule(diagnostics, "theme.animation.rest"));
+      continue;
+    }
     EXPECT_FALSE(HasErrors(diagnostics)) << name << "\n"
                                          << Describe(diagnostics);
   }
@@ -846,6 +863,39 @@ TEST_F(CaseTest, SchemaCasesAboutTheCheckedRulesAreRejected) {
     EXPECT_TRUE(HasErrors(diagnostics)) << name;
   }
   EXPECT_TRUE(remaining.empty());
+}
+
+TEST_F(CaseTest, EveryInvalidAnimationCaseIsRejected) {
+  const base::JsonValue cases = Parse(ReadText(LUX_THEME_CASES));
+  size_t checked = 0;
+  for (const base::JsonValue& test_case :
+       std::get<base::JsonValue::Array>(cases.value)) {
+    const auto& fields = std::get<base::JsonValue::Object>(test_case.value);
+    std::string name;
+    std::string expect;
+    bool animated = false;
+    for (const base::JsonMember& member : fields) {
+      if (member.key == "name") {
+        name = std::get<std::string>(member.value.value);
+      } else if (member.key == "expect") {
+        expect = std::get<std::string>(member.value.value);
+      } else if (member.key == "edits") {
+        for (const base::JsonValue& edit :
+             std::get<base::JsonValue::Array>(member.value.value)) {
+          const auto& parts = std::get<base::JsonValue::Array>(edit.value);
+          animated =
+              animated ||
+              std::get<std::string>(parts[1].value).starts_with("/animations");
+        }
+      }
+    }
+    if (expect != "invalid" || !animated) {
+      continue;
+    }
+    ++checked;
+    EXPECT_TRUE(HasErrors(Run(test_case))) << name;
+  }
+  EXPECT_GE(checked, 30U);
 }
 
 }

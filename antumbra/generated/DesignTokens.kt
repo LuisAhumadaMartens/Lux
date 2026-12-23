@@ -708,7 +708,7 @@ private object Defaults {
       72.0,
     )
     val lux_token_typography_sfont_ufamily_sui: List<List<String>> = listOf(
-      listOf("system-ui"),
+      listOf("inherit", "system"),
     )
     val lux_token_typography_sfont_usize_sbody: List<Double> = listOf(
       17.0,

@@ -1,0 +1,13 @@
+{
+  "description": "A theme that declares a route icon, which belongs to the platform.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.icon.route",
+      "file": "theme.json",
+      "member": "/icons/cast"
+    }
+  ]
+}

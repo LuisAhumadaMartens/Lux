@@ -20,6 +20,7 @@ inline constexpr int kCaptionMinimumSafeAreaPercent = 80;
 inline constexpr std::int64_t kCaptionDiagnosticIntervalMs = 5000;
 inline constexpr float kCaptionEdgeThicknessFraction = 0.06F;
 inline constexpr float kCaptionUnderlineOffset = 0.12F;
+inline constexpr double kCaptionRegionScrollSeconds = 0.433;
 inline constexpr float kCaptionUnderlineThickness = 0.0625F;
 inline constexpr float kCaptionEdgeDiagonal = 0.70710678F;
 inline constexpr float kCaptionDropShadowReach = 1.5F;

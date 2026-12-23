@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "themes": [
+    {
+      "id": "cat.lux.theme.classic",
+      "path": "classic"
+    }
+  ]
+}

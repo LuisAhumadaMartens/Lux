@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -145,6 +146,7 @@ TEST_F(ResolverTest, RegistersAThemeWhoseEveryContextPassesContrast) {
 }
 
 TEST_F(ResolverTest, EveryFixtureThemeRegistersAndSelectsInAllThreePalettes) {
+  colours_["color.accent.played"] = Quote("#80c0ff");
   for (const std::string name : {"harbour", "slate", "thread"}) {
     SCOPED_TRACE(name);
     const ThemeFiles files = FilesFor(
@@ -382,6 +384,32 @@ TEST_F(ResolverTest, ResolvesAliasesAndReportsBrokenChains) {
   diagnostics.clear();
   EXPECT_EQ(resolver->Resolve(selection, diagnostics), nullptr);
   EXPECT_TRUE(HasRule(diagnostics, "theme.token.alias"));
+}
+
+TEST_F(ResolverTest, RejectsAShadowThatExpandsIntoItself) {
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  Selection selection = Defaults();
+  selection.token_overrides["elevation.panel"] =
+      R"({"color":"{color.text.primary}",)"
+      R"("offsetX":"{elevation.panel}","offsetY":{"value":1,"unit":"px"},)"
+      R"("blur":{"value":1,"unit":"px"},"spread":{"value":0,"unit":"px"}})";
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(resolver->Resolve(selection, diagnostics), nullptr);
+  EXPECT_TRUE(HasRule(diagnostics, "theme.alias.cycle") ||
+              HasRule(diagnostics, "theme.override.value"))
+      << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ChecksTheResolvedValueAgainstTheTokenType) {
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  Selection selection = Defaults();
+  selection.token_overrides["radius.medium"] = R"("{color.text.primary}")";
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(resolver->Resolve(selection, diagnostics), nullptr);
+  EXPECT_TRUE(HasRule(diagnostics, "theme.token.value"))
+      << Describe(diagnostics);
 }
 
 TEST_F(ResolverTest, ChecksIntegratorOverridesBeforeUsingThem) {
@@ -643,6 +671,93 @@ TEST_F(ResolverTest, ReportsAColourThatIsOutOfRange) {
             nullptr);
   EXPECT_TRUE(HasRule(diagnostics, "theme.colour.invalid") ||
               HasRule(diagnostics, "theme.token.value"))
+      << Describe(diagnostics);
+}
+
+constexpr std::string_view kRouteControls =
+    R"({"airplay":{"tint":"{color.control.foreground}",
+    "activeTint":"{color.accent.played}","size":"{target.minimum}"},
+    "cast":{"tint":"{color.control.foreground}"}})";
+
+TEST_F(ResolverTest, RouteControlsResolveWhenTheirTintsAreLegible) {
+  Edit(manifest_, "set", "/routeControls", Parse(std::string(kRouteControls)));
+  colours_["color.accent.played"] = Quote("#80c0ff");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_NE(Create(diagnostics), nullptr) << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ARouteTintBelowThreeToOneIsRejected) {
+  Edit(manifest_, "set", "/routeControls", Parse(std::string(kRouteControls)));
+  Edit(manifest_, "set", "/routeControls/cast/tint",
+       Parse(R"("{color.text.disabled}")"));
+  colours_["color.accent.played"] = Quote("#80c0ff");
+  colours_["color.text.disabled"] = Quote("#2a2a2a");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_TRUE(HasMessage(diagnostics, "theme.contrast.error",
+                         "routeControls.cast.tint on color.control.background"))
+      << Describe(diagnostics);
+  EXPECT_TRUE(HasMessage(diagnostics, "theme.contrast.error", "graphic"));
+}
+
+TEST_F(ResolverTest, AnActiveRouteTintIsCheckedToo) {
+  Edit(manifest_, "set", "/routeControls", Parse(std::string(kRouteControls)));
+  colours_["color.accent.played"] = Quote("#2a2a2a");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_TRUE(HasMessage(diagnostics, "theme.contrast.error",
+                         "routeControls.airplay.activeTint"))
+      << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, RouteTintsJustAboveThreeToOneAreAccepted) {
+  Edit(manifest_, "set", "/routeControls", Parse(std::string(kRouteControls)));
+  Edit(manifest_, "set", "/routeControls/cast/tint",
+       Parse(R"("{color.text.disabled}")"));
+  colours_["color.accent.played"] = Quote("#6a6a6a");
+  colours_["color.text.disabled"] = Quote("#6a6a6a");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_NE(Create(diagnostics), nullptr) << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ARouteTintThatIsNotAColourIsRejected) {
+  Edit(manifest_, "set", "/routeControls", Parse(std::string(kRouteControls)));
+  Edit(manifest_, "set", "/routeControls/cast/tint",
+       Parse(R"("{radius.medium}")"));
+  colours_["color.accent.played"] = Quote("#80c0ff");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_TRUE(HasMessage(diagnostics, "theme.route.type", "not a colour"))
+      << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ARouteSizeMustBeAPositiveDimension) {
+  Edit(manifest_, "set", "/routeControls", Parse(std::string(kRouteControls)));
+  colours_["color.accent.played"] = Quote("#80c0ff");
+  Edit(manifest_, "set", "/routeControls/airplay/size",
+       Parse(R"("{color.control.foreground}")"));
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_TRUE(HasMessage(diagnostics, "theme.route.type", "positive dimension"))
+      << Describe(diagnostics);
+
+  Edit(manifest_, "set", "/routeControls/airplay/size",
+       Parse(R"("{target.minimum}")"));
+  colours_["target.minimum"] = R"({"value":0,"unit":"px"})";
+  diagnostics.clear();
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_TRUE(HasMessage(diagnostics, "theme.route.type", "positive dimension"))
+      << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ARouteTintThatRefersToAnUnknownTokenIsRejected) {
+  Edit(manifest_, "set", "/routeControls", Parse(std::string(kRouteControls)));
+  Edit(manifest_, "set", "/routeControls/cast/tint",
+       Parse(R"("{color.missing}")"));
+  colours_["color.accent.played"] = Quote("#80c0ff");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_TRUE(HasRule(diagnostics, "theme.token.alias"))
       << Describe(diagnostics);
 }
 
