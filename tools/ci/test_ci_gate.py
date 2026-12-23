@@ -6,15 +6,17 @@ from require_ci_jobs import validation_error
 ALWAYS = {"changes", "actionlint", "attribution", "settings", "conformance",
           "compatibility"}
 CHEAP = {"format", "tokens", "tokens_swift", "tokens_validate", "themes_official", "prose",
-         "site"}
+         "site", "parser-instructions"}
 HEAVY = {"tidy", "build", "sanitizers", "fuzz", "windows", "av_sync", "wasm",
          "cpp-reference", "licence", "conformance-remote"}
-FLAGS = ("cxx", "av_sync", "wasm", "cpp_reference", "tokens", "site")
+REDUCED = {"gcc-pull-request"}
+FLAGS = ("cxx", "av_sync", "wasm", "cpp_reference", "tokens", "site", "parser_perf",
+         "gcc")
 
 
 def needs_for(required, full, paths):
     needs = {name: {"result": "success" if name in required else "skipped"}
-             for name in ALWAYS | CHEAP | HEAVY}
+             for name in ALWAYS | CHEAP | HEAVY | REDUCED}
     needs["changes"]["outputs"] = {flag: paths for flag in FLAGS}
     needs["changes"]["outputs"]["full_ci"] = full
     return needs
@@ -38,6 +40,23 @@ class RequiredJobsTest(unittest.TestCase):
                         job["result"] = result
                         self.assertIn(name, validation_error(needs))
                 job["result"] = expected
+
+    def test_pull_request_without_full_ci_requires_the_gcc_build_for_native_sources(self):
+        needs = needs_for(ALWAYS | CHEAP | REDUCED | {"wasm"}, "false", "true")
+        self.assertEqual(validation_error(needs, "pull_request"), "")
+        for result in ("failure", "skipped", "cancelled", ""):
+            with self.subTest(result=result):
+                needs["gcc-pull-request"]["result"] = result
+                self.assertIn("gcc-pull-request", validation_error(needs, "pull_request"))
+
+    def test_gcc_pull_request_build_is_skipped_when_the_matrix_covers_it(self):
+        for event, full, required in (
+                ("pull_request", "true", ALWAYS | CHEAP | HEAVY),
+                ("push", "true", ALWAYS | CHEAP | HEAVY),
+                ("pull_request", "false", ALWAYS | {"wasm"})):
+            with self.subTest(event=event, full=full):
+                needs = needs_for(required, full, "true" if full == "true" else "false")
+                self.assertEqual(validation_error(needs, event), "")
 
     def test_full_ci_documentation_change_runs_only_matching_jobs(self):
         needs = needs_for(ALWAYS | {"prose", "site", "licence", "conformance-remote"},

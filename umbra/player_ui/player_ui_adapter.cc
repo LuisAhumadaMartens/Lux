@@ -57,6 +57,18 @@ ui::AdKeyboardShortcuts ToAdShortcuts(
   return ui::AdKeyboardShortcuts::kMediaKeysOnly;
 }
 
+ui::VideoFit ToVideoFit(settings::UiVideoFit value) {
+  switch (value) {
+    case settings::UiVideoFit::kContain:
+      return ui::VideoFit::kContain;
+    case settings::UiVideoFit::kCover:
+      return ui::VideoFit::kCover;
+    case settings::UiVideoFit::kStretch:
+      return ui::VideoFit::kStretch;
+  }
+  return ui::VideoFit::kContain;
+}
+
 ui::TimeMode ToTimeMode(settings::UiTimeMode value) {
   switch (value) {
     case settings::UiTimeMode::kElapsedTotal:
@@ -146,6 +158,18 @@ ui::ProgressPreview ToProgressPreview(settings::UiProgressPreview value) {
   return ui::ProgressPreview::kTime;
 }
 
+ui::MotionPreference ToMotionPreference(settings::UiMotionReduce value) {
+  switch (value) {
+    case settings::UiMotionReduce::kAlways:
+      return ui::MotionPreference::kReduced;
+    case settings::UiMotionReduce::kNever:
+      return ui::MotionPreference::kFull;
+    case settings::UiMotionReduce::kPlatform:
+      break;
+  }
+  return ui::MotionPreference::kPlatform;
+}
+
 bool IsMenuTrack(const player::TextTrack& track) {
   return track.kind() == player::TextTrackKind::kSubtitles ||
          track.kind() == player::TextTrackKind::kCaptions;
@@ -186,6 +210,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
                               settings::UiControlsRtlLayout::kMirror;
   config.hidden_controls = snapshot.Get(settings::kUiControlsHidden);
   config.control_order = snapshot.Get(settings::kUiControlsOrder);
+  config.video_fit = ToVideoFit(snapshot.Get(settings::kUiVideoFit));
   config.progress_rest =
       ToProgressRest(snapshot.Get(settings::kUiProgressRest));
   config.progress_wake =
@@ -205,6 +230,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
                                  settings::UiControlsIdle::kProgress
                              ? ui::IdleMode::kProgress
                              : ui::IdleMode::kHidden;
+  config.motion = ToMotionPreference(snapshot.Get(settings::kUiMotionReduce));
   config.pip_auto_enter = snapshot.Get(settings::kUiPipAutoEnter);
   config.pip_mirror_captions = snapshot.Get(settings::kUiPipMirrorCaptions);
   config.ads_show_countdown = snapshot.Get(settings::kAdsUiShowCountdown);

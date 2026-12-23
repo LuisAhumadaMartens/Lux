@@ -8,6 +8,7 @@ export const scenarios = Object.freeze([
   Object.freeze({ id: "learn-more", title: "Open Learn more and keep the break usable" }),
   Object.freeze({ id: "fullscreen", title: "Skip in fullscreen and return to the page" }),
   Object.freeze({ id: "keyboard", title: "Start and skip a pre-roll by keyboard" }),
+  Object.freeze({ id: "remote", title: "Reach Skip with a TV remote's Enter and arrow keys" }),
   Object.freeze({ id: "shortcut", title: "Keep the content paused when k is pressed during a break" }),
   Object.freeze({ id: "controls", title: "Pause, mute and use fullscreen from the player during a break" }),
   Object.freeze({ id: "breaks", title: "Resume after a mid-roll and finish after a post-roll" }),
@@ -38,7 +39,7 @@ export const browsers = Object.freeze({
   webkit: Object.freeze({ engine: "webkit", profiles: Object.freeze(["desktop", "iphone"]), media: h264 }),
 });
 
-const keyboardScenarios = Object.freeze(["keyboard", "shortcut"]);
+const keyboardScenarios = Object.freeze(["keyboard", "remote", "shortcut"]);
 
 export function applicable(scenario, profile) {
   return !keyboardScenarios.includes(scenario) || !profiles[profile].touch;

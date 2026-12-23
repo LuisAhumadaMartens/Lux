@@ -796,6 +796,89 @@ test("UI ad effects drive the provider only during a break", async () => {
   harness.session.destroy();
 });
 
+async function focusHarness() {
+  const harness = await uiHarness();
+  const focus = { handed: [], returned: 0, moved: 0, accepts: true };
+  harness.ads.focus = () => {
+    focus.moved += 1;
+    return true;
+  };
+  harness.element.handFocusToAd = (move, { requested }) => {
+    focus.handed.push(requested);
+    return focus.accepts && move();
+  };
+  harness.element.returnFocusFromAd = () => {
+    focus.returned += 1;
+  };
+  const request = () => {
+    const event = new CustomEvent("adfocusrequest", { cancelable: true });
+    harness.element.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const skippable = (value = true) => harness.ads.emit("adskippablestatechange", { skippable: value });
+  return { ...harness, focus, request, skippable };
+}
+
+test("focus moves to the SDK UI once when an ad becomes skippable and returns afterwards", async () => {
+  const { ads, focus, session, skippable } = await focusHarness();
+  ads.emit("adbreakstart");
+  ads.emit("adstart");
+  skippable(false);
+  assert.deepEqual(focus.handed, []);
+  skippable();
+  skippable();
+  assert.deepEqual(focus.handed, [false]);
+  assert.equal(focus.moved, 1);
+  for (const type of ["adskip", "adcomplete", "adbreakend"]) {
+    const before = focus.returned;
+    ads.emit(type);
+    assert.equal(focus.returned, before + 1, type);
+  }
+  ads.emit("adbreakstart");
+  ads.emit("adstart");
+  skippable();
+  ads.emit("adstart");
+  skippable();
+  assert.deepEqual(focus.handed, [false, false, false]);
+  session.destroy();
+});
+
+test("an ad can be asked for focus during a break", async () => {
+  const { ads, focus, session, request, skippable } = await focusHarness();
+  assert.equal(session.focusAd(), false);
+  assert.equal(request(), false);
+  ads.emit("adbreakstart");
+  ads.emit("adstart");
+  assert.equal(request(), false);
+  assert.equal(session.focusAd(), true);
+  assert.deepEqual(focus.handed, [true]);
+  skippable();
+  assert.equal(request(), true);
+  assert.deepEqual(focus.handed, [true, false, true]);
+  focus.accepts = false;
+  assert.equal(request(), false);
+  ads.emit("adbreakend");
+  assert.equal(session.focusAd(), false);
+  assert.equal(request(), false);
+  session.destroy();
+});
+
+test("an element without focus hand-off moves focus only on request", async () => {
+  const { ads, session } = await uiHarness();
+  let moved = 0;
+  ads.focus = () => {
+    moved += 1;
+    return true;
+  };
+  ads.emit("adbreakstart");
+  ads.emit("adstart");
+  ads.emit("adskippablestatechange", { skippable: true });
+  assert.equal(moved, 0);
+  assert.equal(session.focusAd(), true);
+  assert.equal(moved, 1);
+  session.destroy();
+});
+
 test("mute and volume reach the creative, from its start", async () => {
   const harness = await uiHarness({ muted: true });
   const { ads, player } = harness;

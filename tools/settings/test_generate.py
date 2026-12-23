@@ -1,5 +1,6 @@
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -309,6 +310,83 @@ class GeneratorTest(unittest.TestCase):
             if path.endswith(".md"):
                 self.assertNotIn("<!--", content)
                 self.assertIn("Generated file. Do not edit.", content)
+
+    def apple_settings(self):
+        schema = model.build(ROOT / "settings/schema")
+        apple = {schema.platforms.index(name)
+                 for name in ("ios", "ipados", "tvos")}
+        return schema, [s for s in schema.settings
+                        if apple.intersection(s.platforms)]
+
+    def swift_emitter(self, **options):
+        profile = generate.PROFILES["swift"]
+        return emitters.EMITTERS[profile["emitter"]](
+            {**profile["options"], **options})
+
+    def test_swift_output_has_one_typed_key_for_every_apple_setting(self):
+        outputs = generate.render(["swift"])
+        source = outputs[generate.PROFILES["swift"]["options"]["path"]]
+        cases = outputs[generate.PROFILES["swift"]["options"]["cases_path"]]
+        _, settings = self.apple_settings()
+        keys = re.findall(r'LuxSettingKey<[^>]+>\.\w+\(\n        "([^"]+)"', source)
+        self.assertEqual(keys, [s.key for s in settings])
+        self.assertEqual(cases.count("try visitor.visit("), len(settings))
+        self.assertIn(f"let luxSettingCount = {len(settings)}", cases)
+
+    def test_swift_types_and_names_follow_the_setting_types(self):
+        source = generate.render(["swift"])[
+            generate.PROFILES["swift"]["options"]["path"]]
+        for name, kind in (
+                ("abrEnabled", "Bool>.boolean"),
+                ("abrMaxHeight", "Int>.integer"),
+                ("playbackRateMax", "Double>.number"),
+                ("textTextColour", "String>.text"),
+                ("tracksAudioPreferredLanguages", "[String]>.list"),
+                ("audioSessionCategory",
+                 "LuxSettings.AudioSessionCategory>.enumeration")):
+            self.assertIn(
+                f"public static let {name} = LuxSettingKey<{kind}(", source)
+        self.assertIn("case `default`\n", source)
+        self.assertIn('case chunkBurst = "chunk_burst"\n', source)
+        self.assertIn('case value16 = "16"\n', source)
+        self.assertNotIn("//", source)
+        self.assertNotIn("/*", source)
+
+    def test_swift_documents_every_generated_symbol_once(self):
+        schema, settings = self.apple_settings()
+        pages = self.swift_emitter().documentation(schema, "Module")
+        enums = [s for s in settings if s.type == "enum"]
+        expected = (1 + len(settings)
+                    + sum(3 + len(s.values) for s in enums))
+        headings = [page.splitlines()[0] for page in pages.values()]
+        self.assertEqual(len(pages), expected)
+        self.assertEqual(len(set(headings)), expected)
+        self.assertEqual(len({name.lower() for name in pages}), expected)
+        for name, page in pages.items():
+            lines = page.splitlines()
+            self.assertTrue(lines[0].startswith("# ``Module/LuxSettings"), name)
+            self.assertTrue(lines[2].strip(), name)
+            self.assertNotIn("``", "\n".join(lines[1:]), name)
+        rate = pages["LuxSettingsKey-playbackRateMax.md"]
+        self.assertIn("a finite number from 0.25 to 4", rate)
+
+    def test_swift_rejects_an_unknown_platform(self):
+        schema, _ = self.apple_settings()
+        with self.assertRaisesRegex(emitters.EmitError, "unknown platforms"):
+            self.swift_emitter(platforms=["amiga"]).render(schema)
+
+    def test_swift_rejects_keys_that_produce_one_name(self):
+        files = {
+            "a": [dict(key="a.b_c", type="boolean", default="true", extra="")],
+            "a_b": [dict(key="a_b.c", type="boolean", default="true",
+                         extra="")],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            write_schema(root, files)
+            with self.assertRaisesRegex(emitters.EmitError, "same name"):
+                self.swift_emitter(platforms=["linux"]).render(
+                    model.build(root))
 
     def test_emitters_are_pluggable(self):
         profiles = {"fake": {"schema": "tools/settings/fixtures/valid",

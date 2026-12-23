@@ -27,6 +27,8 @@ stream-provider interfaces below, whose new pure virtual methods on `Port` are s
 Version 27 adds `AudioSink::OutputLatencyIncludesQueue` for sinks that measure the delay to the first frame of the latest read. Version 28 (#1769, ADR-0069) adds `HashAlgorithm::kSha384`, `CryptoProvider::VerifySignature`, `SignatureAlgorithm` and `SignatureVerdict`, an optional strict verification of ECDSA P-256, ECDSA P-384 and Ed25519 signatures that theme-bundle signature checking calls; it reports `kUnsupported` by default, so a port that checks no signatures needs no code, and a signed bundle then loads as unverified there.
 Version 29 (#205, ADR-0074) adds `PlaybackRequested`, the `PlayerEvent::detail` alternative with which a port asks Umbra to pause or resume playback, `AudioSessionSettings`, `PlayerConfig::audio_session` and `PlaybackControl::SetAudioSessionSettings` ([platform playback requests](#platform-playback-requests)); the call has a default that returns OK and a port that never asks needs no code beyond following the wider event variant where it spells that type. Version 30 (#134, maintainer decision 10) adds `SubtitleCharsetConverter` and `Port::GetSubtitleCharsetConverter`, an optional [subtitle character conversion](#subtitle-character-conversion) for Shift_JIS and GB18030; the call returns null by default, so a port without a converter needs no code, and Umbra then decodes SubRip tracks with its own encodings only.
 Version 31 (#185, ADR-0076) adds `Port::SetVideoOutput` and `VideoFrameSource::TakeDueFrameAhead` ([video output](#video-output)); the first returns `kUnimplemented` by default, so a port that draws into its own layer or window needs no code, and a sink that draws the frame due now has no use for the second.
+
+Version 32 (#1742, ADR-0070) adds `VideoFit` and `DisplaySettings::fit`, the value of `ui.video.fit` that a presenter applies to the picture ([display settings](#display-settings)); the field defaults to `kContain`, which is the earlier behaviour, so a port that never fits a picture differently needs no code beyond following the wider structure.
 Reject a mismatch with `kInvalidArgument`; never guess a compatible layout. A source-incompatible change (including a new pure virtual method, changed ownership/thread semantics or changed enum meaning) increments the integer. Additive optional value fields may keep the version only when their defaults preserve old behaviour. Enum values cannot be reused or silently reinterpreted. There is no
 stable binary ABI: core and ports rebuild together with one toolchain. An out-of-tree installed port contract
 requires a separately reviewed packaging/ABI decision.
@@ -198,13 +200,17 @@ not report the triple. A [URL player](#url-player) never refuses a start.
 
 [ADR-0076](../adr/0076-draw-android-video-into-the-application-window.md) lets an embedder that owns the
 view give the port its native window. `Port::SetVideoOutput` takes an opaque pointer whose type the platform defines,
-`ANativeWindow*` on Android, and null detaches. The port applies the window to the players it has made and to those it
+`ANativeWindow*` on Android and `CALayer*` on Apple platforms, and null detaches. The port applies the window to the players it has made and to those it
 makes later, until the next call.
 
 The port takes its own reference before it returns. When the call returns, whatever the status, the port no longer
 draws into the previous window, so a status other than OK leaves none attached. A platform destroys a view's surface
 as soon as its callback returns, which is why a port may not finish a detach later. Umbra detaches an attached window
 before it destroys a player. A port that draws into its own layer or window keeps the default, `kUnimplemented`.
+
+The Apple port keeps its own display layer and player layer, and adds the one in use to the host layer, under the
+host's own sublayers, at the size of the host's bounds. It follows later changes of those bounds. It changes the layer
+tree on the control sequence, so a host that belongs to a view needs a control sequence that runs on the main thread.
 
 A sink that must hand a frame to the platform before the vsync that shows it calls
 `VideoFrameSource::TakeDueFrameAhead` with the time until that vsync. The reference player then selects for its clock
@@ -288,6 +294,15 @@ It also holds the HDR policy of #261: `hdr_output` (`HdrOutputMode`: `kAuto` or 
 `video.tone_mapping.algorithm`. Both keys are `next_load`, so Umbra resolves them when a source loads, and a later
 `SetDisplaySettings` for a `rate_match` change repeats the HDR values in force. The fields were added with defaults
 that keep the earlier behaviour, so the contract version stays the same.
+
+`fit` (`VideoFit`: `kContain`, `kCover` or `kStretch`) is the value of `ui.video.fit`
+([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md#fit)).
+It is `live`, so Umbra resolves it at each load and sends every later change with `SetDisplaySettings`, repeating the
+other values in force. `kContain` shows the whole picture inside the output box and leaves the rest of the box to the
+fill, `kCover` scales the picture until it fills the box and crops what falls outside, and `kStretch` distorts the
+picture to the box. The box is the `OutputBounds` of the sink, or the whole target when the host set none.
+ADR-0070 raises the contract version for this field, which is version 32. A port that cannot honour a fit keeps
+showing the picture contained.
 
 - Umbra calls `SetDisplaySettings` on the control sequence, at any time after creation, only when the value
   changed. It never changes the ticket, the media clock or a grant. A recreated player receives the current value

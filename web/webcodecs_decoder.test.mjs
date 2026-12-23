@@ -1076,6 +1076,12 @@ test("the canvas trampoline draws from its claimed frame registry and stops call
   const id = module.calls.find(([name]) => name === "video_frame")[3];
   assert.equal(outputs.invoke(op.drawCanvas, core, id, 1920, 1080), true);
   assert.equal(draws[0][0], frame);
+  outputs.invoke(op.setCanvasFit, core, 1);
+  assert.equal(outputs.invoke(op.drawCanvas, core, id, 640, 480), true);
+  assert.deepEqual(draws.at(-1).slice(1), [0, -60, 640, 480]);
+  outputs.invoke(op.setCanvasFit, core, 9);
+  assert.equal(outputs.invoke(op.drawCanvas, core, id, 640, 480), true);
+  assert.deepEqual(draws.at(-1).slice(1), [80, 0, 480, 360]);
   assert.equal(frame.closes, 0);
 
   const [callbackId, callback] = callbacks.entries().next().value;

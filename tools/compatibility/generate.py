@@ -22,11 +22,12 @@ AD_PROFILES = {"desktop": "desktop viewport", "iphone": "iPhone emulation", "and
 AD_STATUSES = {"passed", "failed", "not-run"}
 AD_CANARY = "canary"
 AD_ROWS = {
-    "Client-side VAST 4 / VMAP": ("skip", "learn-more", "keyboard", "shortcut", "controls", "breaks", "pod", "omid"),
+    "Client-side VAST 4 / VMAP": ("skip", "learn-more", "keyboard", "remote", "shortcut", "controls", "breaks", "pod",
+                                  "omid"),
     "Styled fullscreen during ads": ("fullscreen", "resize"),
 }
 AD_TOUCH_PROFILES = {"iphone", "android"}
-AD_KEYBOARD_SCENARIOS = {"keyboard", "shortcut"}
+AD_KEYBOARD_SCENARIOS = {"keyboard", "remote", "shortcut"}
 AD_SCENARIOS = {AD_CANARY, *(scenario for scenarios in AD_ROWS.values() for scenario in scenarios)}
 WEB_BROWSERS = {
     ("chromium", "darwin"): "Playwright Chromium on macOS",

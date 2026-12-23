@@ -15,6 +15,8 @@ export declare const LuxUiThemeSection: Readonly<{
   THEME_PALETTE: 6;
   THEME_TOKENS: 7;
   THEME_ICONS: 8;
+  THEME_ANIMATIONS: 9;
+  THEME_SURFACES: 10;
 }>;
 
 export declare const LuxUiGamut: Readonly<{ SRGB: 0; DISPLAY_P3: 1; REC2020: 2 }>;
@@ -122,6 +124,7 @@ export declare const LuxUiIntent: Readonly<{
 export type LuxUiIntentName = keyof typeof LuxUiIntent;
 export type LuxUiIntentKind = LuxUiIntentName | (typeof LuxUiIntent)[LuxUiIntentName];
 export type LuxUiLayoutName = "desktop" | "mobile" | "tv";
+export type LuxUiVideoFitName = "contain" | "cover" | "stretch";
 export type LuxUiLayoutKind = LuxUiLayoutName | (typeof LuxUiLayout)[keyof typeof LuxUiLayout];
 export type LuxUiPresentationName = keyof typeof LuxUiPresentation;
 export type LuxUiPresentationKind = LuxUiPresentationName | (typeof LuxUiPresentation)[LuxUiPresentationName];
@@ -277,6 +280,7 @@ export interface LuxUiModesSection {
   readonly layout: LuxUiLayoutName;
   readonly rtl: boolean;
   readonly control_bar_rtl?: boolean;
+  readonly video_fit?: LuxUiVideoFitName;
 }
 
 export interface LuxUiSections {

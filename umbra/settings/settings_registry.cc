@@ -352,14 +352,19 @@ constexpr std::string_view kAllowed257 =
     "remaining\n";
 
 constexpr std::string_view kAllowed260 =
+    "contain\n"
+    "cover\n"
+    "stretch\n";
+
+constexpr std::string_view kAllowed261 =
     "auto\n"
     "sdr\n";
 
-constexpr std::string_view kAllowed261 =
+constexpr std::string_view kAllowed262 =
     "bt2390\n"
     "clip\n";
 
-constexpr std::array<SettingInfo, 262> kSettings{
+constexpr std::array<SettingInfo, 263> kSettings{
     {
         SettingInfo{
             .name = "abr.bandwidth.min_sample_bytes",
@@ -9316,6 +9321,37 @@ constexpr std::array<SettingInfo, 262> kSettings{
             .default_list = "",
         },
         SettingInfo{
+            .name = "ui.video.fit",
+            .type = ValueType::kEnum,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kEndUser,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kOptional,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 0,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = kAllowed260,
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "contain",
+            .default_list = "",
+        },
+        SettingInfo{
             .name = "video.hdr.mode",
             .type = ValueType::kEnum,
             .apply = ApplyMode::kNextLoad,
@@ -9337,7 +9373,7 @@ constexpr std::array<SettingInfo, 262> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed260,
+            .allowed = kAllowed261,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -9367,7 +9403,7 @@ constexpr std::array<SettingInfo, 262> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed261,
+            .allowed = kAllowed262,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,

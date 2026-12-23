@@ -81,6 +81,7 @@ export function createImaAdsSession(deps, options) {
   let managerLoaded = false;
   let errorReported = false;
   let inBreak = false;
+  let skippable = false;
   const releasers = [];
   let observer = null;
   let fullscreen = false;
@@ -116,6 +117,41 @@ export function createImaAdsSession(deps, options) {
     });
   };
 
+  const focusAdUi = (requested) => {
+    if (!inBreak || !ads) {
+      return false;
+    }
+    const provider = ads;
+    const move = () => provider.focus?.() === true;
+    if (typeof element?.handFocusToAd === "function") {
+      return element.handFocusToAd(move, { requested });
+    }
+    return requested && move();
+  };
+
+  const releaseAdFocus = () => {
+    skippable = false;
+    element?.returnFocusFromAd?.();
+  };
+
+  const trackAdFocus = (type, detail) => {
+    if (type === "adstart") {
+      releaseAdFocus();
+    } else if (type === "adskippablestatechange") {
+      const offered = detail.skippable === true;
+      if (offered && !skippable) {
+        focusAdUi(false);
+      }
+      skippable = offered;
+    }
+  };
+
+  const onFocusRequest = (event) => {
+    if (skippable && focusAdUi(true)) {
+      event.preventDefault();
+    }
+  };
+
   const enterBreak = () => {
     inBreak = true;
     setBreakActive(true);
@@ -127,6 +163,7 @@ export function createImaAdsSession(deps, options) {
     if (inBreak) {
       inBreak = false;
       reportToUi("adbreakend");
+      releaseAdFocus();
     }
   };
 
@@ -315,6 +352,14 @@ export function createImaAdsSession(deps, options) {
           if (type === "adstart") {
             syncVolume();
           }
+          trackAdFocus(type, event.detail);
+        }
+      });
+    }
+    for (const type of ["adskip", "adcomplete"]) {
+      provider.addEventListener(type, () => {
+        if (token === generation) {
+          releaseAdFocus();
         }
       });
     }
@@ -397,6 +442,7 @@ export function createImaAdsSession(deps, options) {
 
   if (typeof element?.addEventListener === "function") {
     listen(element, "uieffect", onUiEffect);
+    listen(element, "adfocusrequest", onFocusRequest);
     listen(element, "presentationresize", (event) => {
       fullscreen = event.detail?.presentation === "fullscreen";
       fit("presentation");
@@ -420,6 +466,7 @@ export function createImaAdsSession(deps, options) {
     state: { get: () => state },
     ads: { get: () => ads },
     bridge: { get: () => bridge },
+    focusAd: { value: () => focusAdUi(true) },
     destroy: {
       value() {
         if (state === "destroyed") {

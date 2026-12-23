@@ -464,9 +464,17 @@ TEST(SampleBufferPlayerCreateTest, RejectsABadContractValue) {
   EXPECT_EQ(harness.Code(duplicate), absl::StatusCode::kInvalidArgument);
 }
 
+TEST(SampleBufferPlayerCreateTest, ChoosesPunchOutWhenNoModeIsCommitted) {
+  const CreateHarness harness;
+  PlayerConfig uncommitted = harness.config;
+  uncommitted.streams[0].output_mode = OutputMode::kTexture;
+  EXPECT_EQ(harness.Code(uncommitted), absl::StatusCode::kOk);
+}
+
 TEST(SampleBufferPlayerCreateTest, RefusesWhatThePathCannotPresent) {
   const CreateHarness harness;
   PlayerConfig texture = harness.config;
+  texture.output_mode = OutputMode::kPunchOut;
   texture.streams[0].output_mode = OutputMode::kTexture;
   EXPECT_EQ(harness.Code(texture), absl::StatusCode::kUnimplemented);
   PlayerConfig committed = harness.config;
@@ -481,6 +489,23 @@ TEST(SampleBufferPlayerCreateTest, RefusesWhatThePathCannotPresent) {
   PlayerConfig unsupported = harness.config;
   unsupported.streams[0].info.codec = CodecId::kVp8;
   EXPECT_FALSE(harness.Create(unsupported, harness.recorder).ok());
+}
+
+TEST(SampleBufferPlayerCreateTest, AcceptsACommittedTextureModeWithoutVideo) {
+  const CreateHarness harness;
+  const Clip audio = LoadClip("aac_lc.m4a", StreamType::kAudio);
+  PlayerConfig config;
+  config.streams.push_back({.info = audio.info,
+                            .encryption_scheme = std::nullopt,
+                            .output_mode = OutputMode::kTexture});
+  config.output_mode = OutputMode::kTexture;
+  const auto player = CreateSampleBufferPlayer(
+      config, harness.recorder,
+      {.session = std::make_unique<FakeSession>(false, true),
+       .control = harness.runner,
+       .options = {},
+       .audio_session = nullptr});
+  EXPECT_TRUE(player.ok()) << player.status();
 }
 
 TEST(SampleBufferPlayerCreateTest, RejectsInvalidOptions) {

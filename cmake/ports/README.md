@@ -71,3 +71,11 @@ FreeType 2.15.0 and zlib 1.4 security fixes. They preserve the existing builtin 
 Based on the vcpkg 15.1.0 recipe at commit `0e54c56a29db185d784a3afeb864b8ca822c1866`, updated to HarfBuzz
 15.2.0 for the fixes documented in the [advisory review](../../docs/native-dependency-advisories.md).
 The clang-cl patch from the 15.1.0 recipe is already present upstream in 15.2.0.
+
+## `ots`
+
+The OpenType Sanitizer 9.3.0, which vcpkg does not provide at the pinned baseline. Upstream builds with Meson and
+installs nothing, so the port carries its own `CMakeLists.txt` that compiles the sanitiser sources into a static
+library, leaves the Graphite tables out (which also drops the LZ4 dependency), and installs `ots::ots` with the two
+public headers. It links the baseline's `woff2` and `brotli` ports for WOFF2 decoding. Remove the overlay when a
+baseline bump brings an `ots` port.

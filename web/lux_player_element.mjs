@@ -221,6 +221,12 @@ video, canvas, .poster {
   height: 100%;
   object-fit: contain;
 }
+.root[data-fit="cover"] :is(video, canvas, .poster) {
+  object-fit: cover;
+}
+.root[data-fit="stretch"] :is(video, canvas, .poster) {
+  object-fit: fill;
+}
 .captions {
   position: absolute;
   inset: 0;
@@ -719,6 +725,7 @@ export class LuxPlayerElement extends HTMLElement {
   #presentationController = null;
   #adLayoutObserver = null;
   #adBreak = null;
+  #adFocusReturn = null;
   #menuKey = "";
   #menuHighlight = -1;
   #swallowSpaceKeyUp = false;
@@ -1004,6 +1011,47 @@ export class LuxPlayerElement extends HTMLElement {
     return this.#player === null ? false : this.#player.skipAdBreak?.() === true;
   }
 
+  handFocusToAd(moveFocus, { requested = false } = {}) {
+    const inside = this.#root.getRootNode().activeElement;
+    if (inside !== null && this.adContainer.contains(inside)) {
+      return moveFocus() === true;
+    }
+    const tv = this.#layout === "tv";
+    const allowed = requested
+      || (inside === null ? tv && this.#pageHasNoFocus() : tv || inside.matches(":focus-visible"));
+    if (!allowed) {
+      return false;
+    }
+    const previous = inside ?? (this.#pageHasNoFocus() ? this.#root : this.ownerDocument.activeElement);
+    if (moveFocus() !== true) {
+      return false;
+    }
+    this.#adFocusReturn = previous;
+    return true;
+  }
+
+  returnFocusFromAd() {
+    const target = this.#adFocusReturn;
+    if (target === null) {
+      return false;
+    }
+    this.#adFocusReturn = null;
+    const inside = this.#root.getRootNode().activeElement;
+    if (inside === null ? !this.#pageHasNoFocus() : !this.adContainer.contains(inside)) {
+      return false;
+    }
+    target.focus({ preventScroll: true });
+    if (target.getRootNode().activeElement !== target) {
+      this.#root.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
+  #pageHasNoFocus() {
+    const active = this.ownerDocument.activeElement;
+    return active === null || active === this.ownerDocument.body;
+  }
+
   reportAdEvent(event) {
     this.#rememberAdEvent(event);
     return this.#forwardAdEvent(this.#ui, event);
@@ -1108,6 +1156,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#disposeUi();
     this.#adBreak = null;
+    this.#adFocusReturn = null;
     this.#listeners = [];
     this.#player = null;
     this.#fault = null;
@@ -1617,6 +1666,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.setAttribute("data-phase", modes.phase);
     this.#root.setAttribute("data-layout", modes.layout);
     this.#root.setAttribute("data-presentation", modes.presentation);
+    this.#root.setAttribute("data-fit", modes.video_fit ?? "contain");
     this.#root.toggleAttribute("data-pip-suspended", suspended);
     this.#root.toggleAttribute("data-swipe", this.#setting("ui.fullscreen.swipe_gesture") === true);
     this.#root.toggleAttribute("data-ad", modes.ad.active);
@@ -2063,6 +2113,9 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const focusable = entry.input ?? entry.node;
     const active = this.#root.getRootNode().activeElement;
+    if (active !== null && this.adContainer.contains(active)) {
+      return;
+    }
     if (active !== focusable && !(this.#canNavigateCustomChrome() && this.#parts.custom.contains(active))) {
       focusable.focus({ preventScroll: true });
     }
@@ -2366,6 +2419,11 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }
     if (key === "Tab" && this.#chromeVisible()) {
+      return;
+    }
+    if (key === "ArrowUp" && tv && this.#sections.modes?.ad.active
+      && !this.dispatchEvent(new CustomEvent("adfocusrequest", { cancelable: true }))) {
+      event.preventDefault();
       return;
     }
     const shortcuts = this.#shortcutsEnabled();

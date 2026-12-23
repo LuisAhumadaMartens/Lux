@@ -66,6 +66,28 @@ Micros ClampToWindow(const Media& media, Micros position_us) {
   return std::max<Micros>(position_us, 0);
 }
 
+bool AnimationGivesWay(const UiState& state) {
+  const AnimationEnvironment& environment = state.environment;
+  return environment.low_memory || environment.power_saving ||
+         environment.thermal || state.late_frame_timer != 0;
+}
+
+bool MotionReduced(const UiState& state, const UiConfig& config) {
+  switch (config.motion) {
+    case MotionPreference::kReduced:
+      return true;
+    case MotionPreference::kFull:
+      return false;
+    case MotionPreference::kPlatform:
+      break;
+  }
+  return state.system_reduced_motion;
+}
+
+bool AnimationVisible(const UiState& state) {
+  return state.environment.visible && !InPip(state);
+}
+
 Micros ExtrapolatePlayhead(const Media& media, Micros at_us) {
   const Playhead& head = media.playhead;
   const auto elapsed = static_cast<double>(at_us - head.anchor_us);

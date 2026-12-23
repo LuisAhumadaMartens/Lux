@@ -194,6 +194,9 @@ async function openPlayer(profileName, traceName, { response, tag = `${AD_HOST}/
       element.setAttribute("src", new URL(source, location.href).href);
       defineLuxPlayer();
       const player = LuxPlayer.create(await createModule(), { video: element.videoElement });
+      for (const [key, value] of Object.entries(overrides)) {
+        player.setSetting(key, value);
+      }
       element.player = player;
       for (const [key, value] of Object.entries(overrides)) {
         player.setSetting(key, value);
@@ -248,6 +251,32 @@ async function assertContentPlays(page, from) {
 const control = (page, name) => page.locator(`lux-player [data-control=${name}]`);
 const adFrame = (page) => page.frameLocator("lux-player iframe[src*='/js/core/bridge']");
 const skipButton = (page) => adFrame(page).locator("button.videoAdUiSkipButton");
+
+async function waitForFocus(page, description, focused) {
+  const deadline = Date.now() + AD_TIMEOUT;
+  while (!await focused()) {
+    assert.ok(Date.now() < deadline, `focus never reaches ${description}`);
+    await page.waitForTimeout(50);
+  }
+}
+
+const waitForSkipFocus = (page) => waitForFocus(page, "Skip", () => skipButton(page)
+  .evaluate((node) => node.ownerDocument.activeElement === node && node.ownerDocument.hasFocus()));
+
+const waitForControlFocus = (page, name) => waitForFocus(page, name, () => page.evaluate((wanted) => globalThis.matrix
+  .element.shadowRoot.activeElement?.getAttribute("data-control") === wanted, name));
+
+async function playByKey(run) {
+  await control(run.page, "play_pause").focus();
+  await run.page.keyboard.press("Enter");
+  await waitForAdEvent(run.page, "adstart");
+  if (canaryDrill) {
+    await maskTheAd(run.page);
+  }
+  await assertContentHeld(run.page);
+  await waitForAdEvent(run.page, "adskippablestatechange");
+  await skipButton(run.page).waitFor({ state: "visible", timeout: AD_TIMEOUT });
+}
 
 async function press({ page, profile }, target) {
   await target.waitFor({ state: "visible", timeout: AD_TIMEOUT });
@@ -409,27 +438,29 @@ const bodies = {
   },
 
   async keyboard(run) {
-    const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
-    await control(run.page, "play_pause").focus();
-    await run.page.keyboard.press("Enter");
-    await waitForAdEvent(run.page, "adstart");
-    if (canaryDrill) {
-      await maskTheAd(run.page);
-    }
-    await assertContentHeld(run.page);
-    await waitForAdEvent(run.page, "adskippablestatechange");
-    await skipButton(run.page).waitFor({ state: "visible", timeout: AD_TIMEOUT });
-    const focused = () => skipButton(run.page).evaluate((node) => node.ownerDocument.activeElement === node
-      && node.ownerDocument.hasFocus());
-    let reached = false;
-    for (let presses = 0; presses < 40 && !reached; presses += 1) {
-      await run.page.keyboard.press(tab);
-      reached = await focused();
-    }
-    assert.ok(reached, "Tab never reaches the Skip button");
+    await playByKey(run);
+    await waitForSkipFocus(run.page);
+    await run.page.keyboard.press("Escape");
+    await run.page.waitForTimeout(500);
+    assert.equal(await count(run.page, "adskip"), 0, "Escape skipped the ad");
+    await waitForSkipFocus(run.page);
     await run.page.keyboard.press("Enter");
     await waitForAdEvent(run.page, "adskip");
     await waitForAdEvent(run.page, "adbreakend");
+    await waitForControlFocus(run.page, "play_pause");
+    await assertContentPlays(run.page, 0);
+  },
+
+  async remote(run) {
+    await playByKey(run);
+    await waitForSkipFocus(run.page);
+    await control(run.page, "mute").focus();
+    await run.page.keyboard.press("ArrowUp");
+    await waitForSkipFocus(run.page);
+    await run.page.keyboard.press("Enter");
+    await waitForAdEvent(run.page, "adskip");
+    await waitForAdEvent(run.page, "adbreakend");
+    await waitForControlFocus(run.page, "mute");
     await assertContentPlays(run.page, 0);
   },
 
@@ -603,6 +634,8 @@ function response(scenario) {
   return vmap([{ offset: 3, ad: short("midroll") }, { offset: "end", ad: short("postroll") }]);
 }
 
+const scenarioSettings = Object.freeze({ remote: Object.freeze({ "ui.spatial_navigation": "on" }) });
+
 for (const profile of browsers[browserName]?.profiles ?? []) {
   describe(`${browserName} ${profile}`, { skip: skip || (live && "live sample tags run instead") }, () => {
     for (const { id, title } of scenarios) {
@@ -612,7 +645,8 @@ for (const profile of browsers[browserName]?.profiles ?? []) {
       test(title, { todo: knownFailure(id, profile) }, async () => {
         const key = `${profile}/${id}`;
         results.set(key, "failed");
-        const run = await openPlayer(profile, `${browserName}-${profile}-${id}`, { response: response(id) });
+        const run = await openPlayer(profile, `${browserName}-${profile}-${id}`,
+          { response: response(id), settings: scenarioSettings[id] });
         let failed = true;
         try {
           await bodies[id](run);

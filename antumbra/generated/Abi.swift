@@ -189,6 +189,8 @@ public enum LuxUiSection: UInt32 {
   case themePalette = 6
   case themeTokens = 7
   case themeIcons = 8
+  case themeAnimations = 9
+  case themeSurfaces = 10
 }
 
 public enum LuxUiGamut: UInt32 {

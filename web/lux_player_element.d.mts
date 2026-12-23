@@ -131,6 +131,8 @@ export declare class LuxPlayerElement extends HTMLElement {
   canSkipAdBreak(): boolean;
   skipAdBreak(): boolean;
   reportAdEvent(event: LuxUiAdReport): boolean;
+  handFocusToAd(moveFocus: () => boolean, options?: { requested?: boolean }): boolean;
+  returnFocusFromAd(): boolean;
   setAdRestrictionListener(listener: ((restriction: LuxAdRestriction) => void) | null): void;
   attachPlayer(player: LuxPlayerLike | null): void;
   detachPlayer(): void;
