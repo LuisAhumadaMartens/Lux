@@ -1,8 +1,10 @@
 #include "umbra/theme/theme_fonts.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -267,6 +269,37 @@ FontSubsetRequest RequestFor(const ThemeFiles& files,
   return request;
 }
 
+void Widen(FontSubsetRequest& request, const FontSubsetRequest& other) {
+  for (const CodepointRange& range : other.ranges) {
+    if (std::ranges::none_of(request.ranges, [&](const CodepointRange& known) {
+          return known.first == range.first && known.last == range.last;
+        })) {
+      request.ranges.push_back(range);
+    }
+  }
+  std::set<std::string> features(request.features.begin(),
+                                 request.features.end());
+  features.insert(other.features.begin(), other.features.end());
+  request.features.assign(features.begin(), features.end());
+  if (request.licence_text.find(other.licence_text) == std::string::npos) {
+    absl::StrAppend(&request.licence_text,
+                    request.licence_text.empty() ? "" : "\n",
+                    other.licence_text);
+  }
+}
+
+std::map<std::string, FontSubsetRequest> RequestsByFile(
+    const ThemeFiles& files, const std::vector<DeclaredFamily>& families) {
+  std::map<std::string, FontSubsetRequest> requests;
+  for (const DeclaredFamily& declared : families) {
+    const FontSubsetRequest request = RequestFor(files, declared);
+    for (const DeclaredFace& face : declared.faces) {
+      Widen(requests[face.file], request);
+    }
+  }
+  return requests;
+}
+
 bool SubsetFace(const FontSanitiser& sanitiser, FontMode mode,
                 const FontSubsetter& subsetter,
                 const FontSubsetRequest& request, const DeclaredFace& face,
@@ -325,9 +358,11 @@ bool RewriteThemeFonts(ThemeFiles& files, const FontSanitiser& sanitiser,
                        std::vector<Diagnostic>& diagnostics) {
   bool ok = true;
   std::set<std::string> done;
-  for (const DeclaredFamily& declared : ReadDeclaredFonts(files)) {
+  const std::vector<DeclaredFamily> families = ReadDeclaredFonts(files);
+  const std::map<std::string, FontSubsetRequest> requests =
+      RequestsByFile(files, families);
+  for (const DeclaredFamily& declared : families) {
     const std::string member = Child("/fonts", declared.key);
-    const FontSubsetRequest request = RequestFor(files, declared);
     if (mode == FontMode::kPack && subsetter && declared.reversed_range) {
       ok = false;
       Report(diagnostics, Severity::kError, "theme.font.ranges", "theme.json",
@@ -347,8 +382,8 @@ bool RewriteThemeFonts(ThemeFiles& files, const FontSanitiser& sanitiser,
         continue;
       }
       if ((mode == FontMode::kPack && subsetter &&
-           !SubsetFace(sanitiser, mode, subsetter, request, face, member,
-                       outcome, diagnostics)) ||
+           !SubsetFace(sanitiser, mode, subsetter, requests.at(face.file), face,
+                       member, outcome, diagnostics)) ||
           !StoreFace(encoder, face, member, outcome, diagnostics)) {
         ok = false;
         continue;

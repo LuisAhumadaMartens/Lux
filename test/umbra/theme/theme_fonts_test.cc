@@ -251,6 +251,28 @@ TEST(ThemeFontsTest, TheSubsetRequestCarriesTheLicenceFile) {
   EXPECT_EQ(calls[0].request.licence_text, "licence");
 }
 
+TEST(ThemeFontsTest, AFaceSharedByTwoFamiliesKeepsTheRangesOfBoth) {
+  ThemeFiles files = DeclaredFiles("");
+  files["theme.json"] =
+      R"({"id":"cat.example.dusk","name":"Dusk","version":"1.0.0","fonts":{)"
+      R"("text":{"family":"Example","licence":"OFL-1.1",)"
+      R"("licenceFile":"fonts/ofl.txt","unicodeRanges":["U+0041-005A"],)"
+      R"("faces":[{"file":"fonts/regular.ttf"}]},)"
+      R"("mono":{"family":"Mono","licence":"OFL-1.1",)"
+      R"("licenceFile":"fonts/ofl.txt","unicodeRanges":["U+0030-0039"],)"
+      R"("features":["zero"],"faces":[{"file":"fonts/regular.ttf"}]}}})";
+  const FakeSanitiser sanitiser;
+  std::vector<Diagnostic> diagnostics;
+  std::vector<SubsetCall> calls;
+  ASSERT_TRUE(RewriteThemeFonts(files, sanitiser, FontMode::kPack, Identity(),
+                                Recording(calls), diagnostics));
+  ASSERT_EQ(calls.size(), 1U);
+  EXPECT_EQ(calls[0].request.ranges.size(), 2U);
+  EXPECT_EQ(calls[0].request.features,
+            (std::vector<std::string>{"tnum", "zero"}));
+  EXPECT_EQ(calls[0].request.licence_text, "licence");
+}
+
 TEST(ThemeFontsTest, ARangeThatEndsBeforeItStartsIsAnError) {
   ThemeFiles files = DeclaredFiles(R"("unicodeRanges":["U+005A-0041"],)");
   const FakeSanitiser sanitiser;
