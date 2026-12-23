@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -15,6 +16,7 @@
 #include "json_access.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
@@ -23,6 +25,7 @@ namespace umbra::theme {
 namespace {
 
 constexpr double kRemPixels = 16;
+constexpr double kNumberScale = 1e9;
 
 base::JsonValue Null() { return base::JsonValue{.value = nullptr}; }
 
@@ -34,8 +37,10 @@ base::JsonValue Flag(bool flag) { return base::JsonValue{.value = flag}; }
 
 base::JsonValue Number(double number) {
   std::array<char, 40> buffer{};
+  const double rounded =
+      (std::round(number * kNumberScale) / kNumberScale) + 0.0;
   const auto encoded =
-      std::to_chars(buffer.data(), std::to_address(buffer.end()), number);
+      std::to_chars(buffer.data(), std::to_address(buffer.end()), rounded);
   const std::string_view literal(buffer.data(), encoded.ptr);
   return base::JsonValue{
       .value =
@@ -331,30 +336,6 @@ class ResolverFeed final : public ThemeFeed {
   SectionBodies bodies_;
 };
 
-}
-
-std::string_view ThemeSectionName(ThemeSection section) {
-  switch (section) {
-    case ThemeSection::kPalette:
-      return "theme_palette";
-    case ThemeSection::kTokens:
-      return "theme_tokens";
-    case ThemeSection::kIcons:
-      return "theme_icons";
-  }
-  return {};
-}
-
-std::string_view PaletteIdentifier(Palette palette) {
-  switch (palette) {
-    case Palette::kDisplayP3:
-      return "display-p3";
-    case Palette::kRec2020:
-      return "rec2020";
-    case Palette::kSrgb:
-      break;
-  }
-  return "srgb";
 }
 
 std::string ProjectSection(const ResolvedTheme& theme, ThemeSection section) {

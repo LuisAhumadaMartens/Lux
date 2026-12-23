@@ -29,11 +29,9 @@
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/theme/colour.h"
-#include "umbra/theme/contract.h"
 #include "umbra/theme/embedded_themes.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/library.h"
-#include "umbra/theme/projection.h"
-#include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
@@ -446,15 +444,14 @@ std::unique_ptr<umbra::theme::ThemeFeed> OpenConfiguredTheme(
     const umbra::player::Player& player) {
   const umbra::settings::Snapshot snapshot =
       umbra::player::internal::SettingsAccess::Snapshot(player.settings());
-  umbra::theme::ThemeLibrary library(umbra::theme::EmbeddedContract());
+  umbra::theme::ThemeLibrary library;
   std::vector<umbra::theme::Diagnostic> diagnostics;
   if (!library.AddEmbedded(umbra::theme::EmbeddedThemes(), diagnostics)) {
     return nullptr;
   }
-  umbra::theme::Selection selection;
-  selection.options = snapshot.Get(umbra::settings::kUiThemeOptions);
   return library.Open(snapshot.Get(umbra::settings::kUiThemeId),
-                      std::move(selection), diagnostics);
+                      snapshot.Get(umbra::settings::kUiThemeOptions),
+                      umbra::theme::Palette::kSrgb, diagnostics);
 }
 
 void PublishTheme(ThemeState& theme) {

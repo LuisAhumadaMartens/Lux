@@ -411,7 +411,7 @@ and filter stacks join them as later numbers when their resolved forms exist, an
 
 `lux_ui_create` opens the theme before it returns: the embedded theme that `ui.theme.id` names, or the build's first
 theme when the setting is empty, with the entries of `ui.theme.options` ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md),
-"One resolver"). It fails with `LUX_STATUS_INVALID_ARGUMENT` when the build does not embed that theme, so a UI always
+"One resolver"). The build [compiled](compiled-and-runtime-themes.md) the theme, so the call parses no theme. It fails with `LUX_STATUS_INVALID_ARGUMENT` when the build does not embed that theme, so a UI always
 has a theme and every theme section has a version of at least one. The C ABI has no call that loads another theme yet,
 because registering a bundle is a later change; `LUX_THEMES` fixes the embedded set at build time
 ([embedding themes](theme-bundle.md#embedding-themes-in-the-build)).

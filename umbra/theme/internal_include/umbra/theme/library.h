@@ -8,10 +8,9 @@
 #include <string_view>
 #include <vector>
 
-#include "umbra/theme/contract.h"
+#include "umbra/theme/colour.h"
 #include "umbra/theme/embedded_themes.h"
-#include "umbra/theme/projection.h"
-#include "umbra/theme/resolver.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
@@ -25,8 +24,6 @@ struct ThemeInfo {
 
 class ThemeLibrary {
  public:
-  explicit ThemeLibrary(const Contract& contract) : contract_(&contract) {}
-
   bool AddEmbedded(std::span<const EmbeddedTheme> themes,
                    std::vector<Diagnostic>& diagnostics);
 
@@ -34,20 +31,16 @@ class ThemeLibrary {
 
   [[nodiscard]] std::string_view DefaultId() const;
 
-  [[nodiscard]] std::unique_ptr<ThemeResolver> Load(
-      std::string_view id, std::vector<Diagnostic>& diagnostics) const;
-
   [[nodiscard]] std::unique_ptr<ThemeFeed> Open(
-      std::string_view id, Selection selection,
-      std::vector<Diagnostic>& diagnostics) const;
+      std::string_view id, std::span<const std::string> options,
+      Palette palette, std::vector<Diagnostic>& diagnostics) const;
 
  private:
   struct Entry {
     std::string id;
-    std::span<const std::uint8_t> bundle;
+    std::span<const std::uint8_t> compiled;
   };
 
-  const Contract* contract_;
   std::vector<Entry> entries_;
 };
 

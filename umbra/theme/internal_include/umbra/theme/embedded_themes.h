@@ -9,7 +9,7 @@ namespace umbra::theme {
 
 struct EmbeddedTheme {
   std::string_view id;
-  std::span<const std::uint8_t> bundle;
+  std::span<const std::uint8_t> compiled;
 };
 
 [[nodiscard]] std::span<const EmbeddedTheme> EmbeddedThemes();

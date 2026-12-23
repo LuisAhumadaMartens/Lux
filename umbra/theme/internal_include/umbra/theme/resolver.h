@@ -12,6 +12,7 @@
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/layout.h"
+#include "umbra/theme/options.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
@@ -66,6 +67,8 @@ class ThemeResolver {
   }
 
   [[nodiscard]] const LayoutSet& Layouts() const;
+
+  [[nodiscard]] OptionDeclarations Options() const;
 
  private:
   explicit ThemeResolver(std::shared_ptr<const ThemeData> data)

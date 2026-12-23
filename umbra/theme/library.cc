@@ -8,10 +8,10 @@
 #include <utility>
 #include <vector>
 
-#include "umbra/theme/bundle.h"
+#include "umbra/theme/colour.h"
+#include "umbra/theme/compiled.h"
 #include "umbra/theme/embedded_themes.h"
-#include "umbra/theme/projection.h"
-#include "umbra/theme/resolver.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
@@ -30,17 +30,17 @@ bool ThemeLibrary::AddEmbedded(std::span<const EmbeddedTheme> themes,
     for (const Entry& entry : entries_) {
       known = known || entry.id == theme.id;
     }
-    if (theme.id.empty() || theme.bundle.empty() || known) {
+    if (theme.id.empty() || theme.compiled.empty() || known) {
       Report(diagnostics, Severity::kError, "theme.library.embedded",
              std::string(kManifest), "/id",
              known ? "the build embeds the theme " + std::string(theme.id) +
                          " twice"
-                   : "an embedded theme has no identifier or no bundle");
+                   : "an embedded theme has no identifier or no data");
       accepted = false;
       continue;
     }
     entries_.push_back(
-        Entry{.id = std::string(theme.id), .bundle = theme.bundle});
+        Entry{.id = std::string(theme.id), .compiled = theme.compiled});
   }
   return accepted;
 }
@@ -60,33 +60,27 @@ std::string_view ThemeLibrary::DefaultId() const {
                           : std::string_view(entries_[0].id);
 }
 
-std::unique_ptr<ThemeResolver> ThemeLibrary::Load(
-    std::string_view id, std::vector<Diagnostic>& diagnostics) const {
+std::unique_ptr<ThemeFeed> ThemeLibrary::Open(
+    std::string_view id, std::span<const std::string> options, Palette palette,
+    std::vector<Diagnostic>& diagnostics) const {
   const std::string_view wanted = id.empty() ? DefaultId() : id;
   for (const Entry& entry : entries_) {
     if (entry.id != wanted) {
       continue;
     }
-    std::optional<ThemeFiles> files = UnpackBundle(
-        std::string_view(reinterpret_cast<const char*>(entry.bundle.data()),
-                         entry.bundle.size()),
-        diagnostics);
-    if (!files.has_value()) {
+    std::optional<CompiledTheme> theme = ReadCompiledTheme(entry.compiled);
+    if (!theme.has_value() || theme->id != entry.id) {
+      Report(diagnostics, Severity::kError, "theme.library.compiled",
+             std::string(kManifest), "",
+             "the embedded theme " + entry.id + " cannot be read");
       return nullptr;
     }
-    return ThemeResolver::Create(*std::move(files), *contract_, diagnostics);
+    return OpenCompiledTheme(*std::move(theme), options, palette, diagnostics);
   }
   Report(diagnostics, Severity::kError, "theme.library.unknown",
          std::string(kManifest), "/id",
          "no embedded theme has the identifier " + std::string(wanted));
   return nullptr;
-}
-
-std::unique_ptr<ThemeFeed> ThemeLibrary::Open(
-    std::string_view id, Selection selection,
-    std::vector<Diagnostic>& diagnostics) const {
-  return MakeThemeFeed(Load(id, diagnostics), std::move(selection),
-                       diagnostics);
 }
 
 }

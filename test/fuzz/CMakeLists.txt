@@ -176,6 +176,12 @@ lux_add_fuzz_target(
   LIBRARIES umbra::theme)
 
 lux_add_fuzz_target(
+  NAME theme_compiled_fuzzer
+  SOURCES theme_compiled_fuzzer/theme_compiled_fuzzer.cc
+  CORPUS theme_compiled_fuzzer/corpus
+  LIBRARIES umbra::theme_runtime)
+
+lux_add_fuzz_target(
   NAME theme_manifest_fuzzer
   SOURCES theme_manifest_fuzzer/theme_manifest_fuzzer.cc
   CORPUS theme_manifest_fuzzer/corpus

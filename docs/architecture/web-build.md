@@ -101,21 +101,14 @@ Brotli bytes and the threaded module to 2819327 raw, 1080109 gzip and 809224 Bro
 was again over its limits and every pull request that builds the modules failed the size check. The limits were raised
 about 2% above those measurements.
 
-Embedding themes links the theme resolver into the module, because attaching a UI now reads the bundle that the build
-embeds. [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) accepts that cost. It
-adds about 115 KiB of gzip and 90 KiB of Brotli output: the embedded classic bundle is about 11 KiB of gzip output, and
-the rest is the code that reads its manifest, tokens and icons. The module was already built with `-Oz`. The gzip and
-Brotli limits were raised about 2% above measurements on macOS, which were 1124892 gzip and 878165 Brotli bytes for the
-single-threaded module and 1131039 and 881161 for the threaded one. The raw limits did not change.
-
 | Build | Artefact | Linux CI measurement | Limit |
 |---|---|---:|---:|
 | Single-threaded | WASM raw | 2813562 | 2870000 |
-| Single-threaded | WASM gzip | 1080874 | 1150000 |
+| Single-threaded | WASM gzip | 1080874 | 1103000 |
 | Threaded | WASM raw | 2819327 | 2876000 |
-| Threaded | WASM gzip | 1080109 | 1150000 |
-| Single-threaded | WASM Brotli | 808437 | 898000 |
-| Threaded | WASM Brotli | 809224 | 898000 |
+| Threaded | WASM gzip | 1080109 | 1103000 |
+| Single-threaded | WASM Brotli | 808437 | 826000 |
+| Threaded | WASM Brotli | 809224 | 826000 |
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
 On pull requests, the debug build and conformance suites run when the changed paths select WASM and the
