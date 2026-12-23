@@ -151,6 +151,14 @@
         "allow": ["lux-player-target", "lux-desktop-ui-target", "lux-cli-scenario-target"]
       }
     ],
+    "denied": [
+      {
+        "name": "no animation importer in the player",
+        "targets": ["lux::*", "lux-cli", "umbra::*", "penumbra::*"],
+        "deny": ["lux_theme_tool"],
+        "rule": "The Lottie converter is a theme-authoring tool that runs on the author's machine (ADR-0069, Animation): no Lux player, port, Umbra module or CLI may link it, directly or transitively, so the player never contains a Lottie reader."
+      }
+    ],
     "ports": {
       "targets": ["penumbra::*"],
       "shared": ["penumbra::interface", "penumbra::protocol", "penumbra::reference_player", "penumbra::subtitle_charset"],
