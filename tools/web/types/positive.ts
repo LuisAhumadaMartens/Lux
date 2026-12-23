@@ -24,7 +24,7 @@ import type { LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName
 import { LuxCaptions } from "../../../web/lux_captions.mjs";
 import { IMA_DAI_SDK_URL, LuxImaDaiError, LuxImaDaiStream, loadImaDaiSdk } from "../../../web/lux_ima_dai.mjs";
 import type { LuxImaDaiCuePoint, LuxImaDaiLoadedStream, LuxImaDaiSeekPlan } from "../../../web/lux_ima_dai.mjs";
-import { IMA_ADS_CAPABILITIES, IMA_DEBUG_SDK_URL, IMA_SDK_URL, LuxImaAds, LuxImaError, attachImaAds, bridgeImaAds, imaClientSideBreaks, loadImaSdk } from "../../../web/lux_ima_ads.mjs";
+import { IMA_ADS_CAPABILITIES, IMA_DEBUG_SDK_URL, IMA_SDK_URL, LuxImaAds, LuxImaError, attachImaAds, bridgeImaAds, imaClientSideBreaks, loadImaSdk, probeAdLayering } from "../../../web/lux_ima_ads.mjs";
 import type { LuxImaAdsLoaded, LuxImaSession } from "../../../web/lux_ima_ads.mjs";
 import type { LuxCaptionCue, LuxCaptionDocument, LuxCaptionFrame } from "../../../web/lux_captions.mjs";
 import { CaptionLayer } from "../../../web/caption_layer.mjs";
@@ -232,6 +232,7 @@ ui.dispatch("SCRUB_MOVE", { value: 0.5 });
 const handled: boolean = ui.dispatchKey({ key: "Tab", shiftKey: true });
 void handled;
 ui.notifyPresentation("FULLSCREEN");
+ui.reportGamut("DISPLAY_P3");
 const shareId: number = ui.registerControl({ name: "share", labelKey: "control.share", iconToken: "icon.share", slot: "trailing" });
 void shareId;
 ui.registerControl({ name: "chapters", slot: LuxUiSlot.LEADING });
@@ -346,6 +347,19 @@ imaSession.addEventListener("aderror", (event) => {
   const code: string = event.detail.providerCode;
   void code;
 });
+imaSession.addEventListener("omidaccess", (event) => {
+  const applied: "limited" | "creative" | "full" = event.detail.applied;
+  void applied;
+});
+imaSession.addEventListener("adlayoutviolation", (event) => {
+  const clear: boolean = event.detail.clear;
+  void clear;
+});
+const imaProbe = probeAdLayering({ container: adsContainer, steps: 6 });
+const imaProbeSamples: number = imaProbe.samples;
+void imaProbeSamples;
+const imaProbedSession: LuxImaSession = attachImaAds({ element, adTagUrl: "https://ads.example/vmap.xml", layoutProbe: { steps: 3 } });
+void imaProbedSession;
 imaSession.addEventListener("statechange", (event) => {
   const state: string = event.detail.state;
   void state;

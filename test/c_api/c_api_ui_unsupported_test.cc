@@ -26,6 +26,8 @@ TEST(CApiUiUnsupportedTest, EveryFunctionReportsUnsupported) {
   EXPECT_EQ(lux_ui_dispatch_key(1, "m", 1, nullptr), LUX_STATUS_UNSUPPORTED);
   EXPECT_EQ(lux_ui_notify_presentation(1, LUX_UI_PRESENTATION_FULLSCREEN),
             LUX_STATUS_UNSUPPORTED);
+  EXPECT_EQ(lux_ui_report_gamut(1, LUX_UI_GAMUT_DISPLAY_P3),
+            LUX_STATUS_UNSUPPORTED);
 
   lux_ui_frame frame{};
   frame.struct_size = sizeof(frame);

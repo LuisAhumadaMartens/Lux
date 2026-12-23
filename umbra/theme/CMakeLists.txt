@@ -30,10 +30,12 @@ add_library(umbra_theme STATIC
   contrast.cc
   default_icons.cc
   folder.cc
+  font_order.cc
   manifest.cc
   manifest_filters.cc
   manifest_layout.cc
   manifest_tokens.cc
+  projection.cc
   resolver.cc
   svg_attributes.cc
   svg_icon.cc

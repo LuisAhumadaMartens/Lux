@@ -3,6 +3,7 @@
 
 #include <array>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -10,6 +11,7 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
@@ -20,6 +22,11 @@ struct Candidate {
   std::string type;
   base::JsonValue value;
   std::vector<PaletteColours> colours;
+};
+
+struct RouteTint {
+  std::string name;
+  Candidate colour;
 };
 
 struct Token {
@@ -51,12 +58,19 @@ struct ThemeData {
       context_files;
   std::map<std::string, OptionData> options;
   std::map<std::string, TokenFile> token_files;
+  std::map<std::string, std::map<std::string, std::string>> route_controls;
+  std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
 };
 
 bool CheckContrast(const Contract& contract,
                    const std::map<std::string, Candidate>& tokens,
                    const std::string& selection_description,
                    std::vector<Diagnostic>& diagnostics);
+
+bool CheckRouteContrast(const std::map<std::string, Candidate>& tokens,
+                        const std::vector<RouteTint>& tints,
+                        const std::string& selection_description,
+                        std::vector<Diagnostic>& diagnostics);
 
 }
 

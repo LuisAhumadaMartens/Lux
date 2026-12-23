@@ -1,0 +1,6 @@
+framework module LuxConformance {
+  umbrella header "LuxConformance.h"
+  export *
+  link "c++"
+  module * { export * }
+}

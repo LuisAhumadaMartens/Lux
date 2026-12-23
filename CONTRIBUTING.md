@@ -652,6 +652,12 @@ other route or a collision with a documentation page. The weekly `Pages` run che
 To run the same checks on demand without deploying, use `gh workflow run pages.yml --ref main`. The separate
 `Deploy Pages` workflow checks external links by default before publishing the site.
 
+[`tools/site/lychee.toml`](tools/site/lychee.toml) excludes the hosts that answer GitHub runner addresses with a
+refusal no site change can fix: GitHub's security pages return 404 to
+anonymous clients, cppreference.com and the Khronos registry return 403, gnu.org's old licence pages stall, and
+Google's Blogger hosts (`ads-developers.googleblog.com` and `testing.googleblog.com`) redirect runner addresses to a
+CAPTCHA page with a 429 status. Check any link to an excluded host by hand when you add it.
+
 The **Check documentation prose** job runs two more checks:
 
 - [`typos`](https://github.com/crate-ci/typos) checks every Markdown file for misspellings and American spellings

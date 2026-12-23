@@ -856,6 +856,7 @@ jobs:
           kotlinc -version
           kotlinc -Werror antumbra/generated/DesignTokens.kt tools/design/golden/Dump.kt \
             -include-runtime -d "$RUNNER_TEMP/design-tokens.jar"
+          kotlinc -Werror antumbra/generated/ThemeIds.kt -d "$RUNNER_TEMP/theme-ids.jar"
       - name: Compare CSS, TypeScript and Kotlin values with the Resolver
         run: |
           python3 tools/design/golden_tokens.py --css
@@ -882,6 +883,8 @@ jobs:
         run: python3 tools/design/check_theme_contract.py
       - name: Check the theme format reference for drift
         run: python3 tools/design/generate_theme_reference.py --check
+      - name: Check the theme identifier outputs for drift
+        run: python3 tools/design/generate_theme_ids.py --check
       - name: Check the official theme icons against the catalogue
         run: python3 tools/design/generate_theme_icons.py --check
       - name: Check the official theme index
@@ -955,6 +958,7 @@ jobs:
         run: |
           swiftc --version
           swiftc -typecheck -warnings-as-errors antumbra/generated/DesignTokens.swift
+          swiftc -typecheck -warnings-as-errors antumbra/generated/ThemeIds.swift
       - name: Compare Swift values with the Resolver
         run: |
           swiftc -warnings-as-errors antumbra/generated/DesignTokens.swift \

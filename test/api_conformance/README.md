@@ -25,7 +25,8 @@ the fake clock, so no test sleeps or reads a real clock.
 
 `umbra_api_conformance` (alias `lux_test::api_conformance`) is the reusable library: the trace format, the comparator
 and the harness. The SDK suites (#153, #191, #209) read the same `traces/` files and the same `wpt-index.md`, and drive
-their own player through the step vocabulary below; a binding does not link the C++ harness.
+their own player through the step vocabulary below; a binding does not link the C++ harness. It links the
+[conformance driver](#replaying-the-traces-through-an-sdk) instead.
 
 ## Running it
 
@@ -118,6 +119,44 @@ disagree the recording wins.
 
 The comparator checks event order only. ADR-0023 also asks for the attribute values seen at each event; the harness
 already keeps them (`ObservedEvent::state`), and adding them to the trace format is a follow-up on #100.
+
+## Replaying the traces through an SDK
+
+An SDK suite makes the element calls of a trace through its own API and leaves the rest to the conformance driver in
+[`test/conformance_driver`](../conformance_driver)
+([ADR-0071](../../docs/adr/0071-replay-the-api-conformance-traces-through-each-sdk-with-a-test-only-c-driver.md)). The
+driver is a test-only C library beside the C ABI. It puts the next player that the SDK creates on the fake port, with
+the same source and settings as `ElementHarness`, and keeps the player's timers in fake time.
+
+1. Call `lux_conformance_driver_create`, create the player through the SDK's public initialiser, and pass its handle
+   to `lux_conformance_driver_attach`.
+2. For each step, call `lux_conformance_driver_step` with the trace's action name where the table gives the driver a
+   part, and make the element call where it gives the SDK one.
+3. Drain the SDK's events after every step and compare them with the `expect` line.
+4. Destroy the player, then call `lux_conformance_driver_destroy`.
+
+| Trace step | Driver | Element call |
+|---|---|---|
+| `set_src <duration_ms>` | first, with the duration | then set the source to any URL |
+| `set_src_empty` | — | set the empty source |
+| `open`, `fail_open`, `preroll`, `presenting`, `complete_seek`, `advance <ms>` | the whole step | — |
+| `seek <seconds>` | first | then set the current time |
+| `finish_playback` | second | first set preload to `auto` |
+| `play`, `pause`, `load`, `set_rate`, `set_volume`, `set_muted`, `set_loop`, `set_autoplay` | — | the whole step |
+
+The driver returns `LUX_STATUS_INVALID_ARGUMENT` for a step that has no driver part and `LUX_STATUS_UNSUPPORTED` for a
+step that has nothing to act on yet, such as `open` before `set_src`.
+
+A suite compares only the media element events, the names that `EventLog` listens to. The C ABI also queues track-list
+events, and a suite leaves them out. A suite that reads the C ABI's entry queue compares play results at their place
+in the sequence. An SDK whose `play()` is an asynchronous result of the language compares the events and the play
+results of each step separately, for the reason given for EME promises above.
+
+Two suites exist. `lux_conformance_driver_test` replays every trace through the bare C ABI on every pull request, and
+tests the driver itself. The Swift wrapper's `testSharedEventTracesReplayThroughTheSwiftAPI` replays them on the iOS
+and tvOS simulators. The Swift cases are generated into `EventTraceCases.swift`, because the Apple test run has no
+checkout to read the files from: after changing a trace, run `python3 tools/apple/event_trace_cases.py`, and the
+`swift_event_trace_cases` test fails until you do.
 
 ## Ad timelines
 
