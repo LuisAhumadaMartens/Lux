@@ -176,7 +176,7 @@ inline std::string SampleValue(const std::string& type) {
     return "[0.2,0,0,1]";
   }
   if (type == "fontFamily") {
-    return R"(["system-ui"])";
+    return R"(["inherit","system"])";
   }
   if (type == "fontWeight") {
     return "400";

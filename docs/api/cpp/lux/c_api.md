@@ -926,6 +926,12 @@ Asks the host to mirror captions to native text tracks when `lux_ui_effect::enab
 Asks the host to have the ad provider register a click on the ad. The effect carries no URL: the provider's click
 event names the page to open.
 
+\def LUX_UI_EFFECT_AD_PAUSE
+Asks the ad provider to pause the current creative.
+
+\def LUX_UI_EFFECT_AD_RESUME
+Asks the ad provider to resume the current creative.
+
 \def LUX_UI_INTENT_TOGGLE_PLAY
 Asks to play when paused, or to pause when playing. It uses no operand.
 
@@ -1090,7 +1096,8 @@ Destroys the player and invalidates its handle.
 Reads the source URL into a caller-supplied buffer.
 
 \fn lux_status lux_player_set_source(lux_handle player, const char* source, size_t source_size)
-Sets the source URL from a pointer and byte count.
+Sets the source URL from a pointer and byte count. A zero byte count sets the empty source, with or without a
+pointer, and the player then reports `loadstart` and `error` as a media element does for an empty `src`.
 
 \fn lux_status lux_player_load(lux_handle player)
 Runs the player's load algorithm.

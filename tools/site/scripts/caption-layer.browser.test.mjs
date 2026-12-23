@@ -107,16 +107,19 @@ test("percent placements land within one CSS pixel of the document at three view
         assert.equal(painted.length, document.cues.length, name);
         painted.forEach((box, index) => {
           const cue = document.cues[index];
+          const flowed = (document.region_flows ?? []).some(
+            (flow) => flow.track === cue.track && flow.region === cue.region);
           const horizontal = cue.box.horizontal;
-          if (cue.writing_mode === "horizontal" && horizontal.unit === "percent" && horizontal.from === "start") {
+          if (!flowed && cue.writing_mode === "horizontal" && horizontal.unit === "percent" &&
+              horizontal.from === "start") {
             const shift = { start: 0, centre: 0.5, end: 1 }[horizontal.anchor];
             const wanted = viewport.width * horizontal.offset / 100 - box.width * shift;
             const expected = Math.min(Math.max(wanted, 0), Math.max(0, viewport.width - box.width));
             assert.ok(Math.abs(box.x - expected) <= 1, `${name} ${viewport.width}: ${box.x} vs ${expected}`);
           }
           const vertical = cue.box.vertical;
-          if (cue.writing_mode === "horizontal" && vertical.unit === "percent" && vertical.from === "start" &&
-              cue.placement === "flow") {
+          if (!flowed && cue.writing_mode === "horizontal" && vertical.unit === "percent" &&
+              vertical.from === "start" && cue.placement === "flow") {
             const shift = { start: 0, centre: 0.5, end: 1 }[vertical.anchor];
             const wanted = viewport.height * vertical.offset / 100 - box.height * shift;
             const expected = Math.min(Math.max(wanted, 0), Math.max(0, viewport.height - box.height));

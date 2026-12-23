@@ -1,0 +1,109 @@
+{
+  "description": "The strict check requires every replaceable icon.",
+  "official": true,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/captions"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/dot"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/error"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/fullscreen_enter"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/fullscreen_exit"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/open_external"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/pause"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/pip"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/seek"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/seek_back"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/seek_forward"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/settings"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/skip_ad"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/spinner"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/volume_low"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/volume_off"
+    },
+    {
+      "severity": "error",
+      "rule": "theme.icon.required",
+      "file": "theme.json",
+      "member": "/icons/volume_on"
+    }
+  ]
+}

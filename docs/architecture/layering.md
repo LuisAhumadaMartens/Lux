@@ -35,6 +35,8 @@ The `lux-cli` scope is `direct_only`: it checks direct links against `lux::playe
 The public targets' own links are not checked by this scope.
 System-link exceptions do not apply to it.
 The `denied` scopes work the other way round: the walk from every `lux::*`, `lux-cli`, `umbra::*` and `penumbra::*` target fails when it reaches `lux_theme_tool`, so the Lottie converter of ADR-0069 never reaches a player.
+The `lux android jni` scope is also `direct_only`: the Android native library may link `umbra::c_api` and nothing else
+([Android packaging](android-packaging.md)).
 The `links.system_links` rule recognises raw operating-system link items, including explicitly named Apple
 frameworks, POSIX thread runtimes, `libm`, `libdl`, `librt` and the Windows system libraries used by the build.
 `Threads::Threads` is an explicitly approved system target. These are terminal edges for all layered targets and

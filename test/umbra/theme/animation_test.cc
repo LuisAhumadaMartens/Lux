@@ -71,6 +71,7 @@ class AnimationTest : public testing::Test {
     manifest_ =
         Parse(ReadText(absl::StrCat(LUX_THEME_FIXTURES, "/slate.theme.json")));
     colours_ = PassingColours();
+    colours_["color.accent.played"] = Quote("#ffffff");
   }
 
   void Set(const std::string& pointer, const std::string& json) {
@@ -367,14 +368,14 @@ TEST_F(AnimationTest, AColourFlashIsRejectedAtLuminanceSwings) {
 }
 
 TEST_F(AnimationTest, AnAlphaFlashIsRejected) {
-  colours_["color.accent.played"] =
+  colours_["color.border.subtle"] =
       R"({"colorSpace":"srgb","components":[1,1,1],"alpha":0})";
   colours_["color.text.primary"] = Quote("#ffffff");
   Set("/animations/loading",
       R"({"duration_ms":250,"tracks":[{"target":"icon","property":"fill",)"
-      R"("keyframes":[{"at":0,"value":"{color.accent.played}"},)"
+      R"("keyframes":[{"at":0,"value":"{color.border.subtle}"},)"
       R"({"at":0.5,"value":"{color.text.primary}"},)"
-      R"({"at":1,"value":"{color.accent.played}"}]}]})");
+      R"({"at":1,"value":"{color.border.subtle}"}]}]})");
   std::vector<Diagnostic> diagnostics;
   EXPECT_EQ(Create(diagnostics), nullptr);
   EXPECT_TRUE(HasRule(diagnostics, "theme.animation.flash") ||

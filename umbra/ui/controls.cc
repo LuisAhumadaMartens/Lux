@@ -129,12 +129,14 @@ void FillBuiltIn(const UiState& state, ControlView& view) {
   const Media& media = state.media;
   const bool in_ad = InAdBreak(state);
   switch (view.id) {
-    case ControlId::kPlayPause:
+    case ControlId::kPlayPause: {
+      const bool paused = PlaybackControlPaused(state);
       view.visible = true;
-      view.enabled = PlaybackAvailable(state);
-      view.label_key = media.paused ? "control.play" : "control.pause";
-      view.icon_token = media.paused ? "icon.play" : "icon.pause";
+      view.enabled = in_ad || PlaybackAvailable(state);
+      view.label_key = paused ? "control.play" : "control.pause";
+      view.icon_token = paused ? "icon.play" : "icon.pause";
       break;
+    }
     case ControlId::kSeekBar:
       FillSeekBar(state, view);
       break;

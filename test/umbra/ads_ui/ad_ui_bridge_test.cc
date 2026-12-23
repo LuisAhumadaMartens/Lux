@@ -60,7 +60,10 @@ class SdkProvider final : public ads::ProviderLifecycle {
     calls.emplace_back("pause");
     return {};
   }
-  ads::ProviderResult ResumeAd() override { return {}; }
+  ads::ProviderResult ResumeAd() override {
+    calls.emplace_back("resume");
+    return {};
+  }
   ads::ProviderResult SkipAd() override {
     calls.emplace_back("skip");
     return {};
@@ -206,7 +209,11 @@ TEST_F(AdUiBridgeTest, SkipAndLearnMoreReachTheBuiltInProviderThroughTheUi) {
   EXPECT_EQ(Modes().ad_phase, ui::AdPhase::kPaused);
   EXPECT_TRUE(Modes().ad_active);
 
-  ASSERT_TRUE(provider.ResumeAd().ok);
+  EXPECT_TRUE(bridge_->OnHostEffect(ui::AdPauseRequested{}));
+  EXPECT_EQ(Count(AdProviderEvent::Type::kAdPause), 1U);
+  Activate(ControlId::kPlayPause);
+  EXPECT_TRUE(bridge_->OnHostEffect(ui::AdResumeRequested{}));
+  EXPECT_EQ(Count(AdProviderEvent::Type::kAdResume), 1U);
   EXPECT_EQ(Modes().ad_phase, ui::AdPhase::kPlaying);
   provider.ReportProgress(TimeDelta::FromSeconds(5));
   modes = Modes();
@@ -422,6 +429,22 @@ TEST_F(AdUiBridgeTest, AnAdErrorOrAnAbandonedBreakLeavesAdModeOnce) {
   bridge_->LeaveAdMode();
   EXPECT_FALSE(bridge_->InAdMode());
   EXPECT_EQ(dispatched_, dispatched);
+}
+
+TEST_F(AdUiBridgeTest, SdkAcknowledgesBandRequestsBeforeTheControlChanges) {
+  SdkProvider provider(true);
+  Wire(provider, Options());
+  provider.Emit(AdProviderEvent::Type::kAdStart);
+  Activate(ControlId::kPlayPause);
+  EXPECT_EQ(provider.calls, (std::vector<std::string>{"pause"}));
+  EXPECT_EQ(Control(ControlId::kPlayPause)->label_key, "control.pause");
+  provider.Emit(AdProviderEvent::Type::kAdPause);
+  provider.Emit(AdProviderEvent::Type::kAdProgress);
+  EXPECT_EQ(Control(ControlId::kPlayPause)->label_key, "control.play");
+  Activate(ControlId::kPlayPause);
+  EXPECT_EQ(provider.calls, (std::vector<std::string>{"pause", "resume"}));
+  provider.Emit(AdProviderEvent::Type::kAdResume);
+  EXPECT_EQ(Control(ControlId::kPlayPause)->label_key, "control.pause");
 }
 
 TEST_F(AdUiBridgeTest, RefusedRequestsAreReportedAndOtherEffectsAreLeft) {

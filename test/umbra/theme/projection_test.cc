@@ -191,7 +191,7 @@ TEST_F(ProjectionTest, ProjectsEveryTokenTypeToItsPlainForm) {
   selection.token_overrides["motion.duration.short"] =
       R"({"value":0.25,"unit":"s"})";
   selection.token_overrides["typography.font_family.ui"] =
-      R"(["Inter","system-ui"])";
+      R"(["inherit","system"])";
   const Json document = Tokens(selection);
   const Json* tokens = document.Find("tokens");
   EXPECT_EQ(NumberOf(tokens->Find("radius.medium")->Find("value")), 8);
@@ -203,8 +203,8 @@ TEST_F(ProjectionTest, ProjectsEveryTokenTypeToItsPlainForm) {
   const Json::Array& family =
       ArrayOf(tokens->Find("typography.font_family.ui")->Find("value"));
   ASSERT_EQ(family.size(), 2U);
-  EXPECT_EQ(StringOf(&family.at(0)), "Inter");
-  EXPECT_EQ(StringOf(&family.at(1)), "system-ui");
+  EXPECT_EQ(StringOf(&family.at(0)), "inherit");
+  EXPECT_EQ(StringOf(&family.at(1)), "system");
   const Json::Array& bezier =
       ArrayOf(tokens->Find("motion.easing.standard")->Find("value"));
   EXPECT_EQ(bezier.size(), 4U);

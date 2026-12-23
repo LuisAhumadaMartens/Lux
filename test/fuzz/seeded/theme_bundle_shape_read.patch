@@ -1,0 +1,16 @@
+diff --git a/umbra/theme/bundle.cc b/umbra/theme/bundle.cc
+index 8c5fb1cf..1580ee8e 100644
+--- a/umbra/theme/bundle.cc
++++ b/umbra/theme/bundle.cc
+@@ -93,7 +93,10 @@ const base::JsonValue::Object* ReadEntries(
+   document = std::move(*parsed);
+   const auto* root = std::get_if<base::JsonValue::Object>(&document.value);
+   if (root == nullptr) {
+-    Fail(diagnostics, "theme.bundle.shape", "", "a bundle is a JSON object");
++    const char after_last = bundle.data()[bundle.size()];
++    Fail(diagnostics, "theme.bundle.shape", "",
++         after_last == '\0' ? "a bundle is a JSON object"
++                            : "a bundle is a JSON object.");
+     return nullptr;
+   }
+   for (const auto& member : *root) {
