@@ -13,6 +13,7 @@
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/layout.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
@@ -60,6 +61,7 @@ struct ThemeData {
       context_files;
   std::map<std::string, OptionData> options;
   std::map<std::string, TokenFile> token_files;
+  LayoutSet layouts;
   AnimationSet animations;
   std::map<std::string, std::map<std::string, std::string>> route_controls;
   std::shared_ptr<const std::map<std::string, SvgIcon>> icons;

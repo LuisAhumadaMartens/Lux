@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import pathlib
+import re
 import unittest
 from unittest import mock
 
@@ -20,6 +21,23 @@ class AbiGeneratorTest(unittest.TestCase):
 
     def test_committed_abi_outputs_are_current(self):
         self.assertEqual(generate.main(["--check", "--profile", "abi"]), 0)
+
+    def test_swift_ui_sections_follow_the_c_abi(self):
+        header = (ROOT / "umbra/c_api/include/umbra/c_api/abi.h").read_text(encoding="utf-8")
+        native = sorted(
+            (int(value), name)
+            for name, value in re.findall(r"#define LUX_UI_SECTION_([A-Z_]+) (\d+)\n", header)
+            if name != "COUNT"
+        )
+        swift = (
+            ROOT / "tools/apple/swiftpm-consumer/Sources/LuxPlayerUI/LuxUI.swift"
+        ).read_text(encoding="utf-8")
+        body = re.search(r"public enum LuxUISection:[^{]*\{([^}]*)\}", swift).group(1)
+        cases = [
+            re.sub(r"([A-Z])", r"_\1", case).upper()
+            for case in re.findall(r"case (\w+)", body)
+        ]
+        self.assertEqual(cases, [name for _, name in native])
 
     def test_check_rejects_a_stale_generated_language_output(self):
         rendered = dict(self.outputs)

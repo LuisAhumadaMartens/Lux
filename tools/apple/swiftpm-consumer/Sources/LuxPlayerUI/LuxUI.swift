@@ -23,6 +23,9 @@ public enum LuxUISection: Int, Sendable, CaseIterable {
     case focus
     case announcements
     case modes
+    case themePalette
+    case themeTokens
+    case themeIcons
 }
 
 public enum LuxUIPresentation: Sendable, Equatable {
