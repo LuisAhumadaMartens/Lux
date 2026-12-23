@@ -491,6 +491,23 @@ TEST(SampleBufferPlayerCreateTest, RefusesWhatThePathCannotPresent) {
   EXPECT_FALSE(harness.Create(unsupported, harness.recorder).ok());
 }
 
+TEST(SampleBufferPlayerCreateTest, AcceptsACommittedTextureModeWithoutVideo) {
+  const CreateHarness harness;
+  const Clip audio = LoadClip("aac_lc.m4a", StreamType::kAudio);
+  PlayerConfig config;
+  config.streams.push_back({.info = audio.info,
+                            .encryption_scheme = std::nullopt,
+                            .output_mode = OutputMode::kTexture});
+  config.output_mode = OutputMode::kTexture;
+  const auto player = CreateSampleBufferPlayer(
+      config, harness.recorder,
+      {.session = std::make_unique<FakeSession>(false, true),
+       .control = harness.runner,
+       .options = {},
+       .audio_session = nullptr});
+  EXPECT_TRUE(player.ok()) << player.status();
+}
+
 TEST(SampleBufferPlayerCreateTest, RejectsInvalidOptions) {
   const CreateHarness harness;
   const auto create = [&harness](const SampleBufferPlayerOptions& options) {
