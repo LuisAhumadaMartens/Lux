@@ -8,6 +8,7 @@ ANDROID_FILES = frozenset({
     "CMakeLists.txt",
     "CMakePresets.json",
     "docs/architecture/android-packaging.md",
+    "test/umbra_base_smoke_test.cc",
     "tools/ci/classify_android.py",
     "tools/ci/require_android_jobs.py",
     "tools/layering/allowlist.json",
@@ -20,6 +21,9 @@ ANDROID_PREFIXES = (
     "cmake/",
     "penumbra/interface/",
     "penumbra/protocol/",
+    "test/android/",
+    "test/umbra/base/",
+    "test/umbra/settings/",
     "tools/android/",
     "umbra/",
 )
