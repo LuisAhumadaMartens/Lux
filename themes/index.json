@@ -4,6 +4,14 @@
     {
       "id": "cat.lux.theme.classic",
       "path": "classic"
+    },
+    {
+      "id": "cat.lux.theme.inline",
+      "path": "inline"
+    },
+    {
+      "id": "cat.lux.theme.edge",
+      "path": "edge"
     }
   ]
 }
