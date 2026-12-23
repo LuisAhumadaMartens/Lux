@@ -25,6 +25,7 @@ constexpr bool FitsGlyphOutlineBudget(std::size_t points,
 struct GlyphStyle {
   bool bold = false;
   bool italic = false;
+  bool sideways = false;
 
   friend bool operator==(const GlyphStyle&, const GlyphStyle&) = default;
 };

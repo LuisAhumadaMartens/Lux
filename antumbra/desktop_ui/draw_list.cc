@@ -43,7 +43,8 @@ struct Describer {
                         absl::StrCat(command.origin.x, ",", command.origin.y),
                         " size=", command.font_size, " ", Format(command.color),
                         command.style.bold ? " bold" : "",
-                        command.style.italic ? " italic" : "");
+                        command.style.italic ? " italic" : "",
+                        command.style.sideways ? " sideways" : "");
   }
   std::string operator()(const ImageCommand& command) const {
     return absl::StrCat("image ", Format(command.rect), " ",
