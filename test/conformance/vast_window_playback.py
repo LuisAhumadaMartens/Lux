@@ -29,9 +29,11 @@ def case_names(test_binary, environment):
     return names
 
 
-def run_cases(test_binary, environment):
+def run_cases(test_binary, environment, server):
     skipped = False
     for name in case_names(test_binary, environment):
+        tracked = ("pause", "resume")
+        before = [server.get_count(name) for name in tracked]
         try:
             run = subprocess.run([test_binary, f"--gtest_filter={SUITE}.{name}"], env=environment,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -43,7 +45,14 @@ def run_cases(test_binary, environment):
         print(run.stdout, end="")
         if run.returncode:
             return run.returncode
-        skipped = skipped or "[  SKIPPED ]" in run.stdout
+        if "[  SKIPPED ]" in run.stdout:
+            skipped = True
+        elif name in {"PauseControlHoldsTheCreativeUntilPlay", "PreRollControlsLeaveNewContentPaused",
+                      "BandPausePreservesAPendingContentPlayRequest",
+                      "PostRollControlsLeaveEndedContentAtTheEnd", "ClickThroughPauseResumesOnTheFirstActivation"}:
+            counts = [server.get_count(path) - previous for path, previous in zip(tracked, before)]
+            if counts != [1, 1]:
+                sys.exit(f"{name} sent {counts[0]} pause and {counts[1]} resume beacons")
     return 77 if skipped else 0
 
 
@@ -70,7 +79,7 @@ def main(test_binary, fixture_dir, adaptive_dir):
             if sys.platform == "linux":
                 environment.setdefault("SDL_AUDIO_DRIVER", "dummy")
                 environment.setdefault("SDL_VIDEO_DRIVER", "offscreen")
-            status = run_cases(test_binary, environment)
+            status = run_cases(test_binary, environment, server)
             if status:
                 return status
             if missing := server.missing_gets([content, creative, *beacons, *impressions, *adaptive]):

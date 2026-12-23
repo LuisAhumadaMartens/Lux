@@ -230,6 +230,8 @@ public enum LuxUiEffect: UInt32 {
   case skipAd = 4
   case setCaptionMirroring = 5
   case adClickThrough = 6
+  case adPause = 7
+  case adResume = 8
 }
 
 public enum LuxUiIntent: UInt32 {
