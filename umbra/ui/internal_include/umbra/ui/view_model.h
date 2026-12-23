@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "umbra/base/error_catalogue.h"
+#include "umbra/theme/layout.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 
@@ -102,6 +103,37 @@ struct AnnouncementsSection {
                          const AnnouncementsSection&) = default;
 };
 
+struct LayoutItemView {
+  theme::LayoutItemKind kind = theme::LayoutItemKind::kSpacer;
+  std::string slot;
+  bool grow = false;
+  std::vector<ControlId> controls;
+  friend bool operator==(const LayoutItemView&,
+                         const LayoutItemView&) = default;
+};
+
+struct LayoutRowView {
+  std::vector<LayoutItemView> items;
+  friend bool operator==(const LayoutRowView&, const LayoutRowView&) = default;
+};
+
+struct LayoutRegionView {
+  std::string name;
+  std::string surface;
+  std::vector<LayoutRowView> rows;
+  friend bool operator==(const LayoutRegionView&,
+                         const LayoutRegionView&) = default;
+};
+
+struct LayoutSection {
+  std::uint64_t version = 0;
+  bool active = false;
+  std::string name;
+  std::vector<LayoutRegionView> regions;
+  std::vector<ControlId> ad_band;
+  friend bool operator==(const LayoutSection&, const LayoutSection&) = default;
+};
+
 enum class PlaybackPhase {
   kIdle,
   kLoading,
@@ -152,12 +184,20 @@ struct ViewModel {
   FocusSection focus;
   AnnouncementsSection announcements;
   ModesSection modes;
+  LayoutSection layout;
 };
 
 [[nodiscard]] std::vector<ControlView> DeriveControls(const UiState& state,
                                                       const UiConfig& config);
 [[nodiscard]] std::vector<FocusEdges> BuildFocusEdges(
     const std::vector<ControlView>& controls, bool control_bar_rtl);
+[[nodiscard]] std::vector<FocusEdges> BuildFocusEdges(
+    const std::vector<ControlView>& controls, const UiConfig& config);
+[[nodiscard]] LayoutSection PlaceLayout(
+    const theme::ThemeLayout& layout, const std::vector<ControlView>& controls);
+[[nodiscard]] std::vector<FocusEdges> BuildLayoutFocusEdges(
+    const LayoutSection& layout, const std::vector<ControlView>& controls,
+    bool control_bar_rtl);
 [[nodiscard]] std::optional<ControlId> NearestFocusable(
     const std::vector<ControlView>& controls, ControlId from);
 [[nodiscard]] const ControlView* FindControl(
