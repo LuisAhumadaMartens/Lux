@@ -22,6 +22,7 @@ export const settingKinds = Object.freeze({
   "ads.enabled": "boolean",
   "ads.ima.debug.enabled": "boolean",
   "ads.ima.locale": "string",
+  "ads.ima.omid_access_mode": "enum",
   "ads.ima.ppid": "string",
   "ads.ima.sdk_load_timeout_ms": "integer",
   "ads.interstitials.asset_list_timeout_ms": "integer",

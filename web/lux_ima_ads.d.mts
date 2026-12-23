@@ -55,7 +55,10 @@ export interface LuxImaAdRequest {
   adWillPlayMuted?: boolean;
   continuousPlayback?: boolean;
   vastLoadTimeoutMs?: number;
+  omidAccessMode?: LuxImaOmidAccessMode;
 }
+
+export type LuxImaOmidAccessMode = "limited" | "creative" | "full";
 
 export interface LuxImaAdsLoaded {
   cuePoints: number[];
@@ -130,6 +133,7 @@ export declare class LuxImaAds {
   skip(): void;
   setVolume(volume: number): void;
   resize(width: number, height: number, viewMode?: unknown): void;
+  fit(options?: { fullscreen?: boolean }): boolean;
   destroy(): void;
   addEventListener<K extends keyof LuxImaAdsEventMap>(
     type: K,
@@ -213,12 +217,44 @@ export interface LuxImaAttachOptions {
   vastLoadTimeoutMs?: number;
   playerVersion?: string;
   renderingSettings?: Readonly<Record<string, unknown>>;
+  layoutProbe?: boolean | { steps?: number };
+  ResizeObserver?: typeof ResizeObserver;
   document?: Document;
   scope?: typeof globalThis;
 }
 
+export interface LuxImaOmidAccessDetail {
+  type: "omidaccess";
+  requested: LuxImaOmidAccessMode;
+  applied: LuxImaOmidAccessMode;
+  reason: "" | "not_in_iframe";
+}
+
+export interface LuxAdLayoutObstruction {
+  kind: "hit" | "overlap";
+  part: string;
+  x?: number;
+  y?: number;
+}
+
+export interface LuxAdLayoutProbe {
+  rect: { x: number; y: number; width: number; height: number };
+  samples: number;
+  clear: boolean;
+  obstructions: LuxAdLayoutObstruction[];
+}
+
+export interface LuxAdLayoutViolationDetail extends LuxAdLayoutProbe {
+  type: "adlayoutviolation";
+  trigger: "adbreakstart" | "adstart" | "resize" | "presentation";
+}
+
+export declare function probeAdLayering(options: { container: HTMLElement; steps?: number }): LuxAdLayoutProbe;
+
 export interface LuxImaSessionEventMap extends LuxImaAdsEventMap {
   statechange: CustomEvent<{ type: "statechange"; state: LuxImaSessionState }>;
+  omidaccess: CustomEvent<LuxImaOmidAccessDetail>;
+  adlayoutviolation: CustomEvent<LuxAdLayoutViolationDetail>;
 }
 
 export interface LuxImaSession {

@@ -118,6 +118,11 @@
       "type": "string",
       "url": "reference/settings/ads/#ads.ima.locale"
     },
+    "ads.ima.omid_access_mode": {
+      "default": "limited",
+      "type": "enum",
+      "url": "reference/settings/ads/#ads.ima.omid_access_mode"
+    },
     "ads.ima.ppid": {
       "default": "",
       "type": "string",

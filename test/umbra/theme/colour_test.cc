@@ -2,8 +2,10 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #include "absl/status/statusor.h"
@@ -42,76 +44,115 @@ void ExpectNear(const Rgba& actual, double red, double green, double blue) {
   EXPECT_NEAR(actual.blue, blue, kRoundingTolerance);
 }
 
-struct Reference {
-  std::string colour;
-  std::array<std::array<double, 3>, 3> palettes;
-};
-
-std::vector<Reference> References() {
-  return {
-      Reference{.colour = Oklch(0.76, 0.27, 220),
-                .palettes = {{{0.0, 0.77866, 0.96534},
-                              {0.0, 0.779, 1.0},
-                              {0.38101, 0.78197, 1.0}}}},
-      Reference{.colour = Oklch(0.7, 0.4, 150),
-                .palettes = {{{0.0, 0.76068, 0.28082},
-                              {0.0, 0.78248, 0.19445},
-                              {0.17226, 0.80489, 0.0}}}},
-      Reference{.colour = Oklch(0.5, 0.1, 200),
-                .palettes = {{{0.0, 0.45304, 0.47687},
-                              {0.12343, 0.4451, 0.47097},
-                              {0.29325, 0.46598, 0.49837}}}},
-      Reference{.colour = Oklch(0.9, 0.3, 30),
-                .palettes = {{{1.0, 0.80069, 0.75637},
-                              {1.0, 0.79518, 0.74114},
-                              {1.0, 0.7904, 0.70337}}}},
-      Reference{.colour = Oklch(0.3, 0.35, 300),
-                .palettes = {{{0.24993, 0.0, 0.47239},
-                              {0.2252, 0.0, 0.46241},
-                              {0.26259, 0.0, 0.5106}}}},
-      Reference{.colour = Oklch(0.6, 0.15, 45),
-                .palettes = {{{0.7784, 0.36528, 0.14895},
-                              {0.72642, 0.38861, 0.20687},
-                              {0.67784, 0.44136, 0.25122}}}},
-      Reference{.colour = Oklch(0.55, 0.02, 260),
-                .palettes = {{{0.41894, 0.44708, 0.49249},
-                              {0.42411, 0.44619, 0.48823},
-                              {0.4615, 0.47466, 0.51431}}}},
-      Reference{.colour = Oklch(0.95, 0.05, 100),
-                .palettes = {{{0.96418, 0.94105, 0.79172},
-                              {0.96013, 0.94183, 0.80708},
-                              {0.95255, 0.94422, 0.81943}}}},
-      Reference{.colour = Oklch(0.35, 0.3, 20),
-                .palettes = {{{0.47199, 0.0, 0.07425},
-                              {0.44897, 0.0, 0.06851},
-                              {0.44453, 0.0, 0.06711}}}},
-      Reference{.colour = R"({"colorSpace":"display-p3","components":[1,0,0]})",
-                .palettes = {{{1.0, 0.04457, 0.04593},
-                              {1.0, 0.0, 0.0},
-                              {0.88892, 0.27657, 0.0}}}},
-      Reference{
-          .colour = R"({"colorSpace":"display-p3","components":[0.2,0.8,0.4]})",
-          .palettes = {{{0.0, 0.80323, 0.37958},
-                        {0.2, 0.8, 0.4},
-                        {0.45513, 0.79226, 0.44245}}}},
-      Reference{
-          .colour = R"({"colorSpace":"srgb","components":[0.28235,0.5,0.9]})",
-          .palettes = {{{0.28235, 0.5, 0.9},
-                        {0.33414, 0.49461, 0.87222},
-                        {0.44758, 0.52216, 0.87465}}}},
-  };
+const base::JsonValue& Vectors() {
+  static const base::JsonValue kVectors =
+      Parse(manifest_testing::ReadText(LUX_COLOUR_VECTORS));
+  return kVectors;
 }
 
-TEST(ColourMapping, MatchesTheCssColor4ReferenceAlgorithm) {
-  for (const Reference& reference : References()) {
-    const Colour colour = Read(reference.colour);
+const base::JsonValue& Member(const base::JsonValue& value,
+                              std::string_view key) {
+  static const base::JsonValue kMissing;
+  const base::JsonValue* found = value.Find(key);
+  return found == nullptr ? kMissing : *found;
+}
+
+const std::vector<base::JsonValue>& Items(const base::JsonValue& value) {
+  static const std::vector<base::JsonValue> kEmpty;
+  const auto* array = std::get_if<base::JsonValue::Array>(&value.value);
+  return array == nullptr ? kEmpty : *array;
+}
+
+double Number(const base::JsonValue& value) {
+  const auto* number = std::get_if<base::JsonNumber>(&value.value);
+  const std::optional<double> parsed =
+      number == nullptr ? std::nullopt : number->AsDouble();
+  EXPECT_TRUE(parsed.has_value());
+  return parsed.value_or(0);
+}
+
+std::array<double, 3> Triplet(const base::JsonValue& value) {
+  const std::vector<base::JsonValue>& items = Items(value);
+  EXPECT_EQ(items.size(), 3U);
+  std::array<double, 3> parts = {0, 0, 0};
+  for (size_t index = 0; index < items.size() && index < parts.size();
+       ++index) {
+    parts.at(index) = Number(items.at(index));
+  }
+  return parts;
+}
+
+std::string Name(const base::JsonValue& value) {
+  const auto* text = std::get_if<std::string>(&Member(value, "name").value);
+  return text == nullptr ? std::string() : *text;
+}
+
+std::string_view PaletteKey(Palette palette) {
+  switch (palette) {
+    case Palette::kDisplayP3:
+      return "display-p3";
+    case Palette::kRec2020:
+      return "rec2020";
+    case Palette::kSrgb:
+      break;
+  }
+  return "srgb";
+}
+
+Colour ReadVectorColour(const base::JsonValue& value) {
+  const absl::StatusOr<Colour> colour = ReadColour(value);
+  EXPECT_TRUE(colour.ok()) << colour.status();
+  return colour.ok() ? *colour : Colour{};
+}
+
+TEST(ColourVectors, TheSharedFileHoldsEverySection) {
+  EXPECT_GE(Items(Member(Vectors(), "colours")).size(), 19U);
+  EXPECT_GE(Items(Member(Vectors(), "rounding")).size(), 3U);
+  EXPECT_GE(Items(Member(Vectors(), "contrast")).size(), 4U);
+}
+
+TEST(ColourVectors, MappingMatchesEveryRecordedPalette) {
+  for (const base::JsonValue& vector : Items(Member(Vectors(), "colours"))) {
+    const Colour colour = ReadVectorColour(Member(vector, "colour"));
+    const base::JsonValue& palettes = Member(vector, "palettes");
     for (const Palette palette : kPalettes) {
-      const auto index = static_cast<size_t>(palette);
-      const std::array<double, 3>& expected = reference.palettes.at(index);
-      SCOPED_TRACE(reference.colour + " in " +
-                   std::string(PaletteName(palette)));
-      ExpectNear(MapColour(colour, palette), expected[0], expected[1],
-                 expected[2]);
+      SCOPED_TRACE(Name(vector) + " in " + std::string(PaletteName(palette)));
+      const std::array<double, 3> expected =
+          Triplet(Member(palettes, PaletteKey(palette)));
+      const Rgba mapped = MapColour(colour, palette);
+      ExpectNear(mapped, expected[0], expected[1], expected[2]);
+      EXPECT_EQ(mapped.alpha, colour.alpha);
+    }
+  }
+}
+
+TEST(ColourVectors, RoundingTiesGoToTheEvenDigit) {
+  for (const base::JsonValue& vector : Items(Member(Vectors(), "rounding"))) {
+    const std::array<double, 3> input = Triplet(Member(vector, "input"));
+    const std::array<double, 3> expected = Triplet(Member(vector, "output"));
+    const Colour colour = {
+        .space = ColourSpace::kSrgb, .components = input, .alpha = 1};
+    const Rgba mapped = MapColour(colour, Palette::kSrgb);
+    EXPECT_EQ(mapped.red, expected[0]);
+    EXPECT_EQ(mapped.green, expected[1]);
+    EXPECT_EQ(mapped.blue, expected[2]);
+  }
+}
+
+TEST(ColourVectors, ContrastRatiosMatchInEveryPalette) {
+  for (const base::JsonValue& vector : Items(Member(Vectors(), "contrast"))) {
+    const Colour foreground = ReadVectorColour(Member(vector, "foreground"));
+    const Colour background = ReadVectorColour(Member(vector, "background"));
+    const double tolerance = Number(Member(vector, "tolerance"));
+    const base::JsonValue& ratios = Member(vector, "ratios");
+    for (const Palette palette : kPalettes) {
+      SCOPED_TRACE(Name(vector) + " in " + std::string(PaletteName(palette)));
+      const Rgba front =
+          ToExtendedSrgb(MapColour(foreground, palette), palette);
+      const Rgba back = ToExtendedSrgb(MapColour(background, palette), palette);
+      EXPECT_NEAR(
+          ContrastRatio(RelativeLuminance(front), RelativeLuminance(back)),
+          Number(Member(ratios, PaletteKey(palette))), tolerance);
     }
   }
 }
@@ -132,15 +173,6 @@ TEST(ColourMapping, KeepsInGamutComponentsAndAlpha) {
   EXPECT_EQ(mapped.blue, 0.75);
   EXPECT_EQ(mapped.alpha, 0.4);
   EXPECT_EQ(MapColour(colour, Palette::kRec2020).alpha, 0.4);
-}
-
-TEST(ColourMapping, RoundsToFiveDecimalsWithTiesToEven) {
-  const Colour colour =
-      Read(R"({"colorSpace":"srgb","components":[0.015625,0.046875,0.5]})");
-  const Rgba mapped = MapColour(colour, Palette::kSrgb);
-  EXPECT_EQ(mapped.red, 0.01562);
-  EXPECT_EQ(mapped.green, 0.04688);
-  EXPECT_EQ(mapped.blue, 0.5);
 }
 
 TEST(ColourMapping, ReadsHexadecimalInEveryForm) {

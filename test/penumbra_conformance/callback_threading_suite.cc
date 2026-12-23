@@ -20,6 +20,7 @@ TEST_P(CallbackThreadingConformance, EventsAreDeliveredInsideACallbackScope) {
   std::unique_ptr<Player> raw_player;
   PlayerConfig config = DefaultPlayerConfig();
   config.allow_preroll = config.allow_preroll || Has(Capability::kAsyncGrants);
+  Harness().AdaptPlayerConfig(config);
   Run([&] {
     auto result = Harness().UnderTest().CreatePlayer(std::move(config), raw);
     ASSERT_TRUE(result.ok()) << result.status();
@@ -53,6 +54,7 @@ TEST_P(CallbackThreadingConformance, NoEventIsDeliveredAfterStop) {
   std::unique_ptr<Player> raw_player;
   PlayerConfig config = DefaultPlayerConfig();
   config.allow_preroll = config.allow_preroll || Has(Capability::kAsyncGrants);
+  Harness().AdaptPlayerConfig(config);
   Run([&] {
     auto result = Harness().UnderTest().CreatePlayer(std::move(config), raw);
     ASSERT_TRUE(result.ok()) << result.status();
@@ -96,9 +98,11 @@ TEST_P(CallbackThreadingConformance, DeliveryFailureIsObservable) {
   auto failing = std::make_shared<FailingReceiver>();
   std::unique_ptr<Player> failing_player;
   absl::Status status;
+  PlayerConfig failing_config = DefaultPlayerConfig();
+  Harness().AdaptPlayerConfig(failing_config);
   Run([&] {
     auto result =
-        Harness().UnderTest().CreatePlayer(DefaultPlayerConfig(), failing);
+        Harness().UnderTest().CreatePlayer(std::move(failing_config), failing);
     ASSERT_TRUE(result.ok()) << result.status();
     failing_player = std::move(*result);
     status = Harness().RequestData(*failing_player, kVideoTrack, 1);

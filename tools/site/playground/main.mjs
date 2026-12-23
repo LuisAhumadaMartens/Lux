@@ -1,7 +1,16 @@
 import { defineLuxPlayer } from "lux/player-element";
 import { loadEngine } from "../demo/engine.mjs";
 import { ExportError, exportOverrides } from "./export.mjs";
-import { editHints, editableTokens, parseEdit, propertyName, readEdits, writeEdits } from "./theme.mjs";
+import {
+  compositeOver,
+  contrastRatio,
+  editHints,
+  editableTokens,
+  parseEdit,
+  propertyName,
+  readEdits,
+  writeEdits,
+} from "./theme.mjs";
 
 const part = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -31,15 +40,6 @@ function readColour(context, css) {
   return Array.from(context.getImageData(0, 0, 1, 1).data, (channel) => channel / 255);
 }
 
-function composite([r, g, b, alpha], background) {
-  return [r, g, b].map((channel, index) => alpha * channel + (1 - alpha) * background[index]);
-}
-
-function luminance(rgb) {
-  const linear = rgb.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-  return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
-}
-
 function contrastThreshold(pair, value) {
   if (pair.role === "graphic") return 3;
   if (pair.role === "large_text") {
@@ -64,11 +64,9 @@ function showContrast(context, computed, rows) {
         resultCell.textContent = "Needs an opaque backdrop";
         continue;
       }
-      background = composite(background, backdrop);
+      background = compositeOver(background, backdrop);
     }
-    const first = luminance(composite(foreground, background));
-    const second = luminance(background);
-    const ratio = (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+    const ratio = contrastRatio(foreground, background);
     ratioCell.textContent = `${ratio.toFixed(2)}:1`;
     resultCell.textContent = `${ratio < minimum ? "Below" : "Meets"} ${minimum}:1 in preview`;
   }
