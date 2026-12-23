@@ -328,12 +328,18 @@ exercise it. `python3 tools/ci/check_fuzz_inventory.py` runs in CI and fails whe
 - a `<target>/regressions/` directory holds inputs but no `lux_add_fuzz_target` call lists it as a `CORPUS`, so CI would
   never replay them.
 
+With `--build-dir build/fuzz` the check also asks CTest which targets the configured `fuzz` preset registers. It fails
+when a module without a `fuzz_build_gap` has a target the preset does not register, which is what happens when a
+`if(TARGET ...)` guard in `test/fuzz/CMakeLists.txt` never holds in that preset. It also fails when a module keeps a
+`fuzz_build_gap` although the preset now registers all its targets. The Continuous fuzzing workflow and the libFuzzer
+smoke job pass the flag after they build.
+
 Adding a parser therefore means adding a target, a table row and a module entry in the same change. An exemption
 states why the source reads no untrusted bytes, or names the upstream project that fuzzes the code it wraps.
 
 The `fuzz` preset builds no port, so the parsers that live in the desktop port and in `lux-cli` are built for it
 separately: [`penumbra/desktop/parser_fuzz`](../../penumbra/desktop/parser_fuzz/CMakeLists.txt) builds the HTTP
-`Content-Range` parser and the UDP and RTP source, and
+`Content-Range` parser, the UDP and RTP source and the OpenSSL signature verifier, and
 [`antumbra/apps/lux-cli/scenario_fuzz`](../../antumbra/apps/lux-cli/scenario_fuzz/CMakeLists.txt) builds the scenario
 reader. A module whose targets still cannot be built there carries a `fuzz_build_gap` that says why; today those are
 the desktop caption fonts, which need SDL3, FreeType and HarfBuzz, and the SRT source, which needs libsrt.
