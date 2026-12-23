@@ -10,7 +10,7 @@ option(LUX_COVERAGE
 set(LUX_PORT desktop CACHE STRING
   "Selected Penumbra port: desktop, apple, or none for the portable core only")
 set_property(CACHE LUX_PORT PROPERTY STRINGS desktop apple none)
-if(LUX_PORT STREQUAL "desktop")
+if(LUX_PORT STREQUAL "desktop" OR LUX_FUZZING)
   set(_lux_theme_fonts_default ON)
 else()
   set(_lux_theme_fonts_default OFF)

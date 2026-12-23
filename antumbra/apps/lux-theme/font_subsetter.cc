@@ -175,12 +175,14 @@ std::vector<std::string> ReservedFontNames(std::string_view text) {
     if (rest.starts_with("s") || rest.starts_with("S")) {
       rest.remove_prefix(1);
     }
+    const bool labelled =
+        absl::StripLeadingAsciiWhitespace(rest).starts_with(":");
     SkipSeparators(rest);
     if (OpeningQuote(rest) != nullptr) {
       ReadQuotedNames(rest, names);
-    } else if (absl::StripTrailingAsciiWhitespace(
-                   std::string_view(lower).substr(0, at))
-                   .ends_with("with")) {
+    } else if (labelled || absl::StripTrailingAsciiWhitespace(
+                               std::string_view(lower).substr(0, at))
+                               .ends_with("with")) {
       ReadBareNames(rest, names);
     }
   }
@@ -189,24 +191,32 @@ std::vector<std::string> ReservedFontNames(std::string_view text) {
 
 namespace {
 
-std::vector<std::string> ReservedNamesInUse(hb_face_t* face,
-                                            std::string_view licence_text) {
+std::span<const hb_ot_name_entry_t> NameEntries(hb_face_t* face) {
   unsigned int count = 0;
   const hb_ot_name_entry_t* entries = hb_ot_name_list_names(face, &count);
+  return {entries, count};
+}
+
+std::vector<std::string> ReservedNamesInUse(hb_face_t* source,
+                                            hb_face_t* subset,
+                                            std::string_view licence_text) {
   std::vector<std::string> declared = ReservedFontNames(licence_text);
   std::set<std::string> reserved(declared.begin(), declared.end());
-  std::vector<std::string> in_use_texts;
-  for (const hb_ot_name_entry_t& entry : std::span(entries, count)) {
+  for (const hb_ot_name_entry_t& entry : NameEntries(source)) {
     if (entry.name_id == HB_OT_NAME_ID_COPYRIGHT ||
         entry.name_id == HB_OT_NAME_ID_LICENSE) {
-      for (std::string& name : ReservedFontNames(NameText(face, entry))) {
+      for (std::string& name : ReservedFontNames(NameText(source, entry))) {
         reserved.insert(std::move(name));
       }
-    } else if (entry.name_id == HB_OT_NAME_ID_FONT_FAMILY ||
-               entry.name_id == HB_OT_NAME_ID_FULL_NAME ||
-               entry.name_id == HB_OT_NAME_ID_POSTSCRIPT_NAME ||
-               entry.name_id == HB_OT_NAME_ID_TYPOGRAPHIC_FAMILY) {
-      in_use_texts.push_back(Squash(NameText(face, entry)));
+    }
+  }
+  std::vector<std::string> in_use_texts;
+  for (const hb_ot_name_entry_t& entry : NameEntries(subset)) {
+    if (entry.name_id == HB_OT_NAME_ID_FONT_FAMILY ||
+        entry.name_id == HB_OT_NAME_ID_FULL_NAME ||
+        entry.name_id == HB_OT_NAME_ID_POSTSCRIPT_NAME ||
+        entry.name_id == HB_OT_NAME_ID_TYPOGRAPHIC_FAMILY) {
+      in_use_texts.push_back(Squash(NameText(subset, entry)));
     }
   }
   std::vector<std::string> result;
@@ -270,7 +280,7 @@ theme::FontSubsetOutcome SubsetFont(std::string_view sfnt,
   }
   outcome.bytes.assign(data, length);
   outcome.reserved_names =
-      ReservedNamesInUse(subset.get(), request.licence_text);
+      ReservedNamesInUse(source.get(), subset.get(), request.licence_text);
   outcome.ok = true;
   return outcome;
 }

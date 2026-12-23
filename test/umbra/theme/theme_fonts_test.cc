@@ -273,6 +273,27 @@ TEST(ThemeFontsTest, AFaceSharedByTwoFamiliesKeepsTheRangesOfBoth) {
   EXPECT_EQ(calls[0].request.licence_text, "licence");
 }
 
+TEST(ThemeFontsTest, ASubsetWoff2FaceIsEncodedBeforeItIsChecked) {
+  ThemeFiles files = DeclaredFiles("");
+  files["theme.json"] =
+      R"({"id":"cat.example.dusk","name":"Dusk","version":"1.0.0","fonts":{)"
+      R"("text":{"family":"Example","licence":"OFL-1.1",)"
+      R"("licenceFile":"fonts/ofl.txt",)"
+      R"("faces":[{"file":"fonts/regular.woff2"}]}}})";
+  files["fonts/regular.woff2"] = "regular";
+  const FakeSanitiser sanitiser;
+  std::vector<Diagnostic> diagnostics;
+  std::vector<SubsetCall> calls;
+  ASSERT_TRUE(RewriteThemeFonts(
+      files, sanitiser, FontMode::kPack,
+      [](std::string_view sfnt) {
+        return std::optional<std::string>("woff2:" + std::string(sfnt));
+      },
+      Recording(calls), diagnostics));
+  EXPECT_EQ(files.at("fonts/regular.woff2"),
+            "woff2:clean:woff2:subset:clean:regular");
+}
+
 TEST(ThemeFontsTest, ARangeThatEndsBeforeItStartsIsAnError) {
   ThemeFiles files = DeclaredFiles(R"("unicodeRanges":["U+005A-0041"],)");
   const FakeSanitiser sanitiser;

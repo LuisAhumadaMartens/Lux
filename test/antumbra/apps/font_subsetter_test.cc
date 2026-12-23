@@ -148,6 +148,11 @@ TEST(FontSubsetterTest, AnUnquotedDeclarationIsReadUpToItsSentenceEnd) {
             (std::vector<std::string>{"Foo", "Bar"}));
 }
 
+TEST(FontSubsetterTest, ALabelledDeclarationNeedsNoLeadingWith) {
+  EXPECT_EQ(ReservedFontNames("Reserved Font Name: Example Sans."),
+            (std::vector<std::string>{"Example Sans"}));
+}
+
 TEST(FontSubsetterTest, TheLicenceTermsDeclareNoName) {
   EXPECT_TRUE(
       ReservedFontNames(
