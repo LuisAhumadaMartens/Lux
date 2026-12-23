@@ -162,6 +162,7 @@ file(READ "${_theme_index}" _theme_index_json)
 string(JSON _theme_count LENGTH "${_theme_index_json}" themes)
 math(EXPR _theme_last "${_theme_count} - 1")
 set(_official_themes "")
+set(_official_theme_names "")
 set(_official_theme_art "")
 set(_official_theme_files "")
 set(_theme_seeds "")
@@ -171,6 +172,7 @@ foreach(_index RANGE ${_theme_last})
   string(JSON _path GET "${_theme_index_json}" themes ${_index} path)
   set(_theme "${PROJECT_SOURCE_DIR}/themes/${_path}")
   list(APPEND _official_themes "${_theme}")
+  list(APPEND _official_theme_names "${_path}")
   foreach(_art IN ITEMS icons decorations)
     if(IS_DIRECTORY "${_theme}/${_art}")
       list(APPEND _official_theme_art "${_theme}/${_art}")
@@ -183,11 +185,14 @@ endforeach()
 
 add_executable(theme_bundle_seed_packer theme_bundle_fuzzer/pack_seeds.cc)
 target_link_libraries(theme_bundle_seed_packer PRIVATE umbra::theme)
+target_include_directories(theme_bundle_seed_packer PRIVATE
+  "${PROJECT_SOURCE_DIR}")
 lux_target_options(theme_bundle_seed_packer)
 add_custom_command(
   OUTPUT ${_theme_seeds}
-  COMMAND theme_bundle_seed_packer "${_theme_seed_directory}"
-    ${_official_themes}
+  COMMAND theme_bundle_seed_packer "${PROJECT_SOURCE_DIR}/themes"
+    ${_official_theme_names}
+  WORKING_DIRECTORY "${_theme_seed_directory}"
   DEPENDS theme_bundle_seed_packer ${_official_theme_files}
   VERBATIM)
 add_custom_target(theme_bundle_seeds DEPENDS ${_theme_seeds})
