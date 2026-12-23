@@ -133,7 +133,7 @@ TEST_P(LowLatencySimulationTest,
 TEST_P(LowLatencySimulationTest, TheCommittedTracesStayWithinTheLatencyLimits) {
   const std::filesystem::path directory =
       std::filesystem::path(LUX_SOURCE_DIR) / "test/umbra/abr/traces";
-  for (const char* name : {"step_drop", "oscillation", "ramp", "outage"}) {
+  for (const char* name : {"step_drop", "oscillation", "ramp"}) {
     SCOPED_TRACE(name);
     const LowLatencyRun run =
         RunLowLatency(ReadTrace(directory / (std::string(name) + ".csv")),
@@ -141,6 +141,17 @@ TEST_P(LowLatencySimulationTest, TheCommittedTracesStayWithinTheLatencyLimits) {
     EXPECT_LE(run.stall_ms, 100);
     EXPECT_LE(run.max_latency_ms, run.target_latency_ms + kLatencyToleranceMs);
   }
+}
+
+TEST_P(LowLatencySimulationTest, AnOutageStallsForItsLengthThenCatchesUp) {
+  const std::filesystem::path trace = std::filesystem::path(LUX_SOURCE_DIR) /
+                                      "test/umbra/abr/traces/outage.csv";
+  const LowLatencyRun run =
+      RunLowLatency(ReadTrace(trace), GetParam(), LowLatencyEstimation::kBurst);
+  EXPECT_GE(run.stall_ms, 15000);
+  EXPECT_LE(run.stall_ms, 20000);
+  EXPECT_LE(run.max_latency_ms, run.target_latency_ms + 20000);
+  EXPECT_LT(run.segments.back().latency_ms, run.max_latency_ms);
 }
 
 TEST_P(LowLatencySimulationTest, TheRunIsDeterministic) {

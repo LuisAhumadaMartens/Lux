@@ -177,8 +177,10 @@ after each segment.
   seconds, and ends within 300 ms of the target. The policy needs one segment to notice the drop, so a collapse of more
   than about a factor of five cannot be stall-free. The measured figures are about 1.5 s (LL-DASH) and 1.7 s (LL-HLS) of
   stalls.
-- The committed step drop, oscillation, ramp and outage traces stall for at most 100 ms and never raise the latency by
-  more than 100 ms.
+- The committed step drop, oscillation and ramp traces stall for at most 100 ms and never raise the latency by more
+  than 100 ms.
+- The committed outage trace, which carries nothing for 20 s, stalls for 15 to 20 s, never raises the latency by more
+  than 20 s, and recovers part of that delay before the trace ends.
 
 These runs model bandwidth, the estimator and the policy only. They keep the three-second buffer fixed in the policy
 snapshot and do not model the live latency controller, so they do not replace measurement against a live origin.

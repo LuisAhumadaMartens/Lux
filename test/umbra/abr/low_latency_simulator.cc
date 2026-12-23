@@ -25,13 +25,24 @@ constexpr std::int64_t kBufferMs = 3000;
 constexpr std::int64_t kBurstGapMs = 100;
 constexpr std::uint64_t kMinBurstBytes = 4096;
 constexpr std::int64_t kTargetLatencyMs = 3000;
-constexpr double kCatchUpRate = 0.03;
+constexpr std::int64_t kCatchUpPercent = 3;
 
 std::int64_t ThroughputBps(const Trace& trace, std::int64_t time_ms) {
   const auto found =
       std::ranges::upper_bound(trace.points, time_ms, {}, &TracePoint::time_ms);
   return found == trace.points.begin() ? trace.points.front().throughput_bps
                                        : std::prev(found)->throughput_bps;
+}
+
+std::int64_t LinkAvailableMs(const Trace& trace, std::int64_t time_ms) {
+  if (ThroughputBps(trace, time_ms) > 0) {
+    return time_ms;
+  }
+  const auto resumed =
+      std::ranges::find_if(trace.points, [time_ms](const TracePoint& point) {
+        return point.time_ms > time_ms && point.throughput_bps > 0;
+      });
+  return resumed == trace.points.end() ? time_ms : resumed->time_ms;
 }
 
 std::vector<Rendition> Ladder() {
@@ -58,32 +69,34 @@ struct UnitArrival {
 class Playout {
  public:
   void OnUnit(const UnitArrival& unit) {
-    const auto recovered = static_cast<std::int64_t>(
-        kCatchUpRate * static_cast<double>(unit.unit_ms));
-    extra_ms_ = std::max<std::int64_t>(0, extra_ms_ - recovered);
-    const std::int64_t due_ms =
-        unit.media_start_ms + kTargetLatencyMs + extra_ms_;
-    if (unit.arrival_ms > due_ms) {
-      const std::int64_t late_ms = unit.arrival_ms - due_ms;
-      extra_ms_ += late_ms;
-      stall_ms_ += late_ms;
+    const std::int64_t due_us =
+        ((unit.media_start_ms + kTargetLatencyMs) * 1000) + extra_us_;
+    const std::int64_t late_us = (unit.arrival_ms * 1000) - due_us;
+    if (late_us > 0) {
+      extra_us_ += late_us;
+      stall_us_ += late_us;
       ++stall_count_;
+    } else {
+      const std::int64_t recovered_us = unit.unit_ms * 10 * kCatchUpPercent;
+      extra_us_ = std::max<std::int64_t>(0, extra_us_ - recovered_us);
     }
-    max_latency_ms_ = std::max(max_latency_ms_, kTargetLatencyMs + extra_ms_);
+    max_latency_us_ = std::max(max_latency_us_, extra_us_);
   }
 
   [[nodiscard]] std::int64_t LatencyMs() const {
-    return kTargetLatencyMs + extra_ms_;
+    return kTargetLatencyMs + (extra_us_ / 1000);
   }
   [[nodiscard]] std::int64_t StallCount() const { return stall_count_; }
-  [[nodiscard]] std::int64_t StallMs() const { return stall_ms_; }
-  [[nodiscard]] std::int64_t MaxLatencyMs() const { return max_latency_ms_; }
+  [[nodiscard]] std::int64_t StallMs() const { return stall_us_ / 1000; }
+  [[nodiscard]] std::int64_t MaxLatencyMs() const {
+    return kTargetLatencyMs + (max_latency_us_ / 1000);
+  }
 
  private:
-  std::int64_t extra_ms_ = 0;
+  std::int64_t extra_us_ = 0;
   std::int64_t stall_count_ = 0;
-  std::int64_t stall_ms_ = 0;
-  std::int64_t max_latency_ms_ = kTargetLatencyMs;
+  std::int64_t stall_us_ = 0;
+  std::int64_t max_latency_us_ = 0;
 };
 
 struct Delivery {
@@ -104,7 +117,9 @@ Delivery Deliver(const Trace& trace, std::int64_t emission_start_ms,
     std::uint64_t remaining = unit_bytes;
     while (remaining > 0) {
       const std::uint64_t read = std::min(remaining, kReadBytes);
-      const std::int64_t bps = ThroughputBps(trace, clock_ms);
+      clock_ms = LinkAvailableMs(trace, clock_ms);
+      const std::int64_t bps =
+          std::max<std::int64_t>(ThroughputBps(trace, clock_ms), 1);
       clock_ms += static_cast<std::int64_t>(std::ceil(
           static_cast<double>(read) * 8000.0 / static_cast<double>(bps)));
       delivery.chunks.push_back(
