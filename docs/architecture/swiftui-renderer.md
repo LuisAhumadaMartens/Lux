@@ -31,7 +31,7 @@ The machine requests, and the platform performs, as [ADR-0040](../adr/0040-fulls
 says. `LuxUIModel.effectHandler` receives each host effect in order. A `requestPresentation` effect asks the app to
 enter or leave fullscreen or Picture in Picture. The app performs the change, then calls
 `LuxUIModel.notifyPresentation(_:)` with the mode that actually took effect, which can differ from the request.
-`customAction`, `menuChoice`, `skipAd`, `setCaptionMirroring` and `adClickThrough` follow the same path.
+`customAction`, `menuChoice`, `skipAd`, `setCaptionMirroring`, `adClickThrough`, `adPause` and `adResume` follow the same path.
 
 ## Styling
 

@@ -122,10 +122,10 @@ through the C ABI.
 | Components | There are no decoder candidates, and the decoder and sink factories return `Unimplemented`: the renderers are the decoder and the output. |
 | Transport | `UrlSessionHttpTransport`, and an HTTP byte-stream provider on top of it for progressive media. The provider is a copy of the web port's, because ports never depend on each other. |
 | URL player | The AVPlayer provider, so the path selection of [ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md) finds it. |
-| Other | No fallback demuxer and no elementary-stream providers. Log lines go to `os_log`. Caption preferences express no preference. The device memory signals report the physical memory from `hw.memsize`. |
+| Other | No fallback demuxer and no elementary-stream providers. Log lines go to `os_log`. Caption preferences report `enabled` only when the user's Media Accessibility display type is Always On (see the caption defaults in [CEA caption decoding](cea-caption-decoding.md)); every other display type, and every appearance value, expresses no preference. The device memory signals report the physical memory from `hw.memsize`. |
 
 `ApplePortOptions` replaces each of these with a fake in tests: the session factory, the transport, the platform probe,
-the URL player provider, the player options and the log function.
+the URL player provider, the caption display source, the player options and the log function.
 
 `penumbra_apple_port_test` covers the table above with the real renderers and the H.264 and AAC clips: the player
 lease, the stream types reaching the session factory, the punch-out answers, the dispatch runner's ordering and
@@ -163,21 +163,31 @@ renderers, seeks and 100 random seeks, failure mapping, the background re-feed, 
 H.264, HEVC Main and HEVC Main10 clips to the end through the real display layer at four times the speed and expect no
 error and every sample enqueued. Build and run it the same way with the target `penumbra_apple_player_test`.
 
-`penumbra_apple_conformance_test` runs the presentation suite of the port conformance kit against `CreateApplePort`.
-Each case gets the port with a stepped fake session, so the clock moves only when the suite advances it, and the
-control runner holds every delayed task until the next step. The fixture is the H.264 B-frame clip and the AAC clip
-from `test/fixtures/decode`, and `enqueue_ahead` is set to its maximum so that feeding a whole clip never waits for the
-clock. The `penumbra_apple_conformance_report` test checks that every case of the suite passes and that the report
-lists no unexpected result. Build and run it the same way with the target `penumbra_apple_conformance_test`.
+`penumbra_apple_conformance_test` runs the port conformance kit against `CreateApplePort`: every suite except
+`UrlPlayerConformance`, which `penumbra_apple_url_player_test` runs against the AVPlayer URL player. Each case gets the
+port with a stepped fake session, so the clock moves only when the suite advances it, and the control runner holds every
+delayed task until the next step. The fixture is the H.264 B-frame clip and the AAC clip from `test/fixtures/decode`,
+and `enqueue_ahead` is set to its maximum so that feeding a whole clip never waits for the clock.
 
-The other suites of the kit build their players from synthetic streams without codec configuration and write
-four-byte samples, which a port that builds real format descriptions rejects at creation. The Apple port does not run
-them until the kit can take its streams and samples from the harness.
+The suites that build players from the kit's synthetic streams reach the port through `PortHarness::AdaptPlayerConfig`.
+The Apple harness gives each synthetic stream the codec configuration of the fixture clip and the punch-out output
+mode, so the port builds real format descriptions; the four-byte samples are never decoded because the renderers of
+the stepped session discard them. The suites that need a data request hook, error injection, a clock step, texture
+output, a vsync or audio drive, an HTTP server or a truncation guard report their cases as skipped. The
+`penumbra_apple_conformance_report` test checks that no case fails, that the report lists no unexpected result and that
+the suites which can run in full did.
+
+Three rules of the contract showed up while the suites were enabled. A write, an end of stream, a seek or a flush
+never makes the next grant usable before it returns: the player withholds grants during the call and issues them from a
+task posted to the control sequence. A configuration change that alters the codec, or the audio configuration of an
+AAC track, answers `kUnimplemented` without consuming the grant, which agrees with `CanChangeType`. The port answers
+`kUnimplemented` to the fallback demuxer probe, as every port without the slot does, and `WriteFragment` answers
+`kInvalidArgument` because a sample player takes no fragments.
 
 ## Not covered yet
 
-The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead`, the remaining suites of the
-port conformance kit, and the device, background and foreground runs remain in
+The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead`, the HTTP, stream provider, component, error injection and
+truncation cases of the port conformance kit, and the device, background and foreground runs remain in
 [#204](https://github.com/LuisAhumadaMartens/Lux/issues/204). The port activates the audio session through
 `ApplePortOptions::audio_session_factory`; it does not yet hand the display layer to a UI, which belongs to the
 SwiftUI renderer. The audio path is [#205](https://github.com/LuisAhumadaMartens/Lux/issues/205), described in

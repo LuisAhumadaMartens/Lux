@@ -77,7 +77,9 @@ The `ffmpeg-static.mpd` parser fixture was generated from
 Role, Accessibility, AudioChannelConfiguration, ContentProtection,
 EssentialProperty, SupplementalProperty, `UTCTiming`, `Location`,
 `PatchLocation`, and EventStream data are mapped into the shared presentation
-model. UTC synchronisation, availability and refresh are described in the
+model. A `Role` with the value `forced-subtitle` marks the AdaptationSet as forced and
+records the subtitle role, which the caption default uses under `text.auto_select=forced`.
+UTC synchronisation, availability and refresh are described in the
 [live DASH architecture](dash-live.md). Unknown
 EssentialProperty schemes exclude the containing AdaptationSet or
 Representation and produce a warning. A fractional `xs:duration` second keeps at most

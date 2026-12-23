@@ -257,8 +257,8 @@
     "font_family": {
       "system_ui": {
         "$type": "fontFamily",
-        "$value": ["system-ui"],
-        "$description": "Platform-neutral system UI fallback; platform-specific stacks are staged for renderer work."
+        "$value": ["inherit", "system"],
+        "$description": "The contract default: the inherited font, then the system interface font."
       },
       "apple": {
         "$type": "fontFamily",

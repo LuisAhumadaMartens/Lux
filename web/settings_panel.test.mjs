@@ -109,6 +109,19 @@ test("enumerations, colours, lists and booleans validate their form", () => {
   assert.equal(validateSetting(flag, "yes").ok, false);
 });
 
+test("aspect ratios use bounded ASCII integers and optional bounds can be cleared", () => {
+  for (const format of ["aspect_ratio", "optional_aspect_ratio"]) {
+    const ratio = descriptor({ kind: "string", control: "text", format });
+    for (const input of ["16:9", "10000:1", "1:10000"]) {
+      assert.deepEqual(validateSetting(ratio, input), { ok: true, value: input });
+    }
+    for (const input of ["0:9", "16:9:1", "16/9", "10001:9", "1:0001", "１６:９", "16:9\n"]) {
+      assert.equal(validateSetting(ratio, input).ok, false, JSON.stringify(input));
+    }
+    assert.equal(validateSetting(ratio, "").ok, format === "optional_aspect_ratio");
+  }
+});
+
 test("a live setting reaches the player without a reload", async () => {
   const target = recordingTarget();
   const model = new SettingsModel({ descriptors: [descriptor({})], target });

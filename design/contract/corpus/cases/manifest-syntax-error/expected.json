@@ -1,0 +1,13 @@
+{
+  "description": "theme.json is not JSON.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.json.syntax",
+      "file": "theme.json",
+      "member": ""
+    }
+  ]
+}

@@ -22,6 +22,7 @@ export const settingKinds = Object.freeze({
   "ads.enabled": "boolean",
   "ads.ima.debug.enabled": "boolean",
   "ads.ima.locale": "string",
+  "ads.ima.omid_access_mode": "enum",
   "ads.ima.ppid": "string",
   "ads.ima.sdk_load_timeout_ms": "integer",
   "ads.interstitials.asset_list_timeout_ms": "integer",
@@ -185,10 +186,19 @@ export const settingKinds = Object.freeze({
   "ui.fullscreen.mode": "enum",
   "ui.fullscreen.swipe_gesture": "boolean",
   "ui.keyboard_shortcuts.enabled": "boolean",
+  "ui.layout.desktop": "string",
+  "ui.layout.mobile": "string",
+  "ui.layout.tv": "string",
   "ui.motion.reduce": "enum",
   "ui.pip.auto_enter": "boolean",
   "ui.pip.enabled": "boolean",
   "ui.pip.mirror_captions": "boolean",
   "ui.spatial_navigation": "enum",
-  "ui.spinner.delay_ms": "duration"
+  "ui.spinner.delay_ms": "duration",
+  "ui.theme.id": "string",
+  "ui.theme.options": "string_list",
+  "ui.theme.publishers": "string_list",
+  "ui.theme.signature": "enum",
+  "ui.theme.trust.max_age_days": "integer",
+  "ui.theme.trust.update_url": "string"
 });

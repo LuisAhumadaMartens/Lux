@@ -1,0 +1,13 @@
+{
+  "description": "A script at the root.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.file.script",
+      "file": "theme.js",
+      "member": ""
+    }
+  ]
+}

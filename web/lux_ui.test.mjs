@@ -7,11 +7,13 @@ import {
   LuxUi,
   LuxUiDirection,
   LuxUiEffect,
+  LuxUiGamut,
   LuxUiIntent,
   LuxUiLayout,
   LuxUiPresentation,
   LuxUiSection,
   LuxUiSlot,
+  LuxUiThemeSection,
   LuxUiTriState,
   luxUiSectionNames
 } from "./lux_ui.mjs";
@@ -192,6 +194,12 @@ function createModule({ withUi = true } = {}) {
     this.log.push({ presentation });
     return 0;
   };
+  module._lux_ui_report_gamut = function (ui, gamut) {
+    if (!this.uis.has(ui)) return 2;
+    if (gamut > 2) return 1;
+    this.log.push({ gamut });
+    return 0;
+  };
   module._lux_ui_take_frame = function (ui, frame) {
     if (!this.uis.has(ui)) return 2;
     if (this.HEAPU32[frame >>> 2] < 64) return 1;
@@ -311,7 +319,7 @@ function header(name) {
 function abiConstants(prefix) {
   const constants = {};
   for (const match of header("umbra/c_api/include/umbra/c_api/abi.h").matchAll(
-    new RegExp(`#define ${prefix}([A-Z_]+) (\\d+)`, "g"))) {
+    new RegExp(`#define ${prefix}([A-Z0-9_]+) (\\d+)`, "g"))) {
     constants[match[1]] = Number(match[2]);
   }
   return constants;
@@ -320,7 +328,7 @@ function abiConstants(prefix) {
 test("the constant tables equal the C ABI", () => {
   const tables = [
     ["LUX_UI_LAYOUT_", LuxUiLayout],
-    ["LUX_UI_SECTION_", LuxUiSection],
+    ["LUX_UI_GAMUT_", LuxUiGamut],
     ["LUX_UI_PRESENTATION_", LuxUiPresentation],
     ["LUX_UI_DIRECTION_", LuxUiDirection],
     ["LUX_UI_SLOT_", LuxUiSlot],
@@ -332,7 +340,42 @@ test("the constant tables equal the C ABI", () => {
     assert.deepEqual({ ...table }, abiConstants(prefix), prefix);
   }
   const sections = abiConstants("LUX_UI_SECTION_");
+  assert.deepEqual({ ...LuxUiSection, ...LuxUiThemeSection }, sections);
   assert.deepEqual(luxUiSectionNames.map((name) => sections[name.toUpperCase()]), [0, 1, 2, 3, 4, 5]);
+});
+
+test("a renderer built against the view model sections keeps its frame size and ignores theme sections", () => {
+  const sections = abiConstants("LUX_UI_SECTION_");
+  const modelSections = Object.keys(LuxUiSection).length;
+  assert.equal(modelSections, luxUiSectionNames.length);
+  assert.ok(Object.keys(sections).length > modelSections);
+  for (const name of Object.keys(LuxUiThemeSection)) {
+    assert.ok(sections[name] >= modelSections, name);
+  }
+  const context = setup();
+  assert.equal(context.ui.takeFrame().versions.length, modelSections);
+  teardown(context);
+});
+
+test("the widest gamut is reported by name or number", () => {
+  const context = setup();
+  const { module, ui } = context;
+  ui.reportGamut("DISPLAY_P3");
+  ui.reportGamut(LuxUiGamut.REC2020);
+  ui.reportGamut("SRGB");
+  assert.deepEqual(module.log, [{ gamut: 1 }, { gamut: 2 }, { gamut: 0 }]);
+  assert.throws(() => ui.reportGamut("p3"), TypeError);
+  assert.throws(() => ui.reportGamut(3), TypeError);
+  teardown(context);
+});
+
+test("a gamut report names a module built without it", () => {
+  const module = createModule();
+  delete module._lux_ui_report_gamut;
+  const player = LuxPlayer.create(module);
+  const ui = LuxUi.create(player, { requestFrame: null });
+  assert.throws(() => ui.reportGamut("SRGB"), (error) => error instanceof LuxBindingError && error.status === 3);
+  teardown({ player, ui });
 });
 
 test("creation passes the layout and direction and refuses a second UI", () => {

@@ -100,7 +100,8 @@ build without the UI module exports the same functions, and each of them
 returns `LUX_STATUS_UNSUPPORTED`.
 
 A renderer sends input with `lux_ui_dispatch` and `lux_ui_dispatch_key`, and
-reports the platform's presentation mode with `lux_ui_notify_presentation`. An
+reports the platform's presentation mode with `lux_ui_notify_presentation` and the widest colour gamut it shows with
+`lux_ui_report_gamut`. An
 application adds its own controls with `lux_ui_register_control` and changes
 them with `lux_ui_update_control`.
 Output is pulled. `lux_ui_take_frame` pins the latest snapshot,
@@ -510,17 +511,21 @@ The result of taking a frame: the section versions of the pinned snapshot and th
 The UI frame structure.
 
 \var lux_ui_frame::struct_size
-The caller-supplied size, at least `sizeof(lux_ui_frame)`.
+The caller-supplied size. It covers the header and the first `n` entries of `section_versions`, where `n` is at least
+`LUX_UI_VIEW_MODEL_SECTION_COUNT` and at most `LUX_UI_SECTION_COUNT`. A renderer built against an earlier section count
+passes the size of its own structure.
 
 \var lux_ui_frame::changed_sections
-A bit mask in which bit `s` is set when the version of section `s` differs from the previous take. The first take sets
-all six bits.
+A bit mask in which bit `s` is set when the version of section `s` differs from the previous take. Only the sections that
+`struct_size` covers appear. The first take sets the bit of every view model section, and of every theme section once the
+UI has a theme.
 
 \var lux_ui_frame::now_us
 The UI clock at the take, in microseconds.
 
 \var lux_ui_frame::section_versions
-The version of each section in the pinned snapshot, indexed by the `LUX_UI_SECTION_*` values.
+The version of each section in the pinned snapshot, indexed by the `LUX_UI_SECTION_*` values. A theme section of a UI
+with no theme has version zero.
 
 \struct lux_caption_frame
 The result of taking a caption frame: the version of the pinned caption document and what it holds.
@@ -791,8 +796,13 @@ The port declares no URL player.
 \def LUX_PLAYBACK_PATH_REASON_UNSUPPORTED_SOURCE
 The URL player cannot play the source type.
 
+\def LUX_UI_VIEW_MODEL_SECTION_COUNT
+The number of view model sections, which are the first entries of `lux_ui_frame::section_versions`. The sections that
+the theme adds follow them.
+
 \def LUX_UI_SECTION_COUNT
-The number of UI sections, which is the length of `lux_ui_frame::section_versions`.
+The number of UI sections, which is the length of `lux_ui_frame::section_versions`. A renderer built against an earlier
+count passes a smaller `struct_size` and does not see the sections it does not know.
 
 \def LUX_TIMED_METADATA_EMSG
 The `lux_timed_metadata::kind` of an `emsg` box from fragmented MP4 or DASH.
@@ -833,6 +843,26 @@ Select the announcements section: the queue of announcements with their politene
 \def LUX_UI_SECTION_MODES
 Select the modes section: the playback phase, the spinner, the error, the chrome, ad mode, the presentation mode, the
 picture-in-picture state, the layout, and the direction.
+
+\def LUX_UI_SECTION_THEME_PALETTE
+Select the theme palette section: the identity of the resolved theme, the palette it was resolved in, the contexts and
+the option values.
+
+\def LUX_UI_SECTION_THEME_TOKENS
+Select the theme tokens section: the value of every token of the resolved theme, keyed by token name, with every colour
+in the selected palette.
+
+\def LUX_UI_SECTION_THEME_ICONS
+Select the theme icons section: the path commands and attributes of every replaceable icon.
+
+\def LUX_UI_GAMUT_SRGB
+The renderer shows sRGB only.
+
+\def LUX_UI_GAMUT_DISPLAY_P3
+The display and the renderer show Display P3.
+
+\def LUX_UI_GAMUT_REC2020
+The display and the renderer show Rec. 2020.
 
 \def LUX_UI_PRESENTATION_INLINE
 Inline presentation mode.
@@ -895,6 +925,12 @@ Asks the host to mirror captions to native text tracks when `lux_ui_effect::enab
 \def LUX_UI_EFFECT_AD_CLICK_THROUGH
 Asks the host to have the ad provider register a click on the ad. The effect carries no URL: the provider's click
 event names the page to open.
+
+\def LUX_UI_EFFECT_AD_PAUSE
+Asks the ad provider to pause the current creative.
+
+\def LUX_UI_EFFECT_AD_RESUME
+Asks the ad provider to resume the current creative.
 
 \def LUX_UI_INTENT_TOGGLE_PLAY
 Asks to play when paused, or to pause when playing. It uses no operand.
@@ -1060,7 +1096,8 @@ Destroys the player and invalidates its handle.
 Reads the source URL into a caller-supplied buffer.
 
 \fn lux_status lux_player_set_source(lux_handle player, const char* source, size_t source_size)
-Sets the source URL from a pointer and byte count.
+Sets the source URL from a pointer and byte count. A zero byte count sets the empty source, with or without a
+pointer, and the player then reports `loadstart` and `error` as a media element does for an empty `src`.
 
 \fn lux_status lux_player_load(lux_handle player)
 Runs the player's load algorithm.
@@ -1516,12 +1553,15 @@ thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
 Takes the latest UI snapshot, pins it, and reports the sections that changed.
 
 `frame` is a non-null structure with its size set. The function writes the version of each section, the mask of the
-sections whose version differs from the previous take, and the UI clock. The snapshot stays pinned until the next take,
+sections whose version differs from the previous take, and the UI clock. A renderer built against an earlier section
+count sets `struct_size` to the size of its own structure: the function writes only the versions that fit, sets only the
+mask bits of those sections, and the renderer ignores the newer sections. The snapshot stays pinned until the next take,
 so the sections read after one take come from one snapshot, whatever is dispatched in between. Taking a frame marks its
 announcements as delivered, so each announcement appears in exactly one changed announcements section. A renderer takes
 a frame at the start of its next display frame after the notify hook fires, and after each of its own dispatches.
 
-Returns `LUX_STATUS_INVALID_ARGUMENT` when `frame` is null or `struct_size` is less than `sizeof(lux_ui_frame)`.
+Returns `LUX_STATUS_INVALID_ARGUMENT` when `frame` is null or `struct_size` does not cover the header and the six view
+model section versions.
 Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's
 owner thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
 
@@ -1533,12 +1573,28 @@ and queries the size. If the buffer is null or too small, the function sets `*js
 nothing and returns `LUX_STATUS_BUFFER_TOO_SMALL`. Retry with a buffer of that size; the section does not change until
 the next `lux_ui_take_frame`. On success `*json_size` is the number of bytes copied, and the JSON is not
 zero-terminated. The first member of the object is `version`, the same number as the section's entry in
-`lux_ui_frame::section_versions`.
+`lux_ui_frame::section_versions`. The theme sections follow it with `schema`, the number of the section's document
+format.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` when `section` is not a `LUX_UI_SECTION_*` value, when `json_size` is null, when
 `json` is null and the capacity is not zero, or when no frame has been taken yet. Returns `LUX_STATUS_INVALID_HANDLE`
 for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and
-`LUX_STATUS_UNSUPPORTED` in a build without the UI module, which also sets `*json_size` to zero.
+`LUX_STATUS_UNSUPPORTED` in a build without the UI module, which also sets `*json_size` to zero. A theme section of a UI
+with no theme also returns `LUX_STATUS_UNSUPPORTED` and sets `*json_size` to zero.
+
+\fn lux_status lux_ui_report_gamut(lux_ui_handle ui, uint32_t gamut)
+Reports the widest colour gamut that both the display and the renderer support.
+
+`gamut` is a `LUX_UI_GAMUT_*` value. The UI publishes one palette for the whole theme: sRGB, Display P3 or Rec. 2020.
+Report the widest gamut that the display and the renderer show, and report again when the display or the renderer
+changes. A UI starts in sRGB, which every renderer supports. The change reaches the renderer in the theme sections of the
+next frame, all in one snapshot, so a renderer takes a frame after the call. A gamut reported while the UI has no theme
+applies when a theme is attached. A call that changes nothing publishes nothing.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` when `gamut` is not a `LUX_UI_GAMUT_*` value. Returns
+`LUX_STATUS_UNSUPPORTED` when the theme cannot be resolved in the palette, in which case the previous palette stays.
+Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's
+owner thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
 
 \fn lux_status lux_ui_poll_effect(lux_ui_handle ui, lux_ui_effect* effect, char* text, size_t* text_size, uint8_t* available)
 Takes the oldest host effect from the UI's queue, with its text payload.
