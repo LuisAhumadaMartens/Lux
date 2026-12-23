@@ -139,6 +139,7 @@ class DiscardingVideo final : public SampleBufferVideoRenderer {
   [[nodiscard]] bool RequiresFlushToResumeDecoding() const override {
     return false;
   }
+  [[nodiscard]] bool CanResumeDecoding() const override { return true; }
   void Flush() override {}
 };
 
@@ -202,6 +203,10 @@ class SteppedSession final : public SampleBufferSession {
   }
 
   void CancelWakes() override { end_wake_ = nullptr; }
+
+  void WatchDecodingResumption(std::function<void()> wake) override {
+    static_cast<void>(wake);
+  }
 
   [[nodiscard]] CFTypeRef DisplayLayer() const override { return nullptr; }
 
@@ -271,6 +276,9 @@ class RegisteredSession final : public SampleBufferSession {
     session_.WakeAt(time, std::move(wake));
   }
   void CancelWakes() override { session_.CancelWakes(); }
+  void WatchDecodingResumption(std::function<void()> wake) override {
+    session_.WatchDecodingResumption(std::move(wake));
+  }
   [[nodiscard]] CFTypeRef DisplayLayer() const override {
     return session_.DisplayLayer();
   }
