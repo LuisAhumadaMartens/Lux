@@ -1997,6 +1997,242 @@ TEST_F(SourceRouterTest, PreviousSourceCaptionDoesNotBlockNewDefault) {
   }
 }
 
+class HlsSubtitleClockTest : public SourceRouterTest {
+ protected:
+  static std::string Vtt(const std::string& start, const std::string& end,
+                         const std::string& text) {
+    return "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n" +
+           start + " --> " + end + "\n" + text + "\n";
+  }
+
+  static std::string MediaPlaylist(const std::string& prefix,
+                                   const std::string& suffix, int segments,
+                                   bool ended) {
+    std::string playlist =
+        "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n";
+    for (int index = 0; index < segments; ++index) {
+      playlist += "#EXTINF:2,\n";
+      playlist += prefix;
+      playlist += std::to_string(index);
+      playlist += suffix;
+      playlist += "\n";
+    }
+    return ended ? playlist + "#EXT-X-ENDLIST\n" : playlist;
+  }
+
+  void Publish(int segments, bool ended) {
+    const std::string video = MediaPlaylist("v", ".ts", segments, ended);
+    bodies_["https://media.test/video.m3u8"] = {video.begin(), video.end()};
+    texts_["fake://example.test/subs.m3u8"] =
+        MediaPlaylist("s", ".vtt", segments, ended);
+  }
+
+  void Open() {
+    const std::string master =
+        "#EXTM3U\n#EXT-X-VERSION:3\n"
+        "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"English\","
+        "LANGUAGE=\"en\",URI=\"subs.m3u8\"\n"
+        "#EXT-X-STREAM-INF:BANDWIDTH=200000,RESOLUTION=160x90,"
+        "CODECS=\"avc1.42c00d\",SUBTITLES=\"subs\"\n"
+        "https://media.test/video.m3u8\n";
+    for (uint64_t index = 0; index < 4; ++index) {
+      demux::test::SyntheticSpec spec;
+      spec.start += index * 180000;
+      spec.audio = false;
+      bodies_["https://media.test/v" + std::to_string(index) + ".ts"] =
+          demux::test::Flatten(demux::test::BuildSynthetic(spec).packets);
+    }
+    provider_ = std::make_shared<source::test::FakeStreamProvider>(
+        std::vector<uint8_t>(master.begin(), master.end()), true, true, 4096);
+    transport_ = std::make_shared<source::test::FakeHttpTransport>();
+    auto registry = std::make_shared<source::SchemeRegistry>();
+    ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+    auto resolver =
+        std::make_shared<source::SourceResolver>(registry, redactor_);
+    const TextTrackUrlLoader loader = [this](
+                                          const std::string& url, size_t,
+                                          const TextPayloadCallback& callback) {
+      requests_.push_back(url);
+      const auto found = texts_.find(url);
+      if (found == texts_.end()) {
+        callback(absl::NotFoundError("no such text resource"));
+        return;
+      }
+      callback(found->second);
+    };
+    auto create =
+        CreateSourceResolver(resolver, runner_, transport_, redactor_, loader);
+    routed_ = create("fake://example.test/master.m3u8", &tracks_,
+                     DefaultTextOptions(), {}, false, {},
+                     manifest::kDefaultDashMpdMaxBytes, {});
+    ASSERT_NE(routed_, nullptr);
+    ASSERT_TRUE(runner_->PostTask([this] { routed_->Open(sink_); }));
+  }
+
+  void Serve() {
+    for (int attempt = 0; attempt < 30; ++attempt) {
+      provider_->StepAll();
+      environment_.RunUntilIdle();
+      while (served_ < transport_->Requests().size()) {
+        const auto& request = transport_->Requests().at(served_);
+        const auto body = bodies_.find(request->request.url);
+        if (!request->cancelled) {
+          ASSERT_NE(body, bodies_.end()) << request->request.url;
+          transport_->Respond(served_, 200, {});
+          transport_->Chunk(served_, body->second);
+          transport_->Complete(served_, 200, body->second.size());
+        }
+        ++served_;
+        environment_.RunUntilIdle();
+      }
+    }
+  }
+
+  void PlayFromStart() {
+    ASSERT_TRUE(runner_->PostTask([this] {
+      routed_->Seek(1, penumbra::MediaTime::Zero());
+      routed_->RequestSamples(1, 1, 4);
+    }));
+    ASSERT_NO_FATAL_FAILURE(Serve());
+    environment_.FastForwardBy(absl::Milliseconds(500));
+    ASSERT_NO_FATAL_FAILURE(Serve());
+  }
+
+  void Advance(absl::Duration delta) {
+    environment_.FastForwardBy(delta);
+    ASSERT_NO_FATAL_FAILURE(Serve());
+  }
+
+  std::vector<std::pair<double, std::string>> Cues() const {
+    std::vector<std::pair<double, std::string>> cues;
+    for (const TextCue& cue : tracks_.item(0)->cues()) {
+      cues.emplace_back(cue.start_time, cue.runs.front().text);
+    }
+    return cues;
+  }
+
+  size_t Loads(const std::string& name) const {
+    return static_cast<size_t>(
+        std::ranges::count(requests_, "fake://example.test/" + name));
+  }
+
+  void Close() {
+    ASSERT_TRUE(runner_->PostTask([this] { routed_->Close(); }));
+    environment_.RunUntilIdle();
+  }
+
+  std::map<std::string, std::vector<uint8_t>> bodies_;
+  std::map<std::string, std::string> texts_;
+  std::vector<std::string> requests_;
+  std::shared_ptr<RecordingSink> sink_ = std::make_shared<RecordingSink>();
+  std::unique_ptr<pipeline::SampleSource> routed_;
+  TextTrackList tracks_;
+  size_t served_ = 0;
+};
+
+TEST_F(HlsSubtitleClockTest, PlacesMappedCuesOnTheRebasedMediaClock) {
+  Publish(2, true);
+  texts_["fake://example.test/s0.vtt"] =
+      Vtt("00:00:00.500", "00:00:01.500", "one");
+  texts_["fake://example.test/s1.vtt"] =
+      Vtt("00:00:02.500", "00:00:03.500", "two");
+  Open();
+  ASSERT_NO_FATAL_FAILURE(Serve());
+  ASSERT_EQ(tracks_.length(), 1U);
+  tracks_.item(0)->set_mode(TextTrackMode::kShowing);
+  ASSERT_NO_FATAL_FAILURE(PlayFromStart());
+
+  ASSERT_EQ(Cues().size(), 2U);
+  EXPECT_NEAR(Cues()[0].first, 0.5, 0.001);
+  EXPECT_NEAR(Cues()[1].first, 2.5, 0.001);
+  Advance(absl::Seconds(10));
+  EXPECT_EQ(Loads("subs.m3u8"), 1U);
+  EXPECT_FALSE(sink_->error.has_value());
+  Close();
+}
+
+TEST_F(HlsSubtitleClockTest, ReloadsALivePlaylistUntilItEnds) {
+  Publish(2, false);
+  texts_["fake://example.test/s0.vtt"] =
+      Vtt("00:00:00.500", "00:00:01.500", "one");
+  texts_["fake://example.test/s1.vtt"] =
+      Vtt("00:00:02.500", "00:00:03.500", "two");
+  texts_["fake://example.test/s2.vtt"] =
+      Vtt("00:00:04.500", "00:00:05.500", "three");
+  Open();
+  ASSERT_NO_FATAL_FAILURE(Serve());
+  ASSERT_EQ(tracks_.length(), 1U);
+  tracks_.item(0)->set_mode(TextTrackMode::kShowing);
+  ASSERT_NO_FATAL_FAILURE(PlayFromStart());
+  ASSERT_EQ(Cues().size(), 2U);
+  EXPECT_NEAR(Cues()[0].first, 0.5, 0.001);
+
+  Publish(3, false);
+  Advance(absl::Seconds(2));
+  ASSERT_EQ(Cues().size(), 3U);
+  EXPECT_NEAR(Cues()[2].first, 4.5, 0.001);
+  EXPECT_EQ(Cues()[2].second, "three");
+  EXPECT_EQ(Loads("s0.vtt"), 1U);
+  EXPECT_EQ(Loads("s1.vtt"), 1U);
+  EXPECT_EQ(Loads("s2.vtt"), 1U);
+
+  Publish(3, true);
+  Advance(absl::Seconds(2));
+  const size_t reloads = Loads("subs.m3u8");
+  Advance(absl::Seconds(30));
+  EXPECT_EQ(Loads("subs.m3u8"), reloads);
+  EXPECT_FALSE(sink_->error.has_value());
+  Close();
+}
+
+TEST_F(HlsSubtitleClockTest, FollowsTheClockAcrossADiscontinuity) {
+  const std::string head =
+      "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n";
+  const std::string video = head +
+                            "#EXTINF:2,\nv0.ts\n#EXTINF:2,\nv1.ts\n"
+                            "#EXT-X-DISCONTINUITY\n"
+                            "#EXTINF:2,\nv2.ts\n#EXTINF:2,\nv3.ts\n"
+                            "#EXT-X-ENDLIST\n";
+  bodies_["https://media.test/video.m3u8"] = {video.begin(), video.end()};
+  texts_["fake://example.test/subs.m3u8"] =
+      head +
+      "#EXTINF:2,\ns0.vtt\n#EXTINF:2,\ns1.vtt\n#EXT-X-DISCONTINUITY\n"
+      "#EXTINF:2,\ns2.vtt\n#EXT-X-ENDLIST\n";
+  texts_["fake://example.test/s0.vtt"] =
+      Vtt("00:00:00.500", "00:00:01.500", "one");
+  texts_["fake://example.test/s1.vtt"] =
+      Vtt("00:00:02.500", "00:00:03.500", "two");
+  texts_["fake://example.test/s2.vtt"] =
+      "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:9000000,LOCAL:00:00:00.000\n\n"
+      "00:00:00.500 --> 00:00:01.500\nthree\n";
+  Open();
+  for (uint64_t index = 2; index < 4; ++index) {
+    demux::test::SyntheticSpec spec;
+    spec.start = 9000000 + ((index - 2) * 180000);
+    spec.audio = false;
+    bodies_["https://media.test/v" + std::to_string(index) + ".ts"] =
+        demux::test::Flatten(demux::test::BuildSynthetic(spec).packets);
+  }
+  ASSERT_NO_FATAL_FAILURE(Serve());
+  ASSERT_EQ(tracks_.length(), 1U);
+  tracks_.item(0)->set_mode(TextTrackMode::kShowing);
+  ASSERT_NO_FATAL_FAILURE(PlayFromStart());
+  ASSERT_TRUE(runner_->PostTask([this] {
+    routed_->Seek(2, penumbra::MediaTime::FromMilliseconds(4500));
+    routed_->RequestSamples(2, 1, 4);
+  }));
+  ASSERT_NO_FATAL_FAILURE(Serve());
+  Advance(absl::Seconds(1));
+
+  ASSERT_EQ(Cues().size(), 3U);
+  EXPECT_NEAR(Cues()[0].first, 0.5, 0.001);
+  EXPECT_NEAR(Cues()[1].first, 2.5, 0.001);
+  EXPECT_NEAR(Cues()[2].first, 4.5, 0.001);
+  EXPECT_EQ(Cues()[2].second, "three");
+  EXPECT_FALSE(sink_->error.has_value());
+  Close();
+}
+
 class HlsCaptionSwitchTest : public SourceRouterTest,
                              public ::testing::WithParamInterface<bool> {};
 

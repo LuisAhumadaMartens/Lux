@@ -3,8 +3,6 @@
     - button "Pause"
     - button "Mute"
     - slider "Volume": "1"
-    - text: 0:00 / 10:00
-    - button "Statistics"
     - button "Full screen"
     - button "Skip ad"
   - status: Advertisement

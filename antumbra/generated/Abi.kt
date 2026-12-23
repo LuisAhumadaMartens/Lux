@@ -226,6 +226,22 @@ enum class LuxUiTriState(val value: UInt) {
   Unchanged(2u),
 }
 
+enum class LuxUiAdEvent(val value: UInt) {
+  BreakStart(0u),
+  AdStart(1u),
+  Progress(2u),
+  SkippableStateChange(3u),
+  Pause(4u),
+  Resume(5u),
+  BreakEnd(6u),
+}
+
+enum class LuxUiAdFlag(val value: UInt) {
+  Skippable(1u),
+  ProviderRendersUi(2u),
+  ProviderOwnsSkip(4u),
+}
+
 enum class LuxUiEffect(val value: UInt) {
   RequestPresentation(0u),
   BackToApp(1u),
