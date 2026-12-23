@@ -15,6 +15,11 @@ class ClassifyAndroidTest(unittest.TestCase):
                      "penumbra/interface/include/player.h", "penumbra/protocol/live.h",
                      "cmake/toolchains/android-vcpkg.cmake", "CMakeLists.txt", "vcpkg.json",
                      "tools/layering/allowlist.json",
+                     "penumbra/android/jni_http_stack.cc",
+                     "test/penumbra_android/instrumented/source_test.cc",
+                     "test/penumbra_conformance/transport_suite.cc",
+                     "test/penumbra_interface/fake_port.cc",
+                     "test/penumbra_desktop/http_test_server.cc",
                      "docs/architecture/android-packaging.md"):
             with self.subTest(path=path):
                 self.assertTrue(is_android_input(path))
@@ -24,7 +29,8 @@ class ClassifyAndroidTest(unittest.TestCase):
                      "docs/process.md", "web/player.mjs", ".github/workflows/apple.yml",
                      "tools/androidish/run.py", "antumbra/apps/lux-cli/main.cc",
                      "tools/apple/x.py", "test/umbra/text/ttml_test.cc",
-                     "test/umbra/base_extra/x.cc"):
+                     "test/umbra/base_extra/x.cc",
+                     "test/penumbra_desktop/port_test.cc"):
             with self.subTest(path=path):
                 self.assertFalse(is_android_input(path))
 

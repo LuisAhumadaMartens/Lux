@@ -941,6 +941,9 @@ class AndroidWorkflowTest(unittest.TestCase):
                      "tools/android/**", "tools/layering/**",
                      "test/android/**", "test/umbra/base/**", "test/umbra/settings/**",
                      "test/umbra_base_smoke_test.cc",
+                     "penumbra/android/**", "test/penumbra_android/**",
+                     "test/penumbra_conformance/**", "test/penumbra_interface/**",
+                     "test/penumbra_desktop/http_test_server.*",
                      "docs/architecture/android-packaging.md",
                      "tools/ci/classify_android.py", "tools/ci/require_android_jobs.py",
                      ".github/workflows/android.yml"):
@@ -1012,6 +1015,7 @@ class AndroidWorkflowTest(unittest.TestCase):
         self.assertIn("lux_android_base_tests", text)
         self.assertIn("lux_android_settings_tests", text)
         self.assertIn("emulator_tests.py instrumented", text)
+        self.assertIn("cat.lux.penumbra.nettests.test/androidx.test.runner.AndroidJUnitRunner", text)
         self.assertIn("adb logcat -d", text)
         upload = next(step for step in steps if step.get("name") == "Upload the reports")
         self.assertEqual(upload["if"], "failure()")
@@ -1023,6 +1027,8 @@ class AndroidWorkflowTest(unittest.TestCase):
         for fragment in ("-DANDROID_ABI=x86_64", "-DLUX_BUILD_TESTS=ON", "-DLUX_PORT=none",
                          "--target lux_android_native_tests",
                          "-Plux.abis=x86_64 :core:assembleDebugAndroidTest",
+                         ":penumbra-network-tests:assembleDebugAndroidTest",
+                         "penumbra-network-tests-debug-androidTest.apk",
                          "libc++_shared.so", "core-debug-androidTest.apk"):
             self.assertIn(fragment, text)
 

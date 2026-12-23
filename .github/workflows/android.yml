@@ -13,9 +13,14 @@ on:
       - antumbra/apps/android-sample/**
       - cmake/**
       - docs/architecture/android-packaging.md
+      - penumbra/android/**
       - penumbra/interface/**
       - penumbra/protocol/**
       - test/android/**
+      - test/penumbra_android/**
+      - test/penumbra_conformance/**
+      - test/penumbra_desktop/http_test_server.*
+      - test/penumbra_interface/**
       - test/umbra/base/**
       - test/umbra/settings/**
       - test/umbra_base_smoke_test.cc
@@ -347,7 +352,9 @@ jobs:
 
       - name: Build the instrumented tests for x86_64
         working-directory: antumbra/android
-        run: ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64 :core:assembleDebugAndroidTest
+        run: >-
+          ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64
+          :core:assembleDebugAndroidTest :penumbra-network-tests:assembleDebugAndroidTest
 
       - name: Stage the emulator inputs
         run: |
@@ -358,6 +365,7 @@ jobs:
           cp build/android-native/test/android/lux_android_settings_tests "$inputs/"
           cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" "$inputs/"
           cp antumbra/android/core/build/outputs/apk/androidTest/debug/core-debug-androidTest.apk "$inputs/"
+          cp test/penumbra_android/instrumented/build/outputs/apk/androidTest/debug/penumbra-network-tests-debug-androidTest.apk "$inputs/"
           ls -l "$inputs"
           echo "EMULATOR_INPUTS=$inputs" >> "$GITHUB_ENV"
 
@@ -476,6 +484,13 @@ jobs:
             --apk inputs/core-debug-androidTest.apk \
             --runner cat.lux.core.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/instrumented
+
+      - name: Run the network transport tests
+        run: |
+          python3 tools/android/emulator_tests.py instrumented \
+            --apk inputs/penumbra-network-tests-debug-androidTest.apk \
+            --runner cat.lux.penumbra.nettests.test/androidx.test.runner.AndroidJUnitRunner \
+            --report-directory reports/network
 
       - name: Collect logcat and a screenshot
         if: failure()
