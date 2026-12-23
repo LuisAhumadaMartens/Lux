@@ -1290,6 +1290,15 @@ TEST_F(PlayerUiAdapterTest, ConfigFollowsTheDefaultSeekModeSetting) {
   EXPECT_EQ(Config().default_seek_mode, ui::DefaultSeekMode::kAccurate);
 }
 
+TEST_F(PlayerUiAdapterTest, ConfigFollowsTheReducedMotionSetting) {
+  Attach();
+  EXPECT_EQ(Config().motion, ui::MotionPreference::kPlatform);
+  SetUser("ui.motion.reduce", "always");
+  EXPECT_EQ(Config().motion, ui::MotionPreference::kReduced);
+  SetUser("ui.motion.reduce", "never");
+  EXPECT_EQ(Config().motion, ui::MotionPreference::kFull);
+}
+
 TEST_F(PlayerUiAdapterTest, TheUiConfigKeysAreThoseTheConfigurationReads) {
   EXPECT_TRUE(IsUiConfigSetting("ui.controls.hidden"));
   EXPECT_TRUE(IsUiConfigSetting("ui.pip.auto_enter"));

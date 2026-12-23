@@ -195,6 +195,7 @@ struct AnimationStart {
   AnimationDirection direction = AnimationDirection::kForwards;
   bool mirrored = false;
   bool at_end = false;
+  bool reduced = false;
   Micros at_us = 0;
   std::optional<ControlId> control;
   std::string from;
@@ -221,6 +222,7 @@ struct UiState {
   std::vector<Announcement> announcements;
   bool captions = false;
   AnimationEnvironment environment;
+  bool system_reduced_motion = false;
   std::uint64_t late_frame_timer = 0;
   std::vector<AnimationStart> animations;
   std::uint64_t next_timer = 1;
@@ -246,6 +248,7 @@ template <class Alternative, class... Ts>
                                          const UiConfig& config);
 [[nodiscard]] bool AnimationGivesWay(const UiState& state);
 [[nodiscard]] bool AnimationVisible(const UiState& state);
+[[nodiscard]] bool MotionReduced(const UiState& state, const UiConfig& config);
 [[nodiscard]] Micros ExtrapolatePlayhead(const Media& media, Micros at_us);
 [[nodiscard]] Micros ClampToWindow(const Media& media, Micros position_us);
 [[nodiscard]] double EffectiveRate(const UiState& state);

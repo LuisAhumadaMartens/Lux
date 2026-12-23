@@ -67,11 +67,11 @@ constexpr std::string_view kUsage =
     "                               [--colour <#rrggbb>=<token>]...\n"
     "                               -o <folder> <file.json>\n"
     "\n"
-    "check validates a theme folder or a .luxtheme bundle, including the\n"
+    "check validates a theme folder or a .lux bundle, including the\n"
     "contrast of every colour pair in every context. With --strict every\n"
     "warning except a contrast warning is an error. pack writes the canonical\n"
     "bundle and prints its SHA-256 digest; without -o it writes\n"
-    "<id>-<version>.luxtheme in the current directory. With --json the result\n"
+    "<id>-<version>.lux in the current directory. With --json the result\n"
     "is one JSON document on standard output.\n"
     "\n"
     "import-lottie converts the shape layers of a Lottie file into the\n"
@@ -337,7 +337,7 @@ std::optional<std::string> DefaultOutput(const theme::ThemeFiles& files) {
   if (id_text == nullptr || version_text == nullptr) {
     return std::nullopt;
   }
-  return absl::StrCat(*id_text, "-", *version_text, ".luxtheme");
+  return absl::StrCat(*id_text, "-", *version_text, ".lux");
 }
 
 bool SanitiseFonts(theme::ThemeFiles& files, theme::FontMode mode,
