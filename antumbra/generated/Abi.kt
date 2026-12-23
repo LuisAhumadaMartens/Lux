@@ -188,6 +188,15 @@ enum class LuxUiSection(val value: UInt) {
   Focus(3u),
   Announcements(4u),
   Modes(5u),
+  ThemePalette(6u),
+  ThemeTokens(7u),
+  ThemeIcons(8u),
+}
+
+enum class LuxUiGamut(val value: UInt) {
+  Srgb(0u),
+  DisplayP3(1u),
+  Rec2020(2u),
 }
 
 enum class LuxUiPresentation(val value: UInt) {

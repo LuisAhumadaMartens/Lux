@@ -357,7 +357,7 @@ class ApplePort final : public Port {
       std::string_view name_hint) const override {
     static_cast<void>(window);
     static_cast<void>(name_hint);
-    return FallbackProbe{.supported = false, .container = {}};
+    return absl::UnimplementedError("the Apple port has no fallback demuxer");
   }
 
   absl::StatusOr<std::unique_ptr<FallbackDemuxer>> OpenFallbackDemuxer(

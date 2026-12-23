@@ -22,6 +22,7 @@ export interface LuxSettingValues {
   "ads.enabled": boolean;
   "ads.ima.debug.enabled": boolean;
   "ads.ima.locale": string;
+  "ads.ima.omid_access_mode": "limited" | "creative" | "full";
   "ads.ima.ppid": string;
   "ads.ima.sdk_load_timeout_ms": number;
   "ads.interstitials.asset_list_timeout_ms": number;

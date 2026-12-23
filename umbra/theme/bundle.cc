@@ -16,13 +16,13 @@
 #include "absl/strings/str_cat.h"
 #include "penumbra/interface/crypto_provider.h"
 #include "umbra/base/json.h"
+#include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
 
 namespace {
 
-constexpr size_t kMaxBundleBytes = size_t{8} << 20;
 constexpr size_t kBundleNesting = kMaxJsonNesting + 2;
 
 base::JsonValue Number(std::string_view literal) {
@@ -166,6 +166,29 @@ std::optional<ThemeFiles> DecodeFiles(const base::JsonValue::Object& entries,
   return files;
 }
 
+}
+
+bool NormaliseSvgFiles(ThemeFiles& files,
+                       std::vector<Diagnostic>& diagnostics) {
+  for (auto& [path, content] : files) {
+    if (!path.ends_with(".svg")) {
+      continue;
+    }
+    const absl::StatusOr<SvgIcon> icon = ReadSvgIcon(content);
+    if (!icon.ok()) {
+      Fail(diagnostics, "theme.svg.invalid", path,
+           std::string(icon.status().message()));
+      return false;
+    }
+    absl::StatusOr<std::string> written = WriteSvgIcon(*icon);
+    if (!written.ok()) {
+      Fail(diagnostics, "theme.svg.invalid", path,
+           std::string(written.status().message()));
+      return false;
+    }
+    content = std::move(*written);
+  }
+  return true;
 }
 
 std::optional<std::string> PackBundle(const ThemeFiles& files,

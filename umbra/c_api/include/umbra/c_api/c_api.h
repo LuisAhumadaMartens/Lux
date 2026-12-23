@@ -20,7 +20,8 @@ extern "C" {
 #define LUX_PLAY_NOT_SUPPORTED 2
 #define LUX_PLAY_ABORT 3
 
-#define LUX_UI_SECTION_COUNT 6U
+#define LUX_UI_VIEW_MODEL_SECTION_COUNT 6U
+#define LUX_UI_SECTION_COUNT 9U
 #define LUX_TIMED_METADATA_EMSG 0U
 #define LUX_TIMED_METADATA_ID3 1U
 #define LUX_AD_RESTRICTION_SEEK 0U
@@ -460,6 +461,7 @@ lux_status lux_ui_dispatch(lux_ui_handle ui, const lux_ui_intent* intent);
 lux_status lux_ui_dispatch_key(lux_ui_handle ui, const char* key,
                                size_t key_size, uint8_t* handled);
 lux_status lux_ui_notify_presentation(lux_ui_handle ui, uint32_t presentation);
+lux_status lux_ui_report_gamut(lux_ui_handle ui, uint32_t gamut);
 lux_status lux_ui_take_frame(lux_ui_handle ui, lux_ui_frame* frame);
 lux_status lux_ui_read_section(lux_ui_handle ui, uint32_t section, char* json,
                                size_t* json_size);

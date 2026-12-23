@@ -123,6 +123,8 @@ TimeDelta DurationOf(const EncodedSample& sample) {
   return *duration;
 }
 
+enum class GrantPolicy : uint8_t { kIssue, kWithhold };
+
 struct WriteContext {
   StreamInfo info;
   CMVideoFormatDescriptionRef video_format = nullptr;
@@ -135,6 +137,16 @@ absl::Status ChangeConfiguration(const Track& track, const StreamInfo& next,
   if (next.type() != track.type) {
     return absl::InvalidArgumentError(
         "a configuration change cannot change the stream type");
+  }
+  const bool same_codec = next.codec == context.info.codec;
+  const bool same_audio_config =
+      track.type != StreamType::kAudio ||
+      (next.aac_framing == context.info.aac_framing &&
+       std::ranges::equal(next.codec_config.span(),
+                          context.info.codec_config.span()));
+  if (!same_codec || !same_audio_config) {
+    return absl::UnimplementedError(
+        "the track cannot change codec or audio configuration in place");
   }
   context.info = next;
   context.info.track_id = track.Id();
@@ -292,7 +304,8 @@ class Core final : public std::enable_shared_from_this<Core> {
     track->last_duration = prepared->last_duration;
     track->granted = false;
     track->grant_max = 0;
-    Update();
+    Update(GrantPolicy::kWithhold);
+    PostUpdate();
     return absl::OkStatus();
   }
 
@@ -315,7 +328,8 @@ class Core final : public std::enable_shared_from_this<Core> {
     track->granted = false;
     track->grant_max = 0;
     track->input_ended = true;
-    Update();
+    Update(GrantPolicy::kWithhold);
+    PostUpdate();
     return absl::OkStatus();
   }
 
@@ -524,7 +538,8 @@ class Core final : public std::enable_shared_from_this<Core> {
     tick_armed_ = false;
     ++tick_id_;
     eos_wake_ = MediaTime::Unknown();
-    Update();
+    Update(GrantPolicy::kWithhold);
+    PostUpdate();
   }
 
   void Fail(const absl::Status& status) {
@@ -671,7 +686,17 @@ class Core final : public std::enable_shared_from_this<Core> {
     }
   }
 
-  void Update() {
+  void PostUpdate() {
+    static_cast<void>(control_->PostTask(
+        [weak = weak_from_this()] {
+          if (auto core = weak.lock()) {
+            core->Update();
+          }
+        },
+        absl::ZeroDuration()));
+  }
+
+  void Update(GrantPolicy policy = GrantPolicy::kIssue) {
     if (stopped_) {
       return;
     }
@@ -717,7 +742,8 @@ class Core final : public std::enable_shared_from_this<Core> {
     ApplyClock(decision.clock_running);
     for (size_t index = 0; index < tracks_.size(); ++index) {
       Track& track = tracks_[index];
-      if (std::ranges::find(decision.grantable, track.Id()) !=
+      if (policy == GrantPolicy::kIssue &&
+          std::ranges::find(decision.grantable, track.Id()) !=
               decision.grantable.end() &&
           !track.granted && !track.input_ended &&
           track.staged.size() < track.per_grant) {
@@ -903,7 +929,7 @@ class SampleBufferPlayer final : public Player {
     static_cast<void>(ticket);
     static_cast<void>(track_id);
     static_cast<void>(fragment);
-    return absl::UnimplementedError(
+    return absl::InvalidArgumentError(
         "the sample-buffer player takes samples only");
   }
   absl::Status EndOfStream(SeekTicket ticket, uint32_t track_id) override {
