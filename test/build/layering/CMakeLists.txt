@@ -69,6 +69,11 @@ _lux_layering_fixture(links port_links_port fail
 _lux_layering_fixture(links umbra_reaches_libavformat fail
   "umbra: edge umbra::helper -> avformat is not allowed; path: umbra::engine -> umbra::helper -> avformat")
 _lux_layering_fixture(links port_links_libavformat pass "")
+_lux_layering_fixture(links umbra_reaches_font_subsetter fail
+  "player-without-font-subsetter: umbra::engine reaches harfbuzz::harfbuzz-subset; path: umbra::engine -> umbra::helper -> harfbuzz::harfbuzz-subset")
+_lux_layering_fixture(links player_reaches_font_subsetter fail
+  "player-without-font-subsetter: lux::player reaches harfbuzz::harfbuzz-subset; path: lux::player -> penumbra::desktop -> harfbuzz::harfbuzz-subset")
+_lux_layering_fixture(links theme_tool_links_font_subsetter pass "")
 _lux_layering_fixture(links cli_clean pass "")
 _lux_layering_fixture(links cli_cross_directory pass "")
 _lux_layering_fixture(links cli_links_internal_target fail

@@ -27,7 +27,13 @@ Checking a packed bundle and checking its folder give the same diagnostics.
 
 `pack` prints the SHA-256 digest of the bundle as `sha256:<hex>`, followed by the output path. Without `-o`, it writes `<id>-<version>.luxtheme` in the current directory. Nothing is written when the theme is rejected.
 
-Font subsetting and sanitising are added to `pack` later, and `verify` follows with theme signatures.
+For fonts, `pack` also does the following:
+
+- every font face is checked and rewritten by the OpenType Sanitizer, its hinting is removed, and it is subset with HarfBuzz to the manifest's `unicodeRanges` (by default Basic Latin, Latin-1 Supplement and General Punctuation), keeping the `features` the manifest lists and always `tnum`, so a face is stored the same on every run;
+- a font whose copyright or licence declares a reserved font name that the subset still carries gets the warning `theme.font.reserved_name`: the SIL Open Font License treats subsetting as modification, so rename the font first;
+- with `--strict`, the faces of the theme must total at most 128 KiB after subsetting, the budget for official themes (`theme.limit.fonts.official`).
+
+`check` applies the same rewrite to a folder, so it reports what `pack` would report. `verify` follows with theme signatures.
 
 ## Machine-readable output
 

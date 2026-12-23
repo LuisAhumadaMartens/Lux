@@ -20,6 +20,7 @@
 
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
+#include "font_subsetter.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/bundle.h"
 #include "umbra/theme/contract.h"
@@ -38,6 +39,7 @@ namespace base = umbra::base;
 
 constexpr std::string_view kContrastWarning = "theme.contrast.warning";
 constexpr std::string_view kTruncated = "theme.diagnostics.truncated";
+constexpr size_t kOfficialFontBytes = size_t{128} << 10;
 
 enum class Command { kCheck, kPack };
 
@@ -212,12 +214,33 @@ std::optional<std::string> DefaultOutput(const theme::ThemeFiles& files) {
   return absl::StrCat(*id_text, "-", *version_text, ".luxtheme");
 }
 
-bool SanitiseFonts(theme::ThemeFiles& files, theme::FontMode mode,
+bool IsFontFile(std::string_view path) {
+  return path.starts_with("fonts/") &&
+         (path.ends_with(".woff2") || path.ends_with(".otf") ||
+          path.ends_with(".ttf"));
+}
+
+bool SanitiseFonts(theme::ThemeFiles& files, theme::FontMode mode, bool strict,
                    Result& result) {
   const std::unique_ptr<theme::FontSanitiser> sanitiser =
       theme::CreateOpenTypeSanitiser();
-  return theme::RewriteThemeFonts(files, *sanitiser, mode, EncodeWoff2,
-                                  result.diagnostics);
+  bool accepted = theme::RewriteThemeFonts(files, *sanitiser, mode, EncodeWoff2,
+                                           SubsetFont, result.diagnostics);
+  if (strict) {
+    size_t total = 0;
+    for (const auto& [path, content] : files) {
+      total += IsFontFile(path) ? content.size() : 0;
+    }
+    if (total > kOfficialFontBytes) {
+      theme::Report(result.diagnostics, theme::Severity::kError,
+                    "theme.limit.fonts.official", "", "",
+                    absl::StrCat("an official theme keeps its fonts within ",
+                                 kOfficialFontBytes, " bytes, not ", total));
+      accepted = false;
+    }
+  }
+  ApplyStrictness(strict, result.diagnostics);
+  return accepted && !theme::HasErrors(result.diagnostics);
 }
 
 bool WriteFileBytes(const std::string& path, std::string_view bytes) {
@@ -238,7 +261,7 @@ void Pack(const Options& options, theme::ThemeFiles files,
     return;
   }
   if (!theme::NormaliseSvgFiles(files, result.diagnostics) ||
-      !SanitiseFonts(files, theme::FontMode::kPack, result)) {
+      !SanitiseFonts(files, theme::FontMode::kPack, options.strict, result)) {
     result.exit_code = kExitRejected;
     return;
   }
@@ -295,7 +318,7 @@ Result Execute(const Options& options, const Environment& env) {
       std::filesystem::is_regular_file(options.input, error)
           ? theme::FontMode::kRuntime
           : theme::FontMode::kPack;
-  if (!SanitiseFonts(sanitised, mode, result)) {
+  if (!SanitiseFonts(sanitised, mode, options.strict, result)) {
     result.exit_code = kExitRejected;
   }
   return result;

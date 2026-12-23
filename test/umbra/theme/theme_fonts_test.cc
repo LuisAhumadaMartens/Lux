@@ -4,8 +4,10 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
+#include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "theme_test_support.h"
 #include "umbra/theme/font_sanitiser.h"
@@ -130,7 +132,7 @@ TEST(ThemeFontsTest, PackingStoresTheRewrittenFonts) {
       [](std::string_view sfnt) {
         return std::optional<std::string>("woff2:" + std::string(sfnt));
       },
-      diagnostics);
+      FontSubsetter{}, diagnostics);
   EXPECT_TRUE(packed);
   EXPECT_EQ(files.at("fonts/regular.ttf"), "clean:regular");
   EXPECT_EQ(files.at("fonts/bold.woff2"), "woff2:clean:bold");
@@ -143,7 +145,8 @@ TEST(ThemeFontsTest, PackingReportsEveryFailingFontAsAnError) {
   std::vector<Diagnostic> diagnostics;
   EXPECT_FALSE(RewriteThemeFonts(
       files, sanitiser, FontMode::kPack,
-      [](std::string_view) { return std::nullopt; }, diagnostics));
+      [](std::string_view) { return std::nullopt; }, FontSubsetter{},
+      diagnostics));
   EXPECT_TRUE(HasRule(diagnostics, "theme.font.glyphs"));
   EXPECT_TRUE(HasRule(diagnostics, "theme.font.encode"));
   EXPECT_EQ(files.at("fonts/regular.ttf"), "clean:regular");
@@ -161,8 +164,117 @@ TEST(ThemeFontsTest, PackingRejectsAFaceOverTheStoredLimit) {
       [](std::string_view sfnt) {
         return std::optional<std::string>(std::string(sfnt));
       },
-      diagnostics));
+      FontSubsetter{}, diagnostics));
   EXPECT_TRUE(HasRule(diagnostics, "theme.font.size"));
+}
+
+struct SubsetCall {
+  FontSubsetRequest request;
+  std::string input;
+};
+
+FontSubsetter Recording(std::vector<SubsetCall>& calls,
+                        std::vector<std::string> reserved = {}) {
+  return [&calls, reserved = std::move(reserved)](
+             std::string_view sfnt, const FontSubsetRequest& request) {
+    calls.push_back(SubsetCall{.request = request, .input = std::string(sfnt)});
+    return FontSubsetOutcome{.ok = true,
+                             .bytes = "subset:" + std::string(sfnt),
+                             .message = {},
+                             .reserved_names = reserved};
+  };
+}
+
+Woff2Encoder Identity() {
+  return [](std::string_view sfnt) {
+    return std::optional<std::string>(std::string(sfnt));
+  };
+}
+
+ThemeFiles DeclaredFiles(std::string_view family_extra) {
+  const std::string manifest = absl::StrCat(
+      R"({"id":"cat.example.dusk","name":"Dusk","version":"1.0.0","fonts":{)"
+      R"("text":{"family":"Example","licence":"OFL-1.1",)"
+      R"("licenceFile":"fonts/ofl.txt",)",
+      family_extra, R"("faces":[{"file":"fonts/regular.ttf"}]}}})");
+  return ThemeFiles{{"theme.json", manifest},
+                    {"fonts/ofl.txt", "licence"},
+                    {"fonts/regular.ttf", "regular"}};
+}
+
+TEST(ThemeFontsTest, PackingSubsetsToTheDefaultRangesAndAlwaysKeepsTnum) {
+  ThemeFiles files = DeclaredFiles("");
+  const FakeSanitiser sanitiser;
+  std::vector<Diagnostic> diagnostics;
+  std::vector<SubsetCall> calls;
+  ASSERT_TRUE(RewriteThemeFonts(files, sanitiser, FontMode::kPack, Identity(),
+                                Recording(calls), diagnostics));
+  ASSERT_EQ(calls.size(), 1U);
+  EXPECT_EQ(calls[0].input, "clean:regular");
+  ASSERT_EQ(calls[0].request.ranges.size(), 3U);
+  EXPECT_EQ(calls[0].request.ranges[0].first, 0x0000U);
+  EXPECT_EQ(calls[0].request.ranges[0].last, 0x007FU);
+  EXPECT_EQ(calls[0].request.ranges[1].first, 0x0080U);
+  EXPECT_EQ(calls[0].request.ranges[1].last, 0x00FFU);
+  EXPECT_EQ(calls[0].request.ranges[2].first, 0x2000U);
+  EXPECT_EQ(calls[0].request.ranges[2].last, 0x206FU);
+  EXPECT_EQ(calls[0].request.features, (std::vector<std::string>{"tnum"}));
+  EXPECT_EQ(files.at("fonts/regular.ttf"), "clean:subset:clean:regular");
+}
+
+TEST(ThemeFontsTest, PackingSubsetsToTheRangesAndFeaturesTheManifestDeclares) {
+  ThemeFiles files = DeclaredFiles(
+      R"("unicodeRanges":["U+0041-005A","U+20AC"],"features":["liga","kern"],)");
+  const FakeSanitiser sanitiser;
+  std::vector<Diagnostic> diagnostics;
+  std::vector<SubsetCall> calls;
+  ASSERT_TRUE(RewriteThemeFonts(files, sanitiser, FontMode::kPack, Identity(),
+                                Recording(calls), diagnostics));
+  ASSERT_EQ(calls.size(), 1U);
+  ASSERT_EQ(calls[0].request.ranges.size(), 2U);
+  EXPECT_EQ(calls[0].request.ranges[0].first, 0x41U);
+  EXPECT_EQ(calls[0].request.ranges[0].last, 0x5AU);
+  EXPECT_EQ(calls[0].request.ranges[1].first, 0x20ACU);
+  EXPECT_EQ(calls[0].request.ranges[1].last, 0x20ACU);
+  EXPECT_EQ(calls[0].request.features,
+            (std::vector<std::string>{"kern", "liga", "tnum"}));
+}
+
+TEST(ThemeFontsTest, ARuntimeRewriteNeverSubsets) {
+  ThemeFiles files = DeclaredFiles("");
+  const FakeSanitiser sanitiser;
+  std::vector<Diagnostic> diagnostics;
+  std::vector<SubsetCall> calls;
+  ASSERT_TRUE(RewriteThemeFonts(files, sanitiser, FontMode::kRuntime,
+                                Identity(), Recording(calls), diagnostics));
+  EXPECT_TRUE(calls.empty());
+  EXPECT_EQ(files.at("fonts/regular.ttf"), "clean:regular");
+}
+
+TEST(ThemeFontsTest, AFailedSubsetIsAnErrorAndLeavesTheFaceUntouched) {
+  ThemeFiles files = DeclaredFiles("");
+  const FakeSanitiser sanitiser;
+  std::vector<Diagnostic> diagnostics;
+  const FontSubsetter failing = [](std::string_view, const FontSubsetRequest&) {
+    return FontSubsetOutcome{
+        .ok = false, .bytes = {}, .message = "no glyphs", .reserved_names = {}};
+  };
+  EXPECT_FALSE(RewriteThemeFonts(files, sanitiser, FontMode::kPack, Identity(),
+                                 failing, diagnostics));
+  EXPECT_TRUE(HasRule(diagnostics, "theme.font.subset"));
+  EXPECT_EQ(files.at("fonts/regular.ttf"), "regular");
+}
+
+TEST(ThemeFontsTest, AReservedFontNameInTheSubsetIsReportedAsAWarning) {
+  ThemeFiles files = DeclaredFiles("");
+  const FakeSanitiser sanitiser;
+  std::vector<Diagnostic> diagnostics;
+  std::vector<SubsetCall> calls;
+  ASSERT_TRUE(RewriteThemeFonts(files, sanitiser, FontMode::kPack, Identity(),
+                                Recording(calls, {"Example Sans"}),
+                                diagnostics));
+  EXPECT_TRUE(
+      HasRule(diagnostics, "theme.font.reserved_name", Severity::kWarning));
 }
 
 }
