@@ -21,7 +21,7 @@ extern "C" {
 #define LUX_PLAY_ABORT 3
 
 #define LUX_UI_VIEW_MODEL_SECTION_COUNT 6U
-#define LUX_UI_SECTION_COUNT 12U
+#define LUX_UI_SECTION_COUNT 14U
 #define LUX_TIMED_METADATA_EMSG 0U
 #define LUX_TIMED_METADATA_ID3 1U
 #define LUX_AD_RESTRICTION_SEEK 0U
@@ -246,6 +246,15 @@ typedef struct lux_ui_config {
   uint32_t layout;
   uint32_t right_to_left;
 } lux_ui_config;
+
+typedef struct lux_ui_contexts {
+  uint32_t struct_size;
+  uint32_t scheme;
+  uint32_t contrast;
+  uint32_t density;
+  uint32_t motion;
+  uint32_t dynamic_range;
+} lux_ui_contexts;
 
 typedef struct lux_ui_intent {
   uint32_t struct_size;
@@ -474,6 +483,9 @@ lux_status lux_ui_dispatch_key(lux_ui_handle ui, const char* key,
                                size_t key_size, uint8_t* handled);
 lux_status lux_ui_notify_presentation(lux_ui_handle ui, uint32_t presentation);
 lux_status lux_ui_report_gamut(lux_ui_handle ui, uint32_t gamut);
+lux_status lux_ui_report_contexts(lux_ui_handle ui,
+                                  const lux_ui_contexts* contexts);
+
 lux_status lux_ui_report_ad_event(lux_ui_handle ui,
                                   const lux_ui_ad_event* event);
 lux_status lux_ui_take_frame(lux_ui_handle ui, lux_ui_frame* frame);

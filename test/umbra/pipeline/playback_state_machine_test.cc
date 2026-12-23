@@ -447,6 +447,14 @@ class MachineTest : public ::testing::Test {
     source_->first_sample_ms = 14000;
   }
 
+  std::vector<MediaTime> SeeksAfterJoin() {
+    std::vector<MediaTime> seeks = Fake()->Seeks();
+    if (!seeks.empty()) {
+      seeks.erase(seeks.begin());
+    }
+    return seeks;
+  }
+
   void ToLiveReady(const LivePolicy& policy = {}) {
     LoadLive(policy);
     Open();
@@ -5759,18 +5767,57 @@ TEST_F(MachineTest, ALiveSourceJoinsAtItsStartPositionInsideTheWindow) {
                                 .seekable = penumbra::TimeRange{
                                     .start = MediaTime::Zero(),
                                     .end = MediaTime::FromSeconds(20)}}));
-  EXPECT_TRUE(Fake()->Seeks().empty());
 }
 
-TEST_F(MachineTest, TheJoinPositionHoldsUntilThePortClockAnchors) {
+TEST_F(MachineTest, ALiveJoinSeeksThePortAndNotTheSource) {
+  LoadLive();
+  Open();
+  EXPECT_EQ(Fake()->Seeks(),
+            std::vector<MediaTime>{MediaTime::FromSeconds(14)});
+  EXPECT_TRUE(source_->seeks.empty());
+  EXPECT_EQ(CurrentMs(), 14000);
+  const Names names = Pull();
+  EXPECT_EQ(Count(names, "seeking"), 0U);
+  EXPECT_EQ(Count(names, "seeked"), 0U);
+}
+
+TEST_F(MachineTest, ALiveJoinFeedsThePortFromTheSourceItDidNotSeek) {
+  ToLivePlaying();
+  EXPECT_EQ(Fake()->Seeks().size(), 1U);
+  ASSERT_FALSE(WrittenMs(kVideoTrack, 0).empty());
+  EXPECT_EQ(WrittenMs(kVideoTrack, 0).front(), 14000);
+  ASSERT_FALSE(WrittenMs(kAudioTrack, 0).empty());
+  EXPECT_EQ(WrittenMs(kAudioTrack, 0).front(), 14000);
+}
+
+TEST_F(MachineTest, ALiveJoinNearTheWindowStartDoesNotFallBackToZero) {
+  LoadLive();
+  source_->description.start_position = MediaTime::FromSeconds(1);
+  source_->first_sample_ms = 1000;
+  Open();
+  EXPECT_EQ(Fake()->Seeks(), std::vector<MediaTime>{MediaTime::FromSeconds(1)});
+  EXPECT_EQ(CurrentMs(), 1000);
+}
+
+TEST_F(MachineTest, APortThatCannotSeekToTheJoinPositionFailsTheLoad) {
+  LoadLive();
+  port_.FailNextPlayerSeek(absl::InternalError("seek refused"));
+  Open();
+  EXPECT_EQ(Count(Pull(), "error"), 1U);
+  EXPECT_EQ(port_.PlayersCreated(), 1U);
+}
+
+TEST_F(MachineTest, ThePositionAfterALiveJoinFollowsThePortClock) {
   ToLiveReady();
   EXPECT_EQ(CurrentMs(), 14000);
-  SetMediaTime(9000);
-  EXPECT_EQ(CurrentMs(), 14000);
-  SetMediaTime(12500);
-  EXPECT_EQ(CurrentMs(), 12500);
-  SetMediaTime(11000);
-  EXPECT_EQ(CurrentMs(), 11000);
+  SetMediaTime(14500);
+  EXPECT_EQ(CurrentMs(), 14500);
+}
+
+TEST_F(MachineTest, AJoinThatPlayedOnceWarnsWhenItFallsBehind) {
+  ToLivePlaying();
+  PublishLive(Window(40, 60));
+  EXPECT_EQ(Count(Pull(), "warning"), 1U);
 }
 
 TEST_F(MachineTest, ARequestedStartBeatsTheLiveJoinPosition) {
@@ -5781,8 +5828,7 @@ TEST_F(MachineTest, ARequestedStartBeatsTheLiveJoinPosition) {
   source_->description.start_position = MediaTime::FromSeconds(14);
   Seek(5000);
   Open();
-  ASSERT_FALSE(Fake()->Seeks().empty());
-  EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(5));
+  EXPECT_EQ(Fake()->Seeks(), std::vector<MediaTime>{MediaTime::FromSeconds(5)});
   Do([this] { EXPECT_FALSE(machine_->IsAtLiveEdge()); });
 }
 
@@ -5830,7 +5876,7 @@ TEST_F(MachineTest, APausedPlayheadLosesTheLiveEdgeWithoutBeingMoved) {
   const Names names = Pull();
   EXPECT_EQ(Count(names, "liveedgechange"), 0U);
   EXPECT_EQ(Count(names, "warning"), 0U);
-  EXPECT_TRUE(Fake()->Seeks().empty());
+  EXPECT_TRUE(SeeksAfterJoin().empty());
   EXPECT_EQ(CurrentMs(), 14000);
 }
 
@@ -5853,9 +5899,9 @@ TEST_F(MachineTest, ResumingBehindTheWindowAfterAnImmediatePauseWarns) {
   Pause();
   PublishLive(Window(40, 60));
   Pull();
-  ASSERT_TRUE(Fake()->Seeks().empty());
+  ASSERT_TRUE(SeeksAfterJoin().empty());
   StartPlayback();
-  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  ASSERT_EQ(SeeksAfterJoin().size(), 1U);
   EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(42));
   Pull();
   const MediaEvent& event = PulledEvent("warning");
@@ -5869,9 +5915,9 @@ TEST_F(MachineTest, ResumingBehindTheWindowSeeksPastItsStartAndWarns) {
   Pause();
   PublishLive(Window(40, 60));
   Pull();
-  ASSERT_TRUE(Fake()->Seeks().empty());
+  ASSERT_TRUE(SeeksAfterJoin().empty());
   StartPlayback();
-  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  ASSERT_EQ(SeeksAfterJoin().size(), 1U);
   EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(42));
   const Names names = WithoutTimeUpdates(Pull());
   const auto warning = std::ranges::find(names, "warning");
@@ -5893,11 +5939,11 @@ TEST_F(MachineTest, ResumingBehindTheWindowSeeksPastItsStartAndWarns) {
 TEST_F(MachineTest, FallingBehindTheWindowWhilePlayingRecoversAtOnce) {
   ToLivePlaying();
   PublishLive(Window(40, 60));
-  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  ASSERT_EQ(SeeksAfterJoin().size(), 1U);
   EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(42));
   EXPECT_EQ(Count(Pull(), "warning"), 1U);
   PublishLive(Window(42, 62));
-  EXPECT_EQ(Fake()->Seeks().size(), 1U);
+  EXPECT_EQ(SeeksAfterJoin().size(), 1U);
   EXPECT_EQ(Count(Pull(), "warning"), 0U);
 }
 
@@ -5906,7 +5952,7 @@ TEST_F(MachineTest, TheSeekToLivePolicyRecoversAtTheLivePosition) {
                  .live_edge_threshold = penumbra::TimeDelta::FromSeconds(5),
                  .recovery = LiveBehindWindowRecovery::kSeekToLive});
   PublishLive(Window(40, 60));
-  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  ASSERT_EQ(SeeksAfterJoin().size(), 1U);
   EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(54));
   const Names names = Pull();
   EXPECT_EQ(Count(names, "warning"), 1U);
@@ -5940,9 +5986,9 @@ TEST_F(MachineTest, AJoinThatNeverStartedGoesToTheLivePositionSilently) {
   ToLiveReady();
   PublishLive(Window(40, 60));
   Pull();
-  ASSERT_TRUE(Fake()->Seeks().empty());
+  ASSERT_TRUE(SeeksAfterJoin().empty());
   StartPlayback();
-  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  ASSERT_EQ(SeeksAfterJoin().size(), 1U);
   EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(54));
   EXPECT_EQ(Count(Pull(), "warning"), 0U);
 }
@@ -5960,7 +6006,7 @@ TEST_F(MachineTest, WithoutDvrTheSeekableRangeIsTheLiveRegion) {
   PublishLive(Window(10, 30));
   Pull();
   StartPlayback();
-  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  ASSERT_EQ(SeeksAfterJoin().size(), 1U);
   EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(19));
   EXPECT_EQ(Count(Pull(), "warning"), 1U);
   Seek(0);
@@ -6109,7 +6155,7 @@ TEST_F(LiveCatchUpTest, APlayheadAtTheTargetKeepsNormalSpeed) {
   Advance(250);
   EXPECT_EQ(PortRate(), 1.0);
   EXPECT_EQ(CatchUpRate(), 1.0);
-  EXPECT_TRUE(Fake()->Seeks().empty());
+  EXPECT_TRUE(SeeksAfterJoin().empty());
 }
 
 TEST_F(LiveCatchUpTest, APlayheadBehindTheTargetSpeedsUpInsideTheBand) {
@@ -6118,7 +6164,7 @@ TEST_F(LiveCatchUpTest, APlayheadBehindTheTargetSpeedsUpInsideTheBand) {
   EXPECT_NEAR(PortRate(), 1.03, 1e-9);
   EXPECT_NEAR(CatchUpRate(), 1.03, 1e-9);
   EXPECT_EQ(AppRate(), 1.0);
-  EXPECT_TRUE(Fake()->Seeks().empty());
+  EXPECT_TRUE(SeeksAfterJoin().empty());
 }
 
 TEST_F(LiveCatchUpTest, APlayheadAheadOfTheTargetSlowsDownInsideTheBand) {
@@ -6164,10 +6210,10 @@ TEST_F(LiveCatchUpTest, AHeldCatchUpDoesNotSeekToTheLivePosition) {
   SetMediaTime(6000);
   Advance(250);
   Advance(250);
-  EXPECT_TRUE(Fake()->Seeks().empty());
+  EXPECT_TRUE(SeeksAfterJoin().empty());
   Do([this] { machine_->HoldLiveCatchUp(false); });
   Advance(250);
-  ASSERT_FALSE(Fake()->Seeks().empty());
+  ASSERT_FALSE(SeeksAfterJoin().empty());
 }
 
 TEST_F(LiveCatchUpTest, ANewLoadReleasesTheHold) {
@@ -6181,7 +6227,7 @@ TEST_F(LiveCatchUpTest, ANewLoadReleasesTheHold) {
 TEST_F(LiveCatchUpTest, ADriftBeyondTheMaximumSeeksToTheLivePosition) {
   ToLivePlayingAt(6000);
   Advance(250);
-  ASSERT_FALSE(Fake()->Seeks().empty());
+  ASSERT_FALSE(SeeksAfterJoin().empty());
   EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(14));
   EXPECT_EQ(CatchUpRate(), 1.0);
   EXPECT_EQ(Count(Pull(), "seeking"), 1U);
@@ -6190,12 +6236,12 @@ TEST_F(LiveCatchUpTest, ADriftBeyondTheMaximumSeeksToTheLivePosition) {
 TEST_F(LiveCatchUpTest, ASeekToTheLiveEdgeIsNotRepeatedWithinTheCooldown) {
   ToLivePlayingAt(6000);
   Advance(250);
-  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  ASSERT_EQ(SeeksAfterJoin().size(), 1U);
   SetMediaTime(6000);
   PortState(PlayerState::kPresenting);
   Advance(250);
   Advance(250);
-  EXPECT_EQ(Fake()->Seeks().size(), 1U);
+  EXPECT_EQ(SeeksAfterJoin().size(), 1U);
 }
 
 TEST_F(LiveCatchUpTest, TheAppSeekingAwayStopsTheCatchUp) {
@@ -6205,10 +6251,10 @@ TEST_F(LiveCatchUpTest, TheAppSeekingAwayStopsTheCatchUp) {
   Pull();
   SetMediaTime(2000);
   PortState(PlayerState::kPresenting);
-  const size_t seeks = Fake()->Seeks().size();
+  const size_t seeks = SeeksAfterJoin().size();
   Advance(250);
   Advance(250);
-  EXPECT_EQ(Fake()->Seeks().size(), seeks);
+  EXPECT_EQ(SeeksAfterJoin().size(), seeks);
   EXPECT_EQ(CatchUpRate(), 1.0);
   EXPECT_EQ(PortRate(), 1.0);
 }
@@ -6232,10 +6278,10 @@ TEST_F(LiveCatchUpTest, APausedViewerFarBehindIsNotPulledBackToLive) {
   SetMediaTime(2000);
   StartPlayback();
   PortState(PlayerState::kPresenting);
-  const size_t seeks = Fake()->Seeks().size();
+  const size_t seeks = SeeksAfterJoin().size();
   Advance(250);
   Advance(250);
-  EXPECT_EQ(Fake()->Seeks().size(), seeks);
+  EXPECT_EQ(SeeksAfterJoin().size(), seeks);
   EXPECT_EQ(CatchUpRate(), 1.0);
 }
 
@@ -6301,7 +6347,7 @@ TEST_F(LiveCatchUpTest, TheEdgeEstimateGrowsBetweenPublishedSteps) {
     Advance(250);
   }
   EXPECT_EQ(PortRate(), 1.0);
-  EXPECT_TRUE(Fake()->Seeks().empty());
+  EXPECT_TRUE(SeeksAfterJoin().empty());
 }
 
 class LiveCatchUpConvergenceTest : public LiveCatchUpTest,
@@ -6361,7 +6407,7 @@ TEST_P(LiveCatchUpConvergenceTest, ConvergesWhileTheLiveWindowMoves) {
       EXPECT_EQ(PortRate(), 1.0);
     }
   }
-  EXPECT_TRUE(Fake()->Seeks().empty());
+  EXPECT_TRUE(SeeksAfterJoin().empty());
   const auto final_edge_ms = static_cast<double>(kInitialEdgeMs + kRunMs);
   EXPECT_NEAR(final_edge_ms - playhead_ms, kTargetMs, kToleranceMs);
 }
@@ -6375,7 +6421,7 @@ TEST_F(LiveCatchUpTest, AMachineWithoutAClockNeverChangesTheRate) {
   Advance(250);
   Advance(250);
   EXPECT_EQ(PortRate(), 1.0);
-  EXPECT_TRUE(Fake()->Seeks().empty());
+  EXPECT_TRUE(SeeksAfterJoin().empty());
 }
 
 TEST_F(LiveCatchUpTest, ALiveStreamThatBecomesFiniteReleasesTheCatchUpRate) {

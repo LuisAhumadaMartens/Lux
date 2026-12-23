@@ -193,13 +193,42 @@ enum class LuxUiSection(val value: UInt) {
   ThemeIcons(8u),
   ThemeAnimations(9u),
   ThemeSurfaces(10u),
-  Size(11u),
+  Layout(11u),
+  Progress(12u),
+  Size(13u),
 }
 
 enum class LuxUiGamut(val value: UInt) {
   Srgb(0u),
   DisplayP3(1u),
   Rec2020(2u),
+}
+
+enum class LuxUiScheme(val value: UInt) {
+  Dark(0u),
+  Light(1u),
+}
+
+enum class LuxUiContrast(val value: UInt) {
+  Standard(0u),
+  High(1u),
+}
+
+enum class LuxUiDensity(val value: UInt) {
+  Desktop(0u),
+  Phone(1u),
+  Tablet(2u),
+  Tv(3u),
+}
+
+enum class LuxUiMotion(val value: UInt) {
+  Full(0u),
+  Reduced(1u),
+}
+
+enum class LuxUiDynamicRange(val value: UInt) {
+  Sdr(0u),
+  Hdr(1u),
 }
 
 enum class LuxUiPresentation(val value: UInt) {

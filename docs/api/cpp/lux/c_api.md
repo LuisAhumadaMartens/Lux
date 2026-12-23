@@ -100,8 +100,8 @@ build without the UI module exports the same functions, and each of them
 returns `LUX_STATUS_UNSUPPORTED`.
 
 A renderer sends input with `lux_ui_dispatch` and `lux_ui_dispatch_key`, and
-reports the platform's presentation mode with `lux_ui_notify_presentation` and the widest colour gamut it shows with
-`lux_ui_report_gamut`. A host
+reports the platform's presentation mode with `lux_ui_notify_presentation`, the widest colour gamut it shows with
+`lux_ui_report_gamut` and its scheme, contrast, density, motion and dynamic range with `lux_ui_report_contexts`. A host
 whose ad provider it runs itself reports that provider's events with `lux_ui_report_ad_event`. An
 application adds its own controls with `lux_ui_register_control` and changes
 them with `lux_ui_update_control`.
@@ -484,6 +484,32 @@ The layout of the renderer's surface, as a `LUX_UI_LAYOUT_*` value.
 Set to 1 for a right-to-left interface locale or 0 for a left-to-right locale. Menus follow this direction.
 The modes section reports the effective control bar direction after applying `ui.controls.rtl_layout`.
 
+\struct lux_ui_contexts
+What a renderer shows, so the theme resolves the matching token overlays. Every member except `struct_size` is zero for
+a dark, standard contrast, desktop, full motion, standard dynamic range renderer.
+
+\typedef lux_ui_contexts
+The UI contexts structure.
+
+\var lux_ui_contexts::struct_size
+The size in bytes of the structure, covering at least `dynamic_range`.
+
+\var lux_ui_contexts::scheme
+The colour scheme, as a `LUX_UI_SCHEME_*` value. A theme that does not offer it keeps its default scheme.
+
+\var lux_ui_contexts::contrast
+The contrast preference, as a `LUX_UI_CONTRAST_*` value.
+
+\var lux_ui_contexts::density
+The device density, as a `LUX_UI_DENSITY_*` value.
+
+\var lux_ui_contexts::motion
+The motion preference, as a `LUX_UI_MOTION_*` value. The `ui.motion.reduce` setting overrides it when it is `always` or
+`never`.
+
+\var lux_ui_contexts::dynamic_range
+The dynamic range of the display, as a `LUX_UI_DYNAMIC_RANGE_*` value.
+
 \struct lux_ui_intent
 One input for the UI state machine: a kind and its two scalar operands.
 
@@ -550,8 +576,8 @@ passes the size of its own structure.
 
 \var lux_ui_frame::changed_sections
 A bit mask in which bit `s` is set when the version of section `s` differs from the previous take. Only the sections that
-`struct_size` covers appear. The first take sets the bit of every view model section and of the size section, and of every
-theme section once the UI has a theme.
+`struct_size` covers appear. The first take sets the bit of every view model section and of the layout, progress and size
+sections, and of every theme section once the UI has a theme.
 
 \var lux_ui_frame::now_us
 The UI clock at the take, in microseconds.
@@ -831,7 +857,7 @@ The URL player cannot play the source type.
 
 \def LUX_UI_VIEW_MODEL_SECTION_COUNT
 The number of view model sections, which are the first entries of `lux_ui_frame::section_versions`. The sections that
-the theme adds follow them, and `LUX_UI_SECTION_SIZE` follows those.
+the theme adds follow them, then the layout, progress and size sections.
 
 \def LUX_UI_SECTION_COUNT
 The number of UI sections, which is the length of `lux_ui_frame::section_versions`. A renderer built against an earlier
@@ -896,9 +922,15 @@ motion context, with every colour in the selected palette.
 \def LUX_UI_SECTION_THEME_SURFACES
 Select the theme surfaces section: every surface and filter stack of the theme, with every colour in the selected palette.
 
+\def LUX_UI_SECTION_LAYOUT
+The `layout` section of the view model: the regions, rows and items of the theme layout in use.
+
+\def LUX_UI_SECTION_PROGRESS
+The `progress` section of the view model: the track, time display and idle state.
+
 \def LUX_UI_SECTION_SIZE
 Select the size section: whether the preferred aspect ratio applies, the sizing mode, whether the ratio is latched from the
-picture, and the ratio as two integers. It follows the theme sections so that the numbers of the earlier sections stay
+picture, and the ratio as two integers. It follows the progress section so that the numbers of the earlier sections stay
 as they were.
 
 \def LUX_UI_GAMUT_SRGB
@@ -909,6 +941,42 @@ The display and the renderer show Display P3.
 
 \def LUX_UI_GAMUT_REC2020
 The display and the renderer show Rec. 2020.
+
+\def LUX_UI_SCHEME_DARK
+The dark colour scheme.
+
+\def LUX_UI_SCHEME_LIGHT
+The light colour scheme.
+
+\def LUX_UI_CONTRAST_STANDARD
+Standard contrast.
+
+\def LUX_UI_CONTRAST_HIGH
+High contrast.
+
+\def LUX_UI_DENSITY_DESKTOP
+The desktop density.
+
+\def LUX_UI_DENSITY_PHONE
+The phone density.
+
+\def LUX_UI_DENSITY_TABLET
+The tablet density.
+
+\def LUX_UI_DENSITY_TV
+The television density.
+
+\def LUX_UI_MOTION_FULL
+Full motion.
+
+\def LUX_UI_MOTION_REDUCED
+Reduced motion.
+
+\def LUX_UI_DYNAMIC_RANGE_SDR
+A standard dynamic range display.
+
+\def LUX_UI_DYNAMIC_RANGE_HDR
+A high dynamic range display.
 
 \def LUX_UI_AD_EVENT_BREAK_START
 A linear ad break started and the content is held. The UI enters ad mode.
@@ -1678,6 +1746,15 @@ Returns `LUX_STATUS_INVALID_ARGUMENT` when `section` is not a `LUX_UI_SECTION_*`
 for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and
 `LUX_STATUS_UNSUPPORTED` in a build without the UI module, which also sets `*json_size` to zero. A theme section of a UI
 with no theme also returns `LUX_STATUS_UNSUPPORTED` and sets `*json_size` to zero.
+
+\fn lux_status lux_ui_report_contexts(lux_ui_handle ui, const lux_ui_contexts* contexts)
+Reports what the renderer shows.
+
+The theme sections resolve again with the overlays of the reported contexts, so take a frame after the call. A report
+made while the UI has no theme applies when the theme attaches.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or short structure or a value outside its set. Returns
+`LUX_STATUS_UNSUPPORTED` when the attached theme cannot be resolved for the contexts, which keeps the previous ones.
 
 \fn lux_status lux_ui_report_gamut(lux_ui_handle ui, uint32_t gamut)
 Reports the widest colour gamut that both the display and the renderer support.

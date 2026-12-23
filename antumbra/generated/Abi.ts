@@ -191,13 +191,42 @@ export enum LuxUiSection {
   ThemeIcons = 8,
   ThemeAnimations = 9,
   ThemeSurfaces = 10,
-  Size = 11,
+  Layout = 11,
+  Progress = 12,
+  Size = 13,
 }
 
 export enum LuxUiGamut {
   Srgb = 0,
   DisplayP3 = 1,
   Rec2020 = 2,
+}
+
+export enum LuxUiScheme {
+  Dark = 0,
+  Light = 1,
+}
+
+export enum LuxUiContrast {
+  Standard = 0,
+  High = 1,
+}
+
+export enum LuxUiDensity {
+  Desktop = 0,
+  Phone = 1,
+  Tablet = 2,
+  Tv = 3,
+}
+
+export enum LuxUiMotion {
+  Full = 0,
+  Reduced = 1,
+}
+
+export enum LuxUiDynamicRange {
+  Sdr = 0,
+  Hdr = 1,
 }
 
 export enum LuxUiPresentation {
