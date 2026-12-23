@@ -221,6 +221,7 @@ region, so a timer that was overtaken (a short stall that resolved, an auto-hide
 | `kAutoHide` | The chrome starts auto-hiding. Activity moves the deadline and arms no new timer. | Hides the chrome, or re-arms for the remaining time when the deadline moved. |
 | `kSpinner` | Entering `Loading` or `Buffering`. | Shows the spinner, so a stall shorter than `spinner_delay_ms` never flickers. |
 | `kValueText` | Playback starts and after each fire. | Samples the seek slider's value text every 5 seconds, so a screen reader does not chatter. |
+| `kLateFrame` | The host reports a late frame (`FrameLate`). Each report re-arms it and takes the newer generation. | Ends the two-second hold during which animations give way. |
 
 Tests use `Harness` (`test/umbra/ui/harness.h`), which applies `StartTimer` effects on a `FakeTickClock` and fires
 them in order as the clock advances. Nothing sleeps.
@@ -233,7 +234,8 @@ them in order as the clock advances. Nothing sleeps.
 chrome, ad mode with its phase, input owner, skip owner and state, countdown and pod position, presentation, the PiP state (`suspended`, `held`, `restore`,
 `captions_mirrored`), layout direction). It holds no display text.
 Labels, value text and announcements are string keys with typed arguments. A seventh, **layout**, carries the theme's
-regions, rows and items when the configuration names one; see [Theme layouts](#theme-layouts).
+regions, rows and items when the configuration names one; see [Theme layouts](#theme-layouts). An eighth,
+**animations**, publishes the slot starts and loops of the theme; see [Animation slots](#animation-slots).
 
 - A step builds the next ViewModel and compares it with the published one. Nothing is published when nothing
   changed. When something changed, the machine calls the renderer's frame-request hook once, and the renderer calls
@@ -407,6 +409,46 @@ and is not yet one of the sections the C ABI projects.
   the current mode is not in the list. An empty list makes the intent a no-op. The viewer's choice lasts until
   `ui.time.mode` changes. Names in `ui.time.toggle` that are not time modes are ignored when the settings are read.
 
+### Animation slots
+
+`UiConfig::animated_slots` is a bit set of the slots the active theme assigns an animation to (ADR-0069, "Animation").
+The bit for a slot is `AnimationSlotBit(slot)`. It is empty by default, so a theme with no animations publishes no slot
+starts and no loops. The theme layer fills it from the resolved theme; the player never names a preset.
+
+When a reduction changes what a slot reflects, the machine appends an `AnimationStart` to `UiState::animations`. A start
+holds a sequence number, the slot, the direction, whether horizontal offsets are mirrored, the UI clock time, the control
+the slot targets and the outgoing and incoming icon tokens. The renderer plays the animation on its own clock. An
+in-between frame is never a snapshot.
+
+| Slot | Starts when | Direction |
+|------|-------------|-----------|
+| `controls.show`, `controls.hide` | The chrome becomes visible or hidden. | Forwards. |
+| `playPause` | The icon of the play control changes. | Forwards when it becomes `pause`, backwards when it becomes `play`. |
+| `volume` | The icon of the mute control changes. | Forwards, with `from` and `to`. |
+| `captionsToggle` | The driver reports captions switched by the user (`CaptionsChanged` with `animate`). | Forwards for on, backwards for off. |
+| `fullscreenToggle` | The presentation enters or leaves full screen. | Forwards entering, backwards leaving. |
+| `seek` | A step seek (`SeekSteps`) the machine accepts. | Forwards, mirrored for a backward seek. |
+| `scrub` | Scrubbing starts or ends. | Forwards starting, backwards ending. |
+| `error` | The playback region enters `Error`. | Forwards. |
+
+`loading` and `buffering` are loops. The section lists them in `loops` while the spinner shows.
+
+Starts wait in a queue of at most 32, newest kept, until the renderer has read them. Reading a snapshot marks its
+starts as delivered, and the next snapshot omits them, so each start is published once. The section's `version`
+increases only when a start arrives or a loop begins or ends.
+
+Nothing starts while the controls are hidden or the player is not visible, whether it is backgrounded
+(`AnimationEnvironmentChanged` with `visible` false) or in picture-in-picture, except `loading`, `buffering` and
+`error`; `controls.show` and `controls.hide` are the transition itself and start whenever the player is visible.
+
+The section's `give_way` flag is set under low memory, power saving or thermal pressure
+(`AnimationEnvironmentChanged`), and for two seconds after each `FrameLate`. While it is set, every start carries
+`at_end`, which asks the renderer to jump to the end state, and every loop carries `static_icon`, which asks for the
+static icon.
+
+The animation section is not yet one of the sections the C ABI projects; the projection belongs to the theming
+programme's C ABI issue.
+
 ### Right-to-left controls
 
 In an Arabic or Hebrew interface, the play button starts on the right and elapsed time fills the seek bar from
@@ -530,7 +572,8 @@ serialiser are listed in [UI projection](ui-projection.md#tests).
 
 - **Behaviour tests** cover auto-hide, the spinner delay, the error panel, scrubbing and the seek preview, the
   playhead, frame coalescing, section versions, announcements, menus, ad mode, focus, custom controls, the keyboard
-  map and presentation.
+  map and presentation. `animation_test.cc` covers each animation slot's trigger and direction, the give-way
+  conditions, hidden controls and a theme with no animations.
 - **Golden tests** replay a scripted scenario of intents, engine events and clock advances for each of 40 states and
   compare the effects and the final snapshot, as JSON, with `test/umbra/ui/golden/<scenario>.json`. A missing golden
   is written and the test fails, so review and commit the new file. To change one on purpose, delete it and rerun.

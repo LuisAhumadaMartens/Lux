@@ -10,6 +10,7 @@ lux_target_options(umbra_ui_test_support)
 lux_disable_exceptions(umbra_ui_test_support)
 
 add_executable(umbra_ui_unittests
+  animation_test.cc
   behavior_test.cc
   driver_test.cc
   fuzz_test.cc

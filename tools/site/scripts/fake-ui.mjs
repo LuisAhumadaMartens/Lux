@@ -122,6 +122,10 @@ export class FakeLuxUi extends EventTarget {
     this.calls.push(["presentation", mode]);
   }
 
+  reportAdEvent(event) {
+    this.calls.push(["ad", event.type]);
+  }
+
   registerControl(control) {
     this.calls.push(["register", control.name]);
     return 64 + this.calls.filter((call) => call[0] === "register").length - 1;
