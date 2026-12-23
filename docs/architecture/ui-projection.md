@@ -290,7 +290,7 @@ added later:
 
 - `section_versions[s]` is the version of section `s` (`LUX_UI_SECTION_*`) in the pinned snapshot.
 - Bit `s` of `changed_sections` is set when that version differs from the previous take. The first take sets the
-  six view model bits, and the three theme bits once the UI has a theme.
+  six view model bits and the three theme bits.
 - A caller sets `struct_size` to the size of the structure it was built with, and the call writes only what fits: the
   header and at least the six view model versions, and the theme versions when the caller has room for them. A
   renderer built before the theme sections therefore keeps working. It sees no theme bit and no theme version, and
@@ -409,9 +409,12 @@ resolved theme beside the view model. The sections follow the six view model sec
 `LUX_UI_SECTION_*`: `THEME_PALETTE` (6), `THEME_TOKENS` (7) and `THEME_ICONS` (8). Fonts, resolved animations, surfaces
 and filter stacks join them as later numbers when their resolved forms exist, and each is an addition like these.
 
-A UI with no theme has version zero for each theme section, never sets a theme bit, and answers
-`lux_ui_read_section` for one with `LUX_STATUS_UNSUPPORTED` and a size of zero. The theme is attached by the code that
-creates the UI. The C ABI has no call that loads one yet, because registering a bundle is a later change.
+`lux_ui_create` opens the theme before it returns: the embedded theme that `ui.theme.id` names, or the build's first
+theme when the setting is empty, with the entries of `ui.theme.options` ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md),
+"One resolver"). It fails with `LUX_STATUS_INVALID_ARGUMENT` when the build does not embed that theme, so a UI always
+has a theme and every theme section has a version of at least one. The C ABI has no call that loads another theme yet,
+because registering a bundle is a later change; `LUX_THEMES` fixes the embedded set at build time
+([embedding themes](theme-bundle.md#embedding-themes-in-the-build)).
 
 ### Version negotiation
 

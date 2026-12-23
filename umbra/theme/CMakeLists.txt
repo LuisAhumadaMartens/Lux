@@ -33,6 +33,7 @@ add_library(umbra_theme STATIC
   default_icons.cc
   folder.cc
   font_order.cc
+  library.cc
   manifest.cc
   manifest_animation.cc
   manifest_animation_assets.cc
@@ -63,3 +64,12 @@ lux_target_options(umbra_theme)
 lux_disable_exceptions(umbra_theme)
 install(TARGETS umbra_theme EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+
+if(LUX_BUILD_UI)
+  lux_embed_themes(umbra_embedded_themes FOLDERS ${LUX_THEME_FOLDERS})
+  set_target_properties(umbra_embedded_themes PROPERTIES
+    EXPORT_NAME "umbra::embedded_themes")
+  add_library(umbra::embedded_themes ALIAS umbra_embedded_themes)
+  install(TARGETS umbra_embedded_themes EXPORT LuxTargets
+    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+endif()

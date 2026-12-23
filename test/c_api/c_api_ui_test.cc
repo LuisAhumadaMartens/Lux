@@ -49,6 +49,7 @@ extern "C" int RunCUiConsumer(lux_handle player);
 namespace {
 
 constexpr uint32_t kAllSections = (1U << LUX_UI_VIEW_MODEL_SECTION_COUNT) - 1U;
+constexpr uint32_t kEverySection = (1U << LUX_UI_SECTION_COUNT) - 1U;
 constexpr uint32_t kViewModelFrameSize =
     static_cast<uint32_t>(offsetof(lux_ui_frame, section_versions) +
                           (LUX_UI_VIEW_MODEL_SECTION_COUNT * sizeof(uint64_t)));
@@ -384,7 +385,7 @@ TEST_F(CApiUiTest, TheFirstFrameReportsEverySection) {
   EXPECT_EQ(lux_ui_take_frame(ui, &small), LUX_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(lux_ui_take_frame(ui, nullptr), LUX_STATUS_INVALID_ARGUMENT);
   const lux_ui_frame first = Take(ui);
-  EXPECT_EQ(first.changed_sections, kAllSections);
+  EXPECT_EQ(first.changed_sections, kEverySection);
   for (uint32_t section = 0; section < LUX_UI_VIEW_MODEL_SECTION_COUNT;
        ++section) {
     const std::string text = Read(ui, section);
@@ -1179,6 +1180,13 @@ class CApiUiThemeTest : public CApiUiTest {
     return spaces;
   }
 
+  void SetThemeId(const std::string& id) const {
+    constexpr std::string_view kKey = "ui.theme.id";
+    ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
+                               id.data(), id.size()),
+              LUX_STATUS_OK);
+  }
+
   static constexpr uint32_t kThemeBits = (1U << LUX_UI_SECTION_THEME_PALETTE) |
                                          (1U << LUX_UI_SECTION_THEME_TOKENS) |
                                          (1U << LUX_UI_SECTION_THEME_ICONS);
@@ -1215,9 +1223,9 @@ TEST_F(CApiUiThemeTest, TheDocumentsStartWithTheirVersionAndSchema) {
   const lux_ui_frame frame = Take(ui);
   for (uint32_t section = LUX_UI_SECTION_THEME_PALETTE;
        section < LUX_UI_SECTION_COUNT; ++section) {
-    EXPECT_EQ(Version(frame, section), 1U) << section;
+    EXPECT_EQ(Version(frame, section), 2U) << section;
     const std::string text = Read(ui, section);
-    EXPECT_EQ(text.rfind("{\"version\":1,\"schema\":1,", 0), 0U) << text;
+    EXPECT_EQ(text.rfind("{\"version\":2,\"schema\":1,", 0), 0U) << text;
     EXPECT_EQ(text.find('\n'), std::string::npos);
     EXPECT_EQ(Parsed(text).Find("version") != nullptr, true);
   }
@@ -1406,31 +1414,57 @@ TEST_F(CApiUiThemeTest, AnAttachedThemeWithTheSameContentPublishesNothingNew) {
   EXPECT_EQ(Take(ui).changed_sections, 0U);
 }
 
-TEST_F(CApiUiThemeTest, WithoutAThemeTheThemeSectionsAreUnavailable) {
+TEST_F(CApiUiThemeTest, ANewUiCarriesTheBuildsDefaultTheme) {
   const lux_ui_handle ui = CreateUi();
   const lux_ui_frame frame = Take(ui);
-  EXPECT_EQ(frame.changed_sections, kAllSections);
+  EXPECT_EQ(frame.changed_sections, kEverySection);
   for (uint32_t section = LUX_UI_SECTION_THEME_PALETTE;
        section < LUX_UI_SECTION_COUNT; ++section) {
-    EXPECT_EQ(Version(frame, section), 0U);
-    size_t size = 7;
-    char byte = 0;
-    EXPECT_EQ(lux_ui_read_section(ui, section, &byte, &size),
-              LUX_STATUS_UNSUPPORTED)
-        << section;
-    EXPECT_EQ(size, 0U);
+    EXPECT_EQ(Version(frame, section), 1U) << section;
+    EXPECT_FALSE(Read(ui, section).empty()) << section;
   }
+  const Json palette = Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE));
+  EXPECT_EQ(StringOf(palette.Find("theme")), "cat.lux.theme.classic");
+  EXPECT_EQ(StringOf(palette.Find("palette")), "srgb");
   EXPECT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020), LUX_STATUS_OK);
-  EXPECT_EQ(Take(ui).changed_sections, 0U);
+  EXPECT_NE(Take(ui).changed_sections & (1U << LUX_UI_SECTION_THEME_PALETTE),
+            0U);
+  EXPECT_EQ(
+      StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("palette")),
+      "rec2020");
 }
 
-TEST_F(CApiUiThemeTest, AnUnusableFeedIsRefusedAndLeavesTheUiWithoutATheme) {
+TEST_F(CApiUiThemeTest, UiThemeIdNamingTheDefaultSelectsIt) {
+  SetThemeId("cat.lux.theme.classic");
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_EQ(
+      StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("theme")),
+      "cat.lux.theme.classic");
+}
+
+TEST_F(CApiUiThemeTest, UiThemeIdNamingNoEmbeddedThemeRefusesTheUi) {
+  SetThemeId("cat.lux.theme.missing");
+  lux_ui_config config{};
+  config.struct_size = sizeof(config);
+  lux_ui_handle ui = 9;
+  EXPECT_EQ(lux_ui_create(player_handle_, &config, &ui),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(ui, 0U);
+  SetThemeId("");
+  EXPECT_NE(CreateUi(), 0U);
+}
+
+TEST_F(CApiUiThemeTest, AnUnusableFeedIsRefusedAndKeepsTheBuildsDefaultTheme) {
   const lux_ui_handle ui = CreateUi();
   EXPECT_EQ(umbra::c_api::internal::AttachUiTheme(ui, nullptr),
             LUX_STATUS_UNSUPPORTED);
   EXPECT_EQ(umbra::c_api::internal::AttachUiTheme(0, MakeFeed()),
             LUX_STATUS_INVALID_HANDLE);
-  EXPECT_EQ(Take(ui).changed_sections, kAllSections);
+  EXPECT_EQ(Take(ui).changed_sections, kEverySection);
+  EXPECT_EQ(
+      StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("theme")),
+      "cat.lux.theme.classic");
 }
 
 TEST_F(CApiUiTest, APureCConsumerDrivesTheUi) {

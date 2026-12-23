@@ -62,7 +62,7 @@ int RunCUiConsumer(lux_handle player) {
 
   lux_ui_frame frame = {.struct_size = sizeof(frame)};
   if (lux_ui_take_frame(ui, &frame) != LUX_STATUS_OK ||
-      frame.changed_sections != (1u << LUX_UI_VIEW_MODEL_SECTION_COUNT) - 1u) {
+      frame.changed_sections != (1u << LUX_UI_SECTION_COUNT) - 1u) {
     return 2;
   }
   for (uint32_t section = 0; section < LUX_UI_VIEW_MODEL_SECTION_COUNT;
@@ -160,18 +160,26 @@ int RunCUiConsumer(lux_handle player) {
       text_size != 5 || memcmp(name, "share", 5) != 0) {
     return 17;
   }
-  size_t theme_size = 0;
   if (lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3) != LUX_STATUS_OK ||
       lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020 + 1) !=
           LUX_STATUS_INVALID_ARGUMENT) {
     return 18;
   }
+  const uint32_t palette_bit = 1u << LUX_UI_SECTION_THEME_PALETTE;
+  char* palette = NULL;
+  size_t palette_size = 0;
   if (lux_ui_take_frame(ui, &frame) != LUX_STATUS_OK ||
-      (frame.changed_sections >> LUX_UI_VIEW_MODEL_SECTION_COUNT) != 0 ||
-      lux_ui_read_section(ui, LUX_UI_SECTION_THEME_TOKENS, NULL, &theme_size) !=
-          LUX_STATUS_UNSUPPORTED ||
-      theme_size != 0) {
+      (frame.changed_sections & palette_bit) == 0 ||
+      ReadSection(ui, LUX_UI_SECTION_THEME_PALETTE, &palette, &palette_size) !=
+          0) {
     return 19;
+  }
+  const int themed =
+      Contains(palette, palette_size, "\"theme\":\"cat.lux.theme.classic\"") &&
+      Contains(palette, palette_size, "\"palette\":\"display-p3\"");
+  free(palette);
+  if (!themed) {
+    return 20;
   }
   if (lux_ui_destroy(ui) != LUX_STATUS_OK ||
       lux_ui_take_frame(ui, &frame) != LUX_STATUS_INVALID_HANDLE) {

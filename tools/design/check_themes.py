@@ -4,6 +4,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 THEMES = "themes"
@@ -88,6 +89,58 @@ def check_unlisted(root, entries):
     ]
 
 
+def bundle_path(root, folder):
+    return root / THEMES / f"{folder}.luxtheme"
+
+
+def check_bundles(root, entries):
+    problems = []
+    listed = {folder for _, folder in entries}
+    for _, folder in entries:
+        if (root / THEMES / folder).is_dir() and not bundle_path(root, folder).is_file():
+            problems.append(f"{THEMES}/{folder}.luxtheme is missing; run check_themes.py --tool <lux-theme> --update")
+    base = root / THEMES
+    for path in sorted(base.glob("*.luxtheme")):
+        if path.stem not in listed:
+            problems.append(f"{THEMES}/{path.name} has no listed theme folder")
+    return problems
+
+
+def pack(tool, directory, output):
+    return subprocess.run(
+        [tool, "pack", "--strict", "-o", str(output), str(directory)],
+        capture_output=True, text=True, check=False)
+
+
+def check_drift(root, entries, tool):
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        for _, folder in entries:
+            directory = root / THEMES / folder
+            committed = bundle_path(root, folder)
+            if not directory.is_dir() or not committed.is_file():
+                continue
+            output = pathlib.Path(scratch) / f"{folder}.luxtheme"
+            result = pack(tool, directory, output)
+            if result.returncode != 0 or not output.is_file():
+                problems.append(f"lux-theme pack {THEMES}/{folder} exited with {result.returncode}")
+            elif output.read_bytes() != committed.read_bytes():
+                problems.append(f"{THEMES}/{folder}.luxtheme is out of date; run check_themes.py --tool <lux-theme> --update")
+    return problems
+
+
+def update_bundles(root, entries, tool):
+    problems = []
+    for _, folder in entries:
+        directory = root / THEMES / folder
+        if not directory.is_dir():
+            continue
+        result = pack(tool, directory, bundle_path(root, folder))
+        if result.returncode != 0:
+            problems.append(f"lux-theme pack {THEMES}/{folder} exited with {result.returncode}")
+    return problems
+
+
 def check_with_tool(root, entries, tool):
     problems = []
     for _, folder in entries:
@@ -104,21 +157,33 @@ def check_with_tool(root, entries, tool):
     return problems
 
 
-def run(root, tool=None):
+def run(root, tool=None, update=False):
     entries, problems = read_index(root)
     problems.extend(check_entries(root, entries))
     if (root / THEMES).is_dir():
         problems.extend(check_unlisted(root, entries))
-    if tool is not None and not problems:
+    if problems:
+        return problems
+    if tool is not None:
         problems.extend(check_with_tool(root, entries, tool))
+        if problems:
+            return problems
+        if update:
+            return update_bundles(root, entries, tool)
+    problems.extend(check_bundles(root, entries))
+    if tool is not None and not problems:
+        problems.extend(check_drift(root, entries, tool))
     return problems
 
 
 def main(argv):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--tool", help="path to the lux-theme binary; checks every theme strictly")
+    parser.add_argument("--tool", help="path to the lux-theme binary; checks every theme strictly and its committed bundle for drift")
+    parser.add_argument("--update", action="store_true", help="with --tool, rewrite the committed bundles instead of checking them")
     arguments = parser.parse_args(argv)
-    problems = run(ROOT, arguments.tool)
+    if arguments.update and arguments.tool is None:
+        parser.error("--update needs --tool")
+    problems = run(ROOT, arguments.tool, arguments.update)
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0

@@ -267,6 +267,12 @@ a theme twice, or disagrees with the `id` in a manifest. It also rejects a folde
 does not list. With `--tool` it runs `lux-theme check --strict` on every listed theme and fails on any error. A
 contrast warning does not fail the check.
 
+Each official theme also has a committed bundle, `themes/<name>.luxtheme`, which is what `lux-theme pack --strict`
+writes for the folder. `check_themes.py` fails when a listed theme has no bundle or a bundle has no listed folder,
+and with `--tool` it packs every folder again and fails when the committed bytes differ, as the generated settings
+and tokens do. `python3 tools/design/check_themes.py --tool <lux-theme> --update` rewrites the bundles after an edit
+to a theme.
+
 The first official theme is `themes/classic/`. It holds the look that Lux shipped before themes, with no visual
 change: the primitive, semantic and component tokens and their five contexts in `tokens/`, one icon file for each
 replaceable icon in `icons/`, a two-row layout for desktop and mobile and a TV variant, and the settings that the
@@ -275,6 +281,28 @@ contract marks as required. `python3 tools/design/generate_theme_icons.py` write
 
 A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
 the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
+
+## Embedding themes in the build
+
+The CMake cache variable `LUX_THEMES` holds the theme folders a build embeds. Left unset it lists the folders of
+`themes/index.json` in order, so a release carries every official theme. The first folder is the build's default
+theme, which a UI selects when `ui.theme.id` is empty. Setting it to another list replaces the official themes. An
+empty list fails configuration when `LUX_BUILD_UI` is on, because a target with a renderer needs a theme.
+
+`lux_embed_themes` in `cmake/LuxThemes.cmake` turns the list into the static library `umbra::embedded_themes`. It takes
+the committed bundle of an official folder as it is, so an ordinary build runs no tool. Any other folder is packed at
+build time with `lux-theme`; a cross build passes a host copy as `LUX_THEME_TOOL`, and a configuration that has no
+tool fails with that advice. A folder with no `theme.json` or no `id`, or two folders with one `id`, fail
+configuration. The library holds one byte array for each bundle and `EmbeddedThemes()` returns the identifiers and
+bytes in list order.
+
+`ThemeLibrary` in `umbra/theme/library.h` takes those entries with `AddEmbedded`, keeps their order and reports each
+as `PublisherState::kEmbedded`. `Open` unpacks the bundle with `UnpackBundle`, creates a `ThemeResolver` with
+`ThemeResolver::Create` and returns the `ThemeFeed` of `MakeThemeFeed`, so an embedded theme follows the selection
+path that a runtime bundle will. An empty identifier opens the default theme. An unknown identifier gives
+`theme.library.unknown`, a repeated or empty entry `theme.library.embedded`, and a failed selection returns its
+diagnostics. `lux_ui_create` opens the theme that `ui.theme.id` and `ui.theme.options` name, and fails with
+`LUX_STATUS_INVALID_ARGUMENT` when the build does not embed it.
 
 ## Limits
 
@@ -334,3 +362,10 @@ from a folder on disk, compare its diagnostics with the expected ones, and pack 
 tests compare the mapping with reference vectors, and the resolver tests cover every rule in the sections above. The
 `theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_manifest_fuzzer` and `theme_svg_fuzzer` targets are described in
 the [fuzz README](../../test/fuzz/README.md).
+
+The library tests in `umbra_theme_unittests` cover default selection, identifiers, rejected entries and corrupt
+bundles. `umbra_embedded_themes_unittests` links a library built from the classic theme and a copy of it with
+another identifier. It checks the order, that the second theme is selectable, that the embedded bytes are the
+committed bundle, and that the embedded theme and the same bundle registered through `ThemeResolver::Create` give
+equal section bodies. The `lux_themes_selection.*` CTest cases run `test/build/themes/select_themes.cmake` for the
+default list, an explicit list and an empty list with and without a renderer.

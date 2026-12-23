@@ -23,9 +23,17 @@
 #include "umbra/c_api/ui_testing.h"
 #include "umbra/c_api/ui_theme.h"
 #include "umbra/player/events.h"
+#include "umbra/player/player.h"
+#include "umbra/player/settings_access.h"
 #include "umbra/player_ui/player_ui_adapter.h"
+#include "umbra/settings/settings_keys.h"
+#include "umbra/settings/store.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contract.h"
+#include "umbra/theme/embedded_themes.h"
+#include "umbra/theme/library.h"
 #include "umbra/theme/projection.h"
+#include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
@@ -434,6 +442,21 @@ std::optional<umbra::theme::Palette> ToPalette(uint32_t gamut) {
   }
 }
 
+std::unique_ptr<umbra::theme::ThemeFeed> OpenConfiguredTheme(
+    const umbra::player::Player& player) {
+  const umbra::settings::Snapshot snapshot =
+      umbra::player::internal::SettingsAccess::Snapshot(player.settings());
+  umbra::theme::ThemeLibrary library(umbra::theme::EmbeddedContract());
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  if (!library.AddEmbedded(umbra::theme::EmbeddedThemes(), diagnostics)) {
+    return nullptr;
+  }
+  umbra::theme::Selection selection;
+  selection.options = snapshot.Get(umbra::settings::kUiThemeOptions);
+  return library.Open(snapshot.Get(umbra::settings::kUiThemeId),
+                      std::move(selection), diagnostics);
+}
+
 void PublishTheme(ThemeState& theme) {
   const umbra::theme::SectionBodies& next = theme.feed->Bodies();
   for (std::size_t index = 0; index < next.size(); ++index) {
@@ -537,6 +560,11 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
       }
     }
   }
+  std::unique_ptr<umbra::theme::ThemeFeed> feed =
+      OpenConfiguredTheme(*bridge.player);
+  if (feed == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
   auto context = std::make_shared<UiContext>();
   context->player = player;
   context->adapter =
@@ -553,6 +581,8 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
   context->driver = std::make_unique<umbra::ui::UiDriver>(
       umbra::base::GetDefaultTickClock(), *context->adapter,
       std::move(options));
+  context->theme.feed = std::move(feed);
+  PublishTheme(context->theme);
   context->config_watch = umbra::player_ui::WatchUiConfig(
       *bridge.player, *layout, config->right_to_left != 0,
       [driver = context->driver.get()](umbra::ui::UiConfig updated) {
