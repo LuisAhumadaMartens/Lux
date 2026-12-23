@@ -290,6 +290,35 @@ TEST_F(PlayerTest, HdrDisplaySettingsApplyAtTheNextLoad) {
             penumbra::DisplayRateMatch::kOff);
 }
 
+TEST_F(PlayerTest, VideoFitAppliesAtLoadAndWhilePlaying) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fit", std::string("cover"))
+                     .has_value());
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.fit, penumbra::VideoFit::kCover);
+  EXPECT_TRUE(Fake()->DisplayUpdates().empty());
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fit", std::string("stretch"))
+                     .has_value());
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 1U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fit, penumbra::VideoFit::kStretch);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().tone_mapping,
+            penumbra::ToneMappingAlgorithm::kBt2390);
+
+  SetSrc("https://example.test/b.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.fit, penumbra::VideoFit::kStretch);
+}
+
 TEST_F(PlayerTest, FramesTheRendererDroppedReachTheStatistics) {
   Create();
   SetSrc("https://example.test/a.mp4");
@@ -1257,6 +1286,8 @@ TEST_F(PlayerTest,
   SetSrc("https://example.test/live.m3u8");
   DescribeLive(*source_);
   Open();
+  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  const penumbra::MediaTime join = Fake()->Seeks().front();
   Preroll();
   StartPlayback();
   PortState(PlayerState::kPresenting);
@@ -1267,7 +1298,7 @@ TEST_F(PlayerTest,
   });
   Dispatch();
   EXPECT_TRUE(warnings.empty());
-  EXPECT_TRUE(Fake()->Seeks().empty());
+  EXPECT_EQ(Fake()->Seeks(), std::vector<penumbra::MediaTime>{join});
   Do([&] { EXPECT_FALSE(player_->is_at_live_edge()); });
 
   StartPlayback();
@@ -1275,7 +1306,7 @@ TEST_F(PlayerTest,
   ASSERT_EQ(warnings.size(), 1U);
   EXPECT_EQ(warnings.front().code, base::ErrorCode::kLiveBehindWindow);
   EXPECT_EQ(warnings.front().context.at("policy"), "seek_to_live");
-  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  ASSERT_EQ(Fake()->Seeks().size(), 2U);
   EXPECT_EQ(Fake()->Seeks().back(), penumbra::MediaTime::FromSeconds(54));
   Do([&] {
     EXPECT_TRUE(player_->is_at_live_edge());
@@ -2175,7 +2206,8 @@ TEST_F(PlayerTest, PublicCreateBuildsAPlayerThatResolvesSourceProviders) {
   EXPECT_EQ(player->network_state(), NetworkState::kIdle);
   EXPECT_EQ(player->CanPlayType("video/mp4"), CanPlayTypeResult::kMaybe);
 }
-#elif !defined(LUX_PLAYER_APPLE_PORT)
+#else
+#ifndef LUX_PLAYER_APPLE_PORT
 TEST_F(PlayerTest, PublicCreateWithoutAPortFailsTheLoadWithASourceError) {
   std::vector<std::function<void()>> posted;
   PlayerOptions options;
@@ -2197,6 +2229,7 @@ TEST_F(PlayerTest, PublicCreateWithoutAPortFailsTheLoadWithASourceError) {
   EXPECT_EQ(error->message().rfind("LUX-", 0), 0U);
   EXPECT_EQ(player->network_state(), NetworkState::kNoSource);
 }
+#endif
 #endif
 
 TEST_F(PlayerTest, PublicCreateAppliesLogLevelAndTraceCategories) {

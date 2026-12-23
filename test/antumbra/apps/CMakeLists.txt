@@ -10,6 +10,16 @@ lux_target_options(lux_cli_args_test)
 gtest_discover_tests(lux_cli_args_test
   TEST_PREFIX "lux_cli_args_test.")
 
+add_executable(lux_font_subsetter_test font_subsetter_test.cc)
+target_include_directories(lux_font_subsetter_test PRIVATE
+  "${PROJECT_SOURCE_DIR}/test/umbra/theme")
+target_link_libraries(lux_font_subsetter_test PRIVATE
+  GTest::gtest_main lux_theme_tool umbra::theme harfbuzz::harfbuzz-subset)
+lux_target_options(lux_font_subsetter_test)
+lux_disable_exceptions(lux_font_subsetter_test)
+gtest_discover_tests(lux_font_subsetter_test
+  TEST_PREFIX "lux_font_subsetter_test.")
+
 add_executable(lux_theme_tool_test lux_theme_tool_test.cc)
 target_include_directories(lux_theme_tool_test PRIVATE
   "${PROJECT_SOURCE_DIR}/test/umbra/theme")
@@ -18,11 +28,15 @@ target_compile_definitions(lux_theme_tool_test PRIVATE
   LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures")
 target_link_libraries(lux_theme_tool_test PRIVATE
   GTest::gtest_main lux_theme_tool umbra::theme penumbra::desktop_crypto
-  absl::strings)
+  harfbuzz::harfbuzz-subset absl::strings)
 lux_target_options(lux_theme_tool_test)
 lux_disable_exceptions(lux_theme_tool_test)
 gtest_discover_tests(lux_theme_tool_test
   TEST_PREFIX "lux_theme_tool_test.")
+target_sources(lux_theme_tool_test PRIVATE lux_theme_guide_test.cc)
+target_compile_definitions(lux_theme_tool_test PRIVATE
+  LUX_CLASSIC_THEME="${PROJECT_SOURCE_DIR}/themes/classic"
+  LUX_THEME_GUIDE_EXAMPLES="${PROJECT_SOURCE_DIR}/test/fixtures/theme_animation")
 
 add_executable(lux_cli_playback_loop_test lux_cli_playback_loop_test.cc)
 target_include_directories(lux_cli_playback_loop_test PRIVATE
@@ -354,6 +368,8 @@ foreach(_scenario IN LISTS _http_fault_scenarios)
 endforeach()
 
 foreach(_scenario IN ITEMS
+    join
+    join-parts
     blocking-reload
     polling
     delta-updates
@@ -364,6 +380,7 @@ foreach(_scenario IN ITEMS
     parts
     failing-hints
     rendition-switch
+    bandwidth-step
     no-preload-hints)
   add_test(NAME "lux_cli_ll_hls_${_scenario}"
     COMMAND "${Python3_EXECUTABLE}"

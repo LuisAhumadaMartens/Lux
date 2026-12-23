@@ -43,6 +43,9 @@ export interface LuxImaAdsOptions {
   ppid?: string;
   playerVersion?: string;
   renderingSettings?: Readonly<Record<string, unknown>>;
+  vpaidMode?: LuxImaVpaidMode;
+  maxRedirects?: number;
+  customPlayback?: boolean;
 }
 
 export interface LuxImaAdRequest {
@@ -59,6 +62,8 @@ export interface LuxImaAdRequest {
 }
 
 export type LuxImaOmidAccessMode = "limited" | "creative" | "full";
+
+export type LuxImaVpaidMode = "disabled" | "enabled" | "insecure";
 
 export interface LuxImaAdsLoaded {
   cuePoints: number[];
@@ -131,6 +136,7 @@ export declare class LuxImaAds {
   pause(): void;
   resume(): void;
   skip(): void;
+  focus(): boolean;
   setVolume(volume: number): void;
   resize(width: number, height: number, viewMode?: unknown): void;
   fit(options?: { fullscreen?: boolean }): boolean;
@@ -204,6 +210,8 @@ export interface LuxImaSessionElement extends EventTarget {
   readonly videoElement: HTMLVideoElement;
   readonly adContainer: HTMLElement;
   cueMarkers: readonly number[];
+  handFocusToAd?(moveFocus: () => boolean, options?: { requested?: boolean }): boolean;
+  returnFocusFromAd?(): boolean;
 }
 
 export interface LuxImaAttachOptions {
@@ -261,6 +269,7 @@ export interface LuxImaSession {
   readonly state: LuxImaSessionState;
   readonly ads: LuxImaAds | null;
   readonly bridge: LuxImaBridge | null;
+  focusAd(): boolean;
   destroy(): void;
   addEventListener<K extends keyof LuxImaSessionEventMap>(
     type: K,

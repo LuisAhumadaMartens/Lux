@@ -191,12 +191,43 @@ enum class LuxUiSection(val value: UInt) {
   ThemePalette(6u),
   ThemeTokens(7u),
   ThemeIcons(8u),
+  ThemeAnimations(9u),
+  ThemeSurfaces(10u),
+  Layout(11u),
+  Progress(12u),
 }
 
 enum class LuxUiGamut(val value: UInt) {
   Srgb(0u),
   DisplayP3(1u),
   Rec2020(2u),
+}
+
+enum class LuxUiScheme(val value: UInt) {
+  Dark(0u),
+  Light(1u),
+}
+
+enum class LuxUiContrast(val value: UInt) {
+  Standard(0u),
+  High(1u),
+}
+
+enum class LuxUiDensity(val value: UInt) {
+  Desktop(0u),
+  Phone(1u),
+  Tablet(2u),
+  Tv(3u),
+}
+
+enum class LuxUiMotion(val value: UInt) {
+  Full(0u),
+  Reduced(1u),
+}
+
+enum class LuxUiDynamicRange(val value: UInt) {
+  Sdr(0u),
+  Hdr(1u),
 }
 
 enum class LuxUiPresentation(val value: UInt) {
@@ -222,6 +253,22 @@ enum class LuxUiTriState(val value: UInt) {
   Off(0u),
   On(1u),
   Unchanged(2u),
+}
+
+enum class LuxUiAdEvent(val value: UInt) {
+  BreakStart(0u),
+  AdStart(1u),
+  Progress(2u),
+  SkippableStateChange(3u),
+  Pause(4u),
+  Resume(5u),
+  BreakEnd(6u),
+}
+
+enum class LuxUiAdFlag(val value: UInt) {
+  Skippable(1u),
+  ProviderRendersUi(2u),
+  ProviderOwnsSkip(4u),
 }
 
 enum class LuxUiEffect(val value: UInt) {

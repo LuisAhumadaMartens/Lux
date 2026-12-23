@@ -12,6 +12,7 @@
 #include <variant>
 #include <vector>
 
+#include "umbra/ui/animation.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/state.h"
@@ -1247,6 +1248,13 @@ FocusRegion ReduceFocus(const FocusRegion& region, const View& view,
     target = on->target;
     restore = on->restore;
   }
+  if (InAdBreak(*view.prev) && !InAdBreak(*view.next) &&
+      view.prev->ad_focus_return) {
+    restore = *view.prev->ad_focus_return;
+    if (target) {
+      target = restore;
+    }
+  }
   if (!ChromeVisible(*view.next)) {
     return focus::None{.restore = target.value_or(restore)};
   }
@@ -1265,6 +1273,38 @@ FocusRegion ReduceFocus(const FocusRegion& region, const View& view,
     return focus::None{.restore = restore};
   }
   return focus::On{.target = *target, .restore = *target};
+}
+
+std::optional<ControlId> FocusedControl(const FocusRegion& region) {
+  const auto* on = std::get_if<focus::On>(&region);
+  return on == nullptr ? std::nullopt : std::optional<ControlId>(on->target);
+}
+
+bool AdOnlyControl(ControlId id) {
+  return id == ControlId::kSkipAd || id == ControlId::kAdLearnMore;
+}
+
+std::optional<ControlId> ReduceAdFocusReturn(const UiState& previous,
+                                             const UiState& next,
+                                             const Input& input) {
+  if (!InAdBreak(next)) {
+    return std::nullopt;
+  }
+  const std::optional<ControlId> before = FocusedControl(previous.focus);
+  const std::optional<ControlId> after = FocusedControl(next.focus);
+  if (!before || !after || before == after) {
+    return previous.ad_focus_return;
+  }
+  const bool chosen = As<MoveFocus>(input) != nullptr ||
+                      As<FocusTraverse>(input) != nullptr ||
+                      As<FocusControl>(input) != nullptr;
+  if (chosen && !AdOnlyControl(*after)) {
+    return std::nullopt;
+  }
+  if (previous.ad_focus_return || AdOnlyControl(*before)) {
+    return previous.ad_focus_return;
+  }
+  return before;
 }
 
 void SyncPlayhead(UiState& next, Micros now_us) {
@@ -1327,6 +1367,30 @@ void AnnounceChanges(const UiState& prev, UiState& next) {
   }
   if (!InAdBreak(prev) && InAdBreak(next)) {
     Announce(next, "announce.ad_started", {}, Politeness::kPolite);
+  }
+}
+
+void ReduceAnimationState(UiState& next, const Input& input, Fx& fx) {
+  if (const auto* environment = As<AnimationEnvironmentChanged>(input)) {
+    next.environment =
+        AnimationEnvironment{.low_memory = environment->low_memory,
+                             .power_saving = environment->power_saving,
+                             .thermal = environment->thermal,
+                             .visible = environment->visible};
+  } else if (const auto* motion = As<SystemMotionChanged>(input)) {
+    next.system_reduced_motion = motion->reduced;
+  } else if (As<FrameLate>(input) != nullptr) {
+    next.late_frame_timer = fx.Arm(TimerKind::kLateFrame, kLateFrameHoldUs);
+  } else if (const auto* timer = As<TimerFired>(input)) {
+    if (timer->kind == TimerKind::kLateFrame &&
+        timer->generation == next.late_frame_timer) {
+      next.late_frame_timer = 0;
+    }
+  } else if (const auto* captions = As<CaptionsChanged>(input)) {
+    next.captions = captions->showing;
+  } else if (As<LoadStarted>(input) != nullptr ||
+             As<SourceCleared>(input) != nullptr) {
+    next.captions = false;
   }
 }
 
@@ -1404,7 +1468,10 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   const std::vector<ControlView> after = DeriveControls(next, config);
   view.controls = &after;
   next.focus = ReduceFocus(previous.focus, view, &in);
+  next.ad_focus_return = ReduceAdFocusReturn(previous, next, in);
   EmitActionEffects(next, in, fx);
+  ReduceAnimationState(next, in, fx);
+  StartAnimations(next, previous, config, now_us, in, before, after);
   SyncPlayhead(next, now_us);
   SampleValue(next, now_us, fx);
   AnnounceChanges(previous, next);

@@ -20,11 +20,14 @@ export const settingKinds = Object.freeze({
   "ads.consent.tcf_string": "string",
   "ads.dash.alternative_mpd.enabled": "boolean",
   "ads.enabled": "boolean",
+  "ads.ima.custom_playback.enabled": "boolean",
   "ads.ima.debug.enabled": "boolean",
   "ads.ima.locale": "string",
+  "ads.ima.max_redirects": "integer",
   "ads.ima.omid_access_mode": "enum",
   "ads.ima.ppid": "string",
   "ads.ima.sdk_load_timeout_ms": "integer",
+  "ads.ima.vpaid_mode": "enum",
   "ads.interstitials.asset_list_timeout_ms": "integer",
   "ads.interstitials.enabled": "boolean",
   "ads.interstitials.lookahead_ms": "integer",
@@ -210,5 +213,6 @@ export const settingKinds = Object.freeze({
   "ui.theme.trust.max_age_days": "integer",
   "ui.theme.trust.update_url": "string",
   "ui.time.mode": "enum",
-  "ui.time.toggle": "string_list"
+  "ui.time.toggle": "string_list",
+  "ui.video.fit": "enum"
 });

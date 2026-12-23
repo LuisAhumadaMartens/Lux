@@ -100,7 +100,13 @@ class AbiGeneratorTest(unittest.TestCase):
             ("LUX_UI_LAYOUT_", "DESKTOP MOBILE TV"),
             ("LUX_UI_SECTION_",
              "CONTROLS MENU SEEK_BAR FOCUS ANNOUNCEMENTS MODES "
-             "THEME_PALETTE THEME_TOKENS THEME_ICONS"),
+             "THEME_PALETTE THEME_TOKENS THEME_ICONS "
+             "THEME_ANIMATIONS THEME_SURFACES LAYOUT PROGRESS"),
+            ("LUX_UI_SCHEME_", "DARK LIGHT"),
+            ("LUX_UI_CONTRAST_", "STANDARD HIGH"),
+            ("LUX_UI_DENSITY_", "DESKTOP PHONE TABLET TV"),
+            ("LUX_UI_MOTION_", "FULL REDUCED"),
+            ("LUX_UI_DYNAMIC_RANGE_", "SDR HDR"),
             ("LUX_UI_GAMUT_", "SRGB DISPLAY_P3 REC2020"),
             ("LUX_UI_PRESENTATION_", "INLINE FULLSCREEN PICTURE_IN_PICTURE"),
             ("LUX_UI_DIRECTION_", "UP DOWN LEFT RIGHT"),
@@ -121,6 +127,9 @@ class AbiGeneratorTest(unittest.TestCase):
                 "EXIT_PIP TOGGLE_PIP CANCEL_PIP APP_BACKGROUNDED "
                 "APP_FOREGROUNDED TOGGLE_CAPTIONS SEEK_TO_LIVE "
                 "AD_CLICK_THROUGH POINTER_TRACK_DISTANCE CYCLE_TIME_MODE")),
+            ("LUX_UI_AD_EVENT_", (
+                "BREAK_START AD_START PROGRESS SKIPPABLE_STATE_CHANGE PAUSE "
+                "RESUME BREAK_END")),
         ]
         for prefix, names in groups:
             expected.update({prefix + name: str(index)
@@ -134,6 +143,8 @@ class AbiGeneratorTest(unittest.TestCase):
                 "HAS_TIMESTAMP BOLD ITALIC UNDERLINE HAS_FOREGROUND_COLOR "
                 "HAS_BACKGROUND_COLOR")),
             ("LUX_BITMAP_CUE_", "HAS_REGION ASSIGN_ID"),
+            ("LUX_UI_AD_FLAG_",
+             "SKIPPABLE PROVIDER_RENDERS_UI PROVIDER_OWNS_SKIP"),
         ]
         for prefix, names in flag_groups:
             expected.update({prefix + name: str(1 << index)

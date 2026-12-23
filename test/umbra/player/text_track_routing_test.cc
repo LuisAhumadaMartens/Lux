@@ -1135,4 +1135,116 @@ TEST(TextTrackRoutingTest, RoutesDashStppEmbeddedImagesWithCompositionTiming) {
   EXPECT_DOUBLE_EQ(track.bitmap_cues().front().end_time, 104.0);
 }
 
+TEST(TextTrackRoutingTest, ARepeatedDashStppCueAppearsOnce) {
+  TextTrack track(TextTrackKind::kSubtitles, "stpp", "en", 65536);
+  const std::string payload =
+      "<tt xmlns='http://www.w3.org/ns/ttml'><body><div>"
+      "<p begin='10s' end='11s'>again</p></div></body></tt>";
+  const std::string later =
+      "<tt xmlns='http://www.w3.org/ns/ttml'><body><div>"
+      "<p begin='10s' end='11s'>again</p><p begin='11s' end='12s'>after</p>"
+      "</div></body></tt>";
+  DashTextTiming timing;
+  timing.timeline.media_origin = penumbra::MediaTime::FromSeconds(10.0);
+  timing.timeline.presentation_origin = penumbra::MediaTime::FromSeconds(0.0);
+  for (const std::string* document : {&payload, &later}) {
+    penumbra::EncodedSample sample =
+        TextSample(std::vector<uint8_t>(document->begin(), document->end()));
+    sample.pts = penumbra::Timestamp{
+        .value = 10'000'000, .time_base = penumbra::kMicrosecondTimeBase};
+    sample.duration = penumbra::Timestamp{
+        .value = 4'000'000, .time_base = penumbra::kMicrosecondTimeBase};
+    ASSERT_TRUE(LoadDashStppSample(track, sample, sample.pts, timing));
+  }
+  ASSERT_EQ(track.cues().size(), 2U);
+  EXPECT_DOUBLE_EQ(track.cues().front().start_time, 0.0);
+  EXPECT_DOUBLE_EQ(track.cues().back().start_time, 1.0);
+}
+
+namespace {
+
+std::vector<std::pair<double, std::string>> CueStarts(const TextTrack& track) {
+  std::vector<std::pair<double, std::string>> cues;
+  for (const TextCue& cue : track.cues()) {
+    cues.emplace_back(cue.start_time, cue.runs.front().text);
+  }
+  return cues;
+}
+
+}
+
+TEST(TextSegmentPayloadTest, AppliesTheContainerClockOffsetToMappedCues) {
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 4096);
+  ASSERT_TRUE(LoadTextSegmentPayload(
+      track,
+      "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:8589034592,LOCAL:00:00:00.000\n\n"
+      "00:00:24.000 --> 00:00:25.000\nwrapped\n",
+      "", false, {.start_seconds = 4.0, .container_offset_seconds = -10.0}));
+  ASSERT_EQ(track.cues().size(), 1U);
+  EXPECT_NEAR(track.cues().front().start_time, 4.0, 0.001);
+}
+
+TEST(TextSegmentPayloadTest, KeepsOneCopyOfACueRepeatedAcrossSegments) {
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 4096);
+  ASSERT_TRUE(
+      LoadTextSegmentPayload(track,
+                             "WEBVTT\n\n00:01.000 --> 00:02.000\nfirst\n"
+                             "\n00:03.000 --> 00:05.000\nshared\n",
+                             "", false, {}));
+  ASSERT_TRUE(
+      LoadTextSegmentPayload(track,
+                             "WEBVTT\n\n00:03.000 --> 00:05.000\nshared\n\n"
+                             "00:06.000 --> 00:07.000\nlast\n",
+                             "", false, {}));
+  EXPECT_EQ(CueStarts(track),
+            (std::vector<std::pair<double, std::string>>{
+                {1.0, "first"}, {3.0, "shared"}, {6.0, "last"}}));
+}
+
+TEST(TextSegmentPayloadTest, KeepsCuesWhoseSegmentLocalIdentifiersCollide) {
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 4096);
+  constexpr std::string_view segment =
+      "WEBVTT\n\n00:00.500 --> 00:01.500\nagain\n\n"
+      "00:02.000 --> 00:03.000\nafter\n";
+  ASSERT_TRUE(LoadTextSegmentPayload(track, segment, "", false, {}));
+  ASSERT_TRUE(LoadTextSegmentPayload(track, segment, "", false,
+                                     {.start_seconds = 4.0}));
+  EXPECT_EQ(
+      CueStarts(track),
+      (std::vector<std::pair<double, std::string>>{
+          {0.5, "again"}, {2.0, "after"}, {4.5, "again"}, {6.0, "after"}}));
+  EXPECT_NE(track.cues()[0].id, track.cues()[2].id);
+}
+
+TEST(TextSegmentPayloadTest, ClipsCuesThatStartBeforeThePresentation) {
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 4096);
+  ASSERT_TRUE(LoadTextSegmentPayload(
+      track,
+      "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\n\n"
+      "00:01.000 --> 00:02.000\ngone\n\n00:09.000 --> 00:11.000\nclipped\n\n"
+      "00:12.000 --> 00:13.000\nkept\n",
+      "", false, {.container_offset_seconds = -10.0}));
+  EXPECT_EQ(CueStarts(track), (std::vector<std::pair<double, std::string>>{
+                                  {0.0, "clipped"}, {2.0, "kept"}}));
+}
+
+TEST(TextSegmentPayloadTest, KeepsTtmlCuesFromEverySegmentDocument) {
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 4096);
+  ASSERT_TRUE(LoadTextSegmentPayload(
+      track,
+      "<tt><body><div><p begin=\"1s\" end=\"2s\">one</p></div></body></tt>", "",
+      false, {}));
+  ASSERT_TRUE(LoadTextSegmentPayload(
+      track,
+      "<tt><body><div><p begin=\"3s\" end=\"4s\">two</p></div></body></tt>", "",
+      false, {}));
+  EXPECT_EQ(track.cues().size(), 2U);
+}
+
+TEST(TextSegmentPayloadTest, RejectsBytesThatAreNotText) {
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 4096);
+  EXPECT_FALSE(LoadTextSegmentPayload(track, "\x01\x02\x03", "", false, {}));
+  EXPECT_TRUE(track.cues().empty());
+}
+
 }

@@ -3,6 +3,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,6 +24,7 @@ struct Contexts {
   std::string density = "desktop";
   bool reduced_motion = false;
   bool hdr = false;
+  friend bool operator==(const Contexts&, const Contexts&) = default;
 };
 
 struct Selection {
@@ -38,14 +40,41 @@ struct ResolvedToken {
   std::vector<Rgba> colours;
 };
 
+struct ResolvedFilterOperation {
+  std::string op;
+  std::map<std::string, double> parameters;
+  std::map<std::string, Rgba> colours;
+};
+
+struct ResolvedFilterStack {
+  std::string effect;
+  std::map<std::string, double> effect_parameters;
+  std::vector<ResolvedFilterOperation> operations;
+};
+
+enum class SurfaceKind { kNone, kSolid, kScrim, kGlass };
+
+struct ResolvedSurface {
+  SurfaceKind kind = SurfaceKind::kNone;
+  std::optional<Rgba> colour;
+  std::optional<Rgba> tint;
+  std::optional<Rgba> fallback;
+  std::string filter;
+  std::string decoration;
+};
+
 struct ResolvedTheme {
   std::string id;
   Palette palette = Palette::kSrgb;
   Contexts contexts;
   std::map<std::string, std::string> options;
   std::map<std::string, ResolvedToken> tokens;
+  std::map<std::string, base::JsonValue> settings;
   std::map<std::string, ResolvedAnimation> animations;
+  std::map<std::string, ResolvedFilterStack> filters;
+  std::map<std::string, ResolvedSurface> surfaces;
   std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
+  std::shared_ptr<const std::map<std::string, SvgIcon>> decorations;
 };
 
 struct ThemeData;
@@ -66,6 +95,8 @@ class ThemeResolver {
   }
 
   [[nodiscard]] const LayoutSet& Layouts() const;
+
+  [[nodiscard]] const std::vector<std::string>& Schemes() const;
 
  private:
   explicit ThemeResolver(std::shared_ptr<const ThemeData> data)

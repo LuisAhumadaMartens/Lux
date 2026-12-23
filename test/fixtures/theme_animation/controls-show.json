@@ -1,0 +1,21 @@
+{
+  "animations": {
+    "controls.show": {
+      "duration_ms": 180,
+      "tracks": [
+        { "target": "region.bottom", "property": "opacity",
+          "keyframes": [{ "at": 0, "value": 0 }, { "at": 1, "value": 1 }] },
+        { "target": "region.bottom", "property": "translate",
+          "keyframes": [{ "at": 0, "value": [0, 0.25], "easing": "{motion.easing.standard}" },
+                        { "at": 1, "value": [0, 0] }] }
+      ],
+      "reduced": {
+        "duration_ms": 120,
+        "tracks": [
+          { "target": "region.bottom", "property": "opacity",
+            "keyframes": [{ "at": 0, "value": 0 }, { "at": 1, "value": 1 }] }
+        ]
+      }
+    }
+  }
+}

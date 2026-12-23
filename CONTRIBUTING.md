@@ -49,7 +49,8 @@ diff and logs. Never post DRM licence URLs, tokens or ad unit credentials.
 
 Pull requests run change classification, workflow lint, settings, compatibility and conformance manifest checks,
 WebAssembly size and startup reporting, and the aggregate check `ci-ok`. The changed paths select C++ formatting,
-design token checks, documentation prose and the site build.
+design token checks, documentation prose and the site build. A change to a C++ source, header or desktop shader,
+tests included, also runs a debug build with GCC 15 on Linux and the generated shader check.
 Editing the pull request description does not restart CI.
 
 Apply the `full-ci` label to run the native licence inventories and remote conformance probe. It also enables
@@ -554,7 +555,11 @@ desktop preset turns it `ON`, so a local build fails on the diagnostics the
 Linux jobs fail on. Clang builds also enable
 `-Wmissing-designated-field-initializers`, which Apple Clang does not include
 in `-Wextra`, and `-Wunused-member-function`, Clang's counterpart of GCC's
-`-Wunused-function` for class members.
+`-Wunused-function` for class members. GCC also rejects a range-based `for` loop whose reference variable binds a
+temporary built from each string literal, as in `for (const std::string& name : {"a", "b"})`. Clang does not report
+that loop, so with `LUX_WARNINGS_AS_ERRORS` on, a native build of a Git checkout runs
+`tools/ci/check_range_loops.py`, which fails on it. Declare the variable by value, for example as
+`std::string_view`. The check reads only loops written over a list of literals; GCC in CI covers the rest.
 `LUX_BUILD_UI` defaults to `OFF`, and every desktop preset turns it `ON`. It adds
 the headless `umbra::ui` module and its tests; see [the UI page](docs/architecture/ui.md).
 Ads will receive their own opt-in option when that module arrives.

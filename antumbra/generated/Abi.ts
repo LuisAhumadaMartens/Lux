@@ -189,12 +189,43 @@ export enum LuxUiSection {
   ThemePalette = 6,
   ThemeTokens = 7,
   ThemeIcons = 8,
+  ThemeAnimations = 9,
+  ThemeSurfaces = 10,
+  Layout = 11,
+  Progress = 12,
 }
 
 export enum LuxUiGamut {
   Srgb = 0,
   DisplayP3 = 1,
   Rec2020 = 2,
+}
+
+export enum LuxUiScheme {
+  Dark = 0,
+  Light = 1,
+}
+
+export enum LuxUiContrast {
+  Standard = 0,
+  High = 1,
+}
+
+export enum LuxUiDensity {
+  Desktop = 0,
+  Phone = 1,
+  Tablet = 2,
+  Tv = 3,
+}
+
+export enum LuxUiMotion {
+  Full = 0,
+  Reduced = 1,
+}
+
+export enum LuxUiDynamicRange {
+  Sdr = 0,
+  Hdr = 1,
 }
 
 export enum LuxUiPresentation {
@@ -220,6 +251,22 @@ export enum LuxUiTriState {
   Off = 0,
   On = 1,
   Unchanged = 2,
+}
+
+export enum LuxUiAdEvent {
+  BreakStart = 0,
+  AdStart = 1,
+  Progress = 2,
+  SkippableStateChange = 3,
+  Pause = 4,
+  Resume = 5,
+  BreakEnd = 6,
+}
+
+export enum LuxUiAdFlag {
+  Skippable = 1,
+  ProviderRendersUi = 2,
+  ProviderOwnsSkip = 4,
 }
 
 export enum LuxUiEffect {
