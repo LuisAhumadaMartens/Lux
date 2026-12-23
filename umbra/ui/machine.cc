@@ -72,6 +72,9 @@ void UiMachine::SetConfig(UiConfig config) {
   const std::uint64_t animations = delivered_animation_.load();
   DropDelivered(delivered);
   DropDeliveredAnimations(animations);
+  if (config.time_mode != config_.time_mode) {
+    state_.time_choice.reset();
+  }
   config_ = std::move(config);
   std::erase_if(state_.animations, [this](const AnimationStart& item) {
     return (config_.animated_slots & AnimationSlotBit(item.slot)) == 0;

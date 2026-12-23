@@ -467,7 +467,7 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   const double infinity = std::numeric_limits<double>::infinity();
   const std::vector<lux_ui_intent> invalid = {
-      Intent(LUX_UI_INTENT_AD_CLICK_THROUGH + 1U),
+      Intent(LUX_UI_INTENT_CYCLE_TIME_MODE + 1U),
       Intent(LUX_UI_INTENT_NAVIGATE, LUX_UI_DIRECTION_RIGHT + 1),
       Intent(LUX_UI_INTENT_NAVIGATE, -1),
       Intent(LUX_UI_INTENT_MOVE_FOCUS, 9),
@@ -481,7 +481,9 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
       Intent(LUX_UI_INTENT_SEEK_TO_FRACTION, 0, nan),
       Intent(LUX_UI_INTENT_SCRUB_BEGIN, 0, infinity),
       Intent(LUX_UI_INTENT_SCRUB_MOVE, 0, -infinity),
-      Intent(LUX_UI_INTENT_SET_VOLUME, 0, nan)};
+      Intent(LUX_UI_INTENT_SET_VOLUME, 0, nan),
+      Intent(LUX_UI_INTENT_POINTER_TRACK_DISTANCE, 0, nan),
+      Intent(LUX_UI_INTENT_POINTER_TRACK_DISTANCE, 0, infinity)};
   for (const lux_ui_intent& intent : invalid) {
     EXPECT_EQ(lux_ui_dispatch(ui, &intent), LUX_STATUS_INVALID_ARGUMENT)
         << intent.kind << " " << intent.argument;
@@ -507,7 +509,7 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
 TEST_F(CApiUiTest, EveryIntentKindIsAccepted) {
   const lux_ui_handle ui = CreateUi();
   SetSource();
-  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_AD_CLICK_THROUGH; ++kind) {
+  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_CYCLE_TIME_MODE; ++kind) {
     int32_t argument = 0;
     if (kind == LUX_UI_INTENT_ACTIVATE || kind == LUX_UI_INTENT_FOCUS_CONTROL ||
         kind == LUX_UI_INTENT_ACTIVATE_CUSTOM) {

@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <variant>
@@ -36,9 +37,17 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
       violations.emplace_back("the chrome is pinned for no reason");
     }
   }
+  if (state.track_distance_px && (*state.track_distance_px < 0 ||
+                                  !std::isfinite(*state.track_distance_px))) {
+    violations.emplace_back("the track distance is negative or not finite");
+  }
   if (state.media.playhead.rate != EffectiveRate(state)) {
     violations.emplace_back("the playhead rate is not the effective rate");
   }
+}
+
+void CheckAnimations(const UiState& state,
+                     std::vector<std::string>& violations) {
   std::uint64_t last = 0;
   for (const AnimationStart& start : state.animations) {
     if (start.sequence <= last || start.sequence >= state.next_animation) {
@@ -115,6 +124,7 @@ std::vector<std::string> CheckInvariants(const UiState& state,
                                          const UiConfig& config) {
   std::vector<std::string> violations;
   CheckModes(state, violations);
+  CheckAnimations(state, violations);
   CheckControls(state, config, violations);
   CheckPip(state, config, violations);
   return violations;

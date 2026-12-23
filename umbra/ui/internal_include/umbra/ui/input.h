@@ -44,6 +44,10 @@ struct ToggleControls {};
 struct PointerActivity {};
 struct PointerEntered {};
 struct PointerLeft {};
+struct PointerTrackDistance {
+  double distance_px = 0;
+};
+struct CycleTimeMode {};
 struct Navigate {
   Direction direction = Direction::kLeft;
 };
@@ -94,7 +98,7 @@ using Intent = std::variant<
     FocusTraverse, FocusChrome, MoveFocus, OpenMenu, MenuNavigate, MenuBack,
     MenuActivate, MenuPick, SkipAd, ActivateCustom, PassBack, EnterPip, ExitPip,
     TogglePip, CancelPip, AppBackgrounded, AppForegrounded, ToggleCaptions,
-    SeekToLive, OpenAdClickThrough>;
+    SeekToLive, OpenAdClickThrough, PointerTrackDistance, CycleTimeMode>;
 
 struct KeyboardInput {
   Intent intent;
