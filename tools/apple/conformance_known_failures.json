@@ -1,3 +1,10 @@
 {
-  "failures": []
+  "failures": [
+    {"stream": "tears-of-steel-720p-h264-mp3-mov", "issue": 1989, "device": "iPhone", "os": "26", "intermittent": false},
+    {"stream": "tears-of-steel-720p-h264-mp3-mov", "issue": 1989, "device": "iPad", "os": "26", "intermittent": false},
+    {"stream": "tears-of-steel-720p-h264-mp3-mov", "issue": 1989, "device": "iPhone", "os": "27", "intermittent": false},
+    {"stream": "dashif-livesim2-testpic-2s-multi-period-live", "issue": 1990, "device": "iPhone", "os": "26", "intermittent": true},
+    {"stream": "dashif-livesim2-testpic-2s-multi-period-live", "issue": 1990, "device": "iPad", "os": "26", "intermittent": true},
+    {"stream": "dashif-livesim2-testpic-2s-multi-period-live", "issue": 1990, "device": "iPhone", "os": "27", "intermittent": true}
+  ]
 }

@@ -84,6 +84,10 @@ The UI tests serve [the test stream](../../../test/fixtures/apple_sample) from t
 they go from the catalogue to playback, seek, change the audio language, enable captions, show the statistics, leave
 the player and open the log. On Apple TV they play a stream and return with the remote.
 
+The conformance tests in the same target play the remote streams of the manifest and need the network. Add
+`-skip-testing:LuxSampleUITests/ConformanceTests` to leave them out, or see
+[Stream conformance on the simulators](../../../docs/architecture/apple-packaging.md#stream-conformance-on-the-simulators).
+
 ## Not there yet
 
 These need work in the SDK, not in the app.

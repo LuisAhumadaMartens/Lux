@@ -1,5 +1,6 @@
 import argparse
 import datetime
+import importlib
 import json
 import os
 import pathlib
@@ -16,8 +17,6 @@ if str(ROOT / "tools/apple") not in sys.path:
 import sample_app
 import xcresult_junit
 
-sys.path.insert(0, str(ROOT / "tools/compatibility"))
-
 TESTS = sample_app.APP / "UITests/ConformanceTests.swift"
 KNOWN = pathlib.Path("tools/apple/conformance_known_failures.json")
 PLATFORM = "iOS, iPadOS, tvOS"
@@ -25,7 +24,20 @@ VIDEO_TAGS = frozenset({"av1", "h264", "hevc", "vp9"})
 DECLARATION = re.compile(
     r"func (testStream_\w+)\(\) \{\s*play\(\"([^\"]+)\"(, \.audioOnly)?\)\s*\}")
 LOCATION = re.compile(r" \([^()]*\.swift:\d+\)$")
-KNOWN_FIELDS = frozenset({"stream", "issue", "device", "os"})
+KNOWN_FIELDS = frozenset({"stream", "issue", "device", "os", "intermittent"})
+
+
+def load_results():
+    directory = str(ROOT / "tools/compatibility")
+    other = sys.modules.pop("generate", None)
+    sys.path.insert(0, directory)
+    try:
+        return importlib.import_module("results")
+    finally:
+        sys.path.remove(directory)
+        sys.modules.pop("generate", None)
+        if other is not None:
+            sys.modules["generate"] = other
 
 
 def test_name(stream):
@@ -62,14 +74,16 @@ def known_failures(path, streams):
             raise ValueError(f"{path}: unknown stream {entry['stream']}")
         if type(entry["issue"]) is not int or entry["issue"] < 1:
             raise ValueError(f"{path}: {entry['stream']} needs a tracking issue number")
+        if type(entry["intermittent"]) is not bool:
+            raise ValueError(f"{path}: {entry['stream']}: intermittent must be true or false")
     return entries
 
 
-def known_issue(entries, stream, device, system):
+def known_failure(entries, stream, device, system):
     for entry in entries:
         if (entry["stream"] == stream and device.startswith(entry["device"])
                 and system.split(".")[0] == entry["os"]):
-            return entry["issue"]
+            return entry
     return None
 
 
@@ -104,22 +118,23 @@ def judge(streams, results, known, device, system, available=reachable):
         stream = entry["id"]
         case = {"id": f"conformance.apple_playback.{stream}"}
         result, message = results.get(test_name(stream), (None, ""))
-        issue = known_issue(known, stream, device, system)
+        expected = known_failure(known, stream, device, system)
         if result == "Passed":
             case["status"] = "passed"
-            if issue is not None:
-                problems.append(f"{stream} passes now: remove its known failure (#{issue})")
+            if expected is not None and not expected["intermittent"]:
+                problems.append(
+                    f"{stream} passes now: remove its known failure (#{expected['issue']})")
         elif result == "Failed" and not available(entry["url"]):
             case["status"] = "unavailable"
             case["reason"] = "the stream could not be fetched from the host"
         elif result == "Failed":
             case["status"] = "failed"
             reason = message or "XCTest failed"
-            if issue is None:
+            if expected is None:
                 problems.append(f"{stream} failed: {reason}")
                 case["reason"] = reason[:200]
             else:
-                case["reason"] = f"known failure #{issue}: {reason}"[:200]
+                case["reason"] = f"known failure #{expected['issue']}: {reason}"[:200]
         else:
             case["status"] = "skipped"
             case["reason"] = "no result"
@@ -132,8 +147,8 @@ def judge(streams, results, known, device, system, available=reachable):
 
 def document(cases, *, streams, device, system, commit, created, run, toolchain, root=ROOT):
     import manifest
-    import results
 
+    results = load_results()
     entries = manifest.load(root / "test/conformance/manifest.yaml", root)["entries"]
     features = results.manifest_features(entries)
     for case, entry in zip(cases, streams):
@@ -183,8 +198,7 @@ def read_report(bundle):
 
 
 def report(args, root=ROOT):
-    import results
-
+    results = load_results()
     tests = read_report(args.xcresult)
     device = tests["devices"][0]["modelName"]
     system = tests["devices"][0]["osVersion"]

@@ -39,8 +39,9 @@ def judge(results, known=(), available=True):
                              available=lambda url: available)
 
 
-def known(stream="one-hls", device="iPhone", system="26", issue=12):
-    return {"stream": stream, "issue": issue, "device": device, "os": system}
+def known(stream="one-hls", device="iPhone", system="26", issue=12, intermittent=False):
+    return {"stream": stream, "issue": issue, "device": device, "os": system,
+            "intermittent": intermittent}
 
 
 class CheckTest(unittest.TestCase):
@@ -96,21 +97,23 @@ class KnownFailureTest(unittest.TestCase):
         streams = {entry["id"] for entry in conformance.sample_app.catalogue(ROOT)}
         conformance.known_failures(ROOT / conformance.KNOWN, streams)
 
-    def test_an_entry_needs_a_stream_an_issue_a_device_and_an_os(self):
+    def test_an_entry_needs_every_field_with_its_type(self):
         self.assertEqual(self.load([known()]), [known()])
         missing = known()
         del missing["os"]
-        for entry in (missing, known(stream="nothing"), known(issue=0), known(issue="12")):
+        for entry in (missing, known(stream="nothing"), known(issue=0), known(issue="12"),
+                      known(intermittent="yes")):
             with self.subTest(entry=entry), self.assertRaises(ValueError):
                 self.load([entry])
 
     def test_an_entry_covers_only_its_device_family_and_major_version(self):
         entries = [known()]
-        self.assertEqual(conformance.known_issue(entries, "one-hls", "iPhone 17", "26.5"), 12)
+        self.assertEqual(
+            conformance.known_failure(entries, "one-hls", "iPhone 17", "26.5"), known())
         for stream, device, system in (("two-dash", "iPhone 17", "26.5"),
                                        ("one-hls", "iPad (A16)", "26.5"),
                                        ("one-hls", "iPhone 17", "27.0")):
-            self.assertIsNone(conformance.known_issue(entries, stream, device, system))
+            self.assertIsNone(conformance.known_failure(entries, stream, device, system))
 
 
 class JudgeTest(unittest.TestCase):
@@ -142,6 +145,11 @@ class JudgeTest(unittest.TestCase):
     def test_a_known_failure_that_passes_fails_the_run(self):
         _, problems = judge(results_of(passed(), passed()), [known()])
         self.assertEqual(problems, ["one-hls passes now: remove its known failure (#12)"])
+
+    def test_an_intermittent_known_failure_may_pass(self):
+        cases, problems = judge(results_of(passed(), passed()), [known(intermittent=True)])
+        self.assertEqual(self.statuses(cases), ["passed", "passed"])
+        self.assertEqual(problems, [])
 
     def test_a_stream_without_a_result_fails_the_run(self):
         cases, problems = judge({"testStream_two_dash": passed()})
@@ -195,6 +203,7 @@ class ReportTest(unittest.TestCase):
                 artefact="apple-results-iPhone")
             stdout, stderr = io.StringIO(), io.StringIO()
             with mock.patch.object(conformance, "read_report", lambda bundle: self.tree()), \
+                    mock.patch.object(conformance, "known_failures", lambda path, streams: []), \
                     mock.patch.object(conformance, "reachable", lambda url: True), \
                     mock.patch.object(conformance, "judge", wraps=self.judge_reachable), \
                     mock.patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": ""}), \
