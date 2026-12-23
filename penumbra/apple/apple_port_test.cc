@@ -509,7 +509,7 @@ TEST(ApplePortTest, ReportsWhatThePlayerCannotPresent) {
   Harness harness;
   ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
   PlayerConfig config = Harness::VideoConfig();
-  config.streams[0].output_mode = OutputMode::kTexture;
+  config.output_mode = OutputMode::kTexture;
   const auto player = harness.port->CreatePlayer(config, harness.recorder);
   EXPECT_EQ(player.status().code(), absl::StatusCode::kUnimplemented);
 }

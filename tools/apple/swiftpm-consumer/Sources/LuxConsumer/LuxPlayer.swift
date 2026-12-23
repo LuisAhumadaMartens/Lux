@@ -1,5 +1,6 @@
 import Lux
 import Foundation
+import QuartzCore
 
 private final class NotificationReference: @unchecked Sendable {
     private let lock = NSLock()
@@ -378,6 +379,9 @@ public final class LuxPlayer {
     private var nextLoadRequest: UInt64 = 1
     private var pendingLoad: (request: UInt64, continuation: CheckedContinuation<Void, any Error>)?
     private static let networkIdle: UInt32 = 1
+    private static let pumpInterval = Duration.milliseconds(8)
+    private var pump: Task<Void, Never>?
+    private var videoOutput: CALayer?
 
     package var rawHandle: lux_handle { handle }
 
@@ -521,6 +525,7 @@ public final class LuxPlayer {
             continuation.resume(throwing: LuxPlayError(reason: .aborted))
         }
         pendingLoad?.continuation.resume(throwing: Self.abortedLoad)
+        pump?.cancel()
         if handle != 0 {
             let status = lux_player_destroy(handle)
             if status == LUX_STATUS_WRONG_THREAD {
@@ -543,6 +548,9 @@ public final class LuxPlayer {
         settlePendingLoad()
         try Self.check(lux_player_destroy(handle))
         handle = 0
+        pump?.cancel()
+        pump = nil
+        videoOutput = nil
         if let notificationID {
             NotificationRegistry.shared.remove(notificationID)
             self.notificationID = nil
@@ -584,6 +592,7 @@ public final class LuxPlayer {
             try Self.check(lux_player_set_source(handle, buffer.baseAddress, buffer.count))
         }
         abortPendingLoad()
+        startPump()
     }
 
     public func load() throws {
@@ -591,6 +600,30 @@ public final class LuxPlayer {
         settlePendingLoad()
         try Self.check(lux_player_load(handle))
         abortPendingLoad()
+        startPump()
+    }
+
+    public func setVideoOutput(_ layer: CALayer?) throws {
+        videoOutput = nil
+        try Self.check(lux_player_set_video_output(handle, layer.map { Unmanaged.passUnretained($0).toOpaque() }))
+        videoOutput = layer
+    }
+
+    package func detachVideoOutput(_ layer: CALayer) {
+        if videoOutput === layer {
+            try? setVideoOutput(nil)
+        }
+    }
+
+    private func startPump() {
+        guard pump == nil, handle != 0 else { return }
+        pump = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.pumpInterval)
+                guard !Task.isCancelled, let self, self.handle != 0 else { return }
+                self.drainEvents()
+            }
+        }
     }
 
     public func load(_ source: String) async throws {
