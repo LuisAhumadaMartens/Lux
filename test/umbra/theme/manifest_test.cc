@@ -372,14 +372,15 @@ TEST(ManifestTest, NewerContractFailsAndOlderPasses) {
 TEST(ManifestTest, FormatAndIdentityAreChecked) {
   EXPECT_TRUE(HasRule(ValidateEdited("slate", {{"set", "/format", "2"}}),
                       "theme.manifest.format"));
-  for (const std::string& id : {"cat.lux", "Cat.lux.slate", "cat.lux.9slate",
-                                "cat.lux.sl-ate", "cat..slate"}) {
+  for (const std::string_view id :
+       {"cat.lux", "Cat.lux.slate", "cat.lux.9slate", "cat.lux.sl-ate",
+        "cat..slate"}) {
     EXPECT_TRUE(HasRule(
         ValidateEdited("slate", {{"set", "/id", absl::StrCat("\"", id, "\"")}}),
         "theme.manifest.id"))
         << id;
   }
-  for (const std::string& version :
+  for (const std::string_view version :
        {"1.0", "01.0.0", "1.0.0+build", "1.0.0-01", "1.0.0-"}) {
     EXPECT_TRUE(HasRule(
         ValidateEdited(
@@ -509,7 +510,7 @@ TEST(LayoutTest, PlacingSeekBarFails) {
   const std::vector<Diagnostic> diagnostics = ValidateEdited(
       "slate", {{"append", "/layouts/two_row/slots/leading", R"("seek_bar")"}});
   ExpectRule(diagnostics, "theme.layout.unplaceable", "seek_bar");
-  for (const std::string& control : {"skip_ad", "ad_learn_more"}) {
+  for (const std::string_view control : {"skip_ad", "ad_learn_more"}) {
     EXPECT_TRUE(HasRule(
         ValidateEdited("slate", {{"append", "/layouts/two_row/slots/leading",
                                   absl::StrCat("\"", control, "\"")}}),
@@ -707,7 +708,7 @@ TEST(FilterTest, EffectNeedsAValidFallbackAndName) {
 }
 
 TEST(FilterTest, ParametersStayInRange) {
-  for (const std::string& operation :
+  for (const std::string_view operation :
        {R"({"op":"blur","radius_px":65})",
         R"({"op":"blur","radius_percent":26})",
         R"({"op":"blur","radius_px":-1})",
@@ -715,7 +716,8 @@ TEST(FilterTest, ParametersStayInRange) {
         R"({"op":"saturate","amount":3.1})", R"({"op":"noise","amount":0.21})",
         R"({"op":"opacity","amount":1.1})",
         R"({"op":"vignette","amount":"x"})"}) {
-    EXPECT_TRUE(HasRule(ValidateStack(Stack(operation)), "theme.filter.range"))
+    EXPECT_TRUE(HasRule(ValidateStack(Stack(std::string(operation))),
+                        "theme.filter.range"))
         << operation;
   }
   EXPECT_TRUE(HasRule(ValidateStack(Stack(R"({"op":"sepia","amount":1})")),
