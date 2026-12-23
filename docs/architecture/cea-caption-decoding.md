@@ -77,7 +77,8 @@ reports no preference, the viewer must explicitly enable captions for automatic 
 port currently reports no system caption preference. The Apple and Android ports do not supply one yet.
 
 Subtitle renditions that the manifest declares are candidates for the same default. These are HLS
-`SUBTITLES` renditions and DASH text adaptation sets; sideloaded tracks and tracks that the app adds
+`SUBTITLES` renditions (forced when `FORCED=YES`) and DASH text adaptation sets (forced when they carry the
+`forced-subtitle` role); sideloaded tracks and tracks that the app adds
 are never chosen automatically. Under `text.auto_select=preferred_language`, Lux shows the first
 non-forced subtitle track that matches `tracks.audio.preferred_languages` (or, when that is empty, the
 platform's audio languages), in the order of the preferences. Under `forced`, the default, Lux shows
