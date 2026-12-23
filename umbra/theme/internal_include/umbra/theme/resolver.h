@@ -24,6 +24,7 @@ struct Contexts {
   std::string density = "desktop";
   bool reduced_motion = false;
   bool hdr = false;
+  friend bool operator==(const Contexts&, const Contexts&) = default;
 };
 
 struct Selection {
@@ -93,6 +94,8 @@ class ThemeResolver {
   }
 
   [[nodiscard]] const LayoutSet& Layouts() const;
+
+  [[nodiscard]] const std::vector<std::string>& Schemes() const;
 
  private:
   explicit ThemeResolver(std::shared_ptr<const ThemeData> data)

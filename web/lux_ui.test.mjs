@@ -5,6 +5,8 @@ import { test } from "node:test";
 import { LuxBindingError, LuxPlayer } from "./lux.mjs";
 import {
   LuxUi,
+  LuxUiContrast,
+  LuxUiDensity,
   LuxUiDirection,
   LuxUiEffect,
   LuxUiGamut,
@@ -15,6 +17,7 @@ import {
   LuxUiSlot,
   LuxUiThemeSection,
   LuxUiTriState,
+  LuxUiViewSection,
   luxUiSectionNames
 } from "./lux_ui.mjs";
 import { sectionSchemas, validateSection } from "./lux_ui_schema.mjs";
@@ -200,9 +203,20 @@ function createModule({ withUi = true } = {}) {
     this.log.push({ gamut });
     return 0;
   };
+  module._lux_ui_report_contexts = function (ui, contexts) {
+    if (!this.uis.has(ui)) return 2;
+    const base = contexts >>> 2;
+    const [size, scheme, contrast, density, motion, dynamicRange] =
+      Array.from(this.HEAPU32.subarray(base, base + 6));
+    this.log.push({ contexts: { size, scheme, contrast, density, motion, dynamicRange } });
+    return 0;
+  };
   module._lux_ui_take_frame = function (ui, frame) {
     if (!this.uis.has(ui)) return 2;
     if (this.HEAPU32[frame >>> 2] < 64) return 1;
+    Object.values(LuxUiViewSection).forEach((section, index) => {
+      this.HEAPU64[((frame + 16) >>> 3) + section] = BigInt(index + 1);
+    });
     let changed = 0;
     luxUiSectionNames.forEach((name, index) => {
       const version = this.sections[name].version;
@@ -218,6 +232,10 @@ function createModule({ withUi = true } = {}) {
   };
   module._lux_ui_read_section = function (ui, section, json, sizePointer) {
     if (!this.uis.has(ui)) return 2;
+    const viewSection = Object.entries(LuxUiViewSection).find(([, id]) => id === section);
+    if (viewSection !== undefined) {
+      return this.copyText(JSON.stringify({ version: 1, name: viewSection[0] }), json, sizePointer);
+    }
     if (this.pinned === undefined || section >= luxUiSectionNames.length) return 1;
     this.sectionReads = (this.sectionReads ?? 0) + 1;
     return this.copyText(this.pinned[luxUiSectionNames[section]], json, sizePointer);
@@ -340,7 +358,7 @@ test("the constant tables equal the C ABI", () => {
     assert.deepEqual({ ...table }, abiConstants(prefix), prefix);
   }
   const sections = abiConstants("LUX_UI_SECTION_");
-  assert.deepEqual({ ...LuxUiSection, ...LuxUiThemeSection }, sections);
+  assert.deepEqual({ ...LuxUiSection, ...LuxUiThemeSection, ...LuxUiViewSection }, sections);
   assert.deepEqual(luxUiSectionNames.map((name) => sections[name.toUpperCase()]), [0, 1, 2, 3, 4, 5]);
 });
 
@@ -353,7 +371,7 @@ test("a renderer built against the view model sections keeps its frame size and 
     assert.ok(sections[name] >= modelSections, name);
   }
   const context = setup();
-  assert.equal(context.ui.takeFrame().versions.length, modelSections);
+  assert.equal(context.ui.takeFrame().versions.length, Object.keys(sections).length);
   teardown(context);
 });
 
@@ -367,6 +385,43 @@ test("the widest gamut is reported by name or number", () => {
   assert.throws(() => ui.reportGamut("p3"), TypeError);
   assert.throws(() => ui.reportGamut(3), TypeError);
   teardown(context);
+});
+
+test("the layout and progress sections are read by name or number", () => {
+  const sections = abiConstants("LUX_UI_SECTION_");
+  assert.deepEqual({ ...LuxUiViewSection }, { LAYOUT: sections.LAYOUT, PROGRESS: sections.PROGRESS });
+  const context = setup();
+  context.ui.takeFrame();
+  assert.equal(context.ui.section("layout").name, "LAYOUT");
+  assert.equal(context.ui.section(LuxUiViewSection.PROGRESS).name, "PROGRESS");
+  assert.throws(() => context.ui.section(LuxUiThemeSection.THEME_TOKENS), TypeError);
+  teardown(context);
+});
+
+test("renderer contexts are reported by name or number", () => {
+  const context = setup();
+  const { module, ui } = context;
+  ui.reportContexts({});
+  ui.reportContexts({ scheme: "light", contrast: "high", density: "tv", motion: "reduced", dynamicRange: "hdr" });
+  ui.reportContexts({ density: LuxUiDensity.TABLET, contrast: LuxUiContrast.HIGH });
+  assert.deepEqual(module.log.map((entry) => entry.contexts), [
+    { size: 24, scheme: 0, contrast: 0, density: 0, motion: 0, dynamicRange: 0 },
+    { size: 24, scheme: 1, contrast: 1, density: 3, motion: 1, dynamicRange: 1 },
+    { size: 24, scheme: 0, contrast: 1, density: 2, motion: 0, dynamicRange: 0 }
+  ]);
+  assert.throws(() => ui.reportContexts(), TypeError);
+  assert.throws(() => ui.reportContexts({ scheme: "sepia" }), TypeError);
+  assert.throws(() => ui.reportContexts({ density: 4 }), TypeError);
+  teardown(context);
+});
+
+test("a context report names a module built without it", () => {
+  const module = createModule();
+  delete module._lux_ui_report_contexts;
+  const player = LuxPlayer.create(module);
+  const ui = LuxUi.create(player, { requestFrame: null });
+  assert.throws(() => ui.reportContexts({}), (error) => error instanceof LuxBindingError && error.status === 3);
+  teardown({ player, ui });
 });
 
 test("a gamut report names a module built without it", () => {
@@ -584,7 +639,7 @@ test("the first frame marks all six sections and carries the machine clock", () 
   const context = setup();
   const frame = context.ui.takeFrame();
   assert.equal(frame.changed, 0b111111);
-  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1]);
+  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2]);
   assert.equal(frame.now, 1000000);
   assert.ok(Object.isFrozen(frame));
   assert.equal(context.ui.takeFrame().changed, 0);

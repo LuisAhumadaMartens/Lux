@@ -48,6 +48,12 @@ lux_status lux_ui_notify_presentation([[maybe_unused]] lux_ui_handle ui,
   return LUX_STATUS_UNSUPPORTED;
 }
 
+lux_status lux_ui_report_contexts(
+    [[maybe_unused]] lux_ui_handle ui,
+    [[maybe_unused]] const lux_ui_contexts* contexts) {
+  return LUX_STATUS_UNSUPPORTED;
+}
+
 lux_status lux_ui_report_gamut([[maybe_unused]] lux_ui_handle ui,
                                [[maybe_unused]] uint32_t gamut) {
   return LUX_STATUS_UNSUPPORTED;
