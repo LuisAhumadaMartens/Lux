@@ -146,6 +146,22 @@ TEST_F(ResolverTest, RegistersAThemeWhoseEveryContextPassesContrast) {
   EXPECT_EQ(resolver->Current(), nullptr);
 }
 
+TEST_F(ResolverTest, AnErrorIsReportedAfterWarningsHaveFilledTheList) {
+  for (const std::string name : {"color.text.primary", "color.text.secondary",
+                                 "color.control.foreground"}) {
+    colours_[name] = Quote("#9a9a9a");
+  }
+  overlays_["tokens/scheme-light.tokens.json"] = {
+      {"color.text.primary", Quote("#101010")}};
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_EQ(diagnostics.size(), kMaxDiagnostics + 1);
+  EXPECT_TRUE(
+      HasRule(diagnostics, "theme.diagnostics.truncated", Severity::kWarning));
+  EXPECT_TRUE(HasRule(diagnostics, "theme.contrast.error"))
+      << Describe(diagnostics);
+}
+
 TEST_F(ResolverTest, EveryFixtureThemeRegistersAndSelectsInAllThreePalettes) {
   colours_["color.accent.played"] = Quote("#80c0ff");
   for (const std::string name : {"harbour", "slate", "thread"}) {
