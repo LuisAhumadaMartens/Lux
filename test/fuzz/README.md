@@ -48,7 +48,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `rtp_packet_fuzzer` | RTP and RTCP packet parsing, the live-protocol jitter buffer and RTCP clock recovery over datagrams framed from the fuzz input |
 | `rtmp_stream_fuzzer` | The RTMP play client (handshake, chunk stream, AMF0 commands, FLV output), the AMF0 reader and the `rtmp://` URL parser over reads framed from the fuzz input |
 | `steering_manifest_fuzzer` | The JSON content-steering manifest parser: arbitrary bytes give a bounded manifest or an error |
-| `theme_bundle_fuzzer` | The `.luxtheme` bundle reader: arbitrary bytes give a bounded set of theme files or diagnostics, a valid result packs again, and the manifest validator reads it |
+| `theme_bundle_fuzzer` | The `.lux` bundle reader: arbitrary bytes give a bounded set of theme files or diagnostics, a valid result packs again, and the manifest validator reads it |
 | `lottie_import_fuzzer` | The `lux-theme import-lottie` converter: arbitrary bytes give animation tracks and decorations or a diagnostic per unsupported feature, for every animation slot, within the track and keyframe limits |
 | `theme_colour_fuzzer` | Theme colours: any JSON value is read as a colour or rejected, and every accepted colour maps to finite channels from 0 to 1 in all three palettes |
 | `theme_manifest_fuzzer` | The theme contract validator: a `theme.json`, a base token file and an icon cut from the fuzz input at NUL bytes, checked as an ordinary and as an official theme, which must give a verdict that agrees with the diagnostics and never crash. The seeds come from the [theme corpus](../../design/contract/corpus) |
