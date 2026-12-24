@@ -228,16 +228,56 @@ region, so a timer that was overtaken (a short stall that resolved, an auto-hide
 Tests use `Harness` (`test/umbra/ui/harness.h`), which applies `StartTimer` effects on a `FakeTickClock` and fires
 them in order as the clock advances. Nothing sleeps.
 
+## Preferred aspect ratio
+
+[ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)
+sizes the player from a preferred aspect ratio that a renderer applies when the host leaves one dimension free. The
+machine computes it and publishes it in the **size** section, which holds `active`, `mode`, `latched` and the
+`aspect_ratio` as two integers. The section's JSON is `SizeSectionToJson`; it is not yet part of the C ABI frame.
+
+The configuration comes from five settings: `ui.size.mode`, `ui.size.aspect_ratio`,
+`ui.size.dynamic.min_aspect_ratio`, `ui.size.dynamic.max_aspect_ratio` and `ui.size.dynamic.follow_ads`, carried
+in `UiConfig::size`. In `fixed` mode the preferred ratio is `ui.size.aspect_ratio` and the picture is never read.
+
+In `dynamic` mode the state keeps a **latch** for the content item and another for the current ad.
+The `PictureChanged` event carries the picture's display size, sample aspect ratio, rotation and a period number.
+The driver sends it when the sampled geometry changes, and marks it `new_period` when the period number differs
+from the last one it sent.
+
+- The latch is empty until the first usable picture. Before then the preferred ratio is `ui.size.aspect_ratio`
+  and `latched` is false.
+- A picture in a rendition switch, which keeps the period number, never changes a latch that is set.
+- A new period replaces the latch only when its ratio differs by more than 1%, so renditions of one item that
+  differ by less are the same ratio and publish nothing.
+- `LoadStarted` and `SourceCleared` clear both latches. An `AdBreakStarted` or `AdBreakEnded` clears the ad latch.
+- A picture that arrives during an ad break updates the ad latch. The content latch is untouched, and the ad
+  latch affects the preferred ratio only when `ui.size.dynamic.follow_ads` is set.
+- The driver sends the picture again on the first time update after an ad break, so a content picture that was
+  sampled during a preroll still sets the content latch.
+- The bounds clamp the latch when the ViewModel is built, so a change of bound applies at once. A minimum wider
+  than the maximum is ignored.
+- `active` is false in full screen and picture-in-picture, which ignore sizing. The ratio is unchanged.
+
+A new latch changes the section once, so its `version` is the renderer's cue for one transition of
+`motion.duration.medium`, or an immediate change under reduced motion.
+
+The player reports the picture through an internal accessor, described in
+[Picture geometry](ui-projection.md#picture-geometry). It reports the display size with the sample aspect ratio
+already applied, so the adapter sends a sample aspect ratio of 1:1, and no rotation, because no demuxer or URL player
+reports one yet. A rotation that a platform applies before it reports the size is already in the size. Applying the
+ratio in the web element and the desktop window, and adding the section to the C ABI frame, are open under #1741.
+
 ## ViewModel and snapshots
 
-`ViewModel` has six sections for renderers, each with a `version` that increases whenever the section changes: **controls**,
+`ViewModel` has six core sections for renderers, each with a `version` that increases whenever the section changes: **controls**,
 **menu**, **seek bar** (with the playhead), **focus** (target, restore target and the edges in each direction),
 **announcements** and **modes** (the playback phase, the spinner, the error panel with its catalogue code, the
 chrome, ad mode with its phase, input owner, skip owner and state, countdown and pod position, presentation, the PiP state (`suspended`, `held`, `restore`,
 `captions_mirrored`), layout direction). It holds no display text.
 Labels, value text and announcements are string keys with typed arguments. A seventh, **layout**, carries the theme's
 regions, rows and items when the configuration names one; see [Theme layouts](#theme-layouts). An eighth,
-**animations**, publishes the slot starts and loops of the theme; see [Animation slots](#animation-slots).
+**animations**, publishes the slot starts and loops of the theme; see [Animation slots](#animation-slots). A ninth, **size**,
+carries the preferred aspect ratio; see [Preferred aspect ratio](#preferred-aspect-ratio).
 
 - A step builds the next ViewModel and compares it with the published one. Nothing is published when nothing
   changed. When something changed, the machine calls the renderer's frame-request hook once, and the renderer calls

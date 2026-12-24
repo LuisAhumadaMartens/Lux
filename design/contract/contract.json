@@ -36,6 +36,7 @@
       "color.control.hover": "color",
       "color.control.pressed": "color",
       "color.focus.ring": "color",
+      "color.surface.backdrop": "color",
       "color.surface.base": "color",
       "color.surface.elevated": "color",
       "color.surface.overlay": "color",
@@ -102,7 +103,8 @@
       "player.captions.window": "color",
       "player.focus.ring": "color",
       "player.seekbar.played": "color",
-      "player.seekbar.track": "color"
+      "player.seekbar.track": "color",
+      "player.video.backdrop": "color"
     }
   },
   "tokenMetadata": {
@@ -136,6 +138,10 @@
     },
     "color.focus.ring": {
       "description": "Visible keyboard and D-pad focus indicator on base and elevated surfaces.",
+      "stability": "stable"
+    },
+    "color.surface.backdrop": {
+      "description": "Opaque backdrop behind the picture where the picture does not cover the player box.",
       "stability": "stable"
     },
     "color.surface.base": {
@@ -333,6 +339,11 @@
       "description": "Unplayed seekbar track.",
       "stability": "stable",
       "defaultAlias": "color.border.subtle"
+    },
+    "player.video.backdrop": {
+      "description": "Colour of the solid video fill, and the fallback of the ambient fill, behind the letterboxed picture.",
+      "stability": "experimental",
+      "defaultAlias": "color.surface.backdrop"
     },
     "radius.large": {
       "description": "Large panel corner radius.",

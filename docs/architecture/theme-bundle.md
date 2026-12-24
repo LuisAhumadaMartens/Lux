@@ -185,7 +185,7 @@ A sanitiser call takes the stored bytes and a mode. The checks run in this order
 The pack mode, used by `lux-theme`, does not reject hinting. It drops the three tables through OTS's table action, then
 removes the instructions of every simple and composite glyph, rewrites `glyf` and `loca` in the long format, and runs
 the result through OTS again, so the stored font is the sanitiser's own output. `lux-theme check` applies the pack
-rules to a folder and the run-time rules to a `.luxtheme` bundle, because a bundle is what a player registers. The
+rules to a folder and the run-time rules to a `.lux` bundle, because a bundle is what a player registers. The
 stored size of all faces together is limited by `theme.limit.fonts`, and the packer reports `theme.font.size` when a
 rewritten face grows past its limit.
 
@@ -345,6 +345,13 @@ option has in the selection, which wins over the theme's own value. A member the
 the lower layers decide. `Store::ReplaceTheme` takes these entries when a theme is selected, and an integrator or
 user value outranks them key by key, as [settings](settings.md) describes.
 
+The fill keys `ui.video.fill.mode` and `ui.video.fill.color` are `required`, so `ReplaceTheme` rejects a theme that omits
+either, and `ui.video.fill.filter` is optional. The colour is a token reference or a literal colour. The component token
+`player.video.backdrop` is the reference the registry defaults to; it aliases the semantic token
+`color.surface.backdrop`, and the classic theme sets that to black, because no layer below the theme has a black of
+its own. Umbra resolves a reference against the tokens of the active selection and the palette in force, and
+hands the player an 8-bit sRGB colour for each colour token, so a palette change updates the fill at once.
+
 ## Projecting a theme
 
 `ResolvedTheme` also holds the icons: `ThemeResolver::Create` resolves every replaceable icon of the contract, from the
@@ -359,10 +366,10 @@ selection (`theme.token.alias` or `theme.colour.invalid`), so registration finds
 
 `umbra/theme/projection.h` serialises a `ResolvedTheme` into the five bodies of the theme sections of the
 [C ABI](ui-projection.md#theme-sections): `ProjectTheme` returns the palette, tokens, icons, animations and surfaces as
-canonical JSON, and `WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` is the abstract source that the UI handle of the
-C ABI holds. `MakeThemeFeed` builds the one that owns a `ThemeResolver`, selects the first palette and re-resolves the
-theme when the renderer reports another gamut. The abstract class lives in the header so that the C ABI links no
-resolver code until a build attaches a theme.
+canonical JSON, and `WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` in `umbra/theme/feed.h` is the
+abstract source that the UI handle of the C ABI holds: it selects a palette and contexts, and a layout for a class.
+`MakeThemeFeed` builds the one that owns a `ThemeResolver`, and a compiled theme gives another that links no resolver
+code.
 
 ## Default icons
 
@@ -390,6 +397,12 @@ a theme twice, or disagrees with the `id` in a manifest. It also rejects a folde
 does not list. With `--tool` it runs `lux-theme check --strict` on every listed theme and fails on any error. A
 contrast warning does not fail the check.
 
+Each official theme also has a committed bundle, `themes/<name>.lux`, which is what `lux-theme pack --strict`
+writes for the folder, and a committed compiled theme, `themes/<name>.luxc`, which is what `lux-theme compile --strict`
+writes. `check_themes.py` fails when a listed theme has no such file or a file has no listed folder, and with `--tool`
+it packs and compiles every folder again and fails when the committed bytes differ, as the generated settings and
+tokens do. `python3 tools/design/check_themes.py --tool <lux-theme> --update` rewrites both after an edit to a theme.
+
 The first official theme is `themes/classic/`. It holds the look that Lux shipped before themes, with no visual
 change: the primitive, semantic and component tokens and their five contexts in `tokens/`, one icon file for each
 replaceable icon in `icons/`, a two-row layout for desktop and mobile and a TV variant, and the settings that the
@@ -411,6 +424,28 @@ font. `official_themes_test.cc` holds the rows and items of every layout.
 
 A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
 the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
+
+## Embedding themes in the build
+
+The CMake cache variable `LUX_THEMES` holds the theme folders a build embeds. Left unset it lists the folders of
+`themes/index.json` in order, so a release carries every official theme. The first folder is the build's default
+theme, which a UI selects when `ui.theme.id` is empty. Setting it to another list replaces the official themes. An
+empty list fails configuration when `LUX_BUILD_UI` is on, because a target with a renderer needs a theme.
+
+`lux_embed_themes` in `cmake/LuxThemes.cmake` turns the list into the static library `umbra::embedded_themes`. A player
+embeds [compiled themes](compiled-and-runtime-themes.md), not bundles. The build takes the committed `.luxc` file of an
+official folder as it is, so an ordinary build runs no tool. Any other folder is compiled at build time with
+`lux-theme compile`; a cross build passes a host copy as `LUX_THEME_TOOL`, and a configuration that has no tool fails
+with that advice. A folder with no `theme.json` or no `id`, or two folders with one `id`, fail configuration. The
+library holds one byte array for each theme and `EmbeddedThemes()` returns the identifiers and bytes in list order.
+
+`ThemeLibrary` in `umbra/theme/library.h` takes those entries with `AddEmbedded`, keeps their order and reports each
+as `PublisherState::kEmbedded`. `Open` reads the compiled theme, chooses the variant that the option entries and the
+palette name, and returns a `ThemeFeed`. Option entries are accepted and refused by the same rules as in the resolver.
+An empty identifier opens the default theme. An unknown identifier gives `theme.library.unknown`, a repeated or empty
+entry `theme.library.embedded`, data that cannot be read `theme.library.compiled`, and a refused selection returns its
+diagnostics. `lux_ui_create` opens the theme that `ui.theme.id` and `ui.theme.options` name, and fails with
+`LUX_STATUS_INVALID_ARGUMENT` when the build does not embed it.
 
 ## Limits
 
@@ -471,5 +506,14 @@ from a folder on disk, compare its diagnostics with the expected ones, and pack 
 `lux-theme` tests run `check --json` on every case and compare the diagnostics the same way. The corpus tests also
 give every case that is not an official one to `ThemeResolver::Create`, which must accept exactly the cases without
 diagnostics. The colour tests compare the mapping with reference vectors, and the resolver tests cover every rule in
-the sections above. The `theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_font_fuzzer`, `theme_manifest_fuzzer`,
-`theme_resolver_fuzzer` and `theme_svg_fuzzer` targets are described in the [fuzz README](../../test/fuzz/README.md).
+the sections above. The `theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_compiled_fuzzer`,
+`theme_font_fuzzer`, `theme_manifest_fuzzer`, `theme_resolver_fuzzer` and `theme_svg_fuzzer` targets are described in
+the [fuzz README](../../test/fuzz/README.md).
+
+The library tests in `umbra_theme_unittests` cover default selection, identifiers, rejected entries and corrupt data,
+and the compiled theme tests check every option value and palette against the resolver, the refusals and the format.
+`umbra_embedded_themes_unittests` links a library built from the classic theme and a copy of it with another
+identifier. It checks the order, that the second theme is selectable, that the embedded bytes are the committed compiled
+theme, and that the embedded theme and the committed bundle loaded with `LoadThemeBundle` give equal section bodies.
+The `lux_themes_selection.*` CTest cases run `test/build/themes/select_themes.cmake` for the default list, an explicit
+list and an empty list with and without a renderer.

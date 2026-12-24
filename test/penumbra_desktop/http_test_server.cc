@@ -2,17 +2,6 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
-#include <openssl/asn1.h>
-#include <openssl/bio.h>
-#include <openssl/ec.h>
-#include <openssl/evp.h>
-#include <openssl/obj_mac.h>
-#include <openssl/pem.h>
-#include <openssl/prov_ssl.h>
-#include <openssl/ssl.h>
-#include <openssl/types.h>
-#include <openssl/x509.h>
-#include <openssl/x509v3.h>
 #include <sys/poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -36,8 +25,25 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 
+#ifndef LUX_TEST_SERVER_WITHOUT_TLS
+#include <openssl/asn1.h>
+#include <openssl/bio.h>
+#include <openssl/ec.h>
+#include <openssl/evp.h>
+#include <openssl/obj_mac.h>
+#include <openssl/pem.h>
+#include <openssl/prov_ssl.h>
+#include <openssl/ssl.h>
+#include <openssl/types.h>
+#include <openssl/x509.h>
+#include <openssl/x509v3.h>
+#endif
+
 namespace penumbra::desktop::test {
 
+#ifdef LUX_TEST_SERVER_WITHOUT_TLS
+struct HttpTestServer::Tls {};
+#else
 using SslHandle = decltype(SSL_new(nullptr));
 using SslContextHandle = decltype(SSL_CTX_new(nullptr));
 using KeyHandle = decltype(EVP_PKEY_new());
@@ -57,6 +63,7 @@ struct HttpTestServer::Tls {
     X509_free(certificate);
   }
 };
+#endif
 
 namespace {
 
@@ -115,6 +122,7 @@ class PlainConnection final : public ServerConnection {
   bool open_ = true;
 };
 
+#ifndef LUX_TEST_SERVER_WITHOUT_TLS
 class TlsConnection final : public ServerConnection {
  public:
   explicit TlsConnection(SslHandle ssl) : ssl_(ssl) {}
@@ -138,6 +146,7 @@ class TlsConnection final : public ServerConnection {
   SslHandle ssl_;
   bool open_ = true;
 };
+#endif
 
 std::string Lower(std::string text) {
   std::ranges::transform(text, text.begin(), [](char c) {
@@ -205,6 +214,12 @@ absl::StatusOr<std::unique_ptr<HttpTestServer>> HttpTestServer::Start(
   static_cast<void>(std::signal(kSigPipe, SIG_IGN));
   std::unique_ptr<HttpTestServer> server(
       new HttpTestServer(tls, std::move(handler)));
+#ifdef LUX_TEST_SERVER_WITHOUT_TLS
+  static_cast<void>(options);
+  if (tls) {
+    return absl::UnimplementedError("this test server was built without TLS");
+  }
+#else
   if (tls) {
     auto state = std::make_unique<Tls>();
     state->key = EVP_EC_gen("P-256");
@@ -261,6 +276,7 @@ absl::StatusOr<std::unique_ptr<HttpTestServer>> HttpTestServer::Start(
     }
     server->tls_state_ = std::move(state);
   }
+#endif
   server->listen_fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
   if (server->listen_fd_ < 0) {
     return absl::InternalError("cannot create a socket");
@@ -345,8 +361,14 @@ void HttpTestServer::AcceptLoop() {
 }
 
 void HttpTestServer::Serve(int fd) {
-  SslHandle ssl = nullptr;
   std::unique_ptr<ServerConnection> connection;
+#ifdef LUX_TEST_SERVER_WITHOUT_TLS
+  auto read_some = [&](char* buffer, size_t size) -> std::ptrdiff_t {
+    return ::recv(fd, buffer, size, 0);
+  };
+  connection = std::make_unique<PlainConnection>(fd);
+#else
+  SslHandle ssl = nullptr;
   auto read_some = [&](char* buffer, size_t size) -> std::ptrdiff_t {
     if (ssl != nullptr) {
       const int got = SSL_read(ssl, buffer, static_cast<int>(size));
@@ -370,6 +392,7 @@ void HttpTestServer::Serve(int fd) {
   } else {
     connection = std::make_unique<PlainConnection>(fd);
   }
+#endif
   std::string raw;
   std::array<char, 4096> buffer{};
   while (raw.find("\r\n\r\n") == std::string::npos && raw.size() < 65536) {
@@ -399,10 +422,12 @@ void HttpTestServer::Serve(int fd) {
     }
     handler_(*connection, request);
   }
+#ifndef LUX_TEST_SERVER_WITHOUT_TLS
   if (ssl != nullptr) {
     SSL_shutdown(ssl);
     SSL_free(ssl);
   }
+#endif
   {
     const std::scoped_lock lock(mutex_);
     std::erase(open_fds_, fd);
