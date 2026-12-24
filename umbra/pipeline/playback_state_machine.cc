@@ -39,6 +39,7 @@
 #include "umbra/base/error_detail.h"
 #include "umbra/base/status.h"
 #include "umbra/base/time_ticks.h"
+#include "umbra/base/url_redactor.h"
 #include "umbra/demux/demuxer.h"
 #include "umbra/observability/category.h"
 #include "umbra/observability/evidence_format.h"
@@ -128,7 +129,8 @@ base::ErrorDetail DetailForStatus(const absl::Status& status,
   }
   return MakeDetail(
       fallback,
-      {{"port_status", std::string(absl::StatusCodeToString(status.code()))}});
+      {{"port_status", std::string(absl::StatusCodeToString(status.code()))},
+       {"port_message", base::UrlRedactor{}.RedactText(status.message())}});
 }
 
 bool RefusesStart(const penumbra::PortError& error) {
@@ -1991,7 +1993,7 @@ absl::Status PlaybackStateMachine::CreatePort() {
   player_ = *std::move(created);
   dispatcher_ = std::move(dispatcher);
   ticket_ = initial;
-  store_.ResetDeliveredConfigurations();
+  store_.ResetDeliveredConfigurations(description_.streams);
   port_dropped_frames_ = 0;
   applied_rate_ = 0.0;
   const auto limits = factory_.GetLimits();
@@ -2437,10 +2439,9 @@ absl::Status PlaybackStateMachine::SeekPortToJoin(
 }
 
 void PlaybackStateMachine::ResetTracks() {
+  RestartTracks();
   for (TrackState& track : tracks_) {
-    track.grant = 0;
     track.requested = 0;
-    track.eos_written = false;
   }
 }
 
@@ -2448,6 +2449,8 @@ void PlaybackStateMachine::RestartTracks() {
   for (TrackState& track : tracks_) {
     track.grant = 0;
     track.eos_written = false;
+    track.port_holds_samples = false;
+    track.refused = nullptr;
   }
 }
 
@@ -2842,7 +2845,12 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
                        .type = stream.info.type(),
                        .grant = 0,
                        .requested = 0,
-                       .eos_written = false});
+                       .eos_written = false,
+                       .port_holds_samples = false,
+                       .recreated_for_change = false,
+                       .refused = nullptr,
+                       .refused_at = penumbra::MediaTime::Unknown(),
+                       .refusal = absl::OkStatus()});
   }
   opened_ = true;
   if (duration_ != penumbra::MediaTime::Unknown()) {
@@ -3313,6 +3321,7 @@ bool PlaybackStateMachine::AppendReplacement(
         player_->TruncateTrack(ticket_, track.track_id, splice->at);
     track.grant = 0;
     track.eos_written = false;
+    track.refused = nullptr;
     if (!status.ok()) {
       HandlePortFailure({.status = status,
                          .category = penumbra::PortErrorCategory::kPlatform,
@@ -3350,43 +3359,12 @@ bool PlaybackStateMachine::DecryptSamples(
 }
 
 bool PlaybackStateMachine::ServeGrant(TrackState& track) {
-  if (track.grant == 0 || track.eos_written || player_ == nullptr) {
+  if (track.grant == 0 || track.eos_written || track.refused != nullptr ||
+      player_ == nullptr) {
     return true;
   }
   if (store_.HasUnread(track.track_id)) {
-    std::vector<SampleRenditionChange> changes;
-    std::vector<penumbra::EncodedSample> samples = store_.Read(
-        track.track_id, track.grant,
-        config_.evidence != nullptr ? &changes : nullptr, key_gate_);
-    if (samples.empty()) {
-      return true;
-    }
-    if (!DecryptSamples(track.track_id, samples)) {
-      return false;
-    }
-    for (const auto& change : changes) {
-      config_.evidence->Record(observability::RenditionEvidence(
-          ticket_, track.track_id,
-          change.time.is_finite() ? change.time.InMicroseconds()
-                                  : penumbra::kEvidenceUnknown,
-          change.index, change.bitrate));
-    }
-    track.grant = 0;
-    LUX_TRACE(kDecode, "write_samples");
-    TraceSampleFlows(track.track_id, samples, false);
-    const absl::Status status = player_->WriteSamples(
-        ticket_, track.track_id,
-        std::span<const penumbra::EncodedSample>(samples));
-    if (!status.ok()) {
-      HandlePortFailure(
-          {.status = status,
-           .category = penumbra::PortErrorCategory::kPlatform,
-           .recovery = status.code() == absl::StatusCode::kUnimplemented
-                           ? penumbra::RecoveryHint::kRecreate
-                           : penumbra::RecoveryHint::kFatal});
-      return false;
-    }
-    return true;
+    return WriteUnread(track, track.grant);
   }
   if (store_.AtEnd(track.track_id)) {
     const absl::Status status = player_->EndOfStream(ticket_, track.track_id);
@@ -3401,6 +3379,132 @@ bool PlaybackStateMachine::ServeGrant(TrackState& track) {
   }
   return true;
 }
+
+bool PlaybackStateMachine::WriteUnread(TrackState& track,
+                                       std::size_t max_samples) {
+  std::vector<SampleRenditionChange> changes;
+  SampleStore::ReadMark mark = store_.Mark(track.track_id);
+  std::vector<penumbra::EncodedSample> samples =
+      store_.Read(track.track_id, max_samples,
+                  config_.evidence != nullptr ? &changes : nullptr, key_gate_);
+  if (samples.empty()) {
+    return true;
+  }
+  if (!DecryptSamples(track.track_id, samples)) {
+    return false;
+  }
+  const std::size_t grant = std::exchange(track.grant, 0);
+  LUX_TRACE(kDecode, "write_samples");
+  TraceSampleFlows(track.track_id, samples, false);
+  const absl::Status status =
+      player_->WriteSamples(ticket_, track.track_id,
+                            std::span<const penumbra::EncodedSample>(samples));
+  if (status.ok()) {
+    track.port_holds_samples = true;
+    track.recreated_for_change = false;
+    for (const auto& change : changes) {
+      config_.evidence->Record(observability::RenditionEvidence(
+          ticket_, track.track_id,
+          change.time.is_finite() ? change.time.InMicroseconds()
+                                  : penumbra::kEvidenceUnknown,
+          change.index, change.bitrate));
+    }
+    return true;
+  }
+  const bool unsupported = status.code() == absl::StatusCode::kUnimplemented;
+  if (unsupported) {
+    const auto change = std::find_if(samples.rbegin(), samples.rend(),
+                                     [](const penumbra::EncodedSample& sample) {
+                                       return sample.config_change != nullptr;
+                                     });
+    if (change != samples.rend()) {
+      store_.Restore(track.track_id, std::move(mark));
+      track.grant = grant;
+      const auto before =
+          static_cast<std::size_t>(std::distance(change, samples.rend()) - 1);
+      return before > 0 ? WriteUnread(track, before)
+                        : HandleRefusedChange(track, *change, status);
+    }
+  }
+  HandlePortFailure({.status = status,
+                     .category = penumbra::PortErrorCategory::kPlatform,
+                     .recovery = unsupported ? penumbra::RecoveryHint::kRecreate
+                                             : penumbra::RecoveryHint::kFatal});
+  return false;
+}
+
+bool PlaybackStateMachine::HandleRefusedChange(
+    TrackState& track, const penumbra::EncodedSample& sample,
+    const absl::Status& status) {
+  track.refused = sample.config_change;
+  track.refused_at = penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kUp)
+                         .value_or(penumbra::MediaTime::Unknown());
+  track.refusal = status;
+  if (track.port_holds_samples &&
+      player_->EndOfStream(ticket_, track.track_id).ok()) {
+    track.grant = 0;
+    return true;
+  }
+  RecreateForRefusedChanges(status);
+  return false;
+}
+
+bool PlaybackStateMachine::RecreateAfterDrain(
+    const penumbra::StateChanged& change) {
+  const bool ended = change.state == penumbra::PlayerState::kEndOfStream;
+  const bool starved = change.state == penumbra::PlayerState::kStarved &&
+                       !change.track_id.has_value();
+  if (!ended && !starved) {
+    return false;
+  }
+  for (const TrackState& track : tracks_) {
+    if (track.refused != nullptr &&
+        change.track_id.value_or(track.track_id) == track.track_id) {
+      RecreateForRefusedChanges(track.refusal);
+      return true;
+    }
+  }
+  return false;
+}
+
+void PlaybackStateMachine::RecreateForRefusedChanges(absl::Status refusal) {
+  penumbra::MediaTime resume = penumbra::MediaTime::Unknown();
+  bool repeated = false;
+  for (TrackState& track : tracks_) {
+    const std::shared_ptr<const penumbra::StreamInfo> refused =
+        std::exchange(track.refused, nullptr);
+    if (refused == nullptr) {
+      continue;
+    }
+    repeated = std::exchange(track.recreated_for_change, true) || repeated;
+    for (penumbra::StreamConfig& stream : description_.streams) {
+      if (stream.info.track_id == track.track_id) {
+        stream.info = *refused;
+      }
+    }
+    if (track.refused_at.is_finite() &&
+        (!resume.is_finite() || track.refused_at > resume)) {
+      resume = track.refused_at;
+    }
+  }
+  if (repeated) {
+    HandlePortFailure({.status = std::move(refusal),
+                       .category = penumbra::PortErrorCategory::kPlatform,
+                       .recovery = penumbra::RecoveryHint::kRecreate},
+                      resume);
+    return;
+  }
+  if (Control() == nullptr || shut_down_ || error_.has_value()) {
+    return;
+  }
+  RefreshPosition();
+  if (resume.is_finite() && resume > position_) {
+    position_ = resume;
+  }
+  RecreatePort();
+}
+
+void PlaybackStateMachine::RecreatePort() { AcquireOutput(ReleaseOutput()); }
 
 bool PlaybackStateMachine::SourceEnded(uint32_t track_id) const {
   const std::optional<SampleStore::TrackLevel> level = store_.Level(track_id);
@@ -3591,7 +3695,8 @@ void PlaybackStateMachine::OnMemoryPressure(penumbra::MemoryPressure pressure) {
 }
 
 void PlaybackStateMachine::OnPortState(const penumbra::StateChanged& change) {
-  if (resolving_seek_ || change.track_id.has_value()) {
+  if (resolving_seek_ || RecreateAfterDrain(change) ||
+      change.track_id.has_value()) {
     return;
   }
   switch (change.state) {
@@ -3639,7 +3744,8 @@ void PlaybackStateMachine::OnPortState(const penumbra::StateChanged& change) {
   Reevaluate();
 }
 
-void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error) {
+void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error,
+                                             penumbra::MediaTime resume_floor) {
   switch (error.recovery) {
     case penumbra::RecoveryHint::kTransient:
       if (RefusesStart(error) && !shut_down_ && !paused_) {
@@ -3651,6 +3757,9 @@ void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error) {
         return;
       }
       RefreshPosition();
+      if (resume_floor.is_finite() && resume_floor > position_) {
+        position_ = resume_floor;
+      }
       if (recreated_at_.has_value() &&
           MovedBy(position_, *recreated_at_, config_.recreate_progress_ms)) {
         recreate_attempts_ = 0;
@@ -3664,7 +3773,7 @@ void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error) {
         FailFatal(DetailForStatus(error.status, fallback));
         return;
       }
-      AcquireOutput(ReleaseOutput());
+      RecreatePort();
       return;
     case penumbra::RecoveryHint::kFatal:
       FailFatal(DetailForStatus(

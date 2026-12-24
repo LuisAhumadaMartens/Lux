@@ -131,6 +131,10 @@ struct WriteContext {
   CMAudioFormatDescriptionRef audio_format = nullptr;
 };
 
+bool CarriesNalUnits(CodecId codec) {
+  return codec == CodecId::kH264 || codec == CodecId::kHevc;
+}
+
 absl::Status ChangeConfiguration(const Track& track, const StreamInfo& next,
                                  WriteContext& context,
                                  PreparedWrite& prepared) {
@@ -138,13 +142,16 @@ absl::Status ChangeConfiguration(const Track& track, const StreamInfo& next,
     return absl::InvalidArgumentError(
         "a configuration change cannot change the stream type");
   }
-  const bool same_codec = next.codec == context.info.codec;
+  const bool compatible_codec =
+      next.codec == context.info.codec ||
+      (track.type == StreamType::kVideo && CarriesNalUnits(next.codec) &&
+       CarriesNalUnits(context.info.codec));
   const bool same_audio_config =
       track.type != StreamType::kAudio ||
       (next.aac_framing == context.info.aac_framing &&
        std::ranges::equal(next.codec_config.span(),
                           context.info.codec_config.span()));
-  if (!same_codec || !same_audio_config) {
+  if (!compatible_codec || !same_audio_config) {
     return absl::UnimplementedError(
         "the track cannot change codec or audio configuration in place");
   }
