@@ -36,8 +36,9 @@ TEST(VideoFillTest, ResolvesATokenReferenceThroughTheTable) {
   const ColourTokens tokens{
       {"player.video.backdrop",
        VideoColour{.red = 12, .green = 34, .blue = 56, .alpha = 255}}};
-  const penumbra::VideoFill fill = ResolveVideoFill(
-      UiVideoFillMode::kSolid, "{player.video.backdrop}", tokens);
+  const penumbra::VideoFill fill =
+      ResolveVideoFill(UiVideoFillMode::kSolid, "{player.video.backdrop}", "",
+                       {.colours = tokens, .ambient_filters = {}});
   EXPECT_EQ(fill.mode, VideoFillMode::kSolid);
   EXPECT_EQ(fill.colour,
             (VideoColour{.red = 12, .green = 34, .blue = 56, .alpha = 255}));
@@ -45,23 +46,55 @@ TEST(VideoFillTest, ResolvesATokenReferenceThroughTheTable) {
 
 TEST(VideoFillTest, ALiteralColourNeedsNoTokens) {
   const penumbra::VideoFill fill =
-      ResolveVideoFill(UiVideoFillMode::kSolid, "#102030", {});
+      ResolveVideoFill(UiVideoFillMode::kSolid, "#102030", "", {});
   EXPECT_EQ(fill.colour,
             (VideoColour{.red = 16, .green = 32, .blue = 48, .alpha = 255}));
 }
 
 TEST(VideoFillTest, AnUnknownTokenKeepsThePortDefault) {
-  const penumbra::VideoFill fill =
-      ResolveVideoFill(UiVideoFillMode::kSolid, "{player.video.backdrop}", {});
+  const penumbra::VideoFill fill = ResolveVideoFill(
+      UiVideoFillMode::kSolid, "{player.video.backdrop}", "", {});
   EXPECT_EQ(fill.colour, VideoColour{});
   EXPECT_EQ(fill.colour.alpha, 255);
 }
 
 TEST(VideoFillTest, TheModeIsCarriedThrough) {
-  EXPECT_EQ(ResolveVideoFill(UiVideoFillMode::kAmbient, "#000000", {}).mode,
+  EXPECT_EQ(ResolveVideoFill(UiVideoFillMode::kAmbient, "#000000", "", {}).mode,
             VideoFillMode::kAmbient);
-  EXPECT_EQ(ResolveVideoFill(UiVideoFillMode::kSolid, "#000000", {}).mode,
+  EXPECT_EQ(ResolveVideoFill(UiVideoFillMode::kSolid, "#000000", "", {}).mode,
             VideoFillMode::kSolid);
+}
+
+ThemePaint PaintWithAFilter() {
+  penumbra::VideoFilterStack stack;
+  stack.blur_percent = 6.0F;
+  stack.operation_count = 1;
+  stack.operations.at(0) = {.kind = penumbra::VideoFilterKind::kSaturate,
+                            .amount = 1.5F};
+  return {.colours = {}, .ambient_filters = {{"ambient", stack}}};
+}
+
+TEST(VideoFillTest, AnAmbientFillCarriesTheNamedStack) {
+  const ThemePaint paint = PaintWithAFilter();
+  const penumbra::VideoFill fill =
+      ResolveVideoFill(UiVideoFillMode::kAmbient, "#000000", "ambient", paint);
+  EXPECT_EQ(fill.mode, VideoFillMode::kAmbient);
+  EXPECT_EQ(fill.filter, paint.ambient_filters.at("ambient"));
+}
+
+TEST(VideoFillTest, AnIneligibleOrUnknownStackDrawsSolid) {
+  const penumbra::VideoFill fill = ResolveVideoFill(
+      UiVideoFillMode::kAmbient, "#102030", "frost", PaintWithAFilter());
+  EXPECT_EQ(fill.mode, VideoFillMode::kSolid);
+  EXPECT_EQ(fill.filter, penumbra::VideoFilterStack{});
+  EXPECT_EQ(fill.colour,
+            (VideoColour{.red = 16, .green = 32, .blue = 48, .alpha = 255}));
+}
+
+TEST(VideoFillTest, ASolidFillCarriesNoStack) {
+  const penumbra::VideoFill fill = ResolveVideoFill(
+      UiVideoFillMode::kSolid, "#000000", "ambient", PaintWithAFilter());
+  EXPECT_EQ(fill.filter, penumbra::VideoFilterStack{});
 }
 
 }
