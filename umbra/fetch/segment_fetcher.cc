@@ -1534,6 +1534,9 @@ bool SegmentFetcher::Impl::BeginParent(Stream& stream,
       return false;
     }
     chosen = open->segment;
+    if (stream.frontier > PartStart(chosen, chosen.hls_parts.size())) {
+      return false;
+    }
     hint = open->part_hint;
     first_part = stream.frontier > chosen.start
                      ? LatestIndependentPart(chosen, stream.frontier)

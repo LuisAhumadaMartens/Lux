@@ -4,6 +4,12 @@
 -keep class cat.lux.core.Lux {
     public static int apiVersion();
 }
+-keep class cat.lux.core.LuxNative {
+    native <methods>;
+}
+-keep class cat.lux.core.LuxException {
+    <init>(int);
+}
 -keep class cat.lux.port.LuxCapabilityProbe { *; }
 -keep class cat.lux.port.LuxAudioCodec { *; }
 -keep class cat.lux.port.LuxAudioTrack { *; }

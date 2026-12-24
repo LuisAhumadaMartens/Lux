@@ -579,6 +579,46 @@ class ThirdPartyTest(unittest.TestCase):
             "| `build-helper` | `2.0` | `MIT` | static | core, desktop | build tool |",
             document)
 
+    def test_a_port_missing_from_the_checkout_is_read_from_an_overlay(self):
+        overlay = self.root / "overlay" / "only-here"
+        overlay.mkdir(parents=True)
+        (overlay / "vcpkg.json").write_text(json.dumps({
+            "name": "only-here",
+            "version": "3.0",
+            "homepage": "https://example.test/only-here",
+            "license": "MIT",
+            "description": "Fixture overlay dependency.",
+            "dependencies": [],
+        }), encoding="utf-8")
+        self.make_package("only-here", "3.0", "MIT", "https://example.test/only-here")
+        for leftover in (self.vcpkg / "ports" / "only-here").iterdir():
+            leftover.unlink()
+        (self.vcpkg / "ports" / "only-here").rmdir()
+        manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
+        manifest["dependencies"] = ["fixture", "only-here"]
+        manifest["vcpkg-configuration"] = {"overlay-ports": ["overlay"]}
+        self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
+        status = self.installed / "vcpkg" / "status"
+        status.write_text(
+            "Package: fixture\nVersion: 1.0\nArchitecture: x64-linux\n"
+            "Status: install ok installed\n\n"
+            "Package: only-here\nVersion: 3.0\nArchitecture: x64-linux\n"
+            "Status: install ok installed\n",
+            encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = third_party.main(self.arguments("generate"))
+        self.assertEqual(result, 0)
+        self.assertIn("| `only-here` | `3.0` | `MIT` |",
+                      self.output.read_text(encoding="utf-8"))
+
+    def test_overlay_port_evidence_reads_the_installed_manifest(self):
+        record = {"port": "overlay-only", "port_features": [], "copyright": "",
+                  "upstream": None, "port_manifest": {"license": "MIT"}}
+        matches, reason = third_party.exception_evidence_matches(
+            record, {"expected_manifest_license": "Zlib"}, self.vcpkg)
+        self.assertFalse(matches)
+        self.assertIn("license field does not match", reason)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,8 +1,19 @@
 #include <jni.h>
 
-#include "umbra/c_api/c_api.h"
+#include "jni_runtime.h"
 
-extern "C" JNIEXPORT jint JNICALL
-Java_cat_lux_core_Lux_nativeApiVersion(JNIEnv*, jclass) {
-  return static_cast<jint>(lux_c_api_version());
+extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
+  JNIEnv* env = nullptr;
+  if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
+    return JNI_ERR;
+  }
+  if (!antumbra::android::InitialiseRuntime(vm, env) ||
+      !antumbra::android::RegisterPlayerBindings(env)) {
+    if (env->ExceptionCheck()) {
+      env->ExceptionDescribe();
+      env->ExceptionClear();
+    }
+    return JNI_ERR;
+  }
+  return JNI_VERSION_1_6;
 }

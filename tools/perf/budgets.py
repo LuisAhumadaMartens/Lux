@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "conformance"))
 
+import instruction_count
 import playback_profile
 import rebuffer
 import seek_latency
@@ -28,7 +29,7 @@ PLATFORMS = ("desktop", "web", "android", "google-tv", "ios", "tvos", "windows")
 UNITS = ("bytes", "ns", "ms", "count", "permille", "percent")
 METRICS = (
     "ttff", "seek-latency", "rebuffer-ratio", "dropped-frames", "cpu", "gpu",
-    "memory", "peak-memory", "package-size", "startup", "microbenchmark")
+    "memory", "peak-memory", "package-size", "startup", "microbenchmark", "parser-instructions")
 REQUIRED_METRICS = frozenset(METRICS)
 TOP_FIELDS = {"schema", "device_classes", "budgets"}
 COMMON_FIELDS = {
@@ -42,7 +43,9 @@ DATE = re.compile(r"20[0-9]{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])")
 SOURCE_KINDS = {
     "artifact-size": 1,
     "benchmark": 2,
+    "callgrind": 2,
     "file-size": 1,
+    "install-size": 1,
     "wasm-size": 3,
     "wasm-memory": 1,
     "js-heap": 1,
@@ -144,9 +147,12 @@ def check_measured(entry, label, root, problems):
             problems.append(f"{label}: enforced_by must name an existing file")
     elif "enforced_by" in entry:
         problems.append(f"{label}: only a ci gate names enforced_by")
-    if kind == "artifact-size" and (gate, entry.get("metric"), entry.get("unit")) != (
-            "ci", "package-size", "bytes"):
-        problems.append(f"{label}: artifact-size needs a ci package-size budget in bytes")
+    if kind in ("artifact-size", "install-size") and (
+            gate, entry.get("metric"), entry.get("unit")) != ("ci", "package-size", "bytes"):
+        problems.append(f"{label}: {kind} needs a ci package-size budget in bytes")
+    if kind == "callgrind" and (gate, entry.get("metric"), entry.get("unit")) != (
+            "ci", "parser-instructions", "count"):
+        problems.append(f"{label}: callgrind budgets are ci parser-instructions budgets in count")
     if kind == "first-frame" and parts is not None:
         if parts[0] not in START_MODES:
             problems.append(f"{label}: first-frame takes cold or warm and a fixture path")
@@ -289,13 +295,13 @@ def compare(document, values, gates=("ci", "device"), allow_missing=False):
     return failures
 
 
-def benchmark_requests(document):
+def benchmark_requests(document, source_kind="benchmark"):
     requests = {}
     for entry in document["budgets"]:
         if entry["status"] != "measured":
             continue
         kind, parts = split_source(entry["source"])
-        if kind == "benchmark":
+        if kind == source_kind:
             requests.setdefault(parts[0], {})[parts[1]] = entry
     return requests
 
@@ -341,6 +347,18 @@ def collect_benchmarks(document, build_dir, repetitions=DEFAULT_REPETITIONS,
             if name not in medians:
                 raise BudgetError(f"{executable} did not report {name!r}")
             values[entry["id"]] = round(medians[name])
+    return values
+
+
+def collect_instructions(document, build_dir, runner=instruction_count.run_callgrind):
+    values = {}
+    for executable, wanted in sorted(benchmark_requests(document, "callgrind").items()):
+        path = find_executable(build_dir, executable)
+        for name, entry in sorted(wanted.items()):
+            try:
+                values[entry["id"]] = instruction_count.per_iteration(path, name, runner)
+            except instruction_count.InstructionError as error:
+                raise BudgetError(str(error)) from error
     return values
 
 
@@ -552,6 +570,8 @@ def command_collect(arguments):
     if problems:
         raise BudgetError("; ".join(problems))
     values = {}
+    if arguments.kind == "instructions":
+        values.update(collect_instructions(document, arguments.build_dir))
     if arguments.kind in ("benchmarks", "all"):
         values.update(collect_benchmarks(document, arguments.build_dir, arguments.repetitions,
                                          arguments.min_time))
@@ -579,7 +599,18 @@ def command_check(arguments):
     if problems:
         raise BudgetError("; ".join(problems))
     gates = ("ci", "device") if arguments.gate == "all" else (arguments.gate,)
-    failures = compare(document, read_values(arguments.results), gates, arguments.allow_missing)
+    values = read_values(arguments.results)
+    if arguments.source:
+        selected = [entry for entry in gated(document, gates)
+                    if split_source(entry["source"])[0] == arguments.source]
+        if not selected:
+            raise BudgetError(f"no {arguments.gate} budget has a {arguments.source} source")
+        document = {**document, "budgets": selected}
+        for entry in selected:
+            print(f"{entry['id']}: {values.get(entry['id'], 'not measured')} {entry['unit']}"
+                  f" (baseline {entry['baseline']}, limit {entry['limit']})")
+        sys.stdout.flush()
+    failures = compare(document, values, gates, arguments.allow_missing)
     for failure in failures:
         print(f"over budget: {failure}", file=sys.stderr)
     if failures:
@@ -639,8 +670,8 @@ def build_parser():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("validate").set_defaults(handler=command_validate)
     collect = commands.add_parser("collect")
-    collect.add_argument("kind", choices=("benchmarks", "sizes", "first-frame", "playback-profile", "seek-latency",
-                                         "rebuffer", "all"))
+    collect.add_argument("kind", choices=("benchmarks", "instructions", "sizes", "first-frame",
+                                         "playback-profile", "seek-latency", "rebuffer", "all"))
     collect.add_argument("--build-dir", required=True)
     collect.add_argument("--output", required=True)
     collect.add_argument("--repetitions", type=int, default=DEFAULT_REPETITIONS)
@@ -652,6 +683,7 @@ def build_parser():
     check.add_argument("--results", required=True)
     check.add_argument("--gate", choices=("ci", "device", "all"), default="all")
     check.add_argument("--allow-missing", action="store_true")
+    check.add_argument("--source", choices=sorted(SOURCE_KINDS))
     check.set_defaults(handler=command_check)
     artifact = commands.add_parser("check-artifact-size")
     artifact.add_argument("budget_id")

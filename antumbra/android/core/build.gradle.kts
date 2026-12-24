@@ -5,6 +5,14 @@ plugins {
 base.archivesName.set("lux-core")
 
 val repositoryRoot = rootDir.resolve("../..").canonicalFile
+val generatedKotlin = layout.buildDirectory.dir("generated/lux/kotlin")
+
+val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
+    from(repositoryRoot.resolve("antumbra/generated")) {
+        include("Abi.kt", "ErrorCode.kt")
+    }
+    into(generatedKotlin)
+}
 
 android {
     namespace = "cat.lux.core"
@@ -62,11 +70,18 @@ android {
     }
 
     sourceSets.named("main") {
+        kotlin.directories.add("build/generated/lux/kotlin")
         kotlin.directories.add(repositoryRoot.resolve("penumbra/android/java").path)
     }
 
     publishing {
         singleVariant("release")
+    }
+}
+
+tasks.configureEach {
+    if (name != syncGeneratedKotlin.name && !name.startsWith("clean")) {
+        dependsOn(syncGeneratedKotlin)
     }
 }
 

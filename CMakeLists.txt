@@ -10,6 +10,14 @@ option(LUX_COVERAGE
 set(LUX_PORT desktop CACHE STRING
   "Selected Penumbra port: desktop, apple, or none for the portable core only")
 set_property(CACHE LUX_PORT PROPERTY STRINGS desktop apple none)
+if(LUX_PORT STREQUAL "desktop" OR LUX_FUZZING)
+  set(_lux_theme_fonts_default ON)
+else()
+  set(_lux_theme_fonts_default OFF)
+endif()
+option(LUX_THEME_FONTS
+  "Link the OpenType Sanitizer so the player registers fonts from runtime themes"
+  ${_lux_theme_fonts_default})
 option(LUX_BUILD_APPLE_XCFRAMEWORK
   "Build Apple XCFramework slices from the portable engine" OFF)
 set(LUX_APPLE_SLICES
@@ -21,6 +29,9 @@ if(LUX_BUILD_TESTS)
   if(LUX_FUZZING)
     list(APPEND VCPKG_MANIFEST_FEATURES port-fuzz)
   endif()
+endif()
+if(LUX_THEME_FONTS)
+  list(APPEND VCPKG_MANIFEST_FEATURES theme-fonts)
 endif()
 if(LUX_PORT STREQUAL "desktop")
   list(APPEND VCPKG_MANIFEST_FEATURES desktop)
@@ -146,6 +157,9 @@ if(LUX_PORT STREQUAL "desktop")
   set(LUX_PORT_DESKTOP ON)
 else()
   set(LUX_PORT_DESKTOP OFF)
+endif()
+if(LUX_PORT_DESKTOP OR LUX_THEME_FONTS)
+  find_package(ots CONFIG REQUIRED)
 endif()
 find_package(Threads REQUIRED)
 
@@ -302,6 +316,16 @@ install(FILES
   "${CMAKE_CURRENT_BINARY_DIR}/LuxConfig.cmake"
   "${CMAKE_CURRENT_BINARY_DIR}/LuxConfigVersion.cmake"
   DESTINATION "${_lux_package_dir}")
+
+if(LUX_WARNINGS_AS_ERRORS AND PROJECT_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING
+    AND EXISTS "${PROJECT_SOURCE_DIR}/.git")
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_custom_target(lux_range_loop_check ALL
+    COMMAND "${Python3_EXECUTABLE}" -B
+      "${PROJECT_SOURCE_DIR}/tools/ci/check_range_loops.py"
+    COMMENT "Checking range-for loops over string literals"
+    VERBATIM)
+endif()
 
 if(LUX_BUILD_TESTS)
   if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")

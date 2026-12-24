@@ -1,0 +1,2 @@
+InheritParentConfig: true
+Checks: '-cert-dcl50-cpp,-cppcoreguidelines-pro-type-vararg'

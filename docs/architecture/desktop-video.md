@@ -201,7 +201,9 @@ then SPIR-V to MSL with SPIRV-Cross). The outputs are generated, never edited by
 `generated/` into the port's binary, so nothing compiles shaders at run time and the build on macOS needs no
 shader toolchain. The vcpkg `sdl3-shadercross` port provides the tool, and DXC does not run on macOS, so the port is
 a host dependency of `x64-linux` only. On that platform the `shader_outputs_match_sources` test regenerates the
-outputs and fails if they differ from the committed files:
+outputs and fails if they differ from the committed files. Pull requests that change the HLSL sources, the
+generated files, the generator or the port run that test alone in the **Check compiled shaders** CI job, without the
+`full-ci` label, and the job uploads its output as the `shaders-regenerated` artefact:
 
 ```sh
 python3 tools/shaders/generate.py \

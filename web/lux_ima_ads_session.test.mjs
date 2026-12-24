@@ -171,6 +171,63 @@ test("an output that committed before attaching loads at once", async () => {
   assert.equal(harness.session.state, "ready");
 });
 
+test("disabled ads load no SDK, report no aderror and leave content alone", async () => {
+  const paths = [
+    (harness) => harness.commit("mse"),
+    (harness) => harness.commit("webcodecs"),
+    (harness) => harness.player.dispatchEvent(new Event("loadedmetadata")),
+    (harness) => harness.play(),
+  ];
+  for (const reach of paths) {
+    const harness = createHarness({ settings: { "ads.enabled": false } });
+    assert.equal(harness.session.state, "waiting");
+    reach(harness);
+    harness.tap();
+    harness.play();
+    await settle();
+    assert.equal(harness.session.state, "skipped");
+    assert.equal(harness.calls.load.length, 0);
+    assert.equal(FakeAds.instances.length, 0);
+    assert.deepEqual(harness.errors(), []);
+    assert.equal(harness.adContainer.active(), false);
+  }
+});
+
+test("disabled ads load no SDK for an output that committed before attaching", async () => {
+  const harness = createHarness({ settings: { "ads.enabled": false }, committed: "mse", autoplay: true });
+  await settle();
+  assert.equal(harness.session.state, "skipped");
+  assert.equal(harness.calls.load.length, 0);
+  assert.deepEqual(harness.errors(), []);
+});
+
+test("ads.enabled takes effect on the next load in both directions", async () => {
+  const settings = { "ads.enabled": false };
+  const harness = createHarness({ settings });
+  harness.commit("mse");
+  await settle();
+  assert.equal(harness.calls.load.length, 0);
+  settings["ads.enabled"] = true;
+  harness.commit("mse");
+  await settle();
+  assert.equal(harness.calls.load.length, 0);
+  harness.player.committedOutput = null;
+  harness.player.dispatchEvent(new Event("emptied"));
+  harness.commit("mse");
+  await settle();
+  assert.equal(harness.calls.load.length, 1);
+  assert.equal(harness.session.state, "ready");
+  settings["ads.enabled"] = false;
+  harness.player.committedOutput = null;
+  harness.player.dispatchEvent(new Event("emptied"));
+  harness.commit("mse");
+  await settle();
+  assert.equal(harness.calls.load.length, 1);
+  assert.equal(FakeAds.instances[0].calls.at(-1), "destroy");
+  assert.equal(harness.session.state, "skipped");
+  assert.deepEqual(harness.errors(), []);
+});
+
 test("a WebCodecs commitment skips the SDK, reports one aderror and leaves content alone", async () => {
   const harness = createHarness();
   harness.commit("webcodecs");
@@ -215,6 +272,37 @@ test("settings reach the SDK loader and the provider", async () => {
   assert.equal(ads.options.ppid, "ppid-1");
   assert.equal(ads.options.contentPlayback, harness.player);
   assert.deepEqual(ads.options.videoElement, { video: true });
+});
+
+test("unset IMA settings give the browser language and the documented defaults", async () => {
+  const harness = createHarness({ scope: { navigator: { language: "es-ES" } } });
+  harness.commit("mse");
+  await settle();
+  const [ads] = FakeAds.instances;
+  assert.equal(ads.options.locale, "es-ES");
+  assert.equal(ads.options.ppid, "");
+  assert.equal(ads.options.vpaidMode, undefined);
+  assert.equal(ads.options.maxRedirects, undefined);
+  assert.equal(ads.options.customPlayback, false);
+});
+
+test("the VPAID, redirect and custom playback settings reach the provider inside their ranges", async () => {
+  const cases = [
+    [{ "ads.ima.vpaid_mode": "disabled", "ads.ima.max_redirects": 7, "ads.ima.custom_playback.enabled": true },
+      ["disabled", 7, true]],
+    [{ "ads.ima.vpaid_mode": "insecure", "ads.ima.max_redirects": 0 }, ["insecure", 1, false]],
+    [{ "ads.ima.vpaid_mode": "sometimes", "ads.ima.max_redirects": 99, "ads.ima.custom_playback.enabled": "yes" },
+      [undefined, 10, false]],
+    [{ "ads.ima.vpaid_mode": "enabled", "ads.ima.max_redirects": 4 }, [undefined, undefined, false]],
+  ];
+  for (const [settings, expected] of cases) {
+    const harness = createHarness({ settings, scope: {} });
+    harness.commit("mse");
+    await settle();
+    const [ads] = FakeAds.instances;
+    assert.deepEqual([ads.options.vpaidMode, ads.options.maxRedirects, ads.options.customPlayback], expected);
+    assert.equal(ads.options.locale, "");
+  }
 });
 
 test("the load timeout is clamped to its range and defaults to 5000 ms", async () => {
