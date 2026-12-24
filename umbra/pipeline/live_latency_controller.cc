@@ -179,19 +179,15 @@ double LiveLatencyController::Quantise(double rate) const {
   if (std::fabs(clamped - 1.0) < kRateEpsilon || config_.rate_step <= 0.0) {
     return clamped;
   }
-  double stepped = std::round(clamped / config_.rate_step) * config_.rate_step;
-  if (stepped < config_.min_rate) {
-    stepped =
-        std::ceil(config_.min_rate / config_.rate_step) * config_.rate_step;
-  }
-  if (stepped > config_.max_rate) {
-    stepped =
-        std::floor(config_.max_rate / config_.rate_step) * config_.rate_step;
-  }
-  if (stepped < config_.min_rate || stepped > config_.max_rate) {
+  const double step = config_.rate_step;
+  const double lowest = std::ceil((config_.min_rate - kRateEpsilon) / step);
+  const double highest = std::floor((config_.max_rate + kRateEpsilon) / step);
+  if (lowest > highest) {
     return 1.0;
   }
-  return stepped;
+  const double multiple =
+      std::clamp(std::round(clamped / step), lowest, highest) * step;
+  return std::clamp(multiple, config_.min_rate, config_.max_rate);
 }
 
 LiveLatencyDecision LiveLatencyController::Settle(double desired,

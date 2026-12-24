@@ -33,7 +33,7 @@ Web builds need WASM SIMD. Threads are optional ([ADR-0037](adr/0037-wasm-thread
 | LL-DASH | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) |
 | rtmp://, rtsp://, srt://, udp:// | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | — ² | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | [◐ M8 ³](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) |
 
-¹ Via the WebCodecs fallback when MSE cannot express the stream. Chromium plays a VP8 and Vorbis WebM file, an MP3 file and a stamped AV1 clip on that path in the web CI job, through two seeks and a WebGL context loss and restore, with the open-frame bound held (`tools/site/scripts/player-element-engine.browser.test.mjs`).
+¹ Via the WebCodecs fallback when MSE cannot express the stream. Chromium plays a VP8 and Vorbis WebM file, an MP3 file and stamped AV1 MP4, VP9 and AV1 WebM and VP9 Matroska clips on that path in the web CI job, the stamped clips through two seeks, with a WebGL context loss and restore and with the open-frame bound held (`tools/site/scripts/player-element-engine.browser.test.mjs`).
 ² Browsers expose no raw sockets; WebRTC/WHEP is evaluated in D-14.
 ³ Subject to App Store networking and licensing constraints (D-32).
 Browser-version links in the Web column record verified Media Source Extensions (MSE) playback for the named fixtures.

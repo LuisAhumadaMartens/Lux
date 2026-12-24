@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **31**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **34**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -29,6 +29,12 @@ Version 29 (#205, ADR-0074) adds `PlaybackRequested`, the `PlayerEvent::detail` 
 Version 31 (#185, ADR-0076) adds `Port::SetVideoOutput` and `VideoFrameSource::TakeDueFrameAhead` ([video output](#video-output)); the first returns `kUnimplemented` by default, so a port that draws into its own layer or window needs no code, and a sink that draws the frame due now has no use for the second.
 
 Version 32 (#1742, ADR-0070) adds `VideoFit` and `DisplaySettings::fit`, the value of `ui.video.fit` that a presenter applies to the picture ([display settings](#display-settings)); the field defaults to `kContain`, which is the earlier behaviour, so a port that never fits a picture differently needs no code beyond following the wider structure.
+
+Version 34 (#209, ADR-0078) adds
+`PortServices`, a last argument of `CreateDefaultPort` that carries services supplied by the application
+([application services](#application-services)).
+
+Version 35 (#219, ADR-0046) adds `PlaybackRateSupport` and `PortLimits::playback_rates`, with which a port declares the lowest and highest playback rate that it honours and the granularity of the rates between them. The default is continuous from 0.25 to 4, so a port that honours that range needs no code. Umbra narrows the live catch-up band to the declaration ([live latency](live-latency.md#wiring)). A port without rate control sets both bounds to 1.
 Reject a mismatch with `kInvalidArgument`; never guess a compatible layout. A source-incompatible change (including a new pure virtual method, changed ownership/thread semantics or changed enum meaning) increments the integer. Additive optional value fields may keep the version only when their defaults preserve old behaviour. Enum values cannot be reused or silently reinterpreted. There is no
 stable binary ABI: core and ports rebuild together with one toolchain. An out-of-tree installed port contract
 requires a separately reviewed packaging/ABI decision.
@@ -384,7 +390,7 @@ grants. The port must pace grants to prevent duplicate multiplexed appends; Umbr
 
 | Call | Sequence, lifetime/ownership and result |
 |------|----------------------------------------|
-| `PlayerFactory::GetLimits` | Control; returns a snapshot, at least one max player and current API version. `truncation_guard` is unset unless every player of the port accepts `TruncateTrack`; when set it is finite and not negative. A platform failure is non-OK, not a zero limit. |
+| `PlayerFactory::GetLimits` | Control; returns a snapshot, at least one max player and current API version. `truncation_guard` is unset unless every player of the port accepts `TruncateTrack`; when set it is finite and not negative. `playback_rates` has a finite minimum from 0 to 1, a finite maximum of at least 1 and a finite step that is not negative, where 0 means continuous; `SetPlaybackRate` accepts both bounds. A platform failure is non-OK, not a zero limit. |
 | `PlayerFactory::CreatePlayer` | Control; consumes valid distinct stream configs and retains non-null callbacks; returns exclusive player. No callbacks before return. Negotiated modes/version/ticket must be valid; unsupported codec/path, or a committed `output_mode` that cannot present every stream, gives `kUnimplemented`, instance exhaustion gives `kResourceExhausted`. Failed creation retains no callbacks. |
 | `CapabilityProvider::QueryDecoding` | Control; borrows MIME (including codec parameters), stream profile/level via RFC 6381 codec string, geometry/frame rate, bitrate, HDR format, key system and encryption scheme. Returns supported/smooth/power-efficient, every output mode that can present the stream, the preferred per-stream output mode and fragment support. Unknown support is false; a probe failure is non-OK. No allocation of player resources. |
 | `CapabilityProvider::CanChangeType` | Control; borrows old/new stream descriptions, including encryption and output; returns whether an in-place config-change write is supported. Does not modify either or perform the change. Probe errors are non-OK. |
@@ -575,6 +581,14 @@ web. The desktop and web ports return it. Ports link this library; Umbra does no
 its own converter to `TextTrack::LoadSubRipWithConverter`. The platforms agree on assigned characters. They differ in a few
 places that the encodings leave open: private-use mappings for user-defined Shift_JIS characters and the revision
 of GB18030 (2000, 2005 or 2022) that the platform ships.
+
+## Application services
+
+`CreateDefaultPort` takes `PortServices`, the services an application supplies in place of the port's own. Every
+default port honours each member that is set. `PortServices::http_transport` replaces the port's `HttpTransport`:
+`GetHttpTransport` returns it, the port's `http` and `https` byte stream loads through it, and the port offers no
+path that would load those schemes another way, so the Apple port declares no URL player. A CA bundle path belongs
+to the port's own transport and is invalid together with a supplied one.
 
 ## Network and stream providers
 

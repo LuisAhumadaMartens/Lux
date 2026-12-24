@@ -7,6 +7,7 @@
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -20,6 +21,7 @@
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "test_support.h"
+#include "umbra/demux/demuxer.h"
 
 namespace umbra::demux {
 namespace {
@@ -130,6 +132,43 @@ std::vector<uint8_t> ReadFixture(const std::string& name) {
                        std::ios::binary);
   return {std::istreambuf_iterator<char>(stream),
           std::istreambuf_iterator<char>()};
+}
+
+std::vector<uint8_t> Mp3Frames(size_t count) {
+  std::vector<uint8_t> bytes;
+  for (size_t index = 0; index < count; ++index) {
+    Append(bytes, Mp3Frame());
+  }
+  return bytes;
+}
+
+std::vector<uint8_t> Mp3FrameAtDoubleTheBitrate() {
+  std::vector<uint8_t> frame = Mp3Frame();
+  frame[2] = 0xd0;
+  frame.resize(835, 0);
+  return frame;
+}
+
+penumbra::TimeDelta Mp3Duration(int64_t frames) {
+  return penumbra::TimeDelta::FromMicroseconds(
+      ((frames * 1152 * 1000000) + 22050) / 44100);
+}
+
+void Feed(Demuxer& demuxer, const std::vector<uint8_t>& file, size_t until) {
+  const auto offset = static_cast<size_t>(demuxer.NextOffset());
+  ASSERT_LE(offset, until);
+  ASSERT_TRUE(
+      demuxer
+          .Append(offset, penumbra::SharedBytes::Copy(
+                              std::span(file).subspan(offset, until - offset)))
+          .ok());
+  while (true) {
+    const absl::StatusOr<StepResult> step = demuxer.Step();
+    ASSERT_TRUE(step.ok()) << step.status();
+    if (step->kind != StepKind::kYield) {
+      return;
+    }
+  }
 }
 
 std::string Render(const test::RecordingOutput& output) {
@@ -393,6 +432,81 @@ TEST(PackedAudioDemuxerTest, ParsesMp3FramesAndSupportsFrameSeek) {
     EXPECT_TRUE(output.samples.back().discontinuity);
     EXPECT_EQ(output.seek_map_count, seek_map_count);
   }
+}
+
+TEST(PackedAudioDemuxerTest, EstimatesDurationFromTheSourceSize) {
+  const std::vector<uint8_t> bytes = Mp3Frames(100);
+  test::RecordingOutput output;
+  Mp3Demuxer demuxer(output);
+  demuxer.SetSourceInfo(bytes.size(), true);
+  Feed(demuxer, bytes, size_t{31} * 417);
+  ASSERT_EQ(output.samples.size(), 31U);
+  EXPECT_EQ(output.seek_map, nullptr);
+  Feed(demuxer, bytes, size_t{32} * 417);
+  ASSERT_NE(output.seek_map, nullptr);
+  EXPECT_EQ(output.seek_map->Duration(), Mp3Duration(100));
+  EXPECT_TRUE(output.seek_map->RefinesDuration());
+}
+
+TEST(PackedAudioDemuxerTest, PublishesTheExactDurationOfAShortFileAtItsEnd) {
+  const std::vector<uint8_t> bytes = Mp3Frames(3);
+  test::RecordingOutput output;
+  Mp3Demuxer demuxer(output);
+  demuxer.SetSourceInfo(bytes.size() + 4096, true);
+  ASSERT_TRUE(test::DriveBytes(demuxer, bytes, 64).status.ok());
+  ASSERT_NE(output.seek_map, nullptr);
+  EXPECT_EQ(output.seek_map_count, 1U);
+  EXPECT_EQ(output.seek_map->Duration(), Mp3Duration(3));
+}
+
+TEST(PackedAudioDemuxerTest, RefinesTheEstimateWhenTheBitrateChanges) {
+  std::vector<uint8_t> bytes = Mp3Frames(32);
+  for (size_t index = 0; index < 96; ++index) {
+    Append(bytes, Mp3FrameAtDoubleTheBitrate());
+  }
+  test::RecordingOutput output;
+  Mp3Demuxer demuxer(output);
+  demuxer.SetSourceInfo(bytes.size(), true);
+  Feed(demuxer, bytes, size_t{32} * 417);
+  ASSERT_NE(output.seek_map, nullptr);
+  const penumbra::TimeDelta first = output.seek_map->Duration();
+  EXPECT_GT(first, Mp3Duration(200));
+  Feed(demuxer, bytes, bytes.size());
+  EXPECT_LT(output.seek_map->Duration(), first);
+  demuxer.EndOfInput();
+  const absl::StatusOr<StepResult> end = demuxer.Step();
+  ASSERT_TRUE(end.ok()) << end.status();
+  EXPECT_EQ(end->kind, StepKind::kEndOfStream);
+  EXPECT_EQ(output.seek_map->Duration(), Mp3Duration(128));
+}
+
+TEST(PackedAudioDemuxerTest, LeavesDurationUnknownWithoutASourceSize) {
+  const std::vector<uint8_t> bytes = Mp3Frames(40);
+  test::RecordingOutput output;
+  Mp3Demuxer demuxer(output);
+  Feed(demuxer, bytes, 417);
+  ASSERT_NE(output.seek_map, nullptr);
+  EXPECT_FALSE(output.seek_map->Duration().is_finite());
+  Feed(demuxer, bytes, bytes.size());
+  EXPECT_EQ(output.seek_map_count, 1U);
+  demuxer.EndOfInput();
+  ASSERT_TRUE(demuxer.Step().ok());
+  EXPECT_EQ(output.seek_map->Duration(), Mp3Duration(40));
+}
+
+TEST(PackedAudioDemuxerTest, AnEarlierSeekMapReachesFramesReadLater) {
+  const std::vector<uint8_t> bytes = Mp3Frames(48);
+  test::RecordingOutput output;
+  Mp3Demuxer demuxer(output);
+  demuxer.SetSourceInfo(bytes.size(), true);
+  Feed(demuxer, bytes, size_t{32} * 417);
+  ASSERT_NE(output.seek_map, nullptr);
+  const std::shared_ptr<const SeekMap> early = output.seek_map;
+  Feed(demuxer, bytes, bytes.size());
+  const auto point =
+      early->SeekPointFor(penumbra::MediaTime::FromMilliseconds(1100));
+  ASSERT_TRUE(point.has_value());
+  EXPECT_EQ(point->byte_offset, 42U * 417U);
 }
 
 TEST(PackedAudioDemuxerTest, UsesXingDurationAndLameTrims) {

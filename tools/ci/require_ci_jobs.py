@@ -8,6 +8,7 @@ PATH_JOBS = {
     "cxx": ("format",),
     "tokens": ("tokens", "tokens_swift", "tokens_validate", "themes_official"),
     "site": ("prose", "site"),
+    "shaders": ("shaders",),
     "parser_perf": ("parser-instructions",),
 }
 FULL_PATH_JOBS = {

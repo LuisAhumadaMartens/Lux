@@ -101,7 +101,12 @@ class AbiGeneratorTest(unittest.TestCase):
             ("LUX_UI_SECTION_",
              "CONTROLS MENU SEEK_BAR FOCUS ANNOUNCEMENTS MODES "
              "THEME_PALETTE THEME_TOKENS THEME_ICONS "
-             "THEME_ANIMATIONS THEME_SURFACES"),
+             "THEME_ANIMATIONS THEME_SURFACES LAYOUT PROGRESS"),
+            ("LUX_UI_SCHEME_", "DARK LIGHT"),
+            ("LUX_UI_CONTRAST_", "STANDARD HIGH"),
+            ("LUX_UI_DENSITY_", "DESKTOP PHONE TABLET TV"),
+            ("LUX_UI_MOTION_", "FULL REDUCED"),
+            ("LUX_UI_DYNAMIC_RANGE_", "SDR HDR"),
             ("LUX_UI_GAMUT_", "SRGB DISPLAY_P3 REC2020"),
             ("LUX_UI_PRESENTATION_", "INLINE FULLSCREEN PICTURE_IN_PICTURE"),
             ("LUX_UI_DIRECTION_", "UP DOWN LEFT RIGHT"),
@@ -195,7 +200,7 @@ class AbiGeneratorTest(unittest.TestCase):
         with mock.patch.object(abi.tomllib, "load", return_value=source):
             source = abi.load(ROOT / abi.SCHEMA)
         kotlin = abi.render(source)[abi.OUTPUTS["kotlin"]]
-        self.assertIn("  val failureCode: UInt?", kotlin)
+        self.assertIn("  public val failureCode: UInt?", kotlin)
         self.assertIn("override val failureCode: UInt", kotlin)
         self.assertNotIn("errorCode", kotlin)
 

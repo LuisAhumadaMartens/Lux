@@ -332,6 +332,7 @@ class PlaybackStateMachine {
   [[nodiscard]] bool PlaybackAllowed() const;
 
   absl::Status CreatePort();
+  [[nodiscard]] absl::Status SeekPortToJoin(penumbra::MediaTime position);
   absl::Status IssueSeek(penumbra::MediaTime position,
                          SeekMode mode = SeekMode::kAccurate,
                          std::optional<SeekPoint> resolved = std::nullopt);
@@ -511,10 +512,11 @@ class PlaybackStateMachine {
   double applied_rate_ = 0.0;
   bool port_may_refuse_start_ = false;
   bool port_start_confirmed_ = false;
+  penumbra::PlaybackRateSupport port_playback_rates_;
   double volume_ = 1.0;
   bool muted_ = false;
   bool at_live_edge_ = false;
-  bool live_join_played_ = false;
+  bool live_join_unstarted_ = false;
   int recreate_attempts_ = 0;
   std::optional<penumbra::MediaTime> recreated_at_;
   penumbra::MediaTime position_ = penumbra::MediaTime::Zero();
@@ -522,7 +524,6 @@ class PlaybackStateMachine {
   std::optional<LiveTimeline> live_;
   ProducerClock producer_clock_;
   LivePolicy live_policy_;
-  std::optional<penumbra::MediaTime> live_join_floor_;
   LiveCatchUp live_catchup_;
   std::optional<penumbra::MediaTime> default_start_position_;
   std::optional<double> default_start_position_seconds_;

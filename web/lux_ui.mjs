@@ -19,6 +19,18 @@ export const LuxUiThemeSection = Object.freeze({
   THEME_SURFACES: 10
 });
 
+export const LuxUiViewSection = Object.freeze({ LAYOUT: 11, PROGRESS: 12 });
+
+export const LuxUiScheme = Object.freeze({ DARK: 0, LIGHT: 1 });
+
+export const LuxUiContrast = Object.freeze({ STANDARD: 0, HIGH: 1 });
+
+export const LuxUiDensity = Object.freeze({ DESKTOP: 0, PHONE: 1, TABLET: 2, TV: 3 });
+
+export const LuxUiMotion = Object.freeze({ FULL: 0, REDUCED: 1 });
+
+export const LuxUiDynamicRange = Object.freeze({ SDR: 0, HDR: 1 });
+
 export const LuxUiGamut = Object.freeze({ SRGB: 0, DISPLAY_P3: 1, REC2020: 2 });
 
 export const LuxUiPresentation = Object.freeze({
@@ -110,6 +122,23 @@ export const luxUiSectionNames = Object.freeze([
   "controls", "menu", "seek_bar", "focus", "announcements", "modes"
 ]);
 
+const sectionIds = new Map([
+  ...luxUiSectionNames.map((name, index) => [name, index]),
+  ["layout", LuxUiViewSection.LAYOUT],
+  ["progress", LuxUiViewSection.PROGRESS]
+]);
+
+const contextFields = Object.freeze([
+  ["scheme", LuxUiScheme],
+  ["contrast", LuxUiContrast],
+  ["density", LuxUiDensity],
+  ["motion", LuxUiMotion],
+  ["dynamicRange", LuxUiDynamicRange]
+]);
+
+const sectionCount = 13;
+const contextsSize = 4 + contextFields.length * 4;
+
 const statusInvalidArgument = 1;
 const statusInvalidHandle = 2;
 const statusUnsupported = 3;
@@ -117,7 +146,7 @@ const statusBufferTooSmall = 4;
 
 const configSize = 12;
 const intentSize = 24;
-const frameSize = 64;
+const frameSize = 16 + sectionCount * 8;
 const effectSize = 24;
 const adEventSize = 40;
 const uint32Max = 2 ** 32 - 1;
@@ -187,6 +216,10 @@ function allocate(module, size) {
 
 const tableValues = new Map();
 
+function upperCaseName(value) {
+  return typeof value === "string" ? value.toUpperCase() : value;
+}
+
 function resolveName(table, value, what) {
   if (typeof value === "number") {
     let values = tableValues.get(table);
@@ -212,11 +245,11 @@ function resolveLayout(value) {
 
 function resolveSection(value) {
   if (typeof value === "string") {
-    const index = luxUiSectionNames.indexOf(value);
-    if (index >= 0) {
+    const index = sectionIds.get(value);
+    if (index !== undefined) {
       return index;
     }
-  } else if (Number.isInteger(value) && value >= 0 && value < luxUiSectionNames.length) {
+  } else if ([...sectionIds.values()].includes(value)) {
     return value;
   }
   throw new TypeError(`Unknown UI section ${String(value)}`);
@@ -288,7 +321,7 @@ export class LuxUi extends EventTarget {
     this.frameToken = null;
     this.draining = false;
     this.versions = null;
-    this.sections = new Array(luxUiSectionNames.length).fill(null);
+    this.sections = new Array(sectionCount).fill(null);
     this.clock = options.clock ?? (() => globalThis.performance.now());
     this.requestFrame = options.requestFrame ??
       (typeof globalThis.requestAnimationFrame === "function"
@@ -412,6 +445,28 @@ export class LuxUi extends EventTarget {
     this.finish(module._lux_ui_report_gamut(this.handle, resolved), "UI gamut report");
   }
 
+  reportContexts(contexts) {
+    this.ensureLive();
+    if (contexts === null || typeof contexts !== "object") {
+      throw new TypeError("Contexts must be an object");
+    }
+    const values = contextFields.map(([field, names]) =>
+      contexts[field] === undefined
+        ? 0
+        : resolveName(names, upperCaseName(contexts[field]), field));
+    const module = this.module;
+    if (typeof module._lux_ui_report_contexts !== "function") {
+      throw new LuxBindingError(statusUnsupported, "UI context report");
+    }
+    this.reserveText(contextsSize);
+    const base = this.textPointer >>> 2;
+    module.HEAPU32[base] = contextsSize;
+    values.forEach((value, index) => {
+      module.HEAPU32[base + 1 + index] = value;
+    });
+    this.finish(module._lux_ui_report_contexts(this.handle, this.textPointer), "UI context report");
+  }
+
   reportAdEvent(event) {
     this.ensureLive();
     const module = this.module;
@@ -506,7 +561,7 @@ export class LuxUi extends EventTarget {
     check(module._lux_ui_take_frame(this.handle, this.framePointer), "UI frame");
     const changed = module.HEAPU32[(this.framePointer >>> 2) + 1];
     const now = Number(BigInt.asIntN(64, module.HEAPU64[(this.framePointer + 8) >>> 3]));
-    const versions = new Array(luxUiSectionNames.length);
+    const versions = new Array(sectionCount);
     for (let index = 0; index < versions.length; index += 1) {
       versions[index] = Number(module.HEAPU64[((this.framePointer + 16) >>> 3) + index]);
     }
