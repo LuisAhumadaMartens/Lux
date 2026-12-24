@@ -841,6 +841,24 @@ TEST(TsDemuxerTest, StartAtZeroMovesSamplesAndTimedItemsToTheTimelineOrigin) {
   }
 }
 
+TEST(TsDemuxerTest, StartAtZeroStaysMonotonicAcrossATimestampWrap) {
+  SyntheticSpec late;
+  late.start = (uint64_t{1} << 33) - 90000;
+  SyntheticSpec early = late;
+  early.start = 0;
+  const TsDemuxerOptions options{.program_number = 0,
+                                 .extract_captions = true,
+                                 .probe_duration = true,
+                                 .start_at_zero = true};
+  Playback wrapped;
+  wrapped.Play(Flatten(BuildSynthetic(late).packets), 4096, options);
+  Playback expected;
+  expected.Play(Flatten(BuildSynthetic(early).packets), 4096);
+  ASSERT_TRUE(wrapped.status.ok()) << wrapped.status;
+  ASSERT_TRUE(expected.status.ok()) << expected.status;
+  EXPECT_EQ(RenderAll(wrapped.output), RenderAll(expected.output));
+}
+
 class Ac3Carriage : public ::testing::TestWithParam<EsSpec> {};
 
 TEST_P(Ac3Carriage, FramesAreSplitAndTimedBySampleCount) {
