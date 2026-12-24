@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -14,6 +15,7 @@
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/task_runner.h"
 #include "umbra/observability/metrics.h"
+#include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/caption_fonts.h"
 #include "umbra/player/player.h"
@@ -46,6 +48,7 @@ class PlayerAccess {
   static CaptionFontSnapshot GetCaptionFonts(Player& player);
   static std::shared_ptr<penumbra::Port> GetPort(Player& player);
   static penumbra::MediaTime PresentationTime(Player& player);
+  static std::optional<pipeline::PictureInfo> Picture(Player& player);
   static bool RunsOnControlSequence(Player& player);
   [[nodiscard]] static Subscription AddSettingsListener(
       Player& player, std::function<void(std::string_view)> listener);

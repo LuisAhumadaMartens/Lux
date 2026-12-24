@@ -3,6 +3,15 @@
   "color": {
     "$type": "color",
     "surface": {
+      "backdrop": {
+        "$value": "{color.neutral.1000}",
+        "$description": "Opaque backdrop behind the picture where the picture does not cover the player box.",
+        "$extensions": {
+          "com.lux": {
+            "tier": "semantic"
+          }
+        }
+      },
       "base": {
         "$value": "{color.scheme.normal.surface}",
         "$description": "Primary player surface.",

@@ -107,8 +107,15 @@ about 2% above those measurements.
 | Single-threaded | WASM gzip | 1080874 | 1103000 |
 | Threaded | WASM raw | 2819327 | 2876000 |
 | Threaded | WASM gzip | 1080109 | 1103000 |
-| Single-threaded | WASM Brotli | 808437 | 826000 |
-| Threaded | WASM Brotli | 809224 | 826000 |
+| Single-threaded | WASM Brotli | 808437 | 840000 |
+| Threaded | WASM Brotli | 809224 | 840000 |
+
+Both Brotli limits were later raised from 826000 to 840000 bytes, and the npm tarball limit from 5400000 to 5600000
+bytes, for compiled themes. A compiled theme holds its layouts and a variant for every context that a renderer reports,
+so a player needs no runtime theme loader. With this data the single-threaded module measured 829367 Brotli bytes, the
+threaded module 832402 and the tarball 5504364 on macOS. Before it, Linux CI measured 810358, 813753 and 5393777. About
+10 KB of the Brotli growth of each module is the data of the three official themes, and the rest is the code that reads
+it.
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
 On pull requests, the debug build and conformance suites run when the changed paths select WASM and the
@@ -196,6 +203,11 @@ single-threaded bundle measured 2,139,541 raw, 891,555 gzip and 699,840 Brotli b
 Emscripten 6.0.13, and the threaded bundle 2,159,503, 895,092 and 703,386. The JavaScript glue measured 35,439 and
 47,917 raw bytes. Every limit keeps the value it had for the `-O3` build. The module limits can be rebased about 2%
 above the first Linux runner measurement of the `-Oz` build.
+
+Release links also pass `-sBINARYEN_EXTRA_PASSES=--converge`, which repeats Binaryen's passes until the
+module stops shrinking. It changes link time only. Measured on macOS arm64 with Emscripten 6.0.13 at commit
+`41666899`, it took the single-threaded module from 838,460 to 834,753 Brotli bytes and the threaded module
+from 842,043 to 838,645, which brought the threaded module back under its 840,000-byte limit.
 
 The experiment below rebuilt the single-threaded `lux_web_bindings` target from an `-O3` baseline
 at `91e3932949b5` on macOS arm64 (Apple M5 Max) with Emscripten 6.0.13. Each candidate started from the same

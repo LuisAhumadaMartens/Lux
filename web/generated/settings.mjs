@@ -203,6 +203,11 @@ export const settingKinds = Object.freeze({
   "ui.progress.rest": "enum",
   "ui.progress.segments": "enum",
   "ui.progress.wake": "enum",
+  "ui.size.aspect_ratio": "string",
+  "ui.size.dynamic.follow_ads": "boolean",
+  "ui.size.dynamic.max_aspect_ratio": "string",
+  "ui.size.dynamic.min_aspect_ratio": "string",
+  "ui.size.mode": "enum",
   "ui.spatial_navigation": "enum",
   "ui.spinner.delay_ms": "duration",
   "ui.surface.glass.enabled": "boolean",
@@ -214,5 +219,8 @@ export const settingKinds = Object.freeze({
   "ui.theme.trust.update_url": "string",
   "ui.time.mode": "enum",
   "ui.time.toggle": "string_list",
+  "ui.video.fill.color": "string",
+  "ui.video.fill.filter": "string",
+  "ui.video.fill.mode": "enum",
   "ui.video.fit": "enum"
 });

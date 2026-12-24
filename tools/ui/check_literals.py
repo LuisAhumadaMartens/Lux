@@ -24,6 +24,8 @@ NUMBER = re.compile(
     r"(?<![\w.])(\d[\d']*\.\d*|\.\d+|\d[\d']*)(?:[eE][+-]?\d+)?[fFuUlL]*(?![\w.])")
 COLOUR_CONSTRUCTION = re.compile(r"\bRgba\s*\{[^}]*\d")
 GPU_TYPE = re.compile(r"SDL_gpu|SDL_GPU")
+GENERATED_TOKEN_VALUE = re.compile(
+    r"design_tokens/design_tokens\.h|\bdesign_tokens::(?:Resolve|Tokens)\b|\blux_token_\w+")
 
 
 def normalise(number):
@@ -74,8 +76,26 @@ def gpu_problems(root):
     return problems
 
 
+def token_violations_in(text, name):
+    found = []
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        if GENERATED_TOKEN_VALUE.search(line):
+            found.append(f"{name}:{line_number}: read the value from the resolved theme {line.strip()}")
+    return found
+
+
+def token_problems(root):
+    problems = []
+    directory = root / STYLE_DIRECTORY
+    for path in sorted(directory.rglob("*")):
+        if path.suffix in (".cc", ".h", ".mm") and path.is_file():
+            relative = f"{STYLE_DIRECTORY}/{path.relative_to(directory).as_posix()}"
+            problems.extend(token_violations_in(path.read_text(), relative))
+    return problems
+
+
 def check(root):
-    problems = gpu_problems(root)
+    problems = gpu_problems(root) + token_problems(root)
     directory = root / STYLE_DIRECTORY
     for name in STYLE_FILES:
         path = directory / name
@@ -88,7 +108,7 @@ def check(root):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Reject literal colours and sizes in the desktop UI renderer's style code and any SDL_GPU use in the desktop UI.")
+        description="Reject literal colours and sizes in the desktop UI renderer's style code, and any SDL_GPU use or generated token value in the desktop UI.")
     parser.add_argument("--root", type=pathlib.Path, default=ROOT)
     args = parser.parse_args(argv)
     problems = check(args.root)

@@ -10,7 +10,6 @@
 #include <string_view>
 #include <vector>
 
-#include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/geometry.h"
@@ -39,7 +38,7 @@ struct CaptionLayoutOptions {
 struct FrameInput {
   const umbra::ui::ViewModel* view_model = nullptr;
   const Layout* layout = nullptr;
-  const design_tokens::Tokens* tokens = nullptr;
+  const Style* style = nullptr;
   const TextShaper* shaper = nullptr;
   const StringCatalogue* catalogue = nullptr;
   std::int64_t now_us = 0;

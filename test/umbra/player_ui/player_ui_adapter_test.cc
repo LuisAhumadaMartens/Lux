@@ -115,6 +115,7 @@ class EventProbe {
                                     PlayerSignal::kRateChange);
     Listen<player::LiveEdgeChangeEvent>(player, "liveedgechange",
                                         PlayerSignal::kLiveEdgeChange);
+    Listen<player::ResizeEvent>(player, "resize", PlayerSignal::kResize);
     Listen<player::EndedEvent>(player, "ended", PlayerSignal::kEnded);
     Listen<player::ErrorEvent>(player, "error", PlayerSignal::kError);
     Listen<player::AudioTrackAddEvent>(player, "audio addtrack",
@@ -600,6 +601,21 @@ TEST_F(PlayerUiAdapterTest, AnEmptyPlayerSamplesAsIdle) {
   EXPECT_EQ(sample.rate, 1.0);
   EXPECT_EQ(sample.resample_ratio, 1.0);
   EXPECT_FALSE(sample.error.has_value());
+  EXPECT_FALSE(sample.picture.has_value());
+}
+
+TEST_F(PlayerUiAdapterTest, SampleReportsThePictureOfTheOpenedSource) {
+  Attach();
+  EXPECT_FALSE(Sample().picture.has_value());
+  ToPrerolled();
+  const ui::PlayerSample sample = Sample();
+  ASSERT_TRUE(sample.picture.has_value());
+  EXPECT_EQ(*sample.picture, (ui::PictureGeometry{.display_width = 640,
+                                                  .display_height = 360,
+                                                  .sar_width = 1,
+                                                  .sar_height = 1,
+                                                  .rotation_degrees = 0,
+                                                  .period = 0}));
 }
 
 TEST_F(PlayerUiAdapterTest, SampleHasASourceBeforeItsMetadata) {
@@ -1192,6 +1208,27 @@ TEST_F(PlayerUiAdapterTest, ConfigDefaultsMatchTheSettingsSchema) {
   EXPECT_EQ(config.ads_keyboard_shortcuts,
             ui::AdKeyboardShortcuts::kMediaKeysOnly);
   EXPECT_EQ(config.default_seek_mode, ui::DefaultSeekMode::kAccurate);
+  EXPECT_EQ(config.size, ui::SizingConfig{});
+}
+
+TEST_F(PlayerUiAdapterTest, ConfigFollowsTheSizingSettings) {
+  Attach();
+  SetUser("ui.size.mode", "dynamic");
+  SetUser("ui.size.aspect_ratio", "4:3");
+  SetUser("ui.size.dynamic.min_aspect_ratio", "4:5");
+  SetUser("ui.size.dynamic.max_aspect_ratio", "21:9");
+  SetUser("ui.size.dynamic.follow_ads", "true");
+  const ui::SizingConfig size = Config().size;
+  EXPECT_EQ(size.mode, ui::SizeMode::kDynamic);
+  EXPECT_EQ(size.aspect_ratio, (ui::AspectRatio{.width = 4, .height = 3}));
+  EXPECT_EQ(size.min_aspect_ratio, (ui::AspectRatio{.width = 4, .height = 5}));
+  EXPECT_EQ(size.max_aspect_ratio, (ui::AspectRatio{.width = 21, .height = 9}));
+  EXPECT_TRUE(size.follow_ads);
+}
+
+TEST_F(PlayerUiAdapterTest, ConfigDefaultsMatchTheProgressSettings) {
+  Attach();
+  const ui::UiConfig config = Config();
   EXPECT_EQ(config.progress_rest, ui::ProgressRest::kBuffered);
   EXPECT_EQ(config.progress_wake, ui::ProgressWake::kAlways);
   EXPECT_EQ(config.progress_proximity_px, 24);

@@ -10,6 +10,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "penumbra/desktop/video/ambient_fill.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -30,6 +31,7 @@ struct OffscreenOptions {
   PixelSize logical_size{.width = 640, .height = 360};
   float pixel_density = 1.0F;
   ScalingFilter scaling_filter = ScalingFilter::kLinear;
+  AmbientFillOptions ambient = {};
 };
 
 class OffscreenPresenter {

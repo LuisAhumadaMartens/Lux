@@ -106,6 +106,7 @@ export interface Tokens {
   readonly lux_token_color_scontrol_shover: Color;
   readonly lux_token_color_scontrol_spressed: Color;
   readonly lux_token_color_sfocus_sring: Color;
+  readonly lux_token_color_ssurface_sbackdrop: Color;
   readonly lux_token_color_ssurface_sbase: Color;
   readonly lux_token_color_ssurface_selevated: Color;
   readonly lux_token_color_ssurface_soverlay: Color;
@@ -171,6 +172,7 @@ export interface Tokens {
   readonly lux_token_player_sfocus_sring: Color;
   readonly lux_token_player_sseekbar_splayed: Color;
   readonly lux_token_player_sseekbar_strack: Color;
+  readonly lux_token_player_svideo_sbackdrop: Color;
 }
 
 export type Overrides = Partial<Tokens>;
@@ -184,6 +186,7 @@ export const tokenNames: { readonly [K in keyof Tokens]: string } = {
   lux_token_color_scontrol_shover: "color.control.hover",
   lux_token_color_scontrol_spressed: "color.control.pressed",
   lux_token_color_sfocus_sring: "color.focus.ring",
+  lux_token_color_ssurface_sbackdrop: "color.surface.backdrop",
   lux_token_color_ssurface_sbase: "color.surface.base",
   lux_token_color_ssurface_selevated: "color.surface.elevated",
   lux_token_color_ssurface_soverlay: "color.surface.overlay",
@@ -249,6 +252,7 @@ export const tokenNames: { readonly [K in keyof Tokens]: string } = {
   lux_token_player_sfocus_sring: "player.focus.ring",
   lux_token_player_sseekbar_splayed: "player.seekbar.played",
   lux_token_player_sseekbar_strack: "player.seekbar.track",
+  lux_token_player_svideo_sbackdrop: "player.video.backdrop",
 };
 
 export const cssProperties: { readonly [K in keyof Tokens]: string } = {
@@ -260,6 +264,7 @@ export const cssProperties: { readonly [K in keyof Tokens]: string } = {
   lux_token_color_scontrol_shover: "--lux-color-control-hover",
   lux_token_color_scontrol_spressed: "--lux-color-control-pressed",
   lux_token_color_sfocus_sring: "--lux-color-focus-ring",
+  lux_token_color_ssurface_sbackdrop: "--lux-color-surface-backdrop",
   lux_token_color_ssurface_sbase: "--lux-color-surface-base",
   lux_token_color_ssurface_selevated: "--lux-color-surface-elevated",
   lux_token_color_ssurface_soverlay: "--lux-color-surface-overlay",
@@ -325,6 +330,7 @@ export const cssProperties: { readonly [K in keyof Tokens]: string } = {
   lux_token_player_sfocus_sring: "--lux-player-focus-ring",
   lux_token_player_sseekbar_splayed: "--lux-player-seekbar-played",
   lux_token_player_sseekbar_strack: "--lux-player-seekbar-track",
+  lux_token_player_svideo_sbackdrop: "--lux-player-video-backdrop",
 };
 
 export const tokenTypes: { readonly [K in keyof Tokens]: TokenType } = {
@@ -336,6 +342,7 @@ export const tokenTypes: { readonly [K in keyof Tokens]: TokenType } = {
   lux_token_color_scontrol_shover: "color",
   lux_token_color_scontrol_spressed: "color",
   lux_token_color_sfocus_sring: "color",
+  lux_token_color_ssurface_sbackdrop: "color",
   lux_token_color_ssurface_sbase: "color",
   lux_token_color_ssurface_selevated: "color",
   lux_token_color_ssurface_soverlay: "color",
@@ -401,6 +408,7 @@ export const tokenTypes: { readonly [K in keyof Tokens]: TokenType } = {
   lux_token_player_sfocus_sring: "color",
   lux_token_player_sseekbar_splayed: "color",
   lux_token_player_sseekbar_strack: "color",
+  lux_token_player_svideo_sbackdrop: "color",
 };
 
 export const tokenAliases: { readonly [K in keyof Tokens]?: keyof Tokens } = {
@@ -424,6 +432,7 @@ export const tokenAliases: { readonly [K in keyof Tokens]?: keyof Tokens } = {
   lux_token_player_sfocus_sring: "lux_token_color_sfocus_sring",
   lux_token_player_sseekbar_splayed: "lux_token_color_saccent_splayed",
   lux_token_player_sseekbar_strack: "lux_token_color_sborder_ssubtle",
+  lux_token_player_svideo_sbackdrop: "lux_token_color_ssurface_sbackdrop",
 };
 
 function rgb(red: number, green: number, blue: number): Rgb {
@@ -533,6 +542,9 @@ const defaults = {
     wide("display-p3", 0.25632, 0.57877, 0.96966, 1.0, 0.0, 0.58777, 0.99991),
     srgb(0.99978, 0.99993, 0.0001),
     srgb(0.01172, 0.41178, 0.63142),
+    srgb(0.0, 0.0, 0.0),
+  ],
+  lux_token_color_ssurface_sbackdrop: [
     srgb(0.0, 0.0, 0.0),
   ],
   lux_token_color_ssurface_sbase: [
@@ -750,6 +762,9 @@ export function resolveTokens(
   const lux_token_color_sfocus_sring =
     overrides.lux_token_color_sfocus_sring ??
     select(defaults.lux_token_color_sfocus_sring, context, ["scheme", "contrast"]);
+  const lux_token_color_ssurface_sbackdrop =
+    overrides.lux_token_color_ssurface_sbackdrop ??
+    select(defaults.lux_token_color_ssurface_sbackdrop, context, []);
   const lux_token_color_ssurface_sbase =
     overrides.lux_token_color_ssurface_sbase ??
     select(defaults.lux_token_color_ssurface_sbase, context, ["scheme", "contrast"]);
@@ -945,6 +960,9 @@ export function resolveTokens(
   const lux_token_player_sseekbar_strack =
     overrides.lux_token_player_sseekbar_strack ??
     lux_token_color_sborder_ssubtle;
+  const lux_token_player_svideo_sbackdrop =
+    overrides.lux_token_player_svideo_sbackdrop ??
+    lux_token_color_ssurface_sbackdrop;
   return {
     lux_token_color_saccent_splayed,
     lux_token_color_sborder_ssubtle,
@@ -954,6 +972,7 @@ export function resolveTokens(
     lux_token_color_scontrol_shover,
     lux_token_color_scontrol_spressed,
     lux_token_color_sfocus_sring,
+    lux_token_color_ssurface_sbackdrop,
     lux_token_color_ssurface_sbase,
     lux_token_color_ssurface_selevated,
     lux_token_color_ssurface_soverlay,
@@ -1019,5 +1038,6 @@ export function resolveTokens(
     lux_token_player_sfocus_sring,
     lux_token_player_sseekbar_splayed,
     lux_token_player_sseekbar_strack,
+    lux_token_player_svideo_sbackdrop,
   };
 }
