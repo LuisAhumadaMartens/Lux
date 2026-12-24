@@ -51,6 +51,13 @@ and `addCue` and `addBitmapCue` return `null` when the track rejects the cue. `c
 The `set…AdBreaks` calls, `reportClientSideAdBreak`, `endClientSideAdBreak`, `adBreaks`, `currentAdBreak`,
 `canSkipAdBreak` and `skipAdBreak` mirror the C API. `currentAdBreakTime` is `NaN` outside a break.
 
+`setAdTimeMapping` installs a `LuxAdTimeMapping` for a provider, such as server-side insertion, that alone knows how
+stream time relates to content time. `null` removes it. Lux calls the mapping on the thread of the player, during its
+own calls, and often: each method must answer at once and must not call back into the player. An exception from a
+method is logged and cleared. A time that could not be converted is `NaN`, so `contentTime` is `NaN` and
+`seekToContentTime` returns `false`. The identifier of a break may hold at most 256 bytes of UTF-8, and a longer one
+counts as no break.
+
 `adRestrictions` and `timedMetadata` are cold flows. Lux records these items only while at least one collector is
 active, and both flows complete when the player closes.
 
@@ -82,6 +89,8 @@ the Compose one that `:compose` will hold, draws what it publishes and sends int
 | `effects`, `listener` | Host effects, such as a fullscreen request or a custom control activation, in order |
 | `notifyPresentation(mode)` | The presentation mode that the platform reached |
 | `registerControl`, `updateControl` | Application controls |
+| `reportContexts`, `reportGamut` | The colour scheme, contrast, density, motion, dynamic range and gamut of the host, for the theme |
+| `reportAdEvent` | What a provider that the host runs observed, so that the machine enters and leaves ad mode |
 | `nowUs()` and `LuxUiSeekBar.positionUsAt(nowUs)` | The playhead between frames, on the machine's clock |
 
 A `LuxUi` follows the thread rule of its player. It takes a new frame after each of its own calls and each time the
@@ -91,7 +100,11 @@ one `LuxUi`. `close()` detaches it and the player keeps playing; closing the pla
 
 A `SharedFlow` does not replay, so set `listener` or collect `effects` before the first intent that can raise one.
 
-The theme sections, the colour gamut report and the ad events of a host-run provider are not bound yet.
+`reportAdEvent` takes the vocabulary of
+[ADR-0077](../adr/0077-report-provider-ad-events-to-the-ui-over-the-c-abi.md). `podPosition` starts at zero, and a
+time that is negative or `NaN` is unknown. The skip, pause and resume requests come back as effects.
+
+The theme sections of the view model are not decoded yet.
 
 [`LuxUiGoldenTest`](../../antumbra/android/core/src/test/kotlin/cat/lux/core/LuxUiGoldenTest.kt) decodes every
 [shared state-machine vector](../../test/umbra/ui/golden) and writes it back, so a member that the decoder drops or

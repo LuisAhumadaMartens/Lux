@@ -49,10 +49,7 @@ class Notifier {
       return;
     }
     env->CallVoidMethod(listener_, RunnableRunMethod());
-    if (env->ExceptionCheck()) {
-      env->ExceptionDescribe();
-      env->ExceptionClear();
-    }
+    ClearPendingException(env);
   }
 
  private:
