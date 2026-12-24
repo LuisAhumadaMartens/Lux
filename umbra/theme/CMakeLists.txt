@@ -81,6 +81,7 @@ add_library(umbra_theme STATIC
   animation_easing.cc
   animation_resolve.cc
   bundle.cc
+  check.cc
   colour.cc
   compiler.cc
   contract.cc
