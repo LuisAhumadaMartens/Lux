@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "caption_conformance_fixture.h"
+#include "fake_system_fonts.h"
 #include "golden_expect.h"
 #include "golden_image.h"
 #include "lux/desktop_ui/compose.h"
@@ -842,6 +843,27 @@ TEST_P(CaptionGoldenTest, VerticalLeftToRightCue) {
   cue.vertical_growing_right = true;
   Golden("caption_vertical_left_to_right", {std::move(cue)},
          kPresentationOffsetSeconds);
+}
+
+TEST_P(CaptionGoldenTest, VerticalJapaneseCueUsesASystemFallbackFont) {
+  TextCue cue = PlainCue("日本語の字幕、\n映像。");
+  cue.vertical = true;
+  auto rig = CaptionRig({cue}, kPresentationOffsetSeconds);
+  if (rig == nullptr) {
+    return;
+  }
+  ASSERT_TRUE(
+      rig->ui
+          ->SetSystemFontProvider(std::make_shared<testing::FakeSystemFonts>(
+              std::vector{testing::FixtureSystemFont(
+                  std::string(LUX_UI_CAPTION_FIXTURE_DIR) +
+                      "/noto_sans_jp_subset.ttf",
+                  "NotoSansJP-Regular")}))
+          .ok());
+  rig->ui->SetCaptionCues(
+      {std::move(cue)},
+      static_cast<std::int64_t>(kPresentationOffsetSeconds * 1.0e6), {"ja"});
+  testing::ExpectGolden("caption_vertical_japanese", rig->Render());
 }
 
 TEST_P(CaptionGoldenTest, TextColourPreference) {
