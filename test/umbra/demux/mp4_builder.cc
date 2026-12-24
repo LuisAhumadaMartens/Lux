@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -504,8 +505,13 @@ BuiltFile BuildProgressive(const ProgressiveSpec& spec) {
 
 namespace {
 
-Bytes Mvex(const std::vector<TrackSpec>& tracks) {
+Bytes Mvex(const std::vector<TrackSpec>& tracks,
+           std::optional<uint32_t> fragment_duration) {
   std::vector<Bytes> parts;
+  if (fragment_duration.has_value()) {
+    parts.push_back(
+        FullBox("mehd", 0, 0, Writer().U32(*fragment_duration).Data()));
+  }
   for (const TrackSpec& track : tracks) {
     Writer writer;
     writer.U32(track.id).U32(1).U32(0).U32(0).U32(0);
@@ -590,16 +596,55 @@ Bytes InitSegment(const FragmentedSpec& spec) {
   for (const TrackSpec& track : spec.tracks) {
     parts.push_back(Trak(track, {}, true));
   }
-  parts.push_back(Mvex(spec.tracks));
+  parts.push_back(Mvex(spec.tracks, spec.fragment_duration));
   return Concat({Ftyp(), Box("moov", Concat(parts))});
+}
+
+namespace {
+
+Bytes HybridHead(const FragmentedSpec& spec) {
+  const size_t count = spec.fragments_in_moov * spec.samples_per_fragment;
+  std::vector<TrackSpec> tracks = spec.tracks;
+  Bytes payload;
+  std::vector<size_t> starts;
+  uint32_t duration = 0;
+  for (TrackSpec& track : tracks) {
+    track.samples.resize(std::min(count, track.samples.size()));
+    track.samples_per_chunk = static_cast<uint32_t>(track.samples.size());
+    starts.push_back(payload.size());
+    for (size_t index = 0; index < track.samples.size(); ++index) {
+      const Bytes data = DataFor(track, index);
+      payload.insert(payload.end(), data.begin(), data.end());
+    }
+    duration =
+        std::max(duration,
+                 static_cast<uint32_t>(BaseTime(track, track.samples.size()) *
+                                       spec.movie_timescale / track.timescale));
+  }
+  const auto moov = [&](uint64_t payload_offset) {
+    std::vector<Bytes> parts{Mvhd(spec.movie_timescale, duration)};
+    for (size_t index = 0; index < tracks.size(); ++index) {
+      parts.push_back(
+          Trak(tracks[index], {payload_offset + starts[index]}, false));
+    }
+    parts.push_back(Mvex(tracks, spec.fragment_duration));
+    return Box("moov", Concat(parts));
+  };
+  const Bytes ftyp = Ftyp();
+  const uint64_t payload_offset = ftyp.size() + moov(0).size() + 8;
+  return Concat({ftyp, moov(payload_offset), Box("mdat", payload)});
+}
+
 }
 
 FragmentedFile BuildFragmented(const FragmentedSpec& spec) {
   FragmentedFile file;
-  const Bytes init = InitSegment(spec);
+  const Bytes init =
+      spec.fragments_in_moov == 0 ? InitSegment(spec) : HybridHead(spec);
   file.init_size = init.size();
   std::vector<Bytes> fragments;
-  for (size_t fragment = 0; fragment < spec.fragments; ++fragment) {
+  for (size_t fragment = spec.fragments_in_moov; fragment < spec.fragments;
+       ++fragment) {
     const size_t first = fragment * spec.samples_per_fragment;
     Bytes payload;
     for (const TrackSpec& track : spec.tracks) {
@@ -628,13 +673,17 @@ FragmentedFile BuildFragmented(const FragmentedSpec& spec) {
     Writer writer;
     writer.U32(spec.tracks[0].id)
         .U32(spec.tracks[0].timescale)
-        .U64(0)
+        .U64(static_cast<uint64_t>(BaseTime(
+            spec.tracks[0],
+            std::min(spec.fragments_in_moov * spec.samples_per_fragment,
+                     spec.tracks[0].samples.size()))))
         .U64(0)
         .U16(0)
         .U16(static_cast<uint32_t>(fragments.size()));
     for (size_t fragment = 0; fragment < fragments.size(); ++fragment) {
       uint32_t duration = 0;
-      const size_t first = fragment * spec.samples_per_fragment;
+      const size_t first =
+          (spec.fragments_in_moov + fragment) * spec.samples_per_fragment;
       for (size_t index = first;
            index < std::min(first + spec.samples_per_fragment,
                             spec.tracks[0].samples.size());

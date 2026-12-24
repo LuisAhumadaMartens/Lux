@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <set>
 #include <string_view>
 #include <vector>
@@ -121,6 +122,8 @@ struct FragmentedSpec {
   bool with_tfdt = true;
   std::map<size_t, Bytes> boxes_before_fragment;
   std::map<size_t, int64_t> tfdt_override;
+  size_t fragments_in_moov = 0;
+  std::optional<uint32_t> fragment_duration;
 };
 
 struct FragmentedFile {
