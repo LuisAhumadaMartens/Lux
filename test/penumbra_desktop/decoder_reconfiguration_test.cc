@@ -30,7 +30,7 @@
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/reference_player/decoder_chain.h"
 
-#if defined(__APPLE__)
+#ifdef __APPLE__
 #include "penumbra/desktop/video/videotoolbox_support.h"
 #endif
 
@@ -274,7 +274,7 @@ TEST(DecoderReconfigurationTest, DecodesAnAudioCodecChangeWithoutLosingAudio) {
   EXPECT_EQ(to_aac.recreations, 1U);
 }
 
-#if defined(__APPLE__)
+#ifdef __APPLE__
 TEST(DecoderReconfigurationTest,
      ReplacesAVideoToolboxDecoderWithoutLosingFrames) {
   const VideoToolboxProbe probe;
