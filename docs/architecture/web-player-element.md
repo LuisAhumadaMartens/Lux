@@ -445,6 +445,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `player-element.browser.test.mjs` also covers the caption layer in the element: cues are painted only while a track
   shows, sit above the controls while the chrome is visible, and stop with picture-in-picture suspension and detaching.
   The layer itself is tested in `caption-layer.browser.test.mjs`.
+- `player-element.browser.test.mjs` also covers the video fit: `modes.video_fit` sets `data-fit` on the root and the
+  `object-fit` of the video, the canvas and the poster. The canvas path is tested in `video-fit.browser.test.mjs`.
 - `tools/web/types` compiles a consumer of the declarations.
 
 ## Not yet covered

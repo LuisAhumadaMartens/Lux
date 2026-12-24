@@ -1,5 +1,5 @@
 const SECTION_NAMES = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
-const SIZE_CHANGED = 1 << 11;
+const SIZE_CHANGED = 1 << 13;
 const MAPPED_KEYS = new Set([
   "Space", "k", "j", "l", "m", "f", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "Escape", "Tab", "Shift+Tab",
 ]);
@@ -90,6 +90,7 @@ export function defaultSections(overrides = {}) {
       layout: overrides.layout ?? "desktop",
       rtl: overrides.rtl ?? false,
       control_bar_rtl: overrides.controlBarRtl ?? overrides.rtl ?? false,
+      video_fit: overrides.videoFit ?? "contain",
     },
     size: sizeSection({ mode: "fixed", latched: false, ...overrides.size }),
   };

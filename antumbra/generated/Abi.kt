@@ -1,6 +1,6 @@
 package cat.lux
 
-enum class LuxStatus(val value: Int) {
+public enum class LuxStatus(public val value: Int) {
   Ok(0),
   InvalidArgument(1),
   InvalidHandle(2),
@@ -9,7 +9,7 @@ enum class LuxStatus(val value: Int) {
   WrongThread(5),
 }
 
-enum class LuxEventType(val value: UInt) {
+public enum class LuxEventType(public val value: UInt) {
   LoadStart(0u),
   Progress(1u),
   Suspend(2u),
@@ -48,7 +48,7 @@ enum class LuxEventType(val value: UInt) {
   DrmSessionUpdate(35u),
 }
 
-enum class LuxTextTrackKind(val value: UInt) {
+public enum class LuxTextTrackKind(public val value: UInt) {
   Subtitles(0u),
   Captions(1u),
   Descriptions(2u),
@@ -56,13 +56,13 @@ enum class LuxTextTrackKind(val value: UInt) {
   Metadata(4u),
 }
 
-enum class LuxTextTrackMode(val value: UInt) {
+public enum class LuxTextTrackMode(public val value: UInt) {
   Disabled(0u),
   Hidden(1u),
   Showing(2u),
 }
 
-enum class LuxAudioTrackKind(val value: UInt) {
+public enum class LuxAudioTrackKind(public val value: UInt) {
   Main(0u),
   Alternative(1u),
   Descriptions(2u),
@@ -75,7 +75,7 @@ enum class LuxAudioTrackKind(val value: UInt) {
   Metadata(9u),
 }
 
-enum class LuxVideoTrackKind(val value: UInt) {
+public enum class LuxVideoTrackKind(public val value: UInt) {
   Main(0u),
   Alternative(1u),
   Descriptions(2u),
@@ -87,7 +87,7 @@ enum class LuxVideoTrackKind(val value: UInt) {
   Metadata(8u),
 }
 
-enum class LuxStyledCueFlag(val value: UInt) {
+public enum class LuxStyledCueFlag(public val value: UInt) {
   SnapToLines(1u),
   LineAuto(2u),
   Vertical(4u),
@@ -98,7 +98,7 @@ enum class LuxStyledCueFlag(val value: UInt) {
   VerticalGrowingRight(128u),
 }
 
-enum class LuxStyledRunFlag(val value: UInt) {
+public enum class LuxStyledRunFlag(public val value: UInt) {
   HasTimestamp(1u),
   Bold(2u),
   Italic(4u),
@@ -107,35 +107,35 @@ enum class LuxStyledRunFlag(val value: UInt) {
   HasBackgroundColor(32u),
 }
 
-enum class LuxBitmapCueFlag(val value: UInt) {
+public enum class LuxBitmapCueFlag(public val value: UInt) {
   HasRegion(1u),
   AssignId(2u),
 }
 
-enum class LuxAssCuePlacement(val value: UInt) {
+public enum class LuxAssCuePlacement(public val value: UInt) {
   NotAss(0u),
   Aligned(1u),
   Positioned(2u),
 }
 
-enum class LuxPreload(val value: UInt) {
+public enum class LuxPreload(public val value: UInt) {
   None(0u),
   Metadata(1u),
   Auto(2u),
 }
 
-enum class LuxCanPlayType(val value: UInt) {
+public enum class LuxCanPlayType(public val value: UInt) {
   None(0u),
   Maybe(1u),
   Probably(2u),
 }
 
-enum class LuxTimeRangeKind(val value: UInt) {
+public enum class LuxTimeRangeKind(public val value: UInt) {
   Buffered(0u),
   Seekable(1u),
 }
 
-enum class LuxStatistic(val value: UInt) {
+public enum class LuxStatistic(public val value: UInt) {
   AverageInitialStartupTime(0u),
   StartupFailures(1u),
   PlaybackFailurePercentage(2u),
@@ -155,18 +155,18 @@ enum class LuxStatistic(val value: UInt) {
   PlaybackPathReason(16u),
 }
 
-enum class LuxRenditionCapReason(val value: UInt) {
+public enum class LuxRenditionCapReason(public val value: UInt) {
   Display(0u),
   Decode(1u),
   Setting(2u),
 }
 
-enum class LuxPlaybackPath(val value: UInt) {
+public enum class LuxPlaybackPath(public val value: UInt) {
   Pipeline(0u),
   UrlPlayer(1u),
 }
 
-enum class LuxPlaybackPathReason(val value: UInt) {
+public enum class LuxPlaybackPathReason(public val value: UInt) {
   Default(0u),
   Requested(1u),
   ExternalPlayback(2u),
@@ -175,13 +175,13 @@ enum class LuxPlaybackPathReason(val value: UInt) {
   UnsupportedSource(5u),
 }
 
-enum class LuxUiLayout(val value: UInt) {
+public enum class LuxUiLayout(public val value: UInt) {
   Desktop(0u),
   Mobile(1u),
   Tv(2u),
 }
 
-enum class LuxUiSection(val value: UInt) {
+public enum class LuxUiSection(public val value: UInt) {
   Controls(0u),
   Menu(1u),
   SeekBar(2u),
@@ -193,41 +193,70 @@ enum class LuxUiSection(val value: UInt) {
   ThemeIcons(8u),
   ThemeAnimations(9u),
   ThemeSurfaces(10u),
-  Size(11u),
+  Layout(11u),
+  Progress(12u),
+  Size(13u),
 }
 
-enum class LuxUiGamut(val value: UInt) {
+public enum class LuxUiGamut(public val value: UInt) {
   Srgb(0u),
   DisplayP3(1u),
   Rec2020(2u),
 }
 
-enum class LuxUiPresentation(val value: UInt) {
+public enum class LuxUiScheme(public val value: UInt) {
+  Dark(0u),
+  Light(1u),
+}
+
+public enum class LuxUiContrast(public val value: UInt) {
+  Standard(0u),
+  High(1u),
+}
+
+public enum class LuxUiDensity(public val value: UInt) {
+  Desktop(0u),
+  Phone(1u),
+  Tablet(2u),
+  Tv(3u),
+}
+
+public enum class LuxUiMotion(public val value: UInt) {
+  Full(0u),
+  Reduced(1u),
+}
+
+public enum class LuxUiDynamicRange(public val value: UInt) {
+  Sdr(0u),
+  Hdr(1u),
+}
+
+public enum class LuxUiPresentation(public val value: UInt) {
   Inline(0u),
   Fullscreen(1u),
   PictureInPicture(2u),
 }
 
-enum class LuxUiDirection(val value: UInt) {
+public enum class LuxUiDirection(public val value: UInt) {
   Up(0u),
   Down(1u),
   Left(2u),
   Right(3u),
 }
 
-enum class LuxUiSlot(val value: UInt) {
+public enum class LuxUiSlot(public val value: UInt) {
   Progress(0u),
   Leading(1u),
   Trailing(2u),
 }
 
-enum class LuxUiTriState(val value: UInt) {
+public enum class LuxUiTriState(public val value: UInt) {
   Off(0u),
   On(1u),
   Unchanged(2u),
 }
 
-enum class LuxUiAdEvent(val value: UInt) {
+public enum class LuxUiAdEvent(public val value: UInt) {
   BreakStart(0u),
   AdStart(1u),
   Progress(2u),
@@ -237,13 +266,13 @@ enum class LuxUiAdEvent(val value: UInt) {
   BreakEnd(6u),
 }
 
-enum class LuxUiAdFlag(val value: UInt) {
+public enum class LuxUiAdFlag(public val value: UInt) {
   Skippable(1u),
   ProviderRendersUi(2u),
   ProviderOwnsSkip(4u),
 }
 
-enum class LuxUiEffect(val value: UInt) {
+public enum class LuxUiEffect(public val value: UInt) {
   RequestPresentation(0u),
   BackToApp(1u),
   CustomAction(2u),
@@ -255,7 +284,7 @@ enum class LuxUiEffect(val value: UInt) {
   AdResume(8u),
 }
 
-enum class LuxUiIntent(val value: UInt) {
+public enum class LuxUiIntent(public val value: UInt) {
   TogglePlay(0u),
   Play(1u),
   Pause(2u),
@@ -304,301 +333,301 @@ enum class LuxUiIntent(val value: UInt) {
   CycleTimeMode(45u),
 }
 
-sealed interface LuxEvent {
-  val type: LuxEventType
-  val sequence: ULong
-  val currentTime: Double
-  val duration: Double
-  val errorCode: UInt?
+public sealed interface LuxEvent {
+  public val type: LuxEventType
+  public val sequence: ULong
+  public val currentTime: Double
+  public val duration: Double
+  public val errorCode: UInt?
     get() = null
 }
 
-data class LuxLoadStartEvent(
+public data class LuxLoadStartEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.LoadStart
+  public override val type: LuxEventType = LuxEventType.LoadStart
 }
 
-data class LuxProgressEvent(
+public data class LuxProgressEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.Progress
+  public override val type: LuxEventType = LuxEventType.Progress
 }
 
-data class LuxSuspendEvent(
+public data class LuxSuspendEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.Suspend
+  public override val type: LuxEventType = LuxEventType.Suspend
 }
 
-data class LuxAbortEvent(
+public data class LuxAbortEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.Abort
+  public override val type: LuxEventType = LuxEventType.Abort
 }
 
-data class LuxErrorEvent(
+public data class LuxErrorEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double,
   override val errorCode: UInt
 ) : LuxEvent {
-  override val type = LuxEventType.Error
+  public override val type: LuxEventType = LuxEventType.Error
 }
 
-data class LuxEmptiedEvent(
+public data class LuxEmptiedEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.Emptied
+  public override val type: LuxEventType = LuxEventType.Emptied
 }
 
-data class LuxStalledEvent(
+public data class LuxStalledEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.Stalled
+  public override val type: LuxEventType = LuxEventType.Stalled
 }
 
-data class LuxLoadedMetadataEvent(
+public data class LuxLoadedMetadataEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.LoadedMetadata
+  public override val type: LuxEventType = LuxEventType.LoadedMetadata
 }
 
-data class LuxLoadedDataEvent(
+public data class LuxLoadedDataEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.LoadedData
+  public override val type: LuxEventType = LuxEventType.LoadedData
 }
 
-data class LuxCanPlayEvent(
+public data class LuxCanPlayEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.CanPlay
+  public override val type: LuxEventType = LuxEventType.CanPlay
 }
 
-data class LuxCanPlayThroughEvent(
+public data class LuxCanPlayThroughEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.CanPlayThrough
+  public override val type: LuxEventType = LuxEventType.CanPlayThrough
 }
 
-data class LuxPlayingEvent(
+public data class LuxPlayingEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.Playing
+  public override val type: LuxEventType = LuxEventType.Playing
 }
 
-data class LuxWaitingEvent(
+public data class LuxWaitingEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.Waiting
+  public override val type: LuxEventType = LuxEventType.Waiting
 }
 
-data class LuxSeekingEvent(
+public data class LuxSeekingEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.Seeking
+  public override val type: LuxEventType = LuxEventType.Seeking
 }
 
-data class LuxSeekedEvent(
+public data class LuxSeekedEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.Seeked
+  public override val type: LuxEventType = LuxEventType.Seeked
 }
 
-data class LuxEndedEvent(
+public data class LuxEndedEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.Ended
+  public override val type: LuxEventType = LuxEventType.Ended
 }
 
-data class LuxDurationChangeEvent(
+public data class LuxDurationChangeEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.DurationChange
+  public override val type: LuxEventType = LuxEventType.DurationChange
 }
 
-data class LuxTimeUpdateEvent(
+public data class LuxTimeUpdateEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.TimeUpdate
+  public override val type: LuxEventType = LuxEventType.TimeUpdate
 }
 
-data class LuxPlayEvent(
+public data class LuxPlayEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.Play
+  public override val type: LuxEventType = LuxEventType.Play
 }
 
-data class LuxPauseEvent(
+public data class LuxPauseEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.Pause
+  public override val type: LuxEventType = LuxEventType.Pause
 }
 
-data class LuxRateChangeEvent(
+public data class LuxRateChangeEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.RateChange
+  public override val type: LuxEventType = LuxEventType.RateChange
 }
 
-data class LuxResizeEvent(
+public data class LuxResizeEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.Resize
+  public override val type: LuxEventType = LuxEventType.Resize
 }
 
-data class LuxVolumeChangeEvent(
+public data class LuxVolumeChangeEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.VolumeChange
+  public override val type: LuxEventType = LuxEventType.VolumeChange
 }
 
-data class LuxWarningEvent(
+public data class LuxWarningEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double,
   override val errorCode: UInt
 ) : LuxEvent {
-  override val type = LuxEventType.Warning
+  public override val type: LuxEventType = LuxEventType.Warning
 }
 
-data class LuxLiveEdgeChangeEvent(
+public data class LuxLiveEdgeChangeEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.LiveEdgeChange
+  public override val type: LuxEventType = LuxEventType.LiveEdgeChange
 }
 
-data class LuxAudioTrackAddEvent(
+public data class LuxAudioTrackAddEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.AudioTrackAdd
+  public override val type: LuxEventType = LuxEventType.AudioTrackAdd
 }
 
-data class LuxAudioTrackRemoveEvent(
+public data class LuxAudioTrackRemoveEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.AudioTrackRemove
+  public override val type: LuxEventType = LuxEventType.AudioTrackRemove
 }
 
-data class LuxAudioTracksChangeEvent(
+public data class LuxAudioTracksChangeEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.AudioTracksChange
+  public override val type: LuxEventType = LuxEventType.AudioTracksChange
 }
 
-data class LuxVideoTrackAddEvent(
+public data class LuxVideoTrackAddEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.VideoTrackAdd
+  public override val type: LuxEventType = LuxEventType.VideoTrackAdd
 }
 
-data class LuxVideoTrackRemoveEvent(
+public data class LuxVideoTrackRemoveEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.VideoTrackRemove
+  public override val type: LuxEventType = LuxEventType.VideoTrackRemove
 }
 
-data class LuxVideoTracksChangeEvent(
+public data class LuxVideoTracksChangeEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.VideoTracksChange
+  public override val type: LuxEventType = LuxEventType.VideoTracksChange
 }
 
-data class LuxTextTrackAddEvent(
+public data class LuxTextTrackAddEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.TextTrackAdd
+  public override val type: LuxEventType = LuxEventType.TextTrackAdd
 }
 
-data class LuxTextTrackRemoveEvent(
+public data class LuxTextTrackRemoveEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.TextTrackRemove
+  public override val type: LuxEventType = LuxEventType.TextTrackRemove
 }
 
-data class LuxTextTracksChangeEvent(
+public data class LuxTextTracksChangeEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.TextTracksChange
+  public override val type: LuxEventType = LuxEventType.TextTracksChange
 }
 
-data class LuxKeyStatusChangeEvent(
+public data class LuxKeyStatusChangeEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.KeyStatusChange
+  public override val type: LuxEventType = LuxEventType.KeyStatusChange
 }
 
-data class LuxDrmSessionUpdateEvent(
+public data class LuxDrmSessionUpdateEvent(
   override val sequence: ULong,
   override val currentTime: Double,
   override val duration: Double
 ) : LuxEvent {
-  override val type = LuxEventType.DrmSessionUpdate
+  public override val type: LuxEventType = LuxEventType.DrmSessionUpdate
 }

@@ -2,8 +2,10 @@
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_video.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -24,6 +26,8 @@
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window.h"
 #include "lux/desktop_ui/desktop_window_access.h"
+#include "lux/desktop_ui/draw_list.h"
+#include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "umbra/player/events.h"
@@ -72,6 +76,28 @@ std::string Clickable(std::string_view origin) {
       absl::Substitute("<ClickTracking>$0click</ClickTracking>", origin));
 }
 
+std::string SizedPod(std::string_view origin) {
+  std::string ads;
+  for (const int sequence : {1, 2}) {
+    absl::StrAppend(&ads, absl::Substitute(R"xml(
+<Ad id="ad-$1" sequence="$1"><InLine>
+  <Creatives><Creative><Linear skipoffset="25%">
+    <Duration>00:00:02</Duration>
+    <MediaFiles>
+      <MediaFile delivery="progressive" type="video/mp4" width="160" height="90" codec="avc1.4d401e">
+        $0progressive_faststart.mp4
+      </MediaFile>
+      <MediaFile delivery="progressive" type="video/mp4" width="1280" height="720" codec="avc1.4d401f">
+        $0absent_large_rendition.mp4
+      </MediaFile>
+    </MediaFiles>
+  </Linear></Creative></Creatives>
+</InLine></Ad>)xml",
+                                           origin, sequence));
+  }
+  return absl::StrCat(R"xml(<VAST version="4.3">)xml", ads, "</VAST>");
+}
+
 SDL_Event MouseButton(SDL_EventType type, float x, float y) {
   SDL_MouseButtonEvent button{};
   button.type = type;
@@ -106,12 +132,58 @@ SDL_Event Key(SDL_Keycode key) {
   return event;
 }
 
+bool Visible(const RoundedRectCommand& command, const Rect& area) {
+  return (command.fill.alpha > 0 ||
+          (command.border_width > 0 && command.border.alpha > 0)) &&
+         !command.rect.Intersected(area).Empty();
+}
+
+bool Visible(const IconCommand& command, const Rect& area) {
+  return command.color.alpha > 0 && !command.rect.Intersected(area).Empty();
+}
+
+bool Visible(const GlyphCommand& command, const Rect& area) {
+  const Rect glyph{command.origin.x, command.origin.y - command.font_size,
+                   command.font_size, command.font_size};
+  return command.color.alpha > 0 && !glyph.Intersected(area).Empty();
+}
+
+bool Visible(const ImageCommand& command, const Rect& area) {
+  return command.opacity > 0 && !command.rect.Intersected(area).Empty();
+}
+
+bool Visible([[maybe_unused]] const PushClipCommand& command,
+             [[maybe_unused]] const Rect& area) {
+  return false;
+}
+
+bool Visible([[maybe_unused]] const PopClipCommand& command,
+             [[maybe_unused]] const Rect& area) {
+  return false;
+}
+
+std::ptrdiff_t CommandsOverTheAd(const DrawList& list, const Rect& ad_area) {
+  return std::ranges::count_if(
+      list.Commands(), [&ad_area](const DrawCommand& command) {
+        return std::visit(
+            [&ad_area](const auto& drawn) { return Visible(drawn, ad_area); },
+            command);
+      });
+}
+
+Rect CentreOf(const Rect& area) {
+  return Rect{area.x + (area.width / 4), area.y + (area.height / 4),
+              area.width / 2, area.height / 2};
+}
+
 class VastWindowConformance : public testing::Test {
  protected:
   void SetUp() override {
     const char* const origin = SDL_getenv("LUX_VAST_TEST_ORIGIN");
     ASSERT_NE(origin, nullptr);
     origin_ = origin;
+    const char* const canary = SDL_getenv("LUX_AD_MATRIX_CANARY");
+    mask_the_ad_ = canary != nullptr && std::string_view(canary) == "1";
     content_ = absl::StrCat(origin_, "abr_baseline_160x90.mp4");
     umbra::player::PlayerOptions options;
     options.post_task = [this](std::function<void()> task,
@@ -159,11 +231,50 @@ class VastWindowConformance : public testing::Test {
       if (!window_->PumpEvents()) {
         return false;
       }
-      static_cast<void>(window_->RenderFrame());
+      if (!Render()) {
+        return false;
+      }
       if (done()) {
         return true;
       }
     } while (Clock::now() < deadline);
+    return false;
+  }
+
+  bool Render() {
+    static_cast<void>(window_->RenderFrame());
+    return AdAreaClear();
+  }
+
+  DrawList Presented() {
+    const DrawList* const drawn =
+        internal::DesktopWindowAccess::DrawCommands(*window_);
+    return drawn == nullptr ? DrawList() : *drawn;
+  }
+
+  Rect AdArea() {
+    if (window_ == nullptr ||
+        internal::DesktopWindowAccess::Ui(*window_) == nullptr) {
+      return {};
+    }
+    return CurrentLayout().provider_reserved;
+  }
+
+  bool AdAreaClear() {
+    const Rect ad_area = AdArea();
+    if (ad_area.Empty()) {
+      return true;
+    }
+    DrawList presented = Presented();
+    if (mask_the_ad_) {
+      presented.FillRoundedRect(CentreOf(ad_area), 0, Rgba{0, 0, 0, 1});
+    }
+    const std::ptrdiff_t over = CommandsOverTheAd(presented, ad_area);
+    if (over == 0) {
+      return true;
+    }
+    ADD_FAILURE() << over << " draw commands cover the ad:\n"
+                  << presented.Describe();
     return false;
   }
 
@@ -190,7 +301,7 @@ class VastWindowConformance : public testing::Test {
   }
 
   void Click(umbra::ui::ControlId id) {
-    static_cast<void>(window_->RenderFrame());
+    ASSERT_TRUE(Render());
     const auto& layout =
         internal::DesktopWindowAccess::Ui(*window_)->GetLayout();
     const ControlLayout* control = layout.Find(id);
@@ -201,12 +312,16 @@ class VastWindowConformance : public testing::Test {
     Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, centre.x, centre.y));
   }
 
-  void FocusAndPress(umbra::ui::ControlId id) {
+  void Focus(umbra::ui::ControlId id) {
     for (int presses = 0; presses < 8 && FocusTarget() != id; ++presses) {
       Send(Key(SDLK_TAB));
-      static_cast<void>(window_->RenderFrame());
+      ASSERT_TRUE(Render());
     }
     ASSERT_EQ(FocusTarget(), id);
+  }
+
+  void FocusAndPress(umbra::ui::ControlId id) {
+    ASSERT_NO_FATAL_FAILURE(Focus(id));
     Send(Key(SDLK_RETURN));
   }
 
@@ -219,6 +334,45 @@ class VastWindowConformance : public testing::Test {
     ASSERT_NE(umbra::ui::FindControl(Driver().TakeSnapshot()->controls.controls,
                                      umbra::ui::ControlId::kAdLearnMore),
               nullptr);
+  }
+
+  const Layout& CurrentLayout() {
+    return internal::DesktopWindowAccess::Ui(*window_)->GetLayout();
+  }
+
+  bool LayoutFills(SDL_Window* window) {
+    int width = 0;
+    int height = 0;
+    const float density = SDL_GetWindowPixelDensity(window);
+    if (density <= 0 || !SDL_GetWindowSizeInPixels(window, &width, &height)) {
+      return false;
+    }
+    const Size viewport = CurrentLayout().viewport;
+    return std::abs((viewport.width * density) - static_cast<float>(width)) <
+               1 &&
+           std::abs((viewport.height * density) - static_cast<float>(height)) <
+               1;
+  }
+
+  void ExpectAdBandFits(std::string_view when) {
+    const Layout& layout = CurrentLayout();
+    EXPECT_FLOAT_EQ(layout.band.x, 0) << when;
+    EXPECT_FLOAT_EQ(layout.band.width, layout.viewport.width) << when;
+    EXPECT_FLOAT_EQ(layout.band.Bottom(), layout.viewport.height) << when;
+    EXPECT_FLOAT_EQ(layout.provider_reserved.width, layout.viewport.width)
+        << when;
+    EXPECT_FLOAT_EQ(layout.provider_reserved.Bottom(), layout.band.y) << when;
+    ASSERT_TRUE(layout.ad_position.has_value()) << when;
+    for (const umbra::ui::ControlId id :
+         {umbra::ui::ControlId::kPlayPause, umbra::ui::ControlId::kSkipAd,
+          umbra::ui::ControlId::kFullscreen}) {
+      const ControlLayout* control = layout.Find(id);
+      ASSERT_NE(control, nullptr) << when;
+      EXPECT_GE(control->hit.x, 0) << when;
+      EXPECT_LE(control->hit.Right(), layout.viewport.width) << when;
+      EXPECT_GE(control->hit.y, layout.band.y) << when;
+      EXPECT_LE(control->hit.Bottom(), layout.viewport.height) << when;
+    }
   }
 
   bool Play(std::string_view xml) {
@@ -288,6 +442,7 @@ class VastWindowConformance : public testing::Test {
   }
 
   cli::TaskQueue queue_;
+  bool mask_the_ad_ = false;
   std::vector<std::string> opened_;
   std::shared_ptr<std::vector<std::string>> errors_ =
       std::make_shared<std::vector<std::string>>();
@@ -298,11 +453,102 @@ class VastWindowConformance : public testing::Test {
   std::string origin_;
 };
 
+TEST_F(VastWindowConformance, CanaryOverlayOverTheAdIsDetected) {
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(PumpUntil([this] { return AdActive() && !AdArea().Empty(); }));
+  const Rect ad_area = AdArea();
+  const DrawList presented = Presented();
+  ASSERT_FALSE(presented.Empty());
+  ASSERT_EQ(CommandsOverTheAd(presented, ad_area), 0);
+
+  DrawList masked = presented;
+  masked.FillRoundedRect(CentreOf(ad_area), 0, Rgba{0, 0, 0, 0.5F});
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 1);
+  masked = presented;
+  masked.StrokeRoundedRect(CentreOf(ad_area), 0, 2, Rgba{1, 1, 1, 1});
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 1);
+  masked = presented;
+  masked.DrawIcon(CentreOf(ad_area), IconId::kDot, Rgba{1, 1, 1, 1});
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 1);
+  masked = presented;
+  masked.DrawGlyph(1, CentreOf(ad_area).Centre(), 16, Rgba{1, 1, 1, 1});
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 1);
+  masked = presented;
+  masked.DrawImage(CentreOf(ad_area), nullptr);
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 1);
+  masked = presented;
+  masked.FillRoundedRect(CentreOf(ad_area), 0, Rgba{0, 0, 0, 0});
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 0);
+}
+
 TEST_F(VastWindowConformance, HostCanCloseWindowWhileCheckingAdSequence) {
   close_on_sequence_check_ = true;
   EXPECT_FALSE(window_->PlayVast(Creative(origin_)));
   EXPECT_EQ(window_, nullptr);
   EXPECT_FALSE(player_->current_ad_break().has_value());
+}
+
+TEST_F(VastWindowConformance,
+       FullscreenDuringABreakResizesTheAdAndItsControls) {
+  int windows = 0;
+  SDL_Window** const list = SDL_GetWindows(&windows);
+  ASSERT_EQ(windows, 1);
+  SDL_Window* const window = *list;
+  SDL_free(static_cast<void*>(list));
+  ASSERT_TRUE(SDL_SetWindowSize(window, 320, 180));
+  ASSERT_TRUE(SDL_SyncWindow(window));
+  ASSERT_TRUE(window_->PumpEvents());
+
+  ASSERT_TRUE(Play(SizedPod(origin_)));
+  ASSERT_TRUE(PumpUntil([this] { return AdActive() && SkipAvailable(); }));
+  ASSERT_NO_FATAL_FAILURE(ActivatePlayPause("control.pause"));
+  ASSERT_TRUE(PumpUntil([this] { return AdPaused(); }));
+  ASSERT_TRUE(PumpUntil([this, window] { return LayoutFills(window); }));
+  ASSERT_NO_FATAL_FAILURE(ExpectAdBandFits("windowed"));
+  const float windowed_width = CurrentLayout().viewport.width;
+  const Layout windowed = CurrentLayout();
+  EXPECT_TRUE(errors_->empty());
+
+  ASSERT_NO_FATAL_FAILURE(Click(umbra::ui::ControlId::kFullscreen));
+  static_cast<void>(SDL_SyncWindow(window));
+  if ((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0) {
+    GTEST_SKIP() << "Fullscreen is unavailable";
+  }
+  ASSERT_TRUE(PumpUntil([this, window, windowed_width] {
+    return LayoutFills(window) &&
+           CurrentLayout().viewport.width > windowed_width;
+  }));
+  ASSERT_TRUE(AdActive());
+  ASSERT_NO_FATAL_FAILURE(ExpectAdBandFits("fullscreen"));
+  const Layout& fullscreen = CurrentLayout();
+  EXPECT_FLOAT_EQ(fullscreen.band.height, windowed.band.height);
+  for (const umbra::ui::ControlId id :
+       {umbra::ui::ControlId::kPlayPause, umbra::ui::ControlId::kFullscreen}) {
+    const ControlLayout* before = windowed.Find(id);
+    const ControlLayout* after = fullscreen.Find(id);
+    ASSERT_NE(before, nullptr);
+    ASSERT_NE(after, nullptr);
+    EXPECT_FLOAT_EQ(after->hit.width, before->hit.width);
+    EXPECT_FLOAT_EQ(after->hit.height, before->hit.height);
+    EXPECT_FLOAT_EQ(after->icon.width, before->icon.width);
+  }
+
+  ASSERT_NO_FATAL_FAILURE(Click(umbra::ui::ControlId::kSkipAd));
+  EXPECT_TRUE(PumpUntil([this] { return !errors_->empty(); }))
+      << "The second ad kept the rendition for the small window";
+  EXPECT_EQ(*errors_, (std::vector<std::string>{"401"}));
+
+  ASSERT_TRUE(PumpUntil([this] { return !AdActive(); }));
+  ASSERT_NO_FATAL_FAILURE(Click(umbra::ui::ControlId::kFullscreen));
+  static_cast<void>(SDL_SyncWindow(window));
+  ASSERT_TRUE(PumpUntil([this, window, windowed_width] {
+    return LayoutFills(window) &&
+           CurrentLayout().viewport.width == windowed_width;
+  }));
+  const double content = player_->current_time();
+  EXPECT_TRUE(PumpUntil(
+      [this, content] { return player_->current_time() > content + 0.1; }));
+  EXPECT_FALSE(player_->paused());
 }
 
 TEST_F(VastWindowConformance, SkipsAtTheOffsetAndRestoresTheContentPlayhead) {
@@ -366,7 +612,7 @@ TEST_F(VastWindowConformance,
             umbra::ui::AdSkip::kAvailable);
   Driver().Dispatch(umbra::ui::Activate{.id = umbra::ui::ControlId::kSkipAd});
   player_->set_src(content_);
-  static_cast<void>(window_->RenderFrame());
+  ASSERT_TRUE(Render());
   EXPECT_FALSE(player_->current_ad_break().has_value());
   EXPECT_FALSE(AdActive());
   EXPECT_EQ(*errors_, (std::vector<std::string>{"405"}));
@@ -480,10 +726,85 @@ TEST_F(VastWindowConformance,
   EXPECT_FALSE(player_->paused());
 }
 
+TEST_F(VastWindowConformance, FocusMovesToSkipAndReturnsToPlayPause) {
+  ASSERT_NO_FATAL_FAILURE(Focus(umbra::ui::ControlId::kPlayPause));
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(PumpUntil([this] {
+    return SkipAvailable() && FocusTarget() == umbra::ui::ControlId::kSkipAd;
+  }));
+  const double content = player_->current_time();
+  Send(Key(SDLK_ESCAPE));
+  ASSERT_TRUE(Render());
+  ASSERT_TRUE(AdActive());
+  ASSERT_EQ(FocusTarget(), umbra::ui::ControlId::kSkipAd);
+  Send(Key(SDLK_RETURN));
+  ASSERT_TRUE(Render());
+  EXPECT_FALSE(AdActive());
+  ASSERT_TRUE(PumpUntil(
+      [this, content] { return player_->current_time() > content + 0.1; }));
+  EXPECT_EQ(FocusTarget(), umbra::ui::ControlId::kPlayPause);
+}
+
+TEST_F(VastWindowConformance, PlaybackKeyPausesAndResumesTheCreative) {
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(
+      PumpUntil([this] { return player_->current_ad_break_time() >= 0.2; }));
+  const double content = player_->current_time();
+  Send(Key(SDLK_K));
+  ASSERT_TRUE(PumpUntil([this] { return AdPaused(); }));
+  const double held = player_->current_ad_break_time();
+  const auto wait =
+      std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+  ASSERT_TRUE(
+      PumpUntil([wait] { return std::chrono::steady_clock::now() >= wait; }));
+  EXPECT_DOUBLE_EQ(player_->current_ad_break_time(), held);
+  EXPECT_DOUBLE_EQ(player_->current_time(), content);
+  Send(Key(SDLK_K));
+  ASSERT_TRUE(PumpUntil(
+      [this, held] { return player_->current_ad_break_time() > held; }));
+  EXPECT_DOUBLE_EQ(player_->current_time(), content);
+  ASSERT_TRUE(PumpUntil([this, content] {
+    return !AdActive() && player_->current_time() > content + 0.1;
+  }));
+}
+
+TEST_F(VastWindowConformance, SeekAndVolumeKeysDoNothingDuringACreative) {
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(
+      PumpUntil([this] { return player_->current_ad_break_time() >= 0.2; }));
+  const double content = player_->current_time();
+  const double ad = player_->current_ad_break_time();
+  const double volume = player_->volume();
+  for (const SDL_Keycode key : {SDLK_J, SDLK_L, SDLK_LEFT, SDLK_RIGHT,
+                                SDLK_DOWN, SDLK_HOME, SDLK_END}) {
+    Send(Key(key));
+  }
+  ASSERT_TRUE(Render());
+  EXPECT_TRUE(AdActive());
+  EXPECT_DOUBLE_EQ(player_->current_time(), content);
+  EXPECT_GE(player_->current_ad_break_time(), ad);
+  EXPECT_DOUBLE_EQ(player_->volume(), volume);
+  EXPECT_FALSE(player_->paused());
+}
+
+TEST_F(VastWindowConformance, MuteKeyAndControlLeaveTheCreativePlaying) {
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(
+      PumpUntil([this] { return player_->current_ad_break_time() >= 0.1; }));
+  ASSERT_FALSE(player_->muted());
+  Send(Key(SDLK_M));
+  ASSERT_TRUE(PumpUntil([this] { return player_->muted(); }));
+  EXPECT_FALSE(AdPaused());
+  ASSERT_NO_FATAL_FAILURE(Click(umbra::ui::ControlId::kMute));
+  ASSERT_TRUE(PumpUntil([this] { return !player_->muted(); }));
+  EXPECT_TRUE(AdActive());
+  EXPECT_FALSE(AdPaused());
+}
+
 TEST_F(VastWindowConformance, EscapeDuringACreativeNeitherSkipsNorOpens) {
   StartClickable();
   Send(Key(SDLK_ESCAPE));
-  static_cast<void>(window_->RenderFrame());
+  ASSERT_TRUE(Render());
   EXPECT_TRUE(AdActive());
   EXPECT_TRUE(opened_.empty());
   const double content = player_->current_time();

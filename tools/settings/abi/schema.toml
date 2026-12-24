@@ -288,7 +288,9 @@ values = [
   { name = "ThemeIcons", c_name = "THEME_ICONS", value = 8 },
   { name = "ThemeAnimations", c_name = "THEME_ANIMATIONS", value = 9 },
   { name = "ThemeSurfaces", c_name = "THEME_SURFACES", value = 10 },
-  { name = "Size", c_name = "SIZE", value = 11 },
+  { name = "Layout", c_name = "LAYOUT", value = 11 },
+  { name = "Progress", c_name = "PROGRESS", value = 12 },
+  { name = "Size", c_name = "SIZE", value = 13 },
 ]
 
 [[enums]]
@@ -300,6 +302,58 @@ values = [
   { name = "Srgb", c_name = "SRGB", value = 0 },
   { name = "DisplayP3", c_name = "DISPLAY_P3", value = 1 },
   { name = "Rec2020", c_name = "REC2020", value = 2 },
+]
+
+[[enums]]
+name = "LuxUiScheme"
+c_prefix = "LUX_UI_SCHEME_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Dark", c_name = "DARK", value = 0 },
+  { name = "Light", c_name = "LIGHT", value = 1 },
+]
+
+[[enums]]
+name = "LuxUiContrast"
+c_prefix = "LUX_UI_CONTRAST_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Standard", c_name = "STANDARD", value = 0 },
+  { name = "High", c_name = "HIGH", value = 1 },
+]
+
+[[enums]]
+name = "LuxUiDensity"
+c_prefix = "LUX_UI_DENSITY_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Desktop", c_name = "DESKTOP", value = 0 },
+  { name = "Phone", c_name = "PHONE", value = 1 },
+  { name = "Tablet", c_name = "TABLET", value = 2 },
+  { name = "Tv", c_name = "TV", value = 3 },
+]
+
+[[enums]]
+name = "LuxUiMotion"
+c_prefix = "LUX_UI_MOTION_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Full", c_name = "FULL", value = 0 },
+  { name = "Reduced", c_name = "REDUCED", value = 1 },
+]
+
+[[enums]]
+name = "LuxUiDynamicRange"
+c_prefix = "LUX_UI_DYNAMIC_RANGE_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Sdr", c_name = "SDR", value = 0 },
+  { name = "Hdr", c_name = "HDR", value = 1 },
 ]
 
 [[enums]]

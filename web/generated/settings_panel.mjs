@@ -264,7 +264,7 @@ export const settingsPanelDescriptors = [
     "unit": "ms",
     "format": "",
     "values": [],
-    "description": "Buffered media required before the selection logic may switch up to a higher rendition. ADR-0033 renames the issue's seconds key to milliseconds. The 8000 ms default applies from the next load. Switching down is never gated by this value.",
+    "description": "Buffered media required before the selection logic may switch up to a higher rendition. ADR-0033 renames the issue's seconds key to milliseconds. The 8000 ms default applies from the next load. In a live stream the player uses no more than half the target latency, because the buffer cannot grow past the live edge. Switching down is never gated by this value.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -433,6 +433,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ads.ima.custom_playback.enabled",
+    "group": "ads",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Lets the IMA SDK play ads in the content video element where it offers that, as on iPhone. The default is `false`, so ads play in the SDK's own element and skippable ads work. The SDK shares this value across one page, so the load that starts last decides it.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ads.ima.debug.enabled",
     "group": "ads",
     "kind": "boolean",
@@ -465,6 +485,26 @@ export const settingsPanelDescriptors = [
     "format": "",
     "values": [],
     "description": "IMA UI language. An empty value uses the browser or app language. On the next load, apply it before creating the provider.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "ads.ima.max_redirects",
+    "group": "ads",
+    "kind": "integer",
+    "control": "slider",
+    "default": 4,
+    "minimum": 1,
+    "maximum": 10,
+    "rangeMessage": "ads.ima.max_redirects must be between 1 and 10.",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Highest number of VAST wrapper redirects the IMA SDK follows before the ad request fails. The default is 4, the IMA default, and the supported range is 1 to 10. The SDK shares this value across one page, so the load that starts last decides it.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -538,6 +578,39 @@ export const settingsPanelDescriptors = [
     "format": "",
     "values": [],
     "description": "Maximum time to wait for the IMA SDK script to load, in milliseconds. When it does not load in time, the player reports one ad error and content plays. The default is 5000 and the supported range is 1000 to 30000. Changes apply on the next load.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "ads.ima.vpaid_mode",
+    "group": "ads",
+    "kind": "enum",
+    "control": "select",
+    "default": "enabled",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "disabled",
+        "description": "Do not run VPAID creatives. An ad that needs VPAID fails with an ad error."
+      },
+      {
+        "value": "enabled",
+        "description": "Run VPAID creatives in an iframe on another origin, without access to the page. This is the IMA default."
+      },
+      {
+        "value": "insecure",
+        "description": "Run VPAID creatives with access to the page. Choose it only for ad tags whose creatives the application trusts."
+      }
+    ],
+    "description": "How the IMA HTML5 SDK runs VPAID creatives. The default is `enabled`. The SDK shares this value across one page, so the load that starts last decides it.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -5043,6 +5116,40 @@ export const settingsPanelDescriptors = [
     "description": "The `ui.time.mode` values that a click on the time display cycles through, in order, wrapping at the end. Names that are not time modes are ignored. The empty default makes the time display inert.",
     "apply": "live",
     "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
+    "key": "ui.video.fit",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "contain",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "contain",
+        "description": "Show the whole picture inside the box and leave the rest to the fill."
+      },
+      {
+        "value": "cover",
+        "description": "Fill the box with the picture and crop what falls outside it."
+      },
+      {
+        "value": "stretch",
+        "description": "Distort the picture to the box."
+      }
+    ],
+    "description": "How the picture sits in the player box. Captions and controls are laid out in the box, so cover never pushes a caption out of view. A theme sets it with the manifest member fit. Apple and Android apply it once their presenters land.",
+    "apply": "live",
+    "audience": "end_user",
     "stability": "experimental",
     "since": "0.1.0",
     "deprecated": false,

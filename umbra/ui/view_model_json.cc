@@ -99,6 +99,7 @@ constexpr std::array<std::string_view, 6> kRoles{
 constexpr std::array<std::string_view, 3> kSlots{"progress", "leading",
                                                  "trailing"};
 constexpr std::array<std::string_view, 3> kLayouts{"desktop", "mobile", "tv"};
+constexpr std::array<std::string_view, 3> kFits{"contain", "cover", "stretch"};
 constexpr std::array<std::string_view, 3> kProgressRests{"hidden", "line",
                                                          "buffered"};
 constexpr std::array<std::string_view, 3> kProgressWakes{"always", "hover",
@@ -508,6 +509,8 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   out.Bool(modes.rtl);
   out.Key("control_bar_rtl");
   out.Bool(modes.control_bar_rtl);
+  out.Key("video_fit");
+  out.String(Name(kFits, modes.video_fit));
   out.End('}');
 }
 
@@ -760,6 +763,8 @@ void WriteAnimationSection(JsonWriter& out, const ViewModel& view_model) {
     out.Bool(start.mirrored);
     out.Key("at_end");
     out.Bool(start.at_end);
+    out.Key("reduced");
+    out.Bool(start.reduced);
     out.Key("at_us");
     out.Int(start.at_us);
     out.Key("control");
@@ -783,6 +788,8 @@ void WriteAnimationSection(JsonWriter& out, const ViewModel& view_model) {
     out.String(AnimationSlotName(loop.slot));
     out.Key("static_icon");
     out.Bool(loop.static_icon);
+    out.Key("reduced");
+    out.Bool(loop.reduced);
     out.End('}');
   }
   out.End(']');

@@ -136,10 +136,17 @@ enum class ToneMappingAlgorithm : uint8_t {
   kClip,
 };
 
+enum class VideoFit : uint8_t {
+  kContain,
+  kCover,
+  kStretch,
+};
+
 struct DisplaySettings {
   DisplayRateMatch rate_match = DisplayRateMatch::kSeamless;
   HdrOutputMode hdr_output = HdrOutputMode::kAuto;
   ToneMappingAlgorithm tone_mapping = ToneMappingAlgorithm::kBt2390;
+  VideoFit fit = VideoFit::kContain;
 
   friend constexpr bool operator==(const DisplaySettings&,
                                    const DisplaySettings&) = default;
@@ -235,11 +242,21 @@ struct DecodingCapability {
   bool accepts_fragments = false;
 };
 
+struct PlaybackRateSupport {
+  double minimum = 0.25;
+  double maximum = 4.0;
+  double step = 0.0;
+
+  friend constexpr bool operator==(const PlaybackRateSupport&,
+                                   const PlaybackRateSupport&) = default;
+};
+
 struct PortLimits {
   int api_version = kApiVersion;
   size_t max_players = 1;
   std::optional<TimeDelta> truncation_guard;
   bool may_refuse_start = false;
+  PlaybackRateSupport playback_rates;
 };
 
 struct FrameCounters {

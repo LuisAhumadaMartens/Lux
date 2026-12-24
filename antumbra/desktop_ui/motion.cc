@@ -6,6 +6,9 @@
 
 #include "lux/design_tokens/design_tokens.h"
 #include "umbra/settings/settings_keys.h"
+#include "umbra/ui/driver.h"
+#include "umbra/ui/input.h"
+#include "umbra/ui/state.h"
 
 namespace lux::desktop_ui {
 
@@ -25,6 +28,17 @@ design_tokens::Motion ResolveMotion(umbra::settings::UiMotionReduce preference,
   }
   return system_reduced ? design_tokens::Motion::kReduced
                         : design_tokens::Motion::kFull;
+}
+
+void ReportSystemMotion(umbra::ui::UiDriver& driver,
+                        umbra::settings::UiMotionReduce preference,
+                        bool system_reduced) {
+  if (preference != umbra::settings::UiMotionReduce::kPlatform ||
+      driver.State().system_reduced_motion == system_reduced) {
+    return;
+  }
+  driver.Dispatch(umbra::ui::EngineEvent{
+      umbra::ui::SystemMotionChanged{.reduced = system_reduced}});
 }
 
 SystemMotionPreference::SystemMotionPreference(std::function<bool()> read)

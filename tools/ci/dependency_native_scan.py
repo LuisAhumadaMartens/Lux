@@ -3,6 +3,7 @@ import base64
 import configparser
 import hashlib
 import io
+import itertools
 import json
 import os
 import pathlib
@@ -54,6 +55,9 @@ MAX_CONTENT = 1024 * 1024 * 1024
 RATE_LIMIT_MARKER = "API rate limit exceeded"
 MAX_RATE_LIMIT_WAIT = 90
 RATE_LIMIT_ATTEMPTS = 3
+TRANSIENT_STATUSES = (429, 502, 503, 504)
+TRANSIENT_ATTEMPTS = 5
+TRANSIENT_BACKOFF = 5
 
 
 class RateLimited(OSError):
@@ -89,19 +93,30 @@ def rate_limit_wait(error, now):
     return None
 
 
+def retry_delay(error, attempt, now):
+    wait = rate_limit_wait(error, now)
+    if wait is not None:
+        if wait > MAX_RATE_LIMIT_WAIT or attempt >= RATE_LIMIT_ATTEMPTS - 1:
+            return None
+        return wait + 1
+    if error.code not in TRANSIENT_STATUSES or attempt >= TRANSIENT_ATTEMPTS - 1:
+        return None
+    return TRANSIENT_BACKOFF * 2 ** attempt
+
+
 def open_api(request):
     opener = urllib.request.build_opener(SameHostRedirect())
-    for attempt in range(RATE_LIMIT_ATTEMPTS):
+    for attempt in itertools.count():
         try:
             return opener.open(request, timeout=60)
         except urllib.error.HTTPError as error:
-            wait = rate_limit_wait(error, time.time())
-            if wait is None:
+            delay = retry_delay(error, attempt, time.time())
+            if delay is not None:
+                time.sleep(delay)
+                continue
+            if rate_limit_wait(error, time.time()) is None:
                 raise
-            if wait > MAX_RATE_LIMIT_WAIT or attempt == RATE_LIMIT_ATTEMPTS - 1:
-                raise RateLimited(f"GitHub {RATE_LIMIT_MARKER} for {request.full_url}") from error
-            time.sleep(wait + 1)
-    raise AssertionError("unreachable")
+            raise RateLimited(f"GitHub {RATE_LIMIT_MARKER} for {request.full_url}") from error
 
 
 def split_rate_limited(unresolved):
@@ -243,7 +258,21 @@ def fetch_submodules(host, repository, commit):
     return parse_submodules(content.decode("utf-8"))
 
 
-def collect_submodules(port, root, packages, provenance, unresolved):
+def supplied_repositories(resources):
+    supplied = {}
+    for port, entries in resources:
+        for resource in entries:
+            try:
+                host, repository, _, _ = source_details(resource)
+            except ValueError:
+                continue
+            key = (port["triplet"], f"{host}/{repository}".lower())
+            supplied.setdefault(key, set()).add(port["name"])
+    return supplied
+
+
+def collect_submodules(port, root, packages, provenance, unresolved, supplied=None):
+    replaced = []
     declarations = root.get("submodules", {}) if root["has_submodules"] else None
     queue = [(root["name"], root["commit"], declarations, 0)]
     visited = set()
@@ -255,7 +284,7 @@ def collect_submodules(port, root, packages, provenance, unresolved):
         visited.add(identity)
         if len(visited) > 256 or depth > 8:
             unresolved.append(f"{port['name']}:{port['triplet']}: submodule traversal limit exceeded")
-            return
+            return replaced
         try:
             host, repository = name.split("/", 1)
             links = gitlinks(host, repository, commit)
@@ -268,6 +297,13 @@ def collect_submodules(port, root, packages, provenance, unresolved):
             continue
         for path, child_commit in links.items():
             child_host, child_repo = declarations[path]
+            if depth == 0 and path in root.get("empty_submodules", ()):
+                key = (port["triplet"], f"{child_host}/{child_repo}".lower())
+                providers = sorted((supplied or {}).get(key, set()) - {port["name"]})
+                if providers:
+                    replaced.append({"name": f"{child_host}/{child_repo}", "commit": child_commit,
+                                     "submodule_path": path, "supplied_by": providers})
+                    continue
             try:
                 confirm_commit(child_host, child_repo, child_commit)
                 child_name = f"{child_host}/{child_repo}"
@@ -280,6 +316,7 @@ def collect_submodules(port, root, packages, provenance, unresolved):
             except (OSError, ValueError, KeyError, TypeError) as error:
                 unresolved.append(f"{port['name']}:{port['triplet']}: "
                                   f"{child_host}/{child_repo}@{links.get(path, '<missing>')}: {error}")
+    return replaced
 
 
 def source_checksum(resource):
@@ -342,8 +379,16 @@ def archive_url(host, repository, ref):
 
 def download(url):
     request = urllib.request.Request(url, headers={"User-Agent": "lux-dependency-scan"})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        data = response.read(MAX_ARCHIVE + 1)
+    for attempt in itertools.count():
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                data = response.read(MAX_ARCHIVE + 1)
+            break
+        except urllib.error.HTTPError as error:
+            delay = retry_delay(error, attempt, time.time())
+            if delay is None:
+                raise
+            time.sleep(delay)
     if len(data) > MAX_ARCHIVE:
         raise ValueError(f"source archive exceeds size limit: {url}")
     return data
@@ -450,10 +495,13 @@ def verify_resource(resource):
     original_contents = archive_contents(original)
     if original_contents != archive_contents(pinned):
         raise ValueError(f"tag archive differs from commit archive for {repository}@{ref}")
+    files, has_submodules = original_contents
+    submodules = submodule_declarations(original) if has_submodules else {}
+    empty = sorted(path for path in submodules
+                   if not any(name == path or name.startswith(f"{path}/") for name in files))
     return {"name": f"{host}/{repository}", "commit": commit,
-            "ref": ref, "sha512": checksum, "has_submodules": original_contents[1],
-            "submodules": submodule_declarations(original) if original_contents[1] else {},
-            "archive": True}
+            "ref": ref, "sha512": checksum, "has_submodules": has_submodules,
+            "submodules": submodules, "empty_submodules": empty, "archive": True}
 
 
 def verify_port_resource(port, resource):
@@ -514,11 +562,13 @@ def build_input(installed, triplet):
     packages = {}
     provenance = []
     unresolved = []
-    for port in ports:
-        spdx = third_party.read_json(pathlib.Path(port["spdx"]))
-        resources = [entry for entry in spdx["packages"]
-                     if isinstance(entry, dict)
-                     and str(entry.get("SPDXID", "")).startswith("SPDXRef-resource-")]
+    documents = [third_party.read_json(pathlib.Path(port["spdx"])) for port in ports]
+    declared = [[entry for entry in spdx["packages"]
+                 if isinstance(entry, dict)
+                 and str(entry.get("SPDXID", "")).startswith("SPDXRef-resource-")]
+                for spdx in documents]
+    supplied = supplied_repositories(zip(ports, declared))
+    for port, spdx, resources in zip(ports, documents, declared):
         if port["name"] == "vcpkg-make" and not any(
                 resource.get("downloadLocation") == AUTOMAKE_SOURCE for resource in resources):
             unresolved.append(f"{port['name']}:{port['triplet']}: expected Automake release is missing")
@@ -540,12 +590,16 @@ def build_input(installed, triplet):
                 unresolved.append(f"{port['name']}:{port['triplet']}: {error}")
                 continue
             for resolved in sources:
-                provenance.append({"port": port["name"], "version": port["version"],
-                                   "triplet": port["triplet"], **resolved})
+                record = {"port": port["name"], "version": port["version"],
+                          "triplet": port["triplet"], **resolved}
+                provenance.append(record)
                 key = (resolved["name"], resolved["commit"])
                 packages[key] = {"package": {"name": key[0], "commit": key[1]}}
                 if resolved.get("archive", resolved["has_submodules"]):
-                    collect_submodules(port, resolved, packages, provenance, unresolved)
+                    replaced = collect_submodules(port, resolved, packages, provenance, unresolved,
+                                                  supplied)
+                    if replaced:
+                        record["replaced_submodules"] = replaced
     return {"results": [{"packages": list(packages.values())}]}, ports, provenance, unresolved
 
 

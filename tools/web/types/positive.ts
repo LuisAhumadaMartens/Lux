@@ -250,6 +250,8 @@ ui.addEventListener("frame", (event) => {
     const modes: LuxUiModesSection = ui.section("modes");
     const phase: "idle" | "loading" | "playing" | "paused" | "buffering" | "ended" | "error" = modes.phase;
     void phase;
+    const fit: "contain" | "cover" | "stretch" | undefined = modes.video_fit;
+    void fit;
   }
 });
 const sectionName: LuxUiSectionName = "seek_bar";

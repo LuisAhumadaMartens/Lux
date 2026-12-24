@@ -52,9 +52,12 @@ new controller. The remaining tolerances keep the defaults of `LiveLatencyConfig
   [live timeline](live-timeline.md#latency-control) for when that starts and stops.
 - **Seek.** A decision to seek goes to the live position, as `SeekToLive()` does. The app sees `seeking` and `seeked`.
 - **Rebuffer.** Each transition into rebuffering calls `OnRebuffer`, which grows the target as described below.
-- **Port refusal.** The port interface has no rate range yet, so a port that rejects the catch-up rate makes the
-  machine fall back to normal speed for the rest of the load. The seek rule keeps working. A port-declared range and
-  step wait for the port contract.
+- **Port range.** A port declares the rates that it honours in `PortLimits::playback_rates`: a minimum, a maximum and
+  a step. The machine narrows the band of the timeline to that range and never widens it. With a step, a catch-up rate
+  other than 1 is a whole multiple of it. A port whose minimum and maximum are both 1 has no rate control, so only the
+  seek rule applies. A declaration that is not finite or does not contain 1 counts as no rate control.
+- **Port refusal.** A port that rejects a catch-up rate inside its declared range makes the machine fall back to
+  normal speed for the rest of the load. The seek rule keeps working.
 
 ## Policy
 

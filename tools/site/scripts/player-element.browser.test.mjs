@@ -152,11 +152,18 @@ async function withPlayer(options, config, body) {
   }
 }
 
-const fixture = (page, expression) => page.evaluate(`(() => { const { element, player, ui } = globalThis.fixture; return (${expression}); })()`);
-const rawIntents = (page) => fixture(page, "ui.calls.filter((call) => call[0] === 'dispatch').map((call) => [call[1], call[2]])");
+const fixture = async (page, inspect, argument) => {
+  const handle = await page.evaluateHandle(() => globalThis.fixture);
+  try {
+    return await handle.evaluate(inspect, argument);
+  } finally {
+    await handle.dispose();
+  }
+};
+const rawIntents = (page) => fixture(page, ({ ui }) => ui.calls.filter((call) => call[0] === "dispatch").map((call) => [call[1], call[2]]));
 const intents = async (page) => (await rawIntents(page)).filter(([kind]) => !kind.startsWith("POINTER_"));
-const keys = (page) => fixture(page, "ui.calls.filter((call) => call[0] === 'key').map((call) => call[1])");
-const clearCalls = (page) => fixture(page, "(ui.calls.length = 0, 0)");
+const keys = (page) => fixture(page, ({ ui }) => ui.calls.filter((call) => call[0] === "key").map((call) => call[1]));
+const clearCalls = (page) => fixture(page, ({ ui }) => { ui.calls.length = 0; });
 const update = (page, patch) => page.evaluate(async (value) => {
   const { controlsSection } = await import("/fake-ui.mjs");
   const resolved = { ...value };
@@ -175,21 +182,21 @@ test("the element reflects its attributes and keeps playsinline on the video", a
     state: { ...playing, currentTime: 0 },
     sections: { phase: "idle" },
   }, async (page) => {
-    assert.equal(await fixture(page, "player.src"), "https://media.example/a.m3u8");
-    assert.equal(await fixture(page, "player.autoplay"), true);
-    assert.equal(await fixture(page, "player.muted"), true);
-    assert.equal(await fixture(page, "element.videoElement.playsInline"), true);
-    assert.equal(await fixture(page, "element.videoElement.hasAttribute('playsinline')"), true);
-    assert.equal(await fixture(page, "element.videoElement.controls"), false);
-    assert.equal(await fixture(page, "element.canvasElement.hidden"), true);
+    assert.equal(await fixture(page, ({ player }) => player.src), "https://media.example/a.m3u8");
+    assert.equal(await fixture(page, ({ player }) => player.autoplay), true);
+    assert.equal(await fixture(page, ({ player }) => player.muted), true);
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.playsInline), true);
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.hasAttribute("playsinline")), true);
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.controls), false);
+    assert.equal(await fixture(page, ({ element }) => element.canvasElement.hidden), true);
     assert.equal(await page.locator("lux-player img[part=poster]").isVisible(), true);
     await update(page, { modes: { phase: "playing" } });
     assert.equal(await page.locator("lux-player img[part=poster]").isVisible(), false);
-    await fixture(page, "(element.src = 'https://media.example/b.m3u8', element.removeAttribute('muted'), element.autoplay = false, 0)");
-    assert.equal(await fixture(page, "player.src"), "https://media.example/b.m3u8");
-    assert.equal(await fixture(page, "player.muted"), false);
-    assert.equal(await fixture(page, "player.autoplay"), false);
-    assert.equal(await fixture(page, "element.controls"), true);
+    await fixture(page, ({ element }) => { element.src = "https://media.example/b.m3u8"; element.removeAttribute("muted"); element.autoplay = false; });
+    assert.equal(await fixture(page, ({ player }) => player.src), "https://media.example/b.m3u8");
+    assert.equal(await fixture(page, ({ player }) => player.muted), false);
+    assert.equal(await fixture(page, ({ player }) => player.autoplay), false);
+    assert.equal(await fixture(page, ({ element }) => element.controls), true);
   });
 });
 
@@ -200,15 +207,15 @@ test("the ad container sits above the controls and takes pointer events only dur
     state: { ...playing, currentTime: 0 },
     sections: { phase: "playing" },
   }, async (page) => {
-    assert.equal(await fixture(page, "element.adContainer.getAttribute('part')"), "ad-container");
-    assert.equal(await fixture(page, "element.adContainer.getRootNode() === element.shadowRoot"), true);
-    assert.equal(await fixture(page, "getComputedStyle(element.adContainer).pointerEvents"), "none");
-    const layers = await fixture(page, "[Number(getComputedStyle(element.adContainer).zIndex), Number(getComputedStyle(element.shadowRoot.querySelector('.controls')).zIndex)]");
+    assert.equal(await fixture(page, ({ element }) => element.adContainer.getAttribute("part")), "ad-container");
+    assert.equal(await fixture(page, ({ element }) => element.adContainer.getRootNode() === element.shadowRoot), true);
+    assert.equal(await fixture(page, ({ element }) => getComputedStyle(element.adContainer).pointerEvents), "none");
+    const layers = await fixture(page, ({ element }) => [Number(getComputedStyle(element.adContainer).zIndex), Number(getComputedStyle(element.shadowRoot.querySelector(".controls")).zIndex)]);
     assert.ok(layers[0] > layers[1], String(layers));
-    await fixture(page, "(element.adContainer.toggleAttribute('data-active', true), 0)");
-    assert.equal(await fixture(page, "getComputedStyle(element.adContainer).pointerEvents"), "auto");
-    await fixture(page, "(element.adContainer.toggleAttribute('data-active', false), 0)");
-    assert.equal(await fixture(page, "getComputedStyle(element.adContainer).pointerEvents"), "none");
+    await fixture(page, ({ element }) => { element.adContainer.toggleAttribute("data-active", true); });
+    assert.equal(await fixture(page, ({ element }) => getComputedStyle(element.adContainer).pointerEvents), "auto");
+    await fixture(page, ({ element }) => { element.adContainer.toggleAttribute("data-active", false); });
+    assert.equal(await fixture(page, ({ element }) => getComputedStyle(element.adContainer).pointerEvents), "none");
   });
 });
 
@@ -256,14 +263,14 @@ const attachRefitRecorder = async (page) => {
 
 const startAdBreak = async (page) => {
   await update(page, { modes: { ad: adMode } });
-  await fixture(page, "(element.adContainer.toggleAttribute('data-active', true), 0)");
+  await fixture(page, ({ element }) => { element.adContainer.toggleAttribute("data-active", true); });
 };
 
-const rects = (page) => fixture(page, `(() => {
+const rects = (page) => fixture(page, ({ element }) => {
   const box = (node) => { const r = node.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
   const parts = element.shadowRoot;
-  return { root: box(parts.querySelector('.root')), container: box(element.adContainer), band: box(parts.querySelector('.ad-band')), controls: box(parts.querySelector('.controls')) };
-})()`);
+  return { root: box(parts.querySelector(".root")), container: box(element.adContainer), band: box(parts.querySelector(".ad-band")), controls: box(parts.querySelector(".controls")) };
+});
 
 test("during an ad break the container stops above the band and the controls, and nothing of Lux covers it", async () => {
   await withPlayer({}, {
@@ -278,12 +285,15 @@ test("during an ad break the container stops above the band and the controls, an
     assert.ok(box.container.bottom <= box.band.top + 0.5, JSON.stringify(box));
     assert.ok(box.band.bottom <= box.controls.top + 0.5, JSON.stringify(box));
     assert.equal(box.container.top, box.root.top);
-    const probe = await fixture(page, "(async () => { const { probeAdLayering } = await import('/web/ima_layering_probe.mjs'); return probeAdLayering({ container: element.adContainer, steps: 8 }); })()");
+    const probe = await fixture(page, async ({ element }) => {
+      const { probeAdLayering } = await import("/web/ima_layering_probe.mjs");
+      return probeAdLayering({ container: element.adContainer, steps: 8 });
+    });
     assert.equal(probe.clear, true, JSON.stringify(probe.obstructions));
     assert.equal(probe.samples, 64);
-    assert.equal(await fixture(page, "getComputedStyle(element.shadowRoot.querySelector('.captions')).display"), "none");
+    assert.equal(await fixture(page, ({ element }) => getComputedStyle(element.shadowRoot.querySelector(".captions")).display), "none");
     await update(page, { modes: { ad: { ...adMode, active: false } } });
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.root').style.getPropertyValue('--lux-ad-controls-inset')"), "");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".root").style.getPropertyValue("--lux-ad-controls-inset")), "");
     const after = await rects(page);
     assert.equal(after.container.bottom, after.root.bottom);
   });
@@ -297,8 +307,16 @@ test("the probe reports Lux chrome that overlaps the ad container", async () => 
     sections: { phase: "playing" },
   }, async (page) => {
     await startAdBreak(page);
-    await fixture(page, "((() => { const node = document.createElement('div'); node.setAttribute('part', 'intruder'); node.style.cssText = 'position:absolute;inset:0;z-index:99999'; element.shadowRoot.querySelector('.root').append(node); })(), 0)");
-    const probe = await fixture(page, "(async () => { const { probeAdLayering } = await import('/web/ima_layering_probe.mjs'); return probeAdLayering({ container: element.adContainer, steps: 4 }); })()");
+    await fixture(page, ({ element }) => {
+      const node = document.createElement("div");
+      node.setAttribute("part", "intruder");
+      node.style.cssText = "position:absolute;inset:0;z-index:99999";
+      element.shadowRoot.querySelector(".root").append(node);
+    });
+    const probe = await fixture(page, async ({ element }) => {
+      const { probeAdLayering } = await import("/web/ima_layering_probe.mjs");
+      return probeAdLayering({ container: element.adContainer, steps: 4 });
+    });
     assert.equal(probe.clear, false);
     assert.ok(probe.obstructions.some((item) => item.kind === "hit" && item.part === "intruder"), JSON.stringify(probe.obstructions));
     assert.ok(probe.obstructions.some((item) => item.kind === "overlap" && item.part === "intruder"), JSON.stringify(probe.obstructions));
@@ -313,7 +331,7 @@ test("skip and learn more inside the container receive real clicks while the ban
     sections: { phase: "playing" },
   }, async (page) => {
     await startAdBreak(page);
-    await fixture(page, `(() => {
+    await fixture(page, ({ element }) => {
       globalThis.adClicks = [];
       for (const [name, anchor] of [["skip", "right:0;bottom:0"], ["learn-more", "left:0;top:0"]]) {
         const button = document.createElement("button");
@@ -322,19 +340,16 @@ test("skip and learn more inside the container receive real clicks while the ban
         button.addEventListener("click", () => globalThis.adClicks.push(name));
         element.adContainer.append(button);
       }
-      return 0;
-    })()`);
+    });
     for (const name of ["skip", "learn-more"]) {
       await page.locator(`lux-player button:text-is("${name}")`).click();
     }
     assert.deepEqual(await page.evaluate(() => globalThis.adClicks), ["skip", "learn-more"]);
     const box = await rects(page);
-    const target = await fixture(page, `(() => {
-      const x = ${(box.controls.left + box.controls.right) / 2};
-      const y = ${(box.controls.top + box.controls.bottom) / 2};
+    const target = await fixture(page, ({ element }, { x, y }) => {
       const top = element.shadowRoot.elementsFromPoint(x, y)[0];
-      return element.adContainer.contains(top) ? "container" : top.closest('.controls') ? "controls" : top.className;
-    })()`);
+      return element.adContainer.contains(top) ? "container" : top.closest(".controls") ? "controls" : top.className;
+    }, { x: (box.controls.left + box.controls.right) / 2, y: (box.controls.top + box.controls.bottom) / 2 });
     assert.equal(target, "controls");
   });
 });
@@ -350,13 +365,13 @@ test("the session refits the ad when the player resizes and when it enters fulls
     await startAdBreak(page);
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.evaluate(() => { globalThis.refits.length = 0; });
-    await fixture(page, "(element.style.width = '480px', 0)");
+    await fixture(page, ({ element }) => { element.style.width = "480px"; });
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
     const [first] = await page.evaluate(() => globalThis.refits);
     assert.ok(first, "the container size change reached the provider within a frame");
     assert.equal(first.width, 480);
     assert.equal(first.fullscreen, false);
-    await fixture(page, "(element.dispatchEvent(new CustomEvent('presentationresize', { detail: { presentation: 'fullscreen' } })), 0)");
+    await fixture(page, ({ element }) => { element.dispatchEvent(new CustomEvent("presentationresize", { detail: { presentation: "fullscreen" } })); });
     assert.equal((await page.evaluate(() => globalThis.refits)).at(-1).fullscreen, true);
     await page.evaluate(() => globalThis.fixture.session.destroy());
   });
@@ -365,8 +380,8 @@ test("the session refits the ad when the player resizes and when it enters fulls
 test("the source is applied when the player is attached after the attribute", async () => {
   const { context, page } = await open({}, { settings: defaults, attributes: "controls" });
   try {
-    await fixture(page, "(element.player = null, element.setAttribute('src', 'https://media.example/late.mpd'), 0)");
-    assert.equal(await fixture(page, "player.src"), "");
+    await fixture(page, ({ element }) => { element.player = null; element.setAttribute("src", "https://media.example/late.mpd"); });
+    assert.equal(await fixture(page, ({ player }) => player.src), "");
     await page.evaluate(async () => {
       const { FakeMediaPlayer } = await import("/fake.mjs");
       globalThis.fixture.second = new FakeMediaPlayer();
@@ -381,42 +396,47 @@ test("the source is applied when the player is attached after the attribute", as
 
 test("a UI is created with the layout and direction of the surface and disposed on detach", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    assert.deepEqual(await fixture(page, "ui.options"), { layout: "desktop", rtl: false });
-    assert.equal(await fixture(page, "element.ui === ui"), true);
-    await fixture(page, "(element.setAttribute('lang', 'ar-XB'), 0)");
-    assert.equal(await fixture(page, "globalThis.fixture.ui.options.rtl"), true);
-    assert.equal(await fixture(page, "element.ui === globalThis.fixture.ui"), true);
-    await fixture(page, "(globalThis.fixture.previous = ui, element.detachPlayer(), 0)");
+    assert.deepEqual(await fixture(page, ({ ui }) => ui.options), { layout: "desktop", rtl: false });
+    assert.equal(await fixture(page, ({ element, ui }) => element.ui === ui), true);
+    await fixture(page, ({ element }) => { element.setAttribute("lang", "ar-XB"); });
+    assert.equal(await fixture(page, () => globalThis.fixture.ui.options.rtl), true);
+    assert.equal(await fixture(page, ({ element }) => element.ui === globalThis.fixture.ui), true);
+    await fixture(page, ({ element, ui }) => { globalThis.fixture.previous = ui; element.detachPlayer(); });
     assert.equal(await page.evaluate(() => globalThis.fixture.previous.disposed), true);
-    assert.equal(await fixture(page, "element.ui"), null);
+    assert.equal(await fixture(page, ({ element }) => element.ui), null);
     assert.equal(await page.getByRole("button", { name: "Play" }).count(), 0);
   });
   await withPlayer({ viewport: { width: 800, height: 600 }, hasTouch: true, isMobile: true }, { settings: defaults, state: playing }, async (page) => {
-    assert.equal((await fixture(page, "ui.options")).layout, "mobile");
+    assert.equal((await fixture(page, ({ ui }) => ui.options)).layout, "mobile");
   });
   await withPlayer({ viewport: { width: 800, height: 600 }, hasTouch: true, isMobile: true }, { settings: { ...defaults, "ui.spatial_navigation": "off" }, state: playing }, async (page) => {
-    assert.equal((await fixture(page, "ui.options")).layout, "mobile");
+    assert.equal((await fixture(page, ({ ui }) => ui.options)).layout, "mobile");
   });
   await withPlayer({}, { settings: { ...defaults, "ui.spatial_navigation": "on" }, state: playing }, async (page) => {
-    assert.equal((await fixture(page, "ui.options")).layout, "tv");
+    assert.equal((await fixture(page, ({ ui }) => ui.options)).layout, "tv");
   });
 });
 
 test("reported ad events reach the UI, survive a rebuild and end with their player", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    const reported = () => fixture(page, "globalThis.fixture.ui.calls.filter((call) => call[0] === 'ad').map((call) => call[1])");
-    assert.equal(await fixture(page, "['adbreakstart', 'adstart', 'adprogress', 'adprogress', 'adpause']"
-      + ".every((type) => element.reportAdEvent({ type }))"), true);
+    const reported = () => fixture(page, () => globalThis.fixture.ui.calls.filter((call) => call[0] === "ad").map((call) => call[1]));
+    assert.equal(await fixture(page, ({ element }) => ["adbreakstart", "adstart", "adprogress", "adprogress", "adpause"].every((type) => element.reportAdEvent({ type }))), true);
     assert.deepEqual(await reported(), ["adbreakstart", "adstart", "adprogress", "adprogress", "adpause"]);
-    await fixture(page, "(element.uiFactory = element.uiFactory, 0)");
+    await fixture(page, ({ element }) => { element.uiFactory = element.uiFactory; });
     assert.deepEqual(await reported(), ["adstart", "adprogress", "adpause"]);
-    await fixture(page, "(element.reportAdEvent({ type: 'adresume' }), element.reportAdEvent({ type: 'adbreakend' }),"
-      + " element.uiFactory = element.uiFactory, 0)");
+    await fixture(page, ({ element }) => {
+      element.reportAdEvent({ type: "adresume" });
+      element.reportAdEvent({ type: "adbreakend" });
+      element.uiFactory = element.uiFactory;
+    });
     assert.deepEqual(await reported(), []);
-    await fixture(page, "(element.reportAdEvent({ type: 'adbreakstart' }), globalThis.fixture.player = player,"
-      + " element.detachPlayer(), 0)");
-    assert.equal(await fixture(page, "element.reportAdEvent({ type: 'adpause' })"), false);
-    await fixture(page, "(element.player = globalThis.fixture.player, 0)");
+    await fixture(page, ({ element, player }) => {
+      element.reportAdEvent({ type: "adbreakstart" });
+      globalThis.fixture.player = player;
+      element.detachPlayer();
+    });
+    assert.equal(await fixture(page, ({ element }) => element.reportAdEvent({ type: "adpause" })), false);
+    await fixture(page, ({ element }) => { element.player = globalThis.fixture.player; });
     assert.deepEqual(await reported(), []);
   });
 });
@@ -449,12 +469,15 @@ test("a player without a UI module leaves the element working and reports the fa
 
 test("player events are re-dispatched and a control click sends its intent", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    await fixture(page, "(globalThis.seen = [], ['play', 'pause', 'timeupdate'].forEach((type) => element.addEventListener(type, (event) => globalThis.seen.push([type, event.detail.type]))), 0)");
+    await fixture(page, ({ element }) => {
+      globalThis.seen = [];
+      ["play", "pause", "timeupdate"].forEach((type) => element.addEventListener(type, (event) => globalThis.seen.push([type, event.detail.type])));
+    });
     await page.getByRole("button", { name: "Play" }).click();
-    await fixture(page, "(player.emit('play'), player.emit('timeupdate'), player.emit('pause'), 0)");
+    await fixture(page, ({ player }) => { player.emit("play"); player.emit("timeupdate"); player.emit("pause"); });
     assert.deepEqual(await page.evaluate(() => globalThis.seen), [["play", "play"], ["timeupdate", "timeupdate"], ["pause", "pause"]]);
     assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 1 }]]);
-    assert.deepEqual(await fixture(page, "player.calls.filter(([name]) => name !== 'src').map(([name]) => name)"), []);
+    assert.deepEqual(await fixture(page, ({ player }) => player.calls.filter(([name]) => name !== "src").map(([name]) => name)), []);
   });
 });
 
@@ -505,11 +528,15 @@ test("a custom control is shown with its label and activates through ACTIVATE_CU
 
 test("a control registered on the element reaches every UI and draws its slotted content", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    assert.equal(await fixture(page, "element.registerControl({ name: 'share', labelKey: 'control.share', slot: 'trailing' })"), 64);
-    await fixture(page, "(element.updateControl('share', { pressed: true }), element.updateControl('share', { enabled: false }), 0)");
-    assert.equal(await fixture(page, "(() => { try { element.registerControl({ name: 'share' }); return 'registered'; } catch (error) { return error.name; } })()"), "TypeError");
-    assert.equal(await fixture(page, "(() => { try { element.updateControl('missing', { visible: false }); return 'updated'; } catch (error) { return error.name; } })()"), "TypeError");
-    assert.deepEqual(await fixture(page, "ui.calls.filter((call) => call[0] === 'register' || call[0] === 'update')"), [
+    assert.equal(await fixture(page, ({ element }) => element.registerControl({ name: "share", labelKey: "control.share", slot: "trailing" })), 64);
+    await fixture(page, ({ element }) => { element.updateControl("share", { pressed: true }); element.updateControl("share", { enabled: false }); });
+    assert.equal(await fixture(page, ({ element }) => {
+      try { element.registerControl({ name: "share" }); return "registered"; } catch (error) { return error.name; }
+    }), "TypeError");
+    assert.equal(await fixture(page, ({ element }) => {
+      try { element.updateControl("missing", { visible: false }); return "updated"; } catch (error) { return error.name; }
+    }), "TypeError");
+    assert.deepEqual(await fixture(page, ({ ui }) => ui.calls.filter((call) => call[0] === "register" || call[0] === "update")), [
       ["register", "share"], ["update", "share", { pressed: true }], ["update", "share", { enabled: false }],
     ]);
     await page.evaluate(async () => {
@@ -528,13 +555,13 @@ test("a control registered on the element reaches every UI and draws its slotted
     const share = page.locator("lux-player [data-control=share]");
     assert.equal(await share.getAttribute("aria-label"), "control.share");
     assert.equal(await share.getAttribute("aria-pressed"), "true");
-    assert.deepEqual(await fixture(page, "element.shadowRoot.querySelector('[data-control=share] slot').assignedNodes().map((node) => node.textContent)"), ["Share it"]);
+    assert.deepEqual(await fixture(page, ({ element }) => element.shadowRoot.querySelector("[data-control=share] slot").assignedNodes().map((node) => node.textContent)), ["Share it"]);
     assert.equal(await page.getByText("Share it").isVisible(), true);
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('[data-control=share] .label').hidden"), true);
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector("[data-control=share] .label").hidden), true);
     await share.click();
     assert.deepEqual(await intents(page), [["ACTIVATE_CUSTOM", { argument: 64 }]]);
-    await fixture(page, "(element.detachPlayer(), element.player = player, 0)");
-    assert.deepEqual(await fixture(page, "globalThis.fixture.ui.calls.filter((call) => call[0] === 'register' || call[0] === 'update')"), [
+    await fixture(page, ({ element, player }) => { element.detachPlayer(); element.player = player; });
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.ui.calls.filter((call) => call[0] === "register" || call[0] === "update")), [
       ["register", "share"], ["update", "share", { pressed: true, enabled: false }],
     ]);
   });
@@ -543,7 +570,7 @@ test("a control registered on the element reaches every UI and draws its slotted
 test("the seek bar draws the sections and sends clicks and drags as intents", async () => {
   const sections = { position: 20_000_000, fraction: 0.2, elapsed: 20, total: 100, buffered: [[0, 50_000_000]] };
   await withPlayer({}, { settings: defaults, state: playing, sections }, async (page) => {
-    await fixture(page, "(element.cueMarkers = [10, 30, 500], 0)");
+    await fixture(page, ({ element }) => { element.cueMarkers = [10, 30, 500]; });
     const seek = page.getByRole("slider", { name: "Seek" });
     assert.equal(await seek.evaluate((node) => node.max), "1");
     assert.equal(await seek.evaluate((node) => Number(node.value).toFixed(2)), "0.20");
@@ -617,9 +644,9 @@ test("disconnecting the player cancels an active seek drag", async () => {
     await page.mouse.move(box.x + 10, y);
     await page.mouse.down();
     await page.mouse.move(box.x + 60, y);
-    await fixture(page, "(element.remove(), 0)");
+    await fixture(page, ({ element }) => { element.remove(); });
     await page.mouse.up();
-    await fixture(page, "(document.body.append(element), 0)");
+    await fixture(page, ({ element }) => { document.body.append(element); });
     await page.mouse.move(box.x + 10, y);
     await page.mouse.down();
     await page.mouse.move(box.x + 60, y);
@@ -696,11 +723,11 @@ test("on-demand media has no live badge", async () => {
 
 test("the seek bar moves every animation frame while playing without reading a section, and holds still when paused", async () => {
   await withPlayer({}, { settings: defaults, state: playing, sections: { rate: 1, phase: "playing", position: 0 } }, async (page) => {
-    await fixture(page, "(ui.clock = null, 0)");
+    await fixture(page, ({ ui }) => { ui.clock = null; });
     await update(page, { seek_bar: { playhead: { position_us: 0, rate: 1, anchor_us: await page.evaluate(() => performance.now() * 1000) } } });
     const frames = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const width = () => page.locator("lux-player [part=seekbar-played]").evaluate((node) => Number.parseFloat(node.style.width));
-    const reads = await fixture(page, "ui.sectionReads");
+    const reads = await fixture(page, ({ ui }) => ui.sectionReads);
     const first = await width();
     await frames();
     const second = await width();
@@ -708,7 +735,7 @@ test("the seek bar moves every animation frame while playing without reading a s
     const third = await width();
     assert.ok(second > first, `${first} ${second}`);
     assert.ok(third > second, `${second} ${third}`);
-    assert.equal(await fixture(page, "ui.sectionReads"), reads);
+    assert.equal(await fixture(page, ({ ui }) => ui.sectionReads), reads);
     await update(page, { seek_bar: { playhead: { position_us: 5_000_000, rate: 0, anchor_us: 0 } } });
     await frames();
     const held = await width();
@@ -721,7 +748,11 @@ test("the seek bar moves every animation frame while playing without reading a s
 
 test("keys go through the shared map when shortcuts are on and unhandled keys keep their default", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    await fixture(page, "(ui.handledKeys.delete('m'), globalThis.prevented = [], document.addEventListener('keydown', (event) => globalThis.prevented.push([event.key, event.defaultPrevented])), 0)");
+    await fixture(page, ({ ui }) => {
+      ui.handledKeys.delete("m");
+      globalThis.prevented = [];
+      document.addEventListener("keydown", (event) => globalThis.prevented.push([event.key, event.defaultPrevented]));
+    });
     await page.locator("lux-player [part=root]").focus();
     for (const key of ["ArrowRight", "ArrowDown", "Space", "k", "m", "q"]) {
       await page.keyboard.press(key);
@@ -882,6 +913,26 @@ test("a mouse click focuses a control without telling the machine", async () => 
   });
 });
 
+test("the video fit from the modes section sets how the picture fills the player box", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const fitOf = () => page.evaluate(() => {
+      const root = globalThis.fixture.element.shadowRoot;
+      return {
+        attribute: root.querySelector(".root").getAttribute("data-fit"),
+        video: getComputedStyle(root.querySelector("video")).objectFit,
+        canvas: getComputedStyle(root.querySelector("canvas")).objectFit,
+      };
+    });
+    assert.deepEqual(await fitOf(), { attribute: "contain", video: "contain", canvas: "contain" });
+    await update(page, { modes: { video_fit: "cover" } });
+    assert.deepEqual(await fitOf(), { attribute: "cover", video: "cover", canvas: "cover" });
+    await update(page, { modes: { video_fit: "stretch" } });
+    assert.deepEqual(await fitOf(), { attribute: "stretch", video: "fill", canvas: "fill" });
+    await update(page, { modes: { video_fit: "contain" } });
+    assert.deepEqual(await fitOf(), { attribute: "contain", video: "contain", canvas: "contain" });
+  });
+});
+
 test("Tab goes to the machine only while the chrome is hidden", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await update(page, { modes: { chrome_visible: false } });
@@ -934,7 +985,10 @@ test("slotted overlays render above the surface", async () => {
 
 test("every control has an accessible name and the player is a labelled group", async () => {
   await withPlayer({}, { settings: defaults, state: { ...playing, tracks: [] } }, async (page) => {
-    await fixture(page, "(player.tracks = [{ id: 'en', kind: 0, label: 'English', language: 'en', mode: 0 }], player.emit('loadedmetadata'), 0)");
+    await fixture(page, ({ player }) => {
+      player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 0 }];
+      player.emit("loadedmetadata");
+    });
     const names = await page.evaluate(() => {
       const root = globalThis.fixture.element.shadowRoot;
       return [...root.querySelectorAll("button, input")].filter((node) => !node.hidden && node.getClientRects().length > 0)
@@ -954,7 +1008,7 @@ test("announcements are spoken once, politely or assertively", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await update(page, { announcements: { queue: [{ sequence: 1, key: "announce.play", args: {}, politeness: "polite" }] } });
     assert.equal(await page.locator("lux-player [aria-live=polite]").textContent(), "Playing");
-    await fixture(page, "(element.shadowRoot.querySelector('[aria-live=polite]').textContent = 'spoken', 0)");
+    await fixture(page, ({ element }) => { element.shadowRoot.querySelector("[aria-live=polite]").textContent = "spoken"; });
     await update(page, { announcements: { queue: [{ sequence: 1, key: "announce.play", args: {}, politeness: "polite" }] } });
     assert.equal(await page.locator("lux-player [aria-live=polite]").textContent(), "spoken");
     await update(page, { announcements: { queue: [{ sequence: 2, key: "announce.error", args: { code: 4001 }, politeness: "assertive" }] } });
@@ -989,7 +1043,7 @@ test("the settings menu renders the menu section with nested levels and sends pi
     assert.equal(await page.getByRole("menuitemcheckbox", { name: "Captions" }).getAttribute("aria-checked"), "true");
     assert.equal(await page.getByRole("menuitem", { name: "Audio" }).getAttribute("aria-haspopup"), "menu");
     assert.equal(await page.locator("lux-player [part~=settings-button]").getAttribute("aria-expanded"), "true");
-    assert.equal(await fixture(page, "element.shadowRoot.activeElement.textContent"), "Quality");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement.textContent), "Quality");
     await page.getByRole("menuitem", { name: "Audio" }).click();
     assert.deepEqual((await intents(page)).at(-1), ["MENU_PICK", { argument: 0 }]);
 
@@ -998,7 +1052,7 @@ test("the settings menu renders the menu section with nested levels and sends pi
     assert.equal(await page.getByRole("menuitemradio", { name: "English" }).getAttribute("aria-checked"), "true");
     assert.equal(await page.getByRole("menuitemradio", { name: "Deutsch" }).getAttribute("aria-checked"), "false");
     assert.equal(await page.getByRole("menu").getAttribute("aria-label"), "Audio");
-    assert.equal(await fixture(page, "element.shadowRoot.activeElement.textContent"), "English");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement.textContent), "English");
     await page.getByRole("menuitemradio", { name: "Deutsch" }).click();
     assert.deepEqual((await intents(page)).at(-1), ["MENU_PICK", { argument: 1 }]);
     await page.getByRole("button", { name: /Audio/ }).click();
@@ -1006,7 +1060,7 @@ test("the settings menu renders the menu section with nested levels and sends pi
 
     await update(page, { focus: { target: "settings" }, menu: { open: false, path: [], highlighted: 0, root } });
     assert.equal(await page.getByRole("menu").count(), 0);
-    assert.equal(await fixture(page, "element.shadowRoot.activeElement.getAttribute('data-control')"), "settings");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement.getAttribute("data-control")), "settings");
   });
 });
 
@@ -1062,7 +1116,7 @@ test("captions and speed choices come from the shared settings menu", async () =
 
     await update(page, { menu: { open: true, path: [0], highlighted: 0, root } });
     assert.equal(await page.getByRole("menuitemradio", { name: "Off" }).getAttribute("aria-checked"), "true");
-    await fixture(page, "(element.labels = { captions: 'Subtitles', captionsOff: 'None', speed: 'Playback speed' }, 0)");
+    await fixture(page, ({ element }) => { element.labels = { captions: "Subtitles", captionsOff: "None", speed: "Playback speed" }; });
     assert.equal(await page.getByRole("menu", { name: "Subtitles" }).count(), 1);
     assert.equal(await page.getByRole("menuitemradio", { name: "None" }).getAttribute("aria-checked"), "true");
     await page.getByRole("menuitemradio", { name: "English" }).click();
@@ -1073,26 +1127,29 @@ test("captions and speed choices come from the shared settings menu", async () =
     assert.equal(await page.getByRole("menuitemradio", { name: "Normal" }).getAttribute("aria-checked"), "true");
     await page.getByRole("menuitemradio", { name: "1.5×" }).press("Space");
     assert.deepEqual((await intents(page)).at(-1), ["MENU_PICK", { argument: 1 }]);
-    assert.equal(await fixture(page, "player.playbackRate"), 1);
+    assert.equal(await fixture(page, ({ player }) => player.playbackRate), 1);
 
-    await fixture(page, "(element.labels = {}, 0)");
+    await fixture(page, ({ element }) => { element.labels = {}; });
     await update(page, { menu: { open: true, path: [0], highlighted: 0, root } });
     assert.equal(await page.getByRole("menu", { name: "Captions" }).count(), 1);
-    await fixture(page, "(element.lang = 'ru', 0)");
+    await fixture(page, ({ element }) => { element.lang = "ru"; });
     assert.equal(await page.getByRole("menu", { name: "Субтитры" }).count(), 1);
-    await fixture(page, "(element.labels = { captions: 'Captions' }, 0)");
+    await fixture(page, ({ element }) => { element.labels = { captions: "Captions" }; });
     assert.equal(await page.getByRole("menu", { name: "Captions" }).count(), 1);
   });
 });
 
 test("the caption shortcut goes to the shared UI without changing track mode locally", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    await fixture(page, "(player.tracks = [{ id: 'en', kind: 0, label: 'English', language: 'en', mode: 0 }], player.emit('loadedmetadata'), 0)");
+    await fixture(page, ({ player }) => {
+      player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 0 }];
+      player.emit("loadedmetadata");
+    });
     await page.locator("lux-player [part=root]").focus();
     await page.keyboard.press("c");
     await page.keyboard.press("Shift+C");
     assert.deepEqual(await keys(page), ["c", "Shift", "c"]);
-    assert.equal(await fixture(page, "player.tracks[0].mode"), 0);
+    assert.equal(await fixture(page, ({ player }) => player.tracks[0].mode), 0);
   });
 });
 
@@ -1135,11 +1192,14 @@ test("the captions layer paints cues only while a text track is showing and keep
         },
       });
     }, captionDocument);
-    await fixture(page, "(player.tracks = [{ id: 'en', kind: 0, label: 'English', language: 'en', mode: 0 }], player.emit('loadedmetadata'), 0)");
+    await fixture(page, ({ player }) => {
+      player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 0 }];
+      player.emit("loadedmetadata");
+    });
     const cue = page.locator("lux-player [data-caption-cue]");
     assert.equal(await cue.count(), 0);
     assert.deepEqual(await page.evaluate(() => globalThis.captionCalls), { take: 0, read: 0 });
-    await fixture(page, "(player.tracks[0].mode = 2)");
+    await fixture(page, ({ player }) => { player.tracks[0].mode = 2; });
     await update(page, { menu: {} });
     await cue.waitFor({ state: "attached" });
     assert.equal(await cue.textContent(), "Hello");
@@ -1165,7 +1225,7 @@ test("the captions layer paints cues only while a text track is showing and keep
       const cue = root.querySelector("[data-caption-cue]").getBoundingClientRect().bottom;
       return Math.abs(cue - root.querySelector("[part=captions]").getBoundingClientRect().bottom) <= 1;
     });
-    await fixture(page, "(player.tracks[0].mode = 0)");
+    await fixture(page, ({ player }) => { player.tracks[0].mode = 0; });
     await update(page, { menu: {} });
     await cue.waitFor({ state: "detached" });
     const idle = await page.evaluate(() => ({ ...globalThis.captionCalls }));
@@ -1182,16 +1242,19 @@ test("picture-in-picture suspension and detaching the player stop the captions l
         read: () => document,
       });
     }, captionDocument);
-    await fixture(page, "(player.tracks = [{ id: 'en', kind: 0, label: 'English', language: 'en', mode: 2 }], player.emit('loadedmetadata'), 0)");
+    await fixture(page, ({ player }) => {
+      player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 2 }];
+      player.emit("loadedmetadata");
+    });
     const cue = page.locator("lux-player [data-caption-cue]");
     await cue.waitFor({ state: "attached" });
     await update(page, { modes: { pip: { suspended: true, held: false, restore: "inline", captions_mirrored: false } } });
     await cue.waitFor({ state: "detached" });
     await update(page, { modes: { pip: { suspended: false, held: false, restore: "inline", captions_mirrored: false } } });
     await cue.waitFor({ state: "attached" });
-    assert.equal(await fixture(page, "element.captionLayer !== null"), true);
-    await fixture(page, "(element.detachPlayer(), 0)");
-    assert.equal(await fixture(page, "element.captionLayer"), null);
+    assert.equal(await fixture(page, ({ element }) => element.captionLayer !== null), true);
+    await fixture(page, ({ element }) => { element.detachPlayer(); });
+    assert.equal(await fixture(page, ({ element }) => element.captionLayer), null);
     assert.equal(await cue.count(), 0);
   });
 });
@@ -1204,7 +1267,10 @@ test("caption mirroring effects drive one native track on the video and only whi
         read: () => document,
       });
     }, { ...captionDocument, cues: captionDocument.cues.map((cue) => ({ ...cue, track: 0 })) });
-    await fixture(page, "(player.tracks = [{ id: 'en', kind: 0, label: 'English', language: 'en', mode: 2 }], player.emit('loadedmetadata'), 0)");
+    await fixture(page, ({ player }) => {
+      player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 2 }];
+      player.emit("loadedmetadata");
+    });
     const state = () => page.evaluate(() => {
       const video = globalThis.fixture.element.shadowRoot.querySelector("video");
       return [...video.textTracks].map((track) => ({
@@ -1214,13 +1280,13 @@ test("caption mirroring effects drive one native track on the video and only whi
       }));
     });
     assert.deepEqual(await state(), []);
-    await fixture(page, "(ui.emitEffect({ kind: 5, sequence: 1, presentation: 0, enabled: true, text: '' }), 0)");
+    await fixture(page, ({ ui }) => { ui.emitEffect({ kind: 5, sequence: 1, presentation: 0, enabled: true, text: "" }); });
     assert.deepEqual(await state(), [{ mode: "showing", kind: "captions", cues: [["0:1", 0, 5, "Hello"]] }]);
-    await fixture(page, "(ui.emitEffect({ kind: 5, sequence: 2, presentation: 0, enabled: false, text: '' }), 0)");
+    await fixture(page, ({ ui }) => { ui.emitEffect({ kind: 5, sequence: 2, presentation: 0, enabled: false, text: "" }); });
     assert.deepEqual(await state(), [{ mode: "disabled", kind: "captions", cues: [] }]);
-    await fixture(page, "(ui.emitEffect({ kind: 5, sequence: 3, presentation: 0, enabled: true, text: '' }), 0)");
+    await fixture(page, ({ ui }) => { ui.emitEffect({ kind: 5, sequence: 3, presentation: 0, enabled: true, text: "" }); });
     assert.deepEqual(await state(), [{ mode: "showing", kind: "captions", cues: [["0:1", 0, 5, "Hello"]] }]);
-    await fixture(page, "(element.detachPlayer(), 0)");
+    await fixture(page, ({ element }) => { element.detachPlayer(); });
     assert.deepEqual(await state(), [{ mode: "disabled", kind: "captions", cues: [] }]);
   });
 });
@@ -1230,7 +1296,7 @@ test("the statistics overlay lists engine statistics and integrator extras", asy
     assert.equal(await page.locator("lux-player [part=stats]").isVisible(), false);
     await page.getByRole("button", { name: "Statistics" }).click();
     assert.equal(await page.getByRole("button", { name: "Statistics" }).getAttribute("aria-pressed"), "true");
-    await fixture(page, "(element.statsExtras = { 'Output path': 'mse', 'WASM variant': 'single' }, 0)");
+    await fixture(page, ({ element }) => { element.statsExtras = { "Output path": "mse", "WASM variant": "single" }; });
     const stats = await page.locator("lux-player [part=stats]").innerText();
     assert.match(stats, /Dropped frames\s+3/);
     assert.match(stats, /Bitrate \(kbit\/s\)\s+1200/);
@@ -1270,9 +1336,12 @@ test("an engine fault shows the error panel and survives a stale modes section",
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const panel = page.locator("lux-player [part=error]");
     assert.equal(await panel.isVisible(), false);
-    await fixture(page, `(player.faulted = true, player.dispatchEvent(new CustomEvent("error", {
-      detail: { type: "error", sequence: 0n, currentTime: NaN, duration: NaN, error: { code: 3, luxCode: 8003 } }
-    })), 0)`);
+    await fixture(page, ({ player }) => {
+      player.faulted = true;
+      player.dispatchEvent(new CustomEvent("error", {
+        detail: { type: "error", sequence: 0n, currentTime: NaN, duration: NaN, error: { code: 3, luxCode: 8003 } }
+      }));
+    });
     assert.match(await panel.innerText(), /Playback stopped\. Error 8003\./);
     await update(page, { modes: { phase: "playing", spinner: true, error: null } });
     assert.match(await panel.innerText(), /Playback stopped\. Error 8003\./);
@@ -1291,7 +1360,7 @@ test("chrome visibility, picture-in-picture suspension and the ad band come from
     assert.equal(await hidden(), false);
     await update(page, { modes: { pip: { suspended: true, held: false, restore: "inline", captions_mirrored: false } } });
     await page.waitForFunction(() => getComputedStyle(globalThis.fixture.element.shadowRoot.querySelector("[part=controls]")).visibility === "hidden");
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.root').hasAttribute('data-pip-suspended')"), true);
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".root").hasAttribute("data-pip-suspended")), true);
     await update(page, { modes: { pip: { suspended: false, held: false, restore: "inline", captions_mirrored: false } } });
     assert.equal(await hidden(), false);
     const ad = { active: true, owner: "ui", skip: "waiting", phase: "playing", provider_owns_skip: false, show_countdown: true, show_pod_position: true, countdown_seconds: 3, pod_index: 1, pod_size: 2 };
@@ -1321,7 +1390,7 @@ test("no timer is created for any interface behaviour", async () => {
     await page.keyboard.press("ArrowRight");
     await update(page, { modes: { chrome_visible: false } });
     await update(page, { modes: { chrome_visible: true, spinner: true } });
-    await fixture(page, "(player.emit('timeupdate'), player.emit('pause'), 0)");
+    await fixture(page, ({ player }) => { player.emit("timeupdate"); player.emit("pause"); });
     assert.deepEqual(await page.evaluate(() => globalThis.timers), []);
   });
 });
@@ -1360,7 +1429,10 @@ test("a click on the surface toggles playback with a fine pointer and the contro
 
 test("a presentation request enters fullscreen from the gesture and the change is reported", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    await fixture(page, "(globalThis.effects = [], element.addEventListener('uieffect', (event) => globalThis.effects.push(event.detail.kind)), 0)");
+    await fixture(page, ({ element }) => {
+      globalThis.effects = [];
+      element.addEventListener("uieffect", (event) => globalThis.effects.push(event.detail.kind));
+    });
     await page.getByRole("button", { name: "Full screen" }).evaluate((node) => {
       node.addEventListener("click", () => globalThis.fixture.ui.emitEffect({ kind: 0, sequence: 1, presentation: 1, enabled: false, text: "" }), { once: true });
     });
@@ -1368,7 +1440,7 @@ test("a presentation request enters fullscreen from the gesture and the change i
     await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
     assert.deepEqual(await page.evaluate(() => globalThis.effects), [0]);
-    await fixture(page, "(ui.emitEffect({ kind: 0, sequence: 2, presentation: 0, enabled: false, text: '' }), 0)");
+    await fixture(page, ({ ui }) => { ui.emitEffect({ kind: 0, sequence: 2, presentation: 0, enabled: false, text: "" }); });
     await page.waitForFunction(() => document.fullscreenElement === null);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "INLINE"));
   });
@@ -1376,10 +1448,17 @@ test("a presentation request enters fullscreen from the gesture and the change i
 
 test("a presentation request that the browser refuses reports the unchanged mode and other effects are forwarded", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    await fixture(page, "(globalThis.effects = [], element.requestFullscreen = () => Promise.reject(new Error('denied')), element.addEventListener('uieffect', (event) => globalThis.effects.push(event.detail)), 0)");
-    await fixture(page, "(ui.emitEffect({ kind: 0, sequence: 1, presentation: 1, enabled: false, text: '' }), ui.emitEffect({ kind: 2, sequence: 2, presentation: 0, enabled: false, text: 'share' }), 0)");
+    await fixture(page, ({ element }) => {
+      globalThis.effects = [];
+      element.requestFullscreen = () => Promise.reject(new Error("denied"));
+      element.addEventListener("uieffect", (event) => globalThis.effects.push(event.detail));
+    });
+    await fixture(page, ({ ui }) => {
+      ui.emitEffect({ kind: 0, sequence: 1, presentation: 1, enabled: false, text: "" });
+      ui.emitEffect({ kind: 2, sequence: 2, presentation: 0, enabled: false, text: "share" });
+    });
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation"));
-    assert.deepEqual(await fixture(page, "ui.calls.filter((call) => call[0] === 'presentation')"), [["presentation", "INLINE"]]);
+    assert.deepEqual(await fixture(page, ({ ui }) => ui.calls.filter((call) => call[0] === "presentation")), [["presentation", "INLINE"]]);
     assert.deepEqual((await page.evaluate(() => globalThis.effects)).map((effect) => [effect.kind, effect.text]), [[0, ""], [2, "share"]]);
   });
 });
@@ -1390,9 +1469,9 @@ test("the player locale follows the lang attribute and mirrors right-to-left lan
     const expected = await page.evaluate(async () => (await import("/web/generated/ui_strings.mjs")).uiStrings["control.play"].ru);
     assert.equal(label, expected);
     assert.notEqual(label, "Play");
-    await fixture(page, "(element.setAttribute('lang', 'ar-XB'), 0)");
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('[part=root]').getAttribute('dir')"), "rtl");
-    assert.equal(await fixture(page, "getComputedStyle(element.shadowRoot.querySelector('[part=bar]')).direction"), "rtl");
+    await fixture(page, ({ element }) => { element.setAttribute("lang", "ar-XB"); });
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector("[part=root]").getAttribute("dir")), "rtl");
+    assert.equal(await fixture(page, ({ element }) => getComputedStyle(element.shadowRoot.querySelector("[part=bar]")).direction), "rtl");
     assert.match(await page.locator("lux-player [part~=play-button]").getAttribute("aria-label"), /^\[.*\]$/);
   });
 });
@@ -1436,8 +1515,8 @@ for (const [language, trackLabel] of [["ar", "العربية"], ["he", "עברי
     const sections = { position: 25_000_000, buffered: [[35_000_000, 65_000_000]], volume: 0.4 };
     const attributes = `controls lang="${language}"`;
     await withPlayer({ reducedMotion: "reduce", colorScheme: "light", deviceScaleFactor: 1 }, { sections, attributes, settings: { "ui.pip.enabled": false } }, async (page) => {
-      assert.equal(await fixture(page, "ui.options.rtl"), true);
-      await fixture(page, "(element.cueMarkers = [75], 0)");
+      assert.equal(await fixture(page, ({ ui }) => ui.options.rtl), true);
+      await fixture(page, ({ element }) => { element.cueMarkers = [75]; });
       await page.evaluate(() => {
         const { ui } = globalThis.fixture;
         const controls = structuredClone(ui.sections.controls);
@@ -1482,7 +1561,7 @@ for (const [language, trackLabel] of [["ar", "العربية"], ["he", "עברי
         const [[kind, { value }]] = await intents(page);
         assert.equal(kind, "SEEK_TO_FRACTION");
         assert.ok(Math.abs(value - (mirror ? 0.2 : 0.8)) < 0.01);
-        await fixture(page, "ui.handledKeys.delete('ArrowRight')");
+        await fixture(page, ({ ui }) => { ui.handledKeys.delete("ArrowRight"); });
         await seek.press("ArrowRight");
         assert.deepEqual((await intents(page)).at(-1), ["SEEK_STEPS", { argument: mirror ? -1 : 1 }]);
       }
@@ -1492,13 +1571,21 @@ for (const [language, trackLabel] of [["ar", "العربية"], ["he", "עברי
 
 test("replacing the UI factory recreates the UI and detaching stops event handling", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    await fixture(page, "(globalThis.fixture.first = ui, element.uiFactory = (target, options) => (globalThis.fixture.ui = new (globalThis.fixture.ui.constructor)(target, options)), 0)");
+    await fixture(page, ({ element, ui }) => {
+      globalThis.fixture.first = ui;
+      element.uiFactory = (target, options) => (globalThis.fixture.ui = new (globalThis.fixture.ui.constructor)(target, options));
+    });
     assert.equal(await page.evaluate(() => globalThis.fixture.first.disposed), true);
     assert.equal(await page.evaluate(() => globalThis.fixture.ui !== globalThis.fixture.first), true);
     assert.equal(await page.getByRole("button", { name: "Play" }).count(), 1);
-    await fixture(page, "(globalThis.seen = 0, element.addEventListener('pause', () => { globalThis.seen += 1; }), element.detachPlayer(), player.emit('pause'), 0)");
+    await fixture(page, ({ element, player }) => {
+      globalThis.seen = 0;
+      element.addEventListener("pause", () => { globalThis.seen += 1; });
+      element.detachPlayer();
+      player.emit("pause");
+    });
     assert.equal(await page.evaluate(() => globalThis.seen), 0);
-    assert.equal(await fixture(page, "element.player"), null);
+    assert.equal(await fixture(page, ({ element }) => element.player), null);
   });
 });
 
@@ -1540,18 +1627,23 @@ const orientationLock = () => {
   });
 };
 
-const presentationEffect = (presentation, sequence) => fixtureEffect(presentation, sequence);
-function fixtureEffect(presentation, sequence) {
-  return `(ui.emitEffect({ kind: 0, sequence: ${sequence}, presentation: ${presentation}, enabled: false, text: '' }), 0)`;
-}
-const reported = (page) => fixture(page, "ui.calls.filter((call) => call[0] === 'presentation').map((call) => call[1])");
-const recordResizes = (page) => fixture(page, "(globalThis.resizes = [], element.addEventListener('presentationresize', (event) => globalThis.resizes.push(event.detail)), 0)");
+const emitPresentation = (page, presentation, sequence) => fixture(page, ({ ui }, effect) => {
+  ui.emitEffect(effect);
+}, { kind: 0, sequence, presentation, enabled: false, text: "" });
+const reported = (page) => fixture(page, ({ ui }) => ui.calls.filter((call) => call[0] === "presentation").map((call) => call[1]));
+const recordResizes = (page) => fixture(page, ({ element }) => {
+  globalThis.resizes = [];
+  element.addEventListener("presentationresize", (event) => globalThis.resizes.push(event.detail));
+});
 const viewportSize = (page) => page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
-const frameBox = (page) => fixture(page, "(() => { const box = element.shadowRoot.querySelector('.frame').getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; })()");
+const frameBox = (page) => fixture(page, ({ element }) => {
+  const box = element.shadowRoot.querySelector(".frame").getBoundingClientRect();
+  return { x: box.x, y: box.y, width: box.width, height: box.height };
+});
 
 test("element fullscreen is the automatic mode in a browser that has the API and raises one resize per transition", async () => {
   await withPlayer({ viewport: { width: 800, height: 600 } }, { settings: defaults, state: playing }, async (page) => {
-    assert.equal(await fixture(page, "element.fullscreenMode"), "element");
+    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "element");
     await recordResizes(page);
     await page.getByRole("button", { name: "Full screen" }).evaluate((node) => {
       node.addEventListener("click", () => globalThis.fixture.ui.emitEffect({ kind: 0, sequence: 1, presentation: 1, enabled: false, text: "" }), { once: true });
@@ -1566,7 +1658,7 @@ test("element fullscreen is the automatic mode in a browser that has the API and
     const controls = await page.locator("lux-player [part=controls]").boundingBox();
     assert.ok(controls.y + controls.height <= 600 && controls.y + controls.height > 500, JSON.stringify(controls));
     assert.equal(await page.locator("lux-player [part=controls]").isVisible(), true);
-    await fixture(page, fixtureEffect(0, 2));
+    await emitPresentation(page, 0, 2);
     await page.waitForFunction(() => document.fullscreenElement === null);
     await page.waitForFunction(() => globalThis.resizes.length === 2);
     assert.equal((await page.evaluate(() => globalThis.resizes))[1].presentation, "inline");
@@ -1581,15 +1673,15 @@ test("pseudo-fullscreen covers the viewport in the top layer, keeps the controls
     await page.evaluate(() => {
       document.documentElement.style.overflow = "scroll";
     });
-    assert.equal(await fixture(page, "element.fullscreenMode"), "pseudo");
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.frame').getAttribute('role')"), "presentation");
+    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").getAttribute("role")), "presentation");
     await recordResizes(page);
-    await fixture(page, fixtureEffect(1, 1));
+    await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.resizes.length === 1);
     assert.deepEqual(await reported(page), ["FULLSCREEN"]);
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.frame').open"), true);
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.frame').matches(':modal')"), true);
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.frame').getAttribute('role')"), "dialog");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), true);
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").matches(":modal")), true);
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").getAttribute("role")), "dialog");
     assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "hidden");
     assert.deepEqual(await frameBox(page), { x: 0, y: 0, ...(await viewportSize(page)) });
     const resize = (await page.evaluate(() => globalThis.resizes))[0];
@@ -1598,24 +1690,24 @@ test("pseudo-fullscreen covers the viewport in the top layer, keeps the controls
     assert.ok(controls.y + controls.height <= 500 && controls.y > 250, JSON.stringify(controls));
     assert.equal(await page.locator("lux-player [part=controls]").isVisible(), true);
     assert.equal(await page.evaluate(() => document.fullscreenElement), null);
-    await fixture(page, fixtureEffect(0, 2));
+    await emitPresentation(page, 0, 2);
     await page.waitForFunction(() => globalThis.resizes.length === 2);
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.frame').open"), false);
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), false);
     assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "scroll");
     assert.equal((await page.evaluate(() => globalThis.resizes))[1].width, 640);
     assert.deepEqual(await reported(page), ["FULLSCREEN", "INLINE"]);
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.frame').getAttribute('role')"), "presentation");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").getAttribute("role")), "presentation");
   });
 });
 
 test("pseudo-fullscreen ends when the browser closes the dialog on its own", async () => {
   const config = { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing };
   await withPlayer({ viewport: { width: 700, height: 500 } }, config, async (page) => {
-    await fixture(page, fixtureEffect(1, 1));
+    await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
-    await fixture(page, "(element.shadowRoot.querySelector('.frame').close(), 0)");
+    await fixture(page, ({ element }) => { element.shadowRoot.querySelector(".frame").close(); });
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "INLINE"));
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.frame').open"), false);
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), false);
     assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
   });
 });
@@ -1623,20 +1715,24 @@ test("pseudo-fullscreen ends when the browser closes the dialog on its own", asy
 test("the playing video keeps its state while the player enters and leaves pseudo-fullscreen", async () => {
   const config = { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing };
   await withPlayer({ viewport: { width: 700, height: 500 } }, config, async (page) => {
-    await fixture(page, "(globalThis.removed = 0, element.videoElement.addEventListener('emptied', () => { globalThis.removed += 1; }), element.videoElement.setAttribute('data-keep', 'yes'), 0)");
-    await fixture(page, fixtureEffect(1, 1));
-    await fixture(page, fixtureEffect(0, 2));
-    assert.equal(await fixture(page, "element.videoElement.isConnected && element.videoElement.getAttribute('data-keep')"), "yes");
+    await fixture(page, ({ element }) => {
+      globalThis.removed = 0;
+      element.videoElement.addEventListener("emptied", () => { globalThis.removed += 1; });
+      element.videoElement.setAttribute("data-keep", "yes");
+    });
+    await emitPresentation(page, 1, 1);
+    await emitPresentation(page, 0, 2);
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.isConnected && element.videoElement.getAttribute("data-keep")), "yes");
     assert.equal(await page.evaluate(() => globalThis.removed), 0);
   });
 });
 
 test("an iPhone without element fullscreen gets pseudo-fullscreen and a rotate hint in portrait", async () => {
   await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
-    assert.equal(await fixture(page, "element.fullscreenMode"), "pseudo");
+    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
     assert.equal(await page.getByRole("button", { name: "Full screen" }).isVisible(), true);
     assert.equal(await page.locator("lux-player [part=rotate-hint]").isHidden(), true);
-    await fixture(page, fixtureEffect(1, 1));
+    await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
     assert.deepEqual(await frameBox(page), { x: 0, y: 0, width: 390, height: 844 });
     assert.equal(await page.locator("lux-player [part=rotate-hint]").isVisible(), true);
@@ -1646,16 +1742,16 @@ test("an iPhone without element fullscreen gets pseudo-fullscreen and a rotate h
     assert.deepEqual(await frameBox(page), { x: 0, y: 0, width: 844, height: 390 });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector("[part=rotate-hint]").hidden);
-    await fixture(page, fixtureEffect(0, 2));
+    await emitPresentation(page, 0, 2);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=rotate-hint]").hidden);
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.frame').open"), false);
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), false);
   });
 });
 
 test("the rotate hint text can be replaced", async () => {
   await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
-    await fixture(page, "(element.labels = { rotateHint: 'Turn the phone' }, 0)");
-    await fixture(page, fixtureEffect(1, 1));
+    await fixture(page, ({ element }) => { element.labels = { rotateHint: "Turn the phone" }; });
+    await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
     assert.equal(await page.locator("lux-player [part=rotate-hint]").textContent(), "Turn the phone");
   });
@@ -1664,22 +1760,26 @@ test("the rotate hint text can be replaced", async () => {
 test("native video fullscreen is opt in and an ad break falls back to the automatic mode", async () => {
   const config = { settings: { ...defaults, "ui.fullscreen.mode": "native_video" }, state: playing, init: iphoneSafari };
   await withPlayer(iphone, config, async (page) => {
-    assert.equal(await fixture(page, "element.fullscreenMode"), "native-video");
-    await fixture(page, "(globalThis.entered = 0, element.videoElement.webkitEnterFullscreen = () => { globalThis.entered += 1; element.videoElement.dispatchEvent(new Event('webkitbeginfullscreen')); }, element.videoElement.webkitExitFullscreen = () => element.videoElement.dispatchEvent(new Event('webkitendfullscreen')), 0)");
-    await fixture(page, fixtureEffect(1, 1));
+    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "native-video");
+    await fixture(page, ({ element }) => {
+      globalThis.entered = 0;
+      element.videoElement.webkitEnterFullscreen = () => { globalThis.entered += 1; element.videoElement.dispatchEvent(new Event("webkitbeginfullscreen")); };
+      element.videoElement.webkitExitFullscreen = () => element.videoElement.dispatchEvent(new Event("webkitendfullscreen"));
+    });
+    await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
     assert.equal(await page.evaluate(() => globalThis.entered), 1);
-    assert.equal(await fixture(page, "element.fullscreenMode"), "native-video");
-    await fixture(page, fixtureEffect(0, 2));
+    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "native-video");
+    await emitPresentation(page, 0, 2);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "INLINE"));
     await update(page, { modes: { ad: { active: true, owner: "ui", skip: "not_skippable", phase: "playing", provider_owns_skip: false, show_countdown: true, show_pod_position: true, countdown_seconds: 0, pod_index: 0, pod_size: 0 } } });
-    assert.equal(await fixture(page, "element.fullscreenMode"), "pseudo");
+    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
   });
 });
 
 test("the fullscreen control is hidden where no fullscreen exists", async () => {
   await withPlayer({}, { settings: defaults, state: playing, init: noFullscreen }, async (page) => {
-    assert.equal(await fixture(page, "element.fullscreenMode"), null);
+    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), null);
     assert.equal(await page.locator("lux-player [part~=fullscreen-button]").count(), 1);
     assert.equal(await page.locator("lux-player [part~=fullscreen-button]").isHidden(), true);
     await assert.rejects(page.evaluate(() => globalThis.fixture.element.requestFullscreen()), /Fullscreen is not available/);
@@ -1706,11 +1806,11 @@ const portraitOrientationLock = () => {
 };
 
 async function enterAndLeaveFullscreen(page, expectedCalls) {
-  await fixture(page, fixtureEffect(1, 1));
+  await emitPresentation(page, 1, 1);
   await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
   await page.waitForFunction((count) => globalThis.orientationCalls.length === count, expectedCalls);
   const entered = await page.evaluate(() => [...globalThis.orientationCalls]);
-  await fixture(page, fixtureEffect(0, 2));
+  await emitPresentation(page, 0, 2);
   await page.waitForFunction(() => document.fullscreenElement === null);
   return entered;
 }
@@ -1734,17 +1834,17 @@ test("a phone follows the video shape under the content setting", async () => {
 test("a phone is left alone under the none setting and a desktop is never locked", async () => {
   const none = { settings: { ...defaults, "ui.fullscreen.lock_orientation": "none" }, state: playing, init: orientationLock };
   await withPlayer(iphone, none, async (page) => {
-    await fixture(page, fixtureEffect(1, 1));
+    await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
-    await fixture(page, fixtureEffect(0, 2));
+    await emitPresentation(page, 0, 2);
     await page.waitForFunction(() => document.fullscreenElement === null);
     assert.deepEqual(await page.evaluate(() => globalThis.orientationCalls), []);
   });
   const desktop = { settings: { ...defaults, "ui.fullscreen.lock_orientation": "landscape" }, state: playing, init: orientationLock };
   await withPlayer({ viewport: { width: 800, height: 600 } }, desktop, async (page) => {
-    await fixture(page, fixtureEffect(1, 1));
+    await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
-    await fixture(page, fixtureEffect(0, 2));
+    await emitPresentation(page, 0, 2);
     await page.waitForFunction(() => document.fullscreenElement === null);
     assert.deepEqual(await page.evaluate(() => globalThis.orientationCalls), []);
   });
@@ -1767,12 +1867,12 @@ async function swipeOnSurface(page, { from, to, steps = 8 }) {
 test("a swipe up enters fullscreen and a swipe down leaves it when the gesture is on", async () => {
   const config = { settings: { ...defaults, "ui.fullscreen.swipe_gesture": true }, state: playing, init: orientationLock };
   await withPlayer(iphone, config, async (page) => {
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.root').hasAttribute('data-swipe')"), true);
-    assert.equal(await fixture(page, "getComputedStyle(element.shadowRoot.querySelector('.surface')).touchAction"), "pan-x pinch-zoom");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".root").hasAttribute("data-swipe")), true);
+    assert.equal(await fixture(page, ({ element }) => getComputedStyle(element.shadowRoot.querySelector(".surface")).touchAction), "pan-x pinch-zoom");
     await clearCalls(page);
     await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
     assert.deepEqual(await intents(page), [["TOGGLE_FULLSCREEN", {}]]);
-    await fixture(page, fixtureEffect(1, 1));
+    await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
     await clearCalls(page);
     await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
@@ -1806,8 +1906,8 @@ test("the swipe leaves scrolling, edge gestures and taps alone", async () => {
 
 test("without the gesture setting a swipe does nothing and the surface keeps page scrolling", async () => {
   await withPlayer(iphone, { settings: defaults, state: playing, init: orientationLock }, async (page) => {
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.root').hasAttribute('data-swipe')"), false);
-    assert.notEqual(await fixture(page, "getComputedStyle(element.shadowRoot.querySelector('.surface')).touchAction"), "pan-x pinch-zoom");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".root").hasAttribute("data-swipe")), false);
+    assert.notEqual(await fixture(page, ({ element }) => getComputedStyle(element.shadowRoot.querySelector(".surface")).touchAction), "pan-x pinch-zoom");
     await clearCalls(page);
     await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
     assert.deepEqual(await intents(page), []);
@@ -1826,14 +1926,18 @@ const streamVideo = () => {
 };
 
 async function playStream(page) {
-  await fixture(page, "(element.videoElement.muted = true, element.videoElement.srcObject = window.streamForVideo(), element.videoElement.play())");
+  await fixture(page, ({ element }) => {
+    element.videoElement.muted = true;
+    element.videoElement.srcObject = window.streamForVideo();
+    return element.videoElement.play();
+  });
   await page.waitForFunction(() => globalThis.fixture.element.videoElement.readyState >= 2);
 }
 
 test("the picture-in-picture button enters and leaves picture-in-picture on the video and suspends nothing it should not", async () => {
   await withPlayer({}, { settings: defaults, state: playing, init: streamVideo }, async (page) => {
     await playStream(page);
-    assert.equal(await fixture(page, "element.videoElement.disablePictureInPicture"), false);
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.disablePictureInPicture), false);
     const button = page.locator("lux-player [part~=pip-button]");
     assert.equal(await button.isVisible(), true);
     assert.equal(await button.getAttribute("aria-label"), "Picture in picture");
@@ -1841,11 +1945,11 @@ test("the picture-in-picture button enters and leaves picture-in-picture on the 
     await clearCalls(page);
     await button.click();
     assert.deepEqual(await intents(page), [["TOGGLE_PIP", {}]]);
-    await fixture(page, fixtureEffect(2, 1));
+    await emitPresentation(page, 2, 1);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.pictureInPictureElement === globalThis.fixture.element.videoElement);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "PICTURE_IN_PICTURE"));
     assert.equal(await button.getAttribute("aria-pressed"), "true");
-    await fixture(page, fixtureEffect(0, 2));
+    await emitPresentation(page, 0, 2);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.pictureInPictureElement === null);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.filter((call) => call[0] === "presentation").at(-1)[1] === "INLINE");
     assert.equal(await button.getAttribute("aria-pressed"), "false");
@@ -1855,9 +1959,9 @@ test("the picture-in-picture button enters and leaves picture-in-picture on the 
 test("picture-in-picture entered from fullscreen is reported once and a fullscreen request leaves it first", async () => {
   await withPlayer({ viewport: { width: 800, height: 600 } }, { settings: defaults, state: playing, init: streamVideo }, async (page) => {
     await playStream(page);
-    await fixture(page, fixtureEffect(2, 1));
+    await emitPresentation(page, 2, 1);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.pictureInPictureElement !== null);
-    await fixture(page, fixtureEffect(1, 2));
+    await emitPresentation(page, 1, 2);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.pictureInPictureElement === null);
     await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
     assert.equal((await reported(page)).at(-1), "FULLSCREEN");
@@ -1867,7 +1971,7 @@ test("picture-in-picture entered from fullscreen is reported once and a fullscre
 test("the picture-in-picture button is hidden when the setting turns it off or the browser lacks the API", async () => {
   await withPlayer({}, { settings: { ...defaults, "ui.pip.enabled": false }, state: playing, init: streamVideo }, async (page) => {
     assert.equal(await page.locator("lux-player [part~=pip-button]").isHidden(), true);
-    assert.equal(await fixture(page, "element.videoElement.disablePictureInPicture"), true);
+    assert.equal(await fixture(page, ({ element }) => element.videoElement.disablePictureInPicture), true);
   });
   const unsupported = () => {
     Object.defineProperty(Document.prototype, "pictureInPictureEnabled", { get: () => false, configurable: true });
@@ -1879,8 +1983,10 @@ test("the picture-in-picture button is hidden when the setting turns it off or t
 
 test("a picture-in-picture request the browser refuses reports the unchanged mode", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    await fixture(page, "(element.videoElement.requestPictureInPicture = () => Promise.reject(new DOMException('no', 'NotAllowedError')), 0)");
-    await fixture(page, fixtureEffect(2, 1));
+    await fixture(page, ({ element }) => {
+      element.videoElement.requestPictureInPicture = () => Promise.reject(new DOMException("no", "NotAllowedError"));
+    });
+    await emitPresentation(page, 2, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation"));
     assert.deepEqual(await reported(page), ["INLINE"]);
   });
@@ -1905,7 +2011,7 @@ test("automatic picture-in-picture sends background intents and registers the me
       window.sessionHandlers.get("enterpictureinpicture")();
     });
     assert.deepEqual(await intents(page), [["APP_BACKGROUNDED", {}], ["APP_FOREGROUNDED", {}], ["ENTER_PIP", {}]]);
-    await fixture(page, "(element.detachPlayer(), 0)");
+    await fixture(page, ({ element }) => { element.detachPlayer(); });
     assert.equal(await page.evaluate(() => window.sessionHandlers.get("enterpictureinpicture")), null);
   });
 });
@@ -1913,21 +2019,21 @@ test("automatic picture-in-picture sends background intents and registers the me
 test("removing the player from the page while in pseudo-fullscreen restores the page", async () => {
   const config = { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing };
   await withPlayer({ viewport: { width: 700, height: 500 } }, config, async (page) => {
-    await fixture(page, fixtureEffect(1, 1));
+    await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
-    await fixture(page, "(element.remove(), 0)");
+    await fixture(page, ({ element }) => { element.remove(); });
     assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
     assert.equal((await reported(page)).at(-1), "INLINE");
   });
 });
 
 test("ui.motion.reduce decides whether the controls fade, whatever the system preference", async () => {
-  const motion = (page) => fixture(page, "element.shadowRoot.querySelector('.root').getAttribute('data-motion')");
-  const transition = (page) => fixture(page, "getComputedStyle(element.shadowRoot.querySelector('.controls')).transitionProperty");
+  const motion = (page) => fixture(page, ({ element }) => element.shadowRoot.querySelector(".root").getAttribute("data-motion"));
+  const transition = (page) => fixture(page, ({ element }) => getComputedStyle(element.shadowRoot.querySelector(".controls")).transitionProperty);
   await withPlayer({ reducedMotion: "no-preference" }, { settings: { ...defaults, "ui.motion.reduce": "always" }, state: playing }, async (page) => {
     assert.equal(await motion(page), "reduced");
     assert.equal(await transition(page), "none");
-    await fixture(page, "(player.settings['ui.motion.reduce'] = 'platform', 0)");
+    await fixture(page, ({ player }) => { player.settings["ui.motion.reduce"] = "platform"; });
     await update(page, { modes: { chrome_visible: false } });
     assert.equal(await motion(page), null);
     assert.notEqual(await transition(page), "none");
@@ -2008,13 +2114,12 @@ const pixel = {
 const creativeColour = [255, 0, 255];
 const isCreative = ([red, green, blue]) => red === creativeColour[0] && green === creativeColour[1] && blue === creativeColour[2];
 const nextFrames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-const placeCreative = (page) => fixture(page, `(() => {
+const placeCreative = (page) => fixture(page, ({ element }, colour) => {
   const node = document.createElement("div");
   node.setAttribute("data-creative", "");
-  node.style.cssText = "position:absolute;inset:0;background:rgb(${creativeColour.join(",")})";
+  node.style.cssText = `position:absolute;inset:0;background:rgb(${colour.join(",")})`;
   element.adContainer.append(node);
-  return 0;
-})()`);
+}, creativeColour);
 
 async function checkAdBreakLayout(page, expected) {
   await nextFrames(page);
@@ -2027,7 +2132,10 @@ async function checkAdBreakLayout(page, expected) {
   assert.ok(box.band.bottom <= box.controls.top + 0.5, where);
   assert.ok(box.controls.bottom <= box.root.bottom + 0.5, where);
   assert.deepEqual([box.root.right - box.root.left, box.root.bottom - box.root.top], expected, where);
-  const probe = await fixture(page, "(async () => { const { probeAdLayering } = await import('/web/ima_layering_probe.mjs'); return probeAdLayering({ container: element.adContainer, steps: 8 }); })()");
+  const probe = await fixture(page, async ({ element }) => {
+    const { probeAdLayering } = await import("/web/ima_layering_probe.mjs");
+    return probeAdLayering({ container: element.adContainer, steps: 8 });
+  });
   assert.equal(probe.clear, true, JSON.stringify(probe.obstructions));
   const picture = decodePng(await page.screenshot({ scale: "css" }));
   const inside = (area, fraction) => [Math.round(area.left + (area.right - area.left) * fraction), Math.round(area.top + (area.bottom - area.top) * fraction)];
@@ -2059,13 +2167,13 @@ for (const [name, device, init, full, inline] of fullscreenDevices) {
       await placeCreative(page);
       const before = await checkAdBreakLayout(page, inline);
       assert.deepEqual(await lastRefit(page), refit(before, false));
-      await fixture(page, fixtureEffect(1, 1));
+      await emitPresentation(page, 1, 1);
       await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
       await page.waitForFunction((size) => globalThis.fixture.element.shadowRoot.querySelector(".root").getBoundingClientRect().width === size, full[0]);
       const entered = await checkAdBreakLayout(page, full);
       assert.deepEqual(await lastRefit(page), refit(entered, true));
-      assert.equal(await fixture(page, "element.adContainer.hasAttribute('data-active')"), true);
-      await fixture(page, fixtureEffect(0, 2));
+      assert.equal(await fixture(page, ({ element }) => element.adContainer.hasAttribute("data-active")), true);
+      await emitPresentation(page, 0, 2);
       await page.waitForFunction(() => document.fullscreenElement === null);
       await page.waitForFunction((size) => globalThis.fixture.element.shadowRoot.querySelector(".root").getBoundingClientRect().width === size, inline[0]);
       const left = await checkAdBreakLayout(page, inline);
@@ -2082,7 +2190,7 @@ const podPositions = [
   { pod_index: 3, pod_size: 3, skip: "available" },
 ];
 
-const placeAdControls = (page) => fixture(page, `(() => {
+const placeAdControls = (page) => fixture(page, ({ element }) => {
   globalThis.adClicks = [];
   element.adContainer.replaceChildren();
   for (const [name, anchor] of [["skip", "right:0;bottom:0"], ["learn-more", "left:0;top:0"]]) {
@@ -2092,8 +2200,7 @@ const placeAdControls = (page) => fixture(page, `(() => {
     button.addEventListener("click", () => globalThis.adClicks.push(name));
     element.adContainer.append(button);
   }
-  return 0;
-})()`);
+});
 
 const pressAdControl = async (page, device, name) => {
   const box = await page.locator(`lux-player button:text-is("${name}")`).boundingBox();
@@ -2118,7 +2225,10 @@ for (const [name, device, init] of [
         await update(page, { modes: { ad: { ...adMode, ...position } } });
         await placeAdControls(page);
         await nextFrames(page);
-        const probe = await fixture(page, "(async () => { const { probeAdLayering } = await import('/web/ima_layering_probe.mjs'); return probeAdLayering({ container: element.adContainer, steps: 8 }); })()");
+        const probe = await fixture(page, async ({ element }) => {
+          const { probeAdLayering } = await import("/web/ima_layering_probe.mjs");
+          return probeAdLayering({ container: element.adContainer, steps: 8 });
+        });
         const where = JSON.stringify({ position, obstructions: probe.obstructions });
         assert.equal(probe.clear, true, where);
         for (const control of ["skip", "learn-more"]) {
@@ -2133,7 +2243,7 @@ for (const [name, device, init] of [
 test("an ad break that starts while the player is already fullscreen fills it", async () => {
   await withPlayer({ viewport: { width: 800, height: 600 } }, { settings: defaults, state: playing }, async (page) => {
     await attachRefitRecorder(page);
-    await fixture(page, fixtureEffect(1, 1));
+    await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
     await startAdBreak(page);
     await placeCreative(page);
@@ -2151,9 +2261,9 @@ test("an ad break in iPhone pseudo-fullscreen stays inside the safe area in port
     await attachRefitRecorder(page);
     await startAdBreak(page);
     await placeCreative(page);
-    await fixture(page, fixtureEffect(1, 1));
+    await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
-    assert.equal(await fixture(page, "element.fullscreenMode"), "pseudo");
+    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
     assert.deepEqual(await frameBox(page), { x: 0, y: 0, width: 390, height: 844 });
     await nextFrames(page);
     let box = await rects(page);
@@ -2174,24 +2284,24 @@ test("an ad break in iPhone pseudo-fullscreen stays inside the safe area in port
       assert.ok(!isCreative(picture.pixel(x, 100)), `the creative is outside the safe area at x ${x}`);
     }
     assert.equal((await lastRefit(page)).fullscreen, true);
-    await fixture(page, fixtureEffect(0, 2));
+    await emitPresentation(page, 0, 2);
     await page.waitForFunction(() => globalThis.refits.at(-1).fullscreen === false);
-    assert.equal(await fixture(page, "element.shadowRoot.querySelector('.frame').open"), false);
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), false);
     await page.evaluate(() => globalThis.fixture.session.destroy());
   });
 });
 
-const hostBox = (page) => fixture(page, "(({ width, height }) => [Math.round(width), Math.round(height)])(element.getBoundingClientRect())");
-const hostRatio = (page) => fixture(page, "getComputedStyle(element).aspectRatio");
+const hostBox = (page) => fixture(page, ({ element }) => (({ width, height }) => [Math.round(width), Math.round(height)])(element.getBoundingClientRect()));
+const hostRatio = (page) => fixture(page, ({ element }) => getComputedStyle(element).aspectRatio);
 const resize = (page, size) => page.evaluate((value) => globalThis.fixture.ui.update({ size: value }), size);
 const latched = (width, height) => ({ latched: true, aspect_ratio: { width, height } });
-const countTransitions = (page) => fixture(page, `(
+const countTransitions = (page) => fixture(page, ({ element }) => (
   globalThis.fixture.transitions = 0,
   element.addEventListener("transitionrun", (event) => {
     if (event.target === element && event.propertyName === "aspect-ratio") globalThis.fixture.transitions += 1;
   }),
   0
-)`);
+));
 const transitions = (page) => page.evaluate(() => globalThis.fixture.transitions);
 const settled = (page, ratio) => page.waitForFunction(
   (wanted) => getComputedStyle(globalThis.fixture.element).aspectRatio === wanted, ratio);
@@ -2206,8 +2316,8 @@ test("the host takes the preferred aspect ratio from the size section", async ()
       await resize(page, { mode: "dynamic", ...latched(...ratio) });
       assert.equal(await hostRatio(page), `${ratio[0]} / ${ratio[1]}`);
       assert.deepEqual(await hostBox(page), [640, height]);
-      const inner = await fixture(page, `[".root", ".surface"].map((selector) =>
-        Math.round(element.shadowRoot.querySelector(selector).getBoundingClientRect().height))`);
+      const inner = await fixture(page, ({ element }) => [".root", ".surface"].map((selector) =>
+        Math.round(element.shadowRoot.querySelector(selector).getBoundingClientRect().height)));
       assert.deepEqual(inner, [height, height]);
     }
   });
@@ -2216,13 +2326,13 @@ test("the host takes the preferred aspect ratio from the size section", async ()
 test("an explicit host size or aspect ratio always wins over the size section", async () => {
   const sections = { size: latched(9, 16) };
   await withPlayer(still, { settings: defaults, state: playing, sections }, async (page) => {
-    await fixture(page, "(element.style.width = '400px', element.style.height = '300px', 0)");
+    await fixture(page, ({ element }) => (element.style.width = '400px', element.style.height = '300px', 0));
     assert.deepEqual(await hostBox(page), [400, 300]);
     await resize(page, latched(1, 1));
     assert.deepEqual(await hostBox(page), [400, 300]);
-    await fixture(page, "(element.style.width = '', element.style.height = '270px', 0)");
+    await fixture(page, ({ element }) => (element.style.width = '', element.style.height = '270px', 0));
     assert.deepEqual(await hostBox(page), [270, 270]);
-    await fixture(page, "(element.style.height = '', element.style.width = '640px', element.style.aspectRatio = '', 0)");
+    await fixture(page, ({ element }) => (element.style.height = '', element.style.width = '640px', element.style.aspectRatio = '', 0));
     await page.addStyleTag({ content: "lux-player { aspect-ratio: 4 / 3; }" });
     await resize(page, latched(9, 16));
     assert.equal(await hostRatio(page), "4 / 3");
@@ -2232,11 +2342,11 @@ test("an explicit host size or aspect ratio always wins over the size section", 
 
 test("a new ratio is one transition of the medium duration", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    assert.equal(await fixture(page, "element.getAnimations().length"), 0);
+    assert.equal(await fixture(page, ({ element }) => element.getAnimations().length), 0);
     await countTransitions(page);
     await resize(page, { mode: "dynamic", ...latched(4, 3) });
-    assert.equal(await fixture(page, "getComputedStyle(element).transitionDuration"), "0.2s");
-    assert.equal(await fixture(page, "getComputedStyle(element).transitionProperty"), "aspect-ratio");
+    assert.equal(await fixture(page, ({ element }) => getComputedStyle(element).transitionDuration), "0.2s");
+    assert.equal(await fixture(page, ({ element }) => getComputedStyle(element).transitionProperty), "aspect-ratio");
     await settled(page, "4 / 3");
     await resize(page, latched(4, 3));
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -2293,7 +2403,7 @@ test("a UI that starts inactive keeps the default shape until the section applie
 test("detaching the player restores the default shape", async () => {
   await withPlayer({}, { settings: defaults, state: playing, sections: { size: latched(1, 1) } }, async (page) => {
     assert.deepEqual(await hostBox(page), [640, 640]);
-    await fixture(page, "(element.player = null, 0)");
+    await fixture(page, ({ element }) => (element.player = null, 0));
     assert.equal(await hostRatio(page), "auto");
     assert.deepEqual(await hostBox(page), [640, 360]);
   });
@@ -2303,31 +2413,31 @@ test("the mobile layout keeps its controls inside the preferred shape", async ()
   const sections = { layout: "mobile", size: latched(4, 3) };
   await withPlayer({}, { settings: defaults, state: playing, sections }, async (page) => {
     assert.deepEqual(await hostBox(page), [640, 480]);
-    const controls = await fixture(page, `(() => {
+    const controls = await fixture(page, ({ element }) => (() => {
       const host = element.getBoundingClientRect();
       const box = element.shadowRoot.querySelector(".controls").getBoundingClientRect();
       return { inside: box.top >= host.top && box.bottom <= host.bottom + 1, atBottom: Math.abs(box.bottom - host.bottom) <= 1 };
-    })()`);
+    })());
     assert.deepEqual(controls, { inside: true, atBottom: true });
-    await fixture(page, "(element.style.width = '320px', 0)");
+    await fixture(page, ({ element }) => (element.style.width = '320px', 0));
     await resize(page, latched(32, 9));
     await settled(page, "32 / 9");
     await page.waitForFunction(() => globalThis.fixture.element.getBoundingClientRect().height > 100);
-    const narrow = await fixture(page, `(() => {
+    const narrow = await fixture(page, ({ element }) => (() => {
       const host = element.getBoundingClientRect();
       const bar = element.shadowRoot.querySelector(".controls").getBoundingClientRect();
       return { grew: host.height > 320 * 9 / 32, inside: bar.bottom <= host.bottom + 1, exposed: Math.round(bar.top - host.top) };
-    })()`);
+    })());
     assert.deepEqual({ ...narrow, exposed: narrow.exposed >= 44 }, { grew: true, inside: true, exposed: true }, JSON.stringify(narrow));
-    await fixture(page, "(element.style.height = '100px', 0)");
+    await fixture(page, ({ element }) => (element.style.height = '100px', 0));
     assert.deepEqual(await hostBox(page), [320, 100]);
-    const short = await fixture(page, `(() => {
+    const short = await fixture(page, ({ element }) => (() => {
       const host = element.getBoundingClientRect();
       const heights = [".surface", ".captions"].map((selector) =>
         Math.round(element.shadowRoot.querySelector(selector).getBoundingClientRect().height));
       return { exposed: Math.round(element.shadowRoot.querySelector(".controls").getBoundingClientRect().top - host.top), heights,
         spills: document.elementFromPoint(host.left + 5, host.bottom + 5) === element };
-    })()`);
+    })());
     assert.deepEqual(short, { exposed: 44, heights: [100, 100], spills: false });
   });
 });
@@ -2336,20 +2446,20 @@ test("a short player at the narrowest ratio is never lower than four targets", a
   await withPlayer(still, { settings: defaults, state: playing, sections: { size: latched(32, 9) } }, async (page) => {
     await settled(page, "32 / 9");
     await page.waitForFunction(() => Math.round(globalThis.fixture.element.getBoundingClientRect().height) === 180);
-    await fixture(page, "(element.style.width = '320px', 0)");
+    await fixture(page, ({ element }) => (element.style.width = '320px', 0));
     assert.deepEqual(await hostBox(page), [320, 176]);
   });
 });
 
-const addSkipButton = (page) => fixture(page, "(element.adContainer.append(Object.assign(document.createElement('button'),"
-  + " { id: 'skip', textContent: 'Skip' })), 0)");
-const handFocus = (page, options = {}) => fixture(page, `element.handFocusToAd(() => {
-  element.shadowRoot.getElementById('skip').focus();
+const addSkipButton = (page) => fixture(page, ({ element }) => {
+  element.adContainer.append(Object.assign(document.createElement("button"), { id: "skip", textContent: "Skip" }));
+});
+const handFocus = (page, options = {}) => fixture(page, ({ element }, handOptions) => element.handFocusToAd(() => {
+  element.shadowRoot.getElementById("skip").focus();
   return true;
-}, ${JSON.stringify(options)})`);
-const returnFocus = (page) => fixture(page, "element.returnFocusFromAd()");
-const focusedIn = (page) => fixture(page, "(element.shadowRoot.activeElement?.id || element.shadowRoot.activeElement?.getAttribute('data-control'))"
-  + " ?? element.shadowRoot.activeElement?.getAttribute('part') ?? document.activeElement?.id");
+}, handOptions), options);
+const returnFocus = (page) => fixture(page, ({ element }) => element.returnFocusFromAd());
+const focusedIn = (page) => fixture(page, ({ element }) => (element.shadowRoot.activeElement?.id || element.shadowRoot.activeElement?.getAttribute("data-control")) ?? element.shadowRoot.activeElement?.getAttribute("part") ?? document.activeElement?.id);
 
 test("focus moves to the ad for keyboard users and returns to where it was", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
@@ -2390,8 +2500,10 @@ test("on the tv layout an unfocused page hands focus to the ad and ArrowUp asks 
     assert.equal(await focusedIn(page), "skip");
     assert.equal(await returnFocus(page), true);
     assert.equal(await focusedIn(page), "root");
-    await fixture(page, "(globalThis.fixture.requests = 0, element.addEventListener('adfocusrequest', (event) => {"
-      + " globalThis.fixture.requests += 1; if (globalThis.fixture.accept) event.preventDefault(); }), 0)");
+    await fixture(page, ({ element }) => {
+      globalThis.fixture.requests = 0;
+      element.addEventListener("adfocusrequest", (event) => { globalThis.fixture.requests += 1; if (globalThis.fixture.accept) event.preventDefault(); });
+    });
     const requests = () => page.evaluate(() => globalThis.fixture.requests);
     await clearCalls(page);
     await page.keyboard.press("ArrowUp");

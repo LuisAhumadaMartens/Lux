@@ -155,6 +155,24 @@ bool IsControlsTransition(AnimationSlot slot) {
          slot == AnimationSlot::kControlsHide;
 }
 
+struct Playback {
+  bool at_end = false;
+  bool reduced = false;
+};
+
+Playback PlaybackFor(AnimationSlot slot, const UiState& state,
+                     const UiConfig& config) {
+  if (AnimationGivesWay(state)) {
+    return {.at_end = true, .reduced = false};
+  }
+  if (!MotionReduced(state, config)) {
+    return {.at_end = false, .reduced = false};
+  }
+  const bool variant =
+      (config.reduced_animation_slots & AnimationSlotBit(slot)) != 0;
+  return {.at_end = !variant, .reduced = variant};
+}
+
 bool MayStart(AnimationSlot slot, const UiState& next) {
   if (RunsHidden(slot)) {
     return true;
@@ -192,10 +210,10 @@ void StartAnimations(UiState& next, const UiState& previous,
   CollectScrub(previous, next, found);
   CollectInput(previous, input, found);
   CollectError(previous, next, found);
-  const bool give_way = AnimationGivesWay(next);
-  if (give_way) {
+  if (AnimationGivesWay(next)) {
     for (AnimationStart& pending : next.animations) {
       pending.at_end = true;
+      pending.reduced = false;
     }
   }
   for (Candidate& candidate : found) {
@@ -206,11 +224,13 @@ void StartAnimations(UiState& next, const UiState& previous,
     if (next.animations.size() >= kMaxPendingAnimations) {
       next.animations.erase(next.animations.begin());
     }
+    const Playback playback = PlaybackFor(candidate.slot, next, config);
     next.animations.push_back(AnimationStart{.sequence = next.next_animation++,
                                              .slot = candidate.slot,
                                              .direction = candidate.direction,
                                              .mirrored = candidate.mirrored,
-                                             .at_end = give_way,
+                                             .at_end = playback.at_end,
+                                             .reduced = playback.reduced,
                                              .at_us = now_us,
                                              .control = candidate.control,
                                              .from = std::move(candidate.from),
@@ -221,10 +241,12 @@ void StartAnimations(UiState& next, const UiState& previous,
 std::vector<AnimationLoop> RunningAnimationLoops(const UiState& state,
                                                  const UiConfig& config) {
   std::vector<AnimationLoop> loops;
-  const bool give_way = AnimationGivesWay(state);
   const auto add = [&](AnimationSlot slot) {
     if ((config.animated_slots & AnimationSlotBit(slot)) != 0) {
-      loops.push_back(AnimationLoop{.slot = slot, .static_icon = give_way});
+      const Playback playback = PlaybackFor(slot, state, config);
+      loops.push_back(AnimationLoop{.slot = slot,
+                                    .static_icon = playback.at_end,
+                                    .reduced = playback.reduced});
     }
   };
   if (const auto* loading = std::get_if<playback::Loading>(&state.playback);

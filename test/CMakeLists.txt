@@ -309,6 +309,8 @@ set_tests_properties(
   PROPERTIES LABELS cxx_probe)
 
 add_subdirectory(build/layering)
+add_subdirectory(penumbra_android_audio)
+add_subdirectory(penumbra_android_video)
 add_subdirectory(penumbra_conformance)
 add_subdirectory(penumbra_interface)
 if(LUX_PORT STREQUAL "desktop")
@@ -364,6 +366,7 @@ if(LUX_PORT STREQUAL "desktop")
 endif()
 add_subdirectory(penumbra_protocol)
 add_subdirectory(penumbra_reference_player)
+add_subdirectory(penumbra_android)
 add_subdirectory(penumbra_web)
 
 add_subdirectory(umbra/base)

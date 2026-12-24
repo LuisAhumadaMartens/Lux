@@ -7,12 +7,11 @@
 
 namespace lux::desktop_ui {
 
-inline constexpr int kIconAtlasSize = 512;
-inline constexpr int kIconCellSize = 64;
 inline constexpr int kIconCellsPerRow = 8;
-inline constexpr int kIconGlyphSize = 48;
-inline constexpr float kIconSdfSpread = 8.0F;
-inline constexpr float kIconGridUnits = 24.0F;
+inline constexpr int kIconCellPadding = 4;
+inline constexpr int kIconGridUnits = 24;
+inline constexpr int kIconSupersample = 2;
+inline constexpr int kIconMaxDensity = 4;
 
 inline constexpr int kGlyphAtlasSize = 1024;
 inline constexpr int kGlyphPadding = 1;

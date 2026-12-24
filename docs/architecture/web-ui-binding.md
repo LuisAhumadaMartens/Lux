@@ -64,19 +64,23 @@ calls `takeFrame()`, and when at least one section changed it raises one `frame`
 returned `{ changed, versions, now }`.
 
 - `changed` is the bit mask of `lux_ui_frame.changed_sections`. Bit `LuxUiSection.MODES` is set when the modes
-  section changed. The first frame sets all six of these bits and the bit of the size section
-  (`LuxUiSizeSection.SIZE`).
-- `versions` holds the six view model section versions and `now` the machine clock at the take, in microseconds. The
-  binding asks for a frame of every section, because the size section follows the theme sections
-  (`LuxUiThemeSection`). It reads no theme section until the web renderer draws themes. A binding built against fewer
-  sections works unchanged: the C ABI writes only the versions that fit.
+  section changed. The first frame sets the bits of the six view model sections, of the `layout` and `progress`
+  sections (`LuxUiViewSection`) and of the size section (`LuxUiSizeSection.SIZE`).
+- `versions` holds one version for each section number and `now` the machine clock at the take, in microseconds. The
+  theme sections (`LuxUiThemeSection`) stay at version zero until a theme is attached, and `section()` does not read them
+  until the web renderer does. A binding built against fewer sections works unchanged: the C ABI writes only the
+  versions that fit.
 - `takeFrame()` can also be called directly. It takes the snapshot, so a frame that the app took itself is
   not reported again by the scheduled one.
 - Options `requestFrame`, `cancelFrame` and `clock` replace `requestAnimationFrame`, `cancelAnimationFrame` and
   `performance.now()`. A host without `requestAnimationFrame` and no `requestFrame` option takes frames only when
   asked.
 
-`section(name)` returns the parsed section of the last taken frame. The result is cached per version, so a section
+`reportContexts({ scheme, contrast, density, motion, dynamicRange })` passes the renderer's contexts to
+`lux_ui_report_contexts`. A member that is left out takes its zero value: dark, standard, desktop, full and SDR.
+
+`section(name)` returns the parsed section of the last taken frame, for the six view model names, `layout`, `progress` and `size`. The result is
+cached per version, so a section
 that did not change is not read or parsed again, and the same object comes back. Treat it as read-only. A read
 before the first `takeFrame` throws with status 1. `section("size")` reads the preferred aspect ratio of the
 [size section](ui-projection.md#size-section).
@@ -87,11 +91,13 @@ renderer computes the playhead between frames from `section("seek_bar").playhead
 
 ## Types and the constant tables
 
-`web/lux_ui.d.mts` declares the six view model sections, the size section, the frame, the effect detail, and the
+`web/lux_ui.d.mts` declares the eight view model sections, the size section, the frame, the effect detail, and the
 options. The sections are written
 by hand from the section documents in [UI projection](ui-projection.md#section-documents).
 Menus use `modes.rtl`. Controls and sliders use `modes.control_bar_rtl`, which is absent from older sections
-whose control bars always ran left to right.
+whose control bars always ran left to right. `modes.video_fit` is absent from older sections too and means `contain`.
+The element sets `data-fit` on its root from it, and the stylesheet gives the `video`, the `canvas` and the poster
+`object-fit` of `contain`, `cover` or `fill` to match.
 `web/lux_ui_schema.mjs` holds the same shapes as run-time schemas. It is a test helper and is not part of the SDK.
 
 `LuxUiIntent`, `LuxUiSection`, `LuxUiLayout`, `LuxUiPresentation`, `LuxUiDirection` and `LuxUiEffect` repeat the
