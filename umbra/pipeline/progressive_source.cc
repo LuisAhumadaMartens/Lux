@@ -172,7 +172,11 @@ class ProgressiveSource::Impl final
         },
         [this](std::shared_ptr<const demux::SeekMap> seek_map) {
           seek_map_ = std::move(seek_map);
-          MaybeOpen();
+          if (opened_) {
+            RefineDuration();
+          } else {
+            MaybeOpen();
+          }
         },
         [this](penumbra::EncodedSample sample) {
           const uint32_t track_id = sample.track_id;
@@ -257,6 +261,20 @@ class ProgressiveSource::Impl final
     }
     opened_ = true;
     sink_->OnOpened(std::move(description));
+  }
+
+  void RefineDuration() const {
+    if (sink_ == nullptr || !seek_map_->RefinesDuration() ||
+        !seek_map_->Duration().is_finite()) {
+      return;
+    }
+    const auto duration = penumbra::MediaTime::FromMicroseconds(
+        seek_map_->Duration().InMicroseconds());
+    sink_->OnDurationChanged(duration);
+    if (sink_ != nullptr && seek_map_->IsSeekable()) {
+      sink_->OnSeekableRangeChanged(
+          SeekableRange{.start = penumbra::MediaTime::Zero(), .end = duration});
+    }
   }
 
   bool HandleStepInterruption() {

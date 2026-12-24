@@ -21,15 +21,37 @@ extern "C" {
 #define LUX_PLAY_ABORT 3
 
 #define LUX_UI_VIEW_MODEL_SECTION_COUNT 6U
-#define LUX_UI_SECTION_COUNT 11U
+#define LUX_UI_SECTION_COUNT 13U
 #define LUX_TIMED_METADATA_EMSG 0U
 #define LUX_TIMED_METADATA_ID3 1U
 #define LUX_AD_RESTRICTION_SEEK 0U
 #define LUX_AD_RESTRICTION_PLAYBACK_RATE 1U
+#define LUX_HTTP_METHOD_GET 0U
+#define LUX_HTTP_METHOD_HEAD 1U
+#define LUX_HTTP_METHOD_POST 2U
+#define LUX_HTTP_REQUEST_MANIFEST 0U
+#define LUX_HTTP_REQUEST_LICENCE 1U
+#define LUX_HTTP_REQUEST_INIT 2U
+#define LUX_HTTP_REQUEST_MEDIA 3U
+#define LUX_HTTP_REQUEST_PREFETCH 4U
+#define LUX_HTTP_PRIORITY_LOW 0U
+#define LUX_HTTP_PRIORITY_NORMAL 1U
+#define LUX_HTTP_PRIORITY_HIGH 2U
+#define LUX_HTTP_PROTOCOL_UNKNOWN 0U
+#define LUX_HTTP_PROTOCOL_1_0 1U
+#define LUX_HTTP_PROTOCOL_1_1 2U
+#define LUX_HTTP_PROTOCOL_2 3U
+#define LUX_HTTP_PROTOCOL_3 4U
+#define LUX_HTTP_FAILURE_CONNECTION 0U
+#define LUX_HTTP_FAILURE_TIMEOUT 1U
+#define LUX_HTTP_FAILURE_TLS 2U
+#define LUX_HTTP_FAILURE_REDIRECT 3U
+#define LUX_HTTP_FAILURE_INVALID_REQUEST 4U
 
 typedef uint64_t lux_handle;
 typedef uint64_t lux_track_handle;
 typedef uint64_t lux_ui_handle;
+typedef uint64_t lux_http_handle;
 
 typedef struct lux_queue_entry {
   uint32_t struct_size;
@@ -204,11 +226,62 @@ typedef struct lux_version_info {
   uint32_t supported_version;
 } lux_version_info;
 
+typedef struct lux_http_header {
+  const char* name;
+  size_t name_size;
+  const char* value;
+  size_t value_size;
+} lux_http_header;
+
+typedef struct lux_http_request {
+  uint32_t struct_size;
+  uint32_t method;
+  uint32_t request_class;
+  uint32_t priority;
+  const char* url;
+  size_t url_size;
+  const lux_http_header* headers;
+  size_t header_count;
+  const uint8_t* body;
+  size_t body_size;
+  uint64_t range_offset;
+  uint64_t range_length;
+  uint8_t has_range;
+  uint8_t has_range_length;
+  uint8_t include_credentials;
+  uint8_t allow_https_downgrade;
+  uint32_t max_redirects;
+  uint32_t connect_timeout_ms;
+} lux_http_request;
+
+typedef struct lux_http_response {
+  uint32_t struct_size;
+  uint32_t status;
+  uint32_t protocol;
+  uint32_t buffered;
+  const char* final_url;
+  size_t final_url_size;
+  const lux_http_header* headers;
+  size_t header_count;
+} lux_http_response;
+
+typedef struct lux_http_transport {
+  uint32_t struct_size;
+  void* user_data;
+  void (*start)(void* user_data, lux_http_handle request,
+                const lux_http_request* description);
+  void (*cancel)(void* user_data, lux_http_handle request);
+  void (*pause)(void* user_data, lux_http_handle request);
+  void (*resume)(void* user_data, lux_http_handle request);
+  void (*release)(void* user_data);
+} lux_http_transport;
+
 typedef struct lux_player_config {
   uint32_t struct_size;
   void (*notify)(void* user_data);
   void* user_data;
   uint32_t headless;
+  const lux_http_transport* http_transport;
 } lux_player_config;
 
 typedef struct lux_error_info {
@@ -246,6 +319,15 @@ typedef struct lux_ui_config {
   uint32_t layout;
   uint32_t right_to_left;
 } lux_ui_config;
+
+typedef struct lux_ui_contexts {
+  uint32_t struct_size;
+  uint32_t scheme;
+  uint32_t contrast;
+  uint32_t density;
+  uint32_t motion;
+  uint32_t dynamic_range;
+} lux_ui_contexts;
 
 typedef struct lux_ui_intent {
   uint32_t struct_size;
@@ -294,6 +376,12 @@ lux_status lux_negotiate_version(lux_version_info* info);
 lux_status lux_player_create(const lux_player_config* config,
                              lux_handle* player);
 lux_status lux_player_destroy(lux_handle player);
+lux_status lux_http_request_respond(lux_http_handle request,
+                                    const lux_http_response* response);
+lux_status lux_http_request_receive(lux_http_handle request,
+                                    const uint8_t* data, size_t size);
+lux_status lux_http_request_finish(lux_http_handle request);
+lux_status lux_http_request_fail(lux_http_handle request, uint32_t failure);
 lux_status lux_player_get_source(lux_handle player, char* source,
                                  size_t* source_size);
 lux_status lux_player_set_source(lux_handle player, const char* source,
@@ -474,6 +562,9 @@ lux_status lux_ui_dispatch_key(lux_ui_handle ui, const char* key,
                                size_t key_size, uint8_t* handled);
 lux_status lux_ui_notify_presentation(lux_ui_handle ui, uint32_t presentation);
 lux_status lux_ui_report_gamut(lux_ui_handle ui, uint32_t gamut);
+lux_status lux_ui_report_contexts(lux_ui_handle ui,
+                                  const lux_ui_contexts* contexts);
+
 lux_status lux_ui_report_ad_event(lux_ui_handle ui,
                                   const lux_ui_ad_event* event);
 lux_status lux_ui_take_frame(lux_ui_handle ui, lux_ui_frame* frame);

@@ -7,6 +7,8 @@
 #include <ios>
 #include <iterator>
 #include <map>
+#include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -21,6 +23,7 @@
 #include "manifest_test_support.h"
 #include "penumbra/desktop/openssl_crypto_provider.h"
 #include "penumbra/interface/crypto_provider.h"
+#include "subset_font_support.h"
 #include "theme_tool.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/bundle.h"
@@ -34,6 +37,7 @@ namespace {
 
 namespace theme = umbra::theme;
 namespace base = umbra::base;
+using subset_testing::SubsetFontSpec;
 using theme::corpus_testing::CorpusCase;
 using theme::corpus_testing::LoadCorpus;
 using theme::corpus_testing::Materialise;
@@ -230,6 +234,117 @@ TEST_F(ThemeToolTest,
   EXPECT_EQ(stored.substr(0, 4), "wOF2");
   EXPECT_NE(stored, files.at("fonts/example-sans-variable.woff2"));
   EXPECT_EQ(Run({"check", output}).status, kExitOk);
+}
+
+std::string SubsetFace(const SubsetFontSpec& spec) {
+  return EncodeWoff2(subset_testing::SubsetFont(spec)).value_or("");
+}
+
+std::string RuntimeSfnt(const std::string& stored) {
+  const std::unique_ptr<theme::FontSanitiser> sanitiser =
+      theme::CreateOpenTypeSanitiser();
+  return sanitiser->Sanitise(stored, theme::FontMode::kRuntime).bytes;
+}
+
+TEST_F(ThemeToolTest, PackSubsetsTheFaceToTheDeclaredRangesAndKeepsTnum) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] = SubsetFace(SubsetFontSpec{});
+  const std::string output = (root_ / "subset.luxtheme").string();
+  const Outcome packed =
+      Run({"pack", Folder("subsetpack", files).string(), "-o", output});
+  ASSERT_EQ(packed.status, kExitOk) << packed.err;
+  std::vector<theme::Diagnostic> diagnostics;
+  const auto unpacked = theme::UnpackBundle(ReadBytes(output), diagnostics);
+  ASSERT_TRUE(unpacked.has_value());
+  const subset_testing::OpenFont stored(
+      RuntimeSfnt(unpacked->at("fonts/example-sans-variable.woff2")));
+  EXPECT_EQ(stored.Unicodes(), (std::set<std::uint32_t>{0x41, 0x42, 0xE9}));
+  EXPECT_EQ(stored.Features(), (std::set<std::string>{"tnum"}));
+  EXPECT_EQ(Run({"check", output}).status, kExitOk);
+}
+
+TEST_F(ThemeToolTest, PackingTwiceGivesByteIdenticalSubsetFonts) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] = SubsetFace(SubsetFontSpec{});
+  const std::string folder = Folder("subsettwice", files).string();
+  const std::string first = (root_ / "one.luxtheme").string();
+  const std::string second = (root_ / "two.luxtheme").string();
+  ASSERT_EQ(Run({"pack", folder, "-o", first}).status, kExitOk);
+  ASSERT_EQ(Run({"pack", folder, "-o", second}).status, kExitOk);
+  EXPECT_FALSE(ReadBytes(first).empty());
+  EXPECT_EQ(ReadBytes(first), ReadBytes(second));
+}
+
+TEST_F(ThemeToolTest, PackReportsAReservedFontNameTheSubsetStillCarries) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] = SubsetFace(SubsetFontSpec{
+      .copyright = "Copyright 2026. With Reserved Font Name \"Example Sans\".",
+      .family = "Example Sans",
+      .padding_glyphs = 0,
+      .padding_points = 0});
+  const std::string folder = Folder("reserved", files).string();
+  const std::string output = (root_ / "reserved.luxtheme").string();
+  const Outcome loose = Run({"pack", folder, "-o", output});
+  EXPECT_EQ(loose.status, kExitOk) << loose.err;
+  EXPECT_NE(loose.err.find("warning [theme.font.reserved_name]"),
+            std::string::npos)
+      << loose.err;
+  EXPECT_NE(loose.err.find("Example Sans"), std::string::npos) << loose.err;
+  const Outcome strict = Run(
+      {"pack", "--strict", folder, "-o", (root_ / "strict.luxtheme").string()});
+  EXPECT_EQ(strict.status, kExitRejected);
+}
+
+TEST_F(ThemeToolTest, PackIgnoresAReservedNameTheFontNoLongerUses) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] = SubsetFace(SubsetFontSpec{
+      .copyright = "Copyright 2026. With Reserved Font Name \"Example Sans\".",
+      .family = "Lux Sans",
+      .padding_glyphs = 0,
+      .padding_points = 0});
+  const Outcome outcome =
+      Run({"pack", "--strict", Folder("renamed", files).string(), "-o",
+           (root_ / "renamed.luxtheme").string()});
+  EXPECT_EQ(outcome.status, kExitOk) << outcome.err;
+  EXPECT_EQ(outcome.err.find("theme.font.reserved_name"), std::string::npos);
+}
+
+TEST_F(ThemeToolTest, StrictCheckRejectsFontsOverTheOfficialBudget) {
+  Edit(manifest_, "set", "/fonts/text/faces/0/file",
+       base::JsonValue{"fonts/example-sans.ttf"});
+  Edit(manifest_, "set", "/fonts/text/unicodeRanges",
+       Parse(R"(["U+0020-007E","U+1000-1FFF"])"));
+  theme::ThemeFiles files = Files(PassingColours());
+  files.erase("fonts/example-sans-variable.woff2");
+  files["fonts/example-sans.ttf"] =
+      subset_testing::SubsetFont(SubsetFontSpec{.copyright = "Copyright 2026",
+                                                .family = "Example Sans",
+                                                .padding_glyphs = 600,
+                                                .padding_points = 60});
+  ASSERT_LE(files.at("fonts/example-sans.ttf").size(),
+            theme::kMaxFontFaceBytes);
+  const std::string folder = Folder("heavy", files).string();
+  EXPECT_EQ(Run({"check", folder}).status, kExitOk);
+  const Outcome strict = Run({"check", "--strict", folder});
+  EXPECT_EQ(strict.status, kExitRejected);
+  EXPECT_NE(strict.err.find("theme.limit.fonts.official"), std::string::npos)
+      << strict.err;
+}
+
+TEST_F(ThemeToolTest, PackingShrinksHeavyFontsBelowTheOfficialBudget) {
+  Edit(manifest_, "set", "/fonts/text/faces/0/file",
+       base::JsonValue{"fonts/example-sans.ttf"});
+  theme::ThemeFiles files = Files(PassingColours());
+  files.erase("fonts/example-sans-variable.woff2");
+  files["fonts/example-sans.ttf"] =
+      subset_testing::SubsetFont(SubsetFontSpec{.copyright = "Copyright 2026",
+                                                .family = "Example Sans",
+                                                .padding_glyphs = 600,
+                                                .padding_points = 60});
+  const Outcome packed =
+      Run({"pack", "--strict", Folder("heavypack", files).string(), "-o",
+           (root_ / "heavy.luxtheme").string()});
+  EXPECT_EQ(packed.status, kExitOk) << packed.err;
 }
 
 TEST_F(ThemeToolTest, CheckingABundleWithAHintedFontRejectsIt) {
@@ -631,6 +746,11 @@ TEST_F(LottieImportTest, FeaturesAThemeCannotPlayAreRejectedByName) {
        "image layers"},
       {"text layer", "set", "/layers/0/ty", "5", "lottie.layer.type",
        "text layers"},
+      {"layer type out of range", "set", "/layers/0/ty", "4e93",
+       "lottie.layer.type", "use shape layers"},
+      {"gradient stop count out of range", "set", "/layers/0/shapes/0/it/1",
+       R"({"ty":"gf","g":{"p":4e93,"k":{"a":0,"k":[0,0,0,0]}}})",
+       "lottie.gradient", "no stops"},
       {"precomposition", "set", "/layers/0/ty", "0", "lottie.layer.type",
        "precomposition layers"},
       {"matte", "set", "/layers/0/tt", "1", "lottie.matte", "mattes"},

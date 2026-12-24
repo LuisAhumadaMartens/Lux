@@ -154,8 +154,9 @@ failed the climb check. Big Buck Bunny passed.
 of the selected rendition and the link delivers each emission unit in 4 KiB reads at the throughput of the trace.
 The LL-DASH model fetches one two-second segment per request in 200 ms CMAF chunks. The LL-HLS model fetches 500 ms
 parts, each emitted in two 250 ms units. The estimator is fed either the whole request (`request`) or the bursts found
-by `MeasureActiveTransfer` with the default `abr.ll` values (`burst`). The policy uses a three-second buffer, a one-second
-up-switch buffer and a two-second minimum switch interval, the small thresholds of low-latency playback.
+by `MeasureActiveTransfer` with the default `abr.ll` values (`burst`). The policy runs with its default configuration,
+a three-second buffer and a three-second target latency, so it applies the [live thresholds](abr-decisions.md#live-streams)
+that playback applies.
 
 `low_latency_simulation_test.cc` runs both protocols on a trace that steps from 1.2 to 8 Mbps at 30 s. With burst
 estimation the policy reaches the top rendition within 30 s of the step and each segment completes within half a second
@@ -175,7 +176,7 @@ after each segment.
   the target, and the policy settles on a rendition the link sustains.
 - A collapse from 8 to 1.2 Mbps costs at most two seconds of stalls in total, never raises the latency by more than two
   seconds, and ends within 300 ms of the target. The policy needs one segment to notice the drop, so a collapse of more
-  than about a factor of five cannot be stall-free. The measured figures are about 1.5 s (LL-DASH) and 1.7 s (LL-HLS) of
+  than about a factor of five cannot be stall-free. The measured figures are about 1.4 s (LL-DASH) and 1.6 s (LL-HLS) of
   stalls.
 - The committed step drop, oscillation and ramp traces stall for at most 100 ms and never raise the latency by more
   than 100 ms.

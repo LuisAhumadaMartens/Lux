@@ -253,6 +253,33 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   return config;
 }
 
+std::string UiLayoutOverride(const player::Player& player, ui::Layout layout) {
+  const settings::Snapshot snapshot =
+      player::internal::SettingsAccess::Snapshot(player.settings());
+  switch (layout) {
+    case ui::Layout::kDesktop:
+      return snapshot.Get(settings::kUiLayoutDesktop);
+    case ui::Layout::kMobile:
+      return snapshot.Get(settings::kUiLayoutMobile);
+    case ui::Layout::kTv:
+      return snapshot.Get(settings::kUiLayoutTv);
+  }
+  return {};
+}
+
+std::optional<bool> UiReducedMotionOverride(const player::Player& player) {
+  switch (player::internal::SettingsAccess::Snapshot(player.settings())
+              .Get(settings::kUiMotionReduce)) {
+    case settings::UiMotionReduce::kAlways:
+      return true;
+    case settings::UiMotionReduce::kNever:
+      return false;
+    case settings::UiMotionReduce::kPlatform:
+      break;
+  }
+  return std::nullopt;
+}
+
 bool IsUiConfigSetting(std::string_view key) {
   return key.starts_with("ui.") || key.starts_with("ads.ui.") ||
          key == "playback.seek.default_mode";

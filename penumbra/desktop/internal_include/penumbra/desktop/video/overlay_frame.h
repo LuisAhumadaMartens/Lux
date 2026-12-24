@@ -80,6 +80,7 @@ class OverlaySource {
   virtual ~OverlaySource() = default;
   virtual absl::StatusOr<OverlayFrame> BuildOverlay(
       const OverlayTargetInfo& target) = 0;
+  virtual void DiscardOverlay() {}
 };
 
 inline constexpr uint32_t kOverlayVerticesPerTriangle = 3;

@@ -119,7 +119,7 @@ export function createCanvasStampReader(options = {}) {
         return staleFrame;
       }
       const image = options.drawVideoElement ? video : captured ?? video;
-      context.drawImage(image, 0, 0, width >> 1, height >> 1, 0, 0, size, size);
+      context.drawImage(image, 0, 0, (size * width) / (width >> 1), (size * height) / (height >> 1));
     } finally {
       captured?.close();
     }

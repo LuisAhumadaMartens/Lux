@@ -531,6 +531,7 @@ absl::StatusOr<OverlayFrame> GpuPresenter::BuildOverlayFrame(
     return frame.status();
   }
   if (absl::Status status = ValidateOverlayFrame(*frame, info); !status.ok()) {
+    overlay_source_->DiscardOverlay();
     return status;
   }
   const SDL_GPUTextureFormat overlay_format = target.output == HdrOutput::kHdr10
@@ -539,6 +540,7 @@ absl::StatusOr<OverlayFrame> GpuPresenter::BuildOverlayFrame(
   if (absl::Status status =
           overlay_renderer_->Prepare(commands, *frame, overlay_format);
       !status.ok()) {
+    overlay_source_->DiscardOverlay();
     return status;
   }
   return frame;

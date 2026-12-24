@@ -18,6 +18,7 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/layout.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
@@ -492,18 +493,40 @@ base::JsonValue SurfacesBody(const ResolvedTheme& theme) {
 class ResolverFeed final : public ThemeFeed {
  public:
   ResolverFeed(std::unique_ptr<ThemeResolver> resolver, Selection selection)
-      : resolver_(std::move(resolver)), selection_(std::move(selection)) {}
+      : resolver_(std::move(resolver)),
+        selection_(std::move(selection)),
+        defaults_(selection_.contexts),
+        layouts_(resolver_->Layouts()) {}
 
-  bool SelectPalette(Palette palette,
-                     std::vector<Diagnostic>& diagnostics) override {
+  bool Select(Palette palette, const Contexts& contexts,
+              std::vector<Diagnostic>& diagnostics) override {
     Selection next = selection_;
     next.palette = palette;
+    next.contexts = contexts;
+    const std::vector<std::string>& schemes = resolver_->Schemes();
+    if (!schemes.empty() &&
+        std::ranges::find(schemes, contexts.scheme) == schemes.end()) {
+      next.contexts.scheme = schemes.front();
+    }
     if (!resolver_->Select(next, diagnostics)) {
       return false;
     }
     selection_ = std::move(next);
     bodies_ = ProjectTheme(*resolver_->Current());
     return true;
+  }
+
+  [[nodiscard]] std::shared_ptr<const ThemeLayout> SelectLayout(
+      std::string_view layout_class, std::string_view requested,
+      std::vector<Diagnostic>& diagnostics) override {
+    if (!layouts_.Select(layout_class, requested, diagnostics)) {
+      return nullptr;
+    }
+    return layouts_.Current();
+  }
+
+  [[nodiscard]] const Contexts& DefaultContexts() const override {
+    return defaults_;
   }
 
   [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
@@ -515,6 +538,8 @@ class ResolverFeed final : public ThemeFeed {
  private:
   std::unique_ptr<ThemeResolver> resolver_;
   Selection selection_;
+  Contexts defaults_;
+  LayoutSelector layouts_;
   SectionBodies bodies_;
 };
 
@@ -579,9 +604,10 @@ std::unique_ptr<ThemeFeed> MakeThemeFeed(
     return nullptr;
   }
   const Palette palette = selection.palette;
+  const Contexts contexts = selection.contexts;
   auto feed =
       std::make_unique<ResolverFeed>(std::move(resolver), std::move(selection));
-  if (!feed->SelectPalette(palette, diagnostics)) {
+  if (!feed->Select(palette, contexts, diagnostics)) {
     return nullptr;
   }
   return feed;
