@@ -1,4 +1,4 @@
-#include "penumbra/apple/http_byte_stream_provider.h"
+#include "penumbra/http_stream/http_byte_stream_provider.h"
 
 #include <algorithm>
 #include <array>
@@ -23,7 +23,7 @@
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/stream_provider.h"
 
-namespace penumbra::apple {
+namespace penumbra {
 namespace {
 
 bool ParseNumber(std::string_view text, uint64_t& number) {

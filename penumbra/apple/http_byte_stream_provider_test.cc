@@ -1,4 +1,4 @@
-#include "penumbra/apple/http_byte_stream_provider.h"
+#include "penumbra/http_stream/http_byte_stream_provider.h"
 
 #include <array>
 #include <chrono>

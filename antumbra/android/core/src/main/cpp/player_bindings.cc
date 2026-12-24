@@ -1,3 +1,5 @@
+#include <android/native_window.h>
+#include <android/native_window_jni.h>
 #include <jni.h>
 
 #include <array>
@@ -557,6 +559,23 @@ jbyteArray PollEntry(JNIEnv* env, jclass, jlong handle, jlongArray longs,
   return NewBytes(env, detail.data(), detail.size());
 }
 
+void SetVideoSurface(JNIEnv* env, jclass, jlong handle, jobject surface) {
+  ANativeWindow* window = nullptr;
+  if (surface != nullptr) {
+    window = ANativeWindow_fromSurface(env, surface);
+    if (window == nullptr) {
+      ThrowStatus(env, LUX_STATUS_INVALID_ARGUMENT);
+      return;
+    }
+  }
+  const lux_status status =
+      lux_player_set_video_output(ToHandle(handle), window);
+  if (window != nullptr) {
+    ANativeWindow_release(window);
+  }
+  Check(env, status);
+}
+
 }
 
 bool RegisterPlayerBindings(JNIEnv* env) {
@@ -572,6 +591,8 @@ bool RegisterPlayerBindings(JNIEnv* env) {
       {"errorCodes", "()[I", reinterpret_cast<void*>(&ErrorCodes)},
       {"create", "(Ljava/lang/Runnable;Z)J", reinterpret_cast<void*>(&Create)},
       {"destroy", "(J)V", reinterpret_cast<void*>(&Destroy)},
+      {"setVideoSurface", "(JLandroid/view/Surface;)V",
+       reinterpret_cast<void*>(&SetVideoSurface)},
       {"getSource", "(J)[B",
        reinterpret_cast<void*>(&GetString<lux_player_get_source>)},
       {"setSource", "(J[B)V",

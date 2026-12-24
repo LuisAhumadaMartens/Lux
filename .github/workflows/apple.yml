@@ -21,6 +21,7 @@ on:
       - tools/ci/classify_apple.py
       - tools/ci/require_apple_jobs.py
       - penumbra/apple/**
+      - penumbra/http_stream/**
       - penumbra/interface/**
       - test/api_conformance/ad_timelines/**
       - test/api_conformance/traces/**

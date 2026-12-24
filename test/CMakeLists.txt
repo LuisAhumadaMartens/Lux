@@ -311,6 +311,7 @@ set_tests_properties(
 add_subdirectory(build/layering)
 add_subdirectory(penumbra_android_audio)
 add_subdirectory(penumbra_android_video)
+add_subdirectory(penumbra_android_port)
 add_subdirectory(penumbra_conformance)
 add_subdirectory(penumbra_interface)
 if(LUX_PORT STREQUAL "desktop")

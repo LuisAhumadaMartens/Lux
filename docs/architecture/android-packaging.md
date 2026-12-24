@@ -39,9 +39,9 @@ boundaries. AGP packages `libc++_shared.so` next to `liblux.so`.
 
 ## How the native build works
 
-`externalNativeBuild` points AGP at the repository's root `CMakeLists.txt`, with `LUX_PORT=none` because Android
-has no Penumbra port yet, and builds only the `lux_android_jni` target. The target links `umbra::c_api` and exports
-one JNI function for now, `Lux.apiVersion()`; the full binding is issue #182. Bionic's `iconv` has no Shift JIS or GB18030
+`externalNativeBuild` points AGP at the repository's root `CMakeLists.txt`, with `LUX_PORT=android`, and builds the
+`lux_android_jni` target. The target links `umbra::c_api` and the [Android port](android-port.md); the JNI bindings
+are described in [Android JNI bindings](android-jni.md). Bionic's `iconv` has no Shift JIS or GB18030
 tables, so the subtitle charset converter for Android declines every conversion until the Android port supplies an ICU4J
 backed one. The build sets
 `CMAKE_CXX_SCAN_FOR_MODULES=OFF`, as the host presets do: the project uses no C++ modules, and CMake's module scan would
@@ -203,8 +203,6 @@ The `android-aar` job fails when `lux-core-release.aar` exceeds the `size-androi
 
 ## What is not here yet
 
-- JNI bindings for tracks, text tracks, ads, timed metadata, the UI view model and surfaces; see [Android JNI bindings](android-jni.md).
-- A Penumbra Android port: the build uses `LUX_PORT=none` until MediaCodec and AudioTrack land
-  ([ADR-0044](../adr/0044-use-surfaceview-java-mediacodec-and-audiotrack-on-android.md)).
+- JNI bindings for tracks, text tracks, ads, timed metadata and the UI view model; see [Android JNI bindings](android-jni.md).
 - Code in `:compose` and `:ima`.
 - Publishing to Maven Central.

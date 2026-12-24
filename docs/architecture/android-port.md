@@ -1,0 +1,60 @@
+# Android port
+
+`penumbra/android/port` builds the Penumbra `Port` for Android. It is what `LUX_PORT=android` selects, so the Kotlin
+SDK plays media through the engine. It adds no playback logic: it hands the reference player the Android components
+and hands Umbra the Android answers, as [ADR-0076](../adr/0076-draw-android-video-into-the-application-window.md)
+decides.
+
+## What it is made of
+
+| Penumbra interface | Android implementation |
+| --- | --- |
+| `PlayerFactory` | The [reference player](port-contract.md), one at a time |
+| `ComponentFactory` | [`AndroidVideoDecoder` and `AndroidVideoSink`](android-video.md), [`AndroidAudioDecoder` and `AndroidAudioSink`](android-audio.md) |
+| `CapabilityProvider` | [`AndroidCapabilityProvider`](android-capabilities.md), with punch-out as the only video output mode |
+| `HttpTransportProvider` | [`AndroidHttpTransport`](android-networking.md), or the transport the embedder passes in |
+| `StreamProviderCatalogue` | `HttpByteStreamProvider` from `penumbra/http_stream`, which the Apple port also uses |
+| `SetVideoOutput` | `AndroidVideoOutput`, which keeps the window for every player the port makes |
+
+The decoder candidates are the device's `MediaCodecList` decoders for H.264, HEVC, VP8, VP9, AV1, AAC, Opus, FLAC,
+MP3, AC-3 and E-AC-3, hardware first. Secure and tunnelled-only decoders are left out until DRM and tunnelling exist.
+The reference player's decoder chain orders, falls back and recreates them. Audio is converted by the
+`PortableAudioConverterProvider` of the reference player.
+
+`CreateAndroidPort` takes every platform object, so the host tests in `test/penumbra_android_port` build the port
+over fakes. Only `default_port.cc` uses JNI. It builds the real platform objects and is what Umbra's default player
+calls.
+
+## The Java virtual machine and the application context
+
+`JNI_OnLoad` in the SDK's native library hands the port the `JavaVM`. The port also needs an application `Context`
+for `MediaCodecList`, the display, the audio routes and the network. The core AAR declares a content provider,
+`LuxContextProvider`, that keeps the application context when the process starts, so an application initialises
+nothing. Android runs it in the main process only. In another process, creating a player fails.
+
+A player must be created from a thread that Java started, which the SDK does, because the port finds its Java classes
+through the caller's class loader.
+
+The AAR asks for `ACCESS_NETWORK_STATE`, which lets the transport notice a change of network. An application that
+plays from the network declares `INTERNET` itself.
+
+## Drawing
+
+`LuxPlayer.setVideoSurface` takes the `Surface` of a `SurfaceView` or `TextureView`. Pass `null` before the surface
+is destroyed. Without a surface the decoder keeps running into a placeholder.
+
+## What is not here yet
+
+- `file:` and `content:` sources. The port registers `http` and `https` only.
+- Encrypted streams, including HLS AES-128: the port has no `CryptoProvider`.
+- The system caption preference, which the port reports as unset.
+- A software fallback beyond the platform's own decoders.
+- A silent audio output for headless players: they play through `AudioTrack` like any other.
+- Device measurements of A/V sync, frame release and power.
+
+## Tests
+
+`penumbra_android_port_test` covers the port over fakes on the host. The instrumented tests in
+`antumbra/android/core/src/androidTest` play an MP4 and an M4A file over HTTP on each emulator of the
+[Android packages workflow](android-packaging.md), count the frames that reach an application surface and check that a
+missing file is reported.
