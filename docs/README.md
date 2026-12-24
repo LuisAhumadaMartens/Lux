@@ -25,6 +25,7 @@
 | [Ads](guides/ads.md) | The ad models, what works today, the ad settings and the controls rules during an ad |
 | [Performance](guides/performance.md) | Measure a session, choose decoders, size memory and the web bundle, and see what is not measured yet |
 | [Versioning and migration](guides/versioning-and-migration.md) | What each surface promises, how a name is retired and what to check when you upgrade |
+| [Design your own theme](guides/designing-a-theme.md) | Turn a copy of an official theme into your own: colours, layouts, icons, options, contrast, checking and packing |
 | [Animating a theme](guides/animating-a-theme.md) | The animation slots and primitives of the planned theme format, with worked examples and limits |
 | [Signing a theme](guides/signing-a-theme.md) | How a theme author will sign releases from Lux 1.0, what becomes public and what a player shows |
 | [Roadmap](roadmap.md) | Milestones M0–M11, their exit criteria and where things stand |
