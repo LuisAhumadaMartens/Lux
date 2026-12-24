@@ -16,7 +16,8 @@ class ClassifyAppleTest(unittest.TestCase):
                      "test/api_conformance/ad_timelines/client-side.timeline",
                      "test/api_conformance/traces/reload.trace",
                      "test/conformance_driver/driver.cc",
-                     "test/umbra/player_ui/caption_golden/webvtt_default.json"):
+                     "test/umbra/player_ui/caption_golden/webvtt_default.json",
+                     "test/fixtures/apple_theme/square.mp4"):
             with self.subTest(path=path):
                 self.assertTrue(is_apple_input(path))
 
