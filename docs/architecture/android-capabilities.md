@@ -18,7 +18,9 @@ show smoothly. No Android port creates it yet; the decoders (#185, #186) will.
 A decoder matches a stream when all of the following hold:
 
 - its media type matches the codec, and the container, if one is given, is one Lux demuxes;
-- it lists the stream's profile at the stream's level or higher, when the codec string carries them;
+- it lists the stream's profile at the stream's level or higher, when the codec string carries them: AVC constraint
+  flags pick the constrained profiles, a high-tier HEVC stream needs a high-tier decoder and AAC compares the audio
+  object type;
 - `VideoCapabilities` accepts the size, after rounding up to the decoder's alignment, or the channel count is within
   the audio decoder's limit;
 - it does not require secure or tunnelled playback;
@@ -31,6 +33,9 @@ reports HDR10 for PQ or HLG for HLG.
 A video answer is smooth when the decoder reaches the frame rate, a performance point covers the format where the
 device publishes any (API 29 and later), and a software decoder is not asked for more than 1080p at 60 frames per
 second. A hardware decoder is preferred and reported as power efficient.
+
+A video answer offers punch-out output only. A change of type stays on one decoder only if video keeps its NAL unit
+framing and colour, and AAC keeps its whole configuration.
 
 ## Device quirks
 

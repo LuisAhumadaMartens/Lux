@@ -71,6 +71,7 @@ std::optional<ParsedCodec> ParseAvc(
     return std::nullopt;
   }
   parsed.profile = *profile;
+  parsed.constraints = *constraints;
   parsed.level = *level;
   return parsed;
 }
@@ -101,6 +102,7 @@ std::optional<ParsedCodec> ParseHevc(
   }
   parsed.profile = *idc;
   parsed.level = *level;
+  parsed.high_tier = tier_level.front() == 'H';
   return parsed;
 }
 

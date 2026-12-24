@@ -53,6 +53,22 @@ TEST(MediaCodecProfilesTest, ComparesHevcLevelsAcrossTiers) {
   EXPECT_TRUE(Lists(0x1000, 0x10000, "hvc1.2.4.L153.B0"));
 }
 
+TEST(MediaCodecProfilesTest, HonoursAvcConstraintFlags) {
+  EXPECT_FALSE(Lists(0x10000, 0x100, "avc1.42001E"));
+  EXPECT_TRUE(Lists(0x01, 0x100, "avc1.42001E"));
+  EXPECT_TRUE(Lists(0x80000, 0x800, "avc1.640C28"));
+  EXPECT_FALSE(Lists(0x80000, 0x800, "avc1.640028"));
+  EXPECT_TRUE(Lists(0x10000, 0x02, "avc1.42F00B"));
+  EXPECT_FALSE(Lists(0x10000, 0x02, "avc1.42E00B"));
+}
+
+TEST(MediaCodecProfilesTest, RequiresAHighTierDecoderForHighTierStreams) {
+  EXPECT_FALSE(Lists(0x01, 0x10000, "hvc1.1.6.H153.B0"));
+  EXPECT_TRUE(Lists(0x01, 0x20000, "hvc1.1.6.H153.B0"));
+  EXPECT_FALSE(Lists(0x01, 0x40000, "hvc1.1.6.H153.B0"));
+  EXPECT_TRUE(Lists(0x01, 0x20000, "hvc1.1.6.L153.B0"));
+}
+
 TEST(MediaCodecProfilesTest, SeparatesVp9AndAv1BitDepths) {
   EXPECT_TRUE(Lists(0x01, 0x80, "vp09.00.41.08"));
   EXPECT_FALSE(Lists(0x01, 0x80, "vp09.02.41.10"));

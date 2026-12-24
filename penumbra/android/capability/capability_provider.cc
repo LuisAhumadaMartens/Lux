@@ -89,10 +89,15 @@ absl::Status Validate(const CapabilityRequest& request) {
 
 std::string CacheKey(const CapabilityRequest& request) {
   const StreamInfo& stream = request.stream;
-  std::string key = absl::StrCat(
-      request.mime_type, "|", stream.codec_string, "|",
-      static_cast<int>(stream.codec), "|", request.key_system, "|",
-      request.hdr_format, "|", request.encryption_scheme.has_value() ? 1 : 0);
+  std::string key;
+  for (const std::string_view text : {std::string_view(request.mime_type),
+                                      std::string_view(stream.codec_string),
+                                      std::string_view(request.key_system),
+                                      std::string_view(request.hdr_format)}) {
+    absl::StrAppend(&key, text.size(), ":", text);
+  }
+  absl::StrAppend(&key, "|", static_cast<int>(stream.codec), "|",
+                  request.encryption_scheme.has_value() ? 1 : 0);
   if (const auto* video = std::get_if<VideoInfo>(&stream.format)) {
     absl::StrAppend(&key, "|v", video->coded_width, "x", video->coded_height,
                     "x", video->display_width, "x", video->display_height, "@",
@@ -108,8 +113,12 @@ std::string CacheKey(const CapabilityRequest& request) {
 
 std::optional<reference_player::ParsedCodec> CodecOf(const StreamInfo& stream) {
   if (stream.codec_string.empty()) {
-    return reference_player::ParsedCodec{
-        .codec = stream.codec, .profile = -1, .level = -1, .bit_depth = 0};
+    return reference_player::ParsedCodec{.codec = stream.codec,
+                                         .profile = -1,
+                                         .level = -1,
+                                         .bit_depth = 0,
+                                         .constraints = 0,
+                                         .high_tier = false};
   }
   std::optional<reference_player::ParsedCodec> parsed =
       reference_player::ParseCodecString(stream.codec_string);
@@ -322,8 +331,9 @@ AndroidCapabilityProvider::MatchesLocked(
     }
     if (!video) {
       const auto* audio = std::get_if<AudioInfo>(&stream.format);
-      if (audio != nullptr && decoder.maximum_input_channels > 0 &&
-          audio->channel_count > decoder.maximum_input_channels) {
+      if (!DecoderListsCodec(decoder, *codec) ||
+          (audio != nullptr && decoder.maximum_input_channels > 0 &&
+           audio->channel_count > decoder.maximum_input_channels)) {
         continue;
       }
       matches.push_back({.decoder = &decoder, .smooth = true});
@@ -359,10 +369,11 @@ absl::StatusOr<DecodingCapability> AndroidCapabilityProvider::EvaluateLocked(
   capability.smooth = best.smooth;
   capability.power_efficient = best.decoder->hardware_accelerated ||
                                request.stream.type() == StreamType::kAudio;
-  capability.output_modes.texture = true;
   if (request.stream.type() == StreamType::kVideo) {
     capability.output_modes.punch_out = true;
     capability.preferred_output_mode = OutputMode::kPunchOut;
+  } else {
+    capability.output_modes.texture = true;
   }
   capability.accepts_fragments = false;
   return capability;
@@ -397,14 +408,23 @@ absl::StatusOr<bool> AndroidCapabilityProvider::CanChangeType(
       to.encryption_scheme || from.output_mode != to.output_mode) {
     return false;
   }
-  const bool video = from.info.type() == StreamType::kVideo;
-  const bool same_aac = from.info.type() == StreamType::kAudio &&
+  const auto* video_from = std::get_if<VideoInfo>(&from.info.format);
+  const auto* video_to = std::get_if<VideoInfo>(&to.info.format);
+  const bool video = video_from != nullptr && video_to != nullptr;
+  const bool adaptable_video =
+      video && from.info.nal_unit_framing == to.info.nal_unit_framing &&
+      video_from->color == video_to->color;
+  const auto* audio_from = std::get_if<AudioInfo>(&from.info.format);
+  const auto* audio_to = std::get_if<AudioInfo>(&to.info.format);
+  const bool same_aac = audio_from != nullptr && audio_to != nullptr &&
                         from.info.codec == CodecId::kAac &&
                         from.info.aac_framing == to.info.aac_framing &&
+                        audio_from->sample_rate == audio_to->sample_rate &&
+                        audio_from->channel_count == audio_to->channel_count &&
                         !from.info.codec_config.empty() &&
                         std::ranges::equal(from.info.codec_config.span(),
                                            to.info.codec_config.span());
-  if (!video && !same_aac) {
+  if (!adaptable_video && !same_aac) {
     return false;
   }
   CapabilityRequest before;

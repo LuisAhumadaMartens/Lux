@@ -22,6 +22,13 @@ constexpr int32_t kAvcHigh10 = 0x10;
 constexpr int32_t kAvcHigh422 = 0x20;
 constexpr int32_t kAvcHigh444 = 0x40;
 constexpr int32_t kAvcConstrainedBaseline = 0x10000;
+constexpr int32_t kAvcConstrainedHigh = 0x80000;
+
+constexpr int kAvcConstraintSet1 = 0x40;
+constexpr int kAvcConstraintSet3 = 0x10;
+constexpr int kAvcConstrainedHighSets = 0x0C;
+constexpr int kAvcLevel11 = 11;
+constexpr int kAvcLevel1b = 9;
 
 constexpr int32_t kHevcMain = 0x01;
 constexpr int32_t kHevcMain10 = 0x02;
@@ -51,6 +58,7 @@ constexpr std::array<int, 13> kHevcLevels = {30,  60,  63,  90,  93,  120, 123,
 constexpr std::array<int, 14> kVp9Levels = {10, 11, 20, 21, 30, 31, 40,
                                             41, 50, 51, 52, 60, 61, 62};
 constexpr int kMaximumAv1Level = 23;
+constexpr int32_t kHevcHighTierLevels = 0x2AAAAAA;
 
 struct ProfileSet {
   std::array<int32_t, 4> profiles = {};
@@ -62,12 +70,19 @@ std::optional<ProfileSet> AcceptedProfiles(
     case CodecId::kH264:
       switch (codec.profile) {
         case 66:
-          return ProfileSet{{kAvcBaseline, kAvcConstrainedBaseline}};
+          if ((codec.constraints & kAvcConstraintSet1) != 0) {
+            return ProfileSet{{kAvcBaseline, kAvcConstrainedBaseline}};
+          }
+          return ProfileSet{{kAvcBaseline}};
         case 77:
           return ProfileSet{{kAvcMain}};
         case 88:
           return ProfileSet{{kAvcExtended}};
         case 100:
+          if ((codec.constraints & kAvcConstrainedHighSets) ==
+              kAvcConstrainedHighSets) {
+            return ProfileSet{{kAvcHigh, kAvcConstrainedHigh}};
+          }
           return ProfileSet{{kAvcHigh}};
         case 110:
           return ProfileSet{{kAvcHigh10}};
@@ -114,6 +129,8 @@ std::optional<ProfileSet> AcceptedProfiles(
       }
       return ProfileSet{
           {kAv1Main8, kAv1Main10, kAv1Main10Hdr10, kAv1Main10Hdr10Plus}};
+    case CodecId::kAac:
+      return ProfileSet{{codec.profile}};
     default:
       return std::nullopt;
   }
@@ -132,7 +149,11 @@ std::optional<int32_t> RequiredLevel(
     const reference_player::ParsedCodec& codec) {
   switch (codec.codec) {
     case CodecId::kH264: {
-      const std::optional<int> rank = RankOf(kAvcLevels, codec.level);
+      const bool level_1b = codec.level == kAvcLevel11 &&
+                            codec.profile != 100 &&
+                            (codec.constraints & kAvcConstraintSet3) != 0;
+      const std::optional<int> rank =
+          RankOf(kAvcLevels, level_1b ? kAvcLevel1b : codec.level);
       if (!rank.has_value()) {
         return std::nullopt;
       }
@@ -143,7 +164,7 @@ std::optional<int32_t> RequiredLevel(
       if (!rank.has_value()) {
         return std::nullopt;
       }
-      return int32_t{1} << (*rank * 2);
+      return int32_t{1} << ((*rank * 2) + (codec.high_tier ? 1 : 0));
     }
     case CodecId::kVp9: {
       const std::optional<int> rank = RankOf(kVp9Levels, codec.level);
@@ -219,8 +240,10 @@ bool DecoderListsCodec(const DecoderDescription& decoder,
             listed.profile != 0 &&
             std::ranges::find(accepted->profiles, listed.profile) !=
                 accepted->profiles.end();
-        return profile_matches &&
-               (!required.has_value() || listed.level >= *required);
+        const bool tier_matches =
+            !codec.high_tier || (listed.level & kHevcHighTierLevels) != 0;
+        return profile_matches && (!required.has_value() ||
+                                   (tier_matches && listed.level >= *required));
       });
 }
 
