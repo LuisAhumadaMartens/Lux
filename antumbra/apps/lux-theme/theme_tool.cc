@@ -31,6 +31,7 @@
 #include "umbra/theme/contract.h"
 #include "umbra/theme/folder.h"
 #include "umbra/theme/font_sanitiser.h"
+#include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/theme/theme_fonts.h"
 #include "woff2_encoder.h"
