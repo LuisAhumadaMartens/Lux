@@ -3123,6 +3123,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       const TrackRestart& window) const {
     const manifest::Presentation& presentation = *config_.presentation;
     const bool dash = presentation.protocol == manifest::Protocol::kDash;
+    penumbra::MediaTime latest = window.latest;
     if (dash) {
       const manifest::Period* owner = OwningPeriod(track);
       if (owner == nullptr || window.earliest < owner->start) {
@@ -3130,8 +3131,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       }
       if (const std::optional<penumbra::MediaTime> end =
               FinitePeriodEnd(*owner);
-          end.has_value() && window.latest > *end) {
-        return false;
+          end.has_value()) {
+        if (window.earliest > *end) {
+          return false;
+        }
+        latest = std::min(latest, *end);
       }
     }
     if (presentation.type != manifest::PresentationType::kDynamic) {
@@ -3141,7 +3145,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       const auto available = manifest::DashAvailableWindow(
           presentation, WallClockNow(), utc_offset_);
       return available.ok() && window.earliest >= available->start &&
-             window.latest <= available->available_end;
+             latest <= available->available_end;
     }
     return presentation.live.has_value() &&
            window.earliest >= presentation.live->window_start &&
