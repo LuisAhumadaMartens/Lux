@@ -305,6 +305,20 @@ TEST(Mp4DemuxerProgressiveTest, ParsesDolbyVisionProfilesAndLevels) {
   }
 }
 
+TEST(Mp4DemuxerProgressiveTest, PlaysAacFromAQuickTimeSoundDescription) {
+  ProgressiveSpec spec;
+  TrackSpec audio = AacTrack(kAudioId, 10);
+  audio.codec = TestCodec::kQuickTimeAac;
+  spec.tracks = {AvcTrack(kVideoId, 8), audio};
+  const BuiltFile file = BuildProgressive(spec);
+  const Parsed parsed(file, 4096);
+  ASSERT_TRUE(parsed.result.status.ok()) << parsed.result.status;
+  ASSERT_EQ(parsed.output.streams.size(), 2U);
+  EXPECT_EQ(parsed.output.streams[1].codec, penumbra::CodecId::kAac);
+  EXPECT_EQ(parsed.output.streams[1].codec_string, "mp4a.40.2");
+  ExpectSamplesMatchFile(file, parsed.output.samples);
+}
+
 TEST(Mp4DemuxerProgressiveTest, DeliversSamplesInFileOrderWithExactTiming) {
   ProgressiveSpec spec;
   TrackSpec video = AvcTrack(kVideoId, 8);
