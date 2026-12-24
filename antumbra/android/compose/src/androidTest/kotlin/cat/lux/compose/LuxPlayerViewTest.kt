@@ -2,6 +2,9 @@ package cat.lux.compose
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -49,6 +52,29 @@ class LuxPlayerViewTest {
         compose.runOnUiThread {
             ui.close()
             player.close()
+        }
+    }
+
+    @Test
+    fun aNewStateMachineReceivesTheVideoSurface() {
+        val received = mutableListOf<LuxUi>()
+        val players = compose.runOnUiThread { List(2) { LuxPlayer(headless = true) } }
+        val machines = compose.runOnUiThread { players.map { LuxUi(it) } }
+        var shown by mutableStateOf(machines[0])
+        compose.setContent {
+            val ui = shown
+            Box(modifier = Modifier.size(360.dp, 400.dp)) {
+                LuxPlayerView(ui, onSurface = { surface -> if (surface != null) received.add(ui) })
+            }
+        }
+
+        compose.waitUntil(TIMEOUT_MILLIS) { received.lastOrNull() === machines[0] }
+        compose.runOnUiThread { shown = machines[1] }
+        compose.waitUntil(TIMEOUT_MILLIS) { received.lastOrNull() === machines[1] }
+
+        compose.runOnUiThread {
+            machines.forEach { it.close() }
+            players.forEach { it.close() }
         }
     }
 

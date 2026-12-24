@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -28,7 +29,9 @@ public fun LuxPlayerView(
     val state = rememberLuxChromeState(ui)
     Box(modifier = modifier) {
         if (onSurface != null) {
-            LuxVideoSurface(onSurface, Modifier.fillMaxSize())
+            key(ui) {
+                LuxVideoSurface(onSurface, Modifier.fillMaxSize())
+            }
         }
         LuxPlayerChrome(state, Modifier.fillMaxSize(), tokens)
     }
