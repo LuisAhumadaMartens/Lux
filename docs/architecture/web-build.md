@@ -197,6 +197,10 @@ and [#263](https://github.com/LuisAhumadaMartens/Lux/issues/263). The byte limit
 
 ## Release optimisation experiments
 
+The release link of `lux_web_bindings` passes `--converge` to Binaryen, which repeats its optimisation passes until
+the module stops shrinking. On macOS arm64 this saved 3,707 Brotli bytes from the single-threaded module and 3,398
+from the threaded one, without changing the source or the compiler flags.
+
 The release presets use `-Oz` with SIMD to keep the WebCodecs reference player within the module size
 budgets. Both compile `umbra/pipeline/adaptive_source.cc` with `-Os`. With the player wired in, the
 single-threaded bundle measured 2,139,541 raw, 891,555 gzip and 699,840 Brotli bytes on macOS arm64 with
