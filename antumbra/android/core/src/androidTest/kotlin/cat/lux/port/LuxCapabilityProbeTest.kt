@@ -55,8 +55,11 @@ class LuxCapabilityProbeTest {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             info.isSoftwareOnly
         } else {
+            val name = info.name.lowercase()
             listOf("omx.google.", "c2.android.", "c2.google.", "omx.ffmpeg.")
-                .any { info.name.lowercase().startsWith(it) }
+                .any { name.startsWith(it) } ||
+                (name.startsWith("omx.sec.") && name.contains(".sw.")) ||
+                name == "omx.qcom.video.decoder.hevcswvdec"
         }
 
     private fun platformSupportsSize(mime: String, width: Int, height: Int, software: Boolean): Boolean =
