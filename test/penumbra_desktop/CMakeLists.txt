@@ -116,7 +116,8 @@ set_tests_properties(penumbra_desktop_conformance_report PROPERTIES TIMEOUT 300)
 
 add_executable(penumbra_desktop_audio_test
   audio_renderer_test.cc
-  audio_sink_test.cc)
+  audio_sink_test.cc
+  paced_audio_sink_test.cc)
 target_include_directories(penumbra_desktop_audio_test PRIVATE
   "${PROJECT_SOURCE_DIR}/penumbra/reference_player/internal_include")
 target_link_libraries(penumbra_desktop_audio_test PRIVATE
