@@ -554,6 +554,22 @@ class Packer {
       side.push_back(ControlElement(ElementKind::kControl, control,
                                     ControlWidth(*control, *input_, *style_)));
     }
+    ReserveAdStatusRow(region);
+  }
+
+  void ReserveAdStatusRow(RegionPlan& region) const {
+    const umbra::ui::ModesSection& modes = view_model_->modes;
+    if (!modes.ad_active ||
+        !(modes.ad_show_countdown || modes.ad_show_pod_position)) {
+      return;
+    }
+    if (!region.rows.empty()) {
+      const RowPlan& first = region.rows.front();
+      if (first.start.empty() && first.end.empty() && !first.flex.has_value()) {
+        return;
+      }
+    }
+    region.rows.insert(region.rows.begin(), RowPlan{});
   }
 
   [[nodiscard]] float RowsHeight(const RegionPlan& region) const {

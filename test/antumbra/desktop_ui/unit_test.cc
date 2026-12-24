@@ -3946,6 +3946,34 @@ TEST_F(LayoutTest, TheHybridLayoutSpreadsControlsOverFourRegions) {
   EXPECT_LE(mute->hit.Bottom(), seek->hit.y);
 }
 
+void SkippableAdInPod(umbra::ui::Harness& harness) {
+  harness.Prepare(true);
+  harness.Send(umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                         .skippable = true,
+                                         .countdown_seconds = 7,
+                                         .pod_index = 1,
+                                         .pod_size = 3});
+}
+
+TEST_F(LayoutTest, TheAdStatusTextSitsAboveTheControlsInEveryLayout) {
+  for (const auto& layout_under_test :
+       {testing::DefaultTheme().layout,
+        testing::ExampleLayout("thread", "inline"),
+        testing::ExampleLayout("harbour", "edge")}) {
+    theme_layout_ = layout_under_test;
+    const Layout layout = Compute(SkippableAdInPod, Size{960, 540});
+    SCOPED_TRACE(theme_layout_->name);
+    ASSERT_TRUE(layout.ad_position.has_value());
+    ASSERT_TRUE(layout.ad_countdown.has_value());
+    ASSERT_FALSE(layout.controls.empty());
+    for (const ControlLayout& control : layout.controls) {
+      EXPECT_LE(layout.ad_position->origin.y, control.hit.y);
+      EXPECT_LE(layout.ad_countdown->origin.y, control.hit.y);
+      EXPECT_FALSE(layout.IntersectsProviderReserved(control.hit));
+    }
+  }
+}
+
 TEST(DesktopThemeTest, TheDefaultThemeServesTheDesktopClass) {
   const absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(ThemeRequest{});
   ASSERT_TRUE(theme.ok()) << theme.status();

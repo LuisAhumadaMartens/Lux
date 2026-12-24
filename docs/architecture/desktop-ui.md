@@ -153,8 +153,9 @@ every theme layout:
   ([#1744](https://github.com/LuisAhumadaMartens/Lux/issues/1744)).
 - During an ad break, the rectangle above the band is reserved for provider UI. The layout exposes that rectangle,
   pointer input there is not translated into player input, and its overlap check verifies that each visible control
-  stays clear. The ad position and countdown occupy the otherwise unused top row of the band. The ad controls that
-  the layout lists join the last bottom row.
+  stays clear. The ad position and countdown occupy the top row of the band. When that row holds controls, such as in
+  a layout with one row of buttons, the band gains an empty row above it for them. The ad controls that the layout lists
+  join the last bottom row.
 - On window creation the first SDL preferred language determines the layout direction. In a right-to-left layout
   the leading controls start at the right edge and the trailing controls sit on the left. Both sliders increase to
   the left. Their hit targets, played and buffered ranges, ad markers and thumbs use the same coordinate system.
