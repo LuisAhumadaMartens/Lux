@@ -27,6 +27,7 @@ on:
       - test/api_conformance/traces/**
       - test/conformance_driver/**
       - test/fixtures/apple_sample/**
+      - test/umbra/player_ui/caption_golden/**
       - umbra/**
       - vcpkg.json
   schedule:

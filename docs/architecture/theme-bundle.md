@@ -79,6 +79,8 @@ Folder reads, packing and unpacking validate every SVG file, including the previ
 `ReadSvgIcon` to obtain the view box and nodes in document order. Each node records its parent and validated
 attributes. Shapes carry absolute move, line, cubic, and close commands. A shape's `id` identifies its part.
 The default fill uses the current control colour. A shape or gradient stop can name a colour with `data-token`.
+`ThemeResolver` rejects a name that is not a colour token of the contract (`theme.icon.token` or
+`theme.decoration.token`), because a resolved theme could not paint it. `ReadSvgIcon` checks only the spelling.
 
 The root requires a `viewBox` with positive width and height. The reader accepts groups, paths, rectangles,
 circles, ellipses, lines, polylines, polygons, definitions, linear and radial gradients, stops, and clip paths.
@@ -92,6 +94,33 @@ clip geometry. Quadratic segments convert directly to cubics. Elliptical arcs us
 with a step size derived from the major radius to keep interpolation error below 0.01 view-box units.
 The bundle checker reports the file and either `theme.svg.invalid` or `theme.svg.limit`.
 The `airplay` and `cast` glyphs belong to the platform.
+
+## Rasterising icons
+
+`RasteriseIcon` draws a parsed icon into an 8-bit coverage bitmap of at most 1024 by 1024 pixels. It is the first
+step of the desktop coverage atlas: the renderer rasterises each icon once when a theme activates, at the physical
+size it needs. The view box maps to the bitmap with uniform scale and is centred, as `preserveAspectRatio` would.
+
+Curves flatten to polylines within 0.01 pixels. Fills sample 32 sub-scanlines per pixel row and integrate horizontal
+coverage exactly on each, so an edge that crosses a pixel contributes its covered fraction and no antialiasing filter
+is involved. Both fill rules apply, and a shape can fill, stroke or do both.
+
+A stroke has a width, butt, square or round caps, mitre, round or bevel joins, a mitre limit, a dash array and a dash
+offset. A mitre beyond the limit falls back to a bevel. Dashes follow the path length, a closed path merges its first
+and last dash, and a zero-length dash with round caps draws a dot. A dash pattern that needs more than a million
+vertices fails with `kResourceExhausted`.
+
+Linear and radial gradients use `objectBoundingBox` or `userSpaceOnUse` units, any spread method and a focal point.
+Because the bitmap holds coverage only, a gradient contributes its stop opacity and not its colour; the renderer
+tints the coverage with the token colour. A gradient in bounding-box units on a shape with an empty bounding box
+paints nothing, as in SVG.
+
+A clip path is the union of its shapes under the clip rule, in user-space or bounding-box units, and clips nest.
+Opacity on a group applies to the group as one layer. Separate shapes composite with source-over.
+
+The rasteriser is deterministic and never reads a clock or thread state. It bounds nesting, vertices and total work,
+and returns `kInvalidArgument` for out-of-range geometry or sizes and `kResourceExhausted` beyond a budget. The
+`theme_svg_fuzzer` target rasterises every icon it can read.
 
 ## Validation against the contract
 
@@ -109,7 +138,7 @@ token path. It returns false when it reports an error. A warning does not change
 | Layouts | `theme.layout.class`, `slots`, `slot`, `rest`, `region`, `item`, `control`, `unplaceable`, `limit`, `surface`, `name` and `defaults`; `theme.layout.progress` allows progress once; `theme.layout.grow` allows one growing item in a row; `theme.layout.placement` requires each declared slot and the rest slot exactly once |
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
 | Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
-| Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` is a warning for each replaceable icon the theme leaves out, and `theme.icon.required` is the error that replaces it when `ValidationOptions::official` is set; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
+| Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` is a warning for each replaceable icon the theme leaves out, and `theme.icon.required` is the error that replaces it when `ValidationOptions::official` is set; `theme.icon.token` and `theme.decoration.token` reject a `data-token` that names no colour token of the contract; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
 | Fonts | `theme.font.name`, `family`, `licence`, `licence_file`, `faces`, `face`, `weight`, `style`, `ranges`, `features`, `member` and `limit` check the `fonts` section against the schema: at most two families and four faces in total, an SPDX licence expression, a licence text file with content, and face files that the theme contains; `theme.file.missing` names a missing file. |
 
 Token ranges follow the contract: opacity from 0 to 1, a layer not below 0, a dimension of at least 0 in `px` or

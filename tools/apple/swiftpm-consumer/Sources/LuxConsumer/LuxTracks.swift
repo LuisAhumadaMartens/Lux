@@ -193,6 +193,7 @@ extension LuxPlayer {
         try withTextTrack(at: index) { track in
             try Self.check(lux_text_track_set_mode(track, mode.rawValue))
         }
+        refreshState()
     }
 
     public func selectAudioTrack(_ id: String) throws -> Bool {
@@ -200,6 +201,7 @@ extension LuxPlayer {
         try id.utf8CString.withUnsafeBufferPointer { bytes in
             try Self.check(lux_player_select_audio_track(rawHandle, bytes.baseAddress, bytes.count - 1, &selected))
         }
+        refreshState()
         return selected != 0
     }
 
@@ -208,12 +210,14 @@ extension LuxPlayer {
         try id.utf8CString.withUnsafeBufferPointer { bytes in
             try Self.check(lux_player_select_video_track(rawHandle, bytes.baseAddress, bytes.count - 1, &selected))
         }
+        refreshState()
         return selected != 0
     }
 
     public func clearVideoTrackSelection() throws -> Bool {
         var cleared: UInt8 = 0
         try Self.check(lux_player_clear_video_track_selection(rawHandle, &cleared))
+        refreshState()
         return cleared != 0
     }
 
