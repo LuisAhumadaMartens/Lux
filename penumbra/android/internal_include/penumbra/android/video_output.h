@@ -23,6 +23,7 @@ class AndroidVideoOutput {
                      std::shared_ptr<CodecSequence> sequence);
 
   absl::Status SetWindow(void* native_window);
+  void RequestFrameRate(const FrameRateRequest& request);
 
   [[nodiscard]] CodecPlatform& Platform() const { return *platform_; }
   [[nodiscard]] const std::shared_ptr<CodecSequence>& Sequence() const {
@@ -35,11 +36,14 @@ class AndroidVideoOutput {
 
  private:
   absl::Status Move(void* native_window);
+  void Ask(const std::shared_ptr<const VideoSurface>& surface,
+           const FrameRateRequest& request);
 
   std::shared_ptr<CodecPlatform> platform_;
   std::shared_ptr<CodecSequence> sequence_;
   std::shared_ptr<const VideoSurface> window_;
   std::shared_ptr<const VideoSurface> placeholder_;
+  FrameRateRequest frame_rate_;
   std::vector<std::weak_ptr<SurfaceClient>> clients_;
 };
 
