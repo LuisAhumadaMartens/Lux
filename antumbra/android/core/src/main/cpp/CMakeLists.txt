@@ -6,7 +6,8 @@ add_library(lux_android_jni SHARED
   player_bindings.cc
   track_bindings.cc
   ad_bindings.cc
-  signal_bindings.cc)
+  signal_bindings.cc
+  ui_bindings.cc)
 set_target_properties(lux_android_jni PROPERTIES
   OUTPUT_NAME lux
   CXX_VISIBILITY_PRESET hidden
