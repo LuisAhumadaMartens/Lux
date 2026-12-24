@@ -330,6 +330,21 @@ jobs:
       - name: Install headless Chromium
         working-directory: src/tools/site
         run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Build the playground theme checker and run the theme corpus through it
+        if: ${{ !cancelled() && steps.wasm_build.outcome == 'success' }}
+        env:
+          EMSDK: ${{ runner.temp }}/emsdk
+        working-directory: src
+        run: |
+          source "$EMSDK/emsdk_env.sh"
+          cmake --build --preset wasm-release --target lux_theme_check
+          ctest --preset wasm-release -R '^web_theme_check'
+      - name: Test the playground with the theme checker in headless Chromium
+        if: ${{ !cancelled() && steps.wasm_build.outcome == 'success' }}
+        working-directory: src
+        run: |
+          LUX_PLAYGROUND_ENGINE="$PWD/build/wasm-release/web" \
+            node --test tools/site/scripts/playground.browser.test.mjs
       - name: Measure WASM startup and HLS playback
         env:
           EVENT_NAME: ${{ github.event_name }}

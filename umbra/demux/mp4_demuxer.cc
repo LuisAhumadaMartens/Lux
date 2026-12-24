@@ -268,7 +268,7 @@ absl::Status Mp4Demuxer::DispatchBox(uint32_t type,
                                      size_t header_size, uint64_t start) {
   const std::span<const uint8_t> payload = box.span().subspan(header_size);
   if (type == kBoxMoov) {
-    return OnMoov(payload);
+    return OnMoov(payload, start + box.size());
   }
   if (type == kBoxMoof) {
     return OnMoof(payload, start, box.size());
@@ -435,14 +435,55 @@ void Mp4Demuxer::FlushCaptions() {
   }
 }
 
-absl::Status Mp4Demuxer::OnMoov(std::span<const uint8_t> payload) {
+absl::Status Mp4Demuxer::OnMoov(std::span<const uint8_t> payload,
+                                uint64_t box_end) {
   LUX_ASSIGN_OR_RETURN(Movie movie, ParseMovie(payload));
   LUX_RETURN_IF_ERROR(BuildTracks(std::move(movie)));
+  moov_end_offset_ = box_end;
   AnnounceMovie();
   if (progressive_) {
     sample_phase_ = true;
+    return absl::OkStatus();
+  }
+  uint64_t first_offset = kUnbounded;
+  for (const Track& track : tracks_) {
+    for (const SampleRef& sample : *track.samples) {
+      first_offset = std::min(first_offset, sample.offset);
+    }
+  }
+  if (first_offset != kUnbounded) {
+    ScheduleSamples(first_offset, box_end);
   }
   return absl::OkStatus();
+}
+
+void Mp4Demuxer::ScheduleSamples(uint64_t first_offset, uint64_t box_end) {
+  if (first_offset < box_end) {
+    sample_phase_ = true;
+    resume_box_ = box_end;
+  } else {
+    fragment_pending_ = true;
+  }
+}
+
+bool Mp4Demuxer::MoovHoldsFirstFragment() const {
+  return std::ranges::any_of(tracks_, [](const Track& track) {
+    return track.moov_samples != nullptr;
+  });
+}
+
+void Mp4Demuxer::RestoreMoovSamples() {
+  for (Track& track : tracks_) {
+    if (track.moov_samples == nullptr) {
+      continue;
+    }
+    track.samples = track.moov_samples;
+    track.cursor = 0;
+    expected_dts_[track.def_index] =
+        track.moov_samples->back().dts + track.moov_samples->back().duration;
+    sample_phase_ = true;
+    resume_box_ = moov_end_offset_;
+  }
 }
 
 absl::Status Mp4Demuxer::BuildTracks(Movie movie) {
@@ -471,6 +512,12 @@ absl::Status Mp4Demuxer::BuildTracks(Movie movie) {
         ComputeTiming(def, movie.movie_timescale, options_.edit_lists_enabled);
     stats_.ignored_edit_entries += track.timing.ignored_entries;
     track.config_change_pending = moov_seen_;
+    if (movie.has_mvex && !track.samples->empty()) {
+      track.moov_samples = track.samples;
+      track.timing.end.reset();
+      expected[index] =
+          track.samples->back().dts + track.samples->back().duration;
+    }
     built.push_back(std::move(track));
   }
   if (built.empty()) {
@@ -479,7 +526,7 @@ absl::Status Mp4Demuxer::BuildTracks(Movie movie) {
   movie_ = std::move(movie);
   tracks_ = std::move(built);
   expected_dts_ = std::move(expected);
-  progressive_ = any_samples;
+  progressive_ = any_samples && !movie_.has_mvex;
   moov_seen_ = true;
   return absl::OkStatus();
 }
@@ -513,8 +560,9 @@ void Mp4Demuxer::AnnounceMovie() {
     output_.OnProtectionSystemHeaders(movie_.protection_headers);
   }
   penumbra::TimeDelta duration = penumbra::TimeDelta::Unknown();
-  const uint64_t ticks = movie_.movie_duration != 0 ? movie_.movie_duration
-                                                    : movie_.fragment_duration;
+  const uint64_t ticks = movie_.movie_duration != 0 && !MoovHoldsFirstFragment()
+                             ? movie_.movie_duration
+                             : movie_.fragment_duration;
   const std::optional<int64_t> micros = ToMicros(ticks, movie_.movie_timescale);
   if (micros.has_value() && ticks != 0) {
     duration = penumbra::TimeDelta::FromMicroseconds(*micros);
@@ -523,8 +571,14 @@ void Mp4Demuxer::AnnounceMovie() {
     output_.OnSeekMap(
         std::make_shared<ProgressiveSeekMap>(std::move(seek_tracks), duration));
   } else {
-    output_.OnSeekMap(std::make_shared<IndexedSeekMap>(
-        std::vector<IndexedSeekPoint>(), duration));
+    std::vector<IndexedSeekPoint> points;
+    if (MoovHoldsFirstFragment()) {
+      points.push_back({.point = {.time = penumbra::MediaTime::Zero(),
+                                  .byte_offset = moov_end_offset_},
+                        .access_time = std::nullopt});
+    }
+    output_.OnSeekMap(
+        std::make_shared<IndexedSeekMap>(std::move(points), duration));
   }
 }
 
@@ -552,14 +606,8 @@ absl::Status Mp4Demuxer::OnMoof(std::span<const uint8_t> payload,
     output_.OnProtectionSystemHeaders(fragment.protection_headers);
   }
   ApplyFragment(std::move(fragment));
-  if (!any) {
-    return absl::OkStatus();
-  }
-  if (min_offset < start + total) {
-    sample_phase_ = true;
-    resume_box_ = start + total;
-  } else {
-    fragment_pending_ = true;
+  if (any) {
+    ScheduleSamples(min_offset, start + total);
   }
   return absl::OkStatus();
 }
@@ -644,6 +692,11 @@ absl::Status Mp4Demuxer::OnSidx(std::span<const uint8_t> payload,
   const std::optional<int64_t> end_micros = ToMicros(time, sidx.timescale);
   if (end_micros.has_value()) {
     index_end_micros_ = std::max(index_end_micros_, *end_micros);
+  }
+  if (MoovHoldsFirstFragment()) {
+    index_points_[0] = {.point = {.time = penumbra::MediaTime::Zero(),
+                                  .byte_offset = moov_end_offset_},
+                        .access_time = std::nullopt};
   }
   std::vector<IndexedSeekPoint> points;
   points.reserve(index_points_.size());
@@ -851,6 +904,9 @@ absl::StatusOr<uint64_t> Mp4Demuxer::Seek(const SeekPoint& point) {
   }
   if (!progressive_) {
     ResetState(point.byte_offset);
+    if (point.byte_offset == moov_end_offset_) {
+      RestoreMoovSamples();
+    }
     return point.byte_offset;
   }
   if (!point.time.is_finite()) {
