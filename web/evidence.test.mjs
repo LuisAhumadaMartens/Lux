@@ -384,7 +384,7 @@ test("works on an element without requestVideoFrameCallback and records only eve
   recorder.stop();
 });
 
-test("the default reader draws the top-left quarter and reads the stamp from its pixels", async () => {
+test("the default reader clips the top-left quarter without a source rectangle and reads its stamp", async () => {
   const { createCanvasStampReader } = await import("./evidence.mjs");
   const word = stampWord(2, 9);
   const size = 128;
@@ -416,10 +416,12 @@ test("the default reader draws the top-left quarter and reads the stamp from its
   });
   const read = createCanvasStampReader({ createCanvas });
   assert.equal(read({ videoWidth: 192, videoHeight: 128 }), word);
-  assert.deepEqual(draws[0].slice(1), [0, 0, 96, 64, 0, 0, size, size]);
+  assert.deepEqual(draws[0].slice(1), [0, 0, size * 2, size * 2]);
+  assert.equal(read({ videoWidth: 193, videoHeight: 129 }), word);
+  assert.deepEqual(draws[1].slice(1), [0, 0, (size * 193) / 96, (size * 129) / 64]);
   assert.equal(read({ videoWidth: 63, videoHeight: 128 }), null);
   assert.equal(read({ videoWidth: 0, videoHeight: 0 }), null);
-  assert.equal(draws.length, 1);
+  assert.equal(draws.length, 2);
 });
 
 test("the default reader refuses a frame that is not the one the callback describes", async () => {
