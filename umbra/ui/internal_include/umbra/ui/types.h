@@ -75,6 +75,33 @@ enum class TimeMode {
 enum class IdleMode { kHidden, kProgress };
 enum class TimerKind { kAutoHide, kSpinner, kValueText, kLateFrame };
 enum class MenuItemKind { kSubmenu, kChoice, kToggle };
+enum class SizeMode { kFixed, kDynamic };
+
+struct AspectRatio {
+  std::int64_t width = 16;
+  std::int64_t height = 9;
+  friend bool operator==(const AspectRatio&, const AspectRatio&) = default;
+};
+
+struct SizingConfig {
+  SizeMode mode = SizeMode::kFixed;
+  AspectRatio aspect_ratio;
+  std::optional<AspectRatio> min_aspect_ratio;
+  std::optional<AspectRatio> max_aspect_ratio;
+  bool follow_ads = false;
+  friend bool operator==(const SizingConfig&, const SizingConfig&) = default;
+};
+
+struct PictureGeometry {
+  std::int32_t display_width = 0;
+  std::int32_t display_height = 0;
+  std::int32_t sar_width = 1;
+  std::int32_t sar_height = 1;
+  std::int32_t rotation_degrees = 0;
+  std::uint64_t period = 0;
+  friend bool operator==(const PictureGeometry&,
+                         const PictureGeometry&) = default;
+};
 
 enum class AnimationSlot : std::uint8_t {
   kControlsShow,
@@ -168,6 +195,7 @@ struct UiConfig {
   bool ads_show_pod_position = true;
   AdKeyboardShortcuts ads_keyboard_shortcuts =
       AdKeyboardShortcuts::kMediaKeysOnly;
+  SizingConfig size;
   [[nodiscard]] bool ControlBarRtl() const { return rtl && mirror_control_bar; }
   friend bool operator==(const UiConfig&, const UiConfig&) = default;
 };

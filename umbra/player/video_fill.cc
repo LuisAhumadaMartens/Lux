@@ -68,20 +68,29 @@ std::optional<penumbra::VideoColour> ParseHexColour(std::string_view text) {
 
 penumbra::VideoFill ResolveVideoFill(settings::UiVideoFillMode mode,
                                      std::string_view colour,
-                                     const ColourTokens& tokens) {
+                                     std::string_view filter,
+                                     const ThemePaint& paint) {
   penumbra::VideoFill fill;
   fill.mode = mode == settings::UiVideoFillMode::kAmbient
                   ? penumbra::VideoFillMode::kAmbient
                   : penumbra::VideoFillMode::kSolid;
   if (colour.size() >= 2 && colour.front() == '{' && colour.back() == '}') {
-    const auto found = tokens.find(colour.substr(1, colour.size() - 2));
-    if (found != tokens.end()) {
+    const auto found = paint.colours.find(colour.substr(1, colour.size() - 2));
+    if (found != paint.colours.end()) {
       fill.colour = found->second;
     }
   } else if (const std::optional<penumbra::VideoColour> parsed =
                  ParseHexColour(colour);
              parsed.has_value()) {
     fill.colour = *parsed;
+  }
+  if (fill.mode == penumbra::VideoFillMode::kAmbient && !filter.empty()) {
+    const auto found = paint.ambient_filters.find(filter);
+    if (found != paint.ambient_filters.end()) {
+      fill.filter = found->second;
+    } else {
+      fill.mode = penumbra::VideoFillMode::kSolid;
+    }
   }
   return fill;
 }

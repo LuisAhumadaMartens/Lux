@@ -1284,6 +1284,36 @@
       "type": "enum",
       "url": "reference/settings/ui/#ui.progress.wake"
     },
+    "ui.size.aspect_ratio": {
+      "default": "16:9",
+      "themeable": "optional",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.size.aspect_ratio"
+    },
+    "ui.size.dynamic.follow_ads": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.size.dynamic.follow_ads"
+    },
+    "ui.size.dynamic.max_aspect_ratio": {
+      "default": "",
+      "themeable": "optional",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.size.dynamic.max_aspect_ratio"
+    },
+    "ui.size.dynamic.min_aspect_ratio": {
+      "default": "",
+      "themeable": "optional",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.size.dynamic.min_aspect_ratio"
+    },
+    "ui.size.mode": {
+      "default": "fixed",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.size.mode"
+    },
     "ui.spatial_navigation": {
       "default": "auto",
       "type": "enum",

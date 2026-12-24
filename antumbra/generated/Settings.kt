@@ -230,6 +230,11 @@ public enum class UiProgressWake(override val value: String) : LuxSettingValue {
   Proximity("proximity"),
 }
 
+public enum class UiSizeMode(override val value: String) : LuxSettingValue {
+  Fixed("fixed"),
+  Dynamic("dynamic"),
+}
+
 public enum class UiThemeSignature(override val value: String) : LuxSettingValue {
   Optional("optional"),
   Required("required"),
@@ -659,6 +664,16 @@ public object LuxSettings {
   @JvmField
   public val UI_PROGRESS_WAKE: LuxSettingKey<UiProgressWake> = enumSetting("ui.progress.wake", UiProgressWake.entries)
   @JvmField
+  public val UI_SIZE_ASPECT_RATIO: LuxSettingKey<String> = stringSetting("ui.size.aspect_ratio")
+  @JvmField
+  public val UI_SIZE_DYNAMIC_FOLLOW_ADS: LuxSettingKey<Boolean> = booleanSetting("ui.size.dynamic.follow_ads")
+  @JvmField
+  public val UI_SIZE_DYNAMIC_MAX_ASPECT_RATIO: LuxSettingKey<String> = stringSetting("ui.size.dynamic.max_aspect_ratio")
+  @JvmField
+  public val UI_SIZE_DYNAMIC_MIN_ASPECT_RATIO: LuxSettingKey<String> = stringSetting("ui.size.dynamic.min_aspect_ratio")
+  @JvmField
+  public val UI_SIZE_MODE: LuxSettingKey<UiSizeMode> = enumSetting("ui.size.mode", UiSizeMode.entries)
+  @JvmField
   public val UI_SPINNER_DELAY_MS: LuxSettingKey<Long> = longSetting("ui.spinner.delay_ms")
   @JvmField
   public val UI_SURFACE_GLASS_ENABLED: LuxSettingKey<Boolean> = booleanSetting("ui.surface.glass.enabled")
@@ -890,6 +905,11 @@ public object LuxSettings {
       UI_PROGRESS_REST,
       UI_PROGRESS_SEGMENTS,
       UI_PROGRESS_WAKE,
+      UI_SIZE_ASPECT_RATIO,
+      UI_SIZE_DYNAMIC_FOLLOW_ADS,
+      UI_SIZE_DYNAMIC_MAX_ASPECT_RATIO,
+      UI_SIZE_DYNAMIC_MIN_ASPECT_RATIO,
+      UI_SIZE_MODE,
       UI_SPINNER_DELAY_MS,
       UI_SURFACE_GLASS_ENABLED,
       UI_THEME_ID,

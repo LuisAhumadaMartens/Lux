@@ -22,6 +22,7 @@ add_library(umbra_player STATIC
   ../text/ttml_parser.cc
   text_track_routing.cc
   text_track.cc
+  url_text_tracks.cc
   webvtt.cc
   webvtt_cue_style.cc
   time_ranges.cc

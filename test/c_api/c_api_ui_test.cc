@@ -1477,6 +1477,35 @@ TEST_F(CApiUiThemeTest, AFillColourSetInTheSettingsNeedsNoToken) {
                 .red = 0x10, .green = 0x20, .blue = 0x30, .alpha = 255}));
 }
 
+TEST_F(CApiUiThemeTest, AThemeStackReachesThePortOnlyWhenAmbientCanUseIt) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  const auto set = [this](std::string_view key, std::string_view value) {
+    ASSERT_EQ(lux_settings_set(player_handle_, key.data(), key.size(),
+                               value.data(), value.size()),
+              LUX_STATUS_OK);
+  };
+  set("ui.video.fill.mode", "ambient");
+  set("ui.video.fill.filter", "ambient");
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  SetSource();
+  source_->CompleteOpen();
+  SettlePlayback(ui);
+  const penumbra::test::FakePlayer* port_player = ports_.back()->LatestPlayer();
+  ASSERT_NE(port_player, nullptr);
+  const penumbra::VideoFill fill = port_player->Config().display.fill;
+  EXPECT_EQ(fill.mode, penumbra::VideoFillMode::kAmbient);
+  EXPECT_FLOAT_EQ(fill.filter.blur_percent, 6.0F);
+  EXPECT_EQ(fill.filter.operation_count, 3);
+
+  set("ui.video.fill.filter", "frost");
+  SettlePlayback(ui);
+  ASSERT_FALSE(port_player->DisplayUpdates().empty());
+  EXPECT_EQ(port_player->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kSolid);
+}
+
 TEST_F(CApiUiThemeTest, TheDocumentsStartWithTheirVersionAndSchema) {
   const lux_ui_handle ui = CreateUi();
   Attach(ui);

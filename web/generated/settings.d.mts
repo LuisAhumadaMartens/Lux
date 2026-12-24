@@ -203,6 +203,11 @@ export interface LuxSettingValues {
   "ui.progress.rest": "hidden" | "line" | "buffered";
   "ui.progress.segments": "none" | "chapters";
   "ui.progress.wake": "always" | "hover" | "proximity";
+  "ui.size.aspect_ratio": string;
+  "ui.size.dynamic.follow_ads": boolean;
+  "ui.size.dynamic.max_aspect_ratio": string;
+  "ui.size.dynamic.min_aspect_ratio": string;
+  "ui.size.mode": "fixed" | "dynamic";
   "ui.spatial_navigation": "auto" | "on" | "off";
   "ui.spinner.delay_ms": number;
   "ui.surface.glass.enabled": boolean;
