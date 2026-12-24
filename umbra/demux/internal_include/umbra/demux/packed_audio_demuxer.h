@@ -74,6 +74,7 @@ class PackedAudioDemuxer : public Demuxer {
   [[nodiscard]] absl::Status ProcessId3(size_t tag_size);
   [[nodiscard]] absl::Status Announce(const FrameHeader& header,
                                       const penumbra::StreamInfo* parsed_info);
+  [[nodiscard]] std::optional<uint64_t> DurationSamples() const;
   void UpdateSeekMap();
   [[nodiscard]] bool ParseXing(const std::vector<uint8_t>& frame,
                                const FrameHeader& header);
@@ -99,7 +100,12 @@ class PackedAudioDemuxer : public Demuxer {
   uint32_t encoder_padding_ = 0;
   std::optional<int64_t> timestamp_90khz_;
   std::optional<int64_t> timestamp_reference_90khz_;
-  std::vector<SeekPoint> points_;
+  std::shared_ptr<std::vector<SeekPoint>> points_ =
+      std::make_shared<std::vector<SeekPoint>>();
+  uint64_t indexed_end_offset_ = 0;
+  bool seek_map_published_ = false;
+  std::optional<uint64_t> published_samples_;
+  std::optional<uint64_t> end_samples_;
   absl::Status failure_;
   FrameDecryptor frame_decryptor_;
 };

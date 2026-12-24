@@ -193,12 +193,41 @@ public enum class LuxUiSection(public val value: UInt) {
   ThemeIcons(8u),
   ThemeAnimations(9u),
   ThemeSurfaces(10u),
+  Layout(11u),
+  Progress(12u),
 }
 
 public enum class LuxUiGamut(public val value: UInt) {
   Srgb(0u),
   DisplayP3(1u),
   Rec2020(2u),
+}
+
+public enum class LuxUiScheme(public val value: UInt) {
+  Dark(0u),
+  Light(1u),
+}
+
+public enum class LuxUiContrast(public val value: UInt) {
+  Standard(0u),
+  High(1u),
+}
+
+public enum class LuxUiDensity(public val value: UInt) {
+  Desktop(0u),
+  Phone(1u),
+  Tablet(2u),
+  Tv(3u),
+}
+
+public enum class LuxUiMotion(public val value: UInt) {
+  Full(0u),
+  Reduced(1u),
+}
+
+public enum class LuxUiDynamicRange(public val value: UInt) {
+  Sdr(0u),
+  Hdr(1u),
 }
 
 public enum class LuxUiPresentation(public val value: UInt) {

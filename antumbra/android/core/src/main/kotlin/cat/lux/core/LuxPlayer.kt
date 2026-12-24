@@ -187,7 +187,10 @@ public class LuxPlayer internal constructor(
 
     public fun play(): Unit = update { bindings.play(live()) }
 
-    public fun play(requestId: Long): Unit = update { bindings.playWithId(live(), requestId) }
+    public fun play(requestId: Long) {
+        require(requestId < FIRST_INTERNAL_PLAY_REQUEST) { "requestId must be below 2^62" }
+        submitPlay(requestId)
+    }
 
     public fun pause(): Unit = update { bindings.pause(live()) }
 
@@ -217,7 +220,7 @@ public class LuxPlayer internal constructor(
             playRequests[requestId] = outcome
             val result =
                 try {
-                    play(requestId)
+                    submitPlay(requestId)
                     outcome.await()
                 } finally {
                     playRequests.remove(requestId)
@@ -307,11 +310,14 @@ public class LuxPlayer internal constructor(
         pending.forEach { it.cancel(reason) }
     }
 
+    private fun submitPlay(requestId: Long): Unit = update { bindings.playWithId(live(), requestId) }
+
     private fun deliver(entry: LuxQueueEntry) {
+        val awaited = preparation
         refresh()
         when (entry) {
             is LuxQueueEntry.Event -> {
-                settlePreparation(entry.event)
+                settlePreparation(awaited, entry.event)
                 mutableEvents.tryEmit(entry)
             }
             is LuxQueueEntry.PlayResult -> playRequests.remove(entry.requestId.toLong())?.complete(entry.result)
@@ -319,8 +325,8 @@ public class LuxPlayer internal constructor(
         listener?.onEntry(entry)
     }
 
-    private fun settlePreparation(event: LuxEvent) {
-        val pending = preparation ?: return
+    private fun settlePreparation(awaited: CompletableDeferred<Unit>?, event: LuxEvent) {
+        val pending = awaited?.takeIf { it === preparation } ?: return
         when (event.type) {
             LuxEventType.LoadedMetadata -> {
                 preparation = null

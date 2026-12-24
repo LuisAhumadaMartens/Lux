@@ -5,6 +5,7 @@
 #include <SDL3/SDL_video.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -25,6 +26,8 @@
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window.h"
 #include "lux/desktop_ui/desktop_window_access.h"
+#include "lux/desktop_ui/draw_list.h"
+#include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "umbra/player/events.h"
@@ -129,12 +132,58 @@ SDL_Event Key(SDL_Keycode key) {
   return event;
 }
 
+bool Visible(const RoundedRectCommand& command, const Rect& area) {
+  return (command.fill.alpha > 0 ||
+          (command.border_width > 0 && command.border.alpha > 0)) &&
+         !command.rect.Intersected(area).Empty();
+}
+
+bool Visible(const IconCommand& command, const Rect& area) {
+  return command.color.alpha > 0 && !command.rect.Intersected(area).Empty();
+}
+
+bool Visible(const GlyphCommand& command, const Rect& area) {
+  const Rect glyph{command.origin.x, command.origin.y - command.font_size,
+                   command.font_size, command.font_size};
+  return command.color.alpha > 0 && !glyph.Intersected(area).Empty();
+}
+
+bool Visible(const ImageCommand& command, const Rect& area) {
+  return command.opacity > 0 && !command.rect.Intersected(area).Empty();
+}
+
+bool Visible([[maybe_unused]] const PushClipCommand& command,
+             [[maybe_unused]] const Rect& area) {
+  return false;
+}
+
+bool Visible([[maybe_unused]] const PopClipCommand& command,
+             [[maybe_unused]] const Rect& area) {
+  return false;
+}
+
+std::ptrdiff_t CommandsOverTheAd(const DrawList& list, const Rect& ad_area) {
+  return std::ranges::count_if(
+      list.Commands(), [&ad_area](const DrawCommand& command) {
+        return std::visit(
+            [&ad_area](const auto& drawn) { return Visible(drawn, ad_area); },
+            command);
+      });
+}
+
+Rect CentreOf(const Rect& area) {
+  return Rect{area.x + (area.width / 4), area.y + (area.height / 4),
+              area.width / 2, area.height / 2};
+}
+
 class VastWindowConformance : public testing::Test {
  protected:
   void SetUp() override {
     const char* const origin = SDL_getenv("LUX_VAST_TEST_ORIGIN");
     ASSERT_NE(origin, nullptr);
     origin_ = origin;
+    const char* const canary = SDL_getenv("LUX_AD_MATRIX_CANARY");
+    mask_the_ad_ = canary != nullptr && std::string_view(canary) == "1";
     content_ = absl::StrCat(origin_, "abr_baseline_160x90.mp4");
     umbra::player::PlayerOptions options;
     options.post_task = [this](std::function<void()> task,
@@ -182,11 +231,50 @@ class VastWindowConformance : public testing::Test {
       if (!window_->PumpEvents()) {
         return false;
       }
-      static_cast<void>(window_->RenderFrame());
+      if (!Render()) {
+        return false;
+      }
       if (done()) {
         return true;
       }
     } while (Clock::now() < deadline);
+    return false;
+  }
+
+  bool Render() {
+    static_cast<void>(window_->RenderFrame());
+    return AdAreaClear();
+  }
+
+  DrawList Presented() {
+    const DrawList* const drawn =
+        internal::DesktopWindowAccess::DrawCommands(*window_);
+    return drawn == nullptr ? DrawList() : *drawn;
+  }
+
+  Rect AdArea() {
+    if (window_ == nullptr ||
+        internal::DesktopWindowAccess::Ui(*window_) == nullptr) {
+      return {};
+    }
+    return CurrentLayout().provider_reserved;
+  }
+
+  bool AdAreaClear() {
+    const Rect ad_area = AdArea();
+    if (ad_area.Empty()) {
+      return true;
+    }
+    DrawList presented = Presented();
+    if (mask_the_ad_) {
+      presented.FillRoundedRect(CentreOf(ad_area), 0, Rgba{0, 0, 0, 1});
+    }
+    const std::ptrdiff_t over = CommandsOverTheAd(presented, ad_area);
+    if (over == 0) {
+      return true;
+    }
+    ADD_FAILURE() << over << " draw commands cover the ad:\n"
+                  << presented.Describe();
     return false;
   }
 
@@ -213,7 +301,7 @@ class VastWindowConformance : public testing::Test {
   }
 
   void Click(umbra::ui::ControlId id) {
-    static_cast<void>(window_->RenderFrame());
+    ASSERT_TRUE(Render());
     const auto& layout =
         internal::DesktopWindowAccess::Ui(*window_)->GetLayout();
     const ControlLayout* control = layout.Find(id);
@@ -224,12 +312,16 @@ class VastWindowConformance : public testing::Test {
     Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, centre.x, centre.y));
   }
 
-  void FocusAndPress(umbra::ui::ControlId id) {
+  void Focus(umbra::ui::ControlId id) {
     for (int presses = 0; presses < 8 && FocusTarget() != id; ++presses) {
       Send(Key(SDLK_TAB));
-      static_cast<void>(window_->RenderFrame());
+      ASSERT_TRUE(Render());
     }
     ASSERT_EQ(FocusTarget(), id);
+  }
+
+  void FocusAndPress(umbra::ui::ControlId id) {
+    ASSERT_NO_FATAL_FAILURE(Focus(id));
     Send(Key(SDLK_RETURN));
   }
 
@@ -350,6 +442,7 @@ class VastWindowConformance : public testing::Test {
   }
 
   cli::TaskQueue queue_;
+  bool mask_the_ad_ = false;
   std::vector<std::string> opened_;
   std::shared_ptr<std::vector<std::string>> errors_ =
       std::make_shared<std::vector<std::string>>();
@@ -359,6 +452,34 @@ class VastWindowConformance : public testing::Test {
   std::string content_;
   std::string origin_;
 };
+
+TEST_F(VastWindowConformance, CanaryOverlayOverTheAdIsDetected) {
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(PumpUntil([this] { return AdActive() && !AdArea().Empty(); }));
+  const Rect ad_area = AdArea();
+  const DrawList presented = Presented();
+  ASSERT_FALSE(presented.Empty());
+  ASSERT_EQ(CommandsOverTheAd(presented, ad_area), 0);
+
+  DrawList masked = presented;
+  masked.FillRoundedRect(CentreOf(ad_area), 0, Rgba{0, 0, 0, 0.5F});
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 1);
+  masked = presented;
+  masked.StrokeRoundedRect(CentreOf(ad_area), 0, 2, Rgba{1, 1, 1, 1});
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 1);
+  masked = presented;
+  masked.DrawIcon(CentreOf(ad_area), IconId::kDot, Rgba{1, 1, 1, 1});
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 1);
+  masked = presented;
+  masked.DrawGlyph(1, CentreOf(ad_area).Centre(), 16, Rgba{1, 1, 1, 1});
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 1);
+  masked = presented;
+  masked.DrawImage(CentreOf(ad_area), nullptr);
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 1);
+  masked = presented;
+  masked.FillRoundedRect(CentreOf(ad_area), 0, Rgba{0, 0, 0, 0});
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 0);
+}
 
 TEST_F(VastWindowConformance, HostCanCloseWindowWhileCheckingAdSequence) {
   close_on_sequence_check_ = true;
@@ -417,8 +538,17 @@ TEST_F(VastWindowConformance,
       << "The second ad kept the rendition for the small window";
   EXPECT_EQ(*errors_, (std::vector<std::string>{"401"}));
 
-  ASSERT_TRUE(SDL_SetWindowFullscreen(window, false));
+  ASSERT_TRUE(PumpUntil([this] { return !AdActive(); }));
+  ASSERT_NO_FATAL_FAILURE(Click(umbra::ui::ControlId::kFullscreen));
   static_cast<void>(SDL_SyncWindow(window));
+  ASSERT_TRUE(PumpUntil([this, window, windowed_width] {
+    return LayoutFills(window) &&
+           CurrentLayout().viewport.width == windowed_width;
+  }));
+  const double content = player_->current_time();
+  EXPECT_TRUE(PumpUntil(
+      [this, content] { return player_->current_time() > content + 0.1; }));
+  EXPECT_FALSE(player_->paused());
 }
 
 TEST_F(VastWindowConformance, SkipsAtTheOffsetAndRestoresTheContentPlayhead) {
@@ -482,7 +612,7 @@ TEST_F(VastWindowConformance,
             umbra::ui::AdSkip::kAvailable);
   Driver().Dispatch(umbra::ui::Activate{.id = umbra::ui::ControlId::kSkipAd});
   player_->set_src(content_);
-  static_cast<void>(window_->RenderFrame());
+  ASSERT_TRUE(Render());
   EXPECT_FALSE(player_->current_ad_break().has_value());
   EXPECT_FALSE(AdActive());
   EXPECT_EQ(*errors_, (std::vector<std::string>{"405"}));
@@ -596,10 +726,85 @@ TEST_F(VastWindowConformance,
   EXPECT_FALSE(player_->paused());
 }
 
+TEST_F(VastWindowConformance, FocusMovesToSkipAndReturnsToPlayPause) {
+  ASSERT_NO_FATAL_FAILURE(Focus(umbra::ui::ControlId::kPlayPause));
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(PumpUntil([this] {
+    return SkipAvailable() && FocusTarget() == umbra::ui::ControlId::kSkipAd;
+  }));
+  const double content = player_->current_time();
+  Send(Key(SDLK_ESCAPE));
+  ASSERT_TRUE(Render());
+  ASSERT_TRUE(AdActive());
+  ASSERT_EQ(FocusTarget(), umbra::ui::ControlId::kSkipAd);
+  Send(Key(SDLK_RETURN));
+  ASSERT_TRUE(Render());
+  EXPECT_FALSE(AdActive());
+  ASSERT_TRUE(PumpUntil(
+      [this, content] { return player_->current_time() > content + 0.1; }));
+  EXPECT_EQ(FocusTarget(), umbra::ui::ControlId::kPlayPause);
+}
+
+TEST_F(VastWindowConformance, PlaybackKeyPausesAndResumesTheCreative) {
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(
+      PumpUntil([this] { return player_->current_ad_break_time() >= 0.2; }));
+  const double content = player_->current_time();
+  Send(Key(SDLK_K));
+  ASSERT_TRUE(PumpUntil([this] { return AdPaused(); }));
+  const double held = player_->current_ad_break_time();
+  const auto wait =
+      std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+  ASSERT_TRUE(
+      PumpUntil([wait] { return std::chrono::steady_clock::now() >= wait; }));
+  EXPECT_DOUBLE_EQ(player_->current_ad_break_time(), held);
+  EXPECT_DOUBLE_EQ(player_->current_time(), content);
+  Send(Key(SDLK_K));
+  ASSERT_TRUE(PumpUntil(
+      [this, held] { return player_->current_ad_break_time() > held; }));
+  EXPECT_DOUBLE_EQ(player_->current_time(), content);
+  ASSERT_TRUE(PumpUntil([this, content] {
+    return !AdActive() && player_->current_time() > content + 0.1;
+  }));
+}
+
+TEST_F(VastWindowConformance, SeekAndVolumeKeysDoNothingDuringACreative) {
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(
+      PumpUntil([this] { return player_->current_ad_break_time() >= 0.2; }));
+  const double content = player_->current_time();
+  const double ad = player_->current_ad_break_time();
+  const double volume = player_->volume();
+  for (const SDL_Keycode key : {SDLK_J, SDLK_L, SDLK_LEFT, SDLK_RIGHT,
+                                SDLK_DOWN, SDLK_HOME, SDLK_END}) {
+    Send(Key(key));
+  }
+  ASSERT_TRUE(Render());
+  EXPECT_TRUE(AdActive());
+  EXPECT_DOUBLE_EQ(player_->current_time(), content);
+  EXPECT_GE(player_->current_ad_break_time(), ad);
+  EXPECT_DOUBLE_EQ(player_->volume(), volume);
+  EXPECT_FALSE(player_->paused());
+}
+
+TEST_F(VastWindowConformance, MuteKeyAndControlLeaveTheCreativePlaying) {
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(
+      PumpUntil([this] { return player_->current_ad_break_time() >= 0.1; }));
+  ASSERT_FALSE(player_->muted());
+  Send(Key(SDLK_M));
+  ASSERT_TRUE(PumpUntil([this] { return player_->muted(); }));
+  EXPECT_FALSE(AdPaused());
+  ASSERT_NO_FATAL_FAILURE(Click(umbra::ui::ControlId::kMute));
+  ASSERT_TRUE(PumpUntil([this] { return !player_->muted(); }));
+  EXPECT_TRUE(AdActive());
+  EXPECT_FALSE(AdPaused());
+}
+
 TEST_F(VastWindowConformance, EscapeDuringACreativeNeitherSkipsNorOpens) {
   StartClickable();
   Send(Key(SDLK_ESCAPE));
-  static_cast<void>(window_->RenderFrame());
+  ASSERT_TRUE(Render());
   EXPECT_TRUE(AdActive());
   EXPECT_TRUE(opened_.empty());
   const double content = player_->current_time();

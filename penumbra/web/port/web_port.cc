@@ -262,7 +262,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     return PortLimits{.api_version = kApiVersion,
                       .max_players = 1,
                       .truncation_guard = options_.mse.truncation_guard,
-                      .may_refuse_start = true};
+                      .may_refuse_start = true,
+                      .playback_rates = {}};
   }
 
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(

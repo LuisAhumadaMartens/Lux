@@ -18,10 +18,10 @@ dispatcher, because they move to the player's looper themselves.
 | `timeline` | `StateFlow<LuxTimeline>` | Current time, duration, buffered and seekable ranges |
 | `events` | `SharedFlow<LuxQueueEntry.Event>` | Media events in order, each with its detail text |
 
-Both state flows are refreshed after a change made through the player and before each event is published, so a
-collector of `events` reads matching state. Position follows the `timeupdate` cadence. `events` has no replay and
-drops nothing for a slow collector, whose entries wait in memory. As in HTML, a new source
-or `load()` discards the events that Lux has not yet delivered. After `close()` the state flows keep their last values.
+Both state flows are refreshed after a change made through the player and before each event is published. They
+hold the latest state, so a collector of `events` that runs late can read a later one. Position follows the
+`timeupdate` cadence. `events` has no replay and drops nothing for a slow collector, whose entries wait in memory.
+As in HTML, a new source or `load()` discards the events that Lux has not yet delivered. After `close()` the state flows keep their last values.
 
 Java callers, and Kotlin callers that do not use coroutines, set `LuxPlayer.listener` instead.
 
@@ -32,7 +32,8 @@ Errors have the shape that [the JNI bindings](android-jni.md) describe.
 - `prepare(source)` sets the source, loads it and returns at `loadedmetadata`. A load error throws
   `LuxPlaybackException`. A new source, `load()`, a second `prepare` or `close()` cancels the call.
 - `awaitPlay()` is `play()` as a promise: it returns when playback is allowed and throws `LuxPlayException` with the
-  `play()` result otherwise. `close()` cancels it.
+  `play()` result otherwise. `close()` cancels it. The request identifiers from 2^62 up belong to this call, and
+  `play(requestId)` rejects them.
 
 ## Lifecycle
 
