@@ -25,10 +25,10 @@
 #include "lottie_import.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/bundle.h"
+#include "umbra/theme/check.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/folder.h"
 #include "umbra/theme/font_sanitiser.h"
-#include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/theme/theme_fonts.h"
 #include "woff2_encoder.h"
@@ -39,8 +39,6 @@ namespace {
 namespace theme = umbra::theme;
 namespace base = umbra::base;
 
-constexpr std::string_view kContrastWarning = "theme.contrast.warning";
-constexpr std::string_view kTruncated = "theme.diagnostics.truncated";
 constexpr size_t kOfficialFontBytes = size_t{128} << 10;
 
 enum class Command { kCheck, kPack, kImportLottie };
@@ -300,25 +298,6 @@ std::optional<theme::ThemeFiles> Load(const std::string& input,
   return theme::UnpackBundle(*bytes, result.diagnostics);
 }
 
-void ApplyStrictness(bool strict, std::vector<theme::Diagnostic>& diagnostics) {
-  if (!strict) {
-    return;
-  }
-  for (theme::Diagnostic& diagnostic : diagnostics) {
-    if (diagnostic.severity == theme::Severity::kWarning &&
-        diagnostic.rule != kContrastWarning && diagnostic.rule != kTruncated) {
-      diagnostic.severity = theme::Severity::kError;
-    }
-  }
-}
-
-bool Accepts(const theme::ThemeFiles& files, Result& result) {
-  const theme::Contract& contract = theme::EmbeddedContract();
-  const std::unique_ptr<theme::ThemeResolver> resolver =
-      theme::ThemeResolver::Create(files, contract, result.diagnostics);
-  return resolver != nullptr;
-}
-
 std::optional<std::string> DefaultOutput(const theme::ThemeFiles& files) {
   const auto manifest = files.find("theme.json");
   if (manifest == files.end()) {
@@ -367,7 +346,7 @@ bool SanitiseFonts(theme::ThemeFiles& files, theme::FontMode mode, bool strict,
       accepted = false;
     }
   }
-  ApplyStrictness(strict, result.diagnostics);
+  theme::ApplyStrictness(strict, result.diagnostics);
   return accepted && !theme::HasErrors(result.diagnostics);
 }
 
@@ -503,9 +482,7 @@ Result Execute(const Options& options, const Environment& env) {
     }
     return result;
   }
-  const bool accepted = Accepts(*files, result);
-  ApplyStrictness(options.strict, result.diagnostics);
-  if (!accepted || theme::HasErrors(result.diagnostics)) {
+  if (!theme::CheckTheme(*files, options.strict, result.diagnostics)) {
     result.exit_code = kExitRejected;
     return result;
   }
@@ -555,17 +532,6 @@ size_t CountOf(const std::vector<theme::Diagnostic>& diagnostics,
 
 void PrintJson(const Options& options, const Result& result,
                std::ostream& out) {
-  base::JsonValue::Array diagnostics;
-  for (const theme::Diagnostic& diagnostic : result.diagnostics) {
-    base::JsonValue::Object entry;
-    Add(entry, "severity",
-        Text(std::string(SeverityName(diagnostic.severity))));
-    Add(entry, "rule", Text(diagnostic.rule));
-    Add(entry, "file", Text(diagnostic.file));
-    Add(entry, "member", Text(diagnostic.member));
-    Add(entry, "message", Text(diagnostic.message));
-    diagnostics.push_back(base::JsonValue{std::move(entry)});
-  }
   base::JsonValue::Object document;
   Add(document, "command", Text(std::string(CommandName(options.command))));
   Add(document, "input", Text(options.input));
@@ -575,7 +541,8 @@ void PrintJson(const Options& options, const Result& result,
       Count(CountOf(result.diagnostics, theme::Severity::kError)));
   Add(document, "warnings",
       Count(CountOf(result.diagnostics, theme::Severity::kWarning)));
-  Add(document, "diagnostics", base::JsonValue{std::move(diagnostics)});
+  Add(document, "diagnostics",
+      base::JsonValue{theme::DiagnosticsJson(result.diagnostics)});
   if (!result.output.empty()) {
     Add(document, "output", Text(result.output));
     if (!result.digest.empty()) {
