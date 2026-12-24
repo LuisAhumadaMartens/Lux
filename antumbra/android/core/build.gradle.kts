@@ -51,6 +51,17 @@ android {
     }
 
     buildTypes {
+        named("release") {
+            externalNativeBuild {
+                cmake {
+                    arguments += listOf(
+                        "-DCMAKE_C_FLAGS_RELWITHDEBINFO=-Oz -g -DNDEBUG",
+                        "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-Oz -g -DNDEBUG",
+                    )
+                }
+            }
+        }
+
         named("debug") {
             externalNativeBuild {
                 cmake {

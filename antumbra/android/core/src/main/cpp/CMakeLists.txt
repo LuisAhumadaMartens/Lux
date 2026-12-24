@@ -15,6 +15,7 @@ target_link_libraries(lux_android_jni PRIVATE umbra::c_api)
 target_link_options(lux_android_jni PRIVATE
   -Wl,-z,max-page-size=16384
   -Wl,--gc-sections
+  -Wl,--icf=safe
   -Wl,--exclude-libs,ALL
   -Wl,--no-undefined)
 lux_target_options(lux_android_jni)
