@@ -3,9 +3,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -36,6 +38,7 @@
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/memory_profile.h"
 #include "umbra/pipeline/output_conditions_tracker.h"
+#include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/playback_state.h"
 #include "umbra/pipeline/producer_clock.h"
 #include "umbra/pipeline/sample_rendition.h"
@@ -128,6 +131,7 @@ class PlaybackStateMachine {
   void AcquireOutput(const std::weak_ptr<void>& previous);
   absl::Status SetBounds(penumbra::OutputBounds bounds);
   [[nodiscard]] bool SelectTextTrack(std::string_view id);
+  [[nodiscard]] std::vector<penumbra::UrlTrack> UrlTextTracks() const;
   [[nodiscard]] bool SelectAudioTrack(std::string_view id);
   [[nodiscard]] bool SelectVideoTrack(std::string_view id);
   [[nodiscard]] bool ClearVideoTrackSelection();
@@ -205,6 +209,10 @@ class PlaybackStateMachine {
   }
   [[nodiscard]] penumbra::MediaTime CurrentTime();
   [[nodiscard]] penumbra::MediaTime PresentationTime() const;
+  [[nodiscard]] std::optional<PictureInfo> Picture() {
+    RefreshPosition();
+    return picture_;
+  }
   [[nodiscard]] std::optional<double> DefaultStartPositionSeconds() const {
     return default_start_position_seconds_;
   }
@@ -316,6 +324,19 @@ class PlaybackStateMachine {
   [[nodiscard]] bool PotentiallyPlaying() const;
   void Reevaluate();
   void RefreshPosition();
+  void NotePictureChanges(std::span<const penumbra::EncodedSample> samples,
+                          const std::vector<SampleRenditionChange>& changes);
+  void ApplyDuePicture();
+  void ClearPendingPictures();
+  void DropPendingPicturesFrom(penumbra::MediaTime from);
+  void RestorePictureFromStore();
+  void SetUrlPicture(std::int32_t width, std::int32_t height);
+  void RecordRenditionChanges(
+      std::uint32_t track_id,
+      const std::vector<SampleRenditionChange>& changes) const;
+  void InitPicture();
+  void SetPicture(std::int32_t width, std::int32_t height,
+                  std::uint64_t period);
   void AccountDroppedFrames(const penumbra::PlaybackSnapshot& snapshot);
   void FlushDroppedFrames();
   [[nodiscard]] AdaptationLimits CurrentAdaptationLimits();
@@ -458,6 +479,18 @@ class PlaybackStateMachine {
   DeliveryAccounting delivery_accounting_{false};
   std::vector<TrackState> tracks_;
   SampleStore store_;
+  struct PendingSize {
+    penumbra::MediaTime from;
+    std::int32_t width = 0;
+    std::int32_t height = 0;
+  };
+  struct PendingPeriod {
+    penumbra::MediaTime from;
+    std::uint64_t period = 0;
+  };
+  std::optional<PictureInfo> picture_;
+  std::deque<PendingSize> pending_sizes_;
+  std::deque<PendingPeriod> pending_periods_;
   bool filling_ = false;
   bool fill_again_ = false;
   bool reported_transport_ = false;

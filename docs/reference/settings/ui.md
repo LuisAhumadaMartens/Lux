@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-39 settings in the `ui` namespace. See the [settings reference index](README.md).
+47 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -511,6 +511,99 @@ What wakes the progress track from its resting look. On touch and television lay
 | `hover` | The track wakes while the pointer is over it. |
 | `proximity` | The track wakes while the pointer is within `ui.progress.proximity_px` of it. |
 
+<a id="ui.size.aspect_ratio"></a>
+
+## `ui.size.aspect_ratio`
+
+The preferred aspect ratio as two integers from 1 to 10000 separated by a colon. In dynamic sizing it is the placeholder that holds the space before the first frame.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `"16:9"` |
+| Format | Two integers from 1 to 10000 separated by a colon |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.size.dynamic.follow_ads"></a>
+
+## `ui.size.dynamic.follow_ads`
+
+Whether an ad break may change the preferred ratio in dynamic sizing. Off by default so that ad breaks never resize the page.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.size.dynamic.max_aspect_ratio"></a>
+
+## `ui.size.dynamic.max_aspect_ratio`
+
+The widest ratio that dynamic sizing may prefer, as two integers separated by a colon. An empty value leaves it unbounded. A maximum narrower than the minimum is ignored.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `""` |
+| Format | Two integers from 1 to 10000 separated by a colon, or an empty string for an unbounded ratio |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.size.dynamic.min_aspect_ratio"></a>
+
+## `ui.size.dynamic.min_aspect_ratio`
+
+The narrowest ratio that dynamic sizing may prefer, as two integers separated by a colon. An empty value leaves it unbounded. A minimum wider than the maximum is ignored.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `""` |
+| Format | Two integers from 1 to 10000 separated by a colon, or an empty string for an unbounded ratio |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.size.mode"></a>
+
+## `ui.size.mode`
+
+Whether the preferred aspect ratio of the player box is configured or follows the picture. The host's own width and height always win; the ratio only applies where the host leaves one dimension free. Full screen and picture-in-picture ignore it.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"fixed"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+| Value | Meaning |
+|-------|---------|
+| `fixed` | The preferred aspect ratio is ui.size.aspect_ratio. |
+| `dynamic` | The preferred aspect ratio follows the picture, latched for each content item and limited by the dynamic bounds. |
+
 <a id="ui.spatial_navigation"></a>
 
 ## `ui.spatial_navigation`
@@ -739,6 +832,63 @@ Seek step for one left or right press on a television remote while the scrubber 
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `no` |
+
+<a id="ui.video.fill.color"></a>
+
+## `ui.video.fill.color`
+
+The colour of the solid fill and the fallback of the ambient fill: a token reference such as {player.video.backdrop}, or a colour in #RRGGBB or #RRGGBBAA form. A theme must set it.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `"{player.video.backdrop}"` |
+| Format | A token reference such as `{player.video.backdrop}`, or a colour in `#RRGGBB` or `#RRGGBBAA` form |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `required` |
+
+<a id="ui.video.fill.filter"></a>
+
+## `ui.video.fill.filter`
+
+Name of a filter stack in the theme that the ambient fill applies to its copy of the picture. An empty value applies none; a name the theme does not define, or a stack that blurs by pixels, leaves the fill solid.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `""` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.video.fill.mode"></a>
+
+## `ui.video.fill.mode`
+
+What shows where the picture does not. A theme must set it. Solid stays the default on every platform until device evidence supports ambient, and every renderer draws solid until the ambient pass lands.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"solid"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `required` |
+
+| Value | Meaning |
+|-------|---------|
+| `solid` | Fill the area the picture does not cover with the fill colour. |
+| `ambient` | Fill it with a filtered copy of the picture where frame sampling allows, and with the fill colour otherwise. |
 
 <a id="ui.video.fit"></a>
 
