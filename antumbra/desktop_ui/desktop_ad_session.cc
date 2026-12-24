@@ -22,8 +22,10 @@
 #include "umbra/ads/media_file_selector.h"
 #include "umbra/ads/provider.h"
 #include "umbra/ads/vast_parser.h"
+#include "umbra/ads/vast_tracking.h"
 #include "umbra/ads/vmap_parser.h"
 #include "umbra/observability/log.h"
+#include "umbra/player/ad_breaks.h"
 #include "umbra/player/events.h"
 #include "umbra/player/linear_ad_playback.h"
 #include "umbra/player/player.h"
@@ -59,14 +61,13 @@ ads::SeekPolicy SkippedBreaks(settings::AdsSeekPlaySkippedBreaks value) {
 
 ads::AdManagerOptions ManagerOptions(
     umbra::player::Player& player,
-    std::function<void(std::string_view)> track_break) {
+    std::function<void(std::string_view, std::string_view, const ads::AdBreak&)>
+        on_tracking_event) {
   ads::AdManagerOptions options;
   options.seek_policy =
       SkippedBreaks(media::SettingsAccess::Snapshot(player.settings())
                         .Get(settings::kAdsSeekPlaySkippedBreaks));
-  options.on_tracking_event = [track_break = std::move(track_break)](
-                                  std::string_view, std::string_view url,
-                                  const ads::AdBreak&) { track_break(url); };
+  options.on_tracking_event = std::move(on_tracking_event);
   options.on_break_progress = [&player](const ads::AdBreak&,
                                         penumbra::TimeDelta elapsed) {
     media::SetLinearAdBreakElapsed(player, elapsed);
@@ -118,8 +119,9 @@ DesktopAdSession::DesktopAdSession(
               {.pause_on_click = true,
                .open_click_through = std::move(open_click_through),
                .on_refused = {}}),
-      manager_(ManagerOptions(
-                   player, [this](std::string_view url) { TrackBreak(url); }),
+      manager_(ManagerOptions(player,
+                              [this](std::string_view, std::string_view url,
+                                     const ads::AdBreak&) { TrackBreak(url); }),
                *this, *this, [this](const ads::AdErrorEvent& event) {
                  break_error_ = event.stage == ads::ProviderStage::kTimeout
                                     ? "402"
