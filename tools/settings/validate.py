@@ -12,6 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 META = tomllib.loads((ROOT / "settings/meta-schema.toml").read_text(encoding="utf-8"))
 NAME = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*(?:\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*)+")
 RELEASE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+FILL_COLOUR = re.compile(r"\{[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+\}|#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?")
 ASPECT_RATIO = re.compile(r"(?:[1-9][0-9]{0,3}|10000):(?:[1-9][0-9]{0,3}|10000)")
 
 
@@ -128,12 +129,16 @@ def validate_setting(record, release):
         string_set(value)
     if "format" in record:
         string_format = record["format"]
-        formats = ("rgb_hex", "srt_streamid", "aspect_ratio", "optional_aspect_ratio")
+        formats = ("rgb_hex", "srt_streamid", "aspect_ratio", "optional_aspect_ratio",
+                   "fill_colour")
         require(kind == "string" and string_format in formats,
                 f"string setting format must be one of {', '.join(formats)}")
         if string_format == "rgb_hex":
             require(re.fullmatch(r"#[0-9a-fA-F]{6}", value) is not None,
                     "rgb_hex default must be #RRGGBB")
+        elif string_format == "fill_colour":
+            require(FILL_COLOUR.fullmatch(value) is not None,
+                    "fill_colour default must be a token reference or #RRGGBB or #RRGGBBAA")
         elif string_format == "srt_streamid":
             require(len(value.encode("utf-8")) <= 512,
                     "srt_streamid default must be at most 512 bytes")

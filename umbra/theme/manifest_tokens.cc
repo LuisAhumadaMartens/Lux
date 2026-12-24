@@ -550,11 +550,10 @@ void CheckTokenSources(ManifestContext& context,
   TokenChecker(context, manifest).Run();
 }
 
-std::optional<std::string> TokenValueProblem(std::string_view path,
-                                             std::string_view type,
-                                             const base::JsonValue* value,
-                                             int64_t max_duration_ms) {
-  return ValueProblem(path, type, value, max_duration_ms, {});
+std::optional<std::string> TokenValueProblem(
+    std::string_view path, std::string_view type, const base::JsonValue* value,
+    int64_t max_duration_ms, const std::set<std::string>& font_keys) {
+  return ValueProblem(path, type, value, max_duration_ms, font_keys);
 }
 
 }

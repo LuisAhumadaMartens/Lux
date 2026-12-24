@@ -14,8 +14,13 @@ struct SampleRendition {
   std::string id;
   std::int64_t index = 0;
   std::int64_t bitrate = 0;
+  std::int64_t period = 0;
 
   bool operator==(const SampleRendition&) const = default;
+
+  [[nodiscard]] bool SameVariant(const SampleRendition& other) const {
+    return id == other.id && index == other.index && bitrate == other.bitrate;
+  }
 };
 
 using SampleRenditions =
@@ -25,6 +30,8 @@ struct SampleRenditionChange {
   penumbra::MediaTime time;
   std::int64_t index = 0;
   std::int64_t bitrate = 0;
+  std::int64_t period = 0;
+  bool new_variant = true;
 };
 
 }

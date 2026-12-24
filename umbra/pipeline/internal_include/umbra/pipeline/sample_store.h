@@ -84,6 +84,8 @@ class SampleStore {
   [[nodiscard]] std::uint64_t EvictBefore(penumbra::MediaTime cutoff);
   [[nodiscard]] bool Covers(penumbra::MediaTime position) const;
   [[nodiscard]] bool Rewind(penumbra::MediaTime position);
+  [[nodiscard]] std::shared_ptr<const penumbra::StreamInfo> NextConfiguration(
+      std::uint32_t track_id) const;
   [[nodiscard]] std::optional<AccessPoints> VideoAccessPointsAround(
       penumbra::MediaTime position) const;
 
