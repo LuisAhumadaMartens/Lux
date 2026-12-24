@@ -1091,7 +1091,7 @@ TEST_F(ProgressiveSeekResolutionTest,
   demux::test::PesOptions audio;
   audio.stream_id = 0xC0;
   for (uint64_t frame = 0; frame < 50; ++frame) {
-    video.pts = 900000 + frame * 3600;
+    video.pts = 900000 + (frame * 3600);
     audio.pts = video.pts;
     append(writer.Pes(0x101, demux::test::H264AccessUnit(frame % 25 == 0, 200),
                       video));
@@ -1462,7 +1462,7 @@ class ProgressiveSwitchTest : public ProgressiveSeekResolutionTest {
     return written;
   }
 
-  bool Select(std::string id) {
+  bool Select(const std::string& id) {
     bool selected = false;
     OnControl(
         [this, &selected, id] { selected = machine_->SelectAudioTrack(id); });

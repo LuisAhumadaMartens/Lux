@@ -2678,7 +2678,6 @@ TEST_F(DefaultDesktopPlayerE2ETest,
   double position = 0.0;
   bool ended = false;
   bool has_error = false;
-  std::vector<std::string> enabled;
   const auto deadline =
       std::chrono::steady_clock::now() + std::chrono::seconds(60);
   while (!ended && !has_error && std::chrono::steady_clock::now() < deadline) {
@@ -2689,17 +2688,17 @@ TEST_F(DefaultDesktopPlayerE2ETest,
       position = player->current_time();
       ended = player->ended();
       has_error = player->error().has_value();
-      if (next == switches.size() || position < switches[next].at) {
+      if (next == switches.size() || position < switches.at(next).at) {
         return;
       }
       if (next > 0) {
         const std::vector<int> rates = device->StartedRates();
-        EXPECT_EQ(rates.size(), switches[next - 1].starts);
-        EXPECT_EQ(rates.back(), switches[next - 1].rate);
+        EXPECT_EQ(rates.size(), switches.at(next - 1).starts);
+        EXPECT_EQ(rates.back(), switches.at(next - 1).rate);
       }
-      EXPECT_TRUE(player->SelectAudioTrack(switches[next].id));
+      EXPECT_TRUE(player->SelectAudioTrack(switches.at(next).id));
       for (const AudioTrack& track : player->audio_tracks()) {
-        EXPECT_EQ(track.enabled, track.id == switches[next].id);
+        EXPECT_EQ(track.enabled, track.id == switches.at(next).id);
       }
       ++next;
     });

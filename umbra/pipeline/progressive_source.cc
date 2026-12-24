@@ -20,6 +20,7 @@
 #include "absl/status/statusor.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
@@ -446,8 +447,12 @@ class ProgressiveSource::Impl final
         (!MayRefetchLater() && !ContinuesInPlace(*input, *playing))) {
       return false;
     }
+    const std::optional<uint32_t> pipeline = PipelineTrack(type);
+    if (!pipeline.has_value()) {
+      return false;
+    }
     playing = input;
-    TrackRead& read = reads_[*PipelineTrack(type)];
+    TrackRead& read = reads_[*pipeline];
     read.skip_through = read.forwarded;
     read.wait_for_key_frame = type == penumbra::StreamType::kVideo;
     return true;
@@ -503,6 +508,9 @@ class ProgressiveSource::Impl final
   }
 
   void Replay() {
+    if (!pending_restart_.has_value()) {
+      return;
+    }
     const penumbra::MediaTime target = *pending_restart_;
     pending_restart_.reset();
     if (!MoveDemuxer(target)) {
