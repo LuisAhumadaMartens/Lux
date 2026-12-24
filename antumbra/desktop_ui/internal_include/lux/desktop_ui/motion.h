@@ -5,7 +5,6 @@
 #include <functional>
 #include <optional>
 
-#include "lux/design_tokens/design_tokens.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/ui/driver.h"
 
@@ -15,8 +14,8 @@ inline constexpr std::int64_t kSystemMotionRefreshUs = 1000000;
 
 bool SystemPrefersReducedMotion();
 
-design_tokens::Motion ResolveMotion(umbra::settings::UiMotionReduce preference,
-                                    bool system_reduced);
+bool ReducesMotion(umbra::settings::UiMotionReduce preference,
+                   bool system_reduced);
 
 void ReportSystemMotion(umbra::ui::UiDriver& driver,
                         umbra::settings::UiMotionReduce preference,

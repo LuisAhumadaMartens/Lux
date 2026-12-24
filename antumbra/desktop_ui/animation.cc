@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 
-#include "lux/design_tokens/design_tokens.h"
+#include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
 
@@ -18,7 +18,7 @@ float Axis(float first, float second, float t) {
 
 }
 
-float EvaluateEasing(const design_tokens::CubicBezier& curve, float progress) {
+float EvaluateEasing(const CubicBezier& curve, float progress) {
   const float x = std::clamp(progress, 0.0F, 1.0F);
   float low = 0;
   float high = 1;

@@ -1984,6 +1984,37 @@ TEST_F(ReferenceOutputConditionsTest, AProtectedLoadNeverReportsFrameSampling) {
   Stop();
 }
 
+TEST_F(ReferenceOutputConditionsTest, AProtectedLoadIsNeverGivenAnAmbientFill) {
+  StreamConfig protected_video = VideoOfHeight(1080);
+  protected_video.encryption_scheme = EncryptionScheme::kCenc;
+  streams_ = {protected_video};
+  Create();
+  Run([&] {
+    EXPECT_TRUE(
+        player_->SetDisplaySettings({.fill = {.mode = VideoFillMode::kAmbient}})
+            .ok());
+  });
+  ASSERT_FALSE(port_.video_sink.displays.empty());
+  for (const DisplaySettings& display : port_.video_sink.displays) {
+    EXPECT_EQ(display.fill.mode, VideoFillMode::kSolid);
+  }
+  Stop();
+}
+
+TEST_F(ReferenceOutputConditionsTest, AClearLoadKeepsTheAmbientFill) {
+  streams_ = {VideoOfHeight(1080)};
+  Create();
+  Run([&] {
+    EXPECT_TRUE(
+        player_->SetDisplaySettings({.fill = {.mode = VideoFillMode::kAmbient}})
+            .ok());
+  });
+  ASSERT_FALSE(port_.video_sink.displays.empty());
+  EXPECT_EQ(port_.video_sink.displays.back().fill.mode,
+            VideoFillMode::kAmbient);
+  Stop();
+}
+
 TEST_F(ReferenceOutputConditionsTest, AMalformedDisplayBoxIsReportedAsUnknown) {
   streams_ = {VideoOfHeight(1080)};
   Create();
