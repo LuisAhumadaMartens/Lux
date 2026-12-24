@@ -43,6 +43,9 @@ plays from the network declares `INTERNET` itself.
 `LuxPlayer.setVideoSurface` takes the `Surface` of a `SurfaceView` or `TextureView`. Pass `null` before the surface
 is destroyed. Without a surface the decoder keeps running into a placeholder.
 
+The port answers that it cannot give the application video as a texture. Umbra reads that answer for every kind of
+source, progressive files included, and asks the port to punch the video out into the surface.
+
 ## What is not here yet
 
 - `file:` and `content:` sources. The port registers `http` and `https` only.
