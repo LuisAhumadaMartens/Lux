@@ -225,7 +225,8 @@ TEST_F(CompiledThemeTest, EveryContextMatchesTheResolver) {
 }
 
 TEST_F(CompiledThemeTest, ASchemeItLacksFallsBackAndAnUnknownDensityIsRefused) {
-  const std::unique_ptr<ThemeFeed> feed = Open(Compiled(), {});
+  const std::string data = Compiled();
+  const std::unique_ptr<ThemeFeed> feed = Open(data, {});
   ASSERT_NE(feed, nullptr) << Describe(diagnostics_);
   const SectionBodies first = feed->Bodies();
   Contexts contexts = feed->DefaultContexts();
