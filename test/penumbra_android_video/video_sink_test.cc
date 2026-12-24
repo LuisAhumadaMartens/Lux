@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -10,9 +11,13 @@
 #include "fake_codec.h"
 #include "gtest/gtest.h"
 #include "penumbra/android/output_lease.h"
+#include "penumbra/android/video_output.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace penumbra::android {
 namespace {
@@ -91,7 +96,34 @@ class FrameList final : public VideoFrameSource {
 
 class VideoSinkTest : public ::testing::Test {
  protected:
-  VideoSinkTest() : sink_(std::make_unique<FakeVsync>(vsync_)) {}
+  VideoSinkTest() : sink_(std::make_unique<FakeVsync>(vsync_), output_) {}
+
+  static VideoInfo Info(Rational frame_rate) {
+    VideoInfo info;
+    info.frame_rate = frame_rate;
+    return info;
+  }
+
+  static DisplaySettings Matching(DisplayRateMatch rate_match) {
+    DisplaySettings display;
+    display.rate_match = rate_match;
+    return display;
+  }
+
+  static RequestedRate Asked(const char* surface, float frames_per_second,
+                             bool allow_blanking_switch = false) {
+    return {.surface = surface,
+            .request = {.frames_per_second = frames_per_second,
+                        .allow_blanking_switch = allow_blanking_switch}};
+  }
+
+  void Show(std::string window) {
+    ASSERT_TRUE(output_->SetWindow(window.data()).ok());
+  }
+
+  [[nodiscard]] const std::vector<RequestedRate>& Rates() const {
+    return platform_->rates;
+  }
 
   DecodedVideoFrame Frame() {
     DecodedVideoFrame frame;
@@ -111,6 +143,9 @@ class VideoSinkTest : public ::testing::Test {
   std::shared_ptr<FakeSequence> sequence_ = std::make_shared<FakeSequence>();
   std::shared_ptr<Target> target_ = std::make_shared<Target>();
   std::shared_ptr<FrameList> frames_ = std::make_shared<FrameList>();
+  std::shared_ptr<FakePlatform> platform_ = std::make_shared<FakePlatform>();
+  std::shared_ptr<AndroidVideoOutput> output_ =
+      std::make_shared<AndroidVideoOutput>(platform_, sequence_);
   AndroidVideoSink sink_;
 };
 
@@ -174,6 +209,86 @@ TEST_F(VideoSinkTest, ReportsAVsyncThatCannotStartAndChecksBounds) {
   EXPECT_FALSE(
       sink_.SetBounds({.x = 0, .y = 0, .width = -1, .height = 1, .z_order = 0})
           .ok());
+}
+
+TEST_F(VideoSinkTest, AsksTheWindowForTheContentRateWhileItRuns) {
+  Show("window");
+  sink_.SetDisplaySettings(Matching(DisplayRateMatch::kSeamless));
+  sink_.SetVideoInfo(Info(Rational::Of(30000, 1001)));
+  EXPECT_TRUE(Rates().empty());
+  ASSERT_TRUE(sink_.Start(frames_).ok());
+  EXPECT_EQ(Rates(), (std::vector{Asked("window", 30000.0F / 1001.0F)}));
+  ASSERT_TRUE(sink_.Stop().ok());
+  ASSERT_TRUE(sink_.Stop().ok());
+  EXPECT_EQ(Rates(), (std::vector{Asked("window", 30000.0F / 1001.0F),
+                                  Asked("window", 0.0F)}));
+}
+
+TEST_F(VideoSinkTest, AsksAgainOnlyWhenTheRateOrTheModeChanges) {
+  Show("window");
+  ASSERT_TRUE(sink_.Start(frames_).ok());
+  EXPECT_TRUE(Rates().empty());
+  sink_.SetVideoInfo(Info(Rational::Of(24, 1)));
+  sink_.SetVideoInfo(Info(Rational::Of(24, 1)));
+  sink_.SetDisplaySettings(Matching(DisplayRateMatch::kSeamless));
+  EXPECT_EQ(Rates(), (std::vector{Asked("window", 24.0F)}));
+  sink_.SetDisplaySettings(Matching(DisplayRateMatch::kAlways));
+  sink_.SetVideoInfo(Info(Rational::Of(50, 1)));
+  EXPECT_EQ(Rates(),
+            (std::vector{Asked("window", 24.0F), Asked("window", 24.0F, true),
+                         Asked("window", 50.0F, true)}));
+}
+
+TEST_F(VideoSinkTest, ClearsTheRequestWhenMatchingStopsOrTheRateIsUnknown) {
+  Show("window");
+  sink_.SetVideoInfo(Info(Rational::Of(25, 1)));
+  ASSERT_TRUE(sink_.Start(frames_).ok());
+  sink_.SetDisplaySettings(Matching(DisplayRateMatch::kOff));
+  sink_.SetDisplaySettings(Matching(DisplayRateMatch::kSeamless));
+  sink_.SetVideoInfo(Info(Rational()));
+  EXPECT_EQ(Rates(),
+            (std::vector{Asked("window", 25.0F), Asked("window", 0.0F),
+                         Asked("window", 25.0F), Asked("window", 0.0F)}));
+}
+
+TEST_F(VideoSinkTest, AsksNothingWhileMatchingIsOff) {
+  Show("window");
+  sink_.SetDisplaySettings(Matching(DisplayRateMatch::kOff));
+  sink_.SetVideoInfo(Info(Rational::Of(60, 1)));
+  ASSERT_TRUE(sink_.Start(frames_).ok());
+  Show("other");
+  ASSERT_TRUE(sink_.Stop().ok());
+  EXPECT_TRUE(Rates().empty());
+}
+
+TEST_F(VideoSinkTest, CarriesTheRequestAcrossWindows) {
+  sink_.SetVideoInfo(Info(Rational::Of(60, 1)));
+  ASSERT_TRUE(sink_.Start(frames_).ok());
+  EXPECT_TRUE(Rates().empty());
+  Show("first");
+  Show("second");
+  ASSERT_TRUE(output_->SetWindow(nullptr).ok());
+  Show("third");
+  EXPECT_EQ(Rates(), (std::vector{Asked("first", 60.0F), Asked("first", 0.0F),
+                                  Asked("second", 60.0F), Asked("second", 0.0F),
+                                  Asked("third", 60.0F)}));
+}
+
+TEST_F(VideoSinkTest, AsksNothingOfAWindowThatCannotBeWrapped) {
+  sink_.SetVideoInfo(Info(Rational::Of(60, 1)));
+  ASSERT_TRUE(sink_.Start(frames_).ok());
+  platform_->window_status = absl::InternalError("no surface");
+  std::string window = "broken";
+  EXPECT_FALSE(output_->SetWindow(window.data()).ok());
+  EXPECT_TRUE(Rates().empty());
+}
+
+TEST_F(VideoSinkTest, AsksNothingWhenTheVsyncCannotStart) {
+  Show("window");
+  sink_.SetVideoInfo(Info(Rational::Of(60, 1)));
+  vsync_->start_status = absl::InternalError("no looper");
+  EXPECT_FALSE(sink_.Start(frames_).ok());
+  EXPECT_TRUE(Rates().empty());
 }
 
 }

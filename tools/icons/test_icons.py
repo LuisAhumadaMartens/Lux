@@ -38,6 +38,24 @@ def edge_distance(polygon, x, y):
     return nearest
 
 
+def flatten(path, steps=64):
+    shapes = []
+    for op, values in generate.tokenise(path):
+        numbers = [float(value) for value in values]
+        if op == 'M':
+            shapes.append([(numbers[0], numbers[1])])
+        elif op == 'L':
+            shapes[-1].append((numbers[0], numbers[1]))
+        elif op == 'C':
+            start = shapes[-1][-1]
+            controls = [start, *zip(numbers[0::2], numbers[1::2])]
+            for step in range(1, steps + 1):
+                t = step / steps
+                weights = ((1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t ** 2, t ** 3)
+                shapes[-1].append(tuple(sum(weight * point[axis] for weight, point in zip(weights, controls)) for axis in (0, 1)))
+    return shapes
+
+
 class IconGoldenTest(unittest.TestCase):
     def test_asset_paths_and_tokens(self):
         icons = generate.load(ROOT)
@@ -143,9 +161,7 @@ class IconGoldenTest(unittest.TestCase):
         icons = generate.load(ROOT)
         self.assertEqual((width, height), (6 * 48, ((len(icons) + 5) // 6) * 48))
         pixels = zlib.decompress(compressed)
-        shapes = []
-        for icon in icons:
-            shapes.append([[(float(x), float(y)) for x, y in contour['points']] for contour in generate.contours(icon['path'])])
+        shapes = [flatten(icon['path']) for icon in icons]
         for y in range(height):
             self.assertEqual(pixels[y * (width + 1)], 0)
             for x in range(width):
@@ -206,6 +222,12 @@ class IconGoldenTest(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertEqual(len(generate.contours(path)), count)
+
+    def test_flattened_curves_bulge_past_their_end_points(self):
+        shape = flatten('M 2 12 C 6 2 18 2 22 12 C 18 22 6 22 2 12 Z')[0]
+        self.assertTrue(inside(shape, 12.25, 12.25))
+        self.assertTrue(inside(shape, 12.25, 5.25))
+        self.assertFalse(inside(shape, 12.25, 3.25))
 
     def test_curves_stay_inside_the_view_box(self):
         with self.assertRaises(ValueError):

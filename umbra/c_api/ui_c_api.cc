@@ -103,6 +103,7 @@ struct UiContext {
   std::optional<umbra::theme::Contexts> reported;
   umbra::theme::Contexts applied;
   std::shared_ptr<const umbra::theme::ThemeLayout> theme_layout;
+  bool draws_theme_layout = false;
   umbra::player::Subscription config_watch;
 };
 
@@ -594,6 +595,9 @@ umbra::theme::Contexts EffectiveContexts(
 
 std::shared_ptr<const umbra::theme::ThemeLayout> SelectThemeLayout(
     const UiContext& context, umbra::theme::ThemeFeed& feed) {
+  if (!context.draws_theme_layout) {
+    return nullptr;
+  }
   std::vector<umbra::theme::Diagnostic> diagnostics;
   return feed.SelectLayout(
       LayoutClass(context.layout),
@@ -693,7 +697,8 @@ lux_status AttachUiTheme(lux_ui_handle ui,
   const theme::Contexts contexts =
       EffectiveContexts(*context, *feed, context->reported);
   std::vector<theme::Diagnostic> diagnostics;
-  if (layout == nullptr || !feed->Select(*palette, contexts, diagnostics)) {
+  if ((context->draws_theme_layout && layout == nullptr) ||
+      !feed->Select(*palette, contexts, diagnostics)) {
     return LUX_STATUS_UNSUPPORTED;
   }
   context->theme.feed = std::move(feed);
@@ -737,6 +742,14 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
       config->right_to_left > 1) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
+  uint32_t draws_theme_layout = 0;
+  if (config->struct_size >= offsetof(lux_ui_config, draws_theme_layout) +
+                                 sizeof(config->draws_theme_layout)) {
+    draws_theme_layout = config->draws_theme_layout;
+  }
+  if (draws_theme_layout > 1) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
   const std::optional<umbra::ui::Layout> layout = ToLayout(config->layout);
   if (!layout) {
     return LUX_STATUS_INVALID_ARGUMENT;
@@ -758,6 +771,7 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
   context->player = player;
   context->layout = *layout;
   context->right_to_left = config->right_to_left != 0;
+  context->draws_theme_layout = draws_theme_layout != 0;
   context->source = bridge.player;
   context->notify = bridge.notify;
   context->adapter =
@@ -769,7 +783,7 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   context->theme_layout = SelectThemeLayout(*context, *feed);
-  if (context->theme_layout == nullptr) {
+  if (context->draws_theme_layout && context->theme_layout == nullptr) {
     context->theme_layout =
         feed->SelectLayout(LayoutClass(context->layout), {}, diagnostics);
   }

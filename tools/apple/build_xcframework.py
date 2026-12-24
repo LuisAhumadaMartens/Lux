@@ -265,6 +265,8 @@ def main():
     shutil.copytree(icons / "LuxIcons.xcassets", test_resources / "LuxIcons.xcassets")
     shutil.copy2(icons / "icon_tokens.json", test_resources)
     shutil.copy2(args.source / "test/fixtures/decode/h264_high_bframes.mp4", test_resources)
+    for document in sorted((args.source / "test/umbra/player_ui/caption_golden").glob("*.json")):
+        shutil.copy2(document, test_resources)
     shutil.copytree(xcframework, consumer / "Frameworks/Lux.xcframework")
     shutil.copytree(conformance_xcframework, consumer / "Frameworks/LuxConformance.xcframework")
     swift_cache = args.build_root / "swiftpm-cache"

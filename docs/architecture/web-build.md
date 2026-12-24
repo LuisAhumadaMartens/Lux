@@ -107,12 +107,15 @@ about 2% above those measurements.
 | Single-threaded | WASM gzip | 1080874 | 1103000 |
 | Threaded | WASM raw | 2819327 | 2876000 |
 | Threaded | WASM gzip | 1080109 | 1103000 |
-| Single-threaded | WASM Brotli | 808437 | 826000 |
-| Threaded | WASM Brotli | 809224 | 830000 |
+| Single-threaded | WASM Brotli | 808437 | 840000 |
+| Threaded | WASM Brotli | 809224 | 840000 |
 
-The threaded Brotli limit was later raised from 826000 to 830000 bytes. A compiled theme holds its layouts and a variant
-for every context that a renderer reports, so a player needs no runtime theme loader. With this data the threaded module
-measured 826508 Brotli bytes on macOS.
+Both Brotli limits were later raised from 826000 to 840000 bytes, and the npm tarball limit from 5400000 to 5600000
+bytes, for compiled themes. A compiled theme holds its layouts and a variant for every context that a renderer reports,
+so a player needs no runtime theme loader. With this data the single-threaded module measured 829367 Brotli bytes, the
+threaded module 832402 and the tarball 5504364 on macOS. Before it, Linux CI measured 810358, 813753 and 5393777. About
+10 KB of the Brotli growth of each module is the data of the three official themes, and the rest is the code that reads
+it.
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
 On pull requests, the debug build and conformance suites run when the changed paths select WASM and the

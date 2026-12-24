@@ -109,6 +109,7 @@ class SeekMap {
   [[nodiscard]] virtual bool LocatesAccessPointsByScanning() const {
     return false;
   }
+  [[nodiscard]] virtual bool RefinesDuration() const { return false; }
 };
 
 [[nodiscard]] inline std::optional<penumbra::MediaTime> ClampToTimeline(

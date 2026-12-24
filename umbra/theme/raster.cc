@@ -299,7 +299,8 @@ class Rasteriser {
       return absl::OkStatus();
     }
     if (clip) {
-      absl::StatusOr<Layer> mask = ClipMask(*clip, UserBox(index, base_, 0), 0);
+      absl::StatusOr<Layer> mask =
+          ClipMask(*clip, UserBox(index, base_, 0), base_, 0);
       if (!mask.ok()) {
         return mask.status();
       }
@@ -335,10 +336,10 @@ class Rasteriser {
     const Box pixel = BoundsOf(*lines);
     Box own;
     if (pixel.valid) {
-      own.Add(base_.Invert({.x = pixel.x0, .y = pixel.y0}));
-      own.Add(base_.Invert({.x = pixel.x1, .y = pixel.y1}));
+      own.Add(transform.Invert({.x = pixel.x0, .y = pixel.y0}));
+      own.Add(transform.Invert({.x = pixel.x1, .y = pixel.y1}));
     }
-    absl::StatusOr<Layer> inner = ClipMask(*nested, own, depth + 1);
+    absl::StatusOr<Layer> inner = ClipMask(*nested, own, transform, depth + 1);
     if (!inner.ok()) {
       return inner.status();
     }
@@ -348,12 +349,13 @@ class Rasteriser {
     return cover;
   }
 
-  absl::StatusOr<Layer> ClipMask(size_t clip, const Box& box, int depth) {
+  absl::StatusOr<Layer> ClipMask(size_t clip, const Box& box,
+                                 const Transform& context, int depth) {
     if (depth > kMaxDepth) {
       return absl::ResourceExhaustedError("clip path nesting is too deep");
     }
     const SvgNode& node = icon_->nodes[clip];
-    Transform transform = base_;
+    Transform transform = context;
     const auto units = Attribute(node, "clipPathUnits");
     if (units && *units == "objectBoundingBox") {
       if (!box.valid || box.x1 <= box.x0 || box.y1 <= box.y0) {
@@ -366,7 +368,7 @@ class Rasteriser {
                             .sy = box.y1 - box.y0,
                             .tx = box.x0,
                             .ty = box.y0}
-                      .Then(base_);
+                      .Then(context);
     }
     const Style clip_style = StyleOf(clip);
     Layer mask = NewLayer();
@@ -384,7 +386,7 @@ class Rasteriser {
       }
     }
     if (const auto outer = ClipOf(node)) {
-      absl::StatusOr<Layer> inner = ClipMask(*outer, box, depth + 1);
+      absl::StatusOr<Layer> inner = ClipMask(*outer, box, context, depth + 1);
       if (!inner.ok()) {
         return inner.status();
       }

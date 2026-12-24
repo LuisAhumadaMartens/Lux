@@ -86,8 +86,7 @@ class ClassifyChangesTest(unittest.TestCase):
         self.compare(self.commit(), "push")
         self.assertEqual(self.decisions(), dict.fromkeys(
             ("cxx", "wasm", "tokens", "cpp_reference", "site", "av_sync", "shaders",
-             "parser_perf", "gcc"),
-            "true"))
+             "parser_perf", "gcc"), "true"))
         self.assertEqual(classify_changes.changed_markdown(), ["README.md"])
 
     def test_literal_unicode_and_newline_documentation_paths(self):

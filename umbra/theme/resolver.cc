@@ -125,6 +125,7 @@ class Loader {
     ReadOptions(manifest);
     ReadSettings(manifest);
     ReadRouteControls(manifest);
+    ReadFontKeys(manifest);
     if (const base::JsonValue::Object* filters =
             AsObject(Member(manifest, "filters"))) {
       data_->filters = *filters;
@@ -223,6 +224,15 @@ class Loader {
     }
   }
 
+  void ReadFontKeys(const base::JsonValue::Object& manifest) {
+    if (const base::JsonValue::Object* fonts =
+            AsObject(Member(manifest, "fonts"))) {
+      for (const base::JsonMember& font : *fonts) {
+        data_->font_keys.insert(font.key);
+      }
+    }
+  }
+
   void ReadRouteControls(const base::JsonValue::Object& manifest) {
     const base::JsonValue::Object* routes =
         AsObject(Member(manifest, "routeControls"));
@@ -311,6 +321,43 @@ std::string DescribeOptions(const std::map<std::string, std::string>& options) {
     entries.push_back(absl::StrCat(name, "=", value));
   }
   return absl::StrCat("options [", absl::StrJoin(entries, ", "), "]");
+}
+
+std::set<std::string> PaintTokens(const SvgIcon& icon) {
+  std::set<std::string> names;
+  for (const SvgNode& node : icon.nodes) {
+    if (const auto found = node.attributes.find("data-token");
+        found != node.attributes.end()) {
+      names.insert(found->second);
+    }
+  }
+  return names;
+}
+
+bool IsContractColour(const Contract& contract, const std::string& name) {
+  if (const auto semantic = contract.semantic_tokens.find(name);
+      semantic != contract.semantic_tokens.end()) {
+    return semantic->second == "color";
+  }
+  const auto component = contract.component_tokens.find(name);
+  return component != contract.component_tokens.end() &&
+         component->second == "color";
+}
+
+bool CheckPaintTokenNames(const Contract& contract, const SvgIcon& icon,
+                          const std::string& rule, const std::string& file,
+                          std::vector<Diagnostic>& diagnostics) {
+  bool accepted = true;
+  for (const std::string& token : PaintTokens(icon)) {
+    if (IsContractColour(contract, token)) {
+      continue;
+    }
+    Report(diagnostics, Severity::kError, rule, file, token,
+           absl::StrCat("data-token names ", token,
+                        ", which is not a colour token of the contract"));
+    accepted = false;
+  }
+  return accepted;
 }
 
 class Resolution {
@@ -507,7 +554,8 @@ class Resolution {
       }
       overrides_.push_back(std::move(*parsed));
       if (const std::optional<std::string> problem = TokenValueProblem(
-              name, *type, &overrides_.back(), contract_->max_transition_ms)) {
+              name, *type, &overrides_.back(), contract_->max_transition_ms,
+              data_->font_keys)) {
         Error("theme.override.value", name, absl::StrCat(name, ": ", *problem));
         continue;
       }
@@ -654,8 +702,9 @@ class Resolution {
     if (!substituted) {
       return;
     }
-    if (const std::optional<std::string> problem = TokenValueProblem(
-            name, type, &candidate.value, contract_->max_transition_ms)) {
+    if (const std::optional<std::string> problem =
+            TokenValueProblem(name, type, &candidate.value,
+                              contract_->max_transition_ms, data_->font_keys)) {
       Error("theme.token.value", name, absl::StrCat(name, ": ", *problem));
       return;
     }
@@ -727,7 +776,7 @@ class Resolution {
     const std::optional<double> amount =
         object == nullptr ? std::nullopt : AsNumber(Member(*object, "value"));
     if (TokenValueProblem(member, "dimension", &value,
-                          contract_->max_transition_ms)
+                          contract_->max_transition_ms, data_->font_keys)
             .has_value() ||
         !amount.has_value() || *amount <= 0) {
       Error("theme.route.type", member,
@@ -795,23 +844,27 @@ bool LoadIcons(ThemeData& data, std::vector<Diagnostic>& diagnostics) {
     return false;
   }
   auto icons = std::make_shared<std::map<std::string, SvgIcon>>();
+  bool accepted = true;
   for (const auto& [name, icon] : *resolved) {
     absl::StatusOr<SvgIcon> parsed = ReadSvgIcon(icon.svg);
     if (!parsed.ok()) {
-      Report(diagnostics, Severity::kError, "theme.icon.invalid",
-             absl::StrCat("icons/", name, ".svg"), "",
+      Report(diagnostics, Severity::kError, "theme.icon.invalid", icon.file, "",
              absl::StrCat(name, ": ", parsed.status().message()));
       return false;
     }
+    accepted = CheckPaintTokenNames(data.contract, *parsed, "theme.icon.token",
+                                    icon.file, diagnostics) &&
+               accepted;
     icons->emplace(name, *std::move(parsed));
   }
   data.icons = std::move(icons);
-  return true;
+  return accepted;
 }
 
 bool LoadDecorations(ThemeData& data, const base::JsonValue::Object& manifest,
                      std::vector<Diagnostic>& diagnostics) {
   auto decorations = std::make_shared<std::map<std::string, SvgIcon>>();
+  bool accepted = true;
   if (const base::JsonValue::Object* declared =
           AsObject(Member(manifest, "decorations"))) {
     for (const base::JsonMember& entry : *declared) {
@@ -830,11 +883,23 @@ bool LoadDecorations(ThemeData& data, const base::JsonValue::Object& manifest,
                "", absl::StrCat(entry.key, ": ", parsed.status().message()));
         return false;
       }
+      accepted =
+          CheckPaintTokenNames(data.contract, *parsed, "theme.decoration.token",
+                               *path, diagnostics) &&
+          accepted;
       decorations->emplace(entry.key, *std::move(parsed));
     }
   }
   data.decorations = std::move(decorations);
-  return true;
+  return accepted;
+}
+
+std::vector<std::string> DensitiesOf(const ThemeData& data) {
+  const auto found = data.contract.token_contexts.find("density");
+  if (found == data.contract.token_contexts.end()) {
+    return {};
+  }
+  return {found->second.begin(), found->second.end()};
 }
 
 std::vector<std::string> DensitiesOf(const ThemeData& data) {
@@ -897,8 +962,8 @@ std::unique_ptr<ThemeResolver> ThemeResolver::Create(
                           .official = false,
                           .errors = 0};
   data->animations = ReadAnimations(context, *root);
-  if (!LoadIcons(*data, diagnostics) ||
-      !LoadDecorations(*data, *root, diagnostics)) {
+  const bool icons = LoadIcons(*data, diagnostics);
+  if (!LoadDecorations(*data, *root, diagnostics) || !icons) {
     return nullptr;
   }
   bool accepted = true;

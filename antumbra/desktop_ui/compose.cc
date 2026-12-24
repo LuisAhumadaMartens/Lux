@@ -32,6 +32,7 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
+#include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "penumbra/interface/port_types.h"
 #include "umbra/observability/log.h"
@@ -98,6 +99,14 @@ std::vector<const umbra::player::TextCue*> ActiveCaptions(
     active_cues.push_back(&cue);
   }
   return active_cues;
+}
+
+std::string_view CueLanguage(const FrameInput& input,
+                             const umbra::player::TextCue& cue) {
+  const auto index = static_cast<std::size_t>(&cue - input.captions->data());
+  return index < input.caption_languages.size()
+             ? std::string_view(input.caption_languages[index])
+             : std::string_view();
 }
 
 double RunSizeFactor(const umbra::player::TextCue& cue, const Rect& ass_area) {
@@ -279,11 +288,12 @@ struct StyledSpan {
   std::optional<Rgba> background;
   bool underline;
   GlyphStyle emphasis;
+  std::string_view language;
 
   [[nodiscard]] ShapedText Shape(std::string_view text,
                                  TextDirection direction) const {
-    return face == nullptr ? shaper->Shape(text, direction)
-                           : face->Shape(text, direction, *shaper);
+    return face == nullptr ? shaper->Shape(text, direction, language)
+                           : face->Shape(text, direction, *shaper, language);
   }
 };
 
@@ -522,7 +532,8 @@ void MeasureCaption(CaptionPaint& paint, const CaptionPaintContext& context,
 
 CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
                           const CaptionPaintContext& context, double media_time,
-                          float max_width, double run_size_factor) {
+                          float max_width, double run_size_factor,
+                          std::string_view cue_language) {
   const bool is_ass =
       cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
   CaptionPaint paint;
@@ -557,10 +568,16 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
          .background =
              CaptionRunBackground(run, context.input->caption_preferences),
          .underline = run.underline,
-         .emphasis = {
-             .bold = run.bold && (face == nullptr || !face->rasteriser->Bold()),
-             .italic = run.italic &&
-                       (face == nullptr || !face->rasteriser->Italic())}});
+         .emphasis = {.bold = run.bold &&
+                              (face == nullptr || !face->rasteriser->Bold()),
+                      .italic = run.italic && (face == nullptr ||
+                                               !face->rasteriser->Italic())},
+         .language = {}});
+  }
+  const std::string_view language =
+      cue_language.empty() ? ScriptLanguageOf(caption.text) : cue_language;
+  for (StyledSpan& span : caption.spans) {
+    span.language = language;
   }
   caption.vertical = cue.vertical && !is_ass;
   paint.vertical = caption.vertical;
@@ -1266,7 +1283,8 @@ CaptionCollection CollectCaptionItems(
           std::max(0.0F, RegionFlowRect(cue, areas.safe).width - (2 * padding));
     }
     item.paint = ShapeCaption(cue, context, media_time, max_width,
-                              RunSizeFactor(cue, areas.ass));
+                              RunSizeFactor(cue, areas.ass),
+                              CueLanguage(*context.input, cue));
     if (in_flow) {
       collection.flow.push_back(index);
       continue;

@@ -30,9 +30,11 @@ at all, so a metric cannot silently drop out of the file.
 | WASM module and loader size, raw and Brotli, single-threaded and threaded builds | six | `ci`, through `tools/wasm/size-report.mjs` |
 | Compressed npm tarball of the web SDK, including both WASM variants | one | `ci`, in the existing web SDK pack step |
 | Compressed XCFramework release archive with all Apple slices | one | `ci`, in the Apple release dry run |
+| Uncompressed C++ install tree on Linux x64 | one | `ci`, in the Linux GCC release job |
+| Release AAR of the Android core module, with the native libraries of every ABI | one | `ci`, in the Android packages workflow |
 | WASM linear memory and JavaScript heap while playing the HLS fixture | four | `ci`, through `tools/site/scripts/wasm-startup-report.mjs` |
 | WASM compile time and time to first frame on the desktop, mobile and TV browser profiles | four | `report`; the pull request report compares each change with its base |
-| Microbenchmarks for HLS and DASH parsing, demuxing, WebVTT and TTML, ABR and settings | ten | `device` |
+| Microbenchmarks for HLS and DASH parsing, demuxing, WebVTT and TTML, ABR, settings and ClearKey decryption | twelve | `device` |
 | Instructions executed by the HLS and DASH manifest parsers, the MP4 and transport stream demuxers and the WebVTT and TTML parsers | eight | `ci`, in the parser instruction job |
 | Size of the `lux-cli` executable on macOS | one | `device` |
 | Time from `load()` to the first presented frame of a VOD clip on the reference Mac, cold and warm | two | `device` |
@@ -50,14 +52,8 @@ The Wasm size command's regression test seeds growth in each module and loader f
 It checks that files exactly at their limits pass and that growth fails the command with diagnostics for raw size
 and both compressed sizes.
 
-Everything else is `pending`: time to first frame of a live stream, GPU use on the desktop, ClearKey decryption
-throughput for `cenc` and `cbcs` samples on the desktop, and the same device metrics on Android, Google TV,
-iOS, tvOS and Windows. Package sizes for the Linux install tree and Android AAR also
-remain pending. Each pending budget states what is missing.
-
-The Linux x64 GCC release job installs Lux into a fresh staging directory and sums the logical
-sizes of its regular files in bytes. It counts libraries, headers, and CMake package files.
-The job publishes `linux-install-size.json` in the `reports-linux-gcc` artefact so that a reviewer can set the baseline and limit.
+Everything else is `pending`: time to first frame of a live stream, GPU use on the desktop, and the same device
+metrics on Android, Google TV, iOS, tvOS and Windows. Each pending budget states what is missing.
 
 ## Running the checks
 
@@ -72,7 +68,7 @@ Collect the measurements for the `device` gate from a release build, then compar
 ```sh
 cmake --preset release
 cmake --build --preset release --target hls_parser_benchmark dash_mpd_parser_benchmark demux_benchmark \
-  text_parser_benchmark abr_policy_benchmark settings_lookup_benchmark lux-cli
+  text_parser_benchmark abr_policy_benchmark settings_lookup_benchmark clear_key_decryption_benchmark lux-cli
 python3 tools/perf/budgets.py collect all --build-dir build/release --output build/release/perf-values.json
 python3 tools/perf/budgets.py check --gate device --results build/release/perf-values.json
 ```
@@ -88,7 +84,9 @@ A measurement that is missing fails the check unless `--allow-missing` is given.
 The Wasm CI job checks the compressed `@lux.cat/player` tarball returned by `npm pack` before it runs the
 installed SDK tests. [The Linux x64 main run](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50715052333)
 and [a second hosted build](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50730691125) produced identical
-5,114,385-byte tarballs. The budget allows up to 5,400,000 bytes for the whole package.
+5,114,385-byte tarballs. The budget allows up to 5,600,000 bytes for the whole package. It was raised from
+5,400,000 bytes for [compiled themes](web-build.md), whose data and reader are in both Wasm modules and their source
+maps.
 
 ```sh
 tarball="$(node tools/web/pack-sdk.mjs build build/web-sdk)"
@@ -107,6 +105,36 @@ allows about 5.3% growth over that baseline. See the hosted runs
 
 ```sh
 python3 tools/perf/budgets.py check-artifact-size size-apple-xcframework build/apple/package/Lux.xcframework.zip
+```
+
+### Linux install tree size
+
+The Linux x64 GCC release job installs Lux into a fresh staging directory and sums the logical sizes of its regular
+files in bytes. It counts libraries, headers and CMake package files. The job publishes `linux-install-size.json` in
+the `reports-linux-gcc` artefact and checks it after the release tests.
+
+The baseline of 23,556,170 bytes comes from
+[hosted run 51327185175](https://github.com/LuisAhumadaMartens/Lux/actions/runs/51327185175). The tree grows with
+each feature: [an earlier main run](https://github.com/LuisAhumadaMartens/Lux/actions/runs/51180079087) produced
+20,965,826 bytes. The 30,000,000-byte limit therefore allows about 27% over the baseline. The release job runs on
+`main` and on full CI runs, not on every pull request, so this gate reports growth after a merge.
+
+```sh
+python3 tools/perf/budgets.py measure-install-size "$prefix" --output linux-install-size.json
+python3 tools/perf/budgets.py check --gate ci --source install-size --results linux-install-size.json
+```
+
+### Android AAR size
+
+The Android packages workflow checks `lux-core-release.aar`, which holds the native libraries of every ABI. The
+Compose and IMA modules are not budgeted while they hold no code. The baseline of 1,333,033 bytes comes from a main
+build at `01a4ff32`. The limit of 3,400,000 bytes is set higher than usual because the JNI bindings
+([#182](https://github.com/LuisAhumadaMartens/Lux/issues/182)) link the player core into the library: builds of that
+work measured between 2,744,653 and 2,794,062 bytes. Once it is on `main`, the baseline should move to the new size.
+
+```sh
+python3 tools/perf/budgets.py check-artifact-size size-android-aar \
+  antumbra/android/core/build/outputs/aar/lux-core-release.aar
 ```
 
 ### Time to first frame

@@ -155,6 +155,7 @@ def run_native(adb, binaries, libraries, report_directory):
 def run_instrumented(adb, apk, runner, report_directory):
     report_directory.mkdir(parents=True, exist_ok=True)
     adb.require("install", "-t", "-r", str(apk))
+    adb.require("shell", "setprop", "debug.checkjni", "1")
     code, output = adb.run("shell", "am", "instrument", "-w", "-r", runner)
     (report_directory / "instrument.log").write_text(output)
     results, crashed = parse_instrumentation(output)

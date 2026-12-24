@@ -200,7 +200,7 @@ class AbiGeneratorTest(unittest.TestCase):
         with mock.patch.object(abi.tomllib, "load", return_value=source):
             source = abi.load(ROOT / abi.SCHEMA)
         kotlin = abi.render(source)[abi.OUTPUTS["kotlin"]]
-        self.assertIn("  val failureCode: UInt?", kotlin)
+        self.assertIn("  public val failureCode: UInt?", kotlin)
         self.assertIn("override val failureCode: UInt", kotlin)
         self.assertNotIn("errorCode", kotlin)
 

@@ -1,10 +1,10 @@
 {
   "wasm-release": {
-    "wasm": { "raw": 2870000, "gzip": 1103000, "brotli": 826000 },
+    "wasm": { "raw": 2870000, "gzip": 1103000, "brotli": 840000 },
     "mjs": { "raw": 45200, "gzip": 12800, "brotli": 11600 }
   },
   "wasm-threaded": {
-    "wasm": { "raw": 2876000, "gzip": 1103000, "brotli": 830000 },
+    "wasm": { "raw": 2876000, "gzip": 1103000, "brotli": 840000 },
     "mjs": { "raw": 64800, "gzip": 18000, "brotli": 16300 }
   }
 }

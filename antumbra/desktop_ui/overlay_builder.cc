@@ -22,6 +22,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/glyph_atlas.h"
 #include "lux/desktop_ui/icons.h"
+#include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
@@ -328,7 +329,9 @@ void UiOverlayBuilder::AppendImage(const ImageCommand& image, float density) {
 void UiOverlayBuilder::CollectImageUpdates() {
   image_updates_.clear();
   image_pixels_.clear();
-  released_images_.clear();
+  if (!std::exchange(keep_releases_, false)) {
+    released_images_.clear();
+  }
   for (auto it = images_.begin(); it != images_.end();) {
     ResidentImage& resident = it->second;
     if (!resident.used) {
@@ -363,12 +366,14 @@ void UiOverlayBuilder::CollectImageUpdates() {
 
 void UiOverlayBuilder::SetInterfaceFaces(
     std::shared_ptr<const FontFace> primary,
-    std::shared_ptr<const FontFace> system) {
+    std::shared_ptr<const FontFace> system,
+    std::shared_ptr<const SystemFallback> fallback) {
   if (primary == nullptr) {
     return;
   }
   font_ = std::move(primary);
   system_font_ = std::move(system);
+  system_fallback_ = std::move(fallback);
   atlas_.Reset();
 }
 
@@ -384,22 +389,29 @@ void UiOverlayBuilder::SetDrawList(DrawList list,
 bool UiOverlayBuilder::AppendGlyph(const GlyphCommand& glyph, float density,
                                    bool allow_failure) {
   const bool system = glyph.face_id == kSystemFaceId;
-  const auto* face = glyph.face_id == 0 || system || caption_fonts_ == nullptr
-                         ? nullptr
-                         : caption_fonts_->Find(glyph.face_id);
+  const bool fallback = !system && glyph.face_id >= kFirstFallbackFaceId;
+  const auto* attached =
+      glyph.face_id == 0 || system || fallback || caption_fonts_ == nullptr
+          ? nullptr
+          : caption_fonts_->Find(glyph.face_id);
+  const FontFace* face = nullptr;
+  if (attached != nullptr) {
+    face = attached->rasteriser.get();
+  } else if (fallback && system_fallback_ != nullptr) {
+    face = system_fallback_->Find(glyph.face_id);
+  }
   if (glyph.face_id != 0 && face == nullptr &&
       !(system && system_font_ != nullptr)) {
     return true;
   }
   const FontFace& plain = system ? *system_font_ : *font_;
   const float pixel_size = glyph.font_size * density;
-  auto found =
-      atlas_.Lookup(face == nullptr ? plain : *face->rasteriser, glyph.glyph,
-                    pixel_size, glyph.face_id, glyph.style);
-  if (!found.ok() && face != nullptr &&
+  auto found = atlas_.Lookup(face == nullptr ? plain : *face, glyph.glyph,
+                             pixel_size, glyph.face_id, glyph.style);
+  if (!found.ok() && attached != nullptr &&
       absl::IsInvalidArgument(found.status())) {
-    if (!face->reported_invalid_outline) {
-      face->reported_invalid_outline = true;
+    if (!attached->reported_invalid_outline) {
+      attached->reported_invalid_outline = true;
       LUX_LOG(kText, kWarning) << "ASS caption glyph could not be drawn; using "
                                   "the bundled missing glyph";
     }
@@ -532,6 +544,22 @@ void UiOverlayBuilder::CollectAtlasUpdates() {
   updates_.push_back(update);
   atlas_.ClearDirty();
   glyphs_sent_ = true;
+}
+
+void UiOverlayBuilder::DiscardOverlay() {
+  for (const OverlayAtlasUpdate& update : updates_) {
+    bool& sent =
+        update.atlas == OverlayAtlas::kIcons ? icons_sent_ : glyphs_sent_;
+    sent = false;
+  }
+  for (const OverlayImageUpdate& update : image_updates_) {
+    for (auto& [cue, resident] : images_) {
+      if (resident.key == update.id) {
+        resident.sent = false;
+      }
+    }
+  }
+  keep_releases_ = true;
 }
 
 absl::StatusOr<OverlayFrame> UiOverlayBuilder::BuildOverlay(

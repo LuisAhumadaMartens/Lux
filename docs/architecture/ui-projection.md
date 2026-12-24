@@ -200,7 +200,7 @@ All functions return a `lux_status`. In a build without the UI module every one 
 
 | Function | Purpose |
 | --- | --- |
-| `lux_ui_create(player, config, &ui)` | Attach. `config` gives the layout (`LUX_UI_LAYOUT_*`) and the direction. The other machine settings are read from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode` at this moment, and follow later changes to those settings. |
+| `lux_ui_create(player, config, &ui)` | Attach. `config` gives the layout (`LUX_UI_LAYOUT_*`), the direction and whether the renderer draws [theme layouts](#layout). The other machine settings are read from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode` at this moment, and follow later changes to those settings. |
 | `lux_ui_destroy(ui)` | Detach. The player keeps playing. |
 | `lux_ui_dispatch(ui, &intent)` | Reduce one intent. |
 | `lux_ui_dispatch_key(ui, key, size, &handled)` | Map a key name to an intent and reduce it. `handled` is 1 when the map knows the key. |
@@ -407,14 +407,23 @@ of captions and controls does not depend on it, because they sit in the player b
 
 ### `layout`
 
-Section 11. `active` (false until a theme is attached, with an empty `name` and no regions), `name` (the layout in use),
+Section 11. `active` (false unless a theme is attached and `lux_ui_config::draws_theme_layout` is 1, with an empty
+`name` and no regions), `name` (the layout in use),
 `regions` (`{region, surface, rows}` in the order `top`, `centre`, `bottom`, `edge`; `surface` is `null` when the region
 has none) and `ad_band` (control names). Each row is a list of items `{item, grow}`. A `slot` item adds `slot` and
 `controls`, and a `progress` item adds `controls`. [UI](ui.md#theme-layouts) says how controls are placed.
 
+A theme layout reorders the `controls` section and the focus graph, so it applies only to a renderer that places its
+controls from this section. Such a renderer sets `draws_theme_layout`. A renderer that places controls by their `slot`
+leaves it at 0: the colours, tokens, icons, animations and surfaces of the theme still reach it, and the controls,
+their focus graph and this section are those of a UI without a layout.
+
 The layout class is the `layout` of `lux_ui_create`. The `ui.layout.<class>` setting names the layout, and an empty value
 selects the theme's default for the class. A theme that has no layout for the class, or a setting that names a layout
-that does not serve it, is refused when the theme attaches. A later change to such a value keeps the current layout.
+that does not serve it, is refused when the theme attaches to a UI that draws layouts. A later change to such a value
+keeps the current layout.
+`lux_ui_create` does not refuse the UI for this: for such a setting it takes the theme's default layout of the class, and
+for a theme with no layout of the class it publishes an inactive `layout` section.
 
 ### `progress`
 

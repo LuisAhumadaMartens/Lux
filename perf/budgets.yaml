@@ -38,7 +38,7 @@ budgets:
     source: wasm-size:wasm-release:wasm:brotli
     baseline: 741708
     baselined: "2026-12-15"
-    limit: 826000
+    limit: 840000
     enforced_by: tools/wasm/size-report.mjs
   - id: wasm-release-mjs-brotli-size
     title: Single-threaded WASM loader script, brotli
@@ -80,7 +80,7 @@ budgets:
     source: wasm-size:wasm-threaded:wasm:brotli
     baseline: 744979
     baselined: "2026-12-15"
-    limit: 830000
+    limit: 840000
     enforced_by: tools/wasm/size-report.mjs
   - id: wasm-threaded-mjs-brotli-size
     title: Threaded WASM loader script, brotli
@@ -336,20 +336,26 @@ budgets:
     device_class: reference-desktop-mac
     metric: microbenchmark
     unit: ns
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: Needs a baseline of clear_key_decryption_benchmark DecryptCencSample/1048576 from the reference Mac.
+    source: benchmark:clear_key_decryption_benchmark:DecryptCencSample/1048576
+    baseline: 89326
+    baselined: "2026-12-23"
+    limit: 178652
   - id: bench-clear-key-cbcs-pattern-1mib
     title: Decrypt a 1 MiB cbcs sample with a 1:9 pattern with the ClearKey backend and the desktop AES cipher
     platform: desktop
     device_class: reference-desktop-mac
     metric: microbenchmark
     unit: ns
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: Needs a baseline of clear_key_decryption_benchmark DecryptCbcsPatternSample/1048576 from the reference Mac.
+    source: benchmark:clear_key_decryption_benchmark:DecryptCbcsPatternSample/1048576
+    baseline: 82425
+    baselined: "2026-12-23"
+    limit: 164850
   - id: size-lux-cli-macos
     title: lux-cli executable, release preset, macOS arm64
     platform: desktop
@@ -516,10 +522,14 @@ budgets:
     device_class: ci-linux-x64
     metric: package-size
     unit: bytes
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: ci
-    reason: Needs a reviewed baseline and limit from the Linux GCC release install size reports.
+    source: install-size:linux-x64
+    baseline: 23556170
+    baselined: "2026-12-23"
+    limit: 30000000
+    enforced_by: .github/workflows/ci.yml
   - id: size-web-npm-tarball
     title: npm tarball of the web SDK
     platform: web
@@ -532,18 +542,22 @@ budgets:
     source: artifact-size:web-sdk
     baseline: 5114385
     baselined: "2026-12-21"
-    limit: 5400000
+    limit: 5600000
     enforced_by: .github/workflows/ci.yml
   - id: size-android-aar
-    title: Android AAR
+    title: Release AAR of the Android core module, with the native libraries of every ABI
     platform: android
-    device_class: reference-android-phone
+    device_class: ci-linux-x64
     metric: package-size
     unit: bytes
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: ci
-    reason: The Android packaging (#181) has not landed, so no AAR exists to measure.
+    source: artifact-size:android-aar
+    baseline: 1333033
+    baselined: "2026-12-23"
+    limit: 3400000
+    enforced_by: .github/workflows/android.yml
   - id: size-apple-xcframework
     title: Compressed XCFramework release archive with all Apple slices
     platform: ios

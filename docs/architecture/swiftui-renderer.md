@@ -20,6 +20,7 @@ sections and the effects; this page covers how the Swift package consumes them.
 | Messages | `LuxUIMessages` | Resolves catalogue keys and arguments to text for the user's locale. |
 | Views | `LuxPlayerControls` | The SwiftUI control overlay, error panel, spinner and settings menu. |
 | Video | `LuxVideoView`, `LuxVideoUIView` | The picture. The view hands its layer to `LuxPlayer.setVideoOutput(_:)`, and the Apple port keeps the video layer inside it at its size. |
+| Captions | An overlay inside `LuxVideoUIView` | The showing cues, painted with Core Text from the [caption frame](ui-projection.md#caption-frames). |
 
 `LuxPlayer` gives the binding two package-level hooks, the raw handle and a drain observer. The notify hook that the
 player already uses to schedule `drainEvents()` also wakes the UI driver, so no second callback exists. A frame is
@@ -33,6 +34,9 @@ says. `LuxUIModel.effectHandler` receives each host effect in order. A `requestP
 enter or leave fullscreen or Picture in Picture. The app performs the change, then calls
 `LuxUIModel.notifyPresentation(_:)` with the mode that actually took effect, which can differ from the request.
 `customAction`, `menuChoice`, `skipAd`, `setCaptionMirroring`, `adClickThrough`, `adPause` and `adResume` follow the same path.
+
+For Picture in Picture the package does the work: `LuxUIModel.connect(_:)` and `perform(_:with:)` join the model to
+`LuxPictureInPicture`, as [Apple system integration](apple-system-integration.md) describes.
 
 ## Styling
 
@@ -75,6 +79,9 @@ in the headless UI and match the D-pad model on Google TV.
   `@FocusState` mirrors `focus.target` in both directions: the machine's choice moves the system focus, and a focus
   change from the focus engine is sent back as `focus(controlID:)`. Controls that are hidden or disabled never take
   focus.
+- The system focus engine moves focus between controls. Only the scrubber also passes left and right to the machine,
+  because there they seek. The volume control leaves them to the focus engine: if the machine handled the same press,
+  focus would sometimes move twice and skip the next control.
 - When the overlay appears with nothing focused, `focusChrome` puts focus on the machine's default control, which is
   play/pause.
 - While the overlay is hidden, a full-screen remote surface takes the input so that any press or move shows the
@@ -93,8 +100,8 @@ The commit delay and the scheduler are injectable, so the tests drive them witho
 exercise the remote controller and the headless machine. On Apple TV simulators, the `LuxRemote` Xcode scheme uses
 [XCUIRemote](https://developer.apple.com/documentation/xcuiautomation/xcuiremote) to traverse the idle control
 row in both directions. It checks that directional input skips unavailable controls and keeps focus on visible,
-enabled controls at the edges of the row. A second test verifies that three presses of Back close Settings, hide
-the controls, and return to the host. The Apple workflow publishes both cases in `Remote.xcresult` and
+enabled controls at the edges of the row, and crosses the volume control repeatedly. A second test verifies that three
+presses of Back close Settings, hide the controls, and return to the host. The Apple workflow publishes both cases in `Remote.xcresult` and
 `remote-junit.xml`.
 
 To repeat the UI test after packaging the tvOS simulator slice, run the following from the repository root.
@@ -118,6 +125,32 @@ tvOS version, remote generation, and stream ID.
    after release. Start another preview and press Back to cancel it.
 4. Open Settings and press Back three times. The first press closes Settings, the second hides the controls, and
    the third returns to the host.
+
+## Captions
+
+[ADR-0035](../adr/0035-text-cue-model-styling-and-ass-renderer.md) resolves cue timing, placement and style in Umbra
+and leaves shaping and painting to each renderer. `LuxVideoUIView` reads the same caption document as the
+[web caption layer](web-caption-layer.md) through `lux_player_take_caption_frame` and
+`lux_player_read_caption_frame`, and places cues by the same rules: the safe area, line and percentage positions,
+overlap avoidance, scroll-up regions, the viewer's position offset and movement above the controls.
+
+The view asks for a frame only while the player has a text track, from a display link capped at 30 Hz that pauses when
+the view leaves its window. A frame is taken only while a caption or subtitle track is showing, and the document is
+decoded and laid out again only when its version or the size of the view changes. The overlay is removed when no track
+is showing.
+
+Text is shaped by Core Text, so bidirectional runs, ruby and vertical writing use the system's rules. In vertical
+cues, CJK characters stand upright and other scripts turn sideways. The size, text colour and background come from
+the `player.captions` design tokens, resolved for the dark scheme because captions sit on the picture. A run's authored
+colour, size, weight and family replace the tokens. The viewer's caption settings replace the author's values field
+by field: the Apple port reports the size, the text, background and window colours and opacities and the text edge
+style that Media Accessibility marks as overriding the content.
+
+`LuxCaptionLayoutTests` checks the placement rules, `LuxCaptionPaintTests` paints every golden caption document that
+the C++ projector is tested against, and `LuxCaptionPlaybackTests` plays a clip with a sidecar WebVTT track.
+
+Bitmap cues are not drawn, because their pixels do not cross the C ABI. The viewer's caption font is not applied, and
+captions are not mirrored into the Picture in Picture window.
 
 ## Packaging
 
@@ -148,7 +181,7 @@ range at the largest accessibility text size. The test attaches the top and bott
 
 - Fullscreen and rotation hand-over with `UIWindowScene.requestGeometryUpdate(_:errorHandler:)`, and the layering
   slots that #214 needs.
-- Captions at the location D-15 chooses, with `MACaptionAppearance`.
+- Bitmap cues, the viewer's caption font and caption mirroring for Picture in Picture.
 - iPad multitasking behaviour.
 - Playback-backed `XCUIRemote` tests for track selection and seek previews, and the physical Siri Remote checklist
   from #211.

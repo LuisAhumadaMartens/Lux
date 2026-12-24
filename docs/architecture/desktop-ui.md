@@ -90,6 +90,24 @@ advances and line breaks are unchanged. The style is part of each glyph command 
 an italic and a regular glyph of the same size are cached separately and a style change redraws a paused caption. An
 attached face that already has the requested style is drawn as it is. Interface labels never use synthetic styles.
 
+### System fallback fonts
+
+A character that neither the interface font nor the system font holds is shaped by a face from the port's
+[`SystemFontProvider`](port-contract.md#system-fallback-fonts). `DesktopUi::SetSystemFontProvider` sets it, and the
+desktop window passes the provider of its port. Captions, menus and track names all use it. Without a provider the
+character draws the missing glyph.
+
+- **Choice.** `SystemFallback` takes the first candidate that opens and holds the character, and keeps the face for
+  later characters of the same language. Variation selectors and joiners stay with the character before them.
+- **Language.** `DesktopUi::SetCaptionCues` carries the language of each cue's track, which also reaches HarfBuzz.
+  An untagged cue or label with kana is read as Japanese and one with Hangul as Korean, so that its Han characters
+  take the same face.
+- **Limits.** Subtitle text is untrusted, so one provider is asked about at most 1,024 characters and opens at most
+  32 faces. A character past either limit draws the missing glyph.
+
+The system font is the operating system's own data, so it is parsed without the allocation budget that
+[attached fonts](ass-subset-renderer.md#desktop-font-selection) have.
+
 ## Icons
 
 `IconCoverageAtlas` draws the active theme's icons into an `R8` coverage atlas when the overlay builder first
@@ -399,10 +417,33 @@ against the built-in provider, one process per case.
 | Shortcut | `k` pauses and resumes the creative while the content stays held. Seek and volume keys do nothing |
 | Controls | Pause, play, mute and fullscreen work from the band during a break, and `k` and `m` pause and mute |
 | Breaks | A creative started during the content holds it there, and one started after the end leaves it ended |
+| Pod | Each creative of a pod plays before the content, and the UI is told the pod size and position |
+| Resize | The ad band keeps its place in a small window, in fullscreen and back |
+| Canary | A draw command placed over the ad is found |
 
-The web `remote` scenario does not apply, because `ui.spatial_navigation` is a web setting. The desktop window has no
-ad-tag scheduling, so the host times each break with `PlayVast` and no case covers a VMAP schedule. There is no desktop
-canary and no desktop result in the compatibility matrix.
+The web `remote` and `omid` scenarios do not apply: `ui.spatial_navigation` is a web setting, and the built-in provider
+has no OMID session. The desktop window has no ad-tag scheduling, so the host times each break with `PlayVast`. The
+cases above cover breaks timed that way, but the results record the `breaks` scenario as `not-run`, because no VMAP
+schedule has been played.
+
+#### Nothing over the ad
+
+After every frame the tests render during a break, they read the draw list and fail if any visible command reaches into
+the rectangle above the band. Every case that renders a frame of an ad therefore fails if the chrome, a caption, a spinner or a panel
+is drawn over it. The check reads the draw list, not the presented pixels.
+
+To prove that the cases can fail, run the suite with `LUX_AD_MATRIX_CANARY=1`. It adds an opaque rectangle over the ad
+before each check, so every case that renders a frame of an ad fails:
+
+```sh
+LUX_AD_MATRIX_CANARY=1 ctest --preset debug -R '^conformance\.desktop_vast_playback$'
+```
+
+#### Results
+
+When `LUX_AD_RESULTS_DIR` is set, the suite writes `desktop-window-<platform>.json` there, with one result per scenario.
+CI sets it for the debug tests, so the `reports-linux-gcc` and `reports-macos-xcode` artefacts carry an `ad-results`
+folder. The [compatibility data](../../tools/compatibility/README.md#desktop-ad-evidence) explains how to import them.
 
 ## Captions and the controls
 
@@ -529,15 +570,12 @@ height instead of the safe width.
   every range that is not rotated. Run it with `--input <VerticalOrientation.txt> --output
   umbra/text/vertical_orientation_table.cc`, and with `--check` to confirm that the file is current.
 
-The desktop renderer has no fallback font for scripts the bundled Inter face lacks, so an upright CJK run in a
-WebVTT or IMSC cue draws the bundled missing glyph. The vertical goldens therefore cover sideways text, and unit tests
-cover the upright advances and placement. A fallback font with vertical metrics, chosen under ADR-0014, is the next
-step for upright text.
+The bundled Inter face has no CJK glyphs, so upright runs take a [system fallback face](#system-fallback-fonts)
+with vertical metrics. The `caption_vertical_japanese` golden frame covers this with the Japanese test subset.
 
 ## Stubs and follow-ups
 
-- Caption composition accepts supplied text cues. Upright vertical text in a CJK font and font families stay open in
-  #140. The settings panel for caption styles (#160) and ad chrome (#164) are not drawn. The settings menu lists audio tracks and video quality only; text tracks and playback rate are not in it.
+- Caption composition accepts supplied text cues. Caption font families stay open in #140. The settings panel for caption styles (#160) and ad chrome (#164) are not drawn. The settings menu lists audio tracks and video quality only; text tracks and playback rate are not in it.
 - The Dear ImGui developer overlay is out of scope here; it needs a vcpkg review of its own and a place in the
   composition order after the UI.
 - Reading the operating system's contrast preference and the Linux motion preference, a variable font for the weight tokens, and a

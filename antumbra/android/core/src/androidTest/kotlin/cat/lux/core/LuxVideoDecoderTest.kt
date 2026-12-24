@@ -6,13 +6,16 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo.CodecCapabilities
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.Surface
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import cat.lux.port.LuxFrameRate
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -93,6 +96,19 @@ class LuxVideoDecoderTest {
                     nativeDestroy(session)
                 }
             }
+        }
+    }
+
+    @Test
+    fun asksASurfaceForAFrameRateFromAndroid11() {
+        val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        val screen = Screen()
+        screen.use {
+            assertEquals(supported, LuxFrameRate.request(screen.surface, 30_000f / 1_001f, false))
+            assertEquals(supported, LuxFrameRate.request(screen.surface, 60f, true))
+            assertEquals(supported, LuxFrameRate.request(screen.surface, 0f, false))
+            screen.surface.release()
+            assertFalse(LuxFrameRate.request(screen.surface, 30f, false))
         }
     }
 

@@ -423,10 +423,6 @@ void CeaCaptionSelection::Select() {
     automatic_mode_revision_ = next->ModeRevision() + 1;
     next->set_mode(TextTrackMode::kShowing);
   }
-  if (revision == selection_revision_ &&
-      (previous != nullptr || automatic_ != nullptr)) {
-    tracks_->NotifyChange();
-  }
 }
 
 void CaptionCueTimeline::Apply(TextTrack& track,
