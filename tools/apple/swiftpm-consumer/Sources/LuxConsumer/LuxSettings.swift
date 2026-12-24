@@ -231,6 +231,11 @@ public enum LuxSettings {
         case proximity
     }
 
+    public enum UiSizeMode: String, Sendable, CaseIterable {
+        case fixed
+        case dynamic
+    }
+
     public enum UiThemeSignature: String, Sendable, CaseIterable {
         case optional
         case required
@@ -1087,6 +1092,26 @@ public enum LuxSettings {
     public static let uiProgressWake = LuxSettingKey<LuxSettings.UiProgressWake>.enumeration(
         "ui.progress.wake",
         allowedValues: "one of: always, hover, proximity"
+    )
+    public static let uiSizeAspectRatio = LuxSettingKey<String>.text(
+        "ui.size.aspect_ratio",
+        allowedValues: "two integers from 1 to 10000 separated by a colon"
+    )
+    public static let uiSizeDynamicFollowAds = LuxSettingKey<Bool>.boolean(
+        "ui.size.dynamic.follow_ads",
+        allowedValues: "true or false"
+    )
+    public static let uiSizeDynamicMaxAspectRatio = LuxSettingKey<String>.text(
+        "ui.size.dynamic.max_aspect_ratio",
+        allowedValues: "an empty string or two integers from 1 to 10000 separated by a colon"
+    )
+    public static let uiSizeDynamicMinAspectRatio = LuxSettingKey<String>.text(
+        "ui.size.dynamic.min_aspect_ratio",
+        allowedValues: "an empty string or two integers from 1 to 10000 separated by a colon"
+    )
+    public static let uiSizeMode = LuxSettingKey<LuxSettings.UiSizeMode>.enumeration(
+        "ui.size.mode",
+        allowedValues: "one of: fixed, dynamic"
     )
     public static let uiSpinnerDelayMs = LuxSettingKey<Int>.integer(
         "ui.spinner.delay_ms",

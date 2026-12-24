@@ -213,6 +213,11 @@ func visitEveryLuxSetting(_ visitor: inout some LuxSettingVisitor) throws {
     try visitor.visit(LuxSettings.uiProgressRest)
     try visitor.visit(LuxSettings.uiProgressSegments)
     try visitor.visit(LuxSettings.uiProgressWake)
+    try visitor.visit(LuxSettings.uiSizeAspectRatio)
+    try visitor.visit(LuxSettings.uiSizeDynamicFollowAds)
+    try visitor.visit(LuxSettings.uiSizeDynamicMaxAspectRatio)
+    try visitor.visit(LuxSettings.uiSizeDynamicMinAspectRatio)
+    try visitor.visit(LuxSettings.uiSizeMode)
     try visitor.visit(LuxSettings.uiSpinnerDelayMs)
     try visitor.visit(LuxSettings.uiSurfaceGlassEnabled)
     try visitor.visit(LuxSettings.uiThemeId)
@@ -231,4 +236,4 @@ protocol LuxSettingVisitor {
     mutating func visit<Value: Sendable & Equatable>(_ key: LuxSettingKey<Value>) throws
 }
 
-let luxSettingCount = 222
+let luxSettingCount = 227
