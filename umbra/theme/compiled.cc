@@ -23,6 +23,7 @@
 #include "umbra/theme/layout.h"
 #include "umbra/theme/options.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
 
@@ -73,11 +74,15 @@ class Reader {
 };
 
 bool ReadLists(Reader& reader, std::vector<std::vector<std::uint32_t>>& lists,
-               const std::vector<size_t>& sizes, std::vector<size_t>& totals) {
+               const std::vector<size_t>& sizes, std::vector<size_t>& totals,
+               size_t max_entries) {
   lists.resize(reader.Count(4));
   totals.reserve(lists.size());
   for (std::vector<std::uint32_t>& list : lists) {
     list.resize(reader.Count(4));
+    if (list.size() > max_entries) {
+      return false;
+    }
     size_t bytes = 0;
     for (std::uint32_t& entry : list) {
       entry = reader.Number();
@@ -103,8 +108,9 @@ bool ReadBodies(Reader& reader, CompiledTheme& theme) {
   }
   std::vector<size_t> chunks;
   std::vector<size_t> bodies;
-  return ReadLists(reader, theme.chunks, fragments, chunks) &&
-         ReadLists(reader, theme.bodies, chunks, bodies);
+  return ReadLists(reader, theme.chunks, fragments, chunks,
+                   kMaxCompiledChunkFragments) &&
+         ReadLists(reader, theme.bodies, chunks, bodies, kMaxCompiledBodyBytes);
 }
 
 bool ReadAxis(Reader& reader, std::vector<std::string_view>& values) {
@@ -250,6 +256,63 @@ ThemeColours ReadColours(std::string_view tokens_body) {
   return colours;
 }
 
+ResolvedFilterOperation ReadFilterOperation(
+    const base::JsonValue::Object& members) {
+  ResolvedFilterOperation operation;
+  for (const base::JsonMember& member : members) {
+    if (const std::string* text = AsString(&member.value)) {
+      if (member.key == "op") {
+        operation.op = *text;
+      }
+      continue;
+    }
+    if (const std::optional<double> number = AsNumber(&member.value)) {
+      operation.parameters.emplace(member.key, *number);
+      continue;
+    }
+    const std::optional<double> red = AsNumber(member.value.Find("red"));
+    const std::optional<double> green = AsNumber(member.value.Find("green"));
+    const std::optional<double> blue = AsNumber(member.value.Find("blue"));
+    const std::optional<double> alpha = AsNumber(member.value.Find("alpha"));
+    if (red && green && blue && alpha) {
+      operation.colours.emplace(
+          member.key,
+          Rgba{.red = *red, .green = *green, .blue = *blue, .alpha = *alpha});
+    }
+  }
+  return operation;
+}
+
+ThemeAmbientFilters ReadAmbientFilters(std::string_view surfaces_body) {
+  ThemeAmbientFilters result;
+  const absl::StatusOr<base::JsonValue> parsed = base::ParseJson(
+      surfaces_body, {.max_nesting = base::JsonLimits{}.max_nesting,
+                      .max_entries = kMaxTokenEntries});
+  const base::JsonValue::Object* filters =
+      parsed.ok() ? AsObject(parsed->Find("filters")) : nullptr;
+  if (filters == nullptr) {
+    return result;
+  }
+  for (const base::JsonMember& filter : *filters) {
+    const base::JsonValue::Array* operations =
+        AsArray(filter.value.Find("operations"));
+    if (operations == nullptr) {
+      continue;
+    }
+    ResolvedFilterStack stack;
+    for (const base::JsonValue& entry : *operations) {
+      if (const base::JsonValue::Object* members = AsObject(&entry)) {
+        stack.operations.push_back(ReadFilterOperation(*members));
+      }
+    }
+    const PortFilterStack port = ToVideoFilterStack(stack);
+    if (!port.blur_radius_px.has_value()) {
+      result.emplace(filter.key, port.filter);
+    }
+  }
+  return result;
+}
+
 class CompiledFeed final : public ThemeFeed {
  public:
   CompiledFeed(CompiledTheme theme, std::map<std::string, std::string> chosen)
@@ -284,6 +347,10 @@ class CompiledFeed final : public ThemeFeed {
                    ? ReadColours(Assemble(theme_.variants.at(*srgb).at(
                          static_cast<size_t>(ThemeSection::kTokens) - 1)))
                    : ThemeColours{};
+    filters_ = srgb.has_value()
+                   ? ReadAmbientFilters(Assemble(theme_.variants.at(*srgb).at(
+                         static_cast<size_t>(ThemeSection::kSurfaces) - 1)))
+                   : ThemeAmbientFilters{};
     return true;
   }
 
@@ -304,6 +371,10 @@ class CompiledFeed final : public ThemeFeed {
 
   [[nodiscard]] const ThemeColours& SrgbColours() const override {
     return colours_;
+  }
+
+  [[nodiscard]] const ThemeAmbientFilters& AmbientFilters() const override {
+    return filters_;
   }
 
  private:
@@ -333,6 +404,7 @@ class CompiledFeed final : public ThemeFeed {
   Contexts defaults_;
   SectionBodies bodies_;
   ThemeColours colours_;
+  ThemeAmbientFilters filters_;
 };
 
 }

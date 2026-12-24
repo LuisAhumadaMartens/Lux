@@ -20,9 +20,26 @@ to Apple platforms; other platforms ignore them.
 
 URLSession reports task transaction metrics for DNS, connection, TLS and the
 negotiated protocol. Chunk arrival times use the monotonic clock at the delegate
-handoff. URLSession exposes no separate connect-timeout control, so the
-per-request resource timeout uses `network.http.connect_timeout_ms` and the
-configuration idle timeout uses `network.http.read_timeout_ms`.
+handoff.
+
+## Timeouts
+
+The transport enforces only the connect timeout, as the
+[port contract](port-contract.md) requires. URLSession has no connect-only
+control, and its request timeout is an idle timer that keeps running while a
+task is suspended. A progressive download paused on a full read-ahead would
+therefore fail while nothing was wrong. The transport sets both URLSession
+request timeouts to seven days and runs its own timer instead:
+
+- The timer covers `network.http.connect_timeout_ms` from the start of the
+  request, and again from each redirect.
+- It does not expire while the request is paused, and it starts again when a
+  paused request resumes.
+- It stops when URLSession reports the response. URLSession holds that report
+  until the first body bytes arrive, so the bound includes the wait for them.
+
+After the response, Umbra's idle-read timer, `network.http.read_timeout_ms`, is
+the only limit on a silent transfer.
 
 ## App Transport Security
 

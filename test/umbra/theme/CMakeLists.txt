@@ -18,15 +18,18 @@ add_executable(umbra_theme_unittests
   projection_test.cc
   raster_test.cc
   resolver_test.cc
+  section_decode_test.cc
   svg_icon_test.cc
   svg_writer_test.cc
-  theme_fonts_test.cc)
+  theme_fonts_test.cc
+  video_filter_test.cc)
 target_compile_definitions(umbra_theme_unittests PRIVATE
   LUX_ICON_CATALOGUE="${PROJECT_SOURCE_DIR}/design/icons/icons.json"
   LUX_ICON_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/golden/icons.txt"
   LUX_OFFICIAL_THEMES="${PROJECT_SOURCE_DIR}/themes"
   LUX_THEME_CORPUS="${PROJECT_SOURCE_DIR}/design/contract/corpus"
   LUX_COLOUR_VECTORS="${PROJECT_SOURCE_DIR}/tools/design/fixtures/colour-vectors.json"
+  LUX_FILTER_VECTORS="${PROJECT_SOURCE_DIR}/test/fixtures/video_filter_vectors.json"
   LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures"
   LUX_THEME_CONTRACT_FILE="${PROJECT_SOURCE_DIR}/design/contract/contract.json"
   LUX_THEME_SCHEMA="${PROJECT_SOURCE_DIR}/design/contract/theme.schema.json"
@@ -57,7 +60,8 @@ set_tests_properties(
   lux_themes_selection.empty_with_renderer
   PROPERTIES LABELS unit)
 
-if(LUX_THEME_TOOL OR LUX_PORT STREQUAL "desktop")
+if(LUX_THEME_TOOL OR (LUX_PORT STREQUAL "desktop"
+    AND NOT CMAKE_CROSSCOMPILING))
   set(_second "${CMAKE_CURRENT_BINARY_DIR}/second_theme/second")
   file(REMOVE_RECURSE "${_second}")
   file(COPY "${PROJECT_SOURCE_DIR}/themes/classic/" DESTINATION "${_second}")

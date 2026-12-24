@@ -5155,7 +5155,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Name of a filter stack in the theme that the ambient fill applies to its copy of the picture. An empty value applies none.",
+    "description": "Name of a filter stack in the theme that the ambient fill applies to its copy of the picture. An empty value applies none; a name the theme does not define, or a stack that blurs by pixels, leaves the fill solid.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
@@ -5185,7 +5185,7 @@ export const settingsPanelDescriptors = [
         "description": "Fill it with a filtered copy of the picture where frame sampling allows, and with the fill colour otherwise."
       }
     ],
-    "description": "What shows where the picture does not. A theme must set it. Solid stays the default on every platform until device evidence supports ambient, and every renderer draws solid until the ambient pass lands.",
+    "description": "What shows where the picture does not. A theme must set it. Solid stays the default on every platform until device evidence supports ambient.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

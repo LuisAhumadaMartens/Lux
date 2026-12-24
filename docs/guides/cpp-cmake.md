@@ -21,7 +21,8 @@ cmake --install build/release --prefix "$HOME/lux-install"
 Penumbra interface, for an integrator who supplies their own port. `LUX_BUILD_UI=ON` adds the headless UI module and,
 on the desktop port, the desktop window. `LUX_THEMES` lists the theme folders that a UI build embeds; unset, it holds the
 official themes of `themes/index.json`, and the first is the default theme. A folder without a committed compiled theme
-is compiled with `lux-theme`, so a cross build passes a host copy as `LUX_THEME_TOOL`.
+is compiled with `lux-theme`, so a cross build passes a host copy as `LUX_THEME_TOOL`; each
+[release attaches one](../architecture/theme-bundle.md#release-assets).
 `LUX_THEME_RUNTIME_LOADER=ON` also links the theme parser, for
 [loading themes at run time](../architecture/compiled-and-runtime-themes.md). `LUX_BUILD_ADS=ON` adds the ad scheduling
 module. `LUX_THEME_FONTS` links the

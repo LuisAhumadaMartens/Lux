@@ -27,6 +27,7 @@
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
 namespace {
@@ -207,6 +208,15 @@ TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {
         Open(data, entries, Palette::kRec2020);
     ASSERT_NE(wide, nullptr) << Describe(diagnostics_);
     EXPECT_EQ(wide->SrgbColours(), colours) << entries.front();
+    ThemeAmbientFilters filters;
+    for (const auto& [name, stack] : resolved->filters) {
+      const PortFilterStack port = ToVideoFilterStack(stack, Palette::kSrgb);
+      if (!port.blur_radius_px.has_value()) {
+        filters.emplace(name, port.filter);
+      }
+    }
+    ASSERT_FALSE(filters.empty());
+    EXPECT_EQ(wide->AmbientFilters(), filters) << entries.front();
   }
 }
 
@@ -242,7 +252,8 @@ TEST_F(CompiledThemeTest, EveryContextMatchesTheResolver) {
 }
 
 TEST_F(CompiledThemeTest, ASchemeItLacksFallsBackAndAnUnknownDensityIsRefused) {
-  const std::unique_ptr<ThemeFeed> feed = Open(Compiled(), {});
+  const std::string data = Compiled();
+  const std::unique_ptr<ThemeFeed> feed = Open(data, {});
   ASSERT_NE(feed, nullptr) << Describe(diagnostics_);
   const SectionBodies first = feed->Bodies();
   Contexts contexts = feed->DefaultContexts();
@@ -413,6 +424,8 @@ TEST(CompiledThemeFormatTest, ABodyMayNotNameAnAbsentPartOrGrowUnbounded) {
   EXPECT_FALSE(read(large, {0}, {0, 0}));
   EXPECT_FALSE(read("{}", {1}, {0}));
   EXPECT_FALSE(read("{}", {0}, {1}));
+  EXPECT_TRUE(read("", {0, 0, 0, 0, 0, 0, 0, 0}, {0}));
+  EXPECT_FALSE(read("", {0, 0, 0, 0, 0, 0, 0, 0, 0}, {0}));
 }
 
 TEST(CompiledThemeFormatTest, AnAxisNeedsBetweenOneAndEightValues) {
