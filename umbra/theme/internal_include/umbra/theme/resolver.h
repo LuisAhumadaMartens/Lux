@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "penumbra/interface/port_types.h"
-#include "penumbra/interface/port_types.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"

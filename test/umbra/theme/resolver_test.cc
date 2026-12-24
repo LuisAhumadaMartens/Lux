@@ -246,8 +246,8 @@ TEST_F(ResolverTest, ReplacesARegisteredEffectWithItsFallback) {
   const std::shared_ptr<const ResolvedTheme> theme =
       resolver->Resolve(Defaults(), diagnostics);
   ASSERT_NE(theme, nullptr) << Describe(diagnostics);
-  const PortFilterStack stack = ToVideoFilterStack(
-      theme->filters.at("frost_refracted"), theme->palette);
+  const PortFilterStack stack =
+      ToVideoFilterStack(theme->filters.at("frost_refracted"), theme->palette);
   EXPECT_EQ(stack.blur_radius_px, 24.0);
   ASSERT_EQ(stack.filter.operation_count, 1);
   EXPECT_EQ(stack.filter.operations[0].kind,
