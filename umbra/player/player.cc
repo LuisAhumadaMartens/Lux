@@ -2665,9 +2665,10 @@ class Player::Impl {
   const Settings& settings() const { return settings_; }
 
   penumbra::VideoFill ReadVideoFill(const settings::Snapshot& snapshot) const {
-    return internal::ResolveVideoFill(snapshot.Get(settings::kUiVideoFillMode),
-                                      snapshot.Get(settings::kUiVideoFillColor),
-                                      colour_tokens_);
+    return internal::ResolveVideoFill(
+        snapshot.Get(settings::kUiVideoFillMode),
+        snapshot.Get(settings::kUiVideoFillColor),
+        snapshot.Get(settings::kUiVideoFillFilter), theme_paint_);
   }
 
   void RefreshVideoFill() {
@@ -2676,16 +2677,16 @@ class Player::Impl {
     machine_.SetDisplaySettings(display);
   }
 
-  void SetColourTokens(internal::ColourTokens tokens) {
+  void SetThemePaint(internal::ThemePaint paint) {
     if (control_ == nullptr) {
-      colour_tokens_ = std::move(tokens);
+      theme_paint_ = std::move(paint);
       return;
     }
-    auto shared = std::make_shared<internal::ColourTokens>(std::move(tokens));
+    auto shared = std::make_shared<internal::ThemePaint>(std::move(paint));
     static_cast<void>(control_->PostTask(
         [this, alive = std::weak_ptr<int>(alive_), shared] {
           if (!alive.expired()) {
-            colour_tokens_ = *shared;
+            theme_paint_ = *shared;
             RefreshVideoFill();
           }
         },
@@ -2874,7 +2875,8 @@ class Player::Impl {
       machine_.SetDisplaySettings(display);
       return true;
     }
-    if (key == "ui.video.fill.mode" || key == "ui.video.fill.color") {
+    if (key == "ui.video.fill.mode" || key == "ui.video.fill.color" ||
+        key == "ui.video.fill.filter") {
       RefreshVideoFill();
       return true;
     }
@@ -3084,7 +3086,7 @@ class Player::Impl {
   std::function<bool()> qoe_enabled_;
   observability::StatisticsModel statistics_;
   Settings settings_;
-  internal::ColourTokens colour_tokens_;
+  internal::ThemePaint theme_paint_;
   std::shared_ptr<penumbra::ControlTaskRunner> control_;
   std::uint64_t decryption_generation_ = 0;
   std::unique_ptr<EvidenceStream> evidence_;
@@ -3257,8 +3259,8 @@ bool PostControlTask(Player& player, std::function<void()> task,
   return PlayerAccess::PostControlTask(player, std::move(task), delay);
 }
 
-void SetColourTokens(Player& player, ColourTokens tokens) {
-  PlayerAccess::Internals(player).SetColourTokens(std::move(tokens));
+void SetThemePaint(Player& player, ThemePaint paint) {
+  PlayerAccess::Internals(player).SetThemePaint(std::move(paint));
 }
 
 }
