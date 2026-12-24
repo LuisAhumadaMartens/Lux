@@ -6,7 +6,6 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
-#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -16,6 +15,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -405,6 +405,22 @@ void Pack(const Options& options, theme::ThemeFiles files,
   result.digest = absl::StrCat("sha256:", *digest);
 }
 
+void AppendUnseen(std::vector<theme::Diagnostic>& all,
+                  std::vector<theme::Diagnostic> more) {
+  for (theme::Diagnostic& diagnostic : more) {
+    const bool seen =
+        std::ranges::any_of(all, [&diagnostic](const theme::Diagnostic& other) {
+          return std::tie(other.rule, other.file, other.member,
+                          other.message) ==
+                 std::tie(diagnostic.rule, diagnostic.file, diagnostic.member,
+                          diagnostic.message);
+        });
+    if (!seen) {
+      all.push_back(std::move(diagnostic));
+    }
+  }
+}
+
 void Compile(const Options& options, theme::ThemeFiles files, Result& result) {
   const std::optional<std::string> name =
       options.output.empty() ? DefaultOutput(files, ".luxc")
@@ -426,8 +442,9 @@ void Compile(const Options& options, theme::ThemeFiles files, Result& result) {
   if (resolver != nullptr) {
     compiled = theme::CompileTheme(*resolver, diagnostics);
   }
-  if (!compiled.has_value()) {
-    std::ranges::move(diagnostics, std::back_inserter(result.diagnostics));
+  AppendUnseen(result.diagnostics, std::move(diagnostics));
+  ApplyStrictness(options.strict, result.diagnostics);
+  if (!compiled.has_value() || theme::HasErrors(result.diagnostics)) {
     result.exit_code = kExitRejected;
     return;
   }

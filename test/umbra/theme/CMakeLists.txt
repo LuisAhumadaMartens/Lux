@@ -60,7 +60,8 @@ set_tests_properties(
   lux_themes_selection.empty_with_renderer
   PROPERTIES LABELS unit)
 
-if(LUX_THEME_TOOL OR LUX_PORT STREQUAL "desktop")
+if(LUX_THEME_TOOL OR (LUX_PORT STREQUAL "desktop"
+    AND NOT CMAKE_CROSSCOMPILING))
   set(_second "${CMAKE_CURRENT_BINARY_DIR}/second_theme/second")
   file(REMOVE_RECURSE "${_second}")
   file(COPY "${PROJECT_SOURCE_DIR}/themes/classic/" DESTINATION "${_second}")
