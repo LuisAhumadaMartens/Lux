@@ -216,7 +216,8 @@ The demuxer normalises timestamps at the source, with integer arithmetic in the 
   (the `tfdt` plus the composition offset, for a fragment). The default returns the timestamp unchanged, and the
   MP4 demuxer subtracts the track's shift (`delay - media_time`). The adaptive source uses it to measure the
   offset of an HLS segment from its playlist time without absorbing the delay that a track's empty edit
-  gives it ([adaptive source](adaptive-source.md)).
+  gives it ([adaptive source](adaptive-source.md)). `Demuxer::SharedTrackDelay` is the smallest empty-edit delay of
+  all tracks, zero by default, which the adaptive source counts towards that offset.
 - **Disabling.** `demux.mp4.edit_lists.enabled` (boolean, default `true`, applied at the next load) is the
   escape hatch of the [settings schema](settings.md). `Mp4DemuxerOptions::edit_lists_enabled` carries it; with it
   off, nothing is shifted or trimmed. The settings store is wired to the option where the demuxer is created, with

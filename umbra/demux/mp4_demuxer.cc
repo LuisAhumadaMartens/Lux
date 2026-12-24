@@ -845,6 +845,25 @@ penumbra::Timestamp Mp4Demuxer::ContainerTimestamp(
   return stamped;
 }
 
+penumbra::TimeDelta Mp4Demuxer::SharedTrackDelay() const {
+  std::optional<penumbra::MediaTime> shared;
+  for (const Track& track : tracks_) {
+    const std::optional<penumbra::Rational> base =
+        TimeBaseOf(movie_.tracks[track.def_index].timescale);
+    const std::optional<penumbra::MediaTime> time =
+        base.has_value()
+            ? penumbra::ToMediaTime(MakeTimestamp(track.timing.delay, *base),
+                                    penumbra::Rounding::kNearest)
+            : std::nullopt;
+    if (!time.has_value()) {
+      return penumbra::TimeDelta::Zero();
+    }
+    shared = shared.has_value() ? std::min(*shared, *time) : *time;
+  }
+  return shared.has_value() ? *shared - penumbra::MediaTime::Zero()
+                            : penumbra::TimeDelta::Zero();
+}
+
 absl::StatusOr<uint64_t> Mp4Demuxer::Seek(const SeekPoint& point) {
   if (!moov_seen_) {
     return absl::FailedPreconditionError("seek before the movie is parsed");
