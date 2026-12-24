@@ -30,7 +30,8 @@ class CaptionFonts {
     [[nodiscard]] bool SupportsRun(std::string_view text) const;
     [[nodiscard]] ShapedText Shape(std::string_view text,
                                    TextDirection direction,
-                                   const TextShaper& fallback) const;
+                                   const TextShaper& fallback,
+                                   std::string_view language = {}) const;
 
    private:
     void WarnShapingFallback() const;
