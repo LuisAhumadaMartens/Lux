@@ -187,7 +187,9 @@ double LiveLatencyController::Quantise(double rate) const {
   }
   const double multiple =
       std::clamp(std::round(clamped / step), lowest, highest) * step;
-  return std::clamp(multiple, config_.min_rate, config_.max_rate);
+  const double stepped =
+      std::clamp(multiple, config_.min_rate, config_.max_rate);
+  return (stepped - 1.0) * (clamped - 1.0) > 0.0 ? stepped : 1.0;
 }
 
 LiveLatencyDecision LiveLatencyController::Settle(double desired,

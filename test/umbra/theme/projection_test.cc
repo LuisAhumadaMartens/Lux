@@ -236,6 +236,15 @@ TEST_F(ProjectionTest, ProjectsEveryTokenTypeToItsPlainForm) {
   EXPECT_EQ(StringOf(tokens->Find("opacity.disabled")->Find("type")), "number");
 }
 
+TEST_F(ProjectionTest, ANumberTooLargeToRoundIsPublishedUnchanged) {
+  Selection selection;
+  selection.token_overrides["layer.controls"] = "1e300";
+  const Json document = Tokens(selection);
+  EXPECT_EQ(
+      NumberOf(document.Find("tokens")->Find("layer.controls")->Find("value")),
+      1e300);
+}
+
 TEST_F(ProjectionTest, ShadowLayersCarryTheirMappedColoursAndPixelDimensions) {
   Selection selection;
   selection.palette = Palette::kDisplayP3;

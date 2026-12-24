@@ -88,4 +88,4 @@ With `--json`, the tool prints one JSON document on standard output and nothing 
 
 ## Host binary
 
-The tool is a host binary. CI uploads a copy for each desktop platform as the `lux-theme-<platform>` artefact, so a cross-compiling build can set `LUX_THEME_TOOL` to a host copy.
+The tool is a host binary, and a cross-compiling build sets `LUX_THEME_TOOL` to a host copy. Each release attaches one for Linux x64 and one for macOS arm64 as [release assets](../../../docs/architecture/theme-bundle.md#release-assets), and CI uploads the ones it builds as `lux-theme-<platform>` artefacts.

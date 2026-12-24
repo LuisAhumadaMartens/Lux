@@ -330,7 +330,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             ("fuzz-continuous.yml", "report"), ("scorecard.yml", "analysis"),
             ("cancel-closed-pr.yml", "cancel"), ("ci.yml", "duplicate-schedule"),
             ("codeql.yml", "duplicate-schedule"), ("apple.yml", "duplicate-schedule"), ("android.yml", "duplicate-schedule"),
-            HEALTH_JOB,
+            ("release-themes.yml", "publish"), HEALTH_JOB,
         }
         token_jobs = {
             HEALTH_JOB: "github.ref == 'refs/heads/main'",
@@ -355,6 +355,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             ("codeql.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("apple.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("android.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
+            ("release-themes.yml", "publish"): "github.event_name == 'release'",
         }
         secret_jobs = {
             ("ci.yml", "coverage"):
