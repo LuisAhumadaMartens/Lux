@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "absl/functional/function_ref.h"
 #include "absl/status/statusor.h"
 
 namespace lux::desktop_ui {
@@ -40,6 +41,8 @@ struct FontMetrics {
   float line_gap = 0;
 };
 
+class SystemFallback;
+
 struct TextShaperOptions {
   bool tabular_numbers = true;
 };
@@ -54,30 +57,36 @@ class TextShaper {
   TextShaper(const TextShaper&) = delete;
   TextShaper& operator=(const TextShaper&) = delete;
 
-  [[nodiscard]] ShapedText Shape(std::string_view utf8,
-                                 TextDirection direction) const;
+  [[nodiscard]] ShapedText Shape(std::string_view utf8, TextDirection direction,
+                                 std::string_view language = {}) const;
+  [[nodiscard]] ShapedText ShapeWithoutFallback(
+      std::string_view utf8, TextDirection direction,
+      std::string_view language = {}) const;
+  [[nodiscard]] bool HasGlyph(char32_t code_point) const;
   [[nodiscard]] ShapedText ShapeClock(std::string_view utf8) const;
   [[nodiscard]] FontMetrics Metrics() const;
   [[nodiscard]] float DigitCell() const;
   void SetFallback(std::shared_ptr<const TextShaper> fallback,
                    std::size_t face_id);
+  void SetSystemFallback(std::shared_ptr<const SystemFallback> fallback);
 
  private:
   struct Handles;
 
   explicit TextShaper(std::unique_ptr<Handles> handles);
 
-  [[nodiscard]] ShapedText ShapeOwn(std::string_view utf8,
-                                    TextDirection direction) const;
-
   std::unique_ptr<Handles> handles_;
   std::shared_ptr<const TextShaper> fallback_;
   std::size_t fallback_face_id_ = 0;
+  std::shared_ptr<const SystemFallback> system_fallback_;
 };
+
+using ShapeMissingText =
+    absl::FunctionRef<ShapedText(std::string_view, TextDirection)>;
 
 [[nodiscard]] ShapedText ReplaceMissingGlyphs(const ShapedText& shaped,
                                               std::string_view text,
-                                              const TextShaper& fallback,
+                                              ShapeMissingText fallback,
                                               std::size_t fallback_face_id);
 
 }

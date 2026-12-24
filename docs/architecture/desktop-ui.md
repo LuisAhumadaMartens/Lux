@@ -89,6 +89,24 @@ advances and line breaks are unchanged. The style is part of each glyph command 
 an italic and a regular glyph of the same size are cached separately and a style change redraws a paused caption. An
 attached face that already has the requested style is drawn as it is. Interface labels never use synthetic styles.
 
+### System fallback fonts
+
+A character that neither the interface font nor the system font holds is shaped by a face from the port's
+[`SystemFontProvider`](port-contract.md#system-fallback-fonts). `DesktopUi::SetSystemFontProvider` sets it, and the
+desktop window passes the provider of its port. Captions, menus and track names all use it. Without a provider the
+character draws the missing glyph.
+
+- **Choice.** `SystemFallback` takes the first candidate that opens and holds the character, and keeps the face for
+  later characters of the same language. Variation selectors and joiners stay with the character before them.
+- **Language.** `DesktopUi::SetCaptionCues` carries the language of each cue's track, which also reaches HarfBuzz.
+  An untagged cue or label with kana is read as Japanese and one with Hangul as Korean, so that its Han characters
+  take the same face.
+- **Limits.** Subtitle text is untrusted, so one provider is asked about at most 1,024 characters and opens at most
+  32 faces. A character past either limit draws the missing glyph.
+
+The system font is the operating system's own data, so it is parsed without the allocation budget that
+[attached fonts](ass-subset-renderer.md#desktop-font-selection) have.
+
 ## Icons
 
 `IconCoverageAtlas` draws the active theme's icons into an `R8` coverage atlas when the overlay builder first
@@ -530,15 +548,12 @@ height instead of the safe width.
   every range that is not rotated. Run it with `--input <VerticalOrientation.txt> --output
   umbra/text/vertical_orientation_table.cc`, and with `--check` to confirm that the file is current.
 
-The desktop renderer has no fallback font for scripts the bundled Inter face lacks, so an upright CJK run in a
-WebVTT or IMSC cue draws the bundled missing glyph. The vertical goldens therefore cover sideways text, and unit tests
-cover the upright advances and placement. A fallback font with vertical metrics, chosen under ADR-0014, is the next
-step for upright text.
+The bundled Inter face has no CJK glyphs, so upright runs take a [system fallback face](#system-fallback-fonts)
+with vertical metrics. The `caption_vertical_japanese` golden frame covers this with the Japanese test subset.
 
 ## Stubs and follow-ups
 
-- Caption composition accepts supplied text cues. Upright vertical text in a CJK font and font families stay open in
-  #140. The settings panel for caption styles (#160) and ad chrome (#164) are not drawn. The settings menu lists audio tracks and video quality only; text tracks and playback rate are not in it.
+- Caption composition accepts supplied text cues. Caption font families stay open in #140. The settings panel for caption styles (#160) and ad chrome (#164) are not drawn. The settings menu lists audio tracks and video quality only; text tracks and playback rate are not in it.
 - The Dear ImGui developer overlay is out of scope here; it needs a vcpkg review of its own and a place in the
   composition order after the UI.
 - Reading the operating system's contrast preference and the Linux motion preference, a variable font for the weight tokens, and a
