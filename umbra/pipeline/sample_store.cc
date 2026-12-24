@@ -448,6 +448,18 @@ std::optional<SampleStore::Range> SampleStore::BufferedRange() const {
   return Range{.start = *start, .end = *end};
 }
 
+penumbra::MediaTime SampleStore::ClampToEnd(
+    penumbra::MediaTime position) const {
+  penumbra::MediaTime end = position;
+  for (const Track& track : tracks_) {
+    if (!track.ended || !track.buffered_end.is_finite()) {
+      return position;
+    }
+    end = std::min(end, track.buffered_end);
+  }
+  return end;
+}
+
 std::uint64_t SampleStore::Bytes(penumbra::StreamType type) const {
   std::uint64_t total = 0;
   for (const Track& track : tracks_) {

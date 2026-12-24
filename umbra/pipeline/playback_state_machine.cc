@@ -2652,8 +2652,9 @@ bool PlaybackStateMachine::PrepareOutputHandoff() {
   if (!opened_ || description_.seekable_on_resume) {
     return true;
   }
-  const auto point = source_->ResolveSeek(position_, SeekMode::kAccurate,
-                                          config_.fast_seek_snap);
+  const auto point =
+      source_->ResolveSeek(store_.ClampToEnd(position_), SeekMode::kAccurate,
+                           config_.fast_seek_snap);
   return store_.Covers(point.presentation_time) &&
          store_.Rewind(point.decode_time);
 }
