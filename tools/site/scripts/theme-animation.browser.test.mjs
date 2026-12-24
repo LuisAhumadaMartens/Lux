@@ -1,0 +1,672 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { extname, resolve, sep } from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { interpolateShape, shapeOf, valueAt } from "../../../web/theme_motion.mjs";
+import { drawings } from "./theme-animation-drawings.mjs";
+
+const playwright = process.env.LUX_PLAYWRIGHT_PATH
+  ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
+  : await import("playwright");
+const browserName = process.env.LUX_BROWSER ?? "chromium";
+
+const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
+const scripts = resolve(repositoryRoot, "tools/site/scripts");
+const webRoot = resolve(repositoryRoot, "web");
+const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
+const media = resolve(repositoryRoot, browserName === "chromium"
+  ? "test/fixtures/decode/av1_main.mp4"
+  : "test/umbra/demux/fixtures/progressive_faststart.mp4");
+const skipEngine = process.env.LUX_TEST_WASM_BINDINGS !== "1" && "needs the wasm-release module; set LUX_TEST_WASM_BINDINGS=1";
+const types = new Map([[".mjs", "text/javascript"], [".css", "text/css"], [".svg", "image/svg+xml"], [".wasm", "application/wasm"]]);
+const contentSecurityPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; "
+  + "connect-src 'self'; media-src 'self' blob:";
+
+const stylesheet = `.icon, .box { width: 96px; height: 96px; margin: 24px; }
+.icon svg { display: block; width: 100%; height: 100%; }
+lux-player { display: block; width: 800px; height: 450px; }
+#stage { display: flex; flex-wrap: wrap; width: 900px; }
+canvas { position: fixed; inset: 0; width: 960px; height: 540px; z-index: -1; }`;
+
+let browser;
+let server;
+let origin;
+
+before(async () => {
+  server = createServer(async (request, response) => {
+    const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    const send = (type, body) => response.writeHead(200, {
+      "content-type": type, "content-security-policy": contentSecurityPolicy,
+    }).end(body);
+    if (path === "/") {
+      send("text/html", "<!doctype html><html lang=\"en\"><head><title>animation</title>"
+        + "<link rel=\"stylesheet\" href=\"/page.css\"></head><body><div id=\"stage\"></div></body></html>");
+      return;
+    }
+    if (path === "/player") {
+      send("text/html", "<!doctype html><html lang=\"en\"><head><title>player</title>"
+        + "<link rel=\"icon\" href=\"/web/generated/icons/play.svg\">"
+        + "<link rel=\"stylesheet\" href=\"/page.css\"></head><body><lux-player controls></lux-player></body></html>");
+      return;
+    }
+    if (path === "/media.mp4") {
+      send("video/mp4", await readFile(media));
+      return;
+    }
+    if (path === "/page.css") {
+      send("text/css", stylesheet);
+      return;
+    }
+    const [root, name] = [["/web/", webRoot], ["/engine/", bindingsDirectory], ["/", scripts]]
+      .filter(([prefix]) => path.startsWith(prefix))
+      .map(([prefix, directory]) => [directory, path.slice(prefix.length)])[0];
+    const file = resolve(root, name);
+    if (file.startsWith(root + sep)) {
+      try {
+        send(types.get(extname(file)) ?? "application/octet-stream", await readFile(file));
+        return;
+      } catch {
+        response.writeHead(404).end();
+        return;
+      }
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise((resolveListen, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolveListen);
+  });
+  origin = `http://127.0.0.1:${server.address().port}`;
+  browser = await playwright[browserName].launch();
+});
+
+after(async () => {
+  try {
+    await browser?.close();
+  } finally {
+    server?.close();
+  }
+});
+
+async function withStage(layout, body) {
+  const context = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+  try {
+    const tab = await context.newPage();
+    const problems = [];
+    tab.on("pageerror", (error) => problems.push(String(error)));
+    await tab.addInitScript(() => {
+      globalThis.violations = [];
+      document.addEventListener("securitypolicyviolation", (event) => {
+        globalThis.violations.push(`${event.violatedDirective} ${event.blockedURI}`);
+      });
+    });
+    await tab.goto(origin);
+    await tab.evaluate(async (wanted) => {
+      globalThis.harness = await import("/theme-animation-harness.mjs");
+      globalThis.harness.reset(wanted);
+    }, layout);
+    await body(tab);
+    assert.deepEqual(await tab.evaluate(() => globalThis.violations), []);
+    assert.deepEqual(problems, []);
+  } finally {
+    await context.close();
+  }
+}
+
+const play = (tab, slot, definition, options) => tab.evaluate(
+  ([name, resolved, extra]) => globalThis.harness.play(name, resolved, extra), [slot, definition, options]);
+const seek = (tab, time) => tab.evaluate((at) => globalThis.harness.seek(at), time);
+
+const linear = { kind: "linear" };
+const curve = { kind: "curve", curve: [0.2, 0, 0, 1] };
+const spring = { kind: "samples", samples: [0, 0.35, 0.8, 1.12, 1.18, 1.08, 0.98, 0.96, 1] };
+
+function frames(values, easing = linear) {
+  return values.map((value, index) => ({ offset: index / (values.length - 1), value, easing }));
+}
+
+function track(property, keyframes, extra = {}) {
+  return { target: "item0", property, origin: [0.5, 0.5], stop: 0, stagger_ms: 0, keyframes, ...extra };
+}
+
+function definition(tracks, extra = {}) {
+  return { loop: false, alternate: false, duration_ms: 1000, delay_ms: 0, tracks, ...extra };
+}
+
+const colour = (red, green, blue) => ({ space: "srgb", red, green, blue, alpha: 1 });
+const times = [0, 130, 250, 500, 620, 750, 999];
+
+function numbers(text) {
+  return (text.match(/-?\d*\.?\d+(?:e-?\d+)?/g) ?? []).map(Number);
+}
+
+function close(actual, expected, tolerance, message) {
+  assert.equal(actual.length, expected.length, `${message}: ${actual} and ${expected}`);
+  actual.forEach((value, index) => assert.ok(Math.abs(value - expected[index]) <= tolerance,
+    `${message}: ${actual} and ${expected}`));
+}
+
+for (const [name, easing] of [["linear", linear], ["a Bézier curve", curve], ["a sampled spring", spring]]) {
+  test(`samples opacity along ${name} as the resolved form does`, async () => {
+    const opacity = track("opacity", frames([0.1, 0.9], easing));
+    await withStage({ item0: "box" }, async (tab) => {
+      await play(tab, "playPause", definition([opacity]));
+      for (const time of times) {
+        await seek(tab, time);
+        const shown = await tab.evaluate(() => Number(getComputedStyle(document.querySelector("#item0")).opacity));
+        const expected = Math.min(Math.max(valueAt(opacity, time / 1000), 0), 1);
+        close([shown], [expected], 0.01, `opacity at ${time}`);
+      }
+    });
+  });
+}
+
+test("moves, turns and scales what is drawn about the track's origin", async () => {
+  const move = track("translate", frames([[0.5, -0.25], [0, 0]], curve), { target: "item0" });
+  const turn = track("rotate", frames([90, 0]), { target: "item1", origin: [0, 0] });
+  const grow = track("scale", frames([[2, 0.5], [1, 1]], spring), { target: "item2", origin: [0.5, 1] });
+  await withStage({ item0: "box", item1: "box", item2: "box" }, async (tab) => {
+    const rest = await tab.evaluate(() => [...document.querySelectorAll(".box")].map((node) => {
+      const { left, top } = node.getBoundingClientRect();
+      return [left, top];
+    }));
+    await play(tab, "playPause", definition([move, turn, grow]));
+    for (const time of times) {
+      await seek(tab, time);
+      const shown = await tab.evaluate(() => [...document.querySelectorAll(".box")].map((node) => {
+        const { left, top, width, height } = node.getBoundingClientRect();
+        return [left, top, width, height];
+      }));
+      const position = time / 1000;
+      const [x, y] = valueAt(move, position);
+      close(shown[0], [rest[0][0] + x * 96, rest[0][1] + y * 96, 96, 96], 0.6, `translate at ${time}`);
+      const angle = valueAt(turn, position) * Math.PI / 180;
+      const extent = 96 * (Math.cos(angle) + Math.sin(angle));
+      close(shown[1], [rest[1][0] - 96 * Math.sin(angle), rest[1][1], extent, extent], 0.6, `rotate at ${time}`);
+      const [sx, sy] = valueAt(grow, position);
+      close(shown[2], [rest[2][0] + 48 * (1 - sx), rest[2][1] + 96 * (1 - sy), 96 * sx, 96 * sy], 0.6, `scale at ${time}`);
+    }
+  });
+});
+
+test("combines the transforms of one target in translate, rotate and scale order", async () => {
+  const tracks = [
+    track("scale", frames([[2, 2], [2, 2]])),
+    track("translate", frames([[1, 0], [1, 0]])),
+  ];
+  await withStage({ item0: "box" }, async (tab) => {
+    const rest = await tab.evaluate(() => document.querySelector("#item0").getBoundingClientRect().left);
+    await play(tab, "playPause", definition(tracks));
+    await seek(tab, 500);
+    const shown = await tab.evaluate(() => {
+      const { left, width } = document.querySelector("#item0").getBoundingClientRect();
+      return [left, width];
+    });
+    close(shown, [rest - 48 + 96, 192], 0.6, "combined");
+  });
+});
+
+test("morphs a path between the outlines the resolved form names", async () => {
+  const morph = track("path", frames(["play", "pause"], curve), { target: "icon" });
+  const from = shapeOf(drawings.play.nodes[1].commands);
+  const to = shapeOf(drawings.pause.nodes[1].commands);
+  await withStage({ icon: "pause" }, async (tab) => {
+    await play(tab, "playPause", definition([morph]));
+    for (const time of times) {
+      await seek(tab, time);
+      const shown = await tab.evaluate(() => {
+        const path = document.querySelector("#icon path");
+        const styled = getComputedStyle(path).d;
+        return styled === undefined || styled === "none" ? path.getAttribute("d") : styled;
+      });
+      const amount = valueAt(track("opacity", frames([0, 1], curve)), time / 1000);
+      close(numbers(shown), interpolateShape(from, to, amount).numbers, 0.05, `path at ${time}`);
+    }
+    await seek(tab, 1000);
+    const rest = await tab.evaluate(() => {
+      const path = document.querySelector("#icon path");
+      return path.getAttribute("d");
+    });
+    close(numbers(rest), [8, 6, 20, 6, 20, 18, 8, 18], 0.05, "the drawn icon is left as it was");
+  });
+});
+
+test("plays a reversible transition backwards and mirrors a seek", async () => {
+  const fade = track("opacity", frames([0.2, 1], curve));
+  const move = track("translate", frames([[0.5, 0], [0, 0]]), { target: "item1" });
+  await withStage({ item0: "box", item1: "box" }, async (tab) => {
+    await play(tab, "playPause", definition([fade]), { direction: "backwards" });
+    await seek(tab, 250);
+    const shown = await tab.evaluate(() => Number(getComputedStyle(document.querySelector("#item0")).opacity));
+    close([shown], [valueAt(fade, 0.75)], 0.01, "backwards");
+    const rest = await tab.evaluate(() => document.querySelector("#item1").getBoundingClientRect().left);
+    await play(tab, "seek", definition([move]), { mirrored: true });
+    await seek(tab, 0);
+    const mirrored = await tab.evaluate(() => document.querySelector("#item1").getBoundingClientRect().left);
+    close([mirrored], [rest - 48], 0.6, "mirrored");
+  });
+});
+
+test("draws from and to as the slot's icons in forward order when it plays backwards", async () => {
+  const morph = track("path", frames(["from", "to"]), { target: "icon" });
+  const play0 = shapeOf(drawings.play.nodes[1].commands);
+  const pause0 = shapeOf(drawings.pause.nodes[1].commands);
+  await withStage({ icon: "play" }, async (tab) => {
+    await play(tab, "playPause", definition([morph]), { direction: "backwards", from: "pause", to: "play" });
+    for (const time of [0, 999]) {
+      await seek(tab, time);
+      const shown = await tab.evaluate(() => {
+        const path = document.querySelector("#icon path");
+        const styled = getComputedStyle(path).d;
+        return styled === undefined || styled === "none" ? path.getAttribute("d") : styled;
+      });
+      close(numbers(shown), interpolateShape(play0, pause0, 1 - time / 1000).numbers, 0.05, `path at ${time}`);
+    }
+  });
+});
+
+test("takes each pivot from the target as it rests", async () => {
+  const move = track("translate", frames([[1, 0], [0, 0]]), { target: "item0" });
+  const grow = track("scale", frames([[0.5, 0.5], [1, 1]]), { target: "item0" });
+  await withStage({ item0: "box" }, async (tab) => {
+    const box = () => tab.evaluate(() => {
+      const bounds = document.querySelector("#item0").getBoundingClientRect();
+      return [bounds.left + bounds.width / 2, bounds.top + bounds.height / 2];
+    });
+    const [x, y] = await box();
+    await play(tab, "controls.show", definition([move, grow]));
+    await seek(tab, 0);
+    close(await box(), [x + 96, y], 0.6, "centre");
+  });
+});
+
+test("stops a hide animation when the controls come back", async () => {
+  const fade = track("opacity", frames([1, 0]), { target: "held" });
+  await withStage({ held: "box" }, async (tab) => {
+    await play(tab, "controls.hide", definition([fade]));
+    await seek(tab, 500);
+    const count = () => tab.evaluate(() => document.getAnimations().length);
+    await tab.evaluate(async () => globalThis.harness.chrome(false));
+    assert.ok(await count() > 0);
+    await tab.evaluate(async () => globalThis.harness.chrome(true));
+    assert.equal(await count(), 0);
+  });
+});
+
+test("waits out the delay and staggers several targets on their first keyframe", async () => {
+  const items = track("opacity", frames([0, 1]), { target: "items", stagger_ms: 100 });
+  await withStage({ item0: "box", item1: "box", item2: "box" }, async (tab) => {
+    await play(tab, "controls.show", definition([items], { delay_ms: 200 }));
+    await seek(tab, 700);
+    const shown = await tab.evaluate(() => [...document.querySelectorAll(".box")]
+      .map((node) => Number(getComputedStyle(node).opacity)));
+    close(shown, [0.5, 0.4, 0.3], 0.01, "stagger");
+    await seek(tab, 100);
+    const waiting = await tab.evaluate(() => [...document.querySelectorAll(".box")]
+      .map((node) => Number(getComputedStyle(node).opacity)));
+    close(waiting, [0, 0, 0], 0.01, "delay");
+  });
+});
+
+test("keeps hidden controls on screen until their hide animation ends", async () => {
+  const fade = track("opacity", frames([1, 0]), { target: "held" });
+  await withStage({ held: "box" }, async (tab) => {
+    await tab.evaluate(() => {
+      const node = document.querySelector("#held");
+      node.style.visibility = "hidden";
+      node.style.opacity = "0";
+    });
+    const shown = () => tab.evaluate(() => {
+      const style = getComputedStyle(document.querySelector("#held"));
+      return [style.visibility, Number(style.opacity)];
+    });
+    await play(tab, "controls.hide", definition([fade]));
+    await seek(tab, 500);
+    assert.deepEqual(await shown(), ["visible", 0.5]);
+    await tab.evaluate(async () => {
+      for (const animation of document.getAnimations()) {
+        animation.finish();
+      }
+      await new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
+    });
+    assert.deepEqual(await shown(), ["hidden", 0]);
+  });
+});
+
+test("draws a stroke with trim and dash offset", async () => {
+  const trim = track("trim", frames([[0, 0.25], [0.5, 1]], curve), { target: "icon.arc" });
+  const offset = track("dash_offset", frames([8, 0]), { target: "icon.box" });
+  await withStage({ icon: "line" }, async (tab) => {
+    await play(tab, "playPause", definition([trim, offset]));
+    for (const time of times) {
+      await seek(tab, time);
+      const shown = await tab.evaluate(() => {
+        const [arc, box] = document.querySelectorAll("#icon path");
+        return [getComputedStyle(arc).strokeDasharray, getComputedStyle(arc).strokeDashoffset,
+          getComputedStyle(box).strokeDashoffset];
+      });
+      const [start, end] = valueAt(trim, time / 1000);
+      close([numbers(shown[0])[0], numbers(shown[1])[0]], [(end - start) * 20, -start * 20], 0.1, `trim at ${time}`);
+      close([numbers(shown[2])[0]], [valueAt(offset, time / 1000)], 0.05, `dash offset at ${time}`);
+    }
+  });
+});
+
+test("interpolates fill, stroke and gradient stops", async () => {
+  const fill = track("fill", frames([colour(1, 0, 0), colour(0, 0, 1)]), { target: "icon.box" });
+  const stroke = track("stroke", frames([colour(0, 1, 0), colour(1, 1, 1)]), { target: "icon.arc" });
+  const stopColour = track("stop_color", frames([colour(0, 0, 0), colour(1, 1, 0)]), { target: "icon", stop: 1 });
+  const stopOffset = track("stop_offset", frames([1, 0.2], curve), { target: "icon", stop: 1 });
+  await withStage({ icon: "line" }, async (tab) => {
+    await play(tab, "playPause", definition([fill, stroke, stopColour, stopOffset]));
+    for (const time of times) {
+      await seek(tab, time);
+      const shown = await tab.evaluate(() => {
+        const [arc, box] = document.querySelectorAll("#icon path");
+        const stop = document.querySelectorAll("#icon stop")[1];
+        return [getComputedStyle(box).fill, getComputedStyle(arc).stroke, getComputedStyle(stop).stopColor,
+          stop.getAttribute("offset")];
+      });
+      const position = time / 1000;
+      for (const [index, source] of [[0, fill], [1, stroke], [2, stopColour]]) {
+        const expected = valueAt(source, position);
+        close(numbers(shown[index]).slice(0, 3), [expected.red, expected.green, expected.blue].map((channel) => channel * 255),
+          2, `${source.property} at ${time}`);
+      }
+      close([Number(shown[3])], [valueAt(stopOffset, position)], 0.01, `stop offset at ${time}`);
+    }
+  });
+});
+
+test("clips a target with a decoration outline that morphs, then removes the clip", async () => {
+  const clip = track("clip", frames(["clip_small", "clip_large"], curve), { target: "icon" });
+  const from = shapeOf(drawings.clip_small.nodes[1].commands);
+  const to = shapeOf(drawings.clip_large.nodes[1].commands);
+  await withStage({ icon: "line" }, async (tab) => {
+    await play(tab, "playPause", definition([clip]));
+    for (const time of times) {
+      await seek(tab, time);
+      const shown = await tab.evaluate(() => {
+        const path = document.querySelector("#icon clipPath path");
+        const styled = getComputedStyle(path).d;
+        return styled === undefined || styled === "none" ? path.getAttribute("d") : styled;
+      });
+      const amount = valueAt(track("opacity", frames([0, 1], curve)), time / 1000);
+      close(numbers(shown), interpolateShape(from, to, amount).numbers, 0.05, `clip at ${time}`);
+    }
+    await tab.evaluate(async () => {
+      for (const animation of document.getAnimations()) {
+        animation.finish();
+      }
+      await new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
+    });
+    assert.equal(await tab.evaluate(() => document.querySelectorAll("#icon clipPath").length), 0);
+  });
+});
+
+test("repeats a loop, alternating when the form says so", async () => {
+  const spin = track("opacity", frames([0.2, 1]), { target: "icon" });
+  await withStage({ icon: "play" }, async (tab) => {
+    await play(tab, "loading", definition([spin], { loop: true, alternate: true }), { loop: true });
+    for (const [time, position] of [[250, 0.25], [1250, 0.75], [2500, 0.5]]) {
+      await seek(tab, time);
+      const shown = await tab.evaluate(() => Number(getComputedStyle(document.querySelector("#icon svg")).opacity));
+      close([shown], [valueAt(spin, position)], 0.01, `loop at ${time}`);
+    }
+  });
+});
+
+test("animates twelve icons over a 1080p picture without missing frames", async () => {
+  const layout = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`item${index}`, "line"]));
+  const tracks = [
+    track("rotate", frames([0, 360]), { target: "items" }),
+    track("fill", frames([colour(1, 0, 0), colour(0, 0, 1), colour(1, 0, 0)]), { target: "items" }),
+  ];
+  const morph = track("path", frames(["play", "pause", "play"], curve), { target: "icon" });
+  await withStage({ ...layout, icon: "play" }, async (tab) => {
+    const measure = () => tab.evaluate(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1920;
+      canvas.height = 1080;
+      document.body.append(canvas);
+      const paint = canvas.getContext("2d");
+      const intervals = [];
+      let previous = null;
+      await new Promise((resolveRun) => {
+        const step = (time) => {
+          paint.fillStyle = intervals.length % 2 === 0 ? "#203040" : "#405060";
+          paint.fillRect(0, 0, canvas.width, canvas.height);
+          if (previous !== null) {
+            intervals.push(time - previous);
+          }
+          previous = time;
+          if (intervals.length < 90) {
+            requestAnimationFrame(step);
+          } else {
+            resolveRun();
+          }
+        };
+        requestAnimationFrame(step);
+      });
+      canvas.remove();
+      intervals.sort((first, second) => first - second);
+      return intervals[Math.floor(intervals.length / 2)];
+    });
+    const idle = await measure();
+    await play(tab, "loading", definition(tracks, { loop: true, duration_ms: 1200 }), { loop: true });
+    await play(tab, "playPause", definition([morph], { duration_ms: 2000 }));
+    const median = await measure();
+    console.log(`${browserName}: median frame interval ${median.toFixed(2)} ms, ${idle.toFixed(2)} ms without icons`);
+    assert.ok(median < Math.max(idle, 1000 / 60) + 2, `median frame interval ${median} ms, ${idle} ms without icons`);
+  });
+});
+
+test("keeps the script morph to a fraction of a millisecond a frame", async () => {
+  const morph = track("path", frames(["play", "pause"], curve), { target: "icon" });
+  await withStage({ icon: "pause" }, async (tab) => {
+    await play(tab, "playPause", definition([morph], { duration_ms: 2000 }));
+    const cost = await tab.evaluate(async () => {
+      await new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
+      const callback = globalThis.harness.timings.scripted.at(-1);
+      if (callback === undefined) {
+        return null;
+      }
+      for (const animation of document.getAnimations()) {
+        animation.pause();
+        animation.currentTime = 700;
+      }
+      const scheduled = window.requestAnimationFrame;
+      window.requestAnimationFrame = () => 0;
+      const rounds = 2000;
+      const start = performance.now();
+      for (let round = 0; round < rounds; round += 1) {
+        callback(0);
+      }
+      const elapsed = performance.now() - start;
+      window.requestAnimationFrame = scheduled;
+      return elapsed / rounds;
+    });
+    const scripted = await tab.evaluate(() => !CSS.supports("d", "path(\"M0 0\")"));
+    assert.equal(cost !== null, scripted);
+    if (cost !== null) {
+      console.log(`${browserName}: script morph ${cost.toFixed(4)} ms a frame`);
+      assert.ok(cost < 0.5, `script morph ${cost} ms a frame`);
+    }
+  });
+});
+
+async function withEdgePlayer(options, body) {
+  const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 1000, height: 700 }, ...options });
+  try {
+    const tab = await context.newPage();
+    const problems = [];
+    tab.on("pageerror", (error) => problems.push(String(error)));
+    await tab.addInitScript(() => {
+      globalThis.violations = [];
+      document.addEventListener("securitypolicyviolation", (event) => {
+        globalThis.violations.push(`${event.violatedDirective} ${event.blockedURI}`);
+      });
+    });
+    await tab.goto(`${origin}/player`);
+    await tab.evaluate(async () => {
+      const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
+      const { LuxPlayer } = await import("/web/lux.mjs");
+      const { default: create } = await import("/engine/lux_web_bindings.mjs");
+      const module = await create();
+      const element = document.querySelector("lux-player");
+      defineLuxPlayer();
+      const errors = [];
+      element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
+      const player = LuxPlayer.create(module, { video: element.videoElement });
+      player.setSetting("ui.theme.id", "cat.lux.theme.edge");
+      element.player = player;
+      globalThis.fixture = { element, player, errors };
+    });
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector('.region[data-region="edge"]') !== null);
+    await body(tab);
+    assert.deepEqual(await tab.evaluate(() => globalThis.fixture.errors), []);
+    assert.deepEqual(await tab.evaluate(() => globalThis.violations), []);
+    assert.deepEqual(problems, []);
+  } finally {
+    await context.close();
+  }
+}
+
+function showControlsAgain(tab) {
+  return tab.evaluate(async () => {
+    const { element } = globalThis.fixture;
+    const shadow = element.shadowRoot;
+    const nextFrame = () => new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
+    const measure = () => {
+      const button = shadow.querySelector('button[data-control="play_pause"]');
+      const icon = button.querySelector(".icon");
+      return { button: button.getBoundingClientRect().toJSON(), icon: icon.getBoundingClientRect().toJSON() };
+    };
+    const rest = measure();
+    element.ui.dispatch("HIDE_CONTROLS");
+    await nextFrame();
+    element.ui.dispatch("SHOW_CONTROLS");
+    await nextFrame();
+    const running = shadow.getAnimations();
+    for (const animation of running) {
+      animation.pause();
+      animation.currentTime = 0;
+    }
+    const region = shadow.querySelector('.region[data-region="bottom"]');
+    const start = {
+      ...measure(), count: running.length, opacity: Number(getComputedStyle(region).opacity),
+      backdrops: region.querySelectorAll(".region-backdrop").length,
+    };
+    for (const animation of running.filter((found) => found.effect.getComputedTiming().iterations !== Infinity)) {
+      animation.finish();
+    }
+    await nextFrame();
+    return {
+      rest, start,
+      end: {
+        ...measure(), opacity: Number(getComputedStyle(region).opacity),
+        backdrops: region.querySelectorAll(".region-backdrop").length, background: region.style.backgroundColor,
+      },
+    };
+  });
+}
+
+test("plays the Edge theme's controls animation without moving any hit target", { skip: skipEngine }, async () => {
+  await withEdgePlayer({}, async (tab) => {
+    const { rest, start, end } = await showControlsAgain(tab);
+    assert.ok(start.count > 0);
+    assert.equal(start.opacity, 0);
+    assert.deepEqual(start.button, rest.button);
+    close([start.icon.width], [rest.icon.width * 0.8], 0.5, "icon at the first keyframe");
+    assert.equal(end.opacity, 1);
+    assert.equal(end.backdrops, 0);
+    assert.deepEqual(end.icon, rest.icon);
+  });
+});
+
+test("plays only the reduced variant under reduced motion", { skip: skipEngine }, async () => {
+  await withEdgePlayer({ reducedMotion: "reduce" }, async (tab) => {
+    const { rest, start } = await showControlsAgain(tab);
+    assert.equal(start.opacity, 0);
+    assert.deepEqual(start.icon, rest.icon);
+  });
+});
+
+test("shows the seek feedback the Edge theme animates, then removes it", { skip: skipEngine }, async () => {
+  await withEdgePlayer({}, async (tab) => {
+    const shown = await tab.evaluate(async () => {
+      const { element } = globalThis.fixture;
+      const shadow = element.shadowRoot;
+      const nextFrame = () => new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
+      element.src = new URL("/media.mp4", location.href).href;
+      const ready = () => element.ui.section("seek_bar").duration_known && element.ui.section("modes").phase !== "loading";
+      for (let frame = 0; frame < 600 && !ready(); frame += 1) {
+        await nextFrame();
+      }
+      element.ui.dispatch("SHOW_CONTROLS");
+      await nextFrame();
+      for (const animation of shadow.getAnimations().filter((found) => found.effect.getComputedTiming().iterations !== Infinity)) {
+        animation.finish();
+      }
+      await nextFrame();
+      element.ui.dispatch("SEEK_STEPS", { argument: -1 });
+      await nextFrame();
+      const feedback = shadow.querySelector(".seek-feedback");
+      const during = {
+        side: feedback?.dataset.side, pictures: feedback?.querySelectorAll("svg").length,
+        clips: feedback?.querySelectorAll("clipPath").length,
+      };
+      for (const animation of shadow.getAnimations().filter((found) => found.effect.getComputedTiming().iterations !== Infinity)) {
+        animation.finish();
+      }
+      await nextFrame();
+      return { during, after: shadow.querySelectorAll(".seek-feedback").length };
+    });
+    assert.deepEqual(shown, { during: { side: "back", pictures: 2, clips: 1 }, after: 0 });
+  });
+});
+
+test("draws the error icon even when its animation is skipped", { skip: skipEngine }, async () => {
+  await withEdgePlayer({ reducedMotion: "reduce" }, async (tab) => {
+    const shown = await tab.evaluate(async () => {
+      const { element } = globalThis.fixture;
+      const shadow = element.shadowRoot;
+      element.src = new URL("/missing.mp4", location.href).href;
+      for (let frame = 0; frame < 600 && shadow.querySelector(".error-icon svg") === null; frame += 1) {
+        await new Promise((resolveFrame) => requestAnimationFrame(resolveFrame));
+      }
+      const during = shadow.querySelectorAll(".error-icon svg").length;
+      element.removeAttribute("src");
+      element.ui.dispatch("SHOW_CONTROLS");
+      for (let frame = 0; frame < 30; frame += 1) {
+        await new Promise((resolveFrame) => requestAnimationFrame(resolveFrame));
+      }
+      return { during, hidden: shadow.querySelector('[part~="error"], .error').hidden,
+        after: shadow.querySelectorAll(".error-icon").length };
+    });
+    assert.equal(shown.during, 1);
+    assert.equal(shown.after, shown.hidden ? 0 : 1);
+  });
+});
+
+test("animates the volume icon when the player is muted", { skip: skipEngine }, async () => {
+  await withEdgePlayer({}, async (tab) => {
+    const animated = await tab.evaluate(async () => {
+      const { element } = globalThis.fixture;
+      const shadow = element.shadowRoot;
+      element.ui.dispatch("TOGGLE_MUTE");
+      for (let frame = 0; frame < 30; frame += 1) {
+        await new Promise((resolveFrame) => requestAnimationFrame(resolveFrame));
+        const icon = shadow.querySelector('button[data-control="mute"] .icon svg');
+        if (icon !== null && icon.getAnimations().length > 0) {
+          return true;
+        }
+      }
+      return false;
+    });
+    assert.equal(animated, true);
+  });
+});

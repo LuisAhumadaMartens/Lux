@@ -1,8 +1,9 @@
 # Animating a theme
 
 **Status:** `lux-theme check` validates animations, the resolver in `umbra::theme` resolves them and
-`lux-theme import-lottie` converts them from Lottie files. No player draws them yet, so a theme with animations looks
-the same as one without. Playback is tracked for the [web](https://github.com/LuisAhumadaMartens/lux/issues/1765),
+`lux-theme import-lottie` converts them from Lottie files. The [web element plays
+them](../architecture/web-player-element.md#theme-animations), which lists what it has to animate in each slot. The
+other players do not draw them yet. Playback is tracked for the
 [desktop](https://github.com/LuisAhumadaMartens/lux/issues/1766),
 [Apple](https://github.com/LuisAhumadaMartens/lux/issues/1767) and
 [Android](https://github.com/LuisAhumadaMartens/lux/issues/1768) players. What this guide says a player does is what
