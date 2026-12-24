@@ -126,9 +126,12 @@ python3 tools/perf/budgets.py check --gate ci --source install-size --results li
 
 The Android packages workflow checks `lux-core-release.aar`, which holds the native libraries of every ABI. The
 Compose and IMA modules are not budgeted while they hold no code. The baseline of 1,333,033 bytes comes from a main
-build at `01a4ff32`. The limit of 3,400,000 bytes is set higher than usual because the JNI bindings
+build at `01a4ff32`. The original limit of 3,400,000 bytes was set higher than usual because the JNI bindings
 ([#182](https://github.com/LuisAhumadaMartens/Lux/issues/182)) link the player core into the library: builds of that
 work measured between 2,744,653 and 2,794,062 bytes. Once it is on `main`, the baseline should move to the new size.
+The limit is temporarily 3,600,000 bytes: the compiled themes embedded by
+[#1970](https://github.com/LuisAhumadaMartens/Lux/pull/1970), together with the Android UI bindings, measured
+3,479,966 bytes. [#1946](https://github.com/LuisAhumadaMartens/Lux/issues/1946) tracks restoring the lower limit.
 
 ```sh
 python3 tools/perf/budgets.py check-artifact-size size-android-aar \

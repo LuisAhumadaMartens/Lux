@@ -556,7 +556,7 @@ budgets:
     source: artifact-size:android-aar
     baseline: 1333033
     baselined: "2026-12-23"
-    limit: 3400000
+    limit: 3600000
     enforced_by: .github/workflows/android.yml
   - id: size-apple-xcframework
     title: Compressed XCFramework release archive with all Apple slices
