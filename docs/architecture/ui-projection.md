@@ -231,7 +231,7 @@ All functions return a `lux_status`. In a build without the UI module every one 
 
 | Function | Purpose |
 | --- | --- |
-| `lux_ui_create(player, config, &ui)` | Attach. `config` gives the layout (`LUX_UI_LAYOUT_*`) and the direction. The other machine settings are read from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode` at this moment, and follow later changes to those settings. |
+| `lux_ui_create(player, config, &ui)` | Attach. `config` gives the layout (`LUX_UI_LAYOUT_*`), the direction and whether the renderer draws [theme layouts](#layout). The other machine settings are read from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode` at this moment, and follow later changes to those settings. |
 | `lux_ui_destroy(ui)` | Detach. The player keeps playing. |
 | `lux_ui_dispatch(ui, &intent)` | Reduce one intent. |
 | `lux_ui_dispatch_key(ui, key, size, &handled)` | Map a key name to an intent and reduce it. `handled` is 1 when the map knows the key. |
@@ -327,7 +327,7 @@ model.
 
 - `section_versions[s]` is the version of section `s` (`LUX_UI_SECTION_*`) in the pinned snapshot.
 - Bit `s` of `changed_sections` is set when that version differs from the previous take. The first take sets the
-  six view model bits, the `layout` and `progress` bits, and the five theme bits once the UI has a theme.
+  six view model bits, the `layout` and `progress` bits, and the five theme bits.
 - A caller sets `struct_size` to the size of the structure it was built with, and the call writes only what fits: the
   header and at least the six view model versions, and the later versions when the caller has room for them. A
   renderer built before those sections therefore keeps working. It sees no later bit and no later version, and never
@@ -435,17 +435,32 @@ direction) and `video_fit` (`contain`, `cover` or `stretch`, the value of `ui.vi
 booleans. A true value means right to left. A renderer that draws the picture itself applies `video_fit`; the layout
 of captions and controls does not depend on it, because they sit in the player box and not in the cropped picture.
 `video_fit` is absent from sections written before the key existed, and a renderer then takes `contain`.
+`video_fill_mode` (`solid` or `ambient`) and `video_fill_color` are the values of `ui.video.fill.mode` and
+`ui.video.fill.color`, and they are absent from older sections too. The colour is the setting as written, a token
+reference such as `{player.video.backdrop}` or a colour in `#RRGGBB` or `#RRGGBBAA` form, so a renderer that draws the
+picture in the DOM resolves a token reference through its own style variables, as the web element does, while Umbra
+resolves the same value for the native presenters. A renderer without an ambient pass shows the solid colour for both
+modes.
 
 ### `layout`
 
-Section 11. `active` (false until a theme is attached, with an empty `name` and no regions), `name` (the layout in use),
+Section 11. `active` (false unless a theme is attached and `lux_ui_config::draws_theme_layout` is 1, with an empty
+`name` and no regions), `name` (the layout in use),
 `regions` (`{region, surface, rows}` in the order `top`, `centre`, `bottom`, `edge`; `surface` is `null` when the region
 has none) and `ad_band` (control names). Each row is a list of items `{item, grow}`. A `slot` item adds `slot` and
 `controls`, and a `progress` item adds `controls`. [UI](ui.md#theme-layouts) says how controls are placed.
 
+A theme layout reorders the `controls` section and the focus graph, so it applies only to a renderer that places its
+controls from this section. Such a renderer sets `draws_theme_layout`. A renderer that places controls by their `slot`
+leaves it at 0: the colours, tokens, icons, animations and surfaces of the theme still reach it, and the controls,
+their focus graph and this section are those of a UI without a layout.
+
 The layout class is the `layout` of `lux_ui_create`. The `ui.layout.<class>` setting names the layout, and an empty value
 selects the theme's default for the class. A theme that has no layout for the class, or a setting that names a layout
-that does not serve it, is refused when the theme attaches. A later change to such a value keeps the current layout.
+that does not serve it, is refused when the theme attaches to a UI that draws layouts. A later change to such a value
+keeps the current layout.
+`lux_ui_create` does not refuse the UI for this: for such a setting it takes the theme's default layout of the class, and
+for a theme with no layout of the class it publishes an inactive `layout` section.
 
 ### `progress`
 
@@ -468,9 +483,12 @@ resolved theme beside the view model. The sections follow the six view model sec
 `THEME_SURFACES` (10). Fonts join them as a later number once the engine checks bundled faces, and that is an addition
 like these.
 
-A UI with no theme has version zero for each theme section, never sets a theme bit, and answers
-`lux_ui_read_section` for one with `LUX_STATUS_UNSUPPORTED` and a size of zero. The theme is attached by the code that
-creates the UI. The C ABI has no call that loads one yet, because registering a bundle is a later change.
+`lux_ui_create` opens the theme before it returns: the embedded theme that `ui.theme.id` names, or the build's first
+theme when the setting is empty, with the entries of `ui.theme.options` ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md),
+"One resolver"). The build [compiled](compiled-and-runtime-themes.md) the theme, so the call parses no theme. It fails with `LUX_STATUS_INVALID_ARGUMENT` when the build does not embed that theme, so a UI always
+has a theme and every theme section has a version of at least one. The C ABI has no call that loads another theme yet,
+because registering a bundle is a later change; `LUX_THEMES` fixes the embedded set at build time
+([embedding themes](theme-bundle.md#embedding-themes-in-the-build)).
 
 ### Version negotiation
 
@@ -492,8 +510,9 @@ section changes. Setting the same theme or the same gamut again publishes nothin
 
 The renderer reports what it shows with `lux_ui_report_contexts`: a `lux_ui_contexts` of `scheme` (`LUX_UI_SCHEME_*`),
 `contrast`, `density` (`desktop`, `phone`, `tablet` or `tv`), `motion` and `dynamic_range`. Zero in every member means a
-dark, standard contrast, desktop, full motion, SDR renderer. The engine resolves the theme again with the matching
-overlays and publishes the sections that changed. A report made before a theme exists applies when the theme attaches.
+dark, standard contrast, desktop, full motion, SDR renderer. The engine takes the matching
+variant of a compiled theme, or resolves a runtime theme again with the overlays, and publishes the sections that
+changed. A report made before a theme exists applies when the theme attaches.
 
 - A renderer that has reported nothing gets the contexts of the attached theme, with the density of its layout class:
   `desktop`, `phone` for mobile, or `tv`.

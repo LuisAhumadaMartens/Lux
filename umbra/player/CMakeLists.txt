@@ -24,7 +24,8 @@ add_library(umbra_player STATIC
   text_track.cc
   webvtt.cc
   webvtt_cue_style.cc
-  time_ranges.cc)
+  time_ranges.cc
+  video_fill.cc)
 add_library(umbra::player ALIAS umbra_player)
 set_target_properties(umbra_player PROPERTIES EXPORT_NAME "umbra::player")
 target_include_directories(umbra_player PUBLIC

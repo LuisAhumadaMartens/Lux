@@ -208,6 +208,8 @@ struct ModesSection {
   bool rtl = false;
   bool control_bar_rtl = false;
   VideoFit video_fit = VideoFit::kContain;
+  VideoFillMode video_fill_mode = VideoFillMode::kSolid;
+  std::string video_fill_color;
   friend bool operator==(const ModesSection&, const ModesSection&) = default;
 };
 

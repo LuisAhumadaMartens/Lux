@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-44 settings in the `ui` namespace. See the [settings reference index](README.md).
+47 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -832,6 +832,63 @@ Seek step for one left or right press on a television remote while the scrubber 
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `no` |
+
+<a id="ui.video.fill.color"></a>
+
+## `ui.video.fill.color`
+
+The colour of the solid fill and the fallback of the ambient fill: a token reference such as {player.video.backdrop}, or a colour in #RRGGBB or #RRGGBBAA form. A theme must set it.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `"{player.video.backdrop}"` |
+| Format | A token reference such as `{player.video.backdrop}`, or a colour in `#RRGGBB` or `#RRGGBBAA` form |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `required` |
+
+<a id="ui.video.fill.filter"></a>
+
+## `ui.video.fill.filter`
+
+Name of a filter stack in the theme that the ambient fill applies to its copy of the picture. An empty value applies none.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `""` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.video.fill.mode"></a>
+
+## `ui.video.fill.mode`
+
+What shows where the picture does not. A theme must set it. Solid stays the default on every platform until device evidence supports ambient, and every renderer draws solid until the ambient pass lands.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"solid"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `required` |
+
+| Value | Meaning |
+|-------|---------|
+| `solid` | Fill the area the picture does not cover with the fill colour. |
+| `ambient` | Fill it with a filtered copy of the picture where frame sampling allows, and with the fill colour otherwise. |
 
 <a id="ui.video.fit"></a>
 
