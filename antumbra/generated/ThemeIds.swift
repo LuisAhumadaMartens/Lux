@@ -18,6 +18,7 @@ public enum ThemeTokenId: String, CaseIterable, Sendable {
   case colorControlHover = "color.control.hover"
   case colorControlPressed = "color.control.pressed"
   case colorFocusRing = "color.focus.ring"
+  case colorSurfaceBackdrop = "color.surface.backdrop"
   case colorSurfaceBase = "color.surface.base"
   case colorSurfaceElevated = "color.surface.elevated"
   case colorSurfaceOverlay = "color.surface.overlay"
@@ -62,6 +63,7 @@ public enum ThemeTokenId: String, CaseIterable, Sendable {
   case playerFocusRing = "player.focus.ring"
   case playerSeekbarPlayed = "player.seekbar.played"
   case playerSeekbarTrack = "player.seekbar.track"
+  case playerVideoBackdrop = "player.video.backdrop"
   case radiusLarge = "radius.large"
   case radiusMedium = "radius.medium"
   case radiusPill = "radius.pill"
@@ -94,6 +96,7 @@ public enum ThemeTokenId: String, CaseIterable, Sendable {
     case .colorControlHover: .color
     case .colorControlPressed: .color
     case .colorFocusRing: .color
+    case .colorSurfaceBackdrop: .color
     case .colorSurfaceBase: .color
     case .colorSurfaceElevated: .color
     case .colorSurfaceOverlay: .color
@@ -138,6 +141,7 @@ public enum ThemeTokenId: String, CaseIterable, Sendable {
     case .playerFocusRing: .color
     case .playerSeekbarPlayed: .color
     case .playerSeekbarTrack: .color
+    case .playerVideoBackdrop: .color
     case .radiusLarge: .dimension
     case .radiusMedium: .dimension
     case .radiusPill: .dimension

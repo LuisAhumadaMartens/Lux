@@ -231,6 +231,12 @@ if(TARGET umbra::theme_font_sanitiser)
 endif()
 
 lux_add_fuzz_target(
+  NAME theme_compiled_fuzzer
+  SOURCES theme_compiled_fuzzer/theme_compiled_fuzzer.cc
+  CORPUS theme_compiled_fuzzer/corpus
+  LIBRARIES umbra::theme_runtime)
+
+lux_add_fuzz_target(
   NAME theme_manifest_fuzzer
   SOURCES theme_manifest_fuzzer/theme_manifest_fuzzer.cc
   CORPUS theme_manifest_fuzzer/corpus ${_official_themes}
@@ -250,7 +256,8 @@ lux_add_fuzz_target(
     ../../design/contract/corpus
   LIBRARIES umbra::theme)
 if(LUX_FUZZING)
-  foreach(_target IN ITEMS umbra_base umbra_theme)
+  foreach(_target IN ITEMS umbra_base umbra_theme
+      umbra_theme_icons umbra_theme_runtime)
     target_compile_options(${_target} PRIVATE -O1)
   endforeach()
 endif()

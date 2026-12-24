@@ -258,7 +258,21 @@ def fetch_submodules(host, repository, commit):
     return parse_submodules(content.decode("utf-8"))
 
 
-def collect_submodules(port, root, packages, provenance, unresolved):
+def supplied_repositories(resources):
+    supplied = {}
+    for port, entries in resources:
+        for resource in entries:
+            try:
+                host, repository, _, _ = source_details(resource)
+            except ValueError:
+                continue
+            key = (port["triplet"], f"{host}/{repository}".lower())
+            supplied.setdefault(key, set()).add(port["name"])
+    return supplied
+
+
+def collect_submodules(port, root, packages, provenance, unresolved, supplied=None):
+    replaced = []
     declarations = root.get("submodules", {}) if root["has_submodules"] else None
     queue = [(root["name"], root["commit"], declarations, 0)]
     visited = set()
@@ -270,7 +284,7 @@ def collect_submodules(port, root, packages, provenance, unresolved):
         visited.add(identity)
         if len(visited) > 256 or depth > 8:
             unresolved.append(f"{port['name']}:{port['triplet']}: submodule traversal limit exceeded")
-            return
+            return replaced
         try:
             host, repository = name.split("/", 1)
             links = gitlinks(host, repository, commit)
@@ -283,6 +297,13 @@ def collect_submodules(port, root, packages, provenance, unresolved):
             continue
         for path, child_commit in links.items():
             child_host, child_repo = declarations[path]
+            if depth == 0 and path in root.get("empty_submodules", ()):
+                key = (port["triplet"], f"{child_host}/{child_repo}".lower())
+                providers = sorted((supplied or {}).get(key, set()) - {port["name"]})
+                if providers:
+                    replaced.append({"name": f"{child_host}/{child_repo}", "commit": child_commit,
+                                     "submodule_path": path, "supplied_by": providers})
+                    continue
             try:
                 confirm_commit(child_host, child_repo, child_commit)
                 child_name = f"{child_host}/{child_repo}"
@@ -295,6 +316,7 @@ def collect_submodules(port, root, packages, provenance, unresolved):
             except (OSError, ValueError, KeyError, TypeError) as error:
                 unresolved.append(f"{port['name']}:{port['triplet']}: "
                                   f"{child_host}/{child_repo}@{links.get(path, '<missing>')}: {error}")
+    return replaced
 
 
 def source_checksum(resource):
@@ -473,10 +495,13 @@ def verify_resource(resource):
     original_contents = archive_contents(original)
     if original_contents != archive_contents(pinned):
         raise ValueError(f"tag archive differs from commit archive for {repository}@{ref}")
+    files, has_submodules = original_contents
+    submodules = submodule_declarations(original) if has_submodules else {}
+    empty = sorted(path for path in submodules
+                   if not any(name == path or name.startswith(f"{path}/") for name in files))
     return {"name": f"{host}/{repository}", "commit": commit,
-            "ref": ref, "sha512": checksum, "has_submodules": original_contents[1],
-            "submodules": submodule_declarations(original) if original_contents[1] else {},
-            "archive": True}
+            "ref": ref, "sha512": checksum, "has_submodules": has_submodules,
+            "submodules": submodules, "empty_submodules": empty, "archive": True}
 
 
 def verify_port_resource(port, resource):
@@ -537,11 +562,13 @@ def build_input(installed, triplet):
     packages = {}
     provenance = []
     unresolved = []
-    for port in ports:
-        spdx = third_party.read_json(pathlib.Path(port["spdx"]))
-        resources = [entry for entry in spdx["packages"]
-                     if isinstance(entry, dict)
-                     and str(entry.get("SPDXID", "")).startswith("SPDXRef-resource-")]
+    documents = [third_party.read_json(pathlib.Path(port["spdx"])) for port in ports]
+    declared = [[entry for entry in spdx["packages"]
+                 if isinstance(entry, dict)
+                 and str(entry.get("SPDXID", "")).startswith("SPDXRef-resource-")]
+                for spdx in documents]
+    supplied = supplied_repositories(zip(ports, declared))
+    for port, spdx, resources in zip(ports, documents, declared):
         if port["name"] == "vcpkg-make" and not any(
                 resource.get("downloadLocation") == AUTOMAKE_SOURCE for resource in resources):
             unresolved.append(f"{port['name']}:{port['triplet']}: expected Automake release is missing")
@@ -563,12 +590,16 @@ def build_input(installed, triplet):
                 unresolved.append(f"{port['name']}:{port['triplet']}: {error}")
                 continue
             for resolved in sources:
-                provenance.append({"port": port["name"], "version": port["version"],
-                                   "triplet": port["triplet"], **resolved})
+                record = {"port": port["name"], "version": port["version"],
+                          "triplet": port["triplet"], **resolved}
+                provenance.append(record)
                 key = (resolved["name"], resolved["commit"])
                 packages[key] = {"package": {"name": key[0], "commit": key[1]}}
                 if resolved.get("archive", resolved["has_submodules"]):
-                    collect_submodules(port, resolved, packages, provenance, unresolved)
+                    replaced = collect_submodules(port, resolved, packages, provenance, unresolved,
+                                                  supplied)
+                    if replaced:
+                        record["replaced_submodules"] = replaced
     return {"results": [{"packages": list(packages.values())}]}, ports, provenance, unresolved
 
 

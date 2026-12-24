@@ -1,0 +1,213 @@
+package cat.lux.core
+
+import cat.lux.LuxUiLayout
+import cat.lux.LuxUiPresentation
+import cat.lux.LuxUiSlot
+
+public enum class LuxUiControlKind(internal val wireName: String) {
+    Button("button"),
+    ToggleButton("toggle_button"),
+    Slider("slider"),
+    MenuButton("menu_button"),
+    Custom("custom"),
+}
+
+public enum class LuxUiRole(internal val wireName: String) {
+    Button("button"),
+    Slider("slider"),
+    Menu("menu"),
+    MenuItem("menuitem"),
+    MenuItemRadio("menuitemradio"),
+    MenuItemCheckbox("menuitemcheckbox"),
+}
+
+public enum class LuxUiMenuNodeKind(internal val wireName: String) {
+    Submenu("submenu"),
+    Choice("choice"),
+    Toggle("toggle"),
+}
+
+public enum class LuxUiMarkerOccupies(internal val wireName: String) {
+    Point("point"),
+    Range("range"),
+}
+
+public enum class LuxUiMarkerStyle(internal val wireName: String) {
+    Highlight("highlight"),
+    Primary("primary"),
+}
+
+public enum class LuxUiPoliteness(internal val wireName: String) {
+    Polite("polite"),
+    Assertive("assertive"),
+}
+
+public enum class LuxUiPhase(internal val wireName: String) {
+    Idle("idle"),
+    Loading("loading"),
+    Playing("playing"),
+    Paused("paused"),
+    Buffering("buffering"),
+    Ended("ended"),
+    Error("error"),
+}
+
+public enum class LuxUiAdOwner(internal val wireName: String) {
+    Ui("ui"),
+    Provider("provider"),
+}
+
+public enum class LuxUiSkip(internal val wireName: String) {
+    NotSkippable("not_skippable"),
+    Waiting("waiting"),
+    Available("available"),
+}
+
+public enum class LuxUiAdState(internal val wireName: String) {
+    Loading("loading"),
+    Playing("playing"),
+    Paused("paused"),
+    Buffering("buffering"),
+}
+
+public enum class LuxUiVideoFit(internal val wireName: String) {
+    Contain("contain"),
+    Cover("cover"),
+    Stretch("stretch"),
+}
+
+public data class LuxUiText(val key: String, val args: Map<String, Any>)
+
+public data class LuxUiRange(val minimum: Double, val maximum: Double, val now: Double)
+
+public data class LuxUiControl(
+    val controlId: Int,
+    val name: String,
+    val kind: LuxUiControlKind,
+    val role: LuxUiRole,
+    val slot: LuxUiSlot,
+    val visible: Boolean,
+    val enabled: Boolean,
+    val focusable: Boolean,
+    val pressed: Boolean?,
+    val expanded: Boolean?,
+    val labelKey: String,
+    val iconToken: String,
+    val range: LuxUiRange?,
+    val valueText: LuxUiText?,
+)
+
+public data class LuxUiControls(val version: Long, val items: List<LuxUiControl>) {
+    public operator fun get(name: String): LuxUiControl? = items.firstOrNull { it.name == name }
+}
+
+public data class LuxUiMenuNode(
+    val id: String,
+    val labelKey: String,
+    val labelArgs: Map<String, Any>,
+    val kind: LuxUiMenuNodeKind,
+    val selected: Boolean,
+    val children: List<LuxUiMenuNode>,
+)
+
+public data class LuxUiMenu(
+    val version: Long,
+    val open: Boolean,
+    val path: List<Int>,
+    val highlighted: Int,
+    val root: LuxUiMenuNode?,
+)
+
+public data class LuxUiPlayhead(val positionUs: Long, val rate: Double, val anchorUs: Long)
+
+public data class LuxUiSpan(val startUs: Long, val endUs: Long)
+
+public data class LuxUiAdMarker(
+    val startUs: Long,
+    val durationUs: Long,
+    val occupies: LuxUiMarkerOccupies,
+    val style: LuxUiMarkerStyle,
+    val played: Boolean,
+)
+
+public data class LuxUiScrub(val fraction: Double, val positionUs: Long)
+
+public data class LuxUiSeekBar(
+    val version: Long,
+    val playhead: LuxUiPlayhead,
+    val durationUs: Long,
+    val durationKnown: Boolean,
+    val live: Boolean,
+    val atLiveEdge: Boolean,
+    val window: LuxUiSpan,
+    val buffered: List<LuxUiSpan>,
+    val adMarkers: List<LuxUiAdMarker>,
+    val scrub: LuxUiScrub?,
+) {
+    public fun positionUsAt(nowUs: Long): Long {
+        val elapsed = (nowUs - playhead.anchorUs) * playhead.rate
+        val position = playhead.positionUs + elapsed.toLong()
+        return if (window.endUs > window.startUs) position.coerceIn(window.startUs, window.endUs) else position
+    }
+}
+
+public data class LuxUiFocusEdge(
+    val id: String,
+    val up: String?,
+    val down: String?,
+    val left: String?,
+    val right: String?,
+)
+
+public data class LuxUiFocus(
+    val version: Long,
+    val target: String?,
+    val restore: String,
+    val edges: List<LuxUiFocusEdge>,
+)
+
+public data class LuxUiAnnouncement(
+    val sequence: Long,
+    val key: String,
+    val args: Map<String, Any>,
+    val politeness: LuxUiPoliteness,
+)
+
+public data class LuxUiAnnouncements(val version: Long, val queue: List<LuxUiAnnouncement>)
+
+public data class LuxUiError(val code: Int, val retryable: Boolean)
+
+public data class LuxUiAd(
+    val active: Boolean,
+    val owner: LuxUiAdOwner,
+    val skip: LuxUiSkip,
+    val phase: LuxUiAdState,
+    val providerOwnsSkip: Boolean,
+    val showCountdown: Boolean,
+    val showPodPosition: Boolean,
+    val countdownSeconds: Int,
+    val podIndex: Int,
+    val podSize: Int,
+)
+
+public data class LuxUiPictureInPicture(
+    val suspended: Boolean,
+    val held: Boolean,
+    val restore: LuxUiPresentation,
+    val captionsMirrored: Boolean,
+)
+
+public data class LuxUiModes(
+    val version: Long,
+    val phase: LuxUiPhase,
+    val spinner: Boolean,
+    val error: LuxUiError?,
+    val chromeVisible: Boolean,
+    val ad: LuxUiAd,
+    val presentation: LuxUiPresentation,
+    val pictureInPicture: LuxUiPictureInPicture,
+    val layout: LuxUiLayout,
+    val rightToLeft: Boolean,
+    val controlBarRightToLeft: Boolean,
+    val videoFit: LuxUiVideoFit,
+)

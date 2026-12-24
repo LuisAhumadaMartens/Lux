@@ -3,7 +3,8 @@ include("${PROJECT_SOURCE_DIR}/cmake/LuxLayering.cmake")
 add_library(lux_android_jni SHARED
   lux_jni.cc
   jni_runtime.cc
-  player_bindings.cc)
+  player_bindings.cc
+  ui_bindings.cc)
 set_target_properties(lux_android_jni PROPERTIES
   OUTPUT_NAME lux
   CXX_VISIBILITY_PRESET hidden

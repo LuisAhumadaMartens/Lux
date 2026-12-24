@@ -90,6 +90,8 @@ export function defaultSections(overrides = {}) {
       rtl: overrides.rtl ?? false,
       control_bar_rtl: overrides.controlBarRtl ?? overrides.rtl ?? false,
       video_fit: overrides.videoFit ?? "contain",
+      video_fill_mode: overrides.videoFillMode ?? "solid",
+      video_fill_color: overrides.videoFillColor ?? "{player.video.backdrop}",
     },
   };
 }
