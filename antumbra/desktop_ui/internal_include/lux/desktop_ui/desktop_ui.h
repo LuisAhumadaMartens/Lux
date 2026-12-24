@@ -60,6 +60,9 @@ class DesktopUi {
   [[nodiscard]] const DrawList& GetDrawList() const { return draw_list_; }
   [[nodiscard]] const Style& CurrentStyle() const { return style_; }
   [[nodiscard]] const std::string& ThemeId() const { return theme_id_; }
+  [[nodiscard]] const std::shared_ptr<umbra::theme::ThemeFeed>& Theme() const {
+    return options_.theme;
+  }
   [[nodiscard]] const umbra::theme::Contexts& Contexts() const {
     return options_.contexts;
   }

@@ -61,6 +61,8 @@
 #include "umbra/player/settings_access.h"
 #include "umbra/player/source_router.h"
 #include "umbra/player/text_track.h"
+#include "umbra/player/video_fill.h"
+#include "umbra/player_ui/theme_presentation.h"
 #include "umbra/settings/store.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
@@ -581,6 +583,68 @@ TEST_F(DesktopWindowLifetimeTest, TheThemeSettingsReachTheNextFrame) {
   EXPECT_TRUE(
       internal::DesktopWindowAccess::Driver(*window_).Config().theme_layout !=
       nullptr);
+}
+
+TEST_F(DesktopWindowLifetimeTest, TheThemesColoursReachTheVideoFill) {
+  ASSERT_FALSE(player_->settings().Set("ui.video.fill.color",
+                                       std::string("{color.accent.played}")));
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  const auto token = [this] {
+    const DesktopUi* ui = internal::DesktopWindowAccess::Ui(*window_);
+    const auto& colour = ui->Theme()->SrgbColours().at("color.accent.played");
+    return penumbra::VideoColour{
+        .red = umbra::player_ui::ThemeColourChannel(colour.red),
+        .green = umbra::player_ui::ThemeColourChannel(colour.green),
+        .blue = umbra::player_ui::ThemeColourChannel(colour.blue),
+        .alpha = umbra::player_ui::ThemeColourChannel(colour.alpha)};
+  };
+  const auto fill = [this] {
+    return umbra::player::internal::VideoFillInForce(*player_).colour;
+  };
+  ASSERT_NE(internal::DesktopWindowAccess::Ui(*window_), nullptr);
+  RunPendingTasks();
+  const penumbra::VideoColour classic = token();
+  EXPECT_NE(classic, penumbra::VideoColour{});
+  EXPECT_EQ(fill(), classic);
+
+  ASSERT_FALSE(player_->settings().Set("ui.theme.id",
+                                       std::string("cat.lux.theme.edge")));
+  ASSERT_FALSE(player_->settings().Set(
+      "ui.theme.options", std::vector<std::string>{"accent=amber"}));
+  RunPendingTasks();
+  static_cast<void>(window_->RenderFrame());
+  RunPendingTasks();
+  EXPECT_NE(token(), classic);
+  EXPECT_EQ(fill(), token());
+}
+
+TEST_F(DesktopWindowLifetimeTest, TheThemesAmbientFilterReachesTheVideoFill) {
+  ASSERT_FALSE(
+      player_->settings().Set("ui.motion.reduce", std::string("never")));
+  ASSERT_FALSE(
+      player_->settings().Set("ui.video.fill.mode", std::string("ambient")));
+  ASSERT_FALSE(
+      player_->settings().Set("ui.video.fill.filter", std::string("ambient")));
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  const auto fill = [this] {
+    return umbra::player::internal::VideoFillInForce(*player_);
+  };
+  RunPendingTasks();
+  EXPECT_EQ(fill().mode, penumbra::VideoFillMode::kSolid);
+
+  ASSERT_FALSE(player_->settings().Set("ui.theme.id",
+                                       std::string("cat.lux.theme.edge")));
+  RunPendingTasks();
+  static_cast<void>(window_->RenderFrame());
+  RunPendingTasks();
+  EXPECT_EQ(fill().mode, penumbra::VideoFillMode::kAmbient);
+  EXPECT_NE(fill().filter, penumbra::VideoFilterStack{});
 }
 
 SDL_Event MouseButton(SDL_EventType type, float x, float y) {

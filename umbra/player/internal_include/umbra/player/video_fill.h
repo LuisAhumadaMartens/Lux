@@ -36,6 +36,8 @@ void SetThemePaint(Player& player, ThemePaint paint);
 
 void SetDecorationReduced(Player& player, bool reduced);
 
+[[nodiscard]] penumbra::VideoFill VideoFillInForce(Player& player);
+
 }
 
 }

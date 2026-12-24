@@ -53,9 +53,12 @@
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player_ui/player_ui_adapter.h"
+#include "umbra/player_ui/theme_presentation.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
+#include "umbra/theme/contexts.h"
+#include "umbra/theme/feed.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/types.h"
@@ -585,6 +588,17 @@ class DesktopWindow::Impl final
         system_motion_.Reduced(driver_->NowMicros());
     ui_->SetReducedMotion(ReducesMotion(preference, system_reduced));
     ReportSystemMotion(*driver_, preference, system_reduced);
+    SharePresentation();
+  }
+
+  void SharePresentation() {
+    if (ui_->Theme() == shared_theme_ && ui_->Contexts() == shared_contexts_) {
+      return;
+    }
+    shared_theme_ = ui_->Theme();
+    shared_contexts_ = ui_->Contexts();
+    umbra::player_ui::ShareThemePresentation(player_, *shared_theme_,
+                                             shared_contexts_);
   }
 
   void PresentFrame(std::int64_t lead_us) {
@@ -715,6 +729,7 @@ class DesktopWindow::Impl final
       return;
     }
     ui_ = std::move(*created);
+    SharePresentation();
     DesktopUi* const ui = ui_.get();
     ui_->SetAccessibilityBridge(CreatePlatformAccessibilityBridge(
         window_->window->get(), [ui](const AccessibilityRequest& request) {
@@ -784,6 +799,8 @@ class DesktopWindow::Impl final
   std::unique_ptr<umbra::ui::UiDriver> driver_;
   ThemeRequest theme_request_;
   DesktopTheme theme_;
+  std::shared_ptr<umbra::theme::ThemeFeed> shared_theme_;
+  umbra::theme::Contexts shared_contexts_;
 #ifdef LUX_DESKTOP_ADS
   std::shared_ptr<umbra::ads::BeaconDispatcher> ad_beacons_;
   std::unique_ptr<DesktopAdSession> ad_session_;

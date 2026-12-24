@@ -2692,6 +2692,10 @@ class Player::Impl {
     machine_.SetDisplaySettings(display);
   }
 
+  penumbra::VideoFill VideoFillInForce() const {
+    return machine_.GetDisplaySettings().fill;
+  }
+
   void SetThemePaint(internal::ThemePaint paint) {
     if (control_ == nullptr) {
       theme_paint_ = std::move(paint);
@@ -3301,6 +3305,10 @@ void SetThemePaint(Player& player, ThemePaint paint) {
 
 void SetDecorationReduced(Player& player, bool reduced) {
   PlayerAccess::Internals(player).SetDecorationReduced(reduced);
+}
+
+penumbra::VideoFill VideoFillInForce(Player& player) {
+  return PlayerAccess::Internals(player).VideoFillInForce();
 }
 
 }

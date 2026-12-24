@@ -285,6 +285,10 @@ right phase for a player that was already loading or playing when the window was
   `UiDriver::SetConfig`, so a change to a `ui.*` or `ads.ui.*` key or to `playback.seek.default_mode` reaches the
   running window ([live configuration](ui-projection.md#live-configuration)). On every frame the window also reads
   `ui.theme.id`, `ui.theme.options` and `ui.layout.desktop` and reopens the theme when one of them changed.
+- **Video fill.** The window hands the player the drawn theme's sRGB colours, its named ambient filters and whether
+  reduced motion or high contrast asks for plain fill, through the same helper as the C ABI
+  (`umbra/player_ui/theme_presentation.h`). It does so when the UI is created and again when the theme or its contexts
+  change, so a token in `ui.video.fill.color` and a filter named by `ui.video.fill.filter` reach the presenter.
 - **Tests.** The golden rig drives a `UiDriver` over a fake `UiPlayer` and a fake clock. The window tests use the
   player fixture's mock clock and control runner, so timers are delivered by the runner and a test advances time with
   the task environment.
