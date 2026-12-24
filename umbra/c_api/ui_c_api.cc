@@ -644,8 +644,9 @@ void ShareThemePresentation(lux_handle player, const ThemeState& theme,
   if (umbra::c_api::internal::AcquirePlayer(player, &bridge) != LUX_STATUS_OK) {
     return;
   }
-  umbra::player::internal::SetColourTokens(
-      *bridge.player, ColourTokensOf(theme.feed->SrgbColours()));
+  umbra::player::internal::SetThemePaint(
+      *bridge.player, {.colours = ColourTokensOf(theme.feed->SrgbColours()),
+                       .ambient_filters = theme.feed->AmbientFilters()});
   umbra::player::internal::SetDecorationReduced(
       *bridge.player, contexts.reduced_motion || contexts.high_contrast);
 }
