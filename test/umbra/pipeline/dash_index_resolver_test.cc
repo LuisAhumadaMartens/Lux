@@ -309,6 +309,19 @@ TEST(DashIndexResolverTest, RejectsAmbiguousAndMissingBoxes) {
           .ok());
 }
 
+TEST(DashIndexResolverTest, ReportsWebmIndexesAsUnsupported) {
+  for (const std::vector<std::uint8_t>& bytes :
+       {std::vector<std::uint8_t>{0x1C, 0x53, 0xBB, 0x6B, 0x80},
+        std::vector<std::uint8_t>{0x1A, 0x45, 0xDF, 0xA3, 0x80}}) {
+    const auto location =
+        Location(0, static_cast<std::int64_t>(bytes.size()), false);
+    const auto result = CreateDashIndexResolver()->ParseIndex(
+        location, "video.webm", penumbra::SharedBytes::Copy(bytes));
+    ASSERT_FALSE(result.ok());
+    EXPECT_EQ(result.status().code(), absl::StatusCode::kUnimplemented);
+  }
+}
+
 TEST(DashIndexResolverTest, RejectsBadRangesAndInitialization) {
   auto resolver = CreateDashIndexResolver();
   auto bytes = penumbra::SharedBytes::Copy(Sidx());

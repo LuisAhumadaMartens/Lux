@@ -50,6 +50,8 @@
 #include "umbra/base/url_redactor.h"
 #include "umbra/codec/codec_string.h"
 #include "umbra/demux/demuxer.h"
+#include "umbra/demux/ebml.h"
+#include "umbra/demux/mkv_demuxer.h"
 #include "umbra/demux/mp4_demuxer.h"
 #include "umbra/demux/packed_audio_demuxer.h"
 #include "umbra/demux/ts_demuxer.h"
@@ -3611,6 +3613,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     const auto keep_alive = shared_from_this();
     segment_renditions_.at(static_cast<size_t>(init.kind)).reset();
+    DropDemuxerOfAnotherContainer(init.kind, init.bytes);
     demux::Demuxer* demuxer = GetDemuxer(init.kind, init.bytes, "mp4");
     if (demuxer == nullptr) {
       Fail(absl::UnimplementedError("adaptive init format is unsupported"));
@@ -4287,6 +4290,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     for (auto& stream : streams) {
       RegisterDemuxStream(kind, std::move(stream));
     }
+    replaced_container_.at(static_cast<size_t>(kind)) = false;
     MaybeOpen();
   }
 
@@ -4312,6 +4316,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return;
     }
     stream.track_id = PipelineTrack(type);
+    if (replaced_container_.at(static_cast<size_t>(kind))) {
+      demux_announced_.at(static_cast<size_t>(kind))[demux_track_id] =
+          std::make_shared<const penumbra::StreamInfo>(stream);
+    }
     if (type == penumbra::StreamType::kAudio &&
         (retain_muxed_audio_ ||
          (kind == fetch::StreamKind::kVideo && audio_track_ != nullptr &&
@@ -5177,12 +5185,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     const auto index = static_cast<size_t>(kind);
     if (kind == fetch::StreamKind::kAudio &&
         std::exchange(reset_audio_demuxer_, false)) {
-      demuxers_.at(index).reset();
-      outputs_.at(index).reset();
-      keeps_streams_.at(index) = false;
-      demux_announced_.at(index).clear();
-      demux_tracks_.at(index).clear();
-      demux_stream_info_.at(index).clear();
+      DropDemuxer(kind);
     }
     if (demuxers_.at(index) != nullptr) {
       return demuxers_.at(index).get();
@@ -5190,7 +5193,16 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     ts_demuxers_.at(index) = nullptr;
     packed_demuxers_.at(index) = nullptr;
     mp4_demuxers_.at(index) = nullptr;
+    matroska_demuxers_.at(index) = nullptr;
     sample_ciphers_.at(index).reset();
+    if (IsEbml(bytes)) {
+      outputs_.at(index) = std::make_unique<OutputAdapter>(this, kind);
+      auto matroska =
+          std::make_unique<demux::MatroskaDemuxer>(*outputs_.at(index));
+      matroska_demuxers_.at(index) = matroska.get();
+      demuxers_.at(index) = std::move(matroska);
+      return demuxers_.at(index).get();
+    }
     if (ExtensionIs(extension, "ts") || IsTransportStream(bytes)) {
       outputs_.at(index) = std::make_unique<OutputAdapter>(this, kind);
       auto ts = std::make_unique<demux::TsDemuxer>(
@@ -5249,6 +5261,37 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return demuxers_.at(index).get();
     }
     return nullptr;
+  }
+
+  void DropDemuxer(fetch::StreamKind kind) {
+    const auto index = static_cast<size_t>(kind);
+    demuxers_.at(index).reset();
+    outputs_.at(index).reset();
+    keeps_streams_.at(index) = false;
+    demux_announced_.at(index).clear();
+    demux_tracks_.at(index).clear();
+    demux_stream_info_.at(index).clear();
+  }
+
+  void DropDemuxerOfAnotherContainer(fetch::StreamKind kind,
+                                     const penumbra::SharedBytes& init) {
+    const auto index = static_cast<size_t>(kind);
+    const demux::Demuxer* current = demuxers_.at(index).get();
+    if (current == nullptr ||
+        (matroska_demuxers_.at(index) == current) == IsEbml(init)) {
+      return;
+    }
+    DropDemuxer(kind);
+    replaced_container_.at(index) = true;
+  }
+
+  static bool IsEbml(const penumbra::SharedBytes& bytes) {
+    const auto data = bytes.span();
+    return data.size() >= size_t{4} &&
+           data[0] == static_cast<uint8_t>(demux::kIdEbml >> 24U) &&
+           data[1] == static_cast<uint8_t>(demux::kIdEbml >> 16U) &&
+           data[2] == static_cast<uint8_t>(demux::kIdEbml >> 8U) &&
+           data[3] == static_cast<uint8_t>(demux::kIdEbml);
   }
 
   static std::string_view Extension(const std::string& uri) {
@@ -5944,6 +5987,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::array<demux::PackedAudioDemuxer*, fetch::kStreamKindCount>
       packed_demuxers_{};
   std::array<demux::Mp4Demuxer*, fetch::kStreamKindCount> mp4_demuxers_{};
+  std::array<demux::MatroskaDemuxer*, fetch::kStreamKindCount>
+      matroska_demuxers_{};
+  std::array<bool, fetch::kStreamKindCount> replaced_container_{};
   std::array<std::shared_ptr<penumbra::Aes128Cipher>, fetch::kStreamKindCount>
       sample_ciphers_{};
   std::array<std::unique_ptr<OutputAdapter>, fetch::kStreamKindCount> outputs_;

@@ -29,6 +29,7 @@
 #include "fake_network.h"
 #include "fake_port.h"
 #include "gtest/gtest.h"
+#include "mkv_builder.h"
 #include "mp4_builder.h"
 #include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/encoded_sample.h"
@@ -14849,6 +14850,218 @@ TEST(AdaptiveSourceTest, ContinuityDoesNotHideACodecChange) {
   ASSERT_FALSE(harness.sink_->error.has_value());
   EXPECT_EQ(harness.ConfigChanges(),
             (std::vector<size_t>{static_cast<size_t>(kPeriodFrames)}));
+}
+
+struct ContainerSegments {
+  std::string mime_type;
+  std::string codecs;
+  penumbra::CodecId codec;
+  std::vector<uint8_t> init;
+  std::vector<std::vector<uint8_t>> media;
+};
+
+constexpr uint64_t kWebmFirstTicks = 10000;
+
+ContainerSegments WebmVideoSegments(int segments) {
+  demux::test::MkvTrackSpec track;
+  track.number = 1;
+  track.codec = demux::test::MkvTestCodec::kVp9;
+  track.default_duration_ns = 500000000;
+  demux::test::MkvFileSpec file;
+  file.tracks = {track};
+  file.seek_head = false;
+  file.unknown_segment_size = true;
+  ContainerSegments result{.mime_type = "video/webm",
+                           .codecs = "vp09.00.10.08",
+                           .codec = penumbra::CodecId::kVp9,
+                           .init = demux::test::BuildMkv(file).bytes,
+                           .media = {}};
+  for (int segment = 0; segment < segments; ++segment) {
+    demux::test::MkvClusterSpec cluster;
+    cluster.timestamp =
+        kWebmFirstTicks + (static_cast<uint64_t>(segment) * 2000);
+    for (size_t index = 0; index < 4; ++index) {
+      demux::test::MkvBlockSpec block;
+      block.track = 1;
+      block.relative_ticks = static_cast<int16_t>(index * 500);
+      block.key = index == 0;
+      block.frames = {demux::test::FrameBytes(1, index, 100 + index)};
+      cluster.blocks.push_back(std::move(block));
+    }
+    result.media.push_back(demux::test::ClusterElement(cluster));
+  }
+  return result;
+}
+
+ContainerSegments Mp4VideoSegments() {
+  demux::test::TrackSpec video;
+  video.id = 1;
+  video.timescale = 1000;
+  video.codec = demux::test::TestCodec::kAvc;
+  for (size_t index = 0; index < 4; ++index) {
+    video.samples.push_back(demux::test::MakeSample(
+        200 + static_cast<uint32_t>(index), 500, 0, index == 0));
+  }
+  demux::test::FragmentedSpec spec;
+  spec.tracks = {video};
+  spec.fragments = 1;
+  spec.samples_per_fragment = 4;
+  const demux::test::FragmentedFile file = demux::test::BuildFragmented(spec);
+  const auto split = static_cast<std::ptrdiff_t>(file.init_size);
+  return {.mime_type = "video/mp4",
+          .codecs = "avc1.64000d",
+          .codec = penumbra::CodecId::kH264,
+          .init = {file.bytes.begin(), file.bytes.begin() + split},
+          .media = {{file.bytes.begin() + split, file.bytes.end()}}};
+}
+
+struct DashContainerPlayback {
+  std::vector<penumbra::EncodedSample> video;
+  std::vector<penumbra::CodecId> codecs;
+  std::optional<penumbra::StreamInfo> opened_video;
+  bool ended = false;
+  std::optional<base::ErrorDetail> error;
+};
+
+DashContainerPlayback PlayDashContainers(
+    const std::vector<ContainerSegments>& periods) {
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  auto transport = std::make_shared<SegmentBodyTransport>();
+  int64_t total_seconds = 0;
+  std::string body;
+  for (size_t index = 0; index < periods.size(); ++index) {
+    const ContainerSegments& period = periods[index];
+    const std::string name = "p" + std::to_string(index);
+    const int64_t seconds = static_cast<int64_t>(period.media.size()) * 2;
+    total_seconds += seconds;
+    const std::string offset =
+        period.codec == penumbra::CodecId::kVp9
+            ? absl::StrCat(" presentationTimeOffset='", kWebmFirstTicks, "'")
+            : "";
+    absl::StrAppend(
+        &body, "<Period id='", name, "' duration='PT", seconds,
+        "S'><AdaptationSet id='v' contentType='video' mimeType='",
+        period.mime_type, "'><Representation id='v0' codecs='", period.codecs,
+        "' bandwidth='100000' width='160' height='90'><SegmentTemplate "
+        "timescale='1000' duration='2000' startNumber='1'",
+        offset, " initialization='", name, "-init' media='", name,
+        "-$Number$'/></Representation></AdaptationSet></Period>");
+    transport->bodies["https://cdn.example/" + name + "-init"] = period.init;
+    for (size_t segment = 0; segment < period.media.size(); ++segment) {
+      transport->bodies["https://cdn.example/" + name + "-" +
+                        std::to_string(segment + 1)] = period.media[segment];
+    }
+  }
+  const std::string mpd = "<MPD type='static' mediaPresentationDuration='PT" +
+                          std::to_string(total_seconds) + "S'>" + body +
+                          "</MPD>";
+  DashContainerPlayback result;
+  auto parsed = manifest::ParseDashMpd(mpd, config.manifest_url);
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  if (!parsed.ok()) {
+    return result;
+  }
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(*std::move(parsed));
+  config.transport = transport;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  EXPECT_TRUE(created.ok()) << created.status();
+  if (!created.ok()) {
+    return result;
+  }
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  for (int round = 0; round < 16; ++round) {
+    transport->Pump();
+    environment.RunUntilIdle();
+    runner->PostTask([&source] {
+      source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
+    });
+    environment.RunUntilIdle();
+  }
+  result.codecs.reserve(sink->samples.size());
+  result.video.reserve(sink->samples.size());
+  for (const penumbra::EncodedSample& sample : sink->samples) {
+    result.codecs.push_back(sample.config_change != nullptr
+                                ? sample.config_change->codec
+                                : penumbra::CodecId::kUnknown);
+    result.video.push_back(sample);
+  }
+  for (const penumbra::StreamConfig& stream : sink->description.streams) {
+    if (stream.info.type() == penumbra::StreamType::kVideo) {
+      result.opened_video = stream.info;
+    }
+  }
+  result.ended = sink->ended;
+  result.error = sink->error;
+  runner->PostTask([&source] { source->Close(); });
+  environment.RunUntilIdle();
+  return result;
+}
+
+std::vector<int64_t> PresentationMicroseconds(
+    const std::vector<penumbra::EncodedSample>& samples) {
+  std::vector<int64_t> times;
+  times.reserve(samples.size());
+  for (const penumbra::EncodedSample& sample : samples) {
+    const auto time =
+        penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kNearest);
+    times.push_back(time.has_value() ? time->InMicroseconds() : -1);
+  }
+  return times;
+}
+
+std::vector<penumbra::CodecId> FourThenFour(penumbra::CodecId first,
+                                            penumbra::CodecId second) {
+  std::vector<penumbra::CodecId> codecs(4, first);
+  codecs.insert(codecs.end(), 4, second);
+  return codecs;
+}
+
+std::vector<int64_t> HalfSecondSteps(size_t count) {
+  std::vector<int64_t> times;
+  times.reserve(count);
+  for (size_t index = 0; index < count; ++index) {
+    times.push_back(static_cast<int64_t>(index) * 500000);
+  }
+  return times;
+}
+
+TEST(AdaptiveSourceTest, DashWebmSegmentsAreDemuxedAsMatroska) {
+  const DashContainerPlayback played =
+      PlayDashContainers({WebmVideoSegments(3)});
+  ASSERT_FALSE(played.error.has_value());
+  ASSERT_TRUE(played.opened_video.has_value());
+  EXPECT_EQ(played.opened_video->codec, penumbra::CodecId::kVp9);
+  EXPECT_EQ(PresentationMicroseconds(played.video), HalfSecondSteps(12));
+  for (size_t index = 0; index < played.video.size(); ++index) {
+    EXPECT_EQ(played.video[index].key_frame, index % 4 == 0) << index;
+  }
+  EXPECT_TRUE(played.ended);
+}
+
+TEST(AdaptiveSourceTest, DashPeriodChangingFromMp4ToWebmReplacesTheDemuxer) {
+  const DashContainerPlayback played =
+      PlayDashContainers({Mp4VideoSegments(), WebmVideoSegments(1)});
+  ASSERT_FALSE(played.error.has_value());
+  EXPECT_EQ(PresentationMicroseconds(played.video), HalfSecondSteps(8));
+  EXPECT_EQ(played.codecs,
+            FourThenFour(penumbra::CodecId::kH264, penumbra::CodecId::kVp9));
+  EXPECT_TRUE(played.ended);
+}
+
+TEST(AdaptiveSourceTest, DashPeriodChangingFromWebmToMp4ReplacesTheDemuxer) {
+  const DashContainerPlayback played =
+      PlayDashContainers({WebmVideoSegments(1), Mp4VideoSegments()});
+  ASSERT_FALSE(played.error.has_value());
+  EXPECT_EQ(PresentationMicroseconds(played.video), HalfSecondSteps(8));
+  EXPECT_EQ(played.codecs,
+            FourThenFour(penumbra::CodecId::kVp9, penumbra::CodecId::kH264));
+  EXPECT_TRUE(played.ended);
 }
 
 }

@@ -13,6 +13,7 @@
 #include "absl/status/statusor.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/shared_bytes.h"
+#include "umbra/demux/ebml.h"
 #include "umbra/demux/mp4_box.h"
 #include "umbra/demux/mp4_fragment.h"
 #include "umbra/fetch/fetch_types.h"
@@ -106,6 +107,17 @@ struct LocatedSidx {
   std::uint64_t box_end;
   std::optional<manifest::ByteRange> inferred_init;
 };
+
+bool IsMatroskaIndex(std::span<const std::uint8_t> bytes) {
+  if (bytes.size() < 4) {
+    return false;
+  }
+  const std::uint32_t id = (static_cast<std::uint32_t>(bytes[0]) << 24U) |
+                           (static_cast<std::uint32_t>(bytes[1]) << 16U) |
+                           (static_cast<std::uint32_t>(bytes[2]) << 8U) |
+                           static_cast<std::uint32_t>(bytes[3]);
+  return id == demux::kIdCues || id == demux::kIdEbml;
+}
 
 absl::StatusOr<demux::Sidx> ParseSidxBox(
     std::span<const std::uint8_t> remaining, const demux::BoxHeader& header) {
@@ -252,6 +264,10 @@ class DashIndexResolver final : public fetch::IndexResolver {
     const auto base = ValidateInput(location, url, bytes);
     if (!base.ok()) {
       return base.status();
+    }
+    if (IsMatroskaIndex(bytes.span())) {
+      return absl::UnimplementedError(
+          "WebM Cues segment indexes are not supported");
     }
     const auto sidx = FindSidx(location, bytes, *base);
     if (!sidx.ok()) {
