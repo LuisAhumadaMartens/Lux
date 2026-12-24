@@ -503,8 +503,26 @@ TEST_F(ProgressiveSeekResolutionTest, ALateStartingFlvCountsFromPositionZero) {
   const SeekPoint late = Resolve(*source, 1500);
   EXPECT_GT(late.presentation_time, Millis(800));
   EXPECT_LE(late.presentation_time, Millis(1500));
+  sink_->first_sample.reset();
+  const uint32_t video = sink_->description->streams.front().info.track_id;
+  ASSERT_TRUE(runner_->PostTask(
+      [raw = source.get(), target = late.presentation_time, video] {
+        raw->Seek(2, target);
+        raw->RequestSamples(2, video, 1);
+      }));
+  Run(200);
   ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
   Run();
+
+  ASSERT_FALSE(sink_->error.has_value());
+  ASSERT_TRUE(sink_->first_sample.has_value());
+  EXPECT_TRUE(sink_->first_sample->key_frame);
+  EXPECT_TRUE(sink_->first_sample->discontinuity);
+  const auto pts = penumbra::ToMediaTime(sink_->first_sample->pts,
+                                         penumbra::Rounding::kDown);
+  ASSERT_TRUE(pts.has_value());
+  EXPECT_GE(*pts, Millis(800));
+  EXPECT_LE(*pts, Millis(1500));
 }
 
 TEST_F(ProgressiveSeekResolutionTest, ListsTheTracksAndPlaysTheFirstOfEach) {
