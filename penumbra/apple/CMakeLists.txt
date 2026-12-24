@@ -14,7 +14,7 @@ set(LUX_APPLE_CAPABILITY_SOURCES
   display_criteria.cc
   notification_observer.mm
   system_platform_probe.mm)
-if(CMAKE_OSX_SYSROOT MATCHES "appletv")
+if(CMAKE_SYSTEM_NAME STREQUAL "tvOS")
   list(APPEND LUX_APPLE_CAPABILITY_SOURCES tvos_display_manager.mm)
 endif()
 add_library(penumbra_apple_capability STATIC ${LUX_APPLE_CAPABILITY_SOURCES})
@@ -26,10 +26,10 @@ target_link_libraries(penumbra_apple_capability
   PRIVATE "-framework Foundation" "-framework CoreFoundation"
           "-framework CoreMedia" "-framework VideoToolbox"
           "-framework AVFoundation")
-if(CMAKE_OSX_SYSROOT MATCHES "appletv|iphone")
+if(CMAKE_SYSTEM_NAME MATCHES "^(iOS|tvOS)$")
   target_link_libraries(penumbra_apple_capability PRIVATE "-framework UIKit")
 endif()
-if(CMAKE_OSX_SYSROOT MATCHES "appletv")
+if(CMAKE_SYSTEM_NAME STREQUAL "tvOS")
   target_link_libraries(penumbra_apple_capability PRIVATE "-framework AVKit")
 endif()
 lux_target_options(penumbra_apple_capability)
@@ -79,7 +79,7 @@ target_link_libraries(penumbra_apple_video
   PUBLIC penumbra::interface penumbra::apple_core_media absl::status
   PRIVATE absl::strings "-framework Foundation" "-framework AVFoundation"
   "-framework CoreFoundation" "-framework CoreMedia" "-framework QuartzCore")
-if(CMAKE_OSX_SYSROOT MATCHES "appletv|iphone")
+if(CMAKE_SYSTEM_NAME MATCHES "^(iOS|tvOS)$")
   target_link_libraries(penumbra_apple_video PRIVATE "-framework UIKit")
 endif()
 lux_target_options(penumbra_apple_video)
@@ -362,10 +362,15 @@ if(LUX_BUILD_TESTS)
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  set(lux_apple_emulator_arguments)
+  foreach(part IN LISTS CMAKE_CROSSCOMPILING_EMULATOR)
+    list(APPEND lux_apple_emulator_arguments "--emulator=${part}")
+  endforeach()
   add_test(NAME penumbra_apple_conformance_report
     COMMAND "${Python3_EXECUTABLE}"
       "${PROJECT_SOURCE_DIR}/test/penumbra_conformance/check_report.py"
       --executable "$<TARGET_FILE:penumbra_apple_conformance_test>"
+      ${lux_apple_emulator_arguments}
       --output "${CMAKE_CURRENT_BINARY_DIR}/apple_port_conformance_report.json"
       --port AppleSampleBuffer
       --ran AppleSampleBuffer:LifecycleConformance
@@ -390,4 +395,13 @@ if(LUX_BUILD_TESTS)
       --ran AppleSampleBuffer:StreamProviderConformance:ByteStreamHonoursRanges
       --ran AppleSampleBuffer:StreamProviderConformance:ByteStreamReportsMissingFixtureOnce)
   set_tests_properties(penumbra_apple_conformance_report PROPERTIES TIMEOUT 300)
+
+  add_custom_target(penumbra_apple_tests)
+  get_property(lux_apple_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(target IN LISTS lux_apple_targets)
+    get_target_property(lux_apple_target_type ${target} TYPE)
+    if(lux_apple_target_type STREQUAL "EXECUTABLE")
+      add_dependencies(penumbra_apple_tests ${target})
+    endif()
+  endforeach()
 endif()

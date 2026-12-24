@@ -114,7 +114,8 @@ keeps only the newest push pending, and a separate group for every scheduled or 
 pull request starts the Apple macOS jobs only when it carries `full-ci` or changes an Apple-specific path
 (`.github/workflows/apple.yml`, `tools/apple/`, `penumbra/apple/`, `antumbra/generated/apple/`,
 `antumbra/generated/*.swift`, `docs/api/swift/`, `docs/architecture/apple-packaging.md`,
-`test/api_conformance/ad_timelines/` or the Apple classifier and result checker in `tools/ci/`).
+`test/api_conformance/ad_timelines/`, `test/penumbra_conformance/` or the Apple classifier and result checker
+in `tools/ci/`).
 Changes to shared engine paths (`umbra/`, `cmake/`, `penumbra/interface/`, `CMakeLists.txt`,
 `CMakePresets.json` and `vcpkg.json`) do not start them without the label, and adding `full-ci` does.
 Apple packages reports `apple-ok` on each pull request head, including documentation-only changes.
