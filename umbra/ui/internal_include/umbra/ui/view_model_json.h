@@ -65,6 +65,8 @@ void WriteProgressSection(JsonWriter& out, const ViewModel& view_model);
 [[nodiscard]] std::string ProgressSectionToJson(const ViewModel& view_model);
 void WriteAnimationSection(JsonWriter& out, const ViewModel& view_model);
 [[nodiscard]] std::string AnimationSectionToJson(const ViewModel& view_model);
+void WriteSizeSection(JsonWriter& out, const ViewModel& view_model);
+[[nodiscard]] std::string SizeSectionToJson(const ViewModel& view_model);
 [[nodiscard]] std::string SectionToJson(const ViewModel& view_model,
                                         Section section);
 

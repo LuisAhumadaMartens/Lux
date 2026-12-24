@@ -94,7 +94,11 @@ by hand from the section documents in [UI projection](ui-projection.md#section-d
 Menus use `modes.rtl`. Controls and sliders use `modes.control_bar_rtl`, which is absent from older sections
 whose control bars always ran left to right. `modes.video_fit` is absent from older sections too and means `contain`.
 The element sets `data-fit` on its root from it, and the stylesheet gives the `video`, the `canvas` and the poster
-`object-fit` of `contain`, `cover` or `fill` to match.
+`object-fit` of `contain`, `cover` or `fill` to match. The element also sets the custom property `--lux-video-fill`
+on its root from `modes.video_fill_color`: a token reference becomes the style variable of the token, so
+`{player.video.backdrop}` is `var(--lux-player-video-backdrop)`, a hex colour is used as written, and anything else
+leaves the property unset, which makes the root fall back to `--lux-player-video-backdrop`. The root paints it behind
+the surface, which is what shows where the picture does not cover the box.
 `web/lux_ui_schema.mjs` holds the same shapes as run-time schemas. It is a test helper and is not part of the SDK.
 
 `LuxUiIntent`, `LuxUiSection`, `LuxUiLayout`, `LuxUiPresentation`, `LuxUiDirection` and `LuxUiEffect` repeat the
