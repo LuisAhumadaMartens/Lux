@@ -55,3 +55,16 @@ add_custom_command(OUTPUT ${_icon_outputs}
   VERBATIM)
 add_custom_target(lux_web_ui_icons ALL DEPENDS ${_icon_outputs})
 add_dependencies(lux_web_bindings lux_web_ui_icons)
+
+add_executable(lux_theme_check theme_check_entry.cc)
+target_link_libraries(lux_theme_check PRIVATE umbra::theme)
+target_compile_options(lux_theme_check PRIVATE -fno-exceptions)
+lux_target_options(lux_theme_check)
+set_target_properties(lux_theme_check PROPERTIES SUFFIX ".mjs")
+target_link_options(lux_theme_check PRIVATE
+  --no-entry
+  "-sEXPORTED_FUNCTIONS=['_lux_theme_check']"
+  "-sEXPORTED_RUNTIME_METHODS=['ccall','FS']"
+  -sFORCE_FILESYSTEM=1
+  -sMODULARIZE
+  -sEXPORT_ES6)

@@ -1606,6 +1606,46 @@ TEST_F(CApiUiThemeTest, ReportedContextsMoveTheBackdropTokenInTheVideoFill) {
                 .red = 0xff, .green = 0, .blue = 0, .alpha = 255}));
 }
 
+TEST_F(CApiUiThemeTest, ReportedHighContrastOrReducedMotionDrawsTheFillSolid) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  constexpr std::string_view kKey = "ui.video.fill.mode";
+  constexpr std::string_view kAmbient = "ambient";
+  ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
+                             kAmbient.data(), kAmbient.size()),
+            LUX_STATUS_OK);
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  SetSource();
+  source_->CompleteOpen();
+  SettlePlayback(ui);
+  const penumbra::test::FakePlayer* port_player = ports_.back()->LatestPlayer();
+  ASSERT_NE(port_player, nullptr);
+  const auto mode = [port_player] {
+    return port_player->DisplayUpdates().empty()
+               ? port_player->Config().display.fill.mode
+               : port_player->DisplayUpdates().back().fill.mode;
+  };
+  EXPECT_EQ(mode(), penumbra::VideoFillMode::kAmbient);
+
+  lux_ui_contexts contexts = Contexts();
+  contexts.contrast = LUX_UI_CONTRAST_HIGH;
+  ASSERT_EQ(lux_ui_report_contexts(ui, &contexts), LUX_STATUS_OK);
+  SettlePlayback(ui);
+  EXPECT_EQ(mode(), penumbra::VideoFillMode::kSolid);
+
+  contexts = Contexts();
+  contexts.motion = LUX_UI_MOTION_REDUCED;
+  ASSERT_EQ(lux_ui_report_contexts(ui, &contexts), LUX_STATUS_OK);
+  SettlePlayback(ui);
+  EXPECT_EQ(mode(), penumbra::VideoFillMode::kSolid);
+
+  contexts = Contexts();
+  ASSERT_EQ(lux_ui_report_contexts(ui, &contexts), LUX_STATUS_OK);
+  SettlePlayback(ui);
+  EXPECT_EQ(mode(), penumbra::VideoFillMode::kAmbient);
+}
+
 TEST_F(CApiUiThemeTest, AFillColourSetInTheSettingsNeedsNoToken) {
   const lux_ui_handle ui = CreateUi();
   Attach(ui);

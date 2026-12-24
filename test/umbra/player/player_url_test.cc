@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -8,6 +9,7 @@
 #include "absl/time/time.h"
 #include "fake_url_player.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/url_player_types.h"
 #include "player_fixture.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
@@ -17,6 +19,7 @@
 #include "umbra/player/observability.h"
 #include "umbra/player/player.h"
 #include "umbra/player/statistics.h"
+#include "umbra/player/text_track.h"
 
 namespace umbra::player::test {
 namespace {
@@ -296,6 +299,139 @@ TEST_F(PlayerUrlTest, ClearingTheSourceClearsThePath) {
   ASSERT_TRUE(Debug().playback_path.value.has_value());
   Load("");
   EXPECT_FALSE(Debug().playback_path.value.has_value());
+}
+
+class PlayerUrlTextTrackTest : public PlayerUrlTest {
+ protected:
+  void SetUp() override {
+    if (!kHonoured) {
+      GTEST_SKIP() << "playback.path is an Apple setting";
+    }
+    PlayerUrlTest::SetUp();
+    penumbra::test::FakeUrlMedia media;
+    media.text_tracks = {{.id = "en",
+                          .label = "English",
+                          .language = "en",
+                          .descriptive = false,
+                          .selected = true},
+                         {.id = "es",
+                          .label = "Spanish",
+                          .language = "es",
+                          .descriptive = false,
+                          .selected = false}};
+    port_.UrlPlayers().Serve(std::string(kHlsUrl), media);
+  }
+
+  void Start() {
+    Create();
+    Prefer("avplayer");
+    Do([this] {
+      added_ = player_->AddEventListener<TextTrackAddEvent>(
+          [this](const TextTrackAddEvent&) { ++additions_; });
+      removed_ = player_->AddEventListener<TextTrackRemoveEvent>(
+          [this](const TextTrackRemoveEvent&) { ++removals_; });
+      changed_ = player_->AddEventListener<TextTracksChangeEvent>(
+          [this](const TextTracksChangeEvent&) { ++changes_; });
+      warned_ = player_->AddEventListener<WarningEvent>(
+          [this](const WarningEvent& event) {
+            const auto member = event.detail.context.find("member");
+            if (member != event.detail.context.end() &&
+                member->second == "textTracks") {
+              warnings_.push_back(event.detail.code);
+            }
+          });
+    });
+    Load(std::string(kHlsUrl));
+    Settle();
+  }
+
+  void Settle() {
+    Do([this] {
+      ASSERT_TRUE(
+          port_.UrlPlayers().Latest()->Advance(absl::ZeroDuration()).ok());
+    });
+    Dispatch();
+  }
+
+  void SetMode(size_t index, TextTrackMode mode) {
+    Do([this, index, mode] {
+      player_->text_tracks().item(index)->set_mode(mode);
+    });
+    Dispatch();
+  }
+
+  [[nodiscard]] std::vector<bool> Selected() {
+    std::vector<bool> selected;
+    const auto description = port_.UrlPlayers().Latest()->GetMediaDescription();
+    EXPECT_TRUE(description.ok());
+    if (description.ok()) {
+      for (const penumbra::UrlTrack& track : description->text_tracks) {
+        selected.push_back(track.selected);
+      }
+    }
+    return selected;
+  }
+
+  [[nodiscard]] TextTrackMode Mode(size_t index) const {
+    return player_->text_tracks().item(index)->mode();
+  }
+
+  Subscription added_;
+  Subscription removed_;
+  Subscription changed_;
+  Subscription warned_;
+  int additions_ = 0;
+  int removals_ = 0;
+  int changes_ = 0;
+  std::vector<base::ErrorCode> warnings_;
+};
+
+TEST_F(PlayerUrlTextTrackTest, ListsTheStreamsTextTracksAsTextTracks) {
+  Start();
+  ASSERT_EQ(player_->text_tracks().length(), 2U);
+  EXPECT_EQ(player_->text_tracks().item(0)->label(), "English");
+  EXPECT_EQ(player_->text_tracks().item(1)->language(), "es");
+  EXPECT_EQ(Mode(0), TextTrackMode::kShowing);
+  EXPECT_EQ(Mode(1), TextTrackMode::kDisabled);
+  EXPECT_EQ(additions_, 2);
+}
+
+TEST_F(PlayerUrlTextTrackTest, ShowingAndDisablingDriveThePlatformSelection) {
+  Start();
+  changes_ = 0;
+  SetMode(1, TextTrackMode::kShowing);
+  EXPECT_EQ(Selected(), (std::vector<bool>{false, true}));
+  EXPECT_EQ(Mode(0), TextTrackMode::kDisabled);
+  EXPECT_EQ(changes_, 2);
+  SetMode(1, TextTrackMode::kDisabled);
+  EXPECT_EQ(Selected(), (std::vector<bool>{false, false}));
+  Settle();
+  EXPECT_EQ(Mode(0), TextTrackMode::kDisabled);
+  EXPECT_EQ(Mode(1), TextTrackMode::kDisabled);
+  EXPECT_TRUE(warnings_.empty());
+}
+
+TEST_F(PlayerUrlTextTrackTest, WithoutTextSelectionAModeChangeIsAnApiGap) {
+  auto capabilities = penumbra::test::FullFakeUrlPlayerCapabilities();
+  capabilities.features.text_selection = false;
+  port_.UrlPlayers().SetCapabilities(capabilities);
+  Start();
+  SetMode(1, TextTrackMode::kShowing);
+  EXPECT_EQ(Mode(0), TextTrackMode::kShowing);
+  EXPECT_EQ(Mode(1), TextTrackMode::kDisabled);
+  EXPECT_EQ(Selected(), (std::vector<bool>{true, false}));
+  EXPECT_EQ(warnings_,
+            std::vector<base::ErrorCode>{base::ErrorCode::kUrlPlayerApiGap});
+}
+
+TEST_F(PlayerUrlTextTrackTest, ANewLoadRemovesTheStreamsTextTracks) {
+  Start();
+  Do([this] { player_->AddTextTrack(TextTrackKind::kCaptions, "app", "en"); });
+  Do([this] { player_->set_src("https://example.test/vod/movie.mp4"); });
+  Dispatch();
+  ASSERT_EQ(player_->text_tracks().length(), 1U);
+  EXPECT_EQ(player_->text_tracks().item(0)->label(), "app");
+  EXPECT_EQ(removals_, 2);
 }
 
 }

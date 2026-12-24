@@ -131,6 +131,7 @@ class PlaybackStateMachine {
   void AcquireOutput(const std::weak_ptr<void>& previous);
   absl::Status SetBounds(penumbra::OutputBounds bounds);
   [[nodiscard]] bool SelectTextTrack(std::string_view id);
+  [[nodiscard]] std::vector<penumbra::UrlTrack> UrlTextTracks() const;
   [[nodiscard]] bool SelectAudioTrack(std::string_view id);
   [[nodiscard]] bool SelectVideoTrack(std::string_view id);
   [[nodiscard]] bool ClearVideoTrackSelection();
@@ -172,6 +173,9 @@ class PlaybackStateMachine {
   [[nodiscard]] BufferManager::Config GetBufferConfig() const;
   [[nodiscard]] absl::Status SetTimeUpdateInterval(int interval_ms);
   void SetFastSeekSnap(FastSeekSnap snap);
+  [[nodiscard]] bool IsLowMemory() const {
+    return memory_profile_.IsLowMemory();
+  }
   [[nodiscard]] int MaxVideoHeight() const {
     return memory_profile_.MaxVideoHeight();
   }
