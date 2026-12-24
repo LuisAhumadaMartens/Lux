@@ -194,6 +194,14 @@ std::vector<std::string> FontFace::FamilyNames() const {
   return names;
 }
 
+std::string FontFace::PostScriptName() const {
+  const char* name = FT_Get_Postscript_Name(handles_->face);
+  if (name == nullptr || std::string_view(name).size() > kMaxFamilyBytes) {
+    return {};
+  }
+  return name;
+}
+
 bool FontFace::Scalable() const { return FT_IS_SCALABLE(handles_->face); }
 
 bool FontFace::Bold() const {
