@@ -89,6 +89,8 @@
 #include "umbra/player/time_ranges.h"
 #include "umbra/player/timed_metadata.h"
 #include "umbra/player/tracks.h"
+#include "umbra/player/url_text_tracks.h"
+#include "umbra/player/video_fill.h"
 #include "umbra/settings/platform.h"
 #include "umbra/settings/setting_types.h"
 #include "umbra/settings/setting_value.h"
@@ -1105,21 +1107,25 @@ class Player::Impl {
          .hdr_output = ToHdrOutputMode(settings.Get(settings::kVideoHdrMode)),
          .tone_mapping = ToToneMappingAlgorithm(
              settings.Get(settings::kVideoToneMappingAlgorithm)),
-         .fit = ToVideoFit(settings.Get(settings::kUiVideoFit))});
+         .fit = ToVideoFit(settings.Get(settings::kUiVideoFit)),
+         .fill = ReadVideoFill(settings)});
     machine_.SetAudioSessionSettings(ReadAudioSessionSettings(settings));
     ConfigureDecryption(settings);
     if (!src_set_) {
       ReportPlaybackPath(std::nullopt);
       machine_.Load(nullptr);
+      url_text_tracks_.Clear();
       return;
     }
     if (LoadThroughUrlPlayer(settings)) {
+      url_text_tracks_.Clear();
       return;
     }
     const auto max_mpd_bytes =
         static_cast<std::size_t>(settings.Get(settings::kDashMpdMaxBytes));
     machine_.Load(
         [this, max_mpd_bytes] { return ResolveSource(max_mpd_bytes); });
+    url_text_tracks_.Clear();
   }
 
   void ConfigureDecryption(const settings::Snapshot& settings) {
@@ -2660,6 +2666,36 @@ class Player::Impl {
 
   Settings& settings() { return settings_; }
   const Settings& settings() const { return settings_; }
+
+  penumbra::VideoFill ReadVideoFill(const settings::Snapshot& snapshot) const {
+    return internal::ResolveVideoFill(
+        snapshot.Get(settings::kUiVideoFillMode),
+        snapshot.Get(settings::kUiVideoFillColor),
+        snapshot.Get(settings::kUiVideoFillFilter), theme_paint_);
+  }
+
+  void RefreshVideoFill() {
+    penumbra::DisplaySettings display = machine_.GetDisplaySettings();
+    display.fill = ReadVideoFill(settings_.impl_->Store().TakeSnapshot());
+    machine_.SetDisplaySettings(display);
+  }
+
+  void SetThemePaint(internal::ThemePaint paint) {
+    if (control_ == nullptr) {
+      theme_paint_ = std::move(paint);
+      return;
+    }
+    auto shared = std::make_shared<internal::ThemePaint>(std::move(paint));
+    static_cast<void>(control_->PostTask(
+        [this, alive = std::weak_ptr<int>(alive_), shared] {
+          if (!alive.expired()) {
+            theme_paint_ = *shared;
+            RefreshVideoFill();
+          }
+        },
+        absl::ZeroDuration()));
+  }
+
   penumbra::MediaTime PresentationTime() const {
     return ad_machine_ ? ad_machine_->PresentationTime()
                        : machine_.PresentationTime();
@@ -2836,6 +2872,11 @@ class Player::Impl {
       display.fit =
           ToVideoFit(settings_.impl_->Store().Get(settings::kUiVideoFit));
       machine_.SetDisplaySettings(display);
+      return true;
+    }
+    if (key == "ui.video.fill.mode" || key == "ui.video.fill.color" ||
+        key == "ui.video.fill.filter") {
+      RefreshVideoFill();
       return true;
     }
     if (key == "audio.resume_after_interruption" ||
@@ -3025,6 +3066,8 @@ class Player::Impl {
     if (video_selection_changed) {
       QueueTrackEvent(pipeline::MediaEventType::kVideoTracksChange);
     }
+    url_text_tracks_.Sync(machine_.UrlTextTracks(),
+                          static_cast<size_t>(cue_budget_kb_) * 1024);
   }
 
   void UpdateQoeEnabled() {
@@ -3044,11 +3087,15 @@ class Player::Impl {
   std::function<bool()> qoe_enabled_;
   observability::StatisticsModel statistics_;
   Settings settings_;
+  internal::ThemePaint theme_paint_;
   std::shared_ptr<penumbra::ControlTaskRunner> control_;
   std::uint64_t decryption_generation_ = 0;
   std::unique_ptr<EvidenceStream> evidence_;
   TextTrackList tracks_;
   pipeline::PlaybackStateMachine machine_;
+  internal::UrlTextTracks url_text_tracks_{
+      tracks_,
+      [this](std::string_view id) { return machine_.SelectTextTrack(id); }};
   std::unique_ptr<pipeline::PlaybackStateMachine> ad_machine_;
   bool ad_play_denied_ = false;
   std::atomic<LogLevel> log_level_;
@@ -3210,6 +3257,10 @@ bool RunsOnControlSequence(Player& player) {
 bool PostControlTask(Player& player, std::function<void()> task,
                      absl::Duration delay) {
   return PlayerAccess::PostControlTask(player, std::move(task), delay);
+}
+
+void SetThemePaint(Player& player, ThemePaint paint) {
+  PlayerAccess::Internals(player).SetThemePaint(std::move(paint));
 }
 
 }

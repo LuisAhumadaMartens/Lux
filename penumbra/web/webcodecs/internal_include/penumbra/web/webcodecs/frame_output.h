@@ -108,6 +108,7 @@ struct DrawRequest {
   int32_t display_width = 0;
   int32_t display_height = 0;
   VideoFit fit = VideoFit::kContain;
+  VideoColour fill = {};
 };
 
 class CanvasDriverSink {

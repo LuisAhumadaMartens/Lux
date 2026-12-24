@@ -11,6 +11,7 @@ on:
       - CMakePresets.json
       - antumbra/android/**
       - antumbra/apps/android-sample/**
+      - antumbra/generated/**
       - cmake/**
       - docs/architecture/android-packaging.md
       - perf/budgets.yaml
@@ -19,10 +20,15 @@ on:
       - penumbra/protocol/**
       - penumbra/reference_player/**
       - test/android/**
+      - test/penumbra_android/**
       - test/penumbra_android_audio/**
       - test/penumbra_android_video/**
+      - test/penumbra_conformance/**
+      - test/penumbra_desktop/http_test_server.*
+      - test/penumbra_interface/**
       - test/umbra/base/**
       - test/umbra/settings/**
+      - test/umbra/ui/golden/**
       - test/umbra_base_smoke_test.cc
       - tools/android/**
       - tools/ci/classify_android.py
@@ -210,6 +216,36 @@ jobs:
           python3 tools/perf/budgets.py check-artifact-size size-android-aar \
             antumbra/android/core/build/outputs/aar/lux-core-release.aar
 
+      - name: Run the Kotlin SDK unit tests
+        working-directory: antumbra/android
+        run: ./gradlew --no-daemon --stacktrace :core:testDebugUnitTest
+
+      - name: Check the public Kotlin API against the committed baseline
+        working-directory: antumbra/android
+        run: ./gradlew --no-daemon --stacktrace :core:apiCheck
+
+      - name: Check that an unannounced API change is rejected
+        working-directory: antumbra/android
+        run: |
+          set -euo pipefail
+          baseline=core/api/lux-core.api
+          grep -q ' fun pause ()V$' "$baseline"
+          sed -i '/ fun pause ()V$/d' "$baseline"
+          if ./gradlew --no-daemon :core:apiCheck; then
+            echo "::error::The API check accepted a change the baseline does not record"
+            exit 1
+          fi
+          git checkout -- "$baseline"
+
+      - name: Upload the generated Kotlin API dump
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: kotlin-api-dump
+          path: antumbra/android/core/build/abi/lux-core.api
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: Upload the AARs and the R8 sample app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -395,7 +431,8 @@ jobs:
         working-directory: antumbra/android
         run: >-
           python3 ../../tools/android/retry_gradle.py
-          ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64 :core:assembleDebugAndroidTest
+          ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64
+          :core:assembleDebugAndroidTest :penumbra-network-tests:assembleDebugAndroidTest
 
       - name: Stage the emulator inputs
         run: |
@@ -407,6 +444,7 @@ jobs:
           cp build/android-native/test/android/lux_android_canary_tests "$inputs/"
           cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" "$inputs/"
           cp antumbra/android/core/build/outputs/apk/androidTest/debug/lux-core-debug-androidTest.apk "$inputs/"
+          cp test/penumbra_android/instrumented/build/outputs/apk/androidTest/debug/penumbra-network-tests-debug-androidTest.apk "$inputs/"
           ls -l "$inputs"
           echo "EMULATOR_INPUTS=$inputs" >> "$GITHUB_ENV"
 
@@ -528,6 +566,14 @@ jobs:
             --apk inputs/lux-core-debug-androidTest.apk \
             --runner cat.lux.core.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/instrumented
+
+      - name: Run the network transport tests
+        if: "!cancelled() && steps.page-size.outcome == 'success'"
+        run: |
+          python3 tools/android/emulator_tests.py instrumented \
+            --apk inputs/penumbra-network-tests-debug-androidTest.apk \
+            --runner cat.lux.penumbra.nettests.test/androidx.test.runner.AndroidJUnitRunner \
+            --report-directory reports/network
 
       - name: Run the deliberately failing canary
         if: "!cancelled() && inputs.failure_drill && steps.page-size.outcome == 'success'"

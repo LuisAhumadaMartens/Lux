@@ -171,6 +171,63 @@ test("an output that committed before attaching loads at once", async () => {
   assert.equal(harness.session.state, "ready");
 });
 
+test("disabled ads load no SDK, report no aderror and leave content alone", async () => {
+  const paths = [
+    (harness) => harness.commit("mse"),
+    (harness) => harness.commit("webcodecs"),
+    (harness) => harness.player.dispatchEvent(new Event("loadedmetadata")),
+    (harness) => harness.play(),
+  ];
+  for (const reach of paths) {
+    const harness = createHarness({ settings: { "ads.enabled": false } });
+    assert.equal(harness.session.state, "waiting");
+    reach(harness);
+    harness.tap();
+    harness.play();
+    await settle();
+    assert.equal(harness.session.state, "skipped");
+    assert.equal(harness.calls.load.length, 0);
+    assert.equal(FakeAds.instances.length, 0);
+    assert.deepEqual(harness.errors(), []);
+    assert.equal(harness.adContainer.active(), false);
+  }
+});
+
+test("disabled ads load no SDK for an output that committed before attaching", async () => {
+  const harness = createHarness({ settings: { "ads.enabled": false }, committed: "mse", autoplay: true });
+  await settle();
+  assert.equal(harness.session.state, "skipped");
+  assert.equal(harness.calls.load.length, 0);
+  assert.deepEqual(harness.errors(), []);
+});
+
+test("ads.enabled takes effect on the next load in both directions", async () => {
+  const settings = { "ads.enabled": false };
+  const harness = createHarness({ settings });
+  harness.commit("mse");
+  await settle();
+  assert.equal(harness.calls.load.length, 0);
+  settings["ads.enabled"] = true;
+  harness.commit("mse");
+  await settle();
+  assert.equal(harness.calls.load.length, 0);
+  harness.player.committedOutput = null;
+  harness.player.dispatchEvent(new Event("emptied"));
+  harness.commit("mse");
+  await settle();
+  assert.equal(harness.calls.load.length, 1);
+  assert.equal(harness.session.state, "ready");
+  settings["ads.enabled"] = false;
+  harness.player.committedOutput = null;
+  harness.player.dispatchEvent(new Event("emptied"));
+  harness.commit("mse");
+  await settle();
+  assert.equal(harness.calls.load.length, 1);
+  assert.equal(FakeAds.instances[0].calls.at(-1), "destroy");
+  assert.equal(harness.session.state, "skipped");
+  assert.deepEqual(harness.errors(), []);
+});
+
 test("a WebCodecs commitment skips the SDK, reports one aderror and leaves content alone", async () => {
   const harness = createHarness();
   harness.commit("webcodecs");
