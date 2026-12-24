@@ -42,6 +42,7 @@ export const FrameOutputOperation = Object.freeze({
   pauseAudio: 23,
   hasPendingAudioFrames: 24,
   setCanvasFit: 25,
+  setCanvasFill: 26,
 });
 
 export const DecodeStatus = Object.freeze({
@@ -706,6 +707,7 @@ export function createFrameOutputs(module, api = globalThis) {
     startCanvas: (core) => presenters.get(core)?.start() ?? false,
     drawCanvas: (core, frame, width, height) => presenters.get(core)?.draw(frame, width, height) ?? false,
     setCanvasFit: (core, fit) => presenters.get(core)?.setFit(videoFits[fit]),
+    setCanvasFill: (core, packed) => presenters.get(core)?.setFill(packed),
     clearCanvas: (core) => presenters.get(core)?.clear(),
     stopCanvas: (core) => presenters.get(core)?.stop(),
     createAudio(id, core) {
@@ -759,6 +761,7 @@ export function createFrameOutputs(module, api = globalThis) {
     [FrameOutputOperation.startCanvas]: (a) => frameOutputs.startCanvas(a >>> 0),
     [FrameOutputOperation.drawCanvas]: (a, b, c, d) => frameOutputs.drawCanvas(a >>> 0, b >>> 0, c, d),
     [FrameOutputOperation.setCanvasFit]: (a, b) => frameOutputs.setCanvasFit(a >>> 0, b >>> 0),
+    [FrameOutputOperation.setCanvasFill]: (a, b) => frameOutputs.setCanvasFill(a >>> 0, b >>> 0),
     [FrameOutputOperation.clearCanvas]: (a) => frameOutputs.clearCanvas(a >>> 0),
     [FrameOutputOperation.stopCanvas]: (a) => frameOutputs.stopCanvas(a >>> 0),
     [FrameOutputOperation.destroyCanvas]: (a) => frameOutputs.destroyCanvas(a >>> 0),

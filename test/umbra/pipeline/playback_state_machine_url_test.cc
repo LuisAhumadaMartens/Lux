@@ -823,6 +823,39 @@ TEST_F(UrlMachineTest, ARecreatedPlayerRestoresTheChosenAudioAndTextTracks) {
   EXPECT_TRUE(machine_->GetUrlMediaDescription()->text_tracks[0].selected);
 }
 
+TEST_F(UrlMachineTest, ARecreatedPlayerKeepsTextTurnedOff) {
+  auto media = Vod();
+  media.text_tracks[0].selected = true;
+  port_.UrlPlayers().Serve(std::string(kUrl), media);
+  ToPlaying();
+  Do([this] { EXPECT_TRUE(machine_->SelectTextTrack("")); });
+  Advance();
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::UnavailableError("lost"),
+                           .category = penumbra::PortErrorCategory::kNetwork,
+                           .recovery = penumbra::RecoveryHint::kRecreate})
+            .ok());
+  });
+  Advance();
+  EXPECT_EQ(port_.UrlPlayers().Created(), 2U);
+  ASSERT_TRUE(machine_->GetUrlMediaDescription().has_value());
+  EXPECT_FALSE(machine_->GetUrlMediaDescription()->text_tracks[0].selected);
+}
+
+TEST_F(UrlMachineTest, ATextChoiceMadeWithoutAPortPlayerAppliesToTheNext) {
+  ToPlaying();
+  std::weak_ptr<void> released;
+  Do([this, &released] { released = machine_->ReleaseOutput(); });
+  Do([this] { EXPECT_TRUE(machine_->SelectTextTrack("cc")); });
+  Do([this, &released] { machine_->AcquireOutput(released); });
+  Advance();
+  EXPECT_EQ(port_.UrlPlayers().Created(), 2U);
+  ASSERT_TRUE(machine_->GetUrlMediaDescription().has_value());
+  EXPECT_TRUE(machine_->GetUrlMediaDescription()->text_tracks[0].selected);
+}
+
 TEST_F(UrlMachineTest, APortWithoutAUrlPlayerFailsTheLoadVisibly) {
   penumbra::test::FakePort bare(control_);
   std::unique_ptr<PlaybackStateMachine> machine;
