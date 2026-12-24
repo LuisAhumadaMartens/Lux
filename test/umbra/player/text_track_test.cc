@@ -188,6 +188,72 @@ TEST(TextTrackListTest, AddsAndRemovesTracksAndSignalsChanges) {
   EXPECT_EQ(tracks.length(), 0U);
 }
 
+TEST(TextTrackListTest, SignalsOneChangeForEachModeChange) {
+  TextTrackList tracks;
+  auto track =
+      std::make_shared<TextTrack>(TextTrackKind::kSubtitles, "", "en", 4096);
+  tracks.Add(track);
+  int changes = 0;
+  auto subscription = tracks.AddChangeListener([&changes] { ++changes; });
+  track->set_mode(TextTrackMode::kDisabled);
+  EXPECT_EQ(changes, 0);
+  track->set_mode(TextTrackMode::kShowing);
+  EXPECT_EQ(changes, 1);
+  track->set_mode(TextTrackMode::kShowing);
+  EXPECT_EQ(changes, 1);
+  track->set_mode(TextTrackMode::kHidden);
+  EXPECT_EQ(changes, 2);
+  track->set_mode(TextTrackMode::kDisabled);
+  EXPECT_EQ(changes, 3);
+}
+
+TEST(TextTrackListTest, ModeChangesReachOnlyTheListsStillHoldingTheTrack) {
+  TextTrackList kept;
+  TextTrackList emptied;
+  auto discarded = std::make_unique<TextTrackList>();
+  auto first =
+      std::make_shared<TextTrack>(TextTrackKind::kSubtitles, "", "en", 4096);
+  auto second =
+      std::make_shared<TextTrack>(TextTrackKind::kSubtitles, "", "fr", 4096);
+  kept.Add(first);
+  kept.Add(second);
+  emptied.Add(first);
+  discarded->Add(first);
+  int kept_changes = 0;
+  int emptied_changes = 0;
+  auto kept_subscription =
+      kept.AddChangeListener([&kept_changes] { ++kept_changes; });
+  auto emptied_subscription =
+      emptied.AddChangeListener([&emptied_changes] { ++emptied_changes; });
+  ASSERT_TRUE(emptied.Remove(first->id()));
+  discarded.reset();
+  EXPECT_EQ(emptied_changes, 1);
+
+  first->set_mode(TextTrackMode::kShowing);
+  second->set_mode(TextTrackMode::kShowing);
+  EXPECT_EQ(kept_changes, 2);
+  EXPECT_EQ(emptied_changes, 1);
+}
+
+TEST(TextTrackListTest, AModeChangeListenerMayDestroyTheOtherList) {
+  auto first = std::make_unique<TextTrackList>();
+  auto second = std::make_unique<TextTrackList>();
+  auto track =
+      std::make_shared<TextTrack>(TextTrackKind::kSubtitles, "", "en", 4096);
+  first->Add(track);
+  second->Add(track);
+  int second_changes = 0;
+  auto second_subscription =
+      second->AddChangeListener([&second_changes] { ++second_changes; });
+  auto first_subscription = first->AddChangeListener([&] {
+    second_subscription.Cancel();
+    second.reset();
+  });
+  track->set_mode(TextTrackMode::kShowing);
+  EXPECT_EQ(second, nullptr);
+  EXPECT_EQ(second_changes, 0);
+}
+
 TEST(TextTrackTest, EvictsExpiredCuesBeforeRejectingNewStorage) {
   TextCue first = Cue(1, 0.0, 1.0);
   first.runs.front().text.assign(400, 'a');

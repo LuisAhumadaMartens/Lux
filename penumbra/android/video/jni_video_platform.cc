@@ -29,6 +29,7 @@ struct JniVideoPlatform::Bindings {
   jclass placeholder = nullptr;
   jclass vsync = nullptr;
   jclass surface = nullptr;
+  jclass frame_rate = nullptr;
   jclass byte_array = nullptr;
   jmethodID codec_create = nullptr;
   jmethodID codec_start = nullptr;
@@ -47,6 +48,7 @@ struct JniVideoPlatform::Bindings {
   jmethodID vsync_start = nullptr;
   jmethodID vsync_stop = nullptr;
   jmethodID surface_release = nullptr;
+  jmethodID frame_rate_request = nullptr;
 
   Bindings() = default;
   Bindings(const Bindings&) = delete;
@@ -329,10 +331,11 @@ bool Resolve(JNIEnv* env, JniVideoPlatform::Bindings& bindings) {
   bindings.placeholder = GlobalClass(env, "cat/lux/port/LuxPlaceholderSurface");
   bindings.vsync = GlobalClass(env, "cat/lux/port/LuxVsync");
   bindings.surface = GlobalClass(env, "android/view/Surface");
+  bindings.frame_rate = GlobalClass(env, "cat/lux/port/LuxFrameRate");
   bindings.byte_array = GlobalClass(env, "[B");
   if (bindings.codec == nullptr || bindings.placeholder == nullptr ||
       bindings.vsync == nullptr || bindings.surface == nullptr ||
-      bindings.byte_array == nullptr) {
+      bindings.frame_rate == nullptr || bindings.byte_array == nullptr) {
     return false;
   }
   const auto method = [env](jclass type, const char* name,
@@ -344,6 +347,11 @@ bool Resolve(JNIEnv* env, JniVideoPlatform::Bindings& bindings) {
       bindings.codec, "create",
       "(Ljava/lang/String;Ljava/lang/String;II[[BLandroid/view/Surface;J)"
       "Lcat/lux/port/LuxVideoCodec;");
+  if (Threw(env)) {
+    return false;
+  }
+  bindings.frame_rate_request = env->GetStaticMethodID(
+      bindings.frame_rate, "request", "(Landroid/view/Surface;FZ)Z");
   if (Threw(env)) {
     return false;
   }
@@ -374,7 +382,8 @@ bool Resolve(JNIEnv* env, JniVideoPlatform::Bindings& bindings) {
         bindings.codec_max_width, bindings.codec_max_height,
         bindings.placeholder_new, bindings.placeholder_surface,
         bindings.placeholder_release, bindings.vsync_new, bindings.vsync_start,
-        bindings.vsync_stop, bindings.surface_release}) {
+        bindings.vsync_stop, bindings.surface_release,
+        bindings.frame_rate_request}) {
     if (id == nullptr) {
       return false;
     }
@@ -411,7 +420,8 @@ JniVideoPlatform::Bindings::~Bindings() {
   }
   const LocalFrame frame(vm);
   if (JNIEnv* env = frame.env(); env != nullptr) {
-    for (jclass type : {codec, placeholder, vsync, surface, byte_array}) {
+    for (jclass type :
+         {codec, placeholder, vsync, surface, frame_rate, byte_array}) {
       if (type != nullptr) {
         env->DeleteGlobalRef(type);
       }
@@ -503,6 +513,21 @@ JniVideoPlatform::PlaceholderSurface() {
   return std::make_shared<const JniSurface>(bindings_,
                                             env->NewGlobalRef(surface),
                                             env->NewGlobalRef(holder), nullptr);
+}
+
+void JniVideoPlatform::RequestFrameRate(const VideoSurface& surface,
+                                        const FrameRateRequest& request) {
+  const LocalFrame frame(bindings_->vm);
+  JNIEnv* env = frame.env();
+  if (env == nullptr) {
+    return;
+  }
+  env->CallStaticBooleanMethod(
+      bindings_->frame_rate, bindings_->frame_rate_request,
+      SurfaceObject(surface), static_cast<jfloat>(request.frames_per_second),
+      static_cast<jboolean>(request.allow_blanking_switch ? JNI_TRUE
+                                                          : JNI_FALSE));
+  (void)Threw(env);
 }
 
 absl::StatusOr<std::unique_ptr<VsyncSource>>

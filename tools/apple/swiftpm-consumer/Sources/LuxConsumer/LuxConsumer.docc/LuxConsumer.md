@@ -25,6 +25,12 @@ Swift access to the Lux player on iOS and tvOS.
 - ``LuxTimedMetadata``
 - ``LuxTimedMetadataKind``
 
+### Joining system playback
+
+- ``LuxPictureInPicture``
+- ``LuxNowPlaying``
+- ``LuxNowPlayingMetadata``
+
 ### Supplying the network stack
 
 - ``LuxHTTPTransport``
