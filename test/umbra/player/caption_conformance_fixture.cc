@@ -473,8 +473,7 @@ std::vector<TextCue> DecodeManifestText(
 
 double CaptionFrameSeconds(Container container, size_t index) {
   if (container == Container::kTs) {
-    return static_cast<double>(kTsStart + kTsDelayTicks +
-                               (index * kTsFrameTicks)) /
+    return static_cast<double>(kTsDelayTicks + (index * kTsFrameTicks)) /
            90000.0;
   }
   return static_cast<double>(index * kMp4FrameMilliseconds) / 1000.0;

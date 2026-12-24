@@ -1225,7 +1225,7 @@ void TsDemuxer::FlushPending() {
     } else if (auto* stream = std::get_if<MetadataStreamInfo>(&event)) {
       output_.OnMetadataStream(*stream);
     } else {
-      TimedMetadataItem& item = std::get<TimedMetadataItem>(event);
+      auto& item = std::get<TimedMetadataItem>(event);
       item.time = OnTimeline(item.time);
       output_.OnTimedMetadata(std::move(item));
     }
