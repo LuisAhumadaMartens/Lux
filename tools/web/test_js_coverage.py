@@ -71,6 +71,13 @@ class Widget {
             with self.assertRaisesRegex(RuntimeError, "not exported.*lux_player_new_entry"):
                 report()
 
+    def test_report_rejects_a_player_export_that_the_c_abi_lacks(self):
+        cmake = with_text(js_coverage.WEB_CMAKE,
+                          lambda text: text.replace("'_main',", "'_main','_lux_player_gone',"))
+        with mock.patch.object(js_coverage, "WEB_CMAKE", cmake):
+            with self.assertRaisesRegex(RuntimeError, "not in the C ABI: lux_player_gone"):
+                report()
+
 
 if __name__ == "__main__":
     unittest.main()

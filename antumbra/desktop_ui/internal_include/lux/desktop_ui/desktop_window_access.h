@@ -21,8 +21,14 @@ class DrawList;
 
 namespace internal {
 
+struct ActiveTheme {
+  std::string theme;
+  std::string layout;
+};
+
 class DesktopWindowAccess {
  public:
+  [[nodiscard]] static ActiveTheme Theme(const DesktopWindow& window);
   [[nodiscard]] static bool PlayVast(
       DesktopWindow& window, std::string_view response,
       std::function<void(const std::string&)> open_click_through);
