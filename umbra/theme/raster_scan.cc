@@ -1,7 +1,6 @@
 #include "raster_scan.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <span>
 #include <vector>
@@ -10,6 +9,8 @@
 
 namespace umbra::theme {
 namespace {
+
+constexpr size_t kShiftsPerCrossing = 8;
 
 struct Edge {
   double top;
@@ -21,7 +22,7 @@ struct Edge {
 
 struct Crossing {
   double x;
-  int direction;
+  const Edge* edge;
 };
 
 std::vector<Edge> BuildEdges(const Rings& rings, int height) {
@@ -57,7 +58,10 @@ std::vector<Edge> BuildEdges(const Rings& rings, int height) {
 class RowAccumulator {
  public:
   explicit RowAccumulator(int width)
-      : width_(width), partial_(width + 2, 0.0F), runs_(width + 2, 0.0F) {}
+      : width_(width),
+        first_(width),
+        partial_(width + 2, 0.0F),
+        runs_(width + 2, 0.0F) {}
 
   void Span(double from, double to) {
     from = std::clamp(from, 0.0, static_cast<double>(width_));
@@ -66,8 +70,10 @@ class RowAccumulator {
       return;
     }
     constexpr float kWeight = 1.0F / kRasterSubScanlines;
-    const int first = static_cast<int>(std::floor(from));
-    const int last = static_cast<int>(std::floor(to));
+    const int first = static_cast<int>(from);
+    const int last = static_cast<int>(to);
+    first_ = std::min(first_, first);
+    last_ = std::max(last_, last);
     if (first == last) {
       partial_[first] += static_cast<float>(to - from) * kWeight;
       return;
@@ -80,55 +86,74 @@ class RowAccumulator {
 
   void Flush(std::span<float> row) {
     float run = 0;
-    for (size_t x = 0; x < row.size(); ++x) {
+    for (int x = first_; x <= std::min(last_, width_ - 1); ++x) {
       run += runs_[x];
-      row[x] = std::clamp(row[x] + partial_[x] + run, 0.0F, 1.0F);
+      row[x] = std::clamp(partial_[x] + run, 0.0F, 1.0F);
     }
-    std::ranges::fill(partial_, 0.0F);
-    std::ranges::fill(runs_, 0.0F);
+    for (int x = first_; x <= last_; ++x) {
+      partial_[x] = 0;
+      runs_[x] = 0;
+    }
+    first_ = width_;
+    last_ = 0;
   }
 
  private:
   int width_;
+  int first_;
+  int last_ = 0;
   std::vector<float> partial_;
   std::vector<float> runs_;
 };
 
-void CollectCrossings(const std::vector<Edge>& edges,
-                      std::vector<size_t>& active, double y,
-                      std::vector<Crossing>& crossings) {
-  crossings.clear();
-  for (size_t i = 0; i < active.size();) {
-    const Edge& edge = edges[active[i]];
-    if (edge.bottom <= y) {
-      active[i] = active.back();
-      active.pop_back();
-      continue;
+void Order(std::vector<Crossing>& crossings) {
+  size_t shifts = kShiftsPerCrossing * crossings.size();
+  for (size_t i = 1; i < crossings.size(); ++i) {
+    const Crossing moved = crossings[i];
+    size_t at = i;
+    for (; at > 0 && shifts > 0 && crossings[at - 1].x > moved.x; --at) {
+      crossings[at] = crossings[at - 1];
+      --shifts;
     }
-    crossings.push_back({.x = edge.x_at_top + ((y - edge.top) * edge.slope),
-                         .direction = edge.direction});
-    ++i;
+    crossings[at] = moved;
+    if (shifts == 0) {
+      std::ranges::sort(crossings, {}, &Crossing::x);
+      return;
+    }
   }
-  std::ranges::sort(crossings, [](const Crossing& l, const Crossing& r) {
-    return l.x < r.x;
-  });
+}
+
+void Advance(std::vector<Crossing>& active, double y) {
+  size_t kept = 0;
+  for (const Crossing& crossing : active) {
+    const Edge& edge = *crossing.edge;
+    if (edge.bottom > y) {
+      active[kept++] = {.x = edge.x_at_top + ((y - edge.top) * edge.slope),
+                        .edge = &edge};
+    }
+  }
+  active.resize(kept);
+  Order(active);
 }
 
 bool AccumulateSpans(const std::vector<Crossing>& crossings, FillRule rule,
                      RowAccumulator& accumulator) {
   bool touched = false;
+  bool inside = false;
+  double from = 0;
   int winding = 0;
-  for (size_t i = 0; i + 1 < crossings.size(); ++i) {
-    bool inside = false;
-    if (rule == FillRule::kNonZero) {
-      winding += crossings[i].direction;
-      inside = winding != 0;
-    } else {
-      ++winding;
-      inside = (winding & 1) != 0;
+  for (const Crossing& crossing : crossings) {
+    winding += rule == FillRule::kNonZero ? crossing.edge->direction : 1;
+    const bool now =
+        rule == FillRule::kNonZero ? winding != 0 : (winding & 1) != 0;
+    if (now == inside) {
+      continue;
     }
-    if (inside) {
-      accumulator.Span(crossings[i].x, crossings[i + 1].x);
+    inside = now;
+    if (now) {
+      from = crossing.x;
+    } else {
+      accumulator.Span(from, crossing.x);
       touched = true;
     }
   }
@@ -146,19 +171,17 @@ void ScanRings(const Rings& rings, FillRule rule, int width, int height,
     return;
   }
   RowAccumulator accumulator(width);
-  std::vector<size_t> active;
-  std::vector<Crossing> crossings;
+  std::vector<Crossing> active;
   size_t next = 0;
   for (int row = 0; row < height; ++row) {
     bool touched = false;
     for (int sub = 0; sub < kRasterSubScanlines; ++sub) {
       const double y = row + ((sub + 0.5) / kRasterSubScanlines);
       while (next < edges.size() && edges[next].top <= y) {
-        active.push_back(next++);
+        active.push_back({.x = 0, .edge = &edges[next++]});
       }
-      CollectCrossings(edges, active, y, crossings);
-      if (crossings.size() >= 2 &&
-          AccumulateSpans(crossings, rule, accumulator)) {
+      Advance(active, y);
+      if (AccumulateSpans(active, rule, accumulator)) {
         touched = true;
       }
     }

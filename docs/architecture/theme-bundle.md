@@ -110,6 +110,17 @@ offset. A mitre beyond the limit falls back to a bevel. Dashes follow the path l
 and last dash, and a zero-length dash with round caps draws a dot. A dash pattern that needs more than a million
 vertices fails with `kResourceExhausted`.
 
+Each stroked path or dash becomes one outline ring, plus one ring for each round or square cap. The ring runs forward
+along one offset side and back along the other. The outer side of a join follows the mitre tip, the chord or the arc.
+The inner side passes through the path vertex, so that the edges inside the stroke cancel and the winding number at
+every point equals the sum of the segment quadrilaterals and join wedges that cover it. The ring therefore fills their
+union without holes at any curvature. Where a join turns less than a right angle and both neighbouring segments are
+long enough for the offset sides to meet within their nearer half, the inner side takes that meeting point instead of
+the path vertex. This removes only area that both neighbouring quadrilaterals already cover.
+
+The scan keeps the active edges ordered from one sub-scanline to the next with an insertion sort. Edges that cross
+heavily would make that quadratic, so after eight moves for each edge it sorts the sub-scanline from scratch.
+
 Linear and radial gradients use `objectBoundingBox` or `userSpaceOnUse` units, any spread method and a focal point.
 Because the bitmap holds coverage only, a gradient contributes its stop opacity and not its colour; the renderer
 tints the coverage with the token colour. A gradient in bounding-box units on a shape with an empty bounding box

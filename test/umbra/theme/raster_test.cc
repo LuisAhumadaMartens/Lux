@@ -1,10 +1,15 @@
 #include "umbra/theme/raster.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numbers>
+#include <random>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
@@ -594,6 +599,205 @@ TEST(RasteriseIcon, RendersEveryDefaultIconAtEachScale) {
       }
     }
   }
+}
+
+constexpr int kCanvas = 64;
+
+struct Point {
+  double x = 0;
+  double y = 0;
+};
+
+class Sequence {
+ public:
+  explicit Sequence(std::uint32_t seed) : engine_(seed) {}
+
+  double Next(double low, double high) {
+    return low + ((high - low) * (engine_() / 4294967296.0));
+  }
+
+ private:
+  std::mt19937 engine_;
+};
+
+std::vector<Point> Wander(Sequence& sequence) {
+  std::vector<Point> points = {
+      {.x = sequence.Next(24, 40), .y = sequence.Next(24, 40)}};
+  const double reach = sequence.Next(0.2, 1) > 0.6 ? 10 : 1.5;
+  for (int i = 0; i < 24; ++i) {
+    const Point last = points.back();
+    points.push_back(
+        {.x = std::clamp(last.x + sequence.Next(-reach, reach), 16.0, 48.0),
+         .y = std::clamp(last.y + sequence.Next(-reach, reach), 16.0, 48.0)});
+  }
+  return points;
+}
+
+std::string Stroked(const std::vector<Point>& points, bool closed, double width,
+                    std::string_view join) {
+  std::string path;
+  for (const Point point : points) {
+    absl::StrAppend(&path, path.empty() ? "M" : "L", point.x, " ", point.y);
+  }
+  return Svg("0 0 64 64",
+             absl::StrCat("<path fill='none' stroke='currentColor' "
+                          "stroke-linecap='round' stroke-width='",
+                          width, "' stroke-linejoin='", join, "' d='", path,
+                          closed ? "Z" : "", "'/>"));
+}
+
+struct Nearest {
+  double line = std::numeric_limits<double>::infinity();
+  bool in_body = false;
+};
+
+Nearest Measure(const std::vector<Point>& points, bool closed, Point at,
+                double half, double margin) {
+  Nearest nearest;
+  const size_t segments = closed ? points.size() : points.size() - 1;
+  for (size_t i = 0; i < segments; ++i) {
+    const Point a = points[i];
+    const Point b = points[(i + 1) % points.size()];
+    const double length = std::hypot(b.x - a.x, b.y - a.y);
+    if (length == 0) {
+      continue;
+    }
+    const Point d = {.x = (b.x - a.x) / length, .y = (b.y - a.y) / length};
+    const double along = ((at.x - a.x) * d.x) + ((at.y - a.y) * d.y);
+    const double across = std::abs(((at.x - a.x) * d.y) - ((at.y - a.y) * d.x));
+    const double t = std::clamp(along, 0.0, length);
+    nearest.line = std::min(nearest.line, std::hypot(at.x - a.x - (d.x * t),
+                                                     at.y - a.y - (d.y * t)));
+    nearest.in_body =
+        nearest.in_body || (along >= margin && along <= length - margin &&
+                            across <= half - margin);
+  }
+  return nearest;
+}
+
+constexpr double kPixelReach = 0.75;
+
+TEST(RasteriseIcon, RoundStrokesCoverExactlyThePointsNearTheirLine) {
+  Sequence sequence(1757);
+  for (int sample = 0; sample < 60; ++sample) {
+    const std::vector<Point> points = Wander(sequence);
+    const bool closed = sample % 2 == 0;
+    const double half = sequence.Next(1, 7);
+    const auto bitmap =
+        Render(Stroked(points, closed, 2 * half, "round"), kCanvas, kCanvas);
+    ASSERT_EQ(bitmap.pixels.size(), size_t{kCanvas} * kCanvas);
+    int holes = 0;
+    int strays = 0;
+    for (int y = 0; y < kCanvas; ++y) {
+      for (int x = 0; x < kCanvas; ++x) {
+        const double distance =
+            Measure(points, closed, {.x = x + 0.5, .y = y + 0.5}, half, 0).line;
+        holes += distance <= half - kPixelReach && At(bitmap, x, y) != 255;
+        strays += distance >= half + kPixelReach && At(bitmap, x, y) != 0;
+      }
+    }
+    EXPECT_EQ(holes, 0) << "sample " << sample;
+    EXPECT_EQ(strays, 0) << "sample " << sample;
+  }
+}
+
+TEST(RasteriseIcon, AngledJoinsLeaveNoHolesInAnySegment) {
+  Sequence sequence(1884);
+  for (int sample = 0; sample < 60; ++sample) {
+    const std::vector<Point> points = Wander(sequence);
+    const bool closed = sample % 2 == 0;
+    const double half = sequence.Next(1, 7);
+    const std::string_view join = sample % 4 < 2 ? "miter" : "bevel";
+    const auto bitmap =
+        Render(Stroked(points, closed, 2 * half, join), kCanvas, kCanvas);
+    ASSERT_EQ(bitmap.pixels.size(), size_t{kCanvas} * kCanvas);
+    int holes = 0;
+    int strays = 0;
+    for (int y = 0; y < kCanvas; ++y) {
+      for (int x = 0; x < kCanvas; ++x) {
+        const Nearest nearest = Measure(
+            points, closed, {.x = x + 0.5, .y = y + 0.5}, half, kPixelReach);
+        holes += nearest.in_body && At(bitmap, x, y) != 255;
+        strays +=
+            nearest.line >= (4 * half) + kPixelReach && At(bitmap, x, y) != 0;
+      }
+    }
+    EXPECT_EQ(holes, 0) << "sample " << sample;
+    EXPECT_EQ(strays, 0) << "sample " << sample;
+  }
+}
+
+constexpr int kRingPoints = 101;
+constexpr int kRingSize = 32;
+constexpr int kSamples = 16;
+
+int Winding(const std::vector<Point>& ring, Point at) {
+  int winding = 0;
+  for (size_t i = 0; i < ring.size(); ++i) {
+    const Point a = ring[i];
+    const Point b = ring[(i + 1) % ring.size()];
+    if ((a.y <= at.y) == (b.y <= at.y)) {
+      continue;
+    }
+    if (a.x + ((at.y - a.y) * (b.x - a.x) / (b.y - a.y)) > at.x) {
+      winding += a.y < b.y ? 1 : -1;
+    }
+  }
+  return winding;
+}
+
+double Sampled(const std::vector<Point>& ring, std::string_view rule, int x,
+               int y) {
+  int inside = 0;
+  for (int row = 0; row < kSamples; ++row) {
+    for (int column = 0; column < kSamples; ++column) {
+      const int winding = Winding(ring, {.x = x + ((column + 0.5) / kSamples),
+                                         .y = y + ((row + 0.5) / kSamples)});
+      const bool filled = rule == "nonzero" ? winding != 0 : (winding & 1) != 0;
+      inside += filled ? 1 : 0;
+    }
+  }
+  return inside * 255.0 / (kSamples * kSamples);
+}
+
+void ExpectWindingFill(const std::vector<Point>& ring) {
+  std::string path;
+  for (const Point point : ring) {
+    absl::StrAppend(&path, path.empty() ? "M" : "L", point.x, " ", point.y);
+  }
+  for (const std::string_view rule : {"nonzero", "evenodd"}) {
+    const auto bitmap = Render(
+        Svg("0 0 32 32",
+            absl::StrCat("<path fill-rule='", rule, "' d='", path, "Z'/>")),
+        kRingSize, kRingSize);
+    ASSERT_EQ(bitmap.pixels.size(), size_t{kRingSize} * kRingSize);
+    for (int y = 0; y < kRingSize; ++y) {
+      for (int x = 0; x < kRingSize; ++x) {
+        EXPECT_NEAR(At(bitmap, x, y), Sampled(ring, rule, x, y), 24)
+            << rule << " at " << x << "," << y;
+      }
+    }
+  }
+}
+
+TEST(RasteriseIcon, FillsASelfCrossingStarByItsWinding) {
+  std::vector<Point> ring;
+  for (int i = 0; i < kRingPoints; ++i) {
+    const double angle =
+        2 * std::numbers::pi * ((i * 47) % kRingPoints) / kRingPoints;
+    ring.push_back(
+        {.x = 16 + (15 * std::cos(angle)), .y = 16 + (15 * std::sin(angle))});
+  }
+  ExpectWindingFill(ring);
+}
+
+TEST(RasteriseIcon, FillsManyCrossingEdgesThatStartTogether) {
+  Sequence sequence(2025);
+  std::vector<Point> ring;
+  for (int i = 0; i + 1 < kRingPoints; ++i) {
+    ring.push_back({.x = sequence.Next(1, 31), .y = i % 2 == 0 ? 1.0 : 31.0});
+  }
+  ExpectWindingFill(ring);
 }
 
 TEST(RasteriseIcon, IsDeterministic) {
