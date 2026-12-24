@@ -20,6 +20,7 @@ struct DefaultIcon {
 struct ResolvedIcon {
   std::string name;
   std::string svg;
+  std::string file;
   bool from_theme = false;
 };
 

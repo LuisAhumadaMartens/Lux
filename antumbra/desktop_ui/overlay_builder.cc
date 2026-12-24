@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -17,6 +18,7 @@
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/font_face.h"
+#include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/glyph_atlas.h"
 #include "lux/desktop_ui/icons.h"
@@ -25,6 +27,7 @@
 #include "penumbra/desktop/video/video_geometry.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/text_track.h"
+#include "umbra/theme/svg_icon.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -70,6 +73,30 @@ PixelRect Intersect(const PixelRect& first, const PixelRect& second) {
                    .height = std::max(0, bottom - top)};
 }
 
+std::span<const std::uint8_t> RegionPixels(
+    const std::vector<std::uint8_t>& atlas, int stride, const PixelRect& region,
+    std::vector<std::uint8_t>& scratch) {
+  const std::span<const std::uint8_t> pixels(atlas);
+  if (region.x == 0 && region.y == 0 && region.width == stride &&
+      static_cast<std::size_t>(region.height) *
+              static_cast<std::size_t>(region.width) ==
+          pixels.size()) {
+    return pixels;
+  }
+  scratch.clear();
+  scratch.reserve(static_cast<std::size_t>(region.width) *
+                  static_cast<std::size_t>(region.height));
+  for (int row = 0; row < region.height; ++row) {
+    const std::size_t offset = (static_cast<std::size_t>(region.y + row) *
+                                static_cast<std::size_t>(stride)) +
+                               static_cast<std::size_t>(region.x);
+    const std::span<const std::uint8_t> line =
+        pixels.subspan(offset, static_cast<std::size_t>(region.width));
+    scratch.insert(scratch.end(), line.begin(), line.end());
+  }
+  return scratch;
+}
+
 }
 
 absl::StatusOr<std::shared_ptr<UiOverlayBuilder>> UiOverlayBuilder::Create(
@@ -78,13 +105,65 @@ absl::StatusOr<std::shared_ptr<UiOverlayBuilder>> UiOverlayBuilder::Create(
     return absl::InvalidArgumentError(
         "A font and a positive glyph atlas size are required");
   }
-  return std::shared_ptr<UiOverlayBuilder>(
-      new UiOverlayBuilder(std::move(font), glyph_atlas_size));
+  absl::StatusOr<std::shared_ptr<const IconSet>> icons = DefaultIconSet();
+  if (!icons.ok()) {
+    return icons.status();
+  }
+  return std::shared_ptr<UiOverlayBuilder>(new UiOverlayBuilder(
+      std::move(font), glyph_atlas_size, IconSet(**icons)));
 }
 
 UiOverlayBuilder::UiOverlayBuilder(std::shared_ptr<const FontFace> font,
-                                   int glyph_atlas_size)
-    : font_(std::move(font)), atlas_(glyph_atlas_size) {}
+                                   int glyph_atlas_size, IconSet icons)
+    : font_(std::move(font)),
+      atlas_(glyph_atlas_size),
+      icon_set_(std::move(icons)) {}
+
+absl::Status UiOverlayBuilder::EnsureIcons(float density) {
+  const int scale = IconPixelsPerUnit(density);
+  if (icons_.has_value() && icons_->PixelsPerUnit() == scale) {
+    return absl::OkStatus();
+  }
+  absl::StatusOr<IconCoverageAtlas> atlas =
+      IconCoverageAtlas::Create(icon_set_, scale);
+  if (!atlas.ok()) {
+    return atlas.status();
+  }
+  icons_.emplace(*std::move(atlas));
+  icons_sent_ = false;
+  return absl::OkStatus();
+}
+
+absl::Status UiOverlayBuilder::SetIcons(IconSet icons) {
+  const int scale =
+      icons_.has_value() ? icons_->PixelsPerUnit() : IconPixelsPerUnit(1.0F);
+  absl::StatusOr<IconCoverageAtlas> atlas =
+      IconCoverageAtlas::Create(icons, scale);
+  if (!atlas.ok()) {
+    return atlas.status();
+  }
+  icon_set_ = std::move(icons);
+  icons_.emplace(*std::move(atlas));
+  icons_sent_ = false;
+  return absl::OkStatus();
+}
+
+absl::Status UiOverlayBuilder::RedrawIcon(IconId icon,
+                                          const umbra::theme::SvgIcon& source) {
+  if (!icons_.has_value()) {
+    if (absl::Status status = EnsureIcons(1.0F); !status.ok()) {
+      return status;
+    }
+  }
+  if (!icons_.has_value()) {
+    return absl::InternalError("icon atlas is unavailable");
+  }
+  if (absl::Status status = icons_->Redraw(icon, source); !status.ok()) {
+    return status;
+  }
+  icon_set_.insert_or_assign(std::string(IconName(icon)), source);
+  return absl::OkStatus();
+}
 
 void UiOverlayBuilder::AppendQuad(const Quad& quad,
                                   const OverlayVertex& prototype) {
@@ -167,12 +246,12 @@ void UiOverlayBuilder::AppendBox(const RoundedRectCommand& box, float density) {
 void UiOverlayBuilder::AppendIcon(const IconCommand& icon, float density) {
   const float width = icon.rect.width * density;
   const float height = icon.rect.height * density;
-  if (width <= 0 || height <= 0) {
+  if (width <= 0 || height <= 0 || !icons_.has_value()) {
     return;
   }
-  const float scale = IconSdfAtlas::CellScale();
+  const float scale = icons_->CellScale();
   const Point centre = icon.rect.Centre();
-  const IconAtlasCell cell = IconSdfAtlas::Cell(icon.icon);
+  const IconAtlasCell cell = icons_->Cell(icon.icon);
   OverlayVertex prototype;
   prototype.red = icon.color.red;
   prototype.green = icon.color.green;
@@ -249,7 +328,9 @@ void UiOverlayBuilder::AppendImage(const ImageCommand& image, float density) {
 void UiOverlayBuilder::CollectImageUpdates() {
   image_updates_.clear();
   image_pixels_.clear();
-  released_images_.clear();
+  if (!std::exchange(keep_releases_, false)) {
+    released_images_.clear();
+  }
   for (auto it = images_.begin(); it != images_.end();) {
     ResidentImage& resident = it->second;
     if (!resident.used) {
@@ -405,15 +486,32 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
 
 void UiOverlayBuilder::CollectAtlasUpdates() {
   updates_.clear();
-  if (!icons_sent_) {
-    const int size = IconSdfAtlas::Size();
-    OverlayAtlasUpdate update;
-    update.atlas = OverlayAtlas::kIcons;
-    update.atlas_size = PixelSize{.width = size, .height = size};
-    update.region = PixelRect{.x = 0, .y = 0, .width = size, .height = size};
-    update.coverage = icons_.Pixels();
-    updates_.push_back(update);
-    icons_sent_ = true;
+  if (icons_.has_value()) {
+    const PixelSize atlas_size{.width = icons_->Width(),
+                               .height = icons_->Height()};
+    const PixelRect whole{
+        .x = 0, .y = 0, .width = atlas_size.width, .height = atlas_size.height};
+    std::optional<PixelRect> region;
+    if (!icons_sent_) {
+      region = whole;
+    } else if (icons_->DirtyRegion().has_value()) {
+      const IconAtlasRegion& dirty = *icons_->DirtyRegion();
+      region = PixelRect{.x = dirty.x,
+                         .y = dirty.y,
+                         .width = dirty.width,
+                         .height = dirty.height};
+    }
+    if (region.has_value()) {
+      OverlayAtlasUpdate update;
+      update.atlas = OverlayAtlas::kIcons;
+      update.atlas_size = atlas_size;
+      update.region = *region;
+      update.coverage = RegionPixels(icons_->Pixels(), atlas_size.width,
+                                     *region, icon_region_);
+      updates_.push_back(update);
+      icons_->ClearDirty();
+      icons_sent_ = true;
+    }
   }
   const int size = atlas_.Size();
   const PixelRect whole{.x = 0, .y = 0, .width = size, .height = size};
@@ -432,32 +530,35 @@ void UiOverlayBuilder::CollectAtlasUpdates() {
   update.atlas = OverlayAtlas::kGlyphs;
   update.atlas_size = PixelSize{.width = size, .height = size};
   update.region = region;
-  const std::span<const std::uint8_t> pixels(atlas_.Pixels());
-  if (region == whole) {
-    update.coverage = pixels;
-  } else {
-    glyph_region_.clear();
-    glyph_region_.reserve(static_cast<std::size_t>(region.width) *
-                          static_cast<std::size_t>(region.height));
-    for (int row = 0; row < region.height; ++row) {
-      const std::size_t offset = (static_cast<std::size_t>(region.y + row) *
-                                  static_cast<std::size_t>(size)) +
-                                 static_cast<std::size_t>(region.x);
-      const std::span<const std::uint8_t> line =
-          pixels.subspan(offset, static_cast<std::size_t>(region.width));
-      glyph_region_.insert(glyph_region_.end(), line.begin(), line.end());
-    }
-    update.coverage = glyph_region_;
-  }
+  update.coverage = RegionPixels(atlas_.Pixels(), size, region, glyph_region_);
   updates_.push_back(update);
   atlas_.ClearDirty();
   glyphs_sent_ = true;
+}
+
+void UiOverlayBuilder::DiscardOverlay() {
+  for (const OverlayAtlasUpdate& update : updates_) {
+    bool& sent =
+        update.atlas == OverlayAtlas::kIcons ? icons_sent_ : glyphs_sent_;
+    sent = false;
+  }
+  for (const OverlayImageUpdate& update : image_updates_) {
+    for (auto& [cue, resident] : images_) {
+      if (resident.key == update.id) {
+        resident.sent = false;
+      }
+    }
+  }
+  keep_releases_ = true;
 }
 
 absl::StatusOr<OverlayFrame> UiOverlayBuilder::BuildOverlay(
     const OverlayTargetInfo& target) {
   if (before_build_) {
     before_build_();
+  }
+  if (absl::Status status = EnsureIcons(target.pixel_density); !status.ok()) {
+    return status;
   }
   if (!Build(target, false)) {
     atlas_.Reset();

@@ -59,9 +59,7 @@ float4 PremultipliedBitmap(float4 texel, float opacity) {
 float4 main(PixelInput input) : SV_Target0 {
   float4 bitmap_texel = bitmap_image.Sample(bitmap_sampler, input.uv);
   float glyph_coverage = glyph_atlas.Sample(glyph_sampler, input.uv).r;
-  float icon_distance = icon_atlas.Sample(icon_sampler, input.uv).r;
-  float icon_width = max(fwidth(icon_distance), 0.0001);
-  float icon_coverage = saturate((icon_distance - 0.5) / icon_width + 0.5);
+  float icon_coverage = icon_atlas.Sample(icon_sampler, input.uv).r;
 
   float box_distance = RoundedBoxDistance(input.local_kind.xy, input.shape.xy, input.shape.z);
   float outer = saturate(0.5 - box_distance);
