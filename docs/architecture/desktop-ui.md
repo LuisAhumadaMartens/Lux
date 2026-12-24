@@ -377,10 +377,33 @@ against the built-in provider, one process per case.
 | Shortcut | `k` pauses and resumes the creative while the content stays held. Seek and volume keys do nothing |
 | Controls | Pause, play, mute and fullscreen work from the band during a break, and `k` and `m` pause and mute |
 | Breaks | A creative started during the content holds it there, and one started after the end leaves it ended |
+| Pod | Each creative of a pod plays before the content, and the UI is told the pod size and position |
+| Resize | The ad band keeps its place in a small window, in fullscreen and back |
+| Canary | A draw command placed over the ad is found |
 
-The web `remote` scenario does not apply, because `ui.spatial_navigation` is a web setting. The desktop window has no
-ad-tag scheduling, so the host times each break with `PlayVast` and no case covers a VMAP schedule. There is no desktop
-canary and no desktop result in the compatibility matrix.
+The web `remote` and `omid` scenarios do not apply: `ui.spatial_navigation` is a web setting, and the built-in provider
+has no OMID session. The desktop window has no ad-tag scheduling, so the host times each break with `PlayVast`. The
+cases above cover breaks timed that way, but the results record the `breaks` scenario as `not-run`, because no VMAP
+schedule has been played.
+
+#### Nothing over the ad
+
+After every frame the tests render during a break, they read the draw list and fail if any visible command reaches into
+the rectangle above the band. Every case that renders a frame of an ad therefore fails if the chrome, a caption, a spinner or a panel
+is drawn over it. The check reads the draw list, not the presented pixels.
+
+To prove that the cases can fail, run the suite with `LUX_AD_MATRIX_CANARY=1`. It adds an opaque rectangle over the ad
+before each check, so every case that renders a frame of an ad fails:
+
+```sh
+LUX_AD_MATRIX_CANARY=1 ctest --preset debug -R '^conformance\.desktop_vast_playback$'
+```
+
+#### Results
+
+When `LUX_AD_RESULTS_DIR` is set, the suite writes `desktop-window-<platform>.json` there, with one result per scenario.
+CI sets it for the debug tests, so the `reports-linux-gcc` and `reports-macos-xcode` artefacts carry an `ad-results`
+folder. The [compatibility data](../../tools/compatibility/README.md#desktop-ad-evidence) explains how to import them.
 
 ## Captions and the controls
 
