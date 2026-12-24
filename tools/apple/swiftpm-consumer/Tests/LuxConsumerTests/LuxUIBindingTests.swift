@@ -21,9 +21,7 @@ final class LuxUIBindingTests: XCTestCase {
     func testFirstFrameReportsEverySection() throws {
         let (player, ui) = try makeUI()
         let frame = try ui.takeFrame()
-        XCTAssertEqual(
-            frame.changedSections,
-            [.controls, .menu, .seekBar, .focus, .announcements, .modes, .layout, .progress])
+        XCTAssertEqual(frame.changedSections, Set(LuxUISection.allCases))
         XCTAssertEqual(frame.versions.count, LuxUISection.allCases.count)
         let second = try ui.takeFrame()
         XCTAssertTrue(second.changedSections.isEmpty)
@@ -31,7 +29,7 @@ final class LuxUIBindingTests: XCTestCase {
             LuxUISection.themePalette, .themeTokens, .themeIcons,
             .themeAnimations, .themeSurfaces,
         ] {
-            XCTAssertThrowsError(try ui.sectionJSON(section))
+            XCTAssertFalse(try ui.sectionJSON(section).isEmpty)
         }
         XCTAssertNoThrow(try ui.sectionJSON(.layout))
         XCTAssertNoThrow(try ui.sectionJSON(.progress))

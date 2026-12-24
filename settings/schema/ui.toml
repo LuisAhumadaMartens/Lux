@@ -517,6 +517,50 @@ since = "0.1.0"
 description = "How the picture sits in the player box. Captions and controls are laid out in the box, so cover never pushes a caption out of view. A theme sets it with the manifest member fit. Apple and Android apply it once their presenters land."
 
 [[settings]]
+key = "ui.video.fill.mode"
+type = "enum"
+default = "solid"
+values = [
+  { value = "solid", description = "Fill the area the picture does not cover with the fill colour." },
+  { value = "ambient", description = "Fill it with a filtered copy of the picture where frame sampling allows, and with the fill colour otherwise." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "required"
+apply = "live"
+since = "0.1.0"
+description = "What shows where the picture does not. A theme must set it. Solid stays the default on every platform until device evidence supports ambient, and every renderer draws solid until the ambient pass lands."
+
+[[settings]]
+key = "ui.video.fill.color"
+type = "string"
+default = "{player.video.backdrop}"
+format = "fill_colour"
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "required"
+apply = "live"
+since = "0.1.0"
+description = "The colour of the solid fill and the fallback of the ambient fill: a token reference such as {player.video.backdrop}, or a colour in #RRGGBB or #RRGGBBAA form. A theme must set it."
+
+[[settings]]
+key = "ui.video.fill.filter"
+type = "string"
+default = ""
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Name of a filter stack in the theme that the ambient fill applies to its copy of the picture. An empty value applies none; a name the theme does not define, or a stack that blurs by pixels, leaves the fill solid."
+
+[[settings]]
 key = "ui.theme.signature"
 type = "enum"
 default = "optional"
@@ -572,3 +616,75 @@ themeable = "no"
 apply = "live"
 since = "0.1.0"
 description = "Maximum trust snapshot age in days before verified and Lux official themes are reported as unverified. A value of 0 disables the age check."
+
+[[settings]]
+key = "ui.size.mode"
+type = "enum"
+default = "fixed"
+values = [
+  { value = "fixed", description = "The preferred aspect ratio is ui.size.aspect_ratio." },
+  { value = "dynamic", description = "The preferred aspect ratio follows the picture, latched for each content item and limited by the dynamic bounds." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Whether the preferred aspect ratio of the player box is configured or follows the picture. The host's own width and height always win; the ratio only applies where the host leaves one dimension free. Full screen and picture-in-picture ignore it."
+
+[[settings]]
+key = "ui.size.aspect_ratio"
+type = "string"
+default = "16:9"
+format = "aspect_ratio"
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "The preferred aspect ratio as two integers from 1 to 10000 separated by a colon. In dynamic sizing it is the placeholder that holds the space before the first frame."
+
+[[settings]]
+key = "ui.size.dynamic.min_aspect_ratio"
+type = "string"
+default = ""
+format = "optional_aspect_ratio"
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "The narrowest ratio that dynamic sizing may prefer, as two integers separated by a colon. An empty value leaves it unbounded. A minimum wider than the maximum is ignored."
+
+[[settings]]
+key = "ui.size.dynamic.max_aspect_ratio"
+type = "string"
+default = ""
+format = "optional_aspect_ratio"
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "The widest ratio that dynamic sizing may prefer, as two integers separated by a colon. An empty value leaves it unbounded. A maximum narrower than the minimum is ignored."
+
+[[settings]]
+key = "ui.size.dynamic.follow_ads"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Whether an ad break may change the preferred ratio in dynamic sizing. Off by default so that ad breaks never resize the page."

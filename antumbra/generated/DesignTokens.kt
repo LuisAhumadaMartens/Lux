@@ -113,6 +113,7 @@ class Overrides {
     var lux_token_color_scontrol_shover: Color? = null
     var lux_token_color_scontrol_spressed: Color? = null
     var lux_token_color_sfocus_sring: Color? = null
+    var lux_token_color_ssurface_sbackdrop: Color? = null
     var lux_token_color_ssurface_sbase: Color? = null
     var lux_token_color_ssurface_selevated: Color? = null
     var lux_token_color_ssurface_soverlay: Color? = null
@@ -178,6 +179,7 @@ class Overrides {
     var lux_token_player_sfocus_sring: Color? = null
     var lux_token_player_sseekbar_splayed: Color? = null
     var lux_token_player_sseekbar_strack: Color? = null
+    var lux_token_player_svideo_sbackdrop: Color? = null
 }
 
 class Tokens(context: Context = Context(), overrides: Overrides = Overrides()) {
@@ -205,6 +207,9 @@ class Tokens(context: Context = Context(), overrides: Overrides = Overrides()) {
     val lux_token_color_sfocus_sring: Color =
         overrides.lux_token_color_sfocus_sring
             ?: select(Defaults.lux_token_color_sfocus_sring, context, Modifier.SCHEME, Modifier.CONTRAST)
+    val lux_token_color_ssurface_sbackdrop: Color =
+        overrides.lux_token_color_ssurface_sbackdrop
+            ?: select(Defaults.lux_token_color_ssurface_sbackdrop, context)
     val lux_token_color_ssurface_sbase: Color =
         overrides.lux_token_color_ssurface_sbase
             ?: select(Defaults.lux_token_color_ssurface_sbase, context, Modifier.SCHEME, Modifier.CONTRAST)
@@ -400,6 +405,9 @@ class Tokens(context: Context = Context(), overrides: Overrides = Overrides()) {
     val lux_token_player_sseekbar_strack: Color =
         overrides.lux_token_player_sseekbar_strack
             ?: lux_token_color_sborder_ssubtle
+    val lux_token_player_svideo_sbackdrop: Color =
+        overrides.lux_token_player_svideo_sbackdrop
+            ?: lux_token_color_ssurface_sbackdrop
 
     val entries: List<Pair<String, Value>>
         get() = listOf(
@@ -411,6 +419,7 @@ class Tokens(context: Context = Context(), overrides: Overrides = Overrides()) {
             "color.control.hover" to Value.ColorValue(lux_token_color_scontrol_shover),
             "color.control.pressed" to Value.ColorValue(lux_token_color_scontrol_spressed),
             "color.focus.ring" to Value.ColorValue(lux_token_color_sfocus_sring),
+            "color.surface.backdrop" to Value.ColorValue(lux_token_color_ssurface_sbackdrop),
             "color.surface.base" to Value.ColorValue(lux_token_color_ssurface_sbase),
             "color.surface.elevated" to Value.ColorValue(lux_token_color_ssurface_selevated),
             "color.surface.overlay" to Value.ColorValue(lux_token_color_ssurface_soverlay),
@@ -476,6 +485,7 @@ class Tokens(context: Context = Context(), overrides: Overrides = Overrides()) {
             "player.focus.ring" to Value.ColorValue(lux_token_player_sfocus_sring),
             "player.seekbar.played" to Value.ColorValue(lux_token_player_sseekbar_splayed),
             "player.seekbar.track" to Value.ColorValue(lux_token_player_sseekbar_strack),
+            "player.video.backdrop" to Value.ColorValue(lux_token_player_svideo_sbackdrop),
         )
 }
 
@@ -574,6 +584,9 @@ private object Defaults {
       wide(ColorSpace.DISPLAY_P3, 0.25632, 0.57877, 0.96966, 1.0, 0.0, 0.58777, 0.99991),
       srgb(0.99978, 0.99993, 0.0001),
       srgb(0.01172, 0.41178, 0.63142),
+      srgb(0.0, 0.0, 0.0),
+    )
+    val lux_token_color_ssurface_sbackdrop: List<Color> = listOf(
       srgb(0.0, 0.0, 0.0),
     )
     val lux_token_color_ssurface_sbase: List<Color> = listOf(
