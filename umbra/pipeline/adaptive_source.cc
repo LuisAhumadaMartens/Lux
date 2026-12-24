@@ -3152,6 +3152,81 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
            window.latest <= presentation.live->window_end;
   }
 
+  struct RestartTarget {
+    std::shared_ptr<const manifest::Track> track;
+    TrackRestart window;
+    const manifest::Period* earlier_period = nullptr;
+  };
+
+  RestartTarget LocateRestart(
+      fetch::StreamKind kind,
+      const std::shared_ptr<const manifest::Track>& track,
+      const TrackRestart& window) const {
+    RestartTarget target{.track = track, .window = window};
+    const std::optional<size_t> owner = OwnerIndex(track);
+    if (config_.presentation->protocol != manifest::Protocol::kDash ||
+        !owner.has_value() || *owner == 0) {
+      return target;
+    }
+    const auto& periods = config_.presentation->periods;
+    const penumbra::MediaTime owner_start = periods[*owner]->start;
+    if (window.earliest >= owner_start) {
+      return target;
+    }
+    const penumbra::StreamType type = kind == fetch::StreamKind::kVideo
+                                          ? penumbra::StreamType::kVideo
+                                          : penumbra::StreamType::kAudio;
+    penumbra::MediaTime period_start = owner_start;
+    for (size_t index = 0; index < *owner; ++index) {
+      const manifest::Period& period = *periods[index];
+      if (window.earliest >=
+          FinitePeriodEnd(period).value_or(periods[index + 1]->start)) {
+        continue;
+      }
+      if (auto counterpart = TrackForPeriod(period, track, type);
+          counterpart != nullptr) {
+        target.track = std::move(counterpart);
+        target.earlier_period = &period;
+        period_start = period.start;
+        break;
+      }
+    }
+    target.window.earliest = std::max(window.earliest, period_start);
+    target.window.latest = std::max(window.latest, target.window.earliest);
+    return target;
+  }
+
+  bool ReturnToDashPeriod(fetch::StreamKind kind, const RestartTarget& target) {
+    if (!CheckOutputMode(kind, target.track).ok()) {
+      return false;
+    }
+    const manifest::Period& period = *target.earlier_period;
+    const uint64_t epoch = seek_epoch_;
+    if (kind == fetch::StreamKind::kVideo) {
+      automatic_video_track_ =
+          manual_video_selection_
+              ? TrackForPeriod(period, automatic_video_track_,
+                               penumbra::StreamType::kVideo)
+              : target.track;
+      video_track_ = target.track;
+    } else {
+      audio_track_ = target.track;
+    }
+    if (kind == fetch::StreamKind::kVideo || video_track_ == nullptr) {
+      active_position_ = std::min(active_position_, target.window.earliest);
+    }
+    RefreshRecoveryPeriods();
+    const absl::Status status = Select(kind, target.track, period.start);
+    if (closed_ || seek_epoch_ != epoch) {
+      return false;
+    }
+    if (!status.ok()) {
+      Fail(status);
+      return false;
+    }
+    return true;
+  }
+
   size_t QueuedVideoContinuation() const {
     const auto& samples = video_queue_.samples;
     const auto next =
@@ -3190,26 +3265,53 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         switched_ms = choice.now_ms;
       }
     }
-    if (track == nullptr || !RestartWindowIsAvailable(track, window)) {
+    if (track == nullptr) {
+      return false;
+    }
+    const RestartTarget target = LocateRestart(kind, track, window);
+    if (!RestartWindowIsAvailable(target.track, target.window)) {
       return false;
     }
     const auto fetcher = fetcher_;
     const fetch::SegmentFetcher::Hold hold = fetcher->HoldScheduling();
-    if (kind == fetch::StreamKind::kVideo && track != video_track_) {
-      const uint64_t epoch = seek_epoch_;
-      const absl::Status status = Select(kind, track);
-      if (closed_ || seek_epoch_ != epoch || !status.ok()) {
-        return false;
-      }
-      track = video_track_;
-      automatic_video_track_ = video_track_;
-      last_video_switch_ms_ = switched_ms;
-      RefreshHlsSelection();
-      if (closed_ || seek_epoch_ != epoch) {
-        return false;
-      }
+    if (!InstallRestartRendition(kind, target, switched_ms)) {
+      return false;
     }
-    return RestartSelectedStream(kind, *track, window);
+    const std::shared_ptr<const manifest::Track> installed =
+        kind == fetch::StreamKind::kVideo ? video_track_ : target.track;
+    if (!RestartSelectedStream(kind, *installed, target.window)) {
+      return false;
+    }
+    if (target.earlier_period != nullptr) {
+      PublishTrackList();
+    }
+    return true;
+  }
+
+  bool InstallRestartRendition(fetch::StreamKind kind,
+                               const RestartTarget& target,
+                               std::int64_t switched_ms) {
+    if (target.earlier_period != nullptr) {
+      if (!ReturnToDashPeriod(kind, target)) {
+        return false;
+      }
+      if (kind == fetch::StreamKind::kVideo) {
+        last_video_switch_ms_ = switched_ms;
+      }
+      return true;
+    }
+    if (kind != fetch::StreamKind::kVideo || target.track == video_track_) {
+      return true;
+    }
+    const uint64_t epoch = seek_epoch_;
+    const absl::Status status = Select(kind, target.track);
+    if (closed_ || seek_epoch_ != epoch || !status.ok()) {
+      return false;
+    }
+    automatic_video_track_ = video_track_;
+    last_video_switch_ms_ = switched_ms;
+    RefreshHlsSelection();
+    return !closed_ && seek_epoch_ == epoch;
   }
 
   bool RestartSelectedStream(fetch::StreamKind kind,
