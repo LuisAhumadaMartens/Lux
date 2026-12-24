@@ -35,6 +35,13 @@ enter or leave fullscreen or Picture in Picture. The app performs the change, th
 `LuxUIModel.notifyPresentation(_:)` with the mode that actually took effect, which can differ from the request.
 `customAction`, `menuChoice`, `skipAd`, `setCaptionMirroring`, `adClickThrough`, `adPause` and `adResume` follow the same path.
 
+## Taps
+
+On iPhone and iPad, `LuxPlayerControls` covers the player with a surface under the controls. A tap on it sends
+`toggleControls`, so the machine shows the hidden controls or hides visible ones. A host adds no gesture of its own.
+The [Apple sample app](../../antumbra/apps/apple-sample/README.md) tests that a tap brings the controls back after
+they hide.
+
 ## Styling
 
 Colours, spacing, radii and target sizes come from the generated `DesignTokens` for the current context. The context
@@ -182,6 +189,6 @@ range at the largest accessibility text size. The test attaches the top and bott
 - iPad multitasking behaviour.
 - Playback-backed `XCUIRemote` tests for track selection and seek previews, and the physical Siri Remote checklist
   from #211.
-- Reference snapshots for the remaining overlay states and the full player. The full player and the XCUITest
-  pass with `performAccessibilityAudit()` need an app target.
+- Reference snapshots for the remaining overlay states and the full player, and the XCUITest pass with
+  `performAccessibilityAudit()` in the sample app.
 - DocC coverage and an API baseline for the `LuxPlayerUI` module.

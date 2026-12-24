@@ -13,6 +13,8 @@ APPLE_FILES = frozenset({
     "tools/settings/emitters/swift_settings.py",
 })
 APPLE_PREFIXES = (
+    "antumbra/apps/apple-sample/",
+    "test/fixtures/apple_sample/",
     "tools/apple/",
     "penumbra/apple/",
     "antumbra/generated/apple/",
