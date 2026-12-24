@@ -176,7 +176,8 @@ def report():
         raise RuntimeError("Events missing from web/bindings.json: " + ", ".join(unbound))
 
     c_functions = set(re.findall(r"^\w[\w ]*?\b(lux_\w+)\(", C_API_HEADER.read_text(encoding="utf-8"), re.M))
-    exports = {name[1:] for name in re.findall(r"'(_lux_\w+)'", WEB_CMAKE.read_text(encoding="utf-8"))}
+    web_exports = re.search(r'set\(_lux_web_exports\s+"([^"]*)"', WEB_CMAKE.read_text(encoding="utf-8")).group(1)
+    exports = {name[1:] for name in re.findall(r"'(_lux_\w+)'", web_exports)}
     module = set(re.findall(r"readonly _(lux_\w+)\??:", DECLARATIONS.read_text(encoding="utf-8")))
     for label, names in (("exported by web/CMakeLists.txt", exports), ("declared on LuxModule", module)):
         missing = sorted(c_functions - names)
