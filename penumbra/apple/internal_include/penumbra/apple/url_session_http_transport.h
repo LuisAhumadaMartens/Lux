@@ -5,7 +5,6 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
-#include "absl/time/time.h"
 #include "penumbra/interface/http_transport.h"
 
 namespace penumbra::apple {
@@ -14,7 +13,6 @@ struct UrlSessionTransportOptions {
   bool allows_constrained_network_access = true;
   bool allows_expensive_network_access = true;
   bool assume_http3_capable = false;
-  absl::Duration read_timeout = absl::Seconds(20);
 };
 
 class UrlSessionHttpTransport final : public HttpTransport {

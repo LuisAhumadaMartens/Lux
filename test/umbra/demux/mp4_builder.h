@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <set>
 #include <string_view>
 #include <vector>
@@ -37,7 +38,15 @@ Bytes FullBox(std::string_view type, uint8_t version, uint32_t flags,
 Bytes Concat(const std::vector<Bytes>& parts);
 Bytes FromHex(std::string_view hex);
 
-enum class TestCodec : uint8_t { kAvc, kAac, kUnknown, kHevc, kWvtt, kStpp };
+enum class TestCodec : uint8_t {
+  kAvc,
+  kAac,
+  kUnknown,
+  kHevc,
+  kWvtt,
+  kStpp,
+  kQuickTimeAac,
+};
 
 struct SampleSpec {
   uint32_t size = 100;
@@ -121,6 +130,8 @@ struct FragmentedSpec {
   bool with_tfdt = true;
   std::map<size_t, Bytes> boxes_before_fragment;
   std::map<size_t, int64_t> tfdt_override;
+  size_t fragments_in_moov = 0;
+  std::optional<uint32_t> fragment_duration;
 };
 
 struct FragmentedFile {
@@ -132,6 +143,8 @@ struct FragmentedFile {
 
 Bytes SampleBytes(uint32_t track_id, size_t index, uint32_t size);
 Bytes AvcSampleEntryPayload();
+Bytes QuickTimeSampleEntryPayload(const std::vector<Bytes>& wave_boxes);
+Bytes QuickTimeAacSampleEntryPayload();
 Bytes Ftyp();
 BuiltFile BuildProgressive(const ProgressiveSpec& spec);
 FragmentedFile BuildFragmented(const FragmentedSpec& spec);

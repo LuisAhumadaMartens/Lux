@@ -20,7 +20,7 @@ TEST(FontSpdxTest, RejectsMalformedExpressions) {
   for (const char* text :
        {"", " ", "MIT AND", "AND MIT", "(MIT", "MIT)", "MIT MIT", "MIT WITH",
         "MIT WITH AND", "MIT+X", "MIT, Apache-2.0", "()", "MIT OR OR MIT",
-        "OFL 1.1", "MIT/Apache-2.0"}) {
+        "OFL 1.1", "MIT/Apache-2.0", "LicenseRef-", "LicenseRef-+"}) {
     EXPECT_FALSE(IsSpdxExpression(text)) << text;
   }
 }

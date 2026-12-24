@@ -67,6 +67,7 @@ class UiDriver final : private UiPlayer::Observer {
   void QueueHostEffect(SequencedEffect sequenced);
   void ArmTimer(const StartTimer& timer);
   void SyncMedia(const PlayerSample& sample);
+  void SyncPicture(const PlayerSample& sample);
   void SyncRanges(const PlayerSample& sample);
   void RefreshMenu(bool animate_captions = false);
   void ToggleCaptions();
@@ -81,6 +82,8 @@ class UiDriver final : private UiPlayer::Observer {
   std::size_t dropped_host_effects_ = 0;
   PlayerSample sent_;
   bool has_sent_ = false;
+  bool sent_picture_in_break_ = false;
+  std::optional<std::uint64_t> sent_content_period_;
   std::shared_ptr<const MenuNode> menu_;
   std::string manual_quality_id_;
   std::string last_text_id_;

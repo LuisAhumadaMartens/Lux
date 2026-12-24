@@ -100,6 +100,7 @@ constexpr std::array<std::string_view, 3> kSlots{"progress", "leading",
                                                  "trailing"};
 constexpr std::array<std::string_view, 3> kLayouts{"desktop", "mobile", "tv"};
 constexpr std::array<std::string_view, 3> kFits{"contain", "cover", "stretch"};
+constexpr std::array<std::string_view, 2> kFillModes{"solid", "ambient"};
 constexpr std::array<std::string_view, 3> kProgressRests{"hidden", "line",
                                                          "buffered"};
 constexpr std::array<std::string_view, 3> kProgressWakes{"always", "hover",
@@ -511,6 +512,10 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   out.Bool(modes.control_bar_rtl);
   out.Key("video_fit");
   out.String(Name(kFits, modes.video_fit));
+  out.Key("video_fill_mode");
+  out.String(Name(kFillModes, modes.video_fill_mode));
+  out.Key("video_fill_color");
+  out.String(modes.video_fill_color);
   out.End('}');
 }
 
@@ -670,6 +675,33 @@ void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model) {
   out.Key("ad_band");
   WriteControlIds(out, controls, layout.ad_band);
   out.End('}');
+}
+
+void WriteSizeSection(JsonWriter& out, const ViewModel& view_model) {
+  const SizeSection& size = view_model.size;
+  out.Begin('{');
+  out.Key("version");
+  out.Int(static_cast<std::int64_t>(size.version));
+  out.Key("active");
+  out.Bool(size.active);
+  out.Key("mode");
+  out.String(size.mode == SizeMode::kDynamic ? "dynamic" : "fixed");
+  out.Key("latched");
+  out.Bool(size.latched);
+  out.Key("aspect_ratio");
+  out.Begin('{');
+  out.Key("width");
+  out.Int(size.ratio.width);
+  out.Key("height");
+  out.Int(size.ratio.height);
+  out.End('}');
+  out.End('}');
+}
+
+std::string SizeSectionToJson(const ViewModel& view_model) {
+  JsonWriter out(JsonStyle::kCompact);
+  WriteSizeSection(out, view_model);
+  return out.Take();
 }
 
 void WriteProgressSection(JsonWriter& out, const ViewModel& view_model) {

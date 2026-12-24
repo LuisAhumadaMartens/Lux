@@ -7,10 +7,10 @@
 #include <vector>
 
 #include "absl/status/statusor.h"
-#include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/strings.h"
+#include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "penumbra/desktop/av_sync_capture.h"
 #include "penumbra/desktop/video/overlay_frame.h"
@@ -46,7 +46,7 @@ class CaptionOverlay final : public penumbra::desktop::OverlaySource {
   std::unique_ptr<desktop_ui::TextShaper> shaper_;
   std::shared_ptr<desktop_ui::UiOverlayBuilder> builder_;
   std::shared_ptr<desktop_ui::CaptionFonts> fonts_;
-  design_tokens::Tokens tokens_;
+  desktop_ui::Style style_;
   desktop_ui::StringCatalogue catalogue_;
   umbra::ui::ViewModel view_model_;
 };

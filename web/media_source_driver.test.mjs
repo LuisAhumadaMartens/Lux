@@ -752,6 +752,34 @@ test("the media source closing under the player is an error", async () => {
   assert.equal(environment.events.find(([name]) => name === "error")[1], ElementErrorKind.sourceClosed);
 });
 
+test("a decode failure closing the source is left to the element's error event", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  environment.element.error = { code: 3, message: "damaged picture" };
+  source.dispatchEvent(new Event("sourceclose"));
+  await tick();
+  assert.deepEqual(environment.events.filter(([name]) => name === "error"), []);
+  environment.element.dispatchEvent(new Event("error"));
+  await tick();
+  assert.deepEqual(
+    environment.events.filter(([name]) => name === "error").map((entry) => entry[1]),
+    [ElementErrorKind.decode],
+  );
+});
+
+test("an append refused after a decode failure is left to the element's error event", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  environment.controller.append(1, 7, new Uint8Array([1]));
+  await tick();
+  environment.element.error = { code: 3, message: "damaged picture" };
+  source.buffers[0].dispatchEvent(new Event("error"));
+  source.buffers[0].finish();
+  await tick();
+  assert.deepEqual(environment.events.filter(([name]) => name === "operation"), []);
+  assert.deepEqual(environment.events.filter(([name]) => name === "error"), []);
+});
+
 test("managed media source disables remote playback and follows streaming state", () => {
   const environment = makeEnvironment({ managed: true, standard: false });
   const source = opened(environment);

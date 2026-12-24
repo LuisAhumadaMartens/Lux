@@ -238,6 +238,18 @@ TEST(LiveLatencyControllerTest, StaysAtNormalSpeedWhenTheStepSkipsTheBand) {
   EXPECT_DOUBLE_EQ(decision.rate, 1.0);
 }
 
+TEST(LiveLatencyControllerTest, NeverStepsAcrossNormalSpeed) {
+  LiveLatencyConfig config = BaseConfig();
+  config.min_rate = 0.97;
+  config.max_rate = 1.03;
+  config.rate_step = 0.06;
+  LiveLatencyController slowing(config);
+  EXPECT_DOUBLE_EQ(slowing.Update(Sample(0, 3500)).rate, 1.0);
+  config.rate_step = 0.07;
+  LiveLatencyController catching_up(config);
+  EXPECT_DOUBLE_EQ(catching_up.Update(Sample(0, 4500)).rate, 1.0);
+}
+
 TEST(LiveLatencyControllerTest, UserSeekClearsTheHysteresisState) {
   LiveLatencyController controller(BaseConfig());
   EXPECT_EQ(controller.Update(Sample(0, 4400)).action,
