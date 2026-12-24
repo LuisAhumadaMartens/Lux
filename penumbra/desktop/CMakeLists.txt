@@ -252,6 +252,22 @@ lux_target_options(penumbra_desktop_rtsp)
 install(TARGETS penumbra_desktop_rtsp EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
+add_library(penumbra_desktop_fonts STATIC system_fonts.cc)
+add_library(penumbra::desktop_fonts ALIAS penumbra_desktop_fonts)
+target_include_directories(penumbra_desktop_fonts PUBLIC
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
+target_link_libraries(penumbra_desktop_fonts
+  PUBLIC penumbra::interface
+  PRIVATE absl::strings)
+if(APPLE)
+  target_sources(penumbra_desktop_fonts PRIVATE system_fonts_mac.cc)
+  target_link_libraries(penumbra_desktop_fonts PRIVATE
+    "-framework CoreFoundation" "-framework CoreText")
+endif()
+lux_target_options(penumbra_desktop_fonts)
+install(TARGETS penumbra_desktop_fonts EXPORT LuxTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+
 add_library(penumbra_desktop_port STATIC
   audio/audio_sink.cc
   audio_preferences.cc
@@ -300,6 +316,7 @@ target_link_libraries(penumbra_desktop_port
     penumbra::desktop_decode
     penumbra::desktop_fallback
     penumbra::desktop_file
+    penumbra::desktop_fonts
     penumbra::desktop_http
     penumbra::desktop_http_range
     penumbra::desktop_rtmp
@@ -321,6 +338,12 @@ if(LUX_BUILD_TESTS)
   lux_target_options(presentation_timing_test)
   gtest_discover_tests(presentation_timing_test
     TEST_PREFIX "presentation_timing_test.")
+
+  add_executable(system_fonts_test system_fonts_test.cc)
+  target_link_libraries(system_fonts_test PRIVATE
+    penumbra::desktop_fonts GTest::gtest_main)
+  lux_target_options(system_fonts_test)
+  gtest_discover_tests(system_fonts_test TEST_PREFIX "system_fonts_test.")
 
   add_executable(audio_converter_test audio_converter_test.cc)
   target_include_directories(audio_converter_test SYSTEM PRIVATE

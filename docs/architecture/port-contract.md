@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **34**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **36**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -35,6 +35,8 @@ Version 34 (#209, ADR-0078) adds
 ([application services](#application-services)).
 
 Version 35 (#219, ADR-0046) adds `PlaybackRateSupport` and `PortLimits::playback_rates`, with which a port declares the lowest and highest playback rate that it honours and the granularity of the rates between them. The default is continuous from 0.25 to 4, so a port that honours that range needs no code. Umbra narrows the live catch-up band to the declaration ([live latency](live-latency.md#wiring)). A port without rate control sets both bounds to 1.
+
+Version 36 (#140) adds `SystemFontProvider` and `Port::GetSystemFontProvider`, an optional lookup of [system fallback fonts](#system-fallback-fonts); the call returns null by default, so a port without one needs no code, and the desktop renderer then draws only the scripts its own fonts cover.
 Reject a mismatch with `kInvalidArgument`; never guess a compatible layout. A source-incompatible change (including a new pure virtual method, changed ownership/thread semantics or changed enum meaning) increments the integer. Additive optional value fields may keep the version only when their defaults preserve old behaviour. Enum values cannot be reused or silently reinterpreted. There is no
 stable binary ABI: core and ports rebuild together with one toolchain. An out-of-tree installed port contract
 requires a separately reviewed packaging/ABI decision.
@@ -581,6 +583,27 @@ web. The desktop and web ports return it. Ports link this library; Umbra does no
 its own converter to `TextTrack::LoadSubRipWithConverter`. The platforms agree on assigned characters. They differ in a few
 places that the encodings leave open: private-use mappings for user-defined Shift_JIS characters and the revision
 of GB18030 (2000, 2005 or 2022) that the platform ships.
+
+## System fallback fonts
+
+`Port::GetSystemFontProvider` returns a shared `SystemFontProvider`, or null when the port has none. A renderer that
+shapes text itself asks it for a font when its own fonts lack a character
+([ADR-0035](../adr/0035-text-cue-model-styling-and-ass-renderer.md) keeps desktop text on system fonts). The port
+returns the same provider for its whole life.
+
+`SystemFontProvider::FindFallbackFonts` takes a code point and a BCP 47 or ISO 639 language tag, which may be empty,
+and returns candidate faces in order of preference. The language chooses between the regional forms of Han
+characters. Each `SystemFont` holds the bytes of an OpenType file in `SharedBytes`, which stay valid for as long as any
+copy lives unless the file is truncated in place, and names one face in it: by PostScript name when `postscript_name` is
+set, and by `face_index` otherwise. The provider maps a file once, so two results for the same file share their bytes. A
+candidate need not cover the code point, so the caller checks, and skips a face it cannot open. The call is synchronous,
+may read the file system, and may be made from any thread.
+
+The desktop port implements the provider twice. On macOS it asks Core Text for the face of the character, then for
+a fixed choice per language and the cascade list, and returns only faces with TrueType or CFF outlines: the system's
+default Chinese face stores its outlines in a format that FreeType cannot draw. On Linux and Windows it looks for
+well-known files, among them Noto Sans CJK, the Droid fallback and the Windows interface fonts, under the system and
+user font directories. It does not read the Fontconfig configuration, so a font that is not in that list is not used.
 
 ## Application services
 
