@@ -31,6 +31,7 @@
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/embedded_font.h"
 #include "lux/desktop_ui/font_face.h"
+#include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/overlay_builder.h"
@@ -715,6 +716,68 @@ TEST_P(DesktopUiGoldenTest, ShowsCorrectGlyphsAfterTheAtlasResets) {
   }
   EXPECT_EQ(presenter->LiveObjects()(), baseline);
   EXPECT_EQ(reference->LiveObjects()(), baseline);
+}
+
+DrawList IconGrid() {
+  constexpr int kColumns = 6;
+  constexpr float kCell = 32.0F;
+  constexpr float kGap = 8.0F;
+  DrawList list;
+  for (std::size_t index = 0; index < kIconCount; ++index) {
+    const std::size_t row_index = index / kColumns;
+    const auto column = static_cast<float>(index % kColumns);
+    const auto row = static_cast<float>(row_index);
+    list.DrawIcon(Rect{kGap + (column * (kCell + kGap)),
+                       kGap + (row * (kCell + kGap)), kCell, kCell},
+                  static_cast<IconId>(index), Rgba{1.0F, 1.0F, 1.0F, 1.0F});
+  }
+  return list;
+}
+
+void ExpectIconGolden(
+    const std::string& name, float density,
+    std::unique_ptr<penumbra::desktop::testing::OffscreenPresenter> presenter) {
+  if (presenter == nullptr) {
+    return;
+  }
+  const std::shared_ptr<const FontFace> face =
+      *FontFace::Create(EmbeddedFontData());
+  const std::shared_ptr<UiOverlayBuilder> builder =
+      *UiOverlayBuilder::Create(face, 64);
+  presenter->Get().SetOverlaySource(builder);
+  builder->SetDrawList(IconGrid());
+  ASSERT_TRUE(
+      presenter->Get().Present(penumbra::desktop::PresentRequest{}).ok());
+  absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
+  ASSERT_TRUE(image.ok());
+  EXPECT_TRUE(HasInk(*image));
+  EXPECT_EQ(image->size.width, static_cast<int>(240.0F * density));
+  ExpectGolden(name, *image);
+  presenter->Get().SetOverlaySource(nullptr);
+}
+
+TEST_P(DesktopUiGoldenTest, DrawsEveryDefaultIconFromTheCoverageAtlasAt1x) {
+  penumbra::desktop::testing::OffscreenOptions options;
+  options.logical_size =
+      penumbra::desktop::PixelSize{.width = 240, .height = 128};
+  options.pixel_density = 1.0F;
+  ExpectIconGolden("icons_1x", 1.0F, CreatePresenter(options));
+}
+
+TEST_P(DesktopUiGoldenTest, DrawsEveryDefaultIconFromTheCoverageAtlasAt2x) {
+  penumbra::desktop::testing::OffscreenOptions options;
+  options.logical_size =
+      penumbra::desktop::PixelSize{.width = 240, .height = 128};
+  options.pixel_density = 2.0F;
+  ExpectIconGolden("icons_2x", 2.0F, CreatePresenter(options));
+}
+
+TEST_P(DesktopUiGoldenTest, DrawsEveryDefaultIconFromTheCoverageAtlasAt3x) {
+  penumbra::desktop::testing::OffscreenOptions options;
+  options.logical_size =
+      penumbra::desktop::PixelSize{.width = 240, .height = 128};
+  options.pixel_density = 3.0F;
+  ExpectIconGolden("icons_3x", 3.0F, CreatePresenter(options));
 }
 
 TEST_P(DesktopUiGoldenTest, ReleasesEveryGpuResource) {

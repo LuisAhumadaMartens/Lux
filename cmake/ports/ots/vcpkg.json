@@ -1,0 +1,20 @@
+{
+  "name": "ots",
+  "version": "9.3.0",
+  "description": "OpenType Sanitizer",
+  "homepage": "https://github.com/khaledhosny/ots",
+  "license": "BSD-3-Clause",
+  "dependencies": [
+    "brotli",
+    "woff2",
+    "zlib",
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    }
+  ]
+}

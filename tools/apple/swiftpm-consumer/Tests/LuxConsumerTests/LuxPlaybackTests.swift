@@ -6,24 +6,27 @@ import Network
 import UIKit
 import XCTest
 
-private final class ClipServer: Sendable {
+final class ClipServer: Sendable {
     private let listener: NWListener
     private let clip: Data
+    private let captions: Data
     private let queue = DispatchQueue(label: "cat.lux.tests.clip-server")
 
-    init(clip: Data) throws {
+    init(clip: Data, captions: Data = Data()) throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
         self.clip = clip
+        self.captions = captions
     }
 
     func start() async throws -> String {
         let clip = clip
+        let captions = captions
         let queue = queue
         listener.newConnectionHandler = { connection in
             connection.start(queue: queue)
-            Self.receive(on: connection, buffered: Data(), clip: clip)
+            Self.receive(on: connection, buffered: Data(), clip: clip, captions: captions)
         }
         let listener = listener
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
@@ -49,16 +52,17 @@ private final class ClipServer: Sendable {
         listener.cancel()
     }
 
-    private static func receive(on connection: NWConnection, buffered: Data, clip: Data) {
+    private static func receive(on connection: NWConnection, buffered: Data, clip: Data, captions: Data) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, complete, error in
             var request = buffered
             request.append(data ?? Data())
             if request.range(of: Data("\r\n\r\n".utf8)) != nil {
-                respond(on: connection, to: String(decoding: request, as: UTF8.self), clip: clip)
+                let text = String(decoding: request, as: UTF8.self)
+                respond(on: connection, to: text, clip: text.hasPrefix("GET /captions.vtt ") ? captions : clip)
             } else if complete || error != nil {
                 connection.cancel()
             } else {
-                receive(on: connection, buffered: request, clip: clip)
+                receive(on: connection, buffered: request, clip: clip, captions: captions)
             }
         }
     }

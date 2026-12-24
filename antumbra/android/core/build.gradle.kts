@@ -5,6 +5,14 @@ plugins {
 base.archivesName.set("lux-core")
 
 val repositoryRoot = rootDir.resolve("../..").canonicalFile
+val generatedKotlin = layout.buildDirectory.dir("generated/lux/kotlin")
+
+val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
+    from(repositoryRoot.resolve("antumbra/generated")) {
+        include("Abi.kt", "ErrorCode.kt")
+    }
+    into(generatedKotlin)
+}
 
 android {
     namespace = "cat.lux.core"
@@ -38,6 +46,17 @@ android {
         }
     }
 
+    buildTypes {
+        named("debug") {
+            externalNativeBuild {
+                cmake {
+                    targets += "lux_android_audio_test"
+                    targets += "lux_android_video_test"
+                }
+            }
+        }
+    }
+
     externalNativeBuild {
         cmake {
             path = repositoryRoot.resolve("CMakeLists.txt")
@@ -49,8 +68,19 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    sourceSets.named("main") {
+        kotlin.directories.add("build/generated/lux/kotlin")
+        kotlin.directories.add(repositoryRoot.resolve("penumbra/android/java").path)
+    }
+
     publishing {
         singleVariant("release")
+    }
+}
+
+tasks.configureEach {
+    if (name != syncGeneratedKotlin.name && !name.startsWith("clean")) {
+        dependsOn(syncGeneratedKotlin)
     }
 }
 

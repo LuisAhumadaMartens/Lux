@@ -54,6 +54,15 @@ final class RemoteUITests: XCTestCase {
             remote.press(.left)
             assertFocused(name, in: controls)
         }
+
+        for _ in 0..<2 {
+            for (button, name): (XCUIRemote.Button, String) in [
+                (.right, "volume"), (.right, "settings"), (.left, "volume"), (.left, "mute"),
+            ] {
+                remote.press(button)
+                assertFocused(name, in: controls)
+            }
+        }
     }
 
     func testRemoteClosesSettingsThenControlsThenPlayer() throws {

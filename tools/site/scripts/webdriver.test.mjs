@@ -250,7 +250,8 @@ test("evaluate runs a function with its argument and waits for promises", async 
   assert.equal(await page.evaluate(({ left, right }) => left + right, { left: 2, right: 3 }), 5);
   assert.equal(await page.evaluate(async (value) => value * 2, 21), 42);
   assert.equal(await page.evaluate(() => undefined), null);
-  assert.deepEqual(await page.evaluate("({ nested: [1, 2] })"), { nested: [1, 2] });
+  assert.deepEqual(await page.evaluate(() => ({ nested: [1, 2] })), { nested: [1, 2] });
+  await assert.rejects(page.evaluate("globalThis"), TypeError);
 });
 
 test("evaluate rejects with the page error", async () => {

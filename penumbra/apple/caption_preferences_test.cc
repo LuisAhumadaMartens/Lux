@@ -16,11 +16,13 @@ namespace {
 class FakeCaptionDisplaySource final : public CaptionDisplaySource {
  public:
   [[nodiscard]] CaptionDisplay Read() const override { return display; }
+  [[nodiscard]] CaptionPreferences ReadStyle() const override { return style; }
   void Observe(std::function<void()> callback) override {
     changed = std::move(callback);
   }
 
   CaptionDisplay display = CaptionDisplay::kUnknown;
+  CaptionPreferences style;
   std::function<void()> changed;
 };
 
@@ -65,6 +67,22 @@ TEST(CaptionPreferencesTest, NotifiesTheObserverWhenThePreferenceChanges) {
   source->changed();
   ASSERT_EQ(observer->received.size(), 2U);
   EXPECT_FALSE(observer->received[1].enabled);
+}
+
+TEST(CaptionPreferencesTest, CombinesTheStyleWithTheDisplayType) {
+  const auto source = std::make_shared<FakeCaptionDisplaySource>();
+  source->style.font_size_scale = 2;
+  AppleCaptionPreferences preferences(source);
+  EXPECT_EQ(preferences.Get().font_size_scale, std::optional<double>(2));
+  EXPECT_FALSE(preferences.Get().enabled);
+  const auto observer = std::make_shared<RecordingObserver>();
+  preferences.SetObserver(observer);
+  source->display = CaptionDisplay::kAlwaysOn;
+  source->style.font_size_scale = 1.5;
+  source->changed();
+  ASSERT_EQ(observer->received.size(), 1U);
+  EXPECT_EQ(observer->received[0].font_size_scale, std::optional<double>(1.5));
+  EXPECT_EQ(observer->received[0].enabled, std::optional<bool>(true));
 }
 
 TEST(CaptionPreferencesTest, ReplacingTheObserverStopsTheOldOne) {

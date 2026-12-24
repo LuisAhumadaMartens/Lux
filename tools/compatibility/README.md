@@ -67,9 +67,9 @@ reports to `tools/compatibility/ad-results/`, one file per browser. Then run `py
 and include the regenerated matrix in the same pull request.
 
 The Web column under **Ads** links each browser and profile that passed. **Client-side VAST 4 / VMAP** needs the skip,
-Learn more, break and canary scenarios, plus the keyboard, remote and shortcut scenarios on the desktop profile.
-**Styled fullscreen during ads** needs the fullscreen and canary scenarios. A failed canary withholds every row of its
-profile, because the run could not have seen a masked ad.
+Learn more, break, pod, OMID and canary scenarios, plus the keyboard, remote and shortcut scenarios on the desktop
+profile. **Styled fullscreen during ads** needs the fullscreen, resize and canary scenarios. A failed canary withholds
+every row of its profile, because the run could not have seen a masked ad.
 
 ## Conformance results
 
