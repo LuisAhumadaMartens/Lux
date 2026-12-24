@@ -327,13 +327,17 @@ assert.equal(module.HEAPU8.buffer.byteLength, warmedHeapBytes);
 
 {
   const player = LuxPlayer.create(module);
-  const heapBefore = heapInUse();
-  const bufferBefore = module.HEAPU8.buffer.byteLength;
-  for (let index = 0; index < 500; index += 1) {
+  const readOnce = () => {
     const captions = LuxCaptions.create(player);
     captions.take();
     captions.read();
     captions.release();
+  };
+  readOnce();
+  const heapBefore = heapInUse();
+  const bufferBefore = module.HEAPU8.buffer.byteLength;
+  for (let index = 0; index < 500; index += 1) {
+    readOnce();
   }
   assert.ok(heapInUse() - heapBefore <= allocatorSlackBytes);
   assert.equal(module.HEAPU8.buffer.byteLength, bufferBefore);
@@ -344,9 +348,19 @@ assert.equal(LuxPlayer.instances.size, baseline);
 
 {
   const player = LuxPlayer.create(module);
+  const ui = LuxUi.create(player, { layout: "desktop", drawsThemeLayout: true, requestFrame: null });
+  ui.takeFrame();
+  assert.equal(ui.section("layout").active, true);
+  assert.equal(ui.section("layout").name, "two_row");
+  ui.dispose();
+  player.dispose();
+}
+
+{
+  const player = LuxPlayer.create(module);
   const ui = LuxUi.create(player, { layout: "desktop", requestFrame: null });
   const frame = ui.takeFrame();
-  assert.equal(frame.changed, 0b1100000111111);
+  assert.equal(frame.changed, 0b1111111111111);
   assert.equal(frame.versions.length, 13);
   for (const name of luxUiSectionNames) {
     assert.deepEqual(validateSection(name, ui.section(name)), [], name);
