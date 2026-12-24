@@ -18,6 +18,7 @@
 #include "lux/desktop_ui/glyph_atlas.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/structure.h"
+#include "lux/desktop_ui/system_fallback.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "umbra/player/text_track.h"
 #include "umbra/theme/svg_icon.h"
@@ -36,8 +37,10 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
 
   void SetDrawList(DrawList list,
                    std::shared_ptr<const CaptionFonts> fonts = nullptr);
-  void SetInterfaceFaces(std::shared_ptr<const FontFace> primary,
-                         std::shared_ptr<const FontFace> system);
+  void SetInterfaceFaces(
+      std::shared_ptr<const FontFace> primary,
+      std::shared_ptr<const FontFace> system,
+      std::shared_ptr<const SystemFallback> fallback = nullptr);
   void SetBeforeBuild(std::function<void()> before_build) {
     before_build_ = std::move(before_build);
   }
@@ -102,6 +105,7 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
 
   std::shared_ptr<const FontFace> font_;
   std::shared_ptr<const FontFace> system_font_;
+  std::shared_ptr<const SystemFallback> system_fallback_;
   std::shared_ptr<const CaptionFonts> caption_fonts_;
   GlyphAtlas atlas_;
   IconSet icon_set_;

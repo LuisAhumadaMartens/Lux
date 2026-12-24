@@ -52,7 +52,8 @@ absl::StatusOr<Opened> Open(
 
 absl::StatusOr<InterfaceFonts> BuildInterfaceFonts(
     const std::shared_ptr<const std::vector<std::uint8_t>>& inherited,
-    const std::shared_ptr<const std::vector<std::uint8_t>>& system) {
+    const std::shared_ptr<const std::vector<std::uint8_t>>& system,
+    std::shared_ptr<const SystemFallback> fallback) {
   InterfaceFonts fonts;
   absl::StatusOr<Opened> system_font =
       Open(system == nullptr ? EmbeddedFontData()
@@ -61,6 +62,7 @@ absl::StatusOr<InterfaceFonts> BuildInterfaceFonts(
   if (!system_font.ok()) {
     return system_font.status();
   }
+  system_font->shaper->SetSystemFallback(std::move(fallback));
   fonts.system_face = system_font->face;
   if (inherited == nullptr) {
     fonts.face = system_font->face;
