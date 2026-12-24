@@ -30,7 +30,7 @@ add_executable(icon_atlas_benchmark icon_atlas_benchmark.cc)
 target_compile_definitions(icon_atlas_benchmark PRIVATE
   LUX_OFFICIAL_THEMES="${PROJECT_SOURCE_DIR}/themes")
 target_link_libraries(icon_atlas_benchmark PRIVATE
-  lux::desktop_ui umbra::theme absl::str_format benchmark::benchmark_main)
+  lux::desktop_ui umbra::theme absl::strings benchmark::benchmark_main)
 lux_target_options(icon_atlas_benchmark)
 add_test(NAME icon_atlas_benchmark
   COMMAND icon_atlas_benchmark --benchmark_min_time=0.01s)

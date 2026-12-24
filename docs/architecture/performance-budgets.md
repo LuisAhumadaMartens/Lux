@@ -143,14 +143,14 @@ The two limits come from the desktop budgets of
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md), not from twice the
 baseline: activating an embedded theme takes at most 4 ms with its icon atlas, and animation at most 0.5 ms of
 processor time a frame. Both benchmarks use four pixels per unit, the atlas of a display at twice the standard
-density. `icon_atlas_benchmark` also reports two and eight pixels per unit. On 2026-12-24, with a load average above
-25 on the reference Mac, the atlas took 374, 913 and 2618 microseconds and the redraw 178, 388 and 815 microseconds
-at two, four and eight pixels per unit. The redraw is therefore over 0.5 ms on a display at three or four times the
-standard density.
+density. `icon_atlas_benchmark` also reports two and eight pixels per unit. On 2026-12-24, with a load average of about
+8 on the reference Mac, the atlas took 296, 668 and 1975 microseconds and the redraw 113, 231 and 474 microseconds at
+two, four and eight pixels per unit. Before stroked lines formed single rings, the same redraw took 896, 2784 and 6860
+microseconds. With a load average near 40 the redraw at eight pixels per unit exceeded 0.5 ms.
 
 The atlas budget covers the rasterising share of activation. `ActivateDefaultTheme` also resolves the `classic`
-theme from its folder files through `ThemeResolver`, as a theme loaded at run time would, and measured 6069
-microseconds, of which creating the resolver is about 5000. That is over 4 ms, and no budget gates it: an embedded
+theme from its folder files through `ThemeResolver`, as a theme loaded at run time would. It measured between 4.1 and
+5.9 ms from run to run, mostly spent creating the resolver. That can exceed 4 ms, and no budget gates it: an embedded
 theme is meant to arrive already resolved.
 
 ### Time to first frame

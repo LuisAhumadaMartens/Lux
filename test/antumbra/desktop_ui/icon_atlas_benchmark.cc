@@ -7,8 +7,9 @@
 #include <vector>
 
 #include "absl/status/statusor.h"
-#include "absl/strings/str_format.h"
+#include "absl/strings/str_cat.h"
 #include "benchmark/benchmark.h"
+#include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/icons.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/folder.h"
@@ -34,21 +35,21 @@ Point Polar(double radius, double angle) {
 std::string MorphingPart() {
   const double step = 2 * std::numbers::pi / kMorphCurves;
   const Point start = Polar(10, 0);
-  std::string path = absl::StrFormat("M %.3f %.3f", start.x, start.y);
+  std::string path = absl::StrCat("M ", start.x, " ", start.y);
   for (int i = 0; i < kMorphCurves; ++i) {
     const double from = i * step;
     const double bulge = i % 2 == 0 ? 11.5 : 6.5;
     const Point first = Polar(bulge, from + (step / 3));
     const Point second = Polar(bulge, from + (2 * step / 3));
     const Point end = Polar(10, from + step);
-    absl::StrAppendFormat(&path, " C %.3f %.3f %.3f %.3f %.3f %.3f", first.x,
-                          first.y, second.x, second.y, end.x, end.y);
+    absl::StrAppend(&path, " C ", first.x, " ", first.y, " ", second.x, " ",
+                    second.y, " ", end.x, " ", end.y);
   }
-  return absl::StrFormat(
-      R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">)"
-      R"(<path d="%s Z" fill="currentColor" stroke="currentColor" )"
-      R"(stroke-width="1" stroke-linejoin="round"/></svg>)",
-      path);
+  return absl::StrCat(
+      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='",
+      path,
+      " Z' fill='currentColor' stroke='currentColor' stroke-width='1' "
+      "stroke-linejoin='round'/></svg>");
 }
 
 void BuildDefaultIconAtlas(benchmark::State& state) {
@@ -58,7 +59,7 @@ void BuildDefaultIconAtlas(benchmark::State& state) {
     return;
   }
   const int pixels_per_unit = static_cast<int>(state.range(0));
-  for (auto _ : state) {
+  while (state.KeepRunning()) {
     absl::StatusOr<IconCoverageAtlas> atlas =
         IconCoverageAtlas::Create(**icons, pixels_per_unit);
     if (!atlas.ok()) {
@@ -84,7 +85,7 @@ void ActivateDefaultTheme(benchmark::State& state) {
     return;
   }
   const int pixels_per_unit = static_cast<int>(state.range(0));
-  for (auto _ : state) {
+  while (state.KeepRunning()) {
     diagnostics.clear();
     const std::unique_ptr<umbra::theme::ThemeResolver> resolver =
         umbra::theme::ThemeResolver::Create(
@@ -119,7 +120,7 @@ void RedrawMorphingPart(benchmark::State& state) {
     state.SkipWithError("the atlas cannot be built");
     return;
   }
-  for (auto _ : state) {
+  while (state.KeepRunning()) {
     if (!atlas->Redraw(IconId::kPlay, *part).ok()) {
       state.SkipWithError("the part cannot be drawn");
       return;

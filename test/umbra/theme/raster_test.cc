@@ -692,8 +692,12 @@ TEST(RasteriseIcon, RoundStrokesCoverExactlyThePointsNearTheirLine) {
       for (int x = 0; x < kCanvas; ++x) {
         const double distance =
             Measure(points, closed, {.x = x + 0.5, .y = y + 0.5}, half, 0).line;
-        holes += distance <= half - kPixelReach && At(bitmap, x, y) != 255;
-        strays += distance >= half + kPixelReach && At(bitmap, x, y) != 0;
+        const bool hole =
+            distance <= half - kPixelReach && At(bitmap, x, y) != 255;
+        const bool stray =
+            distance >= half + kPixelReach && At(bitmap, x, y) != 0;
+        holes += hole ? 1 : 0;
+        strays += stray ? 1 : 0;
       }
     }
     EXPECT_EQ(holes, 0) << "sample " << sample;
@@ -717,9 +721,11 @@ TEST(RasteriseIcon, AngledJoinsLeaveNoHolesInAnySegment) {
       for (int x = 0; x < kCanvas; ++x) {
         const Nearest nearest = Measure(
             points, closed, {.x = x + 0.5, .y = y + 0.5}, half, kPixelReach);
-        holes += nearest.in_body && At(bitmap, x, y) != 255;
-        strays +=
+        const bool hole = nearest.in_body && At(bitmap, x, y) != 255;
+        const bool stray =
             nearest.line >= (4 * half) + kPixelReach && At(bitmap, x, y) != 0;
+        holes += hole ? 1 : 0;
+        strays += stray ? 1 : 0;
       }
     }
     EXPECT_EQ(holes, 0) << "sample " << sample;

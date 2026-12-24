@@ -23,6 +23,7 @@ struct Edge {
 struct Crossing {
   double x;
   const Edge* edge;
+  int direction;
 };
 
 std::vector<Edge> BuildEdges(const Rings& rings, int height) {
@@ -86,11 +87,11 @@ class RowAccumulator {
 
   void Flush(std::span<float> row) {
     float run = 0;
-    for (int x = first_; x <= std::min(last_, width_ - 1); ++x) {
-      run += runs_[x];
-      row[x] = std::clamp(partial_[x] + run, 0.0F, 1.0F);
-    }
     for (int x = first_; x <= last_; ++x) {
+      run += runs_[x];
+      if (x < width_) {
+        row[x] = std::clamp(partial_[x] + run, 0.0F, 1.0F);
+      }
       partial_[x] = 0;
       runs_[x] = 0;
     }
@@ -129,7 +130,8 @@ void Advance(std::vector<Crossing>& active, double y) {
     const Edge& edge = *crossing.edge;
     if (edge.bottom > y) {
       active[kept++] = {.x = edge.x_at_top + ((y - edge.top) * edge.slope),
-                        .edge = &edge};
+                        .edge = &edge,
+                        .direction = crossing.direction};
     }
   }
   active.resize(kept);
@@ -143,7 +145,7 @@ bool AccumulateSpans(const std::vector<Crossing>& crossings, FillRule rule,
   double from = 0;
   int winding = 0;
   for (const Crossing& crossing : crossings) {
-    winding += rule == FillRule::kNonZero ? crossing.edge->direction : 1;
+    winding += rule == FillRule::kNonZero ? crossing.direction : 1;
     const bool now =
         rule == FillRule::kNonZero ? winding != 0 : (winding & 1) != 0;
     if (now == inside) {
@@ -178,7 +180,8 @@ void ScanRings(const Rings& rings, FillRule rule, int width, int height,
     for (int sub = 0; sub < kRasterSubScanlines; ++sub) {
       const double y = row + ((sub + 0.5) / kRasterSubScanlines);
       while (next < edges.size() && edges[next].top <= y) {
-        active.push_back({.x = 0, .edge = &edges[next++]});
+        const Edge& edge = edges[next++];
+        active.push_back({.x = 0, .edge = &edge, .direction = edge.direction});
       }
       Advance(active, y);
       if (AccumulateSpans(active, rule, accumulator)) {

@@ -366,7 +366,7 @@ budgets:
     owner: LuisAhumadaMartens
     gate: device
     source: benchmark:icon_atlas_benchmark:BuildDefaultIconAtlas/4
-    baseline: 913000
+    baseline: 668000
     baselined: "2026-12-24"
     limit: 4000000
   - id: bench-icon-redraw-24-curve
@@ -379,7 +379,7 @@ budgets:
     owner: LuisAhumadaMartens
     gate: device
     source: benchmark:icon_atlas_benchmark:RedrawMorphingPart/4
-    baseline: 388000
+    baseline: 231000
     baselined: "2026-12-24"
     limit: 500000
   - id: size-lux-cli-macos
