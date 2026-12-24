@@ -7,6 +7,7 @@ class ClassifyAndroidTest(unittest.TestCase):
     def test_android_and_engine_paths_select_the_android_jobs(self):
         for path in (".github/workflows/android.yml", "antumbra/android/core/build.gradle.kts",
                      "antumbra/apps/android-sample/build.gradle.kts",
+                     "antumbra/generated/Abi.kt",
                      "tools/android/check_elf_alignment.py", "tools/android/emulator_tests.py",
                      "test/android/CMakeLists.txt", "test/umbra/base/json_test.cc",
                      "test/umbra/settings/parser_test.cc", "test/umbra_base_smoke_test.cc",
