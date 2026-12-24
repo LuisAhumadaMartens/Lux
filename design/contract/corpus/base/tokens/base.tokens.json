@@ -97,6 +97,17 @@
       }
     },
     "surface": {
+      "backdrop": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
       "base": {
         "$type": "color",
         "$value": {
