@@ -23,7 +23,7 @@ final class LuxUIBindingTests: XCTestCase {
         let frame = try ui.takeFrame()
         XCTAssertEqual(
             frame.changedSections,
-            [.controls, .menu, .seekBar, .focus, .announcements, .modes, .layout, .progress])
+            [.controls, .menu, .seekBar, .focus, .announcements, .modes, .layout, .progress, .animation])
         XCTAssertEqual(frame.versions.count, LuxUISection.allCases.count)
         let second = try ui.takeFrame()
         XCTAssertTrue(second.changedSections.isEmpty)

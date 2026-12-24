@@ -16,9 +16,11 @@
 #include <variant>
 #include <vector>
 
+#include "absl/status/statusor.h"
 #include "penumbra/interface/media_time.h"
 #include "umbra/ads/provider.h"
 #include "umbra/ads_ui/ad_ui_translator.h"
+#include "umbra/base/json.h"
 #include "umbra/base/tick_clock.h"
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/c_api.h"
@@ -33,6 +35,7 @@
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/ui/animation.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
@@ -51,7 +54,7 @@ struct TailSection {
   std::string (*json)(const umbra::ui::ViewModel&);
 };
 
-constexpr std::array<TailSection, 2> kTailSections{
+constexpr std::array<TailSection, 3> kTailSections{
     {{.id = LUX_UI_SECTION_LAYOUT,
       .version =
           [](const umbra::ui::ViewModel& view) { return view.layout.version; },
@@ -61,7 +64,13 @@ constexpr std::array<TailSection, 2> kTailSections{
           [](const umbra::ui::ViewModel& view) {
             return view.progress.version;
           },
-      .json = &umbra::ui::ProgressSectionToJson}}};
+      .json = &umbra::ui::ProgressSectionToJson},
+     {.id = LUX_UI_SECTION_ANIMATION,
+      .version =
+          [](const umbra::ui::ViewModel& view) {
+            return view.animations.version;
+          },
+      .json = &umbra::ui::AnimationSectionToJson}}};
 
 constexpr std::size_t kThemeFirst = LUX_UI_VIEW_MODEL_SECTION_COUNT;
 constexpr std::size_t kThemeEnd =
@@ -582,6 +591,47 @@ std::shared_ptr<const umbra::theme::ThemeLayout> SelectThemeLayout(
       diagnostics);
 }
 
+std::uint16_t SlotBits(const umbra::base::JsonValue* names) {
+  std::uint16_t bits = 0;
+  if (names == nullptr) {
+    return bits;
+  }
+  const auto* array = std::get_if<umbra::base::JsonValue::Array>(&names->value);
+  if (array == nullptr) {
+    return bits;
+  }
+  for (const umbra::base::JsonValue& name : *array) {
+    const auto* text = std::get_if<std::string>(&name.value);
+    if (text == nullptr) {
+      continue;
+    }
+    if (const std::optional<umbra::ui::AnimationSlot> slot =
+            umbra::ui::AnimationSlotNamed(*text)) {
+      bits |= umbra::ui::AnimationSlotBit(*slot);
+    }
+  }
+  return bits;
+}
+
+umbra::ui::UiConfig ThemedConfig(const UiContext& context,
+                                 umbra::ui::UiConfig config) {
+  config.theme_layout = context.theme_layout;
+  if (context.theme.feed == nullptr) {
+    return config;
+  }
+  const absl::StatusOr<umbra::base::JsonValue> animations =
+      umbra::base::ParseJson(
+          context.theme.published.at(static_cast<std::size_t>(
+              umbra::theme::ThemeSection::kAnimations)),
+          umbra::base::JsonLimits{});
+  if (animations.ok()) {
+    config.animated_slots = SlotBits(animations->Find("slots"));
+    config.reduced_animation_slots =
+        SlotBits(animations->Find("reduced_slots"));
+  }
+  return config;
+}
+
 void PublishTheme(ThemeState& theme) {
   const umbra::theme::SectionBodies& next = theme.feed->Bodies();
   for (std::size_t index = 0; index < next.size(); ++index) {
@@ -618,8 +668,7 @@ void ApplyConfig(UiContext& context, umbra::ui::UiConfig config) {
       notify = ApplyTheme(context, *palette, contexts);
     }
   }
-  config.theme_layout = context.theme_layout;
-  context.driver->SetConfig(std::move(config));
+  context.driver->SetConfig(ThemedConfig(context, std::move(config)));
   if (notify && context.notify) {
     context.notify();
   }
@@ -681,10 +730,10 @@ lux_status AttachUiTheme(lux_ui_handle ui,
   context->theme_layout = std::move(layout);
   context->applied = contexts;
   PublishTheme(context->theme);
-  umbra::ui::UiConfig config = umbra::player_ui::UiConfigFromSettings(
-      *context->source, context->layout, context->right_to_left);
-  config.theme_layout = context->theme_layout;
-  context->driver->SetConfig(std::move(config));
+  context->driver->SetConfig(ThemedConfig(
+      *context,
+      umbra::player_ui::UiConfigFromSettings(*context->source, context->layout,
+                                             context->right_to_left)));
   return LUX_STATUS_OK;
 }
 
@@ -739,8 +788,9 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
   context->adapter =
       std::make_unique<umbra::player_ui::PlayerUiAdapter>(*bridge.player);
   umbra::ui::UiDriver::Options options;
-  options.config = umbra::player_ui::UiConfigFromSettings(
-      *bridge.player, *layout, config->right_to_left != 0);
+  options.config = ThemedConfig(
+      *context, umbra::player_ui::UiConfigFromSettings(
+                    *bridge.player, *layout, config->right_to_left != 0));
   options.post_delayed_task = [post = std::move(bridge.post_task)](
                                   std::function<void()> task,
                                   umbra::ui::Micros delay_us) {
@@ -882,7 +932,9 @@ lux_status lux_ui_report_contexts(lux_ui_handle ui,
     }
   }
   context.reported = reported;
-  return LUX_STATUS_OK;
+  context.driver->Dispatch(umbra::ui::EngineEvent{
+      umbra::ui::SystemMotionChanged{.reduced = reported->reduced_motion}});
+  return umbra::c_api::internal::PumpPlayer(context.player);
 }
 
 lux_status lux_ui_report_ad_event(lux_ui_handle ui,

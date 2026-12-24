@@ -41,6 +41,15 @@ class AnimationSlots : public testing::Test {
   Harness harness_;
 };
 
+TEST(AnimationSlotNames, ResolveBackToTheirSlot) {
+  for (std::size_t index = 0; index < kAnimationSlotCount; ++index) {
+    const auto slot = static_cast<AnimationSlot>(index);
+    EXPECT_EQ(AnimationSlotNamed(AnimationSlotName(slot)), slot);
+  }
+  EXPECT_EQ(AnimationSlotNamed("controls"), std::nullopt);
+  EXPECT_EQ(AnimationSlotNamed(""), std::nullopt);
+}
+
 TEST(AnimationSlotNames, FollowTheContract) {
   EXPECT_EQ(AnimationSlotName(AnimationSlot::kControlsShow), "controls.show");
   EXPECT_EQ(AnimationSlotName(AnimationSlot::kControlsHide), "controls.hide");

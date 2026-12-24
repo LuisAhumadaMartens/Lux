@@ -19,7 +19,7 @@ export declare const LuxUiThemeSection: Readonly<{
   THEME_SURFACES: 10;
 }>;
 
-export declare const LuxUiViewSection: Readonly<{ LAYOUT: 11; PROGRESS: 12 }>;
+export declare const LuxUiViewSection: Readonly<{ LAYOUT: 11; PROGRESS: 12; ANIMATION: 13 }>;
 
 export declare const LuxUiScheme: Readonly<{ DARK: 0; LIGHT: 1 }>;
 
@@ -149,7 +149,8 @@ export type LuxUiLayoutKind = LuxUiLayoutName | (typeof LuxUiLayout)[keyof typeo
 export type LuxUiPresentationName = keyof typeof LuxUiPresentation;
 export type LuxUiPresentationKind = LuxUiPresentationName | (typeof LuxUiPresentation)[LuxUiPresentationName];
 export type LuxUiSectionName =
-  | "controls" | "menu" | "seek_bar" | "focus" | "announcements" | "modes" | "layout" | "progress";
+  | "controls" | "menu" | "seek_bar" | "focus" | "announcements" | "modes" | "layout" | "progress"
+  | "animation";
 export type LuxUiSectionIndex =
   | (typeof LuxUiSection)[keyof typeof LuxUiSection]
   | (typeof LuxUiViewSection)[keyof typeof LuxUiViewSection];
@@ -342,7 +343,38 @@ export interface LuxUiProgressSection {
   readonly time_toggle: boolean;
 }
 
+export type LuxUiAnimationSlot =
+  | "controls.show" | "controls.hide" | "loading" | "buffering" | "playPause" | "volume"
+  | "captionsToggle" | "fullscreenToggle" | "seek" | "scrub" | "error";
+
+export interface LuxUiAnimationStart {
+  readonly sequence: number;
+  readonly slot: LuxUiAnimationSlot;
+  readonly direction: "forwards" | "backwards";
+  readonly mirrored: boolean;
+  readonly at_end: boolean;
+  readonly reduced: boolean;
+  readonly at_us: number;
+  readonly control: string | null;
+  readonly from: string;
+  readonly to: string;
+}
+
+export interface LuxUiAnimationLoop {
+  readonly slot: LuxUiAnimationSlot;
+  readonly static_icon: boolean;
+  readonly reduced: boolean;
+}
+
+export interface LuxUiAnimationSection {
+  readonly version: number;
+  readonly give_way: boolean;
+  readonly starts: readonly LuxUiAnimationStart[];
+  readonly loops: readonly LuxUiAnimationLoop[];
+}
+
 export interface LuxUiSections {
+  readonly animation: LuxUiAnimationSection;
   readonly layout: LuxUiLayoutSection;
   readonly progress: LuxUiProgressSection;
   readonly controls: LuxUiControlsSection;

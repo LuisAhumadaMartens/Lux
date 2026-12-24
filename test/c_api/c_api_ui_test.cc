@@ -42,6 +42,7 @@
 #include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
+#include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 
 extern "C" int RunCUiConsumer(lux_handle player);
@@ -49,9 +50,9 @@ extern "C" int RunCUiConsumer(lux_handle player);
 namespace {
 
 constexpr uint32_t kAllSections = (1U << LUX_UI_VIEW_MODEL_SECTION_COUNT) - 1U;
-constexpr uint32_t kFullFrameSections = kAllSections |
-                                        (1U << LUX_UI_SECTION_LAYOUT) |
-                                        (1U << LUX_UI_SECTION_PROGRESS);
+constexpr uint32_t kFullFrameSections =
+    kAllSections | (1U << LUX_UI_SECTION_LAYOUT) |
+    (1U << LUX_UI_SECTION_PROGRESS) | (1U << LUX_UI_SECTION_ANIMATION);
 constexpr uint32_t kViewModelFrameSize =
     static_cast<uint32_t>(offsetof(lux_ui_frame, section_versions) +
                           (LUX_UI_VIEW_MODEL_SECTION_COUNT * sizeof(uint64_t)));
@@ -1229,6 +1230,29 @@ class CApiUiThemeTest : public CApiUiTest {
                                        umbra::theme::Selection{}, diagnostics);
   }
 
+  static void ShowControlsAgain(lux_ui_handle ui) {
+    umbra::ui::UiDriver* driver = umbra::c_api::testing::FindUiDriver(ui);
+    ASSERT_NE(driver, nullptr);
+    driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::LoadStarted{}});
+    driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::CanPlay{}});
+    driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PlaybackStarted{}});
+    const lux_ui_intent hide = Intent(LUX_UI_INTENT_HIDE_CONTROLS);
+    ASSERT_EQ(lux_ui_dispatch(ui, &hide), LUX_STATUS_OK);
+    Take(ui);
+    const lux_ui_intent show = Intent(LUX_UI_INTENT_SHOW_CONTROLS);
+    ASSERT_EQ(lux_ui_dispatch(ui, &show), LUX_STATUS_OK);
+  }
+
+  static const Json* StartOf(const Json& section, std::string_view slot) {
+    const Json* found = nullptr;
+    for (const Json& start : ArrayOf(section.Find("starts"))) {
+      if (StringOf(start.Find("slot")) == slot) {
+        found = &start;
+      }
+    }
+    return found;
+  }
+
   static void Attach(lux_ui_handle ui) {
     std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed();
     ASSERT_NE(feed, nullptr);
@@ -1241,6 +1265,21 @@ class CApiUiThemeTest : public CApiUiTest {
         umbra::base::ParseJson(text, umbra::base::JsonLimits{});
     EXPECT_TRUE(parsed.ok()) << text;
     return parsed.ok() ? *std::move(parsed) : Json{};
+  }
+
+  static const Json::Array& ArrayOf(const Json* value) {
+    static const Json::Array kEmpty;
+    const auto* array =
+        value == nullptr ? nullptr : std::get_if<Json::Array>(&value->value);
+    EXPECT_NE(array, nullptr);
+    return array == nullptr ? kEmpty : *array;
+  }
+
+  static bool BoolOf(const Json* value) {
+    const bool* flag =
+        value == nullptr ? nullptr : std::get_if<bool>(&value->value);
+    EXPECT_NE(flag, nullptr);
+    return flag != nullptr && *flag;
   }
 
   static std::string StringOf(const Json* value) {
@@ -1529,6 +1568,137 @@ TEST_F(CApiUiThemeTest, TheAnimationAndSurfaceSectionsCrossTheAbi) {
   EXPECT_EQ(StringOf(surfaces.Find("surfaces")->Find("dock")->Find("filter")),
             "frost");
   EXPECT_NE(surfaces.Find("filters")->Find("frost"), nullptr);
+}
+
+TEST_F(CApiUiThemeTest, WithoutAThemeTheAnimationSectionSchedulesNothing) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  ShowControlsAgain(ui);
+  const lux_ui_frame frame = Take(ui);
+  EXPECT_EQ(frame.changed_sections & Bit(LUX_UI_SECTION_ANIMATION), 0U);
+  const Json section = Parsed(Read(ui, LUX_UI_SECTION_ANIMATION));
+  EXPECT_TRUE(ArrayOf(section.Find("starts")).empty());
+  EXPECT_TRUE(ArrayOf(section.Find("loops")).empty());
+}
+
+TEST_F(CApiUiThemeTest, AnAttachedThemeSchedulesTheSlotsItAnimates) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  Take(ui);
+  ShowControlsAgain(ui);
+  const lux_ui_frame frame = Take(ui);
+  EXPECT_NE(frame.changed_sections & Bit(LUX_UI_SECTION_ANIMATION), 0U);
+  const Json section = Parsed(Read(ui, LUX_UI_SECTION_ANIMATION));
+  EXPECT_EQ(NumberOf(section.Find("version")),
+            static_cast<double>(Version(frame, LUX_UI_SECTION_ANIMATION)));
+  const Json* show = StartOf(section, "controls.show");
+  ASSERT_NE(show, nullptr);
+  EXPECT_FALSE(BoolOf(show->Find("at_end")));
+  EXPECT_FALSE(BoolOf(show->Find("reduced")));
+  EXPECT_EQ(StartOf(section, "controls.hide"), nullptr);
+}
+
+TEST_F(CApiUiThemeTest, AReportedMotionPreferenceAppliesAtTheNextSlotStart) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  Take(ui);
+  lux_ui_contexts contexts = Contexts();
+  contexts.motion = LUX_UI_MOTION_REDUCED;
+  ASSERT_EQ(lux_ui_report_contexts(ui, &contexts), LUX_STATUS_OK);
+  ShowControlsAgain(ui);
+  Take(ui);
+  Json section = Parsed(Read(ui, LUX_UI_SECTION_ANIMATION));
+  const Json* show = StartOf(section, "controls.show");
+  ASSERT_NE(show, nullptr);
+  EXPECT_TRUE(BoolOf(show->Find("reduced")));
+  EXPECT_FALSE(BoolOf(show->Find("at_end")));
+  ASSERT_EQ(lux_ui_notify_presentation(ui, LUX_UI_PRESENTATION_FULLSCREEN),
+            LUX_STATUS_OK);
+  Take(ui);
+  section = Parsed(Read(ui, LUX_UI_SECTION_ANIMATION));
+  const Json* toggle = StartOf(section, "fullscreenToggle");
+  ASSERT_NE(toggle, nullptr);
+  EXPECT_TRUE(BoolOf(toggle->Find("at_end")));
+  EXPECT_FALSE(BoolOf(toggle->Find("reduced")));
+
+  contexts.motion = LUX_UI_MOTION_FULL;
+  ASSERT_EQ(lux_ui_report_contexts(ui, &contexts), LUX_STATUS_OK);
+  ASSERT_EQ(lux_ui_notify_presentation(ui, LUX_UI_PRESENTATION_INLINE),
+            LUX_STATUS_OK);
+  Take(ui);
+  section = Parsed(Read(ui, LUX_UI_SECTION_ANIMATION));
+  toggle = StartOf(section, "fullscreenToggle");
+  ASSERT_NE(toggle, nullptr);
+  EXPECT_FALSE(BoolOf(toggle->Find("at_end")));
+}
+
+TEST_F(CApiUiThemeTest, AMotionPreferenceReportedBeforeTheThemeIsKept) {
+  const lux_ui_handle ui = CreateUi();
+  lux_ui_contexts contexts = Contexts();
+  contexts.motion = LUX_UI_MOTION_REDUCED;
+  ASSERT_EQ(lux_ui_report_contexts(ui, &contexts), LUX_STATUS_OK);
+  Attach(ui);
+  Take(ui);
+  ShowControlsAgain(ui);
+  Take(ui);
+  const Json section = Parsed(Read(ui, LUX_UI_SECTION_ANIMATION));
+  const Json* show = StartOf(section, "controls.show");
+  ASSERT_NE(show, nullptr);
+  EXPECT_TRUE(BoolOf(show->Find("reduced")));
+}
+
+TEST_F(CApiUiThemeTest, TheMotionSettingOverridesTheMotionOfSlotStarts) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  lux_ui_contexts contexts = Contexts();
+  contexts.motion = LUX_UI_MOTION_REDUCED;
+  ASSERT_EQ(lux_ui_report_contexts(ui, &contexts), LUX_STATUS_OK);
+  SetApp("ui.motion.reduce", "never");
+  Take(ui);
+  ShowControlsAgain(ui);
+  Take(ui);
+  const Json section = Parsed(Read(ui, LUX_UI_SECTION_ANIMATION));
+  const Json* show = StartOf(section, "controls.show");
+  ASSERT_NE(show, nullptr);
+  EXPECT_FALSE(BoolOf(show->Find("reduced")));
+  EXPECT_FALSE(BoolOf(show->Find("at_end")));
+}
+
+TEST_F(CApiUiThemeTest, ALoopWithoutAReducedFormShowsItsStaticIcon) {
+  const lux_ui_handle ui = CreateUi();
+  std::unique_ptr<umbra::theme::ThemeFeed> feed =
+      MakeFeed(R"("animations": {)",
+               R"("animations": {"loading": {"duration_ms": 1200, "tracks": [)"
+               R"({"target": "icon", "property": "rotate", "keyframes": [)"
+               R"({"at": 0, "value": 0}, {"at": 1, "value": 360}]}]},)");
+  ASSERT_NE(feed, nullptr);
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
+            LUX_STATUS_OK);
+  umbra::ui::UiDriver* driver = umbra::c_api::testing::FindUiDriver(ui);
+  ASSERT_NE(driver, nullptr);
+  driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::LoadStarted{}});
+  const auto* loading =
+      std::get_if<umbra::ui::playback::Loading>(&driver->State().playback);
+  ASSERT_NE(loading, nullptr);
+  driver->Dispatch(umbra::ui::TimerFired{.kind = umbra::ui::TimerKind::kSpinner,
+                                         .generation = loading->timer});
+  Take(ui);
+  Json section = Parsed(Read(ui, LUX_UI_SECTION_ANIMATION));
+  ASSERT_EQ(ArrayOf(section.Find("loops")).size(), 1U);
+  EXPECT_EQ(StringOf(ArrayOf(section.Find("loops")).at(0).Find("slot")),
+            "loading");
+  EXPECT_FALSE(
+      BoolOf(ArrayOf(section.Find("loops")).at(0).Find("static_icon")));
+
+  lux_ui_contexts contexts = Contexts();
+  contexts.motion = LUX_UI_MOTION_REDUCED;
+  ASSERT_EQ(lux_ui_report_contexts(ui, &contexts), LUX_STATUS_OK);
+  const lux_ui_frame frame = Take(ui);
+  EXPECT_NE(frame.changed_sections & Bit(LUX_UI_SECTION_ANIMATION), 0U);
+  section = Parsed(Read(ui, LUX_UI_SECTION_ANIMATION));
+  ASSERT_EQ(ArrayOf(section.Find("loops")).size(), 1U);
+  EXPECT_TRUE(BoolOf(ArrayOf(section.Find("loops")).at(0).Find("static_icon")));
+  EXPECT_FALSE(BoolOf(ArrayOf(section.Find("loops")).at(0).Find("reduced")));
 }
 
 TEST_F(CApiUiThemeTest, APinnedFrameKeepsItsPaletteWhileTheGamutChanges) {

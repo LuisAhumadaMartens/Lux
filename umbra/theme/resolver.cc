@@ -797,6 +797,12 @@ class Resolution {
     theme->contexts = selection_->contexts;
     theme->options = options_;
     theme->animations = std::move(animations);
+    for (const auto& [slot, animation] : data_->animations) {
+      theme->animated_slots.push_back(slot);
+      if (animation.reduced.has_value()) {
+        theme->reduced_animation_slots.push_back(slot);
+      }
+    }
     theme->icons = data_->icons;
     theme->settings = data_->settings;
     for (const auto& [name, value] : options_) {

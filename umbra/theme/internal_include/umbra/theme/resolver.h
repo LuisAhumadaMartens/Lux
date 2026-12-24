@@ -71,6 +71,8 @@ struct ResolvedTheme {
   std::map<std::string, ResolvedToken> tokens;
   std::map<std::string, base::JsonValue> settings;
   std::map<std::string, ResolvedAnimation> animations;
+  std::vector<std::string> animated_slots;
+  std::vector<std::string> reduced_animation_slots;
   std::map<std::string, ResolvedFilterStack> filters;
   std::map<std::string, ResolvedSurface> surfaces;
   std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
