@@ -35,6 +35,27 @@ Errors have the shape that [the JNI bindings](android-jni.md) describe.
   `play()` result otherwise. `close()` cancels it. The request identifiers from 2^62 up belong to this call, and
   `play(requestId)` rejects them.
 
+## Tracks and cues
+
+`audioTracks`, `videoTracks` and `textTracks` return snapshots, so read them again after the matching track event.
+`selectAudioTrack`, `selectVideoTrack` and `clearVideoTrackSelection` return whether the request was accepted.
+
+A text track is addressed by its position in `textTracks`, which `addTextTrack` and `addTextTrackFromUrl` return.
+The positions change when a new source replaces the tracks. `setTextTrackMode`, `activeCues`, `cues`, `addCue`,
+`addBitmapCue` and `removeCue` take that position. A `LuxTextCue` or `LuxBitmapCue` without an `id` receives one,
+and `addCue` and `addBitmapCue` return `null` when the track rejects the cue. `cues` lists styled cues only.
+`addTextTrackFromUrl` throws with `LuxStatus.Unsupported` while the port has no HTTP transport.
+
+## Ad breaks, timed metadata and captions
+
+The `set…AdBreaks` calls, `reportClientSideAdBreak`, `endClientSideAdBreak`, `adBreaks`, `currentAdBreak`,
+`canSkipAdBreak` and `skipAdBreak` mirror the C API. `currentAdBreakTime` is `NaN` outside a break.
+
+`adRestrictions` and `timedMetadata` are cold flows. Lux records these items only while at least one collector is
+active, and both flows complete when the player closes.
+
+`takeCaptionFrame()` returns the caption frame as JSON when it changed since the last call, and `null` otherwise.
+
 ## Lifecycle
 
 `LuxLifecycleObserver` is optional. Add it to a `LifecycleOwner` to pause at `onStop`, subject to
