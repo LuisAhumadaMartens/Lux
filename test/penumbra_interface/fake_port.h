@@ -71,6 +71,7 @@ struct InstanceBudget {
   size_t created = 0;
   FakePlayer* latest = nullptr;
   std::vector<absl::Status> create_failures;
+  std::vector<absl::Status> first_seek_failures;
   absl::AnyInvocable<void() noexcept> on_player_destroyed;
 };
 
@@ -364,6 +365,9 @@ class FakePort : public Port {
   void SetMayRefuseStart(bool may_refuse_start) {
     may_refuse_start_ = may_refuse_start;
   }
+  void SetPlaybackRates(PlaybackRateSupport playback_rates) {
+    playback_rates_ = playback_rates;
+  }
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(
       PlayerConfig config, std::shared_ptr<PlayerCallbacks> callbacks) override;
   FakePlayer* LatestPlayer() const { return budget_->latest; }
@@ -371,6 +375,9 @@ class FakePort : public Port {
   size_t ActivePlayers() const { return budget_->active; }
   void FailNextCreate(absl::Status status) {
     budget_->create_failures.push_back(std::move(status));
+  }
+  void FailNextPlayerSeek(absl::Status status) {
+    budget_->first_seek_failures.push_back(std::move(status));
   }
   void OnPlayerDestroyed(absl::AnyInvocable<void() noexcept> callback) {
     budget_->on_player_destroyed = std::move(callback);
@@ -445,6 +452,7 @@ class FakePort : public Port {
   DeviceMemorySignals device_memory_;
   std::optional<TimeDelta> truncation_guard_;
   bool may_refuse_start_ = false;
+  PlaybackRateSupport playback_rates_;
   bool deferred_end_reports_ = false;
   FakeUrlPlayerHost url_players_;
   mutable std::mutex hooks_mutex_;

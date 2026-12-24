@@ -186,6 +186,18 @@ MediaErrorCode MediaErrorFor(const base::ErrorDetail& detail) {
 
 bool SameRate(double a, double b) { return !(a < b) && !(a > b); }
 
+penumbra::PlaybackRateSupport UsablePlaybackRates(
+    const penumbra::PlaybackRateSupport& declared) {
+  const bool usable = declared.minimum >= 0.0 && declared.minimum <= 1.0 &&
+                      declared.maximum >= 1.0 &&
+                      std::isfinite(declared.maximum) && declared.step >= 0.0 &&
+                      std::isfinite(declared.step);
+  if (usable) {
+    return declared;
+  }
+  return {.minimum = 1.0, .maximum = 1.0, .step = 0.0};
+}
+
 bool SameSeekableRange(const std::optional<SeekableRange>& a,
                        const std::optional<SeekableRange>& b) {
   if (a.has_value() != b.has_value()) {
@@ -1168,7 +1180,7 @@ void PlaybackStateMachine::AbortAndReset() {
   live_.reset();
   producer_clock_.Reset();
   at_live_edge_ = false;
-  live_join_floor_.reset();
+  live_join_unstarted_ = false;
   live_catchup_.following = false;
   live_catchup_.supported = true;
   live_catchup_.rate = 1.0;
@@ -1287,7 +1299,7 @@ void PlaybackStateMachine::InternalPause(PlayResultCode pending_plays) {
   can_autoplay_ = false;
   if (!paused_) {
     paused_ = true;
-    live_join_played_ = true;
+    live_join_unstarted_ = false;
     Fire(MediaEventType::kTimeUpdate);
     Fire(MediaEventType::kPause);
     CompletePendingPlays(pending_plays, std::nullopt);
@@ -1423,7 +1435,7 @@ void PlaybackStateMachine::RunSeek(penumbra::MediaTime target, SeekMode mode) {
   } else if (duration_.is_finite()) {
     target = std::min(target, duration_);
   }
-  live_join_floor_.reset();
+  live_join_unstarted_ = false;
   const bool was_seeking = seeking_;
   seeking_ = true;
   playback_ended_ = false;
@@ -1753,12 +1765,6 @@ void PlaybackStateMachine::RefreshPosition() {
   if (snapshot->media_time.is_finite()) {
     const penumbra::MediaTime reported =
         std::max(snapshot->media_time, penumbra::MediaTime::Zero());
-    if (live_join_floor_.has_value()) {
-      if (reported < *live_join_floor_) {
-        return;
-      }
-      live_join_floor_.reset();
-    }
     position_ = reported;
     if (duration_.is_finite() && position_ > duration_) {
       position_ = duration_;
@@ -1828,6 +1834,31 @@ void PlaybackStateMachine::SetUrlPicture(std::int32_t width,
 void PlaybackStateMachine::ClearPendingPictures() {
   pending_sizes_.clear();
   pending_periods_.clear();
+}
+
+void PlaybackStateMachine::DropPendingPicturesFrom(penumbra::MediaTime from) {
+  const auto recalled = [from](const auto& pending) {
+    return pending.from.is_finite() && pending.from >= from;
+  };
+  std::erase_if(pending_sizes_, recalled);
+  std::erase_if(pending_periods_, recalled);
+}
+
+void PlaybackStateMachine::RestorePictureFromStore() {
+  if (!picture_.has_value()) {
+    return;
+  }
+  for (const penumbra::StreamConfig& stream : description_.streams) {
+    const std::shared_ptr<const penumbra::StreamInfo> next =
+        store_.NextConfiguration(stream.info.track_id);
+    if (next == nullptr) {
+      continue;
+    }
+    if (const auto* info = std::get_if<penumbra::VideoInfo>(&next->format)) {
+      SetPicture(info->display_width, info->display_height, picture_->period);
+      return;
+    }
+  }
 }
 
 void PlaybackStateMachine::InitPicture() {
@@ -2087,6 +2118,9 @@ absl::Status PlaybackStateMachine::CreatePort() {
   applied_rate_ = 0.0;
   const auto limits = factory_.GetLimits();
   port_may_refuse_start_ = limits.ok() && limits->may_refuse_start;
+  port_playback_rates_ = limits.ok()
+                             ? UsablePlaybackRates(limits->playback_rates)
+                             : penumbra::PlaybackRateSupport{};
   port_start_confirmed_ = false;
   port_state_ = PortState::kNone;
   absl::Status status = player_->SetPlaybackRate(0.0);
@@ -2487,6 +2521,7 @@ absl::Status PlaybackStateMachine::IssueSeek(
   FlushDroppedFrames();
   port_dropped_frames_ = 0;
   if (from_store) {
+    RestorePictureFromStore();
     RestartTracks();
   } else {
     store_.Clear();
@@ -2512,6 +2547,18 @@ absl::Status PlaybackStateMachine::IssueSeek(
     source_->Seek(next, point.decode_time);
   }
   return absl::OkStatus();
+}
+
+absl::Status PlaybackStateMachine::SeekPortToJoin(
+    penumbra::MediaTime position) {
+  const penumbra::SeekTicket next = ticket_ + 1;
+  absl::Status status = dispatcher_->AdvanceTicket(next);
+  if (!status.ok()) {
+    return status;
+  }
+  ticket_ = next;
+  port_state_ = PortState::kNone;
+  return player_->Seek(next, position);
 }
 
 void PlaybackStateMachine::ResetTracks() {
@@ -2894,22 +2941,26 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
       live_.has_value() && !default_start_position_.has_value();
   live_catchup_.edge_seen_at =
       config_.clock != nullptr ? config_.clock->NowTicks() : base::TimeTicks();
+  std::optional<penumbra::MediaTime> join_position;
   if (live_.has_value() && description.start_position.has_value() &&
       description.start_position->is_finite() &&
       !default_start_position_.has_value()) {
     const penumbra::TimeRange range = LiveSeekableRange(*live_, live_policy_);
     position_ = std::clamp(*description.start_position, range.start, range.end);
-    live_join_played_ = false;
-    live_join_floor_ =
-        std::max(live_->window_start,
-                 position_ - live_->segment_duration - live_->segment_duration);
+    join_position = position_;
+    live_join_unstarted_ = true;
   }
-  const absl::Status status = CreatePort();
+  absl::Status status = CreatePort();
+  if (status.ok()) {
+    source_ticket_ = ticket_;
+    if (join_position.has_value()) {
+      status = SeekPortToJoin(*join_position);
+    }
+  }
   if (!status.ok()) {
     FailFatal(DetailForCreateFailure(status));
     return;
   }
-  source_ticket_ = ticket_;
   store_.SetTracks(description_.streams);
   for (const auto& stream : description_.streams) {
     tracks_.push_back({.track_id = stream.info.track_id,
@@ -3004,7 +3055,7 @@ void PlaybackStateMachine::OnSourceLiveTimeline(
     live_catchup_.edge_seen_at = config_.clock->NowTicks();
   }
   if (!live_.has_value()) {
-    live_join_floor_.reset();
+    live_join_unstarted_ = false;
     SetLiveFollowing(false);
   }
   if (!SameSeekableRange(before, GetSeekableRange())) {
@@ -3160,9 +3211,12 @@ void PlaybackStateMachine::UpdateLiveCatchUp() {
   wanted.target_latency_ms = timeline.target_latency.InMicroseconds() / 1000;
   wanted.min_latency_ms = timeline.min_latency.InMicroseconds() / 1000;
   wanted.max_latency_ms = timeline.max_latency.InMicroseconds() / 1000;
-  wanted.min_rate = timeline.min_rate;
-  wanted.max_rate = timeline.max_rate;
-  wanted.rate_supported = live_catchup_.supported;
+  wanted.min_rate = std::max(timeline.min_rate, port_playback_rates_.minimum);
+  wanted.max_rate = std::min(timeline.max_rate, port_playback_rates_.maximum);
+  wanted.rate_step = port_playback_rates_.step;
+  wanted.rate_supported =
+      live_catchup_.supported && (port_playback_rates_.minimum < 1.0 ||
+                                  port_playback_rates_.maximum > 1.0);
   if (!ValidateLiveLatencyConfig(wanted)) {
     ClearLiveCatchUp();
     return;
@@ -3171,7 +3225,8 @@ void PlaybackStateMachine::UpdateLiveCatchUp() {
     return a.target_latency_ms == b.target_latency_ms &&
            a.min_latency_ms == b.min_latency_ms &&
            a.max_latency_ms == b.max_latency_ms && a.min_rate == b.min_rate &&
-           a.max_rate == b.max_rate && a.rate_supported == b.rate_supported;
+           a.max_rate == b.max_rate && a.rate_step == b.rate_step &&
+           a.rate_supported == b.rate_supported;
   };
   if (!live_catchup_.controller.has_value() ||
       !live_catchup_.config.has_value() ||
@@ -3214,7 +3269,7 @@ void PlaybackStateMachine::RecoverBehindWindow() {
     return;
   }
   const LiveTimeline timeline = *live_;
-  if (live_join_floor_.has_value() && !live_join_played_) {
+  if (live_join_unstarted_) {
     RunSeek(LivePosition(timeline));
     return;
   }
@@ -3378,6 +3433,9 @@ bool PlaybackStateMachine::AppendReplacement(
   }
   if (!splice->joined) {
     return true;
+  }
+  if (splice->recalled && track.type == penumbra::StreamType::kVideo) {
+    DropPendingPicturesFrom(splice->at);
   }
   if (player_ != nullptr && (splice->recalled || track.eos_written)) {
     const absl::Status status =
@@ -3709,6 +3767,7 @@ void PlaybackStateMachine::OnPortState(const penumbra::StateChanged& change) {
     case penumbra::PlayerState::kPresenting:
       port_state_ = PortState::kPresenting;
       rebuffering_ = false;
+      live_join_unstarted_ = false;
       ConfirmPortStart();
       break;
     case penumbra::PlayerState::kEndOfStream:

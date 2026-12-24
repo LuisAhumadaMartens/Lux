@@ -326,9 +326,16 @@ Two rules in ADR-0069 follow from the third and fourth rows. Because the sanitis
 a program that FreeType would interpret, a theme font must carry none. Because bitmap and `SVG` glyphs are
 dropped, glyphs are outlines only, which matches the rule that a theme has no raster asset.
 
-Not measured: the size the sanitiser adds to a native build or to the WebAssembly build, and the size of a
-subset font for the default Unicode ranges. Until the WebAssembly figure exists, the web build leaves the
-sanitiser out and skips the bundled fonts of runtime themes.
+Measured on 2026-12-23 with the `wasm-release` flags (`-Oz`, `-msimd128`, exceptions on) and `LUX_THEME_FONTS` on: a
+module that links `umbra::theme` and calls `LoadThemeFonts` is 77,799 bytes raw and 31,283 bytes with Brotli. The same
+module with `CreateOpenTypeSanitiser()` linked in, which adds OTS, the WOFF2 decoder and the Brotli decoder, is 559,457
+bytes raw and 173,790 bytes with Brotli. The sanitiser therefore adds 481,658 bytes raw and 142,507 bytes with Brotli to
+a WebAssembly module. The player's module is 741,708 bytes with Brotli against a limit of 826,000, so the addition
+would take it over the limit. The web build keeps `LUX_THEME_FONTS` off, skips the bundled fonts of runtime themes with `font_sanitiser_unavailable`, and still loads
+the fonts an embedded theme packs.
+
+Not measured: the size the sanitiser adds to a native build, and the size of a subset font for the default Unicode
+ranges.
 
 ## 8. Signing and publishers
 

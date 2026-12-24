@@ -154,6 +154,7 @@ struct ProgressSection {
 struct AnimationLoop {
   AnimationSlot slot = AnimationSlot::kLoading;
   bool static_icon = false;
+  bool reduced = false;
   friend bool operator==(const AnimationLoop&, const AnimationLoop&) = default;
 };
 
@@ -206,6 +207,7 @@ struct ModesSection {
   Layout layout = Layout::kDesktop;
   bool rtl = false;
   bool control_bar_rtl = false;
+  VideoFit video_fit = VideoFit::kContain;
   friend bool operator==(const ModesSection&, const ModesSection&) = default;
 };
 

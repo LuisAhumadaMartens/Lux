@@ -108,9 +108,12 @@ The driver turns a signal into engine events for the machine.
 | `kTracksChanged` | `SetMenu`, when the menu differs |
 | `kPlayRejected` | `PlayRejected` |
 
-The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live presentation), `VolumeChanged`, `RateChanged` and `PictureChanged` (only once the sample carries a picture, and marked `new_period` when its period number differs from the last one sent).
-The **ranges** are `SeekableChanged` and `BufferedChanged`. The driver remembers what it last sent and sends an
-event only when the value differs, so a `timeupdate` with unchanged ranges reduces one input, not three.
+The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live
+presentation), `VolumeChanged`, `RateChanged` and `PictureChanged` (only once the sample carries a picture, and marked
+`new_period` when its period number differs from the last content period sent, or, in an ad break, from the last one
+sent; an ad's picture is sent again when a new break has cleared its latch). The **ranges** are `SeekableChanged` and
+`BufferedChanged`. The driver remembers what it last sent and sends an event only when the value differs, so a
+`timeupdate` with unchanged ranges reduces one input, not three.
 
 ### Attaching
 
@@ -234,6 +237,8 @@ All functions return a `lux_status`. In a build without the UI module every one 
 | `lux_ui_dispatch_key(ui, key, size, &handled)` | Map a key name to an intent and reduce it. `handled` is 1 when the map knows the key. |
 | `lux_ui_notify_presentation(ui, mode)` | Report the mode the platform is in. |
 | `lux_ui_report_gamut(ui, gamut)` | Report the widest colour gamut that the display and the renderer show. It selects the palette of the theme sections. |
+| `lux_ui_report_contexts(ui, &contexts)` | Report the scheme, contrast, density, motion and dynamic range the renderer shows. It selects the token overlays of the theme sections. |
+| `lux_ui_report_ad_event(ui, &event)` | Report one event of an ad provider that the host runs ([ADR-0077](../adr/0077-report-provider-ad-events-to-the-ui-over-the-c-abi.md)). |
 | `lux_ui_take_frame(ui, &frame)` | Take and pin the latest snapshot. |
 | `lux_ui_read_section(ui, section, json, &size)` | Read one section of the pinned snapshot. |
 | `lux_ui_poll_effect(ui, &effect, text, &size, &available)` | Take the oldest host effect. |
@@ -316,15 +321,17 @@ added later:
 
 ### Frames and sections
 
-`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[9]}`: the six view model sections, then the three theme sections of [Theme sections](#theme-sections).
+`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[13]}`: the six view model sections, then the
+five theme sections of [Theme sections](#theme-sections), then the `layout` (11) and `progress` (12) sections of the view
+model.
 
 - `section_versions[s]` is the version of section `s` (`LUX_UI_SECTION_*`) in the pinned snapshot.
 - Bit `s` of `changed_sections` is set when that version differs from the previous take. The first take sets the
-  six view model bits, and the three theme bits once the UI has a theme.
+  six view model bits, the `layout` and `progress` bits, and the five theme bits once the UI has a theme.
 - A caller sets `struct_size` to the size of the structure it was built with, and the call writes only what fits: the
-  header and at least the six view model versions, and the theme versions when the caller has room for them. A
-  renderer built before the theme sections therefore keeps working. It sees no theme bit and no theme version, and
-  never asks for a theme section.
+  header and at least the six view model versions, and the later versions when the caller has room for them. A
+  renderer built before those sections therefore keeps working. It sees no later bit and no later version, and never
+  asks for a later section.
 - `now_us` is the machine's clock at the take.
 - Taking a frame marks its announcements as delivered. The machine removes them at the next input, so each
   announcement appears in exactly one changed announcements section.
@@ -423,8 +430,29 @@ the argument `text`.
 `{code, retryable}` with the catalogue code), `chrome_visible`, `ad` (`{active, owner, skip, phase,
 provider_owns_skip, show_countdown, show_pod_position, countdown_seconds, pod_index, pod_size}`), `presentation`
 (`inline`, `fullscreen` or `picture_in_picture`), `pip` (`{suspended, held, restore, captions_mirrored}`), `layout`
-(`desktop`, `mobile` or `tv`), `rtl` (locale and menu direction) and `control_bar_rtl` (control and timeline
-direction). Both direction fields are booleans. A true value means right to left.
+(`desktop`, `mobile` or `tv`), `rtl` (locale and menu direction), `control_bar_rtl` (control and timeline
+direction) and `video_fit` (`contain`, `cover` or `stretch`, the value of `ui.video.fit`). Both direction fields are
+booleans. A true value means right to left. A renderer that draws the picture itself applies `video_fit`; the layout
+of captions and controls does not depend on it, because they sit in the player box and not in the cropped picture.
+`video_fit` is absent from sections written before the key existed, and a renderer then takes `contain`.
+
+### `layout`
+
+Section 11. `active` (false until a theme is attached, with an empty `name` and no regions), `name` (the layout in use),
+`regions` (`{region, surface, rows}` in the order `top`, `centre`, `bottom`, `edge`; `surface` is `null` when the region
+has none) and `ad_band` (control names). Each row is a list of items `{item, grow}`. A `slot` item adds `slot` and
+`controls`, and a `progress` item adds `controls`. [UI](ui.md#theme-layouts) says how controls are placed.
+
+The layout class is the `layout` of `lux_ui_create`. The `ui.layout.<class>` setting names the layout, and an empty value
+selects the theme's default for the class. A theme that has no layout for the class, or a setting that names a layout
+that does not serve it, is refused when the theme attaches. A later change to such a value keeps the current layout.
+
+### `progress`
+
+Section 12. It is published with or without a theme: `visible`, `awake`, `rest` (`hidden`, `line` or `buffered`), `wake`
+(`always`, `hover` or `proximity`), `proximity_px`, `knob` (`always`, `awake` or `never`), `segments` (`none` or
+`chapters`), `preview` (`none`, `time` or `thumbnail`), `idle` (`hidden` or `progress`), `time_mode` and `time_toggle`.
+[UI](ui.md#progress-track-time-display-and-idle-state) defines each one.
 
 ### Text safety
 
@@ -459,6 +487,23 @@ Two numbers keep an old renderer and a new engine apart.
 The JSON of a theme section is the canonical form of RFC 8785 behind a leading `version` and `schema`, so equal themes
 give equal bytes. `version` is the revision of the section, which the engine raises when the published text of that
 section changes. Setting the same theme or the same gamut again publishes nothing.
+
+### Context selection
+
+The renderer reports what it shows with `lux_ui_report_contexts`: a `lux_ui_contexts` of `scheme` (`LUX_UI_SCHEME_*`),
+`contrast`, `density` (`desktop`, `phone`, `tablet` or `tv`), `motion` and `dynamic_range`. Zero in every member means a
+dark, standard contrast, desktop, full motion, SDR renderer. The engine resolves the theme again with the matching
+overlays and publishes the sections that changed. A report made before a theme exists applies when the theme attaches.
+
+- A renderer that has reported nothing gets the contexts of the attached theme, with the density of its layout class:
+  `desktop`, `phone` for mobile, or `tv`.
+- `ui.motion.reduce` set to `always` or `never` overrides the reported motion. `platform` follows the report.
+- A theme need not offer both schemes. When it does not offer the reported one, it keeps its default scheme, the first in
+  its manifest.
+- If the theme cannot be resolved for the reported contexts, the call returns `LUX_STATUS_UNSUPPORTED` and the previous
+  contexts stay.
+
+A setting that changes only the theme sections wakes the renderer through the player's notify hook.
 
 ### Palette selection
 
@@ -655,5 +700,6 @@ Animation, layout and the platform's accessibility objects stay with the rendere
   [Web binding for the UI projection](web-ui-binding.md), and `<lux-player>` renders its sections
   ([the element](web-player-element.md)). The caption layer that paints the [caption frames](#caption-frames) is
   described in [Web caption layer](web-caption-layer.md).
-- Ad events reach the driver through `UiDriver::Dispatch` from C++ only; the `AdManager` feeds them in M5 (#164).
+- A provider written in C++ feeds the driver through `umbra::ads_ui::AdUiBridge`. A provider that the host runs, such as
+  web IMA, reports its events with `lux_ui_report_ad_event`. Both use `umbra::ads_ui::AdUiTranslator`.
 - `UiDriver` reports no resample ratio from `Player`, so the playhead rate is the playback rate.

@@ -2,6 +2,7 @@
 #define TEST_UMBRA_UI_HARNESS_H_
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "absl/time/time.h"
@@ -19,6 +20,7 @@ class Harness {
   explicit Harness(UiConfig config = {});
 
   void Send(const Input& input);
+  void SetConfig(UiConfig config) { machine_.SetConfig(std::move(config)); }
   void Advance(absl::Duration delta);
   void Prepare(bool playing);
   void AdvanceMillis(int millis) { Advance(absl::Milliseconds(millis)); }

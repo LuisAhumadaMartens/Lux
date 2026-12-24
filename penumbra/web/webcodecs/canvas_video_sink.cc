@@ -40,9 +40,11 @@ TimeDelta FrameLookahead(double interval_ms, double rate) {
 }
 
 DrawRequest MakeDrawRequest(uint32_t frame, int32_t width, int32_t height,
-                            Rational sample_aspect_ratio) {
-  DrawRequest request{
-      .frame = frame, .display_width = width, .display_height = height};
+                            Rational sample_aspect_ratio, VideoFit fit) {
+  DrawRequest request{.frame = frame,
+                      .display_width = width,
+                      .display_height = height,
+                      .fit = fit};
   if (width <= 0 || height <= 0 || !sample_aspect_ratio.is_positive() ||
       sample_aspect_ratio.numerator() > kMaxSampleAspectTerm ||
       sample_aspect_ratio.denominator() > kMaxSampleAspectTerm) {
@@ -164,7 +166,7 @@ absl::Status CanvasVideoSink::RunFrame(MediaTime media_time) {
         "The canvas draws only frames named by the frame output");
   }
   const absl::Status drawn = driver_->Draw(MakeDrawRequest(
-      handle->Frame(), due->width, due->height, sample_aspect_ratio_));
+      handle->Frame(), due->width, due->height, sample_aspect_ratio_, fit_));
   if (!drawn.ok()) {
     ++refused_frames_;
     frames_->OnFrameRefused(*due);
@@ -175,7 +177,9 @@ absl::Status CanvasVideoSink::RunFrame(MediaTime media_time) {
   return drawn;
 }
 
-void CanvasVideoSink::OnContextRestored() {
+void CanvasVideoSink::OnContextRestored() { RedrawHeldFrame(); }
+
+void CanvasVideoSink::RedrawHeldFrame() {
   if (driver_ == nullptr || !on_screen_.has_value()) {
     return;
   }
@@ -183,9 +187,17 @@ void CanvasVideoSink::OnContextRestored() {
   if (handle == nullptr) {
     return;
   }
-  static_cast<void>(
-      driver_->Draw(MakeDrawRequest(handle->Frame(), on_screen_->width,
-                                    on_screen_->height, sample_aspect_ratio_)));
+  static_cast<void>(driver_->Draw(
+      MakeDrawRequest(handle->Frame(), on_screen_->width, on_screen_->height,
+                      sample_aspect_ratio_, fit_)));
+}
+
+void CanvasVideoSink::SetDisplaySettings(const DisplaySettings& display) {
+  if (display.fit == fit_) {
+    return;
+  }
+  fit_ = display.fit;
+  RedrawHeldFrame();
 }
 
 VideoPlaybackQuality CanvasVideoSink::PlaybackQuality() const {

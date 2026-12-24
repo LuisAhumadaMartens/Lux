@@ -88,7 +88,9 @@ class WebEvidenceTest(unittest.TestCase):
         android = self.report()
         android.update(browser="android-chrome", platform="android", version="133.0.6943.141")
         self.write(android, "android-chrome.json")
-        with patch.object(generate, "WEB_RESULTS", self.directory):
+        with patch.object(generate, "WEB_RESULTS", self.directory), patch.object(
+            generate, "AD_RESULTS", self.directory / "ads"
+        ):
             outputs = generate.render()
         original = generate.render_document(generate.load())
         self.assertEqual(outputs[generate.RELEASE], generate.render_release(generate.load()))
@@ -217,6 +219,43 @@ class AdEvidenceTest(unittest.TestCase):
         self.fail(report, "desktop", "canary")
         self.write(report)
         self.assertEqual(generate.load_ad_evidence(self.directory), {})
+
+    def window_report(self, platform="linux"):
+        return self.report("desktop-window", ("window",)) | {"version": None, "platform": platform}
+
+    def test_desktop_window_reports_link_the_desktop_cells_only(self):
+        self.write(self.window_report(), "desktop-window-linux.json")
+        self.write(self.window_report("darwin"), "desktop-window-darwin.json")
+        links = generate.load_ad_evidence(self.directory, "Desktop")
+        url = f"{generate.WEB_RUNS}/12/attempts/2"
+        expected = [f"[Lux desktop window on {platform}]({url})" for platform in ("Linux", "macOS")]
+        self.assertEqual(links, {row: expected for row in generate.AD_ROWS})
+        self.assertEqual(generate.load_ad_evidence(self.directory), {})
+        page = generate.render_document(generate.load(), None, None, links)
+        row = next(line for line in page.splitlines() if line.startswith("| Styled fullscreen during ads"))
+        self.assertIn("Lux desktop window on macOS", row.split(" | ")[1])
+        self.assertNotIn("Lux desktop window", row.split(" | ")[2])
+
+    def test_a_desktop_window_without_vmap_breaks_claims_only_fullscreen(self):
+        report = self.window_report()
+        for result in report["results"]:
+            if result["scenario"] == "breaks":
+                result["status"] = "not-run"
+        self.write(report, "desktop-window-linux.json")
+        self.assertEqual(list(generate.load_ad_evidence(self.directory, "Desktop")),
+                         ["Styled fullscreen during ads"])
+
+    def test_rejects_browser_profiles_and_versions_on_a_desktop_window_report(self):
+        cases = [
+            (self.report("desktop-window", ("desktop",)) | {"version": None}, "invalid or duplicate result"),
+            (self.report("webkit", ("window",)), "invalid or duplicate result"),
+            (self.window_report() | {"version": "1.0"}, "no browser version"),
+        ]
+        for report, message in cases:
+            with self.subTest(message=message):
+                self.write(report)
+                with self.assertRaisesRegex(generate.MatrixError, message):
+                    generate.load_ad_evidence(self.directory)
 
     def test_a_missing_directory_adds_no_evidence(self):
         self.assertEqual(generate.load_ad_evidence(self.directory / "absent"), {})

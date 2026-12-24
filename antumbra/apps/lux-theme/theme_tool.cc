@@ -21,13 +21,17 @@
 
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
+#include "font_subsetter.h"
 #include "lottie_import.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/bundle.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/folder.h"
+#include "umbra/theme/font_sanitiser.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
+#include "woff2_encoder.h"
 
 namespace lux::theme_tool {
 namespace {
@@ -37,6 +41,7 @@ namespace base = umbra::base;
 
 constexpr std::string_view kContrastWarning = "theme.contrast.warning";
 constexpr std::string_view kTruncated = "theme.diagnostics.truncated";
+constexpr size_t kOfficialFontBytes = size_t{128} << 10;
 
 enum class Command { kCheck, kPack, kImportLottie };
 
@@ -64,11 +69,11 @@ constexpr std::string_view kUsage =
     "                               [--colour <#rrggbb>=<token>]...\n"
     "                               -o <folder> <file.json>\n"
     "\n"
-    "check validates a theme folder or a .luxtheme bundle, including the\n"
+    "check validates a theme folder or a .lux bundle, including the\n"
     "contrast of every colour pair in every context. With --strict every\n"
     "warning except a contrast warning is an error. pack writes the canonical\n"
     "bundle and prints its SHA-256 digest; without -o it writes\n"
-    "<id>-<version>.luxtheme in the current directory. With --json the result\n"
+    "<id>-<version>.lux in the current directory. With --json the result\n"
     "is one JSON document on standard output.\n"
     "\n"
     "import-lottie converts the shape layers of a Lottie file into the\n"
@@ -334,7 +339,36 @@ std::optional<std::string> DefaultOutput(const theme::ThemeFiles& files) {
   if (id_text == nullptr || version_text == nullptr) {
     return std::nullopt;
   }
-  return absl::StrCat(*id_text, "-", *version_text, ".luxtheme");
+  return absl::StrCat(*id_text, "-", *version_text, ".lux");
+}
+
+bool IsFontFile(std::string_view path) {
+  return path.starts_with("fonts/") &&
+         (path.ends_with(".woff2") || path.ends_with(".otf") ||
+          path.ends_with(".ttf"));
+}
+
+bool SanitiseFonts(theme::ThemeFiles& files, theme::FontMode mode, bool strict,
+                   Result& result) {
+  const std::unique_ptr<theme::FontSanitiser> sanitiser =
+      theme::CreateOpenTypeSanitiser();
+  bool accepted = theme::RewriteThemeFonts(files, *sanitiser, mode, EncodeWoff2,
+                                           SubsetFont, result.diagnostics);
+  if (strict) {
+    size_t total = 0;
+    for (const auto& [path, content] : files) {
+      total += IsFontFile(path) ? content.size() : 0;
+    }
+    if (total > kOfficialFontBytes) {
+      theme::Report(result.diagnostics, theme::Severity::kError,
+                    "theme.limit.fonts.official", "", "",
+                    absl::StrCat("an official theme keeps its fonts within ",
+                                 kOfficialFontBytes, " bytes, not ", total));
+      accepted = false;
+    }
+  }
+  ApplyStrictness(strict, result.diagnostics);
+  return accepted && !theme::HasErrors(result.diagnostics);
 }
 
 bool WriteFileBytes(const std::string& path, std::string_view bytes) {
@@ -354,7 +388,8 @@ void Pack(const Options& options, theme::ThemeFiles files,
          "the manifest has no id and version to name the bundle");
     return;
   }
-  if (!theme::NormaliseSvgFiles(files, result.diagnostics)) {
+  if (!theme::NormaliseSvgFiles(files, result.diagnostics) ||
+      !SanitiseFonts(files, theme::FontMode::kPack, options.strict, result)) {
     result.exit_code = kExitRejected;
     return;
   }
@@ -476,6 +511,15 @@ Result Execute(const Options& options, const Environment& env) {
   }
   if (options.command == Command::kPack) {
     Pack(options, *std::move(files), env, result);
+    return result;
+  }
+  theme::ThemeFiles sanitised = *std::move(files);
+  const theme::FontMode mode =
+      std::filesystem::is_regular_file(options.input, error)
+          ? theme::FontMode::kRuntime
+          : theme::FontMode::kPack;
+  if (!SanitiseFonts(sanitised, mode, options.strict, result)) {
+    result.exit_code = kExitRejected;
   }
   return result;
 }

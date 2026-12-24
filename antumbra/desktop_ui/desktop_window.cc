@@ -157,6 +157,12 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
   }
   const auto settings =
       umbra::player::internal::SettingsAccess::Snapshot(player.settings());
+  if (const absl::Status status =
+          ui.SetSystemFontProvider(port.GetSystemFontProvider());
+      !status.ok()) {
+    LUX_LOG_EVERY_MS(kText, kWarning, kCaptionDiagnosticIntervalMs)
+        << "Cannot use the platform fonts: " << status.message();
+  }
   ui.SetCaptionFonts(umbra::player::internal::GetCaptionFonts(player));
   ui.SetCaptionPreferences(
       umbra::text::ResolveCaptionPreferences(settings, platform_preferences));
@@ -166,6 +172,7 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
           settings.Get(umbra::settings::kTextLayoutSafeAreaPercent))});
   std::vector<umbra::player::TextCue> cues;
   std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps;
+  std::vector<std::string> languages;
   auto& tracks = player.text_tracks();
   for (std::size_t index = 0; index < tracks.length(); ++index) {
     const auto track = tracks.item(index);
@@ -178,6 +185,7 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
     auto active = track->active_cues();
     cues.insert(cues.end(), std::make_move_iterator(active.begin()),
                 std::make_move_iterator(active.end()));
+    languages.resize(cues.size(), track->language());
     for (auto& bitmap : track->ActiveBitmapCues(media_time)) {
       if (bitmaps.size() < kMaxCaptionBitmaps) {
         bitmaps.push_back(std::move(bitmap));
@@ -185,7 +193,8 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
     }
   }
   ui.SetCaptionBitmaps(std::move(bitmaps));
-  ui.SetCaptionCues(std::move(cues), ToMicros(media_time));
+  ui.SetCaptionCues(std::move(cues), ToMicros(media_time),
+                    std::move(languages));
 }
 
 class DesktopWindow::Impl final
@@ -360,6 +369,17 @@ class DesktopWindow::Impl final
 #endif
   }
 
+  void ResizeAd() {
+#ifdef LUX_DESKTOP_ADS
+    int width = 0;
+    int height = 0;
+    if (ad_session_ &&
+        SDL_GetWindowSizeInPixels(window_->window->get(), &width, &height)) {
+      ad_session_->Resize(width, height);
+    }
+#endif
+  }
+
   void ResumeAd() {
 #ifdef LUX_DESKTOP_ADS
     if (!ad_call_active_ && OnControlSequence() && ad_session_) {
@@ -531,6 +551,7 @@ class DesktopWindow::Impl final
         preference == umbra::settings::UiMotionReduce::kPlatform &&
         system_motion_.Reduced(driver_->NowMicros());
     ui_->SetMotion(ResolveMotion(preference, system_reduced));
+    ReportSystemMotion(*driver_, preference, system_reduced);
   }
 
   void PresentFrame(std::int64_t lead_us) {
@@ -636,6 +657,9 @@ class DesktopWindow::Impl final
       ApplySizing();
       DrainHostEffects();
       return !alive.Expired();
+    }
+    if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
+      ResizeAd();
     }
     if (ui_ != nullptr) {
       static_cast<void>(ui_->HandleEvent(event));

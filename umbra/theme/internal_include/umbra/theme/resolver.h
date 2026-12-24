@@ -24,6 +24,7 @@ struct Contexts {
   std::string density = "desktop";
   bool reduced_motion = false;
   bool hdr = false;
+  friend bool operator==(const Contexts&, const Contexts&) = default;
 };
 
 struct Selection {
@@ -68,6 +69,7 @@ struct ResolvedTheme {
   Contexts contexts;
   std::map<std::string, std::string> options;
   std::map<std::string, ResolvedToken> tokens;
+  std::map<std::string, base::JsonValue> settings;
   std::map<std::string, ResolvedAnimation> animations;
   std::map<std::string, ResolvedFilterStack> filters;
   std::map<std::string, ResolvedSurface> surfaces;
@@ -93,6 +95,8 @@ class ThemeResolver {
   }
 
   [[nodiscard]] const LayoutSet& Layouts() const;
+
+  [[nodiscard]] const std::vector<std::string>& Schemes() const;
 
  private:
   explicit ThemeResolver(std::shared_ptr<const ThemeData> data)

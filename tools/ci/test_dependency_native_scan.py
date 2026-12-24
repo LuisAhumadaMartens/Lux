@@ -28,13 +28,17 @@ def archive(root, content=b"data", extra=None):
     return output.getvalue()
 
 
-def module_archive(root, url="https://github.com/example/child.git"):
+def module_archive(root, url="https://github.com/example/child.git", extra=None):
     output = io.BytesIO()
     text = f'[submodule "child"]\n path = vendor/child\n url = {url}\n'.encode()
     with tarfile.open(fileobj=output, mode="w:gz") as result:
         info = tarfile.TarInfo(f"{root}/.gitmodules")
         info.size = len(text)
         result.addfile(info, io.BytesIO(text))
+        if extra:
+            info = tarfile.TarInfo(f"{root}/{extra}")
+            info.size = 0
+            result.addfile(info, io.BytesIO())
     return output.getvalue()
 
 
@@ -260,6 +264,60 @@ class NativeScanTest(unittest.TestCase):
             _, _, _, unresolved = native.build_input(pathlib.Path("installed"), "arm64-osx")
             self.assertIn("disagree", unresolved[0])
 
+    def test_verified_archive_lists_submodules_that_it_does_not_contain(self):
+        for vendored, expected in ((None, ["vendor/child"]),
+                                   ("vendor/child/source.c", []),
+                                   ("vendor/childish/source.c", ["vendor/child"])):
+            data = module_archive("root", extra=vendored)
+            self.resource["checksums"][0]["checksumValue"] = hashlib.sha512(data).hexdigest()
+            with mock.patch.object(native, "resolve_commit", return_value="a" * 40), \
+                    mock.patch.object(native, "download", side_effect=[data, data]):
+                self.assertEqual(native.verify_resource(self.resource)["empty_submodules"], expected)
+
+    def scan_with_child_port(self, empty, child_triplet, child_repository):
+        ports = [{"name": "parent", "version": "1", "triplet": "arm64-osx", "spdx": "parent"},
+                 {"name": "child", "version": "2", "triplet": child_triplet, "spdx": "child"}]
+
+        def resource(repository):
+            return {"SPDXID": "SPDXRef-resource-0",
+                    "downloadLocation": f"git+https://github.com/{repository}@v1",
+                    "checksums": [{"algorithm": "SHA512", "checksumValue": "b" * 128}]}
+
+        documents = {"parent": {"packages": [resource("example/parent")]},
+                     "child": {"packages": [resource(child_repository)]}}
+        parent = {"name": "github.com/example/parent", "commit": "a" * 40, "has_submodules": True,
+                  "submodules": {"child": ("github.com", "example/child")},
+                  "empty_submodules": empty, "archive": True}
+        child = {"name": f"github.com/{child_repository}", "commit": "d" * 40,
+                 "has_submodules": False, "archive": True}
+        with mock.patch.object(native.dependency_inventory, "installed_inventory", return_value=ports), \
+                mock.patch.object(native.third_party, "read_json",
+                                  side_effect=lambda path: documents[str(path)]), \
+                mock.patch.object(native, "verify_resource", side_effect=[parent, child]), \
+                mock.patch.object(native, "gitlinks",
+                                  side_effect=[{"child": "c" * 40}, {}, {}]), \
+                mock.patch.object(native, "confirm_commit"):
+            data, _, provenance, unresolved = native.build_input(pathlib.Path("installed"), "arm64-osx")
+        self.assertFalse(unresolved)
+        commits = {item["package"]["commit"] for item in data["results"][0]["packages"]}
+        self.assertEqual(commits, {entry["commit"] for entry in provenance})
+        return commits, provenance[0].get("replaced_submodules")
+
+    def test_absent_submodule_supplied_by_another_port_is_not_a_build_input(self):
+        commits, replaced = self.scan_with_child_port(["child"], "arm64-osx", "Example/Child")
+        self.assertEqual(commits, {"a" * 40, "d" * 40})
+        self.assertEqual(replaced, [{"name": "github.com/example/child", "commit": "c" * 40,
+                                     "submodule_path": "child", "supplied_by": ["child"]}])
+
+    def test_submodule_is_scanned_unless_it_is_absent_and_supplied(self):
+        for empty, triplet, repository in (([], "arm64-osx", "example/child"),
+                                           (["child"], "x64-osx", "example/child"),
+                                           (["child"], "arm64-osx", "example/other")):
+            with self.subTest(empty=empty, triplet=triplet, repository=repository):
+                commits, replaced = self.scan_with_child_port(empty, triplet, repository)
+                self.assertEqual(commits, {"a" * 40, "c" * 40, "d" * 40})
+                self.assertIsNone(replaced)
+
     def test_submodule_tree_truncation_and_nested_links_fail_closed(self):
         with mock.patch.object(native, "api_json", return_value={"truncated": True, "tree": []}):
             with self.assertRaisesRegex(ValueError, "incomplete Git tree"):
@@ -385,6 +443,48 @@ class NativeScanTest(unittest.TestCase):
             with self.assertRaises(native.urllib.error.HTTPError):
                 native.open_api(request)
             sleep.assert_not_called()
+
+    def test_api_backs_off_on_a_transient_error_without_rate_limit_headers(self):
+        response = io.BytesIO(json.dumps({"sha": "a" * 40}).encode())
+        request = native.urllib.request.Request("https://gitlab.freedesktop.org/api/v4/projects/x")
+        with mock.patch.object(native.urllib.request, "build_opener") as opener, \
+                mock.patch.object(native.time, "sleep") as sleep:
+            opener.return_value.open.side_effect = [self.http_error(429), self.http_error(504), response]
+            self.assertIs(native.open_api(request), response)
+        self.assertEqual(sleep.call_args_list, [mock.call(5), mock.call(10)])
+
+    def test_api_fails_hard_on_a_persistent_transient_error(self):
+        request = native.urllib.request.Request("https://gitlab.freedesktop.org/api/v4/projects/x")
+        with mock.patch.object(native.urllib.request, "build_opener") as opener, \
+                mock.patch.object(native.time, "sleep") as sleep:
+            opener.return_value.open.side_effect = [
+                self.http_error(429) for _ in range(native.TRANSIENT_ATTEMPTS)]
+            with self.assertRaises(native.urllib.error.HTTPError):
+                native.open_api(request)
+            self.assertEqual(sleep.call_count, native.TRANSIENT_ATTEMPTS - 1)
+
+    def test_download_retries_a_transient_error_and_then_succeeds(self):
+        with mock.patch.object(native.urllib.request, "urlopen") as urlopen, \
+                mock.patch.object(native.time, "sleep") as sleep:
+            urlopen.side_effect = [self.http_error(429, Retry_After="3"), io.BytesIO(b"archive")]
+            self.assertEqual(native.download("https://github.com/example/project/archive/v1.tar.gz"), b"archive")
+        sleep.assert_called_once_with(4)
+
+    def test_download_does_not_retry_a_missing_archive(self):
+        with mock.patch.object(native.urllib.request, "urlopen") as urlopen, \
+                mock.patch.object(native.time, "sleep") as sleep:
+            urlopen.side_effect = [self.http_error(404)]
+            with self.assertRaises(native.urllib.error.HTTPError):
+                native.download("https://github.com/example/project/archive/v1.tar.gz")
+            sleep.assert_not_called()
+
+    def test_download_gives_up_on_a_persistent_transient_error(self):
+        with mock.patch.object(native.urllib.request, "urlopen") as urlopen, \
+                mock.patch.object(native.time, "sleep") as sleep:
+            urlopen.side_effect = [self.http_error(502) for _ in range(native.TRANSIENT_ATTEMPTS)]
+            with self.assertRaises(native.urllib.error.HTTPError):
+                native.download("https://github.com/example/project/archive/v1.tar.gz")
+            self.assertEqual(sleep.call_count, native.TRANSIENT_ATTEMPTS - 1)
 
     def test_rate_limited_ports_are_separated_from_real_failures(self):
         limited = f"a:arm64-osx: GitHub {native.RATE_LIMIT_MARKER} for https://api.github.com/x"

@@ -9,7 +9,8 @@ import yaml
 
 from require_android_jobs import ALWAYS_JOBS as ANDROID_ALWAYS_JOBS, ANDROID_JOBS
 from require_apple_jobs import ALWAYS_JOBS, MACOS_JOBS
-from require_ci_jobs import FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JOBS
+from require_ci_jobs import (FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JOBS,
+                             REDUCED_PULL_REQUEST_JOBS)
 
 
 WORKFLOWS = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows"
@@ -24,6 +25,23 @@ class WorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.text, cls.workflow = load("ci.yml")
+
+    def test_parser_instruction_job_builds_every_budgeted_benchmark_and_gates_it(self):
+        job = self.workflow["jobs"]["parser-instructions"]
+        self.assertEqual(job["if"], "needs.changes.outputs.parser_perf == 'true'")
+        self.assertNotIn("continue-on-error", job)
+        steps = {step["name"]: step for step in job["steps"]}
+        budgets = (WORKFLOWS.parents[1] / "perf/budgets.yaml").read_text()
+        executables = set(re.findall(r"source: callgrind:([a-z_]+):", budgets))
+        self.assertTrue(executables)
+        built = shlex.split(steps["Build the parser benchmarks"]["run"].replace("\\\n", " "))
+        self.assertEqual(set(built[built.index("--target") + 1:]), executables)
+        check = steps["Check the instruction budgets"]
+        self.assertIn("check --gate ci --source callgrind", check["run"])
+        self.assertEqual(check["shell"], "bash")
+        self.assertNotIn("if", check)
+        self.assertNotIn("continue-on-error", check)
+        self.assertIn("parser-instructions", self.workflow["jobs"]["ci-ok"]["needs"])
 
     def test_pull_request_activities_and_full_run_triggers(self):
         self.assertCountEqual(
@@ -47,8 +65,15 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('measure-install-size "$prefix"', step["run"])
         report = "linux-install-size.json"
         self.assertIn(f'"$RUNNER_TEMP/reports/{report}"', step["run"])
+        check = names.index("Check the Linux release install size budget")
+        self.assertLess(names.index("Test release"), check)
+        self.assertEqual(steps[check]["if"], "matrix.id == 'linux-gcc'")
+        self.assertEqual(steps[check]["shell"], "bash")
+        self.assertNotIn("continue-on-error", steps[check])
+        self.assertIn("check --gate ci --source install-size", steps[check]["run"])
+        self.assertIn(f'--results "$RUNNER_TEMP/reports/{report}"', steps[check]["run"])
         upload = names.index("Upload reports")
-        self.assertLess(measurement, upload)
+        self.assertLess(check, upload)
         self.assertEqual(steps[upload]["with"]["path"], "${{ runner.temp }}/reports")
 
     def test_pull_requests_restore_caches_and_only_main_pushes_save_them(self):
@@ -104,6 +129,13 @@ class WorkflowTest(unittest.TestCase):
                 condition = f"{prefix}needs.changes.outputs.{flag} == 'true'"
                 conditions.update(dict.fromkeys(names, condition))
         conditions["wasm"] = f"github.event_name == 'pull_request' || ({conditions['wasm']})"
+        for flag, names in REDUCED_PULL_REQUEST_JOBS.items():
+            self.assertEqual(jobs["changes"]["outputs"][flag],
+                             f"${{{{ steps.classify.outputs.{flag} }}}}")
+            conditions.update(dict.fromkeys(
+                names, "github.event_name == 'pull_request' && "
+                "needs.changes.outputs.full_ci == 'false' && "
+                f"needs.changes.outputs.{flag} == 'true'"))
         self.assertEqual(set(conditions), set(gate["needs"]))
         for name, condition in conditions.items():
             with self.subTest(job=name):
@@ -373,6 +405,25 @@ class WorkflowTest(unittest.TestCase):
         for name in ("Export C++ coverage", "Export web coverage",
                      "Upload coverage for publishing"):
             self.assertEqual(steps[name]["if"], "matrix.coverage == 'ON'")
+
+    def test_gcc_pull_request_build_matches_the_linux_gcc_matrix_leg(self):
+        build = self.workflow["jobs"]["build"]
+        job = self.workflow["jobs"]["gcc-pull-request"]
+        leg = next(entry for entry in build["strategy"]["matrix"]["include"]
+                   if entry["id"] == "linux-gcc")
+        self.assertEqual((job["env"]["CC"], job["env"]["CXX"], job["runs-on"]),
+                         (leg["cc"], leg["cxx"], leg["runner"]))
+        steps = {step["name"]: step for step in job["steps"]}
+        matrix_steps = {step["name"]: step for step in build["steps"]}
+        key = steps["Restore the vcpkg binary cache"]["with"]["key"]
+        self.assertEqual(
+            key, matrix_steps["Restore the vcpkg binary cache"]["with"]["key"]
+            .replace("${{ matrix.id }}", leg["id"])
+            .replace("${{ matrix.triplet }}", leg["triplet"]))
+        self.assertEqual(steps["Build debug"]["run"], "cmake --build --preset debug -- -k 0")
+        self.assertIn("'^shader_outputs_match_sources$' --no-tests=error",
+                      steps["Check generated shaders"]["run"])
+        self.assertEqual(steps["Upload regenerated shaders"]["if"], "failure()")
 
     def test_coverage_publishing_runs_no_pull_request_code(self):
         job = self.workflow["jobs"]["coverage"]
@@ -839,6 +890,7 @@ class AppleWorkflowTest(unittest.TestCase):
                      "docs/architecture/apple-packaging.md", "tools/ci/classify_apple.py",
                      "tools/ci/require_apple_jobs.py", "perf/budgets.yaml",
                      "tools/perf/budgets.py",
+                     "test/umbra/player_ui/caption_golden/**",
                      ".github/workflows/apple.yml"):
             self.assertIn(path, paths)
 
@@ -938,13 +990,28 @@ class AndroidWorkflowTest(unittest.TestCase):
         for path in ("CMakeLists.txt", "CMakePresets.json", "cmake/**", "vcpkg.json",
                      "umbra/**", "penumbra/interface/**", "penumbra/protocol/**",
                      "antumbra/android/**", "antumbra/apps/android-sample/**",
-                     "tools/android/**", "tools/layering/**",
+                     "antumbra/generated/**", "tools/android/**", "tools/layering/**",
                      "test/android/**", "test/umbra/base/**", "test/umbra/settings/**",
                      "test/umbra_base_smoke_test.cc",
+                     "penumbra/android/**", "test/penumbra_android/**",
+                     "test/penumbra_conformance/**", "test/penumbra_interface/**",
+                     "test/penumbra_desktop/http_test_server.*",
                      "docs/architecture/android-packaging.md",
                      "tools/ci/classify_android.py", "tools/ci/require_android_jobs.py",
+                     "perf/budgets.yaml", "tools/perf/budgets.py",
                      ".github/workflows/android.yml"):
             self.assertIn(path, paths)
+
+    def test_release_aar_is_held_to_its_size_budget(self):
+        steps = {step.get("name"): step for step in self.workflow["jobs"]["android-aar"]["steps"]}
+        step = steps["Check the release AAR contents"]
+        self.assertNotIn("continue-on-error", step)
+        self.assertIn("set -euo pipefail", step["run"])
+        command = shlex.split(step["run"].replace("\\\n", " "))
+        start = command.index("check-artifact-size")
+        self.assertEqual(command[start + 1:start + 3],
+                         ["size-android-aar",
+                          "antumbra/android/core/build/outputs/aar/lux-core-release.aar"])
 
     def test_gate_selects_android_jobs_for_main_label_and_android_paths(self):
         gate = self.workflow["jobs"]["gate"]
@@ -966,6 +1033,29 @@ class AndroidWorkflowTest(unittest.TestCase):
                 self.assertIn("gate", jobs[name]["needs"])
         self.assertIn("android-aar", jobs["android-smoke"]["needs"])
 
+    def test_gradle_builds_retry_refused_downloads(self):
+        builds = {"android-aar": "assembleRelease",
+                  "android-test-build": ":core:assembleDebugAndroidTest"}
+        for name, task in builds.items():
+            with self.subTest(job=name):
+                (build,) = [step["run"] for step in self.workflow["jobs"][name]["steps"]
+                            if task in step.get("run", "")]
+                self.assertIn("python3 ../../tools/android/retry_gradle.py ./gradlew ", build)
+
+    def test_changed_gradle_files_restore_a_cache_of_the_same_job(self):
+        caches = {}
+        for name in ("android-aar", "android-test-build"):
+            (caches[name],) = [step["with"] for step in self.workflow["jobs"][name]["steps"]
+                               if step.get("uses", "").startswith("actions/cache/restore@")]
+        for name, cache in caches.items():
+            with self.subTest(job=name):
+                self.assertTrue(cache["key"].startswith(cache["restore-keys"]))
+                self.assertIn("vcpkg.json", cache["restore-keys"])
+                self.assertNotIn("gradle.kts", cache["restore-keys"])
+                others = [other["key"] for job, other in caches.items() if job != name]
+                self.assertFalse([key for key in others
+                                  if key.startswith(cache["restore-keys"])])
+
     def test_build_checks_alignment_negative_case_layering_and_every_abi(self):
         text = "\n".join(step.get("run", "")
                          for step in self.workflow["jobs"]["android-aar"]["steps"])
@@ -974,7 +1064,9 @@ class AndroidWorkflowTest(unittest.TestCase):
                          "check_layering.py includes --root .",
                          "--library liblux.so --library libc++_shared.so",
                          "-Wl,-z,max-page-size=4096",
-                         "The alignment check accepted a library linked for 4 KB pages"):
+                         "The alignment check accepted a library linked for 4 KB pages",
+                         ":core:testDebugUnitTest", ":core:apiCheck",
+                         "The API check accepted a change the baseline does not record"):
             self.assertIn(fragment, text)
         self.assertEqual(self.workflow["jobs"]["android-aar"]["env"]["ABIS"],
                          "arm64-v8a armeabi-v7a x86_64")
@@ -1012,6 +1104,7 @@ class AndroidWorkflowTest(unittest.TestCase):
         self.assertIn("lux_android_base_tests", text)
         self.assertIn("lux_android_settings_tests", text)
         self.assertIn("emulator_tests.py instrumented", text)
+        self.assertIn("cat.lux.penumbra.nettests.test/androidx.test.runner.AndroidJUnitRunner", text)
         self.assertIn("adb logcat -d", text)
         upload = next(step for step in steps if step.get("name") == "Upload the reports")
         self.assertEqual(upload["if"], "failure()")
@@ -1025,6 +1118,9 @@ class AndroidWorkflowTest(unittest.TestCase):
                             if step.get("name") == "Run the instrumented tests")
         self.assertEqual(instrumented["if"],
                          f"!cancelled() && steps.{page_size['id']}.outcome == 'success'")
+        network = next(step for step in steps
+                       if step.get("name") == "Run the network transport tests")
+        self.assertEqual(network["if"], instrumented["if"])
 
     def test_failure_drill_runs_the_canary_only_on_request(self):
         inputs = self.workflow["on"]["workflow_dispatch"]["inputs"]
@@ -1068,6 +1164,8 @@ class AndroidWorkflowTest(unittest.TestCase):
         for fragment in ("-DANDROID_ABI=x86_64", "-DLUX_BUILD_TESTS=ON", "-DLUX_PORT=none",
                          "--target lux_android_native_tests",
                          "-Plux.abis=x86_64 :core:assembleDebugAndroidTest",
+                         ":penumbra-network-tests:assembleDebugAndroidTest",
+                         "penumbra-network-tests-debug-androidTest.apk",
                          "libc++_shared.so", "lux-core-debug-androidTest.apk",
                          "lux_android_canary_tests"):
             self.assertIn(fragment, text)

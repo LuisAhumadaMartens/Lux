@@ -19,14 +19,18 @@ AD_BROWSERS = {
 }
 AD_PLATFORMS = {"darwin": "macOS", "linux": "Linux", "win32": "Windows"}
 AD_PROFILES = {"desktop": "desktop viewport", "iphone": "iPhone emulation", "android": "Android emulation"}
+AD_WINDOW = "desktop-window"
+AD_WINDOW_PROFILE = "window"
+AD_WINDOW_UNAVAILABLE = {"remote", "omid"}
 AD_STATUSES = {"passed", "failed", "not-run"}
 AD_CANARY = "canary"
 AD_ROWS = {
-    "Client-side VAST 4 / VMAP": ("skip", "learn-more", "keyboard", "shortcut", "breaks"),
-    "Styled fullscreen during ads": ("fullscreen",),
+    "Client-side VAST 4 / VMAP": ("skip", "learn-more", "keyboard", "remote", "shortcut", "controls", "breaks", "pod",
+                                  "omid"),
+    "Styled fullscreen during ads": ("fullscreen", "resize"),
 }
 AD_TOUCH_PROFILES = {"iphone", "android"}
-AD_KEYBOARD_SCENARIOS = {"keyboard", "shortcut"}
+AD_KEYBOARD_SCENARIOS = {"keyboard", "remote", "shortcut"}
 AD_SCENARIOS = {AD_CANARY, *(scenario for scenarios in AD_ROWS.values() for scenario in scenarios)}
 WEB_BROWSERS = {
     ("chromium", "darwin"): "Playwright Chromium on macOS",
@@ -190,11 +194,13 @@ def load_web_evidence(directory):
 
 
 def ad_scenarios(profile, scenarios):
+    if profile == AD_WINDOW_PROFILE:
+        return [scenario for scenario in scenarios if scenario not in AD_WINDOW_UNAVAILABLE]
     return [scenario for scenario in scenarios
             if scenario not in AD_KEYBOARD_SCENARIOS or profile not in AD_TOUCH_PROFILES]
 
 
-def load_ad_evidence(directory):
+def load_ad_evidence(directory, column="Web"):
     links = {}
     seen = set()
     for path in sorted(directory.glob("*.json")):
@@ -202,11 +208,16 @@ def load_ad_evidence(directory):
         if not isinstance(report, dict) or type(report.get("schema")) is not int or report["schema"] != 1:
             raise MatrixError(f"{path}: expected ad result schema 1")
         browser, platform = report.get("browser"), report.get("platform")
-        if not isinstance(browser, str) or browser not in AD_BROWSERS or platform not in AD_PLATFORMS:
+        window = browser == AD_WINDOW
+        if (not isinstance(browser, str) or (browser not in AD_BROWSERS and not window)
+                or platform not in AD_PLATFORMS):
             raise MatrixError(f"{path}: unknown browser and platform combination")
-        if browser in seen:
-            raise MatrixError(f"{path}: duplicate result for {AD_BROWSERS[browser]}")
-        seen.add(browser)
+        name = "the Lux desktop window" if window else AD_BROWSERS[browser]
+        identity = (browser, platform) if window else browser
+        if identity in seen:
+            raise MatrixError(f"{path}: duplicate result for {name}")
+        seen.add(identity)
+        allowed_profiles = {AD_WINDOW_PROFILE} if window else AD_PROFILES.keys()
         if (not matches(report.get("commit"), r"[0-9a-f]{40}")
                 or not matches(report.get("runId"), r"[1-9][0-9]*")
                 or not matches(report.get("runAttempt"), r"[1-9][0-9]*")):
@@ -219,7 +230,7 @@ def load_ad_evidence(directory):
             if not isinstance(result, dict):
                 raise MatrixError(f"{path}: invalid result")
             profile, scenario, status = result.get("profile"), result.get("scenario"), result.get("status")
-            if (not isinstance(profile, str) or profile not in AD_PROFILES
+            if (not isinstance(profile, str) or profile not in allowed_profiles
                     or not isinstance(scenario, str) or scenario not in AD_SCENARIOS
                     or status not in AD_STATUSES or scenario in profiles.get(profile, {})):
                 raise MatrixError(f"{path}: invalid or duplicate result {profile}/{scenario}")
@@ -230,20 +241,25 @@ def load_ad_evidence(directory):
                 raise MatrixError(f"{path}: {profile} is missing {', '.join(sorted(missing))}")
         version = report.get("version")
         passed = any(result["status"] == "passed" for result in results)
-        if (version is not None or passed) and not matches(version, r"[0-9][A-Za-z0-9.+-]*"):
+        if window:
+            if version is not None:
+                raise MatrixError(f"{path}: the desktop window has no browser version")
+        elif (version is not None or passed) and not matches(version, r"[0-9][A-Za-z0-9.+-]*"):
             raise MatrixError(f"{path}: invalid browser version")
         url = f"{WEB_RUNS}/{report['runId']}/attempts/{report['runAttempt']}"
+        if column != ("Desktop" if window else "Web"):
+            continue
         for profile, statuses in profiles.items():
             for row, scenarios in AD_ROWS.items():
                 needed = [AD_CANARY, *ad_scenarios(profile, scenarios)]
                 if all(statuses[scenario] == "passed" for scenario in needed):
-                    label = (f"{AD_BROWSERS[browser]} {version} on {AD_PLATFORMS[platform]}, "
-                             f"{AD_PROFILES[profile]}")
+                    label = (f"Lux desktop window on {AD_PLATFORMS[platform]}" if window else
+                             f"{AD_BROWSERS[browser]} {version} on {AD_PLATFORMS[platform]}, {AD_PROFILES[profile]}")
                     links.setdefault(row, []).append(f"[{label}]({url})")
     return {row: sorted(row_links) for row, row_links in links.items()}
 
 
-def render_document(data, web_evidence=None, ad_evidence=None):
+def render_document(data, web_evidence=None, ad_evidence=None, desktop_ad_evidence=None):
     validate(data)
     evidence = data["evidence"]
     lines = [
@@ -276,6 +292,8 @@ def render_document(data, web_evidence=None, ad_evidence=None):
                             cell = "<br>".join([cell, *web_evidence.get(row[0], [])])
                         if table["title"] == "Ads" and ad_evidence:
                             cell = "<br>".join([cell, *ad_evidence.get(row[0], [])])
+                    if column == "Desktop" and table["title"] == "Ads" and desktop_ad_evidence:
+                        cell = "<br>".join([cell, *desktop_ad_evidence.get(row[0], [])])
                 cells.append(cell)
             out_rows.append(cells)
         lines.extend([markdown_table(table["columns"], out_rows), ""])
@@ -309,7 +327,8 @@ def render_release(data):
 
 def render():
     data = load()
-    document = render_document(data, load_web_evidence(WEB_RESULTS), load_ad_evidence(AD_RESULTS))
+    document = render_document(data, load_web_evidence(WEB_RESULTS), load_ad_evidence(AD_RESULTS),
+                               load_ad_evidence(AD_RESULTS, "Desktop"))
     return {DOC: document, RELEASE: render_release(data)}
 
 

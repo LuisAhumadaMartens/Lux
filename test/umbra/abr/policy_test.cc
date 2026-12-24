@@ -42,7 +42,8 @@ AbrSnapshot Snapshot() {
                           .filter_id = ""}},
           .filter_policy = {},
           .rendition_capabilities = {},
-          .force_frame_rate_change = false};
+          .force_frame_rate_change = false,
+          .live_target_latency_ms = 0};
 }
 
 TEST(AbrPolicyTest, DisabledPolicyHoldsSelectedRendition) {
@@ -128,6 +129,55 @@ TEST(AbrPolicyTest, SwitchBufferAllowsUpSwitchAtThreshold) {
   const auto decision = CreateAbrPolicy()->Decide(snapshot);
   EXPECT_EQ(decision.rendition_id, 2U);
   EXPECT_EQ(decision.reason, AbrReason::kThroughput);
+}
+
+TEST(AbrPolicyTest, LiveEdgeCapsTheSwitchBufferAtHalfTheTargetLatency) {
+  AbrSnapshot snapshot = Snapshot();
+  snapshot.current_rendition_id = 1;
+  snapshot.bandwidth_estimate_bps = 2000000;
+  snapshot.live_target_latency_ms = 4000;
+  const auto policy = CreateAbrPolicy();
+
+  snapshot.buffer_ms = 1999;
+  EXPECT_EQ(policy->Decide(snapshot).reason, AbrReason::kHysteresis);
+  snapshot.buffer_ms = 2000;
+  EXPECT_EQ(policy->Decide(snapshot).rendition_id, 2U);
+  snapshot.live_target_latency_ms = 0;
+  EXPECT_EQ(policy->Decide(snapshot).reason, AbrReason::kHysteresis);
+}
+
+TEST(AbrPolicyTest, LiveEdgeKeepsASmallerConfiguredSwitchBuffer) {
+  AbrSnapshot snapshot = Snapshot();
+  snapshot.current_rendition_id = 1;
+  snapshot.bandwidth_estimate_bps = 2000000;
+  snapshot.live_target_latency_ms = 4000;
+  snapshot.buffer_ms = 500;
+  AbrPolicyConfig config;
+  config.switch_buffer_ms = 500;
+  EXPECT_EQ(CreateAbrPolicy(config)->Decide(snapshot).rendition_id, 2U);
+}
+
+TEST(AbrPolicyTest, DistantLiveEdgeLeavesTheSwitchBufferAsConfigured) {
+  AbrSnapshot snapshot = Snapshot();
+  snapshot.current_rendition_id = 1;
+  snapshot.bandwidth_estimate_bps = 2000000;
+  snapshot.live_target_latency_ms = 16000;
+  snapshot.buffer_ms = 7999;
+  EXPECT_EQ(CreateAbrPolicy()->Decide(snapshot).reason, AbrReason::kHysteresis);
+}
+
+TEST(AbrPolicyTest, LiveEdgeShortensTheMinimumSwitchInterval) {
+  AbrSnapshot snapshot = Snapshot();
+  snapshot.current_rendition_id = 1;
+  snapshot.bandwidth_estimate_bps = 2000000;
+  snapshot.buffer_ms = 8000;
+  snapshot.last_switch_ms = 1000;
+  snapshot.now_ms = 3000;
+  const auto policy = CreateAbrPolicy();
+
+  EXPECT_EQ(policy->Decide(snapshot).reason, AbrReason::kHysteresis);
+  snapshot.live_target_latency_ms = 4000;
+  EXPECT_EQ(policy->Decide(snapshot).rendition_id, 2U);
 }
 
 TEST(AbrPolicyTest, SwitchBufferDoesNotBlockDownSwitchBelowThreshold) {

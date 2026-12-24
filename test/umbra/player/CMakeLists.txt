@@ -50,6 +50,7 @@ add_executable(umbra_player_unittests
   video_output_player_test.cc
   adaptation_limits_player_test.cc
   can_play_type_test.cc
+  hls_text_refresher_test.cc
   delivery_statistics_player_test.cc
   drm_events_player_test.cc
   ass_parser_test.cc
@@ -63,6 +64,7 @@ add_executable(umbra_player_unittests
   single_byte_encoding_test.cc
   srt_parser_test.cc
   caption_conformance_test.cc
+  dash_text_loader_test.cc
   source_router_capabilities_test.cc
   source_router_elementary_test.cc
   source_router_open_retry_test.cc
