@@ -27,6 +27,8 @@ using ColourTokens = std::map<std::string, penumbra::VideoColour, std::less<>>;
 
 void SetColourTokens(Player& player, ColourTokens tokens);
 
+void SetDecorationReduced(Player& player, bool reduced);
+
 }
 
 }

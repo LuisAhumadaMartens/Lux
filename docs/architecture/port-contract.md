@@ -318,7 +318,7 @@ contract version 37. Umbra resolves the colour: a token reference such as `{play
 active theme and a literal colour is parsed, so a port only ever receives an 8-bit sRGB `VideoColour` with straight
 alpha. With `kSolid`, the presenter draws that colour in the part of the output box that the picture does not
 cover, behind the picture, in the same pass that draws it. `kAmbient` asks for a filtered copy of the picture there
-instead. A presenter without the ambient pass draws the solid colour, which is also what every presenter does where
+instead, and the reference player sends `kSolid` for a protected load. A presenter without the ambient pass draws the solid colour, which is also what every presenter does where
 [frame sampling](#frame-sampling) is `kNone`, so a port may ignore the mode and still be correct. The default
 is opaque black, the colour that presenters drew before the field existed; Umbra overwrites it with the colour
 of the theme when a theme is active. The fill is `live`: a change reaches the presenter with the next

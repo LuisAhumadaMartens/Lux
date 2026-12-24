@@ -88,6 +88,7 @@ std::unique_ptr<OffscreenPresenter> CreateSdlGpu(
   gpu_options.offscreen_logical_size = options.logical_size;
   gpu_options.offscreen_pixel_density = options.pixel_density;
   gpu_options.scaling_filter = options.scaling_filter;
+  gpu_options.ambient = options.ambient;
   absl::StatusOr<std::unique_ptr<GpuPresenter>> presenter =
       GpuPresenter::Create(gpu_options);
   if (!presenter.ok()) {
@@ -143,6 +144,7 @@ std::unique_ptr<OffscreenPresenter> CreateMetal(
   metal_options.offscreen_logical_size = options.logical_size;
   metal_options.offscreen_pixel_density = options.pixel_density;
   metal_options.scaling_filter = options.scaling_filter;
+  metal_options.ambient = options.ambient;
   absl::StatusOr<std::unique_ptr<MetalPresenter>> presenter =
       MetalPresenter::Create(metal_options);
   if (!presenter.ok()) {
