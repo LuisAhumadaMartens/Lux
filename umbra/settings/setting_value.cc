@@ -198,7 +198,7 @@ std::string FormatDouble(double value, int precision) {
   const auto encoded =
       std::to_chars(buffer.data(), std::to_address(buffer.end()), value,
                     std::chars_format::general, precision);
-  return std::string(buffer.data(), encoded.ptr);
+  return {buffer.data(), encoded.ptr};
 }
 
 std::string Quote(std::string_view value) {
