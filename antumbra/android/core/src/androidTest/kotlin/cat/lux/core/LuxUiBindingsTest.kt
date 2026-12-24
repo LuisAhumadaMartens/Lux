@@ -1,0 +1,92 @@
+package cat.lux.core
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import cat.lux.LuxUiEffect
+import cat.lux.LuxUiIntent
+import cat.lux.LuxUiLayout
+import cat.lux.LuxUiPresentation
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class LuxUiBindingsTest {
+    private fun <T> onMain(block: () -> T): T {
+        var outcome: Result<T>? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { outcome = runCatching(block) }
+        return outcome!!.getOrThrow()
+    }
+
+    @Test
+    fun theNativeProjectionDecodesAndTakesIntents() {
+        onMain {
+            LuxPlayer(headless = true).use { player ->
+                LuxUi(player, LuxUiLayout.Tv, true).use { ui ->
+                    assertEquals(LuxUiPhase.Idle, ui.modes.value.phase)
+                    assertEquals(LuxUiLayout.Tv, ui.modes.value.layout)
+                    assertTrue(ui.modes.value.rightToLeft)
+                    assertNotNull(ui.controls.value["play_pause"])
+                    assertNotNull(ui.controls.value["seek_bar"])
+                    assertNull(ui.menu.value.root?.children?.firstOrNull { it.id == "audio" })
+                    assertTrue(ui.dispatchKey("Space"))
+                    assertTrue(ui.nowUs() >= ui.seekBar.value.playhead.anchorUs)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun customControlsAndHostEffectsCrossTheBoundary() {
+        onMain {
+            LuxPlayer(headless = true).use { player ->
+                LuxUi(player).use { ui ->
+                    val effects = mutableListOf<LuxUiHostEffect>()
+                    ui.listener = LuxUiEffectListener { effects.add(it) }
+                    val name = "cast \uD83D\uDCFA"
+                    val controlId = ui.registerControl(name, "app.cast", "app.icon_cast")
+                    ui.updateControl(name, pressed = true)
+
+                    val control = requireNotNull(ui.controls.value[name])
+                    assertEquals(controlId, control.controlId)
+                    assertEquals(LuxUiControlKind.Custom, control.kind)
+                    assertEquals(true, control.pressed)
+
+                    ui.send(LuxUiIntent.ActivateCustom, controlId)
+                    ui.send(LuxUiIntent.ToggleFullscreen)
+
+                    assertEquals(
+                        listOf(LuxUiEffect.CustomAction, LuxUiEffect.RequestPresentation),
+                        effects.map { it.kind },
+                    )
+                    assertEquals(name, effects.first().text)
+                    assertEquals(LuxUiPresentation.Fullscreen, effects.last().presentation)
+
+                    ui.notifyPresentation(LuxUiPresentation.Fullscreen)
+                    assertEquals(LuxUiPresentation.Fullscreen, ui.modes.value.presentation)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun oneUiPerPlayerIsReleasedWithItOrBeforeIt() {
+        onMain {
+            val before = LuxNative.diagnostics()
+            val player = LuxPlayer(headless = true)
+            val first = LuxUi(player)
+            assertThrows(LuxException::class.java) { LuxUi(player) }
+            first.close()
+            val second = LuxUi(player)
+            player.close()
+            assertTrue(second.isClosed)
+            second.close()
+            assertArrayEquals(before, LuxNative.diagnostics())
+        }
+    }
+}

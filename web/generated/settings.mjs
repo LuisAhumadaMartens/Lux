@@ -214,5 +214,8 @@ export const settingKinds = Object.freeze({
   "ui.theme.trust.update_url": "string",
   "ui.time.mode": "enum",
   "ui.time.toggle": "string_list",
+  "ui.video.fill.color": "string",
+  "ui.video.fill.filter": "string",
+  "ui.video.fill.mode": "enum",
   "ui.video.fit": "enum"
 });
