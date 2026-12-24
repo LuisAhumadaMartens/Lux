@@ -42,6 +42,11 @@ public class LuxPlayer internal constructor(
     public var pauseRequestCount: Long = 0
         private set
 
+    internal var ui: LuxUi? = null
+
+    internal val nativeHandle: Long
+        get() = live()
+
     private val drainRunnable = Runnable {
         wakeScheduled.set(false)
         drain()
@@ -282,6 +287,7 @@ public class LuxPlayer internal constructor(
         } finally {
             draining = false
         }
+        ui?.update()
     }
 
     internal fun runOnLooper(task: () -> Unit) {
@@ -302,6 +308,7 @@ public class LuxPlayer internal constructor(
         val closing = handle
         handle = 0
         listener = null
+        ui?.release()
         bindings.destroy(closing)
         val reason = CancellationException("The LuxPlayer was closed")
         preparation?.cancel(reason)

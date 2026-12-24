@@ -20,10 +20,15 @@ on:
       - penumbra/protocol/**
       - penumbra/reference_player/**
       - test/android/**
+      - test/penumbra_android/**
       - test/penumbra_android_audio/**
       - test/penumbra_android_video/**
+      - test/penumbra_conformance/**
+      - test/penumbra_desktop/http_test_server.*
+      - test/penumbra_interface/**
       - test/umbra/base/**
       - test/umbra/settings/**
+      - test/umbra/ui/golden/**
       - test/umbra_base_smoke_test.cc
       - tools/android/**
       - tools/ci/classify_android.py
@@ -428,6 +433,7 @@ jobs:
           python3 ../../tools/android/retry_gradle.py
           ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64
           :core:assembleDebugAndroidTest :session:assembleDebugAndroidTest
+          :penumbra-network-tests:assembleDebugAndroidTest
 
       - name: Stage the emulator inputs
         run: |
@@ -440,6 +446,7 @@ jobs:
           cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" "$inputs/"
           cp antumbra/android/core/build/outputs/apk/androidTest/debug/lux-core-debug-androidTest.apk "$inputs/"
           cp antumbra/android/session/build/outputs/apk/androidTest/debug/lux-session-debug-androidTest.apk "$inputs/"
+          cp test/penumbra_android/instrumented/build/outputs/apk/androidTest/debug/penumbra-network-tests-debug-androidTest.apk "$inputs/"
           ls -l "$inputs"
           echo "EMULATOR_INPUTS=$inputs" >> "$GITHUB_ENV"
 
@@ -569,6 +576,14 @@ jobs:
             --apk inputs/lux-session-debug-androidTest.apk \
             --runner cat.lux.session.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/instrumented-session
+
+      - name: Run the network transport tests
+        if: "!cancelled() && steps.page-size.outcome == 'success'"
+        run: |
+          python3 tools/android/emulator_tests.py instrumented \
+            --apk inputs/penumbra-network-tests-debug-androidTest.apk \
+            --runner cat.lux.penumbra.nettests.test/androidx.test.runner.AndroidJUnitRunner \
+            --report-directory reports/network
 
       - name: Run the deliberately failing canary
         if: "!cancelled() && inputs.failure_drill && steps.page-size.outcome == 'success'"
