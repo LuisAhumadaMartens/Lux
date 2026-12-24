@@ -307,7 +307,7 @@ Returns the unique track identifier.
 Returns the current mode.
 
 \fn void umbra::player::TextTrack::set_mode(TextTrackMode mode)
-Changes the mode and notifies when the active-cue set changes.
+Changes the mode and notifies when the active-cue set changes. A different mode also fires `change` once on each list holding the track; setting the current mode again fires nothing.
 
 \fn bool umbra::player::TextTrack::LoadSubRip(std::string bytes, std::string fallback_encoding, bool auto_detect)
 Parses and stores a SubRip source using the built-in encodings. Returns false if decoding fails or the cues exceed the track memory budget.
