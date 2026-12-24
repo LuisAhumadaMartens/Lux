@@ -25,6 +25,7 @@
 #include "penumbra/apple/audio_session_controller.h"
 #include "penumbra/apple/caption_preferences.h"
 #include "penumbra/apple/sample_buffer_session.h"
+#include "penumbra/interface/components.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/default_port.h"
 #include "penumbra/interface/encryption_info.h"
