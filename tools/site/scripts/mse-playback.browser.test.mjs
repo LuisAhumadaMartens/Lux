@@ -586,6 +586,15 @@ async function playFixture(path, fixture) {
         }
         return bytes;
       };
+      const decode = TextDecoder.prototype.decode;
+      TextDecoder.prototype.decode = function (input, ...rest) {
+        const text = pendingCopies.indexOf(input);
+        if (text !== -1) {
+          pendingCopies.splice(text, 1);
+          copies.heapCopies--;
+        }
+        return decode.call(this, input, ...rest);
+      };
       const outputs = module.LuxMediaOutputs;
       const append = outputs.append;
       outputs.append = function (core, operation, track, bytes) {
