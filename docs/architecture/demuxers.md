@@ -408,8 +408,8 @@ All times are exact integers on the 90 kHz clock.
 
 - **Wrap.** Each 33-bit PTS and DTS is unwrapped into 64 bits against the previous value of the demuxer, choosing the
   nearest candidate, as [ADR-0025](../adr/0025-demuxing-strategy.md) decides. A header's DTS is unwrapped before
-  its PTS, so a PTS that wraps just after its DTS lands on the right side. Nothing is subtracted: a stream that
-  starts at 10 s reports 10 s.
+  its PTS, so a PTS that wraps just after its DTS lands on the right side. Unwrapping subtracts nothing, so a
+  stream that starts at 10 s reports 10 s unless the timeline origin below is on.
 - **Discontinuities.** A sample is flagged when its time differs from the previous time of its stream by more than
   10 s in either direction (`kTsDiscontinuityTicks`, a constant and not a setting, as the ADR requires), when the
   stream had a loss, a bad table or a `discontinuity_indicator`, and on the first sample after `Seek` or `Reset`.
@@ -438,6 +438,10 @@ A transport stream has no index, so the demuxer builds one from timestamps.
   arrives at the end of the stream instead. Without a size or without range support, the map is not seekable and the
   duration is unknown. `TsDemuxerOptions::probe_duration` turns the tail read off, and HLS sets it to false for the
   segments that `Reset` feeds one after another.
+- **Timeline origin.** Broadcast recordings start at arbitrary timestamps, while the duration counts from the first
+  one. The progressive registry therefore sets `TsDemuxerOptions::start_at_zero`: the smallest DTS found at opening is
+  subtracted from the sample times, the timed metadata times and the seek map, and added back to a seek target, so a
+  file plays from position zero. HLS leaves the option off and maps the container timestamps itself.
 - **Seek points.** `SeekPointFor(t)` returns `t` clamped to the stream and a byte offset interpolated linearly
   between the first packet and the end. This is an estimate, unlike the MP4 map, and `Seek` refines it.
 - **Bisection.** `Seek` bisects over byte ranges. A probe reads from an offset to the first key frame of the

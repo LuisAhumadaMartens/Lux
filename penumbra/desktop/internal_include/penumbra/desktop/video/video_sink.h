@@ -66,6 +66,7 @@ class DesktopVideoSink final : public VideoSink {
   ToneMappingAlgorithm tone_mapping_ = ToneMappingAlgorithm::kBt2390;
   VideoFit fit_ = VideoFit::kContain;
   VideoFill fill_;
+  uint64_t source_ = 0;
 };
 
 }

@@ -65,6 +65,7 @@
 #include "umbra/pipeline/event_queue.h"
 #include "umbra/pipeline/live_timeline_builder.h"
 #include "umbra/pipeline/media_events.h"
+#include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/playback_path.h"
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
@@ -2668,10 +2669,21 @@ class Player::Impl {
   const Settings& settings() const { return settings_; }
 
   penumbra::VideoFill ReadVideoFill(const settings::Snapshot& snapshot) const {
-    return internal::ResolveVideoFill(
+    penumbra::VideoFill fill = internal::ResolveVideoFill(
         snapshot.Get(settings::kUiVideoFillMode),
         snapshot.Get(settings::kUiVideoFillColor),
         snapshot.Get(settings::kUiVideoFillFilter), theme_paint_);
+    const settings::PerfProfile profile = snapshot.Get(settings::kPerfProfile);
+    const bool low_memory =
+        profile == settings::PerfProfile::kLowMemory ||
+        (profile == settings::PerfProfile::kAuto && machine_.IsLowMemory());
+    if (decoration_reduced_ || low_memory ||
+        snapshot.Get(settings::kUiMotionReduce) ==
+            settings::UiMotionReduce::kAlways) {
+      fill.mode = penumbra::VideoFillMode::kSolid;
+      fill.filter = {};
+    }
+    return fill;
   }
 
   void RefreshVideoFill() {
@@ -2696,9 +2708,28 @@ class Player::Impl {
         absl::ZeroDuration()));
   }
 
+  void SetDecorationReduced(bool reduced) {
+    if (control_ == nullptr) {
+      decoration_reduced_ = reduced;
+      return;
+    }
+    static_cast<void>(control_->PostTask(
+        [this, alive = std::weak_ptr<int>(alive_), reduced] {
+          if (!alive.expired()) {
+            decoration_reduced_ = reduced;
+            RefreshVideoFill();
+          }
+        },
+        absl::ZeroDuration()));
+  }
+
   penumbra::MediaTime PresentationTime() const {
     return ad_machine_ ? ad_machine_->PresentationTime()
                        : machine_.PresentationTime();
+  }
+
+  std::optional<pipeline::PictureInfo> Picture() {
+    return ad_machine_ ? ad_machine_->Picture() : machine_.Picture();
   }
 
   std::shared_ptr<penumbra::Port> GetPort() const { return port_; }
@@ -2875,7 +2906,7 @@ class Player::Impl {
       return true;
     }
     if (key == "ui.video.fill.mode" || key == "ui.video.fill.color" ||
-        key == "ui.video.fill.filter") {
+        key == "ui.video.fill.filter" || key == "ui.motion.reduce") {
       RefreshVideoFill();
       return true;
     }
@@ -3088,6 +3119,7 @@ class Player::Impl {
   observability::StatisticsModel statistics_;
   Settings settings_;
   internal::ThemePaint theme_paint_;
+  bool decoration_reduced_ = false;
   std::shared_ptr<penumbra::ControlTaskRunner> control_;
   std::uint64_t decryption_generation_ = 0;
   std::unique_ptr<EvidenceStream> evidence_;
@@ -3189,6 +3221,10 @@ std::shared_ptr<penumbra::Port> PlayerAccess::GetPort(Player& player) {
   return player.impl_->GetPort();
 }
 
+std::optional<pipeline::PictureInfo> PlayerAccess::Picture(Player& player) {
+  return player.impl_->Picture();
+}
+
 penumbra::MediaTime PlayerAccess::PresentationTime(Player& player) {
   return player.impl_->PresentationTime();
 }
@@ -3261,6 +3297,10 @@ bool PostControlTask(Player& player, std::function<void()> task,
 
 void SetThemePaint(Player& player, ThemePaint paint) {
   PlayerAccess::Internals(player).SetThemePaint(std::move(paint));
+}
+
+void SetDecorationReduced(Player& player, bool reduced) {
+  PlayerAccess::Internals(player).SetDecorationReduced(reduced);
 }
 
 }
