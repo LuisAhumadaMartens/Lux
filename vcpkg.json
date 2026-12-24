@@ -49,6 +49,7 @@
           "name": "libsrt",
           "default-features": false
         },
+        "ots",
         {
           "name": "sdl3",
           "default-features": false,
@@ -85,12 +86,16 @@
       ]
     },
     "port-fuzz": {
-      "description": "FFmpeg and OpenSSL libraries for fuzzing desktop port code in the fuzz preset",
+      "description": "FFmpeg, HarfBuzz and OpenSSL libraries for fuzzing desktop code in the fuzz preset",
       "dependencies": [
         {
           "name": "ffmpeg",
           "default-features": false,
           "features": ["avcodec"]
+        },
+        {
+          "name": "harfbuzz",
+          "default-features": false
         },
         "openssl"
       ]
@@ -108,6 +113,12 @@
             "patent-free"
           ]
         }
+      ]
+    },
+    "theme-fonts": {
+      "description": "The OpenType Sanitizer for fonts in runtime themes",
+      "dependencies": [
+        "ots"
       ]
     },
     "tests": {

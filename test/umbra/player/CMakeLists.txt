@@ -64,6 +64,7 @@ add_executable(umbra_player_unittests
   single_byte_encoding_test.cc
   srt_parser_test.cc
   caption_conformance_test.cc
+  dash_text_loader_test.cc
   source_router_capabilities_test.cc
   source_router_elementary_test.cc
   source_router_open_retry_test.cc

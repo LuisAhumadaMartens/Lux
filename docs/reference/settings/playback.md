@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-15 settings in the `playback` namespace. See the [settings reference index](README.md).
+16 settings in the `playback` namespace. See the [settings reference index](README.md).
 
 <a id="playback.display.match_dynamic_range"></a>
 
@@ -41,6 +41,22 @@ Display refresh-rate matching, ADR-0030. The default is `seamless`. On tvOS, any
 | `off` | Matching is disabled. |
 | `seamless` | Only switches that do not blank the screen are made. |
 | `always` | Mode switches that blank the screen are also allowed. |
+
+<a id="playback.lifecycle.pause_on_stop"></a>
+
+## `playback.lifecycle.pause_on_stop`
+
+Pauses playback when the lifecycle that the Kotlin SDK observes stops.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Android, Google TV |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
 
 <a id="playback.path"></a>
 

@@ -7,6 +7,7 @@ class ClassifyAndroidTest(unittest.TestCase):
     def test_android_and_engine_paths_select_the_android_jobs(self):
         for path in (".github/workflows/android.yml", "antumbra/android/core/build.gradle.kts",
                      "antumbra/apps/android-sample/build.gradle.kts",
+                     "antumbra/generated/Abi.kt",
                      "tools/android/check_elf_alignment.py", "tools/android/emulator_tests.py",
                      "test/android/CMakeLists.txt", "test/umbra/base/json_test.cc",
                      "test/umbra/settings/parser_test.cc", "test/umbra_base_smoke_test.cc",
@@ -23,6 +24,7 @@ class ClassifyAndroidTest(unittest.TestCase):
                      "test/penumbra_conformance/transport_suite.cc",
                      "test/penumbra_interface/fake_port.cc",
                      "test/penumbra_desktop/http_test_server.cc",
+                     "perf/budgets.yaml", "tools/perf/budgets.py",
                      "docs/architecture/android-packaging.md"):
             with self.subTest(path=path):
                 self.assertTrue(is_android_input(path))

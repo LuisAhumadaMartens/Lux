@@ -139,7 +139,7 @@ target_include_directories(penumbra_apple_caption PUBLIC
 target_link_libraries(penumbra_apple_caption
   PUBLIC penumbra::interface
   PRIVATE penumbra::apple_capability "-framework Foundation"
-  "-framework MediaAccessibility")
+  "-framework MediaAccessibility" "-framework CoreGraphics")
 lux_target_options(penumbra_apple_caption)
 target_compile_options(penumbra_apple_caption PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
@@ -193,7 +193,8 @@ if(LUX_BUILD_TESTS)
     system_caption_display_source_test.mm)
   target_link_libraries(penumbra_apple_caption_test PRIVATE
     penumbra::apple_caption GTest::gtest_main Threads::Threads
-    "-framework Foundation" "-framework MediaAccessibility")
+    "-framework Foundation" "-framework MediaAccessibility"
+    "-framework CoreGraphics")
   lux_target_options(penumbra_apple_caption_test)
   target_compile_options(penumbra_apple_caption_test PRIVATE
     "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")

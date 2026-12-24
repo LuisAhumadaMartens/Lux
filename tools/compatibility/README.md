@@ -67,9 +67,20 @@ reports to `tools/compatibility/ad-results/`, one file per browser. Then run `py
 and include the regenerated matrix in the same pull request.
 
 The Web column under **Ads** links each browser and profile that passed. **Client-side VAST 4 / VMAP** needs the skip,
-Learn more, break and canary scenarios, plus the keyboard, remote and shortcut scenarios on the desktop profile.
-**Styled fullscreen during ads** needs the fullscreen and canary scenarios. A failed canary withholds every row of its
-profile, because the run could not have seen a masked ad.
+Learn more, break, pod, OMID and canary scenarios, plus the keyboard, remote and shortcut scenarios on the desktop
+profile. **Styled fullscreen during ads** needs the fullscreen, resize and canary scenarios. A failed canary withholds
+every row of its profile, because the run could not have seen a masked ad.
+
+## Desktop ad evidence
+
+Download the `reports-linux-gcc` and `reports-macos-xcode` artefacts for the reviewed attempt of the CI workflow. Copy
+`ad-results/desktop-window-linux.json` and `ad-results/desktop-window-darwin.json` to
+`tools/compatibility/ad-results/`, then regenerate the matrix as above.
+
+The beacon and fetch checks cover the whole run, so a scenario is `passed` only when every case passed and those checks
+held. The Desktop column under **Ads** links each platform that passed. It needs the same scenarios as the web rows, without
+`remote` and `omid`. The desktop window cannot schedule a VMAP playlist, so `breaks` is `not-run` and **Client-side VAST
+4 / VMAP** gets no desktop link until it can.
 
 ## Conformance results
 
