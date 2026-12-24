@@ -18,6 +18,16 @@ CaptionPreferences MapCaptionDisplay(CaptionDisplay display) {
   return result;
 }
 
+namespace {
+
+CaptionPreferences ReadPreferences(const CaptionDisplaySource& source) {
+  CaptionPreferences result = source.ReadStyle();
+  result.enabled = MapCaptionDisplay(source.Read()).enabled;
+  return result;
+}
+
+}
+
 struct AppleCaptionPreferences::State {
   std::mutex mutex;
   std::shared_ptr<CaptionPreferencesObserver> observer;
@@ -40,7 +50,7 @@ AppleCaptionPreferences::AppleCaptionPreferences(
       observer = state->observer;
     }
     if (observer) {
-      observer->OnCaptionPreferencesChanged(MapCaptionDisplay(source->Read()));
+      observer->OnCaptionPreferencesChanged(ReadPreferences(*source));
     }
   });
 }
@@ -48,7 +58,7 @@ AppleCaptionPreferences::AppleCaptionPreferences(
 AppleCaptionPreferences::~AppleCaptionPreferences() = default;
 
 CaptionPreferences AppleCaptionPreferences::Get() const {
-  return MapCaptionDisplay(source_->Read());
+  return ReadPreferences(*source_);
 }
 
 void AppleCaptionPreferences::SetObserver(

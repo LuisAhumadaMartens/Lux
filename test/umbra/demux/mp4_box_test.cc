@@ -9,7 +9,9 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "absl/status/status.h"
@@ -101,6 +103,78 @@ TEST(Mp4BoxTest, AnnouncesTx3gAndWvttAsTextStreams) {
     EXPECT_EQ(entry->stream->type(), penumbra::StreamType::kText);
     EXPECT_EQ(entry->stream->codec_string, codec);
     EXPECT_EQ(entry->stream->language, "en");
+  }
+}
+
+TEST(Mp4BoxTest, ReadsTheEsdsInsideAQuickTimeSoundDescription) {
+  SampleEntryContext context;
+  context.track_id = 2;
+  context.time_base = penumbra::Rational::Of(1, 44100);
+  const auto entry = ParseSampleEntry(
+      FourCc('m', 'p', '4', 'a'), QuickTimeAacSampleEntryPayload(), context);
+  ASSERT_TRUE(entry.ok()) << entry.status();
+  ASSERT_TRUE(entry->stream.has_value());
+  EXPECT_EQ(entry->stream->codec, penumbra::CodecId::kAac);
+  EXPECT_EQ(entry->stream->codec_string, "mp4a.40.2");
+  EXPECT_TRUE(std::ranges::equal(entry->stream->codec_config.span(),
+                                 Bytes{0x12, 0x10}));
+  const auto* audio = std::get_if<penumbra::AudioInfo>(&entry->stream->format);
+  ASSERT_NE(audio, nullptr);
+  EXPECT_EQ(audio->sample_rate, 44100);
+  EXPECT_EQ(audio->channel_count, 2);
+}
+
+TEST(Mp4BoxTest, ReadsDolbyConfigurationInsideAQuickTimeSoundDescription) {
+  SampleEntryContext context;
+  context.time_base = penumbra::Rational::Of(1, 44100);
+  for (const auto& [fourcc, box, configuration, codec] :
+       {std::tuple{FourCc('a', 'c', '-', '3'), "dac3", Bytes{0x50, 0x08, 0xC0},
+                   penumbra::CodecId::kAc3},
+        std::tuple{FourCc('e', 'c', '-', '3'), "dec3",
+                   Bytes{0x06, 0x00, 0x60, 0x04, 0x00},
+                   penumbra::CodecId::kEac3}}) {
+    const auto entry = ParseSampleEntry(
+        fourcc, QuickTimeSampleEntryPayload({Box(box, configuration)}),
+        context);
+    ASSERT_TRUE(entry.ok()) << entry.status();
+    ASSERT_TRUE(entry->stream.has_value());
+    EXPECT_EQ(entry->stream->codec, codec);
+    EXPECT_TRUE(
+        std::ranges::equal(entry->stream->codec_config.span(), configuration));
+  }
+}
+
+TEST(Mp4BoxTest, ReadsAQuickTimeMp3SampleEntry) {
+  SampleEntryContext context;
+  context.time_base = penumbra::Rational::Of(1, 44100);
+  const auto entry = ParseSampleEntry(FourCc('.', 'm', 'p', '3'),
+                                      QuickTimeSampleEntryPayload({}), context);
+  ASSERT_TRUE(entry.ok()) << entry.status();
+  ASSERT_TRUE(entry->stream.has_value());
+  EXPECT_EQ(entry->stream->codec, penumbra::CodecId::kMp3);
+  EXPECT_EQ(entry->stream->codec_string, "mp4a.6B");
+  const auto* audio = std::get_if<penumbra::AudioInfo>(&entry->stream->format);
+  ASSERT_NE(audio, nullptr);
+  EXPECT_EQ(audio->sample_rate, 44100);
+  EXPECT_EQ(audio->channel_count, 2);
+}
+
+TEST(Mp4BoxTest, RejectsAQuickTimeWaveBoxWithoutAUsableEsds) {
+  SampleEntryContext context;
+  context.time_base = penumbra::Rational::Of(1, 44100);
+  Writer header;
+  header.Zeros(6).U16(1).Zeros(8).U16(2).U16(16).U16(0).U16(0).U32(44100U
+                                                                   << 16);
+  for (const Bytes& wave :
+       {Box("frma", Writer().Text("mp4a").Data()), Bytes{0, 0, 0, 64, 'e'},
+        Box("wave", Box("esds", Bytes(4, 0)))}) {
+    Writer entry;
+    entry.Add(header.Data()).Add(Box("wave", wave));
+    EXPECT_EQ(
+        ParseSampleEntry(FourCc('m', 'p', '4', 'a'), entry.Data(), context)
+            .status()
+            .code(),
+        absl::StatusCode::kDataLoss);
   }
 }
 

@@ -26,6 +26,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 
@@ -239,8 +240,10 @@ Java_cat_lux_core_LuxVideoDecoderTest_nativeCreate(
     return 0;
   }
   session->decoder = *std::move(decoder);
-  session->sink =
-      std::make_unique<penumbra::android::AndroidVideoSink>(*std::move(vsync));
+  session->sink = std::make_unique<penumbra::android::AndroidVideoSink>(
+      *std::move(vsync), session->output);
+  video.frame_rate = penumbra::Rational::Of(30, 1);
+  session->sink->SetVideoInfo(video);
   if (!session->sink->Start(session->harness).ok()) {
     return 0;
   }

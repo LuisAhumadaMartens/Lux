@@ -6,24 +6,27 @@ import Network
 import UIKit
 import XCTest
 
-private final class ClipServer: Sendable {
+final class ClipServer: Sendable {
     private let listener: NWListener
     private let clip: Data
+    private let captions: Data
     private let queue = DispatchQueue(label: "cat.lux.tests.clip-server")
 
-    init(clip: Data) throws {
+    init(clip: Data, captions: Data = Data()) throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
         self.clip = clip
+        self.captions = captions
     }
 
     func start() async throws -> String {
         let clip = clip
+        let captions = captions
         let queue = queue
         listener.newConnectionHandler = { connection in
             connection.start(queue: queue)
-            Self.receive(on: connection, buffered: Data(), clip: clip)
+            Self.receive(on: connection, buffered: Data(), clip: clip, captions: captions)
         }
         let listener = listener
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
@@ -49,16 +52,17 @@ private final class ClipServer: Sendable {
         listener.cancel()
     }
 
-    private static func receive(on connection: NWConnection, buffered: Data, clip: Data) {
+    private static func receive(on connection: NWConnection, buffered: Data, clip: Data, captions: Data) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, complete, error in
             var request = buffered
             request.append(data ?? Data())
             if request.range(of: Data("\r\n\r\n".utf8)) != nil {
-                respond(on: connection, to: String(decoding: request, as: UTF8.self), clip: clip)
+                let text = String(decoding: request, as: UTF8.self)
+                respond(on: connection, to: text, clip: text.hasPrefix("GET /captions.vtt ") ? captions : clip)
             } else if complete || error != nil {
                 connection.cancel()
             } else {
-                receive(on: connection, buffered: request, clip: clip)
+                receive(on: connection, buffered: request, clip: clip, captions: captions)
             }
         }
     }
@@ -141,6 +145,34 @@ final class LuxPlaybackTests: XCTestCase {
 
         try player.setVideoOutput(nil)
         XCTAssertNil(picture.superlayer)
+    }
+
+    func testSystemIntegrationFollowsARealPlayer() async throws {
+        let (server, address) = try await startServer()
+        defer { server.stop() }
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let host = CALayer()
+        host.bounds = CGRect(x: 0, y: 0, width: 320, height: 180)
+        try player.setVideoOutput(host)
+        let transport = LuxPlayerTransport(player: player)
+        XCTAssertNil(transport.snapshot())
+
+        try await player.load(address)
+
+        let loaded = try XCTUnwrap(transport.snapshot())
+        XCTAssertEqual(loaded.duration, try player.duration)
+        XCTAssertFalse(loaded.playing)
+        XCTAssertFalse(loaded.inAdBreak)
+        XCTAssertEqual(loaded.seekable?.upperBound, try player.duration)
+
+        transport.play()
+        try await wait { try player.currentTime > 0 }
+        XCTAssertEqual(transport.snapshot()?.playing, true)
+        transport.pause()
+        XCTAssertEqual(transport.snapshot()?.playing, false)
+        transport.seek(to: 0)
+        try await wait { try !player.isSeeking && player.currentTime == 0 }
     }
 
     func testTheVideoViewShowsThePictureAndFollowsItsSize() async throws {
