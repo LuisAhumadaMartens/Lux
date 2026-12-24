@@ -205,7 +205,7 @@ external references are rejected.
 
 Save this as `dusk/icons/play.svg`, over the classic icon:
 
-```svg title="test/fixtures/theme_design/play.svg"
+```xml title="test/fixtures/theme_design/play.svg"
 <svg viewBox="0 0 24 24"><path d="M 8 5.5 C 8 4.3 9.3 3.6 10.3 4.2 L 19.5 10.3 C 20.7 11.1 20.7 12.9 19.5 13.7 L 10.3 19.8 C 9.3 20.4 8 19.7 8 18.5 Z"/></svg>
 ```
 
