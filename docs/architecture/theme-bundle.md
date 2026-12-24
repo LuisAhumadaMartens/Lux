@@ -499,7 +499,8 @@ fonts in memory, validate the `fonts` section, and run the real sanitiser on the
 tests (`umbra_theme_font_sanitiser_tests`). The manifest tests validate the three
 example manifests of the contract, each rule above, and the schema case corpus. The corpus tests read every case
 from a folder on disk, compare its diagnostics with the expected ones, and pack and unpack each valid case. The
-`lux-theme` tests run `check --json` on every case and compare the diagnostics the same way. The corpus tests also
+`lux-theme` tests run `check --json` on every case and compare the diagnostics the same way, and
+`web_theme_check_wasm_test` does so for the [theme checker of the playground](../apps/web-demo.md#theme-checker). The corpus tests also
 give every case that is not an official one to `ThemeResolver::Create`, which must accept exactly the cases without
 diagnostics. The colour tests compare the mapping with reference vectors, and the resolver tests cover every rule in
 the sections above. The `theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_compiled_fuzzer`,
