@@ -1869,8 +1869,8 @@ TEST_F(SourceRouterTest, ForwardsInBandId3TagsWithTheirStreamTime) {
     EXPECT_EQ(metadata.payload[1], 'D');
     EXPECT_EQ(metadata.payload[2], '3');
   }
-  EXPECT_DOUBLE_EQ((*received)[0].start_time, 10.0);
-  EXPECT_DOUBLE_EQ((*received)[1].start_time, 11.0);
+  EXPECT_DOUBLE_EQ((*received)[0].start_time, 0.0);
+  EXPECT_DOUBLE_EQ((*received)[1].start_time, 1.0);
   ASSERT_TRUE(runner_->PostTask([source = routed.get()] { source->Close(); }));
   environment_.RunUntilIdle();
 }

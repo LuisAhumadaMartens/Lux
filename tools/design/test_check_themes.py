@@ -151,6 +151,10 @@ class CheckThemesTest(unittest.TestCase):
         self.assertEqual(self.run_tool(0, compiled="newer", update=True), [])
         self.assertEqual((self.root / "themes/one.luxc").read_text(encoding="utf-8"), "newer")
 
+    def test_updating_reports_an_output_that_no_listed_theme_owns(self):
+        (self.root / "themes/stray.luxc").write_text("compiled", encoding="utf-8")
+        self.assertEqual(self.run_tool(0, update=True), ["themes/stray.luxc has no listed theme folder"])
+
     def test_updating_stops_when_a_theme_is_rejected(self):
         problems = self.run_tool(1, "error [theme.token.missing] /x: missing", packed="newer", update=True)
         self.assertEqual(problems[0], "lux-theme check --strict themes/one exited with 1")

@@ -27,6 +27,7 @@ inline constexpr size_t kMaxOptionCombinations = 64;
 inline constexpr size_t kMaxCompiledBodyBytes = 1U << 20U;
 
 inline constexpr size_t kMaxCompiledAxisValues = 8;
+inline constexpr size_t kMaxCompiledChunkFragments = 8;
 inline constexpr size_t kCompiledSectionCount = kThemeSectionCount - 1;
 
 struct CompiledTheme {
