@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <variant>
 
+#include "penumbra/interface/player.h"
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 
 namespace umbra::pipeline {
@@ -60,6 +62,27 @@ bool ContinuousStreamConfiguration(const penumbra::StreamInfo& a,
     return SameAudioInfo(*audio, std::get<penumbra::AudioInfo>(b.format));
   }
   return true;
+}
+
+penumbra::OutputMode SampleOutputMode(
+    const penumbra::CapabilityProvider* capabilities,
+    const penumbra::StreamInfo& stream) {
+  if (capabilities == nullptr ||
+      stream.type() != penumbra::StreamType::kVideo) {
+    return penumbra::OutputMode::kTexture;
+  }
+  const auto answer =
+      capabilities->QueryDecoding({.stream = stream,
+                                   .mime_type = {},
+                                   .key_system = {},
+                                   .encryption_scheme = std::nullopt,
+                                   .hdr_format = {},
+                                   .bitrate = 0});
+  const bool punch_out_only = answer.ok() && answer->supported &&
+                              !answer->output_modes.texture &&
+                              answer->output_modes.punch_out;
+  return punch_out_only ? penumbra::OutputMode::kPunchOut
+                        : penumbra::OutputMode::kTexture;
 }
 
 }

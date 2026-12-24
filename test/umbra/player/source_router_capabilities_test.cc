@@ -2,7 +2,10 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <functional>
+#include <ios>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -18,6 +21,7 @@
 #include "fake_stream_provider.h"
 #include "gtest/gtest.h"
 #include "ladder_fixture.h"
+#include "output_mode_capabilities.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
@@ -203,6 +207,40 @@ class SourceRouterCapabilitiesTest : public ::testing::Test {
   std::shared_ptr<PositionedSink> sink_;
   std::unique_ptr<pipeline::SampleSource> routed_;
 };
+
+TEST_F(SourceRouterCapabilitiesTest,
+       AProgressiveLoadTakesItsOutputModeFromThePort) {
+  std::ifstream file(
+      std::string(LUX_PROGRESSIVE_FIXTURE_DIR) + "/progressive_faststart.mp4",
+      std::ios::binary);
+  const std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(file),
+                                   std::istreambuf_iterator<char>()};
+  ASSERT_FALSE(bytes.empty());
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(bytes, true,
+                                                                 true, 4096);
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto create = CreateSourceResolver(
+      std::make_shared<source::SourceResolver>(registry, redactor_), runner_,
+      transport_, redactor_, {},
+      std::make_shared<pipeline::test::OutputModeCapabilities>(
+          pipeline::test::kPunchOutOnly));
+  routed_ =
+      create("fake://example.test/clip.mp4", nullptr, TextTrackRoutingOptions{},
+             {}, false, {}, manifest::kDefaultDashMpdMaxBytes, std::nullopt);
+  ASSERT_NE(routed_, nullptr);
+  ASSERT_TRUE(runner_->PostTask([this] { routed_->Open(sink_); }));
+  environment_.RunUntilIdle();
+  for (int attempt = 0; attempt < 200 && !sink_->description.has_value();
+       ++attempt) {
+    provider_->StepAll();
+    environment_.RunUntilIdle();
+  }
+  ASSERT_TRUE(sink_->description.has_value());
+  EXPECT_EQ(sink_->description->output_mode, penumbra::OutputMode::kPunchOut);
+  ASSERT_TRUE(runner_->PostTask([this] { routed_->Close(); }));
+  environment_.RunUntilIdle();
+}
 
 TEST_F(SourceRouterCapabilitiesTest, WithoutAProviderTheLoadStillPlays) {
   Play(nullptr);

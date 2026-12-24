@@ -105,6 +105,10 @@ class LeasedPlayer final : public Player {
   absl::Status SetDisplaySettings(const DisplaySettings& display) override {
     return player_->SetDisplaySettings(display);
   }
+  absl::Status SetAudioSessionSettings(
+      const AudioSessionSettings& settings) override {
+    return player_->SetAudioSessionSettings(settings);
+  }
   absl::Status SetVolume(double volume) override {
     return player_->SetVolume(volume);
   }
