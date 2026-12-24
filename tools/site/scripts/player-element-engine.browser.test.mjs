@@ -2030,9 +2030,9 @@ test(`${browserName} sizes the element from the picture in dynamic mode`, { skip
     await startPlayback(page, 1);
     await page.waitForFunction(() => getComputedStyle(globalThis.fixture.element).aspectRatio === "4 / 3");
     await page.waitForFunction(() => Math.round(globalThis.fixture.element.getBoundingClientRect().height) === 480);
-    assert.deepEqual(await fixture(page, `[element.videoElement.videoWidth * 3 > element.videoElement.videoHeight * 4,
-      Math.round(element.videoElement.getBoundingClientRect().height)]`), [true, 480]);
-    assert.deepEqual(await fixture(page, "[player.error, ...globalThis.fixture.errors]"), [null]);
+    assert.deepEqual(await fixture(page, ({ element }) => [element.videoElement.videoWidth * 3 > element.videoElement.videoHeight * 4,
+      Math.round(element.videoElement.getBoundingClientRect().height)]), [true, 480]);
+    assert.deepEqual(await fixture(page, ({ player }) => [player.error, ...globalThis.fixture.errors]), [null]);
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
