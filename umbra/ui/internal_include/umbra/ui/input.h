@@ -170,6 +170,10 @@ struct AdBreakEnded {};
 struct AdMarkersChanged {
   std::vector<AdTimelineMarker> markers;
 };
+struct PictureChanged {
+  PictureGeometry geometry;
+  bool new_period = false;
+};
 
 struct CaptionsChanged {
   bool showing = false;
@@ -193,8 +197,8 @@ using EngineEvent = std::variant<
     PlayRejected, PresentationChanged, AdBreakStarted, AdPlaybackStarted,
     AdPlaybackPaused, AdPlaybackResumed, AdBufferingStarted, AdBufferingEnded,
     AdCountdownChanged, AdSkipAvailable, AdBreakEnded, LiveEdgeChanged,
-    AdMarkersChanged, CaptionsChanged, FrameLate, AnimationEnvironmentChanged,
-    SystemMotionChanged>;
+    AdMarkersChanged, PictureChanged, CaptionsChanged, FrameLate,
+    AnimationEnvironmentChanged, SystemMotionChanged>;
 
 struct RegisterControl {
   std::string name;

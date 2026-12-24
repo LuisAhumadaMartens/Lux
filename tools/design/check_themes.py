@@ -4,6 +4,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 THEMES = "themes"
@@ -88,6 +89,64 @@ def check_unlisted(root, entries):
     ]
 
 
+OUTPUTS = (("pack", ".lux"), ("compile", ".luxc"))
+
+
+def output_path(root, folder, suffix):
+    return root / THEMES / f"{folder}{suffix}"
+
+
+def check_outputs(root, entries):
+    problems = []
+    listed = {folder for _, folder in entries}
+    base = root / THEMES
+    for _, suffix in OUTPUTS:
+        for _, folder in entries:
+            if (base / folder).is_dir() and not output_path(root, folder, suffix).is_file():
+                problems.append(f"{THEMES}/{folder}{suffix} is missing; run check_themes.py --tool <lux-theme> --update")
+        for path in sorted(base.glob(f"*{suffix}")):
+            if path.stem not in listed:
+                problems.append(f"{THEMES}/{path.name} has no listed theme folder")
+    return problems
+
+
+def build(tool, command, directory, output):
+    return subprocess.run(
+        [tool, command, "--strict", "-o", str(output), str(directory)],
+        capture_output=True, text=True, check=False)
+
+
+def check_drift(root, entries, tool):
+    problems = []
+    with tempfile.TemporaryDirectory() as scratch:
+        for _, folder in entries:
+            directory = root / THEMES / folder
+            for command, suffix in OUTPUTS:
+                committed = output_path(root, folder, suffix)
+                if not directory.is_dir() or not committed.is_file():
+                    continue
+                output = pathlib.Path(scratch) / f"{folder}{suffix}"
+                result = build(tool, command, directory, output)
+                if result.returncode != 0 or not output.is_file():
+                    problems.append(f"lux-theme {command} {THEMES}/{folder} exited with {result.returncode}")
+                elif output.read_bytes() != committed.read_bytes():
+                    problems.append(f"{THEMES}/{folder}{suffix} is out of date; run check_themes.py --tool <lux-theme> --update")
+    return problems
+
+
+def update_outputs(root, entries, tool):
+    problems = []
+    for _, folder in entries:
+        directory = root / THEMES / folder
+        if not directory.is_dir():
+            continue
+        for command, suffix in OUTPUTS:
+            result = build(tool, command, directory, output_path(root, folder, suffix))
+            if result.returncode != 0:
+                problems.append(f"lux-theme {command} {THEMES}/{folder} exited with {result.returncode}")
+    return problems
+
+
 def check_with_tool(root, entries, tool):
     problems = []
     for _, folder in entries:
@@ -104,21 +163,33 @@ def check_with_tool(root, entries, tool):
     return problems
 
 
-def run(root, tool=None):
+def run(root, tool=None, update=False):
     entries, problems = read_index(root)
     problems.extend(check_entries(root, entries))
     if (root / THEMES).is_dir():
         problems.extend(check_unlisted(root, entries))
-    if tool is not None and not problems:
+    if problems:
+        return problems
+    if tool is not None:
         problems.extend(check_with_tool(root, entries, tool))
+        if problems:
+            return problems
+        if update:
+            return update_outputs(root, entries, tool) + check_outputs(root, entries)
+    problems.extend(check_outputs(root, entries))
+    if tool is not None and not problems:
+        problems.extend(check_drift(root, entries, tool))
     return problems
 
 
 def main(argv):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--tool", help="path to the lux-theme binary; checks every theme strictly")
+    parser.add_argument("--tool", help="path to the lux-theme binary; checks every theme strictly and its committed bundle and compiled data for drift")
+    parser.add_argument("--update", action="store_true", help="with --tool, rewrite the committed bundles and compiled data instead of checking them")
     arguments = parser.parse_args(argv)
-    problems = run(ROOT, arguments.tool)
+    if arguments.update and arguments.tool is None:
+        parser.error("--update needs --tool")
+    problems = run(ROOT, arguments.tool, arguments.update)
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0
