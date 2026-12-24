@@ -32,7 +32,7 @@ numbers.
 | `minSdk` | 28, per [ADR-0039](../adr/0039-compatibility-matrix-and-support-tiers.md) | `gradle.properties` |
 | ABIs | `arm64-v8a`, `armeabi-v7a`, `x86_64` | `gradle.properties` |
 | STL | `c++_shared` | `core/build.gradle.kts` |
-| Release native optimisation | `-Oz`, with debug information for symbol files | `core/build.gradle.kts` |
+| Release native optimisation | `-Oz` with link-time optimisation, with debug information for symbol files | `core/build.gradle.kts` |
 
 `c++_shared` is the choice for AAR consumers. A consumer app usually loads other native libraries, and several
 copies of a static C++ runtime in one process break exception handling and `std::` objects that cross library
@@ -41,7 +41,8 @@ boundaries. AGP packages `libc++_shared.so` next to `liblux.so`.
 The release libraries are optimised for size, as the WebAssembly modules are, and the linker folds identical code
 (`--icf=safe`). Decoding stays with the platform, so the native code that the AAR carries is demuxing, scheduling and
 bindings, where download size matters more than the last few per cent of speed. The `CMAKE_*_FLAGS_RELWITHDEBINFO`
-arguments cover the Umbra libraries as well as the JNI layer; vcpkg builds the dependencies with its own flags.
+arguments cover the Umbra libraries as well as the JNI layer, and turn on link-time optimisation for both; vcpkg builds
+the dependencies with its own flags.
 
 ## How the native build works
 
