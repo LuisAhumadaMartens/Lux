@@ -127,6 +127,8 @@ if(TARGET ots::ots)
       absl::strings)
   lux_target_options(umbra_theme_font_sanitiser)
   lux_disable_exceptions(umbra_theme_font_sanitiser)
+  set_source_files_properties(font_sanitiser.cc PROPERTIES
+    COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU>:-Wno-array-bounds>")
 endif()
 
 if(LUX_THEME_RUNTIME_LOADER)
