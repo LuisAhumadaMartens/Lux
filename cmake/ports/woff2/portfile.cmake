@@ -12,6 +12,7 @@ vcpkg_from_github(
     0001-unofficial-brotli.patch
     0002-stdint-include.patch
     0003-bytewise-integer-access.patch
+    0004-empty-byte-range.patch
 )
 
 vcpkg_cmake_configure(
