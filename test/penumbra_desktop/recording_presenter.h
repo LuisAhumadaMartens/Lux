@@ -38,6 +38,7 @@ class RecordingPresenter final : public Presenter {
     tone_mapping_ = request.tone_mapping;
     fit_ = request.fit;
     fill_ = request.fill;
+    source_ = request.source;
     return absl::OkStatus();
   }
 
@@ -109,6 +110,8 @@ class RecordingPresenter final : public Presenter {
 
   [[nodiscard]] VideoFill LastFill() const { return fill_; }
 
+  [[nodiscard]] uint64_t LastSource() const { return source_; }
+
   [[nodiscard]] Rational ContentFrameRate() const {
     return content_frame_rate_;
   }
@@ -129,6 +132,7 @@ class RecordingPresenter final : public Presenter {
   ToneMappingAlgorithm tone_mapping_ = ToneMappingAlgorithm::kBt2390;
   VideoFit fit_ = VideoFit::kContain;
   VideoFill fill_;
+  uint64_t source_ = 0;
   FrameSampling frame_sampling_ = FrameSampling::kEveryFrame;
   Rational content_frame_rate_;
   std::vector<DisplayRateMatch> rate_match_modes_;
