@@ -116,7 +116,7 @@ public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still reso
 | Job | What it checks |
 |-----|----------------|
 | `gate` | Decides from the changed paths whether the Android jobs run; `main`, the schedule and the `full-ci` label always run them |
-| `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, and an upload of the AARs and the sample APK |
+| `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the Kotlin unit tests and public API check, and an upload of the AARs and the sample APK |
 | `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator and waits for it to log the C API version from `liblux.so` |
 | `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test package of `:core`, then uploads both as the emulator inputs |
 | `android-emulator` | Runs the native and instrumented tests on every image in the matrix below, and publishes logcat, a screenshot and the test reports when a leg fails |
@@ -126,7 +126,14 @@ Engine changes (`umbra/`, `penumbra/interface/`, `cmake/`, `vcpkg.json`) also ru
 engine change can break the Android build. Requiring `android-ok` in the branch ruleset is a maintainer step, as
 for `apple-ok` in [process.md](../process.md).
 
-Gradle's distribution and downloaded dependencies share each build job's vcpkg cache, which only `main` saves. The NDK is not cached, because the runner image already carries the pinned version and `sdkmanager` installs it
+Gradle's distribution and downloaded dependencies share each build job's vcpkg cache, which only `main` saves.
+The cache key holds one hash of the vcpkg inputs and another of the Gradle files. A branch that changes only Gradle
+files restores the newest cache of the same job and vcpkg inputs, so it downloads only what it adds. Maven Central
+limits how fast shared runners may download, so both build jobs run Gradle through `tools/android/retry_gradle.py`.
+It repeats a build that failed with HTTP 429 or a server error after 30, 60, 120 and 240 seconds. Other failures
+end the job at once.
+
+The NDK is not cached, because the runner image already carries the pinned version and `sdkmanager` installs it
 when it does not. AVD snapshots are not cached: six emulator images would crowd the other caches out of the
 repository's 10 GB allowance, so each leg boots cold.
 
@@ -196,7 +203,7 @@ The `android-aar` job fails when `lux-core-release.aar` exceeds the `size-androi
 
 ## What is not here yet
 
-- JNI bindings for tracks, text tracks, ads, timed metadata, the UI view model and surfaces; see [Android JNI bindings](android-jni.md).
+- JNI bindings for tracks, text tracks, ads, timed metadata, the UI theme sections and surfaces; see [Android JNI bindings](android-jni.md).
 - A Penumbra Android port: the build uses `LUX_PORT=none` until MediaCodec and AudioTrack land
   ([ADR-0044](../adr/0044-use-surfaceview-java-mediacodec-and-audiotrack-on-android.md)).
 - Code in `:compose` and `:ima`.

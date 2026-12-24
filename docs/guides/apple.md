@@ -135,6 +135,36 @@ A call that the engine rejects throws a `LuxError`. Playback failures arrive as 
 `mediaError()`, which returns a `LuxMediaError` with the `MediaError` code (1 to 4) and the engine's message, which
 names the catalogue code, such as `LUX-1006`. Look that code up in the [error catalogue](../reference/error-catalogue.md).
 
+## Observe state in SwiftUI
+
+`player.state` is a `LuxPlayerState`, an `@Observable` object with one property for each value of the media element,
+such as `isPaused`, `currentTime`, `duration`, `volume` and the track lists. A SwiftUI view updates when a property it
+reads changes, so a view that reads only `isMuted` is left alone while `currentTime` advances. Pass the state to the
+views that show it and keep the player with whatever owns playback:
+
+```swift title="tools/apple/swiftpm-consumer/Tests/LuxConsumerTests/StateExample.swift"
+import LuxConsumer
+import SwiftUI
+
+struct PlaybackStatus: View {
+    let state: LuxPlayerState
+
+    var body: some View {
+        HStack {
+            Image(systemName: state.isPaused ? "pause.fill" : "play.fill")
+            if state.duration.isFinite {
+                ProgressView(value: min(state.currentTime, state.duration), total: state.duration)
+            }
+        }
+    }
+}
+```
+
+The state is read-only. Change the player through its methods and the state follows: a call that changes a value
+updates it before returning, and changes that come from the engine arrive with its events. `currentTime` therefore moves
+once per `timeupdate` event; read `player.currentTime` to sample the position at any moment. `close()` returns the state
+to that of an empty media element.
+
 ## Read tracks and statistics
 
 `audioTracks`, `videoTracks`, `textTracks` and `statistics` return `Sendable` value snapshots, so they can be passed to
@@ -154,7 +184,7 @@ controls:
 
 ```swift
 ZStack {
-    LuxVideoView(player: player)
+    LuxVideoView(player: player, captionBottomInset: controls.controlBarHeight)
     LuxPlayerControls(model: controls)
 }
 ```
@@ -168,6 +198,30 @@ App Transport Security rules.
 
 The player runs its engine from a task on the main actor, which starts when you set a source and stops when you close
 the player.
+
+### Captions
+
+The view draws the caption and subtitle tracks whose mode is `showing`, so selecting a track in the controls menu or
+with `setTextTrackMode(_:at:)` is all an app does. `captionBottomInset` is the height the control bar covers at the
+bottom of the view; captions that would go under it move up. `captionOverrides` replaces the caption size, text colour
+and background tokens. What the viewer chooses under Subtitles and Captioning in the system settings replaces the
+author's styling field by field. The overlay is a view of the app, so it does not appear in the Picture in Picture
+window. See [Captions](../architecture/swiftui-renderer.md#captions) for what is drawn.
+
+## Lock screen, Picture in Picture and AirPlay
+
+Nothing appears in system playback until the app asks for it. Create the adapters next to the player and keep them:
+
+```swift
+let nowPlaying = LuxNowPlaying(player: player, metadata: LuxNowPlayingMetadata(title: "Episode 1"))
+let pictureInPicture = LuxPictureInPicture(player: player, layer: videoView.layer)
+pictureInPicture.start()
+```
+
+`LuxNowPlaying` fills the lock screen and Control Centre and answers headphones and the Siri Remote.
+`LuxPictureInPicture` takes the layer you gave to `setVideoOutput(_:)`, which for `LuxVideoUIView` is the view's own
+layer. `LuxRoutePickerView` from `LuxPlayerUI` is the AirPlay button. Add `audio` to `UIBackgroundModes`, or playback
+stops in the background and Picture in Picture does not open.
 
 ## Load over your own network stack
 
@@ -278,5 +332,5 @@ xcodebuild test -project RemoteTesting/LuxRemote.xcodeproj -scheme LuxRemote \
 - Typed settings structs generated from the schema; the wrapper takes string values today.
 - A Homebrew-style one-line install. Packages arrive with 1.0.0.
 
-[Apple system integration](../architecture/apple-system-integration.md) describes how the port will meet AVFoundation,
-Now Playing and Picture in Picture.
+[Apple system integration](../architecture/apple-system-integration.md) describes how the Swift SDK joins Now Playing,
+Picture in Picture and AirPlay.

@@ -3,6 +3,8 @@
 
 #include <functional>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "absl/status/statusor.h"
@@ -57,6 +59,10 @@ class ProgressiveSource final : public SampleSource {
       std::function<void(SeekPoint)> resolved) override;
   void Seek(penumbra::SeekTicket ticket,
             penumbra::MediaTime decode_position) override;
+  [[nodiscard]] bool SelectAudioTrack(std::string_view id) override;
+  [[nodiscard]] bool SelectVideoTrack(std::string_view id) override;
+  [[nodiscard]] std::string SelectedAudioTrackId() const override;
+  [[nodiscard]] std::string SelectedVideoTrackId() const override;
   void Close() override;
 
  private:
