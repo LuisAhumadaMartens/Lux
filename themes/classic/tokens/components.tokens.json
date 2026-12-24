@@ -223,6 +223,21 @@
         }
       }
     },
+    "video": {
+      "backdrop": {
+        "$type": "color",
+        "$root": {
+          "$value": "{color.surface.backdrop}",
+          "$description": "Colour of the solid video fill, and the fallback of the ambient fill, behind the letterboxed picture.",
+          "$extensions": {
+            "com.lux": {
+              "tier": "component",
+              "stability": "experimental"
+            }
+          }
+        }
+      }
+    },
     "ad_band": {
       "background": {
         "$type": "color",

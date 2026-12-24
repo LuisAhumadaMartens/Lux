@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -25,6 +26,7 @@
 #include "lottie_import.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/bundle.h"
+#include "umbra/theme/compiler.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/folder.h"
 #include "umbra/theme/font_sanitiser.h"
@@ -43,7 +45,7 @@ constexpr std::string_view kContrastWarning = "theme.contrast.warning";
 constexpr std::string_view kTruncated = "theme.diagnostics.truncated";
 constexpr size_t kOfficialFontBytes = size_t{128} << 10;
 
-enum class Command { kCheck, kPack, kImportLottie };
+enum class Command { kCheck, kPack, kCompile, kImportLottie };
 
 struct Options {
   Command command = Command::kCheck;
@@ -65,6 +67,7 @@ struct Result {
 constexpr std::string_view kUsage =
     "usage: lux-theme check [--strict] [--json] <folder|bundle>\n"
     "       lux-theme pack [--strict] [--json] [-o <file>] <folder>\n"
+    "       lux-theme compile [--strict] [--json] [-o <file>] <folder|bundle>\n"
     "       lux-theme import-lottie [--json] --slot <slot>\n"
     "                               [--colour <#rrggbb>=<token>]...\n"
     "                               -o <folder> <file.json>\n"
@@ -73,7 +76,9 @@ constexpr std::string_view kUsage =
     "contrast of every colour pair in every context. With --strict every\n"
     "warning except a contrast warning is an error. pack writes the canonical\n"
     "bundle and prints its SHA-256 digest; without -o it writes\n"
-    "<id>-<version>.lux in the current directory. With --json the result\n"
+    "<id>-<version>.lux in the current directory. compile resolves every\n"
+    "option and palette of a theme ahead of time and writes the data a player\n"
+    "embeds; without -o it writes <id>-<version>.luxc. With --json the result\n"
     "is one JSON document on standard output.\n"
     "\n"
     "import-lottie converts the shape layers of a Lottie file into the\n"
@@ -175,6 +180,8 @@ std::string MissingInput(Command command) {
       return "check needs a theme folder or bundle";
     case Command::kPack:
       return "pack needs a theme folder";
+    case Command::kCompile:
+      return "compile needs a theme folder or bundle";
     case Command::kImportLottie:
       return "import-lottie needs a Lottie file";
   }
@@ -187,6 +194,8 @@ std::optional<std::string> ParseCommand(std::string_view name,
     options.command = Command::kCheck;
   } else if (name == "pack") {
     options.command = Command::kPack;
+  } else if (name == "compile") {
+    options.command = Command::kCompile;
   } else if (name == "import-lottie") {
     options.command = Command::kImportLottie;
   } else {
@@ -319,7 +328,8 @@ bool Accepts(const theme::ThemeFiles& files, Result& result) {
   return resolver != nullptr;
 }
 
-std::optional<std::string> DefaultOutput(const theme::ThemeFiles& files) {
+std::optional<std::string> DefaultOutput(const theme::ThemeFiles& files,
+                                         std::string_view extension) {
   const auto manifest = files.find("theme.json");
   if (manifest == files.end()) {
     return std::nullopt;
@@ -339,7 +349,7 @@ std::optional<std::string> DefaultOutput(const theme::ThemeFiles& files) {
   if (id_text == nullptr || version_text == nullptr) {
     return std::nullopt;
   }
-  return absl::StrCat(*id_text, "-", *version_text, ".lux");
+  return absl::StrCat(*id_text, "-", *version_text, extension);
 }
 
 bool IsFontFile(std::string_view path) {
@@ -381,7 +391,7 @@ bool WriteFileBytes(const std::string& path, std::string_view bytes) {
 void Pack(const Options& options, theme::ThemeFiles files,
           const Environment& env, Result& result) {
   const std::optional<std::string> name =
-      options.output.empty() ? DefaultOutput(files)
+      options.output.empty() ? DefaultOutput(files, ".lux")
                              : std::optional<std::string>(options.output);
   if (!name.has_value()) {
     Fail(result, kExitRejected, "theme.manifest.required", "theme.json",
@@ -413,6 +423,40 @@ void Pack(const Options& options, theme::ThemeFiles files,
   }
   result.output = *name;
   result.digest = absl::StrCat("sha256:", *digest);
+}
+
+void Compile(const Options& options, theme::ThemeFiles files, Result& result) {
+  const std::optional<std::string> name =
+      options.output.empty() ? DefaultOutput(files, ".luxc")
+                             : std::optional<std::string>(options.output);
+  if (!name.has_value()) {
+    Fail(result, kExitRejected, "theme.manifest.required", "theme.json",
+         "the manifest has no id and version to name the compiled theme");
+    return;
+  }
+  if (!theme::NormaliseSvgFiles(files, result.diagnostics)) {
+    result.exit_code = kExitRejected;
+    return;
+  }
+  std::vector<theme::Diagnostic> diagnostics;
+  const std::unique_ptr<theme::ThemeResolver> resolver =
+      theme::ThemeResolver::Create(std::move(files), theme::EmbeddedContract(),
+                                   diagnostics);
+  std::optional<std::string> compiled;
+  if (resolver != nullptr) {
+    compiled = theme::CompileTheme(*resolver, diagnostics);
+  }
+  if (!compiled.has_value()) {
+    std::ranges::move(diagnostics, std::back_inserter(result.diagnostics));
+    result.exit_code = kExitRejected;
+    return;
+  }
+  if (!WriteFileBytes(*name, *compiled)) {
+    Fail(result, kExitUsage, "theme.output.write", *name,
+         "the compiled theme cannot be written");
+    return;
+  }
+  result.output = *name;
 }
 
 base::JsonValue Text(std::string text) {
@@ -520,6 +564,10 @@ Result Execute(const Options& options, const Environment& env) {
           : theme::FontMode::kPack;
   if (!SanitiseFonts(sanitised, mode, options.strict, result)) {
     result.exit_code = kExitRejected;
+    return result;
+  }
+  if (options.command == Command::kCompile) {
+    Compile(options, std::move(sanitised), result);
   }
   return result;
 }
@@ -530,6 +578,8 @@ std::string_view CommandName(Command command) {
       return "check";
     case Command::kPack:
       return "pack";
+    case Command::kCompile:
+      return "compile";
     case Command::kImportLottie:
       return "import-lottie";
   }
@@ -611,6 +661,10 @@ void PrintText(const Options& options, const Result& result,
   if (result.output.empty()) {
     *env.out << options.input << ": accepted with " << warnings
              << " warnings\n";
+    return;
+  }
+  if (options.command == Command::kCompile) {
+    *env.out << result.output << ": written with " << warnings << " warnings\n";
     return;
   }
   if (options.command == Command::kImportLottie) {

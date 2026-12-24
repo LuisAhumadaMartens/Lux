@@ -138,6 +138,37 @@ Bytes Ftyp() {
 
 namespace {
 
+Bytes AacEsdsBox() {
+  Writer descriptor;
+  descriptor.U8(0x03).U8(25).U16(1).U8(0);
+  descriptor.U8(0x04).U8(17).U8(0x40).U8(0x15).Zeros(3).U32(0).U32(0);
+  descriptor.U8(0x05).U8(2).U8(0x12).U8(0x10);
+  descriptor.U8(0x06).U8(1).U8(2);
+  return FullBox("esds", 0, 0, descriptor.Data());
+}
+
+}
+
+Bytes QuickTimeSampleEntryPayload(const std::vector<Bytes>& wave_boxes) {
+  Writer entry;
+  entry.Zeros(6).U16(1).U16(1).U16(0).U32(0).U16(2).U16(16).U16(0xFFFE).U16(0);
+  entry.U32(44100U << 16).U32(1024).U32(0).U32(0).U32(2);
+  if (!wave_boxes.empty()) {
+    Writer wave;
+    wave.Add(Concat(wave_boxes)).U32(8).U32(0);
+    entry.Add(Box("wave", wave.Data()));
+  }
+  entry.Add(FullBox("chan", 0, 0, Bytes(12, 0)));
+  return entry.Data();
+}
+
+Bytes QuickTimeAacSampleEntryPayload() {
+  return QuickTimeSampleEntryPayload({Box("frma", Writer().Text("mp4a").Data()),
+                                      Box("mp4a", Bytes(4, 0)), AacEsdsBox()});
+}
+
+namespace {
+
 Bytes VisualSampleEntryPayload(std::string_view configuration_box,
                                std::string_view configuration,
                                const std::vector<Bytes>& extra_video_boxes) {
@@ -183,12 +214,7 @@ Bytes AacSampleEntryPayload() {
   Writer entry;
   entry.Zeros(6).U16(1).U16(0).U16(0).U32(0).U16(2).U16(16).U16(0).U16(0).U32(
       44100U << 16);
-  Writer descriptor;
-  descriptor.U8(0x03).U8(25).U16(1).U8(0);
-  descriptor.U8(0x04).U8(17).U8(0x40).U8(0x15).Zeros(3).U32(0).U32(0);
-  descriptor.U8(0x05).U8(2).U8(0x12).U8(0x10);
-  descriptor.U8(0x06).U8(1).U8(2);
-  entry.Add(FullBox("esds", 0, 0, descriptor.Data()));
+  entry.Add(AacEsdsBox());
   return entry.Data();
 }
 
@@ -201,6 +227,9 @@ Bytes SampleEntry(const TrackSpec& track) {
   }
   if (track.codec == TestCodec::kUnknown) {
     return Box("xxxx", Bytes(28, 0));
+  }
+  if (track.codec == TestCodec::kQuickTimeAac) {
+    return Box("mp4a", QuickTimeAacSampleEntryPayload());
   }
   if (track.codec == TestCodec::kWvtt) {
     Writer entry;

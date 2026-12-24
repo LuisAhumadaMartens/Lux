@@ -128,6 +128,7 @@ class PlaybackStateMachine {
   void AcquireOutput(const std::weak_ptr<void>& previous);
   absl::Status SetBounds(penumbra::OutputBounds bounds);
   [[nodiscard]] bool SelectTextTrack(std::string_view id);
+  [[nodiscard]] std::vector<penumbra::UrlTrack> UrlTextTracks() const;
   [[nodiscard]] bool SelectAudioTrack(std::string_view id);
   [[nodiscard]] bool SelectVideoTrack(std::string_view id);
   [[nodiscard]] bool ClearVideoTrackSelection();

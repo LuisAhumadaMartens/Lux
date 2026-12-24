@@ -1,0 +1,11 @@
+{
+  "id": "cat.example.theme.icons",
+  "name": "Icon examples",
+  "routeControls": {
+    "airplay": {
+      "tint": "{color.control.foreground}",
+      "activeTint": "{color.control.foreground}",
+      "size": "{target.minimum}"
+    }
+  }
+}
