@@ -753,6 +753,11 @@ The layout of the renderer's surface, as a `LUX_UI_LAYOUT_*` value.
 Set to 1 for a right-to-left interface locale or 0 for a left-to-right locale. Menus follow this direction.
 The modes section reports the effective control bar direction after applying `ui.controls.rtl_layout`.
 
+\var lux_ui_config::draws_theme_layout
+Set to 1 when the renderer places its controls from the layout section. The UI then orders the controls and builds the
+focus graph as the theme's layout says. With 0, also the value for a configuration that ends before this field, the
+layout section stays inactive and the controls keep their slot arrangement. Only 0 and 1 are valid.
+
 \struct lux_ui_contexts
 What a renderer shows, so the theme resolves the matching token overlays. Every member except `struct_size` is zero for
 a dark, standard contrast, desktop, full motion, standard dynamic range renderer.

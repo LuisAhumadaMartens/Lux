@@ -180,7 +180,9 @@ Compose and the desktop renderer's existing row packing, so no renderer needs a 
 
 `umbra::ui` consumes the layout, not only the renderers. It publishes the regions, rows and items in the
 ViewModel and derives the focus graph from row order and item order, so a renderer never reports geometry for
-focus and a theme cannot produce an unreachable control. The ad band of
+focus and a theme cannot produce an unreachable control. That holds only while the renderer draws what the engine
+ordered, so a renderer attached over the C ABI declares that it draws layouts, and until it does the controls and their
+focus keep the built-in slot arrangement while the rest of the theme applies. The ad band of
 [ADR-0042](0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) is not a layout: a theme styles it
 through tokens, and its structure and geometry stay fixed.
 

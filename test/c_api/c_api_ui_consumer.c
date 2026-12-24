@@ -15,7 +15,7 @@ _Static_assert(offsetof(lux_ui_intent, value) == 16, "intent layout");
 _Static_assert(sizeof(lux_ui_frame) == 16 + 8 * LUX_UI_SECTION_COUNT,
                "frame layout");
 _Static_assert(sizeof(lux_ui_effect) == 24, "effect layout");
-_Static_assert(sizeof(lux_ui_config) == 12, "config layout");
+_Static_assert(sizeof(lux_ui_config) == 16, "config layout");
 
 static int ReadSection(lux_ui_handle ui, uint32_t section, char** text,
                        size_t* size) {
@@ -54,6 +54,7 @@ int RunCUiConsumer(lux_handle player) {
       .struct_size = sizeof(config),
       .layout = LUX_UI_LAYOUT_MOBILE,
       .right_to_left = 0,
+      .draws_theme_layout = 0,
   };
   lux_ui_handle ui = 0;
   if (lux_ui_create(player, &config, &ui) != LUX_STATUS_OK || ui == 0) {
