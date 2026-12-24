@@ -1904,7 +1904,7 @@ Reads the text-track kind.
 Reads the text-track mode.
 
 \fn lux_status lux_text_track_set_mode(lux_track_handle track, uint32_t mode)
-Sets the text-track mode.
+Sets the text-track mode. A different mode queues one `LUX_EVENT_TEXTTRACKSCHANGE`; setting the current mode again queues nothing.
 
 \fn lux_status lux_text_track_get_id(lux_track_handle track, char* id, size_t* id_size)
 Copies the text-track identifier to a caller-supplied buffer.

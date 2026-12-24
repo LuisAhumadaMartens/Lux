@@ -2517,6 +2517,24 @@ TEST_F(CApiTextCueTest, TrackListEventsCarryTheTrackIdentifierAsDetail) {
   EXPECT_TRUE(EventDetails(reopened, LUX_EVENT_VIDEOTRACKREMOVE).empty());
 }
 
+TEST_F(CApiTextCueTest, TextTrackModeChangesFireOneListChange) {
+  lux_track_handle added = 0;
+  ASSERT_EQ(lux_player_add_text_track(handle_, LUX_TEXT_TRACK_CAPTIONS, "", 0,
+                                      "", 0, &added),
+            LUX_STATUS_OK);
+  static_cast<void>(DrainEventTypes(handle_));
+  const auto changes_after = [this, added](uint32_t mode) {
+    EXPECT_EQ(lux_text_track_set_mode(added, mode), LUX_STATUS_OK);
+    return std::ranges::count(DrainEventTypes(handle_),
+                              uint32_t{LUX_EVENT_TEXTTRACKSCHANGE});
+  };
+  EXPECT_EQ(changes_after(LUX_TEXT_TRACK_DISABLED), 0);
+  EXPECT_EQ(changes_after(LUX_TEXT_TRACK_SHOWING), 1);
+  EXPECT_EQ(changes_after(LUX_TEXT_TRACK_SHOWING), 0);
+  EXPECT_EQ(changes_after(LUX_TEXT_TRACK_HIDDEN), 1);
+  EXPECT_EQ(changes_after(LUX_TEXT_TRACK_DISABLED), 1);
+}
+
 TEST_F(CApiTextCueTest, TextTrackListEventsReachThePlainEventPoll) {
   lux_track_handle added = 0;
   ASSERT_EQ(lux_player_add_text_track(handle_, LUX_TEXT_TRACK_CAPTIONS, "", 0,
