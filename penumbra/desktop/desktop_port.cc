@@ -51,6 +51,7 @@
 #include "penumbra/desktop/rtsp_elementary_stream_provider.h"
 #include "penumbra/desktop/srt_byte_stream_provider.h"
 #include "penumbra/desktop/stderr_log_sink.h"
+#include "penumbra/desktop/system_fonts.h"
 #include "penumbra/desktop/udp_byte_stream_provider.h"
 #include "penumbra/desktop/video/gpu_presenter.h"
 #include "penumbra/desktop/video/hardware_decode.h"
@@ -82,6 +83,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/stream_provider.h"
 #include "penumbra/interface/subtitle_charset.h"
+#include "penumbra/interface/system_fonts.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/reference_player/audio_converter_provider.h"
 #include "penumbra/reference_player/decoder_blocklist.h"
@@ -1188,6 +1190,11 @@ class DesktopPort final : public Port,
     return subtitle_charset_converter_;
   }
 
+  [[nodiscard]] std::shared_ptr<const SystemFontProvider>
+  GetSystemFontProvider() const override {
+    return system_font_provider_;
+  }
+
   std::vector<std::shared_ptr<ByteStreamProvider>> ByteStreamProviders()
       const override {
     const PortCallScope scope;
@@ -1532,6 +1539,8 @@ class DesktopPort final : public Port,
   std::shared_ptr<DecodeReport> decode_report_ =
       std::make_shared<DecodeReport>();
   DesktopCaptionPreferences caption_preferences_;
+  std::shared_ptr<const SystemFontProvider> system_font_provider_ =
+      CreateSystemFontProvider();
   std::unique_ptr<AudioPreferenceSource> audio_preferences_ =
       CreateAudioPreferenceSource();
   FfmpegFallbackProvider fallback_provider_;
