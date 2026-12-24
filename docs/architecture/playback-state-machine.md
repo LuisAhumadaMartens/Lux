@@ -339,6 +339,7 @@ algorithms give.
 | Seek | `seeking`, the `readyState` drop above, and when data is back `timeupdate`, `seeked`, then the `readyState` rise above |
 | Fetch completed (the source ended every track) | `progress`, `suspend`, `networkState` becomes `IDLE` |
 | Metadata with a video stream | `durationchange`, `resize`, then `loadedmetadata`. Audio-only media fires no `resize` |
+| The displayed picture changes size | `resize`, when the playback position reaches the sample that announces a different display size, or when a URL player reports one |
 | Fetching, every 350 ms | `progress`, only if data arrived since the last one. The cadence stops when the fetch completes, fails or is aborted |
 | Fetching, no data for 3 s | `stalled`, once per stall. It needs an outstanding source request, or a source that has not opened yet |
 | Playing, every `timeupdate_interval_ms` | `timeupdate`, unless one is still queued. The interval is 15 to 250 ms, 250 by default |

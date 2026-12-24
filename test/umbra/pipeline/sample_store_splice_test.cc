@@ -348,10 +348,10 @@ TEST_F(SampleStoreSpliceTest, RecallRemovesReadSamplesFromTheSplice) {
 }
 
 TEST_F(SampleStoreSpliceTest, RecallRecordsTheRenditionAtTheAcceptedSplice) {
-  const auto low = std::make_shared<const SampleRendition>(
-      SampleRendition{.id = "low", .index = 0, .bitrate = 200'000});
-  const auto high = std::make_shared<const SampleRendition>(
-      SampleRendition{.id = "high", .index = 1, .bitrate = 800'000});
+  const auto low = std::make_shared<const SampleRendition>(SampleRendition{
+      .id = "low", .index = 0, .bitrate = 200'000, .period = 0});
+  const auto high = std::make_shared<const SampleRendition>(SampleRendition{
+      .id = "high", .index = 1, .bitrate = 800'000, .period = 0});
   const std::vector<std::shared_ptr<const SampleRendition>> low_gop(4, low);
   const std::vector<std::shared_ptr<const SampleRendition>> high_gop(4, high);
   ASSERT_TRUE(store_.Append(kVideo, Gop(0), low_gop).ok());

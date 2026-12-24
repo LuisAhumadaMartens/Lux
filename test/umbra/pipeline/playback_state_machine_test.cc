@@ -43,6 +43,7 @@
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/memory_profile.h"
+#include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/playback_state.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
@@ -273,9 +274,12 @@ class MachineTest : public ::testing::Test {
     return starts;
   }
 
-  void Inject(uint32_t track, int64_t first_ms, std::string_view pattern,
-              std::shared_ptr<const SampleRendition> rendition = nullptr) {
-    Do([this, track, first_ms, pattern, rendition = std::move(rendition)] {
+  void Inject(
+      uint32_t track, int64_t first_ms, std::string_view pattern,
+      std::shared_ptr<const SampleRendition> rendition = nullptr,
+      std::shared_ptr<const penumbra::StreamInfo> configuration = nullptr) {
+    Do([this, track, first_ms, pattern, rendition = std::move(rendition),
+        configuration = std::move(configuration)] {
       std::vector<penumbra::EncodedSample> samples;
       for (size_t i = 0; i < pattern.size(); ++i) {
         penumbra::EncodedSample sample;
@@ -286,6 +290,9 @@ class MachineTest : public ::testing::Test {
         sample.duration = {.value = 100,
                            .time_base = penumbra::Rational::Of(1, 1000)};
         sample.key_frame = pattern[i] == 'K';
+        if (i == 0) {
+          sample.config_change = configuration;
+        }
         samples.push_back(std::move(sample));
       }
       if (rendition != nullptr) {
@@ -2488,12 +2495,12 @@ TEST_F(MachineTest, ARewoundSeekCompletesFromTheStoreWithoutAFetch) {
 TEST_F(MachineTest, ABufferedSeekRecordsRenditionsUnderTheNewTicket) {
   const auto recorder = std::make_shared<CollectingRecorder>();
   config_.evidence = recorder;
-  const auto low = std::make_shared<const SampleRendition>(
-      SampleRendition{.id = "low", .index = 0, .bitrate = 200'000});
-  const auto high = std::make_shared<const SampleRendition>(
-      SampleRendition{.id = "high", .index = 1, .bitrate = 800'000});
-  const auto audio = std::make_shared<const SampleRendition>(
-      SampleRendition{.id = "audio", .index = 0, .bitrate = 64'000});
+  const auto low = std::make_shared<const SampleRendition>(SampleRendition{
+      .id = "low", .index = 0, .bitrate = 200'000, .period = 0});
+  const auto high = std::make_shared<const SampleRendition>(SampleRendition{
+      .id = "high", .index = 1, .bitrate = 800'000, .period = 0});
+  const auto audio = std::make_shared<const SampleRendition>(SampleRendition{
+      .id = "audio", .index = 0, .bitrate = 64'000, .period = 0});
   Create();
   PreloadAuto();
   Load();
@@ -2551,6 +2558,76 @@ TEST_F(MachineTest, ABufferedSeekRecordsRenditionsUnderTheNewTicket) {
   expect_rendition(1, kVideoTrack, 300'000, *high);
   expect_rendition(2, kVideoTrack, 600'000, *low);
   expect_rendition(3, kAudioTrack, 100'000, *audio);
+}
+
+TEST_F(MachineTest, ThePictureChangesWhenPresentationReachesTheNewPeriod) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  const auto first = std::make_shared<const SampleRendition>(SampleRendition{
+      .id = "wide", .index = 0, .bitrate = 800'000, .period = 0});
+  const auto second = std::make_shared<const SampleRendition>(SampleRendition{
+      .id = "tall", .index = 0, .bitrate = 800'000, .period = 1});
+  penumbra::StreamInfo tall_info = VideoStream().info;
+  auto& tall = std::get<penumbra::VideoInfo>(tall_info.format);
+  tall.display_width = 360;
+  tall.display_height = 640;
+  const auto tall_configuration =
+      std::make_shared<const penumbra::StreamInfo>(tall_info);
+  Inject(kVideoTrack, 0, "KKK", first);
+  Inject(kAudioTrack, 0, "KKK", nullptr);
+  Inject(kVideoTrack, 300, "KKK", second, tall_configuration);
+  Inject(kAudioTrack, 300, "KKK", nullptr);
+  Feed(2);
+  PortState(PlayerState::kReady);
+  Pull();
+
+  const auto picture = [this] {
+    std::optional<pipeline::PictureInfo> current;
+    Do([this, &current] { current = machine_->Picture(); });
+    return current;
+  };
+  SetMediaTime(200);
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 640, .display_height = 360, .period = 0}));
+  EXPECT_EQ(std::ranges::count(Pull(), "resize"), 0);
+  SetMediaTime(300);
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 360, .display_height = 640, .period = 1}));
+  EXPECT_EQ(std::ranges::count(Pull(), "resize"), 1);
+  SetMediaTime(500);
+  static_cast<void>(picture());
+  EXPECT_EQ(std::ranges::count(Pull(), "resize"), 0);
+}
+
+TEST_F(MachineTest, ABufferedSeekRestoresThePictureOfTheReadAheadSamples) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  penumbra::StreamInfo tall_info = VideoStream().info;
+  auto& tall = std::get<penumbra::VideoInfo>(tall_info.format);
+  tall.display_width = 360;
+  tall.display_height = 640;
+  Inject(kVideoTrack, 0, "KKK", nullptr);
+  Inject(kAudioTrack, 0, "KKK", nullptr);
+  Inject(kVideoTrack, 300, "KKK", nullptr,
+         std::make_shared<const penumbra::StreamInfo>(tall_info));
+  Inject(kAudioTrack, 300, "KKK", nullptr);
+  Feed(2);
+  PortState(PlayerState::kReady);
+  Pull();
+
+  Seek(400);
+  EXPECT_TRUE(source_->seeks.empty());
+  std::optional<pipeline::PictureInfo> current;
+  Do([this, &current] { current = machine_->Picture(); });
+  EXPECT_EQ(current,
+            (pipeline::PictureInfo{
+                .display_width = 360, .display_height = 640, .period = 0}));
 }
 
 TEST_F(MachineTest, ASeekOutsideTheStoredRangeSeeksTheSourceWithOneTicket) {
@@ -5423,6 +5500,38 @@ TEST_F(TrackSwitchTest,
   EXPECT_EQ(Fake()->Truncations().size(), 1U);
   EXPECT_GE(machine_->GetReadyState(), ReadyState::kHaveFutureData);
   EXPECT_FALSE(machine_->GetError().has_value());
+}
+
+TEST_F(TrackSwitchTest, ARecalledPictureChangeIsForgotten) {
+  port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(200));
+  config_.buffer.forward_goal_ms = 3000;
+  Describe(6000);
+  source_->mark_access_points = true;
+  source_->keyframe_interval_ms = 2000;
+  Open();
+  Preroll();
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  const auto sized = [](int32_t width, int32_t height) {
+    penumbra::StreamInfo info = VideoStream().info;
+    auto& video = std::get<penumbra::VideoInfo>(info.format);
+    video.display_width = width;
+    video.display_height = height;
+    return std::make_shared<const penumbra::StreamInfo>(info);
+  };
+  source_->pending_configuration[kVideoTrack] = sized(360, 640);
+  ASSERT_TRUE(SelectVideo("v-high"));
+  Grant(kVideoTrack, 30);
+  source_->keyframe_interval_ms = 500;
+  source_->pending_configuration[kVideoTrack] = sized(1280, 720);
+  ASSERT_TRUE(SelectVideo("v-low"));
+  Grant(kVideoTrack, 30);
+  SetMediaTime(1600);
+  std::optional<pipeline::PictureInfo> current;
+  Do([this, &current] { current = machine_->Picture(); });
+  ASSERT_TRUE(current.has_value());
+  EXPECT_EQ(current->display_width, 1280);
+  EXPECT_EQ(current->display_height, 720);
 }
 
 TEST_F(TrackSwitchTest, ATruncatingPortNeverRecallsInsideTheGuard) {
