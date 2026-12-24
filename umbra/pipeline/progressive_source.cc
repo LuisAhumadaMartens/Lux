@@ -347,15 +347,15 @@ class ProgressiveSource::Impl final
     const auto start =
         penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kUp);
     const auto length =
-        penumbra::ToMediaTime(sample.duration, penumbra::Rounding::kUp);
+        penumbra::ToTimeDelta(sample.duration, penumbra::Rounding::kUp);
     if (!start.has_value() || !start->is_finite()) {
       return;
     }
-    const int64_t micros = length.has_value() && length->is_finite()
-                               ? length->InMicroseconds()
-                               : 0;
-    const auto end =
-        penumbra::MediaTime::FromMicroseconds(start->InMicroseconds() + micros);
+    const penumbra::MediaTime end =
+        length.has_value() && length->is_finite() ? *start + *length : *start;
+    if (!end.is_finite()) {
+      return;
+    }
     sample_end_ = std::max(sample_end_, end);
   }
 
