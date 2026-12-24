@@ -4,11 +4,15 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
+#include "umbra/theme/layout.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
@@ -35,6 +39,10 @@ using SectionBodies = std::array<std::string, kThemeSectionCount>;
 
 [[nodiscard]] std::string_view PaletteIdentifier(Palette palette);
 
+[[nodiscard]] std::string ProjectPaletteSection(
+    std::string_view theme, Palette palette, const Contexts& contexts,
+    const std::map<std::string, std::string>& options);
+
 [[nodiscard]] inline std::string WrapSection(std::uint64_t version,
                                              std::string_view body) {
   std::string text = "{\"version\":" + std::to_string(version) +
@@ -55,8 +63,14 @@ class ThemeFeed {
   ThemeFeed& operator=(const ThemeFeed&) = delete;
   virtual ~ThemeFeed() = default;
 
-  virtual bool SelectPalette(Palette palette,
-                             std::vector<Diagnostic>& diagnostics) = 0;
+  virtual bool Select(Palette palette, const Contexts& contexts,
+                      std::vector<Diagnostic>& diagnostics) = 0;
+
+  [[nodiscard]] virtual std::shared_ptr<const ThemeLayout> SelectLayout(
+      std::string_view layout_class, std::string_view requested,
+      std::vector<Diagnostic>& diagnostics) = 0;
+
+  [[nodiscard]] virtual const Contexts& DefaultContexts() const = 0;
 
   [[nodiscard]] virtual const SectionBodies& Bodies() const = 0;
 };

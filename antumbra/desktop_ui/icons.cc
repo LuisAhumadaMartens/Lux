@@ -78,7 +78,8 @@ absl::StatusOr<std::shared_ptr<const IconSet>> DefaultIconSet() {
 
 int IconPixelsPerUnit(float density) {
   const float rounded = std::isfinite(density) ? std::ceil(density) : 1.0F;
-  const int scale = std::clamp(static_cast<int>(rounded), 1, kIconMaxDensity);
+  const int scale = static_cast<int>(
+      std::clamp(rounded, 1.0F, static_cast<float>(kIconMaxDensity)));
   return kIconSupersample * scale;
 }
 
@@ -97,7 +98,7 @@ IconCoverageAtlas::IconCoverageAtlas(int pixels_per_unit)
 absl::StatusOr<IconCoverageAtlas> IconCoverageAtlas::Create(
     const IconSet& icons, int pixels_per_unit) {
   if (pixels_per_unit <= 0 ||
-      kIconGridUnits * pixels_per_unit > umbra::theme::kMaxRasterDimension) {
+      pixels_per_unit > umbra::theme::kMaxRasterDimension / kIconGridUnits) {
     return absl::InvalidArgumentError("icon atlas scale is out of range");
   }
   IconCoverageAtlas atlas(pixels_per_unit);

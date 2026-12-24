@@ -352,6 +352,7 @@ to right. Non-desktop outputs are catalogue data only; their runtime formatting 
 | `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), the publisher (one update per change, each announcement once, requests resolved against the published tree), on macOS the NSAccessibility elements (roles, values, frames, actions as requests, removal and teardown), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, mirrored controls and slider coordinates, token density), the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism and the extrapolated playhead at 144 Hz. No GPU |
 | `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; a token override; reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
 | `desktop_ui_literal_lint`, `desktop_ui_literal_lint.unit` | The literal-value lint and its tests |
+| `conformance.desktop_vast_playback` | The built-in VAST provider in a real window, with creatives and beacons from a loopback server. See [Ad scenarios](#ad-scenarios) |
 
 The goldens are binary PPM files in `test/antumbra/desktop_ui/golden/`, 480 by 300 pixels over a gradient video
 frame. Comparison is calibrated for each path as ADR-0021 requires: a pixel counts as different when any channel
@@ -361,6 +362,25 @@ are rendered on macOS with Metal. To update them after an intended change, run t
 `LUX_UI_GOLDEN_UPDATE=1` and review the files; a failing run writes the actual image next to the build tree under
 `test/antumbra/desktop_ui/actual/`. Like the video tests, the GPU tests skip when no device exists unless
 `LUX_REQUIRE_GPU=1`.
+
+### Ad scenarios
+
+`conformance.desktop_vast_playback` runs the scenarios of the [web ad matrix](../guides/ima-ads-web.md#regression-matrix)
+against the built-in provider, one process per case.
+
+| Scenario | What the desktop cases prove |
+|----------|------------------------------|
+| Skip | Skip is offered only after the skip offset, a click or `Enter` on it ends the creative, and the content plays on from where it was |
+| Learn more | A click or `Enter` hands the click-through address to the app, and the break stays usable |
+| Fullscreen | Entering fullscreen during a break resizes the ad band, and the content plays after leaving fullscreen |
+| Keyboard | Focus moves to Skip, `Escape` neither skips nor leaves the break, `Enter` skips and focus returns to the control it came from |
+| Shortcut | `k` pauses and resumes the creative while the content stays held. Seek and volume keys do nothing |
+| Controls | Pause, play, mute and fullscreen work from the band during a break, and `k` and `m` pause and mute |
+| Breaks | A creative started during the content holds it there, and one started after the end leaves it ended |
+
+The web `remote` scenario does not apply, because `ui.spatial_navigation` is a web setting. The desktop window has no
+ad-tag scheduling, so the host times each break with `PlayVast` and no case covers a VMAP schedule. There is no desktop
+canary and no desktop result in the compatibility matrix.
 
 ## Captions and the controls
 

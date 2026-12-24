@@ -32,7 +32,8 @@ bool Measurable(double value) {
 Vec2 Direction(Vec2 from, Vec2 to) {
   const Vec2 d = to - from;
   const double length = Length(d);
-  return length == 0 ? Vec2{.x = 1, .y = 0} : d * (1 / length);
+  return length == 0 ? Vec2{.x = 1, .y = 0}
+                     : Vec2{.x = d.x / length, .y = d.y / length};
 }
 
 double SignedArea(const Ring& ring) {

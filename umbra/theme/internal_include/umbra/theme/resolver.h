@@ -11,6 +11,7 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/options.h"
@@ -18,14 +19,6 @@
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
-
-struct Contexts {
-  std::string scheme = "dark";
-  bool high_contrast = false;
-  std::string density = "desktop";
-  bool reduced_motion = false;
-  bool hdr = false;
-};
 
 struct Selection {
   Contexts contexts;
@@ -97,6 +90,10 @@ class ThemeResolver {
   [[nodiscard]] const LayoutSet& Layouts() const;
 
   [[nodiscard]] OptionDeclarations Options() const;
+
+  [[nodiscard]] const std::vector<std::string>& Schemes() const;
+
+  [[nodiscard]] std::vector<std::string> Densities() const;
 
  private:
   explicit ThemeResolver(std::shared_ptr<const ThemeData> data)

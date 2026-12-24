@@ -27,7 +27,8 @@ add_library(umbra_theme_runtime STATIC
   feed.cc
   layout_model.cc
   library.cc
-  options.cc)
+  options.cc
+  token_value.cc)
 add_library(umbra::theme_runtime ALIAS umbra_theme_runtime)
 set_target_properties(umbra_theme_runtime PROPERTIES
   EXPORT_NAME "umbra::theme_runtime")
@@ -36,7 +37,9 @@ target_include_directories(umbra_theme_runtime PUBLIC
 target_link_libraries(umbra_theme_runtime
   PUBLIC
     umbra::base
-    "$<BUILD_INTERFACE:absl::statusor>")
+    "$<BUILD_INTERFACE:absl::statusor>"
+  PRIVATE
+    absl::strings)
 lux_target_options(umbra_theme_runtime)
 lux_disable_exceptions(umbra_theme_runtime)
 install(TARGETS umbra_theme_runtime EXPORT LuxTargets

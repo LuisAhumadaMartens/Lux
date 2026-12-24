@@ -49,7 +49,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `rtmp_stream_fuzzer` | The RTMP play client (handshake, chunk stream, AMF0 commands, FLV output), the AMF0 reader and the `rtmp://` URL parser over reads framed from the fuzz input |
 | `steering_manifest_fuzzer` | The JSON content-steering manifest parser: arbitrary bytes give a bounded manifest or an error |
 | `theme_bundle_fuzzer` | The `.lux` bundle reader: arbitrary bytes give a bounded set of theme files or diagnostics, a valid result packs again, and the manifest validator reads it |
-| `theme_compiled_fuzzer` | The reader of compiled themes, the data a player embeds: arbitrary bytes are refused or give a theme whose every option and palette can be selected |
+| `theme_compiled_fuzzer` | The reader of compiled themes, the data a player embeds: arbitrary bytes are refused or give a theme whose options, palettes, contexts and layouts can be selected |
 | `lottie_import_fuzzer` | The `lux-theme import-lottie` converter: arbitrary bytes give animation tracks and decorations or a diagnostic per unsupported feature, for every animation slot, within the track and keyframe limits |
 | `theme_colour_fuzzer` | Theme colours: any JSON value is read as a colour or rejected, and every accepted colour maps to finite channels from 0 to 1 in all three palettes |
 | `theme_font_fuzzer` | Theme fonts: arbitrary bytes through the table-directory reader, the glyph-instruction scan and strip, the SPDX expression parser and the OpenType-Sanitizer-backed checks in both modes; an accepted font has at most 2048 glyphs and, in either mode, no glyph instructions |

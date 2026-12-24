@@ -4430,6 +4430,37 @@ TEST_F(OverlayBuilderTest, ActivatingAThemeResendsTheWholeIconAtlas) {
   EXPECT_EQ(update->region.height, update->atlas_size.height);
 }
 
+TEST_F(OverlayBuilderTest, ResendsWhatADiscardedFrameCarried) {
+  auto builder = MakeBuilder(256);
+  const auto bitmap = std::make_shared<umbra::player::BitmapCue>();
+  bitmap->width = 1;
+  bitmap->height = 1;
+  bitmap->rgba = {1, 2, 3, 255};
+  DrawList list = TextList('H', 16.0F);
+  list.DrawImage(Rect{0, 0, 10, 10}, bitmap);
+  builder->SetDrawList(list);
+  const auto rejected = builder->BuildOverlay(Target());
+  ASSERT_TRUE(rejected.ok());
+  ASSERT_EQ(rejected->image_updates.size(), 1U);
+  const std::uint64_t id = rejected->image_updates.front().id;
+  builder->DiscardOverlay();
+  const auto retried = builder->BuildOverlay(Target());
+  ASSERT_TRUE(retried.ok());
+  EXPECT_EQ(retried->atlas_updates.size(), 2U);
+  ASSERT_EQ(retried->image_updates.size(), 1U);
+  EXPECT_EQ(retried->image_updates.front().id, id);
+  builder->SetDrawList(DrawList());
+  ASSERT_TRUE(builder->BuildOverlay(Target()).ok());
+  builder->DiscardOverlay();
+  const auto released = builder->BuildOverlay(Target());
+  ASSERT_TRUE(released.ok());
+  ASSERT_EQ(released->released_images.size(), 1U);
+  EXPECT_EQ(released->released_images.front(), id);
+  const auto settled = builder->BuildOverlay(Target());
+  ASSERT_TRUE(settled.ok());
+  EXPECT_TRUE(settled->released_images.empty());
+}
+
 TEST_F(OverlayBuilderTest, CopiesTheDirtyRegionRowByRow) {
   auto builder = MakeBuilder(256);
   builder->SetDrawList(TextList('H', 16.0F));

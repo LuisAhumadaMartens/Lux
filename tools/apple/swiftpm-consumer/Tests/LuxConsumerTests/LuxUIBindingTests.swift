@@ -31,6 +31,9 @@ final class LuxUIBindingTests: XCTestCase {
         ] {
             XCTAssertFalse(try ui.sectionJSON(section).isEmpty)
         }
+        XCTAssertNoThrow(try ui.sectionJSON(.layout))
+        XCTAssertNoThrow(try ui.sectionJSON(.progress))
+        XCTAssertNoThrow(try ui.reportContexts(LuxUIContexts(scheme: .light, density: .phone)))
         withExtendedLifetime(player) {}
     }
 

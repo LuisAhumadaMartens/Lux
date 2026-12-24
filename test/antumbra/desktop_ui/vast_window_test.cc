@@ -224,12 +224,16 @@ class VastWindowConformance : public testing::Test {
     Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, centre.x, centre.y));
   }
 
-  void FocusAndPress(umbra::ui::ControlId id) {
+  void Focus(umbra::ui::ControlId id) {
     for (int presses = 0; presses < 8 && FocusTarget() != id; ++presses) {
       Send(Key(SDLK_TAB));
       static_cast<void>(window_->RenderFrame());
     }
     ASSERT_EQ(FocusTarget(), id);
+  }
+
+  void FocusAndPress(umbra::ui::ControlId id) {
+    ASSERT_NO_FATAL_FAILURE(Focus(id));
     Send(Key(SDLK_RETURN));
   }
 
@@ -417,8 +421,17 @@ TEST_F(VastWindowConformance,
       << "The second ad kept the rendition for the small window";
   EXPECT_EQ(*errors_, (std::vector<std::string>{"401"}));
 
-  ASSERT_TRUE(SDL_SetWindowFullscreen(window, false));
+  ASSERT_TRUE(PumpUntil([this] { return !AdActive(); }));
+  ASSERT_NO_FATAL_FAILURE(Click(umbra::ui::ControlId::kFullscreen));
   static_cast<void>(SDL_SyncWindow(window));
+  ASSERT_TRUE(PumpUntil([this, window, windowed_width] {
+    return LayoutFills(window) &&
+           CurrentLayout().viewport.width == windowed_width;
+  }));
+  const double content = player_->current_time();
+  EXPECT_TRUE(PumpUntil(
+      [this, content] { return player_->current_time() > content + 0.1; }));
+  EXPECT_FALSE(player_->paused());
 }
 
 TEST_F(VastWindowConformance, SkipsAtTheOffsetAndRestoresTheContentPlayhead) {
@@ -594,6 +607,81 @@ TEST_F(VastWindowConformance,
   }));
   EXPECT_TRUE(opened_.empty());
   EXPECT_FALSE(player_->paused());
+}
+
+TEST_F(VastWindowConformance, FocusMovesToSkipAndReturnsToPlayPause) {
+  ASSERT_NO_FATAL_FAILURE(Focus(umbra::ui::ControlId::kPlayPause));
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(PumpUntil([this] {
+    return SkipAvailable() && FocusTarget() == umbra::ui::ControlId::kSkipAd;
+  }));
+  const double content = player_->current_time();
+  Send(Key(SDLK_ESCAPE));
+  static_cast<void>(window_->RenderFrame());
+  ASSERT_TRUE(AdActive());
+  ASSERT_EQ(FocusTarget(), umbra::ui::ControlId::kSkipAd);
+  Send(Key(SDLK_RETURN));
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_FALSE(AdActive());
+  ASSERT_TRUE(PumpUntil(
+      [this, content] { return player_->current_time() > content + 0.1; }));
+  EXPECT_EQ(FocusTarget(), umbra::ui::ControlId::kPlayPause);
+}
+
+TEST_F(VastWindowConformance, PlaybackKeyPausesAndResumesTheCreative) {
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(
+      PumpUntil([this] { return player_->current_ad_break_time() >= 0.2; }));
+  const double content = player_->current_time();
+  Send(Key(SDLK_K));
+  ASSERT_TRUE(PumpUntil([this] { return AdPaused(); }));
+  const double held = player_->current_ad_break_time();
+  const auto wait =
+      std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+  ASSERT_TRUE(
+      PumpUntil([wait] { return std::chrono::steady_clock::now() >= wait; }));
+  EXPECT_DOUBLE_EQ(player_->current_ad_break_time(), held);
+  EXPECT_DOUBLE_EQ(player_->current_time(), content);
+  Send(Key(SDLK_K));
+  ASSERT_TRUE(PumpUntil(
+      [this, held] { return player_->current_ad_break_time() > held; }));
+  EXPECT_DOUBLE_EQ(player_->current_time(), content);
+  ASSERT_TRUE(PumpUntil([this, content] {
+    return !AdActive() && player_->current_time() > content + 0.1;
+  }));
+}
+
+TEST_F(VastWindowConformance, SeekAndVolumeKeysDoNothingDuringACreative) {
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(
+      PumpUntil([this] { return player_->current_ad_break_time() >= 0.2; }));
+  const double content = player_->current_time();
+  const double ad = player_->current_ad_break_time();
+  const double volume = player_->volume();
+  for (const SDL_Keycode key : {SDLK_J, SDLK_L, SDLK_LEFT, SDLK_RIGHT,
+                                SDLK_DOWN, SDLK_HOME, SDLK_END}) {
+    Send(Key(key));
+  }
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_TRUE(AdActive());
+  EXPECT_DOUBLE_EQ(player_->current_time(), content);
+  EXPECT_GE(player_->current_ad_break_time(), ad);
+  EXPECT_DOUBLE_EQ(player_->volume(), volume);
+  EXPECT_FALSE(player_->paused());
+}
+
+TEST_F(VastWindowConformance, MuteKeyAndControlLeaveTheCreativePlaying) {
+  ASSERT_TRUE(Play(Creative(origin_)));
+  ASSERT_TRUE(
+      PumpUntil([this] { return player_->current_ad_break_time() >= 0.1; }));
+  ASSERT_FALSE(player_->muted());
+  Send(Key(SDLK_M));
+  ASSERT_TRUE(PumpUntil([this] { return player_->muted(); }));
+  EXPECT_FALSE(AdPaused());
+  ASSERT_NO_FATAL_FAILURE(Click(umbra::ui::ControlId::kMute));
+  ASSERT_TRUE(PumpUntil([this] { return !player_->muted(); }));
+  EXPECT_TRUE(AdActive());
+  EXPECT_FALSE(AdPaused());
 }
 
 TEST_F(VastWindowConformance, EscapeDuringACreativeNeitherSkipsNorOpens) {

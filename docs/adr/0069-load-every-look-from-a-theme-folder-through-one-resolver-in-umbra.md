@@ -292,8 +292,8 @@ becomes an error anywhere.
 #### Compiled themes by default
 
 Amendment of 2026-12-23. Compiled themes are the supported, recommended way to ship Lux. At build time `lux-theme`
-reads, validates and resolves the chosen themes, for every option value and palette, and the player embeds only the
-result. A default build holds no theme parser, validator or SVG normaliser.
+reads, validates and resolves the chosen themes, for every option value, palette and context, and the player embeds
+only the result, with the theme's layouts. A default build holds no theme parser, validator or SVG normaliser.
 
 Loading themes at run time stays supported behind the build option `LUX_THEME_RUNTIME_LOADER`, which is off by default.
 It is for theme authoring with instant preview, for content management systems and visual editors, and for integrations

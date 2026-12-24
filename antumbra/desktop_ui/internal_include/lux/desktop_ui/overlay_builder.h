@@ -47,6 +47,7 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
 
   absl::StatusOr<penumbra::desktop::OverlayFrame> BuildOverlay(
       const penumbra::desktop::OverlayTargetInfo& target) override;
+  void DiscardOverlay() override;
 
   [[nodiscard]] std::size_t VertexCount() const { return vertices_.size(); }
   [[nodiscard]] std::size_t BatchCount() const { return batches_.size(); }
@@ -121,6 +122,7 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   std::uint32_t batch_start_ = 0;
   bool icons_sent_ = false;
   bool glyphs_sent_ = false;
+  bool keep_releases_ = false;
 };
 
 }
