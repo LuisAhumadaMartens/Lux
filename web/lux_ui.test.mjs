@@ -685,7 +685,7 @@ test("the first frame marks all six sections and carries the machine clock", () 
   const context = setup();
   const frame = context.ui.takeFrame();
   assert.equal(frame.changed, 0b111111);
-  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2]);
+  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2, 0]);
   assert.equal(frame.now, 1000000);
   assert.ok(Object.isFrozen(frame));
   assert.equal(context.ui.takeFrame().changed, 0);
