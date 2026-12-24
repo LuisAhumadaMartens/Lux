@@ -13,6 +13,7 @@ dependency rule and the vcpkg baseline apply to Android exactly as they do to ev
 | `:core` | `cat.lux:lux-core` | The native library `liblux.so` for every ABI, `libc++_shared.so`, the Kotlin entry points `cat.lux.core.Lux` and `cat.lux.core.LuxPlayer`, the JNI layer ([Android JNI bindings](android-jni.md)) and the consumer R8 rules |
 | `:compose` | `cat.lux:lux-compose` | Compose UI renderer; depends on `:core`. No code yet |
 | `:ima` | `cat.lux:lux-ima` | Google IMA ad provider; depends on `:core`. No code yet |
+| `:session` | `cat.lux:lux-session` | Media session, audio focus and picture-in-picture over Media3; depends on `:core` ([Android system media integration](android-media-session.md)) |
 | `:sample` | none | The reference embedder in [`antumbra/apps/android-sample`](../../antumbra/apps/android-sample), built with R8 enabled |
 
 All modules share the version in `antumbra/android/gradle.properties` (`lux.version`), which follows the CMake

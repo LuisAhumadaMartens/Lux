@@ -16,5 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "lux-android"
 
-include(":core", ":compose", ":ima", ":sample")
+include(":core", ":compose", ":ima", ":session", ":sample")
 project(":sample").projectDir = file("../apps/android-sample")

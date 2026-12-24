@@ -1105,6 +1105,19 @@ class AndroidWorkflowTest(unittest.TestCase):
         self.assertEqual(upload["if"], "failure()")
         self.assertEqual(upload["with"]["path"], "reports")
 
+    def test_media_session_module_is_built_unit_tested_and_run_on_emulators(self):
+        jobs = self.workflow["jobs"]
+        commands = {name: "\n".join(step.get("run", "") for step in jobs[name]["steps"])
+                    for name in ("android-aar", "android-test-build", "android-emulator")}
+        self.assertIn(":session:testDebugUnitTest", commands["android-aar"])
+        self.assertIn("core compose ima session", commands["android-aar"])
+        self.assertIn(":session:assembleDebugAndroidTest", commands["android-test-build"])
+        self.assertIn("lux-session-debug-androidTest.apk", commands["android-test-build"])
+        step = next(step for step in jobs["android-emulator"]["steps"]
+                    if step.get("name") == "Run the media session instrumented tests")
+        self.assertIn("cat.lux.session.test/androidx.test.runner.AndroidJUnitRunner", step["run"])
+        self.assertEqual(step["if"], "!cancelled() && steps.page-size.outcome == 'success'")
+
     def test_instrumented_tests_run_even_when_a_native_test_failed(self):
         steps = self.workflow["jobs"]["android-emulator"]["steps"]
         page_size = next(step for step in steps if step.get("name") == "Check the page size")

@@ -12,7 +12,8 @@ internal class FakeEntry(val longs: LongArray, val doubles: DoubleArray, val det
 internal class FakeBindings : LuxBindings {
     val calls = mutableListOf<String>()
     val queue = ArrayDeque<FakeEntry>()
-    val settings = mutableMapOf("playback.lifecycle.pause_on_stop" to "true")
+    val settings =
+        mutableMapOf("playback.lifecycle.pause_on_stop" to "true", "playback.background.enabled" to "false")
     var source = ""
     var autoplay = false
     var loop = false

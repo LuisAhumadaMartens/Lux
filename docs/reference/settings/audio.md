@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-10 settings in the `audio` namespace. See the [settings reference index](README.md).
+11 settings in the `audio` namespace. See the [settings reference index](README.md).
 
 <a id="audio.downmix.mode"></a>
 
@@ -25,6 +25,22 @@ Audio channel conversion policy. Automatic downmix uses ITU-R BS.775 coefficient
 | `auto` | Downmix to the output channel count when needed. |
 | `stereo` | Downmix to stereo. |
 | `none` | Preserve the input channel count. |
+
+<a id="audio.focus.enabled"></a>
+
+## `audio.focus.enabled`
+
+Requests Android audio focus while audible media plays, pauses when another application takes it and lets the system duck for short sounds. When false, the host application owns audio focus.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Android, Google TV |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
 
 <a id="audio.output.channels"></a>
 
@@ -69,7 +85,7 @@ Pauses playback when the audio route loses its previous output device, for examp
 |-------|-------|
 | Type | `boolean` |
 | Default | `true` |
-| Platforms | iOS, iPadOS, tvOS |
+| Platforms | Android, Google TV, iOS, iPadOS, tvOS |
 | Mutability | Live |
 | Audience | End user |
 | Stability | Experimental |
@@ -101,13 +117,13 @@ Quality preset used when converting audio sample rates. The default is high.
 
 ## `audio.resume_after_interruption`
 
-Resumes playback when an audio session interruption ends and the system passes `shouldResume`. Playback that the user paused during the interruption stays paused. The default is true.
+Resumes playback when an interruption ends: an Apple audio session interruption for which the system passes `shouldResume`, or a transient loss of Android audio focus. Playback that the user paused during the interruption stays paused. The default is true.
 
 | Field | Value |
 |-------|-------|
 | Type | `boolean` |
 | Default | `true` |
-| Platforms | iOS, iPadOS, tvOS |
+| Platforms | Android, Google TV, iOS, iPadOS, tvOS |
 | Mutability | Live |
 | Audience | End user |
 | Stability | Experimental |
