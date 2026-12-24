@@ -6,6 +6,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <variant>
 
 #include "gtest/gtest.h"
@@ -22,7 +23,7 @@ double Number(const base::JsonValue& value) {
 }
 
 const base::JsonValue& Field(const base::JsonValue& value,
-                             const std::string& key) {
+                             std::string_view key) {
   static const base::JsonValue kMissing;
   const base::JsonValue* found = value.Find(key);
   EXPECT_NE(found, nullptr) << key;
