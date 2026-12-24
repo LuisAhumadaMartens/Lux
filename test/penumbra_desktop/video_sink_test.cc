@@ -141,6 +141,28 @@ TEST(DesktopVideoSinkContract, FitReachesEveryPresentRequestAtOnce) {
   EXPECT_EQ(fixture.presenter->LastFit(), VideoFit::kStretch);
 }
 
+TEST(DesktopVideoSinkContract, FillReachesEveryPresentRequestAtOnce) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.sink.Start(fixture.source).ok());
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(10)).ok());
+  EXPECT_EQ(fixture.presenter->LastFill(), VideoFill{});
+  const VideoFill teal{
+      .mode = VideoFillMode::kSolid,
+      .colour = {.red = 0, .green = 128, .blue = 128, .alpha = 255}};
+  fixture.sink.SetDisplaySettings({.fill = teal});
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(20)).ok());
+  EXPECT_EQ(fixture.presenter->LastFill(), teal);
+}
+
+TEST(DesktopVideoSinkContract, FrameSamplingIsWhatThePresenterDeclares) {
+  const Fixture fixture;
+  EXPECT_EQ(fixture.sink.GetFrameSampling(), FrameSampling::kEveryFrame);
+  fixture.presenter->SetFrameSampling(FrameSampling::kThrottled);
+  EXPECT_EQ(fixture.sink.GetFrameSampling(), FrameSampling::kThrottled);
+  fixture.presenter->SetFrameSampling(FrameSampling::kNone);
+  EXPECT_EQ(fixture.sink.GetFrameSampling(), FrameSampling::kNone);
+}
+
 TEST(DesktopVideoSinkContract, DisplaySettingsReachThePresenterUntilItStops) {
   Fixture fixture;
   VideoSink& sink = fixture.sink;

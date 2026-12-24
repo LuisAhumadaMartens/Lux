@@ -100,6 +100,7 @@ constexpr std::array<std::string_view, 3> kSlots{"progress", "leading",
                                                  "trailing"};
 constexpr std::array<std::string_view, 3> kLayouts{"desktop", "mobile", "tv"};
 constexpr std::array<std::string_view, 3> kFits{"contain", "cover", "stretch"};
+constexpr std::array<std::string_view, 2> kFillModes{"solid", "ambient"};
 constexpr std::array<std::string_view, 3> kProgressRests{"hidden", "line",
                                                          "buffered"};
 constexpr std::array<std::string_view, 3> kProgressWakes{"always", "hover",
@@ -511,6 +512,10 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   out.Bool(modes.control_bar_rtl);
   out.Key("video_fit");
   out.String(Name(kFits, modes.video_fit));
+  out.Key("video_fill_mode");
+  out.String(Name(kFillModes, modes.video_fill_mode));
+  out.Key("video_fill_color");
+  out.String(modes.video_fill_color);
   out.End('}');
 }
 
