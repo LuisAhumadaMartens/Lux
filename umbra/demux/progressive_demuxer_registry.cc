@@ -32,7 +32,11 @@ std::unique_ptr<Demuxer> CreateMatroska(DemuxerOutput& output) {
 }
 
 std::unique_ptr<Demuxer> CreateTs(DemuxerOutput& output) {
-  return std::make_unique<TsDemuxer>(output);
+  return std::make_unique<TsDemuxer>(output,
+                                     TsDemuxerOptions{.program_number = 0,
+                                                      .extract_captions = true,
+                                                      .probe_duration = true,
+                                                      .start_at_zero = true});
 }
 
 std::unique_ptr<Demuxer> CreateFlv(DemuxerOutput& output) {

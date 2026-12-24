@@ -813,6 +813,52 @@ TEST(TsDemuxerTest, Id3TimedMetadataPassesThroughAsAMetadataStream) {
   EXPECT_EQ(run.output.SamplesOf(kVideoPid).size(), 50U);
 }
 
+TEST(TsDemuxerTest, StartAtZeroMovesSamplesAndTimedItemsToTheTimelineOrigin) {
+  SyntheticSpec late;
+  late.start = 9000000;
+  late.captions = true;
+  late.id3 = true;
+  SyntheticSpec early = late;
+  early.start = 0;
+  Playback moved;
+  moved.Play(Flatten(BuildSynthetic(late).packets), 4096,
+             TsDemuxerOptions{.program_number = 0,
+                              .extract_captions = true,
+                              .probe_duration = true,
+                              .start_at_zero = true});
+  Playback expected;
+  expected.Play(Flatten(BuildSynthetic(early).packets), 4096);
+  ASSERT_TRUE(moved.status.ok()) << moved.status;
+  ASSERT_TRUE(expected.status.ok()) << expected.status;
+  EXPECT_EQ(RenderAll(moved.output), RenderAll(expected.output));
+  ASSERT_FALSE(moved.output.items.empty());
+  ASSERT_EQ(moved.output.items.size(), expected.output.items.size());
+  for (size_t index = 0; index < moved.output.items.size(); ++index) {
+    EXPECT_EQ(moved.output.items[index].stream_id,
+              expected.output.items[index].stream_id);
+    EXPECT_EQ(moved.output.items[index].time,
+              expected.output.items[index].time);
+  }
+}
+
+TEST(TsDemuxerTest, StartAtZeroStaysMonotonicAcrossATimestampWrap) {
+  SyntheticSpec late;
+  late.start = (uint64_t{1} << 33) - 90000;
+  SyntheticSpec early = late;
+  early.start = 0;
+  const TsDemuxerOptions options{.program_number = 0,
+                                 .extract_captions = true,
+                                 .probe_duration = true,
+                                 .start_at_zero = true};
+  Playback wrapped;
+  wrapped.Play(Flatten(BuildSynthetic(late).packets), 4096, options);
+  Playback expected;
+  expected.Play(Flatten(BuildSynthetic(early).packets), 4096);
+  ASSERT_TRUE(wrapped.status.ok()) << wrapped.status;
+  ASSERT_TRUE(expected.status.ok()) << expected.status;
+  EXPECT_EQ(RenderAll(wrapped.output), RenderAll(expected.output));
+}
+
 class Ac3Carriage : public ::testing::TestWithParam<EsSpec> {};
 
 TEST_P(Ac3Carriage, FramesAreSplitAndTimedBySampleCount) {

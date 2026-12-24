@@ -1,6 +1,7 @@
 #include "penumbra/desktop/video/video_sink.h"
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -152,6 +153,20 @@ TEST(DesktopVideoSinkContract, FillReachesEveryPresentRequestAtOnce) {
   fixture.sink.SetDisplaySettings({.fill = teal});
   ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(20)).ok());
   EXPECT_EQ(fixture.presenter->LastFill(), teal);
+}
+
+TEST(DesktopVideoSinkContract, EachSinkPresentsAsItsOwnSource) {
+  Fixture first;
+  Fixture second;
+  ASSERT_TRUE(first.sink.Start(first.source).ok());
+  ASSERT_TRUE(second.sink.Start(second.source).ok());
+  ASSERT_TRUE(first.sink.RunFrame(MediaTime::FromMilliseconds(10)).ok());
+  const uint64_t source = first.presenter->LastSource();
+  ASSERT_TRUE(first.sink.RunFrame(MediaTime::FromMilliseconds(20)).ok());
+  ASSERT_TRUE(second.sink.RunFrame(MediaTime::FromMilliseconds(10)).ok());
+  EXPECT_NE(source, 0U);
+  EXPECT_EQ(first.presenter->LastSource(), source);
+  EXPECT_NE(second.presenter->LastSource(), source);
 }
 
 TEST(DesktopVideoSinkContract, FrameSamplingIsWhatThePresenterDeclares) {

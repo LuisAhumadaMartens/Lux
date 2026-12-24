@@ -188,6 +188,7 @@ struct PresentRequest {
   ToneMappingAlgorithm tone_mapping = ToneMappingAlgorithm::kBt2390;
   VideoFit fit = VideoFit::kContain;
   VideoFill fill = {};
+  uint64_t source = 0;
 };
 
 struct RgbaImage {
