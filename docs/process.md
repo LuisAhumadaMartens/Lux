@@ -86,12 +86,16 @@ A pull request that changes a `.cc`, `.h` or `.inc` file (tests and `.in` templa
 full suite already builds that leg. It builds the `debug` preset and checks that the generated shaders match
 their sources, without running the test suite. GCC rejects some code that Clang accepts, for example a
 range-based `for` loop that binds `const std::string&` to string literals: Clang does not report that loop when
-the temporary has a destructor. When the shader check fails, the `shaders-regenerated` artefact holds the files
+the temporary has a destructor, so local builds also run `tools/ci/check_range_loops.py` (see
+[Contributing](../CONTRIBUTING.md)). When the shader check fails, the `shaders-regenerated` artefact holds the files
 to commit.
 
 Apply `full-ci` to run both native licence
 inventories and the remote conformance probe, and to enable the builds, clang-tidy, sanitizers, libFuzzer,
 A/V smoke and the C++ API reference for the affected paths.
+
+Changes to the engine or its parser benchmarks also run the [parser instruction budgets](architecture/performance-budgets.md#parser-instruction-counts)
+without `full-ci`.
 
 Opening, reopening, labelling or pushing commits to a pull request starts CI and change classification.
 Opening, reopening or pushing commits to a pull request starts CodeQL, which analyses every language on every

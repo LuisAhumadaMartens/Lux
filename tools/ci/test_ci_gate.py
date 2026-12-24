@@ -6,11 +6,12 @@ from require_ci_jobs import validation_error
 ALWAYS = {"changes", "actionlint", "attribution", "settings", "conformance",
           "compatibility"}
 CHEAP = {"format", "tokens", "tokens_swift", "tokens_validate", "themes_official", "prose",
-         "site"}
+         "site", "parser-instructions"}
 HEAVY = {"tidy", "build", "sanitizers", "fuzz", "windows", "av_sync", "wasm",
          "cpp-reference", "licence", "conformance-remote"}
 REDUCED = {"gcc-pull-request"}
-FLAGS = ("cxx", "av_sync", "wasm", "cpp_reference", "tokens", "site", "gcc")
+FLAGS = ("cxx", "av_sync", "wasm", "cpp_reference", "tokens", "site", "parser_perf",
+         "gcc")
 
 
 def needs_for(required, full, paths):

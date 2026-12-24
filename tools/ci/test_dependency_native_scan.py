@@ -386,6 +386,48 @@ class NativeScanTest(unittest.TestCase):
                 native.open_api(request)
             sleep.assert_not_called()
 
+    def test_api_backs_off_on_a_transient_error_without_rate_limit_headers(self):
+        response = io.BytesIO(json.dumps({"sha": "a" * 40}).encode())
+        request = native.urllib.request.Request("https://gitlab.freedesktop.org/api/v4/projects/x")
+        with mock.patch.object(native.urllib.request, "build_opener") as opener, \
+                mock.patch.object(native.time, "sleep") as sleep:
+            opener.return_value.open.side_effect = [self.http_error(429), self.http_error(504), response]
+            self.assertIs(native.open_api(request), response)
+        self.assertEqual(sleep.call_args_list, [mock.call(5), mock.call(10)])
+
+    def test_api_fails_hard_on_a_persistent_transient_error(self):
+        request = native.urllib.request.Request("https://gitlab.freedesktop.org/api/v4/projects/x")
+        with mock.patch.object(native.urllib.request, "build_opener") as opener, \
+                mock.patch.object(native.time, "sleep") as sleep:
+            opener.return_value.open.side_effect = [
+                self.http_error(429) for _ in range(native.TRANSIENT_ATTEMPTS)]
+            with self.assertRaises(native.urllib.error.HTTPError):
+                native.open_api(request)
+            self.assertEqual(sleep.call_count, native.TRANSIENT_ATTEMPTS - 1)
+
+    def test_download_retries_a_transient_error_and_then_succeeds(self):
+        with mock.patch.object(native.urllib.request, "urlopen") as urlopen, \
+                mock.patch.object(native.time, "sleep") as sleep:
+            urlopen.side_effect = [self.http_error(429, Retry_After="3"), io.BytesIO(b"archive")]
+            self.assertEqual(native.download("https://github.com/example/project/archive/v1.tar.gz"), b"archive")
+        sleep.assert_called_once_with(4)
+
+    def test_download_does_not_retry_a_missing_archive(self):
+        with mock.patch.object(native.urllib.request, "urlopen") as urlopen, \
+                mock.patch.object(native.time, "sleep") as sleep:
+            urlopen.side_effect = [self.http_error(404)]
+            with self.assertRaises(native.urllib.error.HTTPError):
+                native.download("https://github.com/example/project/archive/v1.tar.gz")
+            sleep.assert_not_called()
+
+    def test_download_gives_up_on_a_persistent_transient_error(self):
+        with mock.patch.object(native.urllib.request, "urlopen") as urlopen, \
+                mock.patch.object(native.time, "sleep") as sleep:
+            urlopen.side_effect = [self.http_error(502) for _ in range(native.TRANSIENT_ATTEMPTS)]
+            with self.assertRaises(native.urllib.error.HTTPError):
+                native.download("https://github.com/example/project/archive/v1.tar.gz")
+            self.assertEqual(sleep.call_count, native.TRANSIENT_ATTEMPTS - 1)
+
     def test_rate_limited_ports_are_separated_from_real_failures(self):
         limited = f"a:arm64-osx: GitHub {native.RATE_LIMIT_MARKER} for https://api.github.com/x"
         hard, rate = native.split_rate_limited([limited, "b:arm64-osx: checksum mismatch"])

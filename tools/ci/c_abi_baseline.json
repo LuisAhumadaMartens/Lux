@@ -110,6 +110,7 @@
     "lux_ui_read_section": "lux_status (lux_ui_handle, uint32_t, char *, size_t *)",
     "lux_ui_register_control": "lux_status (lux_ui_handle, const char *, size_t, const char *, size_t, const char *, size_t, uint32_t, uint32_t *)",
     "lux_ui_report_ad_event": "lux_status (lux_ui_handle, const lux_ui_ad_event *)",
+    "lux_ui_report_contexts": "lux_status (lux_ui_handle, const lux_ui_contexts *)",
     "lux_ui_report_gamut": "lux_status (lux_ui_handle, uint32_t)",
     "lux_ui_take_frame": "lux_status (lux_ui_handle, lux_ui_frame *)",
     "lux_ui_update_control": "lux_status (lux_ui_handle, const char *, size_t, uint32_t, uint32_t, uint32_t)"
