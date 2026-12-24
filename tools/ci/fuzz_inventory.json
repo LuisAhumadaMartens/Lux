@@ -368,7 +368,8 @@
       "name": "Compiled themes",
       "sources": [
         "umbra/theme/compiled.cc",
-        "umbra/theme/options.cc"
+        "umbra/theme/options.cc",
+        "umbra/theme/section_decode.cc"
       ],
       "targets": [
         "theme_compiled_fuzzer"

@@ -1,0 +1,182 @@
+package cat.lux.core
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import cat.lux.LuxAssCuePlacement
+import cat.lux.LuxStatus
+import cat.lux.LuxStyledCueFlag
+import cat.lux.LuxStyledRunFlag
+import cat.lux.LuxTextTrackKind
+import cat.lux.LuxTextTrackMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class LuxMediaBindingsTest {
+    private fun withPlayer(block: (LuxPlayer) -> Unit) {
+        var outcome: Result<Unit>? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            outcome = runCatching { LuxPlayer().use(block) }
+        }
+        outcome!!.getOrThrow()
+    }
+
+    private fun expectStatus(status: LuxStatus, block: () -> Unit) {
+        try {
+            block()
+        } catch (exception: LuxException) {
+            assertEquals(status, exception.status)
+            return
+        }
+        fail("Expected LuxException with $status")
+    }
+
+    @Test
+    fun aPlayerWithoutASourceHasNoTracksOrBreaks() {
+        withPlayer { player ->
+            assertTrue(player.audioTracks.isEmpty())
+            assertTrue(player.videoTracks.isEmpty())
+            assertTrue(player.textTracks.isEmpty())
+            assertFalse(player.selectAudioTrack("missing"))
+            assertFalse(player.selectVideoTrack("missing"))
+            assertFalse(player.clearVideoTrackSelection())
+            assertTrue(player.adBreaks.isEmpty())
+            assertNull(player.currentAdBreak)
+            assertTrue(player.currentAdBreakTime.isNaN())
+            assertFalse(player.canSkipAdBreak)
+            assertFalse(player.skipAdBreak())
+        }
+    }
+
+    @Test
+    fun textTracksAndStyledCuesRoundTrip() {
+        withPlayer { player ->
+            val index = player.addTextTrack(LuxTextTrackKind.Captions, "Français", "fr")
+            val track = player.textTracks[index]
+            assertEquals(LuxTextTrackKind.Captions, track.kind)
+            assertEquals("Français", track.label)
+            assertEquals("fr", track.language)
+            player.setTextTrackMode(index, LuxTextTrackMode.Showing)
+            assertEquals(LuxTextTrackMode.Showing, player.textTracks[index].mode)
+
+            val cue =
+                LuxTextCue(
+                    startTime = 0.0,
+                    endTime = 5.0,
+                    runs =
+                        listOf(
+                            LuxTextRun(
+                                text = "Héllo 😀",
+                                voice = "Ada",
+                                language = "en-GB",
+                                classes = listOf("loud", "far"),
+                                flags = setOf(LuxStyledRunFlag.Bold, LuxStyledRunFlag.HasForegroundColor),
+                                foregroundArgb = 0x80FF0000.toInt(),
+                            ),
+                            LuxTextRun(text = " world"),
+                        ),
+                    flags = setOf(LuxStyledCueFlag.SnapToLines),
+                    line = 2.0,
+                    position = 25.0,
+                    size = 60.0,
+                    alignment = "start",
+                    assPlacement = LuxAssCuePlacement.NotAss,
+                )
+            val id = player.addCue(index, cue)
+            assertNotNull(id)
+
+            assertEquals(cue.copy(id = id), player.cues(index).single())
+            val active = player.activeCues(index).single()
+            assertEquals(id, active.id)
+            assertEquals("Héllo 😀 world", active.text)
+            assertEquals(5.0, active.endTime, 0.0)
+
+            player.removeCue(index, id!!)
+            assertTrue(player.cues(index).isEmpty())
+            assertNotNull(player.addBitmapCue(index, LuxBitmapCue(6.0, 7.0, 2, 1, ByteArray(8))))
+            expectStatus(LuxStatus.InvalidArgument) {
+                player.addBitmapCue(index, LuxBitmapCue(6.0, 7.0, 2, 2, ByteArray(8)))
+            }
+            expectStatus(LuxStatus.InvalidArgument) { player.cues(index + 1) }
+        }
+    }
+
+    @Test
+    fun aTextTrackFromAUrlNeedsAPortTransport() {
+        withPlayer { player ->
+            expectStatus(LuxStatus.Unsupported) {
+                player.addTextTrackFromUrl(LuxTextTrackKind.Subtitles, "https://example.test/a.vtt")
+            }
+        }
+    }
+
+    @Test
+    fun adBreaksOfEveryKindCrossTheBoundary() {
+        withPlayer { player ->
+            assertTrue(player.setClientSideAdBreaks(listOf(LuxClientSideAdBreak("mid", 10.0))))
+            assertTrue(player.reportClientSideAdBreak("mid", 10.0))
+            assertEquals("mid", player.currentAdBreak?.id)
+            player.endClientSideAdBreak()
+            assertTrue(player.setClientSideAdBreaks(emptyList()))
+
+            val stitched = LuxStitchedAdBreak("pré", 10.0, 5.0, skipControlOffset = 2.0, restrictSkip = true)
+            assertTrue(player.setStitchedAdBreaks(listOf(stitched)))
+            val found = player.adBreaks.single()
+            assertEquals("pré", found.id)
+            assertEquals(10.0, found.start, 0.0)
+            assertEquals(15.0, found.end, 0.0)
+            assertEquals(2.0, found.skipControlOffset!!, 0.0)
+            assertNull(found.skipControlDuration)
+            assertTrue(found.restrictSkip)
+            assertFalse(found.restrictJump)
+            assertTrue(player.setStitchedAdBreaks(emptyList()))
+
+            assertTrue(player.setServerGuidedAdBreaks(listOf(LuxServerGuidedAdBreak("guided", 20.0, 4.0))))
+            assertEquals("guided", player.adBreaks.single().id)
+        }
+    }
+
+    @Test
+    fun theFirstCaptionFrameIsReportedOnce() {
+        withPlayer { player ->
+            val frame = player.takeCaptionFrame()
+            assertNotNull(frame)
+            assertEquals(0, frame!!.cueCount)
+            assertTrue(frame.json.startsWith("{"))
+            assertNull(player.takeCaptionFrame())
+        }
+    }
+
+    @Test
+    fun restrictionAndMetadataFlowsStartAndStopNatively() {
+        val scope = CoroutineScope(Dispatchers.Main.immediate)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        lateinit var player: LuxPlayer
+        var failure: Throwable? = null
+        instrumentation.runOnMainSync {
+            player = LuxPlayer()
+            scope.launch { runCatching { player.adRestrictions.collect() }.onFailure { failure = it } }
+            scope.launch { runCatching { player.timedMetadata.collect() }.onFailure { failure = it } }
+        }
+        Thread.sleep(PUMP_WAIT_MILLIS)
+        instrumentation.runOnMainSync { player.close() }
+        instrumentation.waitForIdleSync()
+        scope.cancel()
+        assertNull(failure)
+    }
+
+    private companion object {
+        private const val PUMP_WAIT_MILLIS = 200L
+    }
+}

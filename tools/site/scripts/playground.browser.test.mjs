@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { extname, join, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { buildDemo } from "../demo/build.mjs";
+import { buildDemo, repositoryRoot } from "../demo/build.mjs";
 import { buildPlayground } from "../playground/build.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
@@ -32,7 +32,7 @@ before(async () => {
   directory = await mkdtemp(join(tmpdir(), "lux-playground-"));
   const site = join(directory, "lux");
   buildDemo({ output: join(site, "demo"), engine });
-  buildPlayground({ output: join(site, "playground") });
+  buildPlayground({ output: join(site, "playground"), checker: engine });
   server = createServer(async (request, response) => {
     const { pathname } = new URL(request.url, "http://localhost");
     const file = resolve(directory, "." + pathname, pathname.endsWith("/") ? "index.html" : "");
@@ -314,6 +314,36 @@ test("packaged Wasm preview plays captions, opens settings and renders a playbac
       preview: document.getElementById("preview-status").textContent,
     }));
     throw new Error(`Preview state: ${JSON.stringify(detail)}`, { cause: error });
+  } finally {
+    await page.close();
+  }
+});
+
+test("the theme checker says when this build has no module", { skip: engine !== null }, async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(url);
+    await page.getByText("Theme checking is not available in this build.").waitFor();
+    assert.equal(await page.getByLabel("Theme folder").isDisabled(), true);
+  } finally {
+    await page.close();
+  }
+});
+
+test("a chosen theme folder and bundle are checked in the page", { skip: engine === null }, async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(url);
+    const status = page.locator("#theme-check-status");
+    await page.getByText("Nothing is uploaded.").waitFor();
+    await page.getByLabel("Check as an official theme").check();
+    await page.getByLabel("Theme folder").setInputFiles(join(repositoryRoot, "themes/classic"));
+    await status.filter({ hasText: "classic is accepted" }).waitFor();
+
+    await page.getByLabel("Theme bundle").setInputFiles(
+      join(repositoryRoot, "test/fuzz/theme_bundle_fuzzer/corpus/minimal.lux"));
+    await status.filter({ hasText: "minimal.lux is rejected" }).waitFor();
+    assert.match(await page.locator("#theme-check-results").innerText(), /error \[theme\.manifest\.required\]/);
   } finally {
     await page.close();
   }
