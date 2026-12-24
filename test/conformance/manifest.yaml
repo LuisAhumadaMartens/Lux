@@ -1885,6 +1885,11 @@ text_golden_cases:
     source: api
     golden: caption_vertical_left_to_right.png
     style_keys: []
+  - id: text-golden-vertical-japanese
+    format: cue
+    source: api
+    golden: caption_vertical_japanese.png
+    style_keys: []
   - id: text-golden-style-text-colour
     format: cue
     source: api

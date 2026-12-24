@@ -24,9 +24,11 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/strings.h"
+#include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
+#include "penumbra/interface/system_fonts.h"
 #include "umbra/player/text_track.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/view_model.h"
@@ -62,9 +64,12 @@ class DesktopUi {
   void SetMotion(design_tokens::Motion motion);
   absl::Status SetInterfaceFont(std::vector<std::uint8_t> data);
   absl::Status SetSystemFont(std::vector<std::uint8_t> data);
+  absl::Status SetSystemFontProvider(
+      std::shared_ptr<const penumbra::SystemFontProvider> provider);
   void SetCaptionFonts(CaptionFontAttachments attachments);
   void SetCaptionCues(std::vector<umbra::player::TextCue> cues,
-                      std::int64_t media_time_us);
+                      std::int64_t media_time_us,
+                      std::vector<std::string> languages = {});
   void SetCaptionBitmaps(
       std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps);
   void SetCaptionPreferences(penumbra::CaptionPreferences preferences);
@@ -98,6 +103,9 @@ class DesktopUi {
   StringCatalogue catalogue_;
   std::shared_ptr<const std::vector<std::uint8_t>> inherited_font_;
   std::shared_ptr<const std::vector<std::uint8_t>> system_font_;
+  std::shared_ptr<const penumbra::SystemFontProvider> system_font_provider_;
+  std::shared_ptr<const SystemFallback> system_fallback_;
+  std::vector<std::string> caption_languages_;
   std::shared_ptr<const FontFace> shared_face_;
   std::shared_ptr<TextShaper> shaper_;
   std::shared_ptr<UiOverlayBuilder> overlay_;
