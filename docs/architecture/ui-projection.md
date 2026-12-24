@@ -415,6 +415,8 @@ has none) and `ad_band` (control names). Each row is a list of items `{item, gro
 The layout class is the `layout` of `lux_ui_create`. The `ui.layout.<class>` setting names the layout, and an empty value
 selects the theme's default for the class. A theme that has no layout for the class, or a setting that names a layout
 that does not serve it, is refused when the theme attaches. A later change to such a value keeps the current layout.
+`lux_ui_create` does not refuse the UI for this: for such a setting it takes the theme's default layout of the class, and
+for a theme with no layout of the class it publishes an inactive `layout` section.
 
 ### `progress`
 
