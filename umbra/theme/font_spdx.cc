@@ -101,7 +101,8 @@ class Parser {
       return false;
     }
     const std::string_view name = token.substr(0, plus);
-    if (name.empty() || !std::ranges::all_of(name, IsIdentifierChar)) {
+    if (name.empty() || name == "LicenseRef-" ||
+        !std::ranges::all_of(name, IsIdentifierChar)) {
       return false;
     }
     ++position_;
