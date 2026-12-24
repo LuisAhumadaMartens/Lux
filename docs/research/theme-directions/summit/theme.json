@@ -1,0 +1,191 @@
+{
+  "$schema": "https://lux.cat/schemas/theme/1/theme.schema.json",
+  "format": 1,
+  "id": "cat.lux.draft.summit",
+  "name": "Summit",
+  "version": "0.1.0",
+  "description": "Draft direction: play and pause in the centre of the picture, one quiet line of time and progress at the bottom.",
+  "licence": "Apache-2.0",
+  "requires": {
+    "contract": 1
+  },
+  "schemes": [
+    "dark",
+    "light"
+  ],
+  "fit": "contain",
+  "sizing": "fixed",
+  "aspectRatio": "16:9",
+  "tokens": {
+    "base": [
+      "tokens/primitives.tokens.json",
+      "tokens/semantic.tokens.json",
+      "tokens/components.tokens.json"
+    ],
+    "contexts": {
+      "scheme": {
+        "light": [
+          "tokens/scheme-light.tokens.json"
+        ]
+      },
+      "contrast": {
+        "high": [
+          "tokens/contrast-high.tokens.json"
+        ]
+      },
+      "density": {
+        "phone": [
+          "tokens/density-phone.tokens.json"
+        ],
+        "tablet": [
+          "tokens/density-tablet.tokens.json"
+        ],
+        "tv": [
+          "tokens/density-tv.tokens.json"
+        ]
+      },
+      "motion": {
+        "reduced": [
+          "tokens/motion-reduced.tokens.json"
+        ]
+      },
+      "dynamic-range": {
+        "hdr": [
+          "tokens/dynamic-range-hdr.tokens.json"
+        ]
+      }
+    }
+  },
+  "routeControls": {
+    "airplay": {
+      "tint": "{color.control.foreground}",
+      "size": "{target.minimum}"
+    },
+    "cast": {
+      "tint": "{color.control.foreground}"
+    }
+  },
+  "icons": {
+    "play": "icons/play.svg",
+    "pause": "icons/pause.svg",
+    "volume_on": "icons/volume-on.svg",
+    "volume_low": "icons/volume-low.svg",
+    "volume_off": "icons/volume-off.svg",
+    "fullscreen_enter": "icons/fullscreen-enter.svg",
+    "fullscreen_exit": "icons/fullscreen-exit.svg",
+    "settings": "icons/settings.svg",
+    "skip_ad": "icons/skip-ad.svg",
+    "error": "icons/error.svg",
+    "dot": "icons/dot.svg",
+    "seek": "icons/seek.svg",
+    "seek_back": "icons/seek-back.svg",
+    "seek_forward": "icons/seek-forward.svg",
+    "pip": "icons/pip.svg",
+    "captions": "icons/captions.svg",
+    "spinner": "icons/spinner.svg",
+    "open_external": "icons/open-external.svg"
+  },
+  "surfaces": {
+    "band": {
+      "kind": "scrim",
+      "color": "{color.surface.scrim}"
+    }
+  },
+  "layoutDefaults": {
+    "desktop": "summit",
+    "mobile": "summit",
+    "tv": "summit"
+  },
+  "layouts": {
+    "summit": {
+      "description": "Centre play and pause, settings above, time and scrubber in one row below.",
+      "classes": [
+        "desktop",
+        "mobile",
+        "tv"
+      ],
+      "slots": {
+        "centre": [
+          "play_pause"
+        ],
+        "top_trailing": [
+          "settings",
+          "fullscreen"
+        ],
+        "trailing": [
+          "live",
+          "mute",
+          "volume"
+        ]
+      },
+      "rest": "top_trailing",
+      "regions": {
+        "top": {
+          "rows": [
+            [
+              {
+                "item": "title"
+              },
+              {
+                "item": "spacer",
+                "grow": true
+              },
+              {
+                "item": "slot",
+                "slot": "top_trailing"
+              }
+            ]
+          ]
+        },
+        "centre": {
+          "rows": [
+            [
+              {
+                "item": "slot",
+                "slot": "centre"
+              }
+            ]
+          ]
+        },
+        "bottom": {
+          "surface": "band",
+          "rows": [
+            [
+              {
+                "item": "time_primary"
+              },
+              {
+                "item": "progress",
+                "grow": true
+              },
+              {
+                "item": "time_secondary"
+              },
+              {
+                "item": "slot",
+                "slot": "trailing"
+              }
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "settings": {
+    "ui.progress.rest": "buffered",
+    "ui.progress.wake": "always",
+    "ui.progress.knob": "awake",
+    "ui.progress.segments": "none",
+    "ui.progress.preview": "time",
+    "ui.time.mode": "split_total",
+    "ui.time.toggle": [
+      "split_total",
+      "split_remaining"
+    ],
+    "ui.controls.auto_hide_ms": 3000,
+    "ui.controls.idle": "hidden",
+    "ui.video.fill.mode": "solid",
+    "ui.video.fill.color": "{player.video.backdrop}"
+  },
+  "preview": "preview.svg"
+}
