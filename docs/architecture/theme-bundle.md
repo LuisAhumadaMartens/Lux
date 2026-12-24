@@ -346,7 +346,9 @@ either, and `ui.video.fill.filter` is optional. The colour is a token reference 
 `player.video.backdrop` is the reference the registry defaults to; it aliases the semantic token
 `color.surface.backdrop`, and the classic theme sets that to black, because no layer below the theme has a black of
 its own. Umbra resolves a reference against the tokens of the active selection and the palette in force, and
-hands the player an 8-bit sRGB colour for each colour token, so a palette change updates the fill at once.
+hands the player an 8-bit sRGB colour for each colour token, so a palette change updates the fill at once. The C ABI and
+the desktop window share these colours, the theme's filter stacks and the request for reduced decoration with the
+player each time they select the theme or change its contexts.
 
 ## Projecting a theme
 

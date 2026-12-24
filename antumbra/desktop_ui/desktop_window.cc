@@ -53,6 +53,7 @@
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player_ui/player_ui_adapter.h"
+#include "umbra/player_ui/theme_presentation.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
@@ -234,6 +235,7 @@ class DesktopWindow::Impl final
           updated.theme_layout = theme_.layout;
           driver_->SetConfig(std::move(updated));
         });
+    ShareTheme();
   }
 
   Impl(const Impl&) = delete;
@@ -560,6 +562,16 @@ class DesktopWindow::Impl final
       LUX_LOG(kRender, kWarning)
           << "Cannot apply the theme: " << applied.message();
     }
+    ShareTheme();
+  }
+
+  void ShareTheme() {
+    if (theme_.feed == nullptr) {
+      return;
+    }
+    umbra::player_ui::ShareThemePresentation(
+        player_, *theme_.feed,
+        ui_ != nullptr ? ui_->Contexts() : umbra::theme::Contexts{});
   }
 
   void RefreshTheme(const umbra::settings::Snapshot& snapshot) {
@@ -583,7 +595,11 @@ class DesktopWindow::Impl final
     const bool system_reduced =
         preference == umbra::settings::UiMotionReduce::kPlatform &&
         system_motion_.Reduced(driver_->NowMicros());
+    const bool was_reduced = ui_->Contexts().reduced_motion;
     ui_->SetReducedMotion(ReducesMotion(preference, system_reduced));
+    if (ui_->Contexts().reduced_motion != was_reduced) {
+      ShareTheme();
+    }
     ReportSystemMotion(*driver_, preference, system_reduced);
   }
 
@@ -715,6 +731,7 @@ class DesktopWindow::Impl final
       return;
     }
     ui_ = std::move(*created);
+    ShareTheme();
     DesktopUi* const ui = ui_.get();
     ui_->SetAccessibilityBridge(CreatePlatformAccessibilityBridge(
         window_->window->get(), [ui](const AccessibilityRequest& request) {
