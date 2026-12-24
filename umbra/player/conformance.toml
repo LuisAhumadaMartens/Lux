@@ -945,6 +945,8 @@ tests = [
   "PlayerTest.TrackSelectionQueuesOneChangeAndQualityCanBeCleared",
   "CApiTextCueTest.SelectsAudioAndVideoTracksAndClearsThePin",
   "CApiTextCueTest.TextTrackListEventsReachThePlainEventPoll",
+  "CApiTextCueTest.TextTrackModeChangesFireOneListChange",
+  "TextTrackListTest.SignalsOneChangeForEachModeChange",
 ]
 note = "The C ABI delivers it as `LUX_EVENT_AUDIOTRACKSCHANGE`, `LUX_EVENT_VIDEOTRACKSCHANGE` or `LUX_EVENT_TEXTTRACKSCHANGE`."
 
