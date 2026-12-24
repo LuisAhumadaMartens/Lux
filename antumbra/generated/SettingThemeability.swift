@@ -22,6 +22,9 @@ enum SettingThemeability {
         case "ui.surface.glass.enabled": .optional
         case "ui.time.mode": .required
         case "ui.time.toggle": .optional
+        case "ui.video.fill.color": .required
+        case "ui.video.fill.filter": .optional
+        case "ui.video.fill.mode": .required
         case "ui.video.fit": .optional
         default: .no
         }

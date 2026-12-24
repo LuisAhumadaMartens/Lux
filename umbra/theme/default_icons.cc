@@ -1,6 +1,5 @@
 #include "umbra/theme/default_icons.h"
 
-#include <map>
 #include <set>
 #include <string>
 #include <string_view>
@@ -11,9 +10,7 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "json_access.h"
-#include "manifest_internal.h"
 #include "umbra/base/json.h"
-#include "umbra/theme/contract.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
@@ -85,52 +82,6 @@ const DefaultIcon* FindDefaultIcon(std::string_view name) {
     }
   }
   return nullptr;
-}
-
-absl::StatusOr<std::map<std::string, ResolvedIcon>> ResolveIcons(
-    const ThemeFiles& files, const Contract& contract) {
-  const auto manifest_file = files.find(std::string(kManifestFile));
-  if (manifest_file == files.end()) {
-    return absl::InvalidArgumentError("the theme has no theme.json");
-  }
-  absl::StatusOr<base::JsonValue> parsed = base::ParseJson(
-      manifest_file->second, base::JsonLimits{.max_nesting = kMaxJsonNesting,
-                                              .max_entries = kMaxTokens});
-  if (!parsed.ok()) {
-    return parsed.status();
-  }
-  const base::JsonValue::Object* manifest = AsObject(&*parsed);
-  if (manifest == nullptr) {
-    return absl::InvalidArgumentError("theme.json must be an object");
-  }
-  const base::JsonValue::Object* declared =
-      AsObject(Member(*manifest, "icons"));
-  std::map<std::string, ResolvedIcon> resolved;
-  for (const std::string& name : contract.replaceable_icons) {
-    const DefaultIcon* fallback = FindDefaultIcon(name);
-    if (fallback == nullptr) {
-      return absl::FailedPreconditionError(
-          absl::StrCat("the embedded icons have no ", name));
-    }
-    ResolvedIcon icon{.name = name,
-                      .svg = fallback->svg,
-                      .file = absl::StrCat("icons/", name, ".svg"),
-                      .from_theme = false};
-    const std::string* path =
-        declared == nullptr ? nullptr : AsString(Member(*declared, name));
-    if (path != nullptr) {
-      const auto file = files.find(*path);
-      if (file == files.end()) {
-        return absl::InvalidArgumentError(
-            absl::StrCat("the theme has no file ", *path));
-      }
-      icon.svg = file->second;
-      icon.file = *path;
-      icon.from_theme = true;
-    }
-    resolved.emplace(name, std::move(icon));
-  }
-  return resolved;
 }
 
 }

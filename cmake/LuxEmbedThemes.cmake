@@ -1,0 +1,21 @@
+string(REPLACE "|" ";" IDS "${IDS}")
+string(REPLACE "|" ";" COMPILED "${COMPILED}")
+set(_text "#include <cstdint>\n#include <span>\n\n")
+string(APPEND _text "#include \"umbra/theme/embedded_themes.h\"\n\n")
+string(APPEND _text "namespace umbra::theme {\n\n")
+string(APPEND _text "std::span<const EmbeddedTheme> ${FUNCTION}();\n\nnamespace {\n\n")
+set(_entries "")
+set(_position 0)
+foreach(_id _file IN ZIP_LISTS IDS COMPILED)
+  file(READ "${_file}" _hex HEX)
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _hex "${_hex}")
+  string(APPEND _text
+    "constexpr std::uint8_t kTheme${_position}[] = {${_hex}};\n\n")
+  string(APPEND _entries
+    "    {.id = \"${_id}\", .compiled = kTheme${_position}},\n")
+  math(EXPR _position "${_position} + 1")
+endforeach()
+string(APPEND _text "constexpr EmbeddedTheme kThemes[] = {\n${_entries}};\n\n}\n\n")
+string(APPEND _text
+  "std::span<const EmbeddedTheme> ${FUNCTION}() { return kThemes; }\n\n}\n")
+file(WRITE "${OUTPUT}" "${_text}")

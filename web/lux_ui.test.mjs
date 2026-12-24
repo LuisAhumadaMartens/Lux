@@ -160,7 +160,7 @@ function createModule({ withUi = true } = {}) {
     const handle = this.nextUi++;
     this.uis.set(handle, {
       player,
-      config: { size: this.HEAPU32[config >>> 2], layout: this.HEAPU32[(config >>> 2) + 1], rtl: this.HEAPU32[(config >>> 2) + 2] }
+      config: { size: this.HEAPU32[config >>> 2], layout: this.HEAPU32[(config >>> 2) + 1], rtl: this.HEAPU32[(config >>> 2) + 2], drawsThemeLayout: this.HEAPU32[(config >>> 2) + 3] }
     });
     this.HEAPU64[output >>> 3] = handle;
     return 0;
@@ -484,11 +484,12 @@ test("creation passes the layout and direction and refuses a second UI", () => {
   const player = LuxPlayer.create(module);
   const ui = LuxUi.create(player, { layout: "tv", rtl: true, requestFrame: null });
   const [state] = module.uis.values();
-  assert.deepEqual(state.config, { size: 12, layout: LuxUiLayout.TV, rtl: 1 });
+  assert.deepEqual(state.config, { size: 16, layout: LuxUiLayout.TV, rtl: 1, drawsThemeLayout: 0 });
   assert.throws(() => LuxUi.create(player), (error) => error instanceof LuxBindingError && error.status === 1);
   ui.dispose();
-  const mobile = LuxUi.create(player, { layout: LuxUiLayout.MOBILE, requestFrame: null });
+  const mobile = LuxUi.create(player, { layout: LuxUiLayout.MOBILE, drawsThemeLayout: true, requestFrame: null });
   assert.equal([...module.uis.values()][0].config.layout, LuxUiLayout.MOBILE);
+  assert.equal([...module.uis.values()][0].config.drawsThemeLayout, 1);
   mobile.dispose();
   assert.throws(() => LuxUi.create(player, { layout: "wide" }), TypeError);
   assert.equal(module.uis.size, 0);

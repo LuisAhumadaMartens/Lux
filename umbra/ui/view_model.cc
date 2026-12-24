@@ -118,6 +118,8 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   section.rtl = config.rtl;
   section.control_bar_rtl = config.ControlBarRtl();
   section.video_fit = config.video_fit;
+  section.video_fill_mode = config.video_fill_mode;
+  section.video_fill_color = config.video_fill_color;
   return section;
 }
 
