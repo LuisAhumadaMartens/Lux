@@ -62,6 +62,7 @@ class Mp4Demuxer final : public Demuxer {
     size_t def_index = 0;
     TrackTiming timing;
     std::shared_ptr<const SampleList> samples;
+    std::shared_ptr<const SampleList> moov_samples;
     size_t cursor = 0;
     uint16_t current_description = 0;
     bool discontinuity_pending = false;
@@ -89,7 +90,7 @@ class Mp4Demuxer final : public Demuxer {
   absl::Status DispatchBox(uint32_t type, const penumbra::SharedBytes& box,
                            size_t header_size, uint64_t start);
 
-  absl::Status OnMoov(std::span<const uint8_t> payload);
+  absl::Status OnMoov(std::span<const uint8_t> payload, uint64_t box_end);
   absl::Status OnMoof(std::span<const uint8_t> payload, uint64_t start,
                       uint64_t total);
   absl::Status OnSidx(std::span<const uint8_t> payload, uint64_t box_end);
@@ -98,6 +99,9 @@ class Mp4Demuxer final : public Demuxer {
   absl::Status BuildTracks(Movie movie);
   void AnnounceMovie();
   void ApplyFragment(Fragment fragment);
+  void ScheduleSamples(uint64_t first_offset, uint64_t box_end);
+  void RestoreMoovSamples();
+  [[nodiscard]] bool MoovHoldsFirstFragment() const;
   void FlushPendingEmsg(const Fragment& fragment);
   void EmitPendingEmsgUnknown();
   void EmitEmsg(uint32_t stream_id, const Emsg& emsg, penumbra::Timestamp time);
@@ -137,6 +141,7 @@ class Mp4Demuxer final : public Demuxer {
   std::map<int64_t, IndexedSeekPoint> index_points_;
   std::optional<uint32_t> index_reference_id_;
   int64_t index_end_micros_ = 0;
+  uint64_t moov_end_offset_ = 0;
 };
 
 }
