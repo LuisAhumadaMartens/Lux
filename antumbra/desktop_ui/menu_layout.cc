@@ -214,7 +214,7 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
   if (!level.has_value()) {
     return std::nullopt;
   }
-  const Style style = StyleOf(*input.tokens);
+  const Style style = *input.style;
   Metrics metrics;
   metrics.input = &input;
   metrics.style = &style;

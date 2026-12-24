@@ -26,6 +26,7 @@ add_library(penumbra_desktop STATIC
   audio/audio_renderer.cc
   audio/paced_audio_sink.cc
   stderr_log_sink.cc
+  video/ambient_fill.cc
   video/color_conversion.cc
   video/headless_video_sink.cc
   video/overlay_frame.cc
@@ -264,6 +265,8 @@ if(APPLE)
   target_sources(penumbra_desktop_fonts PRIVATE system_fonts_mac.cc)
   target_link_libraries(penumbra_desktop_fonts PRIVATE
     "-framework CoreFoundation" "-framework CoreText")
+elseif(NOT WIN32)
+  target_link_libraries(penumbra_desktop_fonts PRIVATE SDL3::SDL3)
 endif()
 lux_target_options(penumbra_desktop_fonts)
 install(TARGETS penumbra_desktop_fonts EXPORT LuxTargets
@@ -281,7 +284,9 @@ add_library(penumbra_desktop_port STATIC
   video/sdl_session.cc
   video/window_presenter.cc)
 if(NOT APPLE)
-  target_sources(penumbra_desktop_port PRIVATE video/hardware_decode.cc)
+  target_sources(penumbra_desktop_port PRIVATE
+    video/ambient_conditions.cc
+    video/hardware_decode.cc)
 endif()
 set_source_files_properties(caption_preferences.cc audio_preferences.cc
   PROPERTIES COMPILE_OPTIONS "-fvisibility=hidden")
@@ -289,16 +294,19 @@ if(APPLE)
   target_sources(penumbra_desktop_port PRIVATE
     audio_preferences_mac.mm
     caption_preferences_mac.mm
+    video/ambient_conditions_mac.mm
     video/core_video_surface.mm
     video/videotoolbox_support.mm)
   set_source_files_properties(audio_preferences_mac.mm PROPERTIES
     COMPILE_OPTIONS "-fobjc-arc;-fvisibility=hidden")
   set_source_files_properties(caption_preferences_mac.mm PROPERTIES
     COMPILE_OPTIONS "-fobjc-arc;-fvisibility=hidden")
+  set_source_files_properties(video/ambient_conditions_mac.mm PROPERTIES
+    COMPILE_OPTIONS "-fobjc-arc;-fvisibility=hidden")
   target_link_libraries(penumbra_desktop_port PRIVATE
     "-framework Foundation" "-framework CoreFoundation" "-framework CoreGraphics"
     "-framework CoreVideo" "-framework CoreMedia" "-framework VideoToolbox"
-    "-framework MediaAccessibility")
+    "-framework MediaAccessibility" "-framework AppKit")
   target_sources(penumbra_desktop_port PRIVATE video/metal_presenter.mm)
   set_source_files_properties(video/metal_presenter.mm PROPERTIES
     COMPILE_OPTIONS "-fobjc-arc;-fvisibility=hidden")
