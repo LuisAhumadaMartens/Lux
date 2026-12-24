@@ -1852,6 +1852,9 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
   result.media_time = clock_->Now(monotonic_micros_());
   bool found_audio_sink = false;
   bool found_display = false;
+  bool found_sampling = false;
+  bool protected_load = false;
+  FrameSampling sampling = FrameSampling::kNone;
   result.output.overload_height =
       overload_height_->load(std::memory_order_relaxed);
   for (const auto& track : tracks_) {
@@ -1860,6 +1863,13 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
     }
     if (track.decoder != nullptr) {
       result.frames.corrupted += track.decoder->GetStats().corrupted;
+    }
+    if (track.stream.encryption_scheme.has_value()) {
+      protected_load = true;
+    }
+    if (track.video_sink != nullptr && !found_sampling) {
+      found_sampling = true;
+      sampling = track.video_sink->GetFrameSampling();
     }
     if (track.video_sink != nullptr && !found_display) {
       const DisplayBox box = track.video_sink->GetDisplayBox();
@@ -1877,6 +1887,7 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
       }
     }
   }
+  result.frame_sampling = protected_load ? FrameSampling::kNone : sampling;
   return result;
 }
 

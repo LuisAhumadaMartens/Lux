@@ -517,6 +517,50 @@ since = "0.1.0"
 description = "How the picture sits in the player box. Captions and controls are laid out in the box, so cover never pushes a caption out of view. A theme sets it with the manifest member fit. Apple and Android apply it once their presenters land."
 
 [[settings]]
+key = "ui.video.fill.mode"
+type = "enum"
+default = "solid"
+values = [
+  { value = "solid", description = "Fill the area the picture does not cover with the fill colour." },
+  { value = "ambient", description = "Fill it with a filtered copy of the picture where frame sampling allows, and with the fill colour otherwise." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "required"
+apply = "live"
+since = "0.1.0"
+description = "What shows where the picture does not. A theme must set it. Solid stays the default on every platform until device evidence supports ambient, and every renderer draws solid until the ambient pass lands."
+
+[[settings]]
+key = "ui.video.fill.color"
+type = "string"
+default = "{player.video.backdrop}"
+format = "fill_colour"
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "required"
+apply = "live"
+since = "0.1.0"
+description = "The colour of the solid fill and the fallback of the ambient fill: a token reference such as {player.video.backdrop}, or a colour in #RRGGBB or #RRGGBBAA form. A theme must set it."
+
+[[settings]]
+key = "ui.video.fill.filter"
+type = "string"
+default = ""
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Name of a filter stack in the theme that the ambient fill applies to its copy of the picture. An empty value applies none; a name the theme does not define, or a stack that blurs by pixels, leaves the fill solid."
+
+[[settings]]
 key = "ui.theme.signature"
 type = "enum"
 default = "optional"

@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/port_types.h"
 #include "umbra/ads/provider.h"
 #include "umbra/ads_ui/ad_ui_translator.h"
 #include "umbra/base/tick_clock.h"
@@ -28,6 +29,7 @@
 #include "umbra/player/events.h"
 #include "umbra/player/player.h"
 #include "umbra/player/settings_access.h"
+#include "umbra/player/video_fill.h"
 #include "umbra/player_ui/player_ui_adapter.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
@@ -615,6 +617,37 @@ void PublishTheme(ThemeState& theme) {
   }
 }
 
+uint8_t ToChannel(double value) {
+  constexpr double kMaxChannel = 255.0;
+  return static_cast<uint8_t>(
+      std::lround(std::clamp(value, 0.0, 1.0) * kMaxChannel));
+}
+
+umbra::player::internal::ColourTokens ColourTokensOf(
+    const umbra::theme::ThemeColours& colours) {
+  umbra::player::internal::ColourTokens tokens;
+  for (const auto& [name, rgba] : colours) {
+    tokens.emplace(name, penumbra::VideoColour{.red = ToChannel(rgba.red),
+                                               .green = ToChannel(rgba.green),
+                                               .blue = ToChannel(rgba.blue),
+                                               .alpha = ToChannel(rgba.alpha)});
+  }
+  return tokens;
+}
+
+void ShareThemePaint(lux_handle player, const ThemeState& theme) {
+  if (theme.feed == nullptr) {
+    return;
+  }
+  umbra::c_api::internal::PlayerBridge bridge;
+  if (umbra::c_api::internal::AcquirePlayer(player, &bridge) != LUX_STATUS_OK) {
+    return;
+  }
+  umbra::player::internal::SetThemePaint(
+      *bridge.player, {.colours = ColourTokensOf(theme.feed->SrgbColours()),
+                       .ambient_filters = theme.feed->AmbientFilters()});
+}
+
 bool ApplyTheme(UiContext& context, umbra::theme::Palette palette,
                 const umbra::theme::Contexts& contexts) {
   std::vector<umbra::theme::Diagnostic> diagnostics;
@@ -623,6 +656,7 @@ bool ApplyTheme(UiContext& context, umbra::theme::Palette palette,
   }
   context.applied = contexts;
   PublishTheme(context.theme);
+  ShareThemePaint(context.player, context.theme);
   return true;
 }
 
@@ -705,6 +739,7 @@ lux_status AttachUiTheme(lux_ui_handle ui,
   context->theme_layout = std::move(layout);
   context->applied = contexts;
   PublishTheme(context->theme);
+  ShareThemePaint(context->player, context->theme);
   umbra::ui::UiConfig config = umbra::player_ui::UiConfigFromSettings(
       *context->source, context->layout, context->right_to_left);
   config.theme_layout = context->theme_layout;

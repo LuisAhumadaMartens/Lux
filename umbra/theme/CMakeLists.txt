@@ -29,7 +29,8 @@ add_library(umbra_theme_runtime STATIC
   library.cc
   options.cc
   section_decode.cc
-  token_value.cc)
+  token_value.cc
+  video_filter.cc)
 add_library(umbra::theme_runtime ALIAS umbra_theme_runtime)
 set_target_properties(umbra_theme_runtime PROPERTIES
   EXPORT_NAME "umbra::theme_runtime")
@@ -38,6 +39,7 @@ target_include_directories(umbra_theme_runtime PUBLIC
 target_link_libraries(umbra_theme_runtime
   PUBLIC
     umbra::base
+    penumbra::interface
     "$<BUILD_INTERFACE:absl::statusor>"
   PRIVATE
     absl::strings)
@@ -101,6 +103,7 @@ add_library(umbra_theme STATIC
   resolver.cc
   runtime_loader.cc
   surface_resolve.cc
+  video_filter_resolve.cc
   svg_writer.cc
   theme_files.cc
   theme_fonts.cc)

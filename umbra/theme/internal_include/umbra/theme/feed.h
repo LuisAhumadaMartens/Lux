@@ -4,12 +4,14 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "penumbra/interface/port_types.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contexts.h"
 #include "umbra/theme/layout.h"
@@ -34,6 +36,9 @@ inline constexpr std::array<ThemeSection, kThemeSectionCount> kThemeSections = {
     ThemeSection::kAnimations, ThemeSection::kSurfaces};
 
 using SectionBodies = std::array<std::string, kThemeSectionCount>;
+using ThemeColours = std::map<std::string, Rgba, std::less<>>;
+using ThemeAmbientFilters =
+    std::map<std::string, penumbra::VideoFilterStack, std::less<>>;
 
 [[nodiscard]] std::string_view ThemeSectionName(ThemeSection section);
 
@@ -73,6 +78,10 @@ class ThemeFeed {
   [[nodiscard]] virtual const Contexts& DefaultContexts() const = 0;
 
   [[nodiscard]] virtual const SectionBodies& Bodies() const = 0;
+
+  [[nodiscard]] virtual const ThemeColours& SrgbColours() const = 0;
+
+  [[nodiscard]] virtual const ThemeAmbientFilters& AmbientFilters() const = 0;
 };
 
 }

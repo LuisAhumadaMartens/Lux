@@ -27,6 +27,7 @@
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
 namespace {
@@ -190,6 +191,32 @@ TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {
           << absl::StrCat(entries.front(), " ", entries.back(), " ",
                           PaletteIdentifier(palette));
     }
+
+    Selection srgb;
+    srgb.options = entries;
+    const std::shared_ptr<const ResolvedTheme> resolved =
+        resolver->Resolve(srgb, diagnostics_);
+    ASSERT_NE(resolved, nullptr) << Describe(diagnostics_);
+    ThemeColours colours;
+    for (const auto& [name, token] : resolved->tokens) {
+      if (token.type == "color" && !token.colours.empty()) {
+        colours.emplace(name, token.colours.front());
+      }
+    }
+    ASSERT_FALSE(colours.empty());
+    const std::unique_ptr<ThemeFeed> wide =
+        Open(data, entries, Palette::kRec2020);
+    ASSERT_NE(wide, nullptr) << Describe(diagnostics_);
+    EXPECT_EQ(wide->SrgbColours(), colours) << entries.front();
+    ThemeAmbientFilters filters;
+    for (const auto& [name, stack] : resolved->filters) {
+      const PortFilterStack port = ToVideoFilterStack(stack, Palette::kSrgb);
+      if (!port.blur_radius_px.has_value()) {
+        filters.emplace(name, port.filter);
+      }
+    }
+    ASSERT_FALSE(filters.empty());
+    EXPECT_EQ(wide->AmbientFilters(), filters) << entries.front();
   }
 }
 

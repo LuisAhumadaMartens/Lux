@@ -341,6 +341,13 @@ option has in the selection, which wins over the theme's own value. A member the
 the lower layers decide. `Store::ReplaceTheme` takes these entries when a theme is selected, and an integrator or
 user value outranks them key by key, as [settings](settings.md) describes.
 
+The fill keys `ui.video.fill.mode` and `ui.video.fill.color` are `required`, so `ReplaceTheme` rejects a theme that omits
+either, and `ui.video.fill.filter` is optional. The colour is a token reference or a literal colour. The component token
+`player.video.backdrop` is the reference the registry defaults to; it aliases the semantic token
+`color.surface.backdrop`, and the classic theme sets that to black, because no layer below the theme has a black of
+its own. Umbra resolves a reference against the tokens of the active selection and the palette in force, and
+hands the player an 8-bit sRGB colour for each colour token, so a palette change updates the fill at once.
+
 ## Projecting a theme
 
 `ResolvedTheme` also holds the icons: `ThemeResolver::Create` resolves every replaceable icon of the contract, from the
