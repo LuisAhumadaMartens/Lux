@@ -10,17 +10,33 @@ option(LUX_COVERAGE
 set(LUX_PORT desktop CACHE STRING
   "Selected Penumbra port: desktop, apple, or none for the portable core only")
 set_property(CACHE LUX_PORT PROPERTY STRINGS desktop apple none)
+if(LUX_PORT STREQUAL "desktop" OR LUX_FUZZING)
+  set(_lux_theme_fonts_default ON)
+else()
+  set(_lux_theme_fonts_default OFF)
+endif()
+option(LUX_THEME_FONTS
+  "Link the OpenType Sanitizer so the player registers fonts from runtime themes"
+  ${_lux_theme_fonts_default})
 option(LUX_BUILD_APPLE_XCFRAMEWORK
   "Build Apple XCFramework slices from the portable engine" OFF)
 set(LUX_APPLE_SLICES
   "ios-arm64;ios-simulator-arm64;tvos-arm64;tvos-simulator-arm64"
   CACHE STRING "Apple XCFramework slices to build")
 option(LUX_APPLE_CATALYST "Include the Mac Catalyst slice" OFF)
+option(LUX_ANDROID_NETWORK_TESTS
+  "Build the instrumented tests of the Android HTTP transport" OFF)
+if(LUX_ANDROID_NETWORK_TESTS)
+  list(APPEND VCPKG_MANIFEST_FEATURES tests)
+endif()
 if(LUX_BUILD_TESTS)
   list(APPEND VCPKG_MANIFEST_FEATURES tests)
   if(LUX_FUZZING)
     list(APPEND VCPKG_MANIFEST_FEATURES port-fuzz)
   endif()
+endif()
+if(LUX_THEME_FONTS OR LUX_FUZZING)
+  list(APPEND VCPKG_MANIFEST_FEATURES theme-fonts)
 endif()
 if(LUX_PORT STREQUAL "desktop")
   list(APPEND VCPKG_MANIFEST_FEATURES desktop)
@@ -149,6 +165,9 @@ if(LUX_PORT STREQUAL "desktop")
 else()
   set(LUX_PORT_DESKTOP OFF)
 endif()
+if(LUX_PORT_DESKTOP OR LUX_THEME_FONTS OR LUX_FUZZING)
+  find_package(ots CONFIG REQUIRED)
+endif()
 find_package(Threads REQUIRED)
 
 if(LUX_BUILD_TESTS)
@@ -156,6 +175,13 @@ if(LUX_BUILD_TESTS)
   find_package(GTest CONFIG REQUIRED)
   find_package(benchmark CONFIG REQUIRED)
   include(GoogleTest)
+endif()
+if(LUX_ANDROID_NETWORK_TESTS)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android" OR LUX_BUILD_TESTS)
+    message(FATAL_ERROR
+      "LUX_ANDROID_NETWORK_TESTS requires Android and LUX_BUILD_TESTS=OFF.")
+  endif()
+  find_package(GTest CONFIG REQUIRED)
 endif()
 
 include(cmake/LuxTargetOptions.cmake)
@@ -171,6 +197,12 @@ add_subdirectory(penumbra/reference_player)
 add_subdirectory(penumbra/web/mse)
 add_subdirectory(penumbra/web/port)
 add_subdirectory(penumbra/web/webcodecs)
+if(CMAKE_SYSTEM_NAME STREQUAL "Android" OR
+    (LUX_BUILD_TESTS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten"))
+  add_subdirectory(penumbra/android)
+  add_subdirectory(penumbra/android/video)
+  add_subdirectory(penumbra/android/audio)
+endif()
 if(LUX_PORT STREQUAL "desktop")
   add_subdirectory(penumbra/desktop)
 elseif(LUX_PORT STREQUAL "apple")
@@ -241,6 +273,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Android")
   add_subdirectory(antumbra/android/core/src/main/cpp)
+  if(LUX_ANDROID_NETWORK_TESTS)
+    add_subdirectory(test/penumbra_android/instrumented)
+  endif()
 endif()
 if(LUX_BUILD_ADS OR LUX_BUILD_TESTS)
   add_subdirectory(umbra/ads_player)
@@ -306,6 +341,16 @@ install(FILES
   "${CMAKE_CURRENT_BINARY_DIR}/LuxConfig.cmake"
   "${CMAKE_CURRENT_BINARY_DIR}/LuxConfigVersion.cmake"
   DESTINATION "${_lux_package_dir}")
+
+if(LUX_WARNINGS_AS_ERRORS AND PROJECT_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING
+    AND EXISTS "${PROJECT_SOURCE_DIR}/.git")
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_custom_target(lux_range_loop_check ALL
+    COMMAND "${Python3_EXECUTABLE}" -B
+      "${PROJECT_SOURCE_DIR}/tools/ci/check_range_loops.py"
+    COMMENT "Checking range-for loops over string literals"
+    VERBATIM)
+endif()
 
 if(LUX_BUILD_TESTS)
   if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")

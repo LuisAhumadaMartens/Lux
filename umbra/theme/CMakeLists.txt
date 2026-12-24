@@ -27,7 +27,8 @@ add_library(umbra_theme_runtime STATIC
   feed.cc
   layout_model.cc
   library.cc
-  options.cc)
+  options.cc
+  token_value.cc)
 add_library(umbra::theme_runtime ALIAS umbra_theme_runtime)
 set_target_properties(umbra_theme_runtime PROPERTIES
   EXPORT_NAME "umbra::theme_runtime")
@@ -36,7 +37,9 @@ target_include_directories(umbra_theme_runtime PUBLIC
 target_link_libraries(umbra_theme_runtime
   PUBLIC
     umbra::base
-    "$<BUILD_INTERFACE:absl::statusor>")
+    "$<BUILD_INTERFACE:absl::statusor>"
+  PRIVATE
+    absl::strings)
 lux_target_options(umbra_theme_runtime)
 lux_disable_exceptions(umbra_theme_runtime)
 install(TARGETS umbra_theme_runtime EXPORT LuxTargets
@@ -84,9 +87,12 @@ add_library(umbra_theme STATIC
   icon_resolve.cc
   layout.cc
   font_order.cc
+  font_sfnt.cc
+  font_spdx.cc
   manifest.cc
   manifest_animation.cc
   manifest_animation_assets.cc
+  manifest_fonts.cc
   manifest_filters.cc
   manifest_layout.cc
   manifest_tokens.cc
@@ -95,7 +101,8 @@ add_library(umbra_theme STATIC
   runtime_loader.cc
   surface_resolve.cc
   svg_writer.cc
-  theme_files.cc)
+  theme_files.cc
+  theme_fonts.cc)
 add_library(umbra::theme ALIAS umbra_theme)
 set_target_properties(umbra_theme PROPERTIES EXPORT_NAME "umbra::theme")
 target_link_libraries(umbra_theme
@@ -109,6 +116,19 @@ target_link_libraries(umbra_theme
     absl::strings)
 lux_target_options(umbra_theme)
 lux_disable_exceptions(umbra_theme)
+if(TARGET ots::ots)
+  add_library(umbra_theme_font_sanitiser STATIC font_sanitiser.cc)
+  add_library(umbra::theme_font_sanitiser ALIAS umbra_theme_font_sanitiser)
+  target_link_libraries(umbra_theme_font_sanitiser
+    PUBLIC
+      umbra::theme
+    PRIVATE
+      ots::ots
+      absl::strings)
+  lux_target_options(umbra_theme_font_sanitiser)
+  lux_disable_exceptions(umbra_theme_font_sanitiser)
+endif()
+
 if(LUX_THEME_RUNTIME_LOADER)
   install(TARGETS umbra_theme EXPORT LuxTargets
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")

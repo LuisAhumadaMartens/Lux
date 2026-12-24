@@ -165,6 +165,7 @@ class LeasedPlayer final : public Player {
   }
 
   [[nodiscard]] CFTypeRef DisplayLayer() const { return layer_.Get(); }
+  [[nodiscard]] Player& Wrapped() { return *player_; }
 
   absl::Status WriteSamples(SeekTicket ticket, uint32_t track_id,
                             std::span<const EncodedSample> samples) override {
@@ -240,7 +241,8 @@ class ApplePort final : public Port {
     return PortLimits{.api_version = kApiVersion,
                       .max_players = 1,
                       .truncation_guard = std::nullopt,
-                      .may_refuse_start = false};
+                      .may_refuse_start = false,
+                      .playback_rates = {}};
   }
 
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(
@@ -509,6 +511,15 @@ absl::StatusOr<std::unique_ptr<Port>> CreateApplePort(
 CFTypeRef GetApplePlayerDisplayLayer(const Player& player) {
   const auto* leased = dynamic_cast<const LeasedPlayer*>(&player);
   return leased != nullptr ? leased->DisplayLayer() : nullptr;
+}
+
+absl::Status InjectApplePlayerErrorForTesting(Player& player, PortError error) {
+  auto* const leased = dynamic_cast<LeasedPlayer*>(&player);
+  if (leased == nullptr) {
+    return absl::InvalidArgumentError("not a player of the Apple port");
+  }
+  return InjectSampleBufferPlayerErrorForTesting(leased->Wrapped(),
+                                                 std::move(error));
 }
 
 }

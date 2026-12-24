@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -40,6 +41,7 @@
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/media_state.h"
+#include "umbra/player/tracks.h"
 #include "umbra/source/source_error.h"
 
 namespace umbra::pipeline {
@@ -56,11 +58,14 @@ class RecordingSink final : public SampleSink {
   void OnDurationChanged(penumbra::MediaTime value) override {
     duration = value;
   }
+  void OnSeekableRangeChanged(std::optional<SeekableRange> range) override {
+    seekable_range = range;
+  }
   void OnSamples(penumbra::SeekTicket ticket, uint32_t track_id,
                  std::vector<penumbra::EncodedSample> values) override {
     static_cast<void>(ticket);
-    static_cast<void>(track_id);
     samples += values.size();
+    delivered[track_id] += values.size();
     for (const penumbra::EncodedSample& sample : values) {
       if (sample.config_change == nullptr) {
         ++unstated;
@@ -92,7 +97,9 @@ class RecordingSink final : public SampleSink {
   std::optional<base::ErrorDetail> error;
   std::optional<penumbra::EncodedSample> first_sample;
   penumbra::MediaTime duration = penumbra::MediaTime::Unknown();
+  std::optional<SeekableRange> seekable_range;
   std::map<uint32_t, std::vector<penumbra::MediaTime>> key_times;
+  std::map<uint32_t, size_t> delivered;
   size_t samples = 0;
   size_t unstated = 0;
   size_t eos = 0;
@@ -211,6 +218,113 @@ TEST_F(ProgressiveSourceTest, PlaysAnFlvStreamThatCannotSeekFromTheStart) {
 
 TEST_F(ProgressiveSourceTest, PlaysMp3ToEndOfStream) {
   PlayFixture("packed_mp3.mp3", false);
+}
+
+TEST_F(ProgressiveSourceTest, OpensRawAudioWithADurationAndASeekableRange) {
+  for (const std::string_view name : {std::string_view("packed_mp3.mp3"),
+                                      std::string_view("packed_aac.aac")}) {
+    SCOPED_TRACE(name);
+    source_data_ = std::make_shared<source::test::FakeDataSource>(
+        Fixture(std::string(name)), true, true, runner_);
+    auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+    ASSERT_TRUE(created.ok());
+    auto source = std::move(*created);
+    auto sink = std::make_shared<RecordingSink>();
+    ASSERT_TRUE(runner_->PostTask(
+        [source = source.get(), sink] { source->Open(sink); }));
+    Run();
+    ASSERT_TRUE(sink->description.has_value());
+    ASSERT_TRUE(sink->description->duration.is_finite());
+    EXPECT_GT(sink->description->duration, penumbra::MediaTime::Zero());
+    ASSERT_TRUE(sink->description->seekable_range.has_value());
+    EXPECT_EQ(sink->description->seekable_range->end,
+              sink->description->duration);
+    EXPECT_TRUE(sink->description->seekable_on_resume);
+  }
+}
+
+TEST_F(ProgressiveSourceTest, SeeksRawAudioPastAndBehindTheFramesReadSoFar) {
+  std::vector<uint8_t> bytes;
+  for (size_t index = 0; index < 128; ++index) {
+    std::vector<uint8_t> frame(417, 0);
+    frame[0] = 0xff;
+    frame[1] = 0xfb;
+    frame[2] = 0x90;
+    frame[3] = 0x64;
+    bytes.insert(bytes.end(), frame.begin(), frame.end());
+  }
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      std::move(bytes), true, true, runner_);
+  auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+  ASSERT_TRUE(created.ok());
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = source.get(), sink] { source->Open(sink); }));
+  Run();
+  ASSERT_TRUE(sink->description.has_value());
+  const uint32_t track_id = sink->description->streams.front().info.track_id;
+  const auto seek_and_read = [&](penumbra::SeekTicket ticket,
+                                 penumbra::MediaTime target) {
+    sink->first_sample.reset();
+    sink->samples = 0;
+    ASSERT_TRUE(
+        runner_->PostTask([source = source.get(), ticket, target, track_id] {
+          source->Seek(ticket, target);
+          source->RequestSamples(ticket, track_id, 1000);
+        }));
+    Run();
+  };
+
+  seek_and_read(2, penumbra::MediaTime::FromMilliseconds(2000));
+  ASSERT_TRUE(sink->first_sample.has_value());
+  EXPECT_EQ(sink->first_sample->pts.value, 31 * 1152);
+  EXPECT_EQ(sink->samples, 97U);
+
+  seek_and_read(3, penumbra::MediaTime::FromMilliseconds(500));
+  ASSERT_TRUE(sink->first_sample.has_value());
+  EXPECT_EQ(sink->first_sample->pts.value, 19 * 1152);
+  EXPECT_EQ(sink->samples, 109U);
+  EXPECT_FALSE(sink->error.has_value());
+}
+
+TEST_F(ProgressiveSourceTest, ReportsRawAudioDurationRefinementsAfterOpening) {
+  std::vector<uint8_t> bytes;
+  const auto append_frames = [&bytes](uint8_t rate, size_t size, size_t count) {
+    for (size_t index = 0; index < count; ++index) {
+      std::vector<uint8_t> frame(size, 0);
+      frame[0] = 0xff;
+      frame[1] = 0xfb;
+      frame[2] = rate;
+      frame[3] = 0x64;
+      bytes.insert(bytes.end(), frame.begin(), frame.end());
+    }
+  };
+  append_frames(0x90, 417, 32);
+  append_frames(0xd0, 835, 96);
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      std::move(bytes), true, true, runner_);
+  auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+  ASSERT_TRUE(created.ok());
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = source.get(), sink] { source->Open(sink); }));
+  Run();
+  ASSERT_TRUE(sink->description.has_value());
+  const penumbra::MediaTime estimated = sink->description->duration;
+  const uint32_t track_id = sink->description->streams.front().info.track_id;
+  ASSERT_TRUE(runner_->PostTask([source = source.get(), track_id] {
+    source->RequestSamples(1, track_id, 1000);
+  }));
+  Run();
+  const penumbra::MediaTime exact =
+      penumbra::MediaTime::FromMicroseconds(3343673);
+  EXPECT_GT(estimated, exact);
+  EXPECT_EQ(sink->samples, 128U);
+  EXPECT_EQ(sink->duration, exact);
+  ASSERT_TRUE(sink->seekable_range.has_value());
+  EXPECT_EQ(sink->seekable_range->end, exact);
 }
 
 TEST_F(ProgressiveSourceTest, ATruncatedFileFailsWithFatalMediaCorruption) {
@@ -367,6 +481,54 @@ class ProgressiveSeekResolutionTest : public ProgressiveSourceTest {
 
   std::shared_ptr<RecordingSink> sink_;
 };
+
+TEST_F(ProgressiveSeekResolutionTest, ListsTheTracksAndPlaysTheFirstOfEach) {
+  auto second = Opus();
+  second.number = 3;
+  auto spec = Webm({Video(), Opus(), second}, true);
+  for (demux::test::MkvClusterSpec& cluster : spec.clusters) {
+    demux::test::MkvBlockSpec block;
+    block.track = 3;
+    block.frames = {demux::test::FrameBytes(3, 0, 40)};
+    block.frames[0][0] = 0xF8;
+    cluster.blocks.push_back(block);
+  }
+  auto source = OpenBytes(demux::test::BuildMkv(spec).bytes);
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+
+  const SourceDescription& description = *sink_->description;
+  ASSERT_EQ(description.streams.size(), 2U);
+  EXPECT_EQ(description.streams[0].info.track_id, 1U);
+  EXPECT_EQ(description.streams[1].info.track_id, 2U);
+  ASSERT_EQ(description.video_tracks.size(), 1U);
+  EXPECT_EQ(description.video_tracks[0].id, "1");
+  EXPECT_TRUE(description.video_tracks[0].selected);
+  EXPECT_EQ(description.video_tracks[0].height, 90);
+  EXPECT_FALSE(description.video_tracks[0].codec.empty());
+  ASSERT_EQ(description.audio_tracks.size(), 2U);
+  EXPECT_EQ(description.audio_tracks[0].id, "2");
+  EXPECT_TRUE(description.audio_tracks[0].enabled);
+  EXPECT_EQ(description.audio_tracks[0].kind,
+            umbra::player::AudioTrackKind::kMain);
+  EXPECT_EQ(description.audio_tracks[1].id, "3");
+  EXPECT_FALSE(description.audio_tracks[1].enabled);
+  EXPECT_EQ(description.audio_tracks[1].kind,
+            umbra::player::AudioTrackKind::kAlternative);
+  EXPECT_EQ(source->SelectedAudioTrackId(), "2");
+  EXPECT_EQ(source->SelectedVideoTrackId(), "1");
+  EXPECT_TRUE(source->SelectAudioTrack("2"));
+  EXPECT_FALSE(source->SelectAudioTrack("3"));
+  EXPECT_TRUE(source->SelectVideoTrack("1"));
+  EXPECT_FALSE(source->SelectVideoTrack(""));
+
+  ASSERT_TRUE(runner_->PostTask(
+      [raw = source.get()] { raw->RequestSamples(1, 3, 1000); }));
+  Run();
+  EXPECT_EQ(sink_->delivered[1], 15U);
+  EXPECT_EQ(sink_->delivered[2], 15U);
+  EXPECT_EQ(sink_->delivered[3], 0U);
+}
 
 TEST_F(ProgressiveSeekResolutionTest,
        TransportStreamSeekProbesBeforeDeliveringVideo) {

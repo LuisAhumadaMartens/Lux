@@ -123,15 +123,40 @@ start the new playlist at the live edge without a tune-in request.
 
 For a live stream, the subtitle loader waits for the selected audio and video
 playlists and for the subtitle track to be enabled. It uses the same report
-cache and delivery directives.
+cache and delivery directives for the first request.
 If the cache has no matching report or the directed request fails, the loader
 requests the plain playlist.
-Each subtitle track still loads one snapshot. Subtitle requests run
-independently of the audio and video refresh schedule. If any of the settings
-for rendition reports, low-latency mode or blocking reloads are off, subtitle
-playlists load during track discovery. With all three settings on, on-demand
-streams load subtitle playlists once the player identifies the presentation as
-static.
+Subtitle requests run independently of the audio and video refresh schedule. If
+any of the settings for rendition reports, low-latency mode or blocking reloads
+are off, subtitle playlists load as soon as the source opens. With all three
+settings on, on-demand streams load subtitle playlists once the player
+identifies the presentation as static.
+
+## Subtitle playlist reloads
+
+A subtitle playlist without `EXT-X-ENDLIST` is reloaded with a plain request.
+The next request follows one target duration after a playlist that added a
+segment, and half a target duration after one that did not (RFC 8216, section
+6.3.4). Only segments with a new media sequence number are fetched, and a failed
+segment is fetched again after the next reload. A failed or unreadable reload
+of a live playlist is retried after 1, 2, 4, 8 and 16 seconds, then every
+30 seconds. A subtitle failure never fails playback. Reloads stop at
+`EXT-X-ENDLIST` and while the track is disabled, and resume when the
+application enables it.
+
+## Subtitle timing
+
+Playback of a multivariant playlist rebases audio and video onto the
+presentation timeline, which starts at zero whatever the first container
+timestamp is. A WebVTT segment with `X-TIMESTAMP-MAP` is timed on the container
+clock, so its cues take the same shift as the video of the same discontinuity.
+The loader holds such a segment until the first sample of that discontinuity
+has fixed the shift. Other segments start where their media segment starts: on
+a live stream the loader matches it to the video playlist by
+`EXT-X-PROGRAM-DATE-TIME`, or by media sequence number without one.
+
+A cue repeated in the next segment is stored once. A cue that begins before the
+presentation timeline is clipped to it.
 
 Which rendition to switch to, and when, stays with the ABR rules. Switching
 only at `INDEPENDENT=YES` part boundaries needs part fetching, which belongs to
@@ -197,6 +222,11 @@ published parts, the preload hint for the next one and, once every part is publi
   400 when the request is beyond the advance limit, and answers 503 after a block timeout.
 - **Delta updates.** A request with `_HLS_skip=YES` receives an `EXT-X-SKIP` tag for every segment older than
   `CAN-SKIP-UNTIL`.
+- **Longer streams.** `discontinuity_every` puts an `EXT-X-DISCONTINUITY` before every nth segment, so a test can
+  repeat the fixtures for as long as it needs. `pad_transport_stream` adds null packets to give a rendition the size
+  its bitrate calls for.
+- **Shaped link.** A `Link` carries every response at the rate its schedule sets for the time since it started, so a
+  test can step the bandwidth down and up.
 - **Faults.** A `Fault` answers the nth blocking request with a chosen status. It can hold the response while
   the origin publishes more parts. A delta fault inflates the skipped count of the nth delta reply so that
   the merge needs history the player does not hold.
@@ -225,6 +255,7 @@ CTest names are `lux_cli_ll_hls_<scenario>`:
 | `parts` | With a four-second part hold back and held hints, parts are fetched once each, at least one is requested while it is only hinted, none fails, and no segment is fetched whole after its parts. |
 | `failing-hints` | When the origin refuses hinted requests, playback goes on and every refused part is fetched once the playlist lists it. |
 | `no-preload-hints` | With `hls.ll.preload_hints` off, parts are still fetched but none is requested while it is only hinted. |
+| `bandwidth-step` | Two renditions over a link that steps from 5 to 1.25 Mbit/s and back. The player switches up, down and up again, never reports `waiting` after it starts, stays within a second of the four-second target, ends within half a second of it, and asks for no playlist without directives after the first load. |
 
 Every scenario must end with exit status zero. The first five play at regular latency and must fetch each live
 segment exactly once. The `parts`, `failing-hints` and `no-preload-hints` scenarios require the player to fetch a
@@ -234,7 +265,9 @@ final segment whole after fetching its parts
 fault and successful reload to occur between `playing` and `ended`, with no `waiting` event in that interval.
 After the reload, the player must request another part that the origin answers with HTTP 200, and present another
 video frame. The recovery tests allow at most one whole request per live segment. These tests cover single
-scripted faults with a four-second part hold-back. The stall limit that
+scripted faults with a four-second part hold-back. `bandwidth-step` has no history segments, so it joins at the
+start of the timeline; a join further in shows no video until the port clock reaches it
+([#1980](https://github.com/LuisAhumadaMartens/Lux/issues/1980)). The stall limit that
 [D-13](https://github.com/LuisAhumadaMartens/Lux/issues/13) leaves to
 [#223](https://github.com/LuisAhumadaMartens/Lux/issues/223) is zero: a 400 or 503 reply to a blocking reload
 recovers only if playback never reports `waiting`. Pending decision 149 records the limit. A longer allowance

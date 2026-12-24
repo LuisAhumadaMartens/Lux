@@ -23,6 +23,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/pipeline/cmcd_options.h"
+#include "umbra/player/default_player.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
 #include "umbra/player/source_router.h"
@@ -89,31 +90,7 @@ class PostedRunner final : public penumbra::ControlTaskRunner,
 }
 
 std::unique_ptr<Player> Player::Create(PlayerOptions options) {
-  if (!options.post_task ||
-      (options.ca_bundle_path.has_value() && options.ca_bundle_path->empty())) {
-    return nullptr;
-  }
-#if defined(LUX_DEFAULT_DESKTOP_PORT) || defined(LUX_DEFAULT_APPLE_PORT) || \
-    defined(LUX_DEFAULT_WEB_PORT)
-  auto created = penumbra::CreateDefaultPort(
-      options.headless, options.ca_bundle_path,
-      penumbra::DisplayBox{.width = options.headless_display_width,
-                           .height = options.headless_display_height});
-  if (!created.ok()) {
-    return nullptr;
-  }
-  return internal::PlayerAccess::CreateWithPort(std::move(options),
-                                                std::move(*created));
-#else
-  if (options.ca_bundle_path.has_value()) {
-    return nullptr;
-  }
-  auto control = std::make_shared<PostedRunner>(options);
-  internal::PlayerDependencies dependencies;
-  dependencies.factory = std::make_shared<UnavailableFactory>();
-  return internal::PlayerAccess::Create(std::move(options), std::move(control),
-                                        std::move(dependencies));
-#endif
+  return internal::CreateDefaultPlayer(std::move(options), {});
 }
 
 }
@@ -222,6 +199,36 @@ std::unique_ptr<Player> PlayerAccess::CreateWithPort(
   dependencies.load_text_track = std::move(text_track_loader);
   return PlayerAccess::Create(std::move(options), std::move(control),
                               std::move(dependencies));
+}
+
+std::unique_ptr<Player> CreateDefaultPlayer(PlayerOptions options,
+                                            penumbra::PortServices services) {
+  if (!options.post_task ||
+      (options.ca_bundle_path.has_value() && options.ca_bundle_path->empty())) {
+    return nullptr;
+  }
+#if defined(LUX_DEFAULT_DESKTOP_PORT) || defined(LUX_DEFAULT_APPLE_PORT) || \
+    defined(LUX_DEFAULT_WEB_PORT)
+  auto created = penumbra::CreateDefaultPort(
+      options.headless, options.ca_bundle_path,
+      penumbra::DisplayBox{.width = options.headless_display_width,
+                           .height = options.headless_display_height},
+      std::move(services));
+  if (!created.ok()) {
+    return nullptr;
+  }
+  return PlayerAccess::CreateWithPort(std::move(options), std::move(*created));
+#else
+  if (options.ca_bundle_path.has_value() ||
+      services.http_transport != nullptr) {
+    return nullptr;
+  }
+  auto control = std::make_shared<PostedRunner>(options);
+  PlayerDependencies dependencies;
+  dependencies.factory = std::make_shared<UnavailableFactory>();
+  return PlayerAccess::Create(std::move(options), std::move(control),
+                              std::move(dependencies));
+#endif
 }
 
 }

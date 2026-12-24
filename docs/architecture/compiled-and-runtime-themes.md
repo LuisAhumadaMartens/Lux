@@ -13,7 +13,7 @@ default").
 | Start-up | Copies finished text | Unpacks, parses, validates and resolves first |
 | Untrusted input on the device | None | The whole theme |
 | Errors | At build time, from `lux-theme` | On the device, when the theme is loaded |
-| Option values and palettes | Every combination, resolved ahead of time | Resolved on demand |
+| Option values, palettes and contexts | Every combination, resolved ahead of time | Resolved on demand |
 
 Use the runtime loader for local theme authoring with instant preview, for content management systems and visual
 editors that preview a theme while it changes, and for integrations that accept the costs above on purpose. Everything
@@ -29,23 +29,26 @@ compiled theme therefore gives the same section bodies as the same theme loaded 
 lux-theme compile [--strict] [--json] [-o <file>] <folder|bundle>
 ```
 
-`compile` runs the checks of `check`, resolves the theme for every combination of its option values in the sRGB,
-Display P3 and Rec. 2020 palettes, and writes one `.luxc` file. Without `-o` the file is
-`<id>-<version>.luxc` in the current directory. Nothing is written when the theme is rejected. A theme with more than
-64 combinations of option values cannot be compiled and is reported as `theme.compile.options`.
+`compile` runs the checks of `check`, resolves the theme and writes one `.luxc` file. It resolves every combination of
+the theme's option values in the sRGB, Display P3 and Rec. 2020 palettes and in every context: each scheme of the
+theme, both contrasts, each density of the contract, both motion settings and both dynamic ranges. Without `-o` the
+file is `<id>-<version>.luxc` in the current directory. Nothing is written when the theme is rejected. A theme with more
+than 64 combinations of option values cannot be compiled and is reported as `theme.compile.options`. The limit of eight
+schemes and eight densities is `theme.compile.contexts`, and a section body over 1 MiB is `theme.compile.size`.
 
 A build does this for you. `LUX_THEMES` lists the theme folders to embed, and the official themes have committed
 `themes/<name>.luxc` files, so an ordinary build runs no tool
 ([embedding themes](theme-bundle.md#embedding-themes-in-the-build)).
 
-The resolved contexts are the dark scheme at desktop density with normal contrast, full motion and standard dynamic
-range, which is what a player selects today. A player that switches contexts needs them added to the compiled data.
+The file also holds the theme's layouts, so a player picks the layout of its UI class from compiled data. A compiled and
+a runtime theme answer a renderer's context report in the same way: a scheme that the theme lacks falls back to its
+first one, and a density outside the contract is refused.
 
 ## The runtime loader
 
 `LUX_THEME_RUNTIME_LOADER` is off by default. When it is on, the player links `umbra::theme`, which holds the bundle
 reader, the validator and the resolver, and `LoadThemeBundle` in `umbra/theme/runtime_loader.h` turns
-a `.luxtheme` bundle into the same theme feed that a compiled theme gives. No public API registers a runtime theme
+a `.lux` bundle into the same theme feed that a compiled theme gives. No public API registers a runtime theme
 yet, so a build with the option on behaves as before until one does.
 
 A default build reads compiled data through `umbra::theme_runtime`. The desktop UI also links `umbra::theme_icons`,
@@ -61,8 +64,20 @@ a text is its length followed by its bytes.
 1. The four bytes `LUXC`, the format number, the projection schema and the number of sections.
 2. The theme identifier.
 3. The number of options, then for each option, in order of name, its name, its values and the position of its default.
-4. The number of section texts, then the texts. Equal section bodies are stored once.
-5. The number of variants, then for each variant one text position per section. Variants are ordered by the values of
-   the options, the last option changing fastest, and then by palette.
+4. The schemes, then the densities, each a count and that many texts.
+5. The layouts: for each its name, classes, slots (name and controls), rest slot and regions (name, surface and rows of
+   items, each a kind, a slot name and a grow flag), then the default layout of each class, in order of class.
+6. The number of fragments, then the fragments. A section body is split after every `},`, and equal fragments are stored
+   once.
+7. The number of chunks, then for each chunk its length and fragment positions. A chunk is eight consecutive fragments of
+   a body, and equal chunks are stored once.
+8. The number of bodies, then for each body its length and chunk positions. Equal bodies are stored once.
+9. The number of variants, then for each variant one body position for each of the token, icon, animation and surface
+   sections. The reader builds the palette section itself from the selection, with the serialiser the projection uses.
+   Variants are ordered by the values of the options, the last option changing fastest, and then by palette, scheme,
+   contrast, density, motion and dynamic range.
+
+Contexts differ in a few tokens, so sharing fragments keeps the data small: the three official themes, with all their
+contexts, take about 240 KB, and about 10 KB after Brotli compression.
 
 The `theme_compiled_fuzzer` target covers the reader.

@@ -134,8 +134,12 @@ never decides whether the theme is safe.
   manifest are relative, lower-case and cannot leave the folder.
 - A **bundle** is the same folder as one JSON document in the canonical form of RFC 8785, which fixes the order
   of keys and the spelling of numbers and strings: every file under its relative path, with font files as
-  base64. It is what an app downloads and what a build embeds, its file extension is `.luxtheme`, and its SHA-256
+  base64. It is what an app downloads and what a build embeds, its file extension is `.lux`, and its SHA-256
   digest identifies the theme's exact content.
+- **`.lux` stands for Lux User eXperience.** A theme bundle carries the whole look and feel of the player:
+  tokens, layouts, icons, fonts and animations, so the extension names the user experience rather than only a
+  theme. Other kinds of Lux file may use `.lux` later, so the identifiers of the type stay specific to themes;
+  the Apple uniform type identifier is `cat.lux.theme`.
 
 ### Where themes live
 
@@ -144,7 +148,7 @@ never decides whether the theme is safe.
   design check validates every official theme whenever `design/`, `themes/` or `umbra/theme/` changes. There are
   no git submodules. `themes/index.json` lists the official themes in order, and the first entry is the default
   look, which the maintainer chooses.
-- **Each release attaches every official theme as its own bundle**, `<id>-<version>.luxtheme`, so one theme can
+- **Each release attaches every official theme as its own bundle**, `<id>-<version>.lux`, so one theme can
   be downloaded without the project. From Lux 1.0 these files are the signed artefacts.
 - **Community themes stay outside this repository.** A GitHub template repository, `lux-theme-template`, holds a
   working theme folder, the workflow that validates, packs and signs it, and a link to the guides. It is the
@@ -176,7 +180,9 @@ Compose and the desktop renderer's existing row packing, so no renderer needs a 
 
 `umbra::ui` consumes the layout, not only the renderers. It publishes the regions, rows and items in the
 ViewModel and derives the focus graph from row order and item order, so a renderer never reports geometry for
-focus and a theme cannot produce an unreachable control. The ad band of
+focus and a theme cannot produce an unreachable control. That holds only while the renderer draws what the engine
+ordered, so a renderer attached over the C ABI declares that it draws layouts, and until it does the controls and their
+focus keep the built-in slot arrangement while the rest of the theme applies. The ad band of
 [ADR-0042](0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) is not a layout: a theme styles it
 through tokens, and its structure and geometry stay fixed.
 
@@ -288,8 +294,8 @@ becomes an error anywhere.
 #### Compiled themes by default
 
 Amendment of 2026-12-23. Compiled themes are the supported, recommended way to ship Lux. At build time `lux-theme`
-reads, validates and resolves the chosen themes, for every option value and palette, and the player embeds only the
-result. A default build holds no theme parser, validator or SVG normaliser.
+reads, validates and resolves the chosen themes, for every option value, palette and context, and the player embeds
+only the result, with the theme's layouts. A default build holds no theme parser, validator or SVG normaliser.
 
 Loading themes at run time stays supported behind the build option `LUX_THEME_RUNTIME_LOADER`, which is off by default.
 It is for theme authoring with instant preview, for content management systems and visual editors, and for integrations
@@ -579,8 +585,8 @@ Validation is the safety boundary: a theme is bounded data that cannot execute o
 signature answers a different question, which is who published this bundle. An unsigned theme that validates
 still loads.
 
-**What is signed.** The bytes of the `.luxtheme` bundle. The signature is a Sigstore bundle in a file beside it,
-`<id>-<version>.luxtheme.sigstore.json`, which holds the signing certificate, the signature over the bundle's
+**What is signed.** The bytes of the `.lux` bundle. The signature is a Sigstore bundle in a file beside it,
+`<id>-<version>.lux.sigstore.json`, which holds the signing certificate, the signature over the bundle's
 SHA-256 digest, the transparency log entry with its inclusion proof and checkpoint, and the evidence of the
 signing time. Each released version is signed separately, so each has its own entry in the public Rekor log and
 a theme's history can be audited by anyone. The stock `cosign verify-blob` command checks the same two files.

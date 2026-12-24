@@ -59,12 +59,14 @@ void CheckFilters(ManifestContext& context,
                   const base::JsonValue::Object& manifest);
 void CheckOptions(ManifestContext& context,
                   const base::JsonValue::Object& manifest);
+void CheckFonts(ManifestContext& context,
+                const base::JsonValue::Object& manifest);
 
 [[nodiscard]] bool CheckColour(const base::JsonValue& value);
 
 [[nodiscard]] std::optional<std::string> TokenValueProblem(
     std::string_view path, std::string_view type, const base::JsonValue* value,
-    int64_t max_duration_ms);
+    int64_t max_duration_ms, const std::set<std::string>& font_keys);
 
 }
 

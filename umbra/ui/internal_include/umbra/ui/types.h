@@ -51,6 +51,7 @@ enum class Role {
 };
 enum class Slot { kProgress, kLeading, kTrailing };
 enum class Layout { kDesktop, kMobile, kTv };
+enum class VideoFit { kContain, kCover, kStretch };
 enum class Politeness { kPolite, kAssertive };
 enum class AdInputOwner { kUi, kProvider };
 enum class AdKeyboardShortcuts { kNone, kMediaKeysOnly, kAll };
@@ -88,6 +89,7 @@ enum class AnimationSlot : std::uint8_t {
   kError
 };
 enum class AnimationDirection : std::uint8_t { kForwards, kBackwards };
+enum class MotionPreference : std::uint8_t { kPlatform, kReduced, kFull };
 
 inline constexpr std::size_t kAnimationSlotCount = 11;
 
@@ -141,6 +143,7 @@ struct UiConfig {
   Layout layout = Layout::kDesktop;
   bool rtl = false;
   bool mirror_control_bar = true;
+  VideoFit video_fit = VideoFit::kContain;
   std::vector<std::string> hidden_controls;
   std::vector<std::string> control_order;
   std::shared_ptr<const theme::ThemeLayout> theme_layout;
@@ -154,6 +157,8 @@ struct UiConfig {
   std::vector<TimeMode> time_toggle;
   IdleMode controls_idle = IdleMode::kHidden;
   std::uint16_t animated_slots = 0;
+  std::uint16_t reduced_animation_slots = 0;
+  MotionPreference motion = MotionPreference::kPlatform;
   bool pip_auto_enter = false;
   bool pip_mirror_captions = true;
   bool ads_show_countdown = true;

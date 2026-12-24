@@ -84,6 +84,9 @@ Each frame the UI reports which sections changed. The element reads only those a
 | `announcements` | New sequence numbers are written to a polite or an assertive live region. |
 | `modes` | The spinner, the error panel (`error.title` and `error.message` with the category from the catalogue code), chrome visibility, the ad band (`ad.pod_position` and `ad.countdown`), the poster and the layout and phase attributes on the root. While picture-in-picture suspends the interface, the controls and the caption overlay are hidden. |
 
+The element places controls by their `slot` and does not draw the `layout` section yet, so it creates its UI without
+`drawsThemeLayout`. A theme's layout therefore moves neither its controls nor their focus.
+
 Captions are not a section. The element creates a [caption layer](web-caption-layer.md) over the `captions` part when
 it creates the UI, with a `LuxCaptions` source from `captionsFactory` (a seam like `uiFactory`; a player without the
 functions leaves the layer out). Whenever the chrome renders, the element starts the layer if a caption or subtitle
@@ -415,6 +418,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `player-element.browser.test.mjs` also covers the caption layer in the element: cues are painted only while a track
   shows, sit above the controls while the chrome is visible, and stop with picture-in-picture suspension and detaching.
   The layer itself is tested in `caption-layer.browser.test.mjs`.
+- `player-element.browser.test.mjs` also covers the video fit: `modes.video_fit` sets `data-fit` on the root and the
+  `object-fit` of the video, the canvas and the poster. The canvas path is tested in `video-fit.browser.test.mjs`.
 - `tools/web/types` compiles a consumer of the declarations.
 
 ## Not yet covered

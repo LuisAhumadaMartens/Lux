@@ -31,6 +31,7 @@ add_library(antumbra_desktop_ui STATIC
   overlay_builder.cc
   strings.cc
   style.cc
+  system_fallback.cc
   text_shaper.cc
   text_wrap.cc
   "${_font_source}")

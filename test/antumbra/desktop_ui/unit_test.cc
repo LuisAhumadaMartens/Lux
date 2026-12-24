@@ -19,6 +19,8 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "driver_harness.h"
+#include "fake_system_fonts.h"
 #include "harness.h"
 #include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/animation.h"
@@ -32,18 +34,21 @@
 #include "lux/desktop_ui/glyph_atlas.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/input_translator.h"
+#include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
+#include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
+#include "penumbra/interface/system_fonts.h"
 #include "scenarios.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/ass_parser.h"
@@ -875,6 +880,18 @@ TEST(MotionTest, TheSystemPreferenceIsReadAtMostOncePerInterval) {
   EXPECT_EQ(reads, 3);
 }
 
+TEST(MotionTest, OnlyThePlatformSettingReportsTheSystemPreference) {
+  using umbra::settings::UiMotionReduce;
+  testing::DriverHarness harness;
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kAlways, true);
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kNever, true);
+  EXPECT_FALSE(harness.Driver().State().system_reduced_motion);
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kPlatform, true);
+  EXPECT_TRUE(harness.Driver().State().system_reduced_motion);
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kPlatform, false);
+  EXPECT_FALSE(harness.Driver().State().system_reduced_motion);
+}
+
 class LayoutTest : public ::testing::Test {
  protected:
   Layout Compute(void (*scenario)(umbra::ui::Harness&), Size viewport,
@@ -1459,6 +1476,43 @@ std::vector<Rect> CaptionBoxes(const DrawList& list) {
     }
   }
   return boxes;
+}
+
+TEST_F(ComposeTest, EachCueAsksForFontsInItsOwnTrackLanguage) {
+  const auto provider = std::make_shared<testing::FakeSystemFonts>(
+      std::vector<penumbra::SystemFont>{});
+  const auto fonts = BuildInterfaceFonts(
+      nullptr, nullptr, std::make_shared<const SystemFallback>(provider));
+  ASSERT_TRUE(fonts.ok());
+  const std::vector<umbra::player::TextCue> cues{CaptionCue("漢"),
+                                                 CaptionCue("字")};
+  const std::vector<std::string> languages{"ja", "ko"};
+  layout_ = Compute(testing::Playing, Size{480, 270});
+  FrameInput input;
+  input.view_model = snapshot_.get();
+  input.layout = &layout_;
+  input.tokens = &tokens_;
+  input.shaper = fonts->shaper.get();
+  input.catalogue = &catalogue_;
+  input.viewport = Size{480, 270};
+  input.captions = &cues;
+  input.caption_languages = languages;
+  input.media_time_us = 500000;
+  static_cast<void>(Compose(input));
+  for (const auto& request : provider->Requests()) {
+    if (request.code_point == U'漢') {
+      EXPECT_EQ(request.language, "ja");
+    }
+    if (request.code_point == U'字') {
+      EXPECT_EQ(request.language, "ko");
+    }
+  }
+  EXPECT_EQ(std::ranges::count_if(provider->Requests(),
+                                  [](const auto& request) {
+                                    return request.code_point == U'漢' ||
+                                           request.code_point == U'字';
+                                  }),
+            2);
 }
 
 TEST_F(ComposeTest, MirroredTimelineDrawsFromTheSameEdgeUsedForScrubbing) {
@@ -4415,6 +4469,37 @@ TEST_F(OverlayBuilderTest, ActivatingAThemeResendsTheWholeIconAtlas) {
   ASSERT_NE(update, nullptr);
   EXPECT_EQ(update->region.width, update->atlas_size.width);
   EXPECT_EQ(update->region.height, update->atlas_size.height);
+}
+
+TEST_F(OverlayBuilderTest, ResendsWhatADiscardedFrameCarried) {
+  auto builder = MakeBuilder(256);
+  const auto bitmap = std::make_shared<umbra::player::BitmapCue>();
+  bitmap->width = 1;
+  bitmap->height = 1;
+  bitmap->rgba = {1, 2, 3, 255};
+  DrawList list = TextList('H', 16.0F);
+  list.DrawImage(Rect{0, 0, 10, 10}, bitmap);
+  builder->SetDrawList(list);
+  const auto rejected = builder->BuildOverlay(Target());
+  ASSERT_TRUE(rejected.ok());
+  ASSERT_EQ(rejected->image_updates.size(), 1U);
+  const std::uint64_t id = rejected->image_updates.front().id;
+  builder->DiscardOverlay();
+  const auto retried = builder->BuildOverlay(Target());
+  ASSERT_TRUE(retried.ok());
+  EXPECT_EQ(retried->atlas_updates.size(), 2U);
+  ASSERT_EQ(retried->image_updates.size(), 1U);
+  EXPECT_EQ(retried->image_updates.front().id, id);
+  builder->SetDrawList(DrawList());
+  ASSERT_TRUE(builder->BuildOverlay(Target()).ok());
+  builder->DiscardOverlay();
+  const auto released = builder->BuildOverlay(Target());
+  ASSERT_TRUE(released.ok());
+  ASSERT_EQ(released->released_images.size(), 1U);
+  EXPECT_EQ(released->released_images.front(), id);
+  const auto settled = builder->BuildOverlay(Target());
+  ASSERT_TRUE(settled.ok());
+  EXPECT_TRUE(settled->released_images.empty());
 }
 
 TEST_F(OverlayBuilderTest, CopiesTheDirtyRegionRowByRow) {

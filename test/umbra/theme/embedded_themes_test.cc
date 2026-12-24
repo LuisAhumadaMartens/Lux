@@ -57,7 +57,7 @@ TEST(EmbeddedThemesTest, TheFirstThemeIsTheDefaultAndTheSecondIsSelectable) {
 
 TEST(EmbeddedThemesTest, AnEmbeddedThemeMatchesTheSameBundleLoadedAtRunTime) {
   const std::string bundle =
-      ReadFile(std::string(LUX_OFFICIAL_THEMES) + "/classic.luxtheme");
+      ReadFile(std::string(LUX_OFFICIAL_THEMES) + "/classic.lux");
   ASSERT_FALSE(bundle.empty());
   std::vector<Diagnostic> diagnostics;
   ThemeLibrary library;
