@@ -10,6 +10,8 @@ import {
   AD_HOST, applicable, browsers, omidScript, profiles, resultReport, scenarios, thrownByImaSdk, vast, vastPod, vmap,
   writeReport,
 } from "./ad-matrix.mjs";
+import { eventSequence, goldenEventTypes, goldenResponse, goldenTags, requestTally } from "./ad-matrix-golden.mjs";
+import goldens from "./ad-matrix-golden.json" with { type: "json" };
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
@@ -792,6 +794,21 @@ describe(`${browserName} IMA loader`, { skip: skip || (live && "live sample tags
     });
   }
 
+  test("Make no SDK or ad request when ads are disabled", async () => {
+    const sdkRequests = [];
+    const sdk = (route) => {
+      sdkRequests.push(route.request().url());
+      return route.abort();
+    };
+    await withPlayer("disabled", { sdk, expected: "skipped", settings: { "ads.enabled": false } }, async (run) => {
+      await press(run, control(run.page, "play_pause"));
+      await assertContentPlays(run.page, 0);
+      assert.deepEqual(sdkRequests, []);
+      assert.deepEqual(run.requests, []);
+      assert.equal(await count(run.page, "aderror"), 0);
+    });
+  });
+
   test("Leave no SDK frame behind when a break is torn down", async () => {
     await withPlayer("destroy", {}, async (run) => {
       await press(run, control(run.page, "play_pause"));
@@ -804,3 +821,105 @@ describe(`${browserName} IMA loader`, { skip: skip || (live && "live sample tags
     });
   });
 });
+
+const SETTLE_MS = 1000;
+
+const goldenMedia = () => ({
+  media: `${origin}${browsers[browserName].media.ad}`,
+  shortAd: `${origin}${browsers[browserName].media.shortAd}`,
+  adType: browsers[browserName].media.adType,
+});
+
+async function waitForRequests({ page, requests }, wanted) {
+  const deadline = Date.now() + AD_TIMEOUT;
+  while (Date.now() < deadline) {
+    const seen = requestTally(requests);
+    if (Object.entries(wanted).every(([path, times]) => (seen[path] ?? 0) >= times)) {
+      break;
+    }
+    await page.waitForTimeout(100);
+  }
+  await page.waitForTimeout(SETTLE_MS);
+}
+
+for (const profile of browsers[browserName]?.profiles ?? []) {
+  describe(`${browserName} ${profile} golden sequences`, { skip: skip || (live && "live sample tags run instead") }, () => {
+    for (const { id, title, ends, skips } of goldenTags) {
+      test(`Match the recorded events and requests for ${title}`, async () => {
+        const run = await openPlayer(profile, `${browserName}-${profile}-golden-${id}`,
+          { response: goldenResponse(id, goldenMedia()), expected: id === "empty" ? "skipped" : "ready" });
+        let failed = true;
+        try {
+          const cuePoints = await run.page.evaluate((types) => {
+            const { events, session } = globalThis.matrix;
+            const recorded = events.map(({ type }) => ({ type }));
+            for (const type of types) {
+              session.addEventListener(type, (event) => recorded.push({ type, detail: { ...event.detail } }));
+            }
+            globalThis.matrix.recorded = recorded;
+            return session.ads?.cuePoints ?? [];
+          }, goldenEventTypes);
+          await press(run, control(run.page, "play_pause"));
+          if (skips) {
+            await skipAd(run);
+          }
+          await waitForAdEvent(run.page, ends);
+          if (id === "empty") {
+            await assertContentPlays(run.page, 0);
+          }
+          await waitForRequests(run, goldens[id].requests);
+          const events = await run.page.evaluate(() => globalThis.matrix.recorded);
+          assert.deepEqual(
+            { events: eventSequence({ cuePoints, events, skips }), requests: requestTally(run.requests) },
+            goldens[id],
+          );
+          assert.deepEqual(run.failures, []);
+          failed = false;
+        } finally {
+          await run.close(failed);
+        }
+      });
+    }
+
+    test("Resume after a mid-roll at the position and audio track from before it", async () => {
+      const run = await openPlayer(profile, `${browserName}-${profile}-golden-resume`,
+        { response: goldenResponse("vmap", goldenMedia()) });
+      let failed = true;
+      try {
+        await run.page.evaluate(() => {
+          const { element, player, session } = globalThis.matrix;
+          const snapshot = () => ({
+            time: element.videoElement.currentTime,
+            audio: player.audioTracks.filter((track) => track.enabled).map((track) => track.language),
+          });
+          const breaks = [];
+          session.addEventListener("adbreakstart", () => {
+            const other = player.audioTracks.find((track) => !track.enabled);
+            if (breaks.length === 0 && other !== undefined) {
+              player.selectAudioTrack(other.id);
+            }
+            breaks.push({ start: snapshot() });
+          });
+          session.addEventListener("adbreakend", () => {
+            breaks.at(-1).end = snapshot();
+          });
+          globalThis.matrix.breaks = breaks;
+        });
+        await press(run, control(run.page, "play_pause"));
+        await waitForAdEvent(run.page, "adbreakend", 2);
+        const [, midroll] = await run.page.evaluate(() => globalThis.matrix.breaks);
+        assert.ok(midroll.start.time >= 2.5, JSON.stringify(midroll));
+        assert.ok(Math.abs(midroll.end.time - midroll.start.time) < 0.5, JSON.stringify(midroll));
+        if (browsers[browserName].media.content.endsWith(".m3u8")) {
+          assert.deepEqual(midroll.start.audio, ["es"], JSON.stringify(midroll));
+        }
+        assert.deepEqual(midroll.end.audio, midroll.start.audio, JSON.stringify(midroll));
+        await assertContentPlays(run.page, midroll.end.time);
+        assert.deepEqual(run.failures, []);
+        failed = false;
+      } finally {
+        await run.close(failed);
+      }
+    });
+  });
+}

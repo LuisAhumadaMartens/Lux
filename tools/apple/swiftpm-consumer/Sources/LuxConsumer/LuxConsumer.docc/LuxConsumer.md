@@ -11,6 +11,7 @@ Swift access to the Lux player on iOS and tvOS.
 ### Playing media
 
 - ``LuxPlayer``
+- ``LuxPlayerState``
 - ``LuxEvent``
 - ``LuxPreload``
 - ``LuxCanPlayTypeResult``
