@@ -241,6 +241,9 @@ Pressed control surface.
 \var Color lux::design_tokens::Tokens::lux_token_color_sfocus_sring
 Visible keyboard and D-pad focus indicator on base and elevated surfaces.
 
+\var Color lux::design_tokens::Tokens::lux_token_color_ssurface_sbackdrop
+Opaque backdrop behind the picture where the picture does not cover the player box.
+
 \var Color lux::design_tokens::Tokens::lux_token_color_ssurface_sbase
 Primary player surface.
 
@@ -436,6 +439,9 @@ Played seekbar track color.
 \var Color lux::design_tokens::Tokens::lux_token_player_sseekbar_strack
 Unplayed seekbar track.
 
+\var Color lux::design_tokens::Tokens::lux_token_player_svideo_sbackdrop
+Colour of the solid video fill, and the fallback of the ambient fill, behind the letterboxed picture.
+
 \struct lux::design_tokens::Overrides
 Values that replace resolved tokens; an empty member leaves the token as resolved.
 
@@ -464,6 +470,9 @@ Replacement for the token color.control.pressed.
 
 \var std::optional<Color> lux::design_tokens::Overrides::lux_token_color_sfocus_sring
 Replacement for the token color.focus.ring.
+
+\var std::optional<Color> lux::design_tokens::Overrides::lux_token_color_ssurface_sbackdrop
+Replacement for the token color.surface.backdrop.
 
 \var std::optional<Color> lux::design_tokens::Overrides::lux_token_color_ssurface_sbase
 Replacement for the token color.surface.base.
@@ -659,6 +668,9 @@ Replacement for the token player.seekbar.played.
 
 \var std::optional<Color> lux::design_tokens::Overrides::lux_token_player_sseekbar_strack
 Replacement for the token player.seekbar.track.
+
+\var std::optional<Color> lux::design_tokens::Overrides::lux_token_player_svideo_sbackdrop
+Replacement for the token player.video.backdrop.
 
 \fn Tokens lux::design_tokens::Resolve(const Context& context, const Overrides& overrides)
 Resolves every public token for a context, then applies the overrides.
