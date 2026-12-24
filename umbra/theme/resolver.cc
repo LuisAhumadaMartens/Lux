@@ -902,14 +902,6 @@ std::vector<std::string> DensitiesOf(const ThemeData& data) {
   return {found->second.begin(), found->second.end()};
 }
 
-std::vector<std::string> DensitiesOf(const ThemeData& data) {
-  const auto found = data.contract.token_contexts.find("density");
-  if (found == data.contract.token_contexts.end()) {
-    return {};
-  }
-  return {found->second.begin(), found->second.end()};
-}
-
 std::vector<Contexts> EveryContext(const ThemeData& data) {
   std::vector<Contexts> all;
   const std::vector<std::string> densities = DensitiesOf(data);

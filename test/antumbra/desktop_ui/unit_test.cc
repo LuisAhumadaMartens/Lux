@@ -1493,7 +1493,7 @@ TEST_F(ComposeTest, EachCueAsksForFontsInItsOwnTrackLanguage) {
   FrameInput input;
   input.view_model = snapshot_.get();
   input.layout = &layout_;
-  input.tokens = &tokens_;
+  input.style = &style_;
   input.shaper = fonts->shaper.get();
   input.catalogue = &catalogue_;
   input.viewport = Size{480, 270};
