@@ -46,7 +46,8 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
   the other is `fastSeek`.
 - **State:** `Sample()` returns a `PlayerSample`: whether a source is set, whether playback can start, paused,
   ended, seeking, the position, the duration and whether it is known or live, whether a live presentation is at its live edge, the seekable window, the buffered
-  ranges, volume, muted, rate, resample ratio and the catalogue code of the current error. `Tracks()` returns the
+  ranges, volume, muted, rate, resample ratio, the catalogue code of the current error and, when the player reports it, the picture's display size,
+  sample aspect ratio, rotation and period number. `Tracks()` returns the
   audio and quality options, the subtitle and caption options (identifier, label, language, kind and whether it
   is showing) and the current playback rate.
 - **Signals:** one observer receives a `PlayerSignal`. A signal carries no data. The driver reads the sample when
@@ -54,7 +55,34 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
 
 `PlayerUiAdapter` forwards each call to `Player` and each player event to the matching signal. A `play()` that is
 rejected as not allowed or not supported raises `kPlayRejected`; an aborted one raises nothing, because the pause
-that aborted it raises `kPause`. `Player` does not expose a resample ratio, so the adapter reports 1.
+that aborted it raises `kPause`. `Player` does not expose a resample ratio, so the adapter reports 1. The adapter fills
+the sample's picture from the player's internal accessor, and forwards the `resize` event as `kResize` so that the
+driver samples it when the size changes.
+
+### Picture geometry
+
+The picture geometry crosses Umbra's playback state machine, `Player` and the UI adapter, and it does not touch the
+public API.
+
+- **Seam.** `PlaybackStateMachine::Picture()` returns a `PictureInfo` with the display width and height and a period
+  number, or nothing before the first usable picture. `internal::PlayerAccess::Picture` reads it from the ad machine
+  while a creative plays and from the content machine otherwise, and `PlayerUiAdapter::Sample` converts it into a
+  `PictureGeometry`. The accessor is internal, so no installed header, `kApiVersion` or binding changes. A public
+  `videoWidth` and `videoHeight` stay possible later, built on the same state, and are recorded in
+  `pending-decisions.md`.
+- **Size.** The display size is `VideoInfo::display_width` by `display_height`, which already include the sample
+  aspect ratio. A URL player reports the size its engine gives. Each is the value of the picture the viewer sees, and
+  the machine fires `resize` when it changes, as HTML defines for `videoWidth` and `videoHeight`.
+- **Timing.** A stream's size comes from the configuration announced on a sample. The machine notes each change with
+  the sample's presentation time and applies it when the playback position reaches that time, so a rendition that is
+  buffered but not yet on screen changes nothing. A seek drops the changes not yet applied, and the size stays as it was until the next
+  announcement.
+- **Period.** The period number comes with the rendition provenance of each sample. For DASH it is the index of the
+  period that owns the rendition. For HLS it is the segment's discontinuity sequence. It is zero for URL playback and
+  for a stream whose source reports no provenance. A period change alone raises no `resize`; the driver reads it with
+  the next sample, so a period whose size does not change never moves the latch.
+- **Rotation.** The accessor carries none. A URL player's size is already rotated, and no demuxer reads a rotation
+  matrix yet, so the adapter reports zero.
 
 ## Signals to engine events
 
@@ -71,7 +99,7 @@ The driver turns a signal into engine events for the machine.
 | `kSeeking` | `Seeking` |
 | `kSeeked` | `Seeked{position}` |
 | `kTimeUpdate` | Changed ranges, then `TimeUpdate{position, anchor}` with the machine's clock as the anchor |
-| `kDurationChange`, `kVolumeChange` | Changed media events |
+| `kDurationChange`, `kVolumeChange`, `kResize` | Changed media events |
 | `kLiveEdgeChange` | Changed media events, which include `LiveEdgeChanged{at_live_edge}` for a live presentation |
 | `kRateChange` | Changed media events, then `SetMenu` when the speed selection moved |
 | `kProgress` | Changed ranges |
@@ -80,9 +108,12 @@ The driver turns a signal into engine events for the machine.
 | `kTracksChanged` | `SetMenu`, when the menu differs |
 | `kPlayRejected` | `PlayRejected` |
 
-The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live presentation), `VolumeChanged` and `RateChanged`.
-The **ranges** are `SeekableChanged` and `BufferedChanged`. The driver remembers what it last sent and sends an
-event only when the value differs, so a `timeupdate` with unchanged ranges reduces one input, not three.
+The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live
+presentation), `VolumeChanged`, `RateChanged` and `PictureChanged` (only once the sample carries a picture, and marked
+`new_period` when its period number differs from the last content period sent, or, in an ad break, from the last one
+sent; an ad's picture is sent again when a new break has cleared its latch). The **ranges** are `SeekableChanged` and
+`BufferedChanged`. The driver remembers what it last sent and sends an event only when the value differs, so a
+`timeupdate` with unchanged ranges reduces one input, not three.
 
 ### Attaching
 

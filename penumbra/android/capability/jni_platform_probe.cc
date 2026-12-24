@@ -14,6 +14,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "penumbra/android/callback_registry.h"
 #include "penumbra/android/jni_scoped_env.h"
 #include "penumbra/android/platform_probe.h"
 #include "penumbra/android/probe_report.h"
@@ -45,9 +46,15 @@ jbyteArray ToBytes(JNIEnv* env, std::string_view text) {
   return bytes;
 }
 
+CallbackRegistry<JniPlatformProbe>& Probes() {
+  static auto* const registry = new CallbackRegistry<JniPlatformProbe>();
+  return *registry;
+}
+
 void OnPlatformChanged(JNIEnv*, jobject, jlong handle) {
-  reinterpret_cast<JniPlatformProbe*>(static_cast<uintptr_t>(handle))
-      ->Dispatch();
+  if (const std::shared_ptr<JniPlatformProbe> probe = Probes().Find(handle)) {
+    probe->Dispatch();
+  }
 }
 
 }
@@ -96,8 +103,10 @@ absl::StatusOr<std::shared_ptr<JniPlatformProbe>> JniPlatformProbe::Create(
   if (global == nullptr) {
     return absl::ResourceExhaustedError("cannot hold the Java probe");
   }
-  return std::shared_ptr<JniPlatformProbe>(
+  auto created = std::shared_ptr<JniPlatformProbe>(
       new JniPlatformProbe(vm, global, methods));
+  created->callback_id_ = Probes().Add(created);
+  return created;
 }
 
 JniPlatformProbe::JniPlatformProbe(JavaVM* vm, jobject probe,
@@ -105,6 +114,7 @@ JniPlatformProbe::JniPlatformProbe(JavaVM* vm, jobject probe,
     : vm_(vm), probe_(probe), methods_(methods) {}
 
 JniPlatformProbe::~JniPlatformProbe() {
+  Probes().Remove(callback_id_);
   SetPlatformChangeListener(nullptr);
   const ScopedEnv scoped(vm_);
   if (scoped.get() != nullptr) {
@@ -215,24 +225,23 @@ absl::StatusOr<AudioOutputDescription> JniPlatformProbe::DescribeAudioOutput()
 
 void JniPlatformProbe::SetPlatformChangeListener(
     std::function<void()> listener) {
+  const bool observe = static_cast<bool>(listener);
+  {
+    const std::scoped_lock lock(listener_mutex_);
+    listener_ = std::move(listener);
+  }
   const ScopedEnv scoped(vm_);
   JNIEnv* env = scoped.get();
   if (env == nullptr) {
     return;
   }
-  const bool observe = static_cast<bool>(listener);
-  if (!observe) {
-    env->CallVoidMethod(probe_, methods_.stop_observing);
-    static_cast<void>(CheckCall(env, "stopObserving"));
-  }
-  {
-    const std::scoped_lock lock(listener_mutex_);
-    listener_ = std::move(listener);
-  }
   if (observe) {
     env->CallVoidMethod(probe_, methods_.start_observing,
-                        static_cast<jlong>(reinterpret_cast<uintptr_t>(this)));
+                        static_cast<jlong>(callback_id_));
     static_cast<void>(CheckCall(env, "startObserving"));
+  } else {
+    env->CallVoidMethod(probe_, methods_.stop_observing);
+    static_cast<void>(CheckCall(env, "stopObserving"));
   }
 }
 

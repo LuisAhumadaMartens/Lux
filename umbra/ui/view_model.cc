@@ -7,6 +7,7 @@
 
 #include "umbra/base/error_catalogue.h"
 #include "umbra/ui/animation.h"
+#include "umbra/ui/sizing.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 
@@ -122,6 +123,16 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   return section;
 }
 
+SizeSection SizeOf(const UiState& state, const UiConfig& config) {
+  const PreferredRatio preferred = PreferredAspectRatio(state, config.size);
+  SizeSection section;
+  section.active = Is<presentation::Inline>(state.presentation);
+  section.mode = config.size.mode;
+  section.ratio = preferred.ratio;
+  section.latched = preferred.latched;
+  return section;
+}
+
 bool TrackWokenByPointer(const UiState& state, const UiConfig& config) {
   if (!state.track_distance_px) {
     return false;
@@ -178,7 +189,8 @@ bool VersionsDiffer(const ViewModel& lhs, const ViewModel& rhs) {
          lhs.modes.version != rhs.modes.version ||
          lhs.layout.version != rhs.layout.version ||
          lhs.progress.version != rhs.progress.version ||
-         lhs.animations.version != rhs.animations.version;
+         lhs.animations.version != rhs.animations.version ||
+         lhs.size.version != rhs.size.version;
 }
 
 ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
@@ -198,6 +210,7 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   next.animations.give_way = AnimationGivesWay(state);
   next.animations.starts = state.animations;
   next.animations.loops = RunningAnimationLoops(state, config);
+  next.size = SizeOf(state, config);
   Bump(next.controls, previous.controls);
   Bump(next.menu, previous.menu);
   Bump(next.seek_bar, previous.seek_bar);
@@ -207,6 +220,7 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   Bump(next.layout, previous.layout);
   Bump(next.progress, previous.progress);
   Bump(next.animations, previous.animations);
+  Bump(next.size, previous.size);
   return next;
 }
 

@@ -221,7 +221,9 @@ public class LuxCapabilityProbe internal constructor(
         return lower.startsWith("omx.google.") ||
             lower.startsWith("c2.android.") ||
             lower.startsWith("c2.google.") ||
-            lower.startsWith("omx.ffmpeg.")
+            lower.startsWith("omx.ffmpeg.") ||
+            (lower.startsWith("omx.sec.") && lower.contains(".sw.")) ||
+            lower == "omx.qcom.video.decoder.hevcswvdec"
     }
 
     private fun align(value: Int, alignment: Int): Int =

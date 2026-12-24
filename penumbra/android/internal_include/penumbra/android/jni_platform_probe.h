@@ -3,6 +3,7 @@
 
 #include <jni.h>
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -55,6 +56,7 @@ class JniPlatformProbe : public PlatformProbe {
   JavaVM* const vm_;
   jobject const probe_;
   const Methods methods_;
+  int64_t callback_id_ = 0;
   std::mutex listener_mutex_;
   std::function<void()> listener_;
 };

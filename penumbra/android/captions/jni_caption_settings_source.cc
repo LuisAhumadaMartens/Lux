@@ -15,6 +15,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "penumbra/android/callback_registry.h"
 #include "penumbra/android/caption_settings.h"
 #include "penumbra/android/jni_scoped_env.h"
 
@@ -33,9 +34,17 @@ absl::Status CheckCall(JNIEnv* env, std::string_view call) {
                                 std::string(call));
 }
 
+CallbackRegistry<JniCaptionSettingsSource>& Sources() {
+  static auto* const registry =
+      new CallbackRegistry<JniCaptionSettingsSource>();
+  return *registry;
+}
+
 void OnCaptionsChanged(JNIEnv*, jobject, jlong handle) {
-  reinterpret_cast<JniCaptionSettingsSource*>(static_cast<uintptr_t>(handle))
-      ->Dispatch();
+  if (const std::shared_ptr<JniCaptionSettingsSource> source =
+          Sources().Find(handle)) {
+    source->Dispatch();
+  }
 }
 
 }
@@ -80,8 +89,10 @@ JniCaptionSettingsSource::Create(JNIEnv* env, jobject probe) {
   if (global == nullptr) {
     return absl::ResourceExhaustedError("cannot hold the Java probe");
   }
-  return std::shared_ptr<JniCaptionSettingsSource>(
+  auto created = std::shared_ptr<JniCaptionSettingsSource>(
       new JniCaptionSettingsSource(vm, global, methods));
+  created->callback_id_ = Sources().Add(created);
+  return created;
 }
 
 JniCaptionSettingsSource::JniCaptionSettingsSource(JavaVM* vm, jobject probe,
@@ -89,6 +100,7 @@ JniCaptionSettingsSource::JniCaptionSettingsSource(JavaVM* vm, jobject probe,
     : vm_(vm), probe_(probe), methods_(methods) {}
 
 JniCaptionSettingsSource::~JniCaptionSettingsSource() {
+  Sources().Remove(callback_id_);
   SetChangeListener(nullptr);
   const ScopedEnv scoped(vm_);
   if (scoped.get() != nullptr) {
@@ -121,24 +133,23 @@ absl::StatusOr<CaptionSettings> JniCaptionSettingsSource::Read() const {
 
 void JniCaptionSettingsSource::SetChangeListener(
     std::function<void()> listener) {
+  const bool observe = static_cast<bool>(listener);
+  {
+    const std::scoped_lock lock(listener_mutex_);
+    listener_ = std::move(listener);
+  }
   const ScopedEnv scoped(vm_);
   JNIEnv* env = scoped.get();
   if (env == nullptr) {
     return;
   }
-  const bool observe = static_cast<bool>(listener);
-  if (!observe) {
-    env->CallVoidMethod(probe_, methods_.stop_observing);
-    static_cast<void>(CheckCall(env, "stopObserving"));
-  }
-  {
-    const std::scoped_lock lock(listener_mutex_);
-    listener_ = std::move(listener);
-  }
   if (observe) {
     env->CallVoidMethod(probe_, methods_.start_observing,
-                        static_cast<jlong>(reinterpret_cast<uintptr_t>(this)));
+                        static_cast<jlong>(callback_id_));
     static_cast<void>(CheckCall(env, "startObserving"));
+  } else {
+    env->CallVoidMethod(probe_, methods_.stop_observing);
+    static_cast<void>(CheckCall(env, "stopObserving"));
   }
 }
 
