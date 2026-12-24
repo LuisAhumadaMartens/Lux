@@ -20,6 +20,7 @@
 #include "theme_test_support.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/folder.h"
 #include "umbra/theme/layout.h"
