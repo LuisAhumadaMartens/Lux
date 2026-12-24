@@ -28,6 +28,7 @@ add_library(umbra_theme_runtime STATIC
   layout_model.cc
   library.cc
   options.cc
+  section_decode.cc
   token_value.cc
   video_filter.cc)
 add_library(umbra::theme_runtime ALIAS umbra_theme_runtime)
