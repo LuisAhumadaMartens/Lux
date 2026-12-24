@@ -1,0 +1,10 @@
+{
+  "typography": {
+    "font_family": {
+      "$type": "fontFamily",
+      "ui": {
+        "$value": ["hebrew", "inherit", "system"]
+      }
+    }
+  }
+}
