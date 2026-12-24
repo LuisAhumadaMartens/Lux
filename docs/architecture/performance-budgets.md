@@ -85,8 +85,8 @@ The Wasm CI job checks the compressed `@lux.cat/player` tarball returned by `npm
 installed SDK tests. [The Linux x64 main run](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50715052333)
 and [a second hosted build](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50730691125) produced identical
 5,114,385-byte tarballs. The budget allows up to 5,600,000 bytes for the whole package. It was raised from
-5,400,000 bytes for [compiled themes](web-build.md), whose data and reader are in both Wasm modules and their source
-maps.
+5,400,000 bytes for [compiled themes](web-build.md), and most of the package is the two source maps with the Lux
+sources that they carry.
 
 ```sh
 tarball="$(node tools/web/pack-sdk.mjs build build/web-sdk)"
