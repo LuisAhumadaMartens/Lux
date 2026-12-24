@@ -26,7 +26,8 @@ media.metadata = MediaMetadata.Builder().setTitle("Film").build()
 ```
 
 Commands from notifications, the lock screen, Bluetooth, TV remotes and the Assistant call the player's own API, so
-events fire as they do for a call from the application. Session state follows the player:
+events fire as they do for a call from the application. A command that the player rejects, such as a seek that an ad
+break restricts, is dropped. Session state follows the player:
 
 | Player | Session |
 |--------|---------|

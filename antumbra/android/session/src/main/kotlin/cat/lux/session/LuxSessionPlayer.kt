@@ -9,6 +9,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
+import cat.lux.core.LuxException
 import cat.lux.core.LuxPlayer
 import cat.lux.settings.LuxSettings
 import com.google.common.util.concurrent.Futures
@@ -106,7 +107,7 @@ public class LuxSessionPlayer internal constructor(
     }
 
     override fun handleSetVolume(volume: Float, volumeOperationType: Int): ListenableFuture<*> =
-        act { target.setVolume(volume.toDouble()) }
+        act { target.setVolume(volume.coerceIn(0f, 1f).toDouble()) }
 
     override fun handleSetPlaybackParameters(playbackParameters: PlaybackParameters): ListenableFuture<*> =
         act { target.setPlaybackRate(playbackParameters.speed.toDouble()) }
@@ -137,7 +138,11 @@ public class LuxSessionPlayer internal constructor(
 
     private inline fun act(action: () -> Unit): ListenableFuture<*> {
         if (!target.isClosed) {
-            action()
+            try {
+                action()
+            } catch (rejected: LuxException) {
+                return Futures.immediateFailedFuture<Unit>(rejected)
+            }
         }
         return Futures.immediateVoidFuture()
     }
