@@ -760,12 +760,12 @@ export class MediaSourceController {
   }
 
   #followDurationChange() {
-    const epoch = this.#epoch;
+    const epoch = this.#reset?.epoch ?? this.#epoch;
     for (const { queue } of this.#tracks.values()) {
       queue.followUpdate()?.then(
         () => this.#settle(),
         (error) => {
-          if (this.#acceptsOperation(epoch)) {
+          if (this.#acceptsOperation(epoch) && !this.#elementFailedToDecode()) {
             this.#fail(ElementErrorKind.decode, `Duration update failed: ${error?.message}`);
           }
         },

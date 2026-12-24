@@ -1000,6 +1000,33 @@ test("a failed duration removal is a decode error", async () => {
   );
 });
 
+test("a failed duration removal after a decode failure is left to the element", async () => {
+  const { environment, source } = await openedWithDurationRemoval();
+  environment.element.error = { code: 3, message: "damaged picture" };
+  source.buffers[0].dispatchEvent(new Event("error"));
+  await settleAll(source);
+  assert.equal(environment.events.some(([name]) => name === "error"), false);
+});
+
+test("a duration removal started by a positioned reset can still fail", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.removesOnShorterDuration = true;
+  environment.controller.setTimeline(90, null, null);
+  environment.controller.reset(2, 1);
+  environment.controller.setTimeline(2, null, null);
+  await tick();
+  await settleAll(source);
+  assert.deepEqual(source.durationWrites, [90, 2]);
+  assert.deepEqual(source.buffers.map(({ updating }) => updating), [true, true]);
+  source.buffers[0].dispatchEvent(new Event("error"));
+  await settleAll(source);
+  assert.deepEqual(
+    environment.events.filter(([name]) => name === "error").map((event) => event[1]),
+    [ElementErrorKind.decode],
+  );
+});
+
 test("a shorter duration removes the media beyond it first", async () => {
   const environment = makeEnvironment();
   const source = opened(environment);
