@@ -14,9 +14,17 @@ enum SettingThemeability {
         case "ui.progress.rest": .required
         case "ui.progress.segments": .required
         case "ui.progress.wake": .required
+        case "ui.size.aspect_ratio": .optional
+        case "ui.size.dynamic.follow_ads": .optional
+        case "ui.size.dynamic.max_aspect_ratio": .optional
+        case "ui.size.dynamic.min_aspect_ratio": .optional
+        case "ui.size.mode": .optional
         case "ui.surface.glass.enabled": .optional
         case "ui.time.mode": .required
         case "ui.time.toggle": .optional
+        case "ui.video.fill.color": .required
+        case "ui.video.fill.filter": .optional
+        case "ui.video.fill.mode": .required
         case "ui.video.fit": .optional
         default: .no
         }

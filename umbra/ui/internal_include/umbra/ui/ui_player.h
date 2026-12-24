@@ -30,7 +30,8 @@ enum class PlayerSignal : std::uint8_t {
   kError,
   kTracksChanged,
   kPlayRejected,
-  kLiveEdgeChange
+  kLiveEdgeChange,
+  kResize
 };
 
 struct PlayerSample {
@@ -51,6 +52,7 @@ struct PlayerSample {
   double rate = 1;
   double resample_ratio = 1;
   std::optional<base::ErrorCode> error;
+  std::optional<PictureGeometry> picture;
 };
 
 struct AudioOption {
