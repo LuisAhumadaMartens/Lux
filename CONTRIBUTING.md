@@ -441,7 +441,8 @@ only); never edit a generated file. The C++ header is the header-only target
 `lux::design_tokens`, whose `design_tokens_test` and `design_tokens_golden`
 CTest cases run with the desktop workflows. The other checks need Node.js 24,
 a JDK, the Kotlin compiler and, on macOS, Swift; the tools are pinned in
-`tools/design/package-lock.json` and the CI workflow.
+`tools/design/package-lock.json` and the CI workflow, except the JDK, which in
+CI is the runner image's JDK 21.
 [Generated outputs](design/README.md#generated-outputs) explains the outputs,
 the unit mapping and colour handling, and lists the commands.
 

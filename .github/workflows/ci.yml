@@ -845,11 +845,10 @@ jobs:
         with:
           node-version: 24.22.2
           package-manager-cache: false
-      - name: Set up the pinned JDK
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
-        with:
-          distribution: temurin
-          java-version: 21.0.13+9
+      - name: Select the runner's JDK 21
+        run: |
+          echo "JAVA_HOME=${JAVA_HOME_21_X64:?}" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
       - name: Install the pinned Kotlin compiler
         env:
           KOTLIN_VERSION: 2.4.21
