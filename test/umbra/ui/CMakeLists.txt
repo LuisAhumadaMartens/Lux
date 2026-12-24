@@ -21,7 +21,7 @@ add_executable(umbra_ui_unittests
   sizing_test.cc
   view_model_json_test.cc)
 target_link_libraries(umbra_ui_unittests PRIVATE
-  umbra::ui_test_support GTest::gtest_main)
+  umbra::ui_test_support umbra::theme GTest::gtest_main)
 target_compile_definitions(umbra_ui_unittests PRIVATE
   LUX_UI_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
   LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures")
