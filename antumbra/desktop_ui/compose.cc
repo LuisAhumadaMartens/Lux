@@ -1487,7 +1487,7 @@ class Painter {
  public:
   explicit Painter(const FrameInput& input)
       : input_(input),
-        style_(StyleOf(*input.tokens)),
+        style_(*input.style),
         view_model_(input.view_model),
         layout_(input.layout),
         list_(input.caption_fonts == nullptr
@@ -1688,27 +1688,36 @@ class Painter {
   }
 
   void PaintClock() {
-    if (!layout_->time_box.has_value()) {
-      return;
+    if (layout_->time_box.has_value()) {
+      PaintTime(*layout_->time_box, TimeSide::kPrimary, layout_->time_baseline);
     }
+    if (layout_->secondary_time_box.has_value()) {
+      PaintTime(*layout_->secondary_time_box, TimeSide::kSecondary,
+                layout_->secondary_time_baseline);
+    }
+  }
+
+  void PaintTime(const Rect& box, TimeSide side, float baseline) {
     const umbra::ui::SeekBarSection& seek_bar = view_model_->seek_bar;
     const Micros shown =
         seek_bar.scrub.has_value() ? seek_bar.scrub->position_us : Position();
     const std::string text =
-        ClockText(seek_bar, shown, *input_.catalogue, false);
+        TimeText(seek_bar, view_model_->progress.time_mode, side,
+                 layout_->combined_time, shown, *input_.catalogue, false);
     const ShapedText shaped = input_.shaper->ShapeClock(text);
     PaintText(shaped,
-              Point{layout_->time_box->FromStart(
-                        0, shaped.advance * layout_->time_font_size,
-                        view_model_->modes.control_bar_rtl),
-                    layout_->time_baseline},
+              Point{box.FromStart(0, shaped.advance * layout_->time_font_size,
+                                  view_model_->modes.control_bar_rtl),
+                    baseline},
               layout_->time_font_size,
               Scaled(style_.text_primary, input_.chrome_alpha));
   }
 
   void PaintChrome() {
-    list_.FillRoundedRect(layout_->band, 0,
-                          Scaled(style_.scrim, input_.chrome_alpha));
+    for (const Rect& surface : layout_->surfaces) {
+      list_.FillRoundedRect(surface, 0,
+                            Scaled(style_.scrim, input_.chrome_alpha));
+    }
     for (const ControlLayout& control : layout_->controls) {
       const ControlView* view =
           umbra::ui::FindControl(view_model_->controls.controls, control.id);
