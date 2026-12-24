@@ -57,6 +57,12 @@ jbyteArray ReadSized(JNIEnv* env, Call call) {
 
 bool RegisterPlayerBindings(JNIEnv* env);
 
+bool RegisterTrackBindings(JNIEnv* env);
+
+bool RegisterAdBindings(JNIEnv* env);
+
+bool RegisterSignalBindings(JNIEnv* env);
+
 bool RegisterUiBindings(JNIEnv* env);
 
 }

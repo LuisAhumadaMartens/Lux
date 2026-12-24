@@ -3,9 +3,14 @@
 
 #include <algorithm>
 
-#include "lux/design_tokens/design_tokens.h"
-
 namespace lux::desktop_ui {
+
+struct CubicBezier {
+  double x1 = 0;
+  double y1 = 0;
+  double x2 = 1;
+  double y2 = 1;
+};
 
 struct Point {
   constexpr Point() = default;
@@ -70,12 +75,6 @@ struct Rgba {
   float alpha = 0;
   friend bool operator==(const Rgba&, const Rgba&) = default;
 };
-
-[[nodiscard]] inline Rgba FromToken(const design_tokens::Color& color) {
-  return Rgba{
-      static_cast<float>(color.srgb.red), static_cast<float>(color.srgb.green),
-      static_cast<float>(color.srgb.blue), static_cast<float>(color.alpha)};
-}
 
 [[nodiscard]] inline Rgba Scaled(const Rgba& color, float alpha_factor) {
   return Rgba{color.red, color.green, color.blue, color.alpha * alpha_factor};
