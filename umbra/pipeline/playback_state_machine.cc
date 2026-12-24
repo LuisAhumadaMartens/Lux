@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
@@ -3413,15 +3414,16 @@ bool PlaybackStateMachine::WriteUnread(TrackState& track,
   }
   const bool unsupported = status.code() == absl::StatusCode::kUnimplemented;
   if (unsupported) {
-    const auto change = std::find_if(samples.rbegin(), samples.rend(),
-                                     [](const penumbra::EncodedSample& sample) {
-                                       return sample.config_change != nullptr;
-                                     });
+    const auto change =
+        std::ranges::find_if(samples.rbegin(), samples.rend(),
+                             [](const penumbra::EncodedSample& sample) {
+                               return sample.config_change != nullptr;
+                             });
     if (change != samples.rend()) {
       store_.Restore(track.track_id, std::move(mark));
       track.grant = grant;
-      const auto before =
-          static_cast<std::size_t>(std::distance(change, samples.rend()) - 1);
+      const auto before = static_cast<std::size_t>(
+          std::ranges::distance(change, samples.rend()) - 1);
       return before > 0 ? WriteUnread(track, before)
                         : HandleRefusedChange(track, *change, status);
     }
@@ -3457,14 +3459,16 @@ bool PlaybackStateMachine::RecreateAfterDrain(
   if (!ended && !starved) {
     return false;
   }
-  for (const TrackState& track : tracks_) {
-    if (track.refused != nullptr &&
-        change.track_id.value_or(track.track_id) == track.track_id) {
-      RecreateForRefusedChanges(track.refusal);
-      return true;
-    }
+  const auto drained =
+      std::ranges::find_if(tracks_, [&change](const TrackState& track) {
+        return track.refused != nullptr &&
+               change.track_id.value_or(track.track_id) == track.track_id;
+      });
+  if (drained == tracks_.end()) {
+    return false;
   }
-  return false;
+  RecreateForRefusedChanges(drained->refusal);
+  return true;
 }
 
 void PlaybackStateMachine::RecreateForRefusedChanges(absl::Status refusal) {

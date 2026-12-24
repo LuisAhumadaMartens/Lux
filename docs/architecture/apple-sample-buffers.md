@@ -123,7 +123,7 @@ through the C ABI.
 | Display layer | `GetApplePlayerDisplayLayer(player)` returns the `AVSampleBufferDisplayLayer` of a player of this port, or null. The player retains it, so it outlives the session. |
 | Video output | `Port::SetVideoOutput` takes the host `CALayer*` and shows the layer of the current player inside it, as the [port contract](port-contract.md#video-output) describes. |
 | Control runner | The embedder's runner, set with `SetControlTaskRunner`. A port with none creates a serial dispatch queue on demand. A player cannot be created before one exists. |
-| Capabilities | The `AppleCapabilityProvider` answers, except that a supported video stream offers punch-out only, as ADR-0067 requires. `CanChangeType` is false for punch-out video. The sample player applies the changes that it can in place and refuses the rest, as described below. |
+| Capabilities | The `AppleCapabilityProvider` answers, except that a supported video stream offers punch-out only, as ADR-0067 requires. `CanChangeType` answers for punch-out video what the sample player does with the write: it is true for a supported, unencrypted H.264 or HEVC configuration that states its codec record. |
 | Components | There are no decoder candidates, and the decoder and sink factories return `Unimplemented`: the renderers are the decoder and the output. |
 | Transport | `UrlSessionHttpTransport`, and an HTTP byte-stream provider on top of it for progressive media. The provider is a copy of the web port's, because ports never depend on each other. |
 | URL player | The AVPlayer provider, so the path selection of [ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md) finds it. |

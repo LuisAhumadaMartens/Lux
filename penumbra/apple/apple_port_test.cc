@@ -372,15 +372,33 @@ TEST(ApplePortTest, RefusesEncryptedStreamsInCapabilityAnswers) {
   EXPECT_FALSE(answer->supported);
 }
 
-TEST(ApplePortTest, RecreatesPunchOutVideoInsteadOfChangingItsType) {
+TEST(ApplePortTest, ChangesPunchOutVideoBetweenH264AndHevcInPlace) {
   Harness harness;
-  const StreamConfig stream{
+  const StreamConfig h264{
       .info = LoadStream("h264_high_bframes.mp4", StreamType::kVideo, kVideo),
       .encryption_scheme = std::nullopt,
       .output_mode = OutputMode::kPunchOut};
-  const auto change = harness.port->CanChangeType(stream, stream);
-  ASSERT_TRUE(change.ok());
-  EXPECT_FALSE(*change);
+  const StreamConfig hevc{
+      .info = LoadStream("hevc_main_bframes.mp4", StreamType::kVideo, kVideo),
+      .encryption_scheme = std::nullopt,
+      .output_mode = OutputMode::kPunchOut};
+  for (const auto& [from, to] :
+       {std::pair{h264, h264}, std::pair{h264, hevc}, std::pair{hevc, h264}}) {
+    const auto change = harness.port->CanChangeType(from, to);
+    ASSERT_TRUE(change.ok());
+    EXPECT_TRUE(*change);
+  }
+  StreamConfig unrecorded = hevc;
+  unrecorded.info.codec_config = {};
+  StreamConfig encrypted = hevc;
+  encrypted.encryption_scheme = EncryptionScheme::kCbcs;
+  StreamConfig other = hevc;
+  other.info.codec = CodecId::kAv1;
+  for (const StreamConfig& to : {unrecorded, encrypted, other}) {
+    const auto change = harness.port->CanChangeType(h264, to);
+    ASSERT_TRUE(change.ok());
+    EXPECT_FALSE(*change);
+  }
 }
 
 TEST(ApplePortTest, ChangesTheTypeOfAudioLikeTheCapabilityProvider) {

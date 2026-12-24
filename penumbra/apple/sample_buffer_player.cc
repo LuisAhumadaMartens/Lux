@@ -131,10 +131,6 @@ struct WriteContext {
   CMAudioFormatDescriptionRef audio_format = nullptr;
 };
 
-bool CarriesNalUnits(CodecId codec) {
-  return codec == CodecId::kH264 || codec == CodecId::kHevc;
-}
-
 absl::Status ChangeConfiguration(const Track& track, const StreamInfo& next,
                                  WriteContext& context,
                                  PreparedWrite& prepared) {
@@ -142,16 +138,7 @@ absl::Status ChangeConfiguration(const Track& track, const StreamInfo& next,
     return absl::InvalidArgumentError(
         "a configuration change cannot change the stream type");
   }
-  const bool compatible_codec =
-      next.codec == context.info.codec ||
-      (track.type == StreamType::kVideo && CarriesNalUnits(next.codec) &&
-       CarriesNalUnits(context.info.codec));
-  const bool same_audio_config =
-      track.type != StreamType::kAudio ||
-      (next.aac_framing == context.info.aac_framing &&
-       std::ranges::equal(next.codec_config.span(),
-                          context.info.codec_config.span()));
-  if (!compatible_codec || !same_audio_config) {
+  if (!SampleBufferPlayerChangesInPlace(context.info, next)) {
     return absl::UnimplementedError(
         "the track cannot change codec or audio configuration in place");
   }
@@ -1057,6 +1044,26 @@ absl::Status ValidateConfig(
   return ValidateOptions(dependencies.options);
 }
 
+}
+
+bool SampleBufferPlayerChangesInPlace(const StreamInfo& from,
+                                      const StreamInfo& to) {
+  if (from.type() != to.type()) {
+    return false;
+  }
+  if (from.type() == StreamType::kVideo) {
+    const auto carries_nal_units = [](CodecId codec) {
+      return codec == CodecId::kH264 || codec == CodecId::kHevc;
+    };
+    return from.codec == to.codec ||
+           (carries_nal_units(from.codec) && carries_nal_units(to.codec) &&
+            !to.codec_config.empty());
+  }
+  return from.codec == to.codec &&
+         (from.type() != StreamType::kAudio ||
+          (from.aac_framing == to.aac_framing &&
+           std::ranges::equal(from.codec_config.span(),
+                              to.codec_config.span())));
 }
 
 absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
