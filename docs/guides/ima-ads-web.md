@@ -32,6 +32,8 @@ The session never loads the SDK until the engine has committed to an output:
   `bridgeImaAds`, copies the cue points to `element.cueMarkers` and requests the ads.
 - On `"webcodecs"`, the SDK is not loaded, the session reports one `aderror` with the code `ima_unavailable_on_webcodecs`
   and the content plays. Content that reports metadata with no commitment at all is treated the same way.
+- When `ads.enabled` is false, the session makes no SDK or ad request and reports no `aderror`. It moves to `skipped`
+  and the content plays. The setting is read for each load, so turning it on takes effect on the next one.
 
 `session.state` is one of `waiting`, `loading`, `requesting`, `ready`, `playing`, `skipped` and `destroyed`, and
 `statechange` fires on each change. `session.ads` and `session.bridge` are `null` until the provider exists. The session
