@@ -288,6 +288,14 @@ export function createImaAdsSession(deps, options) {
 
   const userActivated = () => scope.navigator?.userActivation?.isActive === true;
 
+  const turnedOff = () => {
+    if (readSetting(player, "ads.enabled", true) !== false) {
+      return false;
+    }
+    setState("skipped");
+    return true;
+  };
+
   const onGesture = () => {
     if (ads && (state === "requesting" || state === "ready")) {
       tryInitialize();
@@ -295,6 +303,9 @@ export function createImaAdsSession(deps, options) {
   };
 
   const onPlay = () => {
+    if (state === "waiting" && turnedOff()) {
+      return;
+    }
     if (state === "waiting" || state === "loading") {
       if (player.autoplay !== true) {
         skip(IMA_SKIP_CODES.firstTap, "The first Play started before the IMA display container was ready, so the pre-roll was skipped");
@@ -423,12 +434,12 @@ export function createImaAdsSession(deps, options) {
   };
 
   const evaluate = (path) => {
-    if (state !== "waiting") {
+    if (state !== "waiting" || path === null || turnedOff()) {
       return;
     }
     if (path === "mse") {
       run(generation);
-    } else if (path !== null) {
+    } else {
       skip(IMA_SKIP_CODES.webcodecs, "The content plays through WebCodecs, which cannot host IMA, so ads were skipped");
     }
   };
@@ -436,7 +447,7 @@ export function createImaAdsSession(deps, options) {
   const onCommitted = (event) => evaluate(event.detail.path);
 
   const onUncommitted = () => {
-    if (state === "waiting" && player.committedOutput === null) {
+    if (state === "waiting" && player.committedOutput === null && !turnedOff()) {
       skip(IMA_SKIP_CODES.webcodecs, "The content did not commit to MSE, so ads were skipped");
     }
   };

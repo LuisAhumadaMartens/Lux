@@ -28,6 +28,7 @@ on:
       - test/conformance/manifest.yaml
       - test/conformance_driver/**
       - test/fixtures/apple_sample/**
+      - test/umbra/player_ui/caption_golden/**
       - umbra/**
       - vcpkg.json
   schedule:
