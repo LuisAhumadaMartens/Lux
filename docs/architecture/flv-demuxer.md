@@ -94,14 +94,14 @@ fallback policy retry it with libavformat. Damaged data fails with `DataLoss`.
 | Seekable, no index | Key frames (or audio frames at least a second apart in an audio-only file) become seek points as the demuxer reads them, and the seek map is refreshed every eight points and at the end of the input. A seek to a time past the scanned part lands on the last known point and plays forward. |
 
 The `keyframes` times come in two conventions: the tag timestamps (FFmpeg writes these) or times that count from the
-start of the recording. The demuxer takes the first time above zero and, if it is nearer to the origin than to zero,
-subtracts the origin from the whole index.
+start of the recording. The demuxer takes the first time greater than zero and, if it is nearer to the origin than to
+zero, subtracts the origin from the whole index.
 
-The duration is the `onMetaData` duration, which counts from the start. Without it, a seekable source of known size gets its duration from the
-last tag: the demuxer asks `Step` for a seek to the last four bytes, reads `PreviousTagSize`, reads the last tag
-header, subtracts the origin, and then seeks back to where it was. That costs three small reads rather than a scan, and the test
-`ProbingTheTailDoesNotReadTheWholeFile` bounds the bytes read. A file that fails this probe has an unknown duration
-but still seeks.
+The duration is the `onMetaData` duration, which counts from the start. Without it, a seekable source of known size gets
+its duration from the last tag: the demuxer asks `Step` for a seek to the last four bytes, reads `PreviousTagSize`,
+reads the last tag header, subtracts the origin, and then seeks back to where it was. That costs three small reads
+rather than a scan, and the test `ProbingTheTailDoesNotReadTheWholeFile` bounds the bytes read. A file that fails this
+probe has an unknown duration but still seeks.
 
 `Seek` accepts only a point from the seek map. The stream configuration survives a seek, so the demuxer resumes at
 a tag boundary, drops video until a key frame, marks the next samples as discontinuous and unwraps timestamps

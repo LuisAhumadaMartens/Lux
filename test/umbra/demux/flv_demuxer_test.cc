@@ -251,6 +251,7 @@ Bytes VideoFileStartingAt(uint32_t start, size_t frames,
                           const std::vector<Bytes>& preamble) {
   std::vector<Bytes> parts = {Header(true, false)};
   parts.insert(parts.end(), preamble.begin(), preamble.end());
+  parts.reserve(parts.size() + frames + 1);
   parts.push_back(AvcSequence(0, AvcConfigRecord()));
   for (size_t index = 0; index < frames; ++index) {
     parts.push_back(AvcFrame(start + static_cast<uint32_t>(index * 40),
@@ -261,6 +262,7 @@ Bytes VideoFileStartingAt(uint32_t start, size_t frames,
 
 std::vector<int64_t> FortyMillisecondSteps(int64_t from, size_t count) {
   std::vector<int64_t> values;
+  values.reserve(count);
   for (size_t index = 0; index < count; ++index) {
     values.push_back(from + static_cast<int64_t>(index * 40));
   }
