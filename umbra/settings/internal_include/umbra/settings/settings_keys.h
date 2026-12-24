@@ -373,6 +373,11 @@ enum class UiTimeMode {
   kRemaining,
 };
 
+enum class UiVideoFillMode {
+  kSolid,
+  kAmbient,
+};
+
 enum class UiVideoFit {
   kContain,
   kCover,
@@ -668,9 +673,12 @@ inline constexpr Key<std::string> kUiThemeTrustUpdateUrl{265};
 inline constexpr Key<UiTimeMode> kUiTimeMode{266};
 inline constexpr Key<std::vector<std::string>> kUiTimeToggle{267};
 inline constexpr Key<absl::Duration> kUiTvSeekStepMs{268};
-inline constexpr Key<UiVideoFit> kUiVideoFit{269};
-inline constexpr Key<VideoHdrMode> kVideoHdrMode{270};
-inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{271};
+inline constexpr Key<std::string> kUiVideoFillColor{269};
+inline constexpr Key<std::string> kUiVideoFillFilter{270};
+inline constexpr Key<UiVideoFillMode> kUiVideoFillMode{271};
+inline constexpr Key<UiVideoFit> kUiVideoFit{272};
+inline constexpr Key<VideoHdrMode> kVideoHdrMode{273};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{274};
 
 [[nodiscard]] Registry GetRegistry();
 
@@ -1156,6 +1164,13 @@ struct EnumNames<UiTimeMode> {
       "split_total\n"
       "split_remaining\n"
       "remaining\n";
+};
+
+template <>
+struct EnumNames<UiVideoFillMode> {
+  static constexpr std::string_view kNames =
+      "solid\n"
+      "ambient\n";
 };
 
 template <>
