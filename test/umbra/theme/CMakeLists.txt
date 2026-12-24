@@ -2,6 +2,7 @@ add_executable(umbra_theme_unittests
   animation_test.cc
   bundle_test.cc
   colour_test.cc
+  compiled_test.cc
   corpus_test.cc
   default_icons_test.cc
   folder_test.cc
@@ -9,6 +10,7 @@ add_executable(umbra_theme_unittests
   font_order_test.cc
   font_sfnt_test.cc
   font_spdx_test.cc
+  library_test.cc
   limits_test.cc
   manifest_fonts_test.cc
   manifest_test.cc
@@ -39,6 +41,49 @@ gtest_discover_tests(umbra_theme_unittests
   TEST_PREFIX "umbra_theme_unittests."
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
+
+set(_themes_script "${PROJECT_SOURCE_DIR}/test/build/themes/select_themes.cmake")
+foreach(_case default given empty_without_renderer)
+  add_test(NAME "lux_themes_selection.${_case}"
+    COMMAND "${CMAKE_COMMAND}" "-DPROJECT_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
+      "-DCASE=${_case}" -P "${_themes_script}")
+endforeach()
+add_test(NAME lux_themes_selection.empty_with_renderer
+  COMMAND "${CMAKE_COMMAND}" "-DPROJECT_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
+    -DCASE=empty -P "${_themes_script}")
+set_tests_properties(lux_themes_selection.empty_with_renderer PROPERTIES
+  PASS_REGULAR_EXPRESSION "LUX_THEMES is empty")
+set_tests_properties(
+  lux_themes_selection.default lux_themes_selection.given
+  lux_themes_selection.empty_without_renderer
+  lux_themes_selection.empty_with_renderer
+  PROPERTIES LABELS unit)
+
+if(LUX_THEME_TOOL OR LUX_PORT STREQUAL "desktop")
+  set(_second "${CMAKE_CURRENT_BINARY_DIR}/second_theme/second")
+  file(REMOVE_RECURSE "${_second}")
+  file(COPY "${PROJECT_SOURCE_DIR}/themes/classic/" DESTINATION "${_second}")
+  file(GLOB_RECURSE _classic_files "${PROJECT_SOURCE_DIR}/themes/classic/*")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    ${_classic_files})
+  file(READ "${_second}/theme.json" _second_manifest)
+  string(REPLACE "cat.lux.theme.classic" "cat.lux.theme.second"
+    _second_manifest "${_second_manifest}")
+  file(WRITE "${_second}/theme.json" "${_second_manifest}")
+  lux_embed_themes(umbra_theme_test_embedded
+    FOLDERS themes/classic "${_second}")
+  add_executable(umbra_embedded_themes_unittests embedded_themes_test.cc)
+  target_compile_definitions(umbra_embedded_themes_unittests PRIVATE
+    LUX_OFFICIAL_THEMES="${PROJECT_SOURCE_DIR}/themes")
+  target_link_libraries(umbra_embedded_themes_unittests PRIVATE
+    umbra_theme_test_embedded umbra::theme GTest::gtest_main)
+  lux_target_options(umbra_embedded_themes_unittests)
+  lux_disable_exceptions(umbra_embedded_themes_unittests)
+  gtest_discover_tests(umbra_embedded_themes_unittests
+    TEST_PREFIX "umbra_embedded_themes_unittests."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+endif()
 
 if(TARGET umbra::theme_font_sanitiser)
   add_executable(umbra_theme_font_sanitiser_tests font_sanitiser_test.cc)

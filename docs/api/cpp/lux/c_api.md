@@ -753,6 +753,11 @@ The layout of the renderer's surface, as a `LUX_UI_LAYOUT_*` value.
 Set to 1 for a right-to-left interface locale or 0 for a left-to-right locale. Menus follow this direction.
 The modes section reports the effective control bar direction after applying `ui.controls.rtl_layout`.
 
+\var lux_ui_config::draws_theme_layout
+Set to 1 when the renderer places its controls from the layout section. The UI then orders the controls and builds the
+focus graph as the theme's layout says. With 0, also the value for a configuration that ends before this field, the
+layout section stays inactive and the controls keep their slot arrangement. Only 0 and 1 are valid.
+
 \struct lux_ui_contexts
 What a renderer shows, so the theme resolves the matching token overlays. Every member except `struct_size` is zero for
 a dark, standard contrast, desktop, full motion, standard dynamic range renderer.
@@ -845,15 +850,13 @@ passes the size of its own structure.
 
 \var lux_ui_frame::changed_sections
 A bit mask in which bit `s` is set when the version of section `s` differs from the previous take. Only the sections that
-`struct_size` covers appear. The first take sets the bit of every view model section, and of every theme section once the
-UI has a theme.
+`struct_size` covers appear. The first take sets the bit of every section.
 
 \var lux_ui_frame::now_us
 The UI clock at the take, in microseconds.
 
 \var lux_ui_frame::section_versions
-The version of each section in the pinned snapshot, indexed by the `LUX_UI_SECTION_*` values. A theme section of a UI
-with no theme has version zero.
+The version of each section in the pinned snapshot, indexed by the `LUX_UI_SECTION_*` values.
 
 \struct lux_caption_frame
 The result of taking a caption frame: the version of the pinned caption document and what it holds.
@@ -1922,13 +1925,15 @@ Attaches a UI to a player and writes its handle.
 
 `player` is the player to attach to, in any state: the UI starts from what the player is doing at the time. `config`
 gives the layout and the direction of the renderer's surface. The other UI settings are read once, during the call,
-from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode`. `ui` receives the handle, and
-is set to zero when the call fails.
+from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode`. The UI starts with the theme that
+`ui.theme.id` names among the themes embedded in the build, or with the build's first theme when the setting is empty,
+resolved with the entries of `ui.theme.options`. `ui` receives the handle, and is set to zero when the call fails.
 
 Returns `LUX_STATUS_INVALID_HANDLE` when `player` does not identify a live player, and `LUX_STATUS_WRONG_THREAD` off
 the player's owner thread. Returns `LUX_STATUS_INVALID_ARGUMENT` when `config` or `ui` is null, when `struct_size` does
-not cover `right_to_left`, when `layout` is not a `LUX_UI_LAYOUT_*` value, when `right_to_left` is neither 0 nor 1, or
-when the player already has a UI. Returns `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
+not cover `right_to_left`, when `layout` is not a `LUX_UI_LAYOUT_*` value, when `right_to_left` is neither 0 nor 1, when
+the player already has a UI, or when the build embeds no theme with the identifier in `ui.theme.id` or the theme cannot be
+resolved with `ui.theme.options`. Returns `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
 
 \fn lux_status lux_ui_destroy(lux_ui_handle ui)
 Detaches the UI from its player and invalidates its handle.
@@ -2008,8 +2013,7 @@ format.
 Returns `LUX_STATUS_INVALID_ARGUMENT` when `section` is not a `LUX_UI_SECTION_*` value, when `json_size` is null, when
 `json` is null and the capacity is not zero, or when no frame has been taken yet. Returns `LUX_STATUS_INVALID_HANDLE`
 for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and
-`LUX_STATUS_UNSUPPORTED` in a build without the UI module, which also sets `*json_size` to zero. A theme section of a UI
-with no theme also returns `LUX_STATUS_UNSUPPORTED` and sets `*json_size` to zero.
+`LUX_STATUS_UNSUPPORTED` in a build without the UI module, which also sets `*json_size` to zero.
 
 \fn lux_status lux_ui_report_contexts(lux_ui_handle ui, const lux_ui_contexts* contexts)
 Reports what the renderer shows.
@@ -2026,8 +2030,8 @@ Reports the widest colour gamut that both the display and the renderer support.
 `gamut` is a `LUX_UI_GAMUT_*` value. The UI publishes one palette for the whole theme: sRGB, Display P3 or Rec. 2020.
 Report the widest gamut that the display and the renderer show, and report again when the display or the renderer
 changes. A UI starts in sRGB, which every renderer supports. The change reaches the renderer in the theme sections of the
-next frame, all in one snapshot, so a renderer takes a frame after the call. A gamut reported while the UI has no theme
-applies when a theme is attached. A call that changes nothing publishes nothing.
+next frame, all in one snapshot, so a renderer takes a frame after the call. A call that changes nothing publishes
+nothing.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` when `gamut` is not a `LUX_UI_GAMUT_*` value. Returns
 `LUX_STATUS_UNSUPPORTED` when the theme cannot be resolved in the palette, in which case the previous palette stays.

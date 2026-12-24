@@ -27,12 +27,17 @@
 #include "umbra/c_api/ui_theme.h"
 #include "umbra/player/events.h"
 #include "umbra/player/player.h"
+#include "umbra/player/settings_access.h"
 #include "umbra/player/video_fill.h"
 #include "umbra/player_ui/player_ui_adapter.h"
+#include "umbra/settings/settings_keys.h"
+#include "umbra/settings/store.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
+#include "umbra/theme/embedded_themes.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/layout.h"
-#include "umbra/theme/projection.h"
-#include "umbra/theme/resolver.h"
+#include "umbra/theme/library.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
@@ -99,6 +104,7 @@ struct UiContext {
   std::optional<umbra::theme::Contexts> reported;
   umbra::theme::Contexts applied;
   std::shared_ptr<const umbra::theme::ThemeLayout> theme_layout;
+  bool draws_theme_layout = false;
   umbra::player::Subscription config_watch;
 };
 
@@ -510,6 +516,20 @@ std::optional<umbra::theme::Palette> ToPalette(uint32_t gamut) {
   }
 }
 
+std::unique_ptr<umbra::theme::ThemeFeed> OpenConfiguredTheme(
+    const umbra::player::Player& player) {
+  const umbra::settings::Snapshot snapshot =
+      umbra::player::internal::SettingsAccess::Snapshot(player.settings());
+  umbra::theme::ThemeLibrary library;
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  if (!library.AddEmbedded(umbra::theme::EmbeddedThemes(), diagnostics)) {
+    return nullptr;
+  }
+  return library.Open(snapshot.Get(umbra::settings::kUiThemeId),
+                      snapshot.Get(umbra::settings::kUiThemeOptions),
+                      umbra::theme::Palette::kSrgb, diagnostics);
+}
+
 std::string_view LayoutClass(umbra::ui::Layout layout) {
   switch (layout) {
     case umbra::ui::Layout::kDesktop:
@@ -576,6 +596,9 @@ umbra::theme::Contexts EffectiveContexts(
 
 std::shared_ptr<const umbra::theme::ThemeLayout> SelectThemeLayout(
     const UiContext& context, umbra::theme::ThemeFeed& feed) {
+  if (!context.draws_theme_layout) {
+    return nullptr;
+  }
   std::vector<umbra::theme::Diagnostic> diagnostics;
   return feed.SelectLayout(
       LayoutClass(context.layout),
@@ -593,39 +616,35 @@ void PublishTheme(ThemeState& theme) {
   }
 }
 
-umbra::player::internal::ThemePaint ThemePaintOf(
-    const umbra::theme::ResolvedTheme& theme) {
-  umbra::player::internal::ThemePaint paint;
-  for (const auto& [name, resolved] : theme.filters) {
-    const umbra::theme::PortFilterStack stack =
-        umbra::theme::ToVideoFilterStack(resolved, theme.palette);
-    if (!stack.blur_radius_px.has_value()) {
-      paint.ambient_filters.emplace(name, stack.filter);
-    }
+uint8_t ToChannel(double value) {
+  constexpr double kMaxChannel = 255.0;
+  return static_cast<uint8_t>(
+      std::lround(std::clamp(value, 0.0, 1.0) * kMaxChannel));
+}
+
+umbra::player::internal::ColourTokens ColourTokensOf(
+    const umbra::theme::ThemeColours& colours) {
+  umbra::player::internal::ColourTokens tokens;
+  for (const auto& [name, rgba] : colours) {
+    tokens.emplace(name, penumbra::VideoColour{.red = ToChannel(rgba.red),
+                                               .green = ToChannel(rgba.green),
+                                               .blue = ToChannel(rgba.blue),
+                                               .alpha = ToChannel(rgba.alpha)});
   }
-  for (const auto& [name, token] : theme.tokens) {
-    if (token.type != "color" || token.colours.empty()) {
-      continue;
-    }
-    paint.colours.emplace(name, umbra::theme::ToVideoColour(
-                                    token.colours.front(), theme.palette));
-  }
-  return paint;
+  return tokens;
 }
 
 void ShareThemePaint(lux_handle player, const ThemeState& theme) {
   if (theme.feed == nullptr) {
     return;
   }
-  const std::shared_ptr<const umbra::theme::ResolvedTheme> current =
-      theme.feed->Current();
   umbra::c_api::internal::PlayerBridge bridge;
-  if (current == nullptr ||
-      umbra::c_api::internal::AcquirePlayer(player, &bridge) != LUX_STATUS_OK) {
+  if (umbra::c_api::internal::AcquirePlayer(player, &bridge) != LUX_STATUS_OK) {
     return;
   }
-  umbra::player::internal::SetThemePaint(*bridge.player,
-                                         ThemePaintOf(*current));
+  umbra::player::internal::SetThemePaint(
+      *bridge.player, {.colours = ColourTokensOf(theme.feed->SrgbColours()),
+                       .ambient_filters = theme.feed->AmbientFilters()});
 }
 
 bool ApplyTheme(UiContext& context, umbra::theme::Palette palette,
@@ -711,7 +730,8 @@ lux_status AttachUiTheme(lux_ui_handle ui,
   const theme::Contexts contexts =
       EffectiveContexts(*context, *feed, context->reported);
   std::vector<theme::Diagnostic> diagnostics;
-  if (layout == nullptr || !feed->Select(*palette, contexts, diagnostics)) {
+  if ((context->draws_theme_layout && layout == nullptr) ||
+      !feed->Select(*palette, contexts, diagnostics)) {
     return LUX_STATUS_UNSUPPORTED;
   }
   context->theme.feed = std::move(feed);
@@ -756,6 +776,14 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
       config->right_to_left > 1) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
+  uint32_t draws_theme_layout = 0;
+  if (config->struct_size >= offsetof(lux_ui_config, draws_theme_layout) +
+                                 sizeof(config->draws_theme_layout)) {
+    draws_theme_layout = config->draws_theme_layout;
+  }
+  if (draws_theme_layout > 1) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
   const std::optional<umbra::ui::Layout> layout = ToLayout(config->layout);
   if (!layout) {
     return LUX_STATUS_INVALID_ARGUMENT;
@@ -768,17 +796,38 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
       }
     }
   }
+  std::unique_ptr<umbra::theme::ThemeFeed> feed =
+      OpenConfiguredTheme(*bridge.player);
+  if (feed == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
   auto context = std::make_shared<UiContext>();
   context->player = player;
   context->layout = *layout;
   context->right_to_left = config->right_to_left != 0;
+  context->draws_theme_layout = draws_theme_layout != 0;
   context->source = bridge.player;
   context->notify = bridge.notify;
   context->adapter =
       std::make_unique<umbra::player_ui::PlayerUiAdapter>(*bridge.player);
+  const umbra::theme::Contexts contexts =
+      EffectiveContexts(*context, *feed, context->reported);
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  if (!feed->Select(umbra::theme::Palette::kSrgb, contexts, diagnostics)) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  context->theme_layout = SelectThemeLayout(*context, *feed);
+  if (context->draws_theme_layout && context->theme_layout == nullptr) {
+    context->theme_layout =
+        feed->SelectLayout(LayoutClass(context->layout), {}, diagnostics);
+  }
+  context->applied = contexts;
+  context->theme.feed = std::move(feed);
+  PublishTheme(context->theme);
   umbra::ui::UiDriver::Options options;
   options.config = umbra::player_ui::UiConfigFromSettings(
       *bridge.player, *layout, config->right_to_left != 0);
+  options.config.theme_layout = context->theme_layout;
   options.post_delayed_task = [post = std::move(bridge.post_task)](
                                   std::function<void()> task,
                                   umbra::ui::Micros delay_us) {
