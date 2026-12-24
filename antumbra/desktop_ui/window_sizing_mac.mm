@@ -8,7 +8,7 @@
 namespace lux::desktop_ui {
 
 void ForgetNativeAspectRatio(SDL_Window* window) {
-  NSWindow* const native = (__bridge NSWindow*)SDL_GetPointerProperty(
+  auto* const native = (__bridge NSWindow*)SDL_GetPointerProperty(
       SDL_GetWindowProperties(window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
   native.resizeIncrements = NSMakeSize(1, 1);
 }
