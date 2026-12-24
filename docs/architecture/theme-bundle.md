@@ -310,6 +310,10 @@ final rounded values: both colours become extended encoded sRGB without clipping
 over its opaque backdrop and the foreground over the background, then relative luminance gives the ratio. A pair whose
 background is translucent and has no opaque backdrop is `theme.contrast.backdrop`.
 
+Both focus rings, `color.focus.ring` and the `player.focus.ring` that renderers draw around the focused control, are
+`graphic` pairs against `color.surface.base` and `color.surface.elevated`. A theme whose ring is lost against either
+surface is therefore rejected.
+
 | Role | Error below | Warning below |
 |------|-------------|---------------|
 | `text` | 4.5:1 | 7:1 |
