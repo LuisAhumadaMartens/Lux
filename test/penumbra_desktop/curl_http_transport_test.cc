@@ -803,6 +803,40 @@ TEST_F(CurlTransportTest, PauseHoldsTheServerBackAndResumeContinues) {
   EXPECT_EQ((*handle)->Resume().code(), absl::StatusCode::kFailedPrecondition);
 }
 
+TEST_F(CurlTransportTest, ResumingRightAfterAPauseNeverStrandsTheTransfer) {
+  constexpr size_t kTotal = 16 * kMebibyte;
+  constexpr int kSpinPatterns = 64;
+  StartServer([](ServerConnection& connection, const ServerRequest&) {
+    test::SendHead(connection, 200,
+                   {{.name = "Content-Length", .value = absl::StrCat(kTotal)}});
+    WriteBody(connection, Pattern(kTotal));
+  });
+  auto collector = std::make_shared<Collector>();
+  auto handle = transport_->Start(Get(server_->BaseUrl() + "/big"), collector);
+  ASSERT_TRUE(handle.ok());
+  ASSERT_TRUE(
+      collector->WaitFor([&] { return collector->body.size() >= 65536; }));
+  for (int cycle = 0; (*handle)->Pause().ok(); ++cycle) {
+    for (int spin = 0; spin < cycle % kSpinPatterns; ++spin) {
+      std::this_thread::yield();
+    }
+    if (!(*handle)->Resume().ok()) {
+      break;
+    }
+    const size_t resumed_at = collector->BodySize();
+    ASSERT_TRUE(collector->WaitFor(
+        [&] {
+          return collector->body.size() > resumed_at ||
+                 collector->metrics.has_value();
+        },
+        std::chrono::seconds(10)))
+        << "stranded in cycle " << cycle << " at " << resumed_at;
+  }
+  ASSERT_TRUE(collector->WaitTerminal());
+  ASSERT_TRUE(collector->metrics.has_value());
+  EXPECT_EQ(collector->body.size(), kTotal);
+}
+
 TEST_F(CurlTransportTest, CancelStopsCallbacksAndClosesTheConnection) {
   const auto closed = std::make_shared<std::atomic<bool>>(false);
   StartServer(

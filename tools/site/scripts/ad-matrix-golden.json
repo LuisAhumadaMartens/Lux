@@ -1,0 +1,83 @@
+{
+  "skippable": {
+    "events": [
+      "adbreakstart ima-break-1",
+      "adstart ima-break-1 preroll 0/1",
+      "adskippablestatechange ima-break-1 preroll 0/1 skippable=true",
+      "adskip ima-break-1 preroll 0/1",
+      "adbreakend ima-break-1",
+      "alladscompleted ima-break-1 preroll 0/1"
+    ],
+    "requests": {
+      "/ad": 1,
+      "/beacon/preroll/impression": 1,
+      "/beacon/preroll/skip": 1,
+      "/beacon/preroll/start": 1
+    }
+  },
+  "linear": {
+    "events": [
+      "adbreakstart ima-break-1",
+      "adstart ima-break-1 preroll 0/1",
+      "adquartile ima-break-1 preroll 0/1 quartile=1",
+      "adquartile ima-break-1 preroll 0/1 quartile=2",
+      "adquartile ima-break-1 preroll 0/1 quartile=3",
+      "adcomplete ima-break-1 preroll 0/1",
+      "adbreakend ima-break-1",
+      "alladscompleted ima-break-1 preroll 0/1"
+    ],
+    "requests": {
+      "/ad": 1,
+      "/beacon/preroll/complete": 1,
+      "/beacon/preroll/impression": 1,
+      "/beacon/preroll/start": 1
+    }
+  },
+  "vmap": {
+    "events": [
+      "adsloaded cues=-1,0,3",
+      "adbreakstart ima-break-1",
+      "adstart ima-break-1 preroll 0/1",
+      "adquartile ima-break-1 preroll 0/1 quartile=1",
+      "adquartile ima-break-1 preroll 0/1 quartile=2",
+      "adquartile ima-break-1 preroll 0/1 quartile=3",
+      "adcomplete ima-break-1 preroll 0/1",
+      "adbreakend ima-break-1",
+      "adbreakstart ima-break-2",
+      "adstart ima-break-2 midroll 0/1",
+      "adquartile ima-break-2 midroll 0/1 quartile=1",
+      "adquartile ima-break-2 midroll 0/1 quartile=2",
+      "adquartile ima-break-2 midroll 0/1 quartile=3",
+      "adcomplete ima-break-2 midroll 0/1",
+      "adbreakend ima-break-2",
+      "adbreakstart ima-break-3",
+      "adstart ima-break-3 postroll 0/1",
+      "adquartile ima-break-3 postroll 0/1 quartile=1",
+      "adquartile ima-break-3 postroll 0/1 quartile=2",
+      "adquartile ima-break-3 postroll 0/1 quartile=3",
+      "adcomplete ima-break-3 postroll 0/1",
+      "adbreakend ima-break-3",
+      "alladscompleted ima-break-3 postroll 0/1"
+    ],
+    "requests": {
+      "/ad": 1,
+      "/beacon/midroll/complete": 1,
+      "/beacon/midroll/impression": 1,
+      "/beacon/midroll/start": 1,
+      "/beacon/postroll/complete": 1,
+      "/beacon/postroll/impression": 1,
+      "/beacon/postroll/start": 1,
+      "/beacon/preroll/complete": 1,
+      "/beacon/preroll/impression": 1,
+      "/beacon/preroll/start": 1
+    }
+  },
+  "empty": {
+    "events": [
+      "aderror"
+    ],
+    "requests": {
+      "/ad": 1
+    }
+  }
+}

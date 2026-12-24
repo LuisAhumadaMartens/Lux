@@ -15,7 +15,8 @@ class ClassifyAppleTest(unittest.TestCase):
                      "tools/settings/emitters/swift_settings.py",
                      "test/api_conformance/ad_timelines/client-side.timeline",
                      "test/api_conformance/traces/reload.trace",
-                     "test/conformance_driver/driver.cc"):
+                     "test/conformance_driver/driver.cc",
+                     "test/umbra/player_ui/caption_golden/webvtt_default.json"):
             with self.subTest(path=path):
                 self.assertTrue(is_apple_input(path))
 

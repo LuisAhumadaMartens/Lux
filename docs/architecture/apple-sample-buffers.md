@@ -127,7 +127,7 @@ through the C ABI.
 | Components | There are no decoder candidates, and the decoder and sink factories return `Unimplemented`: the renderers are the decoder and the output. |
 | Transport | `UrlSessionHttpTransport`, and an HTTP byte-stream provider on top of it for progressive media. The provider is a copy of the web port's, because ports never depend on each other. |
 | URL player | The AVPlayer provider, so the path selection of [ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md) finds it. |
-| Other | No fallback demuxer and no elementary-stream providers. Log lines go to `os_log`. Caption preferences report `enabled` only when the user's Media Accessibility display type is Always On (see the caption defaults in [CEA caption decoding](cea-caption-decoding.md)); every other display type, and every appearance value, expresses no preference. The device memory signals report the physical memory from `hw.memsize`. |
+| Other | No fallback demuxer and no elementary-stream providers. Log lines go to `os_log`. Caption preferences report `enabled` only when the user's Media Accessibility display type is Always On (see the caption defaults in [CEA caption decoding](cea-caption-decoding.md)). The character size, colours, opacities and text edge style are reported only where Media Accessibility marks the user's value as overriding the content; the caption font is not reported. The device memory signals report the physical memory from `hw.memsize`. |
 
 `ApplePortOptions` replaces each of these with a fake in tests: the session factory, the transport, the platform probe,
 the URL player provider, the caption display source, the player options and the log function.
