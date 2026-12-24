@@ -611,6 +611,13 @@ TEST_F(DesktopWindowLifetimeTest,
   EXPECT_EQ(config().controls_idle, umbra::ui::IdleMode::kProgress);
   EXPECT_EQ(config().time_mode, umbra::ui::TimeMode::kRemaining);
 
+  EXPECT_EQ(DesktopWindow::Create(*player_), nullptr);
+  RunPendingTasks();
+  EXPECT_EQ(
+      umbra::player::internal::SettingsAccess::Snapshot(player_->settings())
+          .Get(umbra::settings::kUiProgressRest),
+      umbra::settings::UiProgressRest::kLine);
+
   ASSERT_FALSE(
       player_->settings().Set("ui.progress.knob", std::string("awake")));
   RunPendingTasks();

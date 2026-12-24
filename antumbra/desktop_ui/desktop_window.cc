@@ -254,7 +254,8 @@ class DesktopWindow::Impl final
     }
     ui_.reset();
     presenter_ = nullptr;
-    if (const auto player = lifetime_.player.lock()) {
+    if (const auto player = lifetime_.player.lock();
+        player != nullptr && control_ != nullptr) {
       umbra::player::internal::SettingsAccess::ClearTheme(player_.settings());
     }
   }
@@ -266,6 +267,8 @@ class DesktopWindow::Impl final
     }
     port_ = std::move(port);
     control_ = &control;
+    ApplyThemeSettings();
+    ReloadConfig();
     return true;
   }
 
@@ -545,7 +548,7 @@ class DesktopWindow::Impl final
       LUX_LOG(kRender, kError)
           << "Cannot open a theme: " << opened.status().message();
       theme_ = {};
-      umbra::player::internal::SettingsAccess::ClearTheme(player_.settings());
+      ApplyThemeSettings();
       return;
     }
     theme_ = *std::move(opened);
@@ -556,6 +559,13 @@ class DesktopWindow::Impl final
   }
 
   void ApplyThemeSettings() {
+    if (control_ == nullptr) {
+      return;
+    }
+    if (theme_.feed == nullptr) {
+      umbra::player::internal::SettingsAccess::ClearTheme(player_.settings());
+      return;
+    }
     if (const absl::Status applied =
             umbra::player::internal::SettingsAccess::ReplaceTheme(
                 player_.settings(), theme_.feed->Settings());
@@ -585,11 +595,15 @@ class DesktopWindow::Impl final
     }
     theme_request_ = std::move(request);
     OpenTheme();
+    ReloadConfig();
+    ApplyTheme();
+  }
+
+  void ReloadConfig() {
     umbra::ui::UiConfig config = umbra::player_ui::UiConfigFromSettings(
         player_, umbra::ui::Layout::kDesktop, driver_->Config().rtl);
     config.theme_layout = theme_.layout;
     driver_->SetConfig(std::move(config));
-    ApplyTheme();
   }
 
   void RefreshAppearance() {
