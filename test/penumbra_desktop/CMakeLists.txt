@@ -75,6 +75,12 @@ if(TARGET penumbra_desktop_decode_testing)
   target_link_libraries(penumbra_desktop_reconfiguration_test PRIVATE
     penumbra_desktop_decode_testing penumbra::desktop_capability
     penumbra::reference_player GTest::gtest_main)
+  if(APPLE)
+    target_link_libraries(penumbra_desktop_reconfiguration_test PRIVATE
+      penumbra::desktop_port
+      "-framework CoreFoundation" "-framework CoreVideo"
+      "-framework CoreMedia" "-framework VideoToolbox")
+  endif()
   lux_target_options(penumbra_desktop_reconfiguration_test)
   gtest_discover_tests(penumbra_desktop_reconfiguration_test
     TEST_PREFIX "penumbra_desktop_reconfiguration_test.")

@@ -7,6 +7,7 @@
 #include <mutex>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -28,6 +29,10 @@
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/reference_player/decoder_chain.h"
+
+#if defined(__APPLE__)
+#include "penumbra/desktop/video/videotoolbox_support.h"
+#endif
 
 namespace penumbra::desktop {
 namespace {
@@ -111,12 +116,13 @@ struct ChainOutput {
   size_t audio_frames = 0;
   std::vector<int32_t> widths;
   size_t recreations = 0;
+  std::string decoder_name;
   bool ended = false;
 };
 
-ChainOutput Decode(const std::vector<EncodedSample>& samples,
+ChainOutput Decode(ComponentFactory& factory,
+                   const std::vector<EncodedSample>& samples,
                    const StreamInfo& info) {
-  DesktopComponentFactory factory;
   const DesktopCapabilityProvider capabilities(
       {}, std::make_shared<SoftwareDecoderProbe>());
   auto tasks = std::make_shared<ManualRunner>();
@@ -177,9 +183,17 @@ ChainOutput Decode(const std::vector<EncodedSample>& samples,
       output.ended = true;
     }
   }
-  output.recreations = (*chain)->GetStats().recreations;
+  const DecoderChainStats stats = (*chain)->GetStats();
+  output.recreations = stats.recreations;
+  output.decoder_name = stats.decoder_name;
   EXPECT_TRUE((*chain)->Stop().ok());
   return output;
+}
+
+ChainOutput Decode(const std::vector<EncodedSample>& samples,
+                   const StreamInfo& info) {
+  DesktopComponentFactory factory;
+  return Decode(factory, samples, info);
 }
 
 ClipStream Load(std::string_view fixture, StreamType type) {
@@ -259,6 +273,34 @@ TEST(DecoderReconfigurationTest, DecodesAnAudioCodecChangeWithoutLosingAudio) {
   EXPECT_EQ(to_aac.audio_frames, aac_alone + opus_alone);
   EXPECT_EQ(to_aac.recreations, 1U);
 }
+
+#if defined(__APPLE__)
+TEST(DecoderReconfigurationTest,
+     ReplacesAVideoToolboxDecoderWithoutLosingFrames) {
+  const VideoToolboxProbe probe;
+  if (!probe.IsHardwareDecodeSupported(CodecId::kH264)) {
+    GTEST_SKIP() << "VideoToolbox has no hardware H.264 decoder";
+  }
+  const ClipStream small = Load(
+      "../../umbra/demux/fixtures/abr_baseline_160x90.mp4", StreamType::kVideo);
+  const ClipStream large = Load(
+      "../../umbra/demux/fixtures/abr_high_320x180.mp4", StreamType::kVideo);
+  ASSERT_FALSE(small.samples.empty());
+  ASSERT_FALSE(large.samples.empty());
+  DesktopDecoderOptions options;
+  options.videotoolbox_frame_wrapper = CoreVideoFrameWrapper();
+  DesktopComponentFactory factory(options,
+                                  std::make_shared<VideoToolboxProbe>());
+
+  const ChainOutput output = Decode(factory, Joined(small, large), small.info);
+
+  EXPECT_TRUE(output.ended);
+  EXPECT_EQ(output.decoder_name, "videotoolbox.h264");
+  EXPECT_EQ(output.recreations, 1U);
+  EXPECT_EQ(output.video_frames, small.samples.size() + large.samples.size());
+  EXPECT_EQ(output.widths, (std::vector<int32_t>{160, 320}));
+}
+#endif
 
 }
 }
