@@ -12799,7 +12799,8 @@ TEST(AdaptiveSourceTest, AudioSwitchReplacesAFullyBufferedPeriod) {
   EXPECT_EQ(samples.back().data.size(), languages.at(1).golden.back().size);
 }
 
-std::vector<AudioLanguage> LoadAudioLanguages(RoutingTransport& transport) {
+template <class Transport>
+std::vector<AudioLanguage> LoadAudioLanguages(Transport& transport) {
   std::vector<AudioLanguage> languages;
   languages.push_back({.id = "en",
                        .fixture = "abr_audio_en.m4a",
@@ -12983,6 +12984,19 @@ class ManualTransport final : public penumbra::HttpTransport {
 
   [[nodiscard]] const std::vector<std::string>& Delivered() const {
     return delivered_;
+  }
+
+  std::string ReleaseNextWithout(std::string_view held) {
+    for (const auto& entry : entries_) {
+      if (!entry->released && !entry->cancelled &&
+          entry->url.find(held) == std::string::npos) {
+        entry->released = true;
+        entry->transport->Pump();
+        delivered_.push_back(entry->url);
+        return entry->url;
+      }
+    }
+    return {};
   }
 
   [[nodiscard]] std::vector<std::string> PendingUrls() const {
@@ -13325,7 +13339,7 @@ class RestartFixture {
         std::make_shared<const manifest::Presentation>(std::move(presentation));
     config.manifest_url = manifest_url;
     config.transport = transport;
-    config.fetch.max_concurrent_requests = 1;
+    config.fetch.max_concurrent_requests = max_concurrent_requests;
     config.buffer.forward_goal_ms = 60000;
     config.abr_policy = std::make_shared<ScriptedAbrPolicy>(sink.get());
     runner_ = config.runner;
@@ -13371,6 +13385,13 @@ class RestartFixture {
 
   void ReleaseAll() {
     ReleaseUntil([] { return false; }, 64);
+  }
+
+  void ReleaseAllWithout(std::string_view held) {
+    for (int guard = 0;
+         guard < 64 && !transport->ReleaseNextWithout(held).empty(); ++guard) {
+      environment_.RunUntilIdle();
+    }
   }
 
   bool SelectVideo(const std::string& id) {
@@ -13435,6 +13456,7 @@ class RestartFixture {
 
   [[nodiscard]] AdaptiveSource* Source() { return source_.get(); }
 
+  int max_concurrent_requests = 1;
   std::shared_ptr<ManualTransport> transport;
   std::shared_ptr<RecordingSink> sink = std::make_shared<RecordingSink>();
 
@@ -15172,6 +15194,266 @@ TEST(AdaptiveSourceRestartTest, ARestartInAGapStartsAtTheBufferedPeriod) {
   const std::vector<penumbra::EncodedSample> samples = fixture.Take(1);
   ASSERT_EQ(samples.size(), 2 * kSwitchFramesPerSegment);
   ExpectRestartedVideo(samples, renditions[1], 2 * kSwitchFramesPerSegment);
+  EXPECT_FALSE(fixture.sink->error.has_value());
+}
+
+std::string InSecondPeriod(std::string xml, std::string_view from,
+                           std::string_view to) {
+  size_t at = xml.find("<Period id='p1'");
+  while ((at = xml.find(from, at)) != std::string::npos) {
+    xml.replace(at, from.size(), to);
+    at += to.size();
+  }
+  return xml;
+}
+
+std::string WithoutInSecondPeriod(std::string xml, std::string_view open,
+                                  std::string_view close) {
+  const size_t begin = xml.find(open, xml.find("<Period id='p1'"));
+  const size_t end = xml.find(close, begin) + close.size();
+  xml.erase(begin, end - begin);
+  return xml;
+}
+
+std::string WithoutSecondPeriodSpanish() {
+  return WithoutInSecondPeriod(AudioSwitchManifest(TwoSwitchPeriods()),
+                               "<AdaptationSet id='a-es'", "</AdaptationSet>");
+}
+
+std::string RenamedSecondPeriodAudio() {
+  return InSecondPeriod(InSecondPeriod(AudioSwitchManifest(TwoSwitchPeriods()),
+                                       "id='a-en'", "id='b-en'"),
+                        "id='a-es'", "id='b-es'");
+}
+
+bool OpenPeriods(RestartFixture& fixture, const std::string& xml,
+                 std::string_view held) {
+  const std::string url = "https://cdn.example/manifest.mpd";
+  auto parsed = manifest::ParseDashMpd(xml, url);
+  if (!parsed.ok()) {
+    ADD_FAILURE() << parsed.status();
+    return false;
+  }
+  if (!fixture.Open(*std::move(parsed), url)) {
+    return false;
+  }
+  fixture.ReleaseAllWithout(held);
+  return fixture.sink->opened;
+}
+
+std::string SelectedAudioOf(RestartFixture& fixture) {
+  std::string id;
+  fixture.Post([&] { id = fixture.Source()->SelectedAudioTrackId(); });
+  return id;
+}
+
+std::string SelectedVideoOf(RestartFixture& fixture) {
+  std::string id;
+  fixture.Post([&] { id = fixture.Source()->SelectedVideoTrackId(); });
+  return id;
+}
+
+struct RestartedAudio {
+  std::vector<penumbra::EncodedSample> samples;
+  std::vector<std::string> requested;
+};
+
+RestartedAudio RestartAudioFromHalfASecond(RestartFixture& fixture) {
+  fixture.Request(kAudioPipelineTrackId, 1);
+  static_cast<void>(fixture.Take(kAudioPipelineTrackId));
+  const size_t delivered = fixture.transport->Delivered().size();
+  EXPECT_TRUE(fixture.Restart(kAudioPipelineTrackId, 500, 8000));
+  fixture.Request(kAudioPipelineTrackId,
+                  kSwitchSegments * kAudioFramesPerSegment);
+  fixture.ReleaseAll();
+  RestartedAudio audio;
+  audio.samples = fixture.Take(kAudioPipelineTrackId);
+  for (const std::string& url : fixture.DeliveredSince(delivered)) {
+    if (url.ends_with(".m4s") && url.find("/a-") != std::string::npos) {
+      audio.requested.push_back(url);
+    }
+  }
+  return audio;
+}
+
+void ExpectAudio(const std::vector<penumbra::EncodedSample>& samples,
+                 const AudioLanguage& first_period,
+                 const AudioLanguage& second_period) {
+  ASSERT_FALSE(samples.empty());
+  size_t last = 0;
+  for (const penumbra::EncodedSample& sample : samples) {
+    const auto pts =
+        penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kNearest);
+    ASSERT_TRUE(pts.has_value());
+    const auto index = static_cast<size_t>(
+        (pts->InMicroseconds() * 48 + 500 * kAudioFrameTicks) /
+        (1000 * kAudioFrameTicks));
+    SCOPED_TRACE(index);
+    const AudioLanguage& language =
+        index < 2 * kAudioFramesPerSegment ? first_period : second_period;
+    EXPECT_EQ(sample.data.size(), language.golden.at(index).size);
+    last = index;
+  }
+  EXPECT_EQ(last, first_period.golden.size() - 1);
+}
+
+std::vector<std::string> AudioSegments(std::string_view first,
+                                       std::string_view second) {
+  std::vector<std::string> urls;
+  urls.reserve(kSwitchSegments);
+  for (size_t segment = 0; segment < kSwitchSegments; ++segment) {
+    urls.push_back(absl::StrCat("https://cdn.example/",
+                                segment < 2 ? first : second, "/", segment,
+                                ".m4s"));
+  }
+  return urls;
+}
+
+class AdaptiveSourceAheadStreamTest : public testing::Test {
+ protected:
+  void SetUp() override {
+    fixture.max_concurrent_requests = 2;
+    ASSERT_EQ(LoadSwitchRenditions(*fixture.transport).size(), 2U);
+    languages = LoadAudioLanguages(*fixture.transport);
+    ASSERT_EQ(languages.size(), 2U);
+  }
+
+  RestartFixture fixture;
+  std::vector<AudioLanguage> languages;
+};
+
+TEST_F(AdaptiveSourceAheadStreamTest,
+       SelectsAListedTrackWhoseRepresentationIdChangesInTheNextPeriod) {
+  ASSERT_TRUE(OpenPeriods(fixture, RenamedSecondPeriodAudio(), "low/1.m4s"));
+  ASSERT_EQ(fixture.DeliveredMatching("a-en/3.m4s").size(), 1U);
+  ASSERT_TRUE(fixture.sink->track_updates.empty());
+  EXPECT_EQ(SelectedAudioOf(fixture), "dash/a-en/a-en");
+
+  ASSERT_TRUE(fixture.SelectAudio("dash/a-es/a-es"));
+  EXPECT_EQ(SelectedAudioOf(fixture), "dash/a-es/a-es");
+  const RestartedAudio audio = RestartAudioFromHalfASecond(fixture);
+
+  EXPECT_EQ(audio.requested, AudioSegments("a-es", "a-es"));
+  ExpectAudio(audio.samples, languages[1], languages[1]);
+  ASSERT_FALSE(fixture.sink->track_updates.empty());
+  const auto& listed = fixture.sink->track_updates.back().audio;
+  ASSERT_EQ(listed.size(), 2U);
+  EXPECT_EQ(listed[1].id, "dash/b-es/b-es");
+  EXPECT_TRUE(listed[1].enabled);
+  EXPECT_EQ(SelectedAudioOf(fixture), "dash/b-es/b-es");
+  EXPECT_FALSE(fixture.sink->error.has_value());
+}
+
+TEST_F(AdaptiveSourceAheadStreamTest,
+       PublishesTheDepartedTrackAsEnabledWhenAudioMovedAheadBeforeOpening) {
+  const std::string url = "https://cdn.example/manifest.mpd";
+  auto parsed = manifest::ParseDashMpd(RenamedSecondPeriodAudio(), url);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  fixture.max_concurrent_requests = 4;
+  ASSERT_TRUE(fixture.Open(*std::move(parsed), url));
+  fixture.ReleaseAllWithout("low/");
+  ASSERT_FALSE(fixture.sink->opened);
+  ASSERT_EQ(fixture.DeliveredMatching("a-en/3.m4s").size(), 1U);
+
+  fixture.ReleaseAllWithout("low/1.m4s");
+  ASSERT_TRUE(fixture.sink->opened);
+  const auto& listed = fixture.sink->description.audio_tracks;
+  ASSERT_EQ(listed.size(), 2U);
+  EXPECT_EQ(listed[0].id, "dash/a-en/a-en");
+  EXPECT_TRUE(listed[0].enabled);
+  EXPECT_FALSE(listed[1].enabled);
+  EXPECT_EQ(SelectedAudioOf(fixture), "dash/a-en/a-en");
+}
+
+TEST_F(AdaptiveSourceAheadStreamTest,
+       SelectsAListedLanguageThatTheNextPeriodDoesNotCarry) {
+  ASSERT_TRUE(OpenPeriods(fixture, WithoutSecondPeriodSpanish(), "low/1.m4s"));
+  ASSERT_EQ(fixture.DeliveredMatching("a-en/3.m4s").size(), 1U);
+
+  ASSERT_TRUE(fixture.SelectAudio("dash/a-es/a-es"));
+  EXPECT_EQ(SelectedAudioOf(fixture), "dash/a-es/a-es");
+  const RestartedAudio audio = RestartAudioFromHalfASecond(fixture);
+
+  EXPECT_EQ(audio.requested, AudioSegments("a-es", "a-en"));
+  ExpectAudio(audio.samples, languages[1], languages[0]);
+  EXPECT_FALSE(fixture.sink->error.has_value());
+}
+
+TEST_F(AdaptiveSourceAheadStreamTest,
+       ReportsTheListedSelectionWhileAudioPlaysAnotherLanguageAhead) {
+  ASSERT_TRUE(OpenPeriods(fixture, WithoutSecondPeriodSpanish(), "/1.m4s"));
+  ASSERT_TRUE(fixture.SelectAudio("dash/a-es/a-es"));
+  fixture.ReleaseAllWithout("low/1.m4s");
+  ASSERT_EQ(fixture.DeliveredMatching("a-en/3.m4s").size(), 1U);
+  EXPECT_EQ(SelectedAudioOf(fixture), "dash/a-es/a-es");
+
+  ASSERT_TRUE(fixture.SelectAudio("dash/a-en/a-en"));
+  EXPECT_EQ(SelectedAudioOf(fixture), "dash/a-en/a-en");
+  const RestartedAudio audio = RestartAudioFromHalfASecond(fixture);
+
+  EXPECT_EQ(audio.requested, AudioSegments("a-en", "a-en"));
+  ExpectAudio(audio.samples, languages[0], languages[0]);
+  EXPECT_FALSE(fixture.sink->error.has_value());
+}
+
+TEST_F(AdaptiveSourceAheadStreamTest,
+       SelectsFromALaterListWhileAudioHasReturnedToAnEarlierPeriod) {
+  ASSERT_TRUE(OpenPeriods(fixture, RenamedSecondPeriodAudio(), "nothing held"));
+  ASSERT_FALSE(fixture.sink->track_updates.empty());
+  ASSERT_EQ(fixture.sink->track_updates.back().audio.front().id,
+            "dash/b-en/b-en");
+  ASSERT_TRUE(fixture.SelectAudio("dash/b-es/b-es"));
+  fixture.Request(kAudioPipelineTrackId, 1);
+  ASSERT_TRUE(fixture.Restart(kAudioPipelineTrackId, 500, 8000));
+  EXPECT_EQ(SelectedAudioOf(fixture), "dash/b-es/b-es");
+
+  ASSERT_TRUE(fixture.SelectAudio("dash/b-en/b-en"));
+  EXPECT_EQ(SelectedAudioOf(fixture), "dash/b-en/b-en");
+  const RestartedAudio audio = RestartAudioFromHalfASecond(fixture);
+
+  EXPECT_EQ(audio.requested, AudioSegments("a-en", "a-en"));
+  ExpectAudio(audio.samples, languages[0], languages[0]);
+  EXPECT_FALSE(fixture.sink->error.has_value());
+}
+
+TEST_F(AdaptiveSourceAheadStreamTest,
+       SelectsAListedVideoRepresentationThatTheNextPeriodDoesNotCarry) {
+  const std::vector<SwitchRendition> renditions =
+      LoadSwitchRenditions(*fixture.transport);
+  const std::string xml = WithoutInSecondPeriod(
+      AudioSwitchManifest(TwoSwitchPeriods(), {"low", "high"}, {"en"}),
+      "<Representation id='high'", "</Representation>");
+  ASSERT_TRUE(OpenPeriods(fixture, xml, "a-en/1.m4s"));
+  ASSERT_EQ(fixture.DeliveredMatching("low/3.m4s").size(), 1U);
+  ASSERT_TRUE(fixture.sink->track_updates.empty());
+  fixture.Request(kVideoPipelineTrackId, 1);
+  static_cast<void>(fixture.Take(kVideoPipelineTrackId));
+  const size_t delivered = fixture.transport->Delivered().size();
+
+  ASSERT_TRUE(fixture.SelectVideo("dash/v/high"));
+  EXPECT_EQ(SelectedVideoOf(fixture), "dash/v/high");
+  ASSERT_TRUE(fixture.Restart(kVideoPipelineTrackId, 2000, 8000));
+  fixture.Request(kVideoPipelineTrackId, 3 * kSwitchFramesPerSegment);
+  fixture.ReleaseAll();
+
+  const std::vector<penumbra::EncodedSample> samples =
+      fixture.Take(kVideoPipelineTrackId);
+  ASSERT_EQ(samples.size(), 3 * kSwitchFramesPerSegment);
+  const auto boundary =
+      samples.begin() + static_cast<std::ptrdiff_t>(kSwitchFramesPerSegment);
+  ExpectRestartedVideo({samples.begin(), boundary}, renditions[1],
+                       kSwitchFramesPerSegment);
+  ExpectRestartedVideo({boundary, samples.end()}, renditions[0],
+                       2 * kSwitchFramesPerSegment);
+  std::vector<std::string> media;
+  for (const std::string& url : fixture.DeliveredSince(delivered)) {
+    if (url.find("/a-") == std::string::npos && url.ends_with(".m4s")) {
+      media.push_back(url);
+    }
+  }
+  EXPECT_EQ(media, (std::vector<std::string>{"https://cdn.example/high/1.m4s",
+                                             "https://cdn.example/low/2.m4s",
+                                             "https://cdn.example/low/3.m4s"}));
   EXPECT_FALSE(fixture.sink->error.has_value());
 }
 
