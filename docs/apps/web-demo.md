@@ -137,3 +137,25 @@ sRGB with one.
 
 The playground exports source patches. The runtime theme format is defined by
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md).
+
+### Theme checker
+
+**Check a theme** takes a theme folder or a `.lux` bundle and lists the diagnostics for it. The files stay in the
+browser. **Check as an official theme** has the effect of `lux-theme check --strict`.
+
+The checker is a separate WebAssembly module, `lux_theme_check`, built from `web/theme_check_entry.cc` and
+`umbra::theme`, so it shares its rules with `lux-theme check` and the player. It loads when the first theme is chosen
+and does not add to the player binary. One thing differs from the command: the browser build has no font sanitiser,
+so it reports `font_sanitiser_unavailable` for each declared font, leaves the font files unchecked and does not apply
+the byte limit on the fonts of an official theme.
+
+The `web_theme_check_wasm_test` test runs every case of the
+[theme corpus](../architecture/theme-bundle.md#conformance-corpus) through the module. The Pages workflow builds the
+module with the engine. A local build takes it from a WebAssembly build directory, and says that checking is not
+available when `--checker` is absent:
+
+```sh
+cmake --preset wasm-release
+cmake --build --preset wasm-release --target lux_theme_check
+node tools/site/playground/build.mjs --output <directory> --checker build/wasm-release/web
+```

@@ -366,6 +366,7 @@ if(LUX_PORT STREQUAL "desktop")
 endif()
 add_subdirectory(penumbra_protocol)
 add_subdirectory(penumbra_reference_player)
+add_subdirectory(penumbra_android)
 add_subdirectory(penumbra_web)
 
 add_subdirectory(umbra/base)

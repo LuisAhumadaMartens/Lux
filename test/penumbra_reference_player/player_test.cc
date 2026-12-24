@@ -32,6 +32,7 @@
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/encoded_sample.h"
+#include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/fallback_demuxer.h"
 #include "penumbra/interface/http_transport.h"
@@ -59,6 +60,7 @@ struct VideoSinkLog {
   std::vector<std::string> calls;
   std::vector<VideoInfo> infos;
   std::vector<DisplaySettings> displays;
+  FrameSampling sampling = FrameSampling::kNone;
 };
 
 class TestVideoSink final : public VideoSink {
@@ -100,6 +102,9 @@ class TestVideoSink final : public VideoSink {
   }
   [[nodiscard]] DisplayBox GetDisplayBox() const override {
     return display_ != nullptr ? *display_ : DisplayBox{};
+  }
+  [[nodiscard]] FrameSampling GetFrameSampling() const override {
+    return log_ != nullptr ? log_->sampling : FrameSampling::kNone;
   }
 
  private:
@@ -1942,6 +1947,71 @@ TEST_F(ReferenceOutputConditionsTest, TheDisplayBoxFollowsTheVideoSink) {
   port_.display = {.width = 0, .height = 0};
   EXPECT_EQ(Output().display_width, 0);
   EXPECT_EQ(Output().display_height, 0);
+  Stop();
+}
+
+TEST_F(ReferenceOutputConditionsTest, FrameSamplingFollowsTheVideoSink) {
+  streams_ = {VideoOfHeight(1080)};
+  Create();
+  const auto sampling = [&] {
+    FrameSampling result = FrameSampling::kNone;
+    Run([&] {
+      auto snapshot = player_->GetSnapshot();
+      ASSERT_TRUE(snapshot.ok()) << snapshot.status();
+      result = snapshot->frame_sampling;
+    });
+    return result;
+  };
+  EXPECT_EQ(sampling(), FrameSampling::kNone);
+  port_.video_sink.sampling = FrameSampling::kEveryFrame;
+  EXPECT_EQ(sampling(), FrameSampling::kEveryFrame);
+  port_.video_sink.sampling = FrameSampling::kThrottled;
+  EXPECT_EQ(sampling(), FrameSampling::kThrottled);
+  Stop();
+}
+
+TEST_F(ReferenceOutputConditionsTest, AProtectedLoadNeverReportsFrameSampling) {
+  StreamConfig protected_video = VideoOfHeight(1080);
+  protected_video.encryption_scheme = EncryptionScheme::kCenc;
+  streams_ = {protected_video};
+  Create();
+  port_.video_sink.sampling = FrameSampling::kEveryFrame;
+  Run([&] {
+    auto snapshot = player_->GetSnapshot();
+    ASSERT_TRUE(snapshot.ok()) << snapshot.status();
+    EXPECT_EQ(snapshot->frame_sampling, FrameSampling::kNone);
+  });
+  Stop();
+}
+
+TEST_F(ReferenceOutputConditionsTest, AProtectedLoadIsNeverGivenAnAmbientFill) {
+  StreamConfig protected_video = VideoOfHeight(1080);
+  protected_video.encryption_scheme = EncryptionScheme::kCenc;
+  streams_ = {protected_video};
+  Create();
+  Run([&] {
+    EXPECT_TRUE(
+        player_->SetDisplaySettings({.fill = {.mode = VideoFillMode::kAmbient}})
+            .ok());
+  });
+  ASSERT_FALSE(port_.video_sink.displays.empty());
+  for (const DisplaySettings& display : port_.video_sink.displays) {
+    EXPECT_EQ(display.fill.mode, VideoFillMode::kSolid);
+  }
+  Stop();
+}
+
+TEST_F(ReferenceOutputConditionsTest, AClearLoadKeepsTheAmbientFill) {
+  streams_ = {VideoOfHeight(1080)};
+  Create();
+  Run([&] {
+    EXPECT_TRUE(
+        player_->SetDisplaySettings({.fill = {.mode = VideoFillMode::kAmbient}})
+            .ok());
+  });
+  ASSERT_FALSE(port_.video_sink.displays.empty());
+  EXPECT_EQ(port_.video_sink.displays.back().fill.mode,
+            VideoFillMode::kAmbient);
   Stop();
 }
 

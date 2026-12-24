@@ -92,6 +92,16 @@ template <typename Player>
   return line;
 }
 
+[[nodiscard]] inline std::string FormatThemeEvidence(std::string_view theme,
+                                                     std::string_view layout) {
+  std::string line = R"({"kind":"theme","theme":)";
+  AppendEvidenceText(line, theme);
+  line += R"(,"layout":)";
+  AppendEvidenceText(line, layout);
+  line.push_back('}');
+  return line;
+}
+
 [[nodiscard]] inline std::string FormatWarningEvidence(
     const umbra::base::ErrorDetail& detail, std::int64_t elapsed_ms) {
   std::string line = R"({"kind":"warning")";

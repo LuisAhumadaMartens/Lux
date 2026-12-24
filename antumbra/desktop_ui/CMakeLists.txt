@@ -15,6 +15,7 @@ add_library(antumbra_desktop_ui STATIC
   animation.cc
   caption_fonts.cc
   compose.cc
+  desktop_theme.cc
   desktop_ui.cc
   desktop_window.cc
   draw_list.cc
@@ -31,6 +32,7 @@ add_library(antumbra_desktop_ui STATIC
   overlay_builder.cc
   strings.cc
   style.cc
+  system_fallback.cc
   text_shaper.cc
   text_wrap.cc
   "${_font_source}")
@@ -47,7 +49,8 @@ target_link_libraries(antumbra_desktop_ui
     umbra::player
     umbra::ui
     umbra::player_ui
-    umbra::theme
+    umbra::theme_icons
+    umbra::theme_runtime
     penumbra::desktop_port
     SDL3::SDL3
     absl::status
@@ -56,6 +59,7 @@ target_link_libraries(antumbra_desktop_ui
     umbra::base
     umbra::caption_layout
     umbra::caption_preferences
+    umbra::embedded_themes
     umbra::settings
     umbra::text_analysis
     umbra::observability

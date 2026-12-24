@@ -18,3 +18,5 @@ rootProject.name = "lux-android"
 
 include(":core", ":compose", ":ima", ":sample")
 project(":sample").projectDir = file("../apps/android-sample")
+include(":penumbra-network-tests")
+project(":penumbra-network-tests").projectDir = file("../../test/penumbra_android/instrumented")
