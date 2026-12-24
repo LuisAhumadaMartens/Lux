@@ -4732,11 +4732,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     std::vector<demux::TimedMetadataItem>& held =
         held_metadata_.at(static_cast<size_t>(kind));
-    if (AwaitsShift(kind) && held.size() < kMaxHeldTimedMetadata) {
+    if (!AwaitsShift(kind)) {
+      DeliverTimedMetadata(kind, std::move(item));
+    } else if (held.size() < kMaxHeldTimedMetadata) {
       held.push_back(std::move(item));
-      return;
     }
-    DeliverTimedMetadata(kind, std::move(item));
   }
 
   bool AwaitsShift(fetch::StreamKind kind) const {

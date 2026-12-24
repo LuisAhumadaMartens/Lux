@@ -4116,7 +4116,8 @@ Fmp4Playback PlayHlsFmp4WithEditedVideo(
     manifest::PresentationType type,
     std::optional<std::int64_t> late_start_ticks = std::nullopt,
     std::int64_t shared_delay_ms = 0,
-    std::shared_ptr<ProgressiveTextObserver> observer = nullptr) {
+    std::shared_ptr<ProgressiveTextObserver> observer = nullptr,
+    int metadata_count = 1) {
   demux::test::TrackSpec video;
   video.id = 1;
   video.timescale = 30000;
@@ -4146,10 +4147,14 @@ Fmp4Playback PlayHlsFmp4WithEditedVideo(
   spec.fragments = 1;
   spec.samples_per_fragment = 8;
   if (observer != nullptr) {
-    spec.boxes_before_fragment[0] = demux::test::EmsgV1(
-        "https://aomedia.org/emsg/ID3", "", video.timescale,
-        static_cast<std::uint64_t>(late_start_ticks.value_or(0)), 0, 1,
-        {'I', 'D', '3', 4, 0});
+    for (int index = 0; index < metadata_count; ++index) {
+      const auto box = demux::test::EmsgV1(
+          "https://aomedia.org/emsg/ID3", "", video.timescale,
+          static_cast<std::uint64_t>(late_start_ticks.value_or(0)), 0,
+          static_cast<std::uint32_t>(index + 1), {'I', 'D', '3', 4, 0});
+      auto& boxes = spec.boxes_before_fragment[0];
+      boxes.insert(boxes.end(), box.begin(), box.end());
+    }
   }
   const demux::test::FragmentedFile file = demux::test::BuildFragmented(spec);
   const auto split = static_cast<std::ptrdiff_t>(file.init_size);
@@ -4250,6 +4255,14 @@ TEST(AdaptiveSourceTest, HlsFmp4MetadataAheadOfTheFirstSampleIsRebasedWithIt) {
       manifest::PresentationType::kStatic, 30000 * 100, 0, observer);
   ASSERT_EQ(played.video.size(), 8U);
   EXPECT_EQ(observer->times_us, std::vector<std::int64_t>{0});
+}
+
+TEST(AdaptiveSourceTest, HlsFmp4MetadataBeyondTheHoldLimitIsDropped) {
+  auto observer = std::make_shared<MetadataTimes>();
+  const Fmp4Playback played = PlayHlsFmp4WithEditedVideo(
+      manifest::PresentationType::kStatic, 30000 * 100, 0, observer, 65);
+  ASSERT_EQ(played.video.size(), 8U);
+  EXPECT_EQ(observer->times_us, std::vector<std::int64_t>(64, 0));
 }
 
 TEST(AdaptiveSourceTest, HlsFmp4VodDropsAnEmptyEditThatEveryTrackShares) {

@@ -328,8 +328,8 @@ segment, using the DTS when it is present, and the resulting shift also removes 
 placed at the start of its segment in the same way. The shift is remembered for the sequence, so later segments of
 the same sequence, and segments fetched again after a seek, use it unchanged. Timed metadata and text samples use the
 shift but never establish it. Timed metadata that the demuxer delivers before the first sample of a segment whose shift
-is still unknown is held, up to 64 items, and delivered once that sample has established it. DASH presentations are not
-rebased, because their period timeline mapping already does this.
+is still unknown is held and delivered once that sample has established it. At most 64 items are held, and later ones
+are dropped. DASH presentations are not rebased, because their period timeline mapping already does this.
 
 The shift is measured on the timestamp that the container states, not on the
 one the demuxer delivers. The MP4 demuxer shifts every sample of a track by the
