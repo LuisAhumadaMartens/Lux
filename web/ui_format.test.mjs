@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { uiLocaleDirections, uiStrings } from "./generated/ui_strings.mjs";
-import { formatClock, formatMessage, resolveUiLocale, uiDirection, uiString } from "./ui_format.mjs";
+import { formatClock, formatMessage, resolveUiLocale, uiDirection, uiString , videoFillCss } from "./ui_format.mjs";
 
 test("plain arguments are substituted", () => {
   assert.equal(formatMessage("Ad {index} of {count}", { index: 2, count: 3 }), "Ad 2 of 3");
@@ -67,4 +67,14 @@ test("clock text covers minutes, hours and invalid input", () => {
   assert.equal(formatClock(3725), "1:02:05");
   assert.equal(formatClock(Number.NaN), "0:00");
   assert.equal(formatClock(-4), "0:00");
+});
+
+test("a video fill maps a token reference to its CSS variable and keeps a hex colour", () => {
+  assert.equal(videoFillCss("{player.video.backdrop}"), "var(--lux-player-video-backdrop)");
+  assert.equal(videoFillCss("{color.surface.ad_band}"), "var(--lux-color-surface-ad_band)");
+  assert.equal(videoFillCss("#102030"), "#102030");
+  assert.equal(videoFillCss("#10203040"), "#10203040");
+  for (const bad of ["", "red", "#123", "{player}", "{Player.video}", "url(x)", 7, undefined]) {
+    assert.equal(videoFillCss(bad), null);
+  }
 });

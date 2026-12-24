@@ -54,6 +54,7 @@
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
 #include "umbra/player/tracks.h"
+#include "umbra/player/video_fill.h"
 #include "umbra/settings/platform.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
@@ -317,6 +318,65 @@ TEST_F(PlayerTest, VideoFitAppliesAtLoadAndWhilePlaying) {
   Open();
   ASSERT_NE(Fake(), nullptr);
   EXPECT_EQ(Fake()->Config().display.fit, penumbra::VideoFit::kStretch);
+}
+
+TEST_F(PlayerTest, VideoFillAppliesAtLoadAndWhilePlaying) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.color", std::string("#336699"))
+                     .has_value());
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.fill.mode,
+            penumbra::VideoFillMode::kSolid);
+  EXPECT_EQ(Fake()->Config().display.fill.colour,
+            (penumbra::VideoColour{
+                .red = 0x33, .green = 0x66, .blue = 0x99, .alpha = 255}));
+  EXPECT_TRUE(Fake()->DisplayUpdates().empty());
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.color", std::string("#ff000080"))
+                     .has_value());
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.mode", std::string("ambient"))
+                     .has_value());
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 1U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kAmbient);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.colour,
+            (penumbra::VideoColour{
+                .red = 255, .green = 0, .blue = 0, .alpha = 0x80}));
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fit, penumbra::VideoFit::kContain);
+}
+
+TEST_F(PlayerTest, ATokenFillFollowsTheColourTokensTheThemeShares) {
+  Create();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.fill.colour, penumbra::VideoColour{});
+
+  const penumbra::VideoColour teal{
+      .red = 0, .green = 128, .blue = 128, .alpha = 255};
+  Do([&] {
+    internal::SetColourTokens(*player_, {{"player.video.backdrop", teal}});
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 1U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.colour, teal);
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.color", std::string("{color.other}"))
+                     .has_value());
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 2U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.colour,
+            penumbra::VideoColour{});
 }
 
 TEST_F(PlayerTest, FramesTheRendererDroppedReachTheStatistics) {

@@ -50,6 +50,7 @@ enum class Operation : int {
   kPauseAudio = 23,
   kHasPendingAudioFrames = 24,
   kSetCanvasFit = 25,
+  kSetCanvasFill = 26,
 };
 
 EM_JS(int, FrameCall, (int op, uint32_t a, uint32_t b, uint32_t c, uint32_t d),
@@ -85,6 +86,16 @@ EM_JS(double, ReadAudioContextTime, (uint32_t core),
       { return Module.LuxFrameOutputs.audioContextTime(core >>> 0); });
 
 int KindOf(StreamType type) { return type == StreamType::kVideo ? 0 : 1; }
+
+uint32_t PackColour(const VideoColour& colour) {
+  constexpr int kRedShift = 24;
+  constexpr int kGreenShift = 16;
+  constexpr int kBlueShift = 8;
+  return (static_cast<uint32_t>(colour.red) << kRedShift) |
+         (static_cast<uint32_t>(colour.green) << kGreenShift) |
+         (static_cast<uint32_t>(colour.blue) << kBlueShift) |
+         static_cast<uint32_t>(colour.alpha);
+}
 
 absl::Status StatusOfDecode(int status) {
   switch (status) {
@@ -277,6 +288,10 @@ class Canvas final : public CanvasDriver {
       fit_ = request.fit;
       Call(Operation::kSetCanvasFit, core_, static_cast<uint32_t>(fit_));
     }
+    if (request.fill != fill_) {
+      fill_ = request.fill;
+      Call(Operation::kSetCanvasFill, core_, PackColour(fill_));
+    }
     if (Call(Operation::kDrawCanvas, core_, request.frame,
              static_cast<uint32_t>(request.display_width),
              static_cast<uint32_t>(request.display_height)) == 0) {
@@ -309,6 +324,7 @@ class Canvas final : public CanvasDriver {
   std::shared_ptr<FrameOutput> output_;
   std::shared_ptr<CanvasDriverSink> sink_;
   VideoFit fit_ = VideoFit::kContain;
+  VideoColour fill_;
   uint32_t core_ = 0;
   Canvas* next_ = nullptr;
 };

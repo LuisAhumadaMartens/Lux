@@ -59,6 +59,9 @@ Pressed control surface.
 \var lux::design_tokens::TokenId::kColorFocusRing
 Visible keyboard and D-pad focus indicator on base and elevated surfaces.
 
+\var lux::design_tokens::TokenId::kColorSurfaceBackdrop
+Opaque backdrop behind the picture where the picture does not cover the player box.
+
 \var lux::design_tokens::TokenId::kColorSurfaceBase
 Primary player surface.
 
@@ -190,6 +193,9 @@ Played seekbar track color.
 
 \var lux::design_tokens::TokenId::kPlayerSeekbarTrack
 Unplayed seekbar track.
+
+\var lux::design_tokens::TokenId::kPlayerVideoBackdrop
+Colour of the solid video fill, and the fallback of the ambient fill, behind the letterboxed picture.
 
 \var lux::design_tokens::TokenId::kRadiusLarge
 Large panel corner radius.
