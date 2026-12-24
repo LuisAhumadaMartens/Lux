@@ -27,6 +27,7 @@
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
 namespace {
@@ -207,6 +208,15 @@ TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {
         Open(data, entries, Palette::kRec2020);
     ASSERT_NE(wide, nullptr) << Describe(diagnostics_);
     EXPECT_EQ(wide->SrgbColours(), colours) << entries.front();
+    ThemeAmbientFilters filters;
+    for (const auto& [name, stack] : resolved->filters) {
+      const PortFilterStack port = ToVideoFilterStack(stack, Palette::kSrgb);
+      if (!port.blur_radius_px.has_value()) {
+        filters.emplace(name, port.filter);
+      }
+    }
+    ASSERT_FALSE(filters.empty());
+    EXPECT_EQ(wide->AmbientFilters(), filters) << entries.front();
   }
 }
 

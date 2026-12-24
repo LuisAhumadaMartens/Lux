@@ -17,15 +17,24 @@ class Player;
 namespace internal {
 
 using ColourTokens = std::map<std::string, penumbra::VideoColour, std::less<>>;
+using AmbientFilters =
+    std::map<std::string, penumbra::VideoFilterStack, std::less<>>;
+
+struct ThemePaint {
+  ColourTokens colours;
+  AmbientFilters ambient_filters;
+};
 
 [[nodiscard]] std::optional<penumbra::VideoColour> ParseHexColour(
     std::string_view text);
 
 [[nodiscard]] penumbra::VideoFill ResolveVideoFill(
     settings::UiVideoFillMode mode, std::string_view colour,
-    const ColourTokens& tokens);
+    std::string_view filter, const ThemePaint& paint);
 
-void SetColourTokens(Player& player, ColourTokens tokens);
+void SetThemePaint(Player& player, ThemePaint paint);
+
+void SetDecorationReduced(Player& player, bool reduced);
 
 }
 
