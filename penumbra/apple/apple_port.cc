@@ -23,11 +23,13 @@
 #include "penumbra/apple/audio_session_controller.h"
 #include "penumbra/apple/avplayer_url_player.h"
 #include "penumbra/apple/capability_provider.h"
+#include "penumbra/apple/caption_preferences.h"
 #include "penumbra/apple/http_byte_stream_provider.h"
 #include "penumbra/apple/sample_buffer_player.h"
 #include "penumbra/apple/sample_buffer_session.h"
 #include "penumbra/apple/system_platform_probe.h"
 #include "penumbra/apple/url_session_http_transport.h"
+#include "penumbra/apple/video_output.h"
 #include "penumbra/interface/callback_dispatcher.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
@@ -163,6 +165,7 @@ class LeasedPlayer final : public Player {
   }
 
   [[nodiscard]] CFTypeRef DisplayLayer() const { return layer_.Get(); }
+  [[nodiscard]] Player& Wrapped() { return *player_; }
 
   absl::Status WriteSamples(SeekTicket ticket, uint32_t track_id,
                             std::span<const EncodedSample> samples) override {
@@ -229,15 +232,17 @@ class ApplePort final : public Port {
       : options_(std::move(options)),
         transport_(std::move(transport)),
         capabilities_(options_.probe),
-        http_provider_(std::make_shared<HttpByteStreamProvider>(
-            transport_, options_.http)) {}
+        http_provider_(std::make_shared<HttpByteStreamProvider>(transport_,
+                                                                options_.http)),
+        caption_preferences_(options_.caption_display) {}
 
   absl::StatusOr<PortLimits> GetLimits() const override {
     const PortCallScope scope;
     return PortLimits{.api_version = kApiVersion,
                       .max_players = 1,
                       .truncation_guard = std::nullopt,
-                      .may_refuse_start = false};
+                      .may_refuse_start = false,
+                      .playback_rates = {}};
   }
 
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(
@@ -262,6 +267,7 @@ class ApplePort final : public Port {
       return session.status();
     }
     const LayerHandle probe((*session)->DisplayLayer());
+    video_output_.Show(probe.Get());
     SampleBufferPlayerDependencies dependencies{
         .session = *std::move(session),
         .control = control_runner_,
@@ -357,7 +363,7 @@ class ApplePort final : public Port {
       std::string_view name_hint) const override {
     static_cast<void>(window);
     static_cast<void>(name_hint);
-    return FallbackProbe{.supported = false, .container = {}};
+    return absl::UnimplementedError("the Apple port has no fallback demuxer");
   }
 
   absl::StatusOr<std::unique_ptr<FallbackDemuxer>> OpenFallbackDemuxer(
@@ -380,12 +386,12 @@ class ApplePort final : public Port {
 
   [[nodiscard]] absl::StatusOr<CaptionPreferences> GetCaptionPreferences()
       const override {
-    return CaptionPreferences{};
+    return caption_preferences_.Get();
   }
 
   absl::Status SetCaptionPreferencesObserver(
       std::shared_ptr<CaptionPreferencesObserver> observer) override {
-    caption_observer_ = std::move(observer);
+    caption_preferences_.SetObserver(std::move(observer));
     return absl::OkStatus();
   }
 
@@ -398,8 +404,20 @@ class ApplePort final : public Port {
       UrlPlayerConfig config,
       std::shared_ptr<PlayerCallbacks> callbacks) override {
     const PortCallScope scope;
-    return options_.url_player_provider->CreateUrlPlayer(std::move(config),
-                                                         std::move(callbacks));
+    auto player = options_.url_player_provider->CreateUrlPlayer(
+        std::move(config), std::move(callbacks));
+    if (player.ok()) {
+      if (const auto* system =
+              dynamic_cast<const AvPlayerUrlPlayer*>(player->get())) {
+        video_output_.Show(system->VideoLayer());
+      }
+    }
+    return player;
+  }
+
+  absl::Status SetVideoOutput(void* native_window) override {
+    const PortCallScope scope;
+    return video_output_.SetHost(native_window);
   }
 
   [[nodiscard]] BufferBudgets GetBufferBudgets() const override {
@@ -451,7 +469,8 @@ class ApplePort final : public Port {
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
   std::shared_ptr<ControlTaskRunner> control_runner_;
   std::weak_ptr<int> lease_;
-  std::shared_ptr<CaptionPreferencesObserver> caption_observer_;
+  AppleCaptionPreferences caption_preferences_;
+  VideoOutput video_output_;
   std::shared_ptr<MemoryPressureObserver> memory_pressure_observer_;
 };
 
@@ -467,6 +486,9 @@ absl::StatusOr<std::unique_ptr<Port>> CreateApplePort(
   }
   if (!options.probe) {
     options.probe = MakeSystemPlatformProbe();
+  }
+  if (!options.caption_display) {
+    options.caption_display = MakeSystemCaptionDisplaySource();
   }
   if (!options.url_player_provider) {
     options.url_player_provider = std::make_shared<AvPlayerUrlPlayerProvider>();
@@ -489,6 +511,15 @@ absl::StatusOr<std::unique_ptr<Port>> CreateApplePort(
 CFTypeRef GetApplePlayerDisplayLayer(const Player& player) {
   const auto* leased = dynamic_cast<const LeasedPlayer*>(&player);
   return leased != nullptr ? leased->DisplayLayer() : nullptr;
+}
+
+absl::Status InjectApplePlayerErrorForTesting(Player& player, PortError error) {
+  auto* const leased = dynamic_cast<LeasedPlayer*>(&player);
+  if (leased == nullptr) {
+    return absl::InvalidArgumentError("not a player of the Apple port");
+  }
+  return InjectSampleBufferPlayerErrorForTesting(leased->Wrapped(),
+                                                 std::move(error));
 }
 
 }

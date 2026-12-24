@@ -6,8 +6,10 @@ FOUNDATION_JOBS = ("changes", "actionlint", "attribution", "settings",
                    "conformance", "compatibility")
 PATH_JOBS = {
     "cxx": ("format",),
-    "tokens": ("tokens", "tokens_swift", "tokens_validate"),
+    "tokens": ("tokens", "tokens_swift", "tokens_validate", "themes_official"),
     "site": ("prose", "site"),
+    "shaders": ("shaders",),
+    "parser_perf": ("parser-instructions",),
 }
 FULL_PATH_JOBS = {
     "cxx": ("tidy", "build", "sanitizers", "fuzz", "windows"),
@@ -16,11 +18,15 @@ FULL_PATH_JOBS = {
     "cpp_reference": ("cpp-reference",),
 }
 FULL_JOBS = ("licence", "conformance-remote")
+REDUCED_PULL_REQUEST_JOBS = {
+    "gcc": ("gcc-pull-request",),
+}
 
 
 def validation_error(needs, event=""):
     outputs = needs.get("changes", {}).get("outputs", {})
-    for flag in {"full_ci", *PATH_JOBS, *FULL_PATH_JOBS}:
+    for flag in {"full_ci", *PATH_JOBS, *FULL_PATH_JOBS,
+                 *REDUCED_PULL_REQUEST_JOBS}:
         if outputs.get(flag) not in ("true", "false"):
             return f"Missing or invalid change classification for {flag}."
 
@@ -31,6 +37,9 @@ def validation_error(needs, event=""):
         selected.update(dict.fromkeys(jobs, outputs[flag] == "true"))
     for flag, jobs in FULL_PATH_JOBS.items():
         selected.update(dict.fromkeys(jobs, full and outputs[flag] == "true"))
+    reduced = event == "pull_request" and not full
+    for flag, jobs in REDUCED_PULL_REQUEST_JOBS.items():
+        selected.update(dict.fromkeys(jobs, reduced and outputs[flag] == "true"))
     if event == "pull_request":
         selected["wasm"] = True
 

@@ -1,6 +1,6 @@
 package cat.lux
 
-enum class ErrorCode(val code: Int) {
+public enum class ErrorCode(public val code: Int) {
   NetworkTimeout(1001),
   NetworkAccessDenied(1002),
   NetworkRequestFailed(1003),

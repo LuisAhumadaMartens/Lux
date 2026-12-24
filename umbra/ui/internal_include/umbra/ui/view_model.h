@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "umbra/base/error_catalogue.h"
+#include "umbra/theme/layout.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 
@@ -102,6 +103,70 @@ struct AnnouncementsSection {
                          const AnnouncementsSection&) = default;
 };
 
+struct LayoutItemView {
+  theme::LayoutItemKind kind = theme::LayoutItemKind::kSpacer;
+  std::string slot;
+  bool grow = false;
+  std::vector<ControlId> controls;
+  friend bool operator==(const LayoutItemView&,
+                         const LayoutItemView&) = default;
+};
+
+struct LayoutRowView {
+  std::vector<LayoutItemView> items;
+  friend bool operator==(const LayoutRowView&, const LayoutRowView&) = default;
+};
+
+struct LayoutRegionView {
+  std::string name;
+  std::string surface;
+  std::vector<LayoutRowView> rows;
+  friend bool operator==(const LayoutRegionView&,
+                         const LayoutRegionView&) = default;
+};
+
+struct LayoutSection {
+  std::uint64_t version = 0;
+  bool active = false;
+  std::string name;
+  std::vector<LayoutRegionView> regions;
+  std::vector<ControlId> ad_band;
+  friend bool operator==(const LayoutSection&, const LayoutSection&) = default;
+};
+
+struct ProgressSection {
+  std::uint64_t version = 0;
+  bool visible = false;
+  bool awake = false;
+  ProgressRest rest = ProgressRest::kBuffered;
+  ProgressWake wake = ProgressWake::kAlways;
+  std::int64_t proximity_px = 24;
+  ProgressKnob knob = ProgressKnob::kAlways;
+  ProgressSegments segments = ProgressSegments::kNone;
+  ProgressPreview preview = ProgressPreview::kTime;
+  IdleMode idle = IdleMode::kHidden;
+  TimeMode time_mode = TimeMode::kElapsedTotal;
+  bool time_toggle = false;
+  friend bool operator==(const ProgressSection&,
+                         const ProgressSection&) = default;
+};
+
+struct AnimationLoop {
+  AnimationSlot slot = AnimationSlot::kLoading;
+  bool static_icon = false;
+  bool reduced = false;
+  friend bool operator==(const AnimationLoop&, const AnimationLoop&) = default;
+};
+
+struct AnimationSection {
+  std::uint64_t version = 0;
+  bool give_way = false;
+  std::vector<AnimationStart> starts;
+  std::vector<AnimationLoop> loops;
+  friend bool operator==(const AnimationSection&,
+                         const AnimationSection&) = default;
+};
+
 enum class PlaybackPhase {
   kIdle,
   kLoading,
@@ -155,12 +220,25 @@ struct ViewModel {
   FocusSection focus;
   AnnouncementsSection announcements;
   ModesSection modes;
+  LayoutSection layout;
+  ProgressSection progress;
+  AnimationSection animations;
 };
 
 [[nodiscard]] std::vector<ControlView> DeriveControls(const UiState& state,
                                                       const UiConfig& config);
 [[nodiscard]] std::vector<FocusEdges> BuildFocusEdges(
     const std::vector<ControlView>& controls, bool control_bar_rtl);
+[[nodiscard]] std::vector<FocusEdges> BuildFocusEdges(
+    const std::vector<ControlView>& controls, const UiConfig& config);
+[[nodiscard]] std::size_t ControlOrderIndex(
+    const std::vector<std::string>& control_order, std::string_view name);
+[[nodiscard]] LayoutSection PlaceLayout(
+    const theme::ThemeLayout& layout, const std::vector<ControlView>& controls,
+    const std::vector<std::string>& control_order);
+[[nodiscard]] std::vector<FocusEdges> BuildLayoutFocusEdges(
+    const LayoutSection& layout, const std::vector<ControlView>& controls,
+    bool control_bar_rtl);
 [[nodiscard]] std::optional<ControlId> NearestFocusable(
     const std::vector<ControlView>& controls, ControlId from);
 [[nodiscard]] const ControlView* FindControl(

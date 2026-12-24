@@ -2,9 +2,7 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <deque>
 #include <map>
 #include <memory>
@@ -18,20 +16,24 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_join.h"
+#include "animation_spec.h"
 #include "json_access.h"
 #include "manifest_internal.h"
-#include "penumbra/interface/port_types.h"
 #include "resolver_internal.h"
 #include "umbra/base/json.h"
+#include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/default_icons.h"
+#include "umbra/theme/layout.h"
 #include "umbra/theme/manifest.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
 namespace {
+
+constexpr size_t kMaxAliasReferences = 4096;
 
 constexpr std::array<std::string_view, 5> kAxes = {
     "scheme", "contrast", "density", "motion", "dynamic-range"};
@@ -120,7 +122,15 @@ class Loader {
     ReadContexts(*tokens);
     ReadOptions(manifest);
     ReadSettings(manifest);
-    ReadFilters(manifest);
+    ReadRouteControls(manifest);
+    if (const base::JsonValue::Object* filters =
+            AsObject(Member(manifest, "filters"))) {
+      data_->filters = *filters;
+    }
+    if (const base::JsonValue::Object* surfaces =
+            AsObject(Member(manifest, "surfaces"))) {
+      data_->surfaces = *surfaces;
+    }
     for (const std::string& path : AllFiles()) {
       LoadFile(path);
     }
@@ -148,17 +158,6 @@ class Loader {
       for (const base::JsonMember& entry : *values) {
         data_->context_files[axis.key][entry.key] = StringList(&entry.value);
       }
-    }
-  }
-
-  void ReadFilters(const base::JsonValue::Object& manifest) {
-    const base::JsonValue::Object* filters =
-        AsObject(Member(manifest, "filters"));
-    if (filters == nullptr) {
-      return;
-    }
-    for (const base::JsonMember& stack : *filters) {
-      data_->filters[stack.key] = stack.value;
     }
   }
 
@@ -200,16 +199,43 @@ class Loader {
           data.files[entry.key] = StringList(&entry.value);
         }
       }
-      if (const base::JsonValue::Object* overlays =
-              AsObject(Member(*body, "settings"))) {
-        for (const base::JsonMember& overlay : *overlays) {
-          const base::JsonValue::Object* values = AsObject(&overlay.value);
-          if (values == nullptr) {
-            continue;
-          }
-          for (const base::JsonMember& setting : *values) {
-            data.settings[overlay.key][setting.key] = setting.value;
-          }
+      ReadOptionSettings(*body, data);
+    }
+  }
+
+  static void ReadOptionSettings(const base::JsonValue::Object& body,
+                                 OptionData& data) {
+    const base::JsonValue::Object* overlays =
+        AsObject(Member(body, "settings"));
+    if (overlays == nullptr) {
+      return;
+    }
+    for (const base::JsonMember& overlay : *overlays) {
+      const base::JsonValue::Object* values = AsObject(&overlay.value);
+      if (values == nullptr) {
+        continue;
+      }
+      for (const base::JsonMember& setting : *values) {
+        data.settings[overlay.key][setting.key] = setting.value;
+      }
+    }
+  }
+
+  void ReadRouteControls(const base::JsonValue::Object& manifest) {
+    const base::JsonValue::Object* routes =
+        AsObject(Member(manifest, "routeControls"));
+    if (routes == nullptr) {
+      return;
+    }
+    for (const base::JsonMember& route : *routes) {
+      const base::JsonValue::Object* style = AsObject(&route.value);
+      if (style == nullptr) {
+        continue;
+      }
+      for (const base::JsonMember& property : *style) {
+        if (const std::optional<std::string> target =
+                AliasTarget(&property.value)) {
+          data_->route_controls[route.key][property.key] = *target;
         }
       }
     }
@@ -274,6 +300,43 @@ std::string DescribeOptions(const std::map<std::string, std::string>& options) {
   return absl::StrCat("options [", absl::StrJoin(entries, ", "), "]");
 }
 
+std::set<std::string> PaintTokens(const SvgIcon& icon) {
+  std::set<std::string> names;
+  for (const SvgNode& node : icon.nodes) {
+    if (const auto found = node.attributes.find("data-token");
+        found != node.attributes.end()) {
+      names.insert(found->second);
+    }
+  }
+  return names;
+}
+
+bool IsContractColour(const Contract& contract, const std::string& name) {
+  if (const auto semantic = contract.semantic_tokens.find(name);
+      semantic != contract.semantic_tokens.end()) {
+    return semantic->second == "color";
+  }
+  const auto component = contract.component_tokens.find(name);
+  return component != contract.component_tokens.end() &&
+         component->second == "color";
+}
+
+bool CheckPaintTokenNames(const Contract& contract, const SvgIcon& icon,
+                          const std::string& rule, const std::string& file,
+                          std::vector<Diagnostic>& diagnostics) {
+  bool accepted = true;
+  for (const std::string& token : PaintTokens(icon)) {
+    if (IsContractColour(contract, token)) {
+      continue;
+    }
+    Report(diagnostics, Severity::kError, rule, file, token,
+           absl::StrCat("data-token names ", token,
+                        ", which is not a colour token of the contract"));
+    accepted = false;
+  }
+  return accepted;
+}
+
 class Resolution {
  public:
   Resolution(const ThemeData& data, const Selection& selection,
@@ -308,17 +371,44 @@ class Resolution {
         Build(name, type, candidates);
       }
     }
-    BuildFilters();
+    if (!ok_) {
+      return nullptr;
+    }
+    const std::vector<RouteTint> tints = ResolveRouteControls();
     if (!ok_) {
       return nullptr;
     }
     const std::string description =
         absl::StrCat(DescribeOptions(options_), ", ",
                      DescribeContexts(selection_->contexts));
-    if (!CheckContrast(*contract_, candidates, description, *diagnostics_)) {
+    const bool contrast =
+        CheckContrast(*contract_, candidates, description, *diagnostics_);
+    if (!CheckRouteContrast(candidates, tints, description, *diagnostics_) ||
+        !contrast) {
       return nullptr;
     }
-    return Publish(std::move(candidates));
+    std::map<std::string, ResolvedAnimation> animations;
+    if (!ResolveAnimations(*data_, candidates, selection_->palette,
+                           selection_->contexts.reduced_motion, *diagnostics_,
+                           animations)) {
+      return nullptr;
+    }
+    std::map<std::string, ResolvedFilterStack> filters;
+    std::map<std::string, ResolvedSurface> surfaces;
+    ResolveSurfaces(
+        *data_,
+        [this](const base::JsonValue& value, const std::string& member) {
+          return ColourInPalette(value, member);
+        },
+        filters, surfaces);
+    if (!ok_) {
+      return nullptr;
+    }
+    std::shared_ptr<ResolvedTheme> theme =
+        Publish(std::move(candidates), std::move(animations));
+    theme->filters = std::move(filters);
+    theme->surfaces = std::move(surfaces);
+    return theme;
   }
 
  private:
@@ -514,7 +604,19 @@ class Resolution {
                   base::JsonValue& output) {
     if (const std::optional<std::string> target = AliasTarget(&input)) {
       const Token* token = Follow(*target, hops);
-      return token != nullptr && Substitute(*token->value, hops, output);
+      if (token == nullptr) {
+        return false;
+      }
+      if (++references_ > kMaxAliasReferences ||
+          !expanding_.insert(token).second) {
+        Error("theme.alias.cycle", *target,
+              absl::StrCat("the alias expansion of ", *target,
+                           " is a cycle or has too many references"));
+        return false;
+      }
+      const bool ok = Substitute(*token->value, hops, output);
+      expanding_.erase(token);
+      return ok;
     }
     if (const base::JsonValue::Array* array = AsArray(&input)) {
       base::JsonValue::Array items;
@@ -596,7 +698,18 @@ class Resolution {
     }
     Candidate candidate;
     candidate.type = type;
-    if (!Substitute(*found->second.value, 0, candidate.value)) {
+    references_ = 0;
+    expanding_.clear();
+    expanding_.insert(&found->second);
+    const bool substituted =
+        Substitute(*found->second.value, 0, candidate.value);
+    expanding_.clear();
+    if (!substituted) {
+      return;
+    }
+    if (const std::optional<std::string> problem = TokenValueProblem(
+            name, type, &candidate.value, contract_->max_transition_ms)) {
+      Error("theme.token.value", name, absl::StrCat(name, ": ", *problem));
       return;
     }
     if (type == "color") {
@@ -610,106 +723,82 @@ class Resolution {
     candidates[name] = std::move(candidate);
   }
 
-  void BuildFilters() {
-    for (const auto& [name, value] : data_->filters) {
-      const base::JsonValue::Array* operations = FilterOperations(value);
-      if (operations == nullptr) {
-        continue;
+  std::optional<Rgba> ColourInPalette(const base::JsonValue& value,
+                                      const std::string& member) {
+    references_ = 0;
+    expanding_.clear();
+    base::JsonValue substituted;
+    if (!Substitute(value, 0, substituted)) {
+      return std::nullopt;
+    }
+    const std::optional<PaletteColours> mapped = MapAll(substituted, member);
+    if (!mapped.has_value()) {
+      return std::nullopt;
+    }
+    return mapped->at(static_cast<size_t>(selection_->palette));
+  }
+
+  std::vector<RouteTint> ResolveRouteControls() {
+    std::vector<RouteTint> tints;
+    for (const auto& [route, properties] : data_->route_controls) {
+      for (const auto& [property, target] : properties) {
+        const std::string member =
+            absl::StrCat("routeControls.", route, ".", property);
+        base::JsonValue value;
+        if (!Substitute(
+                base::JsonValue{.value = absl::StrCat("{", target, "}")}, 0,
+                value)) {
+          continue;
+        }
+        if (property == "size") {
+          CheckRouteSize(member, value);
+          continue;
+        }
+        std::optional<PaletteColours> mapped;
+        if (ReadColour(value).ok()) {
+          mapped = MapAll(value, member);
+        } else {
+          Error("theme.route.type", member,
+                absl::StrCat(member, " refers to ", target,
+                             ", which is not a colour"));
+        }
+        if (mapped.has_value()) {
+          Candidate candidate;
+          candidate.type = "color";
+          candidate.value = std::move(value);
+          candidate.colours.push_back(*mapped);
+          tints.push_back(
+              RouteTint{.name = member, .colour = std::move(candidate)});
+        }
       }
-      ResolvedFilterStack stack;
-      for (const base::JsonValue& operation : *operations) {
-        AddFilterOperation(name, operation, stack);
-      }
-      filters_[name] = stack;
+    }
+    return tints;
+  }
+
+  void CheckRouteSize(const std::string& member, const base::JsonValue& value) {
+    const base::JsonValue::Object* object = AsObject(&value);
+    const std::optional<double> amount =
+        object == nullptr ? std::nullopt : AsNumber(Member(*object, "value"));
+    if (TokenValueProblem(member, "dimension", &value,
+                          contract_->max_transition_ms)
+            .has_value() ||
+        !amount.has_value() || *amount <= 0) {
+      Error("theme.route.type", member,
+            absl::StrCat(member, " must refer to a positive dimension"));
     }
   }
 
-  static const base::JsonValue::Array* FilterOperations(
-      const base::JsonValue& value) {
-    const base::JsonValue::Array* operations = AsArray(&value);
-    if (operations == nullptr || operations->size() != 1) {
-      return operations;
-    }
-    const base::JsonValue::Object* only = AsObject(&operations->front());
-    const base::JsonValue* fallback =
-        only == nullptr ? nullptr : Member(*only, "fallback");
-    return fallback == nullptr ? operations : AsArray(fallback);
-  }
-
-  void AddFilterOperation(const std::string& name, const base::JsonValue& value,
-                          ResolvedFilterStack& stack) {
-    const base::JsonValue::Object* operation = AsObject(&value);
-    const std::string* op =
-        operation == nullptr ? nullptr : AsString(Member(*operation, "op"));
-    if (op == nullptr) {
-      return;
-    }
-    if (*op == "blur") {
-      if (const std::optional<double> radius =
-              AsNumber(Member(*operation, "radius_px"))) {
-        stack.blur_radius_px = radius;
-      }
-      stack.filter.blur_percent = static_cast<float>(
-          AsNumber(Member(*operation, "radius_percent")).value_or(0.0));
-      return;
-    }
-    const std::optional<penumbra::VideoFilterKind> kind = FilterKind(*op);
-    penumbra::VideoFilterStack& filter = stack.filter;
-    if (!kind.has_value() ||
-        filter.operation_count >= penumbra::kMaxVideoFilterOperations) {
-      return;
-    }
-    penumbra::VideoFilterOperation& target =
-        filter.operations.at(filter.operation_count);
-    target.kind = *kind;
-    target.amount = static_cast<float>(
-        AsNumber(Member(*operation, "amount")).value_or(1.0));
-    if (*kind == penumbra::VideoFilterKind::kTint) {
-      const base::JsonValue* colour = Member(*operation, "color");
-      base::JsonValue resolved;
-      if (colour == nullptr || !Substitute(*colour, 0, resolved)) {
-        return;
-      }
-      const std::optional<PaletteColours> mapped = MapAll(resolved, name);
-      if (!mapped.has_value()) {
-        return;
-      }
-      target.colour =
-          ToVideoColour(mapped->at(static_cast<size_t>(selection_->palette)),
-                        selection_->palette);
-    }
-    ++filter.operation_count;
-  }
-
-  static std::optional<penumbra::VideoFilterKind> FilterKind(
-      std::string_view name) {
-    using Kind = penumbra::VideoFilterKind;
-    constexpr std::array<std::pair<std::string_view, Kind>, 7> kKinds = {
-        {{"brightness", Kind::kBrightness},
-         {"contrast", Kind::kContrast},
-         {"saturate", Kind::kSaturate},
-         {"tint", Kind::kTint},
-         {"opacity", Kind::kOpacity},
-         {"vignette", Kind::kVignette},
-         {"noise", Kind::kNoise}}};
-    for (const auto& [text, kind] : kKinds) {
-      if (text == name) {
-        return kind;
-      }
-    }
-    return std::nullopt;
-  }
-
-  std::shared_ptr<const ResolvedTheme> Publish(
-      std::map<std::string, Candidate> candidates) {
+  std::shared_ptr<ResolvedTheme> Publish(
+      std::map<std::string, Candidate> candidates,
+      std::map<std::string, ResolvedAnimation> animations) {
     auto theme = std::make_shared<ResolvedTheme>();
     theme->id = data_->id;
     theme->palette = selection_->palette;
     theme->contexts = selection_->contexts;
     theme->options = options_;
+    theme->animations = std::move(animations);
     theme->icons = data_->icons;
     theme->settings = data_->settings;
-    theme->filters = std::move(filters_);
     for (const auto& [name, value] : options_) {
       const auto option = data_->options.find(name);
       if (option == data_->options.end()) {
@@ -723,6 +812,7 @@ class Resolution {
         theme->settings[key] = setting;
       }
     }
+    theme->decorations = data_->decorations;
     const auto index = static_cast<size_t>(selection_->palette);
     for (auto& [name, candidate] : candidates) {
       ResolvedToken token;
@@ -741,11 +831,12 @@ class Resolution {
   const Selection* selection_;
   std::vector<Diagnostic>* diagnostics_;
   bool ok_ = true;
+  size_t references_ = 0;
+  std::set<const Token*> expanding_;
   std::map<std::string, std::string> options_;
   TokenTable table_;
   std::deque<base::JsonValue> defaults_;
   std::deque<base::JsonValue> overrides_;
-  std::map<std::string, ResolvedFilterStack> filters_;
 };
 
 bool LoadIcons(ThemeData& data, std::vector<Diagnostic>& diagnostics) {
@@ -757,18 +848,54 @@ bool LoadIcons(ThemeData& data, std::vector<Diagnostic>& diagnostics) {
     return false;
   }
   auto icons = std::make_shared<std::map<std::string, SvgIcon>>();
+  bool accepted = true;
   for (const auto& [name, icon] : *resolved) {
     absl::StatusOr<SvgIcon> parsed = ReadSvgIcon(icon.svg);
     if (!parsed.ok()) {
-      Report(diagnostics, Severity::kError, "theme.icon.invalid",
-             absl::StrCat("icons/", name, ".svg"), "",
+      Report(diagnostics, Severity::kError, "theme.icon.invalid", icon.file, "",
              absl::StrCat(name, ": ", parsed.status().message()));
       return false;
     }
+    accepted = CheckPaintTokenNames(data.contract, *parsed, "theme.icon.token",
+                                    icon.file, diagnostics) &&
+               accepted;
     icons->emplace(name, *std::move(parsed));
   }
   data.icons = std::move(icons);
-  return true;
+  return accepted;
+}
+
+bool LoadDecorations(ThemeData& data, const base::JsonValue::Object& manifest,
+                     std::vector<Diagnostic>& diagnostics) {
+  auto decorations = std::make_shared<std::map<std::string, SvgIcon>>();
+  bool accepted = true;
+  if (const base::JsonValue::Object* declared =
+          AsObject(Member(manifest, "decorations"))) {
+    for (const base::JsonMember& entry : *declared) {
+      const std::string* path = AsString(&entry.value);
+      const auto file =
+          path == nullptr ? data.files.end() : data.files.find(*path);
+      if (file == data.files.end()) {
+        Report(diagnostics, Severity::kError, "theme.file.missing",
+               "theme.json", absl::StrCat("/decorations/", entry.key),
+               absl::StrCat("the decoration ", entry.key, " has no file"));
+        return false;
+      }
+      absl::StatusOr<SvgIcon> parsed = ReadSvgIcon(file->second);
+      if (!parsed.ok()) {
+        Report(diagnostics, Severity::kError, "theme.decoration.invalid", *path,
+               "", absl::StrCat(entry.key, ": ", parsed.status().message()));
+        return false;
+      }
+      accepted =
+          CheckPaintTokenNames(data.contract, *parsed, "theme.decoration.token",
+                               *path, diagnostics) &&
+          accepted;
+      decorations->emplace(entry.key, *std::move(parsed));
+    }
+  }
+  data.decorations = std::move(decorations);
+  return accepted;
 }
 
 std::vector<Contexts> EveryContext(const ThemeData& data) {
@@ -816,7 +943,19 @@ std::unique_ptr<ThemeResolver> ThemeResolver::Create(
   if (root == nullptr || !Loader(*data, diagnostics).Load(*root)) {
     return nullptr;
   }
-  if (!LoadIcons(*data, diagnostics)) {
+  data->layouts = ReadLayouts(*root, contract);
+  std::vector<Diagnostic> scratch;
+  ManifestContext context{.files = &data->files,
+                          .contract = &data->contract,
+                          .diagnostics = &scratch,
+                          .filter_names = {},
+                          .surface_names = {},
+                          .decoration_names = {},
+                          .official = false,
+                          .errors = 0};
+  data->animations = ReadAnimations(context, *root);
+  const bool icons = LoadIcons(*data, diagnostics);
+  if (!LoadDecorations(*data, *root, diagnostics) || !icons) {
     return nullptr;
   }
   bool accepted = true;
@@ -834,22 +973,15 @@ std::unique_ptr<ThemeResolver> ThemeResolver::Create(
   return std::unique_ptr<ThemeResolver>(new ThemeResolver(std::move(data)));
 }
 
-penumbra::VideoColour ToVideoColour(const Rgba& colour, Palette palette) {
-  constexpr double kMaxChannel = 255.0;
-  const auto channel = [](double value) {
-    return static_cast<uint8_t>(
-        std::lround(std::clamp(value, 0.0, 1.0) * kMaxChannel));
-  };
-  const Rgba rgba = ToExtendedSrgb(colour, palette);
-  return penumbra::VideoColour{.red = channel(rgba.red),
-                               .green = channel(rgba.green),
-                               .blue = channel(rgba.blue),
-                               .alpha = channel(rgba.alpha)};
-}
-
 std::shared_ptr<const ResolvedTheme> ThemeResolver::Resolve(
     const Selection& selection, std::vector<Diagnostic>& diagnostics) const {
   return Resolution(*data_, selection, diagnostics).Run();
+}
+
+const LayoutSet& ThemeResolver::Layouts() const { return data_->layouts; }
+
+const std::vector<std::string>& ThemeResolver::Schemes() const {
+  return data_->schemes;
 }
 
 bool ThemeResolver::Select(const Selection& selection,

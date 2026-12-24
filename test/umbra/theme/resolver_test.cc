@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/layout.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
@@ -145,7 +147,24 @@ TEST_F(ResolverTest, RegistersAThemeWhoseEveryContextPassesContrast) {
   EXPECT_EQ(resolver->Current(), nullptr);
 }
 
+TEST_F(ResolverTest, AnErrorIsReportedAfterWarningsHaveFilledTheList) {
+  for (const std::string name : {"color.text.primary", "color.text.secondary",
+                                 "color.control.foreground"}) {
+    colours_[name] = Quote("#9a9a9a");
+  }
+  overlays_["tokens/scheme-light.tokens.json"] = {
+      {"color.text.primary", Quote("#101010")}};
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_EQ(diagnostics.size(), kMaxDiagnostics + 1);
+  EXPECT_TRUE(
+      HasRule(diagnostics, "theme.diagnostics.truncated", Severity::kWarning));
+  EXPECT_TRUE(HasRule(diagnostics, "theme.contrast.error"))
+      << Describe(diagnostics);
+}
+
 TEST_F(ResolverTest, EveryFixtureThemeRegistersAndSelectsInAllThreePalettes) {
+  colours_["color.accent.played"] = Quote("#80c0ff");
   for (const std::string name : {"harbour", "slate", "thread"}) {
     SCOPED_TRACE(name);
     const ThemeFiles files = FilesFor(
@@ -177,7 +196,7 @@ TEST_F(ResolverTest, PublishesAnImmutableSnapshotOnSelection) {
   ASSERT_NE(theme, nullptr);
   EXPECT_EQ(theme->id, "cat.lux.theme.harbour");
   EXPECT_EQ(theme->palette, Palette::kSrgb);
-  const ResolvedToken& text = Token(*theme, "color.text.primary");
+  const ResolvedToken text = Token(*theme, "color.text.primary");
   EXPECT_EQ(text.type, "color");
   ASSERT_EQ(text.colours.size(), 1U);
   EXPECT_EQ(text.colours[0],
@@ -203,7 +222,8 @@ TEST_F(ResolverTest, PublishesEachFilterStackInListOrder) {
   ASSERT_NE(theme, nullptr) << Describe(diagnostics);
   using Kind = penumbra::VideoFilterKind;
 
-  const ResolvedFilterStack& ambient = theme->filters.at("ambient");
+  const PortFilterStack ambient =
+      ToVideoFilterStack(theme->filters.at("ambient"), theme->palette);
   EXPECT_FALSE(ambient.blur_radius_px.has_value());
   EXPECT_FLOAT_EQ(ambient.filter.blur_percent, 6.0F);
   ASSERT_EQ(ambient.filter.operation_count, 3);
@@ -212,7 +232,8 @@ TEST_F(ResolverTest, PublishesEachFilterStackInListOrder) {
   EXPECT_EQ(ambient.filter.operations[1].kind, Kind::kBrightness);
   EXPECT_EQ(ambient.filter.operations[2].kind, Kind::kVignette);
 
-  const ResolvedFilterStack& frost = theme->filters.at("frost");
+  const PortFilterStack frost =
+      ToVideoFilterStack(theme->filters.at("frost"), theme->palette);
   EXPECT_EQ(frost.blur_radius_px, 24.0);
   ASSERT_EQ(frost.filter.operation_count, 2);
   EXPECT_EQ(frost.filter.operations[1].kind, Kind::kNoise);
@@ -225,7 +246,8 @@ TEST_F(ResolverTest, ReplacesARegisteredEffectWithItsFallback) {
   const std::shared_ptr<const ResolvedTheme> theme =
       resolver->Resolve(Defaults(), diagnostics);
   ASSERT_NE(theme, nullptr) << Describe(diagnostics);
-  const ResolvedFilterStack& stack = theme->filters.at("frost_refracted");
+  const PortFilterStack stack = ToVideoFilterStack(
+      theme->filters.at("frost_refracted"), theme->palette);
   EXPECT_EQ(stack.blur_radius_px, 24.0);
   ASSERT_EQ(stack.filter.operation_count, 1);
   EXPECT_EQ(stack.filter.operations[0].kind,
@@ -243,8 +265,8 @@ TEST_F(ResolverTest, ResolvesATintThroughATokenInTheSelectedPalette) {
   const std::shared_ptr<const ResolvedTheme> theme =
       resolver->Resolve(Defaults(), diagnostics);
   ASSERT_NE(theme, nullptr) << Describe(diagnostics);
-  const penumbra::VideoFilterStack& filter =
-      theme->filters.at("ambient").filter;
+  const penumbra::VideoFilterStack filter =
+      ToVideoFilterStack(theme->filters.at("ambient"), theme->palette).filter;
   ASSERT_EQ(filter.operation_count, 1);
   EXPECT_FLOAT_EQ(filter.operations[0].amount, 0.25F);
   EXPECT_EQ(filter.operations[0].colour,
@@ -487,6 +509,32 @@ TEST_F(ResolverTest, ResolvesAliasesAndReportsBrokenChains) {
   diagnostics.clear();
   EXPECT_EQ(resolver->Resolve(selection, diagnostics), nullptr);
   EXPECT_TRUE(HasRule(diagnostics, "theme.token.alias"));
+}
+
+TEST_F(ResolverTest, RejectsAShadowThatExpandsIntoItself) {
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  Selection selection = Defaults();
+  selection.token_overrides["elevation.panel"] =
+      R"({"color":"{color.text.primary}",)"
+      R"("offsetX":"{elevation.panel}","offsetY":{"value":1,"unit":"px"},)"
+      R"("blur":{"value":1,"unit":"px"},"spread":{"value":0,"unit":"px"}})";
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(resolver->Resolve(selection, diagnostics), nullptr);
+  EXPECT_TRUE(HasRule(diagnostics, "theme.alias.cycle") ||
+              HasRule(diagnostics, "theme.override.value"))
+      << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ChecksTheResolvedValueAgainstTheTokenType) {
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  Selection selection = Defaults();
+  selection.token_overrides["radius.medium"] = R"("{color.text.primary}")";
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(resolver->Resolve(selection, diagnostics), nullptr);
+  EXPECT_TRUE(HasRule(diagnostics, "theme.token.value"))
+      << Describe(diagnostics);
 }
 
 TEST_F(ResolverTest, ChecksIntegratorOverridesBeforeUsingThem) {
@@ -733,7 +781,7 @@ TEST_F(ResolverTest, ShadowTokensCarryOneColourPerLayer) {
   const std::shared_ptr<const ResolvedTheme> theme =
       resolver->Resolve(Defaults(), diagnostics);
   ASSERT_NE(theme, nullptr) << Describe(diagnostics);
-  const ResolvedToken& shadow = Token(*theme, "elevation.panel");
+  const ResolvedToken shadow = Token(*theme, "elevation.panel");
   ASSERT_EQ(shadow.colours.size(), 2U);
   EXPECT_EQ(shadow.colours[0].alpha, 0.5);
   EXPECT_EQ(shadow.colours[1], Token(*theme, "color.text.primary").colours[0]);
@@ -748,6 +796,165 @@ TEST_F(ResolverTest, ReportsAColourThatIsOutOfRange) {
             nullptr);
   EXPECT_TRUE(HasRule(diagnostics, "theme.colour.invalid") ||
               HasRule(diagnostics, "theme.token.value"))
+      << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ExposesTheLayoutsOfTheManifest) {
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  const LayoutSet& layouts = resolver->Layouts();
+  EXPECT_EQ(layouts.layouts.size(), 2U);
+  EXPECT_NE(layouts.Find("hybrid"), nullptr);
+  EXPECT_EQ(layouts.defaults.at("mobile"), "hybrid");
+}
+
+constexpr std::string_view kRouteControls =
+    R"({"airplay":{"tint":"{color.control.foreground}",
+    "activeTint":"{color.accent.played}","size":"{target.minimum}"},
+    "cast":{"tint":"{color.control.foreground}"}})";
+
+TEST_F(ResolverTest, RouteControlsResolveWhenTheirTintsAreLegible) {
+  Edit(manifest_, "set", "/routeControls", Parse(std::string(kRouteControls)));
+  colours_["color.accent.played"] = Quote("#80c0ff");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_NE(Create(diagnostics), nullptr) << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ARouteTintBelowThreeToOneIsRejected) {
+  Edit(manifest_, "set", "/routeControls", Parse(std::string(kRouteControls)));
+  Edit(manifest_, "set", "/routeControls/cast/tint",
+       Parse(R"("{color.text.disabled}")"));
+  colours_["color.accent.played"] = Quote("#80c0ff");
+  colours_["color.text.disabled"] = Quote("#2a2a2a");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_TRUE(HasMessage(diagnostics, "theme.contrast.error",
+                         "routeControls.cast.tint on color.control.background"))
+      << Describe(diagnostics);
+  EXPECT_TRUE(HasMessage(diagnostics, "theme.contrast.error", "graphic"));
+}
+
+TEST_F(ResolverTest, AnActiveRouteTintIsCheckedToo) {
+  Edit(manifest_, "set", "/routeControls", Parse(std::string(kRouteControls)));
+  colours_["color.accent.played"] = Quote("#2a2a2a");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_TRUE(HasMessage(diagnostics, "theme.contrast.error",
+                         "routeControls.airplay.activeTint"))
+      << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, RouteTintsJustAboveThreeToOneAreAccepted) {
+  Edit(manifest_, "set", "/routeControls", Parse(std::string(kRouteControls)));
+  Edit(manifest_, "set", "/routeControls/cast/tint",
+       Parse(R"("{color.text.disabled}")"));
+  colours_["color.accent.played"] = Quote("#6a6a6a");
+  colours_["color.text.disabled"] = Quote("#6a6a6a");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_NE(Create(diagnostics), nullptr) << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ARouteTintThatIsNotAColourIsRejected) {
+  Edit(manifest_, "set", "/routeControls", Parse(std::string(kRouteControls)));
+  Edit(manifest_, "set", "/routeControls/cast/tint",
+       Parse(R"("{radius.medium}")"));
+  colours_["color.accent.played"] = Quote("#80c0ff");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_TRUE(HasMessage(diagnostics, "theme.route.type", "not a colour"))
+      << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ARouteSizeMustBeAPositiveDimension) {
+  Edit(manifest_, "set", "/routeControls", Parse(std::string(kRouteControls)));
+  colours_["color.accent.played"] = Quote("#80c0ff");
+  Edit(manifest_, "set", "/routeControls/airplay/size",
+       Parse(R"("{color.control.foreground}")"));
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_TRUE(HasMessage(diagnostics, "theme.route.type", "positive dimension"))
+      << Describe(diagnostics);
+
+  Edit(manifest_, "set", "/routeControls/airplay/size",
+       Parse(R"("{target.minimum}")"));
+  colours_["target.minimum"] = R"({"value":0,"unit":"px"})";
+  diagnostics.clear();
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_TRUE(HasMessage(diagnostics, "theme.route.type", "positive dimension"))
+      << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ARouteTintThatRefersToAnUnknownTokenIsRejected) {
+  Edit(manifest_, "set", "/routeControls", Parse(std::string(kRouteControls)));
+  Edit(manifest_, "set", "/routeControls/cast/tint",
+       Parse(R"("{color.missing}")"));
+  colours_["color.accent.played"] = Quote("#80c0ff");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(Create(diagnostics), nullptr);
+  EXPECT_TRUE(HasRule(diagnostics, "theme.token.alias"))
+      << Describe(diagnostics);
+}
+
+std::string PaintedIcon(std::string_view shape_token,
+                        std::string_view stop_token) {
+  return absl::StrCat(
+      R"(<svg viewBox="0 0 24 24"><defs><linearGradient id="fade">)",
+      R"(<stop offset="0" data-token=")", stop_token,
+      R"("/></linearGradient></defs><path d="M1 1L5 1L5 5Z" data-token=")",
+      shape_token, R"("/></svg>)");
+}
+
+size_t CountRule(const std::vector<Diagnostic>& diagnostics,
+                 const std::string& rule, const std::string& file,
+                 const std::string& member) {
+  return static_cast<size_t>(
+      std::ranges::count_if(diagnostics, [&](const Diagnostic& diagnostic) {
+        return diagnostic.rule == rule && diagnostic.file == file &&
+               diagnostic.member == member;
+      }));
+}
+
+TEST_F(ResolverTest, APaintTokenNamingAColourOfTheContractIsAccepted) {
+  colours_["color.accent.played"] = Quote("#80c0ff");
+  ThemeFiles files = Files();
+  files["icons/play.svg"] =
+      PaintedIcon("color.accent.played", "player.seekbar.played");
+  std::vector<Diagnostic> diagnostics;
+  const std::unique_ptr<ThemeResolver> resolver =
+      ThemeResolver::Create(std::move(files), contract_, diagnostics);
+  ASSERT_NE(resolver, nullptr) << Describe(diagnostics);
+  const std::shared_ptr<const ResolvedTheme> theme =
+      resolver->Resolve(Defaults(), diagnostics);
+  ASSERT_NE(theme, nullptr) << Describe(diagnostics);
+  EXPECT_EQ(Token(*theme, "player.seekbar.played").colours,
+            Token(*theme, "color.accent.played").colours);
+}
+
+TEST_F(ResolverTest, APaintTokenThatIsNotAColourTokenIsRejected) {
+  colours_["color.accent.played"] = Quote("#80c0ff");
+  Edit(manifest_, "set", "/decorations/glow", Parse(R"("art/glow.svg")"));
+  Edit(manifest_, "set", "/icons/play", Parse(R"("art/arrow.svg")"));
+  ThemeFiles files = Files();
+  files["art/arrow.svg"] = PaintedIcon("color.accent", "spacing.small");
+  files["art/glow.svg"] = PaintedIcon("color.accent.played", "color.base");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(ThemeResolver::Create(std::move(files), contract_, diagnostics),
+            nullptr);
+  EXPECT_EQ(CountRule(diagnostics, "theme.icon.token", "art/arrow.svg",
+                      "color.accent"),
+            1U)
+      << Describe(diagnostics);
+  EXPECT_EQ(CountRule(diagnostics, "theme.icon.token", "art/arrow.svg",
+                      "spacing.small"),
+            1U)
+      << Describe(diagnostics);
+  EXPECT_EQ(CountRule(diagnostics, "theme.decoration.token", "art/glow.svg",
+                      "color.base"),
+            1U)
+      << Describe(diagnostics);
+  EXPECT_EQ(CountRule(diagnostics, "theme.decoration.token", "art/glow.svg",
+                      "color.accent.played"),
+            0U)
       << Describe(diagnostics);
 }
 

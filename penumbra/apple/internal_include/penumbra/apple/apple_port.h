@@ -7,9 +7,11 @@
 #include <memory>
 #include <string_view>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/apple/audio_session_attachment.h"
 #include "penumbra/apple/capability_provider.h"
+#include "penumbra/apple/caption_preferences.h"
 #include "penumbra/apple/http_byte_stream_provider.h"
 #include "penumbra/apple/sample_buffer_player.h"
 #include "penumbra/apple/sample_buffer_session.h"
@@ -31,6 +33,7 @@ struct ApplePortOptions {
   AudioSessionFactory audio_session_factory;
   std::shared_ptr<HttpTransport> transport;
   std::shared_ptr<const PlatformProbe> probe;
+  std::shared_ptr<CaptionDisplaySource> caption_display;
   std::shared_ptr<UrlPlayerProvider> url_player_provider;
   SampleBufferPlayerOptions player_options;
   HttpByteStreamOptions http;
@@ -42,6 +45,9 @@ struct ApplePortOptions {
     ApplePortOptions options = {});
 
 [[nodiscard]] CFTypeRef GetApplePlayerDisplayLayer(const Player& player);
+
+[[nodiscard]] absl::Status InjectApplePlayerErrorForTesting(Player& player,
+                                                            PortError error);
 
 }
 

@@ -14,8 +14,22 @@ export const LuxUiSection = Object.freeze({
 export const LuxUiThemeSection = Object.freeze({
   THEME_PALETTE: 6,
   THEME_TOKENS: 7,
-  THEME_ICONS: 8
+  THEME_ICONS: 8,
+  THEME_ANIMATIONS: 9,
+  THEME_SURFACES: 10
 });
+
+export const LuxUiViewSection = Object.freeze({ LAYOUT: 11, PROGRESS: 12 });
+
+export const LuxUiScheme = Object.freeze({ DARK: 0, LIGHT: 1 });
+
+export const LuxUiContrast = Object.freeze({ STANDARD: 0, HIGH: 1 });
+
+export const LuxUiDensity = Object.freeze({ DESKTOP: 0, PHONE: 1, TABLET: 2, TV: 3 });
+
+export const LuxUiMotion = Object.freeze({ FULL: 0, REDUCED: 1 });
+
+export const LuxUiDynamicRange = Object.freeze({ SDR: 0, HDR: 1 });
 
 export const LuxUiGamut = Object.freeze({ SRGB: 0, DISPLAY_P3: 1, REC2020: 2 });
 
@@ -31,6 +45,18 @@ export const LuxUiSlot = Object.freeze({ PROGRESS: 0, LEADING: 1, TRAILING: 2 })
 
 export const LuxUiTriState = Object.freeze({ OFF: 0, ON: 1, UNCHANGED: 2 });
 
+export const LuxUiAdEvent = Object.freeze({
+  BREAK_START: 0,
+  AD_START: 1,
+  PROGRESS: 2,
+  SKIPPABLE_STATE_CHANGE: 3,
+  PAUSE: 4,
+  RESUME: 5,
+  BREAK_END: 6
+});
+
+export const LuxUiAdFlag = Object.freeze({ SKIPPABLE: 1, PROVIDER_RENDERS_UI: 2, PROVIDER_OWNS_SKIP: 4 });
+
 export const LuxUiEffect = Object.freeze({
   REQUEST_PRESENTATION: 0,
   BACK_TO_APP: 1,
@@ -38,7 +64,9 @@ export const LuxUiEffect = Object.freeze({
   MENU_CHOICE: 3,
   SKIP_AD: 4,
   SET_CAPTION_MIRRORING: 5,
-  AD_CLICK_THROUGH: 6
+  AD_CLICK_THROUGH: 6,
+  AD_PAUSE: 7,
+  AD_RESUME: 8
 });
 
 export const LuxUiIntent = Object.freeze({
@@ -85,12 +113,31 @@ export const LuxUiIntent = Object.freeze({
   APP_FOREGROUNDED: 40,
   TOGGLE_CAPTIONS: 41,
   SEEK_TO_LIVE: 42,
-  AD_CLICK_THROUGH: 43
+  AD_CLICK_THROUGH: 43,
+  POINTER_TRACK_DISTANCE: 44,
+  CYCLE_TIME_MODE: 45
 });
 
 export const luxUiSectionNames = Object.freeze([
   "controls", "menu", "seek_bar", "focus", "announcements", "modes"
 ]);
+
+const sectionIds = new Map([
+  ...luxUiSectionNames.map((name, index) => [name, index]),
+  ["layout", LuxUiViewSection.LAYOUT],
+  ["progress", LuxUiViewSection.PROGRESS]
+]);
+
+const contextFields = Object.freeze([
+  ["scheme", LuxUiScheme],
+  ["contrast", LuxUiContrast],
+  ["density", LuxUiDensity],
+  ["motion", LuxUiMotion],
+  ["dynamicRange", LuxUiDynamicRange]
+]);
+
+const sectionCount = 13;
+const contextsSize = 4 + contextFields.length * 4;
 
 const statusInvalidArgument = 1;
 const statusInvalidHandle = 2;
@@ -99,8 +146,28 @@ const statusBufferTooSmall = 4;
 
 const configSize = 12;
 const intentSize = 24;
-const frameSize = 64;
+const frameSize = 16 + sectionCount * 8;
 const effectSize = 24;
+const adEventSize = 40;
+const uint32Max = 2 ** 32 - 1;
+const adEventTypes = Object.freeze({
+  adbreakstart: LuxUiAdEvent.BREAK_START,
+  adstart: LuxUiAdEvent.AD_START,
+  adprogress: LuxUiAdEvent.PROGRESS,
+  adskippablestatechange: LuxUiAdEvent.SKIPPABLE_STATE_CHANGE,
+  adpause: LuxUiAdEvent.PAUSE,
+  adresume: LuxUiAdEvent.RESUME,
+  adbreakend: LuxUiAdEvent.BREAK_END,
+  alladscompleted: LuxUiAdEvent.BREAK_END
+});
+
+function adSeconds(value) {
+  return typeof value === "number" && value >= 0 ? value : Number.NaN;
+}
+
+function adCount(value) {
+  return Number.isInteger(value) && value > 0 ? Math.min(value, uint32Max) : 0;
+}
 const initialTextCapacity = 4096;
 const int32Min = -(2 ** 31);
 const int32Max = 2 ** 31 - 1;
@@ -149,6 +216,10 @@ function allocate(module, size) {
 
 const tableValues = new Map();
 
+function upperCaseName(value) {
+  return typeof value === "string" ? value.toUpperCase() : value;
+}
+
 function resolveName(table, value, what) {
   if (typeof value === "number") {
     let values = tableValues.get(table);
@@ -174,11 +245,11 @@ function resolveLayout(value) {
 
 function resolveSection(value) {
   if (typeof value === "string") {
-    const index = luxUiSectionNames.indexOf(value);
-    if (index >= 0) {
+    const index = sectionIds.get(value);
+    if (index !== undefined) {
       return index;
     }
-  } else if (Number.isInteger(value) && value >= 0 && value < luxUiSectionNames.length) {
+  } else if ([...sectionIds.values()].includes(value)) {
     return value;
   }
   throw new TypeError(`Unknown UI section ${String(value)}`);
@@ -250,7 +321,7 @@ export class LuxUi extends EventTarget {
     this.frameToken = null;
     this.draining = false;
     this.versions = null;
-    this.sections = new Array(luxUiSectionNames.length).fill(null);
+    this.sections = new Array(sectionCount).fill(null);
     this.clock = options.clock ?? (() => globalThis.performance.now());
     this.requestFrame = options.requestFrame ??
       (typeof globalThis.requestAnimationFrame === "function"
@@ -374,6 +445,60 @@ export class LuxUi extends EventTarget {
     this.finish(module._lux_ui_report_gamut(this.handle, resolved), "UI gamut report");
   }
 
+  reportContexts(contexts) {
+    this.ensureLive();
+    if (contexts === null || typeof contexts !== "object") {
+      throw new TypeError("Contexts must be an object");
+    }
+    const values = contextFields.map(([field, names]) =>
+      contexts[field] === undefined
+        ? 0
+        : resolveName(names, upperCaseName(contexts[field]), field));
+    const module = this.module;
+    if (typeof module._lux_ui_report_contexts !== "function") {
+      throw new LuxBindingError(statusUnsupported, "UI context report");
+    }
+    this.reserveText(contextsSize);
+    const base = this.textPointer >>> 2;
+    module.HEAPU32[base] = contextsSize;
+    values.forEach((value, index) => {
+      module.HEAPU32[base + 1 + index] = value;
+    });
+    this.finish(module._lux_ui_report_contexts(this.handle, this.textPointer), "UI context report");
+  }
+
+  reportAdEvent(event) {
+    this.ensureLive();
+    const module = this.module;
+    if (typeof module._lux_ui_report_ad_event !== "function") {
+      throw new LuxBindingError(statusUnsupported, "UI ad event report");
+    }
+    const type = event?.type;
+    if (typeof type !== "string" || !Object.hasOwn(adEventTypes, type)) {
+      throw new TypeError(`Unknown ad event ${String(type)}`);
+    }
+    const flags = (event.skippable === true ? LuxUiAdFlag.SKIPPABLE : 0)
+      | (event.providerRendersUi === true ? LuxUiAdFlag.PROVIDER_RENDERS_UI : 0)
+      | (event.providerOwnsSkip === true ? LuxUiAdFlag.PROVIDER_OWNS_SKIP : 0);
+    const pointer = allocate(module, adEventSize);
+    let status;
+    try {
+      const base = pointer >>> 2;
+      module.HEAPU32[base] = adEventSize;
+      module.HEAPU32[base + 1] = adEventTypes[type];
+      module.HEAPU32[base + 2] = flags;
+      module.HEAPU32[base + 3] = adCount(event.podPosition);
+      module.HEAPU32[base + 4] = adCount(event.podSize);
+      module.HEAPU32[base + 5] = 0;
+      module.HEAPF64[(pointer + 24) >>> 3] = adSeconds(event.currentTime);
+      module.HEAPF64[(pointer + 32) >>> 3] = adSeconds(event.skipOffset);
+      status = module._lux_ui_report_ad_event(this.handle, pointer);
+    } finally {
+      module._free(pointer);
+    }
+    this.finish(status, "UI ad event report");
+  }
+
   registerControl(control) {
     this.ensureLive();
     const module = this.module;
@@ -436,7 +561,7 @@ export class LuxUi extends EventTarget {
     check(module._lux_ui_take_frame(this.handle, this.framePointer), "UI frame");
     const changed = module.HEAPU32[(this.framePointer >>> 2) + 1];
     const now = Number(BigInt.asIntN(64, module.HEAPU64[(this.framePointer + 8) >>> 3]));
-    const versions = new Array(luxUiSectionNames.length);
+    const versions = new Array(sectionCount);
     for (let index = 0; index < versions.length; index += 1) {
       versions[index] = Number(module.HEAPU64[((this.framePointer + 16) >>> 3) + index]);
     }

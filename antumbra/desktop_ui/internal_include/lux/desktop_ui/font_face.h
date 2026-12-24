@@ -25,6 +25,7 @@ constexpr bool FitsGlyphOutlineBudget(std::size_t points,
 struct GlyphStyle {
   bool bold = false;
   bool italic = false;
+  bool sideways = false;
 
   friend bool operator==(const GlyphStyle&, const GlyphStyle&) = default;
 };
@@ -48,6 +49,7 @@ class FontFace {
   FontFace& operator=(const FontFace&) = delete;
 
   [[nodiscard]] std::vector<std::string> FamilyNames() const;
+  [[nodiscard]] std::string PostScriptName() const;
   [[nodiscard]] bool Scalable() const;
   [[nodiscard]] bool Bold() const;
   [[nodiscard]] bool Italic() const;

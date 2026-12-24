@@ -16,6 +16,13 @@ bool IsPlaying(const UiState& state) {
 
 bool InAdBreak(const UiState& state) { return Is<ad::Break>(state.ad); }
 
+bool PlaybackControlPaused(const UiState& state) {
+  if (const auto* ad = std::get_if<ad::Break>(&state.ad)) {
+    return ad->phase == AdPhase::kPaused;
+  }
+  return state.media.paused;
+}
+
 bool InPip(const UiState& state) {
   return Is<presentation::PictureInPicture>(state.presentation);
 }
@@ -45,11 +52,40 @@ bool ProviderOwnsInput(const UiState& state) {
   return adbreak != nullptr && adbreak->owner == AdInputOwner::kProvider;
 }
 
+TimeMode EffectiveTimeMode(const UiState& state, const UiConfig& config) {
+  if (state.time_choice && state.time_choice->configured == config.time_mode) {
+    return state.time_choice->mode;
+  }
+  return config.time_mode;
+}
+
 Micros ClampToWindow(const Media& media, Micros position_us) {
   if (media.window_end_us > media.window_start_us) {
     return std::clamp(position_us, media.window_start_us, media.window_end_us);
   }
   return std::max<Micros>(position_us, 0);
+}
+
+bool AnimationGivesWay(const UiState& state) {
+  const AnimationEnvironment& environment = state.environment;
+  return environment.low_memory || environment.power_saving ||
+         environment.thermal || state.late_frame_timer != 0;
+}
+
+bool MotionReduced(const UiState& state, const UiConfig& config) {
+  switch (config.motion) {
+    case MotionPreference::kReduced:
+      return true;
+    case MotionPreference::kFull:
+      return false;
+    case MotionPreference::kPlatform:
+      break;
+  }
+  return state.system_reduced_motion;
+}
+
+bool AnimationVisible(const UiState& state) {
+  return state.environment.visible && !InPip(state);
 }
 
 Micros ExtrapolatePlayhead(const Media& media, Micros at_us) {

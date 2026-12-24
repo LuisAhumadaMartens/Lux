@@ -1,5 +1,6 @@
 import Lux
 import Foundation
+import QuartzCore
 
 private final class NotificationReference: @unchecked Sendable {
     private let lock = NSLock()
@@ -74,6 +75,32 @@ public struct LuxMediaError: Error, Sendable, Equatable {
     public init(code: UInt32, message: String) {
         self.code = code
         self.message = message
+    }
+}
+
+public enum LuxPlayErrorReason: Sendable, Equatable {
+    case notAllowed
+    case notSupported
+    case aborted
+    case unknown(UInt32)
+
+    fileprivate init(rawValue: UInt32) {
+        switch rawValue {
+        case 1: self = .notAllowed
+        case 2: self = .notSupported
+        case 3: self = .aborted
+        default: self = .unknown(rawValue)
+        }
+    }
+}
+
+public struct LuxPlayError: Error, Sendable, Equatable {
+    public let reason: LuxPlayErrorReason
+    public let mediaError: LuxMediaError?
+
+    public init(reason: LuxPlayErrorReason, mediaError: LuxMediaError? = nil) {
+        self.reason = reason
+        self.mediaError = mediaError
     }
 }
 
@@ -347,6 +374,33 @@ public final class LuxPlayer {
     private var restrictionContinuations: [UUID: AsyncStream<LuxAdRestriction>.Continuation] = [:]
     private var metadataContinuations: [UUID: AsyncStream<LuxTimedMetadata>.Continuation] = [:]
     private var drainObservers: [UUID: @MainActor () -> Void] = [:]
+    private var nextPlayRequest: UInt64 = 1
+    private var playContinuations: [UInt64: CheckedContinuation<Void, any Error>] = [:]
+    private var nextLoadRequest: UInt64 = 1
+    private var pendingLoad: (request: UInt64, continuation: CheckedContinuation<Void, any Error>)?
+    private static let networkIdle: UInt32 = 1
+    private static let pumpInterval = Duration.milliseconds(8)
+    private var pump: Task<Void, Never>?
+    private var videoOutput: CALayer?
+    private var observedState: LuxPlayerState?
+
+    public var state: LuxPlayerState {
+        if let observedState {
+            return observedState
+        }
+        let state = LuxPlayerState()
+        observedState = state
+        refreshState()
+        return state
+    }
+
+    func refreshState() {
+        guard handle != 0 else { return }
+        observedState?.refresh(from: self)
+        if handle == 0 {
+            observedState?.refresh(from: nil)
+        }
+    }
 
     package var rawHandle: lux_handle { handle }
 
@@ -439,6 +493,14 @@ public final class LuxPlayer {
     }
 
     public init() throws {
+        try create(httpTransport: nil)
+    }
+
+    public init(httpTransport: any LuxHTTPTransport) throws {
+        try create(httpTransport: HTTPTransportBridge(transport: httpTransport))
+    }
+
+    private func create(httpTransport: HTTPTransportBridge?) throws {
         var config = lux_player_config()
         config.struct_size = UInt32(MemoryLayout<lux_player_config>.size)
         config.notify = luxNotify
@@ -446,7 +508,20 @@ public final class LuxPlayer {
         notificationID = registration.id
         config.user_data = registration.userData
         do {
-            try Self.check(lux_player_create(&config, &handle))
+            if let httpTransport {
+                let retained = Unmanaged.passRetained(httpTransport)
+                var table = httpTransport.table()
+                let status = withUnsafePointer(to: &table) { table in
+                    config.http_transport = table
+                    return lux_player_create(&config, &handle)
+                }
+                if status != LUX_STATUS_OK {
+                    retained.release()
+                }
+                try Self.check(status)
+            } else {
+                try Self.check(lux_player_create(&config, &handle))
+            }
         } catch {
             NotificationRegistry.shared.remove(registration.id)
             notificationID = nil
@@ -465,6 +540,11 @@ public final class LuxPlayer {
         for continuation in metadataContinuations.values {
             continuation.finish()
         }
+        for continuation in playContinuations.values {
+            continuation.resume(throwing: LuxPlayError(reason: .aborted))
+        }
+        pendingLoad?.continuation.resume(throwing: Self.abortedLoad)
+        pump?.cancel()
         if handle != 0 {
             let status = lux_player_destroy(handle)
             if status == LUX_STATUS_WRONG_THREAD {
@@ -481,8 +561,15 @@ public final class LuxPlayer {
 
     public func close() throws {
         guard handle != 0 else { return }
+        if !playContinuations.isEmpty {
+            deliverQueuedEntries(discardEvents: true)
+        }
+        settlePendingLoad()
         try Self.check(lux_player_destroy(handle))
         handle = 0
+        pump?.cancel()
+        pump = nil
+        videoOutput = nil
         if let notificationID {
             NotificationRegistry.shared.remove(notificationID)
             self.notificationID = nil
@@ -499,6 +586,9 @@ public final class LuxPlayer {
             continuation.finish()
         }
         metadataContinuations.removeAll()
+        failPendingPlays(with: LuxPlayError(reason: .aborted))
+        abortPendingLoad()
+        observedState?.refresh(from: nil)
     }
 
     public var source: String {
@@ -515,26 +605,165 @@ public final class LuxPlayer {
     }
 
     public func setSource(_ source: String) throws {
+        try settlePlaysBeforeLoad()
+        settlePendingLoad()
         let bytes = Array(source.utf8)
         try bytes.withUnsafeBufferPointer { buffer in
             try Self.check(lux_player_set_source(handle, buffer.baseAddress, buffer.count))
         }
+        abortPendingLoad()
+        startPump()
+        refreshState()
     }
 
     public func load() throws {
+        try settlePlaysBeforeLoad()
+        settlePendingLoad()
         try Self.check(lux_player_load(handle))
+        abortPendingLoad()
+        startPump()
+        refreshState()
     }
 
-    public func play() throws {
-        try Self.check(lux_player_play(handle))
+    public func setVideoOutput(_ layer: CALayer?) throws {
+        videoOutput = nil
+        try Self.check(lux_player_set_video_output(handle, layer.map { Unmanaged.passUnretained($0).toOpaque() }))
+        videoOutput = layer
+    }
+
+    package func detachVideoOutput(_ layer: CALayer) {
+        if videoOutput === layer {
+            try? setVideoOutput(nil)
+        }
+    }
+
+    private func startPump() {
+        guard pump == nil, handle != 0 else { return }
+        pump = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.pumpInterval)
+                guard !Task.isCancelled, let self, self.handle != 0 else { return }
+                self.drainEvents()
+            }
+        }
+    }
+
+    public func load(_ source: String) async throws {
+        let request = nextLoadRequest
+        nextLoadRequest &+= 1
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                do {
+                    try setSource(source)
+                    pendingLoad = (request, continuation)
+                    settlePendingLoad()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.finishLoad(request, with: .failure(CancellationError()))
+            }
+        }
+    }
+
+    private nonisolated static var abortedLoad: LuxMediaError {
+        LuxMediaError(code: 1, message: "The load was aborted before the media metadata arrived")
+    }
+
+    private func settlePendingLoad() {
+        guard let request = pendingLoad?.request else { return }
+        do {
+            if try readyState > 0 {
+                finishLoad(request, with: .success(()))
+            } else if let failure = try mediaError() {
+                finishLoad(request, with: .failure(failure))
+            } else if try preload == .none, try networkState == Self.networkIdle {
+                finishLoad(request, with: .success(()))
+            }
+        } catch {
+            finishLoad(request, with: .failure(error))
+        }
+    }
+
+    private func abortPendingLoad() {
+        guard let request = pendingLoad?.request else { return }
+        finishLoad(request, with: .failure(Self.abortedLoad))
+    }
+
+    private func finishLoad(_ request: UInt64, with result: Result<Void, any Error>) {
+        guard let pending = pendingLoad, pending.request == request else { return }
+        pendingLoad = nil
+        pending.continuation.resume(with: result)
+    }
+
+    private func startupFailureAfterMetadata() throws -> LuxPlayError? {
+        guard let cause = try mediaError(), try readyState > 0 else { return nil }
+        return LuxPlayError(reason: .notSupported, mediaError: cause)
+    }
+
+    private func settlePlaysBeforeLoad() throws {
+        if !playContinuations.isEmpty, try startupFailureAfterMetadata() != nil {
+            deliverQueuedEntries(discardEvents: true)
+        }
+    }
+
+    public func play() async throws {
+        let request = nextPlayRequest
+        nextPlayRequest &+= 1
+        do {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                    if Task.isCancelled {
+                        continuation.resume(throwing: CancellationError())
+                        return
+                    }
+                    do {
+                        if let failure = try startupFailureAfterMetadata() {
+                            throw failure
+                        }
+                        try Self.check(lux_player_play_with_id(handle, request))
+                        playContinuations[request] = continuation
+                        refreshState()
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+            } onCancel: {
+                Task { @MainActor [weak self] in
+                    self?.finishPlay(request, with: .failure(CancellationError()))
+                }
+            }
+        } catch let error as LuxPlayError where error.reason == .aborted && Task.isCancelled {
+            throw CancellationError()
+        }
+    }
+
+    private func finishPlay(_ request: UInt64, with result: Result<Void, any Error>) {
+        playContinuations.removeValue(forKey: request)?.resume(with: result)
+    }
+
+    private func failPendingPlays(with error: any Error) {
+        let pending = playContinuations.values
+        playContinuations.removeAll()
+        for continuation in pending {
+            continuation.resume(throwing: error)
+        }
     }
 
     public func pause() throws {
         try Self.check(lux_player_pause(handle))
+        refreshState()
     }
 
     public func fastSeek(to value: Double) throws {
         try Self.check(lux_player_fast_seek(handle, value))
+        refreshState()
     }
 
     public func canPlayType(_ mediaType: String) throws -> LuxCanPlayTypeResult {
@@ -571,6 +800,7 @@ public final class LuxPlayer {
 
     public func setAutoplay(_ value: Bool) throws {
         try Self.check(lux_player_set_autoplay(handle, value ? 1 : 0))
+        refreshState()
     }
 
     public var loop: Bool {
@@ -583,6 +813,7 @@ public final class LuxPlayer {
 
     public func setLoop(_ value: Bool) throws {
         try Self.check(lux_player_set_loop(handle, value ? 1 : 0))
+        refreshState()
     }
 
     public var duration: Double {
@@ -639,6 +870,7 @@ public final class LuxPlayer {
     public func seekToLive() throws -> Bool {
         var seeked: UInt8 = 0
         try Self.check(lux_player_seek_to_live(handle, &seeked))
+        refreshState()
         return seeked != 0
     }
 
@@ -653,6 +885,7 @@ public final class LuxPlayer {
     public func seekToContentTime(_ seconds: Double) throws -> Bool {
         var seeked: UInt8 = 0
         try Self.check(lux_player_seek_to_content_time(handle, seconds, &seeked))
+        refreshState()
         return seeked != 0
     }
 
@@ -739,6 +972,7 @@ public final class LuxPlayer {
                     idBuffer.baseAddress, idBuffer.count, &accepted))
             }
         }
+        refreshState()
         return accepted != 0
     }
 
@@ -781,6 +1015,7 @@ public final class LuxPlayer {
                     idBuffer.baseAddress, idBuffer.count, &accepted))
             }
         }
+        refreshState()
         return accepted != 0
     }
 
@@ -808,6 +1043,7 @@ public final class LuxPlayer {
                     idBuffer.baseAddress, idBuffer.count, &accepted))
             }
         }
+        refreshState()
         return accepted != 0
     }
 
@@ -818,11 +1054,13 @@ public final class LuxPlayer {
             try Self.check(lux_player_report_client_side_ad_break(
                 handle, buffer.baseAddress, buffer.count, time, &accepted))
         }
+        refreshState()
         return accepted != 0
     }
 
     public func endClientSideAdBreak() throws {
         try Self.check(lux_player_end_client_side_ad_break(handle))
+        refreshState()
     }
 
     private static func emptyAdBreak() -> lux_ad_break {
@@ -856,6 +1094,7 @@ public final class LuxPlayer {
     public func skipAdBreak() throws -> Bool {
         var skipped: UInt8 = 0
         try Self.check(lux_player_skip_ad_break(handle, &skipped))
+        refreshState()
         return skipped != 0
     }
 
@@ -876,6 +1115,7 @@ public final class LuxPlayer {
             throw LuxError.invalidArgument
         }
         try Self.check(lux_player_set_preload(handle, rawValue))
+        refreshState()
     }
 
     public var defaultPlaybackRate: Double {
@@ -888,6 +1128,7 @@ public final class LuxPlayer {
 
     public func setDefaultPlaybackRate(_ value: Double) throws {
         try Self.check(lux_player_set_default_playback_rate(handle, value))
+        refreshState()
     }
 
     public var preservesPitch: Bool {
@@ -900,6 +1141,7 @@ public final class LuxPlayer {
 
     public func setPreservesPitch(_ value: Bool) throws {
         try Self.check(lux_player_set_preserves_pitch(handle, value ? 1 : 0))
+        refreshState()
     }
 
     public var buffered: [LuxTimeRange] {
@@ -924,6 +1166,7 @@ public final class LuxPlayer {
 
     public func setCurrentTime(_ value: Double) throws {
         try Self.check(lux_player_set_current_time(handle, value))
+        refreshState()
     }
 
     public var isSeeking: Bool {
@@ -944,6 +1187,7 @@ public final class LuxPlayer {
 
     public func setVolume(_ value: Double) throws {
         try Self.check(lux_player_set_volume(handle, value))
+        refreshState()
     }
 
     public var isMuted: Bool {
@@ -956,6 +1200,7 @@ public final class LuxPlayer {
 
     public func setMuted(_ value: Bool) throws {
         try Self.check(lux_player_set_muted(handle, value ? 1 : 0))
+        refreshState()
     }
 
     public var playbackRate: Double {
@@ -968,6 +1213,7 @@ public final class LuxPlayer {
 
     public func setPlaybackRate(_ value: Double) throws {
         try Self.check(lux_player_set_playback_rate(handle, value))
+        refreshState()
     }
 
     public var readyState: UInt32 {
@@ -1008,6 +1254,7 @@ public final class LuxPlayer {
                 try Self.check(lux_settings_set(handle, keyBuffer.baseAddress, keyBuffer.count, valueBuffer.baseAddress, valueBuffer.count))
             }
         }
+        refreshState()
     }
 
     public func setAppSetting(_ value: String, for key: String) throws {
@@ -1018,6 +1265,7 @@ public final class LuxPlayer {
                 try Self.check(lux_settings_set_app(handle, keyBuffer.baseAddress, keyBuffer.count, valueBuffer.baseAddress, valueBuffer.count))
             }
         }
+        refreshState()
     }
 
     public func resetUserSetting(for key: String) throws {
@@ -1025,6 +1273,7 @@ public final class LuxPlayer {
         try keyBytes.withUnsafeBufferPointer { keyBuffer in
             try Self.check(lux_settings_reset_user(handle, keyBuffer.baseAddress, keyBuffer.count))
         }
+        refreshState()
     }
 
     public func mediaError() throws -> LuxMediaError? {
@@ -1044,7 +1293,8 @@ public final class LuxPlayer {
     }
 
     public func drainEvents() {
-        deliverPolledEvents()
+        deliverQueuedEntries()
+        settlePendingLoad()
         deliverAdRestrictions()
         deliverTimedMetadata()
         for observer in drainObservers.values {
@@ -1052,21 +1302,60 @@ public final class LuxPlayer {
         }
     }
 
-    private func deliverPolledEvents() {
-        var event = lux_event()
-        event.struct_size = UInt32(MemoryLayout<lux_event>.size)
+    private func deliverQueuedEntries(discardEvents: Bool = false) {
+        var delivered = false
+        var entry = lux_queue_entry()
+        entry.struct_size = UInt32(MemoryLayout<lux_queue_entry>.size)
         while true {
             var available: UInt8 = 0
-            guard lux_player_poll_event(handle, &event, &available) == LUX_STATUS_OK,
-                  available != 0 else {
+            var size = 0
+            var detail: [CChar] = []
+            var status = lux_player_poll_entry_with_detail(handle, &entry, nil, &size, &available)
+            if status == LUX_STATUS_BUFFER_TOO_SMALL {
+                detail = [CChar](repeating: 0, count: size)
+                status = lux_player_poll_entry_with_detail(handle, &entry, &detail, &size, &available)
+            }
+            guard status == LUX_STATUS_OK, available != 0 else {
+                if delivered {
+                    refreshState()
+                }
                 return
             }
-            if let mapped = Self.map(event) {
+            delivered = true
+            if entry.kind == UInt32(LUX_QUEUE_PLAY_RESULT) {
+                if entry.play_result == UInt32(LUX_PLAY_OK) {
+                    finishPlay(entry.request_id, with: .success(()))
+                } else {
+                    finishPlay(entry.request_id, with: .failure(Self.playError(entry.play_result, detail: detail)))
+                }
+            } else {
+                if entry.event.type == UInt32(LUX_EVENT_ERROR), !playContinuations.isEmpty {
+                    do {
+                        if let failure = try startupFailureAfterMetadata() {
+                            failPendingPlays(with: failure)
+                        }
+                    } catch {
+                        failPendingPlays(with: error)
+                    }
+                }
+                guard !discardEvents, let mapped = Self.map(entry.event) else { continue }
                 for continuation in eventContinuations.values {
                     continuation.yield(mapped)
                 }
             }
         }
+    }
+
+    private static func playError(_ result: UInt32, detail: [CChar]) -> LuxPlayError {
+        let data = Data(detail.map { UInt8(bitPattern: $0) })
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let code = object["mediaCode"] as? NSNumber,
+              let message = object["message"] as? String else {
+            return LuxPlayError(reason: .init(rawValue: result))
+        }
+        return LuxPlayError(
+            reason: .init(rawValue: result),
+            mediaError: LuxMediaError(code: code.uint32Value, message: message))
     }
 
     private func deliverAdRestrictions() {
@@ -1155,7 +1444,7 @@ public final class LuxPlayer {
         return ranges
     }
 
-    private static func check(_ status: lux_status) throws {
+    static func check(_ status: lux_status) throws {
         switch status {
         case LUX_STATUS_OK:
             return

@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import pathlib
+import re
 import unittest
 from unittest import mock
 
@@ -20,6 +21,23 @@ class AbiGeneratorTest(unittest.TestCase):
 
     def test_committed_abi_outputs_are_current(self):
         self.assertEqual(generate.main(["--check", "--profile", "abi"]), 0)
+
+    def test_swift_ui_sections_follow_the_c_abi(self):
+        header = (ROOT / "umbra/c_api/include/umbra/c_api/abi.h").read_text(encoding="utf-8")
+        native = sorted(
+            (int(value), name)
+            for name, value in re.findall(r"#define LUX_UI_SECTION_([A-Z_]+) (\d+)\n", header)
+            if name != "COUNT"
+        )
+        swift = (
+            ROOT / "tools/apple/swiftpm-consumer/Sources/LuxPlayerUI/LuxUI.swift"
+        ).read_text(encoding="utf-8")
+        body = re.search(r"public enum LuxUISection:[^{]*\{([^}]*)\}", swift).group(1)
+        cases = [
+            re.sub(r"([A-Z])", r"_\1", case).upper()
+            for case in re.findall(r"case (\w+)", body)
+        ]
+        self.assertEqual(cases, [name for _, name in native])
 
     def test_check_rejects_a_stale_generated_language_output(self):
         rendered = dict(self.outputs)
@@ -82,7 +100,13 @@ class AbiGeneratorTest(unittest.TestCase):
             ("LUX_UI_LAYOUT_", "DESKTOP MOBILE TV"),
             ("LUX_UI_SECTION_",
              "CONTROLS MENU SEEK_BAR FOCUS ANNOUNCEMENTS MODES "
-             "THEME_PALETTE THEME_TOKENS THEME_ICONS"),
+             "THEME_PALETTE THEME_TOKENS THEME_ICONS "
+             "THEME_ANIMATIONS THEME_SURFACES LAYOUT PROGRESS"),
+            ("LUX_UI_SCHEME_", "DARK LIGHT"),
+            ("LUX_UI_CONTRAST_", "STANDARD HIGH"),
+            ("LUX_UI_DENSITY_", "DESKTOP PHONE TABLET TV"),
+            ("LUX_UI_MOTION_", "FULL REDUCED"),
+            ("LUX_UI_DYNAMIC_RANGE_", "SDR HDR"),
             ("LUX_UI_GAMUT_", "SRGB DISPLAY_P3 REC2020"),
             ("LUX_UI_PRESENTATION_", "INLINE FULLSCREEN PICTURE_IN_PICTURE"),
             ("LUX_UI_DIRECTION_", "UP DOWN LEFT RIGHT"),
@@ -90,7 +114,7 @@ class AbiGeneratorTest(unittest.TestCase):
             ("LUX_UI_TRISTATE_", "OFF ON UNCHANGED"),
             ("LUX_UI_EFFECT_", (
                 "REQUEST_PRESENTATION BACK_TO_APP CUSTOM_ACTION MENU_CHOICE "
-                "SKIP_AD SET_CAPTION_MIRRORING AD_CLICK_THROUGH")),
+                "SKIP_AD SET_CAPTION_MIRRORING AD_CLICK_THROUGH AD_PAUSE AD_RESUME")),
             ("LUX_UI_INTENT_", (
                 "TOGGLE_PLAY PLAY PAUSE SEEK_STEPS SEEK_TO_FRACTION "
                 "SCRUB_BEGIN SCRUB_MOVE SCRUB_END SCRUB_CANCEL SET_VOLUME "
@@ -102,7 +126,10 @@ class AbiGeneratorTest(unittest.TestCase):
                 "MENU_PICK SKIP_AD ACTIVATE_CUSTOM PASS_BACK ENTER_PIP "
                 "EXIT_PIP TOGGLE_PIP CANCEL_PIP APP_BACKGROUNDED "
                 "APP_FOREGROUNDED TOGGLE_CAPTIONS SEEK_TO_LIVE "
-                "AD_CLICK_THROUGH")),
+                "AD_CLICK_THROUGH POINTER_TRACK_DISTANCE CYCLE_TIME_MODE")),
+            ("LUX_UI_AD_EVENT_", (
+                "BREAK_START AD_START PROGRESS SKIPPABLE_STATE_CHANGE PAUSE "
+                "RESUME BREAK_END")),
         ]
         for prefix, names in groups:
             expected.update({prefix + name: str(index)
@@ -116,6 +143,8 @@ class AbiGeneratorTest(unittest.TestCase):
                 "HAS_TIMESTAMP BOLD ITALIC UNDERLINE HAS_FOREGROUND_COLOR "
                 "HAS_BACKGROUND_COLOR")),
             ("LUX_BITMAP_CUE_", "HAS_REGION ASSIGN_ID"),
+            ("LUX_UI_AD_FLAG_",
+             "SKIPPABLE PROVIDER_RENDERS_UI PROVIDER_OWNS_SKIP"),
         ]
         for prefix, names in flag_groups:
             expected.update({prefix + name: str(1 << index)
@@ -171,7 +200,7 @@ class AbiGeneratorTest(unittest.TestCase):
         with mock.patch.object(abi.tomllib, "load", return_value=source):
             source = abi.load(ROOT / abi.SCHEMA)
         kotlin = abi.render(source)[abi.OUTPUTS["kotlin"]]
-        self.assertIn("  val failureCode: UInt?", kotlin)
+        self.assertIn("  public val failureCode: UInt?", kotlin)
         self.assertIn("override val failureCode: UInt", kotlin)
         self.assertNotIn("errorCode", kotlin)
 

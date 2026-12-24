@@ -27,6 +27,7 @@
 #include "absl/time/time.h"
 #include "fake_port.h"
 #include "fake_sample_source.h"
+#include "fixture_source.h"
 #include "gpu_test_environment.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window.h"
@@ -543,12 +544,16 @@ TEST_F(DesktopWindowLifetimeTest, TheMotionSettingReachesTheNextFrame) {
   RunPendingTasks();
   static_cast<void>(window_->RenderFrame());
   EXPECT_EQ(fade_us(), 0);
+  EXPECT_EQ(internal::DesktopWindowAccess::Driver(*window_).Config().motion,
+            umbra::ui::MotionPreference::kReduced);
 
   ASSERT_FALSE(
       player_->settings().Set("ui.motion.reduce", std::string("never")));
   RunPendingTasks();
   static_cast<void>(window_->RenderFrame());
   EXPECT_GT(fade_us(), 0);
+  EXPECT_EQ(internal::DesktopWindowAccess::Driver(*window_).Config().motion,
+            umbra::ui::MotionPreference::kFull);
 }
 
 SDL_Event MouseButton(SDL_EventType type, float x, float y) {

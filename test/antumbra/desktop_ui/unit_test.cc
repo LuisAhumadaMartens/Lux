@@ -18,6 +18,9 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "driver_harness.h"
+#include "fake_system_fonts.h"
 #include "harness.h"
 #include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/animation.h"
@@ -31,17 +34,21 @@
 #include "lux/desktop_ui/glyph_atlas.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/input_translator.h"
+#include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/strings.h"
+#include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
+#include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
+#include "penumbra/interface/system_fonts.h"
 #include "scenarios.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/ass_parser.h"
@@ -52,6 +59,7 @@
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
 #include "umbra/text/ttml_parser.h"
+#include "umbra/theme/svg_icon.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/keyboard_map.h"
@@ -102,6 +110,29 @@ TEST(TextShapingTest, RightToLeftDirectionReversesTheVisualOrder) {
   EXPECT_EQ(rtl.glyphs.front().cluster, 2U);
   EXPECT_EQ(rtl.glyphs.front().glyph, ltr.glyphs.back().glyph);
   EXPECT_NEAR(rtl.advance, ltr.advance, 0.05F);
+}
+
+TEST(TextShapingTest, TopToBottomDirectionAdvancesAlongTheColumn) {
+  const ShapedText shaped = Shaper().Shape("abc", TextDirection::kTopToBottom);
+  ASSERT_EQ(shaped.glyphs.size(), 3U);
+  EXPECT_EQ(shaped.direction, TextDirection::kTopToBottom);
+  float total = 0;
+  for (const ShapedGlyph& glyph : shaped.glyphs) {
+    EXPECT_FLOAT_EQ(glyph.x_advance, 0.0F);
+    EXPECT_GT(glyph.y_advance, 0.0F);
+    EXPECT_LT(glyph.x_offset, 0.0F);
+    total += glyph.y_advance;
+  }
+  EXPECT_FLOAT_EQ(shaped.advance, total);
+}
+
+TEST(TextShapingTest, HorizontalDirectionsLeaveTheColumnAdvanceAtZero) {
+  for (const TextDirection direction :
+       {TextDirection::kLeftToRight, TextDirection::kRightToLeft}) {
+    for (const ShapedGlyph& glyph : Shaper().Shape("abc", direction).glyphs) {
+      EXPECT_FLOAT_EQ(glyph.y_advance, 0.0F);
+    }
+  }
 }
 
 TEST(TextShapingTest, EmptyTextShapesToNothing) {
@@ -288,6 +319,39 @@ TEST(FontFaceTest, SyntheticBoldThickensAndSyntheticItalicShearsTheGlyph) {
   EXPECT_GT(both->width, bold->width);
 }
 
+TEST(FontFaceTest, SidewaysGlyphsTurnAQuarterClockwise) {
+  const std::unique_ptr<FontFace> face = *FontFace::Create(EmbeddedFontData());
+  const std::uint32_t glyph =
+      Shaper().Shape("L", TextDirection::kLeftToRight).glyphs.front().glyph;
+  const auto upright = face->Rasterise(glyph, 60.0F);
+  const auto turned =
+      face->Rasterise(glyph, 60.0F, GlyphStyle{.sideways = true});
+  ASSERT_TRUE(upright.has_value());
+  ASSERT_TRUE(turned.has_value());
+  EXPECT_NEAR(turned->width, upright->height, 1);
+  EXPECT_NEAR(turned->height, upright->width, 1);
+  const auto row_ink = [](const GlyphBitmap& bitmap, int row) {
+    std::uint64_t total = 0;
+    std::uint64_t weighted = 0;
+    for (int column = 0; column < bitmap.width; ++column) {
+      const auto value =
+          bitmap.pixels.at((static_cast<std::size_t>(row) *
+                            static_cast<std::size_t>(bitmap.width)) +
+                           static_cast<std::size_t>(column));
+      total += value;
+      weighted += static_cast<std::uint64_t>(value) *
+                  static_cast<std::uint64_t>(column);
+    }
+    return std::pair{total, total == 0 ? 0.0
+                                       : static_cast<double>(weighted) /
+                                             static_cast<double>(total)};
+  };
+  const auto top = row_ink(*turned, 0);
+  const auto bottom = row_ink(*turned, turned->height - 1);
+  EXPECT_GT(top.first, 2 * bottom.first);
+  EXPECT_LT(bottom.second, top.second - 5.0);
+}
+
 TEST(GlyphAtlasTest, CachesEachSyntheticStyleSeparately) {
   const std::unique_ptr<FontFace> face = *FontFace::Create(EmbeddedFontData());
   GlyphAtlas atlas(256);
@@ -296,16 +360,20 @@ TEST(GlyphAtlasTest, CachesEachSyntheticStyleSeparately) {
   const auto regular = atlas.Lookup(*face, glyph, 16.0F);
   const auto bold = atlas.Lookup(*face, glyph, 16.0F, 0, {.bold = true});
   const auto italic = atlas.Lookup(*face, glyph, 16.0F, 0, {.italic = true});
+  const auto sideways =
+      atlas.Lookup(*face, glyph, 16.0F, 0, {.sideways = true});
   ASSERT_TRUE(regular.ok());
+  ASSERT_TRUE(sideways.ok());
+  EXPECT_NE(sideways->u0, regular->u0);
   ASSERT_TRUE(bold.ok());
   ASSERT_TRUE(italic.ok());
-  EXPECT_EQ(atlas.GlyphCount(), 3U);
+  EXPECT_EQ(atlas.GlyphCount(), 4U);
   EXPECT_NE(regular->u0, bold->u0);
   EXPECT_NE(bold->u0, italic->u0);
   const auto again = atlas.Lookup(*face, glyph, 16.0F, 0, {.bold = true});
   ASSERT_TRUE(again.ok());
   EXPECT_EQ(again->u0, bold->u0);
-  EXPECT_EQ(atlas.GlyphCount(), 3U);
+  EXPECT_EQ(atlas.GlyphCount(), 4U);
 }
 
 TEST(GlyphAtlasTest, ReportsFullnessAndRecoversAfterReset) {
@@ -345,30 +413,200 @@ TEST(IconTest, MapsTokensAndFallsBackToADot) {
   EXPECT_EQ(IconFromToken("icon.something_custom"), IconId::kDot);
 }
 
-TEST(IconTest, SignedDistanceFieldsAreInsideAtTheirCentres) {
-  const IconSdfAtlas atlas;
-  for (std::size_t index = 0; index < kIconCount; ++index) {
-    const IconAtlasCell cell = IconSdfAtlas::Cell(static_cast<IconId>(index));
-    const int size = IconSdfAtlas::Size();
-    const int x =
-        static_cast<int>((cell.u0 + cell.u1) / 2 * static_cast<float>(size));
-    const int y =
-        static_cast<int>((cell.v0 + cell.v1) / 2 * static_cast<float>(size));
-    std::uint8_t maximum = 0;
-    std::uint8_t minimum = 255;
-    for (int row = -20; row <= 20; ++row) {
-      for (int column = -20; column <= 20; ++column) {
-        const std::uint8_t value =
-            atlas.Pixels().at((static_cast<std::size_t>(y + row) *
-                               static_cast<std::size_t>(size)) +
-                              static_cast<std::size_t>(x + column));
-        maximum = std::max(maximum, value);
-        minimum = std::min(minimum, value);
-      }
-    }
-    EXPECT_GT(maximum, 128) << index;
-    EXPECT_LT(minimum, 128) << index;
+class IconAtlasTest : public ::testing::Test {
+ protected:
+  static IconSet Defaults() {
+    absl::StatusOr<std::shared_ptr<const IconSet>> icons = DefaultIconSet();
+    EXPECT_TRUE(icons.ok());
+    return icons.ok() ? IconSet(**icons) : IconSet();
   }
+
+  static std::uint8_t At(const IconCoverageAtlas& atlas, IconId icon,
+                         double unit_x, double unit_y) {
+    const IconAtlasRegion region = atlas.CellRegion(icon);
+    const int scale = atlas.PixelsPerUnit();
+    const int x = region.x + kIconCellPadding +
+                  static_cast<int>(unit_x * static_cast<double>(scale));
+    const int y = region.y + kIconCellPadding +
+                  static_cast<int>(unit_y * static_cast<double>(scale));
+    return atlas.Pixels().at((static_cast<std::size_t>(y) *
+                              static_cast<std::size_t>(atlas.Width())) +
+                             static_cast<std::size_t>(x));
+  }
+};
+
+TEST_F(IconAtlasTest, EveryIconHasNamedCoverageAtItsCentreAndNoneInItsPadding) {
+  for (const int scale : {2, 4, 6}) {
+    const absl::StatusOr<IconCoverageAtlas> atlas =
+        IconCoverageAtlas::Create(Defaults(), scale);
+    ASSERT_TRUE(atlas.ok()) << atlas.status();
+    for (std::size_t index = 0; index < kIconCount; ++index) {
+      const auto icon = static_cast<IconId>(index);
+      EXPECT_FALSE(IconName(icon).empty()) << index;
+      const IconAtlasRegion region = atlas->CellRegion(icon);
+      std::uint8_t maximum = 0;
+      std::uint8_t minimum = 255;
+      for (int row = 0; row < region.height; ++row) {
+        for (int column = 0; column < region.width; ++column) {
+          const std::uint8_t value =
+              atlas->Pixels().at((static_cast<std::size_t>(region.y + row) *
+                                  static_cast<std::size_t>(atlas->Width())) +
+                                 static_cast<std::size_t>(region.x + column));
+          maximum = std::max(maximum, value);
+          minimum = std::min(minimum, value);
+          const bool padding = row < kIconCellPadding ||
+                               column < kIconCellPadding ||
+                               row >= region.height - kIconCellPadding ||
+                               column >= region.width - kIconCellPadding;
+          if (padding) {
+            EXPECT_EQ(value, 0) << index;
+          }
+        }
+      }
+      EXPECT_EQ(maximum, 255) << index << " at " << scale;
+      EXPECT_EQ(minimum, 0) << index << " at " << scale;
+    }
+    EXPECT_FALSE(atlas->DirtyRegion().has_value());
+  }
+}
+
+TEST_F(IconAtlasTest, CellsTileTheAtlasWithoutOverlap) {
+  const absl::StatusOr<IconCoverageAtlas> atlas =
+      IconCoverageAtlas::Create(Defaults(), 2);
+  ASSERT_TRUE(atlas.ok());
+  EXPECT_EQ(atlas->CellSize(), (kIconGridUnits * 2) + (2 * kIconCellPadding));
+  EXPECT_EQ(atlas->Width(), kIconCellsPerRow * atlas->CellSize());
+  EXPECT_EQ(atlas->Height() % atlas->CellSize(), 0);
+  EXPECT_EQ(atlas->Pixels().size(),
+            static_cast<std::size_t>(atlas->Width()) *
+                static_cast<std::size_t>(atlas->Height()));
+  for (std::size_t index = 0; index < kIconCount; ++index) {
+    const IconAtlasCell cell = atlas->Cell(static_cast<IconId>(index));
+    const IconAtlasRegion region =
+        atlas->CellRegion(static_cast<IconId>(index));
+    EXPECT_FLOAT_EQ(cell.u0 * static_cast<float>(atlas->Width()),
+                    static_cast<float>(region.x));
+    EXPECT_FLOAT_EQ(cell.v1 * static_cast<float>(atlas->Height()),
+                    static_cast<float>(region.y + region.height));
+  }
+  const auto glyph = static_cast<float>(kIconGridUnits * 2);
+  EXPECT_FLOAT_EQ(atlas->CellScale(),
+                  static_cast<float>(atlas->CellSize()) / glyph);
+}
+
+TEST_F(IconAtlasTest, ThePlayTriangleIsFilledAndAntiAliasedOnItsEdge) {
+  const absl::StatusOr<IconCoverageAtlas> atlas =
+      IconCoverageAtlas::Create(Defaults(), 4);
+  ASSERT_TRUE(atlas.ok());
+  EXPECT_EQ(At(*atlas, IconId::kPlay, 10.0, 12.0), 255);
+  EXPECT_EQ(At(*atlas, IconId::kPlay, 21.5, 12.0), 0);
+  EXPECT_EQ(At(*atlas, IconId::kPlay, 2.0, 2.0), 0);
+  bool partial = false;
+  for (const std::uint8_t value : atlas->Pixels()) {
+    partial = partial || (value > 0 && value < 255);
+  }
+  EXPECT_TRUE(partial);
+}
+
+TEST_F(IconAtlasTest, PixelsPerUnitFollowsTheDensityAndIsBounded) {
+  EXPECT_EQ(IconPixelsPerUnit(1.0F), kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(1.25F), 2 * kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(2.0F), 2 * kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(3.0F), 3 * kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(0.0F), kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(-4.0F), kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(100.0F), kIconMaxDensity * kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(std::numeric_limits<float>::quiet_NaN()),
+            kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(std::numeric_limits<float>::infinity()),
+            kIconSupersample);
+}
+
+TEST_F(IconAtlasTest, RejectsBadScalesAndIncompleteThemes) {
+  EXPECT_FALSE(IconCoverageAtlas::Create(Defaults(), 0).ok());
+  EXPECT_FALSE(IconCoverageAtlas::Create(Defaults(), 1000).ok());
+  IconSet incomplete = Defaults();
+  incomplete.erase("play");
+  const absl::StatusOr<IconCoverageAtlas> atlas =
+      IconCoverageAtlas::Create(incomplete, 2);
+  ASSERT_FALSE(atlas.ok());
+  EXPECT_TRUE(absl::IsNotFound(atlas.status()));
+}
+
+TEST_F(IconAtlasTest, ACurvedStrokedDashedGradientClippedIconIsDrawn) {
+  const absl::StatusOr<umbra::theme::SvgIcon> icon = umbra::theme::ReadSvgIcon(
+      "<svg viewBox=\"0 0 24 24\"><defs>"
+      "<clipPath id=\"c\"><path d=\"M 0 0 L 24 0 L 24 12 L 0 12 Z\"/>"
+      "</clipPath>"
+      "<linearGradient id=\"g\"><stop offset=\"0\" "
+      "stop-opacity=\"1\"/><stop offset=\"1\" stop-opacity=\"1\"/>"
+      "</linearGradient></defs>"
+      "<g clip-path=\"url(#c)\"><path d=\"M 12 2 C 18 2 22 6 22 12 "
+      "C 22 18 18 22 12 22 C 6 22 2 18 2 12 C 2 6 6 2 12 2 Z\" "
+      "fill=\"none\" stroke=\"url(#g)\" stroke-width=\"3\" "
+      "stroke-dasharray=\"4 2\"/></g></svg>");
+  ASSERT_TRUE(icon.ok()) << icon.status();
+  IconSet icons = Defaults();
+  icons.insert_or_assign("play", *icon);
+  const absl::StatusOr<IconCoverageAtlas> atlas =
+      IconCoverageAtlas::Create(icons, 4);
+  ASSERT_TRUE(atlas.ok()) << atlas.status();
+  const IconAtlasRegion region = atlas->CellRegion(IconId::kPlay);
+  const int middle =
+      region.y + kIconCellPadding + (12 * atlas->PixelsPerUnit());
+  std::size_t top = 0;
+  std::size_t bottom = 0;
+  std::size_t partial = 0;
+  for (int row = region.y; row < region.y + region.height; ++row) {
+    for (int column = region.x; column < region.x + region.width; ++column) {
+      const std::uint8_t value =
+          atlas->Pixels().at((static_cast<std::size_t>(row) *
+                              static_cast<std::size_t>(atlas->Width())) +
+                             static_cast<std::size_t>(column));
+      (row < middle ? top : bottom) += value > 0 ? 1 : 0;
+      partial += value > 0 && value < 255 ? 1 : 0;
+    }
+  }
+  EXPECT_GT(top, 100U);
+  EXPECT_EQ(bottom, 0U);
+  EXPECT_GT(partial, 0U);
+  EXPECT_EQ(At(*atlas, IconId::kPlay, 12.0, 12.0), 0);
+}
+
+TEST_F(IconAtlasTest, RedrawReplacesOneCellAndReportsOnlyThatRegion) {
+  absl::StatusOr<IconCoverageAtlas> atlas =
+      IconCoverageAtlas::Create(Defaults(), 2);
+  ASSERT_TRUE(atlas.ok());
+  const std::vector<std::uint8_t> before = atlas->Pixels();
+  const absl::StatusOr<umbra::theme::SvgIcon> square =
+      umbra::theme::ReadSvgIcon(
+          "<svg viewBox=\"0 0 24 24\"><path d=\"M 0 0 L 24 0 L 24 24 L 0 24 "
+          "Z\"/></svg>");
+  ASSERT_TRUE(square.ok());
+  ASSERT_TRUE(atlas->Redraw(IconId::kPause, *square).ok());
+  ASSERT_TRUE(atlas->DirtyRegion().has_value());
+  EXPECT_EQ(*atlas->DirtyRegion(), atlas->CellRegion(IconId::kPause));
+  EXPECT_EQ(At(*atlas, IconId::kPause, 0.5, 0.5), 255);
+  const IconAtlasRegion region = atlas->CellRegion(IconId::kPause);
+  for (std::size_t offset = 0; offset < before.size(); ++offset) {
+    const auto x =
+        static_cast<int>(offset % static_cast<std::size_t>(atlas->Width()));
+    const auto y =
+        static_cast<int>(offset / static_cast<std::size_t>(atlas->Width()));
+    const bool inside = x >= region.x && x < region.x + region.width &&
+                        y >= region.y && y < region.y + region.height;
+    if (!inside) {
+      ASSERT_EQ(atlas->Pixels()[offset], before[offset]) << offset;
+    }
+  }
+  ASSERT_TRUE(atlas->Redraw(IconId::kPlay, *square).ok());
+  const IconAtlasRegion merged = *atlas->DirtyRegion();
+  EXPECT_LE(merged.x, atlas->CellRegion(IconId::kPlay).x);
+  EXPECT_GE(merged.x + merged.width,
+            atlas->CellRegion(IconId::kPause).x + atlas->CellSize());
+  atlas->ClearDirty();
+  EXPECT_FALSE(atlas->DirtyRegion().has_value());
+  EXPECT_FALSE(atlas->Redraw(static_cast<IconId>(kIconCount), *square).ok());
 }
 
 TEST(StringsTest, SelectorsAcceptWhitespaceAfterTheLastBranch) {
@@ -640,6 +878,18 @@ TEST(MotionTest, TheSystemPreferenceIsReadAtMostOncePerInterval) {
   reduced = false;
   EXPECT_FALSE(preference.Reduced(10));
   EXPECT_EQ(reads, 3);
+}
+
+TEST(MotionTest, OnlyThePlatformSettingReportsTheSystemPreference) {
+  using umbra::settings::UiMotionReduce;
+  testing::DriverHarness harness;
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kAlways, true);
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kNever, true);
+  EXPECT_FALSE(harness.Driver().State().system_reduced_motion);
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kPlatform, true);
+  EXPECT_TRUE(harness.Driver().State().system_reduced_motion);
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kPlatform, false);
+  EXPECT_FALSE(harness.Driver().State().system_reduced_motion);
 }
 
 class LayoutTest : public ::testing::Test {
@@ -1228,6 +1478,43 @@ std::vector<Rect> CaptionBoxes(const DrawList& list) {
   return boxes;
 }
 
+TEST_F(ComposeTest, EachCueAsksForFontsInItsOwnTrackLanguage) {
+  const auto provider = std::make_shared<testing::FakeSystemFonts>(
+      std::vector<penumbra::SystemFont>{});
+  const auto fonts = BuildInterfaceFonts(
+      nullptr, nullptr, std::make_shared<const SystemFallback>(provider));
+  ASSERT_TRUE(fonts.ok());
+  const std::vector<umbra::player::TextCue> cues{CaptionCue("漢"),
+                                                 CaptionCue("字")};
+  const std::vector<std::string> languages{"ja", "ko"};
+  layout_ = Compute(testing::Playing, Size{480, 270});
+  FrameInput input;
+  input.view_model = snapshot_.get();
+  input.layout = &layout_;
+  input.tokens = &tokens_;
+  input.shaper = fonts->shaper.get();
+  input.catalogue = &catalogue_;
+  input.viewport = Size{480, 270};
+  input.captions = &cues;
+  input.caption_languages = languages;
+  input.media_time_us = 500000;
+  static_cast<void>(Compose(input));
+  for (const auto& request : provider->Requests()) {
+    if (request.code_point == U'漢') {
+      EXPECT_EQ(request.language, "ja");
+    }
+    if (request.code_point == U'字') {
+      EXPECT_EQ(request.language, "ko");
+    }
+  }
+  EXPECT_EQ(std::ranges::count_if(provider->Requests(),
+                                  [](const auto& request) {
+                                    return request.code_point == U'漢' ||
+                                           request.code_point == U'字';
+                                  }),
+            2);
+}
+
 TEST_F(ComposeTest, MirroredTimelineDrawsFromTheSameEdgeUsedForScrubbing) {
   const DrawList list = Run(testing::Playing, 1, 0, Locale::kPseudoMirrored);
   const ControlLayout* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
@@ -1313,6 +1600,97 @@ umbra::player::TextCue RegionCue(std::string text) {
   cue.has_region_background = true;
   cue.region_background_argb = 0xFF336699U;
   return cue;
+}
+
+umbra::player::TextCue FlowCue(std::string text, double start,
+                               umbra::player::CueRegionMode mode) {
+  auto cue = CaptionCue(std::move(text));
+  cue.start_time = start;
+  cue.end_time = 10;
+  cue.region = "flow";
+  cue.has_region_box = true;
+  cue.region_x_percent = 20;
+  cue.region_y_percent = 50;
+  cue.region_width_percent = 40;
+  cue.region_height_percent = 30;
+  cue.region_mode = mode;
+  return cue;
+}
+
+std::vector<Rect> ClipRects(const DrawList& list) {
+  std::vector<Rect> clips;
+  for (const DrawCommand& command : list.Commands()) {
+    if (const auto* clip = std::get_if<PushClipCommand>(&command)) {
+      clips.push_back(clip->rect);
+    }
+  }
+  return clips;
+}
+
+TEST_F(ComposeTest, StackedRegionCuesFillTheRegionWidthFromTheBottomUp) {
+  const auto mode = umbra::player::CueRegionMode::kStacked;
+  const DrawList list = Captions(
+      {FlowCue("First", 0, mode), FlowCue("Second", 1, mode)}, 2000000);
+  const auto clips = ClipRects(list);
+  const auto boxes = CaptionBoxes(list);
+  ASSERT_EQ(boxes.size(), 2U);
+  ASSERT_EQ(clips.size(), 6U);
+  const Rect region = clips[0];
+  EXPECT_TRUE(std::ranges::all_of(
+      clips, [&region](const Rect& clip) { return clip == region; }));
+  EXPECT_FLOAT_EQ(region.width / 480, 0.4F);
+  EXPECT_FLOAT_EQ(region.height / 270, 0.3F);
+  EXPECT_FLOAT_EQ(boxes[0].x, region.x);
+  EXPECT_FLOAT_EQ(boxes[0].width, region.width);
+  EXPECT_FLOAT_EQ(boxes[1].width, region.width);
+  EXPECT_FLOAT_EQ(boxes[1].Bottom(), region.Bottom());
+  EXPECT_FLOAT_EQ(boxes[0].Bottom(), boxes[1].y);
+}
+
+TEST_F(ComposeTest, RegionCuesStackInStartOrderWhateverTheirInputOrder) {
+  const auto mode = umbra::player::CueRegionMode::kStacked;
+  const DrawList list = Captions(
+      {FlowCue("Second", 1, mode), FlowCue("First", 0, mode)}, 2000000);
+  const auto boxes = CaptionBoxes(list);
+  ASSERT_EQ(boxes.size(), 2U);
+  EXPECT_FLOAT_EQ(boxes[0].Bottom(), ClipRects(list).front().Bottom());
+  EXPECT_FLOAT_EQ(boxes[1].Bottom(), boxes[0].y);
+}
+
+TEST_F(ComposeTest, ScrollUpRegionRaisesOlderCuesOverTheTransition) {
+  const auto mode = umbra::player::CueRegionMode::kScrollUp;
+  const std::vector<umbra::player::TextCue> cues = {FlowCue("First", 0, mode),
+                                                    FlowCue("Second", 1, mode)};
+  const auto settled = CaptionBoxes(Captions(cues, 2000000));
+  const auto start = CaptionBoxes(Captions(cues, 1000000));
+  const auto middle = CaptionBoxes(Captions(cues, 1216500));
+  ASSERT_EQ(settled.size(), 2U);
+  ASSERT_EQ(start.size(), 2U);
+  ASSERT_EQ(middle.size(), 2U);
+  const float height = settled[1].height;
+  EXPECT_FLOAT_EQ(start[1].y, settled[1].y);
+  EXPECT_FLOAT_EQ(start[0].y, settled[0].y + height);
+  EXPECT_NEAR(middle[0].y, settled[0].y + (height / 2), 0.01F);
+  EXPECT_FLOAT_EQ(middle[1].y, settled[1].y);
+}
+
+TEST_F(ComposeTest, StackedRegionDoesNotAnimateAndClipsOverflow) {
+  const auto mode = umbra::player::CueRegionMode::kStacked;
+  const std::vector<umbra::player::TextCue> cues(8, FlowCue("Line", 0, mode));
+  const DrawList early = Captions(cues, 100000);
+  const DrawList later = Captions(cues, 3000000);
+  const auto early_boxes = CaptionBoxes(early);
+  const auto later_boxes = CaptionBoxes(later);
+  ASSERT_EQ(early_boxes.size(), 8U);
+  EXPECT_EQ(early_boxes, later_boxes);
+  const Rect region = ClipRects(early).front();
+  EXPECT_LT(early_boxes.front().y, region.y);
+}
+
+TEST_F(ComposeTest, PlacedRegionCuesKeepTheirOwnPlacement) {
+  auto cue = FlowCue("Placed", 0, umbra::player::CueRegionMode::kPlaced);
+  const DrawList list = Captions({cue}, 500000);
+  EXPECT_TRUE(ClipRects(list).empty());
 }
 
 TEST_F(ComposeTest, PaintsTheRegionBackgroundBeneathTheCaption) {
@@ -1442,7 +1820,24 @@ TEST_F(ComposeTest, UnderlineClearanceDoesNotWidenTheAuthoredLineHeight) {
       plain);
 }
 
-TEST_F(ComposeTest, VerticalImscExtentPreservesHorizontalFallback) {
+std::vector<GlyphCommand> GlyphCommands(const DrawList& list) {
+  std::vector<GlyphCommand> glyphs;
+  for (const DrawCommand& command : list.Commands()) {
+    if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
+      glyphs.push_back(*glyph);
+    }
+  }
+  return glyphs;
+}
+
+umbra::player::TextCue VerticalCue(std::string text, bool growing_right) {
+  auto cue = CaptionCue(std::move(text));
+  cue.vertical = true;
+  cue.vertical_growing_right = growing_right;
+  return cue;
+}
+
+TEST_F(ComposeTest, VerticalImscExtentSetsTheInlineExtent) {
   auto document = umbra::text::ParseTtml(
       "<tt><head><layout><region xml:id='r' tts:origin='5% 5%' "
       "tts:extent='90% 5%' tts:writingMode='tbrl'/></layout></head>"
@@ -1458,13 +1853,12 @@ TEST_F(ComposeTest, VerticalImscExtentPreservesHorizontalFallback) {
   const auto baseline = CaptionBoxes(Captions(cues, 500000));
   ASSERT_EQ(actual.size(), 1U);
   ASSERT_EQ(baseline.size(), 1U);
-  EXPECT_FLOAT_EQ(actual.front().width, baseline.front().width);
-  EXPECT_FLOAT_EQ(actual.front().height, baseline.front().height);
+  EXPECT_LT(actual.front().height, baseline.front().height);
+  EXPECT_LE(actual.front().height, (270.0F * 0.05F) + 0.01F);
 }
 
-TEST_F(ComposeTest, VerticalWebVttSizeStillSetsTheDesktopWrapWidth) {
-  auto narrow = CaptionCue("Several words fit on one line");
-  narrow.vertical = true;
+TEST_F(ComposeTest, VerticalWebVttSizeSetsTheDesktopWrapHeight) {
+  auto narrow = VerticalCue("Several words fit on one line", false);
   narrow.size = 20;
   auto full = narrow;
   full.size = 100;
@@ -1472,8 +1866,104 @@ TEST_F(ComposeTest, VerticalWebVttSizeStillSetsTheDesktopWrapWidth) {
   const auto full_boxes = CaptionBoxes(Captions({full}, 500000));
   ASSERT_EQ(narrow_boxes.size(), 1U);
   ASSERT_EQ(full_boxes.size(), 1U);
-  EXPECT_GT(narrow_boxes.front().height, full_boxes.front().height);
-  EXPECT_LT(narrow_boxes.front().width, full_boxes.front().width);
+  EXPECT_LT(narrow_boxes.front().height, full_boxes.front().height);
+  EXPECT_GT(narrow_boxes.front().width, full_boxes.front().width);
+}
+
+TEST_F(ComposeTest, VerticalLatinTextRunsDownTheColumnSideways) {
+  const auto glyphs =
+      GlyphCommands(Captions({VerticalCue("abc", false)}, 500000));
+  ASSERT_EQ(glyphs.size(), 3U);
+  for (std::size_t index = 0; index < glyphs.size(); ++index) {
+    EXPECT_TRUE(glyphs[index].style.sideways);
+    EXPECT_FLOAT_EQ(glyphs[index].origin.x, glyphs.front().origin.x);
+    if (index > 0) {
+      EXPECT_GT(glyphs[index].origin.y, glyphs[index - 1].origin.y);
+    }
+  }
+}
+
+TEST_F(ComposeTest, HorizontalCuesNeverUseSidewaysGlyphs) {
+  for (const GlyphCommand& glyph :
+       GlyphCommands(Captions({CaptionCue("abc")}, 500000))) {
+    EXPECT_FALSE(glyph.style.sideways);
+  }
+}
+
+TEST_F(ComposeTest, VerticalCjkTextIsUprightAndAdvancesDownTheColumn) {
+  const auto glyphs = GlyphCommands(Captions(
+      {VerticalCue("\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E", false)}, 500000));
+  ASSERT_EQ(glyphs.size(), 3U);
+  const float pitch = glyphs[1].origin.y - glyphs[0].origin.y;
+  EXPECT_GT(pitch, 0.0F);
+  for (std::size_t index = 0; index < glyphs.size(); ++index) {
+    EXPECT_FALSE(glyphs[index].style.sideways);
+    EXPECT_FLOAT_EQ(glyphs[index].origin.x, glyphs.front().origin.x);
+  }
+  EXPECT_NEAR(glyphs[2].origin.y - glyphs[1].origin.y, pitch, 0.001F);
+}
+
+TEST_F(ComposeTest, VerticalMixedTextSwitchesOrientationPerRun) {
+  const auto glyphs = GlyphCommands(Captions({VerticalCue("a\xE6\x97\xA5"
+                                                          "b",
+                                                          false)},
+                                             500000));
+  ASSERT_EQ(glyphs.size(), 3U);
+  EXPECT_TRUE(glyphs[0].style.sideways);
+  EXPECT_FALSE(glyphs[1].style.sideways);
+  EXPECT_TRUE(glyphs[2].style.sideways);
+  EXPECT_GT(glyphs[1].origin.y, glyphs[0].origin.y);
+  EXPECT_GT(glyphs[2].origin.y, glyphs[1].origin.y);
+}
+
+TEST_F(ComposeTest, VerticalRightToLeftCuesStackColumnsFromTheRight) {
+  auto cue = VerticalCue("a\nb", false);
+  cue.alignment = "start";
+  const auto glyphs = GlyphCommands(Captions({cue}, 500000));
+  ASSERT_EQ(glyphs.size(), 2U);
+  EXPECT_GT(glyphs[0].origin.x, glyphs[1].origin.x);
+  EXPECT_FLOAT_EQ(glyphs[0].origin.y, glyphs[1].origin.y);
+}
+
+TEST_F(ComposeTest, VerticalLeftToRightCuesStackColumnsFromTheLeft) {
+  const auto glyphs =
+      GlyphCommands(Captions({VerticalCue("a\nb", true)}, 500000));
+  ASSERT_EQ(glyphs.size(), 2U);
+  EXPECT_LT(glyphs[0].origin.x, glyphs[1].origin.x);
+}
+
+TEST_F(ComposeTest, VerticalBoxIsAsTallAsTheColumnAndAsWideAsTheColumns) {
+  const auto one =
+      CaptionBoxes(Captions({VerticalCue("abcdef", false)}, 500000));
+  const auto two =
+      CaptionBoxes(Captions({VerticalCue("abcdef\nabcdef", false)}, 500000));
+  ASSERT_EQ(one.size(), 1U);
+  ASSERT_EQ(two.size(), 1U);
+  EXPECT_GT(one.front().height, one.front().width);
+  EXPECT_FLOAT_EQ(two.front().height, one.front().height);
+  EXPECT_GT(two.front().width, one.front().width);
+}
+
+TEST_F(ComposeTest, VerticalUnderlineIsAThinBarAlongTheRun) {
+  auto cue = VerticalCue("abc", false);
+  cue.runs[0].underline = true;
+  const DrawList list = Captions({cue}, 500000);
+  const auto plain =
+      CaptionBoxes(Captions({VerticalCue("abc", false)}, 500000));
+  const auto boxes = CaptionBoxes(list);
+  ASSERT_EQ(boxes.size(), plain.size() + 1);
+  const Rect& bar = boxes.back();
+  EXPECT_GT(bar.height, bar.width * 3);
+  EXPECT_FLOAT_EQ(boxes.front().height, plain.front().height);
+}
+
+TEST_F(ComposeTest, VerticalRunBackgroundsCoverTheRunAlongTheColumn) {
+  auto cue = VerticalCue("abc", false);
+  cue.runs[0].has_background_color = true;
+  cue.runs[0].background_argb = 0xFF204060;
+  const auto boxes = CaptionBoxes(Captions({cue}, 500000));
+  ASSERT_FALSE(boxes.empty());
+  EXPECT_GT(boxes.back().height, boxes.back().width);
 }
 
 TEST_F(ComposeTest, ExplicitFamilyPreferenceOverridesTheAttachedAuthorFont) {
@@ -3863,11 +4353,13 @@ TEST_F(OverlayBuilderTest, SendsBothAtlasesWholeOnTheFirstFrame) {
   const auto* glyphs = Find(*frame, penumbra::desktop::OverlayAtlas::kGlyphs);
   ASSERT_NE(icons, nullptr);
   ASSERT_NE(glyphs, nullptr);
-  EXPECT_EQ(icons->atlas_size.width, IconSdfAtlas::Size());
-  EXPECT_EQ(icons->region.width, IconSdfAtlas::Size());
-  EXPECT_EQ(
-      icons->coverage.size(),
-      static_cast<std::size_t>(IconSdfAtlas::Size()) * IconSdfAtlas::Size());
+  EXPECT_GT(icons->atlas_size.width, 0);
+  EXPECT_GT(icons->atlas_size.height, 0);
+  EXPECT_EQ(icons->region.width, icons->atlas_size.width);
+  EXPECT_EQ(icons->region.height, icons->atlas_size.height);
+  EXPECT_EQ(icons->coverage.size(),
+            static_cast<std::size_t>(icons->atlas_size.width) *
+                static_cast<std::size_t>(icons->atlas_size.height));
   EXPECT_EQ(glyphs->atlas_size.width, 256);
   EXPECT_EQ(glyphs->region.width, 256);
   EXPECT_EQ(glyphs->region.height, 256);
@@ -3899,6 +4391,115 @@ TEST_F(OverlayBuilderTest, SendsOnlyTheDirtyRectangleAfterwards) {
   const auto repeated = builder->BuildOverlay(Target());
   ASSERT_TRUE(repeated.ok());
   EXPECT_TRUE(repeated->atlas_updates.empty());
+}
+
+TEST_F(OverlayBuilderTest, ResendsTheIconAtlasWhenTheDensityChanges) {
+  auto builder = MakeBuilder(256);
+  builder->SetDrawList(TextList('H', 16.0F));
+  const auto first = builder->BuildOverlay(Target(1.0F));
+  ASSERT_TRUE(first.ok());
+  const auto* one = Find(*first, penumbra::desktop::OverlayAtlas::kIcons);
+  ASSERT_NE(one, nullptr);
+  const int one_width = one->atlas_size.width;
+  const auto same = builder->BuildOverlay(Target(1.0F));
+  ASSERT_TRUE(same.ok());
+  EXPECT_EQ(Find(*same, penumbra::desktop::OverlayAtlas::kIcons), nullptr);
+  const auto sharper = builder->BuildOverlay(Target(3.0F));
+  ASSERT_TRUE(sharper.ok());
+  const auto* three = Find(*sharper, penumbra::desktop::OverlayAtlas::kIcons);
+  ASSERT_NE(three, nullptr);
+  EXPECT_GT(three->atlas_size.width, one_width);
+  EXPECT_EQ(three->region.width, three->atlas_size.width);
+  EXPECT_EQ(three->region.height, three->atlas_size.height);
+  EXPECT_TRUE(
+      penumbra::desktop::ValidateOverlayFrame(*sharper, Target(3.0F)).ok());
+}
+
+TEST_F(OverlayBuilderTest, RedrawingOneIconSendsOnlyItsCell) {
+  auto builder = MakeBuilder(256);
+  builder->SetDrawList(TextList('H', 16.0F));
+  ASSERT_TRUE(builder->BuildOverlay(Target()).ok());
+  const absl::StatusOr<umbra::theme::SvgIcon> square =
+      umbra::theme::ReadSvgIcon(
+          "<svg viewBox=\"0 0 24 24\"><path d=\"M 0 0 L 24 0 L 24 24 L 0 24 "
+          "Z\"/></svg>");
+  ASSERT_TRUE(square.ok());
+  ASSERT_TRUE(builder->RedrawIcon(IconId::kSeek, *square).ok());
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok());
+  const auto* update = Find(*frame, penumbra::desktop::OverlayAtlas::kIcons);
+  ASSERT_NE(update, nullptr);
+  EXPECT_LT(update->region.width, update->atlas_size.width);
+  EXPECT_GT(update->region.width, 0);
+  EXPECT_EQ(update->coverage.size(),
+            static_cast<std::size_t>(update->region.width) *
+                static_cast<std::size_t>(update->region.height));
+  EXPECT_EQ(
+      update->coverage[(static_cast<std::size_t>(update->region.height / 2) *
+                        static_cast<std::size_t>(update->region.width)) +
+                       static_cast<std::size_t>(update->region.width / 2)],
+      255);
+  EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
+  const auto repeated = builder->BuildOverlay(Target());
+  ASSERT_TRUE(repeated.ok());
+  EXPECT_EQ(Find(*repeated, penumbra::desktop::OverlayAtlas::kIcons), nullptr);
+  const auto denser = builder->BuildOverlay(Target(2.0F));
+  ASSERT_TRUE(denser.ok());
+  const auto* rebuilt = Find(*denser, penumbra::desktop::OverlayAtlas::kIcons);
+  ASSERT_NE(rebuilt, nullptr);
+  EXPECT_EQ(rebuilt->region.width, rebuilt->atlas_size.width);
+}
+
+TEST_F(OverlayBuilderTest, ActivatingAThemeResendsTheWholeIconAtlas) {
+  auto builder = MakeBuilder(256);
+  builder->SetDrawList(TextList('H', 16.0F));
+  ASSERT_TRUE(builder->BuildOverlay(Target()).ok());
+  absl::StatusOr<std::shared_ptr<const IconSet>> defaults = DefaultIconSet();
+  ASSERT_TRUE(defaults.ok());
+  IconSet incomplete(**defaults);
+  incomplete.erase("pause");
+  EXPECT_FALSE(builder->SetIcons(incomplete).ok());
+  const auto kept = builder->BuildOverlay(Target());
+  ASSERT_TRUE(kept.ok());
+  EXPECT_EQ(Find(*kept, penumbra::desktop::OverlayAtlas::kIcons), nullptr);
+  ASSERT_TRUE(builder->SetIcons(IconSet(**defaults)).ok());
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok());
+  const auto* update = Find(*frame, penumbra::desktop::OverlayAtlas::kIcons);
+  ASSERT_NE(update, nullptr);
+  EXPECT_EQ(update->region.width, update->atlas_size.width);
+  EXPECT_EQ(update->region.height, update->atlas_size.height);
+}
+
+TEST_F(OverlayBuilderTest, ResendsWhatADiscardedFrameCarried) {
+  auto builder = MakeBuilder(256);
+  const auto bitmap = std::make_shared<umbra::player::BitmapCue>();
+  bitmap->width = 1;
+  bitmap->height = 1;
+  bitmap->rgba = {1, 2, 3, 255};
+  DrawList list = TextList('H', 16.0F);
+  list.DrawImage(Rect{0, 0, 10, 10}, bitmap);
+  builder->SetDrawList(list);
+  const auto rejected = builder->BuildOverlay(Target());
+  ASSERT_TRUE(rejected.ok());
+  ASSERT_EQ(rejected->image_updates.size(), 1U);
+  const std::uint64_t id = rejected->image_updates.front().id;
+  builder->DiscardOverlay();
+  const auto retried = builder->BuildOverlay(Target());
+  ASSERT_TRUE(retried.ok());
+  EXPECT_EQ(retried->atlas_updates.size(), 2U);
+  ASSERT_EQ(retried->image_updates.size(), 1U);
+  EXPECT_EQ(retried->image_updates.front().id, id);
+  builder->SetDrawList(DrawList());
+  ASSERT_TRUE(builder->BuildOverlay(Target()).ok());
+  builder->DiscardOverlay();
+  const auto released = builder->BuildOverlay(Target());
+  ASSERT_TRUE(released.ok());
+  ASSERT_EQ(released->released_images.size(), 1U);
+  EXPECT_EQ(released->released_images.front(), id);
+  const auto settled = builder->BuildOverlay(Target());
+  ASSERT_TRUE(settled.ok());
+  EXPECT_TRUE(settled->released_images.empty());
 }
 
 TEST_F(OverlayBuilderTest, CopiesTheDirtyRegionRowByRow) {

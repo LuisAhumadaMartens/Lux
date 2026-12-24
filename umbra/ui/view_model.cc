@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "umbra/base/error_catalogue.h"
+#include "umbra/ui/animation.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 
@@ -73,7 +74,7 @@ SeekBarSection SeekBarOf(const UiState& state) {
 
 FocusSection FocusOf(const UiState& state,
                      const std::vector<ControlView>& controls,
-                     bool control_bar_rtl) {
+                     const UiConfig& config) {
   FocusSection section;
   if (const auto* on = std::get_if<focus::On>(&state.focus)) {
     section.target = on->target;
@@ -81,7 +82,7 @@ FocusSection FocusOf(const UiState& state,
   } else {
     section.restore = std::get<focus::None>(state.focus).restore;
   }
-  section.edges = BuildFocusEdges(controls, control_bar_rtl);
+  section.edges = BuildFocusEdges(controls, config);
   return section;
 }
 
@@ -121,6 +122,43 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   return section;
 }
 
+bool TrackWokenByPointer(const UiState& state, const UiConfig& config) {
+  if (!state.track_distance_px) {
+    return false;
+  }
+  const double distance = *state.track_distance_px;
+  if (config.progress_wake == ProgressWake::kProximity) {
+    return distance <= static_cast<double>(config.progress_proximity_px);
+  }
+  return distance <= 0;
+}
+
+ProgressSection ProgressOf(const UiState& state, const UiConfig& config) {
+  ProgressSection section;
+  const bool present = !InAdBreak(state) && !InPip(state);
+  const bool chrome = ChromeVisible(state);
+  section.visible =
+      present && (chrome || config.controls_idle == IdleMode::kProgress);
+  const bool pointerless = config.layout != Layout::kDesktop;
+  bool awake = config.progress_wake == ProgressWake::kAlways ||
+               Is<scrub::Scrubbing>(state.scrub) || (pointerless && chrome) ||
+               TrackWokenByPointer(state, config);
+  if (const auto* on = std::get_if<focus::On>(&state.focus)) {
+    awake = awake || on->target == ControlId::kSeekBar;
+  }
+  section.awake = section.visible && awake;
+  section.rest = config.progress_rest;
+  section.wake = config.progress_wake;
+  section.proximity_px = config.progress_proximity_px;
+  section.knob = config.progress_knob;
+  section.segments = config.progress_segments;
+  section.preview = config.progress_preview;
+  section.idle = config.controls_idle;
+  section.time_mode = EffectiveTimeMode(state, config);
+  section.time_toggle = !config.time_toggle.empty();
+  return section;
+}
+
 template <class Section>
 void Bump(Section& next, const Section& previous) {
   next.version = previous.version;
@@ -137,7 +175,10 @@ bool VersionsDiffer(const ViewModel& lhs, const ViewModel& rhs) {
          lhs.seek_bar.version != rhs.seek_bar.version ||
          lhs.focus.version != rhs.focus.version ||
          lhs.announcements.version != rhs.announcements.version ||
-         lhs.modes.version != rhs.modes.version;
+         lhs.modes.version != rhs.modes.version ||
+         lhs.layout.version != rhs.layout.version ||
+         lhs.progress.version != rhs.progress.version ||
+         lhs.animations.version != rhs.animations.version;
 }
 
 ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
@@ -146,15 +187,26 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   next.controls.controls = DeriveControls(state, config);
   next.menu = MenuOf(state);
   next.seek_bar = SeekBarOf(state);
-  next.focus = FocusOf(state, next.controls.controls, config.ControlBarRtl());
+  if (config.theme_layout != nullptr) {
+    next.layout = PlaceLayout(*config.theme_layout, next.controls.controls,
+                              config.control_order);
+  }
+  next.focus = FocusOf(state, next.controls.controls, config);
   next.announcements.queue = state.announcements;
   next.modes = ModesOf(state, config);
+  next.progress = ProgressOf(state, config);
+  next.animations.give_way = AnimationGivesWay(state);
+  next.animations.starts = state.animations;
+  next.animations.loops = RunningAnimationLoops(state, config);
   Bump(next.controls, previous.controls);
   Bump(next.menu, previous.menu);
   Bump(next.seek_bar, previous.seek_bar);
   Bump(next.focus, previous.focus);
   Bump(next.announcements, previous.announcements);
   Bump(next.modes, previous.modes);
+  Bump(next.layout, previous.layout);
+  Bump(next.progress, previous.progress);
+  Bump(next.animations, previous.animations);
   return next;
 }
 

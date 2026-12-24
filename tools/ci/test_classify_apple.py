@@ -12,7 +12,11 @@ class ClassifyAppleTest(unittest.TestCase):
                      "antumbra/generated/Strings.swift", "docs/api/swift/bindings.md",
                      "docs/architecture/apple-packaging.md",
                      "perf/budgets.yaml", "tools/perf/budgets.py",
-                     "test/api_conformance/ad_timelines/client-side.timeline"):
+                     "tools/settings/emitters/swift_settings.py",
+                     "test/api_conformance/ad_timelines/client-side.timeline",
+                     "test/api_conformance/traces/reload.trace",
+                     "test/conformance_driver/driver.cc",
+                     "test/umbra/player_ui/caption_golden/webvtt_default.json"):
             with self.subTest(path=path):
                 self.assertTrue(is_apple_input(path))
 
@@ -23,7 +27,9 @@ class ClassifyAppleTest(unittest.TestCase):
                      "antumbra/generated/web/strings.mjs",
                      "antumbra/generated/nested/Strings.swift",
                      ".github/workflows/ci.yml", "tools/applesauce/run.py",
-                     "test/api_conformance/ad_timeline_fixture.cc"):
+                     "test/api_conformance/ad_timeline_fixture.cc",
+                     "test/api_conformance/event_trace.cc",
+                     "test/conformance_drivers/driver.cc"):
             with self.subTest(path=path):
                 self.assertFalse(is_apple_input(path))
 

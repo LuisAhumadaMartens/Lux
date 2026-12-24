@@ -50,8 +50,8 @@ permissions:
 
 steps:
   - run: lux-theme check .
-  - run: lux-theme pack . --output "$ID-$VERSION.luxtheme"
-  - run: cosign sign-blob --yes --bundle "$ID-$VERSION.luxtheme.sigstore.json" "$ID-$VERSION.luxtheme"
+  - run: lux-theme pack . --output "$ID-$VERSION.lux"
+  - run: cosign sign-blob --yes --bundle "$ID-$VERSION.lux.sigstore.json" "$ID-$VERSION.lux"
 ```
 
 The check reports missing Lux icons as warnings. Community themes may use the default artwork for those icons.
@@ -64,8 +64,8 @@ The two files belong together:
 
 | File | Contents |
 |------|----------|
-| `<id>-<version>.luxtheme` | Your theme as one bundle |
-| `<id>-<version>.luxtheme.sigstore.json` | The signature, the certificate and the log's proof |
+| `<id>-<version>.lux` | Your theme as one bundle |
+| `<id>-<version>.lux.sigstore.json` | The signature, the certificate and the log's proof |
 
 Publish both, side by side. An app gives both to the player.
 
@@ -87,17 +87,17 @@ address in place of `github.com/<owner>`. Signing in a workflow avoids both.
 `lux-theme verify` runs the same check as the player:
 
 ```sh
-lux-theme verify cat.example.theme.dusk-1.2.0.luxtheme
+lux-theme verify cat.example.theme.dusk-1.2.0.lux
 ```
 
 The stock Sigstore tool checks the same pair of files, if you tell it which identity to expect:
 
 ```sh
 cosign verify-blob \
-  --bundle cat.example.theme.dusk-1.2.0.luxtheme.sigstore.json \
+  --bundle cat.example.theme.dusk-1.2.0.lux.sigstore.json \
   --certificate-identity "https://github.com/<owner>/<repo>/.github/workflows/release.yml@refs/tags/v1.2.0" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-  cat.example.theme.dusk-1.2.0.luxtheme
+  cat.example.theme.dusk-1.2.0.lux
 ```
 
 ## Versions

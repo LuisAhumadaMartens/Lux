@@ -35,6 +35,18 @@ Selects the keyframe immediately before the requested position.
 \var umbra::player::FastSeekSnap::kNearest
 Selects the keyframe closest to the requested position.
 
+\enum umbra::player::VideoOutputResult
+The outcome of Player::SetVideoOutput().
+
+\var umbra::player::VideoOutputResult::kAccepted
+The port took the window, or detached the previous one.
+
+\var umbra::player::VideoOutputResult::kUnsupported
+The port does not take a window.
+
+\var umbra::player::VideoOutputResult::kRejected
+The port refused the window, and none is attached.
+
 \var umbra::player::PlayerOptions::post_task
 Posts a task to the sequence that owns the player, to run after the delay. Required.
 
@@ -558,19 +570,27 @@ Sets whether the audio is muted.
 
 HTML counterpart: setting `muted`. Muting keeps `volume`.
 
+\fn VideoOutputResult umbra::player::Player::SetVideoOutput(void* native_window)
+Gives the port the native window to draw video into, or detaches the current one when the pointer is null.
+
+The platform defines the pointer's type, which is `ANativeWindow*` on Android. The port takes its own reference before
+the call returns, and after it returns, whatever the result, no longer draws into the previous window. The window stays
+across loads and source changes, and destroying the player detaches it. No HTML counterpart.
+
 \fn std::optional<MediaError> umbra::player::Player::error() const
 Returns the fatal error, or an empty value when there is none.
 
 HTML counterpart: `error`, which is null when empty. Load() clears it.
 
 \fn std::vector<AudioTrack> umbra::player::Player::audio_tracks() const
-Returns a snapshot of this player's audio tracks in manifest order. Each entry reports its typed role, label,
-language, identifier and enabled state.
+Returns a snapshot of this player's audio tracks in manifest order, or in the file's order for a progressive
+source. Each entry reports its typed role, label, language, identifier and enabled state.
 
 HTML counterpart: `audioTracks`.
 
 \fn std::vector<VideoTrack> umbra::player::Player::video_tracks() const
-Returns a snapshot of this player's video renditions in manifest order, including height, bitrate and codec.
+Returns a snapshot of this player's video renditions in manifest order, including height, bitrate and codec. A
+progressive source lists the file's video streams with a bitrate of zero, which means unknown.
 
 HTML counterpart: `videoTracks`.
 

@@ -1,8 +1,10 @@
 add_library(umbra_ui STATIC
+  animation.cc
   controls.cc
   driver.cc
   invariants.cc
   keyboard_map.cc
+  layout.cc
   machine.cc
   player_menu.cc
   reduce.cc
@@ -18,6 +20,7 @@ target_link_libraries(umbra_ui
   PUBLIC
     penumbra::interface
     "$<BUILD_INTERFACE:umbra::base>"
+    "$<BUILD_INTERFACE:umbra::theme>"
     "$<BUILD_INTERFACE:absl::any_invocable>"
     "$<BUILD_INTERFACE:absl::core_headers>"
     "$<BUILD_INTERFACE:absl::time>"

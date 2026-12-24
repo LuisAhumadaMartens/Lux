@@ -42,6 +42,13 @@ class Allowlist:
                         f"{path}: {section} scope '{scope['name']}' allows "
                         f"unknown entry '{entry_id}'")
         self.ports = data["ports"]
+        self.forbidden = data.get("forbidden", [])
+        for rule in self.forbidden:
+            if not str(rule.get("rationale", "")).strip():
+                raise SystemExit(
+                    f"{path}: {section} forbidden rule '{rule.get('id')}' "
+                    f"has no rationale")
+        self.denied = data.get("denied", [])
 
     def allowed(self, scope, name):
         for entry_id in scope["allow"]:
@@ -219,6 +226,21 @@ def check_links(arguments):
 
             graph = direct_links if scope.get("direct_only", False) else links
             walk(target, visit_scope, graph)
+    for rule in allowlist.forbidden:
+        for target in sorted(names):
+            if not matches(names[target], rule["roots"]):
+                continue
+            roots += 1
+
+            def visit_forbidden(path, name, is_target, rule=rule):
+                if matches(name, rule["forbidden"]):
+                    violations.add(
+                        f"{rule['id']}: {path[0]} reaches {name}; path: "
+                        f"{' -> '.join(path + (name,))}")
+                    return False
+                return True
+
+            walk(target, visit_forbidden)
     port_entry = {"patterns": allowlist.ports["targets"]}
     shared = set(allowlist.ports["shared"])
 
@@ -242,6 +264,26 @@ def check_links(arguments):
             return True
 
         walk(target, visit_port)
+    for scope in allowlist.denied:
+        deny = {"names": scope["deny"]}
+        for target in sorted(names):
+            if not any(fnmatch.fnmatchcase(names[target], pattern)
+                       for pattern in scope["targets"]):
+                continue
+            roots += 1
+
+            def visit_denied(path, name, is_target, scope=scope, deny=deny):
+                if is_target and allowlist.is_system_target(name) \
+                        or not is_target and allowlist.is_system_link(name):
+                    return False
+                if matches(name, deny):
+                    violations.add(
+                        f"{scope['name']}: edge {path[-1]} -> {name} is "
+                        f"denied; path: {' -> '.join(path + (name,))}")
+                    return False
+                return True
+
+            walk(target, visit_denied)
     if roots == 0:
         violations.add(f"{arguments.graph}: no layered targets found")
     return sorted(violations), \

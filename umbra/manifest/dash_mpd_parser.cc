@@ -787,8 +787,13 @@ void ReadDescriptors(const Node& node, SwitchingSet& set) {
     const std::string* value = Attribute(*role, "value");
     if (scheme != nullptr && *scheme == "urn:mpeg:dash:role:2011" &&
         value != nullptr) {
-      const std::optional<Role> parsed = ParseRoleValue(*value);
-      if (parsed.has_value()) {
+      std::optional<Role> parsed = ParseRoleValue(*value);
+      if (*value == "forced-subtitle") {
+        set.forced = true;
+        parsed = Role::kSubtitle;
+      }
+      if (parsed.has_value() &&
+          std::ranges::find(set.roles, *parsed) == set.roles.end()) {
         set.roles.push_back(*parsed);
       }
     }
@@ -2828,10 +2833,14 @@ absl::Status ReadCodecs(const Node& adaptation, const Node& representation,
   if (codecs == nullptr) {
     return absl::OkStatus();
   }
-  if (type == penumbra::StreamType::kText &&
-      (*codecs == "wvtt" || *codecs == "stpp")) {
-    extension.text_codec = *codecs;
-    return absl::OkStatus();
+  if (type == penumbra::StreamType::kText) {
+    const std::string_view family = codecs->starts_with("stpp.")
+                                        ? std::string_view("stpp")
+                                        : std::string_view(*codecs);
+    if (family == "wvtt" || family == "stpp") {
+      extension.text_codec = std::string(family);
+      return absl::OkStatus();
+    }
   }
   auto parsed = codec::ParseCodecList(*codecs);
   if (!parsed.ok()) {

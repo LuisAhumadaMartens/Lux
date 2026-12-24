@@ -1875,6 +1875,21 @@ text_golden_cases:
     source: api
     golden: caption_right_to_left.png
     style_keys: [bidi]
+  - id: text-golden-vertical-right-to-left
+    format: cue
+    source: api
+    golden: caption_vertical_right_to_left.png
+    style_keys: []
+  - id: text-golden-vertical-left-to-right
+    format: cue
+    source: api
+    golden: caption_vertical_left_to_right.png
+    style_keys: []
+  - id: text-golden-vertical-japanese
+    format: cue
+    source: api
+    golden: caption_vertical_japanese.png
+    style_keys: []
   - id: text-golden-style-text-colour
     format: cue
     source: api

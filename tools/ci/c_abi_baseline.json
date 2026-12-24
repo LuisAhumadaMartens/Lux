@@ -2,6 +2,10 @@
   "version": "0.0.0",
   "symbols": {
     "lux_c_api_version": "uint32_t (void)",
+    "lux_http_request_fail": "lux_status (lux_http_handle, uint32_t)",
+    "lux_http_request_finish": "lux_status (lux_http_handle)",
+    "lux_http_request_receive": "lux_status (lux_http_handle, const uint8_t *, size_t)",
+    "lux_http_request_respond": "lux_status (lux_http_handle, const lux_http_response *)",
     "lux_negotiate_version": "lux_status (lux_version_info *)",
     "lux_player_ad_break_at": "lux_status (lux_handle, size_t, lux_ad_break *, char *, size_t *)",
     "lux_player_ad_break_count": "lux_status (lux_handle, size_t *)",
@@ -74,6 +78,7 @@
     "lux_player_set_source": "lux_status (lux_handle, const char *, size_t)",
     "lux_player_set_stitched_ad_breaks": "lux_status (lux_handle, const lux_stitched_ad_break *, size_t, const char *, size_t, uint8_t *)",
     "lux_player_set_timed_metadata_enabled": "lux_status (lux_handle, uint8_t)",
+    "lux_player_set_video_output": "lux_status (lux_handle, void *)",
     "lux_player_set_volume": "lux_status (lux_handle, double)",
     "lux_player_skip_ad_break": "lux_status (lux_handle, uint8_t *)",
     "lux_player_take_caption_frame": "lux_status (lux_handle, lux_caption_frame *)",
@@ -108,12 +113,15 @@
     "lux_ui_poll_effect": "lux_status (lux_ui_handle, lux_ui_effect *, char *, size_t *, uint8_t *)",
     "lux_ui_read_section": "lux_status (lux_ui_handle, uint32_t, char *, size_t *)",
     "lux_ui_register_control": "lux_status (lux_ui_handle, const char *, size_t, const char *, size_t, const char *, size_t, uint32_t, uint32_t *)",
+    "lux_ui_report_ad_event": "lux_status (lux_ui_handle, const lux_ui_ad_event *)",
+    "lux_ui_report_contexts": "lux_status (lux_ui_handle, const lux_ui_contexts *)",
     "lux_ui_report_gamut": "lux_status (lux_ui_handle, uint32_t)",
     "lux_ui_take_frame": "lux_status (lux_ui_handle, lux_ui_frame *)",
     "lux_ui_update_control": "lux_status (lux_ui_handle, const char *, size_t, uint32_t, uint32_t, uint32_t)"
   },
   "typedefs": {
     "lux_handle": "uint64_t",
+    "lux_http_handle": "uint64_t",
     "lux_track_handle": "uint64_t",
     "lux_ui_handle": "uint64_t"
   }

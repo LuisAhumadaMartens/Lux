@@ -14,6 +14,8 @@
 #include <variant>
 #include <vector>
 
+#include "umbra/theme/layout.h"
+#include "umbra/ui/animation.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -99,6 +101,19 @@ constexpr std::array<std::string_view, 3> kSlots{"progress", "leading",
 constexpr std::array<std::string_view, 3> kLayouts{"desktop", "mobile", "tv"};
 constexpr std::array<std::string_view, 3> kFits{"contain", "cover", "stretch"};
 constexpr std::array<std::string_view, 2> kFillModes{"solid", "ambient"};
+constexpr std::array<std::string_view, 3> kProgressRests{"hidden", "line",
+                                                         "buffered"};
+constexpr std::array<std::string_view, 3> kProgressWakes{"always", "hover",
+                                                         "proximity"};
+constexpr std::array<std::string_view, 3> kProgressKnobs{"always", "awake",
+                                                         "never"};
+constexpr std::array<std::string_view, 2> kProgressSegments{"none", "chapters"};
+constexpr std::array<std::string_view, 3> kProgressPreviews{"none", "time",
+                                                            "thumbnail"};
+constexpr std::array<std::string_view, 5> kTimeModes{
+    "elapsed_total", "elapsed_remaining", "split_total", "split_remaining",
+    "remaining"};
+constexpr std::array<std::string_view, 2> kIdleModes{"hidden", "progress"};
 constexpr std::array<std::string_view, 2> kPoliteness{"polite", "assertive"};
 constexpr std::array<std::string_view, 2> kOwners{"ui", "provider"};
 constexpr std::array<std::string_view, 3> kSkips{"not_skippable", "waiting",
@@ -375,6 +390,62 @@ void WriteAnnouncementsSection(JsonWriter& out, const ViewModel& vm) {
   out.End('}');
 }
 
+constexpr std::array<std::string_view, 6> kLayoutItems{
+    "progress", "spacer", "time_primary", "time_secondary", "title", "slot"};
+
+void WriteControlIds(JsonWriter& out, const std::vector<ControlView>& controls,
+                     const std::vector<ControlId>& ids) {
+  out.Begin('[');
+  for (const ControlId id : ids) {
+    out.String(ControlName(controls, id));
+  }
+  out.End(']');
+}
+
+void WriteLayoutItem(JsonWriter& out, const std::vector<ControlView>& controls,
+                     const LayoutItemView& item) {
+  out.Begin('{');
+  out.Key("item");
+  out.String(Name(kLayoutItems, item.kind));
+  if (item.kind == theme::LayoutItemKind::kSlot) {
+    out.Key("slot");
+    out.String(item.slot);
+  }
+  out.Key("grow");
+  out.Bool(item.grow);
+  if (item.kind == theme::LayoutItemKind::kSlot ||
+      item.kind == theme::LayoutItemKind::kProgress) {
+    out.Key("controls");
+    WriteControlIds(out, controls, item.controls);
+  }
+  out.End('}');
+}
+
+void WriteLayoutRegion(JsonWriter& out,
+                       const std::vector<ControlView>& controls,
+                       const LayoutRegionView& region) {
+  out.Begin('{');
+  out.Key("region");
+  out.String(region.name);
+  out.Key("surface");
+  if (region.surface.empty()) {
+    out.Null();
+  } else {
+    out.String(region.surface);
+  }
+  out.Key("rows");
+  out.Begin('[');
+  for (const LayoutRowView& row : region.rows) {
+    out.Begin('[');
+    for (const LayoutItemView& item : row.items) {
+      WriteLayoutItem(out, controls, item);
+    }
+    out.End(']');
+  }
+  out.End(']');
+  out.End('}');
+}
+
 void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   const ModesSection& modes = vm.modes;
   out.Begin('{');
@@ -583,6 +654,130 @@ void WriteSection(JsonWriter& out, const ViewModel& view_model,
       WriteModesSection(out, view_model);
       break;
   }
+}
+
+void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model) {
+  const LayoutSection& layout = view_model.layout;
+  const auto& controls = view_model.controls.controls;
+  out.Begin('{');
+  out.Key("version");
+  out.Int(static_cast<std::int64_t>(layout.version));
+  out.Key("active");
+  out.Bool(layout.active);
+  out.Key("name");
+  out.String(layout.name);
+  out.Key("regions");
+  out.Begin('[');
+  for (const LayoutRegionView& region : layout.regions) {
+    WriteLayoutRegion(out, controls, region);
+  }
+  out.End(']');
+  out.Key("ad_band");
+  WriteControlIds(out, controls, layout.ad_band);
+  out.End('}');
+}
+
+void WriteProgressSection(JsonWriter& out, const ViewModel& view_model) {
+  const ProgressSection& progress = view_model.progress;
+  out.Begin('{');
+  out.Key("version");
+  out.Int(static_cast<std::int64_t>(progress.version));
+  out.Key("visible");
+  out.Bool(progress.visible);
+  out.Key("awake");
+  out.Bool(progress.awake);
+  out.Key("rest");
+  out.String(Name(kProgressRests, progress.rest));
+  out.Key("wake");
+  out.String(Name(kProgressWakes, progress.wake));
+  out.Key("proximity_px");
+  out.Int(progress.proximity_px);
+  out.Key("knob");
+  out.String(Name(kProgressKnobs, progress.knob));
+  out.Key("segments");
+  out.String(Name(kProgressSegments, progress.segments));
+  out.Key("preview");
+  out.String(Name(kProgressPreviews, progress.preview));
+  out.Key("idle");
+  out.String(Name(kIdleModes, progress.idle));
+  out.Key("time_mode");
+  out.String(Name(kTimeModes, progress.time_mode));
+  out.Key("time_toggle");
+  out.Bool(progress.time_toggle);
+  out.End('}');
+}
+
+std::string ProgressSectionToJson(const ViewModel& view_model) {
+  JsonWriter out(JsonStyle::kCompact);
+  WriteProgressSection(out, view_model);
+  return out.Take();
+}
+
+std::string LayoutSectionToJson(const ViewModel& view_model) {
+  JsonWriter out(JsonStyle::kCompact);
+  WriteLayoutSection(out, view_model);
+  return out.Take();
+}
+
+void WriteAnimationSection(JsonWriter& out, const ViewModel& view_model) {
+  const AnimationSection& animations = view_model.animations;
+  const auto& controls = view_model.controls.controls;
+  out.Begin('{');
+  out.Key("version");
+  out.Int(static_cast<std::int64_t>(animations.version));
+  out.Key("give_way");
+  out.Bool(animations.give_way);
+  out.Key("starts");
+  out.Begin('[');
+  for (const AnimationStart& start : animations.starts) {
+    out.Begin('{');
+    out.Key("sequence");
+    out.Int(static_cast<std::int64_t>(start.sequence));
+    out.Key("slot");
+    out.String(AnimationSlotName(start.slot));
+    out.Key("direction");
+    out.String(AnimationDirectionName(start.direction));
+    out.Key("mirrored");
+    out.Bool(start.mirrored);
+    out.Key("at_end");
+    out.Bool(start.at_end);
+    out.Key("reduced");
+    out.Bool(start.reduced);
+    out.Key("at_us");
+    out.Int(start.at_us);
+    out.Key("control");
+    if (start.control) {
+      out.String(ControlName(controls, *start.control));
+    } else {
+      out.Null();
+    }
+    out.Key("from");
+    out.String(start.from);
+    out.Key("to");
+    out.String(start.to);
+    out.End('}');
+  }
+  out.End(']');
+  out.Key("loops");
+  out.Begin('[');
+  for (const AnimationLoop& loop : animations.loops) {
+    out.Begin('{');
+    out.Key("slot");
+    out.String(AnimationSlotName(loop.slot));
+    out.Key("static_icon");
+    out.Bool(loop.static_icon);
+    out.Key("reduced");
+    out.Bool(loop.reduced);
+    out.End('}');
+  }
+  out.End(']');
+  out.End('}');
+}
+
+std::string AnimationSectionToJson(const ViewModel& view_model) {
+  JsonWriter out(JsonStyle::kCompact);
+  WriteAnimationSection(out, view_model);
+  return out.Take();
 }
 
 std::string SectionToJson(const ViewModel& view_model, Section section) {

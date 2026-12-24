@@ -14,7 +14,8 @@ and RFC 6381 codec lists. A Period without an id is identified by its position,
 and an AdaptationSet without an id by `#` and its position within the Period;
 a Representation must still declare an id. The media type of an AdaptationSet comes from its own `contentType` or
 `mimeType`, then from a `ContentComponent`, then from the first Representation that declares either, and last from the
-codec family of its `codecs` (`mp4a`, `ec-3`, `opus` and the like are audio; `wvtt` and `stpp` are text). A set that
+codec family of its `codecs` (`mp4a`, `ec-3`, `opus` and the like are audio; `wvtt` and `stpp` are text). A text
+Representation whose `codecs` starts with `stpp.` is TTML in MP4, the same as plain `stpp`. A set that
 declares nothing is video, so the DASH-IF vectors that place `mimeType` on the Representation keep their audio. A Period-level `SupplementalProperty` or `EssentialProperty` with the
 scheme `urn:mpeg:dash:period-continuity:2015` or `urn:mpeg:dash:period-connectivity:2015` lists the ids of the Periods
 that the Period continues or connects to, separated by commas or white space, and the model keeps them as
@@ -77,7 +78,9 @@ The `ffmpeg-static.mpd` parser fixture was generated from
 Role, Accessibility, AudioChannelConfiguration, ContentProtection,
 EssentialProperty, SupplementalProperty, `UTCTiming`, `Location`,
 `PatchLocation`, and EventStream data are mapped into the shared presentation
-model. UTC synchronisation, availability and refresh are described in the
+model. A `Role` with the value `forced-subtitle` marks the AdaptationSet as forced and
+records the subtitle role, which the caption default uses under `text.auto_select=forced`.
+UTC synchronisation, availability and refresh are described in the
 [live DASH architecture](dash-live.md). Unknown
 EssentialProperty schemes exclude the containing AdaptationSet or
 Representation and produce a warning. A fractional `xs:duration` second keeps at most

@@ -23,6 +23,9 @@ on:
       - penumbra/apple/**
       - penumbra/interface/**
       - test/api_conformance/ad_timelines/**
+      - test/api_conformance/traces/**
+      - test/conformance_driver/**
+      - test/umbra/player_ui/caption_golden/**
       - umbra/**
       - vcpkg.json
   schedule:
@@ -129,6 +132,9 @@ jobs:
 
       - name: Check Swift ad timeline cases
         run: python3 tools/apple/ad_timeline_cases.py --check
+
+      - name: Check Swift event trace cases
+        run: python3 tools/apple/event_trace_cases.py --check
 
       - name: Check Swift playback example
         run: python3 -m unittest discover -s tools/apple -p 'test_swift_example.py'

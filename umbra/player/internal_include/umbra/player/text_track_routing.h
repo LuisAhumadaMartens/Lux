@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -35,6 +36,8 @@ struct ManifestTextPreferences {
 class TextTrackModeObserver {
  public:
   static void Set(TextTrack& track, std::function<void()> observer);
+  [[nodiscard]] static std::shared_ptr<const std::function<void()>> AddForList(
+      TextTrack& track, std::function<void()> observer);
 };
 
 class CeaCaptionSelection {
@@ -116,7 +119,8 @@ struct DashTextTiming {
     std::string_view bytes);
 [[nodiscard]] bool MapWebVttCues(std::vector<TextCue>& cues,
                                  std::optional<WebVttTimestampMap> map,
-                                 double segment_start_seconds);
+                                 double segment_start_seconds,
+                                 double container_offset_seconds = 0.0);
 struct TextTrackWarnings {
   bool out_of_subset = false;
 };
@@ -125,6 +129,16 @@ struct TextTrackWarnings {
 [[nodiscard]] bool LoadTextTrackPayload(
     TextTrack& track, std::string_view bytes, std::string fallback_encoding,
     bool auto_detect, double segment_start_seconds = 0.0,
+    TextTrackWarnings* warnings = nullptr, bool webvtt_style_blocks = true,
+    std::shared_ptr<const penumbra::SubtitleCharsetConverter>
+        charset_converter = nullptr);
+struct TextSegmentTiming {
+  double start_seconds = 0.0;
+  double container_offset_seconds = 0.0;
+};
+[[nodiscard]] bool LoadTextSegmentPayload(
+    TextTrack& track, std::string_view bytes, std::string fallback_encoding,
+    bool auto_detect, TextSegmentTiming timing,
     TextTrackWarnings* warnings = nullptr, bool webvtt_style_blocks = true,
     std::shared_ptr<const penumbra::SubtitleCharsetConverter>
         charset_converter = nullptr);
@@ -137,6 +151,9 @@ struct TextTrackWarnings {
                                       const penumbra::EncodedSample& sample,
                                       penumbra::Timestamp composition_pts,
                                       DashTextTiming timing);
+void LoadDashWvttSamples(TextTrack& track,
+                         std::span<const penumbra::EncodedSample> samples,
+                         DashTextTiming timing);
 [[nodiscard]] TextTrackMetadata MetadataForManifestTextTrack(
     const manifest::SwitchingSet& switching_set);
 [[nodiscard]] TextTrackMetadata MetadataForHlsTextRendition(

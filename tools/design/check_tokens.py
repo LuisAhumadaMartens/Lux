@@ -4,6 +4,7 @@ import functools
 import itertools
 import json
 import math
+import os
 import pathlib
 import re
 import sys
@@ -75,6 +76,10 @@ def read_json(path):
         )
     except (OSError, json.JSONDecodeError) as error:
         fail(f"{path}: {error}")
+
+
+def resolver_file(token_root):
+    return token_root.parents[2] / "tools/design" / f"{token_root.parent.name}.resolver.json"
 
 
 def read_resolver(path):
@@ -253,7 +258,7 @@ def load_source(root, reference):
             or not isinstance(reference["$ref"], str):
         fail(f"unsupported token source reference: {reference!r}")
     path = (root / reference["$ref"]).resolve()
-    if not path.is_relative_to(root.resolve()) or not path.is_file():
+    if not path.is_relative_to(root.resolve().parents[1]) or not path.is_file():
         fail(f"invalid or missing token source: {reference['$ref']}")
     data = read_json(path)
     if not isinstance(data, dict) or data.get("$schema") != SCHEMA:
@@ -521,7 +526,9 @@ def check_tier_rules(current, primitive_paths, semantic_paths, component_paths, 
 
 def run(root):
     token_root = (root / "themes/classic/tokens").resolve()
-    resolver = read_resolver(token_root / "resolver.json")
+    resolver_path = resolver_file(token_root)
+    resolver = read_resolver(resolver_path)
+    base = resolver_path.parent
     if (
         resolver.get("$schema") != "https://www.designtokens.org/schemas/2025.10/resolver.json"
         or resolver.get("version") != "2025.10"
@@ -531,7 +538,7 @@ def run(root):
     if not isinstance(base_sources, list) or len(base_sources) != 3:
         fail("base Resolver set must reference primitive, semantic and component sources")
     primitive, semantic, component = [
-        load_source(token_root, source) for source in base_sources
+        load_source(base, source) for source in base_sources
     ]
     tiers = [
         {path: (kind, token) for path, kind, token in tokens_in(document)}
@@ -559,7 +566,7 @@ def run(root):
     if len(sources) != len(set(sources)):
         fail("Resolver source references must not be duplicated")
     expected_sources = {
-        "./" + path.relative_to(token_root).as_posix()
+        pathlib.Path(os.path.relpath(path, base)).as_posix()
         for path in token_root.rglob("*.tokens.json")
     }
     if set(sources) != expected_sources:
@@ -584,7 +591,7 @@ def run(root):
     check_ranges(ranges, types, CONTEXTS["density"])
     dimensions = [name for name, kind in types.items() if kind == "dimension"]
     for selection in selections:
-        tree = resolve_tree(token_root, resolver, selection)
+        tree = resolve_tree(base, resolver, selection)
         resolved = resolve_tokens(tree)
         current = {path: (kind, token) for path, kind, token in tokens_in(tree)}
         check_tier_rules(current, primitive_paths, semantic_paths, component_paths, selection)

@@ -76,8 +76,13 @@ Settled decisions. Open questions live in
 | [0068](0068-author-token-colours-in-oklch-and-map-gamuts-in-the-generator.md) | Author token colours in OKLCH and map gamuts in the generator | Accepted |
 | [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) | Load every look from a theme folder through one resolver in Umbra | Accepted |
 | [0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md) | Size the player from a preferred aspect ratio and fill the frame through bounded filter stacks | Accepted |
+| [0071](0071-replay-the-api-conformance-traces-through-each-sdk-with-a-test-only-c-driver.md) | Replay the API conformance traces through each SDK with a test-only C driver | Accepted |
 | [0072](0072-hand-one-output-between-the-content-and-a-creative-state-machine.md) | Hand one output between the content and a creative state machine | Accepted |
+| [0073](0073-route-ad-band-playback-to-the-provider.md) | Route ad band playback to the provider | Proposed |
 | [0074](0074-let-a-port-ask-umbra-to-pause-and-resume-and-pass-audio-session-settings-in-the-player-config.md) | Let a port ask Umbra to pause and resume, and pass audio session settings in the player config | Accepted |
 | [0075](0075-create-the-web-ima-provider-from-one-attach-call-after-the-output-commits.md) | Create the web IMA provider from one attach call after the output commits | Accepted |
+| [0076](0076-draw-android-video-into-the-application-window.md) | Draw Android video into the application's window | Accepted on merge |
+| [0077](0077-report-provider-ad-events-to-the-ui-over-the-c-abi.md) | Report provider ad events to the UI over the C ABI | Accepted |
+| [0078](0078-let-an-application-supply-the-http-transport-through-the-c-abi.md) | Let an application supply the HTTP transport through the C ABI | Accepted |
 
 New ADRs start from [0000-template.md](0000-template.md).

@@ -112,7 +112,10 @@ absl::StatusOr<std::map<std::string, ResolvedIcon>> ResolveIcons(
       return absl::FailedPreconditionError(
           absl::StrCat("the embedded icons have no ", name));
     }
-    ResolvedIcon icon{.name = name, .svg = fallback->svg, .from_theme = false};
+    ResolvedIcon icon{.name = name,
+                      .svg = fallback->svg,
+                      .file = absl::StrCat("icons/", name, ".svg"),
+                      .from_theme = false};
     const std::string* path =
         declared == nullptr ? nullptr : AsString(Member(*declared, name));
     if (path != nullptr) {
@@ -122,6 +125,7 @@ absl::StatusOr<std::map<std::string, ResolvedIcon>> ResolveIcons(
             absl::StrCat("the theme has no file ", *path));
       }
       icon.svg = file->second;
+      icon.file = *path;
       icon.from_theme = true;
     }
     resolved.emplace(name, std::move(icon));

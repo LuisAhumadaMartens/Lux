@@ -6,10 +6,12 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/accessibility_bridge.h"
@@ -17,16 +19,16 @@
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/compose.h"
-#include "lux/desktop_ui/embedded_font.h"
-#include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/geometry.h"
+#include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/style.h"
-#include "lux/desktop_ui/text_shaper.h"
+#include "lux/desktop_ui/system_fallback.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/system_fonts.h"
 #include "umbra/player/text_track.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
@@ -39,24 +41,19 @@ absl::StatusOr<std::unique_ptr<DesktopUi>> DesktopUi::Create(
     penumbra::desktop::WindowPresenter& presenter, umbra::ui::UiDriver& driver,
     const DesktopUiOptions& options) {
   std::unique_ptr<DesktopUi> ui(new DesktopUi(presenter, driver, options));
-  absl::StatusOr<std::unique_ptr<FontFace>> face =
-      FontFace::Create(EmbeddedFontData());
-  if (!face.ok()) {
-    return face.status();
+  absl::StatusOr<InterfaceFonts> fonts = BuildInterfaceFonts(nullptr, nullptr);
+  if (!fonts.ok()) {
+    return fonts.status();
   }
-  ui->shared_face_ = *std::move(face);
-  absl::StatusOr<std::unique_ptr<TextShaper>> shaper =
-      TextShaper::Create(EmbeddedFontData());
-  if (!shaper.ok()) {
-    return shaper.status();
-  }
-  ui->shaper_ = *std::move(shaper);
+  ui->shared_face_ = fonts->face;
+  ui->shaper_ = fonts->shaper;
   absl::StatusOr<std::shared_ptr<UiOverlayBuilder>> overlay =
       UiOverlayBuilder::Create(ui->shared_face_);
   if (!overlay.ok()) {
     return overlay.status();
   }
   ui->overlay_ = *std::move(overlay);
+  ui->overlay_->SetInterfaceFaces(fonts->face, fonts->system_face);
   ui->overlay_->SetBeforeBuild([view = ui.get()] {
     const PresentationGeometry geometry = view->Geometry();
     if (view->snapshot_ != nullptr && geometry != view->geometry_) {
@@ -99,6 +96,52 @@ void DesktopUi::SetMotion(design_tokens::Motion motion) {
   SetTokens(context, options_.overrides);
 }
 
+absl::Status DesktopUi::ApplyInterfaceFonts(
+    std::shared_ptr<const std::vector<std::uint8_t>> inherited,
+    std::shared_ptr<const std::vector<std::uint8_t>> system) {
+  absl::StatusOr<InterfaceFonts> fonts =
+      BuildInterfaceFonts(inherited, system, system_fallback_);
+  if (!fonts.ok()) {
+    return fonts.status();
+  }
+  inherited_font_ = std::move(inherited);
+  system_font_ = std::move(system);
+  shared_face_ = fonts->face;
+  shaper_ = fonts->shaper;
+  overlay_->SetInterfaceFaces(fonts->face, fonts->system_face,
+                              system_fallback_);
+  return absl::OkStatus();
+}
+
+absl::Status DesktopUi::SetInterfaceFont(std::vector<std::uint8_t> data) {
+  return ApplyInterfaceFonts(
+      data.empty()
+          ? nullptr
+          : std::make_shared<const std::vector<std::uint8_t>>(std::move(data)),
+      system_font_);
+}
+
+absl::Status DesktopUi::SetSystemFont(std::vector<std::uint8_t> data) {
+  return ApplyInterfaceFonts(
+      inherited_font_,
+      data.empty()
+          ? nullptr
+          : std::make_shared<const std::vector<std::uint8_t>>(std::move(data)));
+}
+
+absl::Status DesktopUi::SetSystemFontProvider(
+    std::shared_ptr<const penumbra::SystemFontProvider> provider) {
+  if (provider == system_font_provider_) {
+    return absl::OkStatus();
+  }
+  system_font_provider_ = std::move(provider);
+  system_fallback_ =
+      system_font_provider_ == nullptr
+          ? nullptr
+          : std::make_shared<const SystemFallback>(system_font_provider_);
+  return ApplyInterfaceFonts(inherited_font_, system_font_);
+}
+
 void DesktopUi::SetCaptionFonts(CaptionFontAttachments attachments) {
   if (caption_fonts_->Attachments() != attachments) {
     caption_fonts_ = std::make_shared<CaptionFonts>(std::move(attachments));
@@ -106,8 +149,10 @@ void DesktopUi::SetCaptionFonts(CaptionFontAttachments attachments) {
 }
 
 void DesktopUi::SetCaptionCues(std::vector<umbra::player::TextCue> cues,
-                               std::int64_t media_time_us) {
+                               std::int64_t media_time_us,
+                               std::vector<std::string> languages) {
   caption_cues_ = std::move(cues);
+  caption_languages_ = std::move(languages);
   caption_media_time_us_ = media_time_us;
 }
 
@@ -217,6 +262,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
                           static_cast<float>(video.height) / density};
   input.pixel_density = density;
   input.caption_fonts = caption_fonts_.get();
+  input.caption_languages = caption_languages_;
   input.captions = &caption_cues_;
   input.caption_bitmaps = &caption_bitmaps_;
   input.media_time_us = caption_media_time_us_;

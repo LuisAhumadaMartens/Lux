@@ -155,11 +155,66 @@ lux_add_fuzz_target(
   CORPUS steering_manifest_fuzzer/corpus
   LIBRARIES umbra::fetch)
 
+set(_theme_index "${PROJECT_SOURCE_DIR}/themes/index.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${_theme_index}")
+file(READ "${_theme_index}" _theme_index_json)
+string(JSON _theme_count LENGTH "${_theme_index_json}" themes)
+math(EXPR _theme_last "${_theme_count} - 1")
+set(_official_themes "")
+set(_official_theme_names "")
+set(_official_theme_art "")
+set(_official_theme_files "")
+set(_theme_seeds "")
+set(_theme_seed_directory "${CMAKE_CURRENT_BINARY_DIR}/theme_bundle_seeds")
+file(MAKE_DIRECTORY "${_theme_seed_directory}")
+foreach(_index RANGE ${_theme_last})
+  string(JSON _path GET "${_theme_index_json}" themes ${_index} path)
+  set(_theme "${PROJECT_SOURCE_DIR}/themes/${_path}")
+  list(APPEND _official_themes "${_theme}")
+  list(APPEND _official_theme_names "${_path}")
+  foreach(_art IN ITEMS icons decorations)
+    if(IS_DIRECTORY "${_theme}/${_art}")
+      list(APPEND _official_theme_art "${_theme}/${_art}")
+    endif()
+  endforeach()
+  file(GLOB_RECURSE _files CONFIGURE_DEPENDS "${_theme}/*")
+  list(APPEND _official_theme_files ${_files})
+  list(APPEND _theme_seeds "${_theme_seed_directory}/${_path}.seed")
+endforeach()
+
+add_executable(theme_bundle_seed_packer theme_bundle_fuzzer/pack_seeds.cc)
+target_link_libraries(theme_bundle_seed_packer PRIVATE umbra::theme)
+target_include_directories(theme_bundle_seed_packer PRIVATE
+  "${PROJECT_SOURCE_DIR}")
+lux_target_options(theme_bundle_seed_packer)
+add_custom_command(
+  OUTPUT ${_theme_seeds}
+  COMMAND theme_bundle_seed_packer "${PROJECT_SOURCE_DIR}/themes"
+    ${_official_theme_names}
+  WORKING_DIRECTORY "${_theme_seed_directory}"
+  DEPENDS theme_bundle_seed_packer ${_official_theme_files}
+  VERBATIM)
+add_custom_target(theme_bundle_seeds DEPENDS ${_theme_seeds})
+
 lux_add_fuzz_target(
   NAME theme_bundle_fuzzer
   SOURCES theme_bundle_fuzzer/theme_bundle_fuzzer.cc
-  CORPUS theme_bundle_fuzzer/corpus
+  CORPUS theme_bundle_fuzzer/corpus "${_theme_seed_directory}"
   LIBRARIES umbra::theme)
+foreach(_target IN ITEMS theme_bundle_fuzzer theme_bundle_fuzzer_replay)
+  if(TARGET ${_target})
+    add_dependencies(${_target} theme_bundle_seeds)
+  endif()
+endforeach()
+
+if(TARGET lux_theme_tool)
+  lux_add_fuzz_target(
+    NAME lottie_import_fuzzer
+    SOURCES lottie_import_fuzzer/lottie_import_fuzzer.cc
+    CORPUS lottie_import_fuzzer/corpus
+    LIBRARIES lux_theme_tool umbra::theme)
+endif()
 
 lux_add_fuzz_target(
   NAME theme_colour_fuzzer
@@ -167,11 +222,45 @@ lux_add_fuzz_target(
   CORPUS theme_colour_fuzzer/corpus
   LIBRARIES umbra::theme)
 
+if(TARGET umbra::theme_font_sanitiser)
+  lux_add_fuzz_target(
+    NAME theme_font_fuzzer
+    SOURCES theme_font_fuzzer/theme_font_fuzzer.cc
+    CORPUS theme_font_fuzzer/corpus
+    LIBRARIES umbra::theme_font_sanitiser)
+endif()
+
+lux_add_fuzz_target(
+  NAME theme_manifest_fuzzer
+  SOURCES theme_manifest_fuzzer/theme_manifest_fuzzer.cc
+  CORPUS theme_manifest_fuzzer/corpus ${_official_themes}
+    ../../design/contract/corpus
+  LIBRARIES umbra::theme)
+
 lux_add_fuzz_target(
   NAME theme_svg_fuzzer
   SOURCES theme_svg_fuzzer/theme_svg_fuzzer.cc
-  CORPUS theme_svg_fuzzer/corpus
+  CORPUS theme_svg_fuzzer/corpus ${_official_theme_art}
   LIBRARIES umbra::theme)
+
+lux_add_fuzz_target(
+  NAME theme_resolver_fuzzer
+  SOURCES theme_resolver_fuzzer/theme_resolver_fuzzer.cc
+  CORPUS theme_resolver_fuzzer/corpus ${_official_themes}
+    ../../design/contract/corpus
+  LIBRARIES umbra::theme)
+if(LUX_FUZZING)
+  foreach(_target IN ITEMS umbra_base umbra_theme)
+    target_compile_options(${_target} PRIVATE -O1)
+  endforeach()
+endif()
+foreach(_target IN ITEMS theme_resolver_fuzzer theme_resolver_fuzzer_replay)
+  if(TARGET ${_target})
+    target_compile_definitions(${_target} PRIVATE
+      LUX_FUZZ_OFFICIAL_THEMES="${PROJECT_SOURCE_DIR}/themes"
+      LUX_FUZZ_CORPUS_THEME="${PROJECT_SOURCE_DIR}/design/contract/corpus/base")
+  endif()
+endforeach()
 
 lux_add_fuzz_target(
   NAME mp4_demuxer_fuzzer
@@ -471,6 +560,12 @@ lux_add_fuzz_target(
   CORPUS srt_parser_fuzzer/corpus
   DICT srt_parser_fuzzer/srt_parser_fuzzer.dict
   LIBRARIES umbra::player penumbra::subtitle_charset)
+
+lux_add_fuzz_target(
+  NAME vertical_orientation_fuzzer
+  SOURCES vertical_orientation_fuzzer/vertical_orientation_fuzzer.cc
+  CORPUS vertical_orientation_fuzzer/corpus
+  LIBRARIES umbra::text)
 
 lux_add_fuzz_target(
   NAME webvtt_fuzzer

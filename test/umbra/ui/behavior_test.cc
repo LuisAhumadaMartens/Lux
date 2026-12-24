@@ -866,7 +866,78 @@ TEST(AdMode, FocusMovesToTheSkipControlWhenItBecomesAvailable) {
   harness.Send(AdSkipAvailable{});
   EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kSkipAd);
   harness.Send(AdBreakEnded{});
+  EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kPlayPause);
+}
+
+void BeginSkippableAd(Harness& harness) {
+  harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi, .skippable = true});
+}
+
+TEST(AdMode, FocusStaysWhereTheViewerMovedItDuringABreak) {
+  Harness harness(TvConfig());
+  harness.Prepare(true);
+  harness.Send(Navigate{.direction = Direction::kRight});
+  BeginSkippableAd(harness);
+  harness.Send(AdSkipAvailable{});
+  harness.Send(FocusControl{.id = ControlId::kMute});
+  ASSERT_EQ(harness.Snapshot()->focus.target, ControlId::kMute);
+  harness.Send(AdBreakEnded{});
+  EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kMute);
+}
+
+TEST(AdMode, FocusReturnsPastEveryAdOfAPod) {
+  Harness harness(TvConfig());
+  harness.Prepare(true);
+  harness.Send(Navigate{.direction = Direction::kRight});
+  BeginSkippableAd(harness);
+  harness.Send(AdSkipAvailable{});
+  BeginSkippableAd(harness);
+  ASSERT_NE(harness.Snapshot()->focus.target, ControlId::kSkipAd);
+  harness.Send(AdSkipAvailable{});
+  ASSERT_EQ(harness.Snapshot()->focus.target, ControlId::kSkipAd);
+  harness.Send(AdBreakEnded{});
+  EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kPlayPause);
+}
+
+TEST(AdMode, FocusReturnsToAControlTheBreakHid) {
+  Harness harness(TvConfig());
+  harness.Prepare(true);
+  harness.Send(Navigate{.direction = Direction::kRight});
+  harness.Send(FocusControl{.id = ControlId::kSeekBar});
+  ASSERT_EQ(harness.Snapshot()->focus.target, ControlId::kSeekBar);
+  BeginSkippableAd(harness);
+  ASSERT_NE(harness.Snapshot()->focus.target, ControlId::kSeekBar);
+  harness.Send(AdSkipAvailable{});
+  harness.Send(AdBreakEnded{});
+  EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kSeekBar);
+}
+
+TEST(AdMode, FocusReturnsAfterTheViewerTabsToTheSkipControl) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(FocusControl{.id = ControlId::kPlayPause});
+  ASSERT_EQ(harness.Snapshot()->focus.target, ControlId::kPlayPause);
+  BeginSkippableAd(harness);
+  harness.Send(FocusControl{.id = ControlId::kMute});
+  harness.Send(AdSkipAvailable{});
+  harness.Send(FocusControl{.id = ControlId::kFullscreen});
+  harness.Send(FocusControl{.id = ControlId::kSkipAd});
+  ASSERT_EQ(harness.Snapshot()->focus.target, ControlId::kSkipAd);
+  harness.Send(AdBreakEnded{});
   EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kFullscreen);
+}
+
+TEST(AdMode, HiddenControlsRememberWhereFocusWasBeforeTheBreak) {
+  Harness harness(TvConfig());
+  harness.Prepare(true);
+  harness.Send(Navigate{.direction = Direction::kRight});
+  BeginSkippableAd(harness);
+  harness.Send(AdSkipAvailable{});
+  harness.AdvanceMillis(3000);
+  harness.Send(AdBreakEnded{});
+  EXPECT_EQ(harness.Snapshot()->focus.restore, ControlId::kPlayPause);
+  harness.Send(Navigate{.direction = Direction::kRight});
+  EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kPlayPause);
 }
 
 TEST(AdMode, LearnMoreIsOfferedOnlyWhenTheUiOwnsAnAdWithAClickThrough) {
@@ -1021,7 +1092,7 @@ TEST(AdMode, KeyboardShortcutSettingAppliesToEveryValue) {
     harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi});
     harness.ClearEffects();
     harness.Send(KeyboardInput{.intent = *KeyToIntent("Space")});
-    EXPECT_EQ(Count<PlayerPause>(harness), allows_media_keys);
+    EXPECT_EQ(Count<AdPauseRequested>(harness), allows_media_keys);
     harness.ClearEffects();
     harness.Send(KeyboardInput{.intent = *KeyToIntent("m")});
     EXPECT_EQ(Count<PlayerSetMuted>(harness), allows_media_keys);

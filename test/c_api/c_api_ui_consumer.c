@@ -8,7 +8,7 @@
 
 _Static_assert(LUX_UI_VIEW_MODEL_SECTION_COUNT == LUX_UI_SECTION_MODES + 1,
                "one slot per view model section");
-_Static_assert(LUX_UI_SECTION_COUNT == LUX_UI_SECTION_THEME_ICONS + 1,
+_Static_assert(LUX_UI_SECTION_COUNT == LUX_UI_SECTION_PROGRESS + 1,
                "one slot per section");
 _Static_assert(sizeof(lux_ui_intent) == 24, "intent layout");
 _Static_assert(offsetof(lux_ui_intent, value) == 16, "intent layout");
@@ -62,7 +62,9 @@ int RunCUiConsumer(lux_handle player) {
 
   lux_ui_frame frame = {.struct_size = sizeof(frame)};
   if (lux_ui_take_frame(ui, &frame) != LUX_STATUS_OK ||
-      frame.changed_sections != (1u << LUX_UI_VIEW_MODEL_SECTION_COUNT) - 1u) {
+      frame.changed_sections !=
+          (((1u << LUX_UI_VIEW_MODEL_SECTION_COUNT) - 1u) |
+           (1u << LUX_UI_SECTION_LAYOUT) | (1u << LUX_UI_SECTION_PROGRESS))) {
     return 2;
   }
   for (uint32_t section = 0; section < LUX_UI_VIEW_MODEL_SECTION_COUNT;
@@ -160,10 +162,28 @@ int RunCUiConsumer(lux_handle player) {
       text_size != 5 || memcmp(name, "share", 5) != 0) {
     return 17;
   }
+  lux_ui_ad_event ad_event;
+  memset(&ad_event, 0, sizeof(ad_event));
+  ad_event.struct_size = sizeof(ad_event);
+  ad_event.type = LUX_UI_AD_EVENT_BREAK_END;
+  if (lux_ui_report_ad_event(ui, &ad_event) != LUX_STATUS_OK) {
+    return 24;
+  }
   size_t theme_size = 0;
   if (lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3) != LUX_STATUS_OK ||
       lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020 + 1) !=
           LUX_STATUS_INVALID_ARGUMENT) {
+    return 18;
+  }
+  const lux_ui_contexts contexts = {
+      .struct_size = sizeof(contexts),
+      .scheme = LUX_UI_SCHEME_LIGHT,
+      .contrast = LUX_UI_CONTRAST_HIGH,
+      .density = LUX_UI_DENSITY_PHONE,
+      .motion = LUX_UI_MOTION_REDUCED,
+      .dynamic_range = LUX_UI_DYNAMIC_RANGE_SDR,
+  };
+  if (lux_ui_report_contexts(ui, &contexts) != LUX_STATUS_OK) {
     return 18;
   }
   if (lux_ui_take_frame(ui, &frame) != LUX_STATUS_OK ||

@@ -3,6 +3,7 @@ import base64
 import configparser
 import hashlib
 import io
+import itertools
 import json
 import os
 import pathlib
@@ -54,6 +55,9 @@ MAX_CONTENT = 1024 * 1024 * 1024
 RATE_LIMIT_MARKER = "API rate limit exceeded"
 MAX_RATE_LIMIT_WAIT = 90
 RATE_LIMIT_ATTEMPTS = 3
+TRANSIENT_STATUSES = (429, 502, 503, 504)
+TRANSIENT_ATTEMPTS = 5
+TRANSIENT_BACKOFF = 5
 
 
 class RateLimited(OSError):
@@ -89,19 +93,30 @@ def rate_limit_wait(error, now):
     return None
 
 
+def retry_delay(error, attempt, now):
+    wait = rate_limit_wait(error, now)
+    if wait is not None:
+        if wait > MAX_RATE_LIMIT_WAIT or attempt >= RATE_LIMIT_ATTEMPTS - 1:
+            return None
+        return wait + 1
+    if error.code not in TRANSIENT_STATUSES or attempt >= TRANSIENT_ATTEMPTS - 1:
+        return None
+    return TRANSIENT_BACKOFF * 2 ** attempt
+
+
 def open_api(request):
     opener = urllib.request.build_opener(SameHostRedirect())
-    for attempt in range(RATE_LIMIT_ATTEMPTS):
+    for attempt in itertools.count():
         try:
             return opener.open(request, timeout=60)
         except urllib.error.HTTPError as error:
-            wait = rate_limit_wait(error, time.time())
-            if wait is None:
+            delay = retry_delay(error, attempt, time.time())
+            if delay is not None:
+                time.sleep(delay)
+                continue
+            if rate_limit_wait(error, time.time()) is None:
                 raise
-            if wait > MAX_RATE_LIMIT_WAIT or attempt == RATE_LIMIT_ATTEMPTS - 1:
-                raise RateLimited(f"GitHub {RATE_LIMIT_MARKER} for {request.full_url}") from error
-            time.sleep(wait + 1)
-    raise AssertionError("unreachable")
+            raise RateLimited(f"GitHub {RATE_LIMIT_MARKER} for {request.full_url}") from error
 
 
 def split_rate_limited(unresolved):
@@ -342,8 +357,16 @@ def archive_url(host, repository, ref):
 
 def download(url):
     request = urllib.request.Request(url, headers={"User-Agent": "lux-dependency-scan"})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        data = response.read(MAX_ARCHIVE + 1)
+    for attempt in itertools.count():
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                data = response.read(MAX_ARCHIVE + 1)
+            break
+        except urllib.error.HTTPError as error:
+            delay = retry_delay(error, attempt, time.time())
+            if delay is None:
+                raise
+            time.sleep(delay)
     if len(data) > MAX_ARCHIVE:
         raise ValueError(f"source archive exceeds size limit: {url}")
     return data

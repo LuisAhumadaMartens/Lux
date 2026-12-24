@@ -444,6 +444,24 @@ function srgb(red: number, green: number, blue: number, alpha = 1): Color {
   return { colorSpace: "srgb", components, alpha, srgb: components };
 }
 
+function wide(
+  colorSpace: ColorSpace,
+  red: number,
+  green: number,
+  blue: number,
+  alpha: number,
+  srgbRed: number,
+  srgbGreen: number,
+  srgbBlue: number,
+): Color {
+  return {
+    colorSpace,
+    components: rgb(red, green, blue),
+    alpha,
+    srgb: rgb(srgbRed, srgbGreen, srgbBlue),
+  };
+}
+
 function bezier(x1: number, y1: number, x2: number, y2: number): CubicBezier {
   return { x1, y1, x2, y2 };
 }
@@ -482,7 +500,7 @@ function select<T>(
 
 const defaults = {
   lux_token_color_saccent_splayed: [
-    srgb(0.05468, 0.64721, 0.91393),
+    wide("display-p3", 0.25632, 0.57877, 0.96966, 1.0, 0.0, 0.58777, 0.99991),
   ],
   lux_token_color_sborder_ssubtle: [
     srgb(0.39218, 0.45491, 0.54507),
@@ -521,7 +539,7 @@ const defaults = {
     srgb(0.79617, 0.83531, 0.88225),
   ],
   lux_token_color_sfocus_sring: [
-    srgb(0.05468, 0.64721, 0.91393),
+    wide("display-p3", 0.25632, 0.57877, 0.96966, 1.0, 0.0, 0.58777, 0.99991),
     srgb(0.99978, 0.99993, 0.0001),
     srgb(0.01172, 0.41178, 0.63142),
     srgb(0.0, 0.0, 0.0),
@@ -672,7 +690,7 @@ const defaults = {
     72.0,
   ],
   lux_token_typography_sfont_ufamily_sui: [
-    ["system-ui"],
+    ["inherit", "system"],
   ],
   lux_token_typography_sfont_usize_sbody: [
     17.0,

@@ -1,0 +1,22 @@
+{
+  "animations": {
+    "loading": {
+      "duration_ms": 1200,
+      "tracks": [
+        { "target": "icon", "property": "rotate",
+          "keyframes": [{ "at": 0, "value": 0, "easing": "linear" }, { "at": 1, "value": 360 }] },
+        { "target": "icon.arc", "property": "trim",
+          "keyframes": [{ "at": 0, "value": [0, 0.1] }, { "at": 0.5, "value": [0, 0.75] },
+                        { "at": 1, "value": [0, 0.1] }] }
+      ],
+      "reduced": {
+        "duration_ms": 1600,
+        "direction": "alternate",
+        "tracks": [
+          { "target": "icon", "property": "opacity",
+            "keyframes": [{ "at": 0, "value": 1 }, { "at": 1, "value": 0.4 }] }
+        ]
+      }
+    }
+  }
+}

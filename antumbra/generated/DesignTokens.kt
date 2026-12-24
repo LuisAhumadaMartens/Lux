@@ -517,6 +517,17 @@ private fun srgb(red: Double, green: Double, blue: Double, alpha: Double = 1.0):
     return Color(ColorSpace.SRGB, components, alpha, components)
 }
 
+private fun wide(
+    colorSpace: ColorSpace,
+    red: Double,
+    green: Double,
+    blue: Double,
+    alpha: Double,
+    srgbRed: Double,
+    srgbGreen: Double,
+    srgbBlue: Double,
+): Color = Color(colorSpace, Rgb(red, green, blue), alpha, Rgb(srgbRed, srgbGreen, srgbBlue))
+
 private fun bezier(x1: Double, y1: Double, x2: Double, y2: Double): CubicBezier =
     CubicBezier(x1, y1, x2, y2)
 
@@ -531,7 +542,7 @@ private fun layer(
 
 private object Defaults {
     val lux_token_color_saccent_splayed: List<Color> = listOf(
-      srgb(0.05468, 0.64721, 0.91393),
+      wide(ColorSpace.DISPLAY_P3, 0.25632, 0.57877, 0.96966, 1.0, 0.0, 0.58777, 0.99991),
     )
     val lux_token_color_sborder_ssubtle: List<Color> = listOf(
       srgb(0.39218, 0.45491, 0.54507),
@@ -570,7 +581,7 @@ private object Defaults {
       srgb(0.79617, 0.83531, 0.88225),
     )
     val lux_token_color_sfocus_sring: List<Color> = listOf(
-      srgb(0.05468, 0.64721, 0.91393),
+      wide(ColorSpace.DISPLAY_P3, 0.25632, 0.57877, 0.96966, 1.0, 0.0, 0.58777, 0.99991),
       srgb(0.99978, 0.99993, 0.0001),
       srgb(0.01172, 0.41178, 0.63142),
       srgb(0.0, 0.0, 0.0),
@@ -721,7 +732,7 @@ private object Defaults {
       72.0,
     )
     val lux_token_typography_sfont_ufamily_sui: List<List<String>> = listOf(
-      listOf("system-ui"),
+      listOf("inherit", "system"),
     )
     val lux_token_typography_sfont_usize_sbody: List<Double> = listOf(
       17.0,

@@ -262,6 +262,49 @@ TEST(DashMpdParserTest, ReadsAnAudioDescriptionFromAccessibilityDescriptors) {
                                  IsEmpty()));
 }
 
+std::vector<bool> ForcedFlagsOf(std::string_view sets) {
+  const std::string xml = absl::StrCat(
+      "<MPD type='static' mediaPresentationDuration='PT2S'><Period id='p'>",
+      sets, "</Period></MPD>");
+  const auto parsed = ParseDashMpd(xml);
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  std::vector<bool> forced;
+  if (parsed.ok()) {
+    for (const auto& set : parsed->periods.at(0)->switching_sets) {
+      forced.push_back(set->forced);
+    }
+  }
+  return forced;
+}
+
+std::string TextSetWith(std::string_view descriptors) {
+  return absl::StrCat(
+      "<AdaptationSet contentType='text' lang='fr'>", descriptors,
+      "<Representation id='t' mimeType='application/mp4' codecs='stpp' "
+      "bandwidth='1'><SegmentTemplate media='t$Number$.m4s' duration='1'/>"
+      "</Representation></AdaptationSet>");
+}
+
+TEST(DashMpdParserTest, MarksAForcedSubtitleRoleAsForced) {
+  const std::string forced_role =
+      "<Role schemeIdUri='urn:mpeg:dash:role:2011' value='forced-subtitle'/>";
+  EXPECT_THAT(ForcedFlagsOf(absl::StrCat(
+                  TextSetWith(forced_role),
+                  TextSetWith("<Role schemeIdUri='urn:mpeg:dash:role:2011' "
+                              "value='subtitle'/>"),
+                  TextSetWith(""),
+                  TextSetWith("<Role schemeIdUri='urn:example:other' "
+                              "value='forced-subtitle'/>"))),
+              ElementsAre(true, false, false, false));
+  EXPECT_THAT(RolesOf(TextSetWith(forced_role)),
+              ElementsAre(ElementsAre(Role::kSubtitle)));
+  EXPECT_THAT(RolesOf(TextSetWith(
+                  absl::StrCat(forced_role,
+                               "<Role schemeIdUri='urn:mpeg:dash:role:2011' "
+                               "value='subtitle'/>"))),
+              ElementsAre(ElementsAre(Role::kSubtitle)));
+}
+
 TEST(DashMpdParserTest, AnAdaptationSetTypeOutranksItsRepresentations) {
   const auto types = SetTypesOf(
       "<AdaptationSet contentType='video' mimeType='audio/mp4'>"
@@ -904,6 +947,35 @@ TEST(DashMpdParserTest, RetainsTextCodecsWhenReadingMetadataBeforeFormat) {
             "wvtt");
   EXPECT_EQ(std::get<DashTrackExtension>(tracks[1]->extension).text_codec,
             "stpp");
+}
+
+TEST(DashMpdParserTest, ReadsSuffixedStppCodecsAsTtmlInStaticAndLiveMpds) {
+  for (const std::string_view header :
+       {std::string_view("type='static' mediaPresentationDuration='PT4S'"),
+        std::string_view("type='dynamic' minimumUpdatePeriod='PT2S' "
+                         "availabilityStartTime='1970-01-01T00:00:00Z' "
+                         "publishTime='1970-01-01T00:00:04Z'")}) {
+    SCOPED_TRACE(header);
+    const std::string xml =
+        absl::StrCat("<MPD ", header,
+                     "><Period id='p' start='PT0S'><AdaptationSet id='t' "
+                     "mimeType='application/mp4' codecs='stpp.ttml.im1t'>"
+                     "<SegmentTemplate media='$Number$.m4s' duration='2'/>"
+                     "<Representation id='inherited' bandwidth='1000'/>"
+                     "<Representation id='combined' bandwidth='900' "
+                     "codecs='stpp.ttml.im1t|etd1'/>"
+                     "</AdaptationSet></Period></MPD>");
+    const auto parsed = ParseDashMpd(xml);
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    const auto& set = parsed->periods.front()->switching_sets.front();
+    EXPECT_EQ(set->type, penumbra::StreamType::kText);
+    ASSERT_EQ(set->tracks.size(), 2U);
+    for (const auto& track : set->tracks) {
+      EXPECT_TRUE(track->codecs.empty());
+      EXPECT_EQ(std::get<DashTrackExtension>(track->extension).text_codec,
+                "stpp");
+    }
+  }
 }
 
 TEST(DashMpdParserTest, ReadsCicpPropertiesWithRepresentationPrecedence) {

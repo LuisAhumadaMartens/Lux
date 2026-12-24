@@ -1,3 +1,5 @@
+#include <cmath>
+#include <cstdint>
 #include <string>
 #include <variant>
 #include <vector>
@@ -35,8 +37,29 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
       violations.emplace_back("the chrome is pinned for no reason");
     }
   }
+  if (state.track_distance_px && (*state.track_distance_px < 0 ||
+                                  !std::isfinite(*state.track_distance_px))) {
+    violations.emplace_back("the track distance is negative or not finite");
+  }
   if (state.media.playhead.rate != EffectiveRate(state)) {
     violations.emplace_back("the playhead rate is not the effective rate");
+  }
+}
+
+void CheckAnimations(const UiState& state,
+                     std::vector<std::string>& violations) {
+  std::uint64_t last = 0;
+  for (const AnimationStart& start : state.animations) {
+    if (start.sequence <= last || start.sequence >= state.next_animation) {
+      violations.emplace_back("the animation starts are out of sequence");
+    }
+    last = start.sequence;
+  }
+  if (state.animations.size() > kMaxPendingAnimations) {
+    violations.emplace_back("too many animation starts are pending");
+  }
+  if (state.late_frame_timer >= state.next_timer) {
+    violations.emplace_back("the late frame timer was never armed");
   }
 }
 
@@ -76,8 +99,7 @@ void CheckControls(const UiState& state, const UiConfig& config,
           "the focus target is not a visible, enabled, focusable control");
     }
   }
-  for (const FocusEdges& edges :
-       BuildFocusEdges(controls, config.ControlBarRtl())) {
+  for (const FocusEdges& edges : BuildFocusEdges(controls, config)) {
     for (const auto& edge : {edges.up, edges.down, edges.left, edges.right}) {
       if (edge && FindControl(controls, *edge) == nullptr) {
         violations.emplace_back("a focus edge names a missing control");
@@ -102,6 +124,7 @@ std::vector<std::string> CheckInvariants(const UiState& state,
                                          const UiConfig& config) {
   std::vector<std::string> violations;
   CheckModes(state, violations);
+  CheckAnimations(state, violations);
   CheckControls(state, config, violations);
   CheckPip(state, config, violations);
   return violations;

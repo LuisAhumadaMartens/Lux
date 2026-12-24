@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **34**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **38**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -26,9 +26,20 @@ stream-provider interfaces below, whose new pure virtual methods on `Port` are s
 `PortLimits.api_version` must match it. Version 3 added a port byte-budget query and a normal memory-pressure signal. Version 4 (#322, ADR-0025) added the optional fallback-demuxer slot, `FallbackDemuxerProvider`, which `Port` implements. Version 5 added VP8, Vorbis and Theora codec identifiers. Version 6 added sample framing to `StreamInfo`: H.264 and HEVC declare Annex B or length-prefixed NAL units and their length-field size, while AAC declares raw access units or ADTS headers. Version 7 adds `Port::GetCryptoProvider`, an optional AES-128-CBC capability that returns null when unsupported. Version 8 adds H.273 colour, HDR static metadata and Dolby Vision configuration to `VideoInfo`, plus HDR dynamic metadata on encoded samples. Version 9 adds `PlayerConfig.allow_preroll` and `Port::SetControlTaskRunner` for control-sequence binding and preroll before playback. Version 10 adds pitch-preservation control to `Player` and the initial playback rate and audible playback-rate bounds to `PlayerConfig`. Version 11 adds caption preference queries and a change observer. Version 12 adds optional sibling-file enumeration to byte-stream providers for local subtitle discovery. Version 13 adds `HttpTransport::SetTlsPostQuantumMode` and optional TLS version and key-exchange-group values to HTTP completion metrics. Version 14 adds a per-instance CA bundle argument to `CreateDefaultPort`. Version 15 adds `AudioPreferenceProvider::GetAudioPreferences`, which `Port` implements with a default that expresses no preference. Version 16 adds `PlayerState::kStarved` and makes the meaning of `kReady` and `kPresenting` normative ([presentation states](#presentation-states)). Version 17 (ADR-0053) adds `Player::TruncateTrack` and `PortLimits::truncation_guard`, with which a port that holds a deep platform buffer gives one track's media back ([track switching](track-switching.md)); the call has a default that returns `kUnimplemented` and the guard is unset by default, so a port that cannot truncate needs no code. Version 18 (ADR-0055) adds `penumbra::Timeline`, `PlayerConfig::timeline` and `Player::SetTimeline` ([timeline](#timeline)); the call has a default that returns OK, so a port that decodes itself needs no code. `PlayerConfig.sync` (`SyncSettings`, with the audio offset and the frame-drop lateness threshold) is an additive value field whose defaults preserve old behaviour, so it keeps the version. `PlayerConfig.evidence`, an optional recorder for [playback evidence](#playback-evidence) that is null by default, keeps it for the same reason. `PlaybackSnapshot.output` (`OutputConditions`, ADR-0054) is an additive value field whose default means an unknown display and no overload, so it keeps the version as well. Version 19 adds `HttpMetrics::network_interval`, an optional measurement of when a body crossed the network, which changes what Umbra measures the link over; it is unset by default, so a port whose chunk times are network arrival times needs no code. Version 20 (#379) adds `penumbra::DisplaySettings`, `PlayerConfig::display`, `Player::SetDisplaySettings`, `VideoSink::SetVideoInfo` and `VideoSink::SetDisplaySettings` ([display settings](#display-settings)), with which Umbra, not the port's own options, decides the display policy; the three calls have defaults that do nothing, so a port with no display to match needs no code. Version 21 (#237) adds `CryptoProvider::CreateAes128Cipher`, an optional raw AES-128 cipher with CTR and unpadded CBC decryption for CENC `cenc` and `cbcs` samples; it returns null by default, so a port without it needs no code, and Umbra then has no way to decrypt CENC samples on that port. Version 22 adds `Port::GetDeviceMemorySignals`, which reports a low-RAM flag, total physical memory or a browser memory estimate for [memory profile](memory-profiles.md) selection; its default reports no signal, so a port that knows nothing about the device needs no code. Version 23 (ADR-0061) adds `OutputModes`, `DecodingCapability::output_modes` and `PlayerConfig::output_mode`: a capability answer lists every output mode that can present a stream, and Umbra commits one mode for a load, which the port honours. Version 24 (#364, ADR-0045) adds the optional [URL player](#url-player): `UrlPlayerProvider`, which `Port` implements, `UrlPlayer`, the `PlaybackControl` base that `Player` and `UrlPlayer` share, the `MediaChanged` alternative of `PlayerEvent::detail` and the `kNetwork` and `kSource` error categories; the provider has defaults that declare no URL player, so a port without one needs no code beyond following the wider event variant where it spells that type. Version 25 (#149, ADR-0064) adds `PortLimits::may_refuse_start` and gives a `PortError` with `kPermissionDenied`, `kPlatform` and `kTransient` the meaning of a [refused start](#refused-starts); the field defaults to false, so a port whose platform never refuses needs no code. Version 26 (#1506, ADR-0066) adds `CryptoProvider::ComputeHash` and `HashAlgorithm`, an optional one-shot MD5 or SHA-256 digest that RTSP Digest authentication calls instead of hashing in Penumbra; it reports failure by default, so a port that serves no RTSP needs no code, and RTSP Digest authentication then fails with an unauthorised error on that port.
 Version 27 adds `AudioSink::OutputLatencyIncludesQueue` for sinks that measure the delay to the first frame of the latest read. Version 28 (#1769, ADR-0069) adds `HashAlgorithm::kSha384`, `CryptoProvider::VerifySignature`, `SignatureAlgorithm` and `SignatureVerdict`, an optional strict verification of ECDSA P-256, ECDSA P-384 and Ed25519 signatures that theme-bundle signature checking calls; it reports `kUnsupported` by default, so a port that checks no signatures needs no code, and a signed bundle then loads as unverified there.
 Version 29 (#205, ADR-0074) adds `PlaybackRequested`, the `PlayerEvent::detail` alternative with which a port asks Umbra to pause or resume playback, `AudioSessionSettings`, `PlayerConfig::audio_session` and `PlaybackControl::SetAudioSessionSettings` ([platform playback requests](#platform-playback-requests)); the call has a default that returns OK and a port that never asks needs no code beyond following the wider event variant where it spells that type. Version 30 (#134, maintainer decision 10) adds `SubtitleCharsetConverter` and `Port::GetSubtitleCharsetConverter`, an optional [subtitle character conversion](#subtitle-character-conversion) for Shift_JIS and GB18030; the call returns null by default, so a port without a converter needs no code, and Umbra then decodes SubRip tracks with its own encodings only.
-Version 31 (#1742, ADR-0070) adds `VideoFit` and `DisplaySettings::fit`, the value of `ui.video.fit` that a presenter applies to the picture ([display settings](#display-settings)); the field defaults to `kContain`, which is the earlier behaviour, so a port that never fits a picture differently needs no code beyond following the wider structure.
-Version 32 (#1743, ADR-0070) adds `VideoFill`, `VideoColour` and `DisplaySettings::fill`, which a presenter draws where the picture does not ([display settings](#display-settings)), and the port capability `FrameSampling` with `VideoSink::GetFrameSampling` and `PlaybackSnapshot::frame_sampling` ([frame sampling](#frame-sampling)); the fill defaults to opaque black and the capability to `kNone`, so a port that draws no fill and offers no sampling needs no code beyond following the wider structures.
-Version 34 (#1744, ADR-0070) adds `VideoFilterKind`, `VideoFilterOperation`, `VideoFilterStack` and `VideoFill::filter`, the filter stack an ambient fill applies to its copy of the picture ([filter stacks](#filter-stacks)); the stack is empty by default, so a presenter without the ambient pass needs no code.
+Version 31 (#185, ADR-0076) adds `Port::SetVideoOutput` and `VideoFrameSource::TakeDueFrameAhead` ([video output](#video-output)); the first returns `kUnimplemented` by default, so a port that draws into its own layer or window needs no code, and a sink that draws the frame due now has no use for the second.
+
+Version 32 (#1742, ADR-0070) adds `VideoFit` and `DisplaySettings::fit`, the value of `ui.video.fit` that a presenter applies to the picture ([display settings](#display-settings)); the field defaults to `kContain`, which is the earlier behaviour, so a port that never fits a picture differently needs no code beyond following the wider structure.
+Version 34 (#209, ADR-0078) adds
+`PortServices`, a last argument of `CreateDefaultPort` that carries services supplied by the application
+([application services](#application-services)).
+
+Version 35 (#219, ADR-0046) adds `PlaybackRateSupport` and `PortLimits::playback_rates`, with which a port declares the lowest and highest playback rate that it honours and the granularity of the rates between them. The default is continuous from 0.25 to 4, so a port that honours that range needs no code. Umbra narrows the live catch-up band to the declaration ([live latency](live-latency.md#wiring)). A port without rate control sets both bounds to 1.
+
+Version 36 (#140) adds `SystemFontProvider` and `Port::GetSystemFontProvider`, an optional lookup of [system fallback fonts](#system-fallback-fonts); the call returns null by default, so a port without one needs no code, and the desktop renderer then draws only the scripts its own fonts cover.
+
+Version 37 (#1743, ADR-0070) adds `VideoFill`, `VideoColour` and `DisplaySettings::fill`, which a presenter draws where the picture does not ([display settings](#display-settings)), and the port capability `FrameSampling` with `VideoSink::GetFrameSampling` and `PlaybackSnapshot::frame_sampling` ([frame sampling](#frame-sampling)); the fill defaults to opaque black and the capability to `kNone`, so a port that draws no fill and offers no sampling needs no code beyond following the wider structures.
+
+Version 38 (#1744, ADR-0070) adds `VideoFilterKind`, `VideoFilterOperation`, `VideoFilterStack` and `VideoFill::filter`, the filter stack an ambient fill applies to its copy of the picture ([filter stacks](#filter-stacks)); the stack is empty by default, so a presenter without the ambient pass needs no code.
 Reject a mismatch with `kInvalidArgument`; never guess a compatible layout. A source-incompatible change (including a new pure virtual method, changed ownership/thread semantics or changed enum meaning) increments the integer. Additive optional value fields may keep the version only when their defaults preserve old behaviour. Enum values cannot be reused or silently reinterpreted. There is no
 stable binary ABI: core and ports rebuild together with one toolchain. An out-of-tree installed port contract
 requires a separately reviewed packaging/ABI decision.
@@ -196,6 +207,26 @@ holds the promises of `play()` until the start is confirmed by `kPresenting` or 
 ([playback state machine](playback-state-machine.md#errors-and-recovery)). A port that does not declare it must
 not report the triple. A [URL player](#url-player) never refuses a start.
 
+## Video output
+
+[ADR-0076](../adr/0076-draw-android-video-into-the-application-window.md) lets an embedder that owns the
+view give the port its native window. `Port::SetVideoOutput` takes an opaque pointer whose type the platform defines,
+`ANativeWindow*` on Android and `CALayer*` on Apple platforms, and null detaches. The port applies the window to the players it has made and to those it
+makes later, until the next call.
+
+The port takes its own reference before it returns. When the call returns, whatever the status, the port no longer
+draws into the previous window, so a status other than OK leaves none attached. A platform destroys a view's surface
+as soon as its callback returns, which is why a port may not finish a detach later. Umbra detaches an attached window
+before it destroys a player. A port that draws into its own layer or window keeps the default, `kUnimplemented`.
+
+The Apple port keeps its own display layer and player layer, and adds the one in use to the host layer, under the
+host's own sublayers, at the size of the host's bounds. It follows later changes of those bounds. It changes the layer
+tree on the control sequence, so a host that belongs to a view needs a control sequence that runs on the main thread.
+
+A sink that must hand a frame to the platform before the vsync that shows it calls
+`VideoFrameSource::TakeDueFrameAhead` with the time until that vsync. The reference player then selects for its clock
+at that time, without moving the clock. A source that does not override it returns the frame due now.
+
 ## Playback evidence
 
 [ADR-0052](../adr/0052-record-what-a-player-presents-in-one-log-and-check-it-with-one-tool.md) lets a test ask a
@@ -281,11 +312,11 @@ It is `live`, so Umbra resolves it at each load and sends every later change wit
 other values in force. `kContain` shows the whole picture inside the output box and leaves the rest of the box to the
 fill, `kCover` scales the picture until it fills the box and crops what falls outside, and `kStretch` distorts the
 picture to the box. The box is the `OutputBounds` of the sink, or the whole target when the host set none.
-ADR-0070 raises the contract version for this field, which is version 31. A port that cannot honour a fit keeps
+ADR-0070 raises the contract version for this field, which is version 32. A port that cannot honour a fit keeps
 showing the picture contained.
 
 `fill` (`VideoFill`) is the resolved value of `ui.video.fill.mode` and `ui.video.fill.color`, and it makes the
-contract version 32. Umbra resolves the colour: a token reference such as `{player.video.backdrop}` is looked up in the
+contract version 37. Umbra resolves the colour: a token reference such as `{player.video.backdrop}` is looked up in the
 active theme and a literal colour is parsed, so a port only ever receives an 8-bit sRGB `VideoColour` with straight
 alpha. With `kSolid`, the presenter draws that colour in the part of the output box that the picture does not
 cover, behind the picture, in the same pass that draws it. `kAmbient` asks for a filtered copy of the picture there
@@ -433,7 +464,7 @@ grants. The port must pace grants to prevent duplicate multiplexed appends; Umbr
 
 | Call | Sequence, lifetime/ownership and result |
 |------|----------------------------------------|
-| `PlayerFactory::GetLimits` | Control; returns a snapshot, at least one max player and current API version. `truncation_guard` is unset unless every player of the port accepts `TruncateTrack`; when set it is finite and not negative. A platform failure is non-OK, not a zero limit. |
+| `PlayerFactory::GetLimits` | Control; returns a snapshot, at least one max player and current API version. `truncation_guard` is unset unless every player of the port accepts `TruncateTrack`; when set it is finite and not negative. `playback_rates` has a finite minimum from 0 to 1, a finite maximum of at least 1 and a finite step that is not negative, where 0 means continuous; `SetPlaybackRate` accepts both bounds. A platform failure is non-OK, not a zero limit. |
 | `PlayerFactory::CreatePlayer` | Control; consumes valid distinct stream configs and retains non-null callbacks; returns exclusive player. No callbacks before return. Negotiated modes/version/ticket must be valid; unsupported codec/path, or a committed `output_mode` that cannot present every stream, gives `kUnimplemented`, instance exhaustion gives `kResourceExhausted`. Failed creation retains no callbacks. |
 | `CapabilityProvider::QueryDecoding` | Control; borrows MIME (including codec parameters), stream profile/level via RFC 6381 codec string, geometry/frame rate, bitrate, HDR format, key system and encryption scheme. Returns supported/smooth/power-efficient, every output mode that can present the stream, the preferred per-stream output mode and fragment support. Unknown support is false; a probe failure is non-OK. No allocation of player resources. |
 | `CapabilityProvider::CanChangeType` | Control; borrows old/new stream descriptions, including encryption and output; returns whether an in-place config-change write is supported. Does not modify either or perform the change. Probe errors are non-OK. |
@@ -563,6 +594,7 @@ presentation. Direct players are allowed to return `kUnimplemented` from all com
 | `VideoSink::Start` | Control; retains non-null shared frame source. Null gives `kInvalidArgument`, already started/stopped gives `kFailedPrecondition`; platform failures are non-OK. |
 | `VideoFrameSource::TakeDueFrame` | Platform vsync thread; `noexcept` pull of at most one due frame for the supplied media time. Moves descriptor ownership, never pixels; empty means no frame due. No engine/port calls or task posting; the reference queue takes only its own short mutex, held to move descriptors. Generation filtering belongs to the source/reference player. |
 | `VideoFrameSource::TakeDueFrameAtCurrentTime` | Optional, presentation thread, `noexcept`. A pull with the ownership and return value of `TakeDueFrame`, for a sink that presents at once on a thread of its own. A source with a playback clock samples it while it holds the queue, so the frames and the time belong to the same seek, and ignores the fallback. The reference source reads rate, pause and audio corrections without advancing the published player position. The default forwards the sink's fallback media time to `TakeDueFrame`, so a source and a sink that do not use it need no change, and the contract version stays the same. It is the immediate case of the refresh deadline pull that ADR-0024 assigns to #90. |
+| `VideoFrameSource::TakeDueFrameAhead` | Optional, presentation thread, `noexcept`. `TakeDueFrameAtCurrentTime` for a sink that hands the frame to the platform a lead before it is shown: the source selects for its clock at now plus the lead and does not move the published position. The default ignores the lead. |
 | `VideoFrameSource::OnFrameRefused` | Optional, platform vsync thread, `noexcept`. A sink calls it for a frame that it took with `TakeDueFrame` and then could not present. The reference player's source records the frame as dropped (`refused`) for [playback evidence](playback-evidence.md) and otherwise ignores it. The default does nothing, so a source and a sink that do not record need no change, and the contract version stays the same. |
 | `VideoSink::SetVideoInfo` | Optional, defaulted to nothing. Control; the `VideoInfo` of the stream by value, before `Start` and again when a configuration change reaches presentation ([display settings](#display-settings)). The sink uses the frame rate for display rate matching and the sample aspect ratio for its geometry. No return value: a sink that cannot use a value ignores it. Has no effect after `Stop`. |
 | `VideoSink::SetDisplaySettings` | Optional, defaulted to nothing. Control; a `DisplaySettings` by value, before `Start` and at every later change. No return value: the sink reports what it could honour with its display state. Has no effect after `Stop`. |
@@ -594,6 +626,7 @@ Priorities and blocking policy follow ADR-0015; single-thread event loops reject
 | `Port::GetBufferBudgets` | Control; returns optional audio and video byte limits. An absent limit leaves the configured Umbra budget in effect; a port limit caps it. |
 | `Port::SetMemoryPressureObserver` | Control; retains shared observer; null unregisters. On return no invocation of a displaced observer remains in flight; future callbacks use the replacement. Non-OK means registration did not change. Observer lifetime must not form a port cycle. |
 | `Port::GetDeviceMemorySignals` | Control; returns plain values and never blocks. Umbra reads it once when a player is created. Unset fields and a false low-RAM flag mean no signal. |
+| `Port::SetVideoOutput` | Control; borrows a native window at entry and takes its own reference before return; null detaches. On return, whatever the status, the previous window is no longer used, and non-OK means none is attached. May block until codecs have left the previous window. `kUnimplemented` by default, `kInvalidArgument` for a window the platform refuses. |
 | `MemoryPressureObserver::OnMemoryPressure` | Any non-real-time platform thread; value normal, moderate or critical signal, receiver posts work to control, never re-enters or frees real-time resources inline. Normal clears a prior pressure state. Non-OK is a reportable delivery failure. Unregister before releasing the owning engine. |
 | `ThreadFactory::StartThread` (existing #48 hook) | Worker-creation path, never a player control/audio callback; borrows name/body at entry, implementation copies name and owns body before return. Returns exclusive joinable handle, or null for failure (existing standard-only hook, not a Status API). Task-runner adapter translates null to `kResourceExhausted`; no exceptions. |
 | `ThreadHandle::Join` (existing #48 hook) | Blocking teardown path, never the joined thread/control/audio sequence; waits for owned body to finish and releases thread resource. Existing hook has no failure result; join once before handle destruction. |
@@ -623,6 +656,35 @@ web. The desktop and web ports return it. Ports link this library; Umbra does no
 its own converter to `TextTrack::LoadSubRipWithConverter`. The platforms agree on assigned characters. They differ in a few
 places that the encodings leave open: private-use mappings for user-defined Shift_JIS characters and the revision
 of GB18030 (2000, 2005 or 2022) that the platform ships.
+
+## System fallback fonts
+
+`Port::GetSystemFontProvider` returns a shared `SystemFontProvider`, or null when the port has none. A renderer that
+shapes text itself asks it for a font when its own fonts lack a character
+([ADR-0035](../adr/0035-text-cue-model-styling-and-ass-renderer.md) keeps desktop text on system fonts). The port
+returns the same provider for its whole life.
+
+`SystemFontProvider::FindFallbackFonts` takes a code point and a BCP 47 or ISO 639 language tag, which may be empty,
+and returns candidate faces in order of preference. The language chooses between the regional forms of Han
+characters. Each `SystemFont` holds the bytes of an OpenType file in `SharedBytes`, which stay valid for as long as any
+copy lives unless the file is truncated in place, and names one face in it: by PostScript name when `postscript_name` is
+set, and by `face_index` otherwise. The provider maps a file once, so two results for the same file share their bytes. A
+candidate need not cover the code point, so the caller checks, and skips a face it cannot open. The call is synchronous,
+may read the file system, and may be made from any thread.
+
+The desktop port implements the provider twice. On macOS it asks Core Text for the face of the character, then for
+a fixed choice per language and the cascade list, and returns only faces with TrueType or CFF outlines: the system's
+default Chinese face stores its outlines in a format that FreeType cannot draw. On Linux and Windows it looks for
+well-known files, among them Noto Sans CJK, the Droid fallback and the Windows interface fonts, under the system and
+user font directories. It does not read the Fontconfig configuration, so a font that is not in that list is not used.
+
+## Application services
+
+`CreateDefaultPort` takes `PortServices`, the services an application supplies in place of the port's own. Every
+default port honours each member that is set. `PortServices::http_transport` replaces the port's `HttpTransport`:
+`GetHttpTransport` returns it, the port's `http` and `https` byte stream loads through it, and the port offers no
+path that would load those schemes another way, so the Apple port declares no URL player. A CA bundle path belongs
+to the port's own transport and is invalid together with a supplied one.
 
 ## Network and stream providers
 

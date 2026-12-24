@@ -14,6 +14,7 @@
 #include "absl/status/status.h"
 #include "absl/time/time.h"
 #include "fake_sample_source.h"
+#include "fixture_source.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
@@ -1191,6 +1192,57 @@ TEST_F(PlayerUiAdapterTest, ConfigDefaultsMatchTheSettingsSchema) {
   EXPECT_EQ(config.ads_keyboard_shortcuts,
             ui::AdKeyboardShortcuts::kMediaKeysOnly);
   EXPECT_EQ(config.default_seek_mode, ui::DefaultSeekMode::kAccurate);
+  EXPECT_EQ(config.progress_rest, ui::ProgressRest::kBuffered);
+  EXPECT_EQ(config.progress_wake, ui::ProgressWake::kAlways);
+  EXPECT_EQ(config.progress_proximity_px, 24);
+  EXPECT_EQ(config.progress_knob, ui::ProgressKnob::kAlways);
+  EXPECT_EQ(config.progress_segments, ui::ProgressSegments::kNone);
+  EXPECT_EQ(config.progress_preview, ui::ProgressPreview::kTime);
+  EXPECT_EQ(config.time_mode, ui::TimeMode::kElapsedTotal);
+  EXPECT_TRUE(config.time_toggle.empty());
+  EXPECT_EQ(config.controls_idle, ui::IdleMode::kHidden);
+}
+
+TEST_F(PlayerUiAdapterTest, ConfigFollowsTheProgressTrackSettings) {
+  Attach();
+  SetUser("ui.progress.rest", "hidden");
+  SetUser("ui.progress.wake", "proximity");
+  SetUser("ui.progress.proximity_px", "40");
+  SetUser("ui.progress.knob", "awake");
+  SetUser("ui.progress.segments", "chapters");
+  SetUser("ui.progress.preview", "thumbnail");
+  SetUser("ui.controls.idle", "progress");
+  const ui::UiConfig config = Config();
+  EXPECT_EQ(config.progress_rest, ui::ProgressRest::kHidden);
+  EXPECT_EQ(config.progress_wake, ui::ProgressWake::kProximity);
+  EXPECT_EQ(config.progress_proximity_px, 40);
+  EXPECT_EQ(config.progress_knob, ui::ProgressKnob::kAwake);
+  EXPECT_EQ(config.progress_segments, ui::ProgressSegments::kChapters);
+  EXPECT_EQ(config.progress_preview, ui::ProgressPreview::kThumbnail);
+  EXPECT_EQ(config.controls_idle, ui::IdleMode::kProgress);
+  SetUser("ui.progress.rest", "line");
+  SetUser("ui.progress.wake", "hover");
+  EXPECT_EQ(Config().progress_rest, ui::ProgressRest::kLine);
+  EXPECT_EQ(Config().progress_wake, ui::ProgressWake::kHover);
+}
+
+TEST_F(PlayerUiAdapterTest, ConfigFollowsTheTimeSettings) {
+  Attach();
+  SetUser("ui.time.mode", "split_remaining");
+  SetUser("ui.time.toggle",
+          "split_remaining,not_a_mode,remaining,elapsed_total");
+  const ui::UiConfig config = Config();
+  EXPECT_EQ(config.time_mode, ui::TimeMode::kSplitRemaining);
+  EXPECT_EQ(config.time_toggle,
+            (std::vector<ui::TimeMode>{ui::TimeMode::kSplitRemaining,
+                                       ui::TimeMode::kRemaining,
+                                       ui::TimeMode::kElapsedTotal}));
+  SetUser("ui.time.mode", "elapsed_remaining");
+  EXPECT_EQ(Config().time_mode, ui::TimeMode::kElapsedRemaining);
+  SetUser("ui.time.mode", "split_total");
+  EXPECT_EQ(Config().time_mode, ui::TimeMode::kSplitTotal);
+  SetUser("ui.time.mode", "remaining");
+  EXPECT_EQ(Config().time_mode, ui::TimeMode::kRemaining);
 }
 
 TEST_F(PlayerUiAdapterTest, ConfigFollowsTheDefaultSeekModeSetting) {
@@ -1199,6 +1251,15 @@ TEST_F(PlayerUiAdapterTest, ConfigFollowsTheDefaultSeekModeSetting) {
   EXPECT_EQ(Config().default_seek_mode, ui::DefaultSeekMode::kFast);
   SetUser("playback.seek.default_mode", "accurate");
   EXPECT_EQ(Config().default_seek_mode, ui::DefaultSeekMode::kAccurate);
+}
+
+TEST_F(PlayerUiAdapterTest, ConfigFollowsTheReducedMotionSetting) {
+  Attach();
+  EXPECT_EQ(Config().motion, ui::MotionPreference::kPlatform);
+  SetUser("ui.motion.reduce", "always");
+  EXPECT_EQ(Config().motion, ui::MotionPreference::kReduced);
+  SetUser("ui.motion.reduce", "never");
+  EXPECT_EQ(Config().motion, ui::MotionPreference::kFull);
 }
 
 TEST_F(PlayerUiAdapterTest, TheUiConfigKeysAreThoseTheConfigurationReads) {

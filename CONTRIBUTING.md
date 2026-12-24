@@ -49,7 +49,8 @@ diff and logs. Never post DRM licence URLs, tokens or ad unit credentials.
 
 Pull requests run change classification, workflow lint, settings, compatibility and conformance manifest checks,
 WebAssembly size and startup reporting, and the aggregate check `ci-ok`. The changed paths select C++ formatting,
-design token checks, documentation prose and the site build.
+design token checks, documentation prose and the site build. A change to a C++ source, header or desktop shader,
+tests included, also runs a debug build with GCC 15 on Linux and the generated shader check.
 Editing the pull request description does not restart CI.
 
 Apply the `full-ci` label to run the native licence inventories and remote conformance probe. It also enables
@@ -444,6 +445,16 @@ a JDK, the Kotlin compiler and, on macOS, Swift; the tools are pinned in
 [Generated outputs](design/README.md#generated-outputs) explains the outputs,
 the unit mapping and colour handling, and lists the commands.
 
+### Official themes
+
+Official themes are folders under `themes/`, listed in order in `themes/index.json`; the first entry is the default
+look. Each folder holds `theme.json`, `tokens/`, `icons/`, `preview.svg` and `LICENCE`, and every file in it must
+pass `lux-theme check --strict`. The icons of a theme come from `design/icons/icons.json`: after changing that file,
+run `python3 tools/design/generate_theme_icons.py`, and `--check` fails on any difference. `python3
+tools/design/check_themes.py` checks the index against the folders; with `--tool <path to lux-theme>` it also runs
+the strict check on every listed theme. CI runs both whenever `design/`, `themes/` or `umbra/theme/` changes.
+[The theme folder reference](docs/architecture/theme-bundle.md) describes the format.
+
 ### Settings
 
 Settings are declared in `settings/schema/` and generate the committed C++ registry. After editing the schema,
@@ -544,7 +555,11 @@ desktop preset turns it `ON`, so a local build fails on the diagnostics the
 Linux jobs fail on. Clang builds also enable
 `-Wmissing-designated-field-initializers`, which Apple Clang does not include
 in `-Wextra`, and `-Wunused-member-function`, Clang's counterpart of GCC's
-`-Wunused-function` for class members.
+`-Wunused-function` for class members. GCC also rejects a range-based `for` loop whose reference variable binds a
+temporary built from each string literal, as in `for (const std::string& name : {"a", "b"})`. Clang does not report
+that loop, so with `LUX_WARNINGS_AS_ERRORS` on, a native build of a Git checkout runs
+`tools/ci/check_range_loops.py`, which fails on it. Declare the variable by value, for example as
+`std::string_view`. The check reads only loops written over a list of literals; GCC in CI covers the rest.
 `LUX_BUILD_UI` defaults to `OFF`, and every desktop preset turns it `ON`. It adds
 the headless `umbra::ui` module and its tests; see [the UI page](docs/architecture/ui.md).
 Ads will receive their own opt-in option when that module arrives.
@@ -641,6 +656,12 @@ that build them pass their HTML trees to the assembly step with `--subtree <rout
 other route or a collision with a documentation page. The weekly `Pages` run checks external links with retries.
 To run the same checks on demand without deploying, use `gh workflow run pages.yml --ref main`. The separate
 `Deploy Pages` workflow checks external links by default before publishing the site.
+
+[`tools/site/lychee.toml`](tools/site/lychee.toml) excludes the hosts that answer GitHub runner addresses with a
+refusal no site change can fix: GitHub's security pages return 404 to
+anonymous clients, cppreference.com and the Khronos registry return 403, gnu.org's old licence pages stall, and
+Google's Blogger hosts (`ads-developers.googleblog.com` and `testing.googleblog.com`) redirect runner addresses to a
+CAPTCHA page with a 429 status. Check any link to an excluded host by hand when you add it.
 
 The **Check documentation prose** job runs two more checks:
 

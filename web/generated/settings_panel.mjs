@@ -264,7 +264,7 @@ export const settingsPanelDescriptors = [
     "unit": "ms",
     "format": "",
     "values": [],
-    "description": "Buffered media required before the selection logic may switch up to a higher rendition. ADR-0033 renames the issue's seconds key to milliseconds. The 8000 ms default applies from the next load. Switching down is never gated by this value.",
+    "description": "Buffered media required before the selection logic may switch up to a higher rendition. ADR-0033 renames the issue's seconds key to milliseconds. The 8000 ms default applies from the next load. In a live stream the player uses no more than half the target latency, because the buffer cannot grow past the live edge. Switching down is never gated by this value.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -433,6 +433,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ads.ima.custom_playback.enabled",
+    "group": "ads",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Lets the IMA SDK play ads in the content video element where it offers that, as on iPhone. The default is `false`, so ads play in the SDK's own element and skippable ads work. The SDK shares this value across one page, so the load that starts last decides it.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ads.ima.debug.enabled",
     "group": "ads",
     "kind": "boolean",
@@ -465,6 +485,26 @@ export const settingsPanelDescriptors = [
     "format": "",
     "values": [],
     "description": "IMA UI language. An empty value uses the browser or app language. On the next load, apply it before creating the provider.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "ads.ima.max_redirects",
+    "group": "ads",
+    "kind": "integer",
+    "control": "slider",
+    "default": 4,
+    "minimum": 1,
+    "maximum": 10,
+    "rangeMessage": "ads.ima.max_redirects must be between 1 and 10.",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Highest number of VAST wrapper redirects the IMA SDK follows before the ad request fails. The default is 4, the IMA default, and the supported range is 1 to 10. The SDK shares this value across one page, so the load that starts last decides it.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -538,6 +578,39 @@ export const settingsPanelDescriptors = [
     "format": "",
     "values": [],
     "description": "Maximum time to wait for the IMA SDK script to load, in milliseconds. When it does not load in time, the player reports one ad error and content plays. The default is 5000 and the supported range is 1000 to 30000. Changes apply on the next load.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "ads.ima.vpaid_mode",
+    "group": "ads",
+    "kind": "enum",
+    "control": "select",
+    "default": "enabled",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "disabled",
+        "description": "Do not run VPAID creatives. An ad that needs VPAID fails with an ad error."
+      },
+      {
+        "value": "enabled",
+        "description": "Run VPAID creatives in an iframe on another origin, without access to the page. This is the IMA default."
+      },
+      {
+        "value": "insecure",
+        "description": "Run VPAID creatives with access to the page. Choose it only for ad tags whose creatives the application trusts."
+      }
+    ],
+    "description": "How the IMA HTML5 SDK runs VPAID creatives. The default is `enabled`. The SDK shares this value across one page, so the load that starts last decides it.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -4098,6 +4171,36 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ui.controls.idle",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "hidden",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "hidden",
+        "description": "Hide the whole control layer, track included, when the controls hide."
+      },
+      {
+        "value": "progress",
+        "description": "Keep the progress track visible when the controls hide."
+      }
+    ],
+    "description": "What remains of the control layer after the controls auto-hide.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
     "key": "ui.controls.order",
     "group": "ui",
     "kind": "string_list",
@@ -4453,6 +4556,193 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ui.progress.knob",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "always",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "always",
+        "description": "Show the knob whether or not the track is awake."
+      },
+      {
+        "value": "awake",
+        "description": "Show the knob only while the track is awake."
+      },
+      {
+        "value": "never",
+        "description": "Never show the knob."
+      }
+    ],
+    "description": "When the progress track shows its knob.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "required"
+  },
+  {
+    "key": "ui.progress.preview",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "time",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "none",
+        "description": "Show no preview while scrubbing or hovering."
+      },
+      {
+        "value": "time",
+        "description": "Show the target time."
+      },
+      {
+        "value": "thumbnail",
+        "description": "Show a thumbnail with the target time."
+      }
+    ],
+    "description": "What the progress track previews at the pointer or scrub position.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "required"
+  },
+  {
+    "key": "ui.progress.proximity_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 24,
+    "minimum": 0,
+    "maximum": 512,
+    "rangeMessage": "ui.progress.proximity_px must be between 0 and 512 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Distance in logical pixels from the progress track within which the pointer wakes it when `ui.progress.wake` is `proximity`.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
+    "key": "ui.progress.rest",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "buffered",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "hidden",
+        "description": "Draw no track while it is at rest."
+      },
+      {
+        "value": "line",
+        "description": "Draw the track line without the buffered range while it is at rest."
+      },
+      {
+        "value": "buffered",
+        "description": "Draw the track line with the buffered range while it is at rest."
+      }
+    ],
+    "description": "How the progress track looks while it is not awake.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "required"
+  },
+  {
+    "key": "ui.progress.segments",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "none",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "none",
+        "description": "Draw one continuous track."
+      },
+      {
+        "value": "chapters",
+        "description": "Split the track at chapter boundaries."
+      }
+    ],
+    "description": "Whether the progress track is split into segments.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "required"
+  },
+  {
+    "key": "ui.progress.wake",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "always",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "always",
+        "description": "The track is always awake while it is shown."
+      },
+      {
+        "value": "hover",
+        "description": "The track wakes while the pointer is over it."
+      },
+      {
+        "value": "proximity",
+        "description": "The track wakes while the pointer is within `ui.progress.proximity_px` of it."
+      }
+    ],
+    "description": "What wakes the progress track from its resting look. On touch and television layouts, where no pointer hovers, a track that wakes on hover or proximity is awake whenever the controls are visible.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "required"
+  },
+  {
     "key": "ui.spatial_navigation",
     "group": "ui",
     "kind": "enum",
@@ -4504,6 +4794,27 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": ""
+  },
+  {
+    "key": "ui.surface.glass.enabled",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether control surfaces draw as glass when the renderer supports it. Renderers that cannot draw glass use the solid surface.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
   },
   {
     "key": "ui.theme.id",
@@ -4633,6 +4944,69 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": ""
+  },
+  {
+    "key": "ui.time.mode",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "elapsed_total",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "elapsed_total",
+        "description": "Elapsed time and total duration."
+      },
+      {
+        "value": "elapsed_remaining",
+        "description": "Elapsed time and time remaining."
+      },
+      {
+        "value": "split_total",
+        "description": "Elapsed time at one end of the track and total duration at the other."
+      },
+      {
+        "value": "split_remaining",
+        "description": "Elapsed time at one end of the track and time remaining at the other."
+      },
+      {
+        "value": "remaining",
+        "description": "Time remaining only."
+      }
+    ],
+    "description": "How the time display reads before the viewer cycles it.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "required"
+  },
+  {
+    "key": "ui.time.toggle",
+    "group": "ui",
+    "kind": "string_list",
+    "control": "list",
+    "default": [],
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "The `ui.time.mode` values that a click on the time display cycles through, in order, wrapping at the end. Names that are not time modes are ignored. The empty default makes the time display inert.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
   },
   {
     "key": "ui.video.fill.color",

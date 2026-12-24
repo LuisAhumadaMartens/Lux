@@ -41,7 +41,7 @@ The code is in `antumbra/desktop_ui/` (target `lux::desktop_ui`, namespace `lux:
 
 ## Draw list
 
-The draw list is backend-neutral. Its primitives are rounded rectangles with an optional border, SDF icons, glyphs
+The draw list is backend-neutral. Its primitives are rounded rectangles with an optional border, coverage icons, glyphs
 and push and pop of a clip rectangle. Coordinates are logical pixels; the overlay builder multiplies by the window's pixel
 density. `DrawList::Describe()` prints it as text, which the tests use for determinism.
 
@@ -62,9 +62,25 @@ Images are in ADR-0030's list of primitives but M1 draws none, so there is no im
 
 ASS and SSA captions can use fonts attached to the playing Matroska file. The shaper and rasteriser use the same face for each glyph. Changing the attachment set resets the atlas. See [desktop font selection](ass-subset-renderer.md#desktop-font-selection).
 
-The interface font is Inter Regular 4.1 under the SIL Open Font License, embedded at build time by
-`cmake/LuxEmbedBlob.cmake`. The token `typography.font_family.ui` is `system-ui`, which the desktop renderer maps to
-the bundled font. All three weight tokens use the one regular file; a variable font is a follow-up.
+The system interface font is Inter Regular 4.1 under the SIL Open Font License, embedded at build time by
+`cmake/LuxEmbedBlob.cmake`. All three weight tokens use the one regular file; a variable font is a follow-up.
+
+Interface text resolves its font in the order of [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): the
+inherited font, then the system font. An application registers its own font with `DesktopUi::SetInterfaceFont`,
+which takes the file bytes, replaces the bundled font as the first choice and returns an error, keeping the current
+fonts, when the file cannot be read. An empty vector removes it. `DesktopUi::SetSystemFont` replaces the system font
+in the same way, so a port can supply a platform font; the embedded Inter is the system font until it does. Both take
+effect on the next frame and reset the glyph atlas.
+
+A character the first font lacks is shaped by the next one. `TextShaper::SetFallback` chains the shapers, and the
+glyphs of the fallback carry the face id `kSystemFaceId`, which the overlay builder rasterises with the system face. Chrome text, menus and
+captions all draw through this path, so an Arabic caption title renders even when the application's font has no Arabic.
+
+Timecodes always request the `tnum` feature. `TextShaper::ShapeClock` then sets every digit in a cell as wide as the
+widest digit of the font, centred, so a font without tabular figures still gives the clock the same width from `0:00`
+to `9:59` and from `10:00` to `59:59`. The layout reserves the clock width with the same call. When the first font has
+no digits the cell comes from the system font. The theme's own `fontFamily` token is not read by the desktop renderer
+yet; that arrives with the renderer work of the theming programme, which also adds bundled theme fonts.
 
 Caption runs that ask for bold or italic text draw with a synthetic style when the face that shapes them has no such
 style. This applies to the bundled font and to an attached face whose style flags differ from the request. The
@@ -73,11 +89,36 @@ advances and line breaks are unchanged. The style is part of each glyph command 
 an italic and a regular glyph of the same size are cached separately and a style change redraws a paused caption. An
 attached face that already has the requested style is drawn as it is. Interface labels never use synthetic styles.
 
+### System fallback fonts
+
+A character that neither the interface font nor the system font holds is shaped by a face from the port's
+[`SystemFontProvider`](port-contract.md#system-fallback-fonts). `DesktopUi::SetSystemFontProvider` sets it, and the
+desktop window passes the provider of its port. Captions, menus and track names all use it. Without a provider the
+character draws the missing glyph.
+
+- **Choice.** `SystemFallback` takes the first candidate that opens and holds the character, and keeps the face for
+  later characters of the same language. Variation selectors and joiners stay with the character before them.
+- **Language.** `DesktopUi::SetCaptionCues` carries the language of each cue's track, which also reaches HarfBuzz.
+  An untagged cue or label with kana is read as Japanese and one with Hangul as Korean, so that its Han characters
+  take the same face.
+- **Limits.** Subtitle text is untrusted, so one provider is asked about at most 1,024 characters and opens at most
+  32 faces. A character past either limit draws the missing glyph.
+
+The system font is the operating system's own data, so it is parsed without the allocation budget that
+[attached fonts](ass-subset-renderer.md#desktop-font-selection) have.
+
 ## Icons
 
-`IconSdfAtlas` loads the generated shared icon atlas into a 512 by 512 `R8` texture of 64 pixel cells. The fragment
-shader anti-aliases the edge from the field's screen-space derivative. `IconFromToken` maps the ViewModel's
-`icon_token` strings to atlas cells and falls back to a dot. The source paths, generated platform assets and
+`IconCoverageAtlas` draws the active theme's icons into an `R8` coverage atlas when the overlay builder first
+meets a display density, when the density changes and when a theme is activated through `UiOverlayBuilder::SetIcons`.
+Each icon is rasterised from its SVG with `umbra::theme::RasteriseIcon`, which accepts cubic curves, strokes with
+caps, joins and dashes, linear and radial gradients and clip paths. The default set is the contract's embedded
+icons, which `DefaultIconSet` returns. A cell is the 24-unit grid at a whole number of pixels per unit plus a padding
+of transparent pixels, laid out eight to a row. The pixels per unit are two for each whole step of the display
+density, up to a density of four, so an icon is never magnified. `UiOverlayBuilder::RedrawIcon` redraws a single cell
+for an animated part and uploads only that rectangle. A theme that lacks an icon is rejected and the previous atlas
+stays in use. The fragment shader reads the coverage directly. `IconFromToken` maps the ViewModel's `icon_token`
+strings to atlas cells and falls back to a dot. The source paths, generated platform assets and
 verification are described in [shared icons](shared-icons.md).
 
 ## Shaders
@@ -86,7 +127,7 @@ verification are described in [shared icons](shared-icons.md).
 check as the video shaders ([Shaders](desktop-video.md#shaders)). One pipeline draws everything. Each vertex carries a
 position, a texture coordinate, a colour, the shape (half size, radius, border width), a border colour, a local
 position and a kind. The kind selects a rounded box (a signed-distance rectangle with a one pixel anti-aliased edge and
-an inner border), a glyph (coverage from the glyph atlas) or an icon (coverage from the icon field). The output is
+an inner border), a glyph (coverage from the glyph atlas) or an icon (coverage from the icon atlas). The output is
 premultiplied alpha, and the blend is `ONE`, `ONE_MINUS_SRC_ALPHA`. Colours are the tokens' sRGB values, written
 to the encoded `SDR` target like the video, with no conversion. Clip rectangles are scissor rectangles, so the draw
 list is split into one draw call per clip change.
@@ -329,6 +370,7 @@ to right. Non-desktop outputs are catalogue data only; their runtime formatting 
 | `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), the publisher (one update per change, each announcement once, requests resolved against the published tree), on macOS the NSAccessibility elements (roles, values, frames, actions as requests, removal and teardown), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, mirrored controls and slider coordinates, token density), the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism and the extrapolated playhead at 144 Hz. No GPU |
 | `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; a token override; reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
 | `desktop_ui_literal_lint`, `desktop_ui_literal_lint.unit` | The literal-value lint and its tests |
+| `conformance.desktop_vast_playback` | The built-in VAST provider in a real window, with creatives and beacons from a loopback server. See [Ad scenarios](#ad-scenarios) |
 
 The goldens are binary PPM files in `test/antumbra/desktop_ui/golden/`, 480 by 300 pixels over a gradient video
 frame. Comparison is calibrated for each path as ADR-0021 requires: a pixel counts as different when any channel
@@ -338,6 +380,48 @@ are rendered on macOS with Metal. To update them after an intended change, run t
 `LUX_UI_GOLDEN_UPDATE=1` and review the files; a failing run writes the actual image next to the build tree under
 `test/antumbra/desktop_ui/actual/`. Like the video tests, the GPU tests skip when no device exists unless
 `LUX_REQUIRE_GPU=1`.
+
+### Ad scenarios
+
+`conformance.desktop_vast_playback` runs the scenarios of the [web ad matrix](../guides/ima-ads-web.md#regression-matrix)
+against the built-in provider, one process per case.
+
+| Scenario | What the desktop cases prove |
+|----------|------------------------------|
+| Skip | Skip is offered only after the skip offset, a click or `Enter` on it ends the creative, and the content plays on from where it was |
+| Learn more | A click or `Enter` hands the click-through address to the app, and the break stays usable |
+| Fullscreen | Entering fullscreen during a break resizes the ad band, and the content plays after leaving fullscreen |
+| Keyboard | Focus moves to Skip, `Escape` neither skips nor leaves the break, `Enter` skips and focus returns to the control it came from |
+| Shortcut | `k` pauses and resumes the creative while the content stays held. Seek and volume keys do nothing |
+| Controls | Pause, play, mute and fullscreen work from the band during a break, and `k` and `m` pause and mute |
+| Breaks | A creative started during the content holds it there, and one started after the end leaves it ended |
+| Pod | Each creative of a pod plays before the content, and the UI is told the pod size and position |
+| Resize | The ad band keeps its place in a small window, in fullscreen and back |
+| Canary | A draw command placed over the ad is found |
+
+The web `remote` and `omid` scenarios do not apply: `ui.spatial_navigation` is a web setting, and the built-in provider
+has no OMID session. The desktop window has no ad-tag scheduling, so the host times each break with `PlayVast`. The
+cases above cover breaks timed that way, but the results record the `breaks` scenario as `not-run`, because no VMAP
+schedule has been played.
+
+#### Nothing over the ad
+
+After every frame the tests render during a break, they read the draw list and fail if any visible command reaches into
+the rectangle above the band. Every case that renders a frame of an ad therefore fails if the chrome, a caption, a spinner or a panel
+is drawn over it. The check reads the draw list, not the presented pixels.
+
+To prove that the cases can fail, run the suite with `LUX_AD_MATRIX_CANARY=1`. It adds an opaque rectangle over the ad
+before each check, so every case that renders a frame of an ad fails:
+
+```sh
+LUX_AD_MATRIX_CANARY=1 ctest --preset debug -R '^conformance\.desktop_vast_playback$'
+```
+
+#### Results
+
+When `LUX_AD_RESULTS_DIR` is set, the suite writes `desktop-window-<platform>.json` there, with one result per scenario.
+CI sets it for the debug tests, so the `reports-linux-gcc` and `reports-macos-xcode` artefacts carry an `ad-results`
+folder. The [compatibility data](../../tools/compatibility/README.md#desktop-ad-evidence) explains how to import them.
 
 ## Captions and the controls
 
@@ -416,6 +500,15 @@ cue-box fields of the cue model, and each format's adapter fills them:
   box overlaps it and it stays inside the available space. Equally distant positions resolve to the highest and then
   the leftmost, and the distance is measured from the position the cue asked for, before it was clamped into the
   available space.
+- **WebVTT regions.** A cue whose `TextCue::region_mode` is `kStacked` or `kScrollUp` skips the placement rules above.
+  The compositor finds the region rectangle in percent of the safe area, shapes each cue at the region width and
+  stacks the cues of one region from its bottom edge in start-time order. It clips the cue boxes and everything
+  painted with them to the region rectangle, so older lines leave through the top. For `kScrollUp` the compositor
+  moves every older cue down by the height of each newer cue that started less than 0.433 seconds ago, scaled by
+  the time left in that transition, so the lines rise linearly as a new cue arrives. The offset follows the media
+  time, so a seek into the transition shows the matching frame. A cue that ends does not animate: the cues above it
+  settle at once, because the compositor holds no history of ended cues. The caption position offset moves the
+  region with the other captions.
 - **CEA-608.** The decoder reports the first row that holds text and the smallest indent among its rows. The cue
   starts at that row of 15 and that column of 32, and each row keeps its indent relative to the smallest. Empty rows
   between text rows are not kept.
@@ -423,17 +516,44 @@ cue-box fields of the cue model, and each format's adapter fills them:
   assumes a 16:9 picture; relative anchors are already per cent). The anchor point decides which corner or edge of the
   box that coordinate refers to.
 
-ASS and SSA cues keep their own placement and are laid out inside the fitted video rectangle. Vertical writing
-modes are not drawn yet; those cues lay out horizontally. The cue model carries the direction in which the lines
-of a vertical cue progress (`TextCue::vertical` with `TextCue::vertical_growing_right`), and the layout engine
-places both directions, but the compositor shapes and paints horizontal lines only. Until it draws vertical lines
-it keeps the horizontal placement too, because a horizontal box placed by the vertical rules would sit beside the
-picture's centre instead of below it.
+ASS and SSA cues keep their own placement and are laid out inside the fitted video rectangle and draw horizontally.
+
+### Vertical writing
+
+A WebVTT or IMSC cue with `TextCue::vertical` draws as columns. `TextCue::vertical_growing_right` selects
+`vertical-lr`; without it the cue is `vertical-rl`. The compositor passes the matching writing mode to the layout
+engine, so the placement rules in the previous section apply, and it reads the cue's `size` as a per cent of the safe
+height instead of the safe width.
+
+- **Columns.** Each line is a column whose thickness is its font size. `vertical-rl` places the first column at the
+  right edge of the box and the next ones to its left. `vertical-lr` places the first column at the left edge. The
+  box is as tall as its longest column plus padding and as wide as the columns plus padding. `align` places the text of each
+  column at the top, the middle or the bottom of the box.
+- **Orientation.** The compositor behaves like CSS `text-orientation: mixed`. `umbra::text::SegmentVerticalOrientation`
+  splits a run by the Unicode `Vertical_Orientation` property ([UAX #50](https://www.unicode.org/reports/tr50/)).
+  Characters with the value `U` or `Tu` stand upright and the rest, which includes Latin letters, digits and the `Tr`
+  quotation marks, are set sideways. A combining mark, joiner or variation selector keeps the orientation of the
+  character before it. Text that is not valid UTF-8 is sideways, one byte at a time.
+- **Shaping.** HarfBuzz shapes an upright run with `HB_DIRECTION_TTB`, which applies the `vert` feature and
+  the vertical metrics of the font and centres each glyph on the column. A sideways run is shaped horizontally in its
+  bidirectional direction and then turned a quarter turn clockwise, so its tops face right, and it is centred on the
+  column by its ascent and descent. SheenBidi still orders mixed-direction runs along the column.
+- **Sideways glyphs.** `GlyphStyle::sideways` turns the outline before it is rasterised, like the synthetic styles, and
+  is part of the glyph atlas key. No presenter changes.
+- **Decorations.** An underline is a thin bar along the right edge of the column. Run backgrounds cover the run along
+  the column. Edge styles shift in screen directions as for horizontal text.
+- **Generated data.** `umbra/text/vertical_orientation_table.cc` comes from
+  `tools/text/generate_vertical_orientation.py`, which reads the Unicode Character Database file
+  `VerticalOrientation.txt` (Unicode 18.0.0, [terms of use](https://www.unicode.org/terms_of_use.html)) and keeps
+  every range that is not rotated. Run it with `--input <VerticalOrientation.txt> --output
+  umbra/text/vertical_orientation_table.cc`, and with `--check` to confirm that the file is current.
+
+The bundled Inter face has no CJK glyphs, so upright runs take a [system fallback face](#system-fallback-fonts)
+with vertical metrics. The `caption_vertical_japanese` golden frame covers this with the Japanese test subset.
 
 ## Stubs and follow-ups
 
-- Caption composition accepts supplied text cues. Vertical writing, region scroll-up and font families stay open in
-  #140. The settings panel for caption styles (#160) and ad chrome (#164) are not drawn. The settings menu lists audio tracks and video quality only; text tracks and playback rate are not in it.
+- Caption composition accepts supplied text cues. Caption font families stay open in #140. The settings panel for caption styles (#160) and ad chrome (#164) are not drawn. The settings menu lists audio tracks and video quality only; text tracks and playback rate are not in it.
 - The Dear ImGui developer overlay is out of scope here; it needs a vcpkg review of its own and a place in the
   composition order after the UI.
 - Reading the operating system's contrast preference and the Linux motion preference, a variable font for the weight tokens, and a

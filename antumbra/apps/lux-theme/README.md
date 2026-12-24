@@ -5,11 +5,12 @@
 ```sh
 lux-theme check [--strict] [--json] <folder|bundle>
 lux-theme pack [--strict] [--json] [-o <file>] <folder>
+lux-theme import-lottie [--json] --slot <slot> [--colour <#rrggbb>=<token>]... -o <folder> <file.json>
 ```
 
 ## check
 
-`check` accepts a theme folder or a `.luxtheme` bundle. It validates the files and the manifest against the contract, resolves the theme in every context combination and tests every contrast pair in the sRGB, Display P3 and Rec. 2020 palettes.
+`check` accepts a theme folder or a `.lux` bundle. It validates the files and the manifest against the contract, resolves the theme in every context combination and tests every contrast pair in the sRGB, Display P3 and Rec. 2020 palettes.
 
 - An error rejects the theme and the exit status is 1.
 - A warning is reported and the exit status is 0.
@@ -25,9 +26,23 @@ Checking a packed bundle and checking its folder give the same diagnostics.
 - JSON files are written in the canonical form of RFC 8785;
 - the bundle is one canonical JSON document, so packing a folder twice gives byte-identical files.
 
-`pack` prints the SHA-256 digest of the bundle as `sha256:<hex>`, followed by the output path. Without `-o`, it writes `<id>-<version>.luxtheme` in the current directory. Nothing is written when the theme is rejected.
+`pack` prints the SHA-256 digest of the bundle as `sha256:<hex>`, followed by the output path. Without `-o`, it writes `<id>-<version>.lux` in the current directory. Nothing is written when the theme is rejected.
 
-Font subsetting and sanitising are added to `pack` later, and `verify` follows with theme signatures.
+For fonts, `pack` also does the following:
+
+- every font face is checked and rewritten by the OpenType Sanitizer, its hinting is removed, and it is subset with HarfBuzz to the manifest's `unicodeRanges` (by default Basic Latin, Latin-1 Supplement and General Punctuation), keeping the `features` the manifest lists and always `tnum`, so a face is stored the same on every run;
+- a font whose copyright or licence name record, or `licenceFile`, declares a reserved font name that the subset still carries gets the warning `theme.font.reserved_name`: the SIL Open Font License treats subsetting as modification, so rename the font first;
+- with `--strict`, the faces of the theme must total at most 128 KiB after subsetting, the budget for official themes (`theme.limit.fonts.official`).
+
+`check` applies the same rewrite to a folder, so it reports what `pack` would report. `verify` follows with theme signatures.
+
+## import-lottie
+
+`import-lottie` converts the shape layers of a Lottie file into the animation of one slot, for authors who draw in a tool that exports Lottie. It is optional and runs only on the author's machine: the player never contains a Lottie reader, and a layering test fails if a player target links the converter.
+
+It reads transform, opacity, path, trim, fill, stroke and gradient keyframes, and writes `animation.json` and any decorations under the folder given with `-o`. The file holds `slot`, `animation` and `decorations`, for the author to copy into `theme.json`. A Lottie colour needs a `--colour` mapping to a colour token. Expressions, images, text, effects, mattes, masks, time remapping, layer parenting and hold keyframes are rejected, with one diagnostic for each feature and its place in the file. Nothing is written when the file is rejected.
+
+The [animation guide](../../../docs/guides/animating-a-theme.md#from-lottie) describes the layer names and the rules for morphing paths.
 
 ## Machine-readable output
 
@@ -53,7 +68,7 @@ With `--json`, the tool prints one JSON document on standard output and nothing 
 }
 ```
 
-`pack` adds `output` and `digest` when it succeeds. Without `--json`, diagnostics go to standard error, one per line, and the result goes to standard output.
+`pack` adds `output` and `digest` when it succeeds, and `import-lottie` adds `output`. Without `--json`, diagnostics go to standard error, one per line, and the result goes to standard output.
 
 ## Exit status
 
@@ -61,7 +76,7 @@ With `--json`, the tool prints one JSON document on standard output and nothing 
 | --- | --- |
 | 0 | The theme is accepted. |
 | 1 | The theme is rejected. |
-| 2 | A usage or input error: unknown option, missing path, or a bundle given to `pack`. |
+| 2 | A usage or input error: unknown option, missing path, a missing `--slot` or `-o`, or a bundle given to `pack`. |
 
 ## Host binary
 

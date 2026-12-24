@@ -1,7 +1,5 @@
 #include "lux/desktop_ui/desktop_ad_session.h"
 
-#include <SDL3/SDL_misc.h>
-
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -80,7 +78,8 @@ std::shared_ptr<ads::BeaconDispatcher> CreateDesktopAdBeacons(
 DesktopAdSession::DesktopAdSession(
     umbra::player::Player& player, penumbra::Port& port,
     umbra::ui::UiDriver& driver, int width, int height,
-    std::shared_ptr<ads::BeaconDispatcher> beacons)
+    std::shared_ptr<ads::BeaconDispatcher> beacons,
+    std::function<void(const std::string&)> open_click_through)
     : player_(player),
       port_(port),
       driver_(driver),
@@ -92,10 +91,7 @@ DesktopAdSession::DesktopAdSession(
                 driver.Dispatch(std::move(event));
               },
               {.pause_on_click = true,
-               .open_click_through =
-                   [](const std::string& url) {
-                     static_cast<void>(SDL_OpenURL(url.c_str()));
-                   },
+               .open_click_through = std::move(open_click_through),
                .on_refused = {}}),
       manager_(ManagerOptions(player), *this, *this,
                [this](const ads::AdErrorEvent& event) {
@@ -110,12 +106,16 @@ DesktopAdSession::DesktopAdSession(
   selection_.max_bitrate_bps = static_cast<std::uint64_t>(snapshot.Get(
                                    settings::kAdsMediaMaxBitrateKbps)) *
                                1000;
+  Resize(width, height);
+  provider_.SetEventCallback(
+      [this](const ads::AdProviderEvent& event) { OnProviderEvent(event); });
+}
+
+void DesktopAdSession::Resize(int width, int height) {
   selection_.viewport_width = width;
   selection_.viewport_height = height;
   macros_.player_width = std::to_string(width);
   macros_.player_height = std::to_string(height);
-  provider_.SetEventCallback(
-      [this](const ads::AdProviderEvent& event) { OnProviderEvent(event); });
 }
 
 DesktopAdSession::~DesktopAdSession() {

@@ -945,6 +945,8 @@ tests = [
   "PlayerTest.TrackSelectionQueuesOneChangeAndQualityCanBeCleared",
   "CApiTextCueTest.SelectsAudioAndVideoTracksAndClearsThePin",
   "CApiTextCueTest.TextTrackListEventsReachThePlainEventPoll",
+  "CApiTextCueTest.TextTrackModeChangesFireOneListChange",
+  "TextTrackListTest.SignalsOneChangeForEachModeChange",
 ]
 note = "The C ABI delivers it as `LUX_EVENT_AUDIOTRACKSCHANGE`, `LUX_EVENT_VIDEOTRACKSCHANGE` or `LUX_EVENT_TEXTTRACKSCHANGE`."
 
@@ -1125,6 +1127,22 @@ tests = [
   "CApiTextCueTest.AdModelEntryPointsRejectInvalidArgumentsAndThreads",
 ]
 note = "Reports that the client-side break has finished, so currentAdBreak is empty again (ADR-0048). The C ABI, the JavaScript bindings and the Swift wrapper expose it."
+
+[[row]]
+name = "setVideoOutput"
+kind = "extension"
+cpp = ["SetVideoOutput"]
+status = "implemented"
+since = "M6"
+stability = "experimental"
+tests = [
+  "VideoOutputPlayerTest.APortWithoutVideoOutputsReportsUnsupported",
+  "VideoOutputPlayerTest.PassesEachChangeToThePortInOrder",
+  "VideoOutputPlayerTest.TheOutputOutlivesLoadsAndSourceChanges",
+  "VideoOutputPlayerTest.DestructionDetachesAnAttachedOutput",
+  "CApiVideoOutputTest.DestroyDetachesBeforeItReturns",
+]
+note = "Gives the port the window that the embedder owns, or detaches it with null, so video can be drawn into a view of the application (ADR-0076). A port that draws into its own layer or window reports it as unsupported. The C ABI exposes it."
 
 [[row]]
 name = "setAdTimeMapping"

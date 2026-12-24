@@ -23,6 +23,13 @@ public enum LuxUISection: Int, Sendable, CaseIterable {
     case focus
     case announcements
     case modes
+    case themePalette
+    case themeTokens
+    case themeIcons
+    case themeAnimations
+    case themeSurfaces
+    case layout
+    case progress
 }
 
 public enum LuxUIPresentation: Sendable, Equatable {
@@ -59,6 +66,57 @@ public enum LuxUIGamut: Sendable, Equatable {
         case .displayP3: UInt32(LUX_UI_GAMUT_DISPLAY_P3)
         case .rec2020: UInt32(LUX_UI_GAMUT_REC2020)
         }
+    }
+}
+
+public struct LuxUIContexts: Sendable, Equatable {
+    public enum Scheme: Sendable, Equatable {
+        case dark
+        case light
+    }
+
+    public enum Density: Sendable, Equatable {
+        case desktop
+        case phone
+        case tablet
+        case tv
+    }
+
+    public var scheme: Scheme
+    public var highContrast: Bool
+    public var density: Density
+    public var reducedMotion: Bool
+    public var highDynamicRange: Bool
+
+    public init(
+        scheme: Scheme = .dark,
+        highContrast: Bool = false,
+        density: Density = .desktop,
+        reducedMotion: Bool = false,
+        highDynamicRange: Bool = false
+    ) {
+        self.scheme = scheme
+        self.highContrast = highContrast
+        self.density = density
+        self.reducedMotion = reducedMotion
+        self.highDynamicRange = highDynamicRange
+    }
+
+    fileprivate var native: lux_ui_contexts {
+        var native = lux_ui_contexts()
+        native.struct_size = UInt32(MemoryLayout<lux_ui_contexts>.size)
+        native.scheme = UInt32(scheme == .light ? LUX_UI_SCHEME_LIGHT : LUX_UI_SCHEME_DARK)
+        native.contrast = UInt32(highContrast ? LUX_UI_CONTRAST_HIGH : LUX_UI_CONTRAST_STANDARD)
+        switch density {
+        case .desktop: native.density = UInt32(LUX_UI_DENSITY_DESKTOP)
+        case .phone: native.density = UInt32(LUX_UI_DENSITY_PHONE)
+        case .tablet: native.density = UInt32(LUX_UI_DENSITY_TABLET)
+        case .tv: native.density = UInt32(LUX_UI_DENSITY_TV)
+        }
+        native.motion = UInt32(reducedMotion ? LUX_UI_MOTION_REDUCED : LUX_UI_MOTION_FULL)
+        native.dynamic_range = UInt32(
+            highDynamicRange ? LUX_UI_DYNAMIC_RANGE_HDR : LUX_UI_DYNAMIC_RANGE_SDR)
+        return native
     }
 }
 
@@ -185,6 +243,8 @@ public enum LuxUIEffect: Sendable, Equatable {
     case skipAd
     case setCaptionMirroring(enabled: Bool)
     case adClickThrough
+    case adPause
+    case adResume
 }
 
 public struct LuxUIFrame: Sendable, Equatable {
@@ -303,6 +363,12 @@ public final class LuxUI {
         deliverFrame()
     }
 
+    public func reportContexts(_ contexts: LuxUIContexts) throws {
+        var native = contexts.native
+        try Self.check(lux_ui_report_contexts(handle, &native))
+        deliverFrame()
+    }
+
     public func takeFrame() throws -> LuxUIFrame {
         var native = lux_ui_frame()
         native.struct_size = UInt32(MemoryLayout<lux_ui_frame>.size)
@@ -358,6 +424,8 @@ public final class LuxUI {
         case LUX_UI_EFFECT_SKIP_AD: return .skipAd
         case LUX_UI_EFFECT_SET_CAPTION_MIRRORING: return .setCaptionMirroring(enabled: native.enabled != 0)
         case LUX_UI_EFFECT_AD_CLICK_THROUGH: return .adClickThrough
+        case LUX_UI_EFFECT_AD_PAUSE: return .adPause
+        case LUX_UI_EFFECT_AD_RESUME: return .adResume
         default: return nil
         }
     }

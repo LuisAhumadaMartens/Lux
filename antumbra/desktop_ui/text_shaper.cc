@@ -14,6 +14,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "lux/desktop_ui/system_fallback.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -21,6 +22,22 @@ namespace {
 struct BufferDeleter {
   void operator()(hb_buffer_t* buffer) const { hb_buffer_destroy(buffer); }
 };
+
+float MeasureDigitCell(const TextShaper& shaper) {
+  constexpr std::string_view kDigits = "0123456789";
+  const ShapedText shaped = shaper.Shape(kDigits, TextDirection::kLeftToRight);
+  if (shaped.glyphs.size() != kDigits.size()) {
+    return 0;
+  }
+  float widest = 0;
+  for (const ShapedGlyph& glyph : shaped.glyphs) {
+    if (glyph.glyph == 0) {
+      return 0;
+    }
+    widest = std::max(widest, glyph.x_advance);
+  }
+  return widest;
+}
 
 }
 
@@ -44,10 +61,13 @@ struct TextShaper::Handles {
   hb_face_t* face = nullptr;
   hb_font_t* font = nullptr;
   float units_per_em = 1;
+  float digit_cell = 0;
+  bool tabular_numbers = true;
 };
 
 absl::StatusOr<std::unique_ptr<TextShaper>> TextShaper::Create(
-    std::span<const std::uint8_t> data, std::size_t index) {
+    std::span<const std::uint8_t> data, std::size_t index,
+    const TextShaperOptions& options) {
   if (data.empty() || !std::in_range<unsigned int>(data.size()) ||
       !std::in_range<unsigned int>(index)) {
     return absl::InvalidArgumentError("Invalid font size or face index");
@@ -63,6 +83,7 @@ absl::StatusOr<std::unique_ptr<TextShaper>> TextShaper::Create(
     return absl::InvalidArgumentError("HarfBuzz could not read the font");
   }
   handles->units_per_em = static_cast<float>(units);
+  handles->tabular_numbers = options.tabular_numbers;
   handles->font = hb_font_create(handles->face);
   if (handles->font == hb_font_get_empty()) {
     return absl::ResourceExhaustedError("HarfBuzz could not allocate the font");
@@ -70,7 +91,9 @@ absl::StatusOr<std::unique_ptr<TextShaper>> TextShaper::Create(
   hb_ot_font_set_funcs(handles->font);
   hb_font_set_scale(handles->font, static_cast<int>(units),
                     static_cast<int>(units));
-  return std::unique_ptr<TextShaper>(new TextShaper(std::move(handles)));
+  std::unique_ptr<TextShaper> shaper(new TextShaper(std::move(handles)));
+  shaper->handles_->digit_cell = MeasureDigitCell(*shaper);
+  return shaper;
 }
 
 TextShaper::TextShaper(std::unique_ptr<Handles> handles)
@@ -78,10 +101,82 @@ TextShaper::TextShaper(std::unique_ptr<Handles> handles)
 
 TextShaper::~TextShaper() = default;
 
-ShapedText TextShaper::Shape(std::string_view utf8,
-                             TextDirection direction) const {
+ShapedText TextShaper::Shape(std::string_view utf8, TextDirection direction,
+                             std::string_view language) const {
+  ShapedText shaped = ShapeWithoutFallback(utf8, direction, language);
+  if (std::ranges::none_of(shaped.glyphs, [](const ShapedGlyph& glyph) {
+        return glyph.glyph == 0;
+      })) {
+    return shaped;
+  }
+  if (language.empty()) {
+    language = ScriptLanguageOf(utf8);
+  }
+  if (fallback_ != nullptr) {
+    return ReplaceMissingGlyphs(
+        shaped, utf8,
+        [this, language](std::string_view text, TextDirection flow) {
+          return fallback_->Shape(text, flow, language);
+        },
+        fallback_face_id_);
+  }
+  if (system_fallback_ != nullptr) {
+    return ReplaceMissingGlyphs(
+        shaped, utf8,
+        [this, language](std::string_view text, TextDirection flow) {
+          return system_fallback_->Shape(text, flow, language, *this);
+        },
+        0);
+  }
+  return shaped;
+}
+
+bool TextShaper::HasGlyph(char32_t code_point) const {
+  hb_codepoint_t glyph = 0;
+  return hb_font_get_nominal_glyph(handles_->font, code_point, &glyph) != 0;
+}
+
+void TextShaper::SetSystemFallback(
+    std::shared_ptr<const SystemFallback> fallback) {
+  system_fallback_ = std::move(fallback);
+}
+
+void TextShaper::SetFallback(std::shared_ptr<const TextShaper> fallback,
+                             std::size_t face_id) {
+  fallback_ = std::move(fallback);
+  fallback_face_id_ = face_id;
+}
+
+float TextShaper::DigitCell() const { return handles_->digit_cell; }
+
+ShapedText TextShaper::ShapeClock(std::string_view utf8) const {
+  ShapedText shaped = Shape(utf8, TextDirection::kLeftToRight);
+  float cell = handles_->digit_cell;
+  if (cell <= 0 && fallback_ != nullptr) {
+    cell = fallback_->DigitCell();
+  }
+  if (cell <= 0) {
+    return shaped;
+  }
+  shaped.advance = 0;
+  for (ShapedGlyph& glyph : shaped.glyphs) {
+    const bool digit = glyph.cluster < utf8.size() &&
+                       utf8[glyph.cluster] >= '0' && utf8[glyph.cluster] <= '9';
+    if (digit) {
+      glyph.x_offset += (cell - glyph.x_advance) / 2;
+      glyph.x_advance = cell;
+    }
+    shaped.advance += glyph.x_advance;
+  }
+  return shaped;
+}
+
+ShapedText TextShaper::ShapeWithoutFallback(std::string_view utf8,
+                                            TextDirection direction,
+                                            std::string_view language) const {
   ShapedText result;
-  if (direction == TextDirection::kRightToLeft) {
+  if (direction == TextDirection::kRightToLeft ||
+      direction == TextDirection::kTopToBottom) {
     result.direction = direction;
   }
   if (utf8.empty() || !std::in_range<int>(utf8.size())) {
@@ -90,17 +185,28 @@ ShapedText TextShaper::Shape(std::string_view utf8,
   const std::unique_ptr<hb_buffer_t, BufferDeleter> buffer(hb_buffer_create());
   hb_buffer_add_utf8(buffer.get(), utf8.data(), static_cast<int>(utf8.size()),
                      0, static_cast<int>(utf8.size()));
+  const bool vertical = direction == TextDirection::kTopToBottom;
   if (direction != TextDirection::kAuto) {
-    hb_buffer_set_direction(buffer.get(),
-                            direction == TextDirection::kRightToLeft
-                                ? HB_DIRECTION_RTL
-                                : HB_DIRECTION_LTR);
+    hb_direction_t requested = HB_DIRECTION_LTR;
+    if (vertical) {
+      requested = HB_DIRECTION_TTB;
+    } else if (direction == TextDirection::kRightToLeft) {
+      requested = HB_DIRECTION_RTL;
+    }
+    hb_buffer_set_direction(buffer.get(), requested);
   }
-  hb_buffer_set_language(buffer.get(), hb_language_from_string("en", -1));
+  const std::string_view tag = language.empty() ? "en" : language;
+  hb_buffer_set_language(
+      buffer.get(),
+      hb_language_from_string(tag.data(), static_cast<int>(tag.size())));
   hb_buffer_guess_segment_properties(buffer.get());
-  result.direction = hb_buffer_get_direction(buffer.get()) == HB_DIRECTION_RTL
-                         ? TextDirection::kRightToLeft
-                         : TextDirection::kLeftToRight;
+  if (vertical) {
+    result.direction = TextDirection::kTopToBottom;
+  } else {
+    result.direction = hb_buffer_get_direction(buffer.get()) == HB_DIRECTION_RTL
+                           ? TextDirection::kRightToLeft
+                           : TextDirection::kLeftToRight;
+  }
   if (hb_buffer_get_script(buffer.get()) == HB_SCRIPT_INVALID) {
     hb_buffer_set_script(buffer.get(), HB_SCRIPT_LATIN);
   }
@@ -108,7 +214,8 @@ ShapedText TextShaper::Shape(std::string_view utf8,
   hb_feature_from_string("tnum", -1, &tabular_numbers);
   constexpr std::array<const char*, 2> kShapers{"ot", nullptr};
   if (hb_buffer_allocation_successful(buffer.get()) == 0 ||
-      hb_shape_full(handles_->font, buffer.get(), &tabular_numbers, 1,
+      hb_shape_full(handles_->font, buffer.get(), &tabular_numbers,
+                    handles_->tabular_numbers ? 1U : 0U,
                     kShapers.data()) == 0 ||
       hb_buffer_allocation_successful(buffer.get()) == 0) {
     return result;
@@ -142,9 +249,15 @@ ShapedText TextShaper::Shape(std::string_view utf8,
     glyph.cluster = info_span[index].cluster;
     glyph.x_offset = static_cast<float>(position_span[index].x_offset) * scale;
     glyph.y_offset = static_cast<float>(position_span[index].y_offset) * scale;
-    glyph.x_advance =
-        static_cast<float>(position_span[index].x_advance) * scale;
-    result.advance += glyph.x_advance;
+    if (vertical) {
+      glyph.y_advance =
+          -static_cast<float>(position_span[index].y_advance) * scale;
+      result.advance += glyph.y_advance;
+    } else {
+      glyph.x_advance =
+          static_cast<float>(position_span[index].x_advance) * scale;
+      result.advance += glyph.x_advance;
+    }
     result.glyphs.push_back(glyph);
   }
   return result;
@@ -159,6 +272,64 @@ FontMetrics TextShaper::Metrics() const {
   metrics.descent = -static_cast<float>(extents.descender) * scale;
   metrics.line_gap = static_cast<float>(extents.line_gap) * scale;
   return metrics;
+}
+
+ShapedText ReplaceMissingGlyphs(const ShapedText& shaped, std::string_view text,
+                                ShapeMissingText fallback,
+                                std::size_t fallback_face_id) {
+  ShapedText result;
+  result.direction = shaped.direction;
+  std::span<const ShapedGlyph> remaining(shaped.glyphs);
+  std::size_t previous = text.size();
+  std::size_t missing_start = text.size();
+  std::size_t missing_end = 0;
+  const auto append_missing = [&] {
+    if (missing_start >= missing_end) {
+      return;
+    }
+    const ShapedText substitute =
+        fallback(text.substr(missing_start, missing_end - missing_start),
+                 shaped.direction);
+    for (auto glyph : substitute.glyphs) {
+      glyph.cluster += static_cast<std::uint32_t>(missing_start);
+      if (glyph.face_id == 0) {
+        glyph.face_id = fallback_face_id;
+      }
+      result.glyphs.push_back(glyph);
+    }
+    result.advance += substitute.advance;
+    missing_start = text.size();
+    missing_end = 0;
+  };
+  while (!remaining.empty()) {
+    const auto cluster = remaining.front().cluster;
+    const auto end =
+        std::ranges::find_if(remaining, [cluster](const ShapedGlyph& glyph) {
+          return glyph.cluster != cluster;
+        });
+    const auto group =
+        remaining.first(static_cast<std::size_t>(end - remaining.begin()));
+    remaining = remaining.subspan(group.size());
+    if (std::ranges::any_of(
+            group, [](const ShapedGlyph& glyph) { return glyph.glyph == 0; })) {
+      const auto next =
+          remaining.empty() ? text.size() : remaining.front().cluster;
+      const auto limit =
+          shaped.direction == TextDirection::kRightToLeft ? previous : next;
+      missing_start =
+          std::min(missing_start, static_cast<std::size_t>(cluster));
+      missing_end = std::max(missing_end, limit);
+    } else {
+      append_missing();
+      for (const auto& glyph : group) {
+        result.advance += glyph.x_advance + glyph.y_advance;
+        result.glyphs.push_back(glyph);
+      }
+    }
+    previous = cluster;
+  }
+  append_missing();
+  return result;
 }
 
 }

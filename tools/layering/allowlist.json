@@ -5,7 +5,7 @@
         "name": "umbra",
         "root": "umbra",
         "rule": "Umbra depends only on the Penumbra interface and contains no OS, browser or vendor header (architecture overview, section 1, rule 1).",
-        "allow": ["cxx-standard-library", "c-standard-library", "abseil", "umbra", "penumbra-interface", "text-dependency-headers"]
+        "allow": ["cxx-standard-library", "c-standard-library", "abseil", "umbra", "penumbra-interface", "text-dependency-headers", "font-sanitiser-headers"]
       },
       {
         "name": "penumbra interface",
@@ -78,6 +78,11 @@
         "rationale": "ADR-0035 selects SheenBidi and libunibreak as the portable text algorithms used by Umbra's text layout implementation."
       },
       {
+        "id": "font-sanitiser-headers",
+        "patterns": ["opentype-sanitiser.h", "ots-memory-stream.h"],
+        "rationale": "ADR-0069 selects the OpenType Sanitizer to check and rewrite the fonts of themes. Only the umbra_theme_font_sanitiser library includes these headers."
+      },
+      {
         "id": "umbra",
         "patterns": ["umbra/*"],
         "rationale": "Umbra modules may include one another's headers; the rules for each module's own includes apply to its files."
@@ -123,7 +128,7 @@
         "name": "umbra",
         "targets": ["umbra::*"],
         "rule": "No Umbra target may reach a Penumbra port or a platform library, directly or transitively (architecture overview, section 1, rule 1).",
-        "allow": ["umbra-targets", "penumbra-interface-target", "abseil-targets", "threads", "text-library-targets"]
+        "allow": ["umbra-targets", "penumbra-interface-target", "abseil-targets", "threads", "text-library-targets", "font-sanitiser-targets"]
       },
       {
         "name": "penumbra interface",
@@ -149,6 +154,21 @@
         "rule": "The CLI links the public Lux player and desktop UI targets and its own scenario library directly.",
         "direct_only": true,
         "allow": ["lux-player-target", "lux-desktop-ui-target", "lux-cli-scenario-target"]
+      },
+      {
+        "name": "lux android jni",
+        "targets": ["lux_android_jni"],
+        "rule": "The Android native library links Umbra's public C API directly and no port, platform library or other Umbra target.",
+        "direct_only": true,
+        "allow": ["umbra-c-api-target"]
+      }
+    ],
+    "denied": [
+      {
+        "name": "no animation importer in the player",
+        "targets": ["lux::*", "lux-cli", "umbra::*", "penumbra::*"],
+        "deny": ["lux_theme_tool"],
+        "rule": "The Lottie converter is a theme-authoring tool that runs on the author's machine (ADR-0069, Animation): no Lux player, port, Umbra module or CLI may link it, directly or transitively, so the player never contains a Lottie reader."
       }
     ],
     "ports": {
@@ -156,6 +176,14 @@
       "shared": ["penumbra::interface", "penumbra::protocol", "penumbra::reference_player", "penumbra::subtitle_charset"],
       "rule": "A port may link its platform libraries and the Penumbra interface, but never another port (architecture overview, section 1, rule 2)."
     },
+    "forbidden": [
+      {
+        "id": "player-without-font-subsetter",
+        "roots": {"patterns": ["umbra::*", "penumbra::*", "lux::*", "lux-cli"]},
+        "forbidden": {"names": ["harfbuzz::harfbuzz-subset"], "patterns": ["*harfbuzz-subset*"]},
+        "rationale": "ADR-0069 links the HarfBuzz subsetter into lux-theme only; no Umbra module, port or player target may reach it, so it never ships in a player binary."
+      }
+    ],
     "entries": [
       {
         "id": "umbra-targets",
@@ -189,6 +217,12 @@
         "rationale": "ADR-0035 selects SheenBidi for Unicode bidirectional processing and libunibreak for line breaking in Umbra text layout."
       },
       {
+        "id": "font-sanitiser-targets",
+        "names": ["ots::ots"],
+        "traverse": false,
+        "rationale": "ADR-0069 selects the OpenType Sanitizer for the fonts of themes; it is a portable C++ library with no platform API of its own, and only the theme font sanitiser links it."
+      },
+      {
         "id": "lux-player-target",
         "names": ["lux::player"],
         "traverse": false,
@@ -205,6 +239,12 @@
         "names": ["lux_cli_scenario"],
         "traverse": false,
         "rationale": "The scenario parser is a static library of the CLI itself, split out so that unit tests and the fuzzer link it without the player; it links only Abseil strings."
+      },
+      {
+        "id": "umbra-c-api-target",
+        "names": ["umbra::c_api"],
+        "traverse": false,
+        "rationale": "The Android JNI library is the Antumbra binding of Umbra's public C API; the C API target encapsulates the Umbra modules behind it."
       }
     ]
   }
