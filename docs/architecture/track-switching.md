@@ -126,6 +126,10 @@ The restarted stream can begin before `earliest`: the demuxer resumes at an acce
 later than shortly before the other tracks. The splice rule drops what precedes the cut. A second video stream starts
 at its own next access point.
 
+What the other tracks already received is recognised by decode time. A container can time a sample slightly differently
+when reading starts elsewhere (Matroska rounds to its tick and evens audio out from the first block read), so anything
+within 1 ms of the last forwarded time counts as received.
+
 A stream that differs from the first one only in its language keeps that stream's configuration, so the port is not
 asked to change anything.
 

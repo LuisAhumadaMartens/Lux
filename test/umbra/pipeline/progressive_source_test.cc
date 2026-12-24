@@ -1077,6 +1077,61 @@ TEST_F(ProgressiveSeekResolutionTest, ASecondVideoTrackStartsOnItsOwnKeyFrame) {
 }
 
 TEST_F(ProgressiveSeekResolutionTest,
+       ASecondVideoTrackDoesNotRepeatAudioTimedInRoundedTicks) {
+  auto audio = Opus();
+  audio.codec = demux::test::MkvTestCodec::kAac;
+  audio.codec_delay_ns = 0;
+  audio.seek_pre_roll_ns = 0;
+  audio.default_duration_ns = 21333333;
+  auto second = Video();
+  second.number = 3;
+  demux::test::MkvFileSpec spec;
+  spec.duration = 3000;
+  spec.tracks = {Video(), audio, second};
+  spec.cues = true;
+  size_t frame = 0;
+  for (uint64_t start = 0; start < 3000; start += 1000) {
+    demux::test::MkvClusterSpec cluster;
+    cluster.timestamp = start;
+    for (int16_t tick = 0; tick < 1000; tick += 200) {
+      for (const uint64_t number : {uint64_t{1}, uint64_t{3}}) {
+        demux::test::MkvBlockSpec video;
+        video.track = number;
+        video.relative_ticks = tick;
+        video.key = tick == 0;
+        video.frames = {demux::test::FrameBytes(number, frame, 40)};
+        cluster.blocks.push_back(video);
+      }
+      while ((frame * 64 + 1) / 3 < start + static_cast<uint64_t>(tick) + 200) {
+        demux::test::MkvBlockSpec block;
+        block.track = 2;
+        block.relative_ticks =
+            static_cast<int16_t>(((frame * 64 + 1) / 3) - start);
+        block.frames = {demux::test::FrameBytes(2, frame, 100 + frame)};
+        cluster.blocks.push_back(block);
+        ++frame;
+      }
+    }
+    spec.clusters.push_back(cluster);
+  }
+  auto source = OpenBytes(demux::test::BuildMkv(spec).bytes);
+  ASSERT_NE(source, nullptr);
+  Request(*source, 2, 140);
+  Request(*source, 1, 8);
+
+  EXPECT_TRUE(source->SelectVideoTrack("3"));
+  ASSERT_TRUE(Restart(*source, 1, 2600));
+  Request(*source, 1, 1000);
+  Request(*source, 2, 1000);
+
+  ASSERT_FALSE(sink_->error.has_value());
+  const std::vector<size_t> sizes = Sizes(sink_->history[2]);
+  EXPECT_EQ(sizes.size(), frame);
+  EXPECT_EQ(std::ranges::adjacent_find(sizes, std::greater_equal<>{}),
+            sizes.end());
+}
+
+TEST_F(ProgressiveSeekResolutionTest,
        ASourceWithNoSeekIndexRefusesATrackThePortCannotChangeTo) {
   demux::test::TsWriter writer;
   std::vector<demux::test::Bytes> packets = writer.Pat({{1, 0x100}});

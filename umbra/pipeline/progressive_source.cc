@@ -47,6 +47,8 @@ namespace {
 
 constexpr penumbra::TimeDelta kReplayMargin =
     penumbra::TimeDelta::FromMilliseconds(500);
+constexpr penumbra::TimeDelta kReplayedTimeJitter =
+    penumbra::TimeDelta::FromMilliseconds(1);
 
 base::ErrorDetail ErrorFor(const absl::Status& status) {
   const auto attached = base::GetErrorDetail(status);
@@ -349,7 +351,7 @@ class ProgressiveSource::Impl final
              bool key_frame) {
     TrackRead& read = reads_[track_id];
     if (read.skip_through.has_value() && time.has_value()) {
-      if (*time <= *read.skip_through) {
+      if (*time <= *read.skip_through + kReplayedTimeJitter) {
         return false;
       }
       read.skip_through.reset();
