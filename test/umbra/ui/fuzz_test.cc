@@ -161,7 +161,7 @@ PresentationMode RandomPresentation(Rng& rng) {
 
 EngineEvent RandomEvent(Rng& rng) {
   const auto position = static_cast<Micros>(rng.Below(700'000'000));
-  switch (rng.Below(26)) {
+  switch (rng.Below(27)) {
     case 0:
       return LoadStarted{};
     case 1:
@@ -228,6 +228,8 @@ EngineEvent RandomEvent(Rng& rng) {
                                          .power_saving = rng.Below(4) == 0,
                                          .thermal = rng.Below(4) == 0,
                                          .visible = rng.Below(4) != 0};
+    case 25:
+      return SystemMotionChanged{.reduced = rng.Below(2) == 0};
     default:
       return AdBreakEnded{};
   }
@@ -383,6 +385,9 @@ UiConfig RandomConfig(Rng& rng, const UiConfig& base) {
   config.rtl = rng.Below(2) == 0;
   config.mirror_control_bar = rng.Below(2) == 0;
   config.default_seek_mode = static_cast<DefaultSeekMode>(rng.Below(2));
+  config.motion = static_cast<MotionPreference>(rng.Below(3));
+  config.reduced_animation_slots =
+      static_cast<std::uint16_t>(rng.Below(kAllAnimationSlots + 1U));
   config.pip_auto_enter = rng.Below(2) == 0;
   config.pip_mirror_captions = rng.Below(2) == 0;
   config.ads_show_countdown = rng.Below(2) == 0;

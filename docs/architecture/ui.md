@@ -145,7 +145,9 @@ already reduced state of the regions before it, and returns only its own region.
    is not hidden while it is pinned. It is always hidden in PiP, and any exit from PiP wakes it.
 9. **Focus.** Applies the focus intent, then hands focus to the nearest focusable control when the target stops being
    focusable, and clears focus when the chrome hides, keeping the target as the restore target. Focus moves to the
-   skip control when it becomes available in an ad break.
+   skip control when it becomes available in an ad break. When the break ends, focus returns to the control the viewer
+   was on before the break moved it, unless the viewer has chosen another control since. Skip and Learn more are never
+   returned to.
 10. **Playhead rule.** Rebases the playhead when the effective rate changes.
 11. **Value rule.** Samples the slider value text and arms its timer while playing.
 12. **Announcement rule.** Compares the previous and next state and queues announcements.
@@ -381,9 +383,9 @@ theme is active, and every rule above applies unchanged. When it is set, `umbra:
 
 `LayoutSelector` in `umbra/theme/layout.h` chooses the layout. An empty `ui.layout.<class>` selects the manifest's
 `layoutDefaults` entry for the class, whatever the key order of `layouts`. A named layout must exist and serve the class.
-A failed selection returns a diagnostic with the rule `theme.layout.select` and keeps the previous layout. The settings
-keys that feed it arrive with the theme settings layer. The layout section is not yet one of the sections the C ABI
-projects; the projection belongs to the theming programme's C ABI issue.
+A failed selection returns a diagnostic with the rule `theme.layout.select` and keeps the previous layout. The C ABI
+selects the layout when a theme attaches and again when a `ui.layout.<class>` setting changes, and publishes the result
+as the [`layout` section](ui-projection.md#layout). The theme's own settings layer is not applied yet.
 
 ### Progress track, time display and idle state
 
@@ -440,6 +442,17 @@ increases only when a start arrives or a loop begins or ends.
 Nothing starts while the controls are hidden or the player is not visible, whether it is backgrounded
 (`AnimationEnvironmentChanged` with `visible` false) or in picture-in-picture, except `loading`, `buffering` and
 `error`; `controls.show` and `controls.hide` are the transition itself and start whenever the player is visible.
+
+Reduced motion follows `ui.motion.reduce`. With `always` or `never` the setting decides; with `platform` the machine
+uses the system preference the renderer last reported with `SystemMotionChanged`. `UiConfig::reduced_animation_slots`
+is the bit set of the slots whose theme animation has a `reduced` variant. While motion is reduced, a start or loop
+for one of those slots carries `reduced`, which asks the renderer to play the variant. Any other start carries
+`at_end`, and any other loop `static_icon`. A change applies to the next slot start; a loop that is already running
+changes at once. The announcements and the spinner state are the same with and without reduced motion.
+
+The desktop window reports the macOS preference while the setting is `platform`. The C ABI projects neither the
+animation section nor a way to report the system preference yet, so a player that uses it honours `always` and
+`never` only.
 
 The section's `give_way` flag is set under low memory, power saving or thermal pressure
 (`AnimationEnvironmentChanged`), and for two seconds after each `FrameLate`. While it is set, every start carries

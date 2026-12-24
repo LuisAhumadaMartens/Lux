@@ -1,4 +1,5 @@
 #include <cstddef>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -8,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "tools/path_validation.h"
 #include "umbra/theme/bundle.h"
 #include "umbra/theme/folder.h"
 #include "umbra/theme/theme_files.h"
@@ -47,20 +49,26 @@ int main(int argc, char** argv) {
   try {
     const std::span<char*> arguments(argv, static_cast<std::size_t>(argc));
     if (arguments.size() < 3) {
-      std::cerr << "Usage: theme_bundle_seed_packer <output> <theme>...\n";
+      std::cerr << "Usage: theme_bundle_seed_packer <themes> <name>...\n";
       return 2;
     }
-    const std::filesystem::path output = arguments[1];
+    const std::filesystem::path themes = arguments[1];
     for (const char* argument : arguments.subspan(2)) {
-      const std::filesystem::path folder = argument;
+      const std::filesystem::path name = lux::tools::ValidateName(argument);
+      const std::filesystem::path folder =
+          lux::tools::ValidatePath(themes / name, false, themes);
       const std::optional<std::string> bundle = Pack(folder);
       if (!bundle.has_value() ||
-          !Write(output / (folder.filename().string() + ".seed"), *bundle)) {
+          !Write(lux::tools::ValidatePath(name.string() + ".seed", true),
+                 *bundle)) {
         std::cerr << "Could not pack " << folder.string() << '\n';
         return 1;
       }
     }
     return 0;
+  } catch (const std::exception& error) {
+    std::cerr << error.what() << '\n';
+    return 1;
   } catch (...) {
     return 1;
   }

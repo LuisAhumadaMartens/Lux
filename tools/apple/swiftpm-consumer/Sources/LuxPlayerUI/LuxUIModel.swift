@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import LuxConsumer
 import Observation
@@ -12,6 +13,7 @@ enum LuxUITouchDevice: String {
 public final class LuxUIModel {
     public private(set) var viewModel = LuxUIViewModel()
     public private(set) var failure: LuxError?
+    public internal(set) var controlBarHeight: CGFloat = 0
     public var effectHandler: ((LuxUIEffect) -> Void)?
     @ObservationIgnored public let messages: LuxUIMessages
     @ObservationIgnored private let ui: LuxUI
@@ -97,7 +99,7 @@ public final class LuxUIModel {
             case .modes:
                 updated.modes = (try? decoder.decode(LuxUIModes.self, from: data)) ?? updated.modes
             case .themePalette, .themeTokens, .themeIcons, .themeAnimations,
-                .themeSurfaces:
+                .themeSurfaces, .layout, .progress:
                 break
             }
         }

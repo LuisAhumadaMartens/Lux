@@ -428,6 +428,38 @@
       ],
       "upstream": "https://github.com/Haivision/srt",
       "version": "1.5.7"
+    },
+    {
+      "baseline": "9a5dfef5d1a0438a7d24856a85bd60f309d355e9",
+      "copyright_contains": [
+        "Copyright (c) 2013-2017 by the WOFF2 Authors.",
+        "Permission is hereby granted, free of charge"
+      ],
+      "expression": "NOASSERTION",
+      "expression_present": true,
+      "linkage": "static",
+      "owner_features": [
+        "desktop"
+      ],
+      "port": "woff2",
+      "port_features": [],
+      "resolved_expression": "MIT",
+      "review": "ADR-0069 and ADR-0014 (#1753): the OpenType Sanitizer decodes WOFF2 through this library, and lux-theme encodes WOFF2 with it. The vcpkg metadata declares no licence; the installed copyright is the MIT licence.",
+      "roles": [
+        "target"
+      ],
+      "selected_terms": "MIT, from the permission notice in the installed copyright",
+      "triplets": [
+        "arm64-osx",
+        "x64-linux"
+      ],
+      "upstream": "https://github.com/google/woff2@v1.0.2",
+      "version": "1.0.2#5",
+      "evidence": [
+        "Pinned vcpkg port manifest ports/woff2/vcpkg.json (SHA-256 593ef7b5d9eb3a17f633372fbda36518430db1351588ccca75cd788ea43c218d) declares no license field; installed SPDX 2.3 licenseConcluded is NOASSERTION.",
+        "The portfile fetches google/woff2 tag v1.0.2, pinned by archive SHA-512, and installs its LICENSE as the copyright file (SHA-256 d42a3e363d99da22b860ab760faa37dfa9781d74c9f3ed634d05109081616513), which is the MIT licence with the WOFF2 Authors' copyright.",
+        "woff2 depends only on brotli (MIT); both are static libraries linked into the OpenType Sanitizer and into lux-theme."
+      ]
     }
   ],
   "or_choices": [

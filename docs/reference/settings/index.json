@@ -108,6 +108,11 @@
       "type": "boolean",
       "url": "reference/settings/ads/#ads.enabled"
     },
+    "ads.ima.custom_playback.enabled": {
+      "default": false,
+      "type": "boolean",
+      "url": "reference/settings/ads/#ads.ima.custom_playback.enabled"
+    },
     "ads.ima.debug.enabled": {
       "default": false,
       "type": "boolean",
@@ -117,6 +122,11 @@
       "default": "",
       "type": "string",
       "url": "reference/settings/ads/#ads.ima.locale"
+    },
+    "ads.ima.max_redirects": {
+      "default": 4,
+      "type": "integer",
+      "url": "reference/settings/ads/#ads.ima.max_redirects"
     },
     "ads.ima.omid_access_mode": {
       "default": "limited",
@@ -132,6 +142,11 @@
       "default": 5000,
       "type": "integer",
       "url": "reference/settings/ads/#ads.ima.sdk_load_timeout_ms"
+    },
+    "ads.ima.vpaid_mode": {
+      "default": "enabled",
+      "type": "enum",
+      "url": "reference/settings/ads/#ads.ima.vpaid_mode"
     },
     "ads.interstitials.asset_list_timeout_ms": {
       "default": 5000,
@@ -857,6 +872,11 @@
       "default": "seamless",
       "type": "enum",
       "url": "reference/settings/playback/#playback.display.rate_match"
+    },
+    "playback.lifecycle.pause_on_stop": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/playback/#playback.lifecycle.pause_on_stop"
     },
     "playback.path": {
       "default": "auto",

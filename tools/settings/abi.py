@@ -227,30 +227,31 @@ def _render_kotlin(source):
         value_type = "UInt" if enum["swift_type"] == "UInt32" else "Int"
         suffix = "u" if value_type == "UInt" else ""
         lines.append(
-            f"enum class {enum['name']}(val value: {value_type}) {{")
+            f"public enum class {enum['name']}(public val value: {value_type}) {{")
         lines.extend(f"  {value['name']}({value['value']}{suffix}),"
                      for value in enum["values"])
         lines.extend(["}", ""])
     fields = {field["name"]: field
               for field in source["event_struct"]["fields"]}
-    common = ["  val type: LuxEventType"]
+    common = ["  public val type: LuxEventType"]
     common.extend(
-        f"  val {fields[name]['kotlin_name']}: {fields[name]['kotlin_type']}"
+        f"  public val {fields[name]['kotlin_name']}: {fields[name]['kotlin_type']}"
         for name in ("sequence", "current_time", "duration"))
-    lines.extend(["sealed interface LuxEvent {", *common,
-                  f"  val {fields['error_code']['kotlin_name']}: "
+    lines.extend(["public sealed interface LuxEvent {", *common,
+                  f"  public val {fields['error_code']['kotlin_name']}: "
                   f"{fields['error_code']['kotlin_type']}?",
                   "    get() = null", "}", ""])
     for event in source["events"]:
         args = [f"override val {fields[name]['kotlin_name']}: "
                 f"{fields[name]['kotlin_type']}"
                 for name in event["payload_fields"]]
-        lines.append(f"data class Lux{event['name']}Event(")
+        lines.append(f"public data class Lux{event['name']}Event(")
         lines.extend(f"  {argument}{',' if index + 1 < len(args) else ''}"
                      for index, argument in enumerate(args))
         lines.append(") : LuxEvent {")
         lines.append(
-            f"  override val type = LuxEventType.{event['name']}")
+            "  public override val type: LuxEventType = "
+            f"LuxEventType.{event['name']}")
         lines.extend(["}", ""])
     return "\n".join(lines)
 

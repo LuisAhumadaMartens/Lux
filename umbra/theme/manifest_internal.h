@@ -59,6 +59,8 @@ void CheckFilters(ManifestContext& context,
                   const base::JsonValue::Object& manifest);
 void CheckOptions(ManifestContext& context,
                   const base::JsonValue::Object& manifest);
+void CheckFonts(ManifestContext& context,
+                const base::JsonValue::Object& manifest);
 
 [[nodiscard]] bool CheckColour(const base::JsonValue& value);
 
