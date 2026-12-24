@@ -315,8 +315,8 @@ class DesktopWindow::Impl final
   }
 
   bool RenderFrame() {
-#ifdef LUX_DESKTOP_ADS
     const HostLifetime alive = lifetime_;
+#ifdef LUX_DESKTOP_ADS
     TickAd();
     if (alive.Expired()) {
       return false;
@@ -324,6 +324,9 @@ class DesktopWindow::Impl final
 #endif
     if (OnControlSequence()) {
       ApplySizing();
+    }
+    if (alive.Expired()) {
+      return false;
     }
     const std::optional<PreparedFrame> prepared = PrepareFrame();
     if (!prepared.has_value()) {
