@@ -3,12 +3,12 @@ package cat.lux.port
 import android.graphics.SurfaceTexture
 import android.view.Surface
 
-class LuxPlaceholderSurface {
+public class LuxPlaceholderSurface {
     private val texture = SurfaceTexture(false)
 
-    val surface = Surface(texture)
+    public val surface: Surface = Surface(texture)
 
-    fun release() {
+    public fun release() {
         surface.release()
         texture.release()
     }

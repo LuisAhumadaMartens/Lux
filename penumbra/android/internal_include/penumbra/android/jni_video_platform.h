@@ -28,6 +28,8 @@ class JniVideoPlatform final : public CodecPlatform {
       void* native_window) override;
   absl::StatusOr<std::shared_ptr<const VideoSurface>> PlaceholderSurface()
       override;
+  void RequestFrameRate(const VideoSurface& surface,
+                        const FrameRateRequest& request) override;
 
   absl::StatusOr<std::unique_ptr<VsyncSource>> CreateVsyncSource();
 

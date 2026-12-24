@@ -172,7 +172,6 @@ class TextTrackList {
       std::function<void(TextTrackListEventType)> listener);
 
  private:
-  friend class internal::CeaCaptionSelection;
   void NotifyChange();
   class Impl;
   std::unique_ptr<Impl> impl_;

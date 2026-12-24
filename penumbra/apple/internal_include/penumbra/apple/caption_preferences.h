@@ -15,6 +15,7 @@ class CaptionDisplaySource {
  public:
   virtual ~CaptionDisplaySource() = default;
   [[nodiscard]] virtual CaptionDisplay Read() const = 0;
+  [[nodiscard]] virtual CaptionPreferences ReadStyle() const { return {}; }
   virtual void Observe(std::function<void()> changed) = 0;
 };
 
