@@ -455,7 +455,7 @@ def check_timeline_starts_at_zero(evidence, duration):
     if not frames:
         return "No video frame was presented"
     if (
-        frames[0] > TIMELINE_TOLERANCE_SECONDS
+        abs(frames[0]) > TIMELINE_TOLERANCE_SECONDS
         or frames[-1] > duration + TIMELINE_TOLERANCE_SECONDS
     ):
         return (

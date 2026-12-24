@@ -47,6 +47,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/codec/codec_string.h"
+#include "umbra/demux/demuxer.h"
 #include "umbra/demux/ts_packet.h"
 #include "umbra/fetch/backoff.h"
 #include "umbra/fetch/fetch_types.h"
@@ -62,6 +63,7 @@
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/producer_clock.h"
+#include "umbra/pipeline/progressive_source.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/stream_configuration.h"
 #include "umbra/player/media_state.h"
@@ -4062,6 +4064,33 @@ TEST(AdaptiveSourceTest, HlsRebasesEverySequenceAfterTheAnchor) {
   EXPECT_EQ(played.video_dts_ms[100], 4000);
 }
 
+class MetadataTimes final : public ProgressiveTextObserver {
+ public:
+  void OnFontAttachments(std::vector<penumbra::SharedBytes> fonts) override {
+    static_cast<void>(fonts);
+  }
+  void OnTextStreams(std::vector<penumbra::StreamInfo> streams) override {
+    static_cast<void>(streams);
+  }
+  void OnTextSample(penumbra::StreamInfo stream,
+                    penumbra::EncodedSample sample) override {
+    static_cast<void>(stream);
+    static_cast<void>(sample);
+  }
+  void OnMetadataStream(const demux::MetadataStreamInfo& stream) override {
+    static_cast<void>(stream);
+  }
+  void OnTimedMetadata(demux::TimedMetadataItem item) override {
+    const std::optional<penumbra::MediaTime> time =
+        penumbra::ToMediaTime(item.time, penumbra::Rounding::kNearest);
+    if (time.has_value()) {
+      times_us.push_back(time->InMicroseconds());
+    }
+  }
+
+  std::vector<std::int64_t> times_us;
+};
+
 struct Fmp4Playback {
   std::vector<penumbra::EncodedSample> video;
   std::vector<penumbra::EncodedSample> audio;
@@ -4070,7 +4099,8 @@ struct Fmp4Playback {
 Fmp4Playback PlayHlsFmp4WithEditedVideo(
     manifest::PresentationType type,
     std::optional<std::int64_t> late_start_ticks = std::nullopt,
-    std::int64_t shared_delay_ms = 0) {
+    std::int64_t shared_delay_ms = 0,
+    std::shared_ptr<ProgressiveTextObserver> observer = nullptr) {
   demux::test::TrackSpec video;
   video.id = 1;
   video.timescale = 30000;
@@ -4099,6 +4129,12 @@ Fmp4Playback PlayHlsFmp4WithEditedVideo(
   spec.tracks = {video, audio};
   spec.fragments = 1;
   spec.samples_per_fragment = 8;
+  if (observer != nullptr) {
+    spec.boxes_before_fragment[0] = demux::test::EmsgV1(
+        "https://aomedia.org/emsg/ID3", "", video.timescale,
+        static_cast<std::uint64_t>(late_start_ticks.value_or(0)), 0, 1,
+        {'I', 'D', '3', 4, 0});
+  }
   const demux::test::FragmentedFile file = demux::test::BuildFragmented(spec);
   const auto split = static_cast<std::ptrdiff_t>(file.init_size);
 
@@ -4134,6 +4170,7 @@ Fmp4Playback PlayHlsFmp4WithEditedVideo(
   transport->bodies[media_prefix + "part0.m4s"] = {file.bytes.begin() + split,
                                                    file.bytes.end()};
   config.transport = transport;
+  config.text_observer = std::move(observer);
   auto runner = config.runner;
   auto created = AdaptiveSource::Create(std::move(config));
   EXPECT_TRUE(created.ok()) << created.status();
@@ -4189,6 +4226,14 @@ TEST(AdaptiveSourceTest, HlsFmp4KeepsTheInitialEmptyEditOfItsOwnTrack) {
 TEST(AdaptiveSourceTest, HlsFmp4VodStartingLateStartsItsTimelineAtZero) {
   ExpectEditedVideoKeepsItsDelay(manifest::PresentationType::kStatic,
                                  30000 * 100);
+}
+
+TEST(AdaptiveSourceTest, HlsFmp4MetadataAheadOfTheFirstSampleIsRebasedWithIt) {
+  auto observer = std::make_shared<MetadataTimes>();
+  const Fmp4Playback played = PlayHlsFmp4WithEditedVideo(
+      manifest::PresentationType::kStatic, 30000 * 100, 0, observer);
+  ASSERT_EQ(played.video.size(), 8U);
+  EXPECT_EQ(observer->times_us, std::vector<std::int64_t>{0});
 }
 
 TEST(AdaptiveSourceTest, HlsFmp4VodDropsAnEmptyEditThatEveryTrackShares) {

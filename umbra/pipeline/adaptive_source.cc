@@ -96,6 +96,7 @@ namespace umbra::pipeline {
 namespace {
 
 constexpr size_t kMaxDemuxSteps = 100000;
+constexpr size_t kMaxHeldTimedMetadata = 64;
 constexpr uint32_t kVideoPipelineTrack = 1;
 constexpr uint32_t kAudioPipelineTrack = 2;
 constexpr std::int64_t kUnknownBufferMs = -1;
@@ -4398,6 +4399,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     const std::optional<manifest::TimelineMapping> timeline = RebasedTimeline(
         kind, ContainerTimestamp(kind, demux_track_id, sample.pts),
         ContainerTimestamp(kind, demux_track_id, sample.dts), true);
+    ReleaseTimedMetadata(kind);
     bool trimmed = false;
     if (timeline.has_value()) {
       MapTimestamp(sample.pts, *timeline);
@@ -4717,12 +4719,39 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         config_.text_observer == nullptr) {
       return;
     }
+    std::vector<demux::TimedMetadataItem>& held =
+        held_metadata_.at(static_cast<size_t>(kind));
+    if (AwaitsShift(kind) && held.size() < kMaxHeldTimedMetadata) {
+      held.push_back(std::move(item));
+      return;
+    }
+    DeliverTimedMetadata(kind, std::move(item));
+  }
+
+  bool AwaitsShift(fetch::StreamKind kind) const {
+    const DiscontinuityRebase& rebase = rebases_.at(static_cast<size_t>(kind));
+    return timelines_.at(static_cast<size_t>(kind)).has_value() &&
+           (rebase.pending || rebase.measuring);
+  }
+
+  void DeliverTimedMetadata(fetch::StreamKind kind,
+                            demux::TimedMetadataItem item) {
     const std::optional<manifest::TimelineMapping> timeline =
         RebasedTimeline(kind, item.time, penumbra::Timestamp{}, false);
     if (timeline.has_value()) {
       MapTimestamp(item.time, *timeline);
     }
     config_.text_observer->OnTimedMetadata(std::move(item));
+  }
+
+  void ReleaseTimedMetadata(fetch::StreamKind kind) {
+    if (AwaitsShift(kind)) {
+      return;
+    }
+    for (demux::TimedMetadataItem& item :
+         std::exchange(held_metadata_.at(static_cast<size_t>(kind)), {})) {
+      DeliverTimedMetadata(kind, std::move(item));
+    }
   }
 
   void OnDemuxProducerReference(fetch::StreamKind kind,
@@ -5345,6 +5374,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return;
     }
     DiscontinuityRebase& rebase = rebases_.at(static_cast<size_t>(kind));
+    held_metadata_.at(static_cast<size_t>(kind)).clear();
     if (!shared_rebase_.anchor.has_value()) {
       std::int64_t anchor = segment.discontinuity_sequence;
       if (track != nullptr) {
@@ -5967,6 +5997,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       timelines_;
   std::array<DiscontinuityRebase, fetch::kStreamKindCount> rebases_;
   SharedRebase shared_rebase_;
+  std::array<std::vector<demux::TimedMetadataItem>, fetch::kStreamKindCount>
+      held_metadata_;
   std::array<std::optional<ResolvedIndex>, fetch::kStreamKindCount>
       resolved_indexes_;
   std::shared_ptr<const manifest::Track> video_track_;
