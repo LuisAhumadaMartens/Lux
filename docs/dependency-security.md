@@ -45,6 +45,13 @@ and the triplet discovery script to pinned Automake and GNU config commits.
 For immutable GitHub release assets, it checks both the recipe checksum and the
 publisher's asset digest before scanning the release tag's commit.
 
+The job also scans the commits of Git submodules that a source tree records, even though a source archive does not carry
+their files. It leaves one out only when both of these hold: the checksum-verified archive has no file under the
+submodule path, and another installed port of the same triplet supplies that repository. The port then cannot build the
+recorded commit, and the copy it links is scanned at the version of the supplying port. `woff2` and its `brotli`
+submodule are such a case. `provenance.json` lists every submodule left out under `replaced_submodules`, with the ports
+that supply it. Every other submodule is scanned, and a finding on one needs a fix or an exemption.
+
 On pushes, schedules and manual runs, a separate authenticated GHSA audit
 matches every pinned action against the GitHub advisories for its repository.
 For an advisory with a first patched version, the audit resolves that release

@@ -513,8 +513,9 @@ The source refuses, so the selection applies to the next fetch, when:
 - The track is unknown, has no selected rendition, or the window is reversed or not finite.
 - An audio-only video-kind playlist supplies track 2, or restarting video would also reposition muxed audio.
   A declared muxed audio rendition can restart on its own when a retained audio access point lies in the window.
-- A DASH window starts before the period of the selected rendition or ends after it, so a window never crosses a
-  period boundary.
+- A DASH window starts before the period of the selected rendition or after it. A window that only ends after the
+  period is accepted and its `latest` is taken as the period end: buffered audio commonly passes the end by part of an
+  audio frame. A restart therefore never reaches into another period.
 - The presentation is dynamic and the window is not inside the available range: the DASH availability window at the
   wall clock, or the live window of an HLS playlist.
 
@@ -525,5 +526,5 @@ The source refuses, so the selection applies to the next fetch, when:
 one for DASH, HLS fMP4 and HLS MPEG-TS, and an audio track from English to Spanish, and compares the delivered
 samples with the `ffprobe` goldens. It checks the request log, including that the request in flight at the restart
 is cancelled and delivers nothing, that the other track keeps its requests and samples, that a second restart and a
-seek each supersede the earlier restart, that a live window outside the available range is refused, and that each
-refusal changes nothing.
+seek each supersede the earlier restart, that a window reaching past the period end is accepted and one that starts
+after it is refused, that a live window outside the available range is refused, and that each refusal changes nothing.

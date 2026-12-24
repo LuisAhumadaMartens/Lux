@@ -106,6 +106,11 @@ TEST(LiveEvidenceTest, OtherWarningsCarryOnlyTheirCode) {
   EXPECT_NE(line.find(R"("name":")"), std::string::npos);
 }
 
+TEST(LiveEvidenceTest, NamesTheThemeAndLayoutInUse) {
+  EXPECT_EQ(FormatThemeEvidence("classic", "two_row"),
+            R"({"kind":"theme","theme":"classic","layout":"two_row"})");
+}
+
 TEST(LiveEvidenceTest, EscapesText) {
   std::string line;
   AppendEvidenceText(line, "a\"b\\c\n");
