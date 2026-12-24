@@ -227,6 +227,7 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
   }
   const std::vector<Contexts> contexts = CompiledContexts(schemes, densities);
   std::string id;
+  std::vector<std::string> settings;
   Variants variants;
   for (size_t combination = 0; combination < *combinations; ++combination) {
     for (const Palette palette : kPalettes) {
@@ -241,6 +242,9 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
           return std::nullopt;
         }
         id = theme->id;
+        if (settings.size() == combination) {
+          settings.push_back(ProjectThemeSettings(*theme));
+        }
       }
     }
   }
@@ -264,6 +268,7 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
   }
   AppendTexts(output, schemes);
   AppendTexts(output, densities);
+  AppendTexts(output, settings);
   AppendLayouts(output, resolver.Layouts());
   AppendNumber(output, variants.tables.fragments.Ordered().size());
   for (const std::string& fragment : variants.tables.fragments.Ordered()) {

@@ -215,11 +215,11 @@ class DesktopWindow::Impl final
             })) {
     umbra::ui::UiDriver::Options options;
     const bool rtl = SystemRightToLeft();
-    options.config = umbra::player_ui::UiConfigFromSettings(
-        player, umbra::ui::Layout::kDesktop, rtl);
     theme_request_ = ThemeRequestFrom(
         umbra::player::internal::SettingsAccess::Snapshot(player.settings()));
     OpenTheme();
+    options.config = umbra::player_ui::UiConfigFromSettings(
+        player, umbra::ui::Layout::kDesktop, rtl);
     options.config.theme_layout = theme_.layout;
     options.post_delayed_task = [this](std::function<void()> task,
                                        umbra::ui::Micros delay_us) {
@@ -254,6 +254,9 @@ class DesktopWindow::Impl final
     }
     ui_.reset();
     presenter_ = nullptr;
+    if (const auto player = lifetime_.player.lock()) {
+      umbra::player::internal::SettingsAccess::ClearTheme(player_.settings());
+    }
   }
 
   bool Attach(std::shared_ptr<penumbra::Port> port,
@@ -542,11 +545,24 @@ class DesktopWindow::Impl final
       LUX_LOG(kRender, kError)
           << "Cannot open a theme: " << opened.status().message();
       theme_ = {};
+      umbra::player::internal::SettingsAccess::ClearTheme(player_.settings());
       return;
     }
     theme_ = *std::move(opened);
     for (const std::string& problem : theme_.problems) {
       LUX_LOG(kRender, kWarning) << "Theme: " << problem;
+    }
+    ApplyThemeSettings();
+  }
+
+  void ApplyThemeSettings() {
+    if (const absl::Status applied =
+            umbra::player::internal::SettingsAccess::ReplaceTheme(
+                player_.settings(), theme_.feed->Settings());
+        !applied.ok()) {
+      LUX_LOG(kRender, kWarning)
+          << "Cannot apply the settings of the theme: " << applied.message();
+      umbra::player::internal::SettingsAccess::ClearTheme(player_.settings());
     }
   }
 
@@ -569,7 +585,8 @@ class DesktopWindow::Impl final
     }
     theme_request_ = std::move(request);
     OpenTheme();
-    umbra::ui::UiConfig config = driver_->Config();
+    umbra::ui::UiConfig config = umbra::player_ui::UiConfigFromSettings(
+        player_, umbra::ui::Layout::kDesktop, driver_->Config().rtl);
     config.theme_layout = theme_.layout;
     driver_->SetConfig(std::move(config));
     ApplyTheme();

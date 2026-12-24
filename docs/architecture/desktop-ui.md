@@ -145,6 +145,14 @@ every theme layout:
 - Within a row, the item that grows splits it into a start side and an end side; a row without a growing item grows
   its progress item. A growing progress item takes the width that is left. A centre row without one is centred, and
   an `edge` row that holds only progress runs the whole width with its track on the bottom edge.
+- The progress track follows the [progress section](ui.md#progress-track-time-display-and-idle-state). An awake track
+  shows the unplayed line, the buffered ranges, the played range and the ad markers. A resting track shows nothing for
+  `ui.progress.rest = hidden`, and leaves out the buffered ranges for `line`. The knob is drawn when `ui.progress.knob`
+  is `always`, or is `awake` and the track is; a resting track that is hidden has no knob either. With
+  `ui.controls.idle = progress` the track stays at full opacity when the other controls hide, and a progress item that
+  shared its region with other rows then moves down to where the remaining rows are. The renderer reports
+  `PointerTrackDistance` in logical pixels on every pointer movement, zero anywhere in the seek bar's hit target.
+  Chapter segments and thumbnail previews are not drawn yet.
 - A layout with both `time_primary` and `time_secondary` splits the clock as `ui.time.mode` asks. A layout with only
   one of them shows the whole time text in that item. The `title` item draws nothing yet, because the ViewModel
   carries no title.
@@ -236,6 +244,11 @@ therefore drawn by the same code, and changing a theme changes the screenshot wi
 `OpenDesktopTheme` loads the embedded theme that `ui.theme.id` names and the desktop layout that `ui.layout.desktop`
 names, and falls back to the default of each, with a logged warning, when a name is unknown. Both GPU paths composite
 in sRGB, so the renderer resolves the sRGB palette.
+
+`DesktopWindow` also installs the theme's settings as the player's
+[theme layer](theme-bundle.md#theme-layer-settings) whenever it opens a theme, so integrator and user values still
+outrank them, and clears the layer when the window is destroyed. A theme whose settings the store refuses is drawn
+with no theme layer and a logged warning.
 
 `tools/ui/check_literals.py` fails when `layout.cc`, `compose.cc`, `style.cc`, `animation.cc`, `menu_layout.cc` or `menu_paint.cc` contain a hexadecimal
 or colour literal, a colour built from numbers, or a number other than 0, 1, 2, 3, 0.5 and 2.0 (as ratios and

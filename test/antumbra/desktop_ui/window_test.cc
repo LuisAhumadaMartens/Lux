@@ -61,6 +61,7 @@
 #include "umbra/player/settings_access.h"
 #include "umbra/player/source_router.h"
 #include "umbra/player/text_track.h"
+#include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
@@ -581,6 +582,55 @@ TEST_F(DesktopWindowLifetimeTest, TheThemeSettingsReachTheNextFrame) {
   EXPECT_TRUE(
       internal::DesktopWindowAccess::Driver(*window_).Config().theme_layout !=
       nullptr);
+}
+
+TEST_F(DesktopWindowLifetimeTest,
+       ThePlayerTakesTheThemeSettingsWhileTheWindowShowsTheTheme) {
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  const auto config = [this] {
+    return internal::DesktopWindowAccess::Driver(*window_).Config();
+  };
+  const auto switch_to = [this](std::string_view theme) {
+    ASSERT_FALSE(player_->settings().Set("ui.theme.id", std::string(theme)));
+    for (int frame = 0; frame < 3; ++frame) {
+      RunPendingTasks();
+      static_cast<void>(window_->RenderFrame());
+    }
+    RunPendingTasks();
+  };
+  EXPECT_EQ(config().progress_wake, umbra::ui::ProgressWake::kHover);
+  EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kAwake);
+  EXPECT_EQ(config().controls_idle, umbra::ui::IdleMode::kHidden);
+
+  switch_to("cat.lux.theme.edge");
+  EXPECT_EQ(config().progress_rest, umbra::ui::ProgressRest::kLine);
+  EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kNever);
+  EXPECT_EQ(config().controls_idle, umbra::ui::IdleMode::kProgress);
+  EXPECT_EQ(config().time_mode, umbra::ui::TimeMode::kRemaining);
+
+  ASSERT_FALSE(
+      player_->settings().Set("ui.progress.knob", std::string("awake")));
+  RunPendingTasks();
+  EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kAwake);
+
+  switch_to("cat.lux.theme.classic");
+  EXPECT_EQ(config().progress_rest, umbra::ui::ProgressRest::kBuffered);
+  EXPECT_EQ(config().controls_idle, umbra::ui::IdleMode::kHidden);
+
+  switch_to("cat.lux.theme.edge");
+  window_.reset();
+  RunPendingTasks();
+  const auto snapshot =
+      umbra::player::internal::SettingsAccess::Snapshot(player_->settings());
+  EXPECT_EQ(snapshot.Get(umbra::settings::kUiProgressRest),
+            umbra::settings::UiProgressRest::kBuffered);
+  EXPECT_EQ(snapshot.Get(umbra::settings::kUiProgressKnob),
+            umbra::settings::UiProgressKnob::kAwake);
+  EXPECT_EQ(snapshot.Get(umbra::settings::kUiControlsIdle),
+            umbra::settings::UiControlsIdle::kHidden);
 }
 
 SDL_Event MouseButton(SDL_EventType type, float x, float y) {

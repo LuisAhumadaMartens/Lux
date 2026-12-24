@@ -338,8 +338,11 @@ background, and a failure rejects the selection like any other contrast error.
 manifest members `fit`, `sizing` and `aspectRatio` under the keys the contract names (`ui.video.fit`,
 `ui.size.mode` and `ui.size.aspect_ratio`), the entries of `settings`, and the `settings` overlay of the value each
 option has in the selection, which wins over the theme's own value. A member the theme leaves out has no entry, so
-the lower layers decide. `Store::ReplaceTheme` takes these entries when a theme is selected, and an integrator or
-user value outranks them key by key, as [settings](settings.md) describes.
+the lower layers decide. A `ThemeFeed` hands the entries over as JSON, from compiled data as well as from a resolver.
+`Store::ReplaceThemeJson` reads them by each setting's type and passes them to `Store::ReplaceTheme`, and an integrator
+or user value outranks them key by key, as [settings](settings.md) describes. The desktop window installs the layer
+when it opens a theme. The C ABI does not install it yet, so a web, Apple or Android player still draws from the other
+layers ([#2095](https://github.com/LuisAhumadaMartens/Lux/issues/2095)).
 
 The fill keys `ui.video.fill.mode` and `ui.video.fill.color` are `required`, so `ReplaceTheme` rejects a theme that omits
 either, and `ui.video.fill.filter` is optional. The colour is a token reference or a literal colour. The component token
