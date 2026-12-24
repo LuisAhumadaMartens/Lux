@@ -428,6 +428,7 @@ jobs:
         run: >-
           python3 ../../tools/android/retry_gradle.py
           ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64 :core:assembleDebugAndroidTest
+          :compose:assembleDebugAndroidTest
 
       - name: Stage the emulator inputs
         run: |
@@ -439,6 +440,7 @@ jobs:
           cp build/android-native/test/android/lux_android_canary_tests "$inputs/"
           cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" "$inputs/"
           cp antumbra/android/core/build/outputs/apk/androidTest/debug/lux-core-debug-androidTest.apk "$inputs/"
+          cp antumbra/android/compose/build/outputs/apk/androidTest/debug/lux-compose-debug-androidTest.apk "$inputs/"
           ls -l "$inputs"
           echo "EMULATOR_INPUTS=$inputs" >> "$GITHUB_ENV"
 
@@ -560,6 +562,15 @@ jobs:
             --apk inputs/lux-core-debug-androidTest.apk \
             --runner cat.lux.core.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/instrumented
+
+      - name: Run the Compose renderer tests
+        if: "!cancelled() && steps.page-size.outcome == 'success'"
+        run: |
+          adb shell wm dismiss-keyguard
+          python3 tools/android/emulator_tests.py instrumented \
+            --apk inputs/lux-compose-debug-androidTest.apk \
+            --runner cat.lux.compose.test/androidx.test.runner.AndroidJUnitRunner \
+            --report-directory reports/compose
 
       - name: Run the deliberately failing canary
         if: "!cancelled() && inputs.failure_drill && steps.page-size.outcome == 'success'"

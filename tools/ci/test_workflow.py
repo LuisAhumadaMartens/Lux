@@ -1101,6 +1101,7 @@ class AndroidWorkflowTest(unittest.TestCase):
         self.assertIn("lux_android_base_tests", text)
         self.assertIn("lux_android_settings_tests", text)
         self.assertIn("emulator_tests.py instrumented", text)
+        self.assertIn("cat.lux.compose.test/androidx.test.runner.AndroidJUnitRunner", text)
         self.assertIn("adb logcat -d", text)
         upload = next(step for step in steps if step.get("name") == "Upload the reports")
         self.assertEqual(upload["if"], "failure()")
@@ -1157,6 +1158,7 @@ class AndroidWorkflowTest(unittest.TestCase):
         for fragment in ("-DANDROID_ABI=x86_64", "-DLUX_BUILD_TESTS=ON", "-DLUX_PORT=none",
                          "--target lux_android_native_tests",
                          "-Plux.abis=x86_64 :core:assembleDebugAndroidTest",
+                         ":compose:assembleDebugAndroidTest", "lux-compose-debug-androidTest.apk",
                          "libc++_shared.so", "lux-core-debug-androidTest.apk",
                          "lux_android_canary_tests"):
             self.assertIn(fragment, text)
