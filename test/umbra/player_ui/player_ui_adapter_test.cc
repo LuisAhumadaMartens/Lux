@@ -1447,6 +1447,20 @@ TEST_F(PlayerUiAdapterTest, ConfigFollowsTheSeekStepSetting) {
   EXPECT_EQ(Config().seek_step_ms, 10000);
 }
 
+TEST_F(PlayerUiAdapterTest, TheTelevisionLayoutTakesTheTelevisionSeekStep) {
+  Attach();
+  EXPECT_EQ(Config(ui::Layout::kTv).seek_step_ms, 10000);
+  EXPECT_EQ(Config(ui::Layout::kMobile).seek_step_ms, 5000);
+  EXPECT_EQ(Config(ui::Layout::kDesktop).seek_step_ms, 5000);
+}
+
+TEST_F(PlayerUiAdapterTest, AChosenSeekStepAlsoAppliesOnTelevision) {
+  Attach();
+  SetUser("ui.controls.seek_step_ms", "7000");
+  EXPECT_EQ(Config(ui::Layout::kTv).seek_step_ms, 7000);
+  EXPECT_EQ(Config(ui::Layout::kDesktop).seek_step_ms, 7000);
+}
+
 TEST_F(PlayerUiAdapterTest, ConfigFollowsTheVolumeStepSetting) {
   Attach();
   SetUser("ui.controls.volume_step", "0.1");

@@ -60,8 +60,21 @@ Hardware keys, a TV remote and media keys reach the state machine under the key 
 draws a ring around it once a key has been used, and always in the TV layout. A tap on the picture shows or hides the
 controls. While touch exploration, such as TalkBack, is on, the controls are shown again whenever they hide.
 
-The system back action closes an open menu. In the TV layout it also goes to the state machine while the controls
-show, which hides them and then asks the application to leave.
+The system back action closes an open menu. In the TV layout it also hides the controls while they show. Once they
+are hidden, the renderer leaves the action to the application.
+
+## Television focus
+
+The player is the only part of the renderer that takes input focus. Buttons and menu rows do not, so hiding the
+controls cannot remove the focused view and the media keys keep arriving. Which control has the ring is the focus
+target of the state machine.
+
+In the TV layout the renderer asks the machine to focus the controls each time they show with nothing focused. The
+machine returns to the control that had focus before they hid. The first time, it takes the play button, which the
+renderer waits for while it cannot yet be pressed. A direction or select key focuses a control sooner.
+
+`LuxPlayerTelevisionTest` drives the native state machine with directional pad events. It has no media, so the seek
+bar, play, live and ad controls are covered by the traversal tests of the state machine.
 
 ## Redraws
 

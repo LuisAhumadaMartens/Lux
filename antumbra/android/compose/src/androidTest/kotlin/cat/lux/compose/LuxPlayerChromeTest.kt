@@ -34,6 +34,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import cat.lux.LuxUiIntent
 import cat.lux.LuxUiLayout
 import cat.lux.core.LuxUiControls
+import cat.lux.core.LuxUiFocus
 import cat.lux.core.LuxUiError
 import cat.lux.core.LuxUiMenu
 import cat.lux.core.LuxUiMenuNode
@@ -205,6 +206,68 @@ class LuxPlayerChromeTest {
             assertTrue(fixture.sent.isEmpty())
         }
     }
+
+    @Test
+    fun aTelevisionOverlayWithNothingFocusedAsksForFocusEachTimeItAppears() {
+        val fixture = LuxChromeFixture(modes(layout = LuxUiLayout.Tv))
+        fixture.focus.value = unfocused()
+        show(fixture)
+        val request = Sent(LuxUiIntent.FocusChrome, 0, 0.0)
+        compose.runOnIdle { assertEquals(listOf(request), fixture.sent) }
+
+        compose.runOnIdle { fixture.modes.value = modes(layout = LuxUiLayout.Tv, chromeVisible = false) }
+        compose.waitForIdle()
+        compose.runOnIdle { fixture.modes.value = modes(layout = LuxUiLayout.Tv) }
+
+        compose.runOnIdle { assertEquals(listOf(request, request), fixture.sent) }
+    }
+
+    @Test
+    fun focusIsNotAskedForUntilThePrimaryControlCanTakeIt() {
+        val fixture = LuxChromeFixture(modes(layout = LuxUiLayout.Tv))
+        fixture.focus.value = unfocused()
+        val ready = fixture.controls.value
+        fixture.controls.value =
+            LuxUiControls(1, ready.items.map { if (it.name == "play_pause") it.copy(focusable = false) else it })
+        show(fixture)
+        compose.runOnIdle { assertTrue(fixture.sent.isEmpty()) }
+
+        compose.runOnIdle { fixture.controls.value = ready }
+
+        compose.runOnIdle { assertEquals(listOf(Sent(LuxUiIntent.FocusChrome, 0, 0.0)), fixture.sent) }
+    }
+
+    @Test
+    fun aHandheldOverlayDoesNotTakeFocus() {
+        val fixture = LuxChromeFixture()
+        fixture.focus.value = unfocused()
+        show(fixture)
+
+        compose.runOnIdle { assertTrue(fixture.sent.isEmpty()) }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun mediaKeysReachTheStateMachineWhileTheOverlayIsHidden() {
+        val fixture = LuxChromeFixture(modes(layout = LuxUiLayout.Tv))
+        show(fixture)
+        compose.runOnIdle { fixture.modes.value = modes(layout = LuxUiLayout.Tv, chromeVisible = false) }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("player").performKeyInput {
+            pressKey(Key.MediaPlayPause)
+            pressKey(Key.MediaPlay)
+            pressKey(Key.MediaPause)
+            pressKey(Key.MediaRewind)
+            pressKey(Key.MediaFastForward)
+        }
+
+        compose.runOnIdle {
+            assertEquals(listOf("MediaPlayPause", "MediaPlay", "MediaPause", "j", "l"), fixture.keys)
+        }
+    }
+
+    private fun unfocused(): LuxUiFocus = LuxUiFocus(1, null, "play_pause", emptyList())
 
     @Test
     fun everyActionableNodeIsLabelledAndLargeEnoughToTouch() {
