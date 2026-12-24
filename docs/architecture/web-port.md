@@ -106,7 +106,10 @@ One `MediaSourceController` serves one engine player.
   `kPresenting`, and Umbra pauses and rejects its own `play()` with `NotAllowedError`.
 - **End of stream.** `endOfStream` waits until no source buffer is updating.
 - **Errors.** An element error maps to decode (`MEDIA_ERR_DECODE`), unsupported (`MEDIA_ERR_SRC_NOT_SUPPORTED`) or
-  source closed. A `sourceclose` while buffers exist is a source-closed error.
+  source closed. A `sourceclose` while buffers exist is a source-closed error. Once the element holds
+  `MEDIA_ERR_DECODE`, neither that `sourceclose` nor a failed source buffer operation is reported: WebKit closes the
+  source before it fires the element's `error` event, and recreating the player at that point would discard the event.
+  The element's `error` event reports the failure.
 - **Close.** Closing removes every listener (including those on the document, the media query and the
   picture-in-picture window) and every `<source>` child, disconnects the resize observer, stops the timer, clears
   `src`, calls `load()` and revokes the object URL.

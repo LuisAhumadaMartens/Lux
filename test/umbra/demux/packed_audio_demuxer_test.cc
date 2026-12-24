@@ -494,6 +494,31 @@ TEST(PackedAudioDemuxerTest, LeavesDurationUnknownWithoutASourceSize) {
   EXPECT_EQ(output.seek_map->Duration(), Mp3Duration(40));
 }
 
+TEST(PackedAudioDemuxerTest, RefusesSeekPointsMissingFromTheFrameIndex) {
+  const std::vector<uint8_t> bytes = Mp3Frames(3);
+  test::RecordingOutput output;
+  Mp3Demuxer demuxer(output);
+  demuxer.SetSourceInfo(bytes.size(), true);
+  ASSERT_TRUE(test::DriveBytes(demuxer, bytes, bytes.size()).status.ok());
+  ASSERT_NE(output.seek_map, nullptr);
+  const auto point =
+      output.seek_map->SeekPointFor(penumbra::MediaTime::FromMilliseconds(30));
+  ASSERT_TRUE(point.has_value());
+  SeekPoint between_frames = *point;
+  ++between_frames.byte_offset;
+  SeekPoint wrong_time = *point;
+  wrong_time.time = penumbra::MediaTime::Zero();
+  SeekPoint past_the_end = *point;
+  past_the_end.byte_offset = bytes.size();
+  for (const SeekPoint& stale : {between_frames, wrong_time, past_the_end}) {
+    const auto refused = demuxer.Seek(stale);
+    EXPECT_EQ(refused.status().code(), absl::StatusCode::kInvalidArgument);
+  }
+  const auto offset = demuxer.Seek(*point);
+  ASSERT_TRUE(offset.ok()) << offset.status();
+  EXPECT_EQ(*offset, point->byte_offset);
+}
+
 TEST(PackedAudioDemuxerTest, AnEarlierSeekMapReachesFramesReadLater) {
   const std::vector<uint8_t> bytes = Mp3Frames(48);
   test::RecordingOutput output;

@@ -1,7 +1,8 @@
 # Android Kotlin SDK
 
 The Kotlin SDK is the `:core` module (`cat.lux:lux-core`). `cat.lux.core.LuxPlayer` follows the shape of
-`HTMLMediaElement` and sits on the [JNI bindings](android-jni.md). It holds no UI and no advertising code.
+`HTMLMediaElement` and sits on the [JNI bindings](android-jni.md). It draws nothing and holds no advertising code.
+`cat.lux.core.LuxUi` gives a renderer the state of the controls, described under [UI projection](#ui-projection).
 
 ## Threads
 
@@ -34,6 +35,27 @@ Errors have the shape that [the JNI bindings](android-jni.md) describe.
   `play()` result otherwise. `close()` cancels it. The request identifiers from 2^62 up belong to this call, and
   `play(requestId)` rejects them.
 
+## Tracks and cues
+
+`audioTracks`, `videoTracks` and `textTracks` return snapshots, so read them again after the matching track event.
+`selectAudioTrack`, `selectVideoTrack` and `clearVideoTrackSelection` return whether the request was accepted.
+
+A text track is addressed by its position in `textTracks`, which `addTextTrack` and `addTextTrackFromUrl` return.
+The positions change when a new source replaces the tracks. `setTextTrackMode`, `activeCues`, `cues`, `addCue`,
+`addBitmapCue` and `removeCue` take that position. A `LuxTextCue` or `LuxBitmapCue` without an `id` receives one,
+and `addCue` and `addBitmapCue` return `null` when the track rejects the cue. `cues` lists styled cues only.
+`addTextTrackFromUrl` throws with `LuxStatus.Unsupported` while the port has no HTTP transport.
+
+## Ad breaks, timed metadata and captions
+
+The `set…AdBreaks` calls, `reportClientSideAdBreak`, `endClientSideAdBreak`, `adBreaks`, `currentAdBreak`,
+`canSkipAdBreak` and `skipAdBreak` mirror the C API. `currentAdBreakTime` is `NaN` outside a break.
+
+`adRestrictions` and `timedMetadata` are cold flows. Lux records these items only while at least one collector is
+active, and both flows complete when the player closes.
+
+`takeCaptionFrame()` returns the caption frame as JSON when it changed since the last call, and `null` otherwise.
+
 ## Lifecycle
 
 `LuxLifecycleObserver` is optional. Add it to a `LifecycleOwner` to pause at `onStop`, subject to
@@ -46,6 +68,37 @@ activity, so keep a player that must survive it in a `ViewModel` and leave the o
 `cat.lux.settings.LuxSettings` is generated from [the settings schema](../reference/settings/README.md) and holds a
 typed `LuxSettingKey` for every Android and Google TV key. Enumerated settings have their own Kotlin enumeration.
 `getSetting`, `setSetting`, `setAppSetting` and `resetUserSetting` accept either a typed key or the key name.
+
+## UI projection
+
+`LuxUi(player, layout, rightToLeft)` attaches the [headless UI state machine](ui.md) to a player through the C ABI
+of the [UI projection](ui-projection.md). It is the Android counterpart of the web `LuxUi` class: a renderer, such as
+the Compose one that `:compose` will hold, draws what it publishes and sends intents back. It decides no behaviour.
+
+| Member | Content |
+|--------|---------|
+| `controls`, `menu`, `seekBar`, `focus`, `announcements`, `modes` | One `StateFlow` for each section of the view model |
+| `send(intent, argument, value)`, `dispatchKey(name)` | Input, with the generated `LuxUiIntent` kinds and the shared keyboard map |
+| `effects`, `listener` | Host effects, such as a fullscreen request or a custom control activation, in order |
+| `notifyPresentation(mode)` | The presentation mode that the platform reached |
+| `registerControl`, `updateControl` | Application controls |
+| `nowUs()` and `LuxUiSeekBar.positionUsAt(nowUs)` | The playhead between frames, on the machine's clock |
+
+A `LuxUi` follows the thread rule of its player. It takes a new frame after each of its own calls and each time the
+player drains its queue, and only a section that changed is read and published again. A renderer that collects
+`seekBar` apart from `controls` therefore does not redraw the controls when the position moves. A player has at most
+one `LuxUi`. `close()` detaches it and the player keeps playing; closing the player releases it.
+
+A `SharedFlow` does not replay, so set `listener` or collect `effects` before the first intent that can raise one.
+
+The theme sections, the colour gamut report and the ad events of a host-run provider are not bound yet.
+
+[`LuxUiGoldenTest`](../../antumbra/android/core/src/test/kotlin/cat/lux/core/LuxUiGoldenTest.kt) decodes every
+[shared state-machine vector](../../test/umbra/ui/golden) and writes it back, so a member that the decoder drops or
+changes fails the test. [`LuxUiTest`](../../antumbra/android/core/src/test/kotlin/cat/lux/core/LuxUiTest.kt) covers
+refresh, effects and lifetime against fake bindings, and
+[`LuxUiBindingsTest`](../../antumbra/android/core/src/androidTest/kotlin/cat/lux/core/LuxUiBindingsTest.kt) runs
+against the native library on an emulator.
 
 ## API compatibility
 

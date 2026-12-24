@@ -185,7 +185,7 @@ export class MediaSourceController {
     this.#mediaSource = mediaSource;
     this.#listen(mediaSource, "sourceopen", () => this.#onSourceOpen(buffers));
     this.#listen(mediaSource, "sourceclose", () => {
-      if (!this.#closed && this.#tracks.size > 0) {
+      if (!this.#closed && this.#tracks.size > 0 && !this.#elementFailedToDecode()) {
         this.#fail(ElementErrorKind.sourceClosed, "The media source closed");
       }
     });
@@ -591,8 +591,15 @@ export class MediaSourceController {
     if (!this.#acceptsOperation(epoch)) {
       return;
     }
+    if (outcome === OperationOutcome.failed && this.#elementFailedToDecode()) {
+      return;
+    }
     this.#sink.operation(operation, trackId, outcome, rangesOf(queue.sourceBuffer));
     this.#settle();
+  }
+
+  #elementFailedToDecode() {
+    return this.#element.error?.code === 3;
   }
 
   #acceptsOperation(epoch) {

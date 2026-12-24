@@ -41,6 +41,7 @@ class DesktopVideoSink final : public VideoSink {
   absl::Status SetBounds(OutputBounds bounds) override;
   absl::Status Stop() override;
   [[nodiscard]] DisplayBox GetDisplayBox() const override;
+  [[nodiscard]] FrameSampling GetFrameSampling() const override;
   void SetVideoInfo(const VideoInfo& info) override;
   void SetDisplaySettings(const DisplaySettings& display) override;
 
@@ -64,6 +65,8 @@ class DesktopVideoSink final : public VideoSink {
   HdrOutputMode hdr_output_ = HdrOutputMode::kAuto;
   ToneMappingAlgorithm tone_mapping_ = ToneMappingAlgorithm::kBt2390;
   VideoFit fit_ = VideoFit::kContain;
+  VideoFill fill_;
+  uint64_t source_ = 0;
 };
 
 }

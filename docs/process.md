@@ -198,6 +198,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 
 | **Check documentation prose** | Runs `typos` (`en-gb`) over every Markdown file and Vale with the Google style over changed Markdown; Vale's error-level rules block. See [CONTRIBUTING.md](../CONTRIBUTING.md#documentation-site). |
 | **Documentation site** | Calls [`.github/workflows/pages.yml`](../.github/workflows/pages.yml): builds the Starlight site with warnings as errors, assembles the Pages artefact and checks internal links and anchors with lychee. A separate job deploys on `main`. |
+| **Release themes** | In `release-themes.yml`, attaches the official theme bundles, the `lux-theme` host tools and their SHA-256 list to a published release. It does a dry run for changes to the workflow or `tools/design/theme_release.py`, with the macOS tool only under `full-ci`, and on manual dispatch. See [release assets](architecture/theme-bundle.md#release-assets). |
 | **WebAssembly** | On Linux only, changes to CMake, presets, settings schemas or web loader inputs configure, build and run the `wasm-debug`, `wasm-release` and `wasm-threaded` presets with pinned Emscripten and Node.js, then run the Chromium isolation-aware loader smoke test. |
 | **ci-ok** | Checks the result of every job in `ci.yml` against the event, label and changed paths. |
 
