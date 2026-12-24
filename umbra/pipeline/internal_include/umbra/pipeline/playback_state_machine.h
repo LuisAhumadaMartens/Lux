@@ -173,6 +173,9 @@ class PlaybackStateMachine {
   [[nodiscard]] BufferManager::Config GetBufferConfig() const;
   [[nodiscard]] absl::Status SetTimeUpdateInterval(int interval_ms);
   void SetFastSeekSnap(FastSeekSnap snap);
+  [[nodiscard]] bool IsLowMemory() const {
+    return memory_profile_.IsLowMemory();
+  }
   [[nodiscard]] int MaxVideoHeight() const {
     return memory_profile_.MaxVideoHeight();
   }

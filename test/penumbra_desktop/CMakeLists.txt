@@ -156,7 +156,15 @@ if(LUX_SANITIZER STREQUAL "none")
     TEST_PREFIX "penumbra_desktop_audio_allocation_test.")
 endif()
 
+add_executable(penumbra_desktop_ambient_fill_test ambient_fill_test.cc)
+target_link_libraries(penumbra_desktop_ambient_fill_test PRIVATE
+  penumbra::desktop GTest::gtest_main)
+lux_target_options(penumbra_desktop_ambient_fill_test)
+gtest_discover_tests(penumbra_desktop_ambient_fill_test
+  TEST_PREFIX "penumbra_desktop_ambient_fill_test.")
+
 add_executable(penumbra_desktop_golden_test
+  ambient_golden_test.cc
   gpu_presenter_conformance_test.cc
   offscreen_presenter.cc
   presenter_conformance.cc

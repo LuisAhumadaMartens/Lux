@@ -18,6 +18,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "penumbra/desktop/video/ambient_fill.h"
 #include "penumbra/desktop/video/color_conversion.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/plane_layout.h"
@@ -106,6 +107,7 @@ struct GpuPresenterOptions {
   bool offscreen_extended_linear = false;
   float offscreen_sdr_white_level = 1.0F;
   float offscreen_hdr_headroom = 0.0F;
+  AmbientFillOptions ambient = {};
 };
 
 struct LinearRgbaImage {
@@ -199,6 +201,7 @@ class GpuPresenter final : public WindowPresenter {
     HdrStaticMetadata hdr_static_metadata;
     SurfaceTextures textures{};
     std::shared_ptr<const void> keep_alive;
+    uint64_t source = 0;
   };
 
   struct TargetSurface {
@@ -211,6 +214,11 @@ class GpuPresenter final : public WindowPresenter {
   };
 
   enum class FullscreenPass { kConversion, kToneMap, kHdr10Encode };
+
+  struct AmbientDraw {
+    AmbientPlan plan;
+    PixelRect box;
+  };
 
   GpuPresenter(std::shared_ptr<GpuContext> context,
                const GpuPresenterOptions& options);
@@ -235,7 +243,17 @@ class GpuPresenter final : public WindowPresenter {
   absl::StatusOr<PixelRect> RecordVideoPass(SDL_GPUCommandBuffer* commands,
                                             const TargetSurface& target,
                                             const PresentRequest& request,
-                                            const OverlayFrame& overlay);
+                                            const OverlayFrame& overlay,
+                                            const AmbientDraw& ambient);
+  AmbientDraw PrepareAmbient(SDL_GPUCommandBuffer* commands,
+                             const TargetSurface& target,
+                             const PresentRequest& request, bool has_overlay);
+  absl::Status RecordAmbientSample(SDL_GPUCommandBuffer* commands,
+                                   const PresentRequest& request,
+                                   const AmbientDraw& ambient);
+  void DrawAmbient(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                   const TargetSurface& target, const AmbientDraw& ambient);
+  void ReleaseAmbient();
   absl::Status EnsureHdr10Scene(PixelSize size);
   absl::Status RecordHdr10Encode(SDL_GPUCommandBuffer* commands,
                                  const TargetSurface& target);
@@ -295,6 +313,10 @@ class GpuPresenter final : public WindowPresenter {
   std::shared_ptr<PresenterObserver> observer_;
   std::shared_ptr<OverlaySource> overlay_source_;
   std::unique_ptr<GpuOverlayRenderer> overlay_renderer_;
+  AmbientFill ambient_;
+  std::array<TexturePtr, kAmbientSlotCount> ambient_slots_;
+  PixelSize ambient_size_;
+  std::unique_ptr<GpuOverlayRenderer> backdrop_renderer_;
   uint64_t refresh_sequence_ = 0;
 };
 

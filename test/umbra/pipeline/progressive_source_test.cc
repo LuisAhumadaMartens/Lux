@@ -541,7 +541,7 @@ TEST_F(ProgressiveSeekResolutionTest,
   ASSERT_FALSE(sink_->error.has_value());
   sink_->first_sample.reset();
 
-  const auto target = Millis(19200);
+  const auto target = Millis(9200);
   ASSERT_TRUE(
       runner_->PostTask([raw = source.get(), target, id = spec.video_pid] {
         raw->Seek(2, target);
@@ -562,6 +562,32 @@ TEST_F(ProgressiveSeekResolutionTest,
   ASSERT_TRUE(pts.has_value());
   EXPECT_LE(*pts, target);
   EXPECT_GE(*pts, target - penumbra::TimeDelta::FromSeconds(3));
+}
+
+TEST_F(ProgressiveSeekResolutionTest,
+       ALateStartingTransportStreamStartsAtPositionZero) {
+  demux::test::SyntheticSpec spec;
+  spec.start = 9000000;
+  spec.frames = 100;
+  spec.video_bytes = 4000;
+  auto source = OpenBytes(
+      demux::test::Flatten(demux::test::BuildSynthetic(spec).packets));
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+  const auto duration = sink_->description->duration;
+  ASSERT_TRUE(duration.is_finite());
+  EXPECT_GT(duration, Millis(3900));
+  EXPECT_LT(duration, Millis(4200));
+  ASSERT_TRUE(sink_->description->seekable_range.has_value());
+  EXPECT_EQ(sink_->description->seekable_range->start,
+            penumbra::MediaTime::Zero());
+  EXPECT_EQ(sink_->description->seekable_range->end, duration);
+  const auto& keys = sink_->key_times[spec.video_pid];
+  ASSERT_FALSE(keys.empty());
+  EXPECT_LT(keys.front(), Millis(100));
+  EXPECT_LT(keys.back(), duration);
+  ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+  Run();
 }
 
 TEST_F(ProgressiveSeekResolutionTest, ErrorObserverCanReleaseUnindexedSource) {

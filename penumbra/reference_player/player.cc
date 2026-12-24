@@ -640,6 +640,9 @@ class PlayerCore final : public Player,
                       int64_t now_us) const;
   [[nodiscard]] const Track* AudioMaster() const;
   absl::Status InitialiseTrack(StreamConfig& stream);
+  [[nodiscard]] bool HoldsProtectedTrack() const;
+  [[nodiscard]] DisplaySettings SinkDisplay(bool joining_protected) const;
+  void ApplyDisplaySettings();
   absl::Status InitialiseDecoders();
   absl::Status InitialiseController();
   [[nodiscard]] StreamFlowLimits LimitsFor(StreamType type) const;
@@ -1410,7 +1413,8 @@ absl::Status PlayerCore::InitialiseTrack(StreamConfig& stream) {
     if (!sink.ok()) {
       return sink.status();
     }
-    (*sink)->SetDisplaySettings(config_.display);
+    (*sink)->SetDisplaySettings(
+        SinkDisplay(stream.encryption_scheme.has_value()));
     (*sink)->SetVideoInfo(std::get<VideoInfo>(stream.info.format));
     auto status = (*sink)->Start(track.frames);
     if (!status.ok()) {
@@ -1438,6 +1442,9 @@ absl::Status PlayerCore::InitialiseTrack(StreamConfig& stream) {
     track.audio_sink = std::move(*sink);
   }
   tracks_.push_back(std::move(track));
+  if (stream.encryption_scheme.has_value()) {
+    ApplyDisplaySettings();
+  }
   return absl::OkStatus();
 }
 
@@ -1797,12 +1804,31 @@ absl::Status PlayerCore::SetDisplaySettings(const DisplaySettings& display) {
     return status;
   }
   config_.display = display;
+  ApplyDisplaySettings();
+  return absl::OkStatus();
+}
+
+bool PlayerCore::HoldsProtectedTrack() const {
+  return std::ranges::any_of(tracks_, [](const Track& track) {
+    return track.stream.encryption_scheme.has_value();
+  });
+}
+
+DisplaySettings PlayerCore::SinkDisplay(bool joining_protected) const {
+  DisplaySettings display = config_.display;
+  if (joining_protected || HoldsProtectedTrack()) {
+    display.fill.mode = VideoFillMode::kSolid;
+  }
+  return display;
+}
+
+void PlayerCore::ApplyDisplaySettings() {
+  const DisplaySettings display = SinkDisplay(false);
   for (auto& track : tracks_) {
     if (track.video_sink != nullptr) {
       track.video_sink->SetDisplaySettings(display);
     }
   }
-  return absl::OkStatus();
 }
 
 absl::Status PlayerCore::SetVolume(double volume) {
@@ -1851,7 +1877,7 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
   bool found_audio_sink = false;
   bool found_display = false;
   bool found_sampling = false;
-  bool protected_load = false;
+  const bool protected_load = HoldsProtectedTrack();
   FrameSampling sampling = FrameSampling::kNone;
   result.output.overload_height =
       overload_height_->load(std::memory_order_relaxed);
@@ -1861,9 +1887,6 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
     }
     if (track.decoder != nullptr) {
       result.frames.corrupted += track.decoder->GetStats().corrupted;
-    }
-    if (track.stream.encryption_scheme.has_value()) {
-      protected_load = true;
     }
     if (track.video_sink != nullptr && !found_sampling) {
       found_sampling = true;
