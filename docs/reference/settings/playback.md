@@ -40,13 +40,13 @@ Whether the preferred display criteria carry the content dynamic range (SDR, HDR
 
 ## `playback.display.rate_match`
 
-Display refresh-rate matching, ADR-0030. The default is `seamless`. On tvOS, any value other than `off` puts the content frame rate into the preferred display criteria while the system display-criteria matching switch is on; the system decides whether the switch blanks the screen.
+Display refresh-rate matching, ADR-0030. The default is `seamless`. On tvOS, any value other than `off` puts the content frame rate into the preferred display criteria while the system display-criteria matching switch is on; the system decides whether the switch blanks the screen. On Android 11 and later the port asks the video surface for the content frame rate; Android 11 makes only switches that do not blank the screen, and Android 9 and 10 take no request.
 
 | Field | Value |
 |-------|-------|
 | Type | `enum` |
 | Default | `"seamless"` |
-| Platforms | Linux, macOS, Windows, tvOS |
+| Platforms | Linux, macOS, Windows, tvOS, Android, Google TV |
 | Mutability | Live |
 | Audience | End user |
 | Stability | Experimental |

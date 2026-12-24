@@ -6362,6 +6362,8 @@ constexpr std::array<SettingInfo, 269> kSettings{
                     Platform::kMacos,
                     Platform::kWindows,
                     Platform::kTvos,
+                    Platform::kAndroid,
+                    Platform::kGoogleTv,
                 },
             .deprecated = false,
             .explicitly_set = false,
