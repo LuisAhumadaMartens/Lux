@@ -381,6 +381,39 @@ TEST_F(PlayerTest, ATokenFillFollowsTheColourTokensTheThemeShares) {
             penumbra::VideoColour{});
 }
 
+TEST_F(PlayerTest, AnAmbientFillGivesWayToReducedDecoration) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.mode", std::string("ambient"))
+                     .has_value());
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.fill.mode,
+            penumbra::VideoFillMode::kAmbient);
+
+  Do([&] { internal::SetDecorationReduced(*player_, true); });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 1U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kSolid);
+
+  Do([&] { internal::SetDecorationReduced(*player_, false); });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 2U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kAmbient);
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.motion.reduce", std::string("always"))
+                     .has_value());
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 3U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kSolid);
+}
+
 TEST_F(PlayerTest, AnAmbientFillFollowsTheNamedFilterStack) {
   Create();
   SetSrc("https://example.test/a.mp4");
@@ -409,6 +442,23 @@ TEST_F(PlayerTest, AnAmbientFillFollowsTheNamedFilterStack) {
                      .has_value());
   });
   EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kSolid);
+}
+
+TEST_F(PlayerTest, TheLowMemoryProfileKeepsTheFillSolid) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("perf.profile", std::string("low_memory"))
+                     .has_value());
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.mode", std::string("ambient"))
+                     .has_value());
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.fill.mode,
             penumbra::VideoFillMode::kSolid);
 }
 
@@ -2675,8 +2725,8 @@ TEST_F(DefaultDesktopPlayerE2ETest, PlaybackRatesReachTheHeadlessDesktopPort) {
 INSTANTIATE_TEST_SUITE_P(Formats, DefaultDesktopPlayerE2ETest,
                          ::testing::Values("progressive_faststart.mp4",
                                            "webm_vp8_vorbis.webm",
-                                           "h264_aac.ts", "packed_mp3.mp3",
-                                           "packed_aac.aac"));
+                                           "h264_aac.ts", "h264_aac_rebased.ts",
+                                           "packed_mp3.mp3", "packed_aac.aac"));
 #endif
 
 }
