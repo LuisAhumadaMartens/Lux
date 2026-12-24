@@ -17,7 +17,7 @@ No Android player is built from them yet. A component factory needs the candidat
 | `AndroidVideoOutput` | The window, the placeholder surface and the codecs that draw into them |
 | `AndroidVideoSink` | Takes the frame due for the next vsync and gives its lease a release time |
 | `CodecPlatform`, `VsyncSource` | What the components need from Android, so that they can be tested on any host |
-| `JniVideoPlatform` | Those two interfaces over `cat.lux.port.LuxVideoCodec`, `LuxPlaceholderSurface` and `LuxVsync` |
+| `JniVideoPlatform` | Those two interfaces over `cat.lux.port.LuxVideoCodec`, `LuxPlaceholderSurface`, `LuxVsync` and `LuxFrameRate` |
 
 ## Threads
 
@@ -54,11 +54,28 @@ frame due then and releases it with a timestamp 0.8 of a period before that vsyn
 last eight intervals between frames, so a skipped callback does not lengthen it. ADR-0044 leaves the offset to be
 tuned on devices.
 
+## Frame-rate requests
+
+The sink asks the window for the content frame rate while it runs, as
+[ADR-0044](../adr/0044-use-surfaceview-java-mediacodec-and-audiotrack-on-android.md) decides. The rate is the one the
+stream declares. `AndroidVideoOutput` holds the request next to the window, so a window that arrives later gets it and
+a window that is replaced has it withdrawn first. The placeholder surface is never asked.
+
+| `playback.display.rate_match` | Android 9 and 10 | Android 11 | Android 12 and later |
+|-------------------------------|------------------|------------|----------------------|
+| `off` | No request | No request | No request |
+| `seamless` | No request | Seamless switches only | Seamless switches only |
+| `always` | No request | Seamless switches only | Blanking switches allowed |
+
+The request declares a fixed source rate, so the system can choose a refresh rate that is a multiple of it. A stream
+that declares no rate withdraws an earlier request, as `off` and `Stop` do. The system may ignore a request, and the
+sink keeps snapping releases to whatever vsync it gets.
+
 ## Not covered
 
 - Protected streams: the decoder refuses them until `MediaDrm` support arrives.
 - `onFrameRendered`: a frame that the platform drops after release is not counted.
-- `Surface.setFrameRate` and `playback.display.rate_match`.
+- A frame rate estimated from timestamps when the stream declares none.
 - Device checks of the surface swap, the release lead, and seek or rendition switching. Emulators cannot show them.
 
 ## Tests

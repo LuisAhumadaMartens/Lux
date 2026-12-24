@@ -1,25 +1,43 @@
 package cat.lux.core
 
-import android.os.Handler
 import android.os.Looper
 import cat.lux.ErrorCode
 import cat.lux.LuxEvent
 import cat.lux.LuxEventType
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
-class LuxPlayer(
-    looper: Looper = Looper.getMainLooper(),
-    headless: Boolean = false,
-    private val pumpIntervalMillis: Long = DEFAULT_PUMP_INTERVAL_MILLIS,
+public class LuxPlayer internal constructor(
+    private val bindings: LuxBindings,
+    private val scheduler: LuxScheduler,
+    headless: Boolean,
+    private val pumpIntervalMillis: Long,
 ) : AutoCloseable {
-    private val handler = Handler(looper)
+    @JvmOverloads
+    public constructor(
+        looper: Looper = Looper.getMainLooper(),
+        headless: Boolean = false,
+        pumpIntervalMillis: Long = DEFAULT_PUMP_INTERVAL_MILLIS,
+    ) : this(NativeBindings, LooperScheduler(looper), headless, pumpIntervalMillis)
+
     private val wakeScheduled = AtomicBoolean(false)
     private val entryLongs = LongArray(ENTRY_LONG_COUNT)
     private val entryDoubles = DoubleArray(ENTRY_DOUBLE_COUNT)
     private var handle: Long = 0
     private var draining = false
+    private var preparation: CompletableDeferred<Unit>? = null
+    private val playRequests = mutableMapOf<Long, CompletableDeferred<LuxPlayResult>>()
+    private var nextPlayRequest = FIRST_INTERNAL_PLAY_REQUEST
 
-    var listener: LuxPlayerListener? = null
+    public var listener: LuxPlayerListener? = null
 
     private val drainRunnable = Runnable {
         wakeScheduled.set(false)
@@ -33,150 +51,217 @@ class LuxPlayer(
             }
             drain()
             if (handle != 0L) {
-                handler.postDelayed(this, pumpIntervalMillis)
+                scheduler.postDelayed(this, pumpIntervalMillis)
             }
         }
     }
 
     init {
         require(pumpIntervalMillis > 0) { "pumpIntervalMillis must be positive" }
-        check(Looper.myLooper() === looper) { "A LuxPlayer must be created on its looper thread" }
-        handle = LuxNative.create({ wake() }, headless)
-        handler.postDelayed(pumpRunnable, pumpIntervalMillis)
+        check(scheduler.isCurrent()) { "A LuxPlayer must be created on its looper thread" }
+        handle = bindings.create({ wake() }, headless)
+        scheduler.postDelayed(pumpRunnable, pumpIntervalMillis)
     }
 
-    val isClosed: Boolean
+    private val mutablePlaybackState = MutableStateFlow(readPlaybackState())
+    private val mutableTimeline = MutableStateFlow(readTimeline())
+    private val mutableEvents = MutableSharedFlow<LuxQueueEntry.Event>(extraBufferCapacity = Int.MAX_VALUE)
+
+    public val playbackState: StateFlow<LuxPlaybackState> = mutablePlaybackState.asStateFlow()
+
+    public val timeline: StateFlow<LuxTimeline> = mutableTimeline.asStateFlow()
+
+    public val events: SharedFlow<LuxQueueEntry.Event> = mutableEvents.asSharedFlow()
+
+    public val isClosed: Boolean
         get() = handle == 0L
 
-    var source: String
-        get() = LuxNative.getSource(live()).text()
-        set(value) = LuxNative.setSource(live(), value.utf8())
+    public var source: String
+        get() = bindings.getSource(live()).text()
+        set(value) {
+            bindings.setSource(live(), value.utf8())
+            supersedePreparation()
+            refresh()
+        }
 
-    var autoplay: Boolean
-        get() = LuxNative.getAutoplay(live())
-        set(value) = LuxNative.setAutoplay(live(), value)
+    public var autoplay: Boolean
+        get() = bindings.getAutoplay(live())
+        set(value) = update { bindings.setAutoplay(live(), value) }
 
-    var loop: Boolean
-        get() = LuxNative.getLoop(live())
-        set(value) = LuxNative.setLoop(live(), value)
+    public var loop: Boolean
+        get() = bindings.getLoop(live())
+        set(value) = update { bindings.setLoop(live(), value) }
 
-    var muted: Boolean
-        get() = LuxNative.getMuted(live())
-        set(value) = LuxNative.setMuted(live(), value)
+    public var muted: Boolean
+        get() = bindings.getMuted(live())
+        set(value) = update { bindings.setMuted(live(), value) }
 
-    var preservesPitch: Boolean
-        get() = LuxNative.getPreservesPitch(live())
-        set(value) = LuxNative.setPreservesPitch(live(), value)
+    public var preservesPitch: Boolean
+        get() = bindings.getPreservesPitch(live())
+        set(value) = bindings.setPreservesPitch(live(), value)
 
-    var volume: Double
-        get() = LuxNative.getVolume(live())
-        set(value) = LuxNative.setVolume(live(), value)
+    public var volume: Double
+        get() = bindings.getVolume(live())
+        set(value) = update { bindings.setVolume(live(), value) }
 
-    var playbackRate: Double
-        get() = LuxNative.getPlaybackRate(live())
-        set(value) = LuxNative.setPlaybackRate(live(), value)
+    public var playbackRate: Double
+        get() = bindings.getPlaybackRate(live())
+        set(value) = update { bindings.setPlaybackRate(live(), value) }
 
-    var defaultPlaybackRate: Double
-        get() = LuxNative.getDefaultPlaybackRate(live())
-        set(value) = LuxNative.setDefaultPlaybackRate(live(), value)
+    public var defaultPlaybackRate: Double
+        get() = bindings.getDefaultPlaybackRate(live())
+        set(value) = bindings.setDefaultPlaybackRate(live(), value)
 
-    var currentTime: Double
-        get() = LuxNative.getCurrentTime(live())
-        set(value) = LuxNative.setCurrentTime(live(), value)
+    public var currentTime: Double
+        get() = bindings.getCurrentTime(live())
+        set(value) = update { bindings.setCurrentTime(live(), value) }
 
-    var preload: LuxPreload
-        get() = LuxPreload.fromValue(LuxNative.getPreload(live()))
-        set(value) = LuxNative.setPreload(live(), value.value)
+    public var preload: LuxPreload
+        get() = LuxPreload.fromValue(bindings.getPreload(live()))
+        set(value) = bindings.setPreload(live(), value.value)
 
-    val paused: Boolean
-        get() = LuxNative.getPaused(live())
+    public val paused: Boolean
+        get() = bindings.getPaused(live())
 
-    val ended: Boolean
-        get() = LuxNative.getEnded(live())
+    public val ended: Boolean
+        get() = bindings.getEnded(live())
 
-    val seeking: Boolean
-        get() = LuxNative.getSeeking(live())
+    public val seeking: Boolean
+        get() = bindings.getSeeking(live())
 
-    val duration: Double
-        get() = LuxNative.getDuration(live())
+    public val duration: Double
+        get() = bindings.getDuration(live())
 
-    val contentTime: Double
-        get() = LuxNative.getContentTime(live())
+    public val contentTime: Double
+        get() = bindings.getContentTime(live())
 
-    val readyState: Int
-        get() = LuxNative.getReadyState(live())
+    public val readyState: Int
+        get() = bindings.getReadyState(live())
 
-    val networkState: Int
-        get() = LuxNative.getNetworkState(live())
+    public val networkState: Int
+        get() = bindings.getNetworkState(live())
 
-    val buffered: List<LuxTimeRange>
+    public val buffered: List<LuxTimeRange>
         get() = timeRanges(TIME_RANGES_BUFFERED)
 
-    val seekable: List<LuxTimeRange>
+    public val seekable: List<LuxTimeRange>
         get() = timeRanges(TIME_RANGES_SEEKABLE)
 
-    val startDateMillis: Long?
-        get() = LuxNative.getStartDate(live()).optionalLong()
+    public val startDateMillis: Long?
+        get() = bindings.getStartDate(live()).optionalLong()
 
-    val isAtLiveEdge: Boolean
-        get() = LuxNative.isAtLiveEdge(live())
+    public val isAtLiveEdge: Boolean
+        get() = bindings.isAtLiveEdge(live())
 
-    val liveLatency: Double?
-        get() = LuxNative.getLiveLatency(live()).takeUnless { it.isNaN() }
+    public val liveLatency: Double?
+        get() = bindings.getLiveLatency(live()).takeUnless { it.isNaN() }
 
-    val targetLatency: Double?
-        get() = LuxNative.getTargetLatency(live()).takeUnless { it.isNaN() }
+    public val targetLatency: Double?
+        get() = bindings.getTargetLatency(live()).takeUnless { it.isNaN() }
 
-    val error: LuxPlayerError?
+    public val error: LuxPlayerError?
         get() {
             val code = IntArray(1)
-            val message = LuxNative.getError(live(), code).text()
+            val message = bindings.getError(live(), code).text()
             return if (code[0] == 0) null else LuxPlayerError(code[0], message)
         }
 
-    val statistics: LuxStatistics
+    public val statistics: LuxStatistics
         get() {
             val longs = LongArray(STATISTICS_LONG_COUNT)
             val doubles = DoubleArray(STATISTICS_DOUBLE_COUNT)
-            LuxNative.getStatistics(live(), longs, doubles)
+            bindings.getStatistics(live(), longs, doubles)
             return LuxStatistics(longs, doubles)
         }
 
-    fun load() = LuxNative.load(live())
+    public fun load() {
+        bindings.load(live())
+        supersedePreparation()
+        refresh()
+    }
 
-    fun play() = LuxNative.play(live())
+    public fun play(): Unit = update { bindings.play(live()) }
 
-    fun play(requestId: Long) = LuxNative.playWithId(live(), requestId)
+    public fun play(requestId: Long) {
+        require(requestId < FIRST_INTERNAL_PLAY_REQUEST) { "requestId must be below 2^62" }
+        submitPlay(requestId)
+    }
 
-    fun pause() = LuxNative.pause(live())
+    public fun pause(): Unit = update { bindings.pause(live()) }
 
-    fun fastSeek(seconds: Double) = LuxNative.fastSeek(live(), seconds)
+    public fun fastSeek(seconds: Double): Unit = update { bindings.fastSeek(live(), seconds) }
 
-    fun canPlayType(type: String): LuxCanPlayType =
-        LuxCanPlayType.fromValue(LuxNative.canPlayType(live(), type.utf8()))
+    public suspend fun prepare(source: String) {
+        require(source.isNotEmpty()) { "source must not be empty" }
+        withContext(scheduler.dispatcher) {
+            this@LuxPlayer.source = source
+            load()
+            val outcome = CompletableDeferred<Unit>()
+            preparation = outcome
+            try {
+                outcome.await()
+            } finally {
+                if (preparation === outcome) {
+                    preparation = null
+                }
+            }
+        }
+    }
 
-    fun seekToLive(): Boolean = LuxNative.seekToLive(live())
+    public suspend fun awaitPlay() {
+        withContext(scheduler.dispatcher) {
+            val requestId = nextPlayRequest++
+            val outcome = CompletableDeferred<LuxPlayResult>()
+            playRequests[requestId] = outcome
+            val result =
+                try {
+                    submitPlay(requestId)
+                    outcome.await()
+                } finally {
+                    playRequests.remove(requestId)
+                }
+            if (result != LuxPlayResult.Ok) {
+                throw LuxPlayException(result)
+            }
+        }
+    }
 
-    fun seekToContentTime(seconds: Double): Boolean = LuxNative.seekToContentTime(live(), seconds)
+    public fun canPlayType(type: String): LuxCanPlayType =
+        LuxCanPlayType.fromValue(bindings.canPlayType(live(), type.utf8()))
 
-    fun dateAtMillis(seconds: Double): Long? = LuxNative.dateAt(live(), seconds).optionalLong()
+    public fun seekToLive(): Boolean = bindings.seekToLive(live()).also { refresh() }
 
-    fun getSetting(key: String): String = LuxNative.settingsGet(live(), key.utf8()).text()
+    public fun seekToContentTime(seconds: Double): Boolean =
+        bindings.seekToContentTime(live(), seconds).also { refresh() }
 
-    fun setSetting(key: String, value: String) =
-        LuxNative.settingsSet(live(), key.utf8(), value.utf8())
+    public fun dateAtMillis(seconds: Double): Long? = bindings.dateAt(live(), seconds).optionalLong()
 
-    fun setAppSetting(key: String, value: String) =
-        LuxNative.settingsSetApp(live(), key.utf8(), value.utf8())
+    public fun getSetting(key: String): String = bindings.settingsGet(live(), key.utf8()).text()
 
-    fun resetUserSetting(key: String) = LuxNative.settingsResetUser(live(), key.utf8())
+    public fun setSetting(key: String, value: String): Unit =
+        bindings.settingsSet(live(), key.utf8(), value.utf8())
 
-    fun pollEntry(): LuxQueueEntry? {
-        val detail = LuxNative.pollEntry(live(), entryLongs, entryDoubles) ?: return null
+    public fun setAppSetting(key: String, value: String): Unit =
+        bindings.settingsSetApp(live(), key.utf8(), value.utf8())
+
+    public fun resetUserSetting(key: String): Unit = bindings.settingsResetUser(live(), key.utf8())
+
+    public fun <T : Any> getSetting(key: LuxSettingKey<T>): T = key.decode(getSetting(key.name))
+
+    public fun <T : Any> setSetting(key: LuxSettingKey<T>, value: T): Unit =
+        setSetting(key.name, key.encode(value))
+
+    public fun <T : Any> setAppSetting(key: LuxSettingKey<T>, value: T): Unit =
+        setAppSetting(key.name, key.encode(value))
+
+    public fun resetUserSetting(key: LuxSettingKey<*>): Unit = resetUserSetting(key.name)
+
+    internal fun pollEntry(): LuxQueueEntry? {
+        val detail = bindings.pollEntry(live(), entryLongs, entryDoubles) ?: return null
         return entryFrom(detail.text())
     }
 
-    fun drain() {
+    internal fun drain() {
         if (handle == 0L || draining) {
             return
         }
@@ -184,10 +269,18 @@ class LuxPlayer(
         try {
             while (handle != 0L) {
                 val entry = pollEntry() ?: break
-                listener?.onEntry(entry)
+                deliver(entry)
             }
         } finally {
             draining = false
+        }
+    }
+
+    internal fun runOnLooper(task: () -> Unit) {
+        if (scheduler.isCurrent()) {
+            task()
+        } else {
+            scheduler.post { task() }
         }
     }
 
@@ -195,18 +288,94 @@ class LuxPlayer(
         if (handle == 0L) {
             return
         }
-        check(Looper.myLooper() === handler.looper) { "A LuxPlayer must be closed on its looper thread" }
-        handler.removeCallbacks(pumpRunnable)
-        handler.removeCallbacks(drainRunnable)
+        check(scheduler.isCurrent()) { "A LuxPlayer must be closed on its looper thread" }
+        scheduler.remove(pumpRunnable)
+        scheduler.remove(drainRunnable)
         val closing = handle
         handle = 0
         listener = null
-        LuxNative.destroy(closing)
+        bindings.destroy(closing)
+        val reason = CancellationException("The LuxPlayer was closed")
+        preparation?.cancel(reason)
+        preparation = null
+        val pending = playRequests.values.toList()
+        playRequests.clear()
+        pending.forEach { it.cancel(reason) }
     }
+
+    private fun submitPlay(requestId: Long): Unit = update { bindings.playWithId(live(), requestId) }
+
+    private fun deliver(entry: LuxQueueEntry) {
+        val awaited = preparation
+        refresh()
+        when (entry) {
+            is LuxQueueEntry.Event -> {
+                settlePreparation(awaited, entry.event)
+                mutableEvents.tryEmit(entry)
+            }
+            is LuxQueueEntry.PlayResult -> playRequests.remove(entry.requestId.toLong())?.complete(entry.result)
+        }
+        listener?.onEntry(entry)
+    }
+
+    private fun settlePreparation(awaited: CompletableDeferred<Unit>?, event: LuxEvent) {
+        val pending = awaited?.takeIf { it === preparation } ?: return
+        when (event.type) {
+            LuxEventType.LoadedMetadata -> {
+                preparation = null
+                pending.complete(Unit)
+            }
+            LuxEventType.Error -> {
+                preparation = null
+                pending.completeExceptionally(LuxPlaybackException(error))
+            }
+            else -> Unit
+        }
+    }
+
+    private fun supersedePreparation() {
+        val pending = preparation ?: return
+        preparation = null
+        pending.cancel(CancellationException("A new load replaced this one"))
+    }
+
+    private inline fun update(change: () -> Unit) {
+        change()
+        refresh()
+    }
+
+    private fun refresh() {
+        if (handle == 0L) {
+            return
+        }
+        mutablePlaybackState.value = readPlaybackState()
+        if (handle != 0L) {
+            mutableTimeline.value = readTimeline()
+        }
+    }
+
+    private fun readPlaybackState(): LuxPlaybackState =
+        LuxPlaybackState(
+            source = source,
+            paused = paused,
+            ended = ended,
+            seeking = seeking,
+            readyState = readyState,
+            networkState = networkState,
+            autoplay = autoplay,
+            loop = loop,
+            muted = muted,
+            volume = volume,
+            playbackRate = playbackRate,
+            error = error,
+        )
+
+    private fun readTimeline(): LuxTimeline =
+        LuxTimeline(currentTime, duration, buffered, seekable)
 
     private fun wake() {
         if (wakeScheduled.compareAndSet(false, true)) {
-            handler.post(drainRunnable)
+            scheduler.post(drainRunnable)
         }
     }
 
@@ -217,8 +386,8 @@ class LuxPlayer(
 
     private fun timeRanges(kind: Int): List<LuxTimeRange> {
         val player = live()
-        return List(LuxNative.timeRangeCount(player, kind)) { index ->
-            val range = LuxNative.timeRange(player, kind, index)
+        return List(bindings.timeRangeCount(player, kind)) { index ->
+            val range = bindings.timeRange(player, kind, index)
             LuxTimeRange(range[0], range[1])
         }
     }
@@ -243,28 +412,29 @@ class LuxPlayer(
     private fun LongArray.optionalLong(): Long? = if (this[0] != 0L) this[1] else null
 
     private companion object {
-        const val DEFAULT_PUMP_INTERVAL_MILLIS = 16L
-        const val ENTRY_LONG_COUNT = 6
-        const val ENTRY_DOUBLE_COUNT = 2
-        const val STATISTICS_LONG_COUNT = 11
-        const val STATISTICS_DOUBLE_COUNT = 7
-        const val TIME_RANGES_BUFFERED = 0
-        const val TIME_RANGES_SEEKABLE = 1
-        const val QUEUE_PLAY_RESULT = 1L
+        private const val DEFAULT_PUMP_INTERVAL_MILLIS = 16L
+        private const val ENTRY_LONG_COUNT = 6
+        private const val ENTRY_DOUBLE_COUNT = 2
+        private const val STATISTICS_LONG_COUNT = 11
+        private const val STATISTICS_DOUBLE_COUNT = 7
+        private const val TIME_RANGES_BUFFERED = 0
+        private const val TIME_RANGES_SEEKABLE = 1
+        private const val QUEUE_PLAY_RESULT = 1L
+        private const val FIRST_INTERNAL_PLAY_REQUEST = 1L shl 62
     }
 }
 
-fun interface LuxPlayerListener {
-    fun onEntry(entry: LuxQueueEntry)
+public fun interface LuxPlayerListener {
+    public fun onEntry(entry: LuxQueueEntry)
 }
 
-sealed interface LuxQueueEntry {
-    data class Event(val event: LuxEvent, val detail: String) : LuxQueueEntry
+public sealed interface LuxQueueEntry {
+    public data class Event(val event: LuxEvent, val detail: String) : LuxQueueEntry
 
-    data class PlayResult(val requestId: ULong, val result: LuxPlayResult) : LuxQueueEntry
+    public data class PlayResult(val requestId: ULong, val result: LuxPlayResult) : LuxQueueEntry
 }
 
-enum class LuxPlayResult(val value: Int) {
+public enum class LuxPlayResult(public val value: Int) {
     Ok(0),
     NotAllowed(1),
     NotSupported(2),
@@ -275,7 +445,7 @@ enum class LuxPlayResult(val value: Int) {
     }
 }
 
-enum class LuxPreload(val value: Int) {
+public enum class LuxPreload(public val value: Int) {
     None(0),
     Metadata(1),
     Auto(2);
@@ -286,7 +456,7 @@ enum class LuxPreload(val value: Int) {
     }
 }
 
-enum class LuxCanPlayType(val value: Int) {
+public enum class LuxCanPlayType(public val value: Int) {
     None(0),
     Maybe(1),
     Probably(2);
@@ -297,20 +467,20 @@ enum class LuxCanPlayType(val value: Int) {
     }
 }
 
-data class LuxTimeRange(val start: Double, val end: Double)
+public data class LuxTimeRange(val start: Double, val end: Double)
 
-enum class LuxMediaErrorCode(val value: Int) {
+public enum class LuxMediaErrorCode(public val value: Int) {
     Aborted(1),
     Network(2),
     Decode(3),
     SourceNotSupported(4),
 }
 
-data class LuxPlayerError(val rawCode: Int, val message: String) {
-    val code: LuxMediaErrorCode?
+public data class LuxPlayerError(val rawCode: Int, val message: String) {
+    public val code: LuxMediaErrorCode?
         get() = LuxMediaErrorCode.entries.firstOrNull { it.value == rawCode }
 
-    val detail: ErrorCode?
+    public val detail: ErrorCode?
         get() {
             val number = catalogueCode.find(message)?.groupValues?.get(1)?.toInt()
             return ErrorCode.entries.firstOrNull { it.code == number }

@@ -4,16 +4,16 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.view.Choreographer
 
-class LuxVsync(private var listener: Long) : Choreographer.FrameCallback {
+public class LuxVsync(private var listener: Long) : Choreographer.FrameCallback {
     private val thread = HandlerThread("lux-vsync").apply { start() }
     private val handler = Handler(thread.looper)
     private val lock = Any()
 
-    fun start() {
+    public fun start() {
         handler.post { Choreographer.getInstance().postFrameCallback(this) }
     }
 
-    fun stop() {
+    public fun stop() {
         synchronized(lock) { listener = 0L }
         thread.quitSafely()
     }
