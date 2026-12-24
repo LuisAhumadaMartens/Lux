@@ -4,7 +4,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.view.accessibility.CaptioningManager
 
-class LuxCaptionProbe(context: Context) {
+public class LuxCaptionProbe(context: Context) {
     private val applicationContext = context.applicationContext ?: context
     private val captioning =
         applicationContext.getSystemService(Context.CAPTIONING_SERVICE) as CaptioningManager
@@ -21,7 +21,7 @@ class LuxCaptionProbe(context: Context) {
             override fun onFontScaleChanged(fontScale: Float) = notifyChanged()
         }
 
-    fun describeCaptions(): IntArray {
+    public fun describeCaptions(): IntArray {
         val style = captioning.userStyle
         var present = 0
         if (style.hasForegroundColor()) present = present or HAS_FOREGROUND
@@ -40,7 +40,7 @@ class LuxCaptionProbe(context: Context) {
         )
     }
 
-    fun startObserving(handle: Long) {
+    public fun startObserving(handle: Long) {
         val alreadyObserving =
             synchronized(lock) {
                 val observing = nativeHandle != 0L
@@ -52,7 +52,7 @@ class LuxCaptionProbe(context: Context) {
         }
     }
 
-    fun stopObserving() {
+    public fun stopObserving() {
         val wasObserving =
             synchronized(lock) {
                 val observing = nativeHandle != 0L
