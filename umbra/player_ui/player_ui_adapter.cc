@@ -69,6 +69,12 @@ ui::VideoFit ToVideoFit(settings::UiVideoFit value) {
   return ui::VideoFit::kContain;
 }
 
+ui::VideoFillMode ToVideoFillMode(settings::UiVideoFillMode value) {
+  return value == settings::UiVideoFillMode::kAmbient
+             ? ui::VideoFillMode::kAmbient
+             : ui::VideoFillMode::kSolid;
+}
+
 ui::TimeMode ToTimeMode(settings::UiTimeMode value) {
   switch (value) {
     case settings::UiTimeMode::kElapsedTotal:
@@ -211,6 +217,9 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.hidden_controls = snapshot.Get(settings::kUiControlsHidden);
   config.control_order = snapshot.Get(settings::kUiControlsOrder);
   config.video_fit = ToVideoFit(snapshot.Get(settings::kUiVideoFit));
+  config.video_fill_mode =
+      ToVideoFillMode(snapshot.Get(settings::kUiVideoFillMode));
+  config.video_fill_color = snapshot.Get(settings::kUiVideoFillColor);
   config.progress_rest =
       ToProgressRest(snapshot.Get(settings::kUiProgressRest));
   config.progress_wake =

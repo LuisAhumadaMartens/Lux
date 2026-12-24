@@ -31,6 +31,7 @@ add_library(antumbra_desktop_ui STATIC
   overlay_builder.cc
   strings.cc
   style.cc
+  system_fallback.cc
   text_shaper.cc
   text_wrap.cc
   "${_font_source}")
@@ -47,7 +48,7 @@ target_link_libraries(antumbra_desktop_ui
     umbra::player
     umbra::ui
     umbra::player_ui
-    umbra::theme
+    umbra::theme_icons
     penumbra::desktop_port
     SDL3::SDL3
     absl::status
