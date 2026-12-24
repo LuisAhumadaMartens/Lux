@@ -27,6 +27,14 @@ class VideoSurface {
   virtual ~VideoSurface() = default;
 };
 
+struct FrameRateRequest {
+  float frames_per_second = 0.0F;
+  bool allow_blanking_switch = false;
+
+  friend bool operator==(const FrameRateRequest&,
+                         const FrameRateRequest&) = default;
+};
+
 struct CodecSetup {
   std::string decoder_name;
   std::string mime;
@@ -81,6 +89,8 @@ class CodecPlatform {
       void* native_window) = 0;
   virtual absl::StatusOr<std::shared_ptr<const VideoSurface>>
   PlaceholderSurface() = 0;
+  virtual void RequestFrameRate(const VideoSurface& surface,
+                                const FrameRateRequest& request) = 0;
 };
 
 }
