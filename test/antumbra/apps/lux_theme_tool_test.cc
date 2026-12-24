@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -425,6 +426,32 @@ TEST_F(ThemeToolTest, StrictAcceptsAContrastWarning) {
             std::string::npos)
       << strict.err;
   EXPECT_EQ(strict.err.find("error"), std::string::npos) << strict.err;
+}
+
+TEST_F(ThemeToolTest, CompileReportsAWarningOnlyAnOptionRaisesOnce) {
+  Edit(manifest_, "set", "/options/dim",
+       Parse(R"({"values":["off","on"],"default":"off",
+                 "tokens":{"on":["tokens/dim.tokens.json"]}})"));
+  std::map<std::string, std::string> colours = PassingColours();
+  colours["color.surface.base"] = Quote("#000000");
+  colours["color.surface.elevated"] = Quote("#000000");
+  theme::ThemeFiles files = Files(colours);
+  files["tokens/dim.tokens.json"] =
+      R"({"color":{"text":{"primary":{"$type":"color","$value":"#767676"}}}})";
+  const std::string folder = Folder("dimmed", files).string();
+  const std::string_view warning = "warning [theme.contrast.warning]";
+  const Outcome checked = Run({"check", folder});
+  ASSERT_EQ(checked.status, kExitOk) << checked.err;
+  EXPECT_EQ(checked.err.find(warning), std::string::npos) << checked.err;
+  const Outcome compiled =
+      Run({"compile", "--strict", folder, "-o", (root_ / "dim.luxc").string()});
+  EXPECT_EQ(compiled.status, kExitOk) << compiled.err;
+  const size_t first = compiled.err.find(warning);
+  ASSERT_NE(first, std::string::npos) << compiled.err;
+  const std::string line =
+      compiled.err.substr(first, compiled.err.find('\n', first) - first);
+  EXPECT_EQ(compiled.err.find(line, first + line.size()), std::string::npos)
+      << compiled.err;
 }
 
 TEST_F(ThemeToolTest, PackIsByteIdenticalAcrossRunsAndPrintsTheDigest) {

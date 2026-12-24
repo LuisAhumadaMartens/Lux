@@ -182,6 +182,13 @@ continues after that `mdat`. A fragment whose data lies before the `moof` is del
 (a new initialisation segment) replaces the tracks, calls `OnStreams` again and puts a `config_change` on the next
 sample of each track.
 
+A file with `mvex` may also list samples in `moov`, as FFmpeg's `frag_keyframe` writes it without `empty_moov`.
+Those samples are the first fragment: they are delivered first, the `moof` boxes follow, and a fragment without
+`tfdt` continues from their end. Their edit lists shift but do not trim, because an edit that covers the `moov`
+samples alone would discard every fragment. The duration comes from `mehd` only, since `mvhd` states the length of
+the `moov` samples. The seek map holds a point at the end of `moov` for time zero, and `Seek` to that point
+delivers the `moov` samples again.
+
 CMAF segments arrive as `styp`, optional `sidx`, `moof` and `mdat`, without `moov`. The HLS and DASH layers call
 `Reset(0)` between segments after the initialisation segment has been parsed. Sample offsets are relative to the
 `moof`, so they do not depend on where the resource starts.
@@ -191,8 +198,8 @@ CMAF segments arrive as `styp`, optional `sidx`, `moof` and `mdat`, without `moo
 - **`sidx`** builds the seek map. The anchor is the end of the box plus `first_offset`, and each reference adds its
   size and duration. References to another `sidx` (hierarchical indexes) are entries too, and the nested index
   replaces them when it is parsed. Only the first reference id that matches a track is used. The map duration is
-  the end of the last reference. Without a `sidx`, a fragmented file reports a map that is not seekable, and the
-  HLS and DASH layers seek by segment.
+  the end of the last reference. Without a `sidx`, a fragmented file with an empty `moov` reports a map that is not
+  seekable, and the HLS and DASH layers seek by segment.
 - **`emsg`** and **`prft`** are described above and reach the output as timed metadata and a producer reference.
 
 ### Timestamps

@@ -4,7 +4,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -27,10 +26,12 @@
 #include <ios>
 #else
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #ifdef __APPLE__
 #include <sys/fcntl.h>
 #else
+#include <SDL3/SDL_stdinc.h>
 #include <fcntl.h>
 #endif
 #endif
@@ -47,12 +48,12 @@ std::optional<SharedBytes> MapFontFile(const std::filesystem::path& path) {
   if (!std::filesystem::is_regular_file(path, error) || error) {
     return std::nullopt;
   }
+#ifdef _WIN32
   const std::uintmax_t size = std::filesystem::file_size(path, error);
   if (error || size == 0 || size > kMaxFontFileBytes) {
     return std::nullopt;
   }
   const auto length = static_cast<std::size_t>(size);
-#ifdef _WIN32
   std::ifstream input(path, std::ios::binary);
   std::vector<std::uint8_t> bytes(length);
   if (!input.read(reinterpret_cast<char*>(bytes.data()),
@@ -65,8 +66,15 @@ std::optional<SharedBytes> MapFontFile(const std::filesystem::path& path) {
   if (file < 0) {
     return std::nullopt;
   }
+  struct stat status{};
+  const bool readable = ::fstat(file, &status) == 0 &&
+                        S_ISREG(status.st_mode) && status.st_size > 0 &&
+                        std::cmp_less_equal(status.st_size, kMaxFontFileBytes);
+  const std::size_t length =
+      readable ? static_cast<std::size_t>(status.st_size) : 0;
   void* const address =
-      ::mmap(nullptr, length, PROT_READ, MAP_PRIVATE, file, 0);
+      readable ? ::mmap(nullptr, length, PROT_READ, MAP_PRIVATE, file, 0)
+               : MAP_FAILED;
   static_cast<void>(::close(file));
   if (address == MAP_FAILED) {
     return std::nullopt;
@@ -302,11 +310,11 @@ std::shared_ptr<const SystemFontProvider> CreateSystemFontProvider() {
     roots.push_back(*windows / "Fonts");
   }
 #else
-  if (const char* const data = std::getenv("XDG_DATA_HOME");
+  if (const char* const data = SDL_getenv("XDG_DATA_HOME");
       data != nullptr && *data != '\0') {
     roots.push_back(std::filesystem::path(data) / "fonts");
   }
-  if (const char* const home = std::getenv("HOME"); home != nullptr) {
+  if (const char* const home = SDL_getenv("HOME"); home != nullptr) {
     roots.push_back(std::filesystem::path(home) / ".local/share/fonts");
   }
   roots.emplace_back("/usr/local/share/fonts");

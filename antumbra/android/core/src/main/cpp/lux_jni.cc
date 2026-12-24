@@ -9,6 +9,9 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
   }
   if (!antumbra::android::InitialiseRuntime(vm, env) ||
       !antumbra::android::RegisterPlayerBindings(env) ||
+      !antumbra::android::RegisterTrackBindings(env) ||
+      !antumbra::android::RegisterAdBindings(env) ||
+      !antumbra::android::RegisterSignalBindings(env) ||
       !antumbra::android::RegisterUiBindings(env)) {
     if (env->ExceptionCheck()) {
       env->ExceptionDescribe();
