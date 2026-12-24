@@ -9,11 +9,14 @@
 #include <utility>
 
 #include "absl/status/status.h"
+#include "penumbra/android/codec_platform.h"
 #include "penumbra/android/output_lease.h"
+#include "penumbra/android/video_output.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace penumbra::android {
 namespace {
@@ -27,10 +30,43 @@ constexpr int64_t kTenths = 10;
 
 }
 
-AndroidVideoSink::AndroidVideoSink(std::unique_ptr<VsyncSource> vsync)
-    : vsync_(std::move(vsync)) {}
+AndroidVideoSink::AndroidVideoSink(std::unique_ptr<VsyncSource> vsync,
+                                   std::shared_ptr<AndroidVideoOutput> output)
+    : vsync_(std::move(vsync)), output_(std::move(output)) {}
 
 AndroidVideoSink::~AndroidVideoSink() { (void)AndroidVideoSink::Stop(); }
+
+void AndroidVideoSink::SetVideoInfo(const VideoInfo& info) {
+  {
+    const std::scoped_lock lock(mutex_);
+    content_rate_ = info.frame_rate;
+  }
+  RequestFrameRate();
+}
+
+void AndroidVideoSink::SetDisplaySettings(const DisplaySettings& display) {
+  {
+    const std::scoped_lock lock(mutex_);
+    rate_match_ = display.rate_match;
+  }
+  RequestFrameRate();
+}
+
+void AndroidVideoSink::RequestFrameRate() {
+  FrameRateRequest request;
+  {
+    const std::scoped_lock lock(mutex_);
+    if (frames_ != nullptr && rate_match_ != DisplayRateMatch::kOff &&
+        content_rate_.is_positive()) {
+      request = {
+          .frames_per_second = static_cast<float>(
+              static_cast<double>(content_rate_.numerator()) /
+              static_cast<double>(content_rate_.denominator())),
+          .allow_blanking_switch = rate_match_ == DisplayRateMatch::kAlways};
+    }
+  }
+  output_->RequestFrameRate(request);
+}
 
 absl::Status AndroidVideoSink::Start(std::shared_ptr<VideoFrameSource> frames) {
   if (frames == nullptr) {
@@ -48,13 +84,15 @@ absl::Status AndroidVideoSink::Start(std::shared_ptr<VideoFrameSource> frames) {
     interval_count_ = 0;
     previous_frame_ns_ = 0;
   }
-  const absl::Status started =
+  absl::Status started =
       vsync_->Start([this](int64_t frame_time_ns) { OnVsync(frame_time_ns); });
   if (!started.ok()) {
     const std::scoped_lock lock(mutex_);
     frames_.reset();
+    return started;
   }
-  return started;
+  RequestFrameRate();
+  return absl::OkStatus();
 }
 
 absl::Status AndroidVideoSink::SetBounds(OutputBounds bounds) {
@@ -72,6 +110,9 @@ absl::Status AndroidVideoSink::Stop() {
     stopped_ = true;
     frames = std::move(frames_);
     frames_.reset();
+  }
+  if (frames != nullptr) {
+    RequestFrameRate();
   }
   return absl::OkStatus();
 }

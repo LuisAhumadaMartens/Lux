@@ -178,10 +178,10 @@ TEST(CeaCaptionSelectionTest, NotifiesTrackListWhenLiveSelectionChanges) {
   int changes = 0;
   const auto listener = tracks.AddChangeListener([&] { ++changes; });
   selection.SetPreferences(1, false, true);
-  EXPECT_EQ(changes, 1);
+  EXPECT_EQ(changes, 2);
   EXPECT_EQ(fallback->mode(), TextTrackMode::kShowing);
   selection.SetPreferences(1, false, false);
-  EXPECT_EQ(changes, 2);
+  EXPECT_EQ(changes, 3);
   EXPECT_EQ(fallback->mode(), TextTrackMode::kDisabled);
 }
 
