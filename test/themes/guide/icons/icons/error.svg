@@ -1,0 +1,5 @@
+<svg viewBox="0 0 24 24">
+  <circle id="ring" cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/>
+  <rect id="stem" x="11" y="6" width="2" height="8" data-token="color.accent.played"/>
+  <circle id="point" cx="12" cy="17" r="1.25" data-token="color.accent.played"/>
+</svg>

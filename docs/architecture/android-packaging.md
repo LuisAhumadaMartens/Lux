@@ -203,7 +203,7 @@ The `android-aar` job fails when `lux-core-release.aar` exceeds the `size-androi
 
 ## What is not here yet
 
-- JNI bindings for tracks, text tracks, ads, timed metadata, the UI view model and surfaces; see [Android JNI bindings](android-jni.md).
+- JNI bindings for tracks, text tracks, ads, timed metadata, the UI theme sections and surfaces; see [Android JNI bindings](android-jni.md).
 - A Penumbra Android port: the build uses `LUX_PORT=none` until MediaCodec and AudioTrack land
   ([ADR-0044](../adr/0044-use-surfaceview-java-mediacodec-and-audiotrack-on-android.md)).
 - Code in `:compose` and `:ima`.

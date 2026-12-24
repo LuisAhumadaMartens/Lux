@@ -68,6 +68,13 @@ TEST(FontSfntTest, ReadsTheTableDirectoryOfAnSfnt) {
   EXPECT_FALSE(Has(directory->tags, "fpgm"));
 }
 
+TEST(FontSfntTest, CountsTheTableLengthsAWoff2HeaderUnderstates) {
+  const std::optional<FontDirectory> directory =
+      ReadFontDirectory(Woff2WithDirectory(1));
+  ASSERT_TRUE(directory.has_value());
+  EXPECT_EQ(directory->unpacked_bytes, 32U + 16U + 128U);
+}
+
 TEST(FontSfntTest, ReportsHintingTables) {
   const std::optional<FontDirectory> directory = ReadFontDirectory(
       TrueTypeFont(FontSpec{.glyphs = 2, .hinting_tables = true}));
