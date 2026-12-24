@@ -22,7 +22,6 @@ namespace antumbra::android {
 
 namespace {
 
-constexpr int kMaxSizedAttempts = 4;
 constexpr jsize kEntryLongCount = 6;
 constexpr jsize kEntryDoubleCount = 2;
 constexpr jsize kStatisticsLongCount = 11;
@@ -316,26 +315,6 @@ jboolean SeekFlag(JNIEnv* env, jclass, jlong handle, jdouble value) {
     return JNI_FALSE;
   }
   return flag != 0 ? JNI_TRUE : JNI_FALSE;
-}
-
-template <typename Call>
-jbyteArray ReadSized(JNIEnv* env, Call call) {
-  std::string buffer;
-  for (int attempt = 0; attempt < kMaxSizedAttempts; ++attempt) {
-    std::size_t size = buffer.size();
-    const lux_status status =
-        call(buffer.empty() ? nullptr : buffer.data(), &size);
-    if (status == LUX_STATUS_OK) {
-      return NewBytes(env, buffer.data(), size);
-    }
-    if (status != LUX_STATUS_BUFFER_TOO_SMALL) {
-      ThrowStatus(env, status);
-      return nullptr;
-    }
-    buffer.assign(size, '\0');
-  }
-  ThrowStatus(env, LUX_STATUS_BUFFER_TOO_SMALL);
-  return nullptr;
 }
 
 template <lux_status (*Call)(lux_handle, char*, std::size_t*)>

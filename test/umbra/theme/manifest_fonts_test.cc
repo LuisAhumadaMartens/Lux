@@ -139,6 +139,24 @@ TEST(ManifestFontsTest, KeysAreNamesAndNeverTheFontKeywords) {
   }
 }
 
+TEST(ManifestFontsTest, AnEmptyFeatureListIsAccepted) {
+  EXPECT_FALSE(
+      HasErrors(ValidateHarbour({{"set", "/fonts/text/features", "[]"}})));
+}
+
+TEST(ManifestFontsTest, TheFamilyNameLimitCountsCharactersNotBytes) {
+  std::string longest;
+  for (int index = 0; index < 64; ++index) {
+    longest += "\u5b57";
+  }
+  EXPECT_FALSE(HasErrors(ValidateHarbour(
+      {{"set", "/fonts/text/family", absl::StrCat("\"", longest, "\"")}})));
+  EXPECT_TRUE(
+      HasRule(ValidateHarbour({{"set", "/fonts/text/family",
+                                absl::StrCat("\"", longest, "\u5b57\"")}}),
+              "theme.font.family"));
+}
+
 TEST(ManifestFontsTest, RangesFeaturesAndMembersAreChecked) {
   EXPECT_FALSE(HasErrors(ValidateHarbour(
       {{"set", "/fonts/text/unicodeRanges", R"(["U+0041","U+1F600-1F64F"])"},

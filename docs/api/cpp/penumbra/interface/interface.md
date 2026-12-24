@@ -21,6 +21,8 @@ Version 30 adds `SubtitleCharsetConverter` and `Port::GetSubtitleCharsetConverte
 Version 31 adds `Port::SetVideoOutput` and `VideoFrameSource::TakeDueFrameAhead`, with which an embedder gives the port its video window.
 Version 32 adds `VideoFit` and `DisplaySettings::fit`, the value of the setting `ui.video.fit` that a presenter applies to the picture.
 Version 35 adds `PlaybackRateSupport` and `PortLimits::playback_rates`.
+
+Version 37 adds `VideoFill`, `VideoColour` and `DisplaySettings::fill`, the solid fill that a presenter draws where the picture does not, and `FrameSampling` with `VideoSink::GetFrameSampling` and `PlaybackSnapshot::frame_sampling`, the port capability that tells Umbra whether it can read the presented picture back.
 PlayerConfig::api_version, UrlPlayerConfig::api_version and PortLimits::api_version must equal it, and a port rejects a mismatch with
 `kInvalidArgument` instead of guessing a compatible layout. A source-incompatible change, such as a new pure
 virtual method, changed ownership or thread semantics, or a changed enumerator meaning, increments it. There is

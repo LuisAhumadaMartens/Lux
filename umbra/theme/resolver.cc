@@ -23,10 +23,12 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/default_icons.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/manifest.h"
+#include "umbra/theme/options.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
@@ -123,6 +125,7 @@ class Loader {
     ReadOptions(manifest);
     ReadSettings(manifest);
     ReadRouteControls(manifest);
+    ReadFontKeys(manifest);
     if (const base::JsonValue::Object* filters =
             AsObject(Member(manifest, "filters"))) {
       data_->filters = *filters;
@@ -221,6 +224,15 @@ class Loader {
     }
   }
 
+  void ReadFontKeys(const base::JsonValue::Object& manifest) {
+    if (const base::JsonValue::Object* fonts =
+            AsObject(Member(manifest, "fonts"))) {
+      for (const base::JsonMember& font : *fonts) {
+        data_->font_keys.insert(font.key);
+      }
+    }
+  }
+
   void ReadRouteControls(const base::JsonValue::Object& manifest) {
     const base::JsonValue::Object* routes =
         AsObject(Member(manifest, "routeControls"));
@@ -282,6 +294,17 @@ class Loader {
   std::vector<Diagnostic>* diagnostics_;
   bool ok_ = true;
 };
+
+OptionDeclarations Declarations(const ThemeData& data) {
+  OptionDeclarations declared;
+  for (const auto& [name, option] : data.options) {
+    declared.emplace(
+        name,
+        DeclaredOption{.values = {option.values.begin(), option.values.end()},
+                       .default_value = option.default_value});
+  }
+  return declared;
+}
 
 std::string DescribeContexts(const Contexts& contexts) {
   return absl::StrCat("scheme=", contexts.scheme,
@@ -419,38 +442,9 @@ class Resolution {
   }
 
   void ReadOptions() {
-    std::map<std::string, std::string> given;
-    std::set<std::string> repeated;
-    for (const std::string& entry : selection_->options) {
-      const size_t split = entry.find('=');
-      if (split == std::string::npos || split == 0) {
-        Error(
-            "theme.option.entry", entry,
-            absl::StrCat("the option entry \"", entry, "\" is not name=value"));
-        continue;
-      }
-      const std::string name = entry.substr(0, split);
-      if (!given.emplace(name, entry.substr(split + 1)).second) {
-        repeated.insert(name);
-      }
-    }
-    for (const auto& [name, option] : data_->options) {
-      if (repeated.contains(name)) {
-        Error("theme.option.duplicate", name,
-              absl::StrCat("the option ", name, " is given more than once"));
-        continue;
-      }
-      const auto value = given.find(name);
-      if (value == given.end()) {
-        options_[name] = option.default_value;
-      } else if (option.values.contains(value->second)) {
-        options_[name] = value->second;
-      } else {
-        Error("theme.option.value", name,
-              absl::StrCat("\"", value->second,
-                           "\" is not a value of the option ", name));
-      }
-    }
+    ok_ = ChooseOptions(Declarations(*data_), selection_->options, options_,
+                        *diagnostics_) &&
+          ok_;
   }
 
   void CheckContexts() {
@@ -560,7 +554,8 @@ class Resolution {
       }
       overrides_.push_back(std::move(*parsed));
       if (const std::optional<std::string> problem = TokenValueProblem(
-              name, *type, &overrides_.back(), contract_->max_transition_ms)) {
+              name, *type, &overrides_.back(), contract_->max_transition_ms,
+              data_->font_keys)) {
         Error("theme.override.value", name, absl::StrCat(name, ": ", *problem));
         continue;
       }
@@ -707,8 +702,9 @@ class Resolution {
     if (!substituted) {
       return;
     }
-    if (const std::optional<std::string> problem = TokenValueProblem(
-            name, type, &candidate.value, contract_->max_transition_ms)) {
+    if (const std::optional<std::string> problem =
+            TokenValueProblem(name, type, &candidate.value,
+                              contract_->max_transition_ms, data_->font_keys)) {
       Error("theme.token.value", name, absl::StrCat(name, ": ", *problem));
       return;
     }
@@ -780,7 +776,7 @@ class Resolution {
     const std::optional<double> amount =
         object == nullptr ? std::nullopt : AsNumber(Member(*object, "value"));
     if (TokenValueProblem(member, "dimension", &value,
-                          contract_->max_transition_ms)
+                          contract_->max_transition_ms, data_->font_keys)
             .has_value() ||
         !amount.has_value() || *amount <= 0) {
       Error("theme.route.type", member,
@@ -904,13 +900,17 @@ bool LoadDecorations(ThemeData& data, const base::JsonValue::Object& manifest,
   return accepted;
 }
 
+std::vector<std::string> DensitiesOf(const ThemeData& data) {
+  const auto found = data.contract.token_contexts.find("density");
+  if (found == data.contract.token_contexts.end()) {
+    return {};
+  }
+  return {found->second.begin(), found->second.end()};
+}
+
 std::vector<Contexts> EveryContext(const ThemeData& data) {
   std::vector<Contexts> all;
-  std::vector<std::string> densities;
-  if (const auto found = data.contract.token_contexts.find("density");
-      found != data.contract.token_contexts.end()) {
-    densities.assign(found->second.begin(), found->second.end());
-  }
+  const std::vector<std::string> densities = DensitiesOf(data);
   for (const std::string& scheme : data.schemes) {
     for (const bool high_contrast : {false, true}) {
       for (const std::string& density : densities) {
@@ -986,8 +986,16 @@ std::shared_ptr<const ResolvedTheme> ThemeResolver::Resolve(
 
 const LayoutSet& ThemeResolver::Layouts() const { return data_->layouts; }
 
+OptionDeclarations ThemeResolver::Options() const {
+  return Declarations(*data_);
+}
+
 const std::vector<std::string>& ThemeResolver::Schemes() const {
   return data_->schemes;
+}
+
+std::vector<std::string> ThemeResolver::Densities() const {
+  return DensitiesOf(*data_);
 }
 
 bool ThemeResolver::Select(const Selection& selection,
