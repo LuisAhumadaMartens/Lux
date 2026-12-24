@@ -15,11 +15,11 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-class LuxCapabilityProbe internal constructor(
+public class LuxCapabilityProbe internal constructor(
     context: Context,
     private val snapshotOverride: (() -> String)?,
 ) {
-    constructor(context: Context) : this(context, null)
+    public constructor(context: Context) : this(context, null)
 
     private val applicationContext = context.applicationContext ?: context
     private val displays =
@@ -47,7 +47,7 @@ class LuxCapabilityProbe internal constructor(
                 checkForChange()
         }
 
-    fun describeDecoders(): ByteArray {
+    public fun describeDecoders(): ByteArray {
         val report = StringBuilder()
         for (info in codecInfos()) {
             if (info.isEncoder || isAlias(info)) {
@@ -68,10 +68,10 @@ class LuxCapabilityProbe internal constructor(
         return report.toString().toByteArray(Charsets.UTF_8)
     }
 
-    fun describeDevice(): ByteArray =
+    public fun describeDevice(): ByteArray =
         "${Build.VERSION.SDK_INT}\t${Build.MODEL.replace('\t', ' ')}".toByteArray(Charsets.UTF_8)
 
-    fun videoSupport(
+    public fun videoSupport(
         decoder: ByteArray,
         mime: ByteArray,
         width: Int,
@@ -113,7 +113,7 @@ class LuxCapabilityProbe internal constructor(
         return bits
     }
 
-    fun describeDisplay(): IntArray {
+    public fun describeDisplay(): IntArray {
         val display = displays.getDisplay(Display.DEFAULT_DISPLAY) ?: return intArrayOf(0, 0)
         @Suppress("DEPRECATION")
         val hdrTypes = display.hdrCapabilities?.supportedHdrTypes ?: IntArray(0)
@@ -130,7 +130,7 @@ class LuxCapabilityProbe internal constructor(
         return report.toIntArray()
     }
 
-    fun describeAudioOutput(): IntArray {
+    public fun describeAudioOutput(): IntArray {
         val outputs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
         val channels = outputs.flatMap { it.channelCounts.asList() }.maxOrNull() ?: 0
         val encodings = outputs.flatMap { it.encodings.asList() }.distinct().sorted()
@@ -138,7 +138,7 @@ class LuxCapabilityProbe internal constructor(
     }
 
     @Synchronized
-    fun startObserving(handle: Long) {
+    public fun startObserving(handle: Long) {
         val alreadyObserving = nativeHandle != 0L
         nativeHandle = handle
         if (alreadyObserving) {
@@ -151,7 +151,7 @@ class LuxCapabilityProbe internal constructor(
     }
 
     @Synchronized
-    fun stopObserving() {
+    public fun stopObserving() {
         if (nativeHandle == 0L) {
             return
         }
