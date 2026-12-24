@@ -14045,6 +14045,7 @@ TEST(AdaptiveSourceRestartTest, ARestartThatBeginsAfterThePeriodEndIsRefused) {
   AudioRestartFixture audio;
   ASSERT_TRUE(audio.Ready());
   ASSERT_TRUE(audio.Open());
+  ASSERT_TRUE(audio.PlayFirstSegments());
 
   ASSERT_TRUE(audio.fixture.SelectAudio("dash/a-es/a-es"));
   EXPECT_FALSE(audio.fixture.Restart(kAudioPipelineTrackId, 8001, 8021));
