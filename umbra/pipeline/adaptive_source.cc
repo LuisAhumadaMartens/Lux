@@ -5197,7 +5197,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
           *outputs_.at(index),
           demux::TsDemuxerOptions{.program_number = 0,
                                   .extract_captions = true,
-                                  .probe_duration = false});
+                                  .probe_duration = false,
+                                  .start_at_zero = false});
       ts_demuxers_.at(index) = ts.get();
       demuxers_.at(index) = std::move(ts);
       keeps_streams_.at(index) = true;
