@@ -135,6 +135,36 @@ A call that the engine rejects throws a `LuxError`. Playback failures arrive as 
 `mediaError()`, which returns a `LuxMediaError` with the `MediaError` code (1 to 4) and the engine's message, which
 names the catalogue code, such as `LUX-1006`. Look that code up in the [error catalogue](../reference/error-catalogue.md).
 
+## Observe state in SwiftUI
+
+`player.state` is a `LuxPlayerState`, an `@Observable` object with one property for each value of the media element,
+such as `isPaused`, `currentTime`, `duration`, `volume` and the track lists. A SwiftUI view updates when a property it
+reads changes, so a view that reads only `isMuted` is left alone while `currentTime` advances. Pass the state to the
+views that show it and keep the player with whatever owns playback:
+
+```swift title="tools/apple/swiftpm-consumer/Tests/LuxConsumerTests/StateExample.swift"
+import LuxConsumer
+import SwiftUI
+
+struct PlaybackStatus: View {
+    let state: LuxPlayerState
+
+    var body: some View {
+        HStack {
+            Image(systemName: state.isPaused ? "pause.fill" : "play.fill")
+            if state.duration.isFinite {
+                ProgressView(value: min(state.currentTime, state.duration), total: state.duration)
+            }
+        }
+    }
+}
+```
+
+The state is read-only. Change the player through its methods and the state follows: a call that changes a value
+updates it before returning, and changes that come from the engine arrive with its events. `currentTime` therefore moves
+once per `timeupdate` event; read `player.currentTime` to sample the position at any moment. `close()` returns the state
+to that of an empty media element.
+
 ## Read tracks and statistics
 
 `audioTracks`, `videoTracks`, `textTracks` and `statistics` return `Sendable` value snapshots, so they can be passed to
