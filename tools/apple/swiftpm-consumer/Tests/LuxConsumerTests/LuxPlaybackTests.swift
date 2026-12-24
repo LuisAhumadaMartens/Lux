@@ -147,6 +147,34 @@ final class LuxPlaybackTests: XCTestCase {
         XCTAssertNil(picture.superlayer)
     }
 
+    func testSystemIntegrationFollowsARealPlayer() async throws {
+        let (server, address) = try await startServer()
+        defer { server.stop() }
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let host = CALayer()
+        host.bounds = CGRect(x: 0, y: 0, width: 320, height: 180)
+        try player.setVideoOutput(host)
+        let transport = LuxPlayerTransport(player: player)
+        XCTAssertNil(transport.snapshot())
+
+        try await player.load(address)
+
+        let loaded = try XCTUnwrap(transport.snapshot())
+        XCTAssertEqual(loaded.duration, try player.duration)
+        XCTAssertFalse(loaded.playing)
+        XCTAssertFalse(loaded.inAdBreak)
+        XCTAssertEqual(loaded.seekable?.upperBound, try player.duration)
+
+        transport.play()
+        try await wait { try player.currentTime > 0 }
+        XCTAssertEqual(transport.snapshot()?.playing, true)
+        transport.pause()
+        XCTAssertEqual(transport.snapshot()?.playing, false)
+        transport.seek(to: 0)
+        try await wait { try !player.isSeeking && player.currentTime == 0 }
+    }
+
     func testTheVideoViewShowsThePictureAndFollowsItsSize() async throws {
         let (server, address) = try await startServer()
         defer { server.stop() }

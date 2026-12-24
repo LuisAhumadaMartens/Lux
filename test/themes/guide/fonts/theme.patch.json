@@ -1,0 +1,27 @@
+{
+  "id": "cat.example.theme.fonts",
+  "name": "Font example",
+  "fonts": {
+    "hebrew": {
+      "family": "Noto Sans Hebrew",
+      "licence": "OFL-1.1",
+      "licenceFile": "fonts/ofl.txt",
+      "unicodeRanges": ["U+0590-05FF"],
+      "faces": [
+        {
+          "file": "fonts/hebrew.ttf",
+          "weight": 400,
+          "style": "normal"
+        }
+      ]
+    }
+  },
+  "tokens": {
+    "base": [
+      "tokens/primitives.tokens.json",
+      "tokens/semantic.tokens.json",
+      "tokens/components.tokens.json",
+      "tokens/type.tokens.json"
+    ]
+  }
+}
