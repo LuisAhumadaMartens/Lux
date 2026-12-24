@@ -279,6 +279,26 @@ test("draws theme icons as SVG elements", { skip }, async () => {
   });
 });
 
+test("draws a surface's decoration along the top of its region", { skip }, async () => {
+  const decorations = (tab) => tab.evaluate(() => [...globalThis.fixture.element.shadowRoot.querySelectorAll(".decoration")]
+    .map((node) => {
+      const region = node.parentElement.getBoundingClientRect();
+      const picture = node.firstElementChild.getBoundingClientRect();
+      return {
+        region: node.parentElement.dataset.region,
+        spans: Math.round(picture.width) === Math.round(region.width),
+        top: Math.round(picture.top - region.top),
+        height: Math.round(picture.height),
+      };
+    }));
+  await withPlayer({ settings: { "ui.theme.id": EDGE } }, async (tab) => {
+    assert.deepEqual(await decorations(tab), [{ region: "bottom", spans: true, top: 0, height: 4 }]);
+  });
+  await withPlayer({}, async (tab) => {
+    assert.deepEqual(await decorations(tab), []);
+  });
+});
+
 test("renders every official theme under a strict content security policy", { skip }, async () => {
   for (const settings of [{}, { "ui.theme.id": INLINE }, { "ui.theme.id": EDGE }]) {
     await withPlayer({ path: "/strict", settings }, async (tab) => {

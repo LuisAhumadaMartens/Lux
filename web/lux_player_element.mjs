@@ -395,6 +395,21 @@ video, canvas, .poster {
 .root[data-motion="reduced"] .region {
   transition: none;
 }
+.region[data-decorated]:is([data-region="bottom"], [data-region="edge"]) {
+  position: relative;
+}
+.decoration {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+.decoration svg {
+  display: block;
+  width: 100%;
+  fill: currentcolor;
+}
 .row > [part~="time-secondary"]:empty {
   display: none;
 }
@@ -1352,6 +1367,7 @@ export class LuxPlayerElement extends HTMLElement {
       if (node === null) {
         continue;
       }
+      this.#decorateRegion(node, surface === null ? undefined : surfaces[surface]?.decoration);
       let colour = surface === null ? null : surfaceColor(surfaces[surface]);
       if (colour !== null && pageTokens) {
         colour = "var(--lux-color-surface-scrim)";
@@ -1362,6 +1378,20 @@ export class LuxPlayerElement extends HTMLElement {
         node.style.setProperty("background-color", colour);
       }
     }
+  }
+
+  #decorateRegion(region, name) {
+    region.querySelector(":scope > .decoration")?.remove();
+    region.removeAttribute("data-decorated");
+    const drawing = name === undefined ? undefined : this.#sections.theme_icons?.decorations?.[name];
+    const picture = themeIcon(this.ownerDocument, drawing);
+    if (picture === null) {
+      return;
+    }
+    picture.setAttribute("preserveAspectRatio", "none");
+    picture.style.setProperty("height", `${drawing.view_box[3]}px`);
+    region.setAttribute("data-decorated", "");
+    region.prepend(element("div", { class: "decoration", "aria-hidden": "true" }, [picture]));
   }
 
   #applyThemeLayout() {
@@ -1923,7 +1953,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("layout")) {
       this.#applyThemeLayout();
     }
-    if (dirty.has("layout") || dirty.has("theme_surfaces")) {
+    if (dirty.has("layout") || dirty.has("theme_surfaces") || dirty.has("theme_icons")) {
       this.#applySurfaces();
     }
     if (dirty.has("modes")) {

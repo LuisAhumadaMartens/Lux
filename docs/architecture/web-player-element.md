@@ -96,7 +96,7 @@ written as text, so a page can use `style-src 'self'`. A page that runs the Wasm
 | --- | --- |
 | `theme_tokens` | One `--lux-*` custom property per token, in a constructed style sheet adopted by the shadow root, under `:host`. |
 | `theme_icons` | SVG elements built from the drawing. Only listed element and attribute names are copied, and token paints become `var(--lux-…)` references. An icon the theme does not draw keeps the shared image. |
-| `theme_surfaces` | The background of each region that names a surface. A glass surface is painted with its fallback colour. |
+| `theme_surfaces` | The background of each region that names a surface. A glass surface is painted with its fallback colour. A decoration that the surface names is stretched along the top of the region, at the height of its view box. |
 | `layout` | A `.region` per region and a flex row per row, with one growing item. Controls go into the slots the layout lists them in. |
 | `progress` | The time mode. A layout with both time items splits the two clocks. |
 
@@ -116,8 +116,7 @@ The `title` item of a layout is a `title` slot for the application's own content
 picture-in-picture buttons sit before the last `trailing` slot, or at the end of the last row when the layout has
 none. A control that the layout does not place is kept out of sight.
 
-The element does not yet draw decorations or play theme animations, and the time display has no click that changes
-the time mode.
+The element does not yet play theme animations, and the time display has no click that changes the time mode.
 
 Captions are not a section. The element creates a [caption layer](web-caption-layer.md) over the `captions` part when
 it creates the UI, with a `LuxCaptions` source from `captionsFactory` (a seam like `uiFactory`; a player without the
