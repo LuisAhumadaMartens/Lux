@@ -541,10 +541,21 @@ TEST_F(VastWindowConformance,
   ASSERT_TRUE(PumpUntil([this] { return !AdActive(); }));
   ASSERT_NO_FATAL_FAILURE(Click(umbra::ui::ControlId::kFullscreen));
   static_cast<void>(SDL_SyncWindow(window));
-  ASSERT_TRUE(PumpUntil([this, window, windowed_width] {
+  const bool restored = PumpUntil([this, window, windowed_width] {
     return LayoutFills(window) &&
            CurrentLayout().viewport.width == windowed_width;
-  }));
+  });
+  int width = 0;
+  int height = 0;
+  static_cast<void>(SDL_GetWindowSizeInPixels(window, &width, &height));
+  ASSERT_TRUE(restored) << "fullscreen "
+                        << ((SDL_GetWindowFlags(window) &
+                             SDL_WINDOW_FULLSCREEN) != 0)
+                        << ", window " << width << "x" << height
+                        << " pixels, viewport "
+                        << CurrentLayout().viewport.width << "x"
+                        << CurrentLayout().viewport.height
+                        << ", windowed width " << windowed_width;
   const double content = player_->current_time();
   EXPECT_TRUE(PumpUntil(
       [this, content] { return player_->current_time() > content + 0.1; }));
