@@ -6,6 +6,9 @@ The Kotlin SDK reaches Umbra through one boundary: the public C ABI in `umbra/c_
 fbjni dependency and adds no behaviour of its own. Each native method forwards to one `lux_*` function and turns a
 failed status into a Kotlin exception.
 
+The coroutine, lifecycle and typed settings surface above these calls is described in
+[Android Kotlin SDK](android-sdk.md).
+
 ## Registration
 
 `JNI_OnLoad` caches the `JavaVM`, the `LuxException` class and constructor, and `Runnable.run`, then registers
