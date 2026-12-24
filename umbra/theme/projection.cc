@@ -41,8 +41,10 @@ base::JsonValue Flag(bool flag) { return base::JsonValue{.value = flag}; }
 
 base::JsonValue Number(double number) {
   std::array<char, 40> buffer{};
-  const double rounded =
-      (std::round(number * kNumberScale) / kNumberScale) + 0.0;
+  const double scaled = number * kNumberScale;
+  const double rounded = std::isfinite(scaled)
+                             ? (std::round(scaled) / kNumberScale) + 0.0
+                             : number;
   const auto encoded =
       std::to_chars(buffer.data(), std::to_address(buffer.end()), rounded);
   const std::string_view literal(buffer.data(), encoded.ptr);

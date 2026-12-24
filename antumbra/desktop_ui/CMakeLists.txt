@@ -49,6 +49,7 @@ target_link_libraries(antumbra_desktop_ui
     umbra::ui
     umbra::player_ui
     umbra::theme_icons
+    umbra::theme_runtime
     penumbra::desktop_port
     SDL3::SDL3
     absl::status

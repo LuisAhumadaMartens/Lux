@@ -397,6 +397,8 @@ TEST(CompiledThemeFormatTest, ABodyMayNotNameAnAbsentPartOrGrowUnbounded) {
   EXPECT_FALSE(read(large, {0}, {0, 0}));
   EXPECT_FALSE(read("{}", {1}, {0}));
   EXPECT_FALSE(read("{}", {0}, {1}));
+  EXPECT_TRUE(read("", {0, 0, 0, 0, 0, 0, 0, 0}, {0}));
+  EXPECT_FALSE(read("", {0, 0, 0, 0, 0, 0, 0, 0, 0}, {0}));
 }
 
 TEST(CompiledThemeFormatTest, AnAxisNeedsBetweenOneAndEightValues) {
