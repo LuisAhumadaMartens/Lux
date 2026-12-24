@@ -474,6 +474,61 @@ TEST_F(ChainTest, ADecoderTheChainLeftStaysExcluded) {
   EXPECT_EQ(factory_.CreationAttempts("a"), 1U);
 }
 
+TEST_F(ChainTest, AStreamTheLastDecoderRefusesLaterIsUnsupported) {
+  factory_.AddCandidate(Candidate("a"), NoOutput());
+  factory_.AddCandidate(Candidate("b"), NoOutput());
+  Create();
+  Grant("a", 2);
+  Write({Sample(0, true)});
+  Fail("a", Failure(absl::StatusCode::kDataLoss, RecoveryHint::kTransient));
+  Grant("b", 2);
+  Fail("b", Failure(absl::StatusCode::kUnimplemented, RecoveryHint::kFatal));
+  ASSERT_EQ(sink_->Errors().size(), 1U);
+  EXPECT_EQ(sink_->Errors()[0].status.code(), absl::StatusCode::kUnimplemented);
+  EXPECT_EQ(sink_->Errors()[0].category, PortErrorCategory::kCapability);
+  EXPECT_EQ(sink_->Errors()[0].recovery, RecoveryHint::kFatal);
+}
+
+TEST_F(ChainTest, ARefusalBeforeTheLastDecoderFailsIsNotUnsupported) {
+  factory_.AddCandidate(Candidate("a"), NoOutput());
+  factory_.AddCandidate(Candidate("b"), NoOutput());
+  Create();
+  Grant("a", 2);
+  Write({Sample(0, true)});
+  Fail("a", Failure(absl::StatusCode::kUnimplemented, RecoveryHint::kFatal));
+  Grant("b", 2);
+  Fail("b");
+  ASSERT_EQ(sink_->Errors().size(), 1U);
+  EXPECT_EQ(sink_->Errors()[0].status.code(), absl::StatusCode::kInternal);
+  EXPECT_EQ(sink_->Errors()[0].category, PortErrorCategory::kDecode);
+}
+
+TEST_F(ChainTest, ARefusalIsUnsupportedWithFallbackDisabled) {
+  settings_.fallback_enabled = false;
+  factory_.AddCandidate(Candidate("a"), NoOutput());
+  factory_.AddCandidate(Candidate("b"));
+  Create();
+  Grant("a", 2);
+  Write({Sample(0, true)});
+  Fail("a", Failure(absl::StatusCode::kUnimplemented, RecoveryHint::kFatal));
+  ASSERT_EQ(sink_->Errors().size(), 1U);
+  EXPECT_EQ(sink_->Errors()[0].status.code(), absl::StatusCode::kUnimplemented);
+  EXPECT_EQ(sink_->Errors()[0].category, PortErrorCategory::kCapability);
+  EXPECT_EQ(factory_.CreationAttempts("b"), 0U);
+}
+
+TEST_F(ChainTest, ARefusedWriteByEveryDecoderIsUnsupported) {
+  factory_.AddCandidate(
+      Candidate("a"),
+      WriteFails(absl::UnimplementedError("no such format"), 1));
+  Create();
+  Grant("a", 2);
+  Write({Sample(0, true)});
+  ASSERT_EQ(sink_->Errors().size(), 1U);
+  EXPECT_EQ(sink_->Errors()[0].status.code(), absl::StatusCode::kUnimplemented);
+  EXPECT_EQ(sink_->Errors()[0].category, PortErrorCategory::kCapability);
+}
+
 TEST_F(ChainTest, SynchronousWriteFailureBeforeOutputFallsBack) {
   factory_.AddCandidate(Candidate("a"),
                         WriteFails(absl::InternalError("bad write"), 1));
