@@ -10,7 +10,7 @@ dependency rule and the vcpkg baseline apply to Android exactly as they do to ev
 
 | Module | Artefact | Content |
 |--------|----------|---------|
-| `:core` | `cat.lux:lux-core` | The native library `liblux.so` for every ABI, `libc++_shared.so`, the Kotlin entry point `cat.lux.core.Lux` and the consumer R8 rules |
+| `:core` | `cat.lux:lux-core` | The native library `liblux.so` for every ABI, `libc++_shared.so`, the Kotlin entry points `cat.lux.core.Lux` and `cat.lux.core.LuxPlayer`, the JNI layer ([Android JNI bindings](android-jni.md)) and the consumer R8 rules |
 | `:compose` | `cat.lux:lux-compose` | Compose UI renderer; depends on `:core`. No code yet |
 | `:ima` | `cat.lux:lux-ima` | Google IMA ad provider; depends on `:core`. No code yet |
 | `:sample` | none | The reference embedder in [`antumbra/apps/android-sample`](../../antumbra/apps/android-sample), built with R8 enabled |
@@ -106,7 +106,7 @@ python3 tools/android/check_elf_alignment.py path/to/lux-core-release.aar \
 
 ## Consumer R8 rules
 
-`core/consumer-rules.pro` is packaged into the AAR. It keeps every `native` method name under `cat.lux` and the
+`core/consumer-rules.pro` is packaged into the AAR. It keeps every `native` method name under `cat.lux`, the `LuxNative` class, the `LuxException(int)` constructor and the
 public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still resolves its JNI symbols.
 
 ## Continuous integration
@@ -126,7 +126,14 @@ Engine changes (`umbra/`, `penumbra/interface/`, `cmake/`, `vcpkg.json`) also ru
 engine change can break the Android build. Requiring `android-ok` in the branch ruleset is a maintainer step, as
 for `apple-ok` in [process.md](../process.md).
 
-Gradle's distribution and downloaded dependencies share each build job's vcpkg cache, which only `main` saves. The NDK is not cached, because the runner image already carries the pinned version and `sdkmanager` installs it
+Gradle's distribution and downloaded dependencies share each build job's vcpkg cache, which only `main` saves.
+The cache key holds one hash of the vcpkg inputs and another of the Gradle files. A branch that changes only Gradle
+files restores the newest cache of the same job and vcpkg inputs, so it downloads only what it adds. Maven Central
+limits how fast shared runners may download, so both build jobs run Gradle through `tools/android/retry_gradle.py`.
+It repeats a build that failed with HTTP 429 or a server error after 30, 60, 120 and 240 seconds. Other failures
+end the job at once.
+
+The NDK is not cached, because the runner image already carries the pinned version and `sdkmanager` installs it
 when it does not. AVD snapshots are not cached: six emulator images would crowd the other caches out of the
 repository's 10 GB allowance, so each leg boots cold.
 
@@ -159,10 +166,11 @@ API 36 only. Each leg asserts the page size it expects before running any test, 
   line per test. A binary that crashes or writes no report fails the leg, and so does a run in which no test ran.
   Tests that read fixture files from the source tree (the X.509 and timestamp token tests) are left out, because
   the files are not on the device.
-- **Instrumented tests.** `LuxLibraryTest` in `core/src/androidTest` runs through `am instrument` and checks that
-  the packaged library loads, reports the C API version and runs on the emulated ABI. `emulator_tests.py
-  instrumented` parses the raw instrumentation output, so a crashed process, an unfinished run and an empty run
-  all fail.
+- **Instrumented tests.** The tests in `core/src/androidTest` run through `am instrument`. `LuxLibraryTest` checks
+  that the packaged library loads, reports the C API version and runs on the emulated ABI, and
+  `LuxPlayerBindingsTest` covers the [JNI bindings](android-jni.md). `emulator_tests.py instrumented` turns CheckJNI
+  on before the run and parses the raw instrumentation output, so a CheckJNI abort, any other crashed process, an
+  unfinished run and an empty run all fail.
 
 When a leg fails, it uploads logcat, a screenshot, the emulator log and the test reports as
 `android-emulator-<leg>-reports`. A failed smoke test uploads `android-smoke-reports` in the same way.
@@ -195,7 +203,7 @@ The `android-aar` job fails when `lux-core-release.aar` exceeds the `size-androi
 
 ## What is not here yet
 
-- JNI bindings beyond the version call (#182).
+- JNI bindings for tracks, text tracks, ads, timed metadata, the UI view model and surfaces; see [Android JNI bindings](android-jni.md).
 - A Penumbra Android port: the build uses `LUX_PORT=none` until MediaCodec and AudioTrack land
   ([ADR-0044](../adr/0044-use-surfaceview-java-mediacodec-and-audiotrack-on-android.md)).
 - Code in `:compose` and `:ima`.

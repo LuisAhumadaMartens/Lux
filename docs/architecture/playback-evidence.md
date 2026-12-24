@@ -609,7 +609,9 @@ without a recorder the element carries no listener and no callback, and `stop()`
 - **Stamp.** The recorder draws the top-left quarter of the element to a 128 by 128 canvas and reads it with
   `readQuarterStamp` of `web/frame_stamp.mjs`, which applies the reading of [Frame stamp](#frame-stamp) to a quarter
   that is already cut out. `readFrameStamp` in the same module reads a full luma plane exactly as the C++ reader
-  does. A frame below 64 by 64 has no stamp. Where the browser has `VideoFrame`, the recorder captures the element's
+  does. The cut is made by drawing the whole picture at twice the canvas size and letting the canvas clip it, because
+  WebKit ignores the source rectangle of `drawImage` for a `VideoFrame` and would draw the whole frame into the
+  canvas. A frame below 64 by 64 has no stamp. Where the browser has `VideoFrame`, the recorder captures the element's
   current frame first and draws that capture, and it writes no record when the capture's timestamp is more than a
   millisecond from the callback's `mediaTime`. A callback that runs late finds a newer frame than the one it
   describes, and a stamp read from that frame would be logged against the wrong time. The WebKit seek tests use
