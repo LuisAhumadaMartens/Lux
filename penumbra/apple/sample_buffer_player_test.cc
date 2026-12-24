@@ -1394,6 +1394,44 @@ class LiveFeeder {
   size_t next_ = 0;
 };
 
+bool Finished(const std::vector<PlayerEvent>& events) {
+  return std::ranges::any_of(events, [](const PlayerEvent& event) {
+    const auto* state = std::get_if<StateChanged>(&event.detail);
+    return state != nullptr && state->state == PlayerState::kEndOfStream &&
+           !state->track_id.has_value();
+  });
+}
+
+void WaitForTheEnd(LiveFeeder& feeder, LiveReceiver& receiver) {
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(20);
+  bool done = false;
+  while (!done && std::chrono::steady_clock::now() < deadline) {
+    feeder.Pump();
+    {
+      const std::scoped_lock lock(receiver.mutex);
+      done = Finished(receiver.events);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  EXPECT_TRUE(done);
+}
+
+void ExpectNoPortError(LiveReceiver& receiver) {
+  const std::scoped_lock lock(receiver.mutex);
+  for (const PlayerEvent& event : receiver.events) {
+    EXPECT_FALSE(std::holds_alternative<PortError>(event.detail));
+  }
+}
+
+void ExpectPlayedThrough(Player& player, const Clip& clip) {
+  const auto snapshot = player.GetSnapshot();
+  ASSERT_TRUE(snapshot.ok());
+  EXPECT_GE(snapshot->media_time, LastEnd(clip));
+  EXPECT_EQ(snapshot->frames.decoded, clip.samples.size());
+  EXPECT_TRUE(player.Stop().ok());
+}
+
 void PlayToTheEndThroughTheRenderers(const Clip& clip) {
   auto session = CreateSystemSampleBufferSession(true, false);
   ASSERT_TRUE(session.ok()) << session.status();
@@ -1415,39 +1453,9 @@ void PlayToTheEndThroughTheRenderers(const Clip& clip) {
     ASSERT_TRUE(player->SetPlaybackRate(4.0).ok());
   });
   LiveFeeder feeder(*runner, *player, clip, receiver);
-  const MediaTime last = LastEnd(clip);
-  const auto finished = [](const std::vector<PlayerEvent>& events) {
-    return std::ranges::any_of(events, [](const PlayerEvent& event) {
-      const auto* state = std::get_if<StateChanged>(&event.detail);
-      return state != nullptr && state->state == PlayerState::kEndOfStream &&
-             !state->track_id.has_value();
-    });
-  };
-  const auto deadline =
-      std::chrono::steady_clock::now() + std::chrono::seconds(20);
-  bool done = false;
-  while (!done && std::chrono::steady_clock::now() < deadline) {
-    feeder.Pump();
-    {
-      const std::scoped_lock lock(receiver->mutex);
-      done = finished(receiver->events);
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-  }
-  EXPECT_TRUE(done);
-  {
-    const std::scoped_lock lock(receiver->mutex);
-    for (const PlayerEvent& event : receiver->events) {
-      EXPECT_FALSE(std::holds_alternative<PortError>(event.detail));
-    }
-  }
-  runner->RunAndWait([&] {
-    const auto snapshot = player->GetSnapshot();
-    ASSERT_TRUE(snapshot.ok());
-    EXPECT_GE(snapshot->media_time, last);
-    EXPECT_EQ(snapshot->frames.decoded, clip.samples.size());
-    EXPECT_TRUE(player->Stop().ok());
-  });
+  WaitForTheEnd(feeder, *receiver);
+  ExpectNoPortError(*receiver);
+  runner->RunAndWait([&] { ExpectPlayedThrough(*player, clip); });
 }
 
 Clip VideoClip(const std::string& name) {
