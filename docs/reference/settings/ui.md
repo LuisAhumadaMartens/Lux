@@ -762,7 +762,7 @@ The colour of the solid fill and the fallback of the ambient fill: a token refer
 
 ## `ui.video.fill.filter`
 
-Name of a filter stack in the theme that the ambient fill applies to its copy of the picture. An empty value applies none.
+Name of a filter stack in the theme that the ambient fill applies to its copy of the picture. An empty value applies none; a name the theme does not define, or a stack that blurs by pixels, leaves the fill solid.
 
 | Field | Value |
 |-------|-------|
