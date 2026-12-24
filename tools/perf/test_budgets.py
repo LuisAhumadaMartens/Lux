@@ -28,6 +28,11 @@ def entry(**overrides):
     return result
 
 
+def gpu_entry():
+    return entry(id="ambient-gpu", metric="gpu",
+                 source="gpu-time:parser_benchmark:Ambient/height:1080")
+
+
 def pending(identifier, metric, **overrides):
     result = {
         "id": identifier, "title": f"Pending budget for {metric}", "platform": "android",
@@ -260,6 +265,14 @@ class ValidateTest(unittest.TestCase):
         self.assertTrue(any("baseline must be an integer of at least 1" in problem
                             for problem in problems))
 
+    def test_a_gpu_time_budget_is_a_device_budget_in_nanoseconds(self):
+        good = entry(metric="gpu", source="gpu-time:ambient_benchmark:Ambient/height:1080")
+        self.assertEqual(self.problems(document(good)), [])
+        for overrides in ({"metric": "microbenchmark"}, {"unit": "ms"}, {"gate": "report"},
+                          {"source": "gpu-time:ambient_benchmark"}):
+            problems = self.problems(document({**good, **overrides}))
+            self.assertTrue(any("gpu-time" in problem for problem in problems), overrides)
+
     def test_wasm_limits_follow_the_checked_in_budgets(self):
         good = entry(source="wasm-size:wasm-release:wasm:brotli", gate="ci", baseline=250,
                      limit=300, enforced_by="check.mjs", metric="package-size", unit="bytes")
@@ -352,6 +365,23 @@ class CollectTest(unittest.TestCase):
     def test_a_missing_executable_is_an_error(self):
         with self.assertRaisesRegex(budgets.BudgetError, "no executable 'parser_benchmark'"):
             budgets.collect_benchmarks(document(entry()), self.root / "build")
+
+    @unittest.skipIf(sys.platform == "win32", "fake benchmarks use a POSIX shebang")
+    def test_collects_the_gpu_time_counter(self):
+        self.fake_benchmark([{"name": "Ambient/height:1080", "run_type": "iteration",
+                              "added_gpu_ns": 137750.4}])
+        values = budgets.collect_gpu_time(document(gpu_entry()), self.root / "build")
+        self.assertEqual(values, {"ambient-gpu": 137750})
+
+    @unittest.skipIf(sys.platform == "win32", "fake benchmarks use a POSIX shebang")
+    def test_a_gpu_time_run_without_a_result_is_an_error(self):
+        self.fake_benchmark([{"name": "Ambient/height:1080", "run_type": "iteration",
+                              "error_occurred": True, "error_message": "no Metal device"}])
+        with self.assertRaisesRegex(budgets.BudgetError, "no Metal device"):
+            budgets.collect_gpu_time(document(gpu_entry()), self.root / "build")
+        self.fake_benchmark([{"name": "Ambient/height:1080", "run_type": "iteration"}])
+        with self.assertRaisesRegex(budgets.BudgetError, "did not report added_gpu_ns"):
+            budgets.collect_gpu_time(document(gpu_entry()), self.root / "build")
 
     def test_collects_file_sizes(self):
         (self.build / "tool").write_bytes(b"x" * 1234)
