@@ -8,7 +8,7 @@ import android.os.HandlerThread
 import android.util.Log
 import java.nio.ByteBuffer
 
-class LuxAudioCodec private constructor(
+public class LuxAudioCodec private constructor(
     private val codec: MediaCodec,
     private val thread: HandlerThread,
     private var listener: Long,
@@ -21,9 +21,9 @@ class LuxAudioCodec private constructor(
     @Volatile
     private var requestedEpoch = 0L
 
-    fun start(): Int = guard { codec.start() }
+    public fun start(): Int = guard { codec.start() }
 
-    fun queueInput(index: Int, data: ByteBuffer?, presentationUs: Long, endOfStream: Boolean): Int {
+    public fun queueInput(index: Int, data: ByteBuffer?, presentationUs: Long, endOfStream: Boolean): Int {
         var fits = true
         val status = guard {
             val buffer = checkNotNull(codec.getInputBuffer(index))
@@ -42,7 +42,7 @@ class LuxAudioCodec private constructor(
         return if (fits) status else FATAL
     }
 
-    fun flush(next: Long): Int = guard {
+    public fun flush(next: Long): Int = guard {
         synchronized(restartLock) {
             requestedEpoch = next
             codec.flush()
@@ -50,7 +50,7 @@ class LuxAudioCodec private constructor(
         handler.post { resume(next) }
     }
 
-    fun release() {
+    public fun release() {
         synchronized(lock) { listener = 0L }
         try {
             codec.release()
@@ -103,7 +103,7 @@ class LuxAudioCodec private constructor(
         }
     }
 
-    override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) = Unit
+    override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat): Unit = Unit
 
     override fun onError(codec: MediaCodec, error: MediaCodec.CodecException) {
         Log.w(TAG, "codec error " + error.diagnosticInfo, error)
@@ -161,14 +161,14 @@ class LuxAudioCodec private constructor(
         FATAL
     }
 
-    companion object {
+    public companion object {
         private const val TAG = "LuxAudioCodec"
         private const val OK = 0
         private const val TRANSIENT = 1
         private const val FATAL = 2
 
         @JvmStatic
-        fun create(
+        public fun create(
             name: String,
             mime: String,
             sampleRate: Int,

@@ -134,7 +134,7 @@ def render(records):
             f'{r["media_error"]}.', "",
         ]
     ts = ["export enum ErrorCode {"]
-    kotlin = ["package cat.lux", "", "enum class ErrorCode(val code: Int) {"]
+    kotlin = ["package cat.lux", "", "public enum class ErrorCode(public val code: Int) {"]
     swift = ["public enum ErrorCode: Int {"]
     c_header = ["#ifndef LUX_C_API_ERROR_CODES_H_",
                 "#define LUX_C_API_ERROR_CODES_H_", ""]

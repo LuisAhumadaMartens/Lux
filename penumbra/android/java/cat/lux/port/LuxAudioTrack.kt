@@ -11,9 +11,9 @@ import android.util.Log
 import java.nio.ByteBuffer
 import kotlin.math.max
 
-class LuxAudioTrack private constructor(private val track: AudioTrack) :
+public class LuxAudioTrack private constructor(private val track: AudioTrack) :
     AudioRouting.OnRoutingChangedListener {
-    val bufferFrames: Int
+    public val bufferFrames: Int
         get() = track.bufferSizeInFrames
 
     private val stamp = AudioTimestamp()
@@ -22,7 +22,7 @@ class LuxAudioTrack private constructor(private val track: AudioTrack) :
     @Volatile
     private var routeChanged = false
 
-    fun play(): Boolean = try {
+    public fun play(): Boolean = try {
         track.play()
         true
     } catch (error: IllegalStateException) {
@@ -30,12 +30,12 @@ class LuxAudioTrack private constructor(private val track: AudioTrack) :
         false
     }
 
-    fun write(data: ByteBuffer): Int =
+    public fun write(data: ByteBuffer): Int =
         track.write(data, data.remaining(), AudioTrack.WRITE_NON_BLOCKING)
 
-    fun head(): Int = track.playbackHeadPosition
+    public fun head(): Int = track.playbackHeadPosition
 
-    fun timestamp(out: LongArray): Boolean {
+    public fun timestamp(out: LongArray): Boolean {
         if (!track.getTimestamp(stamp)) {
             return false
         }
@@ -44,9 +44,9 @@ class LuxAudioTrack private constructor(private val track: AudioTrack) :
         return true
     }
 
-    fun underruns(): Int = track.underrunCount
+    public fun underruns(): Int = track.underrunCount
 
-    fun takeRouteChange(): Boolean {
+    public fun takeRouteChange(): Boolean {
         val changed = routeChanged
         if (changed) {
             routeChanged = false
@@ -54,7 +54,7 @@ class LuxAudioTrack private constructor(private val track: AudioTrack) :
         return changed
     }
 
-    fun release() {
+    public fun release() {
         track.removeOnRoutingChangedListener(this)
         try {
             track.pause()
@@ -74,12 +74,12 @@ class LuxAudioTrack private constructor(private val track: AudioTrack) :
         }
     }
 
-    companion object {
+    public companion object {
         private const val TAG = "LuxAudioTrack"
         private const val BUFFERS_PER_SECOND = 10
 
         @JvmStatic
-        fun create(sampleRate: Int, channelCount: Int): LuxAudioTrack? = try {
+        public fun create(sampleRate: Int, channelCount: Int): LuxAudioTrack? = try {
             val format = AudioFormat.Builder()
                 .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
                 .setSampleRate(sampleRate)

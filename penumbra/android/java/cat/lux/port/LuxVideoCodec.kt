@@ -10,13 +10,13 @@ import android.view.Surface
 import java.nio.ByteBuffer
 import kotlin.math.max
 
-class LuxVideoCodec private constructor(
+public class LuxVideoCodec private constructor(
     private val codec: MediaCodec,
     private val thread: HandlerThread,
     private var listener: Long,
-    val adaptive: Boolean,
-    val maxWidth: Int,
-    val maxHeight: Int,
+    public val adaptive: Boolean,
+    public val maxWidth: Int,
+    public val maxHeight: Int,
 ) : MediaCodec.Callback() {
     private val handler = Handler(thread.looper)
     private val lock = Any()
@@ -25,9 +25,9 @@ class LuxVideoCodec private constructor(
 
     private var requestedEpoch = 0L
 
-    fun start(): Int = guard { codec.start() }
+    public fun start(): Int = guard { codec.start() }
 
-    fun queueInput(index: Int, data: ByteBuffer?, presentationUs: Long, endOfStream: Boolean): Int {
+    public fun queueInput(index: Int, data: ByteBuffer?, presentationUs: Long, endOfStream: Boolean): Int {
         var fits = true
         val status = guard {
             val buffer = checkNotNull(codec.getInputBuffer(index))
@@ -46,7 +46,7 @@ class LuxVideoCodec private constructor(
         return if (fits) status else FATAL
     }
 
-    fun releaseOutput(index: Int, renderTimeNs: Long): Int = guard {
+    public fun releaseOutput(index: Int, renderTimeNs: Long): Int = guard {
         if (renderTimeNs < 0) {
             codec.releaseOutputBuffer(index, false)
         } else {
@@ -54,9 +54,9 @@ class LuxVideoCodec private constructor(
         }
     }
 
-    fun setSurface(surface: Surface): Int = guard { codec.setOutputSurface(surface) }
+    public fun setSurface(surface: Surface): Int = guard { codec.setOutputSurface(surface) }
 
-    fun flush(next: Long): Int = guard {
+    public fun flush(next: Long): Int = guard {
         synchronized(restartLock) {
             requestedEpoch = next
             codec.flush()
@@ -64,7 +64,7 @@ class LuxVideoCodec private constructor(
         handler.post { resume(next) }
     }
 
-    fun release() {
+    public fun release() {
         synchronized(lock) { listener = 0L }
         try {
             codec.release()
@@ -146,7 +146,7 @@ class LuxVideoCodec private constructor(
         FATAL
     }
 
-    companion object {
+    public companion object {
         private const val TAG = "LuxVideoCodec"
         private const val OK = 0
         private const val TRANSIENT = 1
@@ -156,7 +156,7 @@ class LuxVideoCodec private constructor(
         private const val SMALLEST_INPUT_BYTES = 1 shl 20
 
         @JvmStatic
-        fun create(
+        public fun create(
             name: String,
             mime: String,
             width: Int,
