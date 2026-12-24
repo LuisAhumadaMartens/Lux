@@ -423,10 +423,6 @@ void CeaCaptionSelection::Select() {
     automatic_mode_revision_ = next->ModeRevision() + 1;
     next->set_mode(TextTrackMode::kShowing);
   }
-  if (revision == selection_revision_ &&
-      (previous != nullptr || automatic_ != nullptr)) {
-    tracks_->NotifyChange();
-  }
 }
 
 void CaptionCueTimeline::Apply(TextTrack& track,
@@ -802,10 +798,48 @@ double SampleMicros(penumbra::Timestamp timestamp) {
                             : std::numeric_limits<double>::quiet_NaN();
 }
 
+struct DashSampleSpan {
+  double start = 0.0;
+  double length = 0.0;
+  double trimmed = 0.0;
+};
+
+std::optional<DashSampleSpan> PlaceDashSample(
+    const penumbra::EncodedSample& sample, const DashTextTiming& timing) {
+  const auto& timeline = timing.timeline;
+  if (!sample.pts.is_known() || !sample.duration.is_known() ||
+      !timeline.media_origin.is_finite() ||
+      !timeline.presentation_origin.is_finite()) {
+    return std::nullopt;
+  }
+  const double pts = SampleMicros(sample.pts);
+  const double duration = SampleMicros(sample.duration);
+  if (!std::isfinite(pts) || !std::isfinite(duration)) {
+    return std::nullopt;
+  }
+  const double after_period_start =
+      pts - static_cast<double>(timeline.media_origin.InMicroseconds());
+  DashSampleSpan span;
+  span.trimmed = std::max(0.0, -after_period_start);
+  span.start =
+      static_cast<double>(timeline.presentation_origin.InMicroseconds()) +
+      std::max(0.0, after_period_start);
+  span.length = duration - span.trimmed;
+  if (timing.period_end.is_finite()) {
+    const auto period_end =
+        static_cast<double>(timing.period_end.InMicroseconds());
+    span.length = std::min(span.length, period_end - span.start);
+  }
+  if (span.start < 0 || span.length <= 0) {
+    return std::nullopt;
+  }
+  return span;
+}
+
 template <typename Cue>
 bool AddStppCue(TextTrack& track, Cue cue,
                 const text::TtmlParserOptions& options, double start,
-                double presentation_start) {
+                double presentation_start, std::vector<Cue>& present) {
   if (options.implicit_end.has_value()) {
     const double begin = std::max(cue.start_time, start);
     const double end = std::min(cue.end_time, *options.implicit_end);
@@ -814,6 +848,12 @@ bool AddStppCue(TextTrack& track, Cue cue,
     }
     cue.start_time = presentation_start + (begin - start);
     cue.end_time = presentation_start + (end - start);
+    if (std::ranges::any_of(present, [&cue](const Cue& existing) {
+          return SameCue(existing, cue);
+        })) {
+      return true;
+    }
+    present.push_back(cue);
   }
   return TextTrackCueIdAllocator::Add(track, std::move(cue));
 }
@@ -825,15 +865,21 @@ bool LoadStppCues(TextTrack& track, std::string_view bytes,
   if (!parsed.ok()) {
     return false;
   }
+  std::vector<TextCue> text_cues;
+  std::vector<BitmapCue> bitmap_cues;
+  if (options.implicit_end.has_value()) {
+    text_cues = track.cues();
+    bitmap_cues = track.bitmap_cues();
+  }
   for (TextCue& cue : parsed->text_cues) {
-    if (!AddStppCue(track, std::move(cue), options, start,
-                    presentation_start)) {
+    if (!AddStppCue(track, std::move(cue), options, start, presentation_start,
+                    text_cues)) {
       return false;
     }
   }
   for (BitmapCue& cue : parsed->bitmap_cues) {
-    if (!AddStppCue(track, std::move(cue), options, start,
-                    presentation_start)) {
+    if (!AddStppCue(track, std::move(cue), options, start, presentation_start,
+                    bitmap_cues)) {
       return false;
     }
   }
@@ -845,41 +891,41 @@ bool LoadStppCues(TextTrack& track, std::string_view bytes,
 bool LoadDashStppSample(TextTrack& track, const penumbra::EncodedSample& sample,
                         penumbra::Timestamp composition_pts,
                         DashTextTiming timing) {
-  const auto& timeline = timing.timeline;
-  if (!sample.pts.is_known() || !composition_pts.is_known() ||
-      !sample.duration.is_known() || !timeline.media_origin.is_finite() ||
-      !timeline.presentation_origin.is_finite()) {
+  const std::optional<DashSampleSpan> span = PlaceDashSample(sample, timing);
+  if (!span.has_value() || !composition_pts.is_known()) {
     return false;
   }
-  const double pts = SampleMicros(sample.pts);
   const double composition = SampleMicros(composition_pts);
-  const double duration = SampleMicros(sample.duration);
-  if (!std::isfinite(pts) || !std::isfinite(composition) ||
-      !std::isfinite(duration)) {
+  if (!std::isfinite(composition)) {
     return false;
   }
-  const double after_period_start =
-      pts - static_cast<double>(timeline.media_origin.InMicroseconds());
-  const double trimmed = std::max(0.0, -after_period_start);
-  const double composition_start = composition + trimmed;
-  const double presentation_start =
-      static_cast<double>(timeline.presentation_origin.InMicroseconds()) +
-      std::max(0.0, after_period_start);
-  double length = duration - trimmed;
-  if (timing.period_end.is_finite()) {
-    const auto period_end =
-        static_cast<double>(timing.period_end.InMicroseconds());
-    length = std::min(length, period_end - presentation_start);
-  }
-  if (presentation_start < 0 || length <= 0) {
-    return false;
-  }
+  const double composition_start = composition + span->trimmed;
   text::TtmlParserOptions options;
-  options.implicit_end = (composition_start + length) / 1e6;
+  options.implicit_end = (composition_start + span->length) / 1e6;
   const std::string_view bytes(
       reinterpret_cast<const char*>(sample.data.data()), sample.data.size());
   return LoadStppCues(track, bytes, options, composition_start / 1e6,
-                      presentation_start / 1e6);
+                      span->start / 1e6);
+}
+
+void LoadDashWvttSamples(TextTrack& track,
+                         std::span<const penumbra::EncodedSample> samples,
+                         DashTextTiming timing) {
+  std::vector<TextCue> cues;
+  for (const penumbra::EncodedSample& sample : samples) {
+    const std::optional<DashSampleSpan> span = PlaceDashSample(sample, timing);
+    if (!span.has_value()) {
+      continue;
+    }
+    const std::string_view bytes(
+        reinterpret_cast<const char*>(sample.data.data()), sample.data.size());
+    WebVttResult parsed = WebVttParser::ParseWvttSample(
+        bytes, span->start / 1e6, (span->start + span->length) / 1e6);
+    std::ranges::move(parsed.cues, std::back_inserter(cues));
+  }
+  if (!cues.empty()) {
+    AddSegmentCues(track, std::move(cues), track.cues(), &TextTrack::AddCue);
+  }
 }
 
 bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,

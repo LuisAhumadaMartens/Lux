@@ -42,8 +42,16 @@ bool IsUnicodeRange(std::string_view text) {
   if (dash == std::string_view::npos) {
     return IsRangeBound(text);
   }
-  return IsRangeBound(text.substr(0, dash)) &&
-         IsRangeBound(text.substr(dash + 1));
+  const std::string_view first = text.substr(0, dash);
+  const std::string_view last = text.substr(dash + 1);
+  if (!IsRangeBound(first) || !IsRangeBound(last)) {
+    return false;
+  }
+  constexpr size_t kWidth = 6;
+  const auto padded = [](std::string_view bound) {
+    return std::string(kWidth - bound.size(), '0').append(bound);
+  };
+  return padded(first) <= padded(last);
 }
 
 bool IsFeatureTag(std::string_view text) {
@@ -51,6 +59,12 @@ bool IsFeatureTag(std::string_view text) {
            return (value >= 'a' && value <= 'z') ||
                   (value >= '0' && value <= '9');
          });
+}
+
+size_t CountCharacters(std::string_view text) {
+  return static_cast<size_t>(std::ranges::count_if(text, [](char value) {
+    return (static_cast<unsigned char>(value) & 0xC0) != 0x80;
+  }));
 }
 
 bool HasFontSuffix(std::string_view path) {
@@ -65,16 +79,17 @@ bool HasLicenceSuffix(std::string_view path) {
 }
 
 void CheckStringList(ManifestContext& context, const std::string& member,
-                     const base::JsonValue* value, size_t limit,
+                     const base::JsonValue* value, size_t minimum, size_t limit,
                      bool (*valid)(std::string_view), std::string_view rule,
                      std::string_view what) {
   if (value == nullptr) {
     return;
   }
   const base::JsonValue::Array* list = AsArray(value);
-  if (list == nullptr || list->empty() || list->size() > limit) {
+  if (list == nullptr || list->size() < minimum || list->size() > limit) {
     context.Error(std::string(rule), member,
-                  absl::StrCat(what, " is a list of one to ", limit));
+                  absl::StrCat(what, " is a list of ", minimum, " to ", limit,
+                               " entries"));
     return;
   }
   std::set<std::string> seen;
@@ -163,7 +178,7 @@ void CheckFamily(ManifestContext& context, const std::string& member,
   }
   const std::string* family = AsString(Member(*body, "family"));
   if (family == nullptr || family->empty() ||
-      family->size() > kMaxFamilyNameLength) {
+      CountCharacters(*family) > kMaxFamilyNameLength) {
     context.Error("theme.font.family", Child(member, "family"),
                   absl::StrCat("a family name is 1 to ", kMaxFamilyNameLength,
                                " characters"));
@@ -187,10 +202,10 @@ void CheckFamily(ManifestContext& context, const std::string& member,
     }
   }
   CheckStringList(context, Child(member, "unicodeRanges"),
-                  Member(*body, "unicodeRanges"), kMaxRanges, IsUnicodeRange,
+                  Member(*body, "unicodeRanges"), 1, kMaxRanges, IsUnicodeRange,
                   "theme.font.ranges", "unicodeRanges");
   CheckStringList(context, Child(member, "features"), Member(*body, "features"),
-                  kMaxFeatures, IsFeatureTag, "theme.font.features",
+                  0, kMaxFeatures, IsFeatureTag, "theme.font.features",
                   "features");
   const base::JsonValue::Array* list = AsArray(Member(*body, "faces"));
   if (list == nullptr || list->empty()) {

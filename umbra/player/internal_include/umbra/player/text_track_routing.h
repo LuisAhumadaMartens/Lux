@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -35,6 +36,8 @@ struct ManifestTextPreferences {
 class TextTrackModeObserver {
  public:
   static void Set(TextTrack& track, std::function<void()> observer);
+  [[nodiscard]] static std::shared_ptr<const std::function<void()>> AddForList(
+      TextTrack& track, std::function<void()> observer);
 };
 
 class CeaCaptionSelection {
@@ -148,6 +151,9 @@ struct TextSegmentTiming {
                                       const penumbra::EncodedSample& sample,
                                       penumbra::Timestamp composition_pts,
                                       DashTextTiming timing);
+void LoadDashWvttSamples(TextTrack& track,
+                         std::span<const penumbra::EncodedSample> samples,
+                         DashTextTiming timing);
 [[nodiscard]] TextTrackMetadata MetadataForManifestTextTrack(
     const manifest::SwitchingSet& switching_set);
 [[nodiscard]] TextTrackMetadata MetadataForHlsTextRendition(

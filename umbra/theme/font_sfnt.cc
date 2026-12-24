@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -149,8 +150,8 @@ std::optional<FontDirectory> ReadWoff2Directory(std::string_view bytes) {
   }
   FontDirectory directory;
   directory.format = FontFormat::kWoff2;
-  directory.unpacked_bytes = *unpacked;
   size_t offset = kWoff2HeaderBytes;
+  uint64_t stream_bytes = 0;
   for (size_t index = 0; index < *count; ++index) {
     if (offset >= bytes.size()) {
       return std::nullopt;
@@ -167,16 +168,24 @@ std::optional<FontDirectory> ReadWoff2Directory(std::string_view bytes) {
     } else {
       directory.tags.emplace_back(kWoff2KnownTags.at(tag_index));
     }
-    if (!ReadBase128(bytes, offset).has_value()) {
+    std::optional<uint32_t> length = ReadBase128(bytes, offset);
+    if (!length.has_value()) {
       return std::nullopt;
     }
     const std::string& tag = directory.tags.back();
     const bool transformed =
         (tag == "glyf" || tag == "loca") ? version == 0 : version != 0;
-    if (transformed && !ReadBase128(bytes, offset).has_value()) {
-      return std::nullopt;
+    if (transformed) {
+      length = ReadBase128(bytes, offset);
+      if (!length.has_value()) {
+        return std::nullopt;
+      }
     }
+    stream_bytes += *length;
   }
+  directory.unpacked_bytes = static_cast<size_t>(
+      std::min<uint64_t>(std::max<uint64_t>(*unpacked, stream_bytes),
+                         std::numeric_limits<size_t>::max()));
   return directory;
 }
 
@@ -253,7 +262,7 @@ std::optional<GlyphParts> ParseGlyph(std::string_view glyph) {
       return std::nullopt;
     }
     parts.component_flag_offsets.push_back(at);
-    instructions = (*flags & kWeHaveInstructions) != 0;
+    instructions = instructions || (*flags & kWeHaveInstructions) != 0;
     at += 4 + ((*flags & kArgumentsAreWords) != 0 ? 4 : 2);
     if ((*flags & kHaveScale) != 0) {
       at += 2;

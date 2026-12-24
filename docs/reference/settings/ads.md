@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-31 settings in the `ads` namespace. See the [settings reference index](README.md).
+34 settings in the `ads` namespace. See the [settings reference index](README.md).
 
 <a id="ads.beacon.timeout_ms"></a>
 
@@ -134,6 +134,22 @@ Enables client-side ad requests and playback. The default is `true`; disabled ad
 | Stability | Experimental |
 | Since | 0.1.0 |
 
+<a id="ads.ima.custom_playback.enabled"></a>
+
+## `ads.ima.custom_playback.enabled`
+
+Lets the IMA SDK play ads in the content video element where it offers that, as on iPhone. The default is `false`, so ads play in the SDK's own element and skippable ads work. The SDK shares this value across one page, so the load that starts last decides it.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
 <a id="ads.ima.debug.enabled"></a>
 
 ## `ads.ima.debug.enabled`
@@ -161,6 +177,23 @@ IMA UI language. An empty value uses the browser or app language. On the next lo
 | Type | `string` |
 | Default | `""` |
 | Platforms | Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="ads.ima.max_redirects"></a>
+
+## `ads.ima.max_redirects`
+
+Highest number of VAST wrapper redirects the IMA SDK follows before the ad request fails. The default is 4, the IMA default, and the supported range is 1 to 10. The SDK shares this value across one page, so the load that starts last decides it.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `4` |
+| Range | `1` to `10` |
+| Platforms | Web |
 | Mutability | Next load |
 | Audience | Integrator |
 | Stability | Experimental |
@@ -221,6 +254,28 @@ Maximum time to wait for the IMA SDK script to load, in milliseconds. When it do
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+
+<a id="ads.ima.vpaid_mode"></a>
+
+## `ads.ima.vpaid_mode`
+
+How the IMA HTML5 SDK runs VPAID creatives. The default is `enabled`. The SDK shares this value across one page, so the load that starts last decides it.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"enabled"` |
+| Platforms | Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `disabled` | Do not run VPAID creatives. An ad that needs VPAID fails with an ad error. |
+| `enabled` | Run VPAID creatives in an iframe on another origin, without access to the page. This is the IMA default. |
+| `insecure` | Run VPAID creatives with access to the page. Choose it only for ad tags whose creatives the application trusts. |
 
 <a id="ads.interstitials.asset_list_timeout_ms"></a>
 

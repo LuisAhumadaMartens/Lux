@@ -1286,6 +1286,8 @@ TEST_F(PlayerTest,
   SetSrc("https://example.test/live.m3u8");
   DescribeLive(*source_);
   Open();
+  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  const penumbra::MediaTime join = Fake()->Seeks().front();
   Preroll();
   StartPlayback();
   PortState(PlayerState::kPresenting);
@@ -1296,7 +1298,7 @@ TEST_F(PlayerTest,
   });
   Dispatch();
   EXPECT_TRUE(warnings.empty());
-  EXPECT_TRUE(Fake()->Seeks().empty());
+  EXPECT_EQ(Fake()->Seeks(), std::vector<penumbra::MediaTime>{join});
   Do([&] { EXPECT_FALSE(player_->is_at_live_edge()); });
 
   StartPlayback();
@@ -1304,7 +1306,7 @@ TEST_F(PlayerTest,
   ASSERT_EQ(warnings.size(), 1U);
   EXPECT_EQ(warnings.front().code, base::ErrorCode::kLiveBehindWindow);
   EXPECT_EQ(warnings.front().context.at("policy"), "seek_to_live");
-  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  ASSERT_EQ(Fake()->Seeks().size(), 2U);
   EXPECT_EQ(Fake()->Seeks().back(), penumbra::MediaTime::FromSeconds(54));
   Do([&] {
     EXPECT_TRUE(player_->is_at_live_edge());
@@ -2490,7 +2492,19 @@ class DefaultDesktopPlayerE2ETest
     size_t buffered_ranges = 0;
     bool has_error = false;
     std::string error_message;
+    std::vector<AudioTrack> audio_tracks;
+    std::vector<VideoTrack> video_tracks;
     run_on_sequence([&] {
+      audio_tracks = player->audio_tracks();
+      video_tracks = player->video_tracks();
+      if (audio_tracks.size() == 1) {
+        EXPECT_TRUE(player->SelectAudioTrack(audio_tracks.front().id));
+        EXPECT_FALSE(player->SelectAudioTrack("missing"));
+      }
+      if (video_tracks.size() == 1) {
+        EXPECT_TRUE(player->SelectVideoTrack(video_tracks.front().id));
+        EXPECT_FALSE(player->SelectVideoTrack("missing"));
+      }
       is_ended = player->ended();
       is_paused = player->paused();
       ready_state = player->ready_state();
@@ -2505,16 +2519,23 @@ class DefaultDesktopPlayerE2ETest
       player.reset();
     });
     EXPECT_FALSE(has_error) << error_message;
+    ASSERT_EQ(audio_tracks.size(), 1U);
+    EXPECT_TRUE(audio_tracks.front().enabled);
+    if (std::string_view(fixture_name).starts_with("packed_")) {
+      EXPECT_TRUE(video_tracks.empty());
+    } else {
+      ASSERT_EQ(video_tracks.size(), 1U);
+      EXPECT_TRUE(video_tracks.front().selected);
+      EXPECT_GT(video_tracks.front().height, 0);
+    }
     EXPECT_TRUE(ended_event) << "ready=" << static_cast<int>(ready_state)
                              << " buffered=" << buffered_ranges;
     EXPECT_TRUE(is_ended);
     EXPECT_TRUE(is_paused);
-    EXPECT_GE(duration, 0.0);
-    EXPECT_GE(final_position, 0.0);
+    EXPECT_GT(duration, 0.0);
+    EXPECT_GT(final_position, 0.0);
     EXPECT_NEAR(final_position, ended_position, 0.05);
-    if (duration > 0.0) {
-      EXPECT_NEAR(ended_position, duration, 0.05);
-    }
+    EXPECT_NEAR(ended_position, duration, 0.05);
   }
 };
 
@@ -2561,7 +2582,8 @@ TEST_F(DefaultDesktopPlayerE2ETest, PlaybackRatesReachTheHeadlessDesktopPort) {
 INSTANTIATE_TEST_SUITE_P(Formats, DefaultDesktopPlayerE2ETest,
                          ::testing::Values("progressive_faststart.mp4",
                                            "webm_vp8_vorbis.webm",
-                                           "h264_aac.ts", "packed_mp3.mp3"));
+                                           "h264_aac.ts", "packed_mp3.mp3",
+                                           "packed_aac.aac"));
 #endif
 
 }

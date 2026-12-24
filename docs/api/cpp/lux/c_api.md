@@ -34,6 +34,47 @@ port, or 0 for normal port selection. Only 0 and 1 are valid. Configurations
 that omit the entire field, including older binaries, retain the previous
 non-headless behaviour. A partially supplied field is ignored.
 
+Set `lux_player_config::http_transport` to carry the player's HTTP and HTTPS
+requests on the application's own network stack
+([ADR-0078](../../../adr/0078-let-an-application-supply-the-http-transport-through-the-c-abi.md)).
+The player copies the table while it is created. `start`, `cancel`, `pause` and
+`resume` are required and `release` is optional. These functions must return
+without blocking and must not call a `lux_player_*`, `lux_text_track_*` or
+`lux_ui_*` function. They may run on any thread.
+
+`start` receives one request and a handle for it. Everything that the
+description points to is valid only until `start` returns, so copy what the
+load needs. Answer with `lux_http_request_respond` once, then
+`lux_http_request_receive` for each piece of the body as it arrives, then
+`lux_http_request_finish`, or end the request at any point with
+`lux_http_request_fail`. These four functions may be called from any thread,
+including from inside `start`. Deliver the calls of one request in order. A
+stack that reads the whole body before it hands it over sets
+`lux_http_response::buffered`, so that the player measures the link over the
+whole request and not over the hand-over.
+
+A request ends when the application finishes or fails it, or when the player
+cancels it through `cancel`. An ended handle returns
+`LUX_STATUS_INVALID_HANDLE`, which an application treats as a request to stop
+the load. Handles are never reused. `pause` asks the stack to stop reading so
+that flow control holds the server back, and `resume` continues.
+
+The stack follows redirects. It honours `max_redirects` and
+`allow_https_downgrade`, and reports the URL it ended on in `final_url`. The
+player refuses a response that moved an HTTPS request to another scheme when the
+request did not allow it. It also sends no request while
+`network.tls.post_quantum` is `require`, because it cannot prove what an
+application stack negotiated; the request fails with the post-quantum error.
+
+With a transport registered, the Apple port offers no URL player, so
+`playback.path` set to `avplayer` fails the load instead of loading through
+AVFoundation's own network stack. Protocols other than HTTP and HTTPS are
+unaffected. A player with no port rejects the table with
+`LUX_STATUS_UNSUPPORTED`.
+
+`release` runs once, after the player has stopped calling the other functions,
+and may run on any thread. It is not called when `lux_player_create` fails.
+
 Player handles are unsigned identifiers, not addresses. Their low 32 bits
 identify a registry slot and their high 32 bits hold its generation. Destroying
 a player advances the slot generation before reuse. Zero and stale handles
@@ -44,7 +85,10 @@ polling, must run on that thread. A wrong-thread call returns
 
 The player owns its settings store and event queue. The notify hook carries no
 payload and may run on any engine thread; it should only schedule a drain on the
-owner thread. Polling dispatches queued C++ player events and returns their C
+owner thread. It runs when events are queued and when work arrives that only a
+drain can run, such as a response that the network delivered. Timed work, such as
+a retry after a delay, runs during a later drain and does not call the hook, so a
+host also drains on a timer while the player is open. Polling dispatches queued C++ player events and returns their C
 payloads in order. Event sequence numbers increase for each event. Destroying a
 player releases its listeners, settings and queued events.
 `lux_player_load` and `lux_player_set_source` also discard undelivered events
@@ -100,8 +144,8 @@ build without the UI module exports the same functions, and each of them
 returns `LUX_STATUS_UNSUPPORTED`.
 
 A renderer sends input with `lux_ui_dispatch` and `lux_ui_dispatch_key`, and
-reports the platform's presentation mode with `lux_ui_notify_presentation` and the widest colour gamut it shows with
-`lux_ui_report_gamut`. A host
+reports the platform's presentation mode with `lux_ui_notify_presentation`, the widest colour gamut it shows with
+`lux_ui_report_gamut` and its scheme, contrast, density, motion and dynamic range with `lux_ui_report_contexts`. A host
 whose ad provider it runs itself reports that provider's events with `lux_ui_report_ad_event`. An
 application adds its own controls with `lux_ui_register_control` and changes
 them with `lux_ui_update_control`.
@@ -360,6 +404,231 @@ The embedder context passed to the notification hook.
 \var lux_player_config::headless
 Set to 1 to request the desktop headless port, or 0 for normal port selection.
 
+\var lux_player_config::http_transport
+The application's HTTP transport, or null for the port's own. The player copies the table while it is created. A
+configuration that ends before this field has none.
+
+\typedef lux_http_handle
+Identifies one request that the player gave to an application transport. Zero is never a handle and handles are not
+reused.
+
+\def LUX_HTTP_METHOD_GET
+The request method is GET.
+
+\def LUX_HTTP_METHOD_HEAD
+The request method is HEAD.
+
+\def LUX_HTTP_METHOD_POST
+The request method is POST.
+
+\def LUX_HTTP_REQUEST_MANIFEST
+The request loads a manifest or playlist.
+
+\def LUX_HTTP_REQUEST_LICENCE
+The request exchanges a DRM licence.
+
+\def LUX_HTTP_REQUEST_INIT
+The request loads an initialisation segment.
+
+\def LUX_HTTP_REQUEST_MEDIA
+The request loads media.
+
+\def LUX_HTTP_REQUEST_PREFETCH
+The request loads data ahead of need.
+
+\def LUX_HTTP_PRIORITY_LOW
+Low scheduling priority.
+
+\def LUX_HTTP_PRIORITY_NORMAL
+Normal scheduling priority.
+
+\def LUX_HTTP_PRIORITY_HIGH
+High scheduling priority.
+
+\def LUX_HTTP_PROTOCOL_UNKNOWN
+The stack does not report the protocol.
+
+\def LUX_HTTP_PROTOCOL_1_0
+The response used HTTP/1.0.
+
+\def LUX_HTTP_PROTOCOL_1_1
+The response used HTTP/1.1.
+
+\def LUX_HTTP_PROTOCOL_2
+The response used HTTP/2.
+
+\def LUX_HTTP_PROTOCOL_3
+The response used HTTP/3.
+
+\def LUX_HTTP_FAILURE_CONNECTION
+The name lookup or the connection failed, or the connection broke.
+
+\def LUX_HTTP_FAILURE_TIMEOUT
+The connection or the transfer timed out.
+
+\def LUX_HTTP_FAILURE_TLS
+The TLS handshake or the certificate check failed.
+
+\def LUX_HTTP_FAILURE_REDIRECT
+A redirect was refused or the redirect limit was passed.
+
+\def LUX_HTTP_FAILURE_INVALID_REQUEST
+The stack cannot make this request, for example because it does not serve the URL.
+
+\struct lux_http_header
+One HTTP header as two byte strings.
+
+\typedef lux_http_header
+An HTTP header.
+
+\var lux_http_header::name
+The header name, not terminated.
+
+\var lux_http_header::name_size
+The number of bytes in the name.
+
+\var lux_http_header::value
+The header value, not terminated.
+
+\var lux_http_header::value_size
+The number of bytes in the value.
+
+\struct lux_http_request
+One request that the player asks the application's stack to make. It and everything it points to are valid until
+`start` returns.
+
+\typedef lux_http_request
+A request description.
+
+\var lux_http_request::struct_size
+The size in bytes of the structure.
+
+\var lux_http_request::method
+One of the `LUX_HTTP_METHOD_*` values.
+
+\var lux_http_request::request_class
+One of the `LUX_HTTP_REQUEST_*` values.
+
+\var lux_http_request::priority
+One of the `LUX_HTTP_PRIORITY_*` values.
+
+\var lux_http_request::url
+The absolute URL, not terminated.
+
+\var lux_http_request::url_size
+The number of bytes in the URL.
+
+\var lux_http_request::headers
+The headers to send. Send them as they are; they may carry credentials.
+
+\var lux_http_request::header_count
+The number of headers.
+
+\var lux_http_request::body
+The body of a POST request.
+
+\var lux_http_request::body_size
+The number of bytes in the body.
+
+\var lux_http_request::range_offset
+The first byte asked for, when `has_range` is 1.
+
+\var lux_http_request::range_length
+The number of bytes asked for, when `has_range_length` is 1.
+
+\var lux_http_request::has_range
+1 when the request is for a byte range, which the stack sends as a `Range` header.
+
+\var lux_http_request::has_range_length
+1 when the range is bounded.
+
+\var lux_http_request::include_credentials
+1 when a browser-like stack may attach its cookies and stored credentials.
+
+\var lux_http_request::allow_https_downgrade
+1 when a redirect may move from HTTPS to HTTP.
+
+\var lux_http_request::max_redirects
+The most redirects to follow.
+
+\var lux_http_request::connect_timeout_ms
+The time to wait for a connection, including the TLS handshake.
+
+\struct lux_http_response
+The head of a response, after redirects. The player copies it during the call.
+
+\typedef lux_http_response
+A response head.
+
+\var lux_http_response::struct_size
+The size in bytes of the structure.
+
+\var lux_http_response::status
+The status code, from 200. Do not report interim responses or followed redirects.
+
+\var lux_http_response::protocol
+One of the `LUX_HTTP_PROTOCOL_*` values.
+
+\var lux_http_response::buffered
+1 when the stack holds the whole body before it delivers it, and 0 when it delivers each piece as it arrives.
+
+\var lux_http_response::final_url
+The URL after redirects. An empty value means the request URL.
+
+\var lux_http_response::final_url_size
+The number of bytes in the final URL.
+
+\var lux_http_response::headers
+The response headers.
+
+\var lux_http_response::header_count
+The number of headers.
+
+\struct lux_http_transport
+The functions through which the player uses an application's network stack.
+
+\typedef lux_http_transport
+An application HTTP transport.
+
+\var lux_http_transport::struct_size
+The size in bytes of the structure. It must cover `resume`.
+
+\var lux_http_transport::user_data
+The context passed to each function.
+
+\var lux_http_transport::start
+Starts one request.
+
+\var lux_http_transport::cancel
+Stops a request that the application has not ended. No further delivery is accepted.
+
+\var lux_http_transport::pause
+Stops reading the response until `resume`.
+
+\var lux_http_transport::resume
+Continues reading a paused response.
+
+\var lux_http_transport::release
+Optional. Releases `user_data` once the player no longer uses the table.
+
+\fn lux_status lux_http_request_respond(lux_http_handle request, const lux_http_response* response)
+Delivers the head of the response. Returns `LUX_STATUS_INVALID_ARGUMENT` for a malformed record, for a second head,
+or for a refused redirect from HTTPS, which also cancels the request. Returns `LUX_STATUS_INVALID_HANDLE` when the
+request has ended.
+
+\fn lux_status lux_http_request_receive(lux_http_handle request, const uint8_t* data, size_t size)
+Delivers the next piece of the body, which the player copies. Returns `LUX_STATUS_INVALID_ARGUMENT` before the head
+and `LUX_STATUS_INVALID_HANDLE` when the request has ended.
+
+\fn lux_status lux_http_request_finish(lux_http_handle request)
+Ends a response that arrived in full. Returns `LUX_STATUS_INVALID_ARGUMENT` before the head and
+`LUX_STATUS_INVALID_HANDLE` when the request has ended.
+
+\fn lux_status lux_http_request_fail(lux_http_handle request, uint32_t failure)
+Ends a request that failed, with one of the `LUX_HTTP_FAILURE_*` values. An HTTP error status is a response, not a
+failure. Returns `LUX_STATUS_INVALID_ARGUMENT` for another value and `LUX_STATUS_INVALID_HANDLE` when the request
+has ended.
+
 \struct lux_event
 One event pulled from a player queue.
 
@@ -483,6 +752,32 @@ The layout of the renderer's surface, as a `LUX_UI_LAYOUT_*` value.
 \var lux_ui_config::right_to_left
 Set to 1 for a right-to-left interface locale or 0 for a left-to-right locale. Menus follow this direction.
 The modes section reports the effective control bar direction after applying `ui.controls.rtl_layout`.
+
+\struct lux_ui_contexts
+What a renderer shows, so the theme resolves the matching token overlays. Every member except `struct_size` is zero for
+a dark, standard contrast, desktop, full motion, standard dynamic range renderer.
+
+\typedef lux_ui_contexts
+The UI contexts structure.
+
+\var lux_ui_contexts::struct_size
+The size in bytes of the structure, covering at least `dynamic_range`.
+
+\var lux_ui_contexts::scheme
+The colour scheme, as a `LUX_UI_SCHEME_*` value. A theme that does not offer it keeps its default scheme.
+
+\var lux_ui_contexts::contrast
+The contrast preference, as a `LUX_UI_CONTRAST_*` value.
+
+\var lux_ui_contexts::density
+The device density, as a `LUX_UI_DENSITY_*` value.
+
+\var lux_ui_contexts::motion
+The motion preference, as a `LUX_UI_MOTION_*` value. The `ui.motion.reduce` setting overrides it when it is `always` or
+`never`.
+
+\var lux_ui_contexts::dynamic_range
+The dynamic range of the display, as a `LUX_UI_DYNAMIC_RANGE_*` value.
 
 \struct lux_ui_intent
 One input for the UI state machine: a kind and its two scalar operands.
@@ -896,6 +1191,12 @@ motion context, with every colour in the selected palette.
 \def LUX_UI_SECTION_THEME_SURFACES
 Select the theme surfaces section: every surface and filter stack of the theme, with every colour in the selected palette.
 
+\def LUX_UI_SECTION_LAYOUT
+The `layout` section of the view model: the regions, rows and items of the theme layout in use.
+
+\def LUX_UI_SECTION_PROGRESS
+The `progress` section of the view model: the track, time display and idle state.
+
 \def LUX_UI_GAMUT_SRGB
 The renderer shows sRGB only.
 
@@ -904,6 +1205,42 @@ The display and the renderer show Display P3.
 
 \def LUX_UI_GAMUT_REC2020
 The display and the renderer show Rec. 2020.
+
+\def LUX_UI_SCHEME_DARK
+The dark colour scheme.
+
+\def LUX_UI_SCHEME_LIGHT
+The light colour scheme.
+
+\def LUX_UI_CONTRAST_STANDARD
+Standard contrast.
+
+\def LUX_UI_CONTRAST_HIGH
+High contrast.
+
+\def LUX_UI_DENSITY_DESKTOP
+The desktop density.
+
+\def LUX_UI_DENSITY_PHONE
+The phone density.
+
+\def LUX_UI_DENSITY_TABLET
+The tablet density.
+
+\def LUX_UI_DENSITY_TV
+The television density.
+
+\def LUX_UI_MOTION_FULL
+Full motion.
+
+\def LUX_UI_MOTION_REDUCED
+Reduced motion.
+
+\def LUX_UI_DYNAMIC_RANGE_SDR
+A standard dynamic range display.
+
+\def LUX_UI_DYNAMIC_RANGE_HDR
+A high dynamic range display.
 
 \def LUX_UI_AD_EVENT_BREAK_START
 A linear ad break started and the content is held. The UI enters ad mode.
@@ -1569,7 +1906,7 @@ Reads the text-track kind.
 Reads the text-track mode.
 
 \fn lux_status lux_text_track_set_mode(lux_track_handle track, uint32_t mode)
-Sets the text-track mode.
+Sets the text-track mode. A different mode queues one `LUX_EVENT_TEXTTRACKSCHANGE`; setting the current mode again queues nothing.
 
 \fn lux_status lux_text_track_get_id(lux_track_handle track, char* id, size_t* id_size)
 Copies the text-track identifier to a caller-supplied buffer.
@@ -1673,6 +2010,15 @@ Returns `LUX_STATUS_INVALID_ARGUMENT` when `section` is not a `LUX_UI_SECTION_*`
 for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and
 `LUX_STATUS_UNSUPPORTED` in a build without the UI module, which also sets `*json_size` to zero. A theme section of a UI
 with no theme also returns `LUX_STATUS_UNSUPPORTED` and sets `*json_size` to zero.
+
+\fn lux_status lux_ui_report_contexts(lux_ui_handle ui, const lux_ui_contexts* contexts)
+Reports what the renderer shows.
+
+The theme sections resolve again with the overlays of the reported contexts, so take a frame after the call. A report
+made while the UI has no theme applies when the theme attaches.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or short structure or a value outside its set. Returns
+`LUX_STATUS_UNSUPPORTED` when the attached theme cannot be resolved for the contexts, which keeps the previous ones.
 
 \fn lux_status lux_ui_report_gamut(lux_ui_handle ui, uint32_t gamut)
 Reports the widest colour gamut that both the display and the renderer support.

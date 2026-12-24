@@ -47,6 +47,7 @@
 #include "penumbra/desktop/rtsp_elementary_stream_provider.h"
 #include "penumbra/desktop/srt_byte_stream_provider.h"
 #include "penumbra/desktop/stderr_log_sink.h"
+#include "penumbra/desktop/system_fonts.h"
 #include "penumbra/desktop/udp_byte_stream_provider.h"
 #include "penumbra/desktop/video/gpu_presenter.h"
 #include "penumbra/desktop/video/hardware_decode.h"
@@ -78,6 +79,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/stream_provider.h"
 #include "penumbra/interface/subtitle_charset.h"
+#include "penumbra/interface/system_fonts.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/reference_player/audio_converter_provider.h"
 #include "penumbra/reference_player/decoder_blocklist.h"
@@ -851,16 +853,23 @@ class DesktopPort final : public Port,
       DesktopPortOptions options,
       std::unique_ptr<CaptionAppearanceSource> caption_appearance) {
     auto log_sink = std::make_shared<StderrLogSink>();
-    auto transport = CurlHttpTransport::Create(
-        {.ca_bundle_path = options.ca_bundle_path,
-         .log = [log_sink](LogLevel level, std::string_view message) {
-           static_cast<void>(log_sink->Log(level, message));
-         }});
-    if (!transport.ok()) {
-      return transport.status();
+    std::shared_ptr<HttpTransport> transport = options.http_transport;
+    if (transport == nullptr) {
+      auto created = CurlHttpTransport::Create(
+          {.ca_bundle_path = options.ca_bundle_path,
+           .log = [log_sink](LogLevel level, std::string_view message) {
+             static_cast<void>(log_sink->Log(level, message));
+           }});
+      if (!created.ok()) {
+        return created.status();
+      }
+      transport = *std::move(created);
+    } else if (options.ca_bundle_path.has_value()) {
+      return absl::InvalidArgumentError(
+          "a CA bundle applies only to the port's own HTTP transport");
     }
     return std::unique_ptr<DesktopPort>(
-        new DesktopPort(std::move(options), std::move(*transport),
+        new DesktopPort(std::move(options), std::move(transport),
                         std::move(log_sink), std::move(caption_appearance)));
   }
 
@@ -950,7 +959,8 @@ class DesktopPort final : public Port,
     return PortLimits{.api_version = kApiVersion,
                       .max_players = 1,
                       .truncation_guard = std::nullopt,
-                      .may_refuse_start = false};
+                      .may_refuse_start = false,
+                      .playback_rates = {}};
   }
 
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(
@@ -1148,7 +1158,7 @@ class DesktopPort final : public Port,
 
   absl::StatusOr<std::shared_ptr<HttpTransport>> GetHttpTransport() override {
     const PortCallScope scope;
-    return std::static_pointer_cast<HttpTransport>(transport_);
+    return transport_;
   }
 
   std::shared_ptr<CryptoProvider> GetCryptoProvider() override {
@@ -1159,6 +1169,11 @@ class DesktopPort final : public Port,
   [[nodiscard]] std::shared_ptr<const SubtitleCharsetConverter>
   GetSubtitleCharsetConverter() const override {
     return subtitle_charset_converter_;
+  }
+
+  [[nodiscard]] std::shared_ptr<const SystemFontProvider>
+  GetSystemFontProvider() const override {
+    return system_font_provider_;
   }
 
   std::vector<std::shared_ptr<ByteStreamProvider>> ByteStreamProviders()
@@ -1429,7 +1444,7 @@ class DesktopPort final : public Port,
   };
 
   DesktopPort(DesktopPortOptions options,
-              std::shared_ptr<CurlHttpTransport> transport,
+              std::shared_ptr<HttpTransport> transport,
               std::shared_ptr<StderrLogSink> log_sink,
               std::unique_ptr<CaptionAppearanceSource> caption_appearance)
       : options_(std::move(options)),
@@ -1485,7 +1500,7 @@ class DesktopPort final : public Port,
   DesktopPortOptions options_;
   std::shared_ptr<WindowBinding> binding_;
   bool presenter_warning_logged_ = false;
-  std::shared_ptr<CurlHttpTransport> transport_;
+  std::shared_ptr<HttpTransport> transport_;
   std::shared_ptr<StderrLogSink> log_sink_;
   std::shared_ptr<CryptoProvider> crypto_ =
       std::make_shared<OpenSslCryptoProvider>();
@@ -1505,6 +1520,8 @@ class DesktopPort final : public Port,
   std::shared_ptr<DecodeReport> decode_report_ =
       std::make_shared<DecodeReport>();
   DesktopCaptionPreferences caption_preferences_;
+  std::shared_ptr<const SystemFontProvider> system_font_provider_ =
+      CreateSystemFontProvider();
   std::unique_ptr<AudioPreferenceSource> audio_preferences_ =
       CreateAudioPreferenceSource();
   FfmpegFallbackProvider fallback_provider_;
@@ -1567,8 +1584,9 @@ namespace penumbra {
 
 absl::StatusOr<std::unique_ptr<Port>> CreateDefaultPort(
     bool headless, const std::optional<std::string>& ca_bundle_path,
-    DisplayBox headless_display) {
+    DisplayBox headless_display, PortServices services) {
   desktop::DesktopPortOptions options;
+  options.http_transport = std::move(services.http_transport);
   options.headless = headless;
   options.headless_display = headless_display;
   options.ca_bundle_path = ca_bundle_path;

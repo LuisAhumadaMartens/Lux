@@ -57,6 +57,14 @@ PROFILES = {
         "emitter": "native_themeability",
         "options": {"directory": "antumbra/generated"},
     },
+    "kotlin": {
+        "schema": "settings/schema",
+        "emitter": "kotlin_settings",
+        "options": {
+            "path": "antumbra/generated/Settings.kt",
+            "platforms": ["android", "google_tv"],
+        },
+    },
     "swift": {
         "schema": "settings/schema",
         "emitter": "swift_settings",

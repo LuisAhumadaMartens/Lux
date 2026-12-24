@@ -511,6 +511,32 @@ TEST_F(ResolverTest, ChecksIntegratorOverridesBeforeUsingThem) {
               1e-5);
 }
 
+TEST_F(ResolverTest, AFontFamilyTokenNamesABundledFont) {
+  const std::string token = "typography.font_family.ui";
+  colours_[token] = R"(["text","inherit","system"])";
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+
+  Selection selection = Defaults();
+  std::vector<Diagnostic> diagnostics;
+  std::shared_ptr<const ResolvedTheme> theme =
+      resolver->Resolve(selection, diagnostics);
+  ASSERT_NE(theme, nullptr) << Describe(diagnostics);
+  EXPECT_EQ(Serialise(Token(*theme, token).value),
+            R"(["text","inherit","system"])");
+
+  selection.token_overrides[token] = R"(["text","system"])";
+  theme = resolver->Resolve(selection, diagnostics);
+  ASSERT_NE(theme, nullptr) << Describe(diagnostics);
+  EXPECT_EQ(Serialise(Token(*theme, token).value), R"(["text","system"])");
+
+  selection.token_overrides[token] = R"(["absent","system"])";
+  diagnostics.clear();
+  EXPECT_EQ(resolver->Resolve(selection, diagnostics), nullptr);
+  EXPECT_TRUE(HasRule(diagnostics, "theme.override.value"))
+      << Describe(diagnostics);
+}
+
 TEST_F(ResolverTest, AnOverrideThatFailsContrastIsRejected) {
   const std::unique_ptr<ThemeResolver> resolver = Create();
   ASSERT_NE(resolver, nullptr);
@@ -830,6 +856,69 @@ TEST_F(ResolverTest, ARouteTintThatRefersToAnUnknownTokenIsRejected) {
   std::vector<Diagnostic> diagnostics;
   EXPECT_EQ(Create(diagnostics), nullptr);
   EXPECT_TRUE(HasRule(diagnostics, "theme.token.alias"))
+      << Describe(diagnostics);
+}
+
+std::string PaintedIcon(std::string_view shape_token,
+                        std::string_view stop_token) {
+  return absl::StrCat(
+      R"(<svg viewBox="0 0 24 24"><defs><linearGradient id="fade">)",
+      R"(<stop offset="0" data-token=")", stop_token,
+      R"("/></linearGradient></defs><path d="M1 1L5 1L5 5Z" data-token=")",
+      shape_token, R"("/></svg>)");
+}
+
+size_t CountRule(const std::vector<Diagnostic>& diagnostics,
+                 const std::string& rule, const std::string& file,
+                 const std::string& member) {
+  return static_cast<size_t>(
+      std::ranges::count_if(diagnostics, [&](const Diagnostic& diagnostic) {
+        return diagnostic.rule == rule && diagnostic.file == file &&
+               diagnostic.member == member;
+      }));
+}
+
+TEST_F(ResolverTest, APaintTokenNamingAColourOfTheContractIsAccepted) {
+  colours_["color.accent.played"] = Quote("#80c0ff");
+  ThemeFiles files = Files();
+  files["icons/play.svg"] =
+      PaintedIcon("color.accent.played", "player.seekbar.played");
+  std::vector<Diagnostic> diagnostics;
+  const std::unique_ptr<ThemeResolver> resolver =
+      ThemeResolver::Create(std::move(files), contract_, diagnostics);
+  ASSERT_NE(resolver, nullptr) << Describe(diagnostics);
+  const std::shared_ptr<const ResolvedTheme> theme =
+      resolver->Resolve(Defaults(), diagnostics);
+  ASSERT_NE(theme, nullptr) << Describe(diagnostics);
+  EXPECT_EQ(Token(*theme, "player.seekbar.played").colours,
+            Token(*theme, "color.accent.played").colours);
+}
+
+TEST_F(ResolverTest, APaintTokenThatIsNotAColourTokenIsRejected) {
+  colours_["color.accent.played"] = Quote("#80c0ff");
+  Edit(manifest_, "set", "/decorations/glow", Parse(R"("art/glow.svg")"));
+  Edit(manifest_, "set", "/icons/play", Parse(R"("art/arrow.svg")"));
+  ThemeFiles files = Files();
+  files["art/arrow.svg"] = PaintedIcon("color.accent", "spacing.small");
+  files["art/glow.svg"] = PaintedIcon("color.accent.played", "color.base");
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_EQ(ThemeResolver::Create(std::move(files), contract_, diagnostics),
+            nullptr);
+  EXPECT_EQ(CountRule(diagnostics, "theme.icon.token", "art/arrow.svg",
+                      "color.accent"),
+            1U)
+      << Describe(diagnostics);
+  EXPECT_EQ(CountRule(diagnostics, "theme.icon.token", "art/arrow.svg",
+                      "spacing.small"),
+            1U)
+      << Describe(diagnostics);
+  EXPECT_EQ(CountRule(diagnostics, "theme.decoration.token", "art/glow.svg",
+                      "color.base"),
+            1U)
+      << Describe(diagnostics);
+  EXPECT_EQ(CountRule(diagnostics, "theme.decoration.token", "art/glow.svg",
+                      "color.accent.played"),
+            0U)
       << Describe(diagnostics);
 }
 

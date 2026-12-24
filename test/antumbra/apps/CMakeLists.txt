@@ -10,6 +10,16 @@ lux_target_options(lux_cli_args_test)
 gtest_discover_tests(lux_cli_args_test
   TEST_PREFIX "lux_cli_args_test.")
 
+add_executable(lux_font_subsetter_test font_subsetter_test.cc)
+target_include_directories(lux_font_subsetter_test PRIVATE
+  "${PROJECT_SOURCE_DIR}/test/umbra/theme")
+target_link_libraries(lux_font_subsetter_test PRIVATE
+  GTest::gtest_main lux_theme_tool umbra::theme harfbuzz::harfbuzz-subset)
+lux_target_options(lux_font_subsetter_test)
+lux_disable_exceptions(lux_font_subsetter_test)
+gtest_discover_tests(lux_font_subsetter_test
+  TEST_PREFIX "lux_font_subsetter_test.")
+
 add_executable(lux_theme_tool_test lux_theme_tool_test.cc)
 target_include_directories(lux_theme_tool_test PRIVATE
   "${PROJECT_SOURCE_DIR}/test/umbra/theme")
@@ -18,7 +28,7 @@ target_compile_definitions(lux_theme_tool_test PRIVATE
   LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures")
 target_link_libraries(lux_theme_tool_test PRIVATE
   GTest::gtest_main lux_theme_tool umbra::theme penumbra::desktop_crypto
-  absl::strings)
+  harfbuzz::harfbuzz-subset absl::strings)
 lux_target_options(lux_theme_tool_test)
 lux_disable_exceptions(lux_theme_tool_test)
 gtest_discover_tests(lux_theme_tool_test
@@ -132,6 +142,13 @@ add_test(NAME lux_theme_official_themes
     "${PROJECT_SOURCE_DIR}/tools/design/check_themes.py"
     --tool "$<TARGET_FILE:lux-theme>")
 set_tests_properties(lux_theme_official_themes PROPERTIES
+  LABELS "cli_integration")
+
+add_test(NAME lux_theme_guide_examples
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/design/check_guide_themes.py"
+    --tool "$<TARGET_FILE:lux-theme>")
+set_tests_properties(lux_theme_guide_examples PROPERTIES
   LABELS "cli_integration")
 
 foreach(_case IN ITEMS mp4 ts webm mkv)
@@ -358,6 +375,8 @@ foreach(_scenario IN LISTS _http_fault_scenarios)
 endforeach()
 
 foreach(_scenario IN ITEMS
+    join
+    join-parts
     blocking-reload
     polling
     delta-updates
@@ -368,6 +387,7 @@ foreach(_scenario IN ITEMS
     parts
     failing-hints
     rendition-switch
+    bandwidth-step
     no-preload-hints)
   add_test(NAME "lux_cli_ll_hls_${_scenario}"
     COMMAND "${Python3_EXECUTABLE}"

@@ -1304,7 +1304,8 @@ absl::StatusOr<PortLimits> FakePort::GetLimits() const {
   return PortLimits{.api_version = kApiVersion,
                     .max_players = 1,
                     .truncation_guard = truncation_guard_,
-                    .may_refuse_start = may_refuse_start_};
+                    .may_refuse_start = may_refuse_start_,
+                    .playback_rates = playback_rates_};
 }
 
 BufferBudgets FakePort::GetBufferBudgets() const {
@@ -1342,6 +1343,10 @@ absl::StatusOr<std::unique_ptr<Player>> FakePort::CreatePlayer(
       std::move(config), std::move(callbacks), budget_, faults_, modelled_);
   player->SetTruncationGuard(truncation_guard_);
   player->SetDeferredEndReports(deferred_end_reports_);
+  if (!budget_->first_seek_failures.empty()) {
+    player->FailNextSeek(budget_->first_seek_failures.front());
+    budget_->first_seek_failures.erase(budget_->first_seek_failures.begin());
+  }
   return player;
 }
 
