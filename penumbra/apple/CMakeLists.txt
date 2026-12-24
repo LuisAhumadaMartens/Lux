@@ -70,7 +70,8 @@ target_compile_options(penumbra_apple_audio PRIVATE
 
 add_library(penumbra_apple_video STATIC
   sample_buffer_video_feed.cc
-  sample_buffer_video_output.mm)
+  sample_buffer_video_output.mm
+  video_output.mm)
 add_library(penumbra::apple_video ALIAS penumbra_apple_video)
 target_include_directories(penumbra_apple_video PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
@@ -100,21 +101,6 @@ lux_target_options(penumbra_apple_player)
 target_compile_options(penumbra_apple_player PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 
-add_library(penumbra_apple_now_playing STATIC
-  now_playing_controller.cc
-  picture_in_picture_model.cc
-  media_player_now_playing_backend.mm
-  sample_buffer_picture_in_picture.mm)
-add_library(penumbra::apple_now_playing ALIAS penumbra_apple_now_playing)
-target_include_directories(penumbra_apple_now_playing PUBLIC
-  "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
-target_link_libraries(penumbra_apple_now_playing
-  PRIVATE "-framework Foundation" "-framework MediaPlayer"
-  "-framework AVFoundation" "-framework AVKit" "-framework CoreMedia")
-lux_target_options(penumbra_apple_now_playing)
-target_compile_options(penumbra_apple_now_playing PRIVATE
-  "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
-
 add_library(penumbra_apple_url_player STATIC
   avplayer_error.cc
   avplayer_url_player.mm)
@@ -138,7 +124,7 @@ target_include_directories(penumbra_apple_caption PUBLIC
 target_link_libraries(penumbra_apple_caption
   PUBLIC penumbra::interface
   PRIVATE penumbra::apple_capability "-framework Foundation"
-  "-framework MediaAccessibility")
+  "-framework MediaAccessibility" "-framework CoreGraphics")
 lux_target_options(penumbra_apple_caption)
 target_compile_options(penumbra_apple_caption PRIVATE
   "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
@@ -192,7 +178,8 @@ if(LUX_BUILD_TESTS)
     system_caption_display_source_test.mm)
   target_link_libraries(penumbra_apple_caption_test PRIVATE
     penumbra::apple_caption GTest::gtest_main Threads::Threads
-    "-framework Foundation" "-framework MediaAccessibility")
+    "-framework Foundation" "-framework MediaAccessibility"
+    "-framework CoreGraphics")
   lux_target_options(penumbra_apple_caption_test)
   target_compile_options(penumbra_apple_caption_test PRIVATE
     "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
@@ -234,23 +221,6 @@ if(LUX_BUILD_TESTS)
     "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
   gtest_discover_tests(penumbra_apple_audio_test
     TEST_PREFIX "penumbra_apple_audio_test."
-    DISCOVERY_TIMEOUT 60
-    PROPERTIES TIMEOUT 300)
-
-  add_executable(penumbra_apple_now_playing_test
-    now_playing_controller_test.cc
-    picture_in_picture_model_test.cc
-    media_player_now_playing_backend_test.mm
-    sample_buffer_picture_in_picture_test.mm)
-  target_link_libraries(penumbra_apple_now_playing_test PRIVATE
-    penumbra::apple_now_playing GTest::gtest_main Threads::Threads
-    "-framework Foundation" "-framework MediaPlayer" "-framework AVFoundation"
-    "-framework AVKit" "-framework CoreMedia")
-  lux_target_options(penumbra_apple_now_playing_test)
-  target_compile_options(penumbra_apple_now_playing_test PRIVATE
-    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
-  gtest_discover_tests(penumbra_apple_now_playing_test
-    TEST_PREFIX "penumbra_apple_now_playing_test."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
 
@@ -317,6 +287,8 @@ if(LUX_BUILD_TESTS)
   add_executable(penumbra_apple_port_test
     apple_port_test.cc
     http_byte_stream_provider_test.cc
+    loopback_http_server.cc
+    video_output_test.mm
     "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
     "${PROJECT_SOURCE_DIR}/test/umbra/demux/test_support.cc")
   target_include_directories(penumbra_apple_port_test PRIVATE
@@ -326,8 +298,11 @@ if(LUX_BUILD_TESTS)
   target_link_libraries(penumbra_apple_port_test PRIVATE
     penumbra::apple_port umbra::demux GTest::gmock GTest::gtest_main
     Threads::Threads "-framework Foundation" "-framework CoreFoundation"
-    "-framework CoreMedia" "-framework AVFoundation")
+    "-framework CoreMedia" "-framework AVFoundation" "-framework QuartzCore"
+    "-framework CoreGraphics")
   lux_target_options(penumbra_apple_port_test)
+  target_compile_options(penumbra_apple_port_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
   gtest_discover_tests(penumbra_apple_port_test
     TEST_PREFIX "penumbra_apple_port_test."
     DISCOVERY_TIMEOUT 60
@@ -335,6 +310,7 @@ if(LUX_BUILD_TESTS)
 
   add_executable(penumbra_apple_conformance_test
     apple_conformance_test.cc
+    loopback_http_server.cc
     "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
     "${PROJECT_SOURCE_DIR}/test/umbra/demux/test_support.cc")
   target_include_directories(penumbra_apple_conformance_test PRIVATE
@@ -345,6 +321,7 @@ if(LUX_BUILD_TESTS)
   target_link_libraries(penumbra_apple_conformance_test PRIVATE
     penumbra::apple_port penumbra::conformance_kit penumbra::conformance_main
     umbra::base_test_support umbra::demux GTest::gtest Threads::Threads
+    absl::strings
     "-framework Foundation" "-framework CoreFoundation" "-framework CoreMedia"
     "-framework AVFoundation")
   lux_target_options(penumbra_apple_conformance_test)
@@ -362,6 +339,23 @@ if(LUX_BUILD_TESTS)
       --ran AppleSampleBuffer:LifecycleConformance
       --ran AppleSampleBuffer:SeekTicketConformance
       --ran AppleSampleBuffer:CapabilityConformance
-      --ran AppleSampleBuffer:PresentationConformance)
+      --ran AppleSampleBuffer:PresentationConformance
+      --ran AppleSampleBuffer:ErrorReportingConformance
+      --ran AppleSampleBuffer:TransportConformance:ProviderReturnsOneSharedTransport
+      --ran AppleSampleBuffer:TransportConformance:StartRejectsInvalidRequests
+      --ran AppleSampleBuffer:TransportConformance:HeadPrecedesTheBodyAndOneCompletionEndsIt
+      --ran AppleSampleBuffer:TransportConformance:ArrivalTimesNeverDecrease
+      --ran AppleSampleBuffer:TransportConformance:MetricsDeclareTheTimingPrecision
+      --ran AppleSampleBuffer:TransportConformance:AnHttpErrorStatusIsAResponse
+      --ran AppleSampleBuffer:TransportConformance:ATransportFailureEndsWithOneError
+      --ran AppleSampleBuffer:TransportConformance:ConcurrentRequestsCompleteIndependently
+      --ran AppleSampleBuffer:TransportConformance:CancelIsIdempotentAndEndsPauseAndResume
+      --ran AppleSampleBuffer:TransportConformance:PauseHoldsTheBodyAndResumeDeliversItIntact
+      --ran AppleSampleBuffer:TransportConformance:AFinishedRequestRejectsPauseAndResume
+      --ran AppleSampleBuffer:TransportConformance:StopIsTheCallbackBarrier
+      --ran AppleSampleBuffer:StreamProviderConformance:CatalogueRegistersWithTheSchemeRegistry
+      --ran AppleSampleBuffer:StreamProviderConformance:ByteStreamDeliversFixtureInOrder
+      --ran AppleSampleBuffer:StreamProviderConformance:ByteStreamHonoursRanges
+      --ran AppleSampleBuffer:StreamProviderConformance:ByteStreamReportsMissingFixtureOnce)
   set_tests_properties(penumbra_apple_conformance_report PROPERTIES TIMEOUT 300)
 endif()

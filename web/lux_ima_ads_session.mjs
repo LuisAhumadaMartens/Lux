@@ -1,6 +1,11 @@
+import { LuxUiEffect } from "./lux_ui.mjs";
+
 const DEFAULT_TIMEOUT_MS = 5000;
 const MIN_TIMEOUT_MS = 1000;
 const MAX_TIMEOUT_MS = 30000;
+const DEFAULT_REDIRECTS = 4;
+const MIN_REDIRECTS = 1;
+const MAX_REDIRECTS = 10;
 const GESTURE_EVENTS = ["pointerdown", "pointerup", "touchend", "click", "keydown"];
 const COMMIT_FALLBACK_EVENTS = ["loadedmetadata", "canplay", "playing"];
 const FORWARDED_EVENTS = [
@@ -9,7 +14,10 @@ const FORWARDED_EVENTS = [
   "admute", "adunmute", "adbuffering",
 ];
 
+const BREAK_EVENTS = ["adstart", "adprogress", "adskippablestatechange", "adpause", "adresume"];
 const OMID_MODES = ["limited", "creative", "full"];
+const VPAID_MODES = ["disabled", "enabled", "insecure"];
+const DEFAULT_VPAID_MODE = "enabled";
 const PROBE_TRIGGERS = ["adbreakstart", "adstart"];
 
 export const IMA_SKIP_CODES = Object.freeze({
@@ -18,12 +26,12 @@ export const IMA_SKIP_CODES = Object.freeze({
   sdk: "ima_sdk_unavailable",
 });
 
-function clampTimeout(value) {
+function clampInteger(value, { min, max, fallback }) {
   const number = Number(value);
   if (!Number.isFinite(number)) {
-    return DEFAULT_TIMEOUT_MS;
+    return fallback;
   }
-  return Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, Math.round(number)));
+  return Math.min(max, Math.max(min, Math.round(number)));
 }
 
 function isFramed(scope) {
@@ -40,6 +48,19 @@ function resolveOmidAccess(requestedValue, scope) {
     return { requested, applied: "limited", reason: "not_in_iframe" };
   }
   return { requested, applied: requested, reason: "" };
+}
+
+function readProviderSettings(player, scope) {
+  const vpaid = readSetting(player, "ads.ima.vpaid_mode", DEFAULT_VPAID_MODE);
+  const redirects = clampInteger(readSetting(player, "ads.ima.max_redirects", DEFAULT_REDIRECTS),
+    { min: MIN_REDIRECTS, max: MAX_REDIRECTS, fallback: DEFAULT_REDIRECTS });
+  return {
+    locale: String(readSetting(player, "ads.ima.locale", "")) || String(scope.navigator?.language ?? ""),
+    ppid: String(readSetting(player, "ads.ima.ppid", "")),
+    vpaidMode: VPAID_MODES.includes(vpaid) && vpaid !== DEFAULT_VPAID_MODE ? vpaid : undefined,
+    maxRedirects: redirects === DEFAULT_REDIRECTS ? undefined : redirects,
+    customPlayback: readSetting(player, "ads.ima.custom_playback.enabled", false) === true,
+  };
 }
 
 function readSetting(player, key, fallback) {
@@ -77,6 +98,8 @@ export function createImaAdsSession(deps, options) {
   let started = false;
   let managerLoaded = false;
   let errorReported = false;
+  let inBreak = false;
+  let skippable = false;
   const releasers = [];
   let observer = null;
   let fullscreen = false;
@@ -98,6 +121,94 @@ export function createImaAdsSession(deps, options) {
     adContainer.toggleAttribute?.("data-active", active);
   };
 
+  const reportToUi = (type, detail = {}) => {
+    const capabilities = ads?.capabilities;
+    element?.reportAdEvent?.({
+      type,
+      currentTime: detail.currentTime,
+      skipOffset: detail.skipOffset,
+      podPosition: detail.podPosition,
+      podSize: detail.podSize,
+      skippable: detail.skippable,
+      providerRendersUi: capabilities?.rendersOwnUi === true,
+      providerOwnsSkip: capabilities?.ownsSkipControl === true,
+    });
+  };
+
+  const focusAdUi = (requested) => {
+    if (!inBreak || !ads) {
+      return false;
+    }
+    const provider = ads;
+    const move = () => provider.focus?.() === true;
+    if (typeof element?.handFocusToAd === "function") {
+      return element.handFocusToAd(move, { requested });
+    }
+    return requested && move();
+  };
+
+  const releaseAdFocus = () => {
+    skippable = false;
+    element?.returnFocusFromAd?.();
+  };
+
+  const trackAdFocus = (type, detail) => {
+    if (type === "adstart") {
+      releaseAdFocus();
+    } else if (type === "adskippablestatechange") {
+      const offered = detail.skippable === true;
+      if (offered && !skippable) {
+        focusAdUi(false);
+      }
+      skippable = offered;
+    }
+  };
+
+  const onFocusRequest = (event) => {
+    if (skippable && focusAdUi(true)) {
+      event.preventDefault();
+    }
+  };
+
+  const enterBreak = () => {
+    inBreak = true;
+    setBreakActive(true);
+    reportToUi("adbreakstart");
+  };
+
+  const leaveBreak = () => {
+    setBreakActive(false);
+    if (inBreak) {
+      inBreak = false;
+      reportToUi("adbreakend");
+      releaseAdFocus();
+    }
+  };
+
+  const syncVolume = () => {
+    ads?.setVolume?.(player.muted === true ? 0 : (player.volume ?? 1));
+  };
+
+  const onVolumeChange = () => {
+    if (inBreak) {
+      syncVolume();
+    }
+  };
+
+  const onUiEffect = (event) => {
+    if (!inBreak) {
+      return;
+    }
+    const kind = event.detail?.kind;
+    if (kind === LuxUiEffect.AD_PAUSE) {
+      ads?.pause();
+    } else if (kind === LuxUiEffect.AD_RESUME) {
+      ads?.resume();
+    } else if (kind === LuxUiEffect.SKIP_AD) {
+      ads?.skip();
+    }
+  };
+
   const probe = (trigger) => {
     if (probeOptions === null || typeof deps.probeAdLayering !== "function") {
       return;
@@ -115,6 +226,7 @@ export function createImaAdsSession(deps, options) {
   };
 
   const teardownProvider = () => {
+    leaveBreak();
     observer?.disconnect();
     observer = null;
     bridge?.destroy();
@@ -124,7 +236,6 @@ export function createImaAdsSession(deps, options) {
     initialized = false;
     started = false;
     managerLoaded = false;
-    setBreakActive(false);
     if (element) {
       element.cueMarkers = [];
     }
@@ -169,12 +280,21 @@ export function createImaAdsSession(deps, options) {
       return;
     }
     started = true;
+    syncVolume();
     if (ads.start() === true) {
       setState("playing");
     }
   };
 
   const userActivated = () => scope.navigator?.userActivation?.isActive === true;
+
+  const turnedOff = () => {
+    if (readSetting(player, "ads.enabled", true) !== false) {
+      return false;
+    }
+    setState("skipped");
+    return true;
+  };
 
   const onGesture = () => {
     if (ads && (state === "requesting" || state === "ready")) {
@@ -183,6 +303,9 @@ export function createImaAdsSession(deps, options) {
   };
 
   const onPlay = () => {
+    if (state === "waiting" && turnedOff()) {
+      return;
+    }
     if (state === "waiting" || state === "loading") {
       if (player.autoplay !== true) {
         skip(IMA_SKIP_CODES.firstTap, "The first Play started before the IMA display container was ready, so the pre-roll was skipped");
@@ -206,10 +329,10 @@ export function createImaAdsSession(deps, options) {
 
   const run = async (token) => {
     setState("loading");
-    const locale = String(readSetting(player, "ads.ima.locale", ""));
-    const ppid = String(readSetting(player, "ads.ima.ppid", ""));
+    const providerSettings = readProviderSettings(player, scope);
     const debug = readSetting(player, "ads.ima.debug.enabled", false) === true;
-    const timeoutMs = clampTimeout(readSetting(player, "ads.ima.sdk_load_timeout_ms", DEFAULT_TIMEOUT_MS));
+    const timeoutMs = clampInteger(readSetting(player, "ads.ima.sdk_load_timeout_ms", DEFAULT_TIMEOUT_MS),
+      { min: MIN_TIMEOUT_MS, max: MAX_TIMEOUT_MS, fallback: DEFAULT_TIMEOUT_MS });
     let api;
     try {
       api = await deps.loadImaSdk({ document: options.document, scope: options.scope, debug, timeoutMs });
@@ -228,8 +351,7 @@ export function createImaAdsSession(deps, options) {
         videoElement,
         adContainer,
         contentPlayback: player,
-        locale,
-        ppid,
+        ...providerSettings,
         playerVersion: options.playerVersion ?? "",
         renderingSettings: options.renderingSettings ?? {},
       });
@@ -249,8 +371,26 @@ export function createImaAdsSession(deps, options) {
       observer = new ResizeObserverClass(() => fit("resize"));
       observer.observe(adContainer);
     }
-    provider.addEventListener("adbreakstart", () => setBreakActive(true));
-    provider.addEventListener("adbreakend", () => setBreakActive(false));
+    provider.addEventListener("adbreakstart", enterBreak);
+    provider.addEventListener("adbreakend", leaveBreak);
+    for (const type of BREAK_EVENTS) {
+      provider.addEventListener(type, (event) => {
+        if (inBreak && token === generation) {
+          reportToUi(type, event.detail);
+          if (type === "adstart") {
+            syncVolume();
+          }
+          trackAdFocus(type, event.detail);
+        }
+      });
+    }
+    for (const type of ["adskip", "adcomplete"]) {
+      provider.addEventListener(type, () => {
+        if (token === generation) {
+          releaseAdFocus();
+        }
+      });
+    }
     provider.addEventListener("aderror", (event) => {
       setBreakActive(false);
       errorReported = true;
@@ -294,12 +434,12 @@ export function createImaAdsSession(deps, options) {
   };
 
   const evaluate = (path) => {
-    if (state !== "waiting") {
+    if (state !== "waiting" || path === null || turnedOff()) {
       return;
     }
     if (path === "mse") {
       run(generation);
-    } else if (path !== null) {
+    } else {
       skip(IMA_SKIP_CODES.webcodecs, "The content plays through WebCodecs, which cannot host IMA, so ads were skipped");
     }
   };
@@ -307,7 +447,7 @@ export function createImaAdsSession(deps, options) {
   const onCommitted = (event) => evaluate(event.detail.path);
 
   const onUncommitted = () => {
-    if (state === "waiting" && player.committedOutput === null) {
+    if (state === "waiting" && player.committedOutput === null && !turnedOff()) {
       skip(IMA_SKIP_CODES.webcodecs, "The content did not commit to MSE, so ads were skipped");
     }
   };
@@ -329,6 +469,8 @@ export function createImaAdsSession(deps, options) {
   };
 
   if (typeof element?.addEventListener === "function") {
+    listen(element, "uieffect", onUiEffect);
+    listen(element, "adfocusrequest", onFocusRequest);
     listen(element, "presentationresize", (event) => {
       fullscreen = event.detail?.presentation === "fullscreen";
       fit("presentation");
@@ -336,6 +478,7 @@ export function createImaAdsSession(deps, options) {
   }
   listen(player, "outputcommitted", onCommitted);
   listen(player, "play", onPlay);
+  listen(player, "volumechange", onVolumeChange);
   listen(player, "emptied", onEmptied);
   for (const type of COMMIT_FALLBACK_EVENTS) {
     listen(player, type, onUncommitted);
@@ -351,6 +494,7 @@ export function createImaAdsSession(deps, options) {
     state: { get: () => state },
     ads: { get: () => ads },
     bridge: { get: () => bridge },
+    focusAd: { value: () => focusAdUi(true) },
     destroy: {
       value() {
         if (state === "destroyed") {

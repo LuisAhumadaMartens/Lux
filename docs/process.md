@@ -79,9 +79,23 @@ board, the roadmap by milestone, the definitions queue, and work by platform.
 
 Pull requests against any branch run change classification, workflow lint, settings, compatibility and
 conformance manifest checks and `ci-ok`. The changed paths select C++ formatting, the
-three design token checks, documentation prose and the site build. Apply `full-ci` to run both native licence
+three design token checks, documentation prose and the site build.
+
+A pull request that changes a `.cc`, `.h` or `.inc` file (tests and `.in` templates included), a file under
+`cmake/` or `penumbra/desktop/video/shaders/`, or the CI workflow also runs **Linux x64 GCC 15 (pull request)** unless the
+full suite already builds that leg. It builds the `debug` preset and checks that the generated shaders match
+their sources, without running the test suite. GCC rejects some code that Clang accepts, for example a
+range-based `for` loop that binds `const std::string&` to string literals: Clang does not report that loop when
+the temporary has a destructor, so local builds also run `tools/ci/check_range_loops.py` (see
+[Contributing](../CONTRIBUTING.md)). When the shader check fails, the `shaders-regenerated` artefact holds the files
+to commit.
+
+Apply `full-ci` to run both native licence
 inventories and the remote conformance probe, and to enable the builds, clang-tidy, sanitizers, libFuzzer,
 A/V smoke and the C++ API reference for the affected paths.
+
+Changes to the engine or its parser benchmarks also run the [parser instruction budgets](architecture/performance-budgets.md#parser-instruction-counts)
+without `full-ci`.
 
 Opening, reopening, labelling or pushing commits to a pull request starts CI and change classification.
 Opening, reopening or pushing commits to a pull request starts CodeQL, which analyses every language on every
@@ -148,6 +162,13 @@ pull requests and pushes to `main` that match the workflow's path filters, night
 on manual dispatch. A Linux job downloads the engine and plays the same streams in Chrome on an
 Android emulator. On pull requests, the Android job also requires the `full-ci` label.
 
+The Web ad matrix workflow ([`ad-matrix.yml`](../.github/workflows/ad-matrix.yml)) builds the WebAssembly engine on
+Linux and runs the [ad scenarios](guides/ima-ads-web.md#regression-matrix) in Chromium, Google Chrome, Microsoft Edge,
+Firefox and WebKit with the real IMA SDK. It runs on pull requests and pushes to `main` that touch ad or UI code,
+nightly at 04:23 UTC, and on manual dispatch. The nightly run also plays Google's sample ad tag. A manual run can mask
+the ad in every scenario to prove that the matrix fails. It uploads the result reports, the compatibility page
+regenerated from them, and traces of failed scenarios. It is not part of `ci-ok`.
+
 [ADR-0021](adr/0021-testing-strategy.md) defines the testing strategy and the merge/release evidence
 boundary. The table below describes implemented jobs, not its staged future gates. Missing assets,
 calibrated thresholds or real-device/output results remain explicit evidence gaps, not passing checks.
@@ -159,6 +180,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 | **Check C++ formatting** | Runs the pinned `scripts/format --check` over owned sources and prints diffs on failure. |
 | **Check C++ lint and feature policy** | Builds `debug` with pinned Linux Clang, runs clang-tidy over every owned translation unit with `WarningsAsErrors: '*'`, and enforces the ADR-0013 feature policy. |
 | **Build the C++ API reference** | Installs the pinned Doxygen 1.18.0 (checksum-verified download), proves with fixtures that undocumented and stale symbols fail, builds the reference from the installed headers and the `docs/api/cpp/` sidecars with every warning fatal, and uploads the HTML as the `cpp-api-reference` artefact. See [C++ API reference](../CONTRIBUTING.md#c-api-reference). |
+| **Check compiled shaders** | When a change touches the desktop HLSL sources or their generated outputs, `tools/shaders/` or the `sdl3-shadercross` port, configures `debug` on Linux, runs `shader_outputs_match_sources` alone and uploads the `shaders-regenerated` artefact. It runs with or without `full-ci`. |
 | **Check AI attribution** | On pull requests, fails when a commit has an assistant author or committer identity, a `Co-Authored-By` trailer naming one, or an attribution footer, or when the pull request title or description carries a footer such as "Generated with Claude Code" or a robot emoji ([`tools/ci/check_ai_attribution.py`](../tools/ci/check_ai_attribution.py)). It reads the pull request text from the event, so after editing a description add a label or push a commit to re-run it. Always contributes to `ci-ok`. |
 | **Validate settings** | Runs the stdlib-only TOML validator, base-revision compatibility checks, validator unit tests and deterministic parser fuzz smoke; always contributes to `ci-ok`. See [`settings/README.md`](../settings/README.md#validation). |
 | **Validate compatibility matrix** | Validates the matrix data, tier rules and evidence for supported cells, runs generator regression tests and checks the generated documentation and release-testing input for drift. See [`tools/compatibility/`](../tools/compatibility/). |
@@ -176,6 +198,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 
 | **Check documentation prose** | Runs `typos` (`en-gb`) over every Markdown file and Vale with the Google style over changed Markdown; Vale's error-level rules block. See [CONTRIBUTING.md](../CONTRIBUTING.md#documentation-site). |
 | **Documentation site** | Calls [`.github/workflows/pages.yml`](../.github/workflows/pages.yml): builds the Starlight site with warnings as errors, assembles the Pages artefact and checks internal links and anchors with lychee. A separate job deploys on `main`. |
+| **Release themes** | In `release-themes.yml`, attaches the official theme bundles, the `lux-theme` host tools and their SHA-256 list to a published release. It does a dry run for changes to the workflow or `tools/design/theme_release.py`, with the macOS tool only under `full-ci`, and on manual dispatch. See [release assets](architecture/theme-bundle.md#release-assets). |
 | **WebAssembly** | On Linux only, changes to CMake, presets, settings schemas or web loader inputs configure, build and run the `wasm-debug`, `wasm-release` and `wasm-threaded` presets with pinned Emscripten and Node.js, then run the Chromium isolation-aware loader smoke test. |
 | **ci-ok** | Checks the result of every job in `ci.yml` against the event, label and changed paths. |
 

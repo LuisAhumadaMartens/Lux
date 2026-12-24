@@ -8,14 +8,14 @@
 
 _Static_assert(LUX_UI_VIEW_MODEL_SECTION_COUNT == LUX_UI_SECTION_MODES + 1,
                "one slot per view model section");
-_Static_assert(LUX_UI_SECTION_COUNT == LUX_UI_SECTION_THEME_ICONS + 1,
+_Static_assert(LUX_UI_SECTION_COUNT == LUX_UI_SECTION_PROGRESS + 1,
                "one slot per section");
 _Static_assert(sizeof(lux_ui_intent) == 24, "intent layout");
 _Static_assert(offsetof(lux_ui_intent, value) == 16, "intent layout");
 _Static_assert(sizeof(lux_ui_frame) == 16 + 8 * LUX_UI_SECTION_COUNT,
                "frame layout");
 _Static_assert(sizeof(lux_ui_effect) == 24, "effect layout");
-_Static_assert(sizeof(lux_ui_config) == 12, "config layout");
+_Static_assert(sizeof(lux_ui_config) == 16, "config layout");
 
 static int ReadSection(lux_ui_handle ui, uint32_t section, char** text,
                        size_t* size) {
@@ -54,6 +54,7 @@ int RunCUiConsumer(lux_handle player) {
       .struct_size = sizeof(config),
       .layout = LUX_UI_LAYOUT_MOBILE,
       .right_to_left = 0,
+      .draws_theme_layout = 0,
   };
   lux_ui_handle ui = 0;
   if (lux_ui_create(player, &config, &ui) != LUX_STATUS_OK || ui == 0) {
@@ -62,7 +63,7 @@ int RunCUiConsumer(lux_handle player) {
 
   lux_ui_frame frame = {.struct_size = sizeof(frame)};
   if (lux_ui_take_frame(ui, &frame) != LUX_STATUS_OK ||
-      frame.changed_sections != (1u << LUX_UI_VIEW_MODEL_SECTION_COUNT) - 1u) {
+      frame.changed_sections != (1u << LUX_UI_SECTION_COUNT) - 1u) {
     return 2;
   }
   for (uint32_t section = 0; section < LUX_UI_VIEW_MODEL_SECTION_COUNT;
@@ -160,18 +161,44 @@ int RunCUiConsumer(lux_handle player) {
       text_size != 5 || memcmp(name, "share", 5) != 0) {
     return 17;
   }
-  size_t theme_size = 0;
+  lux_ui_ad_event ad_event;
+  memset(&ad_event, 0, sizeof(ad_event));
+  ad_event.struct_size = sizeof(ad_event);
+  ad_event.type = LUX_UI_AD_EVENT_BREAK_END;
+  if (lux_ui_report_ad_event(ui, &ad_event) != LUX_STATUS_OK) {
+    return 24;
+  }
   if (lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3) != LUX_STATUS_OK ||
       lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020 + 1) !=
           LUX_STATUS_INVALID_ARGUMENT) {
     return 18;
   }
+  const lux_ui_contexts contexts = {
+      .struct_size = sizeof(contexts),
+      .scheme = LUX_UI_SCHEME_LIGHT,
+      .contrast = LUX_UI_CONTRAST_HIGH,
+      .density = LUX_UI_DENSITY_PHONE,
+      .motion = LUX_UI_MOTION_REDUCED,
+      .dynamic_range = LUX_UI_DYNAMIC_RANGE_SDR,
+  };
+  if (lux_ui_report_contexts(ui, &contexts) != LUX_STATUS_OK) {
+    return 21;
+  }
+  const uint32_t palette_bit = 1u << LUX_UI_SECTION_THEME_PALETTE;
+  char* palette = NULL;
+  size_t palette_size = 0;
   if (lux_ui_take_frame(ui, &frame) != LUX_STATUS_OK ||
-      (frame.changed_sections >> LUX_UI_VIEW_MODEL_SECTION_COUNT) != 0 ||
-      lux_ui_read_section(ui, LUX_UI_SECTION_THEME_TOKENS, NULL, &theme_size) !=
-          LUX_STATUS_UNSUPPORTED ||
-      theme_size != 0) {
+      (frame.changed_sections & palette_bit) == 0 ||
+      ReadSection(ui, LUX_UI_SECTION_THEME_PALETTE, &palette, &palette_size) !=
+          0) {
     return 19;
+  }
+  const int themed =
+      Contains(palette, palette_size, "\"theme\":\"cat.lux.theme.classic\"") &&
+      Contains(palette, palette_size, "\"palette\":\"display-p3\"");
+  free(palette);
+  if (!themed) {
+    return 20;
   }
   if (lux_ui_destroy(ui) != LUX_STATUS_OK ||
       lux_ui_take_frame(ui, &frame) != LUX_STATUS_INVALID_HANDLE) {

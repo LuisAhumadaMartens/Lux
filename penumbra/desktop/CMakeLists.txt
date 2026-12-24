@@ -25,6 +25,7 @@ add_library(penumbra_desktop STATIC
   video/presentation_timing.cc
   audio/audio_renderer.cc
   stderr_log_sink.cc
+  video/ambient_fill.cc
   video/color_conversion.cc
   video/headless_video_sink.cc
   video/overlay_frame.cc
@@ -252,6 +253,24 @@ lux_target_options(penumbra_desktop_rtsp)
 install(TARGETS penumbra_desktop_rtsp EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
+add_library(penumbra_desktop_fonts STATIC system_fonts.cc)
+add_library(penumbra::desktop_fonts ALIAS penumbra_desktop_fonts)
+target_include_directories(penumbra_desktop_fonts PUBLIC
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
+target_link_libraries(penumbra_desktop_fonts
+  PUBLIC penumbra::interface
+  PRIVATE absl::strings)
+if(APPLE)
+  target_sources(penumbra_desktop_fonts PRIVATE system_fonts_mac.cc)
+  target_link_libraries(penumbra_desktop_fonts PRIVATE
+    "-framework CoreFoundation" "-framework CoreText")
+elseif(NOT WIN32)
+  target_link_libraries(penumbra_desktop_fonts PRIVATE SDL3::SDL3)
+endif()
+lux_target_options(penumbra_desktop_fonts)
+install(TARGETS penumbra_desktop_fonts EXPORT LuxTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+
 add_library(penumbra_desktop_port STATIC
   audio/audio_sink.cc
   audio_preferences.cc
@@ -264,7 +283,9 @@ add_library(penumbra_desktop_port STATIC
   video/sdl_session.cc
   video/window_presenter.cc)
 if(NOT APPLE)
-  target_sources(penumbra_desktop_port PRIVATE video/hardware_decode.cc)
+  target_sources(penumbra_desktop_port PRIVATE
+    video/ambient_conditions.cc
+    video/hardware_decode.cc)
 endif()
 set_source_files_properties(caption_preferences.cc audio_preferences.cc
   PROPERTIES COMPILE_OPTIONS "-fvisibility=hidden")
@@ -272,16 +293,19 @@ if(APPLE)
   target_sources(penumbra_desktop_port PRIVATE
     audio_preferences_mac.mm
     caption_preferences_mac.mm
+    video/ambient_conditions_mac.mm
     video/core_video_surface.mm
     video/videotoolbox_support.mm)
   set_source_files_properties(audio_preferences_mac.mm PROPERTIES
     COMPILE_OPTIONS "-fobjc-arc;-fvisibility=hidden")
   set_source_files_properties(caption_preferences_mac.mm PROPERTIES
     COMPILE_OPTIONS "-fobjc-arc;-fvisibility=hidden")
+  set_source_files_properties(video/ambient_conditions_mac.mm PROPERTIES
+    COMPILE_OPTIONS "-fobjc-arc;-fvisibility=hidden")
   target_link_libraries(penumbra_desktop_port PRIVATE
     "-framework Foundation" "-framework CoreFoundation" "-framework CoreGraphics"
     "-framework CoreVideo" "-framework CoreMedia" "-framework VideoToolbox"
-    "-framework MediaAccessibility")
+    "-framework MediaAccessibility" "-framework AppKit")
   target_sources(penumbra_desktop_port PRIVATE video/metal_presenter.mm)
   set_source_files_properties(video/metal_presenter.mm PROPERTIES
     COMPILE_OPTIONS "-fobjc-arc;-fvisibility=hidden")
@@ -300,6 +324,7 @@ target_link_libraries(penumbra_desktop_port
     penumbra::desktop_decode
     penumbra::desktop_fallback
     penumbra::desktop_file
+    penumbra::desktop_fonts
     penumbra::desktop_http
     penumbra::desktop_http_range
     penumbra::desktop_rtmp
@@ -321,6 +346,12 @@ if(LUX_BUILD_TESTS)
   lux_target_options(presentation_timing_test)
   gtest_discover_tests(presentation_timing_test
     TEST_PREFIX "presentation_timing_test.")
+
+  add_executable(system_fonts_test system_fonts_test.cc)
+  target_link_libraries(system_fonts_test PRIVATE
+    penumbra::desktop_fonts GTest::gtest_main)
+  lux_target_options(system_fonts_test)
+  gtest_discover_tests(system_fonts_test TEST_PREFIX "system_fonts_test.")
 
   add_executable(audio_converter_test audio_converter_test.cc)
   target_include_directories(audio_converter_test SYSTEM PRIVATE

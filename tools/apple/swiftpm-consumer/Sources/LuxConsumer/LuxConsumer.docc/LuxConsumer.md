@@ -11,6 +11,7 @@ Swift access to the Lux player on iOS and tvOS.
 ### Playing media
 
 - ``LuxPlayer``
+- ``LuxPlayerState``
 - ``LuxEvent``
 - ``LuxPreload``
 - ``LuxCanPlayTypeResult``
@@ -23,6 +24,33 @@ Swift access to the Lux player on iOS and tvOS.
 - ``LuxAdRestrictionKind``
 - ``LuxTimedMetadata``
 - ``LuxTimedMetadataKind``
+
+### Joining system playback
+
+- ``LuxPictureInPicture``
+- ``LuxNowPlaying``
+- ``LuxNowPlayingMetadata``
+
+### Supplying the network stack
+
+- ``LuxHTTPTransport``
+- ``LuxHTTPTask``
+- ``LuxHTTPExchange``
+- ``LuxHTTPRequest``
+- ``LuxHTTPResponse``
+- ``LuxHTTPHeader``
+- ``LuxHTTPByteRange``
+- ``LuxHTTPMethod``
+- ``LuxHTTPRequestClass``
+- ``LuxHTTPPriority``
+- ``LuxHTTPProtocol``
+- ``LuxHTTPFailure``
+
+### Changing settings
+
+- ``LuxSettings``
+- ``LuxSettingKey``
+- ``LuxSettingError``
 
 ### Handling errors
 

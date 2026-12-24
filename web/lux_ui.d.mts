@@ -15,7 +15,29 @@ export declare const LuxUiThemeSection: Readonly<{
   THEME_PALETTE: 6;
   THEME_TOKENS: 7;
   THEME_ICONS: 8;
+  THEME_ANIMATIONS: 9;
+  THEME_SURFACES: 10;
 }>;
+
+export declare const LuxUiViewSection: Readonly<{ LAYOUT: 11; PROGRESS: 12 }>;
+
+export declare const LuxUiScheme: Readonly<{ DARK: 0; LIGHT: 1 }>;
+
+export declare const LuxUiContrast: Readonly<{ STANDARD: 0; HIGH: 1 }>;
+
+export declare const LuxUiDensity: Readonly<{ DESKTOP: 0; PHONE: 1; TABLET: 2; TV: 3 }>;
+
+export declare const LuxUiMotion: Readonly<{ FULL: 0; REDUCED: 1 }>;
+
+export declare const LuxUiDynamicRange: Readonly<{ SDR: 0; HDR: 1 }>;
+
+export interface LuxUiContexts {
+  scheme?: "dark" | "light" | (typeof LuxUiScheme)[keyof typeof LuxUiScheme];
+  contrast?: "standard" | "high" | (typeof LuxUiContrast)[keyof typeof LuxUiContrast];
+  density?: "desktop" | "phone" | "tablet" | "tv" | (typeof LuxUiDensity)[keyof typeof LuxUiDensity];
+  motion?: "full" | "reduced" | (typeof LuxUiMotion)[keyof typeof LuxUiMotion];
+  dynamicRange?: "sdr" | "hdr" | (typeof LuxUiDynamicRange)[keyof typeof LuxUiDynamicRange];
+}
 
 export declare const LuxUiGamut: Readonly<{ SRGB: 0; DISPLAY_P3: 1; REC2020: 2 }>;
 
@@ -33,6 +55,30 @@ export declare const LuxUiDirection: Readonly<{ UP: 0; DOWN: 1; LEFT: 2; RIGHT: 
 export declare const LuxUiSlot: Readonly<{ PROGRESS: 0; LEADING: 1; TRAILING: 2 }>;
 
 export declare const LuxUiTriState: Readonly<{ OFF: 0; ON: 1; UNCHANGED: 2 }>;
+
+export declare const LuxUiAdEvent: Readonly<{
+  BREAK_START: 0;
+  AD_START: 1;
+  PROGRESS: 2;
+  SKIPPABLE_STATE_CHANGE: 3;
+  PAUSE: 4;
+  RESUME: 5;
+  BREAK_END: 6;
+}>;
+
+export declare const LuxUiAdFlag: Readonly<{ SKIPPABLE: 1; PROVIDER_RENDERS_UI: 2; PROVIDER_OWNS_SKIP: 4 }>;
+
+export interface LuxUiAdReport {
+  readonly type: "adbreakstart" | "adstart" | "adprogress" | "adskippablestatechange" | "adpause" | "adresume"
+    | "adbreakend" | "alladscompleted";
+  readonly currentTime?: number;
+  readonly skipOffset?: number;
+  readonly podPosition?: number;
+  readonly podSize?: number;
+  readonly skippable?: boolean;
+  readonly providerRendersUi?: boolean;
+  readonly providerOwnsSkip?: boolean;
+}
 
 export declare const LuxUiEffect: Readonly<{
   REQUEST_PRESENTATION: 0;
@@ -91,16 +137,23 @@ export declare const LuxUiIntent: Readonly<{
   TOGGLE_CAPTIONS: 41;
   SEEK_TO_LIVE: 42;
   AD_CLICK_THROUGH: 43;
+  POINTER_TRACK_DISTANCE: 44;
+  CYCLE_TIME_MODE: 45;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;
 export type LuxUiIntentKind = LuxUiIntentName | (typeof LuxUiIntent)[LuxUiIntentName];
 export type LuxUiLayoutName = "desktop" | "mobile" | "tv";
+export type LuxUiVideoFitName = "contain" | "cover" | "stretch";
+export type LuxUiVideoFillModeName = "solid" | "ambient";
 export type LuxUiLayoutKind = LuxUiLayoutName | (typeof LuxUiLayout)[keyof typeof LuxUiLayout];
 export type LuxUiPresentationName = keyof typeof LuxUiPresentation;
 export type LuxUiPresentationKind = LuxUiPresentationName | (typeof LuxUiPresentation)[LuxUiPresentationName];
-export type LuxUiSectionName = "controls" | "menu" | "seek_bar" | "focus" | "announcements" | "modes";
-export type LuxUiSectionIndex = (typeof LuxUiSection)[keyof typeof LuxUiSection];
+export type LuxUiSectionName =
+  | "controls" | "menu" | "seek_bar" | "focus" | "announcements" | "modes" | "layout" | "progress";
+export type LuxUiSectionIndex =
+  | (typeof LuxUiSection)[keyof typeof LuxUiSection]
+  | (typeof LuxUiViewSection)[keyof typeof LuxUiViewSection];
 
 export declare const luxUiSectionNames: readonly LuxUiSectionName[];
 
@@ -251,9 +304,50 @@ export interface LuxUiModesSection {
   readonly layout: LuxUiLayoutName;
   readonly rtl: boolean;
   readonly control_bar_rtl?: boolean;
+  readonly video_fit?: LuxUiVideoFitName;
+  readonly video_fill_mode?: LuxUiVideoFillModeName;
+  readonly video_fill_color?: string;
+}
+
+export interface LuxUiLayoutItem {
+  readonly item: "progress" | "spacer" | "time_primary" | "time_secondary" | "title" | "slot";
+  readonly slot?: string;
+  readonly grow: boolean;
+  readonly controls?: readonly string[];
+}
+
+export interface LuxUiLayoutRegion {
+  readonly region: "top" | "centre" | "bottom" | "edge";
+  readonly surface: string | null;
+  readonly rows: readonly (readonly LuxUiLayoutItem[])[];
+}
+
+export interface LuxUiLayoutSection {
+  readonly version: number;
+  readonly active: boolean;
+  readonly name: string;
+  readonly regions: readonly LuxUiLayoutRegion[];
+  readonly ad_band: readonly string[];
+}
+
+export interface LuxUiProgressSection {
+  readonly version: number;
+  readonly visible: boolean;
+  readonly awake: boolean;
+  readonly rest: "hidden" | "line" | "buffered";
+  readonly wake: "always" | "hover" | "proximity";
+  readonly proximity_px: number;
+  readonly knob: "always" | "awake" | "never";
+  readonly segments: "none" | "chapters";
+  readonly preview: "none" | "time" | "thumbnail";
+  readonly idle: "hidden" | "progress";
+  readonly time_mode: "elapsed_total" | "elapsed_remaining" | "split_total" | "split_remaining" | "remaining";
+  readonly time_toggle: boolean;
 }
 
 export interface LuxUiSections {
+  readonly layout: LuxUiLayoutSection;
+  readonly progress: LuxUiProgressSection;
   readonly controls: LuxUiControlsSection;
   readonly menu: LuxUiMenuSection;
   readonly seek_bar: LuxUiSeekBarSection;
@@ -297,6 +391,7 @@ export interface LuxUiKeyEvent {
 export interface LuxUiCreateOptions {
   readonly layout?: LuxUiLayoutKind;
   readonly rtl?: boolean;
+  readonly drawsThemeLayout?: boolean;
   readonly clock?: () => number;
   readonly requestFrame?: ((callback: () => void) => unknown) | null;
   readonly cancelFrame?: ((token: unknown) => void) | null;
@@ -311,6 +406,8 @@ export declare class LuxUi extends EventTarget {
   dispatchKey(event: LuxUiKeyEvent | string): boolean;
   notifyPresentation(mode: LuxUiPresentationKind): void;
   reportGamut(gamut: LuxUiGamutKind): void;
+  reportContexts(contexts: LuxUiContexts): void;
+  reportAdEvent(event: LuxUiAdReport): void;
   registerControl(control: LuxUiCustomControl): number;
   updateControl(name: string, changes?: LuxUiControlChanges): void;
   takeFrame(): LuxUiFrame;

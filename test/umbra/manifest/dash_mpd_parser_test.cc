@@ -949,6 +949,35 @@ TEST(DashMpdParserTest, RetainsTextCodecsWhenReadingMetadataBeforeFormat) {
             "stpp");
 }
 
+TEST(DashMpdParserTest, ReadsSuffixedStppCodecsAsTtmlInStaticAndLiveMpds) {
+  for (const std::string_view header :
+       {std::string_view("type='static' mediaPresentationDuration='PT4S'"),
+        std::string_view("type='dynamic' minimumUpdatePeriod='PT2S' "
+                         "availabilityStartTime='1970-01-01T00:00:00Z' "
+                         "publishTime='1970-01-01T00:00:04Z'")}) {
+    SCOPED_TRACE(header);
+    const std::string xml =
+        absl::StrCat("<MPD ", header,
+                     "><Period id='p' start='PT0S'><AdaptationSet id='t' "
+                     "mimeType='application/mp4' codecs='stpp.ttml.im1t'>"
+                     "<SegmentTemplate media='$Number$.m4s' duration='2'/>"
+                     "<Representation id='inherited' bandwidth='1000'/>"
+                     "<Representation id='combined' bandwidth='900' "
+                     "codecs='stpp.ttml.im1t|etd1'/>"
+                     "</AdaptationSet></Period></MPD>");
+    const auto parsed = ParseDashMpd(xml);
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    const auto& set = parsed->periods.front()->switching_sets.front();
+    EXPECT_EQ(set->type, penumbra::StreamType::kText);
+    ASSERT_EQ(set->tracks.size(), 2U);
+    for (const auto& track : set->tracks) {
+      EXPECT_TRUE(track->codecs.empty());
+      EXPECT_EQ(std::get<DashTrackExtension>(track->extension).text_codec,
+                "stpp");
+    }
+  }
+}
+
 TEST(DashMpdParserTest, ReadsCicpPropertiesWithRepresentationPrecedence) {
   constexpr std::string_view xml =
       "<MPD type='static' mediaPresentationDuration='PT4S'><Period "

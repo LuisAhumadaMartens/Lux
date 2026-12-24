@@ -57,6 +57,18 @@ class GpuTypeTest(unittest.TestCase):
             self.assertIn("internal_include/a.h", problems[0])
 
 
+class GeneratedTokenValueTest(unittest.TestCase):
+    def test_rejects_the_header_the_resolver_and_a_field(self):
+        for line in ('#include "lux/design_tokens/design_tokens.h"\n',
+                     "auto tokens = design_tokens::Resolve();\n",
+                     "float gap = tokens.lux_token_spacing_ssmall;\n"):
+            self.assertEqual(len(check_literals.token_violations_in(line, "x.cc")), 1, line)
+
+    def test_accepts_token_identifiers(self):
+        text = '#include "lux/design_tokens/theme_ids.h"\nauto id = design_tokens::TokenId::kSpacingSmall;\n'
+        self.assertEqual(check_literals.token_violations_in(text, "x.cc"), [])
+
+
 class RepositoryTest(unittest.TestCase):
     def test_the_renderer_style_code_passes(self):
         self.assertEqual(check_literals.check(check_literals.ROOT), [])

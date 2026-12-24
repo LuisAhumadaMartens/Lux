@@ -160,8 +160,8 @@ the shared UI do not expose them yet.
   seconds wrong, and the `device` clock source.
 - `DashUtcTimingTest` covers the clock source choices.
 - `LiveCatchUpTest` in the same file covers the wiring of the controller: the rate band, the seek beyond the maximum
-  latency and its cooldown, the app seeking, pausing and changing the rate, a refusing port, a rebuffer and the end
-  of a live presentation.
+  latency and its cooldown, the app seeking, pausing and changing the rate, the rate range and step of a port, a
+  refusing port, a rebuffer and the end of a live presentation.
 - `PlayerTest` covers the public members, the event and the settings.
 
 Runs against a real livesim2 and a local mediamtx stream are not part of these tests.

@@ -47,6 +47,11 @@ class VideoFrameSource {
       MediaTime fallback) noexcept {
     return TakeDueFrame(fallback);
   }
+  virtual std::optional<DecodedVideoFrame> TakeDueFrameAhead(
+      TimeDelta lead, MediaTime fallback) noexcept {
+    static_cast<void>(lead);
+    return TakeDueFrameAtCurrentTime(fallback);
+  }
 };
 
 struct DisplayBox {
@@ -69,6 +74,9 @@ class VideoSink {
   virtual absl::Status Stop() = 0;
   [[nodiscard]] virtual DisplayBox GetDisplayBox() const {
     return DisplayBox{};
+  }
+  [[nodiscard]] virtual FrameSampling GetFrameSampling() const {
+    return FrameSampling::kNone;
   }
 };
 

@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-20
+- **Amended:** 2026-12-23, compiled themes are the default (#1946)
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #1660
 
@@ -133,8 +134,12 @@ never decides whether the theme is safe.
   manifest are relative, lower-case and cannot leave the folder.
 - A **bundle** is the same folder as one JSON document in the canonical form of RFC 8785, which fixes the order
   of keys and the spelling of numbers and strings: every file under its relative path, with font files as
-  base64. It is what an app downloads and what a build embeds, its file extension is `.luxtheme`, and its SHA-256
+  base64. It is what an app downloads and what a build embeds, its file extension is `.lux`, and its SHA-256
   digest identifies the theme's exact content.
+- **`.lux` stands for Lux User eXperience.** A theme bundle carries the whole look and feel of the player:
+  tokens, layouts, icons, fonts and animations, so the extension names the user experience rather than only a
+  theme. Other kinds of Lux file may use `.lux` later, so the identifiers of the type stay specific to themes;
+  the Apple uniform type identifier is `cat.lux.theme`.
 
 ### Where themes live
 
@@ -143,7 +148,7 @@ never decides whether the theme is safe.
   design check validates every official theme whenever `design/`, `themes/` or `umbra/theme/` changes. There are
   no git submodules. `themes/index.json` lists the official themes in order, and the first entry is the default
   look, which the maintainer chooses.
-- **Each release attaches every official theme as its own bundle**, `<id>-<version>.luxtheme`, so one theme can
+- **Each release attaches every official theme as its own bundle**, `<id>-<version>.lux`, so one theme can
   be downloaded without the project. From Lux 1.0 these files are the signed artefacts.
 - **Community themes stay outside this repository.** A GitHub template repository, `lux-theme-template`, holds a
   working theme folder, the workflow that validates, packs and signs it, and a link to the guides. It is the
@@ -175,7 +180,9 @@ Compose and the desktop renderer's existing row packing, so no renderer needs a 
 
 `umbra::ui` consumes the layout, not only the renderers. It publishes the regions, rows and items in the
 ViewModel and derives the focus graph from row order and item order, so a renderer never reports geometry for
-focus and a theme cannot produce an unreachable control. The ad band of
+focus and a theme cannot produce an unreachable control. That holds only while the renderer draws what the engine
+ordered, so a renderer attached over the C ABI declares that it draws layouts, and until it does the controls and their
+focus keep the built-in slot arrangement while the rest of the theme applies. The ad band of
 [ADR-0042](0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) is not a layout: a theme styles it
 through tokens, and its structure and geometry stay fixed.
 
@@ -258,7 +265,8 @@ At build and runtime registration, run steps 1 and 2 and check the default optio
 context combination with step 3. Reject the bundle on any error. Check other tuples on demand to avoid a
 product of up to sixteen values for each of sixteen options. Before every publication, including live changes to
 options, contexts or overrides, step 3 must pass for the effective inputs. An embedded bundle can skip the
-registration checks. It follows the same selection path as a runtime bundle. A failed selection returns its
+registration checks. A compiled theme (see "Compiled themes by default") has passed them at build time and is
+selected from resolved variants. A failed selection returns its
 diagnostics with the option values and contexts, leaves the previous snapshot and settings active, and
 fails attachment if there is no previous snapshot.
 
@@ -282,6 +290,22 @@ becomes an error anywhere.
   and size limits, which also ends ADR-0019's wait for a JSON library. The SVG subset gets a small reader of its
   own that shares `umbra/base`'s character-reference decoding, as the TTML and MPD parsers do. The
   unpacker, the SVG reader, the resolver and the signature verifier each get a fuzz target.
+
+#### Compiled themes by default
+
+Amendment of 2026-12-23. Compiled themes are the supported, recommended way to ship Lux. At build time `lux-theme`
+reads, validates and resolves the chosen themes, for every option value, palette and context, and the player embeds
+only the result, with the theme's layouts. A default build holds no theme parser, validator or SVG normaliser.
+
+Loading themes at run time stays supported behind the build option `LUX_THEME_RUNTIME_LOADER`, which is off by default.
+It is for theme authoring with instant preview, for content management systems and visual editors, and for integrations
+that accept a larger binary, a slower start, untrusted input on the device and errors at run time. The demo player, the
+sample apps, the documentation examples and the npm package use compiled themes. The resolver stays single and shared:
+`lux-theme` runs it at build time and the runtime loader runs the same code.
+[Compiled and runtime themes](../architecture/compiled-and-runtime-themes.md) compares the two.
+
+This replaces the statements elsewhere in this record that an ordinary player resolves bundles on the device: the
+embedded official themes are compiled, and runtime registration needs the option.
 
 ### Colour output and contrast
 
@@ -561,8 +585,8 @@ Validation is the safety boundary: a theme is bounded data that cannot execute o
 signature answers a different question, which is who published this bundle. An unsigned theme that validates
 still loads.
 
-**What is signed.** The bytes of the `.luxtheme` bundle. The signature is a Sigstore bundle in a file beside it,
-`<id>-<version>.luxtheme.sigstore.json`, which holds the signing certificate, the signature over the bundle's
+**What is signed.** The bytes of the `.lux` bundle. The signature is a Sigstore bundle in a file beside it,
+`<id>-<version>.lux.sigstore.json`, which holds the signing certificate, the signature over the bundle's
 SHA-256 digest, the transparency log entry with its inclusion proof and checkpoint, and the evidence of the
 signing time. Each released version is signed separately, so each has its own entry in the public Rekor log and
 a theme's history can be audited by anyone. The stock `cosign verify-blob` command checks the same two files.
@@ -717,7 +741,7 @@ configuration error.
 
 ### Rollout
 
-1. **With the theme engine.** Bundles are unsigned. Official themes are trusted because they are embedded in the
+1. **With the theme engine.** Bundles are unsigned. Official themes are trusted because they are compiled into the
    build through `LUX_THEMES`, and report `embedded`. Every runtime bundle reports `unverified`, and an app can
    still pin the digest it expects.
 2. **Before Lux 1.0.** The verifier, the trust snapshot, `lux-theme verify`, the template repository's signing
@@ -775,14 +799,15 @@ The SwiftUI renderer hosts the platform route controls alongside Lux's themed vi
 
 **Positive**
 - Player code holds no look, and the default look is a folder anyone can read and copy.
-- A compiled theme and a runtime theme cannot differ, because one resolver handles both on the device.
+- A compiled theme and a runtime theme cannot differ, because one resolver handles both, at build time and on the
+  device.
 - A theme from an unknown author is safe to load, and it cannot break focus, accessibility or the ad band.
 - An author controls icons, type and motion without writing code, and Lux's own themes prove the primitives
   because they have nothing else to use.
 - A person can see who published a theme, every signed version is publicly logged, and Lux has no signing key to
   lose.
 - One precedence order covers defaults, themes, apps and users.
-- The website's theme switcher and the playground's preview are the ordinary runtime path.
+- The website's theme switcher chooses among compiled themes, and the playground's preview is the runtime path.
 
 **Negative / costs**
 - Every renderer changes from generated constants to a resolved table, and the desktop renderer draws its icon

@@ -4,10 +4,11 @@
 released; see [ADR-0041](../adr/0041-releases-and-package-publication.md). Until then you build the XCFramework from a
 checkout and link it into a Swift package through a local-path binary target.
 
-This guide takes you from a checkout to a Swift package that creates a player and observes its events. It is honest
-about the state of the platform: the packaging, the C ABI wrapper and the event stream work today, but the Apple
-playback port is a separate work item, so a player built this way does not yet render video. The SwiftUI control
-overlay exists; see [SwiftUI renderer](../architecture/swiftui-renderer.md). [Apple binary packaging](../architecture/apple-packaging.md) tracks what ships.
+This guide takes you from a checkout to a Swift package that plays a stream, shows its picture, and observes its
+events. It is honest about the state of the platform: the package ships the Apple playback port, and a simulator test
+plays an H.264 MP4 clip over HTTP to its end. Playback on physical devices has not been verified. The SwiftUI control
+overlay exists; see [SwiftUI renderer](../architecture/swiftui-renderer.md).
+[Apple binary packaging](../architecture/apple-packaging.md) tracks what ships.
 
 ## Prerequisites
 
@@ -75,9 +76,24 @@ requires.
 `LuxPlayer` is a `@MainActor` class over the [C ABI](../adr/0038-sdk-bindings-through-a-public-c-abi.md). It mirrors the
 `HTMLMediaElement` contract: `setSource`, `load`, `play`, `pause`, `currentTime`, `duration`, `buffered`, `seekable`,
 `volume`, `playbackRate` and the live accessors `isAtLiveEdge`, `liveLatency` and `seekToLive`. Events arrive as an
-`AsyncStream<LuxEvent>`, one case per `HTMLMediaElement` event name. Settings go through `setSetting(_:for:)`, which
-writes the user layer, `setAppSetting(_:for:)`, which writes the app layer, and `resetUserSetting(for:)`, with the keys
-of the [settings reference](../reference/settings/README.md).
+`AsyncStream<LuxEvent>`, one case per `HTMLMediaElement` event name.
+
+## Change settings
+
+`setting(for:)` reads a setting, `setSetting(_:for:)` writes the user layer, `setAppSetting(_:for:)` writes the app
+layer and `resetUserSetting(for:)` clears the user value. `LuxSettings` has a typed `LuxSettingKey` for every setting
+of the [settings reference](../reference/settings/README.md) that applies to iOS, iPadOS or tvOS, generated from the
+same schema. The compiler then checks the type of each value, and enumerated settings have their own Swift enum:
+
+```swift
+try player.setSetting(150, for: LuxSettings.textFontSizePercent)
+try player.setSetting(.ambient, for: LuxSettings.audioSessionCategory)
+let languages: [String] = try player.setting(for: LuxSettings.tracksAudioPreferredLanguages)
+```
+
+The engine validates every value. A typed setter throws `LuxSettingError`, which names the setting and describes the
+values it accepts, and the previous value stays in force. Durations are whole milliseconds and byte sizes are bytes, as
+the key names and the reference say. The same methods also take the key as a string with a string value.
 
 The following function sets a setting, subscribes before it requests playback so that no event is missed, and returns
 the observation task. Cancel the task when you stop observing, and keep the player alive until then. `load()`
@@ -93,7 +109,7 @@ import LuxConsumer
 
 @MainActor
 func startPlayback(_ player: LuxPlayer, source: String) async throws -> Task<Void, Never> {
-    try player.setSetting("true", for: "text.enabled")
+    try player.setSetting(true, for: LuxSettings.textEnabled)
     try player.setSource(source)
     let events = player.events
     let observer = Task { @MainActor in
@@ -119,6 +135,36 @@ A call that the engine rejects throws a `LuxError`. Playback failures arrive as 
 `mediaError()`, which returns a `LuxMediaError` with the `MediaError` code (1 to 4) and the engine's message, which
 names the catalogue code, such as `LUX-1006`. Look that code up in the [error catalogue](../reference/error-catalogue.md).
 
+## Observe state in SwiftUI
+
+`player.state` is a `LuxPlayerState`, an `@Observable` object with one property for each value of the media element,
+such as `isPaused`, `currentTime`, `duration`, `volume` and the track lists. A SwiftUI view updates when a property it
+reads changes, so a view that reads only `isMuted` is left alone while `currentTime` advances. Pass the state to the
+views that show it and keep the player with whatever owns playback:
+
+```swift title="tools/apple/swiftpm-consumer/Tests/LuxConsumerTests/StateExample.swift"
+import LuxConsumer
+import SwiftUI
+
+struct PlaybackStatus: View {
+    let state: LuxPlayerState
+
+    var body: some View {
+        HStack {
+            Image(systemName: state.isPaused ? "pause.fill" : "play.fill")
+            if state.duration.isFinite {
+                ProgressView(value: min(state.currentTime, state.duration), total: state.duration)
+            }
+        }
+    }
+}
+```
+
+The state is read-only. Change the player through its methods and the state follows: a call that changes a value
+updates it before returning, and changes that come from the engine arrive with its events. `currentTime` therefore moves
+once per `timeupdate` event; read `player.currentTime` to sample the position at any moment. `close()` returns the state
+to that of an empty media element.
+
 ## Read tracks and statistics
 
 `audioTracks`, `videoTracks`, `textTracks` and `statistics` return `Sendable` value snapshots, so they can be passed to
@@ -130,6 +176,139 @@ snapshot.
 
 A statistic that the player has not measured is `nil`, not zero. The values under `statistics.unstableDebug` can
 change meaning in any release.
+
+## Show the picture
+
+`LuxVideoView`, in the `LuxPlayerUI` product, is the SwiftUI view that shows a player's picture. Put it under the
+controls:
+
+```swift
+ZStack {
+    LuxVideoView(player: player, captionBottomInset: controls.controlBarHeight)
+    LuxPlayerControls(model: controls)
+}
+```
+
+The view gives its layer to the player, which adds the video layer under it and keeps it the size of the view. The video
+keeps its aspect ratio inside those bounds. A player has one video output, so the view that attached last shows the
+picture, and dismantling an older view leaves it there. UIKit apps use `LuxVideoUIView` and set its `player` to `nil`
+when they are done with it, because the player holds the view's layer until then. Apps that manage layers themselves
+call `setVideoOutput(_:)` with any `CALayer`. Remote `http` and `https` sources need no extra set-up beyond your app's
+App Transport Security rules.
+
+The player runs its engine from a task on the main actor, which starts when you set a source and stops when you close
+the player.
+
+### Captions
+
+The view draws the caption and subtitle tracks whose mode is `showing`, so selecting a track in the controls menu or
+with `setTextTrackMode(_:at:)` is all an app does. `captionBottomInset` is the height the control bar covers at the
+bottom of the view; captions that would go under it move up. `captionOverrides` replaces the caption size, text colour
+and background tokens. What the viewer chooses under Subtitles and Captioning in the system settings replaces the
+author's styling field by field. The overlay is a view of the app, so it does not appear in the Picture in Picture
+window. See [Captions](../architecture/swiftui-renderer.md#captions) for what is drawn.
+
+## Lock screen, Picture in Picture and AirPlay
+
+Nothing appears in system playback until the app asks for it. Create the adapters next to the player and keep them:
+
+```swift
+let nowPlaying = LuxNowPlaying(player: player, metadata: LuxNowPlayingMetadata(title: "Episode 1"))
+let pictureInPicture = LuxPictureInPicture(player: player, layer: videoView.layer)
+pictureInPicture.start()
+```
+
+`LuxNowPlaying` fills the lock screen and Control Centre and answers headphones and the Siri Remote.
+`LuxPictureInPicture` takes the layer you gave to `setVideoOutput(_:)`, which for `LuxVideoUIView` is the view's own
+layer. `LuxRoutePickerView` from `LuxPlayerUI` is the AirPlay button. Add `audio` to `UIBackgroundModes`, or playback
+stops in the background and Picture in Picture does not open.
+
+## Load over your own network stack
+
+`LuxPlayer(httpTransport:)` takes a `LuxHTTPTransport` that carries every HTTP and HTTPS request of the player:
+manifests, media, licences and text tracks. Use it for an application's own client, cache, pinning or signing. The
+transport sees every request header, including credentials, and it owns certificate checks, cookies, proxies and
+redirects. Such a player never uses `AVPlayer`, so setting `playback.path` to `avplayer` fails the load and AirPlay
+through that path is unavailable.
+
+`start(_:exchange:)` must return without blocking and must not call the player. Answer through the exchange from any
+thread, and report `isBuffered` when the whole body arrives before you hand it over, as this `URLSession` example
+does. The [C ABI reference](../api/cpp/lux/c_api.md) states the full contract.
+
+```swift title="tools/apple/swiftpm-consumer/Tests/LuxConsumerTests/HTTPTransportExample.swift"
+import Foundation
+import LuxConsumer
+
+final class SessionTransport: LuxHTTPTransport {
+    private let session: URLSession
+
+    init(configuration: URLSessionConfiguration = .ephemeral) {
+        session = URLSession(configuration: configuration)
+    }
+
+    func start(_ request: LuxHTTPRequest, exchange: LuxHTTPExchange) -> any LuxHTTPTask {
+        guard let url = URL(string: request.url) else {
+            try? exchange.fail(.invalidRequest)
+            return SessionTask(task: nil)
+        }
+        var native = URLRequest(url: url)
+        native.httpMethod = request.method == .post ? "POST" : request.method == .head ? "HEAD" : "GET"
+        native.httpBody = request.body.isEmpty ? nil : request.body
+        for header in request.headers {
+            native.setValue(header.value, forHTTPHeaderField: header.name)
+        }
+        if let range = request.range {
+            let end = range.length.map { String(range.offset + $0 - 1) } ?? ""
+            native.setValue("bytes=\(range.offset)-\(end)", forHTTPHeaderField: "Range")
+        }
+        let task = session.dataTask(with: native) { data, response, error in
+            guard error == nil, let response = response as? HTTPURLResponse else {
+                try? exchange.fail((error as? URLError)?.code == .timedOut ? .timeout : .connection)
+                return
+            }
+            let headers = response.allHeaderFields.map { name, value in
+                LuxHTTPHeader(name: "\(name)", value: "\(value)")
+            }
+            do {
+                try exchange.respond(LuxHTTPResponse(
+                    status: response.statusCode,
+                    headers: headers,
+                    finalURL: response.url?.absoluteString,
+                    isBuffered: true
+                ))
+                try exchange.receive(data ?? Data())
+                try exchange.finish()
+            } catch {
+                try? exchange.fail(.connection)
+            }
+        }
+        task.resume()
+        return SessionTask(task: task)
+    }
+}
+
+final class SessionTask: LuxHTTPTask {
+    private let task: URLSessionDataTask?
+
+    init(task: URLSessionDataTask?) {
+        self.task = task
+    }
+
+    func cancel() {
+        task?.cancel()
+    }
+
+    func pause() {
+        task?.suspend()
+    }
+
+    func resume() {
+        task?.resume()
+    }
+}
+```
+
+A build that links no platform port throws `LuxError.unsupported` from this initialiser.
 
 ## Run the tests on a simulator
 
@@ -149,9 +328,9 @@ xcodebuild test -project RemoteTesting/LuxRemote.xcodeproj -scheme LuxRemote \
 
 ## What is not here yet
 
-- The Apple playback port and the SwiftUI video host. The control overlay is in the `LuxPlayerUI` product.
+- Playback verified on physical devices, and local `file` sources.
 - Typed settings structs generated from the schema; the wrapper takes string values today.
 - A Homebrew-style one-line install. Packages arrive with 1.0.0.
 
-[Apple system integration](../architecture/apple-system-integration.md) describes how the port will meet AVFoundation,
-Now Playing and Picture in Picture.
+[Apple system integration](../architecture/apple-system-integration.md) describes how the Swift SDK joins Now Playing,
+Picture in Picture and AirPlay.

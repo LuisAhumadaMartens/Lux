@@ -1,3 +1,7 @@
+import kotlinx.validation.KotlinApiBuildTask
+import kotlinx.validation.KotlinApiCompareTask
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
 plugins {
     alias(libs.plugins.android.library)
 }
@@ -5,6 +9,14 @@ plugins {
 base.archivesName.set("lux-core")
 
 val repositoryRoot = rootDir.resolve("../..").canonicalFile
+val generatedKotlin = layout.buildDirectory.dir("generated/lux/kotlin")
+
+val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
+    from(repositoryRoot.resolve("antumbra/generated")) {
+        include("Abi.kt", "ErrorCode.kt", "Settings.kt")
+    }
+    into(generatedKotlin)
+}
 
 android {
     namespace = "cat.lux.core"
@@ -38,6 +50,28 @@ android {
         }
     }
 
+    buildTypes {
+        named("release") {
+            externalNativeBuild {
+                cmake {
+                    arguments += listOf(
+                        "-DCMAKE_C_FLAGS_RELWITHDEBINFO=-Oz -flto -g -DNDEBUG",
+                        "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-Oz -flto -g -DNDEBUG",
+                    )
+                }
+            }
+        }
+
+        named("debug") {
+            externalNativeBuild {
+                cmake {
+                    targets += "lux_android_audio_test"
+                    targets += "lux_android_video_test"
+                }
+            }
+        }
+    }
+
     externalNativeBuild {
         cmake {
             path = repositoryRoot.resolve("CMakeLists.txt")
@@ -49,12 +83,66 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    sourceSets.named("main") {
+        kotlin.directories.add("build/generated/lux/kotlin")
+        kotlin.directories.add(repositoryRoot.resolve("penumbra/android/java").path)
+    }
+
     publishing {
         singleVariant("release")
     }
 }
 
+kotlin {
+    explicitApi()
+}
+
+val abiRuntime = configurations.create("abiRuntime") {
+    isCanBeConsumed = false
+}
+
+val apiBuild = tasks.register<KotlinApiBuildTask>("apiBuild") {
+    inputClassesDirs.from(
+        tasks.named<KotlinCompile>("compileReleaseKotlin").flatMap { it.destinationDirectory },
+    )
+    outputApiFile.set(layout.buildDirectory.file("abi/lux-core.api"))
+    runtimeClasspath.from(abiRuntime)
+    ignoredPackages.add("cat.lux.settings")
+    ignoredPackages.add("cat.lux.port")
+}
+
+val apiCheck = tasks.register<KotlinApiCompareTask>("apiCheck") {
+    projectApiFile.set(layout.projectDirectory.file("api/lux-core.api"))
+    generatedApiFile.set(apiBuild.flatMap { it.outputApiFile })
+}
+
+tasks.register<Copy>("apiDump") {
+    from(apiBuild.flatMap { it.outputApiFile })
+    into(layout.projectDirectory.dir("api"))
+}
+
+tasks.withType<Test>().configureEach {
+    val vectors = repositoryRoot.resolve("test/umbra/ui/golden")
+    inputs.dir(vectors).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("lux.ui.golden", vectors.absolutePath)
+}
+
+tasks.configureEach {
+    if (name != syncGeneratedKotlin.name && !name.startsWith("clean")) {
+        dependsOn(syncGeneratedKotlin)
+    }
+}
+
 dependencies {
+    api(libs.kotlinx.coroutines.android)
+    api(libs.androidx.lifecycle.common)
+    add(abiRuntime.name, libs.asm)
+    add(abiRuntime.name, libs.asm.tree)
+    add(abiRuntime.name, libs.kotlin.metadata.jvm)
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.androidx.lifecycle.runtime)
+    androidTestImplementation(libs.androidx.lifecycle.runtime)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.junit)

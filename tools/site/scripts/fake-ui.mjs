@@ -89,6 +89,9 @@ export function defaultSections(overrides = {}) {
       layout: overrides.layout ?? "desktop",
       rtl: overrides.rtl ?? false,
       control_bar_rtl: overrides.controlBarRtl ?? overrides.rtl ?? false,
+      video_fit: overrides.videoFit ?? "contain",
+      video_fill_mode: overrides.videoFillMode ?? "solid",
+      video_fill_color: overrides.videoFillColor ?? "{player.video.backdrop}",
     },
   };
 }
@@ -120,6 +123,10 @@ export class FakeLuxUi extends EventTarget {
 
   notifyPresentation(mode) {
     this.calls.push(["presentation", mode]);
+  }
+
+  reportAdEvent(event) {
+    this.calls.push(["ad", event.type]);
   }
 
   registerControl(control) {

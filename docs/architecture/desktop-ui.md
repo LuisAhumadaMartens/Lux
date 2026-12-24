@@ -6,7 +6,8 @@ video plane, on the same SDL_GPU device as video ([desktop video output](desktop
 in Lux, so these rules live here.
 
 The code is in `antumbra/desktop_ui/` (target `lux::desktop_ui`, namespace `lux::desktop_ui`). It links
-`umbra::ui`, `umbra::player_ui`, the design tokens and the desktop port, so Umbra stays free of platform headers. It is built when
+`umbra::ui`, `umbra::player_ui`, `umbra::theme`, the embedded themes and the desktop port, so Umbra stays free of
+platform headers. It is built when
 `LUX_PORT` is `desktop` and `LUX_BUILD_UI` is on.
 
 ## Frame flow
@@ -18,14 +19,14 @@ The code is in `antumbra/desktop_ui/` (target `lux::desktop_ui`, namespace `lux:
                                         │
                                         ▼ TakeSnapshot() at frame start
  ViewModel ─► ComputeLayout ─► Compose ─► DrawList ─► UiOverlayBuilder ─► OverlayFrame ─► presenter overlay pass
-   tokens ──────────┘             ▲
+   style ───────────┘             ▲
    playhead, hover, fade, time ───┘
 ```
 
 - `DesktopUi::Frame(now_us)` takes the latest snapshot from the driver, computes the layout in logical pixels,
   composes the draw list and hands it to the overlay builder. It returns whether anything still animates, so a frame loop
   can sleep when the video is paused and nothing moves.
-- `Compose` is a pure function of the ViewModel, the layout, the tokens, the frame time, the pointer's hover and
+- `Compose` is a pure function of the ViewModel, the layout, the style, the frame time, the pointer's hover and
   press state and the chrome's fade value. It reads no clock and no GPU state, so its output is deterministic.
 - The playhead is extrapolated per frame with `position + rate × (t − anchor)`, clamped to the seekable window,
   as ADR-0028 specifies. The seek bar therefore moves smoothly at 120 and 144 Hz without a snapshot per refresh.
@@ -41,7 +42,7 @@ The code is in `antumbra/desktop_ui/` (target `lux::desktop_ui`, namespace `lux:
 
 ## Draw list
 
-The draw list is backend-neutral. Its primitives are rounded rectangles with an optional border, SDF icons, glyphs
+The draw list is backend-neutral. Its primitives are rounded rectangles with an optional border, coverage icons, glyphs
 and push and pop of a clip rectangle. Coordinates are logical pixels; the overlay builder multiplies by the window's pixel
 density. `DrawList::Describe()` prints it as text, which the tests use for determinism.
 
@@ -89,11 +90,36 @@ advances and line breaks are unchanged. The style is part of each glyph command 
 an italic and a regular glyph of the same size are cached separately and a style change redraws a paused caption. An
 attached face that already has the requested style is drawn as it is. Interface labels never use synthetic styles.
 
+### System fallback fonts
+
+A character that neither the interface font nor the system font holds is shaped by a face from the port's
+[`SystemFontProvider`](port-contract.md#system-fallback-fonts). `DesktopUi::SetSystemFontProvider` sets it, and the
+desktop window passes the provider of its port. Captions, menus and track names all use it. Without a provider the
+character draws the missing glyph.
+
+- **Choice.** `SystemFallback` takes the first candidate that opens and holds the character, and keeps the face for
+  later characters of the same language. Variation selectors and joiners stay with the character before them.
+- **Language.** `DesktopUi::SetCaptionCues` carries the language of each cue's track, which also reaches HarfBuzz.
+  An untagged cue or label with kana is read as Japanese and one with Hangul as Korean, so that its Han characters
+  take the same face.
+- **Limits.** Subtitle text is untrusted, so one provider is asked about at most 1,024 characters and opens at most
+  32 faces. A character past either limit draws the missing glyph.
+
+The system font is the operating system's own data, so it is parsed without the allocation budget that
+[attached fonts](ass-subset-renderer.md#desktop-font-selection) have.
+
 ## Icons
 
-`IconSdfAtlas` loads the generated shared icon atlas into a 512 by 512 `R8` texture of 64 pixel cells. The fragment
-shader anti-aliases the edge from the field's screen-space derivative. `IconFromToken` maps the ViewModel's
-`icon_token` strings to atlas cells and falls back to a dot. The source paths, generated platform assets and
+`IconCoverageAtlas` draws the active theme's icons into an `R8` coverage atlas when the overlay builder first
+meets a display density, when the density changes and when a theme is activated through `UiOverlayBuilder::SetIcons`.
+Each icon is rasterised from its SVG with `umbra::theme::RasteriseIcon`, which accepts cubic curves, strokes with
+caps, joins and dashes, linear and radial gradients and clip paths. The default set is the contract's embedded
+icons, which `DefaultIconSet` returns. A cell is the 24-unit grid at a whole number of pixels per unit plus a padding
+of transparent pixels, laid out eight to a row. The pixels per unit are two for each whole step of the display
+density, up to a density of four, so an icon is never magnified. `UiOverlayBuilder::RedrawIcon` redraws a single cell
+for an animated part and uploads only that rectangle. A theme that lacks an icon is rejected and the previous atlas
+stays in use. The fragment shader reads the coverage directly. `IconFromToken` maps the ViewModel's `icon_token`
+strings to atlas cells and falls back to a dot. The source paths, generated platform assets and
 verification are described in [shared icons](shared-icons.md).
 
 ## Shaders
@@ -102,28 +128,42 @@ verification are described in [shared icons](shared-icons.md).
 check as the video shaders ([Shaders](desktop-video.md#shaders)). One pipeline draws everything. Each vertex carries a
 position, a texture coordinate, a colour, the shape (half size, radius, border width), a border colour, a local
 position and a kind. The kind selects a rounded box (a signed-distance rectangle with a one pixel anti-aliased edge and
-an inner border), a glyph (coverage from the glyph atlas) or an icon (coverage from the icon field). The output is
+an inner border), a glyph (coverage from the glyph atlas) or an icon (coverage from the icon atlas). The output is
 premultiplied alpha, and the blend is `ONE`, `ONE_MINUS_SRC_ALPHA`. Colours are the tokens' sRGB values, written
 to the encoded `SDR` target like the video, with no conversion. Clip rectangles are scissor rectangles, so the draw
 list is split into one draw call per clip change.
 
 ## Layout
 
-`ComputeLayout` places the controls from the ViewModel and the tokens alone, in logical pixels:
+`ComputeLayout` places the controls from the ViewModel and the style alone, in logical pixels. One row packer serves
+every theme layout:
 
-- The control band sits at the bottom, with the seek bar in its top row and the controls below it. Every row is at
-  least `target.minimum` high.
+- The ViewModel's `layout` section carries the active theme layout: the `top`, `centre`, `bottom` and `edge` regions,
+  their rows and each row's items. The packer places `bottom` above `edge`, `top` at the top of the window and
+  `centre` in the middle. Every row is at least `target.minimum` high. Without an active layout the packer uses the
+  built-in arrangement, the seek bar in the top row of a bottom band and the controls below it.
+- Within a row, the item that grows splits it into a start side and an end side; a row without a growing item grows
+  its progress item. A growing progress item takes the width that is left. A centre row without one is centred, and
+  an `edge` row that holds only progress runs the whole width with its track on the bottom edge.
+- A layout with both `time_primary` and `time_secondary` splits the clock as `ui.time.mode` asks. A layout with only
+  one of them shows the whole time text in that item. The `title` item draws nothing yet, because the ViewModel
+  carries no title.
+- A region that names a surface is painted with the scrim. The resolved theme does not yet expose surface kinds, so
+  `none`, `solid` and `glass` surfaces are painted the same way
+  ([#1744](https://github.com/LuisAhumadaMartens/Lux/issues/1744)).
 - During an ad break, the rectangle above the band is reserved for provider UI. The layout exposes that rectangle,
   pointer input there is not translated into player input, and its overlap check verifies that each visible control
-  stays clear. The ad position and countdown occupy the otherwise unused top row of the band.
+  stays clear. The ad position and countdown occupy the top row of the band. When that row holds controls, such as in
+  a layout with one row of buttons, the band gains an empty row above it for them. The ad controls that the layout lists
+  join the last bottom row.
 - On window creation the first SDL preferred language determines the layout direction. In a right-to-left layout
   the leading controls start at the right edge and the trailing controls sit on the left. Both sliders increase to
   the left. Their hit targets, played and buffered ranges, ad markers and thumbs use the same coordinate system.
   The integrator can set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right.
 - The play, pause, seek, skip-ad and speaker icons retain their orientation in both modes. Each clock keeps its
   digits in reading order.
-- The volume slider is three targets wide. The clock reserves the width of its widest text. When the leading controls
-  do not fit, the layout drops the volume slider first, then the clock.
+- The volume slider is three targets wide. The clock reserves the width of its widest text. When one side of a row
+  does not fit, the layout drops the volume slider first, then the clock, then controls from the end of that side.
 - The error panel is centred in the area above the band. Its icon and text are aligned to the start edge, which is the
   right edge in the mirrored pseudo-locale. The title and message wrap at spaces so that every line, and therefore
   the trailing error code, stays inside the panel at narrow viewports. A single word wider than the panel breaks at a
@@ -164,7 +204,7 @@ A `MenuChoice` effect ends in the driver, which calls `PlayerUiAdapter`, which c
 type) or `Player::ClearVideoTrackSelection` (which resumes it). The ids are `audio:<id>`, `quality:track:<id>` and
 `quality:auto`, parsed by `ParsePlayerMenuChoice` in `umbra/ui/player_menu.h`.
 
-`PlaceMenu` (`menu_layout.cc`) places the panel in logical pixels from the tokens alone:
+`PlaceMenu` (`menu_layout.cc`) places the panel in logical pixels from the style alone:
 
 - The panel's trailing edge lines up with the settings button and its bottom edge sits `spacing.small` above the band.
   Rows are `target.minimum` high. The width fits the widest row and is capped at the window width minus the margins.
@@ -186,17 +226,23 @@ highlight instead of changing the volume. Keyboard and D-pad input use the UI ma
 
 ## Styling and the literal lint
 
-`StyleOf` is the one place that reads `lux::design_tokens`. Everything the renderer draws takes its colours,
-spacing, radii, type sizes, durations and easing from there. Hover, pressed, focus and disabled states use the
+`StyleOf` turns a theme's tokens into the renderer's style, reading each token by its generated identifier
+(`lux/design_tokens/theme_ids.h`). The renderer uses no generated token values. Everything it draws takes its colours,
+spacing, radii, type sizes, durations and easing from the style, and its icons from the theme. Hover, pressed, focus and disabled states use the
 `player.button.*` token states, the focus ring uses `player.focus.ring` and the seek bar uses `player.seekbar.*`.
-`DesktopUiOptions` takes a token context (scheme, contrast, density, motion) and overrides, so changing a token value
-and regenerating changes the screenshot with no renderer change. The tests prove this with an override of
-`player.seekbar.played`.
+`DesktopUiOptions` takes a `ThemeFeed` and the contexts to show, and the renderer decodes the token and icon section
+bodies that the other renderers receive (`umbra/theme/section_decode.h`). A compiled theme and a runtime theme are
+therefore drawn by the same code, and changing a theme changes the screenshot with no renderer change. The tests prove this with an override of `player.seekbar.played`.
+`OpenDesktopTheme` loads the embedded theme that `ui.theme.id` names and the desktop layout that `ui.layout.desktop`
+names, and falls back to the default of each, with a logged warning, when a name is unknown. Both GPU paths composite
+in sRGB, so the renderer resolves the sRGB palette.
 
 `tools/ui/check_literals.py` fails when `layout.cc`, `compose.cc`, `style.cc`, `animation.cc`, `menu_layout.cc` or `menu_paint.cc` contain a hexadecimal
 or colour literal, a colour built from numbers, or a number other than 0, 1, 2, 3, 0.5 and 2.0 (as ratios and
 structure, not sizes). Counts that are not styles, such as the spinner's dot count and the atlas sizes, are in
-`structure.h`. CTest runs the lint as `desktop_ui_literal_lint`, and `desktop_ui_literal_lint.unit` tests the lint.
+`structure.h`. The lint also rejects generated token values (`design_tokens.h`, its resolver and its `lux_token_`
+fields) anywhere under `antumbra/desktop_ui/`. CTest runs the lint as `desktop_ui_literal_lint`, and
+`desktop_ui_literal_lint.unit` tests the lint.
 
 ## Input
 
@@ -222,7 +268,8 @@ timers and applies no effects.
 
 `DesktopWindow` owns a `PlayerUiAdapter` and a `UiDriver` as [UI projection](ui-projection.md) describes, created with
 the window and kept when the presenter is released and attached again, so the UI state survives a sink being
-recreated. `UiConfigFromSettings` fills the configuration with the desktop layout. The driver's clock is the default
+recreated. `UiConfigFromSettings` fills the configuration with the desktop layout, and the window adds the theme's
+layout to it. The driver's clock is the default
 tick clock and its `post_delayed_task` is the player's control runner, so a timer fires on the control sequence like
 every other player task. Because the driver is attached to whatever state the player is in, the window shows the
 right phase for a player that was already loading or playing when the window was created, and it reacts to `seeking`,
@@ -236,7 +283,8 @@ right phase for a player that was already loading or playing when the window was
   is logged once per kind at debug level until something handles it.
 - **Live settings.** The window installs `WatchUiConfig` when it is created and passes each new `UiConfig` to
   `UiDriver::SetConfig`, so a change to a `ui.*` or `ads.ui.*` key or to `playback.seek.default_mode` reaches the
-  running window ([live configuration](ui-projection.md#live-configuration)).
+  running window ([live configuration](ui-projection.md#live-configuration)). On every frame the window also reads
+  `ui.theme.id`, `ui.theme.options` and `ui.layout.desktop` and reopens the theme when one of them changed.
 - **Tests.** The golden rig drives a `UiDriver` over a fake `UiPlayer` and a fake clock. The window tests use the
   player fixture's mock clock and control runner, so timers are delivered by the runner and a test advances time with
   the task environment.
@@ -245,12 +293,12 @@ right phase for a player that was already loading or playing when the window was
 
 - A visible focus ring is drawn around the focused control with `player.focus.ring`, offset from it by a gap.
 - Every control is operable from the keyboard through the shared map.
-- High contrast and reduced motion are token contexts. SDL3 exposes only the system theme, so the port reads no
+- High contrast and reduced motion are theme contexts. SDL3 exposes only the system theme, so the port reads no
   contrast preference yet and the app sets that context. `DesktopWindow` sets the motion context on every frame from
   `ui.motion.reduce`: `always` and `never` decide it, and `platform` follows the system. On macOS that is
   `NSWorkspace`'s `accessibilityDisplayShouldReduceMotion`, which `SystemMotionPreference` reads at most once a
-  second; Linux has no reader yet, so `platform` means full motion there. `DesktopUi::SetMotion` resolves the tokens
-  again only when the context changes.
+  second; Linux has no reader yet, so `platform` means full motion there. `DesktopUi::SetReducedMotion` resolves the
+  theme again only when the context changes.
 - `BuildAccessibilityTree` turns the ViewModel and the layout into a platform-neutral accessibility tree, and
   `DiffAccessibilityTrees` turns two trees into the update a platform bridge posts (#375). On macOS `DesktopWindow`
   gives the UI an NSAccessibility bridge; see [the macOS bridge](#macos-accessibility-bridge). Linux and Windows have
@@ -342,9 +390,10 @@ to right. Non-desktop outputs are catalogue data only; their runtime formatting 
 
 | Target | Covers |
 |--------|--------|
-| `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), the publisher (one update per change, each announcement once, requests resolved against the published tree), on macOS the NSAccessibility elements (roles, values, frames, actions as requests, removal and teardown), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, mirrored controls and slider coordinates, token density), the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism and the extrapolated playhead at 144 Hz. No GPU |
-| `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; a token override; reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
+| `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), the publisher (one update per change, each announcement once, requests resolved against the published tree), on macOS the NSAccessibility elements (roles, values, frames, actions as requests, removal and teardown), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, mirrored controls and slider coordinates, token density), the rows of each example theme layout, the time modes, theme and layout fallbacks, the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism and the extrapolated playhead at 144 Hz. No GPU |
+| `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; the two-row television, inline, edge and hybrid layouts; a token override; reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
 | `desktop_ui_literal_lint`, `desktop_ui_literal_lint.unit` | The literal-value lint and its tests |
+| `conformance.desktop_vast_playback` | The built-in VAST provider in a real window, with creatives and beacons from a loopback server. See [Ad scenarios](#ad-scenarios) |
 
 The goldens are binary PPM files in `test/antumbra/desktop_ui/golden/`, 480 by 300 pixels over a gradient video
 frame. Comparison is calibrated for each path as ADR-0021 requires: a pixel counts as different when any channel
@@ -354,6 +403,48 @@ are rendered on macOS with Metal. To update them after an intended change, run t
 `LUX_UI_GOLDEN_UPDATE=1` and review the files; a failing run writes the actual image next to the build tree under
 `test/antumbra/desktop_ui/actual/`. Like the video tests, the GPU tests skip when no device exists unless
 `LUX_REQUIRE_GPU=1`.
+
+### Ad scenarios
+
+`conformance.desktop_vast_playback` runs the scenarios of the [web ad matrix](../guides/ima-ads-web.md#regression-matrix)
+against the built-in provider, one process per case.
+
+| Scenario | What the desktop cases prove |
+|----------|------------------------------|
+| Skip | Skip is offered only after the skip offset, a click or `Enter` on it ends the creative, and the content plays on from where it was |
+| Learn more | A click or `Enter` hands the click-through address to the app, and the break stays usable |
+| Fullscreen | Entering fullscreen during a break resizes the ad band, and the content plays after leaving fullscreen |
+| Keyboard | Focus moves to Skip, `Escape` neither skips nor leaves the break, `Enter` skips and focus returns to the control it came from |
+| Shortcut | `k` pauses and resumes the creative while the content stays held. Seek and volume keys do nothing |
+| Controls | Pause, play, mute and fullscreen work from the band during a break, and `k` and `m` pause and mute |
+| Breaks | A creative started during the content holds it there, and one started after the end leaves it ended |
+| Pod | Each creative of a pod plays before the content, and the UI is told the pod size and position |
+| Resize | The ad band keeps its place in a small window, in fullscreen and back |
+| Canary | A draw command placed over the ad is found |
+
+The web `remote` and `omid` scenarios do not apply: `ui.spatial_navigation` is a web setting, and the built-in provider
+has no OMID session. The desktop window has no ad-tag scheduling, so the host times each break with `PlayVast`. The
+cases above cover breaks timed that way, but the results record the `breaks` scenario as `not-run`, because no VMAP
+schedule has been played.
+
+#### Nothing over the ad
+
+After every frame the tests render during a break, they read the draw list and fail if any visible command reaches into
+the rectangle above the band. Every case that renders a frame of an ad therefore fails if the chrome, a caption, a spinner or a panel
+is drawn over it. The check reads the draw list, not the presented pixels.
+
+To prove that the cases can fail, run the suite with `LUX_AD_MATRIX_CANARY=1`. It adds an opaque rectangle over the ad
+before each check, so every case that renders a frame of an ad fails:
+
+```sh
+LUX_AD_MATRIX_CANARY=1 ctest --preset debug -R '^conformance\.desktop_vast_playback$'
+```
+
+#### Results
+
+When `LUX_AD_RESULTS_DIR` is set, the suite writes `desktop-window-<platform>.json` there, with one result per scenario.
+CI sets it for the debug tests, so the `reports-linux-gcc` and `reports-macos-xcode` artefacts carry an `ad-results`
+folder. The [compatibility data](../../tools/compatibility/README.md#desktop-ad-evidence) explains how to import them.
 
 ## Captions and the controls
 
@@ -480,15 +571,12 @@ height instead of the safe width.
   every range that is not rotated. Run it with `--input <VerticalOrientation.txt> --output
   umbra/text/vertical_orientation_table.cc`, and with `--check` to confirm that the file is current.
 
-The desktop renderer has no fallback font for scripts the bundled Inter face lacks, so an upright CJK run in a
-WebVTT or IMSC cue draws the bundled missing glyph. The vertical goldens therefore cover sideways text, and unit tests
-cover the upright advances and placement. A fallback font with vertical metrics, chosen under ADR-0014, is the next
-step for upright text.
+The bundled Inter face has no CJK glyphs, so upright runs take a [system fallback face](#system-fallback-fonts)
+with vertical metrics. The `caption_vertical_japanese` golden frame covers this with the Japanese test subset.
 
 ## Stubs and follow-ups
 
-- Caption composition accepts supplied text cues. Upright vertical text in a CJK font and font families stay open in
-  #140. The settings panel for caption styles (#160) and ad chrome (#164) are not drawn. The settings menu lists audio tracks and video quality only; text tracks and playback rate are not in it.
+- Caption composition accepts supplied text cues. Caption font families stay open in #140. The settings panel for caption styles (#160) and ad chrome (#164) are not drawn. The settings menu lists audio tracks and video quality only; text tracks and playback rate are not in it.
 - The Dear ImGui developer overlay is out of scope here; it needs a vcpkg review of its own and a place in the
   composition order after the UI.
 - Reading the operating system's contrast preference and the Linux motion preference, a variable font for the weight tokens, and a

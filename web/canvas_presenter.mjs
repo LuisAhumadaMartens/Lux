@@ -53,8 +53,12 @@ function createResources(gl) {
   return { program, texture };
 }
 
-function fit(width, height, displayWidth, displayHeight) {
-  const scale = Math.min(width / displayWidth, height / displayHeight);
+export const videoFits = Object.freeze(["contain", "cover", "stretch"]);
+
+function place(width, height, displayWidth, displayHeight, mode) {
+  if (mode === "stretch") return { x: 0, y: 0, width, height };
+  const choose = mode === "cover" ? Math.max : Math.min;
+  const scale = choose(width / displayWidth, height / displayHeight);
   const fittedWidth = Math.max(1, Math.round(displayWidth * scale));
   const fittedHeight = Math.max(1, Math.round(displayHeight * scale));
   return {
@@ -95,6 +99,8 @@ export class CanvasPresenter {
   #pendingFrame = null;
   #lastTimestamp = null;
   #intervals = [];
+  #fit = "contain";
+  #fill = Object.freeze({ red: 0, green: 0, blue: 0, alpha: 255 });
 
   constructor({
     canvas, video, frameRegistry, onTick, onRestored,
@@ -180,6 +186,28 @@ export class CanvasPresenter {
     return { width: devicePixels(box.width, scale), height: devicePixels(box.height, scale) };
   }
 
+  setFit(mode) {
+    this.#fit = videoFits.includes(mode) ? mode : "contain";
+  }
+
+  get fit() {
+    return this.#fit;
+  }
+
+  setFill(packed) {
+    const value = packed >>> 0;
+    this.#fill = Object.freeze({
+      red: value >>> 24,
+      green: (value >>> 16) & 255,
+      blue: (value >>> 8) & 255,
+      alpha: value & 255,
+    });
+  }
+
+  get fill() {
+    return this.#fill;
+  }
+
   draw(frameId, displayWidth, displayHeight) {
     if (!this.#running || !Number.isFinite(displayWidth) || displayWidth <= 0
         || !Number.isFinite(displayHeight) || displayHeight <= 0) return false;
@@ -198,13 +226,13 @@ export class CanvasPresenter {
         gl.bindTexture(gl.TEXTURE_2D, this.#resources.texture);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
         if (gl.getError() !== gl.NO_ERROR) return false;
-        const fitted = fit(bufferWidth, bufferHeight, displayWidth, displayHeight);
+        const fitted = place(bufferWidth, bufferHeight, displayWidth, displayHeight, this.#fit);
         this.clear();
         gl.viewport(fitted.x, bufferHeight - fitted.y - fitted.height, fitted.width, fitted.height);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         return gl.getError() === gl.NO_ERROR;
       }
-      const fitted = fit(width, height, displayWidth, displayHeight);
+      const fitted = place(width, height, displayWidth, displayHeight, this.#fit);
       this.clear();
       this.#context2d.drawImage(frame, fitted.x, fitted.y, fitted.width, fitted.height);
       return true;
@@ -217,11 +245,15 @@ export class CanvasPresenter {
     if (!this.#running) return;
     if (this.#gl) {
       if (!this.#gl.isContextLost()) {
-        this.#gl.clearColor(0, 0, 0, 1);
+        const { red, green, blue, alpha } = this.#fill;
+        const opacity = alpha / 255;
+        this.#gl.clearColor(red / 255 * opacity, green / 255 * opacity, blue / 255 * opacity, opacity);
         this.#gl.clear(this.#gl.COLOR_BUFFER_BIT);
       }
     } else {
-      this.#context2d.fillStyle = "black";
+      const { red, green, blue, alpha } = this.#fill;
+      this.#context2d.fillStyle = `rgba(${red}, ${green}, ${blue}, ${alpha / 255})`;
+      this.#context2d.clearRect(0, 0, this.#canvas.width, this.#canvas.height);
       this.#context2d.fillRect(0, 0, this.#canvas.width, this.#canvas.height);
     }
   }

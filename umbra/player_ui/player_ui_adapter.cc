@@ -1,5 +1,6 @@
 #include "umbra/player_ui/player_ui_adapter.h"
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -7,11 +8,13 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "absl/time/time.h"
+#include "umbra/pipeline/picture_info.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
@@ -24,6 +27,7 @@
 #include "umbra/player/tracks.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
+#include "umbra/ui/sizing.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/ui_player.h"
 
@@ -53,6 +57,142 @@ ui::AdKeyboardShortcuts ToAdShortcuts(
       return ui::AdKeyboardShortcuts::kAll;
   }
   return ui::AdKeyboardShortcuts::kMediaKeysOnly;
+}
+
+ui::SizingConfig SizingFromSettings(const settings::Snapshot& snapshot) {
+  ui::SizingConfig size;
+  size.mode =
+      snapshot.Get(settings::kUiSizeMode) == settings::UiSizeMode::kDynamic
+          ? ui::SizeMode::kDynamic
+          : ui::SizeMode::kFixed;
+  size.aspect_ratio =
+      ui::ParseAspectRatio(snapshot.Get(settings::kUiSizeAspectRatio))
+          .value_or(ui::AspectRatio{});
+  size.min_aspect_ratio = ui::ParseAspectRatio(
+      snapshot.Get(settings::kUiSizeDynamicMinAspectRatio));
+  size.max_aspect_ratio = ui::ParseAspectRatio(
+      snapshot.Get(settings::kUiSizeDynamicMaxAspectRatio));
+  size.follow_ads = snapshot.Get(settings::kUiSizeDynamicFollowAds);
+  return size;
+}
+
+ui::VideoFit ToVideoFit(settings::UiVideoFit value) {
+  switch (value) {
+    case settings::UiVideoFit::kContain:
+      return ui::VideoFit::kContain;
+    case settings::UiVideoFit::kCover:
+      return ui::VideoFit::kCover;
+    case settings::UiVideoFit::kStretch:
+      return ui::VideoFit::kStretch;
+  }
+  return ui::VideoFit::kContain;
+}
+
+ui::VideoFillMode ToVideoFillMode(settings::UiVideoFillMode value) {
+  return value == settings::UiVideoFillMode::kAmbient
+             ? ui::VideoFillMode::kAmbient
+             : ui::VideoFillMode::kSolid;
+}
+
+ui::TimeMode ToTimeMode(settings::UiTimeMode value) {
+  switch (value) {
+    case settings::UiTimeMode::kElapsedTotal:
+      return ui::TimeMode::kElapsedTotal;
+    case settings::UiTimeMode::kElapsedRemaining:
+      return ui::TimeMode::kElapsedRemaining;
+    case settings::UiTimeMode::kSplitTotal:
+      return ui::TimeMode::kSplitTotal;
+    case settings::UiTimeMode::kSplitRemaining:
+      return ui::TimeMode::kSplitRemaining;
+    case settings::UiTimeMode::kRemaining:
+      return ui::TimeMode::kRemaining;
+  }
+  return ui::TimeMode::kElapsedTotal;
+}
+
+std::optional<ui::TimeMode> ParseTimeMode(std::string_view name) {
+  constexpr std::array<std::pair<std::string_view, ui::TimeMode>, 5> kModes{
+      {{"elapsed_total", ui::TimeMode::kElapsedTotal},
+       {"elapsed_remaining", ui::TimeMode::kElapsedRemaining},
+       {"split_total", ui::TimeMode::kSplitTotal},
+       {"split_remaining", ui::TimeMode::kSplitRemaining},
+       {"remaining", ui::TimeMode::kRemaining}}};
+  for (const auto& [text, mode] : kModes) {
+    if (text == name) {
+      return mode;
+    }
+  }
+  return std::nullopt;
+}
+
+std::vector<ui::TimeMode> ToTimeToggle(const std::vector<std::string>& names) {
+  std::vector<ui::TimeMode> modes;
+  for (const std::string& name : names) {
+    if (const std::optional<ui::TimeMode> mode = ParseTimeMode(name)) {
+      modes.push_back(*mode);
+    }
+  }
+  return modes;
+}
+
+ui::ProgressRest ToProgressRest(settings::UiProgressRest value) {
+  switch (value) {
+    case settings::UiProgressRest::kHidden:
+      return ui::ProgressRest::kHidden;
+    case settings::UiProgressRest::kLine:
+      return ui::ProgressRest::kLine;
+    case settings::UiProgressRest::kBuffered:
+      return ui::ProgressRest::kBuffered;
+  }
+  return ui::ProgressRest::kBuffered;
+}
+
+ui::ProgressWake ToProgressWake(settings::UiProgressWake value) {
+  switch (value) {
+    case settings::UiProgressWake::kAlways:
+      return ui::ProgressWake::kAlways;
+    case settings::UiProgressWake::kHover:
+      return ui::ProgressWake::kHover;
+    case settings::UiProgressWake::kProximity:
+      return ui::ProgressWake::kProximity;
+  }
+  return ui::ProgressWake::kAlways;
+}
+
+ui::ProgressKnob ToProgressKnob(settings::UiProgressKnob value) {
+  switch (value) {
+    case settings::UiProgressKnob::kAlways:
+      return ui::ProgressKnob::kAlways;
+    case settings::UiProgressKnob::kAwake:
+      return ui::ProgressKnob::kAwake;
+    case settings::UiProgressKnob::kNever:
+      return ui::ProgressKnob::kNever;
+  }
+  return ui::ProgressKnob::kAlways;
+}
+
+ui::ProgressPreview ToProgressPreview(settings::UiProgressPreview value) {
+  switch (value) {
+    case settings::UiProgressPreview::kNone:
+      return ui::ProgressPreview::kNone;
+    case settings::UiProgressPreview::kTime:
+      return ui::ProgressPreview::kTime;
+    case settings::UiProgressPreview::kThumbnail:
+      return ui::ProgressPreview::kThumbnail;
+  }
+  return ui::ProgressPreview::kTime;
+}
+
+ui::MotionPreference ToMotionPreference(settings::UiMotionReduce value) {
+  switch (value) {
+    case settings::UiMotionReduce::kAlways:
+      return ui::MotionPreference::kReduced;
+    case settings::UiMotionReduce::kNever:
+      return ui::MotionPreference::kFull;
+    case settings::UiMotionReduce::kPlatform:
+      break;
+  }
+  return ui::MotionPreference::kPlatform;
 }
 
 bool IsMenuTrack(const player::TextTrack& track) {
@@ -95,17 +235,69 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
                               settings::UiControlsRtlLayout::kMirror;
   config.hidden_controls = snapshot.Get(settings::kUiControlsHidden);
   config.control_order = snapshot.Get(settings::kUiControlsOrder);
+  config.video_fit = ToVideoFit(snapshot.Get(settings::kUiVideoFit));
+  config.video_fill_mode =
+      ToVideoFillMode(snapshot.Get(settings::kUiVideoFillMode));
+  config.video_fill_color = snapshot.Get(settings::kUiVideoFillColor);
+  config.progress_rest =
+      ToProgressRest(snapshot.Get(settings::kUiProgressRest));
+  config.progress_wake =
+      ToProgressWake(snapshot.Get(settings::kUiProgressWake));
+  config.progress_proximity_px = snapshot.Get(settings::kUiProgressProximityPx);
+  config.progress_knob =
+      ToProgressKnob(snapshot.Get(settings::kUiProgressKnob));
+  config.progress_segments = snapshot.Get(settings::kUiProgressSegments) ==
+                                     settings::UiProgressSegments::kChapters
+                                 ? ui::ProgressSegments::kChapters
+                                 : ui::ProgressSegments::kNone;
+  config.progress_preview =
+      ToProgressPreview(snapshot.Get(settings::kUiProgressPreview));
+  config.time_mode = ToTimeMode(snapshot.Get(settings::kUiTimeMode));
+  config.time_toggle = ToTimeToggle(snapshot.Get(settings::kUiTimeToggle));
+  config.controls_idle = snapshot.Get(settings::kUiControlsIdle) ==
+                                 settings::UiControlsIdle::kProgress
+                             ? ui::IdleMode::kProgress
+                             : ui::IdleMode::kHidden;
+  config.motion = ToMotionPreference(snapshot.Get(settings::kUiMotionReduce));
   config.pip_auto_enter = snapshot.Get(settings::kUiPipAutoEnter);
   config.pip_mirror_captions = snapshot.Get(settings::kUiPipMirrorCaptions);
   config.ads_show_countdown = snapshot.Get(settings::kAdsUiShowCountdown);
   config.ads_show_pod_position = snapshot.Get(settings::kAdsUiShowPodPosition);
   config.ads_keyboard_shortcuts =
       ToAdShortcuts(snapshot.Get(settings::kAdsUiKeyboardShortcutsDuringAds));
+  config.size = SizingFromSettings(snapshot);
   config.default_seek_mode = snapshot.Get(settings::kPlaybackSeekDefaultMode) ==
                                      settings::PlaybackSeekDefaultMode::kFast
                                  ? ui::DefaultSeekMode::kFast
                                  : ui::DefaultSeekMode::kAccurate;
   return config;
+}
+
+std::string UiLayoutOverride(const player::Player& player, ui::Layout layout) {
+  const settings::Snapshot snapshot =
+      player::internal::SettingsAccess::Snapshot(player.settings());
+  switch (layout) {
+    case ui::Layout::kDesktop:
+      return snapshot.Get(settings::kUiLayoutDesktop);
+    case ui::Layout::kMobile:
+      return snapshot.Get(settings::kUiLayoutMobile);
+    case ui::Layout::kTv:
+      return snapshot.Get(settings::kUiLayoutTv);
+  }
+  return {};
+}
+
+std::optional<bool> UiReducedMotionOverride(const player::Player& player) {
+  switch (player::internal::SettingsAccess::Snapshot(player.settings())
+              .Get(settings::kUiMotionReduce)) {
+    case settings::UiMotionReduce::kAlways:
+      return true;
+    case settings::UiMotionReduce::kNever:
+      return false;
+    case settings::UiMotionReduce::kPlatform:
+      break;
+  }
+  return std::nullopt;
 }
 
 bool IsUiConfigSetting(std::string_view key) {
@@ -140,6 +332,7 @@ PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {
   Forward<player::VolumeChangeEvent>(ui::PlayerSignal::kVolumeChange);
   Forward<player::RateChangeEvent>(ui::PlayerSignal::kRateChange);
   Forward<player::LiveEdgeChangeEvent>(ui::PlayerSignal::kLiveEdgeChange);
+  Forward<player::ResizeEvent>(ui::PlayerSignal::kResize);
   Forward<player::EndedEvent>(ui::PlayerSignal::kEnded);
   Forward<player::ErrorEvent>(ui::PlayerSignal::kError);
   Forward<player::AudioTrackAddEvent>(ui::PlayerSignal::kTracksChanged);
@@ -275,6 +468,16 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
   sample.rate = player_.playback_rate();
   if (const std::optional<player::MediaError> error = player_.error()) {
     sample.error = error->detail().code;
+  }
+  if (const std::optional<pipeline::PictureInfo> picture =
+          player::internal::PlayerAccess::Picture(player_)) {
+    sample.picture =
+        ui::PictureGeometry{.display_width = picture->display_width,
+                            .display_height = picture->display_height,
+                            .sar_width = 1,
+                            .sar_height = 1,
+                            .rotation_degrees = 0,
+                            .period = picture->period};
   }
   return sample;
 }

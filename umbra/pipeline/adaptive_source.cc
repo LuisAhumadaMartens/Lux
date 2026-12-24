@@ -1086,8 +1086,16 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       Fail(status);
       return;
     }
+    PublishDashPresentation();
     StartDashRefresher();
     ScheduleLiveTimelineTick();
+  }
+
+  void PublishDashPresentation() const {
+    if (!closed_ && config_.on_dash_presentation &&
+        config_.presentation->protocol == manifest::Protocol::kDash) {
+      config_.on_dash_presentation(config_.presentation, config_.manifest_url);
+    }
   }
 
   absl::Status ConfigureDashStartPosition(absl::Time now) {
@@ -2046,6 +2054,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     PublishLiveTimeline();
     RefreshHlsSelection();
     ResumeAwaitingPeriods();
+    PublishDashPresentation();
   }
 
   [[nodiscard]] bool LowLatencyEnabled() const {
@@ -2693,6 +2702,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     snapshot.last_switch_ms = last_video_switch_ms_;
     snapshot.segment_duration_ms = NextVideoSegmentDurationMs();
     snapshot.force_frame_rate_change = true;
+    if (published_live_.has_value() &&
+        published_live_->target_latency.is_finite()) {
+      snapshot.live_target_latency_ms =
+          published_live_->target_latency.InMicroseconds() / 1000;
+    }
     AbrCandidates found =
         CollectAbrCandidates(*active_set, video_track_.get(), audio_track_);
     const std::uint64_t current_id = found.current_id;
@@ -2955,6 +2969,73 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return manifest::TimelineStartDate(*config_.presentation);
   }
 
+  bool IsHlsLive() const {
+    return hls_live_timeline_ &&
+           config_.presentation->type == manifest::PresentationType::kDynamic &&
+           AreHlsTargetsResolved();
+  }
+
+  HlsTextPlacement PlaceHlsTextSegment(const manifest::Segment& segment) const {
+    if (!hls_live_timeline_) {
+      return {.start = segment.start,
+              .container_offset = penumbra::TimeDelta::Zero()};
+    }
+    const std::shared_ptr<const manifest::Track>& track =
+        video_track_ != nullptr ? video_track_ : audio_track_;
+    if (track == nullptr) {
+      return {};
+    }
+    return {.start = AlignedSegmentStart(*track, segment),
+            .container_offset =
+                ContainerOffset(*track, segment.discontinuity_sequence)};
+  }
+
+  std::optional<penumbra::TimeDelta> ContainerOffset(
+      const manifest::Track& track, std::int64_t discontinuity_sequence) const {
+    std::optional<penumbra::TimeDelta> shift;
+    if (shared_rebase_.anchor == discontinuity_sequence) {
+      shift = hls_live_shift_;
+    } else if (const auto known =
+                   shared_rebase_.shifts.find(discontinuity_sequence);
+               known != shared_rebase_.shifts.end()) {
+      shift = known->second;
+    }
+    if (!shift.has_value()) {
+      return std::nullopt;
+    }
+    return (track.timeline.ToPresentation(penumbra::MediaTime::Zero()) -
+            penumbra::MediaTime::Zero()) +
+           *shift;
+  }
+
+  static std::optional<penumbra::MediaTime> AlignedSegmentStart(
+      const manifest::Track& track, const manifest::Segment& segment) {
+    const manifest::SegmentIndex* index = track.segments.Index();
+    if (index == nullptr || index->empty()) {
+      return std::nullopt;
+    }
+    const manifest::Segment first = index->At(0);
+    if (segment.program_date_time.has_value() &&
+        first.program_date_time.has_value()) {
+      return first.start +
+             penumbra::TimeDelta::FromMicroseconds(absl::ToInt64Microseconds(
+                 *segment.program_date_time - *first.program_date_time));
+    }
+    const std::int64_t position =
+        segment.sequence_number - first.sequence_number;
+    const auto size = static_cast<std::int64_t>(index->size());
+    if (position >= 0 && position < size) {
+      return index->At(static_cast<std::size_t>(position)).start;
+    }
+    const std::int64_t duration = segment.duration.InMicroseconds();
+    if (position < 0) {
+      return first.start +
+             penumbra::TimeDelta::FromMicroseconds(duration * position);
+    }
+    return index->End() +
+           penumbra::TimeDelta::FromMicroseconds(duration * (position - size));
+  }
+
   bool OnPlaylistFailover(fetch::StreamKind kind) {
     if (pending_seek_.has_value()) {
       return false;
@@ -3042,6 +3123,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       const TrackRestart& window) const {
     const manifest::Presentation& presentation = *config_.presentation;
     const bool dash = presentation.protocol == manifest::Protocol::kDash;
+    penumbra::MediaTime latest = window.latest;
     if (dash) {
       const manifest::Period* owner = OwningPeriod(track);
       if (owner == nullptr || window.earliest < owner->start) {
@@ -3049,8 +3131,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       }
       if (const std::optional<penumbra::MediaTime> end =
               FinitePeriodEnd(*owner);
-          end.has_value() && window.latest > *end) {
-        return false;
+          end.has_value()) {
+        if (window.earliest > *end) {
+          return false;
+        }
+        latest = std::min(latest, *end);
       }
     }
     if (presentation.type != manifest::PresentationType::kDynamic) {
@@ -3060,7 +3145,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       const auto available = manifest::DashAvailableWindow(
           presentation, WallClockNow(), utc_offset_);
       return available.ok() && window.earliest >= available->start &&
-             window.latest <= available->available_end;
+             latest <= available->available_end;
     }
     return presentation.live.has_value() &&
            window.earliest >= presentation.live->window_start &&
@@ -3893,7 +3978,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     queue.segment_track = track_id;
     if (deliver_rendition_provenance_ || config_.evidence != nullptr) {
       segment_renditions_.at(static_cast<size_t>(kind)) =
-          FindPublishedRendition(media_track);
+          FindPublishedRendition(media_track, segment.discontinuity_sequence);
     }
     queue.has_segment = true;
     queue.segment_media.reset();
@@ -4512,7 +4597,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   }
 
   [[nodiscard]] std::shared_ptr<const SampleRendition> FindPublishedRendition(
-      const std::shared_ptr<const manifest::Track>& track) const {
+      const std::shared_ptr<const manifest::Track>& track,
+      int64_t discontinuity_sequence) const {
     if (track == nullptr) {
       return nullptr;
     }
@@ -4527,6 +4613,15 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       }
       period = first->get();
     }
+    const auto owner = std::ranges::find_if(
+        config_.presentation->periods,
+        [period](const auto& candidate) { return candidate.get() == period; });
+    const int64_t period_number =
+        config_.presentation->protocol != manifest::Protocol::kDash ||
+                owner == config_.presentation->periods.end()
+            ? discontinuity_sequence
+            : static_cast<int64_t>(owner -
+                                   config_.presentation->periods.begin());
     int64_t index = 0;
     for (const auto& set : period->switching_sets) {
       if (set->type != track->type()) {
@@ -4540,7 +4635,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
           return std::make_shared<const SampleRendition>(
               SampleRendition{.id = candidate->id.Value(),
                               .index = index,
-                              .bitrate = candidate->bandwidth_bps.value_or(0)});
+                              .bitrate = candidate->bandwidth_bps.value_or(0),
+                              .period = period_number});
         }
         ++index;
       }
@@ -4553,7 +4649,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                        int64_t time_us) const {
     if (queue.evidence_ticket == queue.ticket &&
         queue.evidence_rendition != nullptr &&
-        *queue.evidence_rendition == *rendition &&
+        queue.evidence_rendition->SameVariant(*rendition) &&
         queue.evidence_time_us <= time_us) {
       return;
     }
@@ -5113,10 +5209,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (ExtensionIs(extension, "ts") || IsTransportStream(bytes)) {
       outputs_.at(index) = std::make_unique<OutputAdapter>(this, kind);
       auto ts = std::make_unique<demux::TsDemuxer>(
-          *outputs_.at(index),
-          demux::TsDemuxerOptions{.program_number = 0,
-                                  .extract_captions = true,
-                                  .probe_duration = false});
+          *outputs_.at(index), demux::TsDemuxerOptions{.program_number = 0,
+                                                       .extract_captions = true,
+                                                       .probe_duration = false,
+                                                       .start_at_zero = false});
       ts_demuxers_.at(index) = ts.get();
       demuxers_.at(index) = std::move(ts);
       keeps_streams_.at(index) = true;
@@ -6082,6 +6178,16 @@ std::optional<absl::Time> AdaptiveSource::DateAt(
 
 std::optional<absl::Time> AdaptiveSource::TimelineStartDate() const {
   return impl_ == nullptr ? std::nullopt : impl_->TimelineStartDate();
+}
+
+bool AdaptiveSource::IsHlsLive() const {
+  return impl_ != nullptr && impl_->IsHlsLive();
+}
+
+HlsTextPlacement AdaptiveSource::PlaceHlsTextSegment(
+    const manifest::Segment& segment) const {
+  return impl_ == nullptr ? HlsTextPlacement{}
+                          : impl_->PlaceHlsTextSegment(segment);
 }
 
 absl::Status AdaptiveSource::SelectRendition(fetch::StreamKind kind,

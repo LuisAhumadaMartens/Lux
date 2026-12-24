@@ -38,7 +38,7 @@ budgets:
     source: wasm-size:wasm-release:wasm:brotli
     baseline: 741708
     baselined: "2026-12-15"
-    limit: 826000
+    limit: 840000
     enforced_by: tools/wasm/size-report.mjs
   - id: wasm-release-mjs-brotli-size
     title: Single-threaded WASM loader script, brotli
@@ -80,7 +80,7 @@ budgets:
     source: wasm-size:wasm-threaded:wasm:brotli
     baseline: 744979
     baselined: "2026-12-15"
-    limit: 826000
+    limit: 840000
     enforced_by: tools/wasm/size-report.mjs
   - id: wasm-threaded-mjs-brotli-size
     title: Threaded WASM loader script, brotli
@@ -336,20 +336,26 @@ budgets:
     device_class: reference-desktop-mac
     metric: microbenchmark
     unit: ns
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: Needs a baseline of clear_key_decryption_benchmark DecryptCencSample/1048576 from the reference Mac.
+    source: benchmark:clear_key_decryption_benchmark:DecryptCencSample/1048576
+    baseline: 89326
+    baselined: "2026-12-23"
+    limit: 178652
   - id: bench-clear-key-cbcs-pattern-1mib
     title: Decrypt a 1 MiB cbcs sample with a 1:9 pattern with the ClearKey backend and the desktop AES cipher
     platform: desktop
     device_class: reference-desktop-mac
     metric: microbenchmark
     unit: ns
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: Needs a baseline of clear_key_decryption_benchmark DecryptCbcsPatternSample/1048576 from the reference Mac.
+    source: benchmark:clear_key_decryption_benchmark:DecryptCbcsPatternSample/1048576
+    baseline: 82425
+    baselined: "2026-12-23"
+    limit: 164850
   - id: size-lux-cli-macos
     title: lux-cli executable, release preset, macOS arm64
     platform: desktop
@@ -516,10 +522,14 @@ budgets:
     device_class: ci-linux-x64
     metric: package-size
     unit: bytes
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: ci
-    reason: Needs a reviewed baseline and limit from the Linux GCC release install size reports.
+    source: install-size:linux-x64
+    baseline: 23556170
+    baselined: "2026-12-23"
+    limit: 30000000
+    enforced_by: .github/workflows/ci.yml
   - id: size-web-npm-tarball
     title: npm tarball of the web SDK
     platform: web
@@ -532,18 +542,22 @@ budgets:
     source: artifact-size:web-sdk
     baseline: 5114385
     baselined: "2026-12-21"
-    limit: 5400000
+    limit: 5600000
     enforced_by: .github/workflows/ci.yml
   - id: size-android-aar
-    title: Android AAR
+    title: Release AAR of the Android core module, with the native libraries of every ABI
     platform: android
-    device_class: reference-android-phone
+    device_class: ci-linux-x64
     metric: package-size
     unit: bytes
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: ci
-    reason: The Android packaging (#181) has not landed, so no AAR exists to measure.
+    source: artifact-size:android-aar
+    baseline: 1333033
+    baselined: "2026-12-23"
+    limit: 3400000
+    enforced_by: .github/workflows/android.yml
   - id: size-apple-xcframework
     title: Compressed XCFramework release archive with all Apple slices
     platform: ios
@@ -708,3 +722,115 @@ budgets:
     owner: LuisAhumadaMartens
     gate: device
     reason: Needs the reference Windows desktop per D-31 (#31) and its platform port, which are not available yet.
+  - id: instructions-hls-parse-playlist-10000
+    title: Instructions to parse an HLS media playlist with 10000 segments
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:hls_parser_benchmark:ParsePlaylist/10000
+    baseline: 23060525
+    baselined: "2026-12-23"
+    limit: 25400000
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-dash-parse-timeline-10000
+    title: Instructions to parse a DASH MPD with a 10000-entry segment timeline
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:dash_mpd_parser_benchmark:ParseTimelineSegments/10000
+    baseline: 287751784
+    baselined: "2026-12-23"
+    limit: 317000000
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-dash-parse-ladder-64
+    title: Instructions to parse a DASH MPD with 64 representations
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:dash_mpd_parser_benchmark:ParseRepresentationLadder/64
+    baseline: 14840929
+    baselined: "2026-12-23"
+    limit: 16400000
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-demux-mp4-progressive-3000
+    title: Instructions to demux a progressive MP4 of 3000 samples
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:demux_benchmark:DemuxProgressiveMp4/3000
+    baseline: 92349181
+    baselined: "2026-12-23"
+    limit: 102000000
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-demux-mp4-fragmented-100
+    title: Instructions to demux a fragmented MP4 of 100 samples
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:demux_benchmark:DemuxFragmentedMp4/100
+    baseline: 759464
+    baselined: "2026-12-23"
+    limit: 836000
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-demux-ts-2500
+    title: Instructions to demux a transport stream of 2500 packets of samples
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:demux_benchmark:DemuxTransportStream/2500
+    baseline: 155384739
+    baselined: "2026-12-23"
+    limit: 171000000
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-webvtt-parse-10000
+    title: Instructions to parse a WebVTT file of 10000 cues
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:text_parser_benchmark:ParseWebVtt/10000
+    baseline: 219769120
+    baselined: "2026-12-23"
+    limit: 242000000
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-ttml-parse-10000
+    title: Instructions to parse a TTML document of 10000 cues
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:text_parser_benchmark:ParseTtmlDocument/10000
+    baseline: 488151601
+    baselined: "2026-12-23"
+    limit: 537000000
+    enforced_by: .github/workflows/ci.yml

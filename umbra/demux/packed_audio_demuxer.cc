@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -37,6 +39,8 @@ constexpr std::array<uint16_t, 16> kMpeg1Layer3Rates = {
 constexpr std::array<uint16_t, 16> kMpeg2Layer3Rates = {
     0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0};
 constexpr size_t kMaxId3Size = static_cast<size_t>(16) * 1024 * 1024;
+constexpr size_t kFirstEstimateFrames = 32;
+constexpr uint64_t kEstimateTolerance = 200;
 
 absl::Status Corrupt(const char* message) { return codec::Corrupt(message); }
 
@@ -125,7 +129,7 @@ penumbra::Timestamp MakeTimestamp(int64_t value, penumbra::Rational base) {
 
 class PackedAudioSeekMap final : public SeekMap {
  public:
-  PackedAudioSeekMap(std::vector<SeekPoint> points,
+  PackedAudioSeekMap(std::shared_ptr<const std::vector<SeekPoint>> points,
                      penumbra::TimeDelta duration, bool seekable)
       : points_(std::move(points)), duration_(duration), seekable_(seekable) {}
 
@@ -135,22 +139,17 @@ class PackedAudioSeekMap final : public SeekMap {
   }
   [[nodiscard]] std::optional<SeekPoint> SeekPointFor(
       penumbra::MediaTime target) const override {
-    if (points_.empty() || !target.is_finite()) {
+    if (points_->empty() || !target.is_finite()) {
       return std::nullopt;
     }
-    std::optional<SeekPoint> result;
-    for (const SeekPoint& point : points_) {
-      if (point.time > target) {
-        break;
-      }
-      result = point;
-    }
-    return result.has_value() ? result
-                              : std::optional<SeekPoint>(points_.front());
+    const auto after =
+        std::ranges::upper_bound(*points_, target, {}, &SeekPoint::time);
+    return after == points_->begin() ? points_->front() : *std::prev(after);
   }
+  [[nodiscard]] bool RefinesDuration() const override { return true; }
 
  private:
-  std::vector<SeekPoint> points_;
+  std::shared_ptr<const std::vector<SeekPoint>> points_;
   penumbra::TimeDelta duration_;
   bool seekable_ = false;
 };
@@ -380,7 +379,6 @@ absl::Status PackedAudioDemuxer::Announce(
     stream.time_base = *stream_time_base;
     output_.OnStreams({std::move(stream)});
     initialized_ = true;
-    UpdateSeekMap();
     return absl::OkStatus();
   }
   penumbra::StreamInfo stream;
@@ -427,7 +425,6 @@ absl::Status PackedAudioDemuxer::Announce(
   }
   output_.OnStreams({stream});
   initialized_ = true;
-  UpdateSeekMap();
   return absl::OkStatus();
 }
 
@@ -556,24 +553,64 @@ bool PackedAudioDemuxer::ParseXing(const std::vector<uint8_t>& frame,
   return true;
 }
 
+std::optional<uint64_t> PackedAudioDemuxer::DurationSamples() const {
+  uint64_t count = 0;
+  if (duration_samples_ > 0) {
+    count = duration_samples_;
+  } else if (end_samples_.has_value()) {
+    count = *end_samples_;
+  } else {
+    if (!source_size_.has_value() || points_->empty()) {
+      return std::nullopt;
+    }
+    const uint64_t first = points_->front().byte_offset;
+    if (*source_size_ <= first || indexed_end_offset_ <= first) {
+      return std::nullopt;
+    }
+    const double frames = static_cast<double>(*source_size_ - first) *
+                          static_cast<double>(points_->size()) /
+                          static_cast<double>(indexed_end_offset_ - first);
+    count = static_cast<uint64_t>(
+        std::llround(frames * static_cast<double>(samples_per_frame_)));
+  }
+  if (count > encoder_delay_ + encoder_padding_) {
+    count -= encoder_delay_ + encoder_padding_;
+  }
+  return count;
+}
+
 void PackedAudioDemuxer::UpdateSeekMap() {
   if (!initialized_ || sample_rate_ == 0) {
     return;
   }
-  uint64_t count = duration_samples_ > 0 ? duration_samples_ : total_samples_;
-  if (count > encoder_delay_ + encoder_padding_) {
-    count -= encoder_delay_ + encoder_padding_;
+  const std::optional<uint64_t> count = DurationSamples();
+  if (seek_map_published_ && published_samples_.has_value() &&
+      count.has_value()) {
+    const uint64_t change = *count > *published_samples_
+                                ? *count - *published_samples_
+                                : *published_samples_ - *count;
+    if (change == 0 || (!end_samples_.has_value() &&
+                        change <= *published_samples_ / kEstimateTolerance)) {
+      return;
+    }
+  } else if (seek_map_published_ && !count.has_value()) {
+    return;
   }
   const auto base = penumbra::Rational::Create(1, sample_rate_);
   if (!base.has_value()) {
     return;
   }
-  const auto micros = penumbra::Rescale(static_cast<int64_t>(count), *base,
-                                        penumbra::kMicrosecondTimeBase,
-                                        penumbra::Rounding::kNearest);
-  const penumbra::TimeDelta duration =
-      micros.has_value() ? penumbra::TimeDelta::FromMicroseconds(*micros)
-                         : penumbra::TimeDelta::Unknown();
+  penumbra::TimeDelta duration = penumbra::TimeDelta::Unknown();
+  if (count.has_value()) {
+    const auto micros = penumbra::Rescale(static_cast<int64_t>(*count), *base,
+                                          penumbra::kMicrosecondTimeBase,
+                                          penumbra::Rounding::kNearest);
+    if (micros.has_value()) {
+      duration = penumbra::TimeDelta::FromMicroseconds(*micros);
+    }
+  }
+  seek_map_published_ = true;
+  published_samples_ = count;
   output_.OnSeekMap(
       std::make_shared<PackedAudioSeekMap>(points_, duration, seekable_));
 }
@@ -661,6 +698,7 @@ absl::StatusOr<StepResult> PackedAudioDemuxer::Step() {
       return StepResult::NeedMoreData(queue_.EndOffset(), 3 - queue_.size());
     }
     if (queue_.size() == 0 && initialized_) {
+      end_samples_ = total_samples_;
       UpdateSeekMap();
       return StepResult::EndOfStream();
     }
@@ -778,7 +816,6 @@ absl::StatusOr<StepResult> PackedAudioDemuxer::ProcessFrame(
     const bool parsed_index = ParseXing(
         std::vector<uint8_t>(frame.span().begin(), frame.span().end()), header);
     if (parsed_index) {
-      UpdateSeekMap();
       return StepResult::Yield();
     }
   }
@@ -823,11 +860,18 @@ absl::Status PackedAudioDemuxer::EmitFrame(const FrameHeader& header,
   output_.OnSample(std::move(sample));
   total_samples_ += header.samples;
   ++frames_;
-  if (frames_ > points_.size()) {
-    points_.push_back(
+  if (frames_ > points_->size()) {
+    points_->push_back(
         SeekPoint{.time = penumbra::MediaTime::FromMicroseconds(*micros),
                   .byte_offset = frame_offset});
-    UpdateSeekMap();
+    indexed_end_offset_ = queue_.StartOffset();
+    const bool estimate_due = points_->size() >= kFirstEstimateFrames &&
+                              std::has_single_bit(points_->size());
+    const bool nothing_to_estimate =
+        duration_samples_ > 0 || !source_size_.has_value();
+    if (estimate_due || (nothing_to_estimate && !seek_map_published_)) {
+      UpdateSeekMap();
+    }
   }
   return absl::OkStatus();
 }
@@ -836,13 +880,9 @@ absl::StatusOr<uint64_t> PackedAudioDemuxer::Seek(const SeekPoint& point) {
   if (!seekable_) {
     return absl::FailedPreconditionError("packed audio source is not seekable");
   }
-  auto found = points_.begin();
-  for (; found != points_.end(); ++found) {
-    if (*found == point) {
-      break;
-    }
-  }
-  if (found == points_.end()) {
+  const auto found = std::ranges::lower_bound(*points_, point.byte_offset, {},
+                                              &SeekPoint::byte_offset);
+  if (found == points_->end() || *found != point) {
     return absl::InvalidArgumentError("seek point is not in the seek map");
   }
   const auto base = penumbra::Rational::Create(1, sample_rate_);
@@ -861,7 +901,7 @@ absl::StatusOr<uint64_t> PackedAudioDemuxer::Seek(const SeekPoint& point) {
   timestamp_90khz_.reset();
   total_samples_ = static_cast<uint64_t>(std::max<int64_t>(0, *sample));
   frames_ =
-      static_cast<uint64_t>(std::ranges::distance(points_.begin(), found));
+      static_cast<uint64_t>(std::ranges::distance(points_->begin(), found));
   discontinuity_pending_ = true;
   return point.byte_offset;
 }
@@ -880,7 +920,11 @@ void PackedAudioDemuxer::Reset(uint64_t offset) {
   encoder_delay_ = 0;
   encoder_padding_ = 0;
   timestamp_90khz_.reset();
-  points_.clear();
+  points_ = std::make_shared<std::vector<SeekPoint>>();
+  indexed_end_offset_ = 0;
+  seek_map_published_ = false;
+  published_samples_.reset();
+  end_samples_.reset();
 }
 
 }

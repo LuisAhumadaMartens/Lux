@@ -5,12 +5,13 @@
 ```sh
 lux-theme check [--strict] [--json] <folder|bundle>
 lux-theme pack [--strict] [--json] [-o <file>] <folder>
+lux-theme compile [--strict] [--json] [-o <file>] <folder|bundle>
 lux-theme import-lottie [--json] --slot <slot> [--colour <#rrggbb>=<token>]... -o <folder> <file.json>
 ```
 
 ## check
 
-`check` accepts a theme folder or a `.luxtheme` bundle. It validates the files and the manifest against the contract, resolves the theme in every context combination and tests every contrast pair in the sRGB, Display P3 and Rec. 2020 palettes.
+`check` accepts a theme folder or a `.lux` bundle. It validates the files and the manifest against the contract, resolves the theme in every context combination and tests every contrast pair in the sRGB, Display P3 and Rec. 2020 palettes.
 
 - An error rejects the theme and the exit status is 1.
 - A warning is reported and the exit status is 0.
@@ -26,7 +27,19 @@ Checking a packed bundle and checking its folder give the same diagnostics.
 - JSON files are written in the canonical form of RFC 8785;
 - the bundle is one canonical JSON document, so packing a folder twice gives byte-identical files.
 
-`pack` prints the SHA-256 digest of the bundle as `sha256:<hex>`, followed by the output path. Without `-o`, it writes `<id>-<version>.luxtheme` in the current directory. Nothing is written when the theme is rejected.
+`pack` prints the SHA-256 digest of the bundle as `sha256:<hex>`, followed by the output path. Without `-o`, it writes `<id>-<version>.lux` in the current directory. Nothing is written when the theme is rejected.
+
+For fonts, `pack` also does the following:
+
+- every font face is checked and rewritten by the OpenType Sanitizer, its hinting is removed, and it is subset with HarfBuzz to the manifest's `unicodeRanges` (by default Basic Latin, Latin-1 Supplement and General Punctuation), keeping the `features` the manifest lists and always `tnum`, so a face is stored the same on every run;
+- a font whose copyright or licence name record, or `licenceFile`, declares a reserved font name that the subset still carries gets the warning `theme.font.reserved_name`: the SIL Open Font License treats subsetting as modification, so rename the font first;
+- with `--strict`, the faces of the theme must total at most 128 KiB after subsetting, the budget for official themes (`theme.limit.fonts.official`).
+
+`check` applies the same rewrite to a folder, so it reports what `pack` would report. `verify` follows with theme signatures.
+
+## compile
+
+`compile` runs the same checks, resolves every combination of the theme's option values, palettes and contexts and writes the data that a player embeds. Without `-o`, it writes `<id>-<version>.luxc` in the current directory. Nothing is written when the theme is rejected, or when it has more than 64 combinations of option values. [Compiled and runtime themes](../../../docs/architecture/compiled-and-runtime-themes.md) describes the output.
 
 ## import-lottie
 
@@ -36,7 +49,8 @@ It reads transform, opacity, path, trim, fill, stroke and gradient keyframes, an
 
 The [animation guide](../../../docs/guides/animating-a-theme.md#from-lottie) describes the layer names and the rules for morphing paths.
 
-Font subsetting and sanitising are added to `pack` later, and `verify` follows with theme signatures.
+The guides to [theme icons](../../../docs/guides/theme-icons.md) and
+[theme fonts](../../../docs/guides/theme-fonts.md) show what an author writes.
 
 ## Machine-readable output
 
@@ -74,4 +88,4 @@ With `--json`, the tool prints one JSON document on standard output and nothing 
 
 ## Host binary
 
-The tool is a host binary. CI uploads a copy for each desktop platform as the `lux-theme-<platform>` artefact, so a cross-compiling build can set `LUX_THEME_TOOL` to a host copy.
+The tool is a host binary, and a cross-compiling build sets `LUX_THEME_TOOL` to a host copy. Each release attaches one for Linux x64 and one for macOS arm64 as [release assets](../../../docs/architecture/theme-bundle.md#release-assets), and CI uploads the ones it builds as `lux-theme-<platform>` artefacts.

@@ -129,6 +129,7 @@ struct PresenterCapabilities {
   bool hdr10_output = false;
   bool extended_linear_output = false;
   std::vector<PixelFormat> cpu_formats;
+  FrameSampling frame_sampling = FrameSampling::kEveryFrame;
 };
 
 struct PresenterStats {
@@ -185,6 +186,9 @@ struct PresentRequest {
   HdrStaticMetadata hdr_static_metadata = {};
   HdrOutputMode hdr_output = HdrOutputMode::kAuto;
   ToneMappingAlgorithm tone_mapping = ToneMappingAlgorithm::kBt2390;
+  VideoFit fit = VideoFit::kContain;
+  VideoFill fill = {};
+  uint64_t source = 0;
 };
 
 struct RgbaImage {

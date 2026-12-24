@@ -33,7 +33,9 @@ struct VideoPlaybackQuality {
 
 [[nodiscard]] DrawRequest MakeDrawRequest(uint32_t frame, int32_t width,
                                           int32_t height,
-                                          Rational sample_aspect_ratio);
+                                          Rational sample_aspect_ratio,
+                                          VideoFit fit,
+                                          const VideoColour& fill);
 
 class CanvasVideoSink;
 
@@ -68,6 +70,10 @@ class CanvasVideoSink final : public VideoSink {
   absl::Status Stop() override;
 
   void SetVideoInfo(const VideoInfo& info) override;
+  void SetDisplaySettings(const DisplaySettings& display) override;
+  [[nodiscard]] FrameSampling GetFrameSampling() const override {
+    return FrameSampling::kEveryFrame;
+  }
   absl::Status RunFrame(MediaTime media_time);
   void OnContextRestored();
   [[nodiscard]] VideoPlaybackQuality PlaybackQuality() const;
@@ -75,6 +81,7 @@ class CanvasVideoSink final : public VideoSink {
 
  private:
   void Release();
+  void RedrawHeldFrame();
 
   std::shared_ptr<CanvasDriver> driver_;
   MediaClock clock_;
@@ -82,6 +89,8 @@ class CanvasVideoSink final : public VideoSink {
   std::shared_ptr<VideoFrameSource> frames_;
   std::optional<DecodedVideoFrame> on_screen_;
   Rational sample_aspect_ratio_ = Rational::Of(1, 1);
+  VideoFit fit_ = VideoFit::kContain;
+  VideoColour fill_;
   uint64_t presented_frames_ = 0;
   uint64_t refused_frames_ = 0;
   bool stopped_ = false;

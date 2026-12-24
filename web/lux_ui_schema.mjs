@@ -114,8 +114,11 @@ export const sectionSchemas = Object.freeze({
     }),
     layout: choice("desktop", "mobile", "tv"),
     rtl: boolean,
-    control_bar_rtl: boolean
-  }, ["control_bar_rtl"])
+    control_bar_rtl: boolean,
+    video_fit: choice("contain", "cover", "stretch"),
+    video_fill_mode: choice("solid", "ambient"),
+    video_fill_color: text
+  }, ["control_bar_rtl", "video_fit", "video_fill_mode", "video_fill_color"])
 });
 
 function describe(value) {

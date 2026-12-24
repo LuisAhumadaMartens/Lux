@@ -36,6 +36,9 @@ class RecordingPresenter final : public Presenter {
     hdr_static_metadata_ = request.hdr_static_metadata;
     hdr_output_ = request.hdr_output;
     tone_mapping_ = request.tone_mapping;
+    fit_ = request.fit;
+    fill_ = request.fill;
+    source_ = request.source;
     return absl::OkStatus();
   }
 
@@ -71,8 +74,12 @@ class RecordingPresenter final : public Presenter {
   [[nodiscard]] PresenterStats Stats() const override { return stats_; }
 
   [[nodiscard]] PresenterCapabilities Capabilities() const override {
-    return {};
+    PresenterCapabilities capabilities;
+    capabilities.frame_sampling = frame_sampling_;
+    return capabilities;
   }
+
+  void SetFrameSampling(FrameSampling sampling) { frame_sampling_ = sampling; }
 
   std::optional<DecodedVideoFrame> TakeLastFrame() {
     return std::exchange(last_, std::nullopt);
@@ -99,6 +106,12 @@ class RecordingPresenter final : public Presenter {
     return tone_mapping_;
   }
 
+  [[nodiscard]] VideoFit LastFit() const { return fit_; }
+
+  [[nodiscard]] VideoFill LastFill() const { return fill_; }
+
+  [[nodiscard]] uint64_t LastSource() const { return source_; }
+
   [[nodiscard]] Rational ContentFrameRate() const {
     return content_frame_rate_;
   }
@@ -117,6 +130,10 @@ class RecordingPresenter final : public Presenter {
   HdrStaticMetadata hdr_static_metadata_;
   HdrOutputMode hdr_output_ = HdrOutputMode::kAuto;
   ToneMappingAlgorithm tone_mapping_ = ToneMappingAlgorithm::kBt2390;
+  VideoFit fit_ = VideoFit::kContain;
+  VideoFill fill_;
+  uint64_t source_ = 0;
+  FrameSampling frame_sampling_ = FrameSampling::kEveryFrame;
   Rational content_frame_rate_;
   std::vector<DisplayRateMatch> rate_match_modes_;
 };

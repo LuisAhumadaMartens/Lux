@@ -20,11 +20,14 @@ export interface LuxSettingValues {
   "ads.consent.tcf_string": string;
   "ads.dash.alternative_mpd.enabled": boolean;
   "ads.enabled": boolean;
+  "ads.ima.custom_playback.enabled": boolean;
   "ads.ima.debug.enabled": boolean;
   "ads.ima.locale": string;
+  "ads.ima.max_redirects": number;
   "ads.ima.omid_access_mode": "limited" | "creative" | "full";
   "ads.ima.ppid": string;
   "ads.ima.sdk_load_timeout_ms": number;
+  "ads.ima.vpaid_mode": "disabled" | "enabled" | "insecure";
   "ads.interstitials.asset_list_timeout_ms": number;
   "ads.interstitials.enabled": boolean;
   "ads.interstitials.lookahead_ms": number;
@@ -178,6 +181,7 @@ export interface LuxSettingValues {
   "tracks.audio.preferred_languages": readonly string[];
   "ui.controls.auto_hide_ms": number;
   "ui.controls.hidden": readonly string[];
+  "ui.controls.idle": "hidden" | "progress";
   "ui.controls.order": readonly string[];
   "ui.controls.rtl_layout": "mirror" | "menus-only";
   "ui.controls.seek_step_ms": number;
@@ -193,14 +197,32 @@ export interface LuxSettingValues {
   "ui.pip.auto_enter": boolean;
   "ui.pip.enabled": boolean;
   "ui.pip.mirror_captions": boolean;
+  "ui.progress.knob": "always" | "awake" | "never";
+  "ui.progress.preview": "none" | "time" | "thumbnail";
+  "ui.progress.proximity_px": number;
+  "ui.progress.rest": "hidden" | "line" | "buffered";
+  "ui.progress.segments": "none" | "chapters";
+  "ui.progress.wake": "always" | "hover" | "proximity";
+  "ui.size.aspect_ratio": string;
+  "ui.size.dynamic.follow_ads": boolean;
+  "ui.size.dynamic.max_aspect_ratio": string;
+  "ui.size.dynamic.min_aspect_ratio": string;
+  "ui.size.mode": "fixed" | "dynamic";
   "ui.spatial_navigation": "auto" | "on" | "off";
   "ui.spinner.delay_ms": number;
+  "ui.surface.glass.enabled": boolean;
   "ui.theme.id": string;
   "ui.theme.options": readonly string[];
   "ui.theme.publishers": readonly string[];
   "ui.theme.signature": "optional" | "required";
   "ui.theme.trust.max_age_days": number;
   "ui.theme.trust.update_url": string;
+  "ui.time.mode": "elapsed_total" | "elapsed_remaining" | "split_total" | "split_remaining" | "remaining";
+  "ui.time.toggle": readonly string[];
+  "ui.video.fill.color": string;
+  "ui.video.fill.filter": string;
+  "ui.video.fill.mode": "solid" | "ambient";
+  "ui.video.fit": "contain" | "cover" | "stretch";
 }
 
 export type LuxSettingKey = keyof LuxSettingValues;

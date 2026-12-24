@@ -1,0 +1,12 @@
+{
+  "animations": {
+    "playPause": {
+      "duration_ms": 200,
+      "tracks": [
+        { "target": "icon", "property": "path",
+          "keyframes": [{ "at": 0, "value": "play", "easing": [0.2, 0, 0, 1] },
+                        { "at": 1, "value": "pause" }] }
+      ]
+    }
+  }
+}

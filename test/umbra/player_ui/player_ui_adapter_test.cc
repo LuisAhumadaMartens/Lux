@@ -115,6 +115,7 @@ class EventProbe {
                                     PlayerSignal::kRateChange);
     Listen<player::LiveEdgeChangeEvent>(player, "liveedgechange",
                                         PlayerSignal::kLiveEdgeChange);
+    Listen<player::ResizeEvent>(player, "resize", PlayerSignal::kResize);
     Listen<player::EndedEvent>(player, "ended", PlayerSignal::kEnded);
     Listen<player::ErrorEvent>(player, "error", PlayerSignal::kError);
     Listen<player::AudioTrackAddEvent>(player, "audio addtrack",
@@ -600,6 +601,21 @@ TEST_F(PlayerUiAdapterTest, AnEmptyPlayerSamplesAsIdle) {
   EXPECT_EQ(sample.rate, 1.0);
   EXPECT_EQ(sample.resample_ratio, 1.0);
   EXPECT_FALSE(sample.error.has_value());
+  EXPECT_FALSE(sample.picture.has_value());
+}
+
+TEST_F(PlayerUiAdapterTest, SampleReportsThePictureOfTheOpenedSource) {
+  Attach();
+  EXPECT_FALSE(Sample().picture.has_value());
+  ToPrerolled();
+  const ui::PlayerSample sample = Sample();
+  ASSERT_TRUE(sample.picture.has_value());
+  EXPECT_EQ(*sample.picture, (ui::PictureGeometry{.display_width = 640,
+                                                  .display_height = 360,
+                                                  .sar_width = 1,
+                                                  .sar_height = 1,
+                                                  .rotation_degrees = 0,
+                                                  .period = 0}));
 }
 
 TEST_F(PlayerUiAdapterTest, SampleHasASourceBeforeItsMetadata) {
@@ -1192,6 +1208,78 @@ TEST_F(PlayerUiAdapterTest, ConfigDefaultsMatchTheSettingsSchema) {
   EXPECT_EQ(config.ads_keyboard_shortcuts,
             ui::AdKeyboardShortcuts::kMediaKeysOnly);
   EXPECT_EQ(config.default_seek_mode, ui::DefaultSeekMode::kAccurate);
+  EXPECT_EQ(config.size, ui::SizingConfig{});
+}
+
+TEST_F(PlayerUiAdapterTest, ConfigFollowsTheSizingSettings) {
+  Attach();
+  SetUser("ui.size.mode", "dynamic");
+  SetUser("ui.size.aspect_ratio", "4:3");
+  SetUser("ui.size.dynamic.min_aspect_ratio", "4:5");
+  SetUser("ui.size.dynamic.max_aspect_ratio", "21:9");
+  SetUser("ui.size.dynamic.follow_ads", "true");
+  const ui::SizingConfig size = Config().size;
+  EXPECT_EQ(size.mode, ui::SizeMode::kDynamic);
+  EXPECT_EQ(size.aspect_ratio, (ui::AspectRatio{.width = 4, .height = 3}));
+  EXPECT_EQ(size.min_aspect_ratio, (ui::AspectRatio{.width = 4, .height = 5}));
+  EXPECT_EQ(size.max_aspect_ratio, (ui::AspectRatio{.width = 21, .height = 9}));
+  EXPECT_TRUE(size.follow_ads);
+}
+
+TEST_F(PlayerUiAdapterTest, ConfigDefaultsMatchTheProgressSettings) {
+  Attach();
+  const ui::UiConfig config = Config();
+  EXPECT_EQ(config.progress_rest, ui::ProgressRest::kBuffered);
+  EXPECT_EQ(config.progress_wake, ui::ProgressWake::kAlways);
+  EXPECT_EQ(config.progress_proximity_px, 24);
+  EXPECT_EQ(config.progress_knob, ui::ProgressKnob::kAlways);
+  EXPECT_EQ(config.progress_segments, ui::ProgressSegments::kNone);
+  EXPECT_EQ(config.progress_preview, ui::ProgressPreview::kTime);
+  EXPECT_EQ(config.time_mode, ui::TimeMode::kElapsedTotal);
+  EXPECT_TRUE(config.time_toggle.empty());
+  EXPECT_EQ(config.controls_idle, ui::IdleMode::kHidden);
+}
+
+TEST_F(PlayerUiAdapterTest, ConfigFollowsTheProgressTrackSettings) {
+  Attach();
+  SetUser("ui.progress.rest", "hidden");
+  SetUser("ui.progress.wake", "proximity");
+  SetUser("ui.progress.proximity_px", "40");
+  SetUser("ui.progress.knob", "awake");
+  SetUser("ui.progress.segments", "chapters");
+  SetUser("ui.progress.preview", "thumbnail");
+  SetUser("ui.controls.idle", "progress");
+  const ui::UiConfig config = Config();
+  EXPECT_EQ(config.progress_rest, ui::ProgressRest::kHidden);
+  EXPECT_EQ(config.progress_wake, ui::ProgressWake::kProximity);
+  EXPECT_EQ(config.progress_proximity_px, 40);
+  EXPECT_EQ(config.progress_knob, ui::ProgressKnob::kAwake);
+  EXPECT_EQ(config.progress_segments, ui::ProgressSegments::kChapters);
+  EXPECT_EQ(config.progress_preview, ui::ProgressPreview::kThumbnail);
+  EXPECT_EQ(config.controls_idle, ui::IdleMode::kProgress);
+  SetUser("ui.progress.rest", "line");
+  SetUser("ui.progress.wake", "hover");
+  EXPECT_EQ(Config().progress_rest, ui::ProgressRest::kLine);
+  EXPECT_EQ(Config().progress_wake, ui::ProgressWake::kHover);
+}
+
+TEST_F(PlayerUiAdapterTest, ConfigFollowsTheTimeSettings) {
+  Attach();
+  SetUser("ui.time.mode", "split_remaining");
+  SetUser("ui.time.toggle",
+          "split_remaining,not_a_mode,remaining,elapsed_total");
+  const ui::UiConfig config = Config();
+  EXPECT_EQ(config.time_mode, ui::TimeMode::kSplitRemaining);
+  EXPECT_EQ(config.time_toggle,
+            (std::vector<ui::TimeMode>{ui::TimeMode::kSplitRemaining,
+                                       ui::TimeMode::kRemaining,
+                                       ui::TimeMode::kElapsedTotal}));
+  SetUser("ui.time.mode", "elapsed_remaining");
+  EXPECT_EQ(Config().time_mode, ui::TimeMode::kElapsedRemaining);
+  SetUser("ui.time.mode", "split_total");
+  EXPECT_EQ(Config().time_mode, ui::TimeMode::kSplitTotal);
+  SetUser("ui.time.mode", "remaining");
+  EXPECT_EQ(Config().time_mode, ui::TimeMode::kRemaining);
 }
 
 TEST_F(PlayerUiAdapterTest, ConfigFollowsTheDefaultSeekModeSetting) {
@@ -1200,6 +1288,15 @@ TEST_F(PlayerUiAdapterTest, ConfigFollowsTheDefaultSeekModeSetting) {
   EXPECT_EQ(Config().default_seek_mode, ui::DefaultSeekMode::kFast);
   SetUser("playback.seek.default_mode", "accurate");
   EXPECT_EQ(Config().default_seek_mode, ui::DefaultSeekMode::kAccurate);
+}
+
+TEST_F(PlayerUiAdapterTest, ConfigFollowsTheReducedMotionSetting) {
+  Attach();
+  EXPECT_EQ(Config().motion, ui::MotionPreference::kPlatform);
+  SetUser("ui.motion.reduce", "always");
+  EXPECT_EQ(Config().motion, ui::MotionPreference::kReduced);
+  SetUser("ui.motion.reduce", "never");
+  EXPECT_EQ(Config().motion, ui::MotionPreference::kFull);
 }
 
 TEST_F(PlayerUiAdapterTest, TheUiConfigKeysAreThoseTheConfigurationReads) {

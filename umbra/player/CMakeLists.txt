@@ -6,6 +6,8 @@ endif()
 add_library(umbra_player STATIC
   ${_lux_png_sources}
   can_play_type.cc
+  dash_text_loader.cc
+  hls_text_refresher.cc
   ass_parser.cc
   ../text/cea_decoder.cc
   language_preferences.cc
@@ -20,9 +22,11 @@ add_library(umbra_player STATIC
   ../text/ttml_parser.cc
   text_track_routing.cc
   text_track.cc
+  url_text_tracks.cc
   webvtt.cc
   webvtt_cue_style.cc
-  time_ranges.cc)
+  time_ranges.cc
+  video_fill.cc)
 add_library(umbra::player ALIAS umbra_player)
 set_target_properties(umbra_player PROPERTIES EXPORT_NAME "umbra::player")
 target_include_directories(umbra_player PUBLIC

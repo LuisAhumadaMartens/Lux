@@ -62,6 +62,9 @@ while the break plays. The window then does the rest:
 - It chooses a progressive, HLS or DASH media file that the decoder, the window size, `ads.media.*` and the
   bandwidth estimate allow, and plays it on the content's decoder and surface
   ([ADR-0072](../adr/0072-hand-one-output-between-the-content-and-a-creative-state-machine.md)).
+- The ad band keeps its token sizes and follows the window into and out of fullscreen. Each creative is chosen for the
+  window's size when it starts, so an ad that begins after a resize gets a file that suits the new size. The one
+  already playing is not replaced.
 - `current_time()`, `duration()` and `src()` keep describing the content. `current_ad_break()` and
   `current_ad_break_time()` describe the break. Seeks are refused until it ends.
 - The ad band shows Skip at the creative's skip offset and Learn more when it has a click-through. Pause and play,

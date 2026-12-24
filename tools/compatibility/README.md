@@ -45,18 +45,42 @@ Support floors and release-test candidates come from `matrix.json`.
 
 The hosted simulator step launches Safari after each device boots and then starts its WebDriver suite. Hosted
 simulators can take longer than SafariDriver waits for Safari to register with Web Inspector, so the suite retries a
-timed-out session up to three times on the same simulator and logs each failed attempt. The step allows 30 minutes for
-both devices. On failure, the job log names the simulator and records any Safari and Web Inspector entries before
+timed-out session up to three times on the same simulator and logs each failed attempt. Desktop Safari gets the same
+session retries. On either, the suite also replaces a SafariDriver process that does not become ready, up to three
+processes in total. The step allows 30 minutes for both devices. On failure, the job log names the simulator and records any Safari and Web Inspector entries before
 deleting the device.
 
-When HLS fMP4 playback and measurement pass on either Safari simulator, its report includes a `playbackProfile`. The
-`firstFrameMs` measurement starts before the fixture loads the web engine and ends when
-`requestVideoFrameCallback` reports the first frame. It includes the wait for trusted playback activation if
-the frame arrives after activation. The report gives the Wasm linear memory size before source attachment
+When HLS fMP4 playback and measurement pass on either Safari simulator or in Chrome on the Android emulator, the
+report includes a `playbackProfile`. The `firstFrameMs` measurement starts before the fixture loads the web engine
+and ends when `requestVideoFrameCallback` reports the first frame. It includes the wait for trusted playback
+activation if the frame arrives after activation. The report gives the Wasm linear memory size before source attachment
 and after playback ends. Linear memory only grows, so the final size is the session peak.
-These measurements describe the simulator run. They exclude JavaScript heap and native media memory.
+These measurements describe the simulator or emulator run, not a physical device. They exclude JavaScript heap and
+native media memory.
 If measurement fails after playback passes, the test reports the measurement error and the report preserves
 the passing playback result.
+
+## Web ad evidence
+
+Download the `ad-matrix-results` artefact for the reviewed attempt of the web ad matrix workflow and copy its JSON
+reports to `tools/compatibility/ad-results/`, one file per browser. Then run `python3 tools/compatibility/generate.py`
+and include the regenerated matrix in the same pull request.
+
+The Web column under **Ads** links each browser and profile that passed. **Client-side VAST 4 / VMAP** needs the skip,
+Learn more, break, pod, OMID and canary scenarios, plus the keyboard, remote and shortcut scenarios on the desktop
+profile. **Styled fullscreen during ads** needs the fullscreen, resize and canary scenarios. A failed canary withholds
+every row of its profile, because the run could not have seen a masked ad.
+
+## Desktop ad evidence
+
+Download the `reports-linux-gcc` and `reports-macos-xcode` artefacts for the reviewed attempt of the CI workflow. Copy
+`ad-results/desktop-window-linux.json` and `ad-results/desktop-window-darwin.json` to
+`tools/compatibility/ad-results/`, then regenerate the matrix as above.
+
+The beacon and fetch checks cover the whole run, so a scenario is `passed` only when every case passed and those checks
+held. The Desktop column under **Ads** links each platform that passed. It needs the same scenarios as the web rows, without
+`remote` and `omid`. The desktop window cannot schedule a VMAP playlist, so `breaks` is `not-run` and **Client-side VAST
+4 / VMAP** gets no desktop link until it can.
 
 ## Conformance results
 

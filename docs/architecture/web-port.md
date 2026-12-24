@@ -102,7 +102,10 @@ One `MediaSourceController` serves one engine player.
   `kPresenting`, and Umbra pauses and rejects its own `play()` with `NotAllowedError`.
 - **End of stream.** `endOfStream` waits until no source buffer is updating.
 - **Errors.** An element error maps to decode (`MEDIA_ERR_DECODE`), unsupported (`MEDIA_ERR_SRC_NOT_SUPPORTED`) or
-  source closed. A `sourceclose` while buffers exist is a source-closed error.
+  source closed. A `sourceclose` while buffers exist is a source-closed error. Once the element holds
+  `MEDIA_ERR_DECODE`, neither that `sourceclose` nor a failed source buffer operation is reported: WebKit closes the
+  source before it fires the element's `error` event, and recreating the player at that point would discard the event.
+  The element's `error` event reports the failure.
 - **Close.** Closing removes every listener (including those on the document, the media query and the
   picture-in-picture window) and every `<source>` child, disconnects the resize observer, stops the timer, clears
   `src`, calls `load()` and revokes the object URL.
@@ -199,9 +202,10 @@ posts.
   written only after its signature and size check, and each JSON record is rebuilt from an explicit schema in
   `browser-evidence.mjs`. The schema coerces every field with `Number()` or `Boolean()` or maps it onto a fixed
   set of known values, and it drops everything else, so the file holds counts, flags and fixture names but no
-  text from the page. The suite gives its SafariDriver process up to 60 seconds to report readiness.
-  A startup timeout reports the most recent probe failure when one is available. The suite also reports
-  driver launch failures and early exits.
+  text from the page. The suite gives each SafariDriver process up to 60 seconds to report readiness.
+  If a process does not become ready or exits early, the suite kills it and starts another, up to three in total,
+  and logs each failed attempt. The last startup timeout reports the most recent probe failure when one is
+  available.
   Set `LUX_SAFARIDRIVER_URL` to use a driver that is already running.
   The pointer click comes from a WebDriver action, so the browser reports it as trusted.
   The WebDriver client has its own test against a fake driver (`node --test scripts/webdriver.test.mjs`). The

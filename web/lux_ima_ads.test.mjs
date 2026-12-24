@@ -54,7 +54,11 @@ function createApi({ cuePoints = [0, 120, -1], failManager = false } = {}) {
       setPlayerVersion: (value) => api.settingsCalls.push(["version", value]),
       setLocale: (value) => api.settingsCalls.push(["locale", value]),
       setPpid: (value) => api.settingsCalls.push(["ppid", value]),
+      setVpaidMode: (value) => api.settingsCalls.push(["vpaid", value]),
+      setNumRedirects: (value) => api.settingsCalls.push(["redirects", value]),
+      setDisableCustomPlaybackForIOS10Plus: (value) => api.settingsCalls.push(["ownElement", value]),
     },
+    ImaSdkSettings: { VpaidMode: { DISABLED: 0, ENABLED: 1, INSECURE: 2 } },
     ViewMode: { NORMAL: "normal", FULLSCREEN: "fullscreen" },
     OmidVerificationVendor: { GOOGLE: 9, OTHER: 1 },
     OmidAccessMode: { LIMITED: "limited-mode", CREATIVE: "creative-mode", FULL: "full-mode" },
@@ -137,6 +141,7 @@ function createApi({ cuePoints = [0, 120, -1], failManager = false } = {}) {
       pause() { this.calls.push(["pause"]); }
       resume() { this.calls.push(["resume"]); }
       skip() { this.calls.push(["skip"]); }
+      focus() { this.calls.push(["focus"]); }
       setVolume(volume) { this.calls.push(["volume", volume]); }
       resize(...args) { this.calls.push(["resize", ...args]); }
       destroy() { this.calls.push(["destroy"]); }
@@ -186,12 +191,44 @@ test("reports the capabilities that keep Lux from sending beacons itself", () =>
 
 test("applies the locale, identifier and player type before creating the loader", () => {
   const { api, container, video } = createAds({ locale: "es", ppid: "viewer-7", playerVersion: "0.1.0" });
-  assert.deepEqual(api.settingsCalls, [["type", "lux"], ["version", "0.1.0"], ["locale", "es"], ["ppid", "viewer-7"]]);
+  assert.deepEqual(api.settingsCalls,
+    [["type", "lux"], ["version", "0.1.0"], ["locale", "es"], ["ppid", "viewer-7"], ["ownElement", true]]);
   assert.equal(api.containers[0].container, container);
   assert.equal(api.containers[0].video, video);
   assert.equal(api.loaders[0].container, api.containers[0]);
   const plain = createAds();
-  assert.deepEqual(plain.api.settingsCalls, [["type", "lux"]]);
+  assert.deepEqual(plain.api.settingsCalls, [["type", "lux"], ["ownElement", true]]);
+});
+
+test("applies the VPAID mode, the redirect limit and opted-in custom playback", () => {
+  for (const [vpaidMode, expected] of [["disabled", 0], ["enabled", 1], ["insecure", 2]]) {
+    const { api } = createAds({ vpaidMode, maxRedirects: 7, customPlayback: true });
+    assert.deepEqual(api.settingsCalls,
+      [["type", "lux"], ["vpaid", expected], ["redirects", 7], ["ownElement", false]]);
+  }
+  const unknown = createAds({ vpaidMode: "sometimes", maxRedirects: 2.5 });
+  assert.deepEqual(unknown.api.settingsCalls, [["type", "lux"], ["ownElement", true]]);
+});
+
+test("puts back the page-wide SDK values it replaced, and leaves values it never replaced", () => {
+  const api = createApi();
+  const page = { Ppid: null, VpaidMode: 0, NumRedirects: 2 };
+  for (const name of Object.keys(page)) {
+    api.settings[`get${name}`] = () => page[name];
+    api.settings[`set${name}`] = (value) => {
+      page[name] = value;
+    };
+  }
+  const build = (options) => {
+    new LuxImaAds({ api, adContainer: {}, contentPlayback: {}, ...options }).destroy();
+    return { ...page };
+  };
+  assert.deepEqual(build({}), { Ppid: null, VpaidMode: 0, NumRedirects: 2 });
+  assert.deepEqual(build({ ppid: "viewer-7", vpaidMode: "insecure", maxRedirects: 9 }),
+    { Ppid: "viewer-7", VpaidMode: 2, NumRedirects: 9 });
+  assert.deepEqual(build({ ppid: "viewer-8", vpaidMode: "enabled", maxRedirects: 3 }),
+    { Ppid: "viewer-8", VpaidMode: 1, NumRedirects: 3 });
+  assert.deepEqual(build({}), { Ppid: "", VpaidMode: 0, NumRedirects: 2 });
 });
 
 test("refuses to build without the SDK, a container or a playhead", () => {
@@ -357,6 +394,52 @@ test("maps the pause and resume requests to break events with a stable break id"
     { type: "adbreakend", breakId: "ima-break-1" },
     { type: "adbreakstart", breakId: "ima-break-2" },
   ]);
+});
+
+test("focus moves into the SDK UI only while a break is active", async () => {
+  const { manager, ads } = await loadAds();
+  const requests = () => manager.calls.filter(([name]) => name === "focus").length;
+  assert.equal(ads.focus(), false);
+  manager.emit(AdEventType.CONTENT_PAUSE_REQUESTED);
+  assert.equal(ads.focus(), true);
+  assert.equal(requests(), 1);
+  manager.emit(AdEventType.CONTENT_RESUME_REQUESTED);
+  assert.equal(ads.focus(), false);
+  assert.equal(requests(), 1);
+  assert.equal(createAds().ads.focus(), false);
+});
+
+test("the ad frame takes focus first and the SDK is asked again while the frame keeps it", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const steps = [];
+  const root = { activeElement: null };
+  const frame = {
+    getRootNode: () => root,
+    focus: (options) => {
+      steps.push(["frame", options]);
+      root.activeElement = frame;
+    },
+  };
+  const { manager, ads, container } = await loadAds();
+  container.querySelector = (selector) => (selector === "iframe" ? frame : null);
+  manager.focus = () => steps.push(["sdk"]);
+  manager.emit(AdEventType.CONTENT_PAUSE_REQUESTED);
+  assert.equal(ads.focus(), true);
+  assert.deepEqual(steps, [["frame", { preventScroll: true }], ["sdk"]]);
+  context.mock.timers.tick(50);
+  assert.equal(steps.length, 3);
+  context.mock.timers.tick(200);
+  assert.equal(steps.length, 4);
+
+  ads.focus();
+  root.activeElement = null;
+  context.mock.timers.tick(250);
+  assert.equal(steps.length, 6);
+
+  ads.focus();
+  manager.emit(AdEventType.CONTENT_RESUME_REQUESTED);
+  context.mock.timers.tick(250);
+  assert.equal(steps.length, 8);
 });
 
 test("maps an ad's lifecycle with pod metadata, quartiles and progress", async () => {

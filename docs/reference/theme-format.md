@@ -646,6 +646,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/tokens/semantic/color.control.hover` | `"color"` |
 | `/tokens/semantic/color.control.pressed` | `"color"` |
 | `/tokens/semantic/color.focus.ring` | `"color"` |
+| `/tokens/semantic/color.surface.backdrop` | `"color"` |
 | `/tokens/semantic/color.surface.base` | `"color"` |
 | `/tokens/semantic/color.surface.elevated` | `"color"` |
 | `/tokens/semantic/color.surface.overlay` | `"color"` |
@@ -711,6 +712,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/tokens/component/player.focus.ring` | `"color"` |
 | `/tokens/component/player.seekbar.played` | `"color"` |
 | `/tokens/component/player.seekbar.track` | `"color"` |
+| `/tokens/component/player.video.backdrop` | `"color"` |
 
 ### Contract entry `tokenMetadata`
 
@@ -732,6 +734,8 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/tokenMetadata/color.control.pressed/stability` | `"stable"` |
 | `/tokenMetadata/color.focus.ring/description` | `"Visible keyboard and D-pad focus indicator on base and elevated surfaces."` |
 | `/tokenMetadata/color.focus.ring/stability` | `"stable"` |
+| `/tokenMetadata/color.surface.backdrop/description` | `"Opaque backdrop behind the picture where the picture does not cover the player box."` |
+| `/tokenMetadata/color.surface.backdrop/stability` | `"stable"` |
 | `/tokenMetadata/color.surface.base/description` | `"Primary player surface."` |
 | `/tokenMetadata/color.surface.base/stability` | `"stable"` |
 | `/tokenMetadata/color.surface.elevated/description` | `"Raised control and panel surface."` |
@@ -840,6 +844,9 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/tokenMetadata/player.seekbar.track/description` | `"Unplayed seekbar track."` |
 | `/tokenMetadata/player.seekbar.track/stability` | `"stable"` |
 | `/tokenMetadata/player.seekbar.track/defaultAlias` | `"color.border.subtle"` |
+| `/tokenMetadata/player.video.backdrop/description` | `"Colour of the solid video fill, and the fallback of the ambient fill, behind the letterboxed picture."` |
+| `/tokenMetadata/player.video.backdrop/stability` | `"experimental"` |
+| `/tokenMetadata/player.video.backdrop/defaultAlias` | `"color.surface.backdrop"` |
 | `/tokenMetadata/radius.large/description` | `"Large panel corner radius."` |
 | `/tokenMetadata/radius.large/stability` | `"stable"` |
 | `/tokenMetadata/radius.medium/description` | `"Standard corner radius."` |
@@ -1078,7 +1085,7 @@ for when each rule applies.
 | Layouts | Place each declared slot and the rest slot exactly once. Place progress at most once, use at most one growing item per row and leave reserved controls to the player. |
 | Layout defaults | Give each served class a default. Each default must name an existing layout that serves its class. A class with no layout cannot have a default. |
 | Filters and surfaces | References must name existing stacks. The ambient stack selected by settings or an option overlay, including an effect fallback, must follow the ambient grammar. Blur must come first and use one unit. A registered effect occupies the whole stack and needs a built-in fallback. |
-| Icons and decorations | Use the allowed SVG subset and valid token paints and geometry references. Platform route glyphs cannot be replaced or used as decoration or geometry. Route tint and size tokens must resolve to suitable values. |
+| Icons and decorations | Use the allowed SVG subset and valid geometry references. A `data-token` paint must name a colour token of the contract. Platform route glyphs cannot be replaced or used as decoration or geometry. Route tint and size tokens must resolve to suitable values. |
 | Missing icons | An omitted replaceable icon uses the embedded glyph and reports a warning. Official themes must supply every replaceable icon. |
 | Contrast | Check the resolved pairs in every output palette. A ratio below AA rejects the selection. A ratio between AA and AAA produces a warning where the role defines an AAA threshold. The diagnostic names the token pair, backdrop, ratios, palette, options, and contexts. |
 | Animation | Targets must belong to their slots. Morphs require matching topology, keyframes must rise from zero to one, transitions must finish at rest where required, and timing, flashing, contrast and reduced-motion rules apply. |

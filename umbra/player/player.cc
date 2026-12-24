@@ -65,6 +65,7 @@
 #include "umbra/pipeline/event_queue.h"
 #include "umbra/pipeline/live_timeline_builder.h"
 #include "umbra/pipeline/media_events.h"
+#include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/playback_path.h"
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
@@ -89,6 +90,8 @@
 #include "umbra/player/time_ranges.h"
 #include "umbra/player/timed_metadata.h"
 #include "umbra/player/tracks.h"
+#include "umbra/player/url_text_tracks.h"
+#include "umbra/player/video_fill.h"
 #include "umbra/settings/platform.h"
 #include "umbra/settings/setting_types.h"
 #include "umbra/settings/setting_value.h"
@@ -249,6 +252,18 @@ penumbra::ToneMappingAlgorithm ToToneMappingAlgorithm(
       return penumbra::ToneMappingAlgorithm::kClip;
   }
   return penumbra::ToneMappingAlgorithm::kBt2390;
+}
+
+penumbra::VideoFit ToVideoFit(settings::UiVideoFit fit) {
+  switch (fit) {
+    case settings::UiVideoFit::kContain:
+      return penumbra::VideoFit::kContain;
+    case settings::UiVideoFit::kCover:
+      return penumbra::VideoFit::kCover;
+    case settings::UiVideoFit::kStretch:
+      return penumbra::VideoFit::kStretch;
+  }
+  return penumbra::VideoFit::kContain;
 }
 
 penumbra::AudioSessionSettings ReadAudioSessionSettings(
@@ -1092,21 +1107,26 @@ class Player::Impl {
              settings.Get(settings::kPlaybackDisplayRateMatch)),
          .hdr_output = ToHdrOutputMode(settings.Get(settings::kVideoHdrMode)),
          .tone_mapping = ToToneMappingAlgorithm(
-             settings.Get(settings::kVideoToneMappingAlgorithm))});
+             settings.Get(settings::kVideoToneMappingAlgorithm)),
+         .fit = ToVideoFit(settings.Get(settings::kUiVideoFit)),
+         .fill = ReadVideoFill(settings)});
     machine_.SetAudioSessionSettings(ReadAudioSessionSettings(settings));
     ConfigureDecryption(settings);
     if (!src_set_) {
       ReportPlaybackPath(std::nullopt);
       machine_.Load(nullptr);
+      url_text_tracks_.Clear();
       return;
     }
     if (LoadThroughUrlPlayer(settings)) {
+      url_text_tracks_.Clear();
       return;
     }
     const auto max_mpd_bytes =
         static_cast<std::size_t>(settings.Get(settings::kDashMpdMaxBytes));
     machine_.Load(
         [this, max_mpd_bytes] { return ResolveSource(max_mpd_bytes); });
+    url_text_tracks_.Clear();
   }
 
   void ConfigureDecryption(const settings::Snapshot& settings) {
@@ -2647,12 +2667,94 @@ class Player::Impl {
 
   Settings& settings() { return settings_; }
   const Settings& settings() const { return settings_; }
+
+  penumbra::VideoFill ReadVideoFill(const settings::Snapshot& snapshot) const {
+    penumbra::VideoFill fill = internal::ResolveVideoFill(
+        snapshot.Get(settings::kUiVideoFillMode),
+        snapshot.Get(settings::kUiVideoFillColor),
+        snapshot.Get(settings::kUiVideoFillFilter), theme_paint_);
+    const settings::PerfProfile profile = snapshot.Get(settings::kPerfProfile);
+    const bool low_memory =
+        profile == settings::PerfProfile::kLowMemory ||
+        (profile == settings::PerfProfile::kAuto && machine_.IsLowMemory());
+    if (decoration_reduced_ || low_memory ||
+        snapshot.Get(settings::kUiMotionReduce) ==
+            settings::UiMotionReduce::kAlways) {
+      fill.mode = penumbra::VideoFillMode::kSolid;
+      fill.filter = {};
+    }
+    return fill;
+  }
+
+  void RefreshVideoFill() {
+    penumbra::DisplaySettings display = machine_.GetDisplaySettings();
+    display.fill = ReadVideoFill(settings_.impl_->Store().TakeSnapshot());
+    machine_.SetDisplaySettings(display);
+  }
+
+  void SetThemePaint(internal::ThemePaint paint) {
+    if (control_ == nullptr) {
+      theme_paint_ = std::move(paint);
+      return;
+    }
+    auto shared = std::make_shared<internal::ThemePaint>(std::move(paint));
+    static_cast<void>(control_->PostTask(
+        [this, alive = std::weak_ptr<int>(alive_), shared] {
+          if (!alive.expired()) {
+            theme_paint_ = *shared;
+            RefreshVideoFill();
+          }
+        },
+        absl::ZeroDuration()));
+  }
+
+  void SetDecorationReduced(bool reduced) {
+    if (control_ == nullptr) {
+      decoration_reduced_ = reduced;
+      return;
+    }
+    static_cast<void>(control_->PostTask(
+        [this, alive = std::weak_ptr<int>(alive_), reduced] {
+          if (!alive.expired()) {
+            decoration_reduced_ = reduced;
+            RefreshVideoFill();
+          }
+        },
+        absl::ZeroDuration()));
+  }
+
   penumbra::MediaTime PresentationTime() const {
     return ad_machine_ ? ad_machine_->PresentationTime()
                        : machine_.PresentationTime();
   }
 
+  std::optional<pipeline::PictureInfo> Picture() {
+    return ad_machine_ ? ad_machine_->Picture() : machine_.Picture();
+  }
+
   std::shared_ptr<penumbra::Port> GetPort() const { return port_; }
+
+  VideoOutputResult SetVideoOutput(void* native_window) {
+    if (port_ == nullptr) {
+      return VideoOutputResult::kUnsupported;
+    }
+    const absl::Status status = port_->SetVideoOutput(native_window);
+    video_output_attached_ = status.ok() && native_window != nullptr;
+    if (status.ok()) {
+      return VideoOutputResult::kAccepted;
+    }
+    if (absl::IsUnimplemented(status)) {
+      return VideoOutputResult::kUnsupported;
+    }
+    Log(TraceCategory::kPlayer, LogLevel::kWarning, "video output rejected");
+    return VideoOutputResult::kRejected;
+  }
+
+  void DetachVideoOutput() {
+    if (video_output_attached_) {
+      static_cast<void>(SetVideoOutput(nullptr));
+    }
+  }
   bool RunsOnControlSequence() const {
     return control_ != nullptr && control_->RunsTasksInCurrentSequence();
   }
@@ -2794,6 +2896,18 @@ class Player::Impl {
       display.rate_match = ToDisplayRateMatch(
           settings_.impl_->Store().Get(settings::kPlaybackDisplayRateMatch));
       machine_.SetDisplaySettings(display);
+      return true;
+    }
+    if (key == "ui.video.fit") {
+      penumbra::DisplaySettings display = machine_.GetDisplaySettings();
+      display.fit =
+          ToVideoFit(settings_.impl_->Store().Get(settings::kUiVideoFit));
+      machine_.SetDisplaySettings(display);
+      return true;
+    }
+    if (key == "ui.video.fill.mode" || key == "ui.video.fill.color" ||
+        key == "ui.video.fill.filter" || key == "ui.motion.reduce") {
+      RefreshVideoFill();
       return true;
     }
     if (key == "audio.resume_after_interruption" ||
@@ -2983,6 +3097,8 @@ class Player::Impl {
     if (video_selection_changed) {
       QueueTrackEvent(pipeline::MediaEventType::kVideoTracksChange);
     }
+    url_text_tracks_.Sync(machine_.UrlTextTracks(),
+                          static_cast<size_t>(cue_budget_kb_) * 1024);
   }
 
   void UpdateQoeEnabled() {
@@ -2994,6 +3110,7 @@ class Player::Impl {
   std::shared_ptr<penumbra::PlayerFactory> factory_;
   std::shared_ptr<penumbra::CapabilityProvider> capabilities_;
   std::shared_ptr<penumbra::Port> port_;
+  bool video_output_attached_ = false;
   std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter_;
   internal::SourceResolver resolve_source_;
   internal::TextTrackUrlLoader load_text_track_;
@@ -3001,11 +3118,16 @@ class Player::Impl {
   std::function<bool()> qoe_enabled_;
   observability::StatisticsModel statistics_;
   Settings settings_;
+  internal::ThemePaint theme_paint_;
+  bool decoration_reduced_ = false;
   std::shared_ptr<penumbra::ControlTaskRunner> control_;
   std::uint64_t decryption_generation_ = 0;
   std::unique_ptr<EvidenceStream> evidence_;
   TextTrackList tracks_;
   pipeline::PlaybackStateMachine machine_;
+  internal::UrlTextTracks url_text_tracks_{
+      tracks_,
+      [this](std::string_view id) { return machine_.SelectTextTrack(id); }};
   std::unique_ptr<pipeline::PlaybackStateMachine> ad_machine_;
   bool ad_play_denied_ = false;
   std::atomic<LogLevel> log_level_;
@@ -3099,6 +3221,10 @@ std::shared_ptr<penumbra::Port> PlayerAccess::GetPort(Player& player) {
   return player.impl_->GetPort();
 }
 
+std::optional<pipeline::PictureInfo> PlayerAccess::Picture(Player& player) {
+  return player.impl_->Picture();
+}
+
 penumbra::MediaTime PlayerAccess::PresentationTime(Player& player) {
   return player.impl_->PresentationTime();
 }
@@ -3169,11 +3295,23 @@ bool PostControlTask(Player& player, std::function<void()> task,
   return PlayerAccess::PostControlTask(player, std::move(task), delay);
 }
 
+void SetThemePaint(Player& player, ThemePaint paint) {
+  PlayerAccess::Internals(player).SetThemePaint(std::move(paint));
+}
+
+void SetDecorationReduced(Player& player, bool reduced) {
+  PlayerAccess::Internals(player).SetDecorationReduced(reduced);
+}
+
 }
 
 Player::Player(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 
-Player::~Player() = default;
+Player::~Player() {
+  if (impl_ != nullptr) {
+    impl_->DetachVideoOutput();
+  }
+}
 
 const std::string& Player::src() const { return impl_->src(); }
 
@@ -3352,6 +3490,10 @@ bool Player::set_volume(double volume) { return impl_->SetVolume(volume); }
 bool Player::muted() const { return impl_->Machine().IsMuted(); }
 
 void Player::set_muted(bool muted) { impl_->SetMuted(muted); }
+
+VideoOutputResult Player::SetVideoOutput(void* native_window) {
+  return impl_->SetVideoOutput(native_window);
+}
 
 std::optional<MediaError> Player::error() const { return impl_->Error(); }
 

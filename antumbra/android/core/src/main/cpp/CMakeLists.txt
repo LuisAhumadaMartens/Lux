@@ -1,6 +1,13 @@
 include("${PROJECT_SOURCE_DIR}/cmake/LuxLayering.cmake")
 
-add_library(lux_android_jni SHARED lux_jni.cc)
+add_library(lux_android_jni SHARED
+  lux_jni.cc
+  jni_runtime.cc
+  player_bindings.cc
+  track_bindings.cc
+  ad_bindings.cc
+  signal_bindings.cc
+  ui_bindings.cc)
 set_target_properties(lux_android_jni PROPERTIES
   OUTPUT_NAME lux
   CXX_VISIBILITY_PRESET hidden
@@ -9,6 +16,7 @@ target_link_libraries(lux_android_jni PRIVATE umbra::c_api)
 target_link_options(lux_android_jni PRIVATE
   -Wl,-z,max-page-size=16384
   -Wl,--gc-sections
+  -Wl,--icf=safe
   -Wl,--exclude-libs,ALL
   -Wl,--no-undefined)
 lux_target_options(lux_android_jni)

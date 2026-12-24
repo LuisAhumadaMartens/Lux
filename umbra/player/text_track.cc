@@ -141,6 +141,7 @@ class TextTrack::Impl {
   size_t cue_batch_depth = 0;
   std::vector<std::shared_ptr<Listener>> listeners;
   std::function<void()> mode_observer;
+  std::vector<std::weak_ptr<const std::function<void()>>> list_mode_observers;
   std::string subrip_bytes;
   std::string fallback_encoding;
   std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter;
@@ -170,6 +171,7 @@ void TextTrack::set_mode(TextTrackMode mode) {
   const bool had_active = !impl_->active_ids.empty();
   impl_->mode = mode;
   const auto observer = impl_->mode_observer;
+  const auto list_observers = impl_->list_mode_observers;
   if (mode == TextTrackMode::kDisabled) {
     impl_->active_ids.clear();
     if (had_active && impl_->cue_batch_depth == 0) {
@@ -181,11 +183,28 @@ void TextTrack::set_mode(TextTrackMode mode) {
   if (observer) {
     observer();
   }
+  for (const auto& list_observer : list_observers) {
+    if (const auto notify = list_observer.lock()) {
+      (*notify)();
+    }
+  }
 }
 
 void internal::TextTrackModeObserver::Set(TextTrack& track,
                                           std::function<void()> observer) {
   track.impl_->mode_observer = std::move(observer);
+}
+
+std::shared_ptr<const std::function<void()>>
+internal::TextTrackModeObserver::AddForList(TextTrack& track,
+                                            std::function<void()> observer) {
+  auto entry =
+      std::make_shared<const std::function<void()>>(std::move(observer));
+  auto& observers = track.impl_->list_mode_observers;
+  std::erase_if(observers,
+                [](const auto& existing) { return existing.expired(); });
+  observers.push_back(entry);
+  return entry;
 }
 
 bool TextTrack::LoadSubRip(std::string bytes, std::string fallback_encoding,
@@ -624,7 +643,11 @@ Subscription TextTrack::AddCueChangeListener(std::function<void()> listener) {
 
 class TextTrackList::Impl {
  public:
-  std::vector<std::shared_ptr<TextTrack>> tracks;
+  struct Entry {
+    std::shared_ptr<TextTrack> track;
+    std::shared_ptr<const std::function<void()>> mode_observer;
+  };
+  std::vector<Entry> tracks;
   std::vector<std::shared_ptr<Listener>> listeners;
   void Notify(TextTrackListEventType event) const {
     const auto snapshot = listeners;
@@ -640,20 +663,23 @@ TextTrackList::TextTrackList() : impl_(std::make_unique<Impl>()) {}
 TextTrackList::~TextTrackList() = default;
 size_t TextTrackList::length() const { return impl_->tracks.size(); }
 std::shared_ptr<TextTrack> TextTrackList::item(size_t index) const {
-  return index < impl_->tracks.size() ? impl_->tracks[index] : nullptr;
+  return index < impl_->tracks.size() ? impl_->tracks[index].track : nullptr;
 }
 void TextTrackList::Add(std::shared_ptr<TextTrack> track) {
   if (track == nullptr) {
     return;
   }
-  impl_->tracks.push_back(std::move(track));
+  auto mode_observer = internal::TextTrackModeObserver::AddForList(
+      *track, [this] { NotifyChange(); });
+  impl_->tracks.push_back(
+      {.track = std::move(track), .mode_observer = std::move(mode_observer)});
   impl_->Notify(TextTrackListEventType::kAddTrack);
   NotifyChange();
 }
 bool TextTrackList::Remove(const std::string& id) {
-  const auto found =
-      std::find_if(impl_->tracks.begin(), impl_->tracks.end(),
-                   [&id](const auto& track) { return track->id() == id; });
+  const auto found = std::find_if(
+      impl_->tracks.begin(), impl_->tracks.end(),
+      [&id](const auto& entry) { return entry.track->id() == id; });
   if (found == impl_->tracks.end()) {
     return false;
   }

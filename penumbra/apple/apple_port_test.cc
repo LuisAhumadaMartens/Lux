@@ -436,6 +436,28 @@ TEST(ApplePortTest, CreatesAnAudioVideoPlayerOnOneSession) {
   harness.runner->RunPending();
 }
 
+TEST(ApplePortTest, CreatesAnAudioOnlyPlayerInTheModeItsAudioAnswers) {
+  Harness harness;
+  ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
+  CapabilityRequest request;
+  request.stream = LoadStream("aac_lc.m4a", StreamType::kAudio, kAudio);
+  const auto answer = harness.port->QueryDecoding(request);
+  ASSERT_TRUE(answer.ok());
+  ASSERT_TRUE(answer->supported);
+  PlayerConfig config;
+  config.streams.push_back({.info = request.stream,
+                            .encryption_scheme = std::nullopt,
+                            .output_mode = OutputMode::kTexture});
+  config.output_mode = answer->preferred_output_mode;
+  auto player = harness.port->CreatePlayer(config, harness.recorder);
+  ASSERT_TRUE(player.ok()) << player.status();
+  EXPECT_FALSE(harness.calls.has_video);
+  EXPECT_TRUE(harness.calls.has_audio);
+  EXPECT_THAT(GetApplePlayerDisplayLayer(**player), IsNull());
+  EXPECT_TRUE((*player)->Stop().ok());
+  harness.runner->RunPending();
+}
+
 TEST(ApplePortTest, AttachesTheAudioSessionWithTheConfiguredSettings) {
   Harness harness;
   ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
@@ -509,7 +531,7 @@ TEST(ApplePortTest, ReportsWhatThePlayerCannotPresent) {
   Harness harness;
   ASSERT_TRUE(harness.port->SetControlTaskRunner(harness.runner).ok());
   PlayerConfig config = Harness::VideoConfig();
-  config.streams[0].output_mode = OutputMode::kTexture;
+  config.output_mode = OutputMode::kTexture;
   const auto player = harness.port->CreatePlayer(config, harness.recorder);
   EXPECT_EQ(player.status().code(), absl::StatusCode::kUnimplemented);
 }
@@ -613,6 +635,31 @@ TEST(ApplePortTest, BuildsWithSystemDefaults) {
   EXPECT_TRUE((*port)->GetHttpTransport().ok());
   EXPECT_TRUE((*port)->GetUrlPlayerCapabilities().ok());
   EXPECT_TRUE((*port)->Log(LogLevel::kDebug, "system log").ok());
+}
+
+class AppTransport final : public HttpTransport {
+ public:
+  absl::StatusOr<std::unique_ptr<HttpRequestHandle>> Start(
+      HttpRequest request,
+      std::shared_ptr<HttpTransportCallbacks> callbacks) override {
+    static_cast<void>(request);
+    static_cast<void>(callbacks);
+    return absl::UnavailableError("not serving");
+  }
+  absl::Status Stop() override { return absl::OkStatus(); }
+};
+
+TEST(ApplePortTest, ARegisteredTransportReplacesUrlSessionAndTheUrlPlayer) {
+  const auto transport = std::make_shared<AppTransport>();
+  const auto port = CreateDefaultPort(false, std::nullopt, DisplayBox{},
+                                      {.http_transport = transport});
+  ASSERT_TRUE(port.ok()) << port.status();
+  const auto used = (*port)->GetHttpTransport();
+  ASSERT_TRUE(used.ok());
+  EXPECT_EQ(*used, transport);
+  const auto url_player = (*port)->GetUrlPlayerCapabilities();
+  ASSERT_TRUE(url_player.ok());
+  EXPECT_FALSE(url_player->supported);
 }
 
 TEST(ApplePortTest, TheDefaultPortUsesTheSystemCertificateStore) {

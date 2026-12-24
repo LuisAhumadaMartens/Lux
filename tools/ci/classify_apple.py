@@ -10,6 +10,7 @@ APPLE_FILES = frozenset({
     "tools/perf/budgets.py",
     "tools/ci/classify_apple.py",
     "tools/ci/require_apple_jobs.py",
+    "tools/settings/emitters/swift_settings.py",
 })
 APPLE_PREFIXES = (
     "tools/apple/",
@@ -19,6 +20,7 @@ APPLE_PREFIXES = (
     "test/api_conformance/ad_timelines/",
     "test/api_conformance/traces/",
     "test/conformance_driver/",
+    "test/umbra/player_ui/caption_golden/",
 )
 GENERATED_DIRECTORY = "antumbra/generated/"
 

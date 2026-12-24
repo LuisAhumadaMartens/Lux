@@ -327,13 +327,17 @@ assert.equal(module.HEAPU8.buffer.byteLength, warmedHeapBytes);
 
 {
   const player = LuxPlayer.create(module);
-  const heapBefore = heapInUse();
-  const bufferBefore = module.HEAPU8.buffer.byteLength;
-  for (let index = 0; index < 500; index += 1) {
+  const readOnce = () => {
     const captions = LuxCaptions.create(player);
     captions.take();
     captions.read();
     captions.release();
+  };
+  readOnce();
+  const heapBefore = heapInUse();
+  const bufferBefore = module.HEAPU8.buffer.byteLength;
+  for (let index = 0; index < 500; index += 1) {
+    readOnce();
   }
   assert.ok(heapInUse() - heapBefore <= allocatorSlackBytes);
   assert.equal(module.HEAPU8.buffer.byteLength, bufferBefore);
@@ -344,13 +348,27 @@ assert.equal(LuxPlayer.instances.size, baseline);
 
 {
   const player = LuxPlayer.create(module);
+  const ui = LuxUi.create(player, { layout: "desktop", drawsThemeLayout: true, requestFrame: null });
+  ui.takeFrame();
+  assert.equal(ui.section("layout").active, true);
+  assert.equal(ui.section("layout").name, "two_row");
+  ui.dispose();
+  player.dispose();
+}
+
+{
+  const player = LuxPlayer.create(module);
   const ui = LuxUi.create(player, { layout: "desktop", requestFrame: null });
   const frame = ui.takeFrame();
-  assert.equal(frame.changed, 0b111111);
-  assert.equal(frame.versions.length, luxUiSectionNames.length);
+  assert.equal(frame.changed, 0b1111111111111);
+  assert.equal(frame.versions.length, 13);
   for (const name of luxUiSectionNames) {
     assert.deepEqual(validateSection(name, ui.section(name)), [], name);
   }
+  assert.equal(ui.section("layout").active, true);
+  assert.equal(ui.section("layout").name, "two_row");
+  assert.equal(ui.section("progress").rest, "buffered");
+  ui.reportContexts({ scheme: "light", contrast: "high", density: "phone", motion: "reduced", dynamicRange: "hdr" });
   assert.equal(ui.section("modes").phase, "idle");
   assert.equal(ui.section("modes").layout, "desktop");
   const effects = [];
@@ -366,6 +384,36 @@ assert.equal(LuxPlayer.instances.size, baseline);
   assert.equal(ui.dispatchKey({ key: "f" }), true);
   assert.equal(ui.dispatchKey({ key: "F13" }), false);
   assert.throws(() => LuxUi.create(player), { status: 1 });
+  ui.dispose();
+  player.dispose();
+}
+
+{
+  const player = LuxPlayer.create(module);
+  const ui = LuxUi.create(player, { requestFrame: null });
+  const effects = [];
+  ui.addEventListener("effect", (event) => effects.push(event.detail.kind));
+  const modes = () => {
+    ui.takeFrame();
+    return ui.section("modes");
+  };
+  const provider = { providerRendersUi: true, providerOwnsSkip: true };
+  ui.reportAdEvent({ type: "adbreakstart", ...provider });
+  ui.reportAdEvent({ type: "adstart", ...provider, podPosition: 1, podSize: 2, skipOffset: 5 });
+  ui.reportAdEvent({ type: "adprogress", ...provider, currentTime: 1.25 });
+  assert.deepEqual(modes().ad, {
+    active: true, owner: "provider", skip: "waiting", phase: "playing", provider_owns_skip: true, show_countdown: true,
+    show_pod_position: true, countdown_seconds: 4, pod_index: 2, pod_size: 2
+  });
+  assert.deepEqual(validateSection("modes", ui.section("modes")), []);
+  assert.equal(ui.dispatchKey({ key: "k" }), true);
+  assert.equal(player.paused, true);
+  ui.reportAdEvent({ type: "adpause", ...provider });
+  assert.equal(ui.dispatchKey({ key: "k" }), true);
+  assert.equal(player.paused, true);
+  assert.deepEqual(effects, [LuxUiEffect.AD_PAUSE, LuxUiEffect.AD_RESUME]);
+  ui.reportAdEvent({ type: "adbreakend" });
+  assert.equal(modes().ad.active, false);
   ui.dispose();
   player.dispose();
 }

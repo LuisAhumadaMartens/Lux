@@ -18,11 +18,14 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "driver_harness.h"
+#include "fake_system_fonts.h"
 #include "harness.h"
-#include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/compose.h"
+#include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/embedded_font.h"
 #include "lux/desktop_ui/font_face.h"
@@ -31,18 +34,23 @@
 #include "lux/desktop_ui/glyph_atlas.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/input_translator.h"
+#include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/strings.h"
+#include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
+#include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
+#include "penumbra/interface/system_fonts.h"
 #include "scenarios.h"
+#include "theme_fixture.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/ass_parser.h"
 #include "umbra/player/text_track.h"
@@ -52,6 +60,9 @@
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
 #include "umbra/text/ttml_parser.h"
+#include "umbra/theme/layout.h"
+#include "umbra/theme/resolver.h"
+#include "umbra/theme/svg_icon.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/keyboard_map.h"
@@ -405,30 +416,200 @@ TEST(IconTest, MapsTokensAndFallsBackToADot) {
   EXPECT_EQ(IconFromToken("icon.something_custom"), IconId::kDot);
 }
 
-TEST(IconTest, SignedDistanceFieldsAreInsideAtTheirCentres) {
-  const IconSdfAtlas atlas;
-  for (std::size_t index = 0; index < kIconCount; ++index) {
-    const IconAtlasCell cell = IconSdfAtlas::Cell(static_cast<IconId>(index));
-    const int size = IconSdfAtlas::Size();
-    const int x =
-        static_cast<int>((cell.u0 + cell.u1) / 2 * static_cast<float>(size));
-    const int y =
-        static_cast<int>((cell.v0 + cell.v1) / 2 * static_cast<float>(size));
-    std::uint8_t maximum = 0;
-    std::uint8_t minimum = 255;
-    for (int row = -20; row <= 20; ++row) {
-      for (int column = -20; column <= 20; ++column) {
-        const std::uint8_t value =
-            atlas.Pixels().at((static_cast<std::size_t>(y + row) *
-                               static_cast<std::size_t>(size)) +
-                              static_cast<std::size_t>(x + column));
-        maximum = std::max(maximum, value);
-        minimum = std::min(minimum, value);
-      }
-    }
-    EXPECT_GT(maximum, 128) << index;
-    EXPECT_LT(minimum, 128) << index;
+class IconAtlasTest : public ::testing::Test {
+ protected:
+  static IconSet Defaults() {
+    absl::StatusOr<std::shared_ptr<const IconSet>> icons = DefaultIconSet();
+    EXPECT_TRUE(icons.ok());
+    return icons.ok() ? IconSet(**icons) : IconSet();
   }
+
+  static std::uint8_t At(const IconCoverageAtlas& atlas, IconId icon,
+                         double unit_x, double unit_y) {
+    const IconAtlasRegion region = atlas.CellRegion(icon);
+    const int scale = atlas.PixelsPerUnit();
+    const int x = region.x + kIconCellPadding +
+                  static_cast<int>(unit_x * static_cast<double>(scale));
+    const int y = region.y + kIconCellPadding +
+                  static_cast<int>(unit_y * static_cast<double>(scale));
+    return atlas.Pixels().at((static_cast<std::size_t>(y) *
+                              static_cast<std::size_t>(atlas.Width())) +
+                             static_cast<std::size_t>(x));
+  }
+};
+
+TEST_F(IconAtlasTest, EveryIconHasNamedCoverageAtItsCentreAndNoneInItsPadding) {
+  for (const int scale : {2, 4, 6}) {
+    const absl::StatusOr<IconCoverageAtlas> atlas =
+        IconCoverageAtlas::Create(Defaults(), scale);
+    ASSERT_TRUE(atlas.ok()) << atlas.status();
+    for (std::size_t index = 0; index < kIconCount; ++index) {
+      const auto icon = static_cast<IconId>(index);
+      EXPECT_FALSE(IconName(icon).empty()) << index;
+      const IconAtlasRegion region = atlas->CellRegion(icon);
+      std::uint8_t maximum = 0;
+      std::uint8_t minimum = 255;
+      for (int row = 0; row < region.height; ++row) {
+        for (int column = 0; column < region.width; ++column) {
+          const std::uint8_t value =
+              atlas->Pixels().at((static_cast<std::size_t>(region.y + row) *
+                                  static_cast<std::size_t>(atlas->Width())) +
+                                 static_cast<std::size_t>(region.x + column));
+          maximum = std::max(maximum, value);
+          minimum = std::min(minimum, value);
+          const bool padding = row < kIconCellPadding ||
+                               column < kIconCellPadding ||
+                               row >= region.height - kIconCellPadding ||
+                               column >= region.width - kIconCellPadding;
+          if (padding) {
+            EXPECT_EQ(value, 0) << index;
+          }
+        }
+      }
+      EXPECT_EQ(maximum, 255) << index << " at " << scale;
+      EXPECT_EQ(minimum, 0) << index << " at " << scale;
+    }
+    EXPECT_FALSE(atlas->DirtyRegion().has_value());
+  }
+}
+
+TEST_F(IconAtlasTest, CellsTileTheAtlasWithoutOverlap) {
+  const absl::StatusOr<IconCoverageAtlas> atlas =
+      IconCoverageAtlas::Create(Defaults(), 2);
+  ASSERT_TRUE(atlas.ok());
+  EXPECT_EQ(atlas->CellSize(), (kIconGridUnits * 2) + (2 * kIconCellPadding));
+  EXPECT_EQ(atlas->Width(), kIconCellsPerRow * atlas->CellSize());
+  EXPECT_EQ(atlas->Height() % atlas->CellSize(), 0);
+  EXPECT_EQ(atlas->Pixels().size(),
+            static_cast<std::size_t>(atlas->Width()) *
+                static_cast<std::size_t>(atlas->Height()));
+  for (std::size_t index = 0; index < kIconCount; ++index) {
+    const IconAtlasCell cell = atlas->Cell(static_cast<IconId>(index));
+    const IconAtlasRegion region =
+        atlas->CellRegion(static_cast<IconId>(index));
+    EXPECT_FLOAT_EQ(cell.u0 * static_cast<float>(atlas->Width()),
+                    static_cast<float>(region.x));
+    EXPECT_FLOAT_EQ(cell.v1 * static_cast<float>(atlas->Height()),
+                    static_cast<float>(region.y + region.height));
+  }
+  const auto glyph = static_cast<float>(kIconGridUnits * 2);
+  EXPECT_FLOAT_EQ(atlas->CellScale(),
+                  static_cast<float>(atlas->CellSize()) / glyph);
+}
+
+TEST_F(IconAtlasTest, ThePlayTriangleIsFilledAndAntiAliasedOnItsEdge) {
+  const absl::StatusOr<IconCoverageAtlas> atlas =
+      IconCoverageAtlas::Create(Defaults(), 4);
+  ASSERT_TRUE(atlas.ok());
+  EXPECT_EQ(At(*atlas, IconId::kPlay, 10.0, 12.0), 255);
+  EXPECT_EQ(At(*atlas, IconId::kPlay, 21.5, 12.0), 0);
+  EXPECT_EQ(At(*atlas, IconId::kPlay, 2.0, 2.0), 0);
+  bool partial = false;
+  for (const std::uint8_t value : atlas->Pixels()) {
+    partial = partial || (value > 0 && value < 255);
+  }
+  EXPECT_TRUE(partial);
+}
+
+TEST_F(IconAtlasTest, PixelsPerUnitFollowsTheDensityAndIsBounded) {
+  EXPECT_EQ(IconPixelsPerUnit(1.0F), kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(1.25F), 2 * kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(2.0F), 2 * kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(3.0F), 3 * kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(0.0F), kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(-4.0F), kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(100.0F), kIconMaxDensity * kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(std::numeric_limits<float>::quiet_NaN()),
+            kIconSupersample);
+  EXPECT_EQ(IconPixelsPerUnit(std::numeric_limits<float>::infinity()),
+            kIconSupersample);
+}
+
+TEST_F(IconAtlasTest, RejectsBadScalesAndIncompleteThemes) {
+  EXPECT_FALSE(IconCoverageAtlas::Create(Defaults(), 0).ok());
+  EXPECT_FALSE(IconCoverageAtlas::Create(Defaults(), 1000).ok());
+  IconSet incomplete = Defaults();
+  incomplete.erase("play");
+  const absl::StatusOr<IconCoverageAtlas> atlas =
+      IconCoverageAtlas::Create(incomplete, 2);
+  ASSERT_FALSE(atlas.ok());
+  EXPECT_TRUE(absl::IsNotFound(atlas.status()));
+}
+
+TEST_F(IconAtlasTest, ACurvedStrokedDashedGradientClippedIconIsDrawn) {
+  const absl::StatusOr<umbra::theme::SvgIcon> icon = umbra::theme::ReadSvgIcon(
+      "<svg viewBox=\"0 0 24 24\"><defs>"
+      "<clipPath id=\"c\"><path d=\"M 0 0 L 24 0 L 24 12 L 0 12 Z\"/>"
+      "</clipPath>"
+      "<linearGradient id=\"g\"><stop offset=\"0\" "
+      "stop-opacity=\"1\"/><stop offset=\"1\" stop-opacity=\"1\"/>"
+      "</linearGradient></defs>"
+      "<g clip-path=\"url(#c)\"><path d=\"M 12 2 C 18 2 22 6 22 12 "
+      "C 22 18 18 22 12 22 C 6 22 2 18 2 12 C 2 6 6 2 12 2 Z\" "
+      "fill=\"none\" stroke=\"url(#g)\" stroke-width=\"3\" "
+      "stroke-dasharray=\"4 2\"/></g></svg>");
+  ASSERT_TRUE(icon.ok()) << icon.status();
+  IconSet icons = Defaults();
+  icons.insert_or_assign("play", *icon);
+  const absl::StatusOr<IconCoverageAtlas> atlas =
+      IconCoverageAtlas::Create(icons, 4);
+  ASSERT_TRUE(atlas.ok()) << atlas.status();
+  const IconAtlasRegion region = atlas->CellRegion(IconId::kPlay);
+  const int middle =
+      region.y + kIconCellPadding + (12 * atlas->PixelsPerUnit());
+  std::size_t top = 0;
+  std::size_t bottom = 0;
+  std::size_t partial = 0;
+  for (int row = region.y; row < region.y + region.height; ++row) {
+    for (int column = region.x; column < region.x + region.width; ++column) {
+      const std::uint8_t value =
+          atlas->Pixels().at((static_cast<std::size_t>(row) *
+                              static_cast<std::size_t>(atlas->Width())) +
+                             static_cast<std::size_t>(column));
+      (row < middle ? top : bottom) += value > 0 ? 1 : 0;
+      partial += value > 0 && value < 255 ? 1 : 0;
+    }
+  }
+  EXPECT_GT(top, 100U);
+  EXPECT_EQ(bottom, 0U);
+  EXPECT_GT(partial, 0U);
+  EXPECT_EQ(At(*atlas, IconId::kPlay, 12.0, 12.0), 0);
+}
+
+TEST_F(IconAtlasTest, RedrawReplacesOneCellAndReportsOnlyThatRegion) {
+  absl::StatusOr<IconCoverageAtlas> atlas =
+      IconCoverageAtlas::Create(Defaults(), 2);
+  ASSERT_TRUE(atlas.ok());
+  const std::vector<std::uint8_t> before = atlas->Pixels();
+  const absl::StatusOr<umbra::theme::SvgIcon> square =
+      umbra::theme::ReadSvgIcon(
+          "<svg viewBox=\"0 0 24 24\"><path d=\"M 0 0 L 24 0 L 24 24 L 0 24 "
+          "Z\"/></svg>");
+  ASSERT_TRUE(square.ok());
+  ASSERT_TRUE(atlas->Redraw(IconId::kPause, *square).ok());
+  ASSERT_TRUE(atlas->DirtyRegion().has_value());
+  EXPECT_EQ(*atlas->DirtyRegion(), atlas->CellRegion(IconId::kPause));
+  EXPECT_EQ(At(*atlas, IconId::kPause, 0.5, 0.5), 255);
+  const IconAtlasRegion region = atlas->CellRegion(IconId::kPause);
+  for (std::size_t offset = 0; offset < before.size(); ++offset) {
+    const auto x =
+        static_cast<int>(offset % static_cast<std::size_t>(atlas->Width()));
+    const auto y =
+        static_cast<int>(offset / static_cast<std::size_t>(atlas->Width()));
+    const bool inside = x >= region.x && x < region.x + region.width &&
+                        y >= region.y && y < region.y + region.height;
+    if (!inside) {
+      ASSERT_EQ(atlas->Pixels()[offset], before[offset]) << offset;
+    }
+  }
+  ASSERT_TRUE(atlas->Redraw(IconId::kPlay, *square).ok());
+  const IconAtlasRegion merged = *atlas->DirtyRegion();
+  EXPECT_LE(merged.x, atlas->CellRegion(IconId::kPlay).x);
+  EXPECT_GE(merged.x + merged.width,
+            atlas->CellRegion(IconId::kPause).x + atlas->CellSize());
+  atlas->ClearDirty();
+  EXPECT_FALSE(atlas->DirtyRegion().has_value());
+  EXPECT_FALSE(atlas->Redraw(static_cast<IconId>(kIconCount), *square).ok());
 }
 
 TEST(StringsTest, SelectorsAcceptWhitespaceAfterTheLastBranch) {
@@ -634,8 +815,7 @@ TEST(StringsTest, PseudoLocalesAccentAndExpandButKeepPlaceholders) {
 }
 
 TEST(AnimationTest, EasingStartsAtZeroEndsAtOneAndIsMonotonic) {
-  const design_tokens::CubicBezier curve{
-      .x1 = 0.2, .y1 = 0.0, .x2 = 0.0, .y2 = 1.0};
+  const CubicBezier curve{.x1 = 0.2, .y1 = 0.0, .x2 = 0.0, .y2 = 1.0};
   EXPECT_NEAR(EvaluateEasing(curve, 0.0F), 0.0F, 1e-3);
   EXPECT_NEAR(EvaluateEasing(curve, 1.0F), 1.0F, 1e-3);
   float previous = 0;
@@ -647,8 +827,7 @@ TEST(AnimationTest, EasingStartsAtZeroEndsAtOneAndIsMonotonic) {
 }
 
 TEST(AnimationTest, ChromeFadeRunsForTheMotionDuration) {
-  const design_tokens::Tokens tokens = design_tokens::Resolve();
-  const Style style = StyleOf(tokens);
+  const Style style = testing::ThemeStyle();
   ChromeFade fade;
   EXPECT_FLOAT_EQ(fade.Advance(true, 0, style), 1.0F);
   EXPECT_FLOAT_EQ(fade.Advance(false, 1000, style), 1.0F);
@@ -661,9 +840,9 @@ TEST(AnimationTest, ChromeFadeRunsForTheMotionDuration) {
 }
 
 TEST(AnimationTest, ReducedMotionTurnsFadesAndSpinnersOff) {
-  design_tokens::Context context;
-  context.motion = design_tokens::Motion::kReduced;
-  const Style style = StyleOf(design_tokens::Resolve(context));
+  umbra::theme::Selection selection;
+  selection.contexts.reduced_motion = true;
+  const Style style = testing::ThemeStyle(selection);
   EXPECT_EQ(style.fade_us, 0);
   EXPECT_EQ(style.spinner_period_us, 0);
   ChromeFade fade;
@@ -674,14 +853,10 @@ TEST(AnimationTest, ReducedMotionTurnsFadesAndSpinnersOff) {
 
 TEST(MotionTest, TheSettingDecidesUnlessItFollowsThePlatform) {
   using umbra::settings::UiMotionReduce;
-  EXPECT_EQ(ResolveMotion(UiMotionReduce::kAlways, false),
-            design_tokens::Motion::kReduced);
-  EXPECT_EQ(ResolveMotion(UiMotionReduce::kNever, true),
-            design_tokens::Motion::kFull);
-  EXPECT_EQ(ResolveMotion(UiMotionReduce::kPlatform, true),
-            design_tokens::Motion::kReduced);
-  EXPECT_EQ(ResolveMotion(UiMotionReduce::kPlatform, false),
-            design_tokens::Motion::kFull);
+  EXPECT_TRUE(ReducesMotion(UiMotionReduce::kAlways, false));
+  EXPECT_FALSE(ReducesMotion(UiMotionReduce::kNever, true));
+  EXPECT_TRUE(ReducesMotion(UiMotionReduce::kPlatform, true));
+  EXPECT_FALSE(ReducesMotion(UiMotionReduce::kPlatform, false));
 }
 
 TEST(MotionTest, TheSystemPreferenceIsReadAtMostOncePerInterval) {
@@ -702,24 +877,38 @@ TEST(MotionTest, TheSystemPreferenceIsReadAtMostOncePerInterval) {
   EXPECT_EQ(reads, 3);
 }
 
+TEST(MotionTest, OnlyThePlatformSettingReportsTheSystemPreference) {
+  using umbra::settings::UiMotionReduce;
+  testing::DriverHarness harness;
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kAlways, true);
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kNever, true);
+  EXPECT_FALSE(harness.Driver().State().system_reduced_motion);
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kPlatform, true);
+  EXPECT_TRUE(harness.Driver().State().system_reduced_motion);
+  ReportSystemMotion(harness.Driver(), UiMotionReduce::kPlatform, false);
+  EXPECT_FALSE(harness.Driver().State().system_reduced_motion);
+}
+
 class LayoutTest : public ::testing::Test {
  protected:
   Layout Compute(void (*scenario)(umbra::ui::Harness&), Size viewport,
-                 const design_tokens::Context& context = {},
+                 const umbra::theme::Selection& selection = {},
                  Locale locale = Locale::kEnglish,
                  bool mirror_control_bar = true) {
     umbra::ui::UiConfig config;
     config.rtl = locale == Locale::kPseudoMirrored;
     config.mirror_control_bar = mirror_control_bar;
+    config.theme_layout = theme_layout_;
+    config.time_mode = time_mode_;
     harness_ = std::make_unique<umbra::ui::Harness>(config);
     scenario(*harness_);
     snapshot_ = harness_->Snapshot();
-    tokens_ = design_tokens::Resolve(context);
+    style_ = testing::ThemeStyle(selection);
     catalogue_ = StringCatalogue(locale);
     LayoutInput input;
     input.viewport = viewport;
     input.view_model = snapshot_.get();
-    input.tokens = &tokens_;
+    input.style = &style_;
     input.shaper = &Shaper();
     input.catalogue = &catalogue_;
     return ComputeLayout(input);
@@ -727,13 +916,16 @@ class LayoutTest : public ::testing::Test {
 
   std::unique_ptr<umbra::ui::Harness> harness_;
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
-  design_tokens::Tokens tokens_;
+  std::shared_ptr<const umbra::theme::ThemeLayout> theme_layout_ =
+      testing::DefaultTheme().layout;
+  umbra::ui::TimeMode time_mode_ = umbra::ui::TimeMode::kElapsedTotal;
+  Style style_;
   StringCatalogue catalogue_;
 };
 
 TEST_F(LayoutTest, EveryControlMeetsTheMinimumTargetAndStaysInside) {
   const Layout layout = Compute(testing::Playing, Size{480, 270});
-  const auto target = static_cast<float>(tokens_.lux_token_target_sminimum);
+  const auto target = style_.target;
   ASSERT_GE(layout.controls.size(), 5U);
   for (const ControlLayout& control : layout.controls) {
     EXPECT_GE(control.hit.height, target);
@@ -754,12 +946,12 @@ TEST_F(LayoutTest, AdControlsDoNotIntersectTheProviderReservedRegion) {
                                 .pod_index = 1,
                                 .pod_size = 3});
   snapshot_ = harness_->Snapshot();
-  tokens_ = design_tokens::Resolve({});
+  style_ = testing::ThemeStyle();
   catalogue_ = StringCatalogue{};
   LayoutInput input;
   input.viewport = Size{480, 270};
   input.view_model = snapshot_.get();
-  input.tokens = &tokens_;
+  input.style = &style_;
   input.shaper = &Shaper();
   input.catalogue = &catalogue_;
   const Layout layout = ComputeLayout(input);
@@ -785,7 +977,7 @@ TEST_F(LayoutTest, LearnMoreIsALabelledBandControlClearOfItsNeighbours) {
                                 .click_through = true});
   harness_->Send(umbra::ui::AdSkipAvailable{});
   snapshot_ = harness_->Snapshot();
-  tokens_ = design_tokens::Resolve({});
+  style_ = testing::ThemeStyle();
   for (const Locale locale :
        {Locale::kEnglish, Locale::kRussian, Locale::kPseudoAccented,
         Locale::kPseudoMirrored}) {
@@ -793,7 +985,7 @@ TEST_F(LayoutTest, LearnMoreIsALabelledBandControlClearOfItsNeighbours) {
     LayoutInput input;
     input.viewport = Size{480, 270};
     input.view_model = snapshot_.get();
-    input.tokens = &tokens_;
+    input.style = &style_;
     input.shaper = &Shaper();
     input.catalogue = &catalogue_;
     const Layout layout = ComputeLayout(input);
@@ -829,12 +1021,12 @@ TEST_F(LayoutTest, LearnMoreIsAbsentWithoutAClickThrough) {
   harness_->Send(
       umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi});
   snapshot_ = harness_->Snapshot();
-  tokens_ = design_tokens::Resolve({});
+  style_ = testing::ThemeStyle();
   catalogue_ = StringCatalogue{};
   LayoutInput input;
   input.viewport = Size{480, 270};
   input.view_model = snapshot_.get();
-  input.tokens = &tokens_;
+  input.style = &style_;
   input.shaper = &Shaper();
   input.catalogue = &catalogue_;
   const Layout layout = ComputeLayout(input);
@@ -851,12 +1043,12 @@ TEST_F(LayoutTest, AdBandUsesTokenGeometryAcrossFullscreenViewports) {
                                 .pod_index = 1,
                                 .pod_size = 3});
   snapshot_ = harness_->Snapshot();
-  tokens_ = design_tokens::Resolve({});
+  style_ = testing::ThemeStyle();
   catalogue_ = StringCatalogue{};
   LayoutInput input;
   input.viewport = Size{1920, 1080};
   input.view_model = snapshot_.get();
-  input.tokens = &tokens_;
+  input.style = &style_;
   input.shaper = &Shaper();
   input.catalogue = &catalogue_;
   const Layout layout = ComputeLayout(input);
@@ -878,12 +1070,12 @@ TEST_F(LayoutTest, PointerInputInsideTheProviderRegionIsNotForwarded) {
   harness_->Send(
       umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kProvider});
   snapshot_ = harness_->Snapshot();
-  tokens_ = design_tokens::Resolve({});
+  style_ = testing::ThemeStyle();
   catalogue_ = StringCatalogue{};
   LayoutInput input;
   input.viewport = Size{480, 270};
   input.view_model = snapshot_.get();
-  input.tokens = &tokens_;
+  input.style = &style_;
   input.shaper = &Shaper();
   input.catalogue = &catalogue_;
   const Layout layout = ComputeLayout(input);
@@ -1033,8 +1225,8 @@ TEST_F(LayoutTest, NarrowWindowsDropTheVolumeSliderThenTheClock) {
 }
 
 TEST_F(LayoutTest, TokenModesChangeTheMetricsWithoutRendererChanges) {
-  design_tokens::Context tv;
-  tv.density = design_tokens::Density::kTv;
+  umbra::theme::Selection tv;
+  tv.contexts.density = "tv";
   const Layout desktop = Compute(testing::Paused, Size{960, 540});
   const Layout big = Compute(testing::Paused, Size{960, 540}, tv);
   EXPECT_GT(big.controls.front().hit.height, 0.0F);
@@ -1197,7 +1389,7 @@ class ComposeTest : public LayoutTest {
     FrameInput input;
     input.view_model = snapshot_.get();
     input.layout = &layout_;
-    input.tokens = &tokens_;
+    input.style = &style_;
     input.shaper = &Shaper();
     input.catalogue = &catalogue_;
     input.now_us = now_us;
@@ -1220,7 +1412,7 @@ class ComposeTest : public LayoutTest {
     FrameInput input;
     input.view_model = snapshot_.get();
     input.layout = &layout_;
-    input.tokens = &tokens_;
+    input.style = &style_;
     input.shaper = &Shaper();
     input.catalogue = &catalogue_;
     input.chrome_alpha = chrome_alpha;
@@ -1244,7 +1436,7 @@ class ComposeTest : public LayoutTest {
     FrameInput input;
     input.view_model = snapshot_.get();
     input.layout = &layout_;
-    input.tokens = &tokens_;
+    input.style = &style_;
     input.shaper = &Shaper();
     input.catalogue = &catalogue_;
     input.chrome_alpha = chrome_alpha;
@@ -1286,6 +1478,43 @@ std::vector<Rect> CaptionBoxes(const DrawList& list) {
     }
   }
   return boxes;
+}
+
+TEST_F(ComposeTest, EachCueAsksForFontsInItsOwnTrackLanguage) {
+  const auto provider = std::make_shared<testing::FakeSystemFonts>(
+      std::vector<penumbra::SystemFont>{});
+  const auto fonts = BuildInterfaceFonts(
+      nullptr, nullptr, std::make_shared<const SystemFallback>(provider));
+  ASSERT_TRUE(fonts.ok());
+  const std::vector<umbra::player::TextCue> cues{CaptionCue("漢"),
+                                                 CaptionCue("字")};
+  const std::vector<std::string> languages{"ja", "ko"};
+  layout_ = Compute(testing::Playing, Size{480, 270});
+  FrameInput input;
+  input.view_model = snapshot_.get();
+  input.layout = &layout_;
+  input.style = &style_;
+  input.shaper = fonts->shaper.get();
+  input.catalogue = &catalogue_;
+  input.viewport = Size{480, 270};
+  input.captions = &cues;
+  input.caption_languages = languages;
+  input.media_time_us = 500000;
+  static_cast<void>(Compose(input));
+  for (const auto& request : provider->Requests()) {
+    if (request.code_point == U'漢') {
+      EXPECT_EQ(request.language, "ja");
+    }
+    if (request.code_point == U'字') {
+      EXPECT_EQ(request.language, "ko");
+    }
+  }
+  EXPECT_EQ(std::ranges::count_if(provider->Requests(),
+                                  [](const auto& request) {
+                                    return request.code_point == U'漢' ||
+                                           request.code_point == U'字';
+                                  }),
+            2);
 }
 
 TEST_F(ComposeTest, MirroredTimelineDrawsFromTheSameEdgeUsedForScrubbing) {
@@ -2231,7 +2460,7 @@ TEST_F(ComposeTest, WrapsWideWebVttCuesWithoutMovingTheirAnchors) {
   constexpr float kTolerance = 1.0F;
   constexpr float kWidth = 480.0F;
   constexpr float kMaximumWidth = kWidth * 0.2F;
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   const float step = style.font_caption + (2 * style.small);
   EXPECT_NEAR(boxes[0].Centre().x, kWidth * 0.9F, kTolerance);
   EXPECT_NEAR(boxes[1].Centre().x, kWidth * 0.1F, kTolerance);
@@ -2252,7 +2481,7 @@ TEST_F(ComposeTest, KeepsA608CaptionInTheLastColumnVisible) {
   ASSERT_EQ(boxes.size(), 1U);
 
   constexpr float kViewportWidth = 480.0F;
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   EXPECT_FLOAT_EQ(boxes[0].Right(), kViewportWidth);
   EXPECT_NEAR(boxes[0].width,
               (Advance("W") * style.font_caption) + (2 * style.small), 1.0F);
@@ -2269,7 +2498,7 @@ TEST_F(ComposeTest, MovesOverlappingWebVttBoxesInTheirSnapDirection) {
   ASSERT_EQ(webvtt.cues.size(), 5U);
   const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
   ASSERT_EQ(boxes.size(), 5U);
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   const float step = style.font_caption + (2 * style.small);
   constexpr float kTolerance = 1.0F;
   EXPECT_NEAR(boxes[0].y, 2 * step, kTolerance);
@@ -2290,7 +2519,7 @@ TEST_F(ComposeTest, SnapsTheFirstLineOfMultilineWebVttCues) {
   ASSERT_EQ(webvtt.cues.size(), 2U);
   const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
   ASSERT_EQ(boxes.size(), 2U);
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   const float step = style.font_caption + (2 * style.small);
   constexpr float kTolerance = 1.0F;
   EXPECT_NEAR(boxes[0].y, 270.0F - (3 * step), kTolerance);
@@ -2459,7 +2688,7 @@ TEST_F(ComposeTest, WebVttCueLinesFollowTheSpecificationMatrix) {
       "WEBVTT\n\n00:00.000 --> 00:02.000\nProbe\n");
   ASSERT_EQ(probe.cues.size(), 1U);
   ASSERT_EQ(CaptionBoxes(Captions(probe.cues, 1000000)).size(), 1U);
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   const float step = style.font_caption + (2 * style.small);
   const std::vector<int> snap_lines = {0, 1, 3, 5, -1, -2, -4, -5};
   const std::vector<double> percents = {0.0, 25.0, 50.0, 75.0, 90.0};
@@ -2529,7 +2758,7 @@ TEST_F(ComposeTest, WebVttOverlapFollowsTheCueBoxesAndNotTheTextWidth) {
   const auto probe = umbra::player::WebVttParser::Parse(
       "WEBVTT\n\n00:00.000 --> 00:02.000\nProbe\n");
   ASSERT_EQ(CaptionBoxes(Captions(probe.cues, 1000000)).size(), 1U);
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   const float step = style.font_caption + (2 * style.small);
   for (std::size_t index = 0; index < pairs.size(); ++index) {
     const auto webvtt = umbra::player::WebVttParser::Parse(
@@ -2550,7 +2779,7 @@ TEST_F(ComposeTest, ShowsAnOverflowingWebVttCueOnceARowOpens) {
       "00:00.100 --> 00:02.000 line:-1\nB\n\n"
       "00:00.200 --> 00:02.000 line:-1\nC\n");
   ASSERT_EQ(webvtt.cues.size(), 3U);
-  const Style style = StyleOf(design_tokens::Resolve({}));
+  const Style style = testing::ThemeStyle();
   const float step = style.font_caption + (2 * style.small);
   const Size viewport{480, 2 * step};
   const auto drawn_glyphs = [&](std::int64_t media_time_us) {
@@ -2576,7 +2805,7 @@ TEST_F(ComposeTest, FitsALowPositiveWebVttLineOnItsGrid) {
   ASSERT_EQ(webvtt.cues.size(), 1U);
   const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
   ASSERT_EQ(boxes.size(), 1U);
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   const float step = style.font_caption + (2 * style.small);
   constexpr float kViewportHeight = 270.0F;
   constexpr float kTolerance = 1.0F;
@@ -2628,7 +2857,7 @@ TEST_F(ComposeTest, KeepsNonSnappedWebVttBoxesAtTheLogicalMidpoint) {
   EXPECT_FLOAT_EQ(boxes[0].x, 240.0F);
   EXPECT_FLOAT_EQ(boxes[0].y, 108.0F);
   EXPECT_LE(boxes[0].width, 240.0F);
-  EXPECT_GT(boxes[0].height, StyleOf(tokens_).font_caption * 2);
+  EXPECT_GT(boxes[0].height, style_.font_caption * 2);
 }
 
 TEST_F(ComposeTest, AnchorsExplicitWebVttMidpointsAtHalfTheViewport) {
@@ -2729,7 +2958,7 @@ TEST_F(ComposeTest, KeepsLineBreaksAsSeparateCaptionLines) {
   const DrawList list = Captions(webvtt.cues, 1000000);
   const auto boxes = CaptionBoxes(list);
   ASSERT_EQ(boxes.size(), 1U);
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   EXPECT_GT(boxes[0].height, 2 * style.font_caption);
   std::set<float> baselines;
   for (const DrawCommand& command : list.Commands()) {
@@ -3057,7 +3286,7 @@ TEST_F(ComposeTest, AvoidsActiveCaptionOverlapsAndKeepsCueIdentity) {
 
   const std::vector<Rect> boxes = CaptionBoxes(list);
   ASSERT_EQ(boxes.size(), 2U);
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   EXPECT_FLOAT_EQ(boxes[0].x, (480.0F - boxes[0].width) / 2.0F);
   EXPECT_FLOAT_EQ(boxes[0].Bottom(), 270.0F);
   EXPECT_FLOAT_EQ(boxes[1].Bottom(), boxes[0].y);
@@ -3089,7 +3318,7 @@ TEST_F(ComposeTest, CaptionsWithoutALineSitOnTheLastLineAndAreCentred) {
 
 TEST_F(ComposeTest, PercentageCaptionsTallerThanTheViewportAreClampedToIt) {
   Compute(testing::Playing, Size{480, 270});
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   for (const float scale : {1.0F, 2.0F}) {
     penumbra::CaptionPreferences preferences;
     preferences.font_size_scale = scale;
@@ -3106,7 +3335,7 @@ TEST_F(ComposeTest, ShowsATallSnappedWebVttCueAfterTheViewportGrows) {
   const auto webvtt = umbra::player::WebVttParser::Parse(
       "WEBVTT\n\n00:00.000 --> 00:02.000 line:-1\nA\nB\n");
   ASSERT_EQ(webvtt.cues.size(), 1U);
-  const Style style = StyleOf(design_tokens::Resolve({}));
+  const Style style = testing::ThemeStyle();
   const float step = style.font_caption + (2 * style.small);
   constexpr float kWidth = 480.0F;
   EXPECT_TRUE(RunCaptions(webvtt.cues, 500000, Size{kWidth, step}).Empty());
@@ -3379,7 +3608,7 @@ TEST_F(ComposeTest, EdgeColoursFollowTheTokensAndTheTextOpacity) {
   preferences.edge_style = penumbra::CaptionEdgeStyle::kRaised;
   const auto raised =
       GlyphsOf(RunCaptions({cue}, 500000, Size{480, 270}, preferences));
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   ASSERT_EQ(raised.size(), 3U);
   EXPECT_FLOAT_EQ(raised[0].color.red, style.text_primary.red);
   EXPECT_FLOAT_EQ(raised[1].color.red, style.scrim.red);
@@ -3430,7 +3659,7 @@ TEST_F(ComposeTest, WindowOpacityAloneUsesTheScrimColour) {
   preferences.window_opacity = 1;
   const auto list = RunCaptions({cue}, 500000, Size{480, 270}, preferences);
   const auto window = std::get<RoundedRectCommand>(list.Commands()[0]);
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   EXPECT_FLOAT_EQ(window.fill.red, style.scrim.red);
   EXPECT_FLOAT_EQ(window.fill.green, style.scrim.green);
   EXPECT_FLOAT_EQ(window.fill.blue, style.scrim.blue);
@@ -3510,7 +3739,7 @@ TEST_F(ComposeTest, WrapsLongTextWithinTheCueSize) {
   const std::vector<Rect> boxes = CaptionBoxes(list);
   ASSERT_EQ(boxes.size(), 1U);
   EXPECT_LE(boxes[0].width, 120.0F);
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   EXPECT_GT(boxes[0].height, 2 * style.font_caption);
   EXPECT_LE(boxes[0].Bottom(), 270.0F);
   EXPECT_LT(270.0F - boxes[0].Bottom(), style.font_caption + (2 * style.small));
@@ -3582,7 +3811,7 @@ TEST_F(ComposeTest, TheErrorPanelAndSpinnerComeFromTheModes) {
 
 TEST_F(ComposeTest, TheFocusedControlGetsARingInTheFocusToken) {
   const DrawList list = Run(testing::Focused, 1.0F);
-  const Rgba ring = FromToken(tokens_.lux_token_player_sfocus_sring);
+  const Rgba ring = style_.focus_ring;
   int rings = 0;
   for (const DrawCommand& command : list.Commands()) {
     if (const auto* box = std::get_if<RoundedRectCommand>(&command)) {
@@ -3619,6 +3848,175 @@ void MenuInQuality(umbra::ui::Harness& harness) {
   harness.Send(umbra::ui::MenuPick{.index = 1});
 }
 
+TEST_F(LayoutTest, TheDefaultThemeLayoutMatchesTheBuiltInArrangement) {
+  const Layout themed = Compute(testing::Playing, Size{480, 270});
+  ASSERT_NE(theme_layout_, nullptr);
+  EXPECT_EQ(theme_layout_->name, "two_row");
+  theme_layout_ = nullptr;
+  const Layout built_in = Compute(testing::Playing, Size{480, 270});
+  EXPECT_EQ(themed.band, built_in.band);
+  EXPECT_EQ(themed.time_box, built_in.time_box);
+  EXPECT_EQ(themed.surfaces, built_in.surfaces);
+  ASSERT_EQ(themed.controls.size(), built_in.controls.size());
+  for (const ControlLayout& control : themed.controls) {
+    const ControlLayout* other = built_in.Find(control.id);
+    ASSERT_NE(other, nullptr);
+    EXPECT_EQ(control.hit, other->hit);
+  }
+}
+
+void WithSettings(umbra::ui::Harness& harness) {
+  testing::Playing(harness);
+  harness.Send(
+      umbra::ui::SetMenu{.root = umbra::ui::BuildPlayerMenu(MenuTracks(), "")});
+}
+
+TEST_F(LayoutTest, TheTelevisionLayoutStacksProgressOverOneRowOfButtons) {
+  theme_layout_ = testing::ExampleLayout("slate", "two_row_tv");
+  const Layout layout = Compute(WithSettings, Size{960, 540});
+  const ControlLayout* seek = layout.Find(umbra::ui::ControlId::kSeekBar);
+  const ControlLayout* play = layout.Find(umbra::ui::ControlId::kPlayPause);
+  const ControlLayout* settings = layout.Find(umbra::ui::ControlId::kSettings);
+  ASSERT_NE(seek, nullptr);
+  ASSERT_NE(play, nullptr);
+  ASSERT_NE(settings, nullptr);
+  ASSERT_TRUE(layout.time_box.has_value());
+  EXPECT_FLOAT_EQ(seek->hit.Bottom(), play->hit.y);
+  EXPECT_FLOAT_EQ(play->hit.y, settings->hit.y);
+  EXPECT_LT(play->hit.Right(), layout.time_box->x);
+  EXPECT_LT(layout.time_box->Right(), settings->hit.x);
+}
+
+TEST_F(LayoutTest, TheInlineLayoutPutsEveryItemOnOneRow) {
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  time_mode_ = umbra::ui::TimeMode::kSplitRemaining;
+  const Layout layout = Compute(testing::Playing, Size{960, 540});
+  const ControlLayout* seek = layout.Find(umbra::ui::ControlId::kSeekBar);
+  const ControlLayout* play = layout.Find(umbra::ui::ControlId::kPlayPause);
+  const ControlLayout* fullscreen =
+      layout.Find(umbra::ui::ControlId::kFullscreen);
+  ASSERT_NE(seek, nullptr);
+  ASSERT_NE(play, nullptr);
+  ASSERT_NE(fullscreen, nullptr);
+  ASSERT_TRUE(layout.time_box.has_value());
+  ASSERT_TRUE(layout.secondary_time_box.has_value());
+  EXPECT_FALSE(layout.combined_time);
+  for (const ControlLayout& control : layout.controls) {
+    EXPECT_FLOAT_EQ(control.hit.y, play->hit.y);
+  }
+  EXPECT_LT(play->hit.Right(), layout.time_box->x);
+  EXPECT_LT(layout.time_box->Right(), seek->hit.x);
+  EXPECT_LT(seek->hit.Right(), layout.secondary_time_box->x);
+  EXPECT_LT(layout.secondary_time_box->Right(), fullscreen->hit.x);
+}
+
+TEST_F(LayoutTest, TheEdgeLayoutRunsProgressAlongTheBottomEdge) {
+  theme_layout_ = testing::ExampleLayout("harbour", "edge");
+  time_mode_ = umbra::ui::TimeMode::kRemaining;
+  const Layout layout = Compute(testing::Playing, Size{960, 540});
+  const ControlLayout* seek = layout.Find(umbra::ui::ControlId::kSeekBar);
+  const ControlLayout* play = layout.Find(umbra::ui::ControlId::kPlayPause);
+  ASSERT_NE(seek, nullptr);
+  ASSERT_NE(play, nullptr);
+  EXPECT_FLOAT_EQ(seek->hit.x, 0.0F);
+  EXPECT_FLOAT_EQ(seek->hit.width, 960.0F);
+  EXPECT_FLOAT_EQ(seek->track.Bottom(), 540.0F);
+  EXPECT_LE(play->hit.Bottom(), seek->hit.y);
+  EXPECT_TRUE(layout.combined_time);
+  ASSERT_TRUE(layout.time_box.has_value());
+  EXPECT_FALSE(layout.secondary_time_box.has_value());
+}
+
+TEST_F(LayoutTest, TheHybridLayoutSpreadsControlsOverFourRegions) {
+  theme_layout_ = testing::ExampleLayout("harbour", "hybrid");
+  const Layout layout = Compute(WithSettings, Size{480, 270});
+  const ControlLayout* seek = layout.Find(umbra::ui::ControlId::kSeekBar);
+  const ControlLayout* play = layout.Find(umbra::ui::ControlId::kPlayPause);
+  const ControlLayout* settings = layout.Find(umbra::ui::ControlId::kSettings);
+  const ControlLayout* mute = layout.Find(umbra::ui::ControlId::kMute);
+  ASSERT_NE(seek, nullptr);
+  ASSERT_NE(play, nullptr);
+  ASSERT_NE(settings, nullptr);
+  ASSERT_NE(mute, nullptr);
+  EXPECT_NEAR(play->hit.Centre().x, 240.0F, 0.5F);
+  EXPECT_NEAR(play->hit.Centre().y, 135.0F, 0.5F);
+  EXPECT_LT(settings->hit.Bottom(), play->hit.y);
+  EXPECT_GT(settings->hit.x, 240.0F);
+  EXPECT_GT(mute->hit.y, play->hit.Bottom());
+  EXPECT_LE(mute->hit.Bottom(), seek->hit.y);
+}
+
+void SkippableAdInPod(umbra::ui::Harness& harness) {
+  harness.Prepare(true);
+  harness.Send(umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                         .skippable = true,
+                                         .countdown_seconds = 7,
+                                         .pod_index = 1,
+                                         .pod_size = 3});
+}
+
+TEST_F(LayoutTest, TheAdStatusTextSitsAboveTheControlsInEveryLayout) {
+  for (const auto& layout_under_test :
+       {testing::DefaultTheme().layout,
+        testing::ExampleLayout("thread", "inline"),
+        testing::ExampleLayout("harbour", "edge")}) {
+    theme_layout_ = layout_under_test;
+    const Layout layout = Compute(SkippableAdInPod, Size{960, 540});
+    SCOPED_TRACE(theme_layout_->name);
+    ASSERT_TRUE(layout.ad_position.has_value());
+    ASSERT_TRUE(layout.ad_countdown.has_value());
+    ASSERT_FALSE(layout.controls.empty());
+    for (const ControlLayout& control : layout.controls) {
+      EXPECT_LE(layout.ad_position->origin.y, control.hit.y);
+      EXPECT_LE(layout.ad_countdown->origin.y, control.hit.y);
+      EXPECT_FALSE(layout.IntersectsProviderReserved(control.hit));
+    }
+  }
+}
+
+TEST(DesktopThemeTest, TheDefaultThemeServesTheDesktopClass) {
+  const absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(ThemeRequest{});
+  ASSERT_TRUE(theme.ok()) << theme.status();
+  EXPECT_EQ(theme->id, "cat.lux.theme.classic");
+  ASSERT_NE(theme->layout, nullptr);
+  EXPECT_EQ(theme->layout->name, "two_row");
+  EXPECT_TRUE(theme->problems.empty());
+}
+
+TEST(DesktopThemeTest, AnUnknownThemeOrLayoutFallsBackAndSaysWhy) {
+  const absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(
+      ThemeRequest{.id = "absent", .options = {}, .layout = "two_row_tv"});
+  ASSERT_TRUE(theme.ok()) << theme.status();
+  EXPECT_EQ(theme->id, "cat.lux.theme.classic");
+  ASSERT_NE(theme->layout, nullptr);
+  EXPECT_EQ(theme->layout->name, "two_row");
+  EXPECT_EQ(theme->problems.size(), 2U);
+}
+
+TEST(TimeTextTest, EachModeChoosesWhatTheTwoItemsShow) {
+  using umbra::ui::TimeMode;
+  umbra::ui::SeekBarSection seek_bar;
+  seek_bar.duration_known = true;
+  seek_bar.duration_us = 100'000'000;
+  const StringCatalogue english(Locale::kEnglish);
+  const auto text = [&](TimeMode mode, TimeSide side, bool combined) {
+    return TimeText(seek_bar, mode, side, combined, 25'000'000, english, false);
+  };
+  EXPECT_EQ(text(TimeMode::kElapsedTotal, TimeSide::kPrimary, true),
+            "0:25 / 1:40");
+  EXPECT_EQ(text(TimeMode::kElapsedTotal, TimeSide::kPrimary, false),
+            "0:25 / 1:40");
+  EXPECT_EQ(text(TimeMode::kElapsedTotal, TimeSide::kSecondary, false), "");
+  EXPECT_EQ(text(TimeMode::kElapsedRemaining, TimeSide::kPrimary, true),
+            "0:25 / -1:15");
+  EXPECT_EQ(text(TimeMode::kSplitTotal, TimeSide::kPrimary, false), "0:25");
+  EXPECT_EQ(text(TimeMode::kSplitTotal, TimeSide::kPrimary, true),
+            "0:25 / 1:40");
+  EXPECT_EQ(text(TimeMode::kSplitRemaining, TimeSide::kSecondary, false),
+            "-1:15");
+  EXPECT_EQ(text(TimeMode::kRemaining, TimeSide::kPrimary, false), "-1:15");
+}
+
 TEST_F(LayoutTest, NoMenuPanelIsPlacedWhileTheMenuIsClosed) {
   const Layout layout = Compute(testing::Playing, Size{480, 270});
   EXPECT_FALSE(layout.menu.has_value());
@@ -3634,7 +4032,7 @@ TEST_F(LayoutTest, TheMenuPanelSitsAboveTheBandAlignedToTheSettingsButton) {
   EXPECT_FLOAT_EQ(menu.panel.Right(), settings->hit.Right());
   EXPECT_GE(menu.panel.x, 0.0F);
   ASSERT_EQ(menu.rows.size(), 2U);
-  const auto target = static_cast<float>(tokens_.lux_token_target_sminimum);
+  const auto target = style_.target;
   for (const MenuRowLayout& row : menu.rows) {
     EXPECT_GE(row.hit.height, target);
     EXPECT_GE(row.hit.x, menu.panel.x);
@@ -3874,12 +4272,12 @@ TEST_F(MenuInputTest, ClicksReachThePlayerMenuEndToEnd) {
   harness_ = std::make_unique<umbra::ui::Harness>();
   MenuOpen(*harness_);
   snapshot_ = harness_->Snapshot();
-  tokens_ = design_tokens::Resolve({});
+  style_ = testing::ThemeStyle();
   catalogue_ = StringCatalogue{};
   LayoutInput input;
   input.viewport = Size{480, 480};
   input.view_model = snapshot_.get();
-  input.tokens = &tokens_;
+  input.style = &style_;
   input.shaper = &Shaper();
   input.catalogue = &catalogue_;
   layout_ = ComputeLayout(input);
@@ -3911,7 +4309,7 @@ TEST_F(MenuInputTest, ClicksReachThePlayerMenuEndToEnd) {
 
 TEST_F(ComposeTest, TheMenuPanelAndItsRowsArePainted) {
   const DrawList list = Run(MenuOpen, 1.0F);
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   ASSERT_TRUE(layout_.menu.has_value());
   bool panel = false;
   std::size_t glyphs = 0;
@@ -3936,11 +4334,11 @@ TEST_F(ComposeTest, TheMenuPanelAndItsRowsArePainted) {
 TEST_F(ComposeTest, TheSelectedChoiceGetsAnAccentDotAndTheHoverRowAFill) {
   layout_ = Compute(MenuInQuality, Size{480, 480});
   ASSERT_TRUE(layout_.menu.has_value());
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   FrameInput input;
   input.view_model = snapshot_.get();
   input.layout = &layout_;
-  input.tokens = &tokens_;
+  input.style = &style_;
   input.shaper = &Shaper();
   input.catalogue = &catalogue_;
   input.chrome_alpha = 1.0F;
@@ -3967,7 +4365,7 @@ TEST_F(ComposeTest, TheSelectedChoiceGetsAnAccentDotAndTheHoverRowAFill) {
 
 TEST_F(ComposeTest, TheMenuFadesWithTheChrome) {
   const DrawList list = Run(MenuOpen, 0.5F);
-  const Style style = StyleOf(tokens_);
+  const Style style = style_;
   bool faded_panel = false;
   for (const DrawCommand& command : list.Commands()) {
     if (const auto* box = std::get_if<RoundedRectCommand>(&command)) {
@@ -4126,11 +4524,13 @@ TEST_F(OverlayBuilderTest, SendsBothAtlasesWholeOnTheFirstFrame) {
   const auto* glyphs = Find(*frame, penumbra::desktop::OverlayAtlas::kGlyphs);
   ASSERT_NE(icons, nullptr);
   ASSERT_NE(glyphs, nullptr);
-  EXPECT_EQ(icons->atlas_size.width, IconSdfAtlas::Size());
-  EXPECT_EQ(icons->region.width, IconSdfAtlas::Size());
-  EXPECT_EQ(
-      icons->coverage.size(),
-      static_cast<std::size_t>(IconSdfAtlas::Size()) * IconSdfAtlas::Size());
+  EXPECT_GT(icons->atlas_size.width, 0);
+  EXPECT_GT(icons->atlas_size.height, 0);
+  EXPECT_EQ(icons->region.width, icons->atlas_size.width);
+  EXPECT_EQ(icons->region.height, icons->atlas_size.height);
+  EXPECT_EQ(icons->coverage.size(),
+            static_cast<std::size_t>(icons->atlas_size.width) *
+                static_cast<std::size_t>(icons->atlas_size.height));
   EXPECT_EQ(glyphs->atlas_size.width, 256);
   EXPECT_EQ(glyphs->region.width, 256);
   EXPECT_EQ(glyphs->region.height, 256);
@@ -4162,6 +4562,115 @@ TEST_F(OverlayBuilderTest, SendsOnlyTheDirtyRectangleAfterwards) {
   const auto repeated = builder->BuildOverlay(Target());
   ASSERT_TRUE(repeated.ok());
   EXPECT_TRUE(repeated->atlas_updates.empty());
+}
+
+TEST_F(OverlayBuilderTest, ResendsTheIconAtlasWhenTheDensityChanges) {
+  auto builder = MakeBuilder(256);
+  builder->SetDrawList(TextList('H', 16.0F));
+  const auto first = builder->BuildOverlay(Target(1.0F));
+  ASSERT_TRUE(first.ok());
+  const auto* one = Find(*first, penumbra::desktop::OverlayAtlas::kIcons);
+  ASSERT_NE(one, nullptr);
+  const int one_width = one->atlas_size.width;
+  const auto same = builder->BuildOverlay(Target(1.0F));
+  ASSERT_TRUE(same.ok());
+  EXPECT_EQ(Find(*same, penumbra::desktop::OverlayAtlas::kIcons), nullptr);
+  const auto sharper = builder->BuildOverlay(Target(3.0F));
+  ASSERT_TRUE(sharper.ok());
+  const auto* three = Find(*sharper, penumbra::desktop::OverlayAtlas::kIcons);
+  ASSERT_NE(three, nullptr);
+  EXPECT_GT(three->atlas_size.width, one_width);
+  EXPECT_EQ(three->region.width, three->atlas_size.width);
+  EXPECT_EQ(three->region.height, three->atlas_size.height);
+  EXPECT_TRUE(
+      penumbra::desktop::ValidateOverlayFrame(*sharper, Target(3.0F)).ok());
+}
+
+TEST_F(OverlayBuilderTest, RedrawingOneIconSendsOnlyItsCell) {
+  auto builder = MakeBuilder(256);
+  builder->SetDrawList(TextList('H', 16.0F));
+  ASSERT_TRUE(builder->BuildOverlay(Target()).ok());
+  const absl::StatusOr<umbra::theme::SvgIcon> square =
+      umbra::theme::ReadSvgIcon(
+          "<svg viewBox=\"0 0 24 24\"><path d=\"M 0 0 L 24 0 L 24 24 L 0 24 "
+          "Z\"/></svg>");
+  ASSERT_TRUE(square.ok());
+  ASSERT_TRUE(builder->RedrawIcon(IconId::kSeek, *square).ok());
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok());
+  const auto* update = Find(*frame, penumbra::desktop::OverlayAtlas::kIcons);
+  ASSERT_NE(update, nullptr);
+  EXPECT_LT(update->region.width, update->atlas_size.width);
+  EXPECT_GT(update->region.width, 0);
+  EXPECT_EQ(update->coverage.size(),
+            static_cast<std::size_t>(update->region.width) *
+                static_cast<std::size_t>(update->region.height));
+  EXPECT_EQ(
+      update->coverage[(static_cast<std::size_t>(update->region.height / 2) *
+                        static_cast<std::size_t>(update->region.width)) +
+                       static_cast<std::size_t>(update->region.width / 2)],
+      255);
+  EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
+  const auto repeated = builder->BuildOverlay(Target());
+  ASSERT_TRUE(repeated.ok());
+  EXPECT_EQ(Find(*repeated, penumbra::desktop::OverlayAtlas::kIcons), nullptr);
+  const auto denser = builder->BuildOverlay(Target(2.0F));
+  ASSERT_TRUE(denser.ok());
+  const auto* rebuilt = Find(*denser, penumbra::desktop::OverlayAtlas::kIcons);
+  ASSERT_NE(rebuilt, nullptr);
+  EXPECT_EQ(rebuilt->region.width, rebuilt->atlas_size.width);
+}
+
+TEST_F(OverlayBuilderTest, ActivatingAThemeResendsTheWholeIconAtlas) {
+  auto builder = MakeBuilder(256);
+  builder->SetDrawList(TextList('H', 16.0F));
+  ASSERT_TRUE(builder->BuildOverlay(Target()).ok());
+  absl::StatusOr<std::shared_ptr<const IconSet>> defaults = DefaultIconSet();
+  ASSERT_TRUE(defaults.ok());
+  IconSet incomplete(**defaults);
+  incomplete.erase("pause");
+  EXPECT_FALSE(builder->SetIcons(incomplete).ok());
+  const auto kept = builder->BuildOverlay(Target());
+  ASSERT_TRUE(kept.ok());
+  EXPECT_EQ(Find(*kept, penumbra::desktop::OverlayAtlas::kIcons), nullptr);
+  ASSERT_TRUE(builder->SetIcons(IconSet(**defaults)).ok());
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok());
+  const auto* update = Find(*frame, penumbra::desktop::OverlayAtlas::kIcons);
+  ASSERT_NE(update, nullptr);
+  EXPECT_EQ(update->region.width, update->atlas_size.width);
+  EXPECT_EQ(update->region.height, update->atlas_size.height);
+}
+
+TEST_F(OverlayBuilderTest, ResendsWhatADiscardedFrameCarried) {
+  auto builder = MakeBuilder(256);
+  const auto bitmap = std::make_shared<umbra::player::BitmapCue>();
+  bitmap->width = 1;
+  bitmap->height = 1;
+  bitmap->rgba = {1, 2, 3, 255};
+  DrawList list = TextList('H', 16.0F);
+  list.DrawImage(Rect{0, 0, 10, 10}, bitmap);
+  builder->SetDrawList(list);
+  const auto rejected = builder->BuildOverlay(Target());
+  ASSERT_TRUE(rejected.ok());
+  ASSERT_EQ(rejected->image_updates.size(), 1U);
+  const std::uint64_t id = rejected->image_updates.front().id;
+  builder->DiscardOverlay();
+  const auto retried = builder->BuildOverlay(Target());
+  ASSERT_TRUE(retried.ok());
+  EXPECT_EQ(retried->atlas_updates.size(), 2U);
+  ASSERT_EQ(retried->image_updates.size(), 1U);
+  EXPECT_EQ(retried->image_updates.front().id, id);
+  builder->SetDrawList(DrawList());
+  ASSERT_TRUE(builder->BuildOverlay(Target()).ok());
+  builder->DiscardOverlay();
+  const auto released = builder->BuildOverlay(Target());
+  ASSERT_TRUE(released.ok());
+  ASSERT_EQ(released->released_images.size(), 1U);
+  EXPECT_EQ(released->released_images.front(), id);
+  const auto settled = builder->BuildOverlay(Target());
+  ASSERT_TRUE(settled.ok());
+  EXPECT_TRUE(settled->released_images.empty());
 }
 
 TEST_F(OverlayBuilderTest, CopiesTheDirtyRegionRowByRow) {

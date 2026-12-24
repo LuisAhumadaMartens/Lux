@@ -582,6 +582,224 @@ TEST_P(VideoGoldenTest, CountsPresentedAndDroppedFramesAndReportsTimestamps) {
   EXPECT_EQ(observer->records[0].video_rect, (testing::Rect(0, 0, 64, 64)));
 }
 
+TestFrame MakeQuadrantFrame(int32_t width, int32_t height) {
+  ColorSpace color;
+  color.matrix = 1;
+  color.full_range = true;
+  TestFrame frame(PixelFormat::kI420, width, height, color);
+  const auto quadrant = [&](int32_t x, int32_t y) -> const testing::Rgb& {
+    const size_t column = x < width / 2 ? 0 : 1;
+    const size_t row = y < height / 2 ? 0 : 1;
+    return testing::ColourBars().at((row * 2) + column);
+  };
+  for (int32_t y = 0; y < height; ++y) {
+    for (int32_t x = 0; x < width; ++x) {
+      const testing::Yuv yuv =
+          testing::Encode(quadrant(x, y), MatrixStandard::kBt709);
+      frame.SetLuma(x, y, testing::Quantize(yuv.luma, 8, false, true));
+    }
+  }
+  for (int32_t y = 0; y < frame.Layout().chroma_height; ++y) {
+    for (int32_t x = 0; x < frame.Layout().chroma_width; ++x) {
+      const testing::Yuv yuv =
+          testing::Encode(quadrant(2 * x, 2 * y), MatrixStandard::kBt709);
+      frame.SetChroma(x, y,
+                      testing::Quantize(yuv.blue_difference, 8, true, true),
+                      testing::Quantize(yuv.red_difference, 8, true, true));
+    }
+  }
+  return frame;
+}
+
+struct FitCase {
+  VideoFit fit;
+  int32_t frame_width;
+  int32_t frame_height;
+};
+
+class FitGoldenTest
+    : public ::testing::TestWithParam<std::tuple<PresenterBackend, FitCase>> {};
+
+TEST_P(FitGoldenTest, MatchesTheIndependentCpuPlacement) {
+  const PresenterBackend backend = std::get<0>(GetParam());
+  const FitCase& test = std::get<1>(GetParam());
+  constexpr int32_t kBoxWidth = 320;
+  constexpr int32_t kBoxHeight = 180;
+  auto presenter = CreateSized(backend, testing::Size(kBoxWidth, kBoxHeight));
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The presenter is unavailable";
+  }
+  const TestFrame frame =
+      MakeQuadrantFrame(test.frame_width, test.frame_height);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  request.fit = test.fit;
+  auto observer = std::make_shared<RecordingObserver>();
+  presenter->Get().SetObserver(observer);
+  ASSERT_TRUE(presenter->Get().Present(request).ok());
+  const absl::StatusOr<RgbaImage> read = presenter->ReadbackTarget();
+  ASSERT_TRUE(read.ok());
+  const RgbaImage& image = *read;
+  ASSERT_EQ(image.size, (testing::Size(kBoxWidth, kBoxHeight)));
+
+  const double scale_x = static_cast<double>(kBoxWidth) / test.frame_width;
+  const double scale_y = static_cast<double>(kBoxHeight) / test.frame_height;
+  double width_scale = std::min(scale_x, scale_y);
+  double height_scale = width_scale;
+  if (test.fit == VideoFit::kCover) {
+    width_scale = std::max(scale_x, scale_y);
+    height_scale = width_scale;
+  } else if (test.fit == VideoFit::kStretch) {
+    width_scale = scale_x;
+    height_scale = scale_y;
+  }
+  const double picture_width = test.frame_width * width_scale;
+  const double picture_height = test.frame_height * height_scale;
+  const double left = (kBoxWidth - picture_width) / 2.0;
+  const double top = (kBoxHeight - picture_height) / 2.0;
+  constexpr double kMargin = 4.0;
+
+  int checked = 0;
+  for (int32_t y = 2; y < kBoxHeight; y += 7) {
+    for (int32_t x = 2; x < kBoxWidth; x += 7) {
+      const double u = (x + 0.5 - left) / picture_width;
+      const double v = (y + 0.5 - top) / picture_height;
+      const bool near_edge =
+          std::abs(x + 0.5 - left) < kMargin ||
+          std::abs(x + 0.5 - (left + picture_width)) < kMargin ||
+          std::abs(y + 0.5 - top) < kMargin ||
+          std::abs(y + 0.5 - (top + picture_height)) < kMargin ||
+          std::abs(u - 0.5) * picture_width < kMargin ||
+          std::abs(v - 0.5) * picture_height < kMargin;
+      if (near_edge) {
+        continue;
+      }
+      testing::Rgb expected{.red = 0.0, .green = 0.0, .blue = 0.0};
+      if (u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0) {
+        expected =
+            testing::ColourBars().at((static_cast<size_t>(v >= 0.5) * 2) +
+                                     static_cast<size_t>(u >= 0.5));
+      }
+      const Pixel actual = PixelAt(image, x, y);
+      EXPECT_NEAR(actual.red, expected.red * 255.0, kColourBarTolerance)
+          << x << "," << y;
+      EXPECT_NEAR(actual.green, expected.green * 255.0, kColourBarTolerance)
+          << x << "," << y;
+      EXPECT_NEAR(actual.blue, expected.blue * 255.0, kColourBarTolerance)
+          << x << "," << y;
+      ++checked;
+    }
+  }
+  EXPECT_GT(checked, 400);
+  ASSERT_EQ(observer->records.size(), 1U);
+  const PixelRect visible = observer->records.front().video_rect;
+  const bool contain = test.fit == VideoFit::kContain;
+  EXPECT_NEAR(visible.x, contain ? left : 0.0, 1.0);
+  EXPECT_NEAR(visible.y, contain ? top : 0.0, 1.0);
+  EXPECT_NEAR(visible.x + visible.width,
+              contain ? left + picture_width : kBoxWidth, 1.0);
+  EXPECT_NEAR(visible.y + visible.height,
+              contain ? top + picture_height : kBoxHeight, 1.0);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    FourToThreeAndTwentyOneToNineInSixteenToNine, FitGoldenTest,
+    ::testing::Combine(::testing::ValuesIn(AvailableBackends()),
+                       ::testing::Values(FitCase{VideoFit::kContain, 160, 120},
+                                         FitCase{VideoFit::kCover, 160, 120},
+                                         FitCase{VideoFit::kStretch, 160, 120},
+                                         FitCase{VideoFit::kContain, 224, 96},
+                                         FitCase{VideoFit::kCover, 224, 96},
+                                         FitCase{VideoFit::kStretch, 224, 96})),
+    BackendTupleName<FitCase>);
+
+struct FillCase {
+  VideoColour colour;
+  VideoFit fit;
+};
+
+class FillGoldenTest
+    : public ::testing::TestWithParam<std::tuple<PresenterBackend, FillCase>> {
+};
+
+TEST_P(FillGoldenTest, TheLetterboxIsTheFillColour) {
+  const PresenterBackend backend = std::get<0>(GetParam());
+  const FillCase& test = std::get<1>(GetParam());
+  constexpr int32_t kBoxWidth = 320;
+  constexpr int32_t kBoxHeight = 180;
+  auto presenter = CreateSized(backend, testing::Size(kBoxWidth, kBoxHeight));
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The presenter is unavailable";
+  }
+  const TestFrame frame = MakeQuadrantFrame(160, 120);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  request.fit = test.fit;
+  request.fill = {.mode = VideoFillMode::kSolid, .colour = test.colour};
+  ASSERT_TRUE(presenter->Get().Present(request).ok());
+  const absl::StatusOr<RgbaImage> read = presenter->ReadbackTarget();
+  ASSERT_TRUE(read.ok());
+  const RgbaImage& image = *read;
+  ASSERT_EQ(image.size, (testing::Size(kBoxWidth, kBoxHeight)));
+
+  const std::vector<std::pair<int32_t, int32_t>> pillars = {
+      {2, 2}, {2, 90}, {2, 177}, {37, 90}, {282, 90}, {317, 2}, {317, 177}};
+  for (const auto& [x, y] : pillars) {
+    const Pixel actual = PixelAt(image, x, y);
+    if (test.fit == VideoFit::kContain) {
+      EXPECT_EQ(actual.red, test.colour.red) << x << "," << y;
+      EXPECT_EQ(actual.green, test.colour.green) << x << "," << y;
+      EXPECT_EQ(actual.blue, test.colour.blue) << x << "," << y;
+    } else {
+      EXPECT_NE((std::array<int, 3>{actual.red, actual.green, actual.blue}),
+                (std::array<int, 3>{test.colour.red, test.colour.green,
+                                    test.colour.blue}))
+          << "the picture covers the box at " << x << "," << y;
+    }
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    SolidFillInSixteenToNine, FillGoldenTest,
+    ::testing::Combine(
+        ::testing::ValuesIn(AvailableBackends()),
+        ::testing::Values(
+            FillCase{VideoColour{.red = 0, .green = 0, .blue = 0, .alpha = 255},
+                     VideoFit::kContain},
+            FillCase{
+                VideoColour{.red = 0, .green = 128, .blue = 128, .alpha = 255},
+                VideoFit::kContain},
+            FillCase{
+                VideoColour{.red = 255, .green = 64, .blue = 0, .alpha = 255},
+                VideoFit::kContain},
+            FillCase{
+                VideoColour{.red = 255, .green = 64, .blue = 0, .alpha = 255},
+                VideoFit::kCover})),
+    BackendTupleName<FillCase>);
+
+TEST_P(VideoGoldenTest, TheRecordedVideoRectangleIsTheVisiblePartForEveryFit) {
+  auto presenter = CreateSized(testing::Size(320, 180));
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The presenter is unavailable";
+  }
+  const TestFrame frame = MakeQuadrantFrame(160, 120);
+  auto observer = std::make_shared<RecordingObserver>();
+  presenter->Get().SetObserver(observer);
+  const auto visible_after = [&](VideoFit fit) {
+    PresentRequest request;
+    request.frame = &frame.Frame();
+    request.fit = fit;
+    EXPECT_TRUE(presenter->Get().Present(request).ok());
+    return observer->records.back().video_rect;
+  };
+  EXPECT_EQ(visible_after(VideoFit::kContain),
+            (testing::Rect(40, 0, 240, 180)));
+  EXPECT_EQ(visible_after(VideoFit::kCover), (testing::Rect(0, 0, 320, 180)));
+  EXPECT_EQ(visible_after(VideoFit::kStretch), (testing::Rect(0, 0, 320, 180)));
+  EXPECT_EQ(visible_after(VideoFit::kContain),
+            (testing::Rect(40, 0, 240, 180)));
+}
+
 TEST_P(VideoGoldenTest, ReportsCapabilitiesAndUnknownOffscreenRefreshRate) {
   auto presenter = CreateSized(testing::Size(32, 32));
   if (presenter == nullptr) {

@@ -84,6 +84,9 @@ Each frame the UI reports which sections changed. The element reads only those a
 | `announcements` | New sequence numbers are written to a polite or an assertive live region. |
 | `modes` | The spinner, the error panel (`error.title` and `error.message` with the category from the catalogue code), chrome visibility, the ad band (`ad.pod_position` and `ad.countdown`), the poster and the layout and phase attributes on the root. While picture-in-picture suspends the interface, the controls and the caption overlay are hidden. |
 
+The element places controls by their `slot` and does not draw the `layout` section yet, so it creates its UI without
+`drawsThemeLayout`. A theme's layout therefore moves neither its controls nor their focus.
+
 Captions are not a section. The element creates a [caption layer](web-caption-layer.md) over the `captions` part when
 it creates the UI, with a `LuxCaptions` source from `captionsFactory` (a seam like `uiFactory`; a player without the
 functions leaves the layer out). Whenever the chrome renders, the element starts the layer if a caption or subtitle
@@ -230,6 +233,16 @@ the bottom of the root and publishes it as `--lux-ad-controls-inset`, updated by
 control bar. The ad container then ends above that inset plus one touch target, and the ad band fills that touch-target
 strip between the container and the control bar, as ADR-0042 requires. Captions are hidden while `data-ad` is set. The
 inset is removed when the break ends.
+
+The seek bar, the content time, settings, the statistics button and the picture-in-picture button are hidden during a
+break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On the mobile
+and TV layouts in the inline presentation, shrinking the ad inside a 16:9 box would leave it a strip, so the band and the
+controls move below that box and the player grows for the length of the break.
+
+The element enters ad mode from the events passed to `reportAdEvent`, which `attachImaAds` calls during a real break. It
+keeps the state of the current break, so a UI rebuilt for a new language direction or factory returns to ad mode. A new
+player forgets it. A page with its own ad provider calls the same method for linear breaks, and applies the `uieffect`
+requests `SKIP_AD`, `AD_PAUSE` and `AD_RESUME` to that provider.
 
 ### Picture-in-picture
 
@@ -405,6 +418,11 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `player-element.browser.test.mjs` also covers the caption layer in the element: cues are painted only while a track
   shows, sit above the controls while the chrome is visible, and stop with picture-in-picture suspension and detaching.
   The layer itself is tested in `caption-layer.browser.test.mjs`.
+- `player-element.browser.test.mjs` also covers the video fit: `modes.video_fit` sets `data-fit` on the root and the
+  `object-fit` of the video, the canvas and the poster. The canvas path is tested in `video-fit.browser.test.mjs`.
+- `player-element.browser.test.mjs` also covers the video fill: `modes.video_fill_color` sets `--lux-video-fill` on the
+  root, which paints the box behind the picture, and a value that is neither a token reference nor a hex colour leaves
+  it unset. The canvas path is tested in `video-fill.browser.test.mjs`.
 - `tools/web/types` compiles a consumer of the declarations.
 
 ## Not yet covered

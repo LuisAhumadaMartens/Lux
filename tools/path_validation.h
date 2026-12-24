@@ -7,13 +7,21 @@
 
 namespace lux::tools {
 
-inline std::filesystem::path ValidatePath(const std::filesystem::path& path,
-                                          bool output = false) {
+inline std::filesystem::path ValidateName(const std::filesystem::path& name) {
+  if (name.empty() || name == "." || name == ".." || name != name.filename()) {
+    throw std::runtime_error("invalid name");
+  }
+  return name;
+}
+
+inline std::filesystem::path ValidatePath(
+    const std::filesystem::path& path, bool output = false,
+    const std::filesystem::path& allowed_root = ".") {
   namespace fs = std::filesystem;
   if (path.empty() || std::ranges::find(path, fs::path("..")) != path.end()) {
     throw std::runtime_error("invalid path");
   }
-  const fs::path root = fs::canonical(fs::current_path());
+  const fs::path root = fs::canonical(allowed_root);
   fs::path resolved;
   if (output) {
     if (path.filename().empty() || path.filename() == "." ||
@@ -28,7 +36,7 @@ inline std::filesystem::path ValidatePath(const std::filesystem::path& path,
   }
   const auto mismatch = std::ranges::mismatch(root, resolved);
   if (mismatch.in1 != root.end()) {
-    throw std::runtime_error("path must be inside the working directory");
+    throw std::runtime_error("path must be inside the allowed directory");
   }
   return resolved;
 }

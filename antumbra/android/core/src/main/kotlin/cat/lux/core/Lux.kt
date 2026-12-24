@@ -1,13 +1,10 @@
 package cat.lux.core
 
-object Lux {
-    init {
-        System.loadLibrary("lux")
-    }
+public object Lux {
+    @JvmStatic
+    public fun apiVersion(): Int = LuxNative.apiVersion()
 
     @JvmStatic
-    fun apiVersion(): Int = nativeApiVersion()
-
-    @JvmStatic
-    private external fun nativeApiVersion(): Int
+    public fun supportsApiVersion(requested: Int): Boolean =
+        LuxNative.negotiateVersion(requested) == requested
 }

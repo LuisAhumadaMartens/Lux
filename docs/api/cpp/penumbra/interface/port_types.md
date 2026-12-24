@@ -340,6 +340,129 @@ Highlights roll off with the ITU-R BT.2390 EETF.
 \var penumbra::ToneMappingAlgorithm::kClip
 Light above the SDR peak is clipped.
 
+\enum penumbra::VideoFit
+Value of the setting `ui.video.fit`.
+
+\var penumbra::VideoFit::kContain
+The whole picture is shown inside the output box, and the rest of the box is left to the fill.
+
+\var penumbra::VideoFit::kCover
+The picture fills the output box, and what falls outside the box is cropped.
+
+\var penumbra::VideoFit::kStretch
+The picture is distorted to the output box.
+
+\enum penumbra::VideoFillMode
+Value of the setting `ui.video.fill.mode`.
+
+\var penumbra::VideoFillMode::kSolid
+The area that the picture does not cover is drawn with the fill colour.
+
+\var penumbra::VideoFillMode::kAmbient
+The area is drawn with a filtered copy of the picture where `FrameSampling` allows it, and with the fill colour otherwise. A presenter without the ambient pass draws the fill colour.
+
+\struct penumbra::VideoColour
+An 8-bit sRGB colour with straight alpha.
+
+\var uint8_t penumbra::VideoColour::red
+Red channel; zero by default.
+
+\var uint8_t penumbra::VideoColour::green
+Green channel; zero by default.
+
+\var uint8_t penumbra::VideoColour::blue
+Blue channel; zero by default.
+
+\var uint8_t penumbra::VideoColour::alpha
+Opacity; 255 by default.
+
+\fn constexpr bool penumbra::VideoColour::operator==(const VideoColour&, const VideoColour&)
+Compares the four channels.
+
+\enum penumbra::VideoFilterKind
+The built-in operations of a filter stack that act on one pixel.
+
+\var penumbra::VideoFilterKind::kBrightness
+Multiplies the colour by the amount.
+
+\var penumbra::VideoFilterKind::kContrast
+Scales the colour about mid grey by the amount.
+
+\var penumbra::VideoFilterKind::kSaturate
+Scales the distance of the colour from its luma by the amount.
+
+\var penumbra::VideoFilterKind::kTint
+Composites the tint colour over the pixel with the amount times the alpha of the tint as coverage.
+
+\var penumbra::VideoFilterKind::kOpacity
+Multiplies the alpha by the amount.
+
+\var penumbra::VideoFilterKind::kVignette
+Darkens towards the corners by the amount.
+
+\var penumbra::VideoFilterKind::kNoise
+Adds static monochrome noise whose largest offset is the amount.
+
+\struct penumbra::VideoFilterOperation
+One operation of a filter stack.
+
+\var VideoFilterKind penumbra::VideoFilterOperation::kind
+The operation; VideoFilterKind::kBrightness by default.
+
+\var float penumbra::VideoFilterOperation::amount
+The strength of the operation, in the range ADR-0070 gives for its kind; one by default.
+
+\var VideoColour penumbra::VideoFilterOperation::colour
+The tint colour; opaque black and unused for every other kind.
+
+\fn constexpr bool penumbra::VideoFilterOperation::operator==(const VideoFilterOperation&, const VideoFilterOperation&)
+Compares the kind, the amount and the colour.
+
+\var uint8_t penumbra::kMaxVideoFilterOperations
+The largest number of operations in a filter stack.
+
+\struct penumbra::VideoFilterStack
+A resolved filter stack: an optional leading blur and the operations that run after it in one pass, in list order.
+
+\var float penumbra::VideoFilterStack::blur_percent
+Standard deviation of the leading blur in hundredths of the shorter side of the target; zero for none.
+
+\var uint8_t penumbra::VideoFilterStack::operation_count
+How many entries of the operation list are in use; zero by default.
+
+\var std::array<VideoFilterOperation, kMaxVideoFilterOperations> penumbra::VideoFilterStack::operations
+The operations in list order; entries at and after the count keep their defaults.
+
+\fn constexpr bool penumbra::VideoFilterStack::operator==(const VideoFilterStack&, const VideoFilterStack&)
+Compares the blur, the count and every entry.
+
+\struct penumbra::VideoFill
+What shows where the picture does not: the resolved value of `ui.video.fill.mode` and `ui.video.fill.color`.
+
+\var VideoFillMode penumbra::VideoFill::mode
+Solid or ambient fill; VideoFillMode::kSolid by default.
+
+\var VideoColour penumbra::VideoFill::colour
+The colour of the solid fill and the fallback of the ambient fill, resolved by Umbra from the theme; opaque black until Umbra sends a value.
+
+\var VideoFilterStack penumbra::VideoFill::filter
+The stack an ambient fill applies to its copy of the picture; empty with a solid fill.
+
+\fn constexpr bool penumbra::VideoFill::operator==(const VideoFill&, const VideoFill&)
+Compares the mode, the colour and the filter stack.
+
+\enum penumbra::FrameSampling
+Whether Umbra can read the presented picture back for an ambient fill or a glass surface, for the current load.
+
+\var penumbra::FrameSampling::kNone
+The picture cannot be read back. Every protected load reports it.
+
+\var penumbra::FrameSampling::kThrottled
+The picture can be read back at a low rate only.
+
+\var penumbra::FrameSampling::kEveryFrame
+Every presented frame can be read back.
+
 \struct penumbra::DisplaySettings
 Resolved display settings that a player applies from creation and that `Player::SetDisplaySettings` replaces later.
 
@@ -354,8 +477,14 @@ Whether PQ and HLG video may be shown as HDR; HdrOutputMode::kAuto by default.
 \var ToneMappingAlgorithm penumbra::DisplaySettings::tone_mapping
 How PQ and HLG video is tone-mapped to SDR; ToneMappingAlgorithm::kBt2390 by default.
 
+\var VideoFit penumbra::DisplaySettings::fit
+How the picture sits in the output box; VideoFit::kContain by default.
+
+\var VideoFill penumbra::DisplaySettings::fill
+What shows where the picture does not; a solid opaque black by default.
+
 \fn constexpr bool penumbra::DisplaySettings::operator==(const DisplaySettings&, const DisplaySettings&)
-Compares the rate-matching and HDR policies.
+Compares the rate-matching, HDR, fit and fill policies.
 
 \enum penumbra::AudioSessionCategory
 Value of the setting `audio.session.category`.
@@ -564,6 +693,22 @@ answer that names no mode as the preferred mode alone.
 \var bool penumbra::DecodingCapability::accepts_fragments
 Whether the port accepts the stream as passed-through fragments.
 
+\struct penumbra::PlaybackRateSupport
+Playback rates that the players of a port honour, besides a rate of 0, which pauses.
+
+\var double penumbra::PlaybackRateSupport::minimum
+Lowest rate, from 0 to 1. 0.25 by default.
+
+\var double penumbra::PlaybackRateSupport::maximum
+Highest rate, at least 1. 4 by default. A port without rate control sets minimum and maximum to 1.
+
+\var double penumbra::PlaybackRateSupport::step
+Granularity of the rates between the bounds: a rate other than 1 is honoured as given when it is a whole multiple
+of the step. 0, the default, means that every rate between the bounds is honoured.
+
+\fn constexpr bool penumbra::PlaybackRateSupport::operator==(const PlaybackRateSupport&, const PlaybackRateSupport&)
+Whether two declarations are equal.
+
 \struct penumbra::PortLimits
 Limits of a port.
 
@@ -583,6 +728,9 @@ asked for. A port that sets it reports a refused start as a PortError with `kPer
 PortErrorCategory::kPlatform and RecoveryHint::kTransient, holds the clock and does not report
 PlayerState::kPresenting for that start. Umbra then holds the completions of `Play()` until the port presents.
 False by default.
+
+\var PlaybackRateSupport penumbra::PortLimits::playback_rates
+Rates that every player of the port honours. Umbra narrows the live catch-up band to them.
 
 \struct penumbra::FrameCounters
 Video frame counters of a player, reset with each generation.
@@ -626,3 +774,6 @@ Video frame counters.
 
 \var OutputConditions penumbra::PlaybackSnapshot::output
 Display size and decode overload of the video output, kept across Seek and Flush.
+
+\var FrameSampling penumbra::PlaybackSnapshot::frame_sampling
+Whether the presented picture can be read back for the current load; FrameSampling::kNone by default and for every protected load.

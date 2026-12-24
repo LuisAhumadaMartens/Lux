@@ -1,7 +1,7 @@
 # Theme folders and bundles
 
 `umbra::theme` is the first step of the resolver in [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): it
-reads a theme folder or a `.luxtheme` bundle, applies the limits and the content rules, and reports what it found.
+reads a theme folder or a `.lux` bundle, applies the limits and the content rules, and reports what it found.
 `ValidateTheme` then checks the manifest against the theme contract, `ThemeResolver` resolves the tokens, and
 `umbra/theme/projection.h` turns the resolved theme into the sections that the C ABI publishes. The headers are
 engine-internal and are not installed.
@@ -21,11 +21,16 @@ Build tooling reads a folder from a checkout that stays fixed during the read. A
 bytes. The folder reader visits only the root and its four declared subdirectories.
 
 A set of files is a map from relative path to content. A diagnostic has a severity, a rule name such as
-`theme.limit.files`, the file, the member inside the file when there is one, and a message. The reader keeps up to 100
-diagnostics, followed by one warning, `theme.diagnostics.truncated`. The return value reports validation failure even
-when the diagnostic list is full.
+`theme.limit.files`, the file, the member inside the file when there is one, and a message. A list holds up to 100
+diagnostics, followed by one warning, `theme.diagnostics.truncated`. An error found after the list is full takes the
+place of the newest warning in it, so a rejected theme always lists an error. The return value reports validation failure
+even when the diagnostic list is full.
 
 ## The bundle format
+
+A bundle file has the extension `.lux`, which stands for Lux User eXperience: it carries the whole look and feel of
+the player, from tokens and layouts to icons, fonts and animations. GitHub Linguist maps `.lux` to the Lux programming
+language, so `.gitattributes` leaves these files out of the language statistics and never converts their line endings.
 
 A bundle is one JSON document in the canonical form of [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785):
 
@@ -74,6 +79,8 @@ Folder reads, packing and unpacking validate every SVG file, including the previ
 `ReadSvgIcon` to obtain the view box and nodes in document order. Each node records its parent and validated
 attributes. Shapes carry absolute move, line, cubic, and close commands. A shape's `id` identifies its part.
 The default fill uses the current control colour. A shape or gradient stop can name a colour with `data-token`.
+`ThemeResolver` rejects a name that is not a colour token of the contract (`theme.icon.token` or
+`theme.decoration.token`), because a resolved theme could not paint it. `ReadSvgIcon` checks only the spelling.
 
 The root requires a `viewBox` with positive width and height. The reader accepts groups, paths, rectangles,
 circles, ellipses, lines, polylines, polygons, definitions, linear and radial gradients, stops, and clip paths.
@@ -87,6 +94,33 @@ clip geometry. Quadratic segments convert directly to cubics. Elliptical arcs us
 with a step size derived from the major radius to keep interpolation error below 0.01 view-box units.
 The bundle checker reports the file and either `theme.svg.invalid` or `theme.svg.limit`.
 The `airplay` and `cast` glyphs belong to the platform.
+
+## Rasterising icons
+
+`RasteriseIcon` draws a parsed icon into an 8-bit coverage bitmap of at most 1024 by 1024 pixels. It is the first
+step of the desktop coverage atlas: the renderer rasterises each icon once when a theme activates, at the physical
+size it needs. The view box maps to the bitmap with uniform scale and is centred, as `preserveAspectRatio` would.
+
+Curves flatten to polylines within 0.01 pixels. Fills sample 32 sub-scanlines per pixel row and integrate horizontal
+coverage exactly on each, so an edge that crosses a pixel contributes its covered fraction and no antialiasing filter
+is involved. Both fill rules apply, and a shape can fill, stroke or do both.
+
+A stroke has a width, butt, square or round caps, mitre, round or bevel joins, a mitre limit, a dash array and a dash
+offset. A mitre beyond the limit falls back to a bevel. Dashes follow the path length, a closed path merges its first
+and last dash, and a zero-length dash with round caps draws a dot. A dash pattern that needs more than a million
+vertices fails with `kResourceExhausted`.
+
+Linear and radial gradients use `objectBoundingBox` or `userSpaceOnUse` units, any spread method and a focal point.
+Because the bitmap holds coverage only, a gradient contributes its stop opacity and not its colour; the renderer
+tints the coverage with the token colour. A gradient in bounding-box units on a shape with an empty bounding box
+paints nothing, as in SVG.
+
+A clip path is the union of its shapes under the clip rule, in user-space or bounding-box units, and clips nest.
+Opacity on a group applies to the group as one layer. Separate shapes composite with source-over.
+
+The rasteriser is deterministic and never reads a clock or thread state. It bounds nesting, vertices and total work,
+and returns `kInvalidArgument` for out-of-range geometry or sizes and `kResourceExhausted` beyond a budget. The
+`theme_svg_fuzzer` target rasterises every icon it can read.
 
 ## Validation against the contract
 
@@ -104,7 +138,8 @@ token path. It returns false when it reports an error. A warning does not change
 | Layouts | `theme.layout.class`, `slots`, `slot`, `rest`, `region`, `item`, `control`, `unplaceable`, `limit`, `surface`, `name` and `defaults`; `theme.layout.progress` allows progress once; `theme.layout.grow` allows one growing item in a row; `theme.layout.placement` requires each declared slot and the rest slot exactly once |
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
 | Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
-| Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` is a warning for each replaceable icon the theme leaves out, and `theme.icon.required` is the error that replaces it when `ValidationOptions::official` is set; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
+| Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` is a warning for each replaceable icon the theme leaves out, and `theme.icon.required` is the error that replaces it when `ValidationOptions::official` is set; `theme.icon.token` and `theme.decoration.token` reject a `data-token` that names no colour token of the contract; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
+| Fonts | `theme.font.name`, `family`, `licence`, `licence_file`, `faces`, `face`, `weight`, `style`, `ranges`, `features`, `member` and `limit` check the `fonts` section against the schema: at most two families and four faces in total, an SPDX licence expression, a licence text file with content, and face files that the theme contains; `theme.file.missing` names a missing file. |
 
 Token ranges follow the contract: opacity from 0 to 1, a layer not below 0, a dimension of at least 0 in `px` or
 `rem`, a duration of at most the contract's transition limit, cubic Bézier abscissas from 0 to 1, a font weight from 1
@@ -117,10 +152,71 @@ font, then the system font, which is always last. Setting values are checked for
 aspect ratios and the fill mode are checked against their values. The settings registry checks the remaining
 settings when the theme layer is applied.
 
-The validator checks the font family token but not the font files; those belong to a later issue of the theming programme. Animations are
-checked as described in the next section. Colour mapping and contrast are checked by the resolver described below. The test corpus in
+The validator checks the font family token and the `fonts` section; the font files are checked as described under Fonts, and
+animations as described under Animations. Colour mapping and contrast are checked by the resolver described below. The test corpus in
 `tools/design/theme_contract_cases.json` also drives the validator: every case the schema accepts must produce no
 error, apart from a layout that declares a rest slot and never places it, which the validator rejects by design.
+
+## Fonts
+
+`ValidateTheme` checks the shape of the `fonts` section. The files themselves are checked by the font sanitiser, which
+is separate because it needs the OpenType Sanitizer ([OTS](https://github.com/khaledhosny/ots)) and a theme without
+fonts never needs it. The pieces, all in `umbra::theme`:
+
+| Piece | Does |
+|-------|------|
+| `FontSanitiser` | The interface of one check-and-rewrite step. `CreateOpenTypeSanitiser()` returns the OTS-based implementation from the `umbra::theme_font_sanitiser` library, which exists when the build has the `ots` port. |
+| `LoadThemeFonts(files, sanitiser, diagnostics)` | Returns the families a runtime theme may use, each face carrying the sanitiser's output bytes and never the stored bytes. A face that fails drops its whole family with a warning that names the failing rule, and the theme still loads. A null sanitiser skips every family with the warning `font_sanitiser_unavailable`. `ThemeFonts::Keys()` is the set that `ResolveFontOrder` takes as accepted keys. |
+| `RewriteThemeFonts(files, sanitiser, mode, encoder, subsetter, diagnostics)` | Replaces each face in a set of files with the sanitiser's output. A face that fails is an error. In pack mode a non-empty `subsetter` callback first subsets each face. `.woff2` faces are written back as WOFF2 through the `encoder` callback. |
+
+A sanitiser call takes the stored bytes and a mode. The checks run in this order, and the first failure names its rule:
+
+| Order | Check | Rule |
+|-------|-------|------|
+| 1 | The face is at most 256 KiB as stored, before anything reads it. | `theme.font.size` |
+| 2 | The bytes are a TrueType, OpenType or WOFF2 font. Collections and WOFF 1 are not accepted. | `theme.font.format` |
+| 3 | The font is at most 1 MiB unpacked. For WOFF2 this is the size its header declares, which the decoder also enforces. | `theme.font.unpacked` |
+| 4 | At run time, the font has no `fpgm`, `prep` or `cvt ` table. | `theme.font.hinting` |
+| 5 | OTS accepts the font and rewrites it. Its first error message is kept. | `theme.font.sanitiser` |
+| 6 | The rewrite has at most 2048 glyphs and is at most 1 MiB. | `theme.font.glyphs`, `theme.font.unpacked` |
+| 7 | The `OS/2` table does not forbid embedding: `fsType` has neither restricted-licence (0x0002) nor bitmap-only (0x0200) set. | `theme.font.embedding` |
+| 8 | At run time, no glyph carries instructions. | `theme.font.hinting` |
+
+The pack mode, used by `lux-theme`, does not reject hinting. It drops the three tables through OTS's table action, then
+removes the instructions of every simple and composite glyph, rewrites `glyf` and `loca` in the long format, and runs
+the result through OTS again, so the stored font is the sanitiser's own output. `lux-theme check` applies the pack
+rules to a folder and the run-time rules to a `.lux` bundle, because a bundle is what a player registers. The
+stored size of all faces together is limited by `theme.limit.fonts`, and the packer reports `theme.font.size` when a
+rewritten face grows past its limit.
+
+Subsetting is the one step that needs HarfBuzz, so it sits behind the `FontSubsetter` callback and `umbra::theme`
+never links the library. `lux-theme` supplies the callback from `font_subsetter.cc`, which links HarfBuzz's subsetter
+and is the only target in the repository that does. The packer subsets each face, after the sanitiser has accepted it
+and before the sanitiser checks the result again, to the manifest's `unicodeRanges` (by default Basic Latin, Latin-1
+Supplement and General Punctuation). It keeps the layout features the family lists in `features` and always `tnum`, drops
+hinting, and keeps only the English name records that identify the font. The output of one input is the same bytes on
+every run. The checks add three rules:
+
+| Rule | Severity | Meaning |
+|------|----------|---------|
+| `theme.font.subset` | Error | HarfBuzz could not subset the face. |
+| `theme.font.ranges` | Error | A range in `unicodeRanges` ends before it starts. |
+| `theme.font.reserved_name` | Warning | The font's copyright or licence name record, or the family's `licenceFile`, declares a reserved font name and the subset still uses that name in its family, full or PostScript name. The SIL Open Font License treats subsetting as modification, so the font has to be renamed before it is packed. `--strict` turns the warning into an error. |
+| `theme.limit.fonts.official` | Error, `--strict` only | The faces of the theme total more than 128 KiB after subsetting. |
+
+The layering check keeps HarfBuzz's subsetter out of every player binary: the `forbidden` section of
+[`tools/layering/allowlist.json`](../../tools/layering/allowlist.json) fails the target-graph test when any Umbra, Penumbra or
+`lux::` target reaches `harfbuzz::harfbuzz-subset`.
+
+`font_sfnt.h` holds the small sfnt reader and writer behind these checks: the table directory of an sfnt or WOFF2 file,
+the glyph count, the embedding flags, the glyph-instruction scan and strip, and `BuildSfnt`. It reads only what the
+checks need, with every offset and length bounds-checked.
+
+OTS is built from the overlay port in [`cmake/ports/ots`](../../cmake/ports/ots), with the Graphite tables off. It is
+part of the `desktop` vcpkg feature, so `lux-theme` always has it. The `LUX_THEME_FONTS` CMake option, on by default
+for the desktop port, selects the `theme-fonts` vcpkg feature for other ports and requires the `ots` package. The
+WebAssembly build leaves it off until the size it adds is measured. Drawing the sanitised faces in the renderers belongs to later issues of the
+theming programme.
 
 ## Reading layouts
 
@@ -236,18 +332,40 @@ is then checked as a `graphic` pair, at 3:1 in all three palettes, against `colo
 control bar that the platform button sits on. The message names the member and the
 background, and a failure rejects the selection like any other contrast error.
 
+## Theme-layer settings
+
+`ResolvedTheme::settings` holds the values the theme layer of the settings registry takes from the theme: the
+manifest members `fit`, `sizing` and `aspectRatio` under the keys the contract names (`ui.video.fit`,
+`ui.size.mode` and `ui.size.aspect_ratio`), the entries of `settings`, and the `settings` overlay of the value each
+option has in the selection, which wins over the theme's own value. A member the theme leaves out has no entry, so
+the lower layers decide. `Store::ReplaceTheme` takes these entries when a theme is selected, and an integrator or
+user value outranks them key by key, as [settings](settings.md) describes.
+
+The fill keys `ui.video.fill.mode` and `ui.video.fill.color` are `required`, so `ReplaceTheme` rejects a theme that omits
+either, and `ui.video.fill.filter` is optional. The colour is a token reference or a literal colour. The component token
+`player.video.backdrop` is the reference the registry defaults to; it aliases the semantic token
+`color.surface.backdrop`, and the classic theme sets that to black, because no layer below the theme has a black of
+its own. Umbra resolves a reference against the tokens of the active selection and the palette in force, and
+hands the player an 8-bit sRGB colour for each colour token, so a palette change updates the fill at once.
+
 ## Projecting a theme
 
 `ResolvedTheme` also holds the icons: `ThemeResolver::Create` resolves every replaceable icon of the contract, from the
 theme or from the embedded set, and reads it with `ReadSvgIcon`, so a theme with an unreadable icon is not accepted
 (`theme.icon.resolve` and `theme.icon.invalid`). The icons do not depend on the selection and a snapshot shares them.
+The decorations are read and shared in the same way, and an unreadable one is `theme.decoration.invalid`.
 
-`umbra/theme/projection.h` serialises a `ResolvedTheme` into the three bodies of the theme sections of the
-[C ABI](ui-projection.md#theme-sections): `ProjectTheme` returns the palette, tokens and icons as canonical JSON, and
-`WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` is the abstract source that the UI handle of the
-C ABI holds. `MakeThemeFeed` builds the one that owns a `ThemeResolver`, selects the first palette and re-resolves the
-theme when the renderer reports another gamut. The abstract class lives in the header so that the C ABI links no
-resolver code until a build attaches a theme.
+A snapshot also holds the theme's surfaces and filter stacks. Each colour in them follows its alias through the token
+table of the selection, so overlays and integrator overrides reach a surface, and is then mapped into the selected
+palette. A reference to a token that the selection does not define, or to a token that is not a colour, rejects the
+selection (`theme.token.alias` or `theme.colour.invalid`), so registration finds it.
+
+`umbra/theme/projection.h` serialises a `ResolvedTheme` into the five bodies of the theme sections of the
+[C ABI](ui-projection.md#theme-sections): `ProjectTheme` returns the palette, tokens, icons, animations and surfaces as
+canonical JSON, and `WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` in `umbra/theme/feed.h` is the
+abstract source that the UI handle of the C ABI and the desktop renderer hold: it selects a palette and contexts, and a
+layout for a class. `MakeThemeFeed` builds the one that owns a `ThemeResolver`, and a compiled theme gives another that
+links no resolver code.
 
 ## Default icons
 
@@ -275,14 +393,78 @@ a theme twice, or disagrees with the `id` in a manifest. It also rejects a folde
 does not list. With `--tool` it runs `lux-theme check --strict` on every listed theme and fails on any error. A
 contrast warning does not fail the check.
 
+Each official theme also has a committed bundle, `themes/<name>.lux`, which is what `lux-theme pack --strict`
+writes for the folder, and a committed compiled theme, `themes/<name>.luxc`, which is what `lux-theme compile --strict`
+writes. `check_themes.py` fails when a listed theme has no such file or a file has no listed folder, and with `--tool`
+it packs and compiles every folder again and fails when the committed bytes differ, as the generated settings and
+tokens do. `python3 tools/design/check_themes.py --tool <lux-theme> --update` rewrites both after an edit to a theme.
+
 The first official theme is `themes/classic/`. It holds the look that Lux shipped before themes, with no visual
 change: the primitive, semantic and component tokens and their five contexts in `tokens/`, one icon file for each
 replaceable icon in `icons/`, a two-row layout for desktop and mobile and a TV variant, and the settings that the
 contract marks as required. `python3 tools/design/generate_theme_icons.py` writes the icon files from
 `design/icons/icons.json`, so the embedded fallback artwork and the theme's own icons cannot differ.
 
+Two more folders carry the other layouts of the prototype. Both began as the example manifests in
+`tools/design/fixtures/` and are starting points whose looks are free to change. Their token files and icons began as
+copies of those in `themes/classic/`; the icon generator does not rewrite them.
+
+| Folder | Layouts | Look |
+|--------|---------|------|
+| `themes/inline/` | `inline` on every layout class | One row with the track between the two times. The track is hidden until the pointer comes near, and the frame follows the picture's aspect ratio |
+| `themes/edge/` | `edge` on every class and `hybrid`, the mobile default | A track flush with the bottom edge under a glass dock, chapter segments, remaining time, a 21:9 frame that the picture covers, an ambient filter, and the `accent` and `dock` options |
+
+The official icons have no named parts and the volume icons differ in shape, so `themes/edge/` animates neither the
+parts of the error icon nor a morph between volume icons, unlike the example manifest it began from. It also bundles no
+font. `official_themes_test.cc` holds the rows and items of every layout.
+
 A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
 the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
+
+## Embedding themes in the build
+
+The CMake cache variable `LUX_THEMES` holds the theme folders a build embeds. Left unset it lists the folders of
+`themes/index.json` in order, so a release carries every official theme. The first folder is the build's default
+theme, which a UI selects when `ui.theme.id` is empty. Setting it to another list replaces the official themes. An
+empty list fails configuration when `LUX_BUILD_UI` is on, because a target with a renderer needs a theme.
+
+`lux_embed_themes` in `cmake/LuxThemes.cmake` turns the list into the static library `umbra::embedded_themes`. A player
+embeds [compiled themes](compiled-and-runtime-themes.md), not bundles. The build takes the committed `.luxc` file of an
+official folder as it is, so an ordinary build runs no tool. Any other folder is compiled at build time with
+`lux-theme compile`; a cross build passes a host copy as `LUX_THEME_TOOL`, and a configuration that has no tool fails
+with that advice. A folder with no `theme.json` or no `id`, or two folders with one `id`, fail configuration. The
+library holds one byte array for each theme and `EmbeddedThemes()` returns the identifiers and bytes in list order.
+
+`ThemeLibrary` in `umbra/theme/library.h` takes those entries with `AddEmbedded`, keeps their order and reports each
+as `PublisherState::kEmbedded`. `Open` reads the compiled theme, chooses the variant that the option entries and the
+palette name, and returns a `ThemeFeed`. Option entries are accepted and refused by the same rules as in the resolver.
+An empty identifier opens the default theme. An unknown identifier gives `theme.library.unknown`, a repeated or empty
+entry `theme.library.embedded`, data that cannot be read `theme.library.compiled`, and a refused selection returns its
+diagnostics. `lux_ui_create` opens the theme that `ui.theme.id` and `ui.theme.options` name, and fails with
+`LUX_STATUS_INVALID_ARGUMENT` when the build does not embed it.
+
+## Release assets
+
+Publishing a GitHub release starts `.github/workflows/release-themes.yml`, which attaches these files to it:
+
+| Asset | Contents |
+|-------|----------|
+| `<id>-<version>.lux` | One for each theme of `themes/index.json`, named from the `id` and `version` of its manifest. |
+| `lux-theme-linux-x64.tar.gz`, `lux-theme-macos-arm64.tar.gz` | The host tool, the licence of Lux and the licence of each third-party library on its link line. |
+| `theme-assets.sha256` | The SHA-256 digest of every file above, in the format that `sha256sum --check` reads. |
+
+A bundle asset is the committed `themes/<folder>.lux`, byte for byte. Before anything is attached,
+`tools/design/theme_release.py` packs and compiles every folder again with `--strict`, compares the results with the
+committed bundle and compiled theme, runs `lux-theme check --strict` on every asset and fails if a file is missing or
+unexpected. The bundles are not signed; signing starts at Lux 1.0.
+
+The host tools are built from the tagged commit. The Linux one is built on Ubuntu 26.04 with the C++ and GCC runtime
+libraries linked in, so it needs the C library of that release or a compatible later one. There is no Windows host
+tool, because Lux has no Windows desktop port to build it from.
+
+A pull request or a push to `main` that changes the workflow or the script does a dry run, which builds and checks the
+assets and attaches nothing. A pull request builds the macOS tool only with the `full-ci` label. A maintainer can also
+start a dry run by hand on any branch or tag, and it leaves the files in the `theme-release` workflow artefact.
 
 ## Limits
 
@@ -335,10 +517,23 @@ tests.
 ## Tests
 
 `umbra_theme_unittests` and the `Json` tests of `umbra_base_unittests` cover each limit at the limit and one past it,
-each path and file rule, round trips, canonical output, and a folder on disk. The manifest tests validate the three
+each path and file rule, round trips, canonical output, and a folder on disk. The font tests build small TrueType
+fonts in memory, validate the `fonts` section, and run the real sanitiser on them and on the Noto subsets of the caption
+tests (`umbra_theme_font_sanitiser_tests`). The manifest tests validate the three
 example manifests of the contract, each rule above, and the schema case corpus. The corpus tests read every case
 from a folder on disk, compare its diagnostics with the expected ones, and pack and unpack each valid case. The
-`lux-theme` tests run `check --json` on every case and compare the diagnostics the same way. The colour
-tests compare the mapping with reference vectors, and the resolver tests cover every rule in the sections above. The
-`theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_manifest_fuzzer` and `theme_svg_fuzzer` targets are described in
+`lux-theme` tests run `check --json` on every case and compare the diagnostics the same way, and
+`web_theme_check_wasm_test` does so for the [theme checker of the playground](../apps/web-demo.md#theme-checker). The corpus tests also
+give every case that is not an official one to `ThemeResolver::Create`, which must accept exactly the cases without
+diagnostics. The colour tests compare the mapping with reference vectors, and the resolver tests cover every rule in
+the sections above. The `theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_compiled_fuzzer`,
+`theme_font_fuzzer`, `theme_manifest_fuzzer`, `theme_resolver_fuzzer` and `theme_svg_fuzzer` targets are described in
 the [fuzz README](../../test/fuzz/README.md).
+
+The library tests in `umbra_theme_unittests` cover default selection, identifiers, rejected entries and corrupt data,
+and the compiled theme tests check every option value and palette against the resolver, the refusals and the format.
+`umbra_embedded_themes_unittests` links a library built from the classic theme and a copy of it with another
+identifier. It checks the order, that the second theme is selectable, that the embedded bytes are the committed compiled
+theme, and that the embedded theme and the committed bundle loaded with `LoadThemeBundle` give equal section bodies.
+The `lux_themes_selection.*` CTest cases run `test/build/themes/select_themes.cmake` for the default list, an explicit
+list and an empty list with and without a renderer.

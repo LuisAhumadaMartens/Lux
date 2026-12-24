@@ -71,6 +71,7 @@ struct InstanceBudget {
   size_t created = 0;
   FakePlayer* latest = nullptr;
   std::vector<absl::Status> create_failures;
+  std::vector<absl::Status> first_seek_failures;
   absl::AnyInvocable<void() noexcept> on_player_destroyed;
 };
 
@@ -345,11 +346,27 @@ class FakePort : public Port {
   void SetDeferredEndReports(bool deferred) {
     deferred_end_reports_ = deferred;
   }
+  absl::Status SetVideoOutput(void* native_window) override {
+    if (video_outputs_ == nullptr) {
+      return Port::SetVideoOutput(native_window);
+    }
+    video_outputs_->push_back(native_window);
+    return video_output_status_;
+  }
+  void RecordVideoOutputs(std::shared_ptr<std::vector<void*>> outputs) {
+    video_outputs_ = std::move(outputs);
+  }
+  void SetVideoOutputStatus(absl::Status status) {
+    video_output_status_ = std::move(status);
+  }
   void SetTruncationGuard(std::optional<TimeDelta> guard) {
     truncation_guard_ = guard;
   }
   void SetMayRefuseStart(bool may_refuse_start) {
     may_refuse_start_ = may_refuse_start;
+  }
+  void SetPlaybackRates(PlaybackRateSupport playback_rates) {
+    playback_rates_ = playback_rates;
   }
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(
       PlayerConfig config, std::shared_ptr<PlayerCallbacks> callbacks) override;
@@ -358,6 +375,9 @@ class FakePort : public Port {
   size_t ActivePlayers() const { return budget_->active; }
   void FailNextCreate(absl::Status status) {
     budget_->create_failures.push_back(std::move(status));
+  }
+  void FailNextPlayerSeek(absl::Status status) {
+    budget_->first_seek_failures.push_back(std::move(status));
   }
   void OnPlayerDestroyed(absl::AnyInvocable<void() noexcept> callback) {
     budget_->on_player_destroyed = std::move(callback);
@@ -432,6 +452,7 @@ class FakePort : public Port {
   DeviceMemorySignals device_memory_;
   std::optional<TimeDelta> truncation_guard_;
   bool may_refuse_start_ = false;
+  PlaybackRateSupport playback_rates_;
   bool deferred_end_reports_ = false;
   FakeUrlPlayerHost url_players_;
   mutable std::mutex hooks_mutex_;
@@ -439,6 +460,8 @@ class FakePort : public Port {
   size_t caption_callbacks_ = 0;
   std::shared_ptr<CryptoProvider> crypto_;
   std::shared_ptr<const SubtitleCharsetConverter> subtitle_charset_converter_;
+  std::shared_ptr<std::vector<void*>> video_outputs_;
+  absl::Status video_output_status_;
   std::shared_ptr<FakeHttpTransport> http_ =
       std::make_shared<FakeHttpTransport>();
   std::shared_ptr<FakeByteStreamProvider> byte_streams_ =

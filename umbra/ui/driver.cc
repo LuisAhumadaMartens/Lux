@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -18,6 +19,7 @@
 #include "umbra/ui/input.h"
 #include "umbra/ui/keyboard_map.h"
 #include "umbra/ui/player_menu.h"
+#include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/ui_player.h"
 #include "umbra/ui/view_model.h"
@@ -99,6 +101,7 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
     case PlayerSignal::kLoadStart:
       manual_quality_id_.clear();
       last_text_id_.clear();
+      captions_sent_ = false;
       has_sent_ = false;
       Dispatch(EngineEvent{LoadStarted{}});
       SyncMedia(player_.Sample());
@@ -107,6 +110,7 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
     case PlayerSignal::kEmptied:
       manual_quality_id_.clear();
       last_text_id_.clear();
+      captions_sent_ = false;
       has_sent_ = false;
       Dispatch(EngineEvent{SourceCleared{}});
       RefreshMenu();
@@ -134,11 +138,13 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
     case PlayerSignal::kTimeUpdate: {
       const PlayerSample sample = player_.Sample();
       SyncRanges(sample);
+      SyncPicture(sample);
       Dispatch(EngineEvent{TimeUpdate{.position_us = sample.position_us,
                                       .anchor_us = machine_.NowMicros()}});
       break;
     }
     case PlayerSignal::kDurationChange:
+    case PlayerSignal::kResize:
     case PlayerSignal::kLiveEdgeChange:
     case PlayerSignal::kVolumeChange:
       SyncMedia(player_.Sample());
@@ -269,7 +275,7 @@ void UiDriver::ApplyMenuChoice(SequencedEffect sequenced) {
       QueueHostEffect(std::move(sequenced));
       return;
   }
-  RefreshMenu();
+  RefreshMenu(true);
 }
 
 void UiDriver::QueueHostEffect(SequencedEffect sequenced) {
@@ -324,7 +330,30 @@ void UiDriver::SyncMedia(const PlayerSample& sample) {
     Dispatch(EngineEvent{RateChanged{.rate = sample.rate,
                                      .resample_ratio = sample.resample_ratio}});
   }
+  SyncPicture(sample);
   SyncRanges(sample);
+}
+
+void UiDriver::SyncPicture(const PlayerSample& sample) {
+  const bool in_break = InAdBreak(machine_.State());
+  const bool left_break = sent_picture_in_break_ && !in_break;
+  const bool ad_latch_cleared =
+      in_break && sent_picture_in_break_ && !machine_.State().picture.ad;
+  if (!sample.picture ||
+      (sent_.picture == sample.picture && !left_break && !ad_latch_cleared)) {
+    return;
+  }
+  const std::uint64_t period = sample.picture->period;
+  const bool new_period =
+      in_break ? !sent_.picture || sent_.picture->period != period
+               : sent_content_period_ != period;
+  if (!in_break) {
+    sent_content_period_ = period;
+  }
+  sent_.picture = sample.picture;
+  sent_picture_in_break_ = in_break;
+  Dispatch(EngineEvent{
+      PictureChanged{.geometry = *sample.picture, .new_period = new_period}});
 }
 
 void UiDriver::SyncRanges(const PlayerSample& sample) {
@@ -362,15 +391,22 @@ void UiDriver::ToggleCaptions() {
         last != tracks.text.end() ? *last : tracks.text.front();
     static_cast<void>(player_.SelectText(target.id));
   }
-  RefreshMenu();
+  RefreshMenu(true);
 }
 
-void UiDriver::RefreshMenu() {
+void UiDriver::RefreshMenu(bool animate_captions) {
   const TrackCatalogue tracks = player_.Tracks();
+  bool captions = false;
   for (const TextOption& option : tracks.text) {
     if (option.showing) {
       last_text_id_ = option.id;
+      captions = true;
     }
+  }
+  if (captions != captions_sent_) {
+    captions_sent_ = captions;
+    Dispatch(EngineEvent{
+        CaptionsChanged{.showing = captions, .animate = animate_captions}});
   }
   std::shared_ptr<const MenuNode> menu =
       BuildPlayerMenu(tracks, manual_quality_id_);

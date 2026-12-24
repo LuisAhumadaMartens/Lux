@@ -13,6 +13,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/interface/decoded_frame.h"
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 
 namespace penumbra::web {
@@ -106,6 +107,8 @@ struct DrawRequest {
   uint32_t frame = 0;
   int32_t display_width = 0;
   int32_t display_height = 0;
+  VideoFit fit = VideoFit::kContain;
+  VideoColour fill = {};
 };
 
 class CanvasDriverSink {

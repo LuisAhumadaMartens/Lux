@@ -3,6 +3,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -10,20 +11,15 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/layout.h"
+#include "umbra/theme/options.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
-
-struct Contexts {
-  std::string scheme = "dark";
-  bool high_contrast = false;
-  std::string density = "desktop";
-  bool reduced_motion = false;
-  bool hdr = false;
-};
 
 struct Selection {
   Contexts contexts;
@@ -38,14 +34,32 @@ struct ResolvedToken {
   std::vector<Rgba> colours;
 };
 
+enum class SurfaceKind { kNone, kSolid, kScrim, kGlass };
+
+struct ResolvedSurface {
+  SurfaceKind kind = SurfaceKind::kNone;
+  std::optional<Rgba> colour;
+  std::optional<Rgba> tint;
+  std::optional<Rgba> fallback;
+  std::string filter;
+  std::string decoration;
+};
+
+[[nodiscard]] PortFilterStack ToVideoFilterStack(
+    const ResolvedFilterStack& stack, Palette palette);
+
 struct ResolvedTheme {
   std::string id;
   Palette palette = Palette::kSrgb;
   Contexts contexts;
   std::map<std::string, std::string> options;
   std::map<std::string, ResolvedToken> tokens;
+  std::map<std::string, base::JsonValue> settings;
   std::map<std::string, ResolvedAnimation> animations;
+  std::map<std::string, ResolvedFilterStack> filters;
+  std::map<std::string, ResolvedSurface> surfaces;
   std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
+  std::shared_ptr<const std::map<std::string, SvgIcon>> decorations;
 };
 
 struct ThemeData;
@@ -66,6 +80,12 @@ class ThemeResolver {
   }
 
   [[nodiscard]] const LayoutSet& Layouts() const;
+
+  [[nodiscard]] OptionDeclarations Options() const;
+
+  [[nodiscard]] const std::vector<std::string>& Schemes() const;
+
+  [[nodiscard]] std::vector<std::string> Densities() const;
 
  private:
   explicit ThemeResolver(std::shared_ptr<const ThemeData> data)

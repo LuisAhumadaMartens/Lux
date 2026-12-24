@@ -5,6 +5,7 @@
 #include <initializer_list>
 #include <string_view>
 
+#include "umbra/theme/raster.h"
 #include "umbra/theme/svg_icon.h"
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
@@ -26,6 +27,13 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
           }
         }
       }
+    }
+    constexpr int kWidth = 24;
+    constexpr int kHeight = 16;
+    const auto bitmap = umbra::theme::RasteriseIcon(*icon, kWidth, kHeight);
+    if (bitmap.ok() &&
+        bitmap->pixels.size() != static_cast<std::size_t>(kWidth) * kHeight) {
+      std::abort();
     }
   }
   return 0;

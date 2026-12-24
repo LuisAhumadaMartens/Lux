@@ -5,9 +5,11 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
-#include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/geometry.h"
@@ -36,7 +38,7 @@ struct CaptionLayoutOptions {
 struct FrameInput {
   const umbra::ui::ViewModel* view_model = nullptr;
   const Layout* layout = nullptr;
-  const design_tokens::Tokens* tokens = nullptr;
+  const Style* style = nullptr;
   const TextShaper* shaper = nullptr;
   const StringCatalogue* catalogue = nullptr;
   std::int64_t now_us = 0;
@@ -46,6 +48,7 @@ struct FrameInput {
   Rect video_rect;
   float pixel_density = 1;
   const CaptionFonts* caption_fonts = nullptr;
+  std::span<const std::string> caption_languages;
   const std::vector<umbra::player::TextCue>* captions = nullptr;
   const std::vector<std::shared_ptr<const umbra::player::BitmapCue>>*
       caption_bitmaps = nullptr;

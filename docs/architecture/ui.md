@@ -145,7 +145,9 @@ already reduced state of the regions before it, and returns only its own region.
    is not hidden while it is pinned. It is always hidden in PiP, and any exit from PiP wakes it.
 9. **Focus.** Applies the focus intent, then hands focus to the nearest focusable control when the target stops being
    focusable, and clears focus when the chrome hides, keeping the target as the restore target. Focus moves to the
-   skip control when it becomes available in an ad break.
+   skip control when it becomes available in an ad break. When the break ends, focus returns to the control the viewer
+   was on before the break moved it, unless the viewer has chosen another control since. Skip and Learn more are never
+   returned to.
 10. **Playhead rule.** Rebases the playhead when the effective rate changes.
 11. **Value rule.** Samples the slider value text and arms its timer while playing.
 12. **Announcement rule.** Compares the previous and next state and queues announcements.
@@ -221,19 +223,61 @@ region, so a timer that was overtaken (a short stall that resolved, an auto-hide
 | `kAutoHide` | The chrome starts auto-hiding. Activity moves the deadline and arms no new timer. | Hides the chrome, or re-arms for the remaining time when the deadline moved. |
 | `kSpinner` | Entering `Loading` or `Buffering`. | Shows the spinner, so a stall shorter than `spinner_delay_ms` never flickers. |
 | `kValueText` | Playback starts and after each fire. | Samples the seek slider's value text every 5 seconds, so a screen reader does not chatter. |
+| `kLateFrame` | The host reports a late frame (`FrameLate`). Each report re-arms it and takes the newer generation. | Ends the two-second hold during which animations give way. |
 
 Tests use `Harness` (`test/umbra/ui/harness.h`), which applies `StartTimer` effects on a `FakeTickClock` and fires
 them in order as the clock advances. Nothing sleeps.
 
+## Preferred aspect ratio
+
+[ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)
+sizes the player from a preferred aspect ratio that a renderer applies when the host leaves one dimension free. The
+machine computes it and publishes it in the **size** section, which holds `active`, `mode`, `latched` and the
+`aspect_ratio` as two integers. The section's JSON is `SizeSectionToJson`; it is not yet part of the C ABI frame.
+
+The configuration comes from five settings: `ui.size.mode`, `ui.size.aspect_ratio`,
+`ui.size.dynamic.min_aspect_ratio`, `ui.size.dynamic.max_aspect_ratio` and `ui.size.dynamic.follow_ads`, carried
+in `UiConfig::size`. In `fixed` mode the preferred ratio is `ui.size.aspect_ratio` and the picture is never read.
+
+In `dynamic` mode the state keeps a **latch** for the content item and another for the current ad.
+The `PictureChanged` event carries the picture's display size, sample aspect ratio, rotation and a period number.
+The driver sends it when the sampled geometry changes, and marks it `new_period` when the period number differs
+from the last one it sent.
+
+- The latch is empty until the first usable picture. Before then the preferred ratio is `ui.size.aspect_ratio`
+  and `latched` is false.
+- A picture in a rendition switch, which keeps the period number, never changes a latch that is set.
+- A new period replaces the latch only when its ratio differs by more than 1%, so renditions of one item that
+  differ by less are the same ratio and publish nothing.
+- `LoadStarted` and `SourceCleared` clear both latches. An `AdBreakStarted` or `AdBreakEnded` clears the ad latch.
+- A picture that arrives during an ad break updates the ad latch. The content latch is untouched, and the ad
+  latch affects the preferred ratio only when `ui.size.dynamic.follow_ads` is set.
+- The driver sends the picture again on the first time update after an ad break, so a content picture that was
+  sampled during a preroll still sets the content latch.
+- The bounds clamp the latch when the ViewModel is built, so a change of bound applies at once. A minimum wider
+  than the maximum is ignored.
+- `active` is false in full screen and picture-in-picture, which ignore sizing. The ratio is unchanged.
+
+A new latch changes the section once, so its `version` is the renderer's cue for one transition of
+`motion.duration.medium`, or an immediate change under reduced motion.
+
+The player reports the picture through an internal accessor, described in
+[Picture geometry](ui-projection.md#picture-geometry). It reports the display size with the sample aspect ratio
+already applied, so the adapter sends a sample aspect ratio of 1:1, and no rotation, because no demuxer or URL player
+reports one yet. A rotation that a platform applies before it reports the size is already in the size. Applying the
+ratio in the web element and the desktop window, and adding the section to the C ABI frame, are open under #1741.
+
 ## ViewModel and snapshots
 
-`ViewModel` has six sections for renderers, each with a `version` that increases whenever the section changes: **controls**,
+`ViewModel` has six core sections for renderers, each with a `version` that increases whenever the section changes: **controls**,
 **menu**, **seek bar** (with the playhead), **focus** (target, restore target and the edges in each direction),
 **announcements** and **modes** (the playback phase, the spinner, the error panel with its catalogue code, the
 chrome, ad mode with its phase, input owner, skip owner and state, countdown and pod position, presentation, the PiP state (`suspended`, `held`, `restore`,
 `captions_mirrored`), layout direction). It holds no display text.
 Labels, value text and announcements are string keys with typed arguments. A seventh, **layout**, carries the theme's
-regions, rows and items when the configuration names one; see [Theme layouts](#theme-layouts).
+regions, rows and items when the configuration names one; see [Theme layouts](#theme-layouts). An eighth,
+**animations**, publishes the slot starts and loops of the theme; see [Animation slots](#animation-slots). A ninth, **size**,
+carries the preferred aspect ratio; see [Preferred aspect ratio](#preferred-aspect-ratio).
 
 - A step builds the next ViewModel and compares it with the published one. Nothing is published when nothing
   changed. When something changed, the machine calls the renderer's frame-request hook once, and the renderer calls
@@ -364,9 +408,84 @@ theme is active, and every rule above applies unchanged. When it is set, `umbra:
 
 `LayoutSelector` in `umbra/theme/layout.h` chooses the layout. An empty `ui.layout.<class>` selects the manifest's
 `layoutDefaults` entry for the class, whatever the key order of `layouts`. A named layout must exist and serve the class.
-A failed selection returns a diagnostic with the rule `theme.layout.select` and keeps the previous layout. The settings
-keys that feed it arrive with the theme settings layer. The layout section is not yet one of the sections the C ABI
-projects; the projection belongs to the theming programme's C ABI issue.
+A failed selection returns a diagnostic with the rule `theme.layout.select` and keeps the previous layout. The C ABI
+selects the layout when a theme attaches and again when a `ui.layout.<class>` setting changes, and publishes the result
+as the [`layout` section](ui-projection.md#layout). The theme's own settings layer is not applied yet.
+
+### Progress track, time display and idle state
+
+The theme layer sets the parameters of the progress track and the time display, and `umbra::ui` implements the
+behaviour once (ADR-0069, "Themes are a settings layer"). The **progress section** of the ViewModel carries the result
+and is not yet one of the sections the C ABI projects.
+
+- `ui.progress.rest`, `ui.progress.knob`, `ui.progress.segments` and `ui.progress.preview` pass through as parameters
+  for the renderer. `visible` says whether the track is drawn at all and `awake` says whether it takes its awake look
+  instead of the `rest` look.
+- `ui.progress.wake` decides what wakes the track. `always` keeps it awake whenever it is visible. `hover` wakes it
+  while the pointer is over it, and `proximity` while the pointer is within `ui.progress.proximity_px` logical pixels.
+  The renderer reports the distance from the pointer to the track with `PointerTrackDistance`, and `PointerLeft`
+  forgets it. A distance of zero or less means the pointer is over the track. A scrub, or focus on the seek bar, also
+  wakes the track.
+- On the mobile and television layouts no pointer hovers, so a track that wakes on `hover` or `proximity` is awake
+  whenever the controls are visible.
+- `ui.controls.idle` decides what is left when the controls hide. `hidden` hides the track with them. `progress` keeps
+  the track visible, in its resting look unless something wakes it. The track is never visible in an ad break or in
+  picture-in-picture, because the seek bar is not.
+- `ui.time.mode` is the time display's mode until the viewer clicks it. `CycleTimeMode` then moves to the entry of
+  `ui.time.toggle` after the current mode, wraps from the last entry to the first, and starts at the first entry when
+  the current mode is not in the list. An empty list makes the intent a no-op. The viewer's choice lasts until
+  `ui.time.mode` changes. Names in `ui.time.toggle` that are not time modes are ignored when the settings are read.
+
+### Animation slots
+
+`UiConfig::animated_slots` is a bit set of the slots the active theme assigns an animation to (ADR-0069, "Animation").
+The bit for a slot is `AnimationSlotBit(slot)`. It is empty by default, so a theme with no animations publishes no slot
+starts and no loops. The theme layer fills it from the resolved theme; the player never names a preset.
+
+When a reduction changes what a slot reflects, the machine appends an `AnimationStart` to `UiState::animations`. A start
+holds a sequence number, the slot, the direction, whether horizontal offsets are mirrored, the UI clock time, the control
+the slot targets and the outgoing and incoming icon tokens. The renderer plays the animation on its own clock. An
+in-between frame is never a snapshot.
+
+| Slot | Starts when | Direction |
+|------|-------------|-----------|
+| `controls.show`, `controls.hide` | The chrome becomes visible or hidden. | Forwards. |
+| `playPause` | The icon of the play control changes. | Forwards when it becomes `pause`, backwards when it becomes `play`. |
+| `volume` | The icon of the mute control changes. | Forwards, with `from` and `to`. |
+| `captionsToggle` | The driver reports captions switched by the user (`CaptionsChanged` with `animate`). | Forwards for on, backwards for off. |
+| `fullscreenToggle` | The presentation enters or leaves full screen. | Forwards entering, backwards leaving. |
+| `seek` | A step seek (`SeekSteps`) the machine accepts. | Forwards, mirrored for a backward seek. |
+| `scrub` | Scrubbing starts or ends. | Forwards starting, backwards ending. |
+| `error` | The playback region enters `Error`. | Forwards. |
+
+`loading` and `buffering` are loops. The section lists them in `loops` while the spinner shows.
+
+Starts wait in a queue of at most 32, newest kept, until the renderer has read them. Reading a snapshot marks its
+starts as delivered, and the next snapshot omits them, so each start is published once. The section's `version`
+increases only when a start arrives or a loop begins or ends.
+
+Nothing starts while the controls are hidden or the player is not visible, whether it is backgrounded
+(`AnimationEnvironmentChanged` with `visible` false) or in picture-in-picture, except `loading`, `buffering` and
+`error`; `controls.show` and `controls.hide` are the transition itself and start whenever the player is visible.
+
+Reduced motion follows `ui.motion.reduce`. With `always` or `never` the setting decides; with `platform` the machine
+uses the system preference the renderer last reported with `SystemMotionChanged`. `UiConfig::reduced_animation_slots`
+is the bit set of the slots whose theme animation has a `reduced` variant. While motion is reduced, a start or loop
+for one of those slots carries `reduced`, which asks the renderer to play the variant. Any other start carries
+`at_end`, and any other loop `static_icon`. A change applies to the next slot start; a loop that is already running
+changes at once. The announcements and the spinner state are the same with and without reduced motion.
+
+The desktop window reports the macOS preference while the setting is `platform`. The C ABI projects neither the
+animation section nor a way to report the system preference yet, so a player that uses it honours `always` and
+`never` only.
+
+The section's `give_way` flag is set under low memory, power saving or thermal pressure
+(`AnimationEnvironmentChanged`), and for two seconds after each `FrameLate`. While it is set, every start carries
+`at_end`, which asks the renderer to jump to the end state, and every loop carries `static_icon`, which asks for the
+static icon.
+
+The animation section is not yet one of the sections the C ABI projects; the projection belongs to the theming
+programme's C ABI issue.
 
 ### Right-to-left controls
 
@@ -491,7 +610,8 @@ serialiser are listed in [UI projection](ui-projection.md#tests).
 
 - **Behaviour tests** cover auto-hide, the spinner delay, the error panel, scrubbing and the seek preview, the
   playhead, frame coalescing, section versions, announcements, menus, ad mode, focus, custom controls, the keyboard
-  map and presentation.
+  map and presentation. `animation_test.cc` covers each animation slot's trigger and direction, the give-way
+  conditions, hidden controls and a theme with no animations.
 - **Golden tests** replay a scripted scenario of intents, engine events and clock advances for each of 40 states and
   compare the effects and the final snapshot, as JSON, with `test/umbra/ui/golden/<scenario>.json`. A missing golden
   is written and the test fails, so review and commit the new file. To change one on purpose, delete it and rerun.

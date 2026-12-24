@@ -57,6 +57,25 @@ PROFILES = {
         "emitter": "native_themeability",
         "options": {"directory": "antumbra/generated"},
     },
+    "kotlin": {
+        "schema": "settings/schema",
+        "emitter": "kotlin_settings",
+        "options": {
+            "path": "antumbra/generated/Settings.kt",
+            "platforms": ["android", "google_tv"],
+        },
+    },
+    "swift": {
+        "schema": "settings/schema",
+        "emitter": "swift_settings",
+        "options": {
+            "path": "tools/apple/swiftpm-consumer/Sources/LuxConsumer/"
+                    "LuxSettings.swift",
+            "cases_path": "tools/apple/swiftpm-consumer/Tests/"
+                          "LuxConsumerTests/LuxSettingsCases.swift",
+            "platforms": ["ios", "ipados", "tvos"],
+        },
+    },
     "abi": {
         "schema": "tools/settings/abi/schema.toml",
     },

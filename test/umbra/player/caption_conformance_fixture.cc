@@ -12,6 +12,7 @@
 
 #include "../codec/fixtures.h"
 #include "absl/status/status.h"
+#include "absl/time/time.h"
 #include "fake_http_transport.h"
 #include "fake_stream_provider.h"
 #include "gtest/gtest.h"
@@ -440,6 +441,19 @@ std::vector<TextCue> DecodeManifestText(
       transport->Complete(0, 200, hls_video_playlist.size());
       environment.RunUntilIdle();
     }
+    if (transport->Requests().size() != 2) {
+      ADD_FAILURE() << "Expected the HLS video segment request";
+    } else {
+      demux::test::SyntheticSpec spec;
+      spec.start = 0;
+      spec.audio = false;
+      const Bytes segment =
+          demux::test::Flatten(demux::test::BuildSynthetic(spec).packets);
+      transport->Respond(1, 200, {});
+      transport->Chunk(1, segment);
+      transport->Complete(1, 200, segment.size());
+      environment.FastForwardBy(absl::Seconds(1));
+    }
   }
   EXPECT_TRUE(resources.empty());
   EXPECT_EQ(tracks.length(), 1U);
@@ -459,8 +473,7 @@ std::vector<TextCue> DecodeManifestText(
 
 double CaptionFrameSeconds(Container container, size_t index) {
   if (container == Container::kTs) {
-    return static_cast<double>(kTsStart + kTsDelayTicks +
-                               (index * kTsFrameTicks)) /
+    return static_cast<double>(kTsDelayTicks + (index * kTsFrameTicks)) /
            90000.0;
   }
   return static_cast<double>(index * kMp4FrameMilliseconds) / 1000.0;

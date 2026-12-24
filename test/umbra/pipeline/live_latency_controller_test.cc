@@ -218,6 +218,17 @@ TEST(LiveLatencyControllerTest, QuantisesTheRateToThePortStep) {
   EXPECT_NEAR(up.rate, 1.05, 1e-9);
 }
 
+TEST(LiveLatencyControllerTest, ReachesABandEdgeThatIsAMultipleOfTheStep) {
+  LiveLatencyConfig config = BaseConfig();
+  config.min_rate = 0.9;
+  config.max_rate = 1.1;
+  config.rate_step = 0.05;
+  LiveLatencyController controller(config);
+  const LiveLatencyDecision up = controller.Update(Sample(0, 9000));
+  EXPECT_EQ(up.action, LiveLatencyAction::kSetRate);
+  EXPECT_DOUBLE_EQ(up.rate, 1.1);
+}
+
 TEST(LiveLatencyControllerTest, StaysAtNormalSpeedWhenTheStepSkipsTheBand) {
   LiveLatencyConfig config = BaseConfig();
   config.rate_step = 0.1;
@@ -225,6 +236,18 @@ TEST(LiveLatencyControllerTest, StaysAtNormalSpeedWhenTheStepSkipsTheBand) {
   const LiveLatencyDecision decision = controller.Update(Sample(0, 9000));
   EXPECT_EQ(decision.action, LiveLatencyAction::kHold);
   EXPECT_DOUBLE_EQ(decision.rate, 1.0);
+}
+
+TEST(LiveLatencyControllerTest, NeverStepsAcrossNormalSpeed) {
+  LiveLatencyConfig config = BaseConfig();
+  config.min_rate = 0.97;
+  config.max_rate = 1.03;
+  config.rate_step = 0.06;
+  LiveLatencyController slowing(config);
+  EXPECT_DOUBLE_EQ(slowing.Update(Sample(0, 3500)).rate, 1.0);
+  config.rate_step = 0.07;
+  LiveLatencyController catching_up(config);
+  EXPECT_DOUBLE_EQ(catching_up.Update(Sample(0, 4500)).rate, 1.0);
 }
 
 TEST(LiveLatencyControllerTest, UserSeekClearsTheHysteresisState) {

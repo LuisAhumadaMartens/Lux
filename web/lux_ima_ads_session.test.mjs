@@ -171,6 +171,63 @@ test("an output that committed before attaching loads at once", async () => {
   assert.equal(harness.session.state, "ready");
 });
 
+test("disabled ads load no SDK, report no aderror and leave content alone", async () => {
+  const paths = [
+    (harness) => harness.commit("mse"),
+    (harness) => harness.commit("webcodecs"),
+    (harness) => harness.player.dispatchEvent(new Event("loadedmetadata")),
+    (harness) => harness.play(),
+  ];
+  for (const reach of paths) {
+    const harness = createHarness({ settings: { "ads.enabled": false } });
+    assert.equal(harness.session.state, "waiting");
+    reach(harness);
+    harness.tap();
+    harness.play();
+    await settle();
+    assert.equal(harness.session.state, "skipped");
+    assert.equal(harness.calls.load.length, 0);
+    assert.equal(FakeAds.instances.length, 0);
+    assert.deepEqual(harness.errors(), []);
+    assert.equal(harness.adContainer.active(), false);
+  }
+});
+
+test("disabled ads load no SDK for an output that committed before attaching", async () => {
+  const harness = createHarness({ settings: { "ads.enabled": false }, committed: "mse", autoplay: true });
+  await settle();
+  assert.equal(harness.session.state, "skipped");
+  assert.equal(harness.calls.load.length, 0);
+  assert.deepEqual(harness.errors(), []);
+});
+
+test("ads.enabled takes effect on the next load in both directions", async () => {
+  const settings = { "ads.enabled": false };
+  const harness = createHarness({ settings });
+  harness.commit("mse");
+  await settle();
+  assert.equal(harness.calls.load.length, 0);
+  settings["ads.enabled"] = true;
+  harness.commit("mse");
+  await settle();
+  assert.equal(harness.calls.load.length, 0);
+  harness.player.committedOutput = null;
+  harness.player.dispatchEvent(new Event("emptied"));
+  harness.commit("mse");
+  await settle();
+  assert.equal(harness.calls.load.length, 1);
+  assert.equal(harness.session.state, "ready");
+  settings["ads.enabled"] = false;
+  harness.player.committedOutput = null;
+  harness.player.dispatchEvent(new Event("emptied"));
+  harness.commit("mse");
+  await settle();
+  assert.equal(harness.calls.load.length, 1);
+  assert.equal(FakeAds.instances[0].calls.at(-1), "destroy");
+  assert.equal(harness.session.state, "skipped");
+  assert.deepEqual(harness.errors(), []);
+});
+
 test("a WebCodecs commitment skips the SDK, reports one aderror and leaves content alone", async () => {
   const harness = createHarness();
   harness.commit("webcodecs");
@@ -215,6 +272,37 @@ test("settings reach the SDK loader and the provider", async () => {
   assert.equal(ads.options.ppid, "ppid-1");
   assert.equal(ads.options.contentPlayback, harness.player);
   assert.deepEqual(ads.options.videoElement, { video: true });
+});
+
+test("unset IMA settings give the browser language and the documented defaults", async () => {
+  const harness = createHarness({ scope: { navigator: { language: "es-ES" } } });
+  harness.commit("mse");
+  await settle();
+  const [ads] = FakeAds.instances;
+  assert.equal(ads.options.locale, "es-ES");
+  assert.equal(ads.options.ppid, "");
+  assert.equal(ads.options.vpaidMode, undefined);
+  assert.equal(ads.options.maxRedirects, undefined);
+  assert.equal(ads.options.customPlayback, false);
+});
+
+test("the VPAID, redirect and custom playback settings reach the provider inside their ranges", async () => {
+  const cases = [
+    [{ "ads.ima.vpaid_mode": "disabled", "ads.ima.max_redirects": 7, "ads.ima.custom_playback.enabled": true },
+      ["disabled", 7, true]],
+    [{ "ads.ima.vpaid_mode": "insecure", "ads.ima.max_redirects": 0 }, ["insecure", 1, false]],
+    [{ "ads.ima.vpaid_mode": "sometimes", "ads.ima.max_redirects": 99, "ads.ima.custom_playback.enabled": "yes" },
+      [undefined, 10, false]],
+    [{ "ads.ima.vpaid_mode": "enabled", "ads.ima.max_redirects": 4 }, [undefined, undefined, false]],
+  ];
+  for (const [settings, expected] of cases) {
+    const harness = createHarness({ settings, scope: {} });
+    harness.commit("mse");
+    await settle();
+    const [ads] = FakeAds.instances;
+    assert.deepEqual([ads.options.vpaidMode, ads.options.maxRedirects, ads.options.customPlayback], expected);
+    assert.equal(ads.options.locale, "");
+  }
 });
 
 test("the load timeout is clamped to its range and defaults to 5000 ms", async () => {
@@ -507,6 +595,10 @@ function createFakeIma() {
       this.listeners.get("contentPauseRequested")?.({ type: "contentPauseRequested" });
     }
 
+    setVolume(volume) {
+      log.push(`manager.volume:${volume}`);
+    }
+
     destroy() {
       log.push("manager.destroy");
     }
@@ -593,6 +685,7 @@ test("attachImaAds drives the real provider and bridge from commitment to pre-ro
   const preRoll = session.bridge.breaks.find((entry) => entry.contentStart === 0);
   assert.deepEqual(calls.at(-1), ["report", preRoll.id]);
   assert.equal(session.bridge.activeBreakId, preRoll.id);
+  assert.ok(log.indexOf("manager.volume:1") >= 0 && log.indexOf("manager.volume:1") < log.indexOf("start"));
   session.destroy();
   assert.ok(log.includes("manager.destroy"));
   assert.ok(log.includes("loader.destroy"));
@@ -724,3 +817,187 @@ test("an obstruction found by the probe becomes one adlayoutviolation naming the
   assert.equal(violation.samples, 16);
   assert.equal(harness.calls.probes[0].steps, undefined);
 });
+
+async function uiHarness(options) {
+  const harness = createHarness(options);
+  const reports = [];
+  harness.element.reportAdEvent = (event) => reports.push(event);
+  harness.commit("mse");
+  await settle();
+  const [ads] = FakeAds.instances;
+  ads.capabilities = { rendersOwnUi: true, ownsSkipControl: true };
+  ads.pause = () => ads.calls.push("pause");
+  ads.resume = () => ads.calls.push("resume");
+  ads.skip = () => ads.calls.push("skip");
+  ads.setVolume = (volume) => ads.calls.push(`volume:${volume}`);
+  return { ...harness, ads, reports, types: () => reports.map((report) => report.type) };
+}
+
+const uiEffect = (harness, kind) => harness.element.fire("uieffect", { kind });
+
+test("a linear break reports its ad events to the player UI", async () => {
+  const harness = await uiHarness();
+  const { ads } = harness;
+  ads.emit("adbreakstart", { breakId: "b" });
+  ads.emit("adstart", { podPosition: 0, podSize: 2, skipOffset: 5, skippable: true });
+  ads.emit("adprogress", { currentTime: 1.5 });
+  ads.emit("adskippablestatechange", { skippable: true });
+  ads.emit("adpause");
+  ads.emit("adresume");
+  ads.emit("adquartile", { quartile: 1 });
+  ads.emit("adbreakend", { breakId: "b" });
+  assert.deepEqual(harness.types(), [
+    "adbreakstart", "adstart", "adprogress", "adskippablestatechange", "adpause", "adresume", "adbreakend",
+  ]);
+  const start = harness.reports[1];
+  assert.equal(start.podSize, 2);
+  assert.equal(start.skipOffset, 5);
+  assert.equal(start.providerRendersUi, true);
+  assert.equal(start.providerOwnsSkip, true);
+  assert.equal(harness.reports[2].currentTime, 1.5);
+  harness.session.destroy();
+});
+
+test("an overlay creative outside a break never enters ad mode", async () => {
+  const harness = await uiHarness();
+  harness.ads.emit("adstart", { adId: "overlay" });
+  harness.ads.emit("adprogress", { currentTime: 1 });
+  harness.ads.emit("adbreakend");
+  assert.deepEqual(harness.types(), []);
+  harness.session.destroy();
+});
+
+test("UI ad effects drive the provider only during a break", async () => {
+  const harness = await uiHarness();
+  const { ads } = harness;
+  uiEffect(harness, 7);
+  assert.equal(ads.calls.includes("pause"), false);
+  ads.emit("adbreakstart");
+  uiEffect(harness, 7);
+  uiEffect(harness, 8);
+  uiEffect(harness, 4);
+  uiEffect(harness, 0);
+  assert.deepEqual(ads.calls.filter((call) => ["pause", "resume", "skip"].includes(call)), ["pause", "resume", "skip"]);
+  ads.emit("adbreakend");
+  uiEffect(harness, 7);
+  assert.equal(ads.calls.filter((call) => call === "pause").length, 1);
+  harness.session.destroy();
+});
+
+async function focusHarness() {
+  const harness = await uiHarness();
+  const focus = { handed: [], returned: 0, moved: 0, accepts: true };
+  harness.ads.focus = () => {
+    focus.moved += 1;
+    return true;
+  };
+  harness.element.handFocusToAd = (move, { requested }) => {
+    focus.handed.push(requested);
+    return focus.accepts && move();
+  };
+  harness.element.returnFocusFromAd = () => {
+    focus.returned += 1;
+  };
+  const request = () => {
+    const event = new CustomEvent("adfocusrequest", { cancelable: true });
+    harness.element.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const skippable = (value = true) => harness.ads.emit("adskippablestatechange", { skippable: value });
+  return { ...harness, focus, request, skippable };
+}
+
+test("focus moves to the SDK UI once when an ad becomes skippable and returns afterwards", async () => {
+  const { ads, focus, session, skippable } = await focusHarness();
+  ads.emit("adbreakstart");
+  ads.emit("adstart");
+  skippable(false);
+  assert.deepEqual(focus.handed, []);
+  skippable();
+  skippable();
+  assert.deepEqual(focus.handed, [false]);
+  assert.equal(focus.moved, 1);
+  for (const type of ["adskip", "adcomplete", "adbreakend"]) {
+    const before = focus.returned;
+    ads.emit(type);
+    assert.equal(focus.returned, before + 1, type);
+  }
+  ads.emit("adbreakstart");
+  ads.emit("adstart");
+  skippable();
+  ads.emit("adstart");
+  skippable();
+  assert.deepEqual(focus.handed, [false, false, false]);
+  session.destroy();
+});
+
+test("an ad can be asked for focus during a break", async () => {
+  const { ads, focus, session, request, skippable } = await focusHarness();
+  assert.equal(session.focusAd(), false);
+  assert.equal(request(), false);
+  ads.emit("adbreakstart");
+  ads.emit("adstart");
+  assert.equal(request(), false);
+  assert.equal(session.focusAd(), true);
+  assert.deepEqual(focus.handed, [true]);
+  skippable();
+  assert.equal(request(), true);
+  assert.deepEqual(focus.handed, [true, false, true]);
+  focus.accepts = false;
+  assert.equal(request(), false);
+  ads.emit("adbreakend");
+  assert.equal(session.focusAd(), false);
+  assert.equal(request(), false);
+  session.destroy();
+});
+
+test("an element without focus hand-off moves focus only on request", async () => {
+  const { ads, session } = await uiHarness();
+  let moved = 0;
+  ads.focus = () => {
+    moved += 1;
+    return true;
+  };
+  ads.emit("adbreakstart");
+  ads.emit("adstart");
+  ads.emit("adskippablestatechange", { skippable: true });
+  assert.equal(moved, 0);
+  assert.equal(session.focusAd(), true);
+  assert.equal(moved, 1);
+  session.destroy();
+});
+
+test("mute and volume reach the creative, from its start", async () => {
+  const harness = await uiHarness({ muted: true });
+  const { ads, player } = harness;
+  player.volume = 0.5;
+  const volumes = () => ads.calls.filter((call) => call.startsWith("volume:"));
+  player.dispatchEvent(new Event("volumechange"));
+  assert.deepEqual(volumes(), []);
+  ads.emit("adbreakstart");
+  ads.emit("adstart");
+  player.muted = false;
+  player.dispatchEvent(new Event("volumechange"));
+  player.muted = true;
+  player.dispatchEvent(new Event("volumechange"));
+  assert.deepEqual(volumes(), ["volume:0", "volume:0.5", "volume:0"]);
+  harness.session.destroy();
+});
+
+for (const [name, leave] of [
+  ["a new source", (harness) => harness.player.dispatchEvent(new Event("emptied"))],
+  ["destroy", (harness) => harness.session.destroy()],
+  ["a provider error that ends the break", (harness) => {
+    harness.ads.emit("aderror", { providerCode: "900", message: "late" });
+    harness.ads.emit("adbreakend");
+  }],
+]) {
+  test(`${name} during a break leaves ad mode once`, async () => {
+    const harness = await uiHarness();
+    harness.ads.emit("adbreakstart");
+    leave(harness);
+    assert.deepEqual(harness.types(), ["adbreakstart", "adbreakend"]);
+    harness.session.destroy();
+    assert.deepEqual(harness.types(), ["adbreakstart", "adbreakend"]);
+  });
+}

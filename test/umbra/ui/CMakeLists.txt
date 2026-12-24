@@ -10,15 +10,18 @@ lux_target_options(umbra_ui_test_support)
 lux_disable_exceptions(umbra_ui_test_support)
 
 add_executable(umbra_ui_unittests
+  animation_test.cc
   behavior_test.cc
   driver_test.cc
   fuzz_test.cc
   golden_test.cc
   layout_test.cc
   player_menu_test.cc
+  progress_test.cc
+  sizing_test.cc
   view_model_json_test.cc)
 target_link_libraries(umbra_ui_unittests PRIVATE
-  umbra::ui_test_support GTest::gtest_main)
+  umbra::ui_test_support umbra::theme GTest::gtest_main)
 target_compile_definitions(umbra_ui_unittests PRIVATE
   LUX_UI_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
   LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures")

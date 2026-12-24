@@ -24,6 +24,7 @@ extend-ignore-re = [
   "\\bColor (?:[Mm]odule|\\(colour)",
   "\\bdocumentation catalog\\b",
   '<h1 align="center">',
+  '<a id="[^"\n]*"></a>',
   'media="\(prefers-color-scheme: (?:dark|light)\)"',
   "(?m)^\\\\(?:var|fn|enum|class|struct|typedef|file|namespace|def)\\b.*$",
 ]
@@ -34,6 +35,7 @@ CLL = "CLL"
 ND = "ND"
 dialog = "dialog"
 dialogs = "dialogs"
+modeling = "modeling"
 optimizes = "optimizes"
 sanitizer = "sanitizer"
 sanitizers = "sanitizers"

@@ -54,6 +54,7 @@
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
 #include "umbra/player/tracks.h"
+#include "umbra/player/video_fill.h"
 #include "umbra/settings/platform.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
@@ -288,6 +289,177 @@ TEST_F(PlayerTest, HdrDisplaySettingsApplyAtTheNextLoad) {
             penumbra::ToneMappingAlgorithm::kClip);
   EXPECT_EQ(Fake()->Config().display.rate_match,
             penumbra::DisplayRateMatch::kOff);
+}
+
+TEST_F(PlayerTest, VideoFitAppliesAtLoadAndWhilePlaying) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fit", std::string("cover"))
+                     .has_value());
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.fit, penumbra::VideoFit::kCover);
+  EXPECT_TRUE(Fake()->DisplayUpdates().empty());
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fit", std::string("stretch"))
+                     .has_value());
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 1U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fit, penumbra::VideoFit::kStretch);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().tone_mapping,
+            penumbra::ToneMappingAlgorithm::kBt2390);
+
+  SetSrc("https://example.test/b.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.fit, penumbra::VideoFit::kStretch);
+}
+
+TEST_F(PlayerTest, VideoFillAppliesAtLoadAndWhilePlaying) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.color", std::string("#336699"))
+                     .has_value());
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.fill.mode,
+            penumbra::VideoFillMode::kSolid);
+  EXPECT_EQ(Fake()->Config().display.fill.colour,
+            (penumbra::VideoColour{
+                .red = 0x33, .green = 0x66, .blue = 0x99, .alpha = 255}));
+  EXPECT_TRUE(Fake()->DisplayUpdates().empty());
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.color", std::string("#ff000080"))
+                     .has_value());
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.mode", std::string("ambient"))
+                     .has_value());
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 1U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kAmbient);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.colour,
+            (penumbra::VideoColour{
+                .red = 255, .green = 0, .blue = 0, .alpha = 0x80}));
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fit, penumbra::VideoFit::kContain);
+}
+
+TEST_F(PlayerTest, ATokenFillFollowsTheColourTokensTheThemeShares) {
+  Create();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.fill.colour, penumbra::VideoColour{});
+
+  const penumbra::VideoColour teal{
+      .red = 0, .green = 128, .blue = 128, .alpha = 255};
+  Do([&] {
+    internal::SetThemePaint(
+        *player_,
+        {.colours = {{"player.video.backdrop", teal}}, .ambient_filters = {}});
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 1U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.colour, teal);
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.color", std::string("{color.other}"))
+                     .has_value());
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 2U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.colour,
+            penumbra::VideoColour{});
+}
+
+TEST_F(PlayerTest, AnAmbientFillGivesWayToReducedDecoration) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.mode", std::string("ambient"))
+                     .has_value());
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.fill.mode,
+            penumbra::VideoFillMode::kAmbient);
+
+  Do([&] { internal::SetDecorationReduced(*player_, true); });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 1U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kSolid);
+
+  Do([&] { internal::SetDecorationReduced(*player_, false); });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 2U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kAmbient);
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.motion.reduce", std::string("always"))
+                     .has_value());
+  });
+  ASSERT_EQ(Fake()->DisplayUpdates().size(), 3U);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kSolid);
+}
+
+TEST_F(PlayerTest, AnAmbientFillFollowsTheNamedFilterStack) {
+  Create();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  penumbra::VideoFilterStack stack;
+  stack.blur_percent = 6.0F;
+  Do([&] {
+    internal::SetThemePaint(
+        *player_, {.colours = {}, .ambient_filters = {{"ambient", stack}}});
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.mode", std::string("ambient"))
+                     .has_value());
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.filter", std::string("ambient"))
+                     .has_value());
+  });
+  ASSERT_FALSE(Fake()->DisplayUpdates().empty());
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kAmbient);
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.filter, stack);
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.filter", std::string("missing"))
+                     .has_value());
+  });
+  EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kSolid);
+}
+
+TEST_F(PlayerTest, TheLowMemoryProfileKeepsTheFillSolid) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("perf.profile", std::string("low_memory"))
+                     .has_value());
+    ASSERT_FALSE(player_->settings()
+                     .Set("ui.video.fill.mode", std::string("ambient"))
+                     .has_value());
+  });
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().display.fill.mode,
+            penumbra::VideoFillMode::kSolid);
 }
 
 TEST_F(PlayerTest, FramesTheRendererDroppedReachTheStatistics) {
@@ -1257,6 +1429,8 @@ TEST_F(PlayerTest,
   SetSrc("https://example.test/live.m3u8");
   DescribeLive(*source_);
   Open();
+  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  const penumbra::MediaTime join = Fake()->Seeks().front();
   Preroll();
   StartPlayback();
   PortState(PlayerState::kPresenting);
@@ -1267,7 +1441,7 @@ TEST_F(PlayerTest,
   });
   Dispatch();
   EXPECT_TRUE(warnings.empty());
-  EXPECT_TRUE(Fake()->Seeks().empty());
+  EXPECT_EQ(Fake()->Seeks(), std::vector<penumbra::MediaTime>{join});
   Do([&] { EXPECT_FALSE(player_->is_at_live_edge()); });
 
   StartPlayback();
@@ -1275,7 +1449,7 @@ TEST_F(PlayerTest,
   ASSERT_EQ(warnings.size(), 1U);
   EXPECT_EQ(warnings.front().code, base::ErrorCode::kLiveBehindWindow);
   EXPECT_EQ(warnings.front().context.at("policy"), "seek_to_live");
-  ASSERT_EQ(Fake()->Seeks().size(), 1U);
+  ASSERT_EQ(Fake()->Seeks().size(), 2U);
   EXPECT_EQ(Fake()->Seeks().back(), penumbra::MediaTime::FromSeconds(54));
   Do([&] {
     EXPECT_TRUE(player_->is_at_live_edge());
@@ -2175,7 +2349,8 @@ TEST_F(PlayerTest, PublicCreateBuildsAPlayerThatResolvesSourceProviders) {
   EXPECT_EQ(player->network_state(), NetworkState::kIdle);
   EXPECT_EQ(player->CanPlayType("video/mp4"), CanPlayTypeResult::kMaybe);
 }
-#elif !defined(LUX_PLAYER_APPLE_PORT)
+#else
+#ifndef LUX_PLAYER_APPLE_PORT
 TEST_F(PlayerTest, PublicCreateWithoutAPortFailsTheLoadWithASourceError) {
   std::vector<std::function<void()>> posted;
   PlayerOptions options;
@@ -2197,6 +2372,7 @@ TEST_F(PlayerTest, PublicCreateWithoutAPortFailsTheLoadWithASourceError) {
   EXPECT_EQ(error->message().rfind("LUX-", 0), 0U);
   EXPECT_EQ(player->network_state(), NetworkState::kNoSource);
 }
+#endif
 #endif
 
 TEST_F(PlayerTest, PublicCreateAppliesLogLevelAndTraceCategories) {
@@ -2459,7 +2635,19 @@ class DefaultDesktopPlayerE2ETest
     size_t buffered_ranges = 0;
     bool has_error = false;
     std::string error_message;
+    std::vector<AudioTrack> audio_tracks;
+    std::vector<VideoTrack> video_tracks;
     run_on_sequence([&] {
+      audio_tracks = player->audio_tracks();
+      video_tracks = player->video_tracks();
+      if (audio_tracks.size() == 1) {
+        EXPECT_TRUE(player->SelectAudioTrack(audio_tracks.front().id));
+        EXPECT_FALSE(player->SelectAudioTrack("missing"));
+      }
+      if (video_tracks.size() == 1) {
+        EXPECT_TRUE(player->SelectVideoTrack(video_tracks.front().id));
+        EXPECT_FALSE(player->SelectVideoTrack("missing"));
+      }
       is_ended = player->ended();
       is_paused = player->paused();
       ready_state = player->ready_state();
@@ -2474,16 +2662,23 @@ class DefaultDesktopPlayerE2ETest
       player.reset();
     });
     EXPECT_FALSE(has_error) << error_message;
+    ASSERT_EQ(audio_tracks.size(), 1U);
+    EXPECT_TRUE(audio_tracks.front().enabled);
+    if (std::string_view(fixture_name).starts_with("packed_")) {
+      EXPECT_TRUE(video_tracks.empty());
+    } else {
+      ASSERT_EQ(video_tracks.size(), 1U);
+      EXPECT_TRUE(video_tracks.front().selected);
+      EXPECT_GT(video_tracks.front().height, 0);
+    }
     EXPECT_TRUE(ended_event) << "ready=" << static_cast<int>(ready_state)
                              << " buffered=" << buffered_ranges;
     EXPECT_TRUE(is_ended);
     EXPECT_TRUE(is_paused);
-    EXPECT_GE(duration, 0.0);
-    EXPECT_GE(final_position, 0.0);
+    EXPECT_GT(duration, 0.0);
+    EXPECT_GT(final_position, 0.0);
     EXPECT_NEAR(final_position, ended_position, 0.05);
-    if (duration > 0.0) {
-      EXPECT_NEAR(ended_position, duration, 0.05);
-    }
+    EXPECT_NEAR(ended_position, duration, 0.05);
   }
 };
 
@@ -2530,7 +2725,8 @@ TEST_F(DefaultDesktopPlayerE2ETest, PlaybackRatesReachTheHeadlessDesktopPort) {
 INSTANTIATE_TEST_SUITE_P(Formats, DefaultDesktopPlayerE2ETest,
                          ::testing::Values("progressive_faststart.mp4",
                                            "webm_vp8_vorbis.webm",
-                                           "h264_aac.ts", "packed_mp3.mp3"));
+                                           "h264_aac.ts", "h264_aac_rebased.ts",
+                                           "packed_mp3.mp3", "packed_aac.aac"));
 #endif
 
 }

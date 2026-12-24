@@ -5,6 +5,7 @@ on:
     workflows:
       - A/V synchronisation full matrix
       - Ad response drift
+      - Web ad matrix
       - Android packages
       - Apple C\+\+ probes
       - Apple HLS playback
@@ -17,6 +18,7 @@ on:
       - Dependency security scan
       - Live acceptance
       - Pages
+      - Release themes
       - Scorecard
       - Web MSE conformance
     types: [completed]

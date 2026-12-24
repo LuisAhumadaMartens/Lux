@@ -23,10 +23,12 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/default_icons.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/manifest.h"
+#include "umbra/theme/options.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
@@ -121,7 +123,17 @@ class Loader {
     data_->base_files = StringList(Member(*tokens, "base"));
     ReadContexts(*tokens);
     ReadOptions(manifest);
+    ReadSettings(manifest);
     ReadRouteControls(manifest);
+    ReadFontKeys(manifest);
+    if (const base::JsonValue::Object* filters =
+            AsObject(Member(manifest, "filters"))) {
+      data_->filters = *filters;
+    }
+    if (const base::JsonValue::Object* surfaces =
+            AsObject(Member(manifest, "surfaces"))) {
+      data_->surfaces = *surfaces;
+    }
     for (const std::string& path : AllFiles()) {
       LoadFile(path);
     }
@@ -152,6 +164,20 @@ class Loader {
     }
   }
 
+  void ReadSettings(const base::JsonValue::Object& manifest) {
+    for (const auto& [member, key] : data_->contract.member_settings) {
+      if (const base::JsonValue* value = Member(manifest, member)) {
+        data_->settings[key] = *value;
+      }
+    }
+    if (const base::JsonValue::Object* settings =
+            AsObject(Member(manifest, "settings"))) {
+      for (const base::JsonMember& setting : *settings) {
+        data_->settings[setting.key] = setting.value;
+      }
+    }
+  }
+
   void ReadOptions(const base::JsonValue::Object& manifest) {
     const base::JsonValue::Object* options =
         AsObject(Member(manifest, "options"));
@@ -175,6 +201,34 @@ class Loader {
         for (const base::JsonMember& entry : *files) {
           data.files[entry.key] = StringList(&entry.value);
         }
+      }
+      ReadOptionSettings(*body, data);
+    }
+  }
+
+  static void ReadOptionSettings(const base::JsonValue::Object& body,
+                                 OptionData& data) {
+    const base::JsonValue::Object* overlays =
+        AsObject(Member(body, "settings"));
+    if (overlays == nullptr) {
+      return;
+    }
+    for (const base::JsonMember& overlay : *overlays) {
+      const base::JsonValue::Object* values = AsObject(&overlay.value);
+      if (values == nullptr) {
+        continue;
+      }
+      for (const base::JsonMember& setting : *values) {
+        data.settings[overlay.key][setting.key] = setting.value;
+      }
+    }
+  }
+
+  void ReadFontKeys(const base::JsonValue::Object& manifest) {
+    if (const base::JsonValue::Object* fonts =
+            AsObject(Member(manifest, "fonts"))) {
+      for (const base::JsonMember& font : *fonts) {
+        data_->font_keys.insert(font.key);
       }
     }
   }
@@ -241,6 +295,17 @@ class Loader {
   bool ok_ = true;
 };
 
+OptionDeclarations Declarations(const ThemeData& data) {
+  OptionDeclarations declared;
+  for (const auto& [name, option] : data.options) {
+    declared.emplace(
+        name,
+        DeclaredOption{.values = {option.values.begin(), option.values.end()},
+                       .default_value = option.default_value});
+  }
+  return declared;
+}
+
 std::string DescribeContexts(const Contexts& contexts) {
   return absl::StrCat("scheme=", contexts.scheme,
                       " contrast=", contexts.high_contrast ? "high" : "normal",
@@ -256,6 +321,43 @@ std::string DescribeOptions(const std::map<std::string, std::string>& options) {
     entries.push_back(absl::StrCat(name, "=", value));
   }
   return absl::StrCat("options [", absl::StrJoin(entries, ", "), "]");
+}
+
+std::set<std::string> PaintTokens(const SvgIcon& icon) {
+  std::set<std::string> names;
+  for (const SvgNode& node : icon.nodes) {
+    if (const auto found = node.attributes.find("data-token");
+        found != node.attributes.end()) {
+      names.insert(found->second);
+    }
+  }
+  return names;
+}
+
+bool IsContractColour(const Contract& contract, const std::string& name) {
+  if (const auto semantic = contract.semantic_tokens.find(name);
+      semantic != contract.semantic_tokens.end()) {
+    return semantic->second == "color";
+  }
+  const auto component = contract.component_tokens.find(name);
+  return component != contract.component_tokens.end() &&
+         component->second == "color";
+}
+
+bool CheckPaintTokenNames(const Contract& contract, const SvgIcon& icon,
+                          const std::string& rule, const std::string& file,
+                          std::vector<Diagnostic>& diagnostics) {
+  bool accepted = true;
+  for (const std::string& token : PaintTokens(icon)) {
+    if (IsContractColour(contract, token)) {
+      continue;
+    }
+    Report(diagnostics, Severity::kError, rule, file, token,
+           absl::StrCat("data-token names ", token,
+                        ", which is not a colour token of the contract"));
+    accepted = false;
+  }
+  return accepted;
 }
 
 class Resolution {
@@ -314,7 +416,22 @@ class Resolution {
                            animations)) {
       return nullptr;
     }
-    return Publish(std::move(candidates), std::move(animations));
+    std::map<std::string, ResolvedFilterStack> filters;
+    std::map<std::string, ResolvedSurface> surfaces;
+    ResolveSurfaces(
+        *data_,
+        [this](const base::JsonValue& value, const std::string& member) {
+          return ColourInPalette(value, member);
+        },
+        filters, surfaces);
+    if (!ok_) {
+      return nullptr;
+    }
+    std::shared_ptr<ResolvedTheme> theme =
+        Publish(std::move(candidates), std::move(animations));
+    theme->filters = std::move(filters);
+    theme->surfaces = std::move(surfaces);
+    return theme;
   }
 
  private:
@@ -325,38 +442,9 @@ class Resolution {
   }
 
   void ReadOptions() {
-    std::map<std::string, std::string> given;
-    std::set<std::string> repeated;
-    for (const std::string& entry : selection_->options) {
-      const size_t split = entry.find('=');
-      if (split == std::string::npos || split == 0) {
-        Error(
-            "theme.option.entry", entry,
-            absl::StrCat("the option entry \"", entry, "\" is not name=value"));
-        continue;
-      }
-      const std::string name = entry.substr(0, split);
-      if (!given.emplace(name, entry.substr(split + 1)).second) {
-        repeated.insert(name);
-      }
-    }
-    for (const auto& [name, option] : data_->options) {
-      if (repeated.contains(name)) {
-        Error("theme.option.duplicate", name,
-              absl::StrCat("the option ", name, " is given more than once"));
-        continue;
-      }
-      const auto value = given.find(name);
-      if (value == given.end()) {
-        options_[name] = option.default_value;
-      } else if (option.values.contains(value->second)) {
-        options_[name] = value->second;
-      } else {
-        Error("theme.option.value", name,
-              absl::StrCat("\"", value->second,
-                           "\" is not a value of the option ", name));
-      }
-    }
+    ok_ = ChooseOptions(Declarations(*data_), selection_->options, options_,
+                        *diagnostics_) &&
+          ok_;
   }
 
   void CheckContexts() {
@@ -466,7 +554,8 @@ class Resolution {
       }
       overrides_.push_back(std::move(*parsed));
       if (const std::optional<std::string> problem = TokenValueProblem(
-              name, *type, &overrides_.back(), contract_->max_transition_ms)) {
+              name, *type, &overrides_.back(), contract_->max_transition_ms,
+              data_->font_keys)) {
         Error("theme.override.value", name, absl::StrCat(name, ": ", *problem));
         continue;
       }
@@ -613,8 +702,9 @@ class Resolution {
     if (!substituted) {
       return;
     }
-    if (const std::optional<std::string> problem = TokenValueProblem(
-            name, type, &candidate.value, contract_->max_transition_ms)) {
+    if (const std::optional<std::string> problem =
+            TokenValueProblem(name, type, &candidate.value,
+                              contract_->max_transition_ms, data_->font_keys)) {
       Error("theme.token.value", name, absl::StrCat(name, ": ", *problem));
       return;
     }
@@ -627,6 +717,21 @@ class Resolution {
       BuildShadowColours(candidate.value, name, candidate);
     }
     candidates[name] = std::move(candidate);
+  }
+
+  std::optional<Rgba> ColourInPalette(const base::JsonValue& value,
+                                      const std::string& member) {
+    references_ = 0;
+    expanding_.clear();
+    base::JsonValue substituted;
+    if (!Substitute(value, 0, substituted)) {
+      return std::nullopt;
+    }
+    const std::optional<PaletteColours> mapped = MapAll(substituted, member);
+    if (!mapped.has_value()) {
+      return std::nullopt;
+    }
+    return mapped->at(static_cast<size_t>(selection_->palette));
   }
 
   std::vector<RouteTint> ResolveRouteControls() {
@@ -671,7 +776,7 @@ class Resolution {
     const std::optional<double> amount =
         object == nullptr ? std::nullopt : AsNumber(Member(*object, "value"));
     if (TokenValueProblem(member, "dimension", &value,
-                          contract_->max_transition_ms)
+                          contract_->max_transition_ms, data_->font_keys)
             .has_value() ||
         !amount.has_value() || *amount <= 0) {
       Error("theme.route.type", member,
@@ -679,7 +784,7 @@ class Resolution {
     }
   }
 
-  std::shared_ptr<const ResolvedTheme> Publish(
+  std::shared_ptr<ResolvedTheme> Publish(
       std::map<std::string, Candidate> candidates,
       std::map<std::string, ResolvedAnimation> animations) {
     auto theme = std::make_shared<ResolvedTheme>();
@@ -689,6 +794,21 @@ class Resolution {
     theme->options = options_;
     theme->animations = std::move(animations);
     theme->icons = data_->icons;
+    theme->settings = data_->settings;
+    for (const auto& [name, value] : options_) {
+      const auto option = data_->options.find(name);
+      if (option == data_->options.end()) {
+        continue;
+      }
+      const auto overlay = option->second.settings.find(value);
+      if (overlay == option->second.settings.end()) {
+        continue;
+      }
+      for (const auto& [key, setting] : overlay->second) {
+        theme->settings[key] = setting;
+      }
+    }
+    theme->decorations = data_->decorations;
     const auto index = static_cast<size_t>(selection_->palette);
     for (auto& [name, candidate] : candidates) {
       ResolvedToken token;
@@ -724,27 +844,67 @@ bool LoadIcons(ThemeData& data, std::vector<Diagnostic>& diagnostics) {
     return false;
   }
   auto icons = std::make_shared<std::map<std::string, SvgIcon>>();
+  bool accepted = true;
   for (const auto& [name, icon] : *resolved) {
     absl::StatusOr<SvgIcon> parsed = ReadSvgIcon(icon.svg);
     if (!parsed.ok()) {
-      Report(diagnostics, Severity::kError, "theme.icon.invalid",
-             absl::StrCat("icons/", name, ".svg"), "",
+      Report(diagnostics, Severity::kError, "theme.icon.invalid", icon.file, "",
              absl::StrCat(name, ": ", parsed.status().message()));
       return false;
     }
+    accepted = CheckPaintTokenNames(data.contract, *parsed, "theme.icon.token",
+                                    icon.file, diagnostics) &&
+               accepted;
     icons->emplace(name, *std::move(parsed));
   }
   data.icons = std::move(icons);
-  return true;
+  return accepted;
+}
+
+bool LoadDecorations(ThemeData& data, const base::JsonValue::Object& manifest,
+                     std::vector<Diagnostic>& diagnostics) {
+  auto decorations = std::make_shared<std::map<std::string, SvgIcon>>();
+  bool accepted = true;
+  if (const base::JsonValue::Object* declared =
+          AsObject(Member(manifest, "decorations"))) {
+    for (const base::JsonMember& entry : *declared) {
+      const std::string* path = AsString(&entry.value);
+      const auto file =
+          path == nullptr ? data.files.end() : data.files.find(*path);
+      if (file == data.files.end()) {
+        Report(diagnostics, Severity::kError, "theme.file.missing",
+               "theme.json", absl::StrCat("/decorations/", entry.key),
+               absl::StrCat("the decoration ", entry.key, " has no file"));
+        return false;
+      }
+      absl::StatusOr<SvgIcon> parsed = ReadSvgIcon(file->second);
+      if (!parsed.ok()) {
+        Report(diagnostics, Severity::kError, "theme.decoration.invalid", *path,
+               "", absl::StrCat(entry.key, ": ", parsed.status().message()));
+        return false;
+      }
+      accepted =
+          CheckPaintTokenNames(data.contract, *parsed, "theme.decoration.token",
+                               *path, diagnostics) &&
+          accepted;
+      decorations->emplace(entry.key, *std::move(parsed));
+    }
+  }
+  data.decorations = std::move(decorations);
+  return accepted;
+}
+
+std::vector<std::string> DensitiesOf(const ThemeData& data) {
+  const auto found = data.contract.token_contexts.find("density");
+  if (found == data.contract.token_contexts.end()) {
+    return {};
+  }
+  return {found->second.begin(), found->second.end()};
 }
 
 std::vector<Contexts> EveryContext(const ThemeData& data) {
   std::vector<Contexts> all;
-  std::vector<std::string> densities;
-  if (const auto found = data.contract.token_contexts.find("density");
-      found != data.contract.token_contexts.end()) {
-    densities.assign(found->second.begin(), found->second.end());
-  }
+  const std::vector<std::string> densities = DensitiesOf(data);
   for (const std::string& scheme : data.schemes) {
     for (const bool high_contrast : {false, true}) {
       for (const std::string& density : densities) {
@@ -794,7 +954,8 @@ std::unique_ptr<ThemeResolver> ThemeResolver::Create(
                           .official = false,
                           .errors = 0};
   data->animations = ReadAnimations(context, *root);
-  if (!LoadIcons(*data, diagnostics)) {
+  const bool icons = LoadIcons(*data, diagnostics);
+  if (!LoadDecorations(*data, *root, diagnostics) || !icons) {
     return nullptr;
   }
   bool accepted = true;
@@ -818,6 +979,18 @@ std::shared_ptr<const ResolvedTheme> ThemeResolver::Resolve(
 }
 
 const LayoutSet& ThemeResolver::Layouts() const { return data_->layouts; }
+
+OptionDeclarations ThemeResolver::Options() const {
+  return Declarations(*data_);
+}
+
+const std::vector<std::string>& ThemeResolver::Schemes() const {
+  return data_->schemes;
+}
+
+std::vector<std::string> ThemeResolver::Densities() const {
+  return DensitiesOf(*data_);
+}
 
 bool ThemeResolver::Select(const Selection& selection,
                            std::vector<Diagnostic>& diagnostics) {

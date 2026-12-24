@@ -6,12 +6,14 @@ import time
 import urllib.parse
 
 PACKET_BYTES = 188
+NULL_PACKET = b"\x47\x1f\xff\x10" + b"\xff" * (PACKET_BYTES - 4)
 SEGMENT_SECONDS = 2
 HISTORY_URI = "history.ts"
 PLAYLIST_PATH = "/index.m3u8"
 MULTIVARIANT_PATH = "/master.m3u8"
 RENDITION_PLAYLIST = "index.m3u8"
 RENDITION_BANDWIDTHS = (800000, 1600000, 3200000, 6400000)
+LINK_CHUNK_BYTES = 4096
 
 
 def evidence_time_ns():
@@ -26,6 +28,54 @@ def split_rendition(path):
             and pieces[0][1:].isdigit()):
         return int(pieces[0][1:]), "/" + pieces[1]
     return 0, path
+
+
+def pad_transport_stream(content, size):
+    packets = [content[offset:offset + PACKET_BYTES]
+               for offset in range(0, len(content), PACKET_BYTES)]
+    extra = max(0, size // PACKET_BYTES - len(packets))
+    padded = []
+    added = 0
+    for index, packet in enumerate(packets):
+        padded.append(packet)
+        due = extra * (index + 1) // len(packets)
+        padded.extend([NULL_PACKET] * (due - added))
+        added = due
+    return b"".join(padded)
+
+
+class Link:
+    def __init__(self, schedule, clock=time.monotonic, sleep=time.sleep):
+        self.schedule = tuple(sorted(schedule))
+        self._clock = clock
+        self._sleep = sleep
+        self._lock = threading.Lock()
+        self._free_at = 0.0
+        self.started_at = None
+
+    def start(self):
+        self.started_at = self._clock()
+
+    def elapsed(self):
+        return 0.0 if self.started_at is None else self._clock() - self.started_at
+
+    def bits_per_second(self, elapsed):
+        rate = self.schedule[0][1]
+        for at, value in self.schedule:
+            if elapsed >= at:
+                rate = value
+        return rate
+
+    def carry(self, size, ready_at=None):
+        with self._lock:
+            start = max(self._clock() if ready_at is None else ready_at,
+                        self._free_at)
+            self._free_at = start + size * 8 / self.bits_per_second(self.elapsed())
+            until = self._free_at
+        delay = until - self._clock()
+        if delay > 0:
+            self._sleep(delay)
+        return until
 
 
 class Fault:
@@ -71,7 +121,8 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
                  can_block_reload=True, can_skip=True, faults=(),
                  block_timeout_seconds=6.0, part_hold_back_seconds=None,
                  hold_hinted_parts=False, renditions=None,
-                 rendition_reports=True):
+                 rendition_reports=True, discontinuity_every=None,
+                 link=None):
         super().__init__(("127.0.0.1", 0), _Handler)
         self.renditions = [
             [bytes(segment) for segment in rendition]
@@ -79,6 +130,8 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
                               else [segments])]
         self.multivariant = renditions is not None
         self.rendition_reports = rendition_reports
+        self.discontinuity_every = discontinuity_every
+        self.link = link
         self.segments = self.renditions[0]
         self.history_segments = history_segments
         self.parts_per_segment = parts_per_segment
@@ -126,6 +179,11 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
         with self.condition:
             self.published = min(self.total_parts(), self.published + count)
             self.condition.notify_all()
+
+    def starts_discontinuity(self, index):
+        if self.discontinuity_every is None:
+            return index == 0
+        return index % self.discontinuity_every == 0
 
     def start_pacing(self, interval_seconds):
         self._pacer = threading.Thread(
@@ -197,10 +255,10 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
         for index in range(len(segments)):
             msn = self.history_segments + index
             first = index * self.parts_per_segment
-            if index == 0:
-                lines.append("#EXT-X-DISCONTINUITY")
             if msn < skipped:
                 continue
+            if self.starts_discontinuity(index) and self.published >= first:
+                lines.append("#EXT-X-DISCONTINUITY")
             for part in range(self.parts_per_segment):
                 if first + part >= self.published:
                     break
@@ -421,4 +479,12 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        link = self.server.link
+        if link is None:
+            self.wfile.write(body)
+            return
+        ready_at = None
+        for offset in range(0, len(body), LINK_CHUNK_BYTES):
+            chunk = body[offset:offset + LINK_CHUNK_BYTES]
+            ready_at = link.carry(len(chunk), ready_at)
+            self.wfile.write(chunk)

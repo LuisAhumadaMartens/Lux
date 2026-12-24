@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <utility>
@@ -26,6 +27,25 @@ TEST_P(LifecycleConformance, LimitsReportTheCurrentApiVersion) {
   ASSERT_TRUE(limits.ok()) << limits.status();
   EXPECT_EQ(limits->api_version, kApiVersion);
   EXPECT_GE(limits->max_players, 1U);
+}
+
+TEST_P(LifecycleConformance, AcceptsTheDeclaredPlaybackRates) {
+  absl::StatusOr<PortLimits> limits;
+  Run([&] { limits = Harness().UnderTest().GetLimits(); });
+  ASSERT_TRUE(limits.ok()) << limits.status();
+  const PlaybackRateSupport rates = limits->playback_rates;
+  EXPECT_GE(rates.minimum, 0.0);
+  EXPECT_LE(rates.minimum, 1.0);
+  EXPECT_GE(rates.maximum, 1.0);
+  EXPECT_TRUE(std::isfinite(rates.maximum));
+  EXPECT_GE(rates.step, 0.0);
+  EXPECT_TRUE(std::isfinite(rates.step));
+  ASSERT_TRUE(Create().ok());
+  Run([this, rates] {
+    for (const double rate : {rates.minimum, 1.0, rates.maximum}) {
+      EXPECT_TRUE(CurrentPlayer().SetPlaybackRate(rate).ok()) << rate;
+    }
+  });
 }
 
 TEST_P(LifecycleConformance, CreatesAndDestroysAPlayerWithoutWork) {

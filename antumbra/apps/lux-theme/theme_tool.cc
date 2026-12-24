@@ -15,19 +15,26 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
+#include "font_subsetter.h"
 #include "lottie_import.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/bundle.h"
+#include "umbra/theme/check.h"
+#include "umbra/theme/compiler.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/folder.h"
+#include "umbra/theme/font_sanitiser.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
+#include "woff2_encoder.h"
 
 namespace lux::theme_tool {
 namespace {
@@ -35,10 +42,9 @@ namespace {
 namespace theme = umbra::theme;
 namespace base = umbra::base;
 
-constexpr std::string_view kContrastWarning = "theme.contrast.warning";
-constexpr std::string_view kTruncated = "theme.diagnostics.truncated";
+constexpr size_t kOfficialFontBytes = size_t{128} << 10;
 
-enum class Command { kCheck, kPack, kImportLottie };
+enum class Command { kCheck, kPack, kCompile, kImportLottie };
 
 struct Options {
   Command command = Command::kCheck;
@@ -60,15 +66,18 @@ struct Result {
 constexpr std::string_view kUsage =
     "usage: lux-theme check [--strict] [--json] <folder|bundle>\n"
     "       lux-theme pack [--strict] [--json] [-o <file>] <folder>\n"
+    "       lux-theme compile [--strict] [--json] [-o <file>] <folder|bundle>\n"
     "       lux-theme import-lottie [--json] --slot <slot>\n"
     "                               [--colour <#rrggbb>=<token>]...\n"
     "                               -o <folder> <file.json>\n"
     "\n"
-    "check validates a theme folder or a .luxtheme bundle, including the\n"
+    "check validates a theme folder or a .lux bundle, including the\n"
     "contrast of every colour pair in every context. With --strict every\n"
     "warning except a contrast warning is an error. pack writes the canonical\n"
     "bundle and prints its SHA-256 digest; without -o it writes\n"
-    "<id>-<version>.luxtheme in the current directory. With --json the result\n"
+    "<id>-<version>.lux in the current directory. compile resolves every\n"
+    "option and palette of a theme ahead of time and writes the data a player\n"
+    "embeds; without -o it writes <id>-<version>.luxc. With --json the result\n"
     "is one JSON document on standard output.\n"
     "\n"
     "import-lottie converts the shape layers of a Lottie file into the\n"
@@ -170,6 +179,8 @@ std::string MissingInput(Command command) {
       return "check needs a theme folder or bundle";
     case Command::kPack:
       return "pack needs a theme folder";
+    case Command::kCompile:
+      return "compile needs a theme folder or bundle";
     case Command::kImportLottie:
       return "import-lottie needs a Lottie file";
   }
@@ -182,6 +193,8 @@ std::optional<std::string> ParseCommand(std::string_view name,
     options.command = Command::kCheck;
   } else if (name == "pack") {
     options.command = Command::kPack;
+  } else if (name == "compile") {
+    options.command = Command::kCompile;
   } else if (name == "import-lottie") {
     options.command = Command::kImportLottie;
   } else {
@@ -295,26 +308,8 @@ std::optional<theme::ThemeFiles> Load(const std::string& input,
   return theme::UnpackBundle(*bytes, result.diagnostics);
 }
 
-void ApplyStrictness(bool strict, std::vector<theme::Diagnostic>& diagnostics) {
-  if (!strict) {
-    return;
-  }
-  for (theme::Diagnostic& diagnostic : diagnostics) {
-    if (diagnostic.severity == theme::Severity::kWarning &&
-        diagnostic.rule != kContrastWarning && diagnostic.rule != kTruncated) {
-      diagnostic.severity = theme::Severity::kError;
-    }
-  }
-}
-
-bool Accepts(const theme::ThemeFiles& files, Result& result) {
-  const theme::Contract& contract = theme::EmbeddedContract();
-  const std::unique_ptr<theme::ThemeResolver> resolver =
-      theme::ThemeResolver::Create(files, contract, result.diagnostics);
-  return resolver != nullptr;
-}
-
-std::optional<std::string> DefaultOutput(const theme::ThemeFiles& files) {
+std::optional<std::string> DefaultOutput(const theme::ThemeFiles& files,
+                                         std::string_view extension) {
   const auto manifest = files.find("theme.json");
   if (manifest == files.end()) {
     return std::nullopt;
@@ -334,7 +329,36 @@ std::optional<std::string> DefaultOutput(const theme::ThemeFiles& files) {
   if (id_text == nullptr || version_text == nullptr) {
     return std::nullopt;
   }
-  return absl::StrCat(*id_text, "-", *version_text, ".luxtheme");
+  return absl::StrCat(*id_text, "-", *version_text, extension);
+}
+
+bool IsFontFile(std::string_view path) {
+  return path.starts_with("fonts/") &&
+         (path.ends_with(".woff2") || path.ends_with(".otf") ||
+          path.ends_with(".ttf"));
+}
+
+bool SanitiseFonts(theme::ThemeFiles& files, theme::FontMode mode, bool strict,
+                   Result& result) {
+  const std::unique_ptr<theme::FontSanitiser> sanitiser =
+      theme::CreateOpenTypeSanitiser();
+  bool accepted = theme::RewriteThemeFonts(files, *sanitiser, mode, EncodeWoff2,
+                                           SubsetFont, result.diagnostics);
+  if (strict) {
+    size_t total = 0;
+    for (const auto& [path, content] : files) {
+      total += IsFontFile(path) ? content.size() : 0;
+    }
+    if (total > kOfficialFontBytes) {
+      theme::Report(result.diagnostics, theme::Severity::kError,
+                    "theme.limit.fonts.official", "", "",
+                    absl::StrCat("an official theme keeps its fonts within ",
+                                 kOfficialFontBytes, " bytes, not ", total));
+      accepted = false;
+    }
+  }
+  theme::ApplyStrictness(strict, result.diagnostics);
+  return accepted && !theme::HasErrors(result.diagnostics);
 }
 
 bool WriteFileBytes(const std::string& path, std::string_view bytes) {
@@ -347,14 +371,15 @@ bool WriteFileBytes(const std::string& path, std::string_view bytes) {
 void Pack(const Options& options, theme::ThemeFiles files,
           const Environment& env, Result& result) {
   const std::optional<std::string> name =
-      options.output.empty() ? DefaultOutput(files)
+      options.output.empty() ? DefaultOutput(files, ".lux")
                              : std::optional<std::string>(options.output);
   if (!name.has_value()) {
     Fail(result, kExitRejected, "theme.manifest.required", "theme.json",
          "the manifest has no id and version to name the bundle");
     return;
   }
-  if (!theme::NormaliseSvgFiles(files, result.diagnostics)) {
+  if (!theme::NormaliseSvgFiles(files, result.diagnostics) ||
+      !SanitiseFonts(files, theme::FontMode::kPack, options.strict, result)) {
     result.exit_code = kExitRejected;
     return;
   }
@@ -378,6 +403,57 @@ void Pack(const Options& options, theme::ThemeFiles files,
   }
   result.output = *name;
   result.digest = absl::StrCat("sha256:", *digest);
+}
+
+void AppendUnseen(std::vector<theme::Diagnostic>& all,
+                  std::vector<theme::Diagnostic> more) {
+  for (theme::Diagnostic& diagnostic : more) {
+    const bool seen =
+        std::ranges::any_of(all, [&diagnostic](const theme::Diagnostic& other) {
+          return std::tie(other.rule, other.file, other.member,
+                          other.message) ==
+                 std::tie(diagnostic.rule, diagnostic.file, diagnostic.member,
+                          diagnostic.message);
+        });
+    if (!seen) {
+      all.push_back(std::move(diagnostic));
+    }
+  }
+}
+
+void Compile(const Options& options, theme::ThemeFiles files, Result& result) {
+  const std::optional<std::string> name =
+      options.output.empty() ? DefaultOutput(files, ".luxc")
+                             : std::optional<std::string>(options.output);
+  if (!name.has_value()) {
+    Fail(result, kExitRejected, "theme.manifest.required", "theme.json",
+         "the manifest has no id and version to name the compiled theme");
+    return;
+  }
+  if (!theme::NormaliseSvgFiles(files, result.diagnostics)) {
+    result.exit_code = kExitRejected;
+    return;
+  }
+  std::vector<theme::Diagnostic> diagnostics;
+  const std::unique_ptr<theme::ThemeResolver> resolver =
+      theme::ThemeResolver::Create(std::move(files), theme::EmbeddedContract(),
+                                   diagnostics);
+  std::optional<std::string> compiled;
+  if (resolver != nullptr) {
+    compiled = theme::CompileTheme(*resolver, diagnostics);
+  }
+  AppendUnseen(result.diagnostics, std::move(diagnostics));
+  ApplyStrictness(options.strict, result.diagnostics);
+  if (!compiled.has_value() || theme::HasErrors(result.diagnostics)) {
+    result.exit_code = kExitRejected;
+    return;
+  }
+  if (!WriteFileBytes(*name, *compiled)) {
+    Fail(result, kExitUsage, "theme.output.write", *name,
+         "the compiled theme cannot be written");
+    return;
+  }
+  result.output = *name;
 }
 
 base::JsonValue Text(std::string text) {
@@ -468,14 +544,25 @@ Result Execute(const Options& options, const Environment& env) {
     }
     return result;
   }
-  const bool accepted = Accepts(*files, result);
-  ApplyStrictness(options.strict, result.diagnostics);
-  if (!accepted || theme::HasErrors(result.diagnostics)) {
+  if (!theme::CheckTheme(*files, options.strict, result.diagnostics)) {
     result.exit_code = kExitRejected;
     return result;
   }
   if (options.command == Command::kPack) {
     Pack(options, *std::move(files), env, result);
+    return result;
+  }
+  theme::ThemeFiles sanitised = *std::move(files);
+  const theme::FontMode mode =
+      std::filesystem::is_regular_file(options.input, error)
+          ? theme::FontMode::kRuntime
+          : theme::FontMode::kPack;
+  if (!SanitiseFonts(sanitised, mode, options.strict, result)) {
+    result.exit_code = kExitRejected;
+    return result;
+  }
+  if (options.command == Command::kCompile) {
+    Compile(options, std::move(sanitised), result);
   }
   return result;
 }
@@ -486,6 +573,8 @@ std::string_view CommandName(Command command) {
       return "check";
     case Command::kPack:
       return "pack";
+    case Command::kCompile:
+      return "compile";
     case Command::kImportLottie:
       return "import-lottie";
   }
@@ -511,17 +600,6 @@ size_t CountOf(const std::vector<theme::Diagnostic>& diagnostics,
 
 void PrintJson(const Options& options, const Result& result,
                std::ostream& out) {
-  base::JsonValue::Array diagnostics;
-  for (const theme::Diagnostic& diagnostic : result.diagnostics) {
-    base::JsonValue::Object entry;
-    Add(entry, "severity",
-        Text(std::string(SeverityName(diagnostic.severity))));
-    Add(entry, "rule", Text(diagnostic.rule));
-    Add(entry, "file", Text(diagnostic.file));
-    Add(entry, "member", Text(diagnostic.member));
-    Add(entry, "message", Text(diagnostic.message));
-    diagnostics.push_back(base::JsonValue{std::move(entry)});
-  }
   base::JsonValue::Object document;
   Add(document, "command", Text(std::string(CommandName(options.command))));
   Add(document, "input", Text(options.input));
@@ -531,7 +609,8 @@ void PrintJson(const Options& options, const Result& result,
       Count(CountOf(result.diagnostics, theme::Severity::kError)));
   Add(document, "warnings",
       Count(CountOf(result.diagnostics, theme::Severity::kWarning)));
-  Add(document, "diagnostics", base::JsonValue{std::move(diagnostics)});
+  Add(document, "diagnostics",
+      base::JsonValue{theme::DiagnosticsJson(result.diagnostics)});
   if (!result.output.empty()) {
     Add(document, "output", Text(result.output));
     if (!result.digest.empty()) {
@@ -567,6 +646,10 @@ void PrintText(const Options& options, const Result& result,
   if (result.output.empty()) {
     *env.out << options.input << ": accepted with " << warnings
              << " warnings\n";
+    return;
+  }
+  if (options.command == Command::kCompile) {
+    *env.out << result.output << ": written with " << warnings << " warnings\n";
     return;
   }
   if (options.command == Command::kImportLottie) {

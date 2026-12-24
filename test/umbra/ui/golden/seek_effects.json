@@ -332,7 +332,10 @@
       },
       "layout": "desktop",
       "rtl": false,
-      "control_bar_rtl": false
+      "control_bar_rtl": false,
+      "video_fit": "contain",
+      "video_fill_mode": "solid",
+      "video_fill_color": ""
     }
   }
 }

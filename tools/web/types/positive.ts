@@ -233,6 +233,7 @@ const handled: boolean = ui.dispatchKey({ key: "Tab", shiftKey: true });
 void handled;
 ui.notifyPresentation("FULLSCREEN");
 ui.reportGamut("DISPLAY_P3");
+ui.reportAdEvent({ type: "adstart", podSize: 1, skipOffset: 5, providerRendersUi: true });
 const shareId: number = ui.registerControl({ name: "share", labelKey: "control.share", iconToken: "icon.share", slot: "trailing" });
 void shareId;
 ui.registerControl({ name: "chapters", slot: LuxUiSlot.LEADING });
@@ -249,6 +250,12 @@ ui.addEventListener("frame", (event) => {
     const modes: LuxUiModesSection = ui.section("modes");
     const phase: "idle" | "loading" | "playing" | "paused" | "buffering" | "ended" | "error" = modes.phase;
     void phase;
+    const fit: "contain" | "cover" | "stretch" | undefined = modes.video_fit;
+    void fit;
+    const fillMode: "solid" | "ambient" | undefined = modes.video_fill_mode;
+    void fillMode;
+    const fillColor: string | undefined = modes.video_fill_color;
+    void fillColor;
   }
 });
 const sectionName: LuxUiSectionName = "seek_bar";
