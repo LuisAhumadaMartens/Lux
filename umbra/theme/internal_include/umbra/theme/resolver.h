@@ -17,6 +17,7 @@
 #include "umbra/theme/options.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
 
@@ -33,18 +34,6 @@ struct ResolvedToken {
   std::vector<Rgba> colours;
 };
 
-struct ResolvedFilterOperation {
-  std::string op;
-  std::map<std::string, double> parameters;
-  std::map<std::string, Rgba> colours;
-};
-
-struct ResolvedFilterStack {
-  std::string effect;
-  std::map<std::string, double> effect_parameters;
-  std::vector<ResolvedFilterOperation> operations;
-};
-
 enum class SurfaceKind { kNone, kSolid, kScrim, kGlass };
 
 struct ResolvedSurface {
@@ -55,6 +44,9 @@ struct ResolvedSurface {
   std::string filter;
   std::string decoration;
 };
+
+[[nodiscard]] PortFilterStack ToVideoFilterStack(
+    const ResolvedFilterStack& stack, Palette palette);
 
 struct ResolvedTheme {
   std::string id;

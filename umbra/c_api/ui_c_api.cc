@@ -685,7 +685,7 @@ umbra::player::internal::ColourTokens ColourTokensOf(
   return tokens;
 }
 
-void ShareColourTokens(lux_handle player, const ThemeState& theme) {
+void ShareThemePaint(lux_handle player, const ThemeState& theme) {
   if (theme.feed == nullptr) {
     return;
   }
@@ -693,8 +693,9 @@ void ShareColourTokens(lux_handle player, const ThemeState& theme) {
   if (umbra::c_api::internal::AcquirePlayer(player, &bridge) != LUX_STATUS_OK) {
     return;
   }
-  umbra::player::internal::SetColourTokens(
-      *bridge.player, ColourTokensOf(theme.feed->SrgbColours()));
+  umbra::player::internal::SetThemePaint(
+      *bridge.player, {.colours = ColourTokensOf(theme.feed->SrgbColours()),
+                       .ambient_filters = theme.feed->AmbientFilters()});
 }
 
 bool ApplyTheme(UiContext& context, umbra::theme::Palette palette,
@@ -705,7 +706,7 @@ bool ApplyTheme(UiContext& context, umbra::theme::Palette palette,
   }
   context.applied = contexts;
   PublishTheme(context.theme);
-  ShareColourTokens(context.player, context.theme);
+  ShareThemePaint(context.player, context.theme);
   return true;
 }
 
@@ -787,7 +788,7 @@ lux_status AttachUiTheme(lux_ui_handle ui,
   context->theme_layout = std::move(layout);
   context->applied = contexts;
   PublishTheme(context->theme);
-  ShareColourTokens(context->player, context->theme);
+  ShareThemePaint(context->player, context->theme);
   context->driver->SetConfig(ThemedConfig(
       *context,
       umbra::player_ui::UiConfigFromSettings(*context->source, context->layout,

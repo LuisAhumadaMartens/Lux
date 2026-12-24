@@ -25,6 +25,7 @@
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/theme/token_value.h"
+#include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
 namespace {
@@ -474,6 +475,17 @@ ThemeColours SrgbColoursOf(const ResolvedTheme& theme) {
   return colours;
 }
 
+ThemeAmbientFilters AmbientFiltersOf(const ResolvedTheme& theme) {
+  ThemeAmbientFilters filters;
+  for (const auto& [name, resolved] : theme.filters) {
+    const PortFilterStack stack = ToVideoFilterStack(resolved, theme.palette);
+    if (!stack.blur_radius_px.has_value()) {
+      filters.emplace(name, stack.filter);
+    }
+  }
+  return filters;
+}
+
 class ResolverFeed final : public ThemeFeed {
  public:
   ResolverFeed(std::unique_ptr<ThemeResolver> resolver, Selection selection)
@@ -499,6 +511,7 @@ class ResolverFeed final : public ThemeFeed {
     const std::shared_ptr<const ResolvedTheme> current = resolver_->Current();
     bodies_ = ProjectTheme(*current);
     colours_ = SrgbColoursOf(*current);
+    filters_ = AmbientFiltersOf(*current);
     return true;
   }
 
@@ -521,6 +534,10 @@ class ResolverFeed final : public ThemeFeed {
     return colours_;
   }
 
+  [[nodiscard]] const ThemeAmbientFilters& AmbientFilters() const override {
+    return filters_;
+  }
+
  private:
   std::unique_ptr<ThemeResolver> resolver_;
   Selection selection_;
@@ -528,6 +545,7 @@ class ResolverFeed final : public ThemeFeed {
   LayoutSelector layouts_;
   SectionBodies bodies_;
   ThemeColours colours_;
+  ThemeAmbientFilters filters_;
 };
 
 }
