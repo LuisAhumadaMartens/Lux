@@ -618,6 +618,9 @@ add_test(NAME conformance_evidence_playback_unittests
 add_test(NAME conformance_live_pitch_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_live_pitch.py")
+add_test(NAME conformance_vast_window_playback_unittests
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_vast_window_playback.py")
 add_test(NAME conformance_tag_labels
   COMMAND "${Python3_EXECUTABLE}" "${_assets}" check-labels
     --ctest "${CMAKE_CTEST_COMMAND}"
