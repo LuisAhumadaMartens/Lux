@@ -82,6 +82,10 @@ One `MediaSourceController` serves one engine player.
   the whole buffer. It sets the element time when every removal has settled, and not before, because a browser that
   seeks into media that is still buffered completes the seek against it and then loses that media to the removal.
   Completions of the old epoch are dropped, and so is the element time of a reset that a newer one replaced.
+- **Duration.** A timeline is applied while every queue is idle, after removing any media beyond a shorter duration.
+  Some browsers, Chrome 133 on Android among them, still start an asynchronous removal when the duration shortens,
+  including from unknown to a finite value. That update is not one the queue began, so each queue waits for it before it
+  runs anything else, and a pending `endOfStream` is sent when it finishes.
 - **Snapshots.** `loadedmetadata`, `playing`, `pause`, `waiting`, `seeking`, `seeked`, `ratechange`, `timeupdate`,
   `progress` and `ended`, and a 100 ms timer while the element advances, produce an element snapshot: the epoch, the
   `performance.now()` clock, the current time, the ready state, whether it is advancing, seeking or ended, the
