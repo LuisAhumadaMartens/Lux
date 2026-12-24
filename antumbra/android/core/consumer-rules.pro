@@ -15,3 +15,4 @@
 -keep class cat.lux.port.LuxVideoCodec { *; }
 -keep class cat.lux.port.LuxPlaceholderSurface { *; }
 -keep class cat.lux.port.LuxVsync { *; }
+-keep class cat.lux.port.LuxFrameRate { *; }

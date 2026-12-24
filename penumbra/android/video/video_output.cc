@@ -21,6 +21,23 @@ absl::Status AndroidVideoOutput::SetWindow(void* native_window) {
   return status;
 }
 
+void AndroidVideoOutput::RequestFrameRate(const FrameRateRequest& request) {
+  sequence_->Run([this, request] {
+    if (request == frame_rate_) {
+      return;
+    }
+    frame_rate_ = request;
+    Ask(window_, request);
+  });
+}
+
+void AndroidVideoOutput::Ask(const std::shared_ptr<const VideoSurface>& surface,
+                             const FrameRateRequest& request) {
+  if (surface != nullptr) {
+    platform_->RequestFrameRate(*surface, request);
+  }
+}
+
 bool AndroidVideoOutput::HasWindow() const { return window_ != nullptr; }
 
 absl::StatusOr<std::shared_ptr<const VideoSurface>>
@@ -48,6 +65,10 @@ void AndroidVideoOutput::Attach(const std::shared_ptr<SurfaceClient>& client) {
 absl::Status AndroidVideoOutput::Move(void* native_window) {
   const std::shared_ptr<const VideoSurface> previous = std::move(window_);
   window_.reset();
+  const bool requested = frame_rate_ != FrameRateRequest{};
+  if (requested) {
+    Ask(previous, FrameRateRequest{});
+  }
   absl::Status result;
   if (native_window != nullptr) {
     auto created = platform_->WindowSurface(native_window);
@@ -56,6 +77,9 @@ absl::Status AndroidVideoOutput::Move(void* native_window) {
     } else {
       result = created.status();
     }
+  }
+  if (requested) {
+    Ask(window_, frame_rate_);
   }
   const auto target = CurrentSurface();
   const std::vector<std::weak_ptr<SurfaceClient>> clients = clients_;
