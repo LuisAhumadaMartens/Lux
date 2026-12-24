@@ -890,6 +890,7 @@ class AppleWorkflowTest(unittest.TestCase):
                      "docs/architecture/apple-packaging.md", "tools/ci/classify_apple.py",
                      "tools/ci/require_apple_jobs.py", "perf/budgets.yaml",
                      "tools/perf/budgets.py",
+                     "test/umbra/player_ui/caption_golden/**",
                      ".github/workflows/apple.yml"):
             self.assertIn(path, paths)
 

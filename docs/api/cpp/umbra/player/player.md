@@ -583,13 +583,14 @@ Returns the fatal error, or an empty value when there is none.
 HTML counterpart: `error`, which is null when empty. Load() clears it.
 
 \fn std::vector<AudioTrack> umbra::player::Player::audio_tracks() const
-Returns a snapshot of this player's audio tracks in manifest order. Each entry reports its typed role, label,
-language, identifier and enabled state.
+Returns a snapshot of this player's audio tracks in manifest order, or in the file's order for a progressive
+source. Each entry reports its typed role, label, language, identifier and enabled state.
 
 HTML counterpart: `audioTracks`.
 
 \fn std::vector<VideoTrack> umbra::player::Player::video_tracks() const
-Returns a snapshot of this player's video renditions in manifest order, including height, bitrate and codec.
+Returns a snapshot of this player's video renditions in manifest order, including height, bitrate and codec. A
+progressive source lists the file's video streams with a bitrate of zero, which means unknown.
 
 HTML counterpart: `videoTracks`.
 

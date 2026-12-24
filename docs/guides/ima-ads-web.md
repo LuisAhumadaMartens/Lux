@@ -32,6 +32,8 @@ The session never loads the SDK until the engine has committed to an output:
   `bridgeImaAds`, copies the cue points to `element.cueMarkers` and requests the ads.
 - On `"webcodecs"`, the SDK is not loaded, the session reports one `aderror` with the code `ima_unavailable_on_webcodecs`
   and the content plays. Content that reports metadata with no commitment at all is treated the same way.
+- When `ads.enabled` is false, the session makes no SDK or ad request and reports no `aderror`. It moves to `skipped`
+  and the content plays. The setting is read for each load, so turning it on takes effect on the next one.
 
 `session.state` is one of `waiting`, `loading`, `requesting`, `ready`, `playing`, `skipped` and `destroyed`, and
 `statechange` fires on each change. `session.ads` and `session.bridge` are `null` until the provider exists. The session
@@ -323,6 +325,25 @@ The same file also checks the loader against the real SDK in the desktop profile
 `google.ima.settings` and change on the next load, the Skip control follows the browser language and `ads.ima.locale`,
 a blocked or silent SDK gives one `aderror` and the content starts, and tearing a break down leaves no SDK frame.
 
+It also compares each sample tag with a golden recording in `tools/site/scripts/ad-matrix-golden.json`, in every
+profile of the browser:
+
+| Sample tag | What is recorded |
+|---|---|
+| Skippable pre-roll | The break is offered for skipping, skipped and closed |
+| Linear pre-roll | The pre-roll plays through its quartiles to completion |
+| VMAP | The three cue points, then a pre-roll, a mid-roll and a post-roll |
+| Empty response | One `aderror` and no break |
+
+A recording holds the ordered Lux events, with break, ad and pod position, and the number of requests for the ad tag and
+for each tracking beacon. Every beacon is counted once. IMA fires its own beacons, so a second request for one would mean
+that Lux code had sent it too. A skipped ad's recording leaves out quartiles, which depend on when the viewer presses
+Skip. A further test checks that content resumes after a mid-roll at the position it had before the break and, where the
+content has a second audio track, with the track the viewer chose.
+
+When an IMA SDK release or a change to the provider alters a sequence, the failed comparison prints both. Check the new
+order against the [event table](#events) before you edit the recording.
+
 Chromium, Chrome and Edge play VP9 and Opus content with WebM ads; Firefox does the same. WebKit plays H.264 content
 with MP4 ads. The desktop profile runs everywhere, Chromium and Chrome add Android phone emulation, and WebKit adds
 iPhone emulation. Set `LUX_AD_MATRIX_CANARY=1` to mask the ad in the scenarios, which must fail the run, and
@@ -348,12 +369,13 @@ report per browser, which the [compatibility matrix](../../tools/compatibility/R
 
 The desktop player has no production ad caller, so the matrix has no desktop rows. Real devices wait for D-22.
 
-The golden event sequences, Safari itself, and the network-log check that Lux sends no tracking request need hosted
-browser runs. Restoring the MSE source after IMA has used the content element matters only with
-`ads.ima.custom_playback.enabled` on, and is not covered. The matrix samples hit tests and reads the access mode in
-Playwright builds, Chrome and Edge against fixture tags, and the run against Google's live sample tag only skips one
-pre-roll. The sample-tag clicks in mobile emulation and the check that the access mode reaches a live request URL need
-hosted browser runs against IMA itself ([#175](https://github.com/LuisAhumadaMartens/lux/issues/175)).
+The golden recordings do not cover Safari itself. IMA does not run on the WebCodecs path, so there is no sequence for
+it ([ADR-0075](../adr/0075-create-the-web-ima-provider-from-one-attach-call-after-the-output-commits.md)). Restoring
+the MSE source after IMA has used the content element matters only with `ads.ima.custom_playback.enabled` on, and is
+not covered. The matrix samples hit tests and reads the access mode in Playwright builds, Chrome and Edge against
+fixture tags, and the run against Google's live sample tag only skips one pre-roll. The sample-tag clicks in mobile
+emulation and the check that the access mode reaches a live request URL need hosted browser runs against IMA itself
+([#175](https://github.com/LuisAhumadaMartens/lux/issues/175)).
 
 Both iPhone custom-playback modes need a physical device, because emulation has neither Safari's element behaviour nor
 its safe areas. Run this checklist for an iPhone in Safari with `ads.ima.custom_playback.enabled` off and then on:
