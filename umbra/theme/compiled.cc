@@ -74,11 +74,15 @@ class Reader {
 };
 
 bool ReadLists(Reader& reader, std::vector<std::vector<std::uint32_t>>& lists,
-               const std::vector<size_t>& sizes, std::vector<size_t>& totals) {
+               const std::vector<size_t>& sizes, std::vector<size_t>& totals,
+               size_t max_entries) {
   lists.resize(reader.Count(4));
   totals.reserve(lists.size());
   for (std::vector<std::uint32_t>& list : lists) {
     list.resize(reader.Count(4));
+    if (list.size() > max_entries) {
+      return false;
+    }
     size_t bytes = 0;
     for (std::uint32_t& entry : list) {
       entry = reader.Number();
@@ -104,8 +108,9 @@ bool ReadBodies(Reader& reader, CompiledTheme& theme) {
   }
   std::vector<size_t> chunks;
   std::vector<size_t> bodies;
-  return ReadLists(reader, theme.chunks, fragments, chunks) &&
-         ReadLists(reader, theme.bodies, chunks, bodies);
+  return ReadLists(reader, theme.chunks, fragments, chunks,
+                   kMaxCompiledChunkFragments) &&
+         ReadLists(reader, theme.bodies, chunks, bodies, kMaxCompiledBodyBytes);
 }
 
 bool ReadAxis(Reader& reader, std::vector<std::string_view>& values) {

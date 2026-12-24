@@ -363,9 +363,9 @@ selection (`theme.token.alias` or `theme.colour.invalid`), so registration finds
 `umbra/theme/projection.h` serialises a `ResolvedTheme` into the five bodies of the theme sections of the
 [C ABI](ui-projection.md#theme-sections): `ProjectTheme` returns the palette, tokens, icons, animations and surfaces as
 canonical JSON, and `WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` in `umbra/theme/feed.h` is the
-abstract source that the UI handle of the C ABI holds: it selects a palette and contexts, and a layout for a class.
-`MakeThemeFeed` builds the one that owns a `ThemeResolver`, and a compiled theme gives another that links no resolver
-code.
+abstract source that the UI handle of the C ABI and the desktop renderer hold: it selects a palette and contexts, and a
+layout for a class. `MakeThemeFeed` builds the one that owns a `ThemeResolver`, and a compiled theme gives another that
+links no resolver code.
 
 ## Default icons
 
@@ -442,6 +442,29 @@ An empty identifier opens the default theme. An unknown identifier gives `theme.
 entry `theme.library.embedded`, data that cannot be read `theme.library.compiled`, and a refused selection returns its
 diagnostics. `lux_ui_create` opens the theme that `ui.theme.id` and `ui.theme.options` name, and fails with
 `LUX_STATUS_INVALID_ARGUMENT` when the build does not embed it.
+
+## Release assets
+
+Publishing a GitHub release starts `.github/workflows/release-themes.yml`, which attaches these files to it:
+
+| Asset | Contents |
+|-------|----------|
+| `<id>-<version>.lux` | One for each theme of `themes/index.json`, named from the `id` and `version` of its manifest. |
+| `lux-theme-linux-x64.tar.gz`, `lux-theme-macos-arm64.tar.gz` | The host tool, the licence of Lux and the licence of each third-party library on its link line. |
+| `theme-assets.sha256` | The SHA-256 digest of every file above, in the format that `sha256sum --check` reads. |
+
+A bundle asset is the committed `themes/<folder>.lux`, byte for byte. Before anything is attached,
+`tools/design/theme_release.py` packs and compiles every folder again with `--strict`, compares the results with the
+committed bundle and compiled theme, runs `lux-theme check --strict` on every asset and fails if a file is missing or
+unexpected. The bundles are not signed; signing starts at Lux 1.0.
+
+The host tools are built from the tagged commit. The Linux one is built on Ubuntu 26.04 with the C++ and GCC runtime
+libraries linked in, so it needs the C library of that release or a compatible later one. There is no Windows host
+tool, because Lux has no Windows desktop port to build it from.
+
+A pull request or a push to `main` that changes the workflow or the script does a dry run, which builds and checks the
+assets and attaches nothing. A pull request builds the macOS tool only with the `full-ci` label. A maintainer can also
+start a dry run by hand on any branch or tag, and it leaves the files in the `theme-release` workflow artefact.
 
 ## Limits
 
