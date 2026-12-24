@@ -186,6 +186,18 @@ MediaErrorCode MediaErrorFor(const base::ErrorDetail& detail) {
 
 bool SameRate(double a, double b) { return !(a < b) && !(a > b); }
 
+penumbra::PlaybackRateSupport UsablePlaybackRates(
+    const penumbra::PlaybackRateSupport& declared) {
+  const bool usable = declared.minimum >= 0.0 && declared.minimum <= 1.0 &&
+                      declared.maximum >= 1.0 &&
+                      std::isfinite(declared.maximum) && declared.step >= 0.0 &&
+                      std::isfinite(declared.step);
+  if (usable) {
+    return declared;
+  }
+  return {.minimum = 1.0, .maximum = 1.0, .step = 0.0};
+}
+
 bool SameSeekableRange(const std::optional<SeekableRange>& a,
                        const std::optional<SeekableRange>& b) {
   if (a.has_value() != b.has_value()) {
@@ -1984,6 +1996,9 @@ absl::Status PlaybackStateMachine::CreatePort() {
   applied_rate_ = 0.0;
   const auto limits = factory_.GetLimits();
   port_may_refuse_start_ = limits.ok() && limits->may_refuse_start;
+  port_playback_rates_ = limits.ok()
+                             ? UsablePlaybackRates(limits->playback_rates)
+                             : penumbra::PlaybackRateSupport{};
   port_start_confirmed_ = false;
   port_state_ = PortState::kNone;
   absl::Status status = player_->SetPlaybackRate(0.0);
@@ -3070,9 +3085,12 @@ void PlaybackStateMachine::UpdateLiveCatchUp() {
   wanted.target_latency_ms = timeline.target_latency.InMicroseconds() / 1000;
   wanted.min_latency_ms = timeline.min_latency.InMicroseconds() / 1000;
   wanted.max_latency_ms = timeline.max_latency.InMicroseconds() / 1000;
-  wanted.min_rate = timeline.min_rate;
-  wanted.max_rate = timeline.max_rate;
-  wanted.rate_supported = live_catchup_.supported;
+  wanted.min_rate = std::max(timeline.min_rate, port_playback_rates_.minimum);
+  wanted.max_rate = std::min(timeline.max_rate, port_playback_rates_.maximum);
+  wanted.rate_step = port_playback_rates_.step;
+  wanted.rate_supported =
+      live_catchup_.supported && (port_playback_rates_.minimum < 1.0 ||
+                                  port_playback_rates_.maximum > 1.0);
   if (!ValidateLiveLatencyConfig(wanted)) {
     ClearLiveCatchUp();
     return;
@@ -3081,7 +3099,8 @@ void PlaybackStateMachine::UpdateLiveCatchUp() {
     return a.target_latency_ms == b.target_latency_ms &&
            a.min_latency_ms == b.min_latency_ms &&
            a.max_latency_ms == b.max_latency_ms && a.min_rate == b.min_rate &&
-           a.max_rate == b.max_rate && a.rate_supported == b.rate_supported;
+           a.max_rate == b.max_rate && a.rate_step == b.rate_step &&
+           a.rate_supported == b.rate_supported;
   };
   if (!live_catchup_.controller.has_value() ||
       !live_catchup_.config.has_value() ||

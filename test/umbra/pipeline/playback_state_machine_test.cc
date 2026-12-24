@@ -6058,6 +6058,47 @@ TEST_F(LiveCatchUpTest, APlayheadBehindTheTargetSpeedsUpInsideTheBand) {
   EXPECT_TRUE(SeeksAfterJoin().empty());
 }
 
+TEST_F(LiveCatchUpTest, ThePortRateRangeNarrowsTheCatchUpBand) {
+  port_.SetPlaybackRates({.minimum = 0.99, .maximum = 1.01, .step = 0.0});
+  ToLivePlayingAt(10000);
+  Advance(250);
+  EXPECT_NEAR(PortRate(), 1.01, 1e-9);
+  ToLivePlayingAt(18000);
+  Advance(250);
+  EXPECT_NEAR(PortRate(), 0.99, 1e-9);
+}
+
+TEST_F(LiveCatchUpTest, TheCatchUpRateIsAWholeMultipleOfThePortStep) {
+  port_.SetPlaybackRates({.minimum = 0.25, .maximum = 4.0, .step = 0.02});
+  ToLivePlayingAt(10000);
+  Advance(250);
+  EXPECT_NEAR(PortRate(), 1.02, 1e-9);
+  ToLivePlayingAt(18000);
+  Advance(250);
+  EXPECT_NEAR(PortRate(), 0.98, 1e-9);
+}
+
+TEST_F(LiveCatchUpTest, APortWithoutRateControlOnlySeeksToLive) {
+  port_.SetPlaybackRates({.minimum = 1.0, .maximum = 1.0, .step = 0.0});
+  ToLivePlayingAt(10000);
+  Advance(250);
+  EXPECT_EQ(PortRate(), 1.0);
+  EXPECT_EQ(CatchUpRate(), 1.0);
+  EXPECT_TRUE(SeeksAfterJoin().empty());
+  ToLivePlayingAt(6000);
+  Advance(250);
+  EXPECT_EQ(SeeksAfterJoin(),
+            std::vector<MediaTime>{MediaTime::FromSeconds(14)});
+}
+
+TEST_F(LiveCatchUpTest, AnUnusableRateDeclarationCountsAsNoRateControl) {
+  port_.SetPlaybackRates({.minimum = 2.0, .maximum = 4.0, .step = 0.0});
+  ToLivePlayingAt(10000);
+  Advance(250);
+  EXPECT_EQ(PortRate(), 1.0);
+  EXPECT_EQ(CatchUpRate(), 1.0);
+}
+
 TEST_F(LiveCatchUpTest, APlayheadAheadOfTheTargetSlowsDownInsideTheBand) {
   ToLivePlayingAt(18000);
   Advance(250);
