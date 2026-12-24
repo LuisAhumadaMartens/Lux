@@ -36,6 +36,8 @@ struct ManifestTextPreferences {
 class TextTrackModeObserver {
  public:
   static void Set(TextTrack& track, std::function<void()> observer);
+  [[nodiscard]] static std::shared_ptr<const std::function<void()>> AddForList(
+      TextTrack& track, std::function<void()> observer);
 };
 
 class CeaCaptionSelection {
