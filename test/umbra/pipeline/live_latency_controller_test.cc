@@ -218,6 +218,17 @@ TEST(LiveLatencyControllerTest, QuantisesTheRateToThePortStep) {
   EXPECT_NEAR(up.rate, 1.05, 1e-9);
 }
 
+TEST(LiveLatencyControllerTest, ReachesABandEdgeThatIsAMultipleOfTheStep) {
+  LiveLatencyConfig config = BaseConfig();
+  config.min_rate = 0.9;
+  config.max_rate = 1.1;
+  config.rate_step = 0.05;
+  LiveLatencyController controller(config);
+  const LiveLatencyDecision up = controller.Update(Sample(0, 9000));
+  EXPECT_EQ(up.action, LiveLatencyAction::kSetRate);
+  EXPECT_DOUBLE_EQ(up.rate, 1.1);
+}
+
 TEST(LiveLatencyControllerTest, StaysAtNormalSpeedWhenTheStepSkipsTheBand) {
   LiveLatencyConfig config = BaseConfig();
   config.rate_step = 0.1;

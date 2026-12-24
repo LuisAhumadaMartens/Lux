@@ -19,6 +19,18 @@ since = "0.1.0"
 description = "Playback path preference on ports with a URL-player capability."
 
 [[settings]]
+key = "playback.lifecycle.pause_on_stop"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["android", "google_tv"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Pauses playback when the lifecycle that the Kotlin SDK observes stops."
+
+[[settings]]
 key = "playback.video.surface_type"
 type = "enum"
 default = "surface_view"

@@ -116,7 +116,7 @@ public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still reso
 | Job | What it checks |
 |-----|----------------|
 | `gate` | Decides from the changed paths whether the Android jobs run; `main`, the schedule and the `full-ci` label always run them |
-| `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, and an upload of the AARs and the sample APK |
+| `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the Kotlin unit tests and public API check, and an upload of the AARs and the sample APK |
 | `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator and waits for it to log the C API version from `liblux.so` |
 | `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test package of `:core`, then uploads both as the emulator inputs |
 | `android-emulator` | Runs the native and instrumented tests on every image in the matrix below, and publishes logcat, a screenshot and the test reports when a leg fails |

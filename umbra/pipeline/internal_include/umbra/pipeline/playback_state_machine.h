@@ -517,6 +517,7 @@ class PlaybackStateMachine {
   double applied_rate_ = 0.0;
   bool port_may_refuse_start_ = false;
   bool port_start_confirmed_ = false;
+  penumbra::PlaybackRateSupport port_playback_rates_;
   double volume_ = 1.0;
   bool muted_ = false;
   bool at_live_edge_ = false;

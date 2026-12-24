@@ -368,6 +368,9 @@ class FakePort : public Port {
   void SetMayRefuseStart(bool may_refuse_start) {
     may_refuse_start_ = may_refuse_start;
   }
+  void SetPlaybackRates(PlaybackRateSupport playback_rates) {
+    playback_rates_ = playback_rates;
+  }
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(
       PlayerConfig config, std::shared_ptr<PlayerCallbacks> callbacks) override;
   FakePlayer* LatestPlayer() const { return budget_->latest; }
@@ -453,6 +456,7 @@ class FakePort : public Port {
   bool rejects_codec_change_ = false;
   std::optional<TimeDelta> truncation_guard_;
   bool may_refuse_start_ = false;
+  PlaybackRateSupport playback_rates_;
   bool deferred_end_reports_ = false;
   FakeUrlPlayerHost url_players_;
   mutable std::mutex hooks_mutex_;

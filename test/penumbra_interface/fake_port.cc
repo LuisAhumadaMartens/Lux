@@ -1311,7 +1311,8 @@ absl::StatusOr<PortLimits> FakePort::GetLimits() const {
   return PortLimits{.api_version = kApiVersion,
                     .max_players = 1,
                     .truncation_guard = truncation_guard_,
-                    .may_refuse_start = may_refuse_start_};
+                    .may_refuse_start = may_refuse_start_,
+                    .playback_rates = playback_rates_};
 }
 
 BufferBudgets FakePort::GetBufferBudgets() const {
