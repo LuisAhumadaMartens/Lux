@@ -198,6 +198,7 @@ class ProgressiveSource::Impl final
             configurations_[track_id] = sample.config_change;
           }
           if (scan_.has_value()) {
+            ObserveEnd(sample);
             ObserveScanned(*scan_, sample);
             return;
           }
@@ -205,6 +206,7 @@ class ProgressiveSource::Impl final
               stated != configurations_.end()) {
             sample.config_change = stated->second;
           }
+          ObserveEnd(sample);
           samples_[track_id].push_back(std::move(sample));
           Deliver(track_id);
         },
@@ -322,18 +324,58 @@ class ProgressiveSource::Impl final
           .start = penumbra::MediaTime::Zero(), .end = description.duration};
     }
     opened_ = true;
+    duration_announced_ = description.duration.is_finite();
     sink_->OnOpened(std::move(description));
   }
 
-  void RefineDuration() const {
+  void RefineDuration() {
     if (sink_ == nullptr || !seek_map_->RefinesDuration() ||
         !seek_map_->Duration().is_finite()) {
       return;
     }
     const auto duration = penumbra::MediaTime::FromMicroseconds(
         seek_map_->Duration().InMicroseconds());
+    duration_announced_ = true;
     sink_->OnDurationChanged(duration);
     if (sink_ != nullptr && seek_map_->IsSeekable()) {
+      sink_->OnSeekableRangeChanged(
+          SeekableRange{.start = penumbra::MediaTime::Zero(), .end = duration});
+    }
+  }
+
+  void ObserveEnd(const penumbra::EncodedSample& sample) {
+    const auto start =
+        penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kUp);
+    const auto length =
+        penumbra::ToMediaTime(sample.duration, penumbra::Rounding::kUp);
+    if (!start.has_value() || !start->is_finite()) {
+      return;
+    }
+    const int64_t micros = length.has_value() && length->is_finite()
+                               ? length->InMicroseconds()
+                               : 0;
+    const auto end =
+        penumbra::MediaTime::FromMicroseconds(start->InMicroseconds() + micros);
+    sample_end_ = std::max(sample_end_, end);
+  }
+
+  void AnnounceEndDuration() {
+    if (duration_announced_ || sink_ == nullptr) {
+      return;
+    }
+    penumbra::MediaTime duration = sample_end_;
+    if (seek_map_->Duration().is_finite()) {
+      duration =
+          std::max(duration, penumbra::MediaTime::FromMicroseconds(
+                                 seek_map_->Duration().InMicroseconds()));
+    }
+    if (duration <= penumbra::MediaTime::Zero()) {
+      return;
+    }
+    duration_announced_ = true;
+    sink_->OnDurationChanged(duration);
+    if (sink_ != nullptr && data_source_->Info().seekable &&
+        seek_map_->IsSeekable()) {
       sink_->OnSeekableRangeChanged(
           SeekableRange{.start = penumbra::MediaTime::Zero(), .end = duration});
     }
@@ -473,6 +515,10 @@ class ProgressiveSource::Impl final
     if (scan_.has_value() || pending_scan_.has_value()) {
       return;
     }
+    if (pending_seek_.has_value() && pending_seek_->first == ticket) {
+      held_grants_[track_id] += max_samples;
+      return;
+    }
     ticket_ = ticket;
     grants_[track_id] += max_samples;
     Deliver(track_id);
@@ -501,12 +547,14 @@ class ProgressiveSource::Impl final
     }
     pending_scan_.reset();
     if (stepping_) {
+      held_grants_.clear();
       pending_seek_ = std::make_pair(ticket, position);
       output_->SuppressTimedMetadata(true);
       return;
     }
     if (Reposition(position)) {
       ticket_ = ticket;
+      grants_ = std::exchange(held_grants_, {});
       Pump();
     }
   }
@@ -555,6 +603,7 @@ class ProgressiveSource::Impl final
               .after = std::nullopt,
               .complete = false};
     pending_seek_.reset();
+    held_grants_.clear();
     if (stepping_) {
       pending_scan_ = std::move(scan);
       output_->SuppressTimedMetadata(true);
@@ -626,6 +675,10 @@ class ProgressiveSource::Impl final
       return;
     }
     ended_ = true;
+    AnnounceEndDuration();
+    if (sink_ == nullptr || !ended_) {
+      return;
+    }
     for (const uint32_t track_id : track_ids_) {
       if (grants_[track_id] != 0 && samples_[track_id].empty() &&
           eos_sent_.insert(track_id).second) {
@@ -695,9 +748,12 @@ class ProgressiveSource::Impl final
   std::map<uint32_t, std::shared_ptr<const penumbra::StreamInfo>>
       configurations_;
   std::map<uint32_t, size_t> grants_;
+  std::map<uint32_t, size_t> held_grants_;
   penumbra::SeekTicket ticket_ = 0;
   bool opened_ = false;
   bool ended_ = false;
+  bool duration_announced_ = false;
+  penumbra::MediaTime sample_end_ = penumbra::MediaTime::Zero();
   bool closed_ = false;
   std::shared_ptr<ProgressiveTextObserver> text_observer_;
   std::map<uint32_t, penumbra::StreamInfo> text_streams_;

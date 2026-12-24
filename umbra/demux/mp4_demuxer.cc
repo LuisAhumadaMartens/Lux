@@ -268,7 +268,7 @@ absl::Status Mp4Demuxer::DispatchBox(uint32_t type,
                                      size_t header_size, uint64_t start) {
   const std::span<const uint8_t> payload = box.span().subspan(header_size);
   if (type == kBoxMoov) {
-    return OnMoov(payload);
+    return OnMoov(payload, start + box.size());
   }
   if (type == kBoxMoof) {
     return OnMoof(payload, start, box.size());
@@ -435,10 +435,11 @@ void Mp4Demuxer::FlushCaptions() {
   }
 }
 
-absl::Status Mp4Demuxer::OnMoov(std::span<const uint8_t> payload) {
+absl::Status Mp4Demuxer::OnMoov(std::span<const uint8_t> payload,
+                                uint64_t box_end) {
   LUX_ASSIGN_OR_RETURN(Movie movie, ParseMovie(payload));
   LUX_RETURN_IF_ERROR(BuildTracks(std::move(movie)));
-  AnnounceMovie();
+  AnnounceMovie(box_end);
   if (progressive_) {
     sample_phase_ = true;
   }
@@ -484,7 +485,7 @@ absl::Status Mp4Demuxer::BuildTracks(Movie movie) {
   return absl::OkStatus();
 }
 
-void Mp4Demuxer::AnnounceMovie() {
+void Mp4Demuxer::AnnounceMovie(uint64_t box_end) {
   std::vector<penumbra::StreamInfo> streams;
   std::vector<SeekTrack> seek_tracks;
   bool reference_set = false;
@@ -519,9 +520,17 @@ void Mp4Demuxer::AnnounceMovie() {
   if (micros.has_value() && ticks != 0) {
     duration = penumbra::TimeDelta::FromMicroseconds(*micros);
   }
+  fragment_points_.reset();
   if (progressive_) {
     output_.OnSeekMap(
         std::make_shared<ProgressiveSeekMap>(std::move(seek_tracks), duration));
+  } else if (movie_.has_mvex && seekable_) {
+    fragment_points_ = std::make_shared<std::vector<IndexedSeekPoint>>();
+    fragment_points_->push_back(
+        {.point = {.time = penumbra::MediaTime::Zero(), .byte_offset = box_end},
+         .access_time = std::nullopt});
+    output_.OnSeekMap(
+        std::make_shared<IndexedSeekMap>(fragment_points_, duration));
   } else {
     output_.OnSeekMap(std::make_shared<IndexedSeekMap>(
         std::vector<IndexedSeekPoint>(), duration));
@@ -540,6 +549,8 @@ absl::Status Mp4Demuxer::OnMoof(std::span<const uint8_t> payload,
   LUX_ASSIGN_OR_RETURN(Fragment fragment,
                        ParseMoof(payload, start, total, context));
   FlushPendingEmsg(fragment);
+  const bool timed =
+      std::ranges::all_of(fragment.tracks, &TrackFragment::has_decode_time);
   uint64_t min_offset = kUnbounded;
   bool any = false;
   for (const TrackFragment& track : fragment.tracks) {
@@ -552,6 +563,9 @@ absl::Status Mp4Demuxer::OnMoof(std::span<const uint8_t> payload,
     output_.OnProtectionSystemHeaders(fragment.protection_headers);
   }
   ApplyFragment(std::move(fragment));
+  if (timed) {
+    IndexFragment(start);
+  }
   if (!any) {
     return absl::OkStatus();
   }
@@ -589,6 +603,37 @@ void Mp4Demuxer::ApplyFragment(Fragment fragment) {
       break;
     }
   }
+}
+
+void Mp4Demuxer::IndexFragment(uint64_t start) {
+  if (fragment_points_ == nullptr || index_reference_id_.has_value()) {
+    return;
+  }
+  const auto is_video = [this](const Track& track) {
+    const penumbra::StreamInfo* stream =
+        PrimaryStream(movie_.tracks[track.def_index]);
+    return stream != nullptr && stream->type() == penumbra::StreamType::kVideo;
+  };
+  const auto video = std::ranges::find_if(tracks_, is_video);
+  const Track& reference = video == tracks_.end() ? tracks_.front() : *video;
+  const penumbra::StreamInfo* primary =
+      PrimaryStream(movie_.tracks[reference.def_index]);
+  if (primary == nullptr || reference.samples->empty() ||
+      !reference.samples->front().sync) {
+    return;
+  }
+  const SampleRef& first = reference.samples->front();
+  const std::optional<penumbra::MediaTime> time = penumbra::ToMediaTime(
+      {.value = first.dts + first.cts_offset + reference.timing.shift,
+       .time_base = primary->time_base},
+      penumbra::Rounding::kUp);
+  const IndexedSeekPoint& last = fragment_points_->back();
+  if (!time.has_value() || *time <= last.point.time ||
+      start <= last.point.byte_offset) {
+    return;
+  }
+  fragment_points_->push_back({.point = {.time = *time, .byte_offset = start},
+                               .access_time = std::nullopt});
 }
 
 absl::Status Mp4Demuxer::OnSidx(std::span<const uint8_t> payload,

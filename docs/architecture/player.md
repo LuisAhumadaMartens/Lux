@@ -17,6 +17,12 @@ media data. The demuxer's seek map supplies duration and seek points. Samples
 are delivered to the playback state machine with their demuxed track ids, and
 end of stream is reported after queued samples have been consumed.
 
+A container need not state its duration: fragmented MP4 without `mehd` or
+`sidx` and live-muxed WebM do not. The duration is then unknown until the input
+ends, when `ProgressiveSource` reports the furthest point any sample reached,
+which fires `durationchange`. A source that can seek gains a seekable range at
+the same moment.
+
 A failure of a read or of the demuxer ends a `ProgressiveSource`: it closes its
 reader and its data source and retries nothing. It therefore always reports the
 failure as fatal, through `OnOpenFailed` before the source has opened and
