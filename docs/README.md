@@ -6,6 +6,7 @@
 | [Architecture overview](architecture/overview.md) | Umbra, Penumbra and Antumbra, and how a frame flows |
 | [Headless UI](architecture/ui.md) | The `umbra::ui` state machine, ViewModel, focus and tests |
 | [Theme folders and bundles](architecture/theme-bundle.md) | How `umbra::theme` reads a theme folder or a `.lux` bundle, its format, its content rules and its limits |
+| [Compiled and runtime themes](architecture/compiled-and-runtime-themes.md) | Why a player embeds themes that `lux-theme` resolved at build time, and when to load themes at run time |
 | [Desktop UI renderer](architecture/desktop-ui.md) | The SDL_GPU renderer that draws the ViewModel on desktop: layout, text, icons, input and tests |
 | [C++ with CMake](guides/cpp-cmake.md) | Build, install and play a file with the public C++ player API |
 | [The web](guides/web.md) | Build the engine and play a stream in a `<lux-player>` element |
