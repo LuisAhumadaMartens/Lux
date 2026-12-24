@@ -61,6 +61,13 @@ inline std::string NameOf(const VideoSurface& surface) {
   return dynamic_cast<const FakeSurface&>(surface).Name();
 }
 
+struct RequestedRate {
+  std::string surface;
+  FrameRateRequest request;
+
+  friend bool operator==(const RequestedRate&, const RequestedRate&) = default;
+};
+
 struct QueuedInput {
   int32_t index = 0;
   std::vector<uint8_t> data;
@@ -172,7 +179,13 @@ class FakePlatform final : public CodecPlatform {
     return std::make_shared<const FakeSurface>("placeholder");
   }
 
+  void RequestFrameRate(const VideoSurface& surface,
+                        const FrameRateRequest& request) override {
+    rates.push_back({.surface = NameOf(surface), .request = request});
+  }
+
   CodecLimits limits{.adaptive = true, .max_width = 1920, .max_height = 1080};
+  std::vector<RequestedRate> rates;
   std::set<std::string> failing_codecs;
   absl::Status window_status;
   std::vector<std::shared_ptr<CodecRecord>> codecs;

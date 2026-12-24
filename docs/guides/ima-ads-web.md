@@ -367,7 +367,9 @@ report per browser, which the [compatibility matrix](../../tools/compatibility/R
 
 ## Not covered yet
 
-The desktop player has no production ad caller, so the matrix has no desktop rows. Real devices wait for D-22.
+This matrix has no desktop rows. The
+[desktop window cases](../architecture/desktop-ui.md#ad-scenarios) run its scenarios against the built-in
+provider, apart from VMAP scheduling, which the desktop window lacks. Real devices wait for D-22.
 
 The golden recordings do not cover Safari itself. IMA does not run on the WebCodecs path, so there is no sequence for
 it ([ADR-0075](../adr/0075-create-the-web-ima-provider-from-one-attach-call-after-the-output-commits.md)). Restoring
