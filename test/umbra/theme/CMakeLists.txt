@@ -18,6 +18,7 @@ add_executable(umbra_theme_unittests
   projection_test.cc
   raster_test.cc
   resolver_test.cc
+  section_decode_test.cc
   svg_icon_test.cc
   svg_writer_test.cc
   theme_fonts_test.cc

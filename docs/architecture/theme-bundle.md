@@ -363,9 +363,9 @@ selection (`theme.token.alias` or `theme.colour.invalid`), so registration finds
 `umbra/theme/projection.h` serialises a `ResolvedTheme` into the five bodies of the theme sections of the
 [C ABI](ui-projection.md#theme-sections): `ProjectTheme` returns the palette, tokens, icons, animations and surfaces as
 canonical JSON, and `WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` in `umbra/theme/feed.h` is the
-abstract source that the UI handle of the C ABI holds: it selects a palette and contexts, and a layout for a class.
-`MakeThemeFeed` builds the one that owns a `ThemeResolver`, and a compiled theme gives another that links no resolver
-code.
+abstract source that the UI handle of the C ABI and the desktop renderer hold: it selects a palette and contexts, and a
+layout for a class. `MakeThemeFeed` builds the one that owns a `ThemeResolver`, and a compiled theme gives another that
+links no resolver code.
 
 ## Default icons
 
