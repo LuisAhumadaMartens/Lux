@@ -4,7 +4,7 @@
 #include <memory>
 
 #include "umbra/c_api/c_api.h"
-#include "umbra/theme/projection.h"
+#include "umbra/theme/feed.h"
 
 namespace umbra::c_api::internal {
 
