@@ -1313,6 +1313,7 @@ jobs:
       - name: Test debug
         env:
           LLVM_PROFILE_FILE: ${{ runner.temp }}/coverage-raw/%m.profraw
+          LUX_AD_RESULTS_DIR: ${{ runner.temp }}/reports/ad-results
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             xvfb-run -a ctest --preset debug --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"

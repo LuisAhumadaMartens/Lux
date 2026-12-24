@@ -2552,7 +2552,19 @@ class DefaultDesktopPlayerE2ETest
     size_t buffered_ranges = 0;
     bool has_error = false;
     std::string error_message;
+    std::vector<AudioTrack> audio_tracks;
+    std::vector<VideoTrack> video_tracks;
     run_on_sequence([&] {
+      audio_tracks = player->audio_tracks();
+      video_tracks = player->video_tracks();
+      if (audio_tracks.size() == 1) {
+        EXPECT_TRUE(player->SelectAudioTrack(audio_tracks.front().id));
+        EXPECT_FALSE(player->SelectAudioTrack("missing"));
+      }
+      if (video_tracks.size() == 1) {
+        EXPECT_TRUE(player->SelectVideoTrack(video_tracks.front().id));
+        EXPECT_FALSE(player->SelectVideoTrack("missing"));
+      }
       is_ended = player->ended();
       is_paused = player->paused();
       ready_state = player->ready_state();
@@ -2567,6 +2579,15 @@ class DefaultDesktopPlayerE2ETest
       player.reset();
     });
     EXPECT_FALSE(has_error) << error_message;
+    ASSERT_EQ(audio_tracks.size(), 1U);
+    EXPECT_TRUE(audio_tracks.front().enabled);
+    if (std::string_view(fixture_name).starts_with("packed_")) {
+      EXPECT_TRUE(video_tracks.empty());
+    } else {
+      ASSERT_EQ(video_tracks.size(), 1U);
+      EXPECT_TRUE(video_tracks.front().selected);
+      EXPECT_GT(video_tracks.front().height, 0);
+    }
     EXPECT_TRUE(ended_event) << "ready=" << static_cast<int>(ready_state)
                              << " buffered=" << buffered_ranges;
     EXPECT_TRUE(is_ended);

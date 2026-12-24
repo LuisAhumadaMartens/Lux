@@ -41,6 +41,7 @@
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/media_state.h"
+#include "umbra/player/tracks.h"
 #include "umbra/source/source_error.h"
 
 namespace umbra::pipeline {
@@ -63,8 +64,8 @@ class RecordingSink final : public SampleSink {
   void OnSamples(penumbra::SeekTicket ticket, uint32_t track_id,
                  std::vector<penumbra::EncodedSample> values) override {
     static_cast<void>(ticket);
-    static_cast<void>(track_id);
     samples += values.size();
+    delivered[track_id] += values.size();
     for (const penumbra::EncodedSample& sample : values) {
       if (sample.config_change == nullptr) {
         ++unstated;
@@ -98,6 +99,7 @@ class RecordingSink final : public SampleSink {
   penumbra::MediaTime duration = penumbra::MediaTime::Unknown();
   std::optional<SeekableRange> seekable_range;
   std::map<uint32_t, std::vector<penumbra::MediaTime>> key_times;
+  std::map<uint32_t, size_t> delivered;
   size_t samples = 0;
   size_t unstated = 0;
   size_t eos = 0;
@@ -479,6 +481,54 @@ class ProgressiveSeekResolutionTest : public ProgressiveSourceTest {
 
   std::shared_ptr<RecordingSink> sink_;
 };
+
+TEST_F(ProgressiveSeekResolutionTest, ListsTheTracksAndPlaysTheFirstOfEach) {
+  auto second = Opus();
+  second.number = 3;
+  auto spec = Webm({Video(), Opus(), second}, true);
+  for (demux::test::MkvClusterSpec& cluster : spec.clusters) {
+    demux::test::MkvBlockSpec block;
+    block.track = 3;
+    block.frames = {demux::test::FrameBytes(3, 0, 40)};
+    block.frames[0][0] = 0xF8;
+    cluster.blocks.push_back(block);
+  }
+  auto source = OpenBytes(demux::test::BuildMkv(spec).bytes);
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+
+  const SourceDescription& description = *sink_->description;
+  ASSERT_EQ(description.streams.size(), 2U);
+  EXPECT_EQ(description.streams[0].info.track_id, 1U);
+  EXPECT_EQ(description.streams[1].info.track_id, 2U);
+  ASSERT_EQ(description.video_tracks.size(), 1U);
+  EXPECT_EQ(description.video_tracks[0].id, "1");
+  EXPECT_TRUE(description.video_tracks[0].selected);
+  EXPECT_EQ(description.video_tracks[0].height, 90);
+  EXPECT_FALSE(description.video_tracks[0].codec.empty());
+  ASSERT_EQ(description.audio_tracks.size(), 2U);
+  EXPECT_EQ(description.audio_tracks[0].id, "2");
+  EXPECT_TRUE(description.audio_tracks[0].enabled);
+  EXPECT_EQ(description.audio_tracks[0].kind,
+            umbra::player::AudioTrackKind::kMain);
+  EXPECT_EQ(description.audio_tracks[1].id, "3");
+  EXPECT_FALSE(description.audio_tracks[1].enabled);
+  EXPECT_EQ(description.audio_tracks[1].kind,
+            umbra::player::AudioTrackKind::kAlternative);
+  EXPECT_EQ(source->SelectedAudioTrackId(), "2");
+  EXPECT_EQ(source->SelectedVideoTrackId(), "1");
+  EXPECT_TRUE(source->SelectAudioTrack("2"));
+  EXPECT_FALSE(source->SelectAudioTrack("3"));
+  EXPECT_TRUE(source->SelectVideoTrack("1"));
+  EXPECT_FALSE(source->SelectVideoTrack(""));
+
+  ASSERT_TRUE(runner_->PostTask(
+      [raw = source.get()] { raw->RequestSamples(1, 3, 1000); }));
+  Run();
+  EXPECT_EQ(sink_->delivered[1], 15U);
+  EXPECT_EQ(sink_->delivered[2], 15U);
+  EXPECT_EQ(sink_->delivered[3], 0U);
+}
 
 TEST_F(ProgressiveSeekResolutionTest,
        TransportStreamSeekProbesBeforeDeliveringVideo) {

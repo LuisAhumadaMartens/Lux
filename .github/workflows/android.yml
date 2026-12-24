@@ -11,6 +11,7 @@ on:
       - CMakePresets.json
       - antumbra/android/**
       - antumbra/apps/android-sample/**
+      - antumbra/generated/**
       - cmake/**
       - docs/architecture/android-packaging.md
       - perf/budgets.yaml
@@ -209,6 +210,36 @@ jobs:
           ls -l antumbra/android/*/build/outputs/aar antumbra/apps/android-sample/build/outputs/apk/release
           python3 tools/perf/budgets.py check-artifact-size size-android-aar \
             antumbra/android/core/build/outputs/aar/lux-core-release.aar
+
+      - name: Run the Kotlin SDK unit tests
+        working-directory: antumbra/android
+        run: ./gradlew --no-daemon --stacktrace :core:testDebugUnitTest
+
+      - name: Check the public Kotlin API against the committed baseline
+        working-directory: antumbra/android
+        run: ./gradlew --no-daemon --stacktrace :core:apiCheck
+
+      - name: Check that an unannounced API change is rejected
+        working-directory: antumbra/android
+        run: |
+          set -euo pipefail
+          baseline=core/api/lux-core.api
+          grep -q ' fun pause ()V$' "$baseline"
+          sed -i '/ fun pause ()V$/d' "$baseline"
+          if ./gradlew --no-daemon :core:apiCheck; then
+            echo "::error::The API check accepted a change the baseline does not record"
+            exit 1
+          fi
+          git checkout -- "$baseline"
+
+      - name: Upload the generated Kotlin API dump
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: kotlin-api-dump
+          path: antumbra/android/core/build/abi/lux-core.api
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Upload the AARs and the R8 sample app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

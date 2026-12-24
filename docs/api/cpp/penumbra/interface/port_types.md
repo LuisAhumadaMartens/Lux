@@ -633,6 +633,22 @@ answer that names no mode as the preferred mode alone.
 \var bool penumbra::DecodingCapability::accepts_fragments
 Whether the port accepts the stream as passed-through fragments.
 
+\struct penumbra::PlaybackRateSupport
+Playback rates that the players of a port honour, besides a rate of 0, which pauses.
+
+\var double penumbra::PlaybackRateSupport::minimum
+Lowest rate, from 0 to 1. 0.25 by default.
+
+\var double penumbra::PlaybackRateSupport::maximum
+Highest rate, at least 1. 4 by default. A port without rate control sets minimum and maximum to 1.
+
+\var double penumbra::PlaybackRateSupport::step
+Granularity of the rates between the bounds: a rate other than 1 is honoured as given when it is a whole multiple
+of the step. 0, the default, means that every rate between the bounds is honoured.
+
+\fn constexpr bool penumbra::PlaybackRateSupport::operator==(const PlaybackRateSupport&, const PlaybackRateSupport&)
+Whether two declarations are equal.
+
 \struct penumbra::PortLimits
 Limits of a port.
 
@@ -652,6 +668,9 @@ asked for. A port that sets it reports a refused start as a PortError with `kPer
 PortErrorCategory::kPlatform and RecoveryHint::kTransient, holds the clock and does not report
 PlayerState::kPresenting for that start. Umbra then holds the completions of `Play()` until the port presents.
 False by default.
+
+\var PlaybackRateSupport penumbra::PortLimits::playback_rates
+Rates that every player of the port honours. Umbra narrows the live catch-up band to them.
 
 \struct penumbra::FrameCounters
 Video frame counters of a player, reset with each generation.
