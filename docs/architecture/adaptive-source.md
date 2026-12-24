@@ -161,8 +161,9 @@ example from fMP4 to WebM. When a new initialisation segment is in the other
 container, the source replaces the demuxer and announces the new streams as a
 configuration change.
 
-A DASH `SegmentBase` index must be a `sidx` box. A WebM index, which is a
-`Cues` element, fails as unsupported.
+A DASH `SegmentBase` index is a `sidx` box or, for WebM, a `Cues` element.
+[Segment fetching](segment-fetching.md#webm-indexes) describes what a WebM
+index needs.
 
 An HLS media playlist has no way to say that it carries only audio, so every
 variant and every standalone playlist is a video track. When the segments of
@@ -409,6 +410,7 @@ microsecond of the grid that its first frame and the 1024-sample frame duration
 define, and the audio of each segment must start exactly 20 ms after its video.
 Three tests serve WebM video segments built by the Matroska test builder: one checks every sample of a DASH
 presentation, and two change the container between periods, from fMP4 to WebM and back.
+Two more play and seek a single WebM file through its `Cues`, placed before and after the clusters.
 
 A rendition selection takes effect for the first segment requested after the
 request that is in flight when it is made, and a segment that has not yet been

@@ -15031,6 +15031,95 @@ std::vector<int64_t> HalfSecondSteps(size_t count) {
   return times;
 }
 
+void CheckWebmSegmentBase(bool cues_at_end) {
+  SCOPED_TRACE(cues_at_end ? "cues after clusters" : "cues before clusters");
+  demux::test::MkvTrackSpec track;
+  track.number = 1;
+  track.codec = demux::test::MkvTestCodec::kVp9;
+  track.default_duration_ns = 500000000;
+  demux::test::MkvFileSpec file;
+  file.tracks = {track};
+  file.cues = true;
+  file.cues_at_end = cues_at_end;
+  file.duration = 8000.0;
+  for (int segment = 0; segment < 4; ++segment) {
+    demux::test::MkvClusterSpec cluster;
+    cluster.timestamp = static_cast<uint64_t>(segment) * 2000;
+    for (size_t index = 0; index < 4; ++index) {
+      demux::test::MkvBlockSpec block;
+      block.relative_ticks = static_cast<int16_t>(index * 500);
+      block.key = index == 0;
+      block.frames = {demux::test::FrameBytes(1, index, 100 + index)};
+      cluster.blocks.push_back(std::move(block));
+    }
+    file.clusters.push_back(std::move(cluster));
+  }
+  const demux::test::BuiltMkv built = demux::test::BuildMkv(file);
+  const uint64_t init_end =
+      cues_at_end ? built.first_cluster_offset : built.cues_offset;
+  const uint64_t index_end =
+      cues_at_end ? built.bytes.size() : built.first_cluster_offset;
+  const std::string mpd = absl::StrCat(
+      "<MPD type='static' mediaPresentationDuration='PT8S'><Period>"
+      "<AdaptationSet contentType='video' mimeType='video/webm'>"
+      "<Representation id='v0' codecs='vp09.00.10.08' bandwidth='100000' "
+      "width='160' height='90'><BaseURL>video.webm</BaseURL>"
+      "<SegmentBase indexRange='",
+      built.cues_offset, "-", index_end - 1, "'><Initialization range='0-",
+      init_end - 1,
+      "'/></SegmentBase></Representation></AdaptationSet></Period></MPD>");
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  auto parsed = manifest::ParseDashMpd(mpd, config.manifest_url);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(*std::move(parsed));
+  auto transport = std::make_shared<RangedBodyTransport>(built.bytes);
+  config.transport = transport;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  const auto play = [&](penumbra::SeekTicket ticket) {
+    for (int round = 0; round < 24; ++round) {
+      transport->Pump();
+      environment.RunUntilIdle();
+      runner->PostTask([&source, ticket] {
+        source->RequestSamples(ticket, 1, std::numeric_limits<size_t>::max());
+      });
+      environment.RunUntilIdle();
+    }
+  };
+  play(1);
+  EXPECT_EQ(PresentationMicroseconds(sink->samples), HalfSecondSteps(16));
+  EXPECT_TRUE(sink->ended);
+  sink->samples.clear();
+  sink->position = penumbra::MediaTime::FromSeconds(4);
+  sink->position_ticket = 2;
+  runner->PostTask(
+      [&source] { source->Seek(2, penumbra::MediaTime::FromSeconds(4)); });
+  environment.RunUntilIdle();
+  play(2);
+  const std::vector<int64_t> resumed = PresentationMicroseconds(sink->samples);
+  ASSERT_EQ(resumed.size(), 8U);
+  EXPECT_EQ(resumed.front(), 4000000);
+  EXPECT_EQ(resumed.back(), 7500000);
+  EXPECT_FALSE(sink->error.has_value());
+  runner->PostTask([&source] { source->Close(); });
+  environment.RunUntilIdle();
+}
+
+TEST(AdaptiveSourceTest, PlaysAndSeeksWebmSegmentBaseWithCuesBeforeClusters) {
+  CheckWebmSegmentBase(false);
+}
+
+TEST(AdaptiveSourceTest, PlaysAndSeeksWebmSegmentBaseWithCuesAfterClusters) {
+  CheckWebmSegmentBase(true);
+}
+
 TEST(AdaptiveSourceTest, DashWebmSegmentsAreDemuxedAsMatroska) {
   const DashContainerPlayback played =
       PlayDashContainers({WebmVideoSegments(3)});
