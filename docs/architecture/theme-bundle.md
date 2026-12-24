@@ -442,11 +442,11 @@ Publishing a GitHub release starts `.github/workflows/release-themes.yml`, which
 
 | Asset | Contents |
 |-------|----------|
-| `<id>-<version>.luxtheme` | One for each theme of `themes/index.json`, named from the `id` and `version` of its manifest. |
+| `<id>-<version>.lux` | One for each theme of `themes/index.json`, named from the `id` and `version` of its manifest. |
 | `lux-theme-linux-x64.tar.gz`, `lux-theme-macos-arm64.tar.gz` | The host tool, the licence of Lux and the licence of each third-party library on its link line. |
 | `theme-assets.sha256` | The SHA-256 digest of every file above, in the format that `sha256sum --check` reads. |
 
-A bundle asset is the committed `themes/<folder>.luxtheme`, byte for byte. Before anything is attached,
+A bundle asset is the committed `themes/<folder>.lux`, byte for byte. Before anything is attached,
 `tools/design/theme_release.py` packs and compiles every folder again with `--strict`, compares the results with the
 committed bundle and compiled theme, runs `lux-theme check --strict` on every asset and fails if a file is missing or
 unexpected. The bundles are not signed; signing starts at Lux 1.0.

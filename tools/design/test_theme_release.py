@@ -29,7 +29,7 @@ class ThemeReleaseTest(unittest.TestCase):
         write(self.root / "themes/index.json", json.dumps({"format": 1, "themes": themes}))
         for theme, version in zip(themes, ("1.0.0", "2.1.0-rc.1")):
             self.manifest(theme["path"], {"id": theme["id"], "version": version})
-            write(self.root / f"themes/{theme['path']}.luxtheme", f"bundle of {theme['path']}")
+            write(self.root / f"themes/{theme['path']}.lux", f"bundle of {theme['path']}")
             write(self.root / f"themes/{theme['path']}.luxc", f"compiled {theme['path']}")
         write(self.root / "LICENSE", "licence of Lux")
 
@@ -61,7 +61,7 @@ class ThemeReleaseTest(unittest.TestCase):
     def test_each_official_theme_gives_one_bundle_named_after_its_id_and_version(self):
         theme_release.build_bundles(self.root, self.tool(), self.output)
         self.assertEqual(sorted(path.name for path in self.output.iterdir()),
-                         ["cat.example.one-1.0.0.luxtheme", "cat.example.two-2.1.0-rc.1.luxtheme"])
+                         ["cat.example.one-1.0.0.lux", "cat.example.two-2.1.0-rc.1.lux"])
 
     def test_the_repository_themes_have_release_names(self):
         names = theme_release.bundle_assets(theme_release.ROOT)
@@ -72,8 +72,8 @@ class ThemeReleaseTest(unittest.TestCase):
 
     def test_bundles_are_the_committed_bytes_and_are_checked_strictly(self):
         theme_release.build_bundles(self.root, self.tool(), self.output)
-        asset = self.output / "cat.example.one-1.0.0.luxtheme"
-        self.assertEqual(asset.read_bytes(), (self.root / "themes/one.luxtheme").read_bytes())
+        asset = self.output / "cat.example.one-1.0.0.lux"
+        self.assertEqual(asset.read_bytes(), (self.root / "themes/one.lux").read_bytes())
         self.assertIn(f"check --strict {asset}", self.log.read_text(encoding="utf-8"))
 
     def test_a_stale_committed_bundle_stops_the_release(self):
@@ -83,7 +83,7 @@ class ThemeReleaseTest(unittest.TestCase):
 
     def test_a_bundle_the_tool_rejects_stops_the_release(self):
         with self.assertRaisesRegex(theme_release.ReleaseError, "theme.broken"):
-            theme_release.build_bundles(self.root, self.tool(rejected=".luxtheme"), self.output)
+            theme_release.build_bundles(self.root, self.tool(rejected=".lux"), self.output)
 
     def test_a_version_that_cannot_name_a_file_is_refused(self):
         for version in (None, 1, "1.0", "1.0.0/..", "1.0.0 "):
@@ -155,7 +155,7 @@ class ThemeReleaseTest(unittest.TestCase):
             reversed(line.split("  ")) for line in
             (self.output / theme_release.CHECKSUMS).read_text(encoding="utf-8").splitlines())
         self.assertEqual(set(listed), {
-            "cat.example.one-1.0.0.luxtheme", "cat.example.two-2.1.0-rc.1.luxtheme",
+            "cat.example.one-1.0.0.lux", "cat.example.two-2.1.0-rc.1.lux",
             "lux-theme-linux-x64.tar.gz", "lux-theme-macos-arm64.tar.gz"})
         for name, value in listed.items():
             self.assertEqual(value, theme_release.digest(self.output / name))
@@ -165,11 +165,11 @@ class ThemeReleaseTest(unittest.TestCase):
         cases = (
             ("lux-theme-macos-arm64.tar.gz is missing",
              lambda: (self.output / "lux-theme-macos-arm64.tar.gz").unlink()),
-            ("cat.example.one-1.0.0.luxtheme is missing",
-             lambda: (self.output / "cat.example.one-1.0.0.luxtheme").unlink()),
+            ("cat.example.one-1.0.0.lux is missing",
+             lambda: (self.output / "cat.example.one-1.0.0.lux").unlink()),
             ("notes.txt is not a release asset", lambda: write(self.output / "notes.txt", "x")),
-            ("differs from themes/one.luxtheme",
-             lambda: write(self.output / "cat.example.one-1.0.0.luxtheme", "altered")),
+            ("differs from themes/one.lux",
+             lambda: write(self.output / "cat.example.one-1.0.0.lux", "altered")),
         )
         for message, spoil in cases:
             with self.subTest(message=message):

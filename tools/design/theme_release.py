@@ -43,7 +43,7 @@ def bundle_assets(root):
             raise ReleaseError(f"{check_themes.THEMES}/{folder}/theme.json: {error}") from error
         if not isinstance(version, str) or not VERSION.match(version):
             raise ReleaseError(f"{check_themes.THEMES}/{folder}/theme.json has no usable version")
-        assets[f"{identifier}-{version}.luxtheme"] = check_themes.output_path(root, folder, ".luxtheme")
+        assets[f"{identifier}-{version}.lux"] = check_themes.output_path(root, folder, ".lux")
     return assets
 
 

@@ -172,7 +172,7 @@ jobs:
       - name: Check every bundle with the packaged host tool
         run: |
           tar -xzf "$RUNNER_TEMP/theme-release/lux-theme-linux-x64.tar.gz" -C "$RUNNER_TEMP"
-          for bundle in "$RUNNER_TEMP"/theme-release/*.luxtheme; do
+          for bundle in "$RUNNER_TEMP"/theme-release/*.lux; do
             "$RUNNER_TEMP/lux-theme-linux-x64/lux-theme" check --strict "$bundle"
           done
       - name: Upload the release assets
