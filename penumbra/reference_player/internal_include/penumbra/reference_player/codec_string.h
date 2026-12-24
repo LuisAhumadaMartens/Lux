@@ -13,6 +13,8 @@ struct ParsedCodec {
   int profile = -1;
   int level = -1;
   int bit_depth = 0;
+  int constraints = 0;
+  bool high_tier = false;
 };
 
 std::optional<ParsedCodec> ParseCodecString(std::string_view codec_string);

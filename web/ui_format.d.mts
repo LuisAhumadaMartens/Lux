@@ -3,3 +3,4 @@ export declare function resolveUiLocale(requested?: string | null): "en" | "ru" 
 export declare function uiDirection(locale?: string | null): "ltr" | "rtl";
 export declare function uiString(key: string, args?: Readonly<Record<string, string | number>>, locale?: string): string;
 export declare function formatClock(seconds: number): string;
+export declare function videoFillCss(value: unknown): string | null;

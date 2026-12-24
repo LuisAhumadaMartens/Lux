@@ -112,6 +112,12 @@ tasks.register<Copy>("apiDump") {
     into(layout.projectDirectory.dir("api"))
 }
 
+tasks.withType<Test>().configureEach {
+    val vectors = repositoryRoot.resolve("test/umbra/ui/golden")
+    inputs.dir(vectors).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("lux.ui.golden", vectors.absolutePath)
+}
+
 tasks.configureEach {
     if (name != syncGeneratedKotlin.name && !name.startsWith("clean")) {
         dependsOn(syncGeneratedKotlin)

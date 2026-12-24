@@ -176,7 +176,7 @@ TEST_F(AndroidCapabilityProviderTest, PrefersTheHardwareDecoderForPunchOut) {
   EXPECT_TRUE(capability.smooth);
   EXPECT_TRUE(capability.power_efficient);
   EXPECT_EQ(capability.preferred_output_mode, OutputMode::kPunchOut);
-  EXPECT_TRUE(capability.output_modes.texture);
+  EXPECT_FALSE(capability.output_modes.texture);
   EXPECT_TRUE(capability.output_modes.punch_out);
   EXPECT_FALSE(capability.accepts_fragments);
 }
@@ -469,6 +469,14 @@ TEST_F(AndroidCapabilityProviderTest, ChangesTypeOnlyWithinAnAdaptiveDecoder) {
   other_mode.output_mode = OutputMode::kPunchOut;
   EXPECT_EQ(provider.CanChangeType(from, other_mode),
             absl::StatusOr<bool>(false));
+  StreamConfig other_framing = to;
+  other_framing.info.nal_unit_framing = NalUnitFraming::kAnnexB;
+  EXPECT_EQ(provider.CanChangeType(from, other_framing),
+            absl::StatusOr<bool>(false));
+  StreamConfig other_colour = to;
+  std::get<VideoInfo>(other_colour.info.format).color.primaries = 9;
+  EXPECT_EQ(provider.CanChangeType(from, other_colour),
+            absl::StatusOr<bool>(false));
 
   probe_->decoders.front().adaptive_playback = false;
   EXPECT_EQ(Make().CanChangeType(from, to), absl::StatusOr<bool>(false));
@@ -490,6 +498,39 @@ TEST_F(AndroidCapabilityProviderTest, ChangesAacOnlyWithTheSameConfiguration) {
   EXPECT_EQ(provider.CanChangeType(from, same), absl::StatusOr<bool>(true));
   EXPECT_EQ(provider.CanChangeType(from, different),
             absl::StatusOr<bool>(false));
+  StreamConfig other_rate = from;
+  std::get<AudioInfo>(other_rate.info.format).sample_rate = 48000;
+  EXPECT_EQ(provider.CanChangeType(from, other_rate),
+            absl::StatusOr<bool>(false));
+  StreamConfig other_channels = from;
+  std::get<AudioInfo>(other_channels.info.format).channel_count = 1;
+  EXPECT_EQ(provider.CanChangeType(from, other_channels),
+            absl::StatusOr<bool>(false));
+}
+
+TEST_F(AndroidCapabilityProviderTest, RequiresAListedAacProfile) {
+  DecoderDescription aac =
+      Decoder("c2.android.aac.decoder", "audio/mp4a-latm", false);
+  aac.profile_levels = {{.profile = 2, .level = 0}};
+  probe_->decoders = {aac};
+  const AndroidCapabilityProvider provider = Make();
+
+  EXPECT_TRUE(Query(provider, Audio("mp4a.40.2", 2)).supported);
+  EXPECT_FALSE(Query(provider, Audio("mp4a.40.42", 2)).supported);
+}
+
+TEST_F(AndroidCapabilityProviderTest, KeepsAdjacentStringsApartInTheCache) {
+  probe_->decoders = {Decoder("c2.vendor.avc.decoder", "video/avc", true)};
+  const AndroidCapabilityProvider provider = Make();
+  CapabilityRequest unreadable = Video("avc1|", 640, 360, 30);
+  unreadable.stream.codec = CodecId::kH264;
+  unreadable.mime_type = "video/mp4;x=";
+  CapabilityRequest readable = Video("", 640, 360, 30);
+  readable.stream.codec = CodecId::kH264;
+  readable.mime_type = "video/mp4;x=|avc1";
+
+  EXPECT_FALSE(Query(provider, unreadable).supported);
+  EXPECT_TRUE(Query(provider, readable).supported);
 }
 
 }

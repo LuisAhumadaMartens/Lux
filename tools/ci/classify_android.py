@@ -38,6 +38,7 @@ ANDROID_PREFIXES = (
     "test/penumbra_interface/",
     "test/umbra/base/",
     "test/umbra/settings/",
+    "test/umbra/ui/golden/",
     "tools/android/",
     "umbra/",
 )
