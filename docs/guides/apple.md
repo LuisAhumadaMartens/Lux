@@ -223,6 +223,21 @@ turns to `fullscreenOrientation`, so the app has to support that orientation in 
 [renderer page](../architecture/swiftui-renderer.md#player-view-and-fullscreen) describes the layers, Back and Picture
 in Picture.
 
+## Lock screen, Picture in Picture and AirPlay
+
+Nothing appears in system playback until the app asks for it. Create the adapters next to the player and keep them:
+
+```swift
+let nowPlaying = LuxNowPlaying(player: player, metadata: LuxNowPlayingMetadata(title: "Episode 1"))
+let pictureInPicture = LuxPictureInPicture(player: player, layer: videoView.layer)
+pictureInPicture.start()
+```
+
+`LuxNowPlaying` fills the lock screen and Control Centre and answers headphones and the Siri Remote.
+`LuxPictureInPicture` takes the layer you gave to `setVideoOutput(_:)`, which for `LuxVideoUIView` is the view's own
+layer. `LuxRoutePickerView` from `LuxPlayerUI` is the AirPlay button. Add `audio` to `UIBackgroundModes`, or playback
+stops in the background and Picture in Picture does not open.
+
 ## Load over your own network stack
 
 `LuxPlayer(httpTransport:)` takes a `LuxHTTPTransport` that carries every HTTP and HTTPS request of the player:
@@ -332,5 +347,5 @@ xcodebuild test -project RemoteTesting/LuxRemote.xcodeproj -scheme LuxRemote \
 - Typed settings structs generated from the schema; the wrapper takes string values today.
 - A Homebrew-style one-line install. Packages arrive with 1.0.0.
 
-[Apple system integration](../architecture/apple-system-integration.md) describes how the port will meet AVFoundation,
-Now Playing and Picture in Picture.
+[Apple system integration](../architecture/apple-system-integration.md) describes how the Swift SDK joins Now Playing,
+Picture in Picture and AirPlay.
