@@ -27,6 +27,7 @@
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
 namespace {
