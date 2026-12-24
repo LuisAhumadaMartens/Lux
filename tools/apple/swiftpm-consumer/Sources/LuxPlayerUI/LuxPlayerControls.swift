@@ -230,7 +230,7 @@ struct LuxUISlider: View {
         .frame(minWidth: target)
         .frame(height: target)
         .disabled(!control.enabled)
-        .modifier(LuxUISliderRemote(remote: remote, enabled: control.isFocusTarget))
+        .modifier(LuxUISliderRemote(remote: remote, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek))
         .modifier(LuxUIFocusBinding(focus: focus, name: control.isFocusTarget ? control.name : nil))
         .accessibilityElement()
         .accessibilityLabel(label)
@@ -380,6 +380,8 @@ struct LuxUIScrubGesture: ViewModifier {
 
 extension LuxUIControl {
     public var isFocusTarget: Bool { visible && enabled && focusable }
+
+    var takesRemoteSeek: Bool { name == "seek_bar" }
 }
 
 extension LuxUIDirection {
@@ -422,22 +424,30 @@ struct LuxUIRemoteCommands: ViewModifier {
 
 struct LuxUISliderRemote: ViewModifier {
     let remote: LuxRemoteController
-    let enabled: Bool
+    let focusable: Bool
+    let seeks: Bool
 
     func body(content: Content) -> some View {
         #if os(tvOS)
         content
-            .focusable(enabled)
-            .onMoveCommand { direction in
-                if direction == .left || direction == .right {
-                    remote.handle(.move(LuxUIDirection(direction)))
-                }
-            }
+            .focusable(focusable)
+            .onMoveCommand(perform: seekCommand)
             .onTapGesture { remote.handle(.select) }
         #else
         content
         #endif
     }
+
+    #if os(tvOS)
+    private var seekCommand: ((MoveCommandDirection) -> Void)? {
+        guard seeks else { return nil }
+        return { direction in
+            if direction == .left || direction == .right {
+                remote.handle(.move(LuxUIDirection(direction)))
+            }
+        }
+    }
+    #endif
 }
 
 struct LuxUIRemoteSurface: View {
