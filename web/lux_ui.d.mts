@@ -150,9 +150,11 @@ export type LuxUiLayoutKind = LuxUiLayoutName | (typeof LuxUiLayout)[keyof typeo
 export type LuxUiPresentationName = keyof typeof LuxUiPresentation;
 export type LuxUiPresentationKind = LuxUiPresentationName | (typeof LuxUiPresentation)[LuxUiPresentationName];
 export type LuxUiSectionName =
-  | "controls" | "menu" | "seek_bar" | "focus" | "announcements" | "modes" | "layout" | "progress";
+  | "controls" | "menu" | "seek_bar" | "focus" | "announcements" | "modes" | "layout" | "progress"
+  | "theme_palette" | "theme_tokens" | "theme_icons" | "theme_animations" | "theme_surfaces";
 export type LuxUiSectionIndex =
   | (typeof LuxUiSection)[keyof typeof LuxUiSection]
+  | (typeof LuxUiThemeSection)[keyof typeof LuxUiThemeSection]
   | (typeof LuxUiViewSection)[keyof typeof LuxUiViewSection];
 
 export declare const luxUiSectionNames: readonly LuxUiSectionName[];
@@ -345,7 +347,72 @@ export interface LuxUiProgressSection {
   readonly time_toggle: boolean;
 }
 
+export interface LuxUiThemeDocument {
+  readonly version: number;
+  readonly schema: number;
+}
+
+export interface LuxUiThemeColour {
+  readonly space: "srgb" | "display-p3" | "rec2020";
+  readonly red: number;
+  readonly green: number;
+  readonly blue: number;
+  readonly alpha: number;
+}
+
+export interface LuxUiThemePaletteSection extends LuxUiThemeDocument {
+  readonly theme: string;
+  readonly palette: LuxUiThemeColour["space"];
+  readonly contexts: Readonly<Record<"scheme" | "contrast" | "density" | "motion" | "dynamic_range", string>>;
+  readonly options: Readonly<Record<string, string>>;
+}
+
+export interface LuxUiThemeTokensSection extends LuxUiThemeDocument {
+  readonly palette: LuxUiThemeColour["space"];
+  readonly tokens: Readonly<Record<string, { readonly type: string; readonly value: unknown }>>;
+}
+
+export interface LuxUiThemeDrawing {
+  readonly view_box: readonly [number, number, number, number];
+  readonly nodes: ReadonlyArray<{
+    readonly element: string;
+    readonly parent: number | null;
+    readonly attributes: Readonly<Record<string, string>>;
+    readonly commands: ReadonlyArray<readonly [string, ...number[]]>;
+  }>;
+}
+
+export interface LuxUiThemeIconsSection extends LuxUiThemeDocument {
+  readonly icons: Readonly<Record<string, LuxUiThemeDrawing>>;
+  readonly decorations: Readonly<Record<string, LuxUiThemeDrawing>>;
+}
+
+export interface LuxUiThemeAnimationsSection extends LuxUiThemeDocument {
+  readonly palette: LuxUiThemeColour["space"];
+  readonly animations: Readonly<Record<string, unknown>>;
+}
+
+export interface LuxUiThemeSurface {
+  readonly kind: string;
+  readonly color?: LuxUiThemeColour;
+  readonly tint?: LuxUiThemeColour;
+  readonly fallback?: LuxUiThemeColour;
+  readonly filter?: string;
+  readonly decoration?: string;
+}
+
+export interface LuxUiThemeSurfacesSection extends LuxUiThemeDocument {
+  readonly palette: LuxUiThemeColour["space"];
+  readonly surfaces: Readonly<Record<string, LuxUiThemeSurface>>;
+  readonly filters: Readonly<Record<string, unknown>>;
+}
+
 export interface LuxUiSections {
+  readonly theme_palette: LuxUiThemePaletteSection;
+  readonly theme_tokens: LuxUiThemeTokensSection;
+  readonly theme_icons: LuxUiThemeIconsSection;
+  readonly theme_animations: LuxUiThemeAnimationsSection;
+  readonly theme_surfaces: LuxUiThemeSurfacesSection;
   readonly layout: LuxUiLayoutSection;
   readonly progress: LuxUiProgressSection;
   readonly controls: LuxUiControlsSection;
