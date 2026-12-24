@@ -1,13 +1,14 @@
 #include "umbra/settings/setting_value.h"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <locale>
 #include <map>
+#include <memory>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -193,11 +194,11 @@ std::vector<std::string> Elements(std::string_view list) {
 }
 
 std::string FormatDouble(double value, int precision) {
-  std::ostringstream stream;
-  stream.imbue(std::locale::classic());
-  stream.precision(precision);
-  stream << value;
-  return stream.str();
+  std::array<char, 32> buffer{};
+  const auto encoded =
+      std::to_chars(buffer.data(), std::to_address(buffer.end()), value,
+                    std::chars_format::general, precision);
+  return std::string(buffer.data(), encoded.ptr);
 }
 
 std::string Quote(std::string_view value) {
