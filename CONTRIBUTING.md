@@ -67,6 +67,14 @@ does not start them by default. Every workflow that runs on pushes or pull reque
 pull request runs, so a new push replaces the previous run. Workflow edits start the dependency scan only
 when they change `dependency-scan.yml`; the scheduled scans still catch new advisories.
 
+The Continuous fuzzing, Web MSE conformance, Web ad matrix and Live acceptance workflows are not part of `ci-ok`.
+On a pull request that matches their path filters, a short Linux job compares the changed files with each
+workflow's own files: the workflow file and its dedicated test fixtures, scripts and tools, such as `test/fuzz/`
+or `tools/live_acceptance/`. The heavy job runs only when the pull request carries `full-ci` or changes one of
+those files, so a change to shared sources such as `umbra/`, `penumbra/`, `cmake/` or `web/` does not start them
+without the label. Pushes to `main`, the schedules and manual dispatch run them as before. See the
+[CI job descriptions](docs/process.md#continuous-integration).
+
 ## Building the desktop skeleton
 
 Prerequisites for macOS arm64 and Ubuntu LTS:

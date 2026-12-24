@@ -96,9 +96,47 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  gate:
+    name: Select the browser conformance run
+    if: github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && !contains(github.event.pull_request.labels.*.name, 'full-ci')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.match.outputs.run }}
+    steps:
+      - name: Check out the matcher
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            tools/ci/classify_changes.py
+            tools/ci/pr_touches.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Match the changed paths
+        id: match
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 tools/ci/pr_touches.py \
+            '.github/workflows/web-conformance.yml' \
+            'test/fixtures/web/**' \
+            'tools/compatibility/parity.py' \
+            'tools/site/scripts/browser-evidence.mjs' \
+            'tools/site/scripts/mse-conformance.mjs' \
+            'tools/site/scripts/mse-playback.safari.test.mjs' \
+            'tools/site/scripts/player-element-engine.browser.test.mjs' \
+            'tools/site/scripts/webdriver.mjs' \
+            'tools/site/scripts/webdriver.test.mjs' \
+            >> "$GITHUB_OUTPUT"
+
   browsers:
     name: Desktop browser playback
-    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    needs: gate
+    if: "!cancelled() && (github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && (contains(github.event.pull_request.labels.*.name, 'full-ci') || needs.gate.outputs.run == 'true')))"
     runs-on: macos-26
     timeout-minutes: 90
     outputs:

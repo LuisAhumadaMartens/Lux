@@ -158,16 +158,25 @@ WebAssembly engine on macOS and plays the [MSE conformance streams](architecture
 Google Chrome, Microsoft Edge, Firefox, WebKit, and Safari. The macOS job also runs Safari on iPhone and iPad
 simulators, except when only the threaded parity failure drill is selected. The job logs browser versions and uploads
 Playwright traces or Safari WebDriver screenshots and player state when a stream fails. It runs on
-pull requests and pushes to `main` that match the workflow's path filters, nightly at 03:41 UTC, and
-on manual dispatch. A Linux job downloads the engine and plays the same streams in Chrome on an
+pushes to `main` that match the workflow's path filters, nightly at 03:41 UTC, and on manual dispatch. On a pull
+request that matches the path filters, the macOS job runs only with the `full-ci` label or when the pull request
+changes the workflow file, `test/fixtures/web/`, `tools/compatibility/parity.py` or the conformance and WebDriver
+scripts under `tools/site/scripts/`. A Linux job downloads the engine and plays the same streams in Chrome on an
 Android emulator. On pull requests, the Android job also requires the `full-ci` label.
 
 The Web ad matrix workflow ([`ad-matrix.yml`](../.github/workflows/ad-matrix.yml)) builds the WebAssembly engine on
 Linux and runs the [ad scenarios](guides/ima-ads-web.md#regression-matrix) in Chromium, Google Chrome, Microsoft Edge,
-Firefox and WebKit with the real IMA SDK. It runs on pull requests and pushes to `main` that touch ad or UI code,
-nightly at 04:23 UTC, and on manual dispatch. The nightly run also plays Google's sample ad tag. A manual run can mask
+Firefox and WebKit with the real IMA SDK. It runs on pushes to `main` that touch ad or UI code, nightly at
+04:23 UTC, and on manual dispatch. On a pull request that touches those paths it runs only with the `full-ci` label
+or when the pull request changes the workflow file, its `tools/site/scripts/ad-matrix*` scripts or the
+`test/fixtures/web/av_sync/` and `test/fixtures/web/hls_switch/` fixtures. The nightly run also plays Google's sample ad tag. A manual run can mask
 the ad in every scenario to prove that the matrix fails. It uploads the result reports, the compatibility page
 regenerated from them, and traces of failed scenarios. It is not part of `ci-ok`.
+
+For these two workflows and for Continuous fuzzing and Live acceptance, a short Linux `gate` job runs
+[`tools/ci/pr_touches.py`](../tools/ci/pr_touches.py) on pull requests without `full-ci` to compare the changed files
+with the workflow's own files. A change to shared sources such as `umbra/`, `penumbra/`, `cmake/` or `web/` alone
+does not start the heavy job; adding `full-ci` does. None of the four is part of `ci-ok`.
 
 [ADR-0021](adr/0021-testing-strategy.md) defines the testing strategy and the merge/release evidence
 boundary. The table below describes implemented jobs, not its staged future gates. Missing assets,

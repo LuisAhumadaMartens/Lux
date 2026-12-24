@@ -16,6 +16,34 @@ from require_ci_jobs import (FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JO
 WORKFLOWS = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows"
 
 
+LABEL_FILTER = "github.event.action != 'labeled' || github.event.label.name == 'full-ci'"
+FULL_CI_LABEL = "contains(github.event.pull_request.labels.*.name, 'full-ci')"
+HEAVY_GATE_CONDITION = f"github.event_name == 'pull_request' && ({LABEL_FILTER}) && !{FULL_CI_LABEL}"
+HEAVY_JOB_CONDITION = (
+    f"!cancelled() && (github.event_name != 'pull_request' || (({LABEL_FILTER}) && "
+    f"({FULL_CI_LABEL} || needs.gate.outputs.run == 'true')))")
+HEAVY_PULL_REQUEST_JOBS = {
+    "ad-matrix.yml": "matrix",
+    "fuzz-continuous.yml": "fuzz",
+    "live-acceptance.yml": "live",
+    "web-conformance.yml": "browsers",
+}
+HEAVY_DEDICATED_PATHS = {
+    "ad-matrix.yml": [".github/workflows/ad-matrix.yml", "test/fixtures/web/av_sync/**",
+                      "test/fixtures/web/hls_switch/**", "tools/site/scripts/ad-matrix*"],
+    "fuzz-continuous.yml": [".github/workflows/fuzz-continuous.yml", "cmake/LuxFuzz.cmake",
+                            "test/fuzz/**", "tools/ci/fuzz_*.py", "tools/ci/fuzz_inventory.json",
+                            "tools/ci/fuzz_seeded_paths.txt", "tools/ci/run_fuzz_target.py"],
+    "live-acceptance.yml": [".github/workflows/live-acceptance.yml", "tools/live_acceptance/**"],
+    "web-conformance.yml": [".github/workflows/web-conformance.yml", "test/fixtures/web/**",
+                            "tools/compatibility/parity.py", "tools/site/scripts/browser-evidence.mjs",
+                            "tools/site/scripts/mse-conformance.mjs",
+                            "tools/site/scripts/mse-playback.safari.test.mjs",
+                            "tools/site/scripts/player-element-engine.browser.test.mjs",
+                            "tools/site/scripts/webdriver.mjs", "tools/site/scripts/webdriver.test.mjs"],
+}
+
+
 def load(name):
     text = (WORKFLOWS / name).read_text()
     return text, yaml.load(text, Loader=yaml.BaseLoader)
@@ -1194,8 +1222,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
     gating = ("needs.changes.outputs.full_ci == 'true'",
               "needs.gate.outputs.run == 'true'",
               "contains(github.event.pull_request.labels.*.name, 'full-ci')")
-    exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift"),
-                                  ("web-conformance.yml", "browsers")})
+    exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift")})
     label_aware_workflows = frozenset({
         "ad-matrix.yml", "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
         "fuzz-continuous.yml", "live-acceptance.yml", "release-themes.yml", "web-conformance.yml"})
@@ -1270,8 +1297,11 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                          "contains(github.event.pull_request.labels.*.name, 'full-ci')) }}")
         _, apple = load("apple.yml")
         self.assertEqual(apple["jobs"]["gate"]["if"], label_filter)
-        _, fuzz = load("fuzz-continuous.yml")
-        self.assertEqual(fuzz["jobs"]["fuzz"]["if"], label_filter)
+        for name, job_name in HEAVY_PULL_REQUEST_JOBS.items():
+            _, workflow = load(name)
+            with self.subTest(workflow=name):
+                self.assertEqual(workflow["jobs"][job_name]["if"], HEAVY_JOB_CONDITION)
+                self.assertEqual(workflow["jobs"]["gate"]["if"], HEAVY_GATE_CONDITION)
         for name in ("apple-cxx-probe.yml", "dependency-scan.yml"):
             _, workflow = load(name)
             for job_name, job in workflow["jobs"].items():
@@ -1279,6 +1309,37 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                 if "full-ci" in condition:
                     with self.subTest(workflow=name, job=job_name):
                         self.assertIn(label_filter, condition)
+
+    def test_heavy_jobs_run_on_pull_requests_only_with_full_ci_or_their_own_files(self):
+        broad = ("umbra/**", "penumbra/**", "cmake/**", "web/**", "penumbra/web/**",
+                 "umbra/c_api/**", "antumbra/apps/lux-cli/**", "vcpkg.json")
+        for name, job_name in HEAVY_PULL_REQUEST_JOBS.items():
+            _, workflow = load(name)
+            jobs = workflow["jobs"]
+            gate = jobs["gate"]
+            with self.subTest(workflow=name):
+                self.assertEqual(jobs[job_name]["needs"], "gate")
+                self.assertEqual(jobs[job_name]["if"], HEAVY_JOB_CONDITION)
+                self.assertEqual(gate["if"], HEAVY_GATE_CONDITION)
+                self.assertEqual(gate["runs-on"], "ubuntu-26.04")
+                self.assertNotIn("permissions", gate)
+                checkout, match = gate["steps"]
+                self.assertEqual(checkout["with"]["sparse-checkout"].split(),
+                                 ["tools/ci/classify_changes.py", "tools/ci/pr_touches.py"])
+                self.assertEqual(checkout["with"]["fetch-depth"], "0")
+                self.assertEqual(match["env"]["BASE"], "${{ github.event.pull_request.base.sha }}")
+                self.assertEqual(match["env"]["HEAD"], "${{ github.event.pull_request.head.sha }}")
+                self.assertEqual(checkout["with"]["persist-credentials"], "false")
+                self.assertEqual(gate["outputs"]["run"], "${{ steps.match.outputs.run }}")
+                self.assertEqual(match["id"], "match")
+                patterns = shlex.split(
+                    match["run"].split("python3 tools/ci/pr_touches.py", 1)[1]
+                    .split(">>", 1)[0].replace("\\\n", " "))
+                self.assertEqual(patterns, HEAVY_DEDICATED_PATHS[name])
+                self.assertFalse(set(broad) & set(patterns))
+                self.assertTrue(set(patterns) <= set(workflow["on"]["pull_request"]["paths"]))
+                self.assertEqual(workflow["on"]["pull_request"]["paths"],
+                                 workflow["on"]["push"]["paths"])
 
     def test_main_runs_queue_only_the_newest_commit_except_codeql(self):
         for name, workflow in self.triggered_workflows():
@@ -1418,7 +1479,7 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         self.assertTrue({"opened", "synchronize", "reopened"} <=
                         set(triggers["pull_request"]["types"]))
         label_filter = "github.event.action != 'labeled' || github.event.label.name == 'full-ci'"
-        self.assertEqual(workflow["jobs"]["browsers"]["if"], label_filter)
+        self.assertEqual(workflow["jobs"]["browsers"]["if"], HEAVY_JOB_CONDITION)
         self.assertIn(f"({label_filter}) && format('pr-{{0}}', github.event.pull_request.number)",
                       workflow["concurrency"]["group"])
         self.assertIn("labeled", triggers["pull_request"]["types"])
@@ -1872,8 +1933,7 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
             self.assertIn(path, triggers["pull_request"]["paths"])
 
     def test_a_label_other_than_full_ci_runs_nothing(self):
-        self.assertEqual(self.job["if"],
-                         "github.event.action != 'labeled' || github.event.label.name == 'full-ci'")
+        self.assertEqual(self.job["if"], HEAVY_JOB_CONDITION)
         self.assertIn("github.event.label.name == 'full-ci'",
                       self.workflow["concurrency"]["group"])
 
