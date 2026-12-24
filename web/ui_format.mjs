@@ -157,3 +157,13 @@ export function formatClock(seconds) {
   const rest = String(whole % 60).padStart(2, "0");
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
 }
+
+const FILL_TOKEN = /^\{([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)\}$/;
+const FILL_HEX = /^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/;
+
+export function videoFillCss(value) {
+  if (typeof value !== "string") return null;
+  const token = FILL_TOKEN.exec(value);
+  if (token) return `var(--lux-${token[1].replaceAll(".", "-")})`;
+  return FILL_HEX.test(value) ? value : null;
+}

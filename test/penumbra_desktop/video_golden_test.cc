@@ -713,6 +713,70 @@ INSTANTIATE_TEST_SUITE_P(
                                          FitCase{VideoFit::kStretch, 224, 96})),
     BackendTupleName<FitCase>);
 
+struct FillCase {
+  VideoColour colour;
+  VideoFit fit;
+};
+
+class FillGoldenTest
+    : public ::testing::TestWithParam<std::tuple<PresenterBackend, FillCase>> {
+};
+
+TEST_P(FillGoldenTest, TheLetterboxIsTheFillColour) {
+  const PresenterBackend backend = std::get<0>(GetParam());
+  const FillCase& test = std::get<1>(GetParam());
+  constexpr int32_t kBoxWidth = 320;
+  constexpr int32_t kBoxHeight = 180;
+  auto presenter = CreateSized(backend, testing::Size(kBoxWidth, kBoxHeight));
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "The presenter is unavailable";
+  }
+  const TestFrame frame = MakeQuadrantFrame(160, 120);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  request.fit = test.fit;
+  request.fill = {.mode = VideoFillMode::kSolid, .colour = test.colour};
+  ASSERT_TRUE(presenter->Get().Present(request).ok());
+  const absl::StatusOr<RgbaImage> read = presenter->ReadbackTarget();
+  ASSERT_TRUE(read.ok());
+  const RgbaImage& image = *read;
+  ASSERT_EQ(image.size, (testing::Size(kBoxWidth, kBoxHeight)));
+
+  const std::vector<std::pair<int32_t, int32_t>> pillars = {
+      {2, 2}, {2, 90}, {2, 177}, {37, 90}, {282, 90}, {317, 2}, {317, 177}};
+  for (const auto& [x, y] : pillars) {
+    const Pixel actual = PixelAt(image, x, y);
+    if (test.fit == VideoFit::kContain) {
+      EXPECT_EQ(actual.red, test.colour.red) << x << "," << y;
+      EXPECT_EQ(actual.green, test.colour.green) << x << "," << y;
+      EXPECT_EQ(actual.blue, test.colour.blue) << x << "," << y;
+    } else {
+      EXPECT_NE((std::array<int, 3>{actual.red, actual.green, actual.blue}),
+                (std::array<int, 3>{test.colour.red, test.colour.green,
+                                    test.colour.blue}))
+          << "the picture covers the box at " << x << "," << y;
+    }
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    SolidFillInSixteenToNine, FillGoldenTest,
+    ::testing::Combine(
+        ::testing::ValuesIn(AvailableBackends()),
+        ::testing::Values(
+            FillCase{VideoColour{.red = 0, .green = 0, .blue = 0, .alpha = 255},
+                     VideoFit::kContain},
+            FillCase{
+                VideoColour{.red = 0, .green = 128, .blue = 128, .alpha = 255},
+                VideoFit::kContain},
+            FillCase{
+                VideoColour{.red = 255, .green = 64, .blue = 0, .alpha = 255},
+                VideoFit::kContain},
+            FillCase{
+                VideoColour{.red = 255, .green = 64, .blue = 0, .alpha = 255},
+                VideoFit::kCover})),
+    BackendTupleName<FillCase>);
+
 TEST_P(VideoGoldenTest, TheRecordedVideoRectangleIsTheVisiblePartForEveryFit) {
   auto presenter = CreateSized(testing::Size(320, 180));
   if (presenter == nullptr) {

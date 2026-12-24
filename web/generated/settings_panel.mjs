@@ -5052,6 +5052,78 @@ export const settingsPanelDescriptors = [
     "themeable": "optional"
   },
   {
+    "key": "ui.video.fill.color",
+    "group": "ui",
+    "kind": "string",
+    "control": "text",
+    "default": "{player.video.backdrop}",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "fill_colour",
+    "values": [],
+    "description": "The colour of the solid fill and the fallback of the ambient fill: a token reference such as {player.video.backdrop}, or a colour in #RRGGBB or #RRGGBBAA form. A theme must set it.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "required"
+  },
+  {
+    "key": "ui.video.fill.filter",
+    "group": "ui",
+    "kind": "string",
+    "control": "text",
+    "default": "",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Name of a filter stack in the theme that the ambient fill applies to its copy of the picture. An empty value applies none; a name the theme does not define, or a stack that blurs by pixels, leaves the fill solid.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
+    "key": "ui.video.fill.mode",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "solid",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "solid",
+        "description": "Fill the area the picture does not cover with the fill colour."
+      },
+      {
+        "value": "ambient",
+        "description": "Fill it with a filtered copy of the picture where frame sampling allows, and with the fill colour otherwise."
+      }
+    ],
+    "description": "What shows where the picture does not. A theme must set it. Solid stays the default on every platform until device evidence supports ambient, and every renderer draws solid until the ambient pass lands.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "required"
+  },
+  {
     "key": "ui.video.fit",
     "group": "ui",
     "kind": "enum",

@@ -880,8 +880,9 @@ absl::StatusOr<uint64_t> PackedAudioDemuxer::Seek(const SeekPoint& point) {
   if (!seekable_) {
     return absl::FailedPreconditionError("packed audio source is not seekable");
   }
-  const auto found = std::ranges::find(*points_, point);
-  if (found == points_->end()) {
+  const auto found = std::ranges::lower_bound(*points_, point.byte_offset, {},
+                                              &SeekPoint::byte_offset);
+  if (found == points_->end() || *found != point) {
     return absl::InvalidArgumentError("seek point is not in the seek map");
   }
   const auto base = penumbra::Rational::Create(1, sample_rate_);

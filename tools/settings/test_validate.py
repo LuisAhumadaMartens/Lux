@@ -229,6 +229,19 @@ class ValidatorTest(unittest.TestCase):
         with self.assertRaises(validate.ValidationError):
             self.validate_records([dict(self.records[0], format="rgb_hex")])
 
+    def test_fill_colour_accepts_a_token_reference_or_a_hex_colour(self):
+        record = dict(self.records[4], format="fill_colour")
+        for value in ("{player.video.backdrop}", "{color.surface.base}", "#000000",
+                      "#aB12ef", "#aB12ef80"):
+            with self.subTest(value=value):
+                self.validate_records([dict(record, default=value)])
+        for value in ("", "black", "#123", "#12345", "#1234567", "#123456789",
+                      "#12345g", "{player}", "{Player.video}", "{player..video}",
+                      "{player.video.}", "player.video.backdrop", "{player.video.backdrop"):
+            with self.subTest(value=value), self.assertRaisesRegex(
+                    validate.ValidationError, "fill_colour"):
+                self.validate_records([dict(record, default=value)])
+
     def test_srt_streamid_format_limits_utf8_bytes(self):
         record = dict(self.records[4], format="srt_streamid", default="é" * 256)
         self.validate_records([record])
