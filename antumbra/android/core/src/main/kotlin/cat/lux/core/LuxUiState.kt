@@ -70,6 +70,12 @@ public enum class LuxUiAdState(internal val wireName: String) {
     Buffering("buffering"),
 }
 
+public enum class LuxUiVideoFit(internal val wireName: String) {
+    Contain("contain"),
+    Cover("cover"),
+    Stretch("stretch"),
+}
+
 public data class LuxUiText(val key: String, val args: Map<String, Any>)
 
 public data class LuxUiRange(val minimum: Double, val maximum: Double, val now: Double)
@@ -203,4 +209,5 @@ public data class LuxUiModes(
     val layout: LuxUiLayout,
     val rightToLeft: Boolean,
     val controlBarRightToLeft: Boolean,
+    val videoFit: LuxUiVideoFit,
 )

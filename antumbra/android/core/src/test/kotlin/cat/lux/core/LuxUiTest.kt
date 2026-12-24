@@ -106,7 +106,7 @@ private class FakeUiBindings : LuxUiBindings {
                     """"provider_owns_skip":false,"show_countdown":true,"show_pod_position":true,""" +
                     """"countdown_seconds":0,"pod_index":0,"pod_size":0},"presentation":"inline",""" +
                     """"pip":{"suspended":false,"held":false,"restore":"inline","captions_mirrored":false},""" +
-                    """"layout":"mobile","rtl":true}"""
+                    """"layout":"mobile","rtl":true,"video_fit":"contain"}"""
         }
 }
 

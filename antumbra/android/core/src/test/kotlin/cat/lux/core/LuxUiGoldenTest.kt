@@ -175,6 +175,7 @@ class LuxUiGoldenTest {
             "layout" to section.layout.name.lowercase(),
             "rtl" to section.rightToLeft,
             "control_bar_rtl" to section.controlBarRightToLeft,
+            "video_fit" to section.videoFit.wireName,
         )
 
     private fun wire(ad: LuxUiAd): Map<String, Any?> =
