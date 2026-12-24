@@ -20,6 +20,7 @@
 #include "absl/status/statusor.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"

@@ -1,6 +1,7 @@
 #include "umbra/pipeline/stream_configuration.h"
 
 #include <algorithm>
+#include <optional>
 #include <variant>
 
 #include "penumbra/interface/player.h"
