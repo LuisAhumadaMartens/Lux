@@ -13,6 +13,7 @@
 #include "absl/status/statusor.h"
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
+#include "output_mode_capabilities.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
@@ -164,7 +165,7 @@ class ElementaryStreamSourceTest : public ::testing::Test {
     auto created = ElementaryStreamSource::Create(
         provider_,
         {.url = "rtsp://camera.example/live", .credential = {}, .options = {}},
-        runner_, redactor_, options);
+        runner_, redactor_, std::move(options));
     ASSERT_TRUE(created.ok()) << created.status();
     source_ = std::move(*created);
   }
@@ -223,6 +224,21 @@ TEST_F(ElementaryStreamSourceTest, OpensTheProviderWithTheRequestedUrl) {
   ASSERT_EQ(provider_->requests.size(), 1U);
   EXPECT_EQ(provider_->requests[0].url, "rtsp://camera.example/live");
   EXPECT_FALSE(sink_->description.has_value());
+}
+
+TEST_F(ElementaryStreamSourceTest, DescribesVideoForAPortThatOnlyPunchesOut) {
+  CreateSource({.pause_threshold_bytes = kDefaultElementaryPauseThresholdBytes,
+                .capabilities = std::make_shared<test::OutputModeCapabilities>(
+                    test::kPunchOutOnly)});
+  OpenSource();
+  Describe({VideoStream(), AudioStream()});
+  ASSERT_TRUE(sink_->description.has_value());
+  EXPECT_EQ(sink_->description->output_mode, penumbra::OutputMode::kPunchOut);
+  ASSERT_EQ(sink_->description->streams.size(), 2U);
+  EXPECT_EQ(sink_->description->streams[0].output_mode,
+            penumbra::OutputMode::kPunchOut);
+  EXPECT_EQ(sink_->description->streams[1].output_mode,
+            penumbra::OutputMode::kTexture);
 }
 
 TEST_F(ElementaryStreamSourceTest, DescribesPlayableStreamsWithoutADuration) {
@@ -310,7 +326,7 @@ TEST_F(ElementaryStreamSourceTest, EndsEachTrackAfterItsQueueDrains) {
 }
 
 TEST_F(ElementaryStreamSourceTest, PausesTheProviderWhenTheQueueIsFull) {
-  CreateSource({.pause_threshold_bytes = 100});
+  CreateSource({.pause_threshold_bytes = 100, .capabilities = nullptr});
   OpenSource();
   Describe({VideoStream()});
   Push(Sample(kVideoTrack, 60));
@@ -328,7 +344,7 @@ TEST_F(ElementaryStreamSourceTest, PausesTheProviderWhenTheQueueIsFull) {
 }
 
 TEST_F(ElementaryStreamSourceTest, KeepsReadingWhileAnotherTrackStarves) {
-  CreateSource({.pause_threshold_bytes = 100});
+  CreateSource({.pause_threshold_bytes = 100, .capabilities = nullptr});
   OpenSource();
   Describe({VideoStream(), AudioStream()});
   Grant(1, kAudioTrack, 1);
@@ -340,7 +356,7 @@ TEST_F(ElementaryStreamSourceTest, KeepsReadingWhileAnotherTrackStarves) {
 }
 
 TEST_F(ElementaryStreamSourceTest, ResumesWhenATrackStarvesWhilePaused) {
-  CreateSource({.pause_threshold_bytes = 100});
+  CreateSource({.pause_threshold_bytes = 100, .capabilities = nullptr});
   OpenSource();
   Describe({VideoStream(), AudioStream()});
   Push(Sample(kVideoTrack, 200));

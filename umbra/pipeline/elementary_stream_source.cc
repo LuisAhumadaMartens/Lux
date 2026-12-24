@@ -28,6 +28,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/pipeline/sample_source.h"
+#include "umbra/pipeline/stream_configuration.h"
 #include "umbra/source/sequenced_receiver.h"
 #include "umbra/source/source_error.h"
 
@@ -68,7 +69,7 @@ class ElementaryStreamSource::Impl final
         request_(std::move(request)),
         runner_(std::move(runner)),
         redactor_(std::move(redactor)),
-        options_(options) {
+        options_(std::move(options)) {
     sequence_.DetachFromSequence();
   }
 
@@ -142,10 +143,14 @@ class ElementaryStreamSource::Impl final
       tracks_.insert(stream.track_id);
       configurations_[stream.track_id] =
           std::make_shared<const penumbra::StreamInfo>(stream);
-      description.streams.push_back(
-          {.info = std::move(stream),
-           .encryption_scheme = std::nullopt,
-           .output_mode = penumbra::OutputMode::kTexture});
+      const penumbra::OutputMode output_mode =
+          SampleOutputMode(options_.capabilities.get(), stream);
+      if (output_mode == penumbra::OutputMode::kPunchOut) {
+        description.output_mode = output_mode;
+      }
+      description.streams.push_back({.info = std::move(stream),
+                                     .encryption_scheme = std::nullopt,
+                                     .output_mode = output_mode});
     }
     if (description.streams.empty()) {
       Fail(MapError(absl::InvalidArgumentError(
@@ -369,9 +374,10 @@ ElementaryStreamSource::Create(
     return absl::InvalidArgumentError(
         "elementary stream source dependencies must be provided");
   }
-  return std::unique_ptr<ElementaryStreamSource>(new ElementaryStreamSource(
-      std::make_shared<Impl>(std::move(provider), std::move(request),
-                             std::move(runner), std::move(redactor), options)));
+  return std::unique_ptr<ElementaryStreamSource>(
+      new ElementaryStreamSource(std::make_shared<Impl>(
+          std::move(provider), std::move(request), std::move(runner),
+          std::move(redactor), std::move(options))));
 }
 
 ElementaryStreamSource::~ElementaryStreamSource() { Close(); }

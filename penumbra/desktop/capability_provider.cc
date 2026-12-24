@@ -13,12 +13,12 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
-#include "penumbra/desktop/codec_string.h"
 #include "penumbra/desktop/decoder_probe.h"
 #include "penumbra/desktop/decoder_table.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/reference_player/codec_string.h"
 
 namespace penumbra::desktop {
 namespace {
@@ -134,7 +134,7 @@ bool IsSmooth(const DecoderEntry& entry, const VideoInfo& video) {
   return rate <= static_cast<double>(entry.smooth_luma_samples_per_second);
 }
 
-bool HardwareAccepts(const ParsedCodec& parsed) {
+bool HardwareAccepts(const reference_player::ParsedCodec& parsed) {
   switch (parsed.codec) {
     case CodecId::kH264:
       return parsed.profile == -1 || parsed.profile == 66 ||
@@ -205,9 +205,10 @@ absl::StatusOr<DecodingCapability> DesktopCapabilityProvider::Evaluate(
       !request.hdr_format.empty() || stream.type() == StreamType::kText) {
     return unsupported;
   }
-  ParsedCodec parsed{.codec = stream.codec};
+  reference_player::ParsedCodec parsed{.codec = stream.codec};
   if (!stream.codec_string.empty()) {
-    const auto from_string = ParseCodecString(stream.codec_string);
+    const auto from_string =
+        reference_player::ParseCodecString(stream.codec_string);
     if (!from_string.has_value() || (stream.codec != CodecId::kUnknown &&
                                      stream.codec != from_string->codec)) {
       return unsupported;

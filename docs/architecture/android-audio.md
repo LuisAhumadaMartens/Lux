@@ -5,9 +5,8 @@ in asynchronous mode and a `penumbra::AudioSink` over `AudioTrack`.
 [ADR-0044](../adr/0044-use-surfaceview-java-mediacodec-and-audiotrack-on-android.md) makes `AudioTrack` the only sink,
 and [ADR-0024](../adr/0024-media-clock-and-av-sync.md) makes audio the master clock.
 
-No Android player is built from them yet. The [video components](android-video.md) and these two need a component
-factory with the candidate list from `MediaCodecList`, and a port that owns the audio converter for volume, mixing and
-playback rate.
+The [Android port](android-port.md) builds its players from them and the [video components](android-video.md), and
+owns the audio converter for volume, mixing and playback rate.
 
 ## Parts
 

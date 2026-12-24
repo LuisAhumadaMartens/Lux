@@ -83,6 +83,5 @@ test-only and are not packaged into the AAR.
 ## Not bound yet
 
 Part of #182 is still open. The C ABI functions for audio and video tracks, text tracks and cues, ad breaks and
-restrictions, timed metadata, the UI's theme sections, colour gamut and ad event reports, captions, and the `Surface`
-lifetime (`ANativeWindow_fromSurface`) have no JNI binding. The `Surface` work waits for the Android Penumbra port,
-because the build uses `LUX_PORT=none`.
+restrictions, timed metadata, the UI's theme sections, colour gamut and ad event reports, and captions have no JNI
+binding. The `Surface` reaches the [Android port](android-port.md) through `LuxPlayer.setVideoSurface`.

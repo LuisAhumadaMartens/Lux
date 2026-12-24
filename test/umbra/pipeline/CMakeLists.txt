@@ -29,6 +29,7 @@ add_executable(umbra_pipeline_unittests
   progressive_source_test.cc
   sample_store_splice_test.cc
   sample_store_test.cc
+  stream_output_mode_test.cc
   track_switch_test.cc
   url_player_emulation_test.cc
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/mkv_builder.cc"

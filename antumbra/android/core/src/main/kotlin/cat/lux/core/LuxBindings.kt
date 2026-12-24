@@ -1,11 +1,14 @@
 package cat.lux.core
 
+import android.view.Surface
+
 internal interface LuxBindings {
     fun create(listener: Runnable, headless: Boolean): Long
     fun destroy(handle: Long)
     fun getSource(handle: Long): ByteArray
     fun setSource(handle: Long, source: ByteArray)
     fun load(handle: Long)
+    fun setVideoSurface(handle: Long, surface: Surface?)
     fun play(handle: Long)
     fun playWithId(handle: Long, requestId: Long)
     fun pause(handle: Long)
@@ -64,6 +67,8 @@ internal object NativeBindings : LuxBindings {
     override fun setSource(handle: Long, source: ByteArray) = LuxNative.setSource(handle, source)
 
     override fun load(handle: Long) = LuxNative.load(handle)
+
+    override fun setVideoSurface(handle: Long, surface: Surface?) = LuxNative.setVideoSurface(handle, surface)
 
     override fun play(handle: Long) = LuxNative.play(handle)
 

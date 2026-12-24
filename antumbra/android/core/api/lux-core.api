@@ -1296,6 +1296,7 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public final fun setSetting (Lcat/lux/core/LuxSettingKey;Ljava/lang/Object;)V
 	public final fun setSetting (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun setSource (Ljava/lang/String;)V
+	public final fun setVideoSurface (Landroid/view/Surface;)V
 	public final fun setVolume (D)V
 }
 

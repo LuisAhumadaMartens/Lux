@@ -20,6 +20,7 @@
 #include "absl/status/statusor.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
@@ -33,6 +34,7 @@
 #include "umbra/demux/progressive_demuxer_registry.h"
 #include "umbra/observability/trace.h"
 #include "umbra/pipeline/sample_source.h"
+#include "umbra/pipeline/stream_configuration.h"
 #include "umbra/player/tracks.h"
 #include "umbra/source/buffered_reader.h"
 #include "umbra/source/data_source.h"
@@ -140,7 +142,8 @@ class ProgressiveSource::Impl final
        std::shared_ptr<base::SequencedTaskRunner> runner,
        std::shared_ptr<const base::UrlRedactor> redactor,
        source::SniffHints hints,
-       std::shared_ptr<ProgressiveTextObserver> text_observer)
+       std::shared_ptr<ProgressiveTextObserver> text_observer,
+       std::shared_ptr<const penumbra::CapabilityProvider> capabilities)
       : data_source_(std::move(data_source)),
         reader_(std::move(reader)),
         runner_(std::move(runner)),
@@ -148,7 +151,8 @@ class ProgressiveSource::Impl final
         detector_(std::make_unique<source::SourceTypeDetector>(reader_.get(),
                                                                redactor_)),
         hints_(std::move(hints)),
-        text_observer_(std::move(text_observer)) {}
+        text_observer_(std::move(text_observer)),
+        capabilities_(std::move(capabilities)) {}
 
   void Open(std::shared_ptr<SampleSink> sink) {
     sink_ = std::move(sink);
@@ -280,10 +284,11 @@ class ProgressiveSource::Impl final
     }
     if (first) {
       track_ids_.push_back(stream.track_id);
-      stream_configs_.push_back(
-          {.info = std::move(stream),
-           .encryption_scheme = std::nullopt,
-           .output_mode = penumbra::OutputMode::kTexture});
+      const penumbra::OutputMode output_mode =
+          SampleOutputMode(capabilities_.get(), stream);
+      stream_configs_.push_back({.info = std::move(stream),
+                                 .encryption_scheme = std::nullopt,
+                                 .output_mode = output_mode});
     }
   }
 
@@ -308,6 +313,12 @@ class ProgressiveSource::Impl final
     }
     SourceDescription description;
     description.streams = std::move(stream_configs_);
+    if (std::ranges::any_of(
+            description.streams, [](const penumbra::StreamConfig& config) {
+              return config.output_mode == penumbra::OutputMode::kPunchOut;
+            })) {
+      description.output_mode = penumbra::OutputMode::kPunchOut;
+    }
     description.audio_tracks = std::move(audio_tracks_);
     description.video_tracks = std::move(video_tracks_);
     if (seek_map_->Duration().is_finite()) {
@@ -700,6 +711,7 @@ class ProgressiveSource::Impl final
   bool ended_ = false;
   bool closed_ = false;
   std::shared_ptr<ProgressiveTextObserver> text_observer_;
+  std::shared_ptr<const penumbra::CapabilityProvider> capabilities_;
   std::map<uint32_t, penumbra::StreamInfo> text_streams_;
 };
 
@@ -709,7 +721,8 @@ absl::StatusOr<std::unique_ptr<ProgressiveSource>> ProgressiveSource::Create(
     std::shared_ptr<const base::UrlRedactor> redactor, source::SniffHints hints,
     source::BufferedReaderOptions reader_options,
     std::shared_ptr<ProgressiveTextObserver> text_observer,
-    std::shared_ptr<source::BufferedReader> reader) {
+    std::shared_ptr<source::BufferedReader> reader,
+    std::shared_ptr<const penumbra::CapabilityProvider> capabilities) {
   if (data_source == nullptr || runner == nullptr || redactor == nullptr) {
     return absl::InvalidArgumentError(
         "progressive source dependencies must be provided");
@@ -726,7 +739,8 @@ absl::StatusOr<std::unique_ptr<ProgressiveSource>> ProgressiveSource::Create(
   }
   auto impl = std::make_shared<Impl>(
       std::move(data_source), std::move(shared_reader), std::move(runner),
-      std::move(redactor), std::move(hints), std::move(text_observer));
+      std::move(redactor), std::move(hints), std::move(text_observer),
+      std::move(capabilities));
   return std::unique_ptr<ProgressiveSource>(
       new ProgressiveSource(std::move(impl)));
 }

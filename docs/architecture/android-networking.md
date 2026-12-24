@@ -2,8 +2,8 @@
 
 The Android HTTP transport implements the Penumbra `HttpTransport` interface (see
 [port-contract.md](port-contract.md)) over the platform's own network stacks, as
-[ADR-0026](../adr/0026-network-stack-and-http-transport.md) chooses. It lives in `penumbra/android/`. No Android port
-hands it to the player yet; that wiring arrives with the port.
+[ADR-0026](../adr/0026-network-stack-and-http-transport.md) chooses. It lives in `penumbra/android/`. The
+[Android port](android-port.md) hands it to the player.
 
 ## Parts
 

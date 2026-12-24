@@ -265,7 +265,10 @@ class RoutedSource final : public pipeline::SampleSource {
             resolved_.options);
       }
       auto created = pipeline::ElementaryStreamSource::Create(
-          resolved_.elementary_stream, std::move(request), runner_, redactor_);
+          resolved_.elementary_stream, std::move(request), runner_, redactor_,
+          {.pause_threshold_bytes =
+               pipeline::kDefaultElementaryPauseThresholdBytes,
+           .capabilities = capabilities_});
       if (!created.ok()) {
         Fail(created.status());
         return;
@@ -503,7 +506,7 @@ class RoutedSource final : public pipeline::SampleSource {
           data_source_, runner_, redactor_,
           {.extension = resolved_.url.PathExtension(),
            .content_type = data_source_->Info().content_type},
-          {}, shared_from_this(), std::move(shared_reader));
+          {}, shared_from_this(), std::move(shared_reader), capabilities_);
       if (!created.ok()) {
         Fail(created.status());
         return;

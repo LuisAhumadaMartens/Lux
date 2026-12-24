@@ -5,8 +5,7 @@
 [ADR-0076](../adr/0076-draw-android-video-into-the-application-window.md) sets the design and
 [ADR-0044](../adr/0044-use-surfaceview-java-mediacodec-and-audiotrack-on-android.md) the platform choices.
 
-No Android player is built from them yet. A component factory needs the candidate list from `MediaCodecList` and the
-[audio components](android-audio.md), and `setVideoSurface` in the Kotlin SDK needs the JNI bindings.
+The [Android port](android-port.md) builds its players from them and the [audio components](android-audio.md).
 
 ## Parts
 
