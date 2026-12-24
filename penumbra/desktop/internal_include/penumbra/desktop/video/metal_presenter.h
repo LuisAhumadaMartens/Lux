@@ -12,6 +12,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "penumbra/desktop/video/ambient_fill.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/present_feedback.h"
 #include "penumbra/desktop/video/presentation_timing.h"
@@ -50,6 +51,7 @@ struct MetalPresenterOptions {
   float offscreen_pixel_density = 1.0F;
   ScalingFilter scaling_filter = ScalingFilter::kLinear;
   DisplayRateMatch display_rate_match = DisplayRateMatch::kSeamless;
+  AmbientFillOptions ambient = {};
 };
 
 class MetalPresenter final : public WindowPresenter {
