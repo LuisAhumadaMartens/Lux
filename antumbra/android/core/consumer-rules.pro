@@ -7,6 +7,9 @@
 -keep class cat.lux.core.LuxNative {
     native <methods>;
 }
+-keep class cat.lux.core.LuxUiNative {
+    native <methods>;
+}
 -keep class cat.lux.core.LuxException {
     <init>(int);
 }

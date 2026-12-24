@@ -203,6 +203,6 @@ The `android-aar` job fails when `lux-core-release.aar` exceeds the `size-androi
 
 ## What is not here yet
 
-- JNI bindings for tracks, text tracks, ads, timed metadata and the UI view model; see [Android JNI bindings](android-jni.md).
+- JNI bindings for tracks, text tracks, ads, timed metadata and the UI theme sections; see [Android JNI bindings](android-jni.md).
 - Code in `:compose` and `:ima`.
 - Publishing to Maven Central.
