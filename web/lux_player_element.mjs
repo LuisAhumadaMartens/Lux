@@ -139,6 +139,8 @@ const SCRUB_THRESHOLD_PX = 3;
 const ACTIVITY_INTERVAL_MS = 100;
 const SEEK_PAGE_STEPS = 6;
 
+const OVER_MEDIA = ".controls, .region-host, .captions, .error, .spinner, .ad-band, .stats, .rotate-hint";
+
 const STYLE = `
 :host {
   display: block;
@@ -210,7 +212,7 @@ const STYLE = `
   touch-action: manipulation;
 }
 .root:focus-visible {
-  outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
+  outline: var(--lux-spacing-tight) solid var(--lux-on-media-player-focus-ring, var(--lux-player-focus-ring));
   outline-offset: calc(var(--lux-spacing-tight) * -1);
 }
 .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"] {
@@ -355,6 +357,9 @@ video, canvas, .poster {
 }
 .spacer {
   flex: 1;
+}
+.region-host {
+  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
 }
 .controls[data-themed] {
   gap: 0;
@@ -793,6 +798,10 @@ function element(tag, properties = {}, children = []) {
 
 function iconNode() {
   return element("span", { class: "icon", "aria-hidden": "true" });
+}
+
+function onMediaName(name) {
+  return name.replace("--lux-", "--lux-on-media-");
 }
 
 function adoptedSheet(document, text) {
@@ -1368,18 +1377,25 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #adoptStyles() {
-    this.#themeSheet = adoptedSheet(this.ownerDocument, ":host {}");
+    this.#themeSheet = adoptedSheet(this.ownerDocument, `:host {}\n${OVER_MEDIA} {}`);
     this.shadowRoot.adoptedStyleSheets = [adoptedSheet(this.ownerDocument, STYLE), this.#themeSheet];
   }
 
   #applyThemeTokens() {
-    const style = this.#themeSheet.cssRules[0].style;
-    style.cssText = "";
+    const [host, overMedia] = [...this.#themeSheet.cssRules].map((rule) => rule.style);
+    host.cssText = "";
+    overMedia.cssText = "";
     if (this.hasAttribute("page-tokens")) {
       return;
     }
-    for (const [name, value] of tokenProperties(this.#sections.theme_tokens?.tokens)) {
-      style.setProperty(name, value);
+    const section = this.#sections.theme_tokens;
+    const media = new Map(tokenProperties(section?.media));
+    for (const [name, value] of tokenProperties(section?.tokens)) {
+      host.setProperty(name, value);
+      host.setProperty(onMediaName(name), media.get(name) ?? "initial");
+      if (media.has(name)) {
+        overMedia.setProperty(name, `var(${onMediaName(name)})`);
+      }
     }
   }
 
@@ -1388,7 +1404,8 @@ export class LuxPlayerElement extends HTMLElement {
     if (!this.#themeLayout.active || layout === undefined) {
       return;
     }
-    const surfaces = this.#sections.theme_surfaces?.surfaces ?? {};
+    const section = this.#sections.theme_surfaces;
+    const surfaces = { ...section?.surfaces, ...section?.media };
     const pageTokens = this.hasAttribute("page-tokens");
     for (const { region, surface } of layout.regions) {
       const node = this.#themeLayout.region(region);
