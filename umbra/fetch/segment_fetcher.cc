@@ -127,6 +127,11 @@ struct PartRef {
   std::optional<std::int64_t> open_range_from;
 };
 
+struct HeldIndex {
+  std::string url;
+  penumbra::SharedBytes bytes;
+};
+
 struct Item {
   ItemKind kind = ItemKind::kMedia;
   ItemState state = ItemState::kQueued;
@@ -145,6 +150,7 @@ struct Item {
   std::optional<manifest::ByteRange> combined_init_range;
   std::optional<manifest::ByteRange> range;
   std::string index_base_url;
+  std::optional<HeldIndex> held_index;
   uint64_t estimated_bytes = 0;
   uint64_t request_id = 0;
   bool from_cache = false;
@@ -840,6 +846,9 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   void Schedule();
   bool DeliverStream(StreamKind kind);
   absl::Status DeliverIndex(StreamKind kind, Stream& stream, Item& item);
+  static absl::Status QueueIndexInit(Stream& stream, Item& index,
+                                     const manifest::InitSection& section,
+                                     std::string index_url);
   bool CheckEnd(StreamKind kind);
   bool PlanStream(StreamKind kind);
   bool PlanIndexFetch(StreamKind kind, Stream& stream);
@@ -1377,7 +1386,13 @@ bool SegmentFetcher::Impl::DeliverStream(StreamKind kind) {
 absl::Status SegmentFetcher::Impl::DeliverIndex(StreamKind kind, Stream& stream,
                                                 Item& item) {
   std::optional<penumbra::SharedBytes> init_bytes;
-  if (item.combined_init_range.has_value()) {
+  std::string index_url =
+      item.index_base_url.empty() ? item.url : item.index_base_url;
+  if (item.held_index.has_value()) {
+    init_bytes = std::move(item.bytes);
+    item.bytes = std::move(item.held_index->bytes);
+    index_url = std::move(item.held_index->url);
+  } else if (item.combined_init_range.has_value()) {
     if (!item.range.has_value() || !item.location.byte_range.has_value()) {
       return absl::DataLossError("invalid combined index response");
     }
@@ -1388,11 +1403,15 @@ absl::Status SegmentFetcher::Impl::DeliverIndex(StreamKind kind, Stream& stream,
       return absl::DataLossError("invalid combined index response");
     }
     item.bytes = std::move(*index_bytes);
+  } else if (const auto& section = item.location.init_section;
+             section.has_value() && section->byte_range.has_value() &&
+             !section->key_index.has_value() &&
+             deps_.resolver->NeedsInitSection(item.bytes)) {
+    return QueueIndexInit(stream, item, *section, std::move(index_url));
   }
-  const std::string& index_url =
-      item.index_base_url.empty() ? item.url : item.index_base_url;
   auto parsed =
-      deps_.resolver->ParseIndex(item.location, index_url, item.bytes);
+      deps_.resolver->ParseIndex(item.location, index_url, item.bytes,
+                                 init_bytes.value_or(penumbra::SharedBytes()));
   if (!parsed.ok()) {
     return parsed.status();
   }
@@ -1420,6 +1439,26 @@ absl::Status SegmentFetcher::Impl::DeliverIndex(StreamKind kind, Stream& stream,
   }
   deps_.sink->OnIndexResolved(kind, stream.selection.track->id,
                               stream.provider);
+  return absl::OkStatus();
+}
+
+absl::Status SegmentFetcher::Impl::QueueIndexInit(
+    Stream& stream, Item& index, const manifest::InitSection& section,
+    std::string index_url) {
+  auto url = ResolveUrl(stream.selection.base_url, section.uri);
+  if (!url.ok()) {
+    return url.status();
+  }
+  Item item;
+  item.kind = ItemKind::kIndex;
+  item.track = index.track;
+  item.url = *std::move(url);
+  item.range = section.byte_range;
+  item.cache_key = InitCacheKey(item.url, item.range);
+  item.location = std::move(index.location);
+  item.held_index =
+      HeldIndex{.url = std::move(index_url), .bytes = std::move(index.bytes)};
+  stream.queue.push_front(std::move(item));
   return absl::OkStatus();
 }
 
