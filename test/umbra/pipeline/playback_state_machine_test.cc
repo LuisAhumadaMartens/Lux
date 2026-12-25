@@ -6430,6 +6430,55 @@ TEST_F(LiveCatchUpTest, ADriftBeyondTheMaximumSeeksToTheLivePosition) {
   EXPECT_EQ(Count(Pull(), "seeking"), 1U);
 }
 
+class LiveEdgeRunTest : public LiveCatchUpTest {
+ protected:
+  void PlayForFiveMinutes(int64_t clock_per_mille) {
+    constexpr int64_t kStepMs = 250;
+    constexpr int64_t kSegmentMs = 2000;
+    constexpr int64_t kEdgeTickMs = 2040;
+    constexpr int64_t kWindowMs = 20000;
+    constexpr int64_t kRunMs = 300000;
+    ToLivePlayingAt(14000);
+    const auto samples_per_segment =
+        static_cast<size_t>(kSegmentMs / source_->sample_ms);
+    Feed(1, samples_per_segment + (samples_per_segment / 2));
+    double playhead_ms = 14000.0;
+    int64_t next_edge_tick_ms = kEdgeTickMs;
+    for (int64_t now_ms = kStepMs; now_ms <= kRunMs; now_ms += kStepMs) {
+      playhead_ms +=
+          static_cast<double>(kStepMs * clock_per_mille) * PortRate() / 1000.0;
+      SetMediaTime(std::llround(playhead_ms));
+      if (now_ms % kSegmentMs == 0) {
+        Feed(1, samples_per_segment);
+      }
+      if (now_ms >= next_edge_tick_ms) {
+        next_edge_tick_ms += kEdgeTickMs;
+        const int64_t edge_ms =
+            kWindowMs + ((now_ms / kSegmentMs) * kSegmentMs);
+        LiveTimeline timeline =
+            Window((edge_ms - kWindowMs) / 1000, edge_ms / 1000);
+        timeline.max_latency = penumbra::TimeDelta::FromSeconds(10);
+        PublishLive(timeline);
+      }
+      env_.FastForwardBy(absl::Milliseconds(kStepMs));
+      Pull();
+      if (!SeeksAfterJoin().empty()) {
+        return;
+      }
+    }
+  }
+};
+
+TEST_F(LiveEdgeRunTest, ARealTimePortClockPlaysForMinutesWithoutASeek) {
+  PlayForFiveMinutes(1000);
+  EXPECT_TRUE(SeeksAfterJoin().empty());
+}
+
+TEST_F(LiveEdgeRunTest, APortClockNinePercentSlowOutrunsTheCatchUpAndSeeks) {
+  PlayForFiveMinutes(910);
+  EXPECT_FALSE(SeeksAfterJoin().empty());
+}
+
 TEST_F(LiveCatchUpTest, ASeekToTheLiveEdgeIsNotRepeatedWithinTheCooldown) {
   ToLivePlayingAt(6000);
   Advance(250);
