@@ -379,6 +379,9 @@ the port. Retries, failover and rendition exclusion belong to the sources (#127)
 - Before metadata the `MediaError` code is always `MEDIA_ERR_SRC_NOT_SUPPORTED` (4) and `networkState` becomes
   `NETWORK_NO_SOURCE`, as HTML's media element failure steps say. After metadata the code is the catalogue's
   `media_error` for the detail, and `networkState` becomes `NETWORK_IDLE`.
+- A source that finds its media cut short reports it with `OnEndOfMediaError`. The machine keeps the detail until
+  the port reports the end of the whole stream, then fails with it instead of ending or looping. A seek that goes
+  back to the source drops it.
 - Degraded source errors do not stop playback. They raise a `warning` event that carries the `ErrorDetail`, which
   is an Lux extension and not an HTML event. Recoverable errors are not application events. They are ignored
   here and will reach telemetry when #50 lands.

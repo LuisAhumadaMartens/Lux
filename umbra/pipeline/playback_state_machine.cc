@@ -412,6 +412,13 @@ class PlaybackStateMachine::SourceReceiver final : public SampleSink {
     }
   }
 
+  void OnEndOfMediaError(penumbra::SeekTicket ticket,
+                         base::ErrorDetail detail) override {
+    if (PlaybackStateMachine* machine = Live()) {
+      machine->OnSourceEndOfMediaError(ticket, std::move(detail));
+    }
+  }
+
   void OnSourceError(base::ErrorDetail detail) override {
     if (PlaybackStateMachine* machine = Live()) {
       machine->OnSourceError(std::move(detail));
@@ -1179,6 +1186,7 @@ void PlaybackStateMachine::AbortAndReset() {
   rebuffering_ = false;
   loaded_data_fired_ = false;
   fetch_complete_ = false;
+  end_of_media_error_.reset();
   seeking_ = false;
   playback_ended_ = false;
   port_state_ = PortState::kNone;
@@ -1497,6 +1505,10 @@ void PlaybackStateMachine::HandleEndOfPlayback() {
     return;
   }
   RefreshPosition();
+  if (end_of_media_error_.has_value()) {
+    FailFatal(*std::exchange(end_of_media_error_, std::nullopt));
+    return;
+  }
   if (duration_.is_finite()) {
     position_ = duration_;
   }
@@ -2551,6 +2563,7 @@ absl::Status PlaybackStateMachine::IssueSeek(
     ResetTracks();
     source_ticket_ = next;
     fetch_complete_ = false;
+    end_of_media_error_.reset();
     if (network_ == NetworkState::kIdle) {
       network_ = NetworkState::kLoading;
     }
@@ -3760,6 +3773,15 @@ void PlaybackStateMachine::OnSourceEndOfStream(penumbra::SeekTicket ticket,
     return;
   }
   Reevaluate();
+}
+
+void PlaybackStateMachine::OnSourceEndOfMediaError(penumbra::SeekTicket ticket,
+                                                   base::ErrorDetail detail) {
+  assert(sequence_.CalledOnValidSequence());
+  if (resolving_seek_ || ticket != source_ticket_) {
+    return;
+  }
+  end_of_media_error_ = std::move(detail);
 }
 
 void PlaybackStateMachine::OnSourceError(base::ErrorDetail detail) {

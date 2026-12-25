@@ -37,6 +37,15 @@ or `FailedPrecondition`, as for a truncated file, `CodecUnsupported` (4001) when
 it is `Unimplemented`, as for a file with no track that Lux can read, and
 `SourceReadFailed` (1009) otherwise.
 
+One failure waits. A file that stops short of the media it describes, such as a half downloaded MP4 or Matroska
+file, is only found to be short when the source has read past the last whole sample, which is usually long before
+playback gets there. When the input has ended, at least one sample has been read since the source opened or last
+sought, and the demuxer then reports `DataLoss`, the source gives the fatal detail to
+`SampleSink::OnEndOfMediaError` and ends its tracks. The playback state machine plays what it has and raises the
+error where it would otherwise have fired `ended`, even when `loop` is set. A seek drops the pending error, and the
+source reports it again if it reaches the short end again. A seek that lands beyond the last whole sample fails at
+once, as does any other demuxer failure.
+
 The source router, which resolves the URL and detects its type before it picks a
 source, also keeps the detail that a failure carries. Bytes that match no known
 type are `SourceTypeUnsupported` (3002). A URL that cannot be resolved, because
