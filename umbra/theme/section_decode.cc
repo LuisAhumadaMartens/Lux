@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -12,6 +13,7 @@
 #include "absl/status/statusor.h"
 #include "json_access.h"
 #include "umbra/base/json.h"
+#include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/svg_icon.h"
@@ -21,6 +23,12 @@ namespace {
 
 constexpr base::JsonLimits kSectionLimits{.max_nesting = 32,
                                           .max_entries = 1U << 14U};
+
+constexpr int64_t kMaxDurationMs = 10000;
+constexpr int64_t kMaxDelayMs = 1000;
+constexpr int64_t kMaxStaggerStepMs = 200;
+constexpr base::JsonLimits kAnimationLimits{.max_nesting = 32,
+                                            .max_entries = 1U << 18U};
 
 absl::Status Malformed() {
   return absl::InvalidArgumentError("A theme section is malformed");
@@ -193,6 +201,203 @@ absl::StatusOr<SvgIcon> ReadIcon(const base::JsonValue& value) {
   return icon;
 }
 
+absl::StatusOr<IconMap> ReadDrawings(std::string_view body,
+                                     std::string_view member_name) {
+  const absl::StatusOr<base::JsonValue> parsed = Parse(body);
+  if (!parsed.ok()) {
+    return parsed.status();
+  }
+  const base::JsonValue::Object* root = AsObject(&*parsed);
+  const base::JsonValue::Object* icons =
+      root == nullptr ? nullptr : AsObject(Member(*root, member_name));
+  if (icons == nullptr) {
+    return Malformed();
+  }
+  IconMap map;
+  for (const base::JsonMember& member : *icons) {
+    absl::StatusOr<SvgIcon> icon = ReadIcon(member.value);
+    if (!icon.ok()) {
+      return icon.status();
+    }
+    map.emplace(member.key, *std::move(icon));
+  }
+  return map;
+}
+
+bool ReadValues(const base::JsonValue* value, std::span<double> numbers) {
+  const base::JsonValue::Array* items = AsArray(value);
+  if (items == nullptr || items->size() != numbers.size()) {
+    return false;
+  }
+  for (size_t index = 0; index < numbers.size(); ++index) {
+    const std::optional<double> number = AsNumber(&(*items)[index]);
+    if (!number) {
+      return false;
+    }
+    numbers[index] = *number;
+  }
+  return true;
+}
+
+absl::StatusOr<ResolvedEasing> ReadEasing(const base::JsonValue* value) {
+  const base::JsonValue::Object* object = AsObject(value);
+  if (object == nullptr) {
+    return Malformed();
+  }
+  const std::string* kind = AsString(Member(*object, "kind"));
+  if (kind == nullptr) {
+    return Malformed();
+  }
+  ResolvedEasing easing;
+  if (*kind == "curve") {
+    easing.kind = EasingKind::kCurve;
+    if (!ReadValues(Member(*object, "curve"), easing.curve)) {
+      return Malformed();
+    }
+  } else if (*kind == "samples") {
+    easing.kind = EasingKind::kSamples;
+    const base::JsonValue::Array* samples = AsArray(Member(*object, "samples"));
+    if (samples == nullptr || samples->size() < 2 ||
+        samples->size() > kMaxSpringSamples) {
+      return Malformed();
+    }
+    easing.samples.resize(samples->size());
+    if (!ReadValues(Member(*object, "samples"), easing.samples)) {
+      return Malformed();
+    }
+  } else if (*kind != "linear") {
+    return Malformed();
+  }
+  return easing;
+}
+
+absl::StatusOr<ResolvedKeyframe> ReadKeyframe(const base::JsonValue& entry,
+                                              AnimationProperty property) {
+  const base::JsonValue::Object* object = AsObject(&entry);
+  if (object == nullptr) {
+    return Malformed();
+  }
+  const std::optional<double> offset = AsNumber(Member(*object, "offset"));
+  const base::JsonValue* value = Member(*object, "value");
+  absl::StatusOr<ResolvedEasing> easing = ReadEasing(Member(*object, "easing"));
+  if (!offset || value == nullptr || !easing.ok()) {
+    return Malformed();
+  }
+  ResolvedKeyframe keyframe{.offset = *offset,
+                            .numbers = {0, 0},
+                            .source = {},
+                            .colour = {},
+                            .easing = *std::move(easing)};
+  if (IsColourProperty(property)) {
+    const std::optional<Rgba> colour = ReadColour(value);
+    if (!colour) {
+      return Malformed();
+    }
+    keyframe.colour = *colour;
+    return keyframe;
+  }
+  switch (property) {
+    case AnimationProperty::kPath:
+    case AnimationProperty::kClip: {
+      const std::string* source = AsString(value);
+      if (source == nullptr) {
+        return Malformed();
+      }
+      keyframe.source = *source;
+      break;
+    }
+    case AnimationProperty::kTranslate:
+    case AnimationProperty::kScale:
+    case AnimationProperty::kTrim:
+      if (!ReadValues(value, keyframe.numbers)) {
+        return Malformed();
+      }
+      break;
+    default: {
+      const std::optional<double> number = AsNumber(value);
+      if (!number) {
+        return Malformed();
+      }
+      keyframe.numbers[0] = *number;
+    }
+  }
+  return keyframe;
+}
+
+absl::StatusOr<ResolvedTrack> ReadTrack(const base::JsonValue& entry) {
+  const base::JsonValue::Object* object = AsObject(&entry);
+  if (object == nullptr) {
+    return Malformed();
+  }
+  const std::string* target = AsString(Member(*object, "target"));
+  const std::string* name = AsString(Member(*object, "property"));
+  const std::optional<int64_t> stop = AsInteger(Member(*object, "stop"));
+  const std::optional<int64_t> stagger =
+      AsInteger(Member(*object, "stagger_ms"));
+  const base::JsonValue::Array* keyframes =
+      AsArray(Member(*object, "keyframes"));
+  if (target == nullptr || name == nullptr || !stop || !stagger ||
+      *stagger < 0 || *stagger > kMaxStaggerStepMs || keyframes == nullptr ||
+      keyframes->empty()) {
+    return Malformed();
+  }
+  const std::optional<AnimationProperty> property = PropertyNamed(*name);
+  if (!property) {
+    return Malformed();
+  }
+  ResolvedTrack track;
+  track.target = *target;
+  track.property = *property;
+  track.stop = *stop;
+  track.stagger_ms = *stagger;
+  if (!ReadValues(Member(*object, "origin"), track.origin)) {
+    return Malformed();
+  }
+  track.keyframes.reserve(keyframes->size());
+  for (const base::JsonValue& item : *keyframes) {
+    absl::StatusOr<ResolvedKeyframe> keyframe = ReadKeyframe(item, *property);
+    if (!keyframe.ok()) {
+      return keyframe.status();
+    }
+    track.keyframes.push_back(*std::move(keyframe));
+  }
+  return track;
+}
+
+absl::StatusOr<ResolvedAnimation> ReadAnimation(const std::string& slot,
+                                                const base::JsonValue& entry) {
+  const base::JsonValue::Object* object = AsObject(&entry);
+  if (object == nullptr) {
+    return Malformed();
+  }
+  const std::optional<bool> loop = AsBool(Member(*object, "loop"));
+  const std::optional<bool> alternate = AsBool(Member(*object, "alternate"));
+  const std::optional<int64_t> duration =
+      AsInteger(Member(*object, "duration_ms"));
+  const std::optional<int64_t> delay = AsInteger(Member(*object, "delay_ms"));
+  const base::JsonValue::Array* tracks = AsArray(Member(*object, "tracks"));
+  if (!loop || !alternate || !duration || !delay || tracks == nullptr ||
+      *duration <= 0 || *duration > kMaxDurationMs || *delay < 0 ||
+      *delay > kMaxDelayMs) {
+    return Malformed();
+  }
+  ResolvedAnimation animation{.slot = slot,
+                              .is_loop = *loop,
+                              .alternate = *alternate,
+                              .duration_ms = *duration,
+                              .delay_ms = *delay,
+                              .tracks = {}};
+  animation.tracks.reserve(tracks->size());
+  for (const base::JsonValue& item : *tracks) {
+    absl::StatusOr<ResolvedTrack> track = ReadTrack(item);
+    if (!track.ok()) {
+      return track.status();
+    }
+    animation.tracks.push_back(*std::move(track));
+  }
+  return animation;
+}
+
 }
 
 absl::StatusOr<std::string> DecodeThemeId(std::string_view palette_body) {
@@ -232,23 +437,33 @@ absl::StatusOr<TokenMap> DecodeTokensSection(std::string_view body) {
 }
 
 absl::StatusOr<IconMap> DecodeIconsSection(std::string_view body) {
-  const absl::StatusOr<base::JsonValue> parsed = Parse(body);
+  return ReadDrawings(body, "icons");
+}
+
+absl::StatusOr<IconMap> DecodeDecorationsSection(std::string_view body) {
+  return ReadDrawings(body, "decorations");
+}
+
+absl::StatusOr<AnimationMap> DecodeAnimationsSection(std::string_view body) {
+  const absl::StatusOr<base::JsonValue> parsed =
+      base::ParseJson(body, kAnimationLimits);
   if (!parsed.ok()) {
     return parsed.status();
   }
   const base::JsonValue::Object* root = AsObject(&*parsed);
-  const base::JsonValue::Object* icons =
-      root == nullptr ? nullptr : AsObject(Member(*root, "icons"));
-  if (icons == nullptr) {
+  const base::JsonValue::Object* animations =
+      root == nullptr ? nullptr : AsObject(Member(*root, "animations"));
+  if (animations == nullptr) {
     return Malformed();
   }
-  IconMap map;
-  for (const base::JsonMember& member : *icons) {
-    absl::StatusOr<SvgIcon> icon = ReadIcon(member.value);
-    if (!icon.ok()) {
-      return icon.status();
+  AnimationMap map;
+  for (const base::JsonMember& member : *animations) {
+    absl::StatusOr<ResolvedAnimation> animation =
+        ReadAnimation(member.key, member.value);
+    if (!animation.ok()) {
+      return animation.status();
     }
-    map.emplace(member.key, *std::move(icon));
+    map.emplace(member.key, *std::move(animation));
   }
   return map;
 }
