@@ -12,3 +12,4 @@ target_link_libraries(penumbra_web_webcodecs
   PUBLIC penumbra::interface absl::status absl::statusor
   PRIVATE absl::strings)
 lux_target_options(penumbra_web_webcodecs)
+lux_disable_exceptions(penumbra_web_webcodecs)

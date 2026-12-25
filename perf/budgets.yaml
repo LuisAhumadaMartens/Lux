@@ -38,7 +38,7 @@ budgets:
     source: wasm-size:wasm-release:wasm:brotli
     baseline: 741708
     baselined: "2026-12-15"
-    limit: 840000
+    limit: 826000
     enforced_by: tools/wasm/size-report.mjs
   - id: wasm-release-mjs-brotli-size
     title: Single-threaded WASM loader script, brotli
@@ -80,7 +80,7 @@ budgets:
     source: wasm-size:wasm-threaded:wasm:brotli
     baseline: 744979
     baselined: "2026-12-15"
-    limit: 840000
+    limit: 826000
     enforced_by: tools/wasm/size-report.mjs
   - id: wasm-threaded-mjs-brotli-size
     title: Threaded WASM loader script, brotli
@@ -496,6 +496,32 @@ budgets:
     owner: LuisAhumadaMartens
     gate: device
     reason: Needs a GPU counter capture on the dedicated device (D-31); none is automated yet.
+  - id: gpu-ambient-desktop-1080p
+    title: GPU time that ambient fill adds to a 60 Hz frame in a 1080p box, 95th percentile
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: gpu
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: gpu-time:ambient_gpu_benchmark:AmbientFillGpuTime/height:1080/iterations:5
+    baseline: 140000
+    baselined: "2026-12-24"
+    limit: 1700000
+  - id: gpu-ambient-desktop-2160p
+    title: GPU time that ambient fill adds to a 60 Hz frame in a 2160p box, 95th percentile
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: gpu
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: gpu-time:ambient_gpu_benchmark:AmbientFillGpuTime/height:2160/iterations:5
+    baseline: 530000
+    baselined: "2026-12-24"
+    limit: 1700000
   - id: memory-desktop-1080p60
     title: Steady-state resident memory while playing 1080p60
     platform: desktop

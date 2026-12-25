@@ -1,0 +1,91 @@
+---
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import GitHub from "./GitHub.astro";
+import { repositoryRoot } from "../docs.mjs";
+import { repository, sitePath, siteUrl } from "../site.mjs";
+import { languages, localeRoot, runtime, translator } from "./languages.mjs";
+import { guidePath } from "./guides.mjs";
+
+const { title, page = "docs", lang, path } = Astro.props;
+const language = languages.find(item => item.id === lang);
+const t = translator(lang);
+const root = localeRoot(lang);
+const assets = sitePath;
+const demo = page === "demo";
+const home = page === "home";
+const branding = page === "branding";
+const player = demo || home;
+const links = [
+  { text: "Home", href: root, page: "home" },
+  { text: "Docs", href: root + guidePath("web"), page: "docs" },
+  { text: "Demo", href: root + "demo/", page: "demo" }
+];
+const hash = value => "'sha256-" + createHash("sha256").update(value).digest("base64") + "'";
+const imports = player && readFileSync(join(repositoryRoot, "tools/site/demo/index.html"), "utf8").split('<script type="importmap">')[1].split("</script>")[0].trim().replaceAll("./lux/", assets + "demo/lux/");
+const playerStyle = player && readFileSync(join(repositoryRoot, "web/lux_player_element.mjs"), "utf8").split("const STYLE = `")[1].split("`;")[0].replaceAll("\\\\", "\\");
+const policy = [
+  "default-src 'none'", "font-src 'self'", "img-src 'self' data:", "base-uri 'none'", "form-action 'none'",
+  "style-src 'self'" + (player ? " " + hash(playerStyle) : ""),
+  "script-src 'self'" + (player ? " 'wasm-unsafe-eval' " + hash(imports) : ""),
+  ...(player ? ["worker-src 'self' blob:", "connect-src 'self' https: http: blob:", "media-src 'self' blob: https: http:"] : [])
+].join("; ");
+---
+<!doctype html>
+<html lang={language.tag}>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta http-equiv="Content-Security-Policy" content={policy}/>
+  {languages.map(item => <link rel="alternate" hreflang={item.tag} href={new URL(item.dir + path, siteUrl)}/>)}
+  {branding && <meta name="robots" content="noindex"/>}
+  <title>{title} · Lux</title>
+  <link rel="icon" sizes="any" href={assets+"favicon.svg"} type="image/svg+xml"/>
+  <script src={assets+"site.js"} is:inline></script>
+  {player && <link rel="stylesheet" href={assets+"demo/design-tokens.css"} is:inline/>}
+  <link rel="stylesheet" href={assets+"site.css"} is:inline/>
+  <link rel="stylesheet" href={assets+(branding ? "brand.css" : home ? "home.css" : "workspace.css")} is:inline/>
+  {!branding && <script src={assets+(home ? "preview.js" : "workspace.js")} is:inline defer></script>}
+  {player && <script is:inline type="importmap" set:html={imports}></script>}
+</head>
+<body class={page} data-ui={JSON.stringify(runtime(lang))}>
+  <a class="skip" href="#main">{t("Skip to content")}</a>
+  <div class="sky" aria-hidden="true"></div>
+  <header class="wrap">
+    <a class="brand" href={root}>
+      <img class="on-dark" src={assets+"marks/white.svg"} width="36" height="36" alt=""/>
+      <img class="on-light" src={assets+"marks/ink.svg"} width="36" height="36" alt=""/>
+      <span class="wordmark">L<span>u</span>x</span>
+    </a>
+    <nav aria-label={t("Main")}>
+      {links.map(link => <a href={link.href} aria-current={link.page === page ? "page" : undefined}>
+        {t(link.text)}
+      </a>)}
+      <GitHub/>
+      <button id="language" aria-label={t("Language")} title={t("Language")} popovertarget="languages">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+      </button>
+      <div id="languages" popover="auto">
+        {languages.map(item => <a href={assets+item.dir+path} lang={item.tag} hreflang={item.tag} aria-current={item.id===lang ? "true" : undefined}>{item.label}</a>)}
+      </div>
+      <button id="scheme" aria-label={t("Switch to light mode")} title={t("Switch to light mode")}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g class="sun">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+          </g>
+          <path class="moon" d="M21 13A9.05 9.05 0 1 1 11 3a7.5 7.5 0 0 0 10 10Z"/>
+        </svg>
+      </button>
+    </nav>
+  </header>
+  <slot/>
+  <footer class="wrap">
+    <img src={assets+"sphinx.svg"} width="114" alt=""/>
+    <span class="wordmark">L<span>u</span>x</span>
+    <a href={repository+"/blob/main/LICENSE"}>Apache 2.0</a>
+    <a href={sitePath+"roadmap/"}>{t("Roadmap")}</a>
+    <GitHub/>
+  </footer>
+</body></html>
