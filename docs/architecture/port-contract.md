@@ -361,7 +361,9 @@ uploads the same texels.
 
 `penumbra/interface/video_filter.h`, an internal header, implements the second stage on the processor.
 `test/fixtures/video_filter_vectors.json` holds input pixels and results with a tolerance of one 8-bit step, and each
-shader that implements the pass is tested against them.
+shader that implements the pass is tested against them. `test/fixtures/video_filter_parity.json` holds the letterbox
+pixels of each operation, with a tolerance for each, and the desktop presenters and the web element are both tested
+against it.
 
 ### Frame sampling
 

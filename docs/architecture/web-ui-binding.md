@@ -67,9 +67,8 @@ returned `{ changed, versions, now }`.
   section changed. The first frame sets the bits of the six view model sections and of the `layout` and `progress`
   sections (`LuxUiViewSection`).
 - `versions` holds one version for each section number and `now` the machine clock at the take, in microseconds. The
-  theme sections (`LuxUiThemeSection`) stay at version zero until a theme is attached, and `section()` does not read them
-  until the web renderer does. A binding built against fewer sections works unchanged: the C ABI writes only the
-  versions that fit.
+  theme sections (`LuxUiThemeSection`) stay at version zero until a theme is attached. A binding built against fewer
+  sections works unchanged: the C ABI writes only the versions that fit.
 - `takeFrame()` can also be called directly. It takes the snapshot, so a frame that the app took itself is
   not reported again by the scheduled one.
 - Options `requestFrame`, `cancelFrame` and `clock` replace `requestAnimationFrame`, `cancelAnimationFrame` and
@@ -79,8 +78,9 @@ returned `{ changed, versions, now }`.
 `reportContexts({ scheme, contrast, density, motion, dynamicRange })` passes the renderer's contexts to
 `lux_ui_report_contexts`. A member that is left out takes its zero value: dark, standard, desktop, full and SDR.
 
-`section(name)` returns the parsed section of the last taken frame, for the six view model names, `layout` and `progress`. The result is cached per version, so a section
-that did not change is not read or parsed again, and the same object comes back. Treat it as read-only. A read
+`section(name)` returns the parsed section of the last taken frame, for the six view model names, `layout`,
+`progress` and the theme section names, such as `theme_tokens`. The result is cached per version, so a section that
+did not change is not read or parsed again, and the same object comes back. Treat it as read-only. A read
 before the first `takeFrame` throws with status 1.
 
 `now()` returns the machine's clock in microseconds without calling the module. The UI reads `lux_ui_get_time` once
@@ -89,7 +89,7 @@ renderer computes the playhead between frames from `section("seek_bar").playhead
 
 ## Types and the constant tables
 
-`web/lux_ui.d.mts` declares the eight sections, the frame, the effect detail, and the options. The sections are written
+`web/lux_ui.d.mts` declares those sections, the frame, the effect detail, and the options. The sections are written
 by hand from the section documents in [UI projection](ui-projection.md#section-documents).
 Menus use `modes.rtl`. Controls and sliders use `modes.control_bar_rtl`, which is absent from older sections
 whose control bars always ran left to right. `modes.video_fit` is absent from older sections too and means `contain`.
