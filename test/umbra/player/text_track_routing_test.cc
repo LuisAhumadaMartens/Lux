@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/strings/escaping.h"
 #include "fake_subtitle_charset_converter.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/encoded_sample.h"
@@ -1193,6 +1194,76 @@ TEST(TextTrackRoutingTest, RoutesDashStppEmbeddedImagesWithCompositionTiming) {
   EXPECT_EQ(track.bitmap_cues().front().height, 1U);
   EXPECT_DOUBLE_EQ(track.bitmap_cues().front().start_time, 102.0);
   EXPECT_DOUBLE_EQ(track.bitmap_cues().front().end_time, 104.0);
+}
+
+namespace {
+
+constexpr std::string_view kOnePixelPng =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/"
+    "iZk9HQAAAABJRU5ErkJggg==";
+constexpr std::string_view kSixteenPixelPng =
+    "iVBORw0KGgoAAAANSUhEUgAAABAAAAAEAQMAAAC9ei2vAAAABlBMVEUKFB7I0tyCjXXdAAAACk"
+    "lEQVR42mMIDWVcxcC01fiXDwAAAApJREFUejVzgzYAE6EDXD/oTCgAAAAASUVORK5CYII=";
+
+std::vector<uint8_t> ImageProfileSample() {
+  const std::string document =
+      "<tt xmlns='http://www.w3.org/ns/ttml' "
+      "xmlns:smpte='http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt'>"
+      "<body>"
+      "<div begin='10s' end='11s' "
+      "smpte:backgroundImage='urn:mpeg:14496-30:subs:2'/>"
+      "<div begin='11s' end='12s' "
+      "smpte:backgroundImage='urn:mpeg:14496-30:subs:1'/>"
+      "<div begin='12s' end='13s' "
+      "smpte:backgroundImage='urn:mpeg:14496-30:subs:3'/>"
+      "<div><p begin='10s' end='11s'>caption</p></div></body></tt>";
+  std::vector<uint8_t> bytes(document.begin(), document.end());
+  for (const std::string_view encoded : {kOnePixelPng, kSixteenPixelPng}) {
+    std::string image;
+    EXPECT_TRUE(absl::Base64Unescape(encoded, &image));
+    bytes.insert(bytes.end(), image.begin(), image.end());
+  }
+  return bytes;
+}
+
+void ExpectImageProfileCues(const TextTrack& track, double first_start) {
+  ASSERT_EQ(track.cues().size(), 1U);
+  EXPECT_EQ(track.cues().front().runs.front().text, "caption");
+  const std::vector<BitmapCue> bitmaps = track.bitmap_cues();
+  ASSERT_EQ(bitmaps.size(), 2U);
+  EXPECT_EQ(bitmaps.front().width, 16U);
+  EXPECT_DOUBLE_EQ(bitmaps.front().start_time, first_start);
+  EXPECT_EQ(bitmaps.back().width, 1U);
+  EXPECT_DOUBLE_EQ(bitmaps.back().start_time, first_start + 1.0);
+}
+
+}
+
+TEST(TextTrackRoutingTest, DrawsTheImagesCarriedAsStppSubsamples) {
+  TextTrack track(TextTrackKind::kSubtitles, "stpp", "en", 65536);
+  penumbra::StreamInfo stream;
+  stream.track_id = 1;
+  stream.codec_string = "stpp";
+  stream.format = penumbra::TextInfo{};
+  penumbra::EncodedSample sample = TextSample(ImageProfileSample());
+  sample.pts = penumbra::Timestamp{.value = 0,
+                                   .time_base = penumbra::kMicrosecondTimeBase};
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, sample, 0.0, nullptr));
+  ExpectImageProfileCues(track, 10.0);
+}
+
+TEST(TextTrackRoutingTest, DrawsTheImagesCarriedAsDashStppSubsamples) {
+  TextTrack track(TextTrackKind::kSubtitles, "stpp", "en", 65536);
+  penumbra::EncodedSample sample = TextSample(ImageProfileSample());
+  sample.pts = penumbra::Timestamp{.value = 10'000'000,
+                                   .time_base = penumbra::kMicrosecondTimeBase};
+  sample.duration = penumbra::Timestamp{
+      .value = 4'000'000, .time_base = penumbra::kMicrosecondTimeBase};
+  DashTextTiming timing;
+  timing.timeline.media_origin = penumbra::MediaTime::FromSeconds(10.0);
+  timing.timeline.presentation_origin = penumbra::MediaTime::FromSeconds(100.0);
+  ASSERT_TRUE(LoadDashStppSample(track, sample, sample.pts, timing));
+  ExpectImageProfileCues(track, 100.0);
 }
 
 TEST(TextTrackRoutingTest, ARepeatedDashStppCueAppearsOnce) {
