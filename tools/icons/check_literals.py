@@ -12,7 +12,11 @@ GENERATED = (
     'antumbra/generated/apple/LuxIcons.xcassets/',
     'web/generated/icons/',
 )
-CATALOGUE_CONSUMERS = ('umbra/theme/default_icons.cc',)
+CATALOGUE_CONSUMERS = (
+    'tools/site/scripts/preview-brand-icons.mjs',
+    'tools/site/scripts/preview-brand-icons.test.mjs',
+    'umbra/theme/default_icons.cc',
+)
 SVG_NUMBER = r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?'
 SVG_SEPARATOR = r'(?:\s*,\s*|\s+|(?=[+\-.]))'
 CORE_GRAPHICS_PATH_CALLS = (
