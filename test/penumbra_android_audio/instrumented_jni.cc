@@ -212,6 +212,7 @@ JNIEXPORT jlong JNICALL Java_cat_lux_core_LuxAudioDecoderTest_nativeStart(
       **platform, std::make_shared<ThreadCodecSequence>(), "", stream, 1,
       session->harness);
   if (!decoder.ok()) {
+    session.reset();
     return Refuse(env, "cannot create the audio decoder", decoder.status());
   }
   session->decoder = *std::move(decoder);
@@ -220,6 +221,7 @@ JNIEXPORT jlong JNICALL Java_cat_lux_core_LuxAudioDecoderTest_nativeStart(
   const absl::Status started = session->sink->Start(
       std::get<penumbra::AudioInfo>(stream.info.format), session->ring);
   if (!started.ok()) {
+    session.reset();
     return Refuse(env, "cannot start the audio sink", started);
   }
   session->harness->Connect(session->decoder.get());

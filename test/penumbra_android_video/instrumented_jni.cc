@@ -242,6 +242,7 @@ Java_cat_lux_core_LuxVideoDecoderTest_nativeCreate(
   const absl::Status attached =
       penumbra::android::Attach(env, *session->output, surface);
   if (!attached.ok()) {
+    session.reset();
     return Refuse(env, "cannot attach the surface", attached);
   }
   session->harness->Watch(surface != nullptr);
@@ -262,6 +263,7 @@ Java_cat_lux_core_LuxVideoDecoderTest_nativeCreate(
       session->output, penumbra::android::ToString(env, decoder_name), config,
       1, session->harness);
   if (!decoder.ok()) {
+    session.reset();
     return Refuse(env, "cannot create the video decoder", decoder.status());
   }
   session->decoder = *std::move(decoder);
@@ -271,6 +273,7 @@ Java_cat_lux_core_LuxVideoDecoderTest_nativeCreate(
   session->sink->SetVideoInfo(video);
   const absl::Status started = session->sink->Start(session->harness);
   if (!started.ok()) {
+    session.reset();
     return Refuse(env, "cannot start the video sink", started);
   }
   session->harness->Connect(session->decoder.get());
