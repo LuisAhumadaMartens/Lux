@@ -212,9 +212,17 @@ class RecordingTiming final : public TransferTimingSink {
 
 class FakeResolver final : public IndexResolver {
  public:
+  [[nodiscard]] bool NeedsInitSection(
+      const penumbra::SharedBytes& bytes) const override {
+    static_cast<void>(bytes);
+    return needs_init;
+  }
+
   absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> ParseIndex(
       const manifest::IndexLocation& location, const std::string& url,
-      const penumbra::SharedBytes& bytes) override {
+      const penumbra::SharedBytes& bytes,
+      const penumbra::SharedBytes& init_bytes) override {
+    init_bodies.push_back(init_bytes);
     urls.push_back(url);
     locations.push_back(location.uri);
     sizes.push_back(bytes.size());
@@ -233,6 +241,8 @@ class FakeResolver final : public IndexResolver {
   std::vector<size_t> sizes;
   std::vector<penumbra::SharedBytes> bodies;
   std::vector<std::optional<manifest::ByteRange>> ranges;
+  std::vector<penumbra::SharedBytes> init_bodies;
+  bool needs_init = false;
 };
 
 inline MediaTime Seconds(int64_t seconds) {

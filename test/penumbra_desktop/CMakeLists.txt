@@ -69,6 +69,23 @@ add_test(NAME clear_key_decryption_benchmark
 set_tests_properties(clear_key_decryption_benchmark PROPERTIES
   LABELS benchmark)
 
+if(TARGET penumbra_desktop_decode_testing)
+  add_executable(penumbra_desktop_reconfiguration_test
+    decoder_reconfiguration_test.cc)
+  target_link_libraries(penumbra_desktop_reconfiguration_test PRIVATE
+    penumbra_desktop_decode_testing penumbra::desktop_capability
+    penumbra::reference_player GTest::gtest_main)
+  if(APPLE)
+    target_link_libraries(penumbra_desktop_reconfiguration_test PRIVATE
+      penumbra::desktop_port
+      "-framework CoreFoundation" "-framework CoreVideo"
+      "-framework CoreMedia" "-framework VideoToolbox")
+  endif()
+  lux_target_options(penumbra_desktop_reconfiguration_test)
+  gtest_discover_tests(penumbra_desktop_reconfiguration_test
+    TEST_PREFIX "penumbra_desktop_reconfiguration_test.")
+endif()
+
 find_package(OpenSSL REQUIRED)
 add_executable(penumbra_desktop_port_test
   audio_preferences_test.cc
@@ -116,7 +133,8 @@ set_tests_properties(penumbra_desktop_conformance_report PROPERTIES TIMEOUT 300)
 
 add_executable(penumbra_desktop_audio_test
   audio_renderer_test.cc
-  audio_sink_test.cc)
+  audio_sink_test.cc
+  paced_audio_sink_test.cc)
 target_include_directories(penumbra_desktop_audio_test PRIVATE
   "${PROJECT_SOURCE_DIR}/penumbra/reference_player/internal_include")
 target_link_libraries(penumbra_desktop_audio_test PRIVATE
