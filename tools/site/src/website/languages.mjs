@@ -59,6 +59,7 @@ const messages = {
   "All documentation": ["Toda la documentación","Tota la documentació"],
   "Theme icons": ["Íconos de un diseño","Icones d’un tema"],
   "Theme fonts": ["Fuentes de un diseño","Tipus de lletra d’un tema"],
+  "Design your own theme": ["Crea tu propio diseño","Crea el teu propi tema"],
   "Animating a theme": ["Animar un diseño","Animar un tema"],
   "Signing a theme": ["Firmar un diseño","Signar un tema"],
   "Player themes": ["Diseños del reproductor","Temes del reproductor"],
