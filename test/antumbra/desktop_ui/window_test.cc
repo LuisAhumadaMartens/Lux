@@ -960,6 +960,25 @@ TEST_F(DesktopWindowSeekTest, TheLetterboxTakesTheColourOfAThemeToken) {
       TokenColour(*testing::DefaultTheme().feed, "color.control.foreground");
   ASSERT_NE(expected, penumbra::VideoColour{});
   EXPECT_EQ(SinkFill().colour, expected);
+
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set("ui.theme.id",
+                                         std::string("cat.lux.theme.edge")));
+    ASSERT_FALSE(player_->settings().Set(
+        "ui.theme.options", std::vector<std::string>{"accent=amber"}));
+    ASSERT_FALSE(player_->settings().Set("ui.video.fill.color",
+                                         std::string("{color.accent.played}")));
+  });
+  Dispatch();
+  Frame();
+
+  const absl::StatusOr<DesktopTheme> edge = OpenDesktopTheme(ThemeRequest{
+      .id = "cat.lux.theme.edge", .options = {"accent=amber"}, .layout = {}});
+  ASSERT_TRUE(edge.ok()) << edge.status();
+  const penumbra::VideoColour amber =
+      TokenColour(*edge->feed, "color.accent.played");
+  ASSERT_NE(amber, expected);
+  EXPECT_EQ(SinkFill().colour, amber);
 }
 
 TEST_F(DesktopWindowSeekTest, ANewThemeSharesItsFilterStacks) {
@@ -987,6 +1006,26 @@ TEST_F(DesktopWindowSeekTest, ANewThemeSharesItsFilterStacks) {
   ASSERT_NE(stack, edge->feed->AmbientFilters().end());
   EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kAmbient);
   EXPECT_EQ(SinkFill().filter, stack->second);
+}
+
+TEST_F(DesktopWindowSeekTest, ReducedMotionMakesAmbientFillSolid) {
+  Prepare();
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("ui.motion.reduce", std::string("never")));
+    ASSERT_FALSE(
+        player_->settings().Set("ui.video.fill.mode", std::string("ambient")));
+  });
+  Frame();
+  EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kAmbient);
+
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("ui.motion.reduce", std::string("always")));
+  });
+  Dispatch();
+  Frame();
+  EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kSolid);
 }
 
 TEST_F(DesktopWindowSeekTest, ASeekBarClickFollowsTheDefaultSeekMode) {
