@@ -183,7 +183,9 @@ the picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-rati
 "Fill"). The copy is sampled on the GPU with the video pipelines into a working image whose longer side is at most 256
 pixels (`AmbientWorkingSize`), tone-mapped to SDR, and scaled back up with linear filtering. The composite uses the
 overlay shaders, so on an HDR target it lands at SDR reference white and never above it. The pass is skipped when the
-picture covers the box. Theme filter stacks, and therefore the blur, are not applied yet.
+picture covers the box. Theme filter stacks, and therefore the blur, are not applied yet. The Metal presenter adds up
+the GPU time of its completed presentations (`CompletedGpuTimeNs`), which the
+[ambient fill budget](performance-budgets.md#ambient-fill-gpu-time) measures.
 
 `AmbientFill` decides what each presentation does, from the request, a clock and the system's conditions:
 
