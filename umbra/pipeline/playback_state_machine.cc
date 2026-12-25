@@ -1238,6 +1238,11 @@ void PlaybackStateMachine::SelectResource(const SourceFactory& resolve_source) {
                          {{"reason", "no source handles this resource"}}));
     return;
   }
+  if (std::optional<base::ErrorDetail> rejection = source_->Rejection()) {
+    source_.reset();
+    FailFatal(*std::move(rejection));
+    return;
+  }
   if (preload_ == player::Preload::kNone && !autoplay_ && paused_) {
     deferred_open_ = true;
     network_ = NetworkState::kIdle;
