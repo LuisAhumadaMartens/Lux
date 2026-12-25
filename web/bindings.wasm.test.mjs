@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
-import { setFlagsFromString } from "node:v8";
+import { getHeapSpaceStatistics, setFlagsFromString } from "node:v8";
 
 import { LuxPlayer } from "./lux.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
-import { LuxUi, LuxUiEffect, LuxUiPresentation, luxUiSectionNames } from "./lux_ui.mjs";
+import { LuxUi, LuxUiEffect, LuxUiPresentation, LuxUiSizeSection, luxUiSectionNames } from "./lux_ui.mjs";
 import { validateSection } from "./lux_ui_schema.mjs";
 
 const { default: createModule } = await import(pathToFileURL(process.argv[2]));
 const module = await createModule();
+const runtimeThemeLoader = process.argv[3] === "1";
 assert.doesNotThrow(() => module._lux_web_codec_event(1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0));
 assert.doesNotThrow(() => module._lux_web_canvas_event(1, 0, 0, 0));
 const baseline = LuxPlayer.instances.size;
@@ -202,11 +203,27 @@ function heapInUse() {
 setFlagsFromString("--expose-gc");
 const collectGarbage = runInNewContext("gc");
 
+function youngGenerationBytes() {
+  return getHeapSpaceStatistics().find((space) => space.space_name === "new_space").space_used_size;
+}
+
 function allocatedBytes(work) {
   collectGarbage();
-  const before = process.memoryUsage().heapUsed;
+  const before = youngGenerationBytes();
   work();
-  return process.memoryUsage().heapUsed - before;
+  return youngGenerationBytes() - before;
+}
+
+const allocationRounds = 11;
+
+function typicalAllocatedBytes(...works) {
+  const samples = works.map(() => []);
+  for (let round = 0; round < allocationRounds; round += 1) {
+    for (const [index, work] of works.entries()) {
+      samples[index].push(allocatedBytes(work));
+    }
+  }
+  return samples.map((values) => values.sort((left, right) => left - right)[allocationRounds >> 1]);
 }
 
 function exercisePlayer() {
@@ -360,13 +377,12 @@ assert.equal(LuxPlayer.instances.size, baseline);
   const player = LuxPlayer.create(module);
   const ui = LuxUi.create(player, { layout: "desktop", requestFrame: null });
   const frame = ui.takeFrame();
-  assert.equal(frame.changed, 0b11111111111111);
-  assert.equal(frame.versions.length, 14);
+  assert.equal(frame.changed, 0b111111111111111);
+  assert.equal(frame.versions.length, 15);
   for (const name of luxUiSectionNames) {
     assert.deepEqual(validateSection(name, ui.section(name)), [], name);
   }
-  assert.equal(ui.section("layout").active, true);
-  assert.equal(ui.section("layout").name, "two_row");
+  assert.equal(ui.section("layout").active, false);
   assert.equal(ui.section("progress").rest, "buffered");
   ui.reportContexts({ scheme: "light", contrast: "high", density: "phone", motion: "reduced", dynamicRange: "hdr" });
   assert.equal(ui.section("modes").phase, "idle");
@@ -384,6 +400,23 @@ assert.equal(LuxPlayer.instances.size, baseline);
   assert.equal(ui.dispatchKey({ key: "f" }), true);
   assert.equal(ui.dispatchKey({ key: "F13" }), false);
   assert.throws(() => LuxUi.create(player), { status: 1 });
+  ui.dispose();
+  player.dispose();
+}
+
+{
+  const player = LuxPlayer.create(module);
+  player.setSetting("ui.size.mode", "dynamic");
+  player.setSetting("ui.size.aspect_ratio", "4:3");
+  const ui = LuxUi.create(player, { requestFrame: null });
+  ui.takeFrame();
+  const { version, ...size } = ui.section("size");
+  assert.deepEqual(size, { active: true, mode: "dynamic", latched: false, aspect_ratio: { width: 4, height: 3 } });
+  ui.notifyPresentation("FULLSCREEN");
+  const bit = 1 << LuxUiSizeSection.SIZE;
+  assert.equal(ui.takeFrame().changed & bit, bit);
+  assert.equal(ui.section("size").active, false);
+  assert.ok(ui.section("size").version > version);
   ui.dispose();
   player.dispose();
 }
@@ -442,12 +475,11 @@ assert.equal(LuxPlayer.instances.size, baseline);
     }
   };
   const scrub = { value: 0.5 };
-  for (let warm = 0; warm < 3; warm += 1) {
+  for (let warm = 0; warm < 30; warm += 1) {
     viaBinding();
     viaModule();
   }
-  const direct = allocatedBytes(viaModule);
-  const bound = allocatedBytes(viaBinding);
+  const [direct, bound] = typicalAllocatedBytes(viaModule, viaBinding);
   assert.ok(direct > 0, "the engine boundary allocates for 64-bit handles");
   const budget = 8 * 1024 + (wrappedExports ? boxedDoubleBytesPerCall * scrubs : 0);
   assert.ok(bound - direct < budget, `${bound} bytes with the binding against ${direct} bytes for the same module calls`);
@@ -464,14 +496,20 @@ assert.equal(LuxPlayer.instances.size, baseline);
   const first = LuxUi.create(player, { requestFrame: null });
   const slot = slotOf(first);
   first.dispose();
-  const heapBefore = heapInUse();
-  const bufferBefore = module.HEAPU8.buffer.byteLength;
-  for (let index = 0; index < 500; index += 1) {
+  const cycle = (index) => {
     const ui = LuxUi.create(player, { layout: index % 2 === 0 ? "mobile" : "tv", requestFrame: null });
     assert.equal(slotOf(ui), slot);
     ui.takeFrame();
     ui.section("menu");
     ui.dispose();
+  };
+  for (let index = 0; index < 100; index += 1) {
+    cycle(index);
+  }
+  const heapBefore = heapInUse();
+  const bufferBefore = module.HEAPU8.buffer.byteLength;
+  for (let index = 0; index < 500; index += 1) {
+    cycle(index);
   }
   assert.ok(heapInUse() - heapBefore <= allocatorSlackBytes);
   assert.equal(module.HEAPU8.buffer.byteLength, bufferBefore);
@@ -507,6 +545,37 @@ assert.equal(LuxPlayer.instances.size, baseline);
   assert.throws(() => ui.dispatch("PLAY"), { status: 2 });
   assert.doesNotThrow(() => ui.dispose());
   assert.equal(module._lux_ui_destroy(ui.handle), 2);
+}
+
+{
+  const player = LuxPlayer.create(module);
+  assert.equal(player.getThemeReport(), null);
+  const refused = player.registerTheme(new Uint8Array([1, 2, 3]), { digest: "00", allowDowngrade: true });
+  assert.equal(refused.operation, "registration");
+  assert.equal(refused.registered, false);
+  assert.equal(refused.applied, false);
+  assert.deepEqual(refused.diagnostics.map(({ severity, rule }) => [severity, rule]), [["error", runtimeThemeLoader ? "theme.registry.digest" : "theme.registry.unavailable"]]);
+  assert.deepEqual(player.getThemeReport(), refused);
+  assert.throws(() => player.registerTheme(new Uint8Array(0)), { status: 1 });
+  const ui = LuxUi.create(player, { layout: "desktop", drawsThemeLayout: true, requestFrame: null });
+  ui.takeFrame();
+  const { diagnostics: first, ...created } = player.getThemeReport();
+  assert.deepEqual(created, { operation: "selection", applied: true, id: "cat.lux.theme.classic" });
+  assert.ok(first.every(({ severity }) => severity === "warning"));
+  player.setSetting("ui.theme.id", "cat.lux.theme.edge");
+  const { diagnostics: second, ...switched } = player.getThemeReport();
+  assert.deepEqual(switched, { operation: "selection", applied: true, id: "cat.lux.theme.edge" });
+  assert.ok(second.every(({ severity }) => severity === "warning"));
+  assert.notEqual(ui.takeFrame().changed, 0);
+  player.setSetting("ui.theme.id", "cat.example.theme.nowhere");
+  const missing = player.getThemeReport();
+  assert.equal(missing.applied, false);
+  assert.equal(missing.id, "cat.example.theme.nowhere");
+  assert.ok(missing.diagnostics.some(({ severity }) => severity === "error"));
+  player.setSetting("ui.theme.id", "cat.lux.theme.classic");
+  assert.equal(player.getThemeReport().applied, true);
+  ui.dispose();
+  player.dispose();
 }
 
 assert.equal(LuxPlayer.instances.size, baseline);

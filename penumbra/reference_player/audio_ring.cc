@@ -25,6 +25,7 @@ constexpr int32_t kFadeMilliseconds = 5;
 static_assert(std::atomic<int64_t>::is_always_lock_free);
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
 static_assert(std::atomic<double>::is_always_lock_free);
+static_assert(std::atomic<float>::is_always_lock_free);
 static_assert(std::atomic<bool>::is_always_lock_free);
 
 }
@@ -77,8 +78,10 @@ size_t AudioRing::Push(std::span<const float> samples, MediaTime start,
   segment_head_.store(index + 1, std::memory_order_release);
   for (size_t frame = 0; frame < accepted; ++frame) {
     const auto slot = static_cast<size_t>((head + frame) % capacity_frames_);
-    std::memcpy(&samples_[slot * channels_], &samples[frame * channels_],
-                channels_ * sizeof(float));
+    for (size_t channel = 0; channel < channels_; ++channel) {
+      samples_[(slot * channels_) + channel].store(
+          samples[(frame * channels_) + channel], std::memory_order_relaxed);
+    }
   }
   head_.store(head + accepted, std::memory_order_release);
   return accepted;
@@ -225,7 +228,7 @@ size_t AudioRing::Read(std::span<uint8_t> destination) noexcept {
     return 0;
   }
   const int64_t observed_at_us = NowMicros();
-  const uint64_t tail = tail_.load(std::memory_order_relaxed);
+  const uint64_t tail = tail_.load(std::memory_order_acquire);
   const uint64_t head = head_.load(std::memory_order_acquire);
   const auto available = static_cast<size_t>(head - tail);
   size_t count = std::min(wanted, available);
@@ -239,7 +242,9 @@ size_t AudioRing::Read(std::span<uint8_t> destination) noexcept {
     }
     const auto slot = static_cast<size_t>((tail + frame) % capacity_frames_);
     for (size_t channel = 0; channel < channels_; ++channel) {
-      const float sample = samples_[(slot * channels_) + channel] * gain;
+      const float sample = samples_[(slot * channels_) + channel].load(
+                               std::memory_order_relaxed) *
+                           gain;
       std::memcpy(
           destination
               .subspan((frame * frame_bytes) + (channel * sizeof(float)),
@@ -276,7 +281,8 @@ size_t AudioRing::Read(std::span<uint8_t> destination) noexcept {
 }
 
 void AudioRing::Clear() noexcept {
-  tail_.store(head_.load(std::memory_order_acquire), std::memory_order_release);
+  tail_.exchange(head_.load(std::memory_order_acquire),
+                 std::memory_order_acq_rel);
 }
 
 void AudioRing::SetPaused(bool paused) noexcept {

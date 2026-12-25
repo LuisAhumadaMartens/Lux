@@ -87,8 +87,68 @@ export class WebDriverSession {
     });
   }
 
-  async end() {
-    await this.command("DELETE", "");
+  async responds(timeout = 10000) {
+    try {
+      await request(this.#endpoint, "GET", `/session/${this.#id}/url`, undefined, AbortSignal.timeout(timeout));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async end({ signal } = {}) {
+    await request(this.#endpoint, "DELETE", `/session/${this.#id}`, undefined, signal);
+  }
+}
+
+export class ReplaceableSession {
+  #open;
+  #onLost;
+  #timeout;
+  #current;
+
+  constructor(open, { onLost, timeout = 10000 } = {}) {
+    this.#open = open;
+    this.#onLost = onLost;
+    this.#timeout = timeout;
+  }
+
+  async start() {
+    this.#current ??= await this.#open();
+    return this.#current.session;
+  }
+
+  async run(task, { attempts = 2 } = {}) {
+    for (let attempt = 1; ; attempt += 1) {
+      const session = await this.start();
+      try {
+        return await task(session);
+      } catch (error) {
+        if (await session.responds(this.#timeout)) {
+          throw error;
+        }
+        await this.close();
+        if (attempt >= attempts) {
+          throw error;
+        }
+        await this.#onLost?.(attempt, error);
+      }
+    }
+  }
+
+  async close() {
+    const current = this.#current;
+    this.#current = undefined;
+    if (!current) {
+      return;
+    }
+    try {
+      await current.session.end({ signal: AbortSignal.timeout(this.#timeout) });
+    } catch (error) {
+      console.log(`WebDriver session did not end cleanly: ${error.code ?? error.name}`);
+    } finally {
+      current.driver?.kill();
+    }
   }
 }
 

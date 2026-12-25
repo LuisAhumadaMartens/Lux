@@ -3,6 +3,7 @@ add_library(penumbra_reference_player STATIC
   audio_continuity.cc
   audio_rate_gain.cc
   audio_ring.cc
+  codec_string.cc
   decoder_blocklist.cc
   decoder_chain.cc
   decoder_selection.cc

@@ -219,6 +219,27 @@ void RecoveryLadder::OnTrackUpdated(
   }
 }
 
+void RecoveryLadder::OnSourcesChanged() {
+  for (const StreamKind kind : {StreamKind::kVideo, StreamKind::kAudio}) {
+    StreamState& state = StateOf(kind);
+    if (!state.active || state.current >= state.sources.size()) {
+      continue;
+    }
+    std::vector<RedundantSource> sources =
+        OrderedSources(kind, state.rendition);
+    if (sources.empty()) {
+      continue;
+    }
+    const auto current =
+        std::ranges::find(sources, state.sources[state.current].pathway_id,
+                          &RedundantSource::pathway_id);
+    state.current = current == sources.end()
+                        ? 0
+                        : static_cast<size_t>(current - sources.begin());
+    state.sources = std::move(sources);
+  }
+}
+
 void RecoveryLadder::ClearTrack(StreamKind kind) {
   StreamState& state = StateOf(kind);
   ++state.epoch;

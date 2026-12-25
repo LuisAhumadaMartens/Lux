@@ -18,7 +18,15 @@ corrected clock never runs ahead of the timing source and a segment is not
 requested before the source says it exists. The cost is that the clock lags by
 the return trip, plus up to one second for `http-head`, whose `Date` header has
 no fraction. Timing from the moment the request was sent would instead count
-connection setup and the outbound trip as server time. If the MPD has no timing entry, the configured
+connection setup and the outbound trip as server time.
+
+The value of an HTTP entry is a list of URLs separated by white space. Each is
+tried in turn, up to 16 HTTP sources from one MPD. A relative URL is resolved
+against the first MPD-level `BaseURL`, as dash.js and Shaka Player do, and
+without one against the URL the MPD was fetched from, after any redirect. After
+a refresh, the refreshed MPD and its own URL are used.
+
+If the MPD has no timing entry, the configured
 `dash.live.default_utc_timing_url` is requested as an HTTP xsdate source. An
 empty setting uses the local clock. If every advertised source fails, playback
 continues with the local clock so a timing outage does not stop the programme.
@@ -76,6 +84,19 @@ update would replace a pending refresh; the next tick retries. An MPD with
 `@duration` and no `minimumUpdatePeriod` is therefore never refreshed but still
 plays past the segments known at the start, and the published edge never passes
 the end of the last segment in the index.
+
+The tick normally runs once per segment duration, counted from the load. A track
+with a positive `availabilityTimeOffset` would then learn of each segment up to
+one segment duration late, often after it is complete. For such a track the
+source also wakes 50 ms after the next segment becomes available, as
+`NextDashEarlyAvailability` computes it, so the request reaches a segment that is
+still being written. Tracks without an offset keep the once-per-segment tick.
+
+The early wake only makes the segment requestable. It does not publish the live
+timeline: the published edge still moves on the once-per-segment tick and on MPD
+refresh. The latency controller adds the time since the edge last moved to its
+estimate, so an edge that moved as soon as a segment opened would read as drift
+on a stream playing at its target and start a catch-up.
 
 `DashLiveStartPosition` uses `dash.live.start_delay_ms` when it is non-negative.
 Otherwise the source starts at the live position of the

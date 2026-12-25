@@ -1,6 +1,7 @@
 #include "umbra/pipeline/progressive_source.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -10,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -132,6 +134,29 @@ class ProgressiveSourceTest : public ::testing::Test {
             std::istreambuf_iterator<char>()};
   }
 
+  static void PadMdat(std::vector<uint8_t>& bytes, size_t padding) {
+    size_t start = 0;
+    while (start + 8 <= bytes.size()) {
+      const size_t size = (static_cast<size_t>(bytes[start]) << 24) |
+                          (static_cast<size_t>(bytes[start + 1]) << 16) |
+                          (static_cast<size_t>(bytes[start + 2]) << 8) |
+                          static_cast<size_t>(bytes[start + 3]);
+      ASSERT_GE(size, 8U);
+      if (std::ranges::equal(std::span(bytes).subspan(start + 4, 4),
+                             std::string_view("mdat"))) {
+        const size_t padded = size + padding;
+        for (size_t i = 0; i < 4; ++i) {
+          bytes[start + i] = static_cast<uint8_t>(padded >> (24 - 8 * i));
+        }
+        bytes.insert(bytes.begin() + static_cast<std::ptrdiff_t>(start + size),
+                     padding, uint8_t{0});
+        return;
+      }
+      start += size;
+    }
+    FAIL() << "the fixture has no mdat box";
+  }
+
   void PlayFixture(std::string name, bool finite_duration,
                    bool expects_range_seek = false) {
     source_data_ = std::make_shared<source::test::FakeDataSource>(
@@ -186,6 +211,44 @@ TEST_F(ProgressiveSourceTest, PlaysProgressiveMp4ToEndOfStream) {
 
 TEST_F(ProgressiveSourceTest, ReadsTheTailRangeForAnMp4WithTrailingMoov) {
   PlayFixture("progressive_moov_end.mp4", true, true);
+}
+
+TEST_F(ProgressiveSourceTest, PlaysATrailingMoovFromASourceThatCannotSeek) {
+  for (const bool size_known : {true, false}) {
+    for (const size_t padding :
+         {size_t{0}, size_t{512} * 1024, size_t{3} * 1024 * 1024}) {
+      SCOPED_TRACE(testing::Message()
+                   << "size_known " << size_known << " padding " << padding);
+      std::vector<uint8_t> bytes = Fixture("progressive_moov_end.mp4");
+      PadMdat(bytes, padding);
+      source_data_ = std::make_shared<source::test::FakeDataSource>(
+          std::move(bytes), false, size_known, runner_);
+      auto created =
+          ProgressiveSource::Create(source_data_, runner_, redactor_);
+      ASSERT_TRUE(created.ok());
+      auto source = std::move(*created);
+      auto sink = std::make_shared<RecordingSink>();
+      ASSERT_TRUE(runner_->PostTask(
+          [source = source.get(), sink] { source->Open(sink); }));
+      Run(100);
+      ASSERT_FALSE(sink->error.has_value());
+      ASSERT_TRUE(sink->description.has_value());
+      ASSERT_EQ(sink->description->streams.size(), 2U);
+      for (const penumbra::StreamConfig& stream : sink->description->streams) {
+        ASSERT_TRUE(runner_->PostTask(
+            [source = source.get(), id = stream.info.track_id] {
+              source->RequestSamples(1, id, 1000);
+            }));
+        Run();
+      }
+      EXPECT_GT(sink->samples, 0U);
+      EXPECT_EQ(sink->eos, 2U);
+      EXPECT_FALSE(sink->error.has_value());
+      ASSERT_TRUE(
+          runner_->PostTask([source = source.get()] { source->Close(); }));
+      Run();
+    }
+  }
 }
 
 TEST_F(ProgressiveSourceTest, PlaysWebmToEndOfStream) {
@@ -396,6 +459,29 @@ TEST_F(ProgressiveSourceTest, ATruncatedFileFailsWithFatalMediaCorruption) {
   EXPECT_EQ(sink->error->code, base::ErrorCode::kMediaCorrupt);
   EXPECT_EQ(sink->error->severity, base::ErrorSeverity::kFatal);
   EXPECT_TRUE(source_data_->Closed());
+}
+
+TEST_F(ProgressiveSourceTest, AFileWithNoSupportedTrackIsAnUnsupportedCodec) {
+  std::vector<uint8_t> bytes = Fixture("audio_priming.m4a");
+  ASSERT_FALSE(bytes.empty());
+  constexpr std::array<uint8_t, 4> kAac = {'m', 'p', '4', 'a'};
+  constexpr std::array<uint8_t, 4> kAlac = {'a', 'l', 'a', 'c'};
+  const auto entry = std::ranges::search(bytes, kAac);
+  ASSERT_FALSE(entry.empty());
+  std::ranges::copy(kAlac, entry.begin());
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      std::move(bytes), true, true, runner_);
+  auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+  ASSERT_TRUE(created.ok());
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = source.get(), sink] { source->Open(sink); }));
+  Run();
+  EXPECT_FALSE(sink->description.has_value());
+  ASSERT_TRUE(sink->error.has_value());
+  EXPECT_EQ(sink->error->code, base::ErrorCode::kCodecUnsupported);
+  EXPECT_EQ(sink->error->severity, base::ErrorSeverity::kFatal);
 }
 
 TEST_F(ProgressiveSourceTest, AReadFailureAfterOpeningIsFatalAndKeepsItsCode) {

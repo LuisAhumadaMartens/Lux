@@ -15,6 +15,10 @@ class ClassifyAndroidTest(unittest.TestCase):
                      "tools/ci/classify_android.py",
                      "tools/ci/require_android_jobs.py", "umbra/pipeline/adaptive_source.cc",
                      "penumbra/interface/include/player.h", "penumbra/protocol/live.h",
+                     "penumbra/android/capability/probe_report.cc",
+                     "penumbra/reference_player/codec_string.cc",
+                     "test/penumbra_android_capability/instrumented_jni.cc",
+                     "test/penumbra_android_captions/instrumented_jni.cc",
                      "penumbra/android/video/video_decoder.cc",
                      "penumbra/reference_player/player.cc",
                      "test/penumbra_android_video/instrumented_jni.cc",
@@ -26,6 +30,7 @@ class ClassifyAndroidTest(unittest.TestCase):
                      "test/penumbra_interface/fake_port.cc",
                      "test/penumbra_desktop/http_test_server.cc",
                      "perf/budgets.yaml", "tools/perf/budgets.py",
+                     "test/fixtures/media_error_codes.txt",
                      "docs/architecture/android-packaging.md"):
             with self.subTest(path=path):
                 self.assertTrue(is_android_input(path))

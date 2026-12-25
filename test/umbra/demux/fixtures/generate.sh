@@ -35,6 +35,14 @@ aac=(-c:a aac -b:a 64k)
 "$ffmpeg" "${quiet[@]}" -f lavfi -i "$audio_src" "${aac[@]}" "${bitexact[@]}" \
   -movflags +faststart "$out/audio_priming.m4a"
 
+for container in mp4 mkv; do
+  "$ffmpeg" "${quiet[@]}" \
+    -f lavfi -i "testsrc=size=64x64:rate=10:duration=1,format=yuv420p" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=1" \
+    "${x264[@]}" -c:a flac -strict -2 "${bitexact[@]}" \
+    "$out/progressive_flac.$container"
+done
+
 "$ffmpeg" "${quiet[@]}" \
   -f lavfi -i "testsrc=size=160x90:rate=25:duration=4,format=yuv420p" \
   -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=4" \

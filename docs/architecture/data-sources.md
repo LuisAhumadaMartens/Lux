@@ -321,7 +321,14 @@ asking once the window is full, which is where #75 pauses the transport (ADR-002
 - One read can be outstanding. A second returns `kFailedPrecondition`; a cancelled one is replaced silently.
 - A read behind the buffered window restarts the source at that offset for a seekable source and fails with
   `kOutOfRange` for a live one. A read far ahead of the window restarts a seekable source and otherwise reads
-  forward, discarding.
+  forward in chunks, discarding.
+- `HoldForRewind` keeps what a source that cannot seek would discard, so that a later read can return to it. The
+  hold ends at the first read behind the one before it, or once more than the given bound is buffered. It has no
+  effect on a seekable source. Until it ends, the reader keeps bytes that it has already delivered.
+- `ProgressiveSource` asks for a 64 MiB hold for ISO-BMFF, because a `moov` box after `mdat` is read before the
+  samples in front of it. Such a file therefore plays from a server without byte ranges when the whole file fits in
+  64 MiB. A larger one fails with `SourceReadFailed` (1009); a seekable source or a `moov` box before `mdat` has no
+  such limit.
 - The end of the source is the place where a short read ended, or else the size that the data source reports at
   that moment. The reader does not keep a copy of the size from the time it was created, so it follows a size
   that a reopened stream corrects.
