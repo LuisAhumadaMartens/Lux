@@ -44,6 +44,16 @@ final class LuxThemeTests: XCTestCase {
     }
 
     @MainActor
+    func testTheDesignGuideSampleStopsAtARefusedRegistration() throws {
+        let player = try LuxPlayer()
+
+        let report = try XCTUnwrap(try useTheme(Data([1, 2, 3]), on: player))
+
+        XCTAssertEqual(report.registered, false)
+        XCTAssertTrue(report.diagnostics.contains { $0.rule == "theme.registry.unavailable" })
+    }
+
+    @MainActor
     func testAClosedPlayerRegistersNothing() throws {
         let player = try LuxPlayer()
         try player.close()
