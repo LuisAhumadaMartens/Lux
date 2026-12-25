@@ -2469,6 +2469,20 @@ test("a short player at the narrowest ratio is never lower than four targets", a
   });
 });
 
+test("a sized mobile player gives an ad break the whole 16:9 box", async () => {
+  const sections = { layout: "mobile", size: latched(16, 9) };
+  await withPlayer(still, { settings: defaults, state: playing, sections }, async (page) => {
+    await fixture(page, ({ element }) => (element.style.width = '400px', 0));
+    assert.deepEqual(await hostBox(page), [400, 225]);
+    await update(page, { modes: { ad: { ...adMode, active: true } } });
+    await page.locator("lux-player [part=root][data-ad]").waitFor({ state: "attached" });
+    const ad = await rects(page);
+    assert.ok(ad.container.bottom - ad.container.top >= 225, JSON.stringify(ad));
+    await update(page, { modes: { ad: { ...adMode, active: false } } });
+    assert.deepEqual(await hostBox(page), [400, 225]);
+  });
+});
+
 const addSkipButton = (page) => fixture(page, ({ element }) => {
   element.adContainer.append(Object.assign(document.createElement("button"), { id: "skip", textContent: "Skip" }));
 });

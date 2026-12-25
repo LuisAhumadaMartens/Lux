@@ -225,7 +225,7 @@ const STYLE = `
 .root[data-sized]:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"] {
   min-height: min-content;
 }
-.root[data-sized]:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"]::before {
+.root[data-sized]:not([data-ad]):is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"]::before {
   aspect-ratio: auto;
   height: calc(var(--lux-target-minimum) * 4);
 }
