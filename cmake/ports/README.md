@@ -4,6 +4,15 @@
 `builtin-baseline` or a separately pinned upstream revision with the smallest change that Lux needs. Re-evaluate the
 overlays when updating the baseline.
 
+## `abseil`
+
+Copy of the vcpkg Abseil 20260107.1 recipe at the pinned `builtin-baseline` with one added patch.
+`describe-time-zones-without-streams.patch` builds the time zone description string without `std::ostringstream`.
+The method is virtual, so it is linked wherever Abseil time is used, and one stream brings the whole C++ locale
+library with it: about 30 KB of the compressed web module, which has a [size budget](../../docs/architecture/web-build.md).
+Lux's own code that reaches the web module avoids streams for the same reason. Drop the overlay when Abseil stops
+using a stream there.
+
 ## `sdl3`
 
 Copy of vcpkg's `sdl3` 3.4.18. The only change is that the `x11` feature also sets `SDL_X11_XRANDR=ON`. The stock
