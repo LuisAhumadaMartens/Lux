@@ -57,8 +57,12 @@ Every stream uses the container time base of 1/1000. FLV timestamps are a 24-bit
 they are 32 bits of milliseconds and wrap after about 49.7 days. The demuxer unwraps them with the signed 32-bit
 difference to the previous audio or video tag, which also absorbs the small out-of-order steps that interleaving
 produces. A step back of more than ten seconds is a timeline reset, as a publisher restart produces: the timeline
-continues from where it was, and the next sample of each stream carries `discontinuity`. The demuxer does not rebase
-the first timestamp to zero.
+continues from where it was, and the next sample of each stream carries `discontinuity`.
+
+A recording or a live stream may start at any timestamp, while the player counts from zero. The origin is the
+timestamp of the first audio or video frame that the demuxer emits, and it is subtracted from every sample time.
+Sequence headers do not set it, because muxers often stamp them 0 in front of frames that start much later, and nor
+do video frames dropped before the first key frame.
 
 FLV tags carry no durations:
 
@@ -71,9 +75,10 @@ FLV tags carry no durations:
 ## Announcing the streams
 
 The demuxer calls `OnStreams` once, after it has read the codec configuration of every stream that the file header
-declares, and then `OnSeekMap`. Samples read before that are queued and delivered after the announcement. The
-header flags are unreliable (some encoders always declare both audio and video), so the wait ends after 64 tags or
-at the end of the input, and a stream that has no configuration by then is dropped. A configuration that changes
+declares and the first frame, which gives the seek map its origin, and then `OnSeekMap`. Samples read before that
+are queued and delivered after the announcement. The header flags are unreliable (some encoders always declare both
+audio and video), so the wait for a configuration ends 64 tags after the first frame or at the end of the input, and
+a stream that has no configuration by then is dropped. A configuration that changes
 after the announcement (a new sequence header) produces a new `StreamInfo` on the next sample as `config_change`;
 an identical repeat is ignored. A stream whose configuration only arrives after the announcement is ignored.
 
@@ -88,15 +93,19 @@ fallback policy retry it with libavformat. Damaged data fails with `DataLoss`.
 | Seekable, `onMetaData` has `keyframes` | The index (`times` and `filepositions`) gives the seek points. An index with unequal arrays, decreasing times or positions, or positions inside the header is discarded. |
 | Seekable, no index | Key frames (or audio frames at least a second apart in an audio-only file) become seek points as the demuxer reads them, and the seek map is refreshed every eight points and at the end of the input. A seek to a time past the scanned part lands on the last known point and plays forward. |
 
-The duration is the `onMetaData` duration. Without it, a seekable source of known size gets its duration from the
-last tag: the demuxer asks `Step` for a seek to the last four bytes, reads `PreviousTagSize`, reads the last tag
-header, and then seeks back to where it was. That costs three small reads rather than a scan, and the test
-`ProbingTheTailDoesNotReadTheWholeFile` bounds the bytes read. A file that fails this probe has an unknown duration
-but still seeks.
+The `keyframes` times come in two conventions: the tag timestamps (FFmpeg writes these) or times that count from the
+start of the recording. The demuxer takes the first time greater than zero and, if it is nearer to the origin than to
+zero, subtracts the origin from the whole index.
+
+The duration is the `onMetaData` duration, which counts from the start. Without it, a seekable source of known size gets
+its duration from the last tag: the demuxer asks `Step` for a seek to the last four bytes, reads `PreviousTagSize`,
+reads the last tag header, subtracts the origin, and then seeks back to where it was. That costs three small reads
+rather than a scan, and the test `ProbingTheTailDoesNotReadTheWholeFile` bounds the bytes read. A file that fails this
+probe has an unknown duration but still seeks.
 
 `Seek` accepts only a point from the seek map. The stream configuration survives a seek, so the demuxer resumes at
 a tag boundary, drops video until a key frame, marks the next samples as discontinuous and unwraps timestamps
-against the time of the seek point.
+against the time of the seek point plus the origin.
 
 ## Settings
 
@@ -106,8 +115,8 @@ None. The demuxer has no tunable limits: tag size, script nesting depth and inde
 
 | Target | Covers |
 |--------|--------|
-| `flv_demuxer_test` | The conformance sample `h264_aac.flv` (counts, timestamps, key frames, durations, one-byte to whole-file chunks), composition time, key frame gating, 32-bit wrap, timeline reset, live and seekable sources, the key frame index, tail probing, lazy seek points, audio-only seeking, configuration changes, Enhanced RTMP HEVC, AV1, VP9 and AAC, MPEG audio, unsupported codecs, encryption, truncation and damaged input, `Reset`. |
+| `flv_demuxer_test` | The conformance sample `h264_aac.flv` (counts, timestamps, key frames, durations, one-byte to whole-file chunks), composition time, key frame gating, 32-bit wrap, timeline reset, late starts with keyframe indexes in either convention, live and seekable sources, the key frame index, tail probing, lazy seek points, audio-only seeking, configuration changes, Enhanced RTMP HEVC, AV1, VP9 and AAC, MPEG audio, unsupported codecs, encryption, truncation and damaged input, `Reset`. |
 | `flv_parsers_test` | The `onMetaData` parser (values, bounds, malformed and hostile input), the MPEG audio header parser and the VP9 key frame size reader. |
 | `progressive_demuxer_registry_test` | The registry returns the FLV demuxer. |
-| `umbra_pipeline_unittests` | `ProgressiveSource` plays the conformance sample to the end, from a seekable file and from a source that cannot seek, as the RTMP provider delivers it, and every sample reaches the port. |
+| `umbra_pipeline_unittests` | `ProgressiveSource` plays the conformance sample to the end, from a seekable file and from a source that cannot seek, as the RTMP provider delivers it, and every sample reaches the port, and a file that starts at an hour counts from position zero. |
 | `flv_demuxer_fuzzer` | The demuxer read loop with seeks, the script parser, the MPEG audio header and the VP9 size reader, seeded from the conformance sample plus synthetic files. |

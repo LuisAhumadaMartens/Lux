@@ -51,6 +51,13 @@ class SampleStore {
     std::optional<penumbra::MediaTime> after;
   };
 
+  struct ReadMark {
+    std::size_t cursor = 0;
+    penumbra::MediaTime read_end = penumbra::MediaTime::Unknown();
+    std::shared_ptr<const penumbra::StreamInfo> delivered;
+    std::shared_ptr<const SampleRendition> delivered_rendition;
+  };
+
   void SetTracks(const std::vector<penumbra::StreamConfig>& streams);
   void Clear();
 
@@ -63,13 +70,17 @@ class SampleStore {
       std::vector<SampleRenditionChange>* changes = nullptr,
       const SampleGate& ready = {});
 
+  [[nodiscard]] ReadMark Mark(std::uint32_t track_id) const;
+  void Restore(std::uint32_t track_id, ReadMark mark);
+
   absl::Status BeginReplacement(std::uint32_t track_id);
   [[nodiscard]] bool Replacing(std::uint32_t track_id) const;
   [[nodiscard]] absl::StatusOr<Splice> AppendReplacement(
       std::uint32_t track_id, std::vector<penumbra::EncodedSample> samples,
       std::optional<penumbra::MediaTime> recall_from,
       SampleRenditions renditions = {});
-  void ResetDeliveredConfigurations();
+  void ResetDeliveredConfigurations(
+      const std::vector<penumbra::StreamConfig>& opened);
 
   [[nodiscard]] bool HasUnread(std::uint32_t track_id) const;
   [[nodiscard]] bool AtEnd(std::uint32_t track_id) const;
@@ -112,7 +123,6 @@ class SampleStore {
     bool ended = false;
     bool replacing = false;
     bool replacement_announced = false;
-    std::shared_ptr<const penumbra::StreamInfo> initial;
     std::shared_ptr<const penumbra::StreamInfo> announced;
     std::shared_ptr<const penumbra::StreamInfo> delivered;
     std::shared_ptr<const SampleRendition> delivered_rendition;
