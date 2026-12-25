@@ -165,7 +165,8 @@ function trackAdListeners() {
   EventTarget.prototype.addEventListener = function addTracked(type, listener, options) {
     const [, caller = ""] = new Error().stack.split("\n").filter((line) => line !== "Error");
     let owner = null;
-    if (caller.includes("imasdk.googleapis.com")) {
+    const script = /https?:\/\/[^\s)]+/.exec(caller)?.[0];
+    if (script && new URL(script).hostname === "imasdk.googleapis.com") {
       owner = "sdk";
     } else if (caller.includes("/web/lux_ima")) {
       owner = "adapter";
