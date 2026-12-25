@@ -1,15 +1,19 @@
 import contextlib
 import copy
+import functools
 import io
 import json
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import budgets
 import instruction_count
+import live_start
 import playback_profile
 import rebuffer
 import seek_latency
@@ -215,6 +219,17 @@ class ValidateTest(unittest.TestCase):
             problems = self.problems(document(entry(source="first-frame:warm:clip.mp4",
                                                     **overrides)))
             self.assertTrue(any("ttff budgets in ms" in problem for problem in problems))
+
+    def test_a_live_first_frame_budget_is_a_cold_or_warm_ttff_budget(self):
+        good = entry(metric="ttff", unit="ms", source="live-first-frame:cold")
+        self.assertEqual(self.problems(document(good)), [])
+        for overrides in ({"source": "live-first-frame:hot"}, {"source": "live-first-frame"},
+                          {"metric": "cpu"}, {"unit": "ns"}):
+            item = entry(**{"metric": "ttff", "unit": "ms", "source": "live-first-frame:warm",
+                            **overrides})
+            problems = self.problems(document(item))
+            self.assertTrue(any("live-first-frame" in problem or "source" in problem
+                                for problem in problems), overrides)
 
     def test_a_playback_profile_budget_names_a_profile_and_a_matching_measure(self):
         good = entry(metric="cpu", unit="percent", source="playback-profile:1080p60:cpu")
@@ -551,6 +566,77 @@ class CollectFirstFrameTest(unittest.TestCase):
 
     def test_a_document_without_first_frame_budgets_needs_no_player(self):
         self.assertEqual(budgets.collect_first_frame(document(entry()), self.build), {})
+
+    @staticmethod
+    def live_budgets(*modes):
+        return document(*[
+            entry(id=f"live-{mode}", metric="ttff", unit="ms", baseline=10, limit=100,
+                  source=f"live-first-frame:{mode}") for mode in modes])
+
+    def origin(self, events):
+        @contextlib.contextmanager
+        def opener():
+            events.append("start")
+            try:
+                yield "http://127.0.0.1:1/live.m3u8"
+            finally:
+                events.append("stop")
+        return opener
+
+    @unittest.skipIf(sys.platform == "win32", "fake players use a POSIX shebang")
+    def test_every_live_launch_plays_one_origin_under_the_scenario(self):
+        self.fake_cli([70, 30, 90, 32, 31, 33])
+        events = []
+        with mock.patch.object(budgets.subprocess, "run", wraps=subprocess.run) as run:
+            values = budgets.collect_live_first_frame(
+                self.live_budgets("cold", "warm"), self.build, warm_runs=5,
+                origin=self.origin(events))
+        self.assertEqual(values, {"live-cold": 70, "live-warm": 32})
+        self.assertEqual(events, ["start", "stop"])
+        self.assertEqual(run.call_count, 6)
+        for call in run.call_args_list:
+            command = call.args[0]
+            self.assertEqual(command[-1], "http://127.0.0.1:1/live.m3u8")
+            self.assertEqual(command[-3], "--scenario")
+
+    @unittest.skipIf(sys.platform == "win32", "fake players use a POSIX shebang")
+    def test_a_failing_live_player_stops_the_origin(self):
+        self.fake_cli([1, 1], status=3)
+        events = []
+        with self.assertRaisesRegex(budgets.BudgetError, "lux-cli failed"):
+            budgets.collect_live_first_frame(
+                self.live_budgets("cold"), self.build, warm_runs=1, origin=self.origin(events))
+        self.assertEqual(events, ["start", "stop"])
+
+    @unittest.skipIf(sys.platform == "win32", "fake players use a POSIX shebang")
+    def test_a_player_that_never_finishes_is_an_error(self):
+        self.fake_cli([1])
+        expired = subprocess.TimeoutExpired("lux-cli", budgets.FIRST_FRAME_TIMEOUT_S)
+        with mock.patch.object(budgets.subprocess, "run", side_effect=expired):
+            with self.assertRaisesRegex(budgets.BudgetError, "did not finish"):
+                budgets.collect_live_first_frame(
+                    self.live_budgets("cold"), self.build, warm_runs=1, origin=self.origin([]))
+
+    @unittest.skipIf(sys.platform == "win32", "fake players use a POSIX shebang")
+    def test_a_broken_live_origin_is_an_error(self):
+        self.fake_cli([1])
+
+        def opener(logs):
+            raise live_start.CheckFailed("no segments")
+
+        with self.assertRaisesRegex(budgets.BudgetError, "origin failed: no segments"):
+            budgets.collect_live_first_frame(
+                self.live_budgets("cold"), self.build,
+                origin=functools.partial(live_start.origin, opener))
+
+    def test_a_document_without_live_budgets_needs_no_player(self):
+        self.assertEqual(budgets.collect_live_first_frame(document(entry()), self.build), {})
+
+    def test_the_live_scenario_plays_and_then_quits(self):
+        scenario = json.loads(live_start.write_scenario(self.root).read_text(encoding="utf-8"))
+        self.assertEqual(scenario["schema"], 1)
+        self.assertEqual([step["do"] for step in scenario["steps"]], ["play", "play", "quit"])
+        self.assertEqual(scenario["steps"][1]["after"], {"event": "playing"})
 
 
 class CollectPlaybackProfilesTest(unittest.TestCase):

@@ -401,20 +401,26 @@ budgets:
     device_class: reference-desktop-mac
     metric: ttff
     unit: ms
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: No live fixture is checked in, so a live start cannot be run on the reference device yet.
+    source: live-first-frame:cold
+    baseline: 89
+    baselined: "2026-12-24"
+    limit: 178
   - id: ttff-desktop-live-warm
     title: Time from load() to the first presented frame, live, warm start
     platform: desktop
     device_class: reference-desktop-mac
     metric: ttff
     unit: ms
-    status: pending
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: No live fixture is checked in, so a live start cannot be run on the reference device yet.
+    source: live-first-frame:warm
+    baseline: 88
+    baselined: "2026-12-24"
+    limit: 176
   - id: seek-latency-desktop
     title: Average time from seeking to seeked over ten seeks of the generated 1080p60 H.264 profile fixture
     platform: desktop
