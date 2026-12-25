@@ -29,6 +29,15 @@ gtest_discover_tests(desktop_ui_unit_test
   TEST_PREFIX "desktop_ui_unit_test."
   DISCOVERY_TIMEOUT 60)
 
+add_executable(theme_activation_benchmark theme_activation_benchmark.cc)
+target_link_libraries(theme_activation_benchmark PRIVATE
+  lux::desktop_ui benchmark::benchmark_main)
+lux_target_options(theme_activation_benchmark)
+add_test(NAME theme_activation_benchmark
+  COMMAND theme_activation_benchmark --benchmark_min_time=0.01s)
+set_tests_properties(theme_activation_benchmark PROPERTIES
+  LABELS benchmark FAIL_REGULAR_EXPRESSION "ERROR OCCURRED")
+
 add_executable(icon_atlas_benchmark icon_atlas_benchmark.cc)
 target_compile_definitions(icon_atlas_benchmark PRIVATE
   LUX_OFFICIAL_THEMES="${PROJECT_SOURCE_DIR}/themes")

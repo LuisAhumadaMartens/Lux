@@ -958,7 +958,7 @@ class CommandLineTest(unittest.TestCase):
         document = budgets.load_budgets(budgets.DEFAULT_BUDGETS)
         counted = [item for item in document["budgets"]
                    if item.get("source", "").startswith("callgrind:")]
-        self.assertEqual(len(counted), 8)
+        self.assertEqual(len(counted), 11)
         with tempfile.TemporaryDirectory() as directory:
             results = Path(directory) / "results.json"
             command = ("check", "--gate", "ci", "--source", "callgrind", "--results", str(results))
@@ -966,7 +966,7 @@ class CommandLineTest(unittest.TestCase):
             budgets.write_values(results, values)
             code, output, _ = self.run_main(*command)
             self.assertEqual(code, 0)
-            self.assertIn("8 budgets within their limits", output)
+            self.assertIn("11 budgets within their limits", output)
             for item in counted:
                 budgets.write_values(results, {**values, item["id"]: item["limit"] + 1})
                 code, _, error = self.run_main(*command)

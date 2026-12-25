@@ -400,6 +400,8 @@ class ClassifyChangesTest(unittest.TestCase):
                 ("umbra/base/status.h", True),
                 ("penumbra/protocol/flv.cc", True),
                 ("test/umbra/demux/demux_benchmark.cc", True),
+                ("test/umbra/theme/embedded_theme_benchmark.cc", True),
+                ("themes/classic.luxc", True),
                 ("perf/budgets.yaml", True),
                 ("tools/perf/instruction_count.py", True),
                 ("settings/schema/abr.toml", True),

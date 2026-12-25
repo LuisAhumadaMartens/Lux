@@ -43,6 +43,18 @@ gtest_discover_tests(umbra_theme_unittests
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+if(LUX_BUILD_UI)
+  add_executable(embedded_theme_benchmark embedded_theme_benchmark.cc)
+  target_link_libraries(embedded_theme_benchmark PRIVATE
+    umbra::embedded_themes umbra::theme_runtime umbra::theme_icons
+    benchmark::benchmark_main)
+  lux_target_options(embedded_theme_benchmark)
+  add_test(NAME embedded_theme_benchmark
+    COMMAND embedded_theme_benchmark --benchmark_min_time=0.01s)
+  set_tests_properties(embedded_theme_benchmark PROPERTIES
+    LABELS benchmark FAIL_REGULAR_EXPRESSION "ERROR OCCURRED")
+endif()
+
 set(_themes_script "${PROJECT_SOURCE_DIR}/test/build/themes/select_themes.cmake")
 foreach(_case default given empty_without_renderer)
   add_test(NAME "lux_themes_selection.${_case}"

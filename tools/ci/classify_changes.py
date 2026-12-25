@@ -45,7 +45,8 @@ PARSER_PERF_FILES = frozenset({
     "tools/perf/instruction_count.py"})
 PARSER_PERF_PREFIXES = (
     "cmake/", "errors/", "penumbra/interface/", "penumbra/protocol/", "settings/schema/",
-    "test/umbra/demux/", "test/umbra/manifest/", "test/umbra/text/", "umbra/")
+    "test/umbra/demux/", "test/umbra/manifest/", "test/umbra/text/", "test/umbra/theme/",
+    "themes/", "umbra/")
 GCC_FILES = frozenset({".github/workflows/ci.yml"})
 GCC_PREFIXES = ("cmake/", "penumbra/desktop/video/shaders/")
 GCC_SUFFIXES = (".cc", ".cc.in", ".h", ".h.in", ".inc")

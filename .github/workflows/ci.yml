@@ -1215,7 +1215,7 @@ jobs:
       - name: Build the parser benchmarks
         run: |
           cmake --build --preset release --target hls_parser_benchmark dash_mpd_parser_benchmark \
-            demux_benchmark text_parser_benchmark
+            demux_benchmark text_parser_benchmark embedded_theme_benchmark
       - name: Count parser instructions
         run: |
           python3 tools/perf/budgets.py collect instructions --build-dir build/release \
