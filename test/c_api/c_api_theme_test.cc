@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -302,6 +303,16 @@ class CApiThemeTest : public ::testing::Test {
 
   void Select(std::string_view id) const { Set("ui.theme.id", id); }
 
+  [[nodiscard]] std::string Setting(std::string_view key) const {
+    std::array<char, 128> value{};
+    std::size_t size = value.size();
+    EXPECT_EQ(
+        lux_settings_get(player_, key.data(), key.size(), value.data(), &size),
+        LUX_STATUS_OK)
+        << key;
+    return {value.data(), std::min(size, value.size())};
+  }
+
   [[nodiscard]] bool HasEvent() const {
     lux_event event{};
     event.struct_size = sizeof(event);
@@ -370,6 +381,18 @@ TEST_F(CApiThemeTest, SettingTheThemeIdSwitchesTheThemeBetweenTwoFrames) {
   Take(ui);
   EXPECT_EQ(ThemeOf(ui), kClassic);
   EXPECT_EQ(LayoutOf(ui), "two_row");
+}
+
+TEST_F(CApiThemeTest, ALiveSwitchReplacesTheSettingsOfTheTheme) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
+
+  Select(kEdge);
+  EXPECT_EQ(Setting("ui.time.mode"), "remaining");
+
+  Select("");
+  EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
 }
 
 TEST_F(CApiThemeTest, ThemeOptionsApplyLive) {
