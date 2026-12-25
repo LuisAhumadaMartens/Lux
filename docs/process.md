@@ -257,8 +257,9 @@ right after the first configure, so a later test failure does not discard a cold
 
 **Closed pull requests.** The [cancel workflow](../.github/workflows/cancel-closed-pr.yml) runs when a pull request
 is merged or closed. It checks out `tools/ci/cancel_runs.py` from the base commit and cancels every queued or running
-`pull_request` run for the head commit, so merged branches stop competing with `main` for runners. Its job
-never runs code from the pull request. The same script backs the scheduled duplicate check, which runs only on the
+`pull_request` run for the head commit that was created no later than the close, so merged branches stop competing
+with `main` for runners, while a late job leaves the runs of a reopened pull request alone. Its job never runs code from
+the pull request. The same script backs the scheduled duplicate check, which runs only on the
 schedule. These jobs are the only ones with `actions: write`, and `test_security_automation.py` lists them as trusted.
 
 **Other rules.** Default token permissions are `contents: read`, checkouts do not persist credentials, superseded
