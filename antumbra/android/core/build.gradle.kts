@@ -34,7 +34,6 @@ android {
             cmake {
                 arguments += listOf(
                     "-DCMAKE_TOOLCHAIN_FILE=${repositoryRoot.resolve("cmake/toolchains/android-vcpkg.cmake").invariantSeparatorsPath}",
-                    "-DANDROID_STL=c++_shared",
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
                     "-DCMAKE_CXX_SCAN_FOR_MODULES=OFF",
                     "-DLUX_PORT=none",
@@ -55,6 +54,7 @@ android {
             externalNativeBuild {
                 cmake {
                     arguments += listOf(
+                        "-DANDROID_STL=c++_static",
                         "-DCMAKE_C_FLAGS_RELWITHDEBINFO=-Oz -flto -g -DNDEBUG",
                         "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-Oz -flto -g -DNDEBUG",
                     )
@@ -65,6 +65,7 @@ android {
         named("debug") {
             externalNativeBuild {
                 cmake {
+                    arguments += "-DANDROID_STL=c++_shared"
                     targets += "lux_android_capability_test"
                     targets += "lux_android_captions_test"
                     targets += "lux_android_audio_test"
