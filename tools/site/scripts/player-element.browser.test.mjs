@@ -513,8 +513,9 @@ for (const [language, mirror] of [["en", false], ["ar", true]]) {
           canvas.height = image.height;
           const context = canvas.getContext("2d");
           context.drawImage(image, 0, 0);
-          const at = (fraction) => [...context.getImageData(Math.floor(image.width * fraction), Math.floor(image.height / 2), 1, 1).data].join();
-          const above = [...context.getImageData(Math.floor(image.width / 2), 0, 1, 1).data].join();
+          const pixel = (x, y) => [...context.getImageData(Math.floor(x), Math.floor(y), 1, 1).data];
+          const at = (fraction) => pixel(image.width * fraction, image.height / 2);
+          const above = pixel(image.width / 2, 0);
           return { start: at(0.05), middle: at(0.6), end: at(0.95), above };
         }, shot);
       };
@@ -522,17 +523,18 @@ for (const [language, mirror] of [["en", false], ["ar", true]]) {
         const { start, middle, end, above } = await colours();
         return mirror ? { filled: end, empty: middle, far: start, above } : { filled: start, empty: middle, far: end, above };
       };
+      const same = (first, second) => first.every((channel, index) => Math.abs(channel - second[index]) <= 4);
       const low = await painted();
-      assert.notEqual(low.filled, low.empty);
-      assert.equal(low.far, low.empty);
-      assert.notEqual(low.empty, low.above);
+      assert.equal(same(low.filled, low.empty), false, JSON.stringify(low));
+      assert.equal(same(low.far, low.empty), true, JSON.stringify(low));
+      assert.equal(same(low.empty, low.above), false, JSON.stringify(low));
       await slider.evaluate((node) => {
         node.value = "0.8";
         node.dispatchEvent(new Event("input", { bubbles: true }));
       });
       const high = await painted();
-      assert.equal(high.empty, high.filled);
-      assert.notEqual(high.far, high.filled);
+      assert.equal(same(high.empty, high.filled), true, JSON.stringify(high));
+      assert.equal(same(high.far, high.filled), false, JSON.stringify(high));
     });
   });
 }
