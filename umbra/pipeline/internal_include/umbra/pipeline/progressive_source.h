@@ -9,6 +9,7 @@
 
 #include "absl/status/statusor.h"
 #include "penumbra/interface/encoded_sample.h"
+#include "penumbra/interface/player.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "umbra/base/task_runner.h"
@@ -41,7 +42,9 @@ class ProgressiveSource final : public SampleSource {
       source::SniffHints hints = {},
       source::BufferedReaderOptions reader_options = {},
       std::shared_ptr<ProgressiveTextObserver> text_observer = nullptr,
-      std::shared_ptr<source::BufferedReader> reader = nullptr);
+      std::shared_ptr<source::BufferedReader> reader = nullptr,
+      std::shared_ptr<const penumbra::CapabilityProvider> capabilities =
+          nullptr);
 
   ~ProgressiveSource() override;
   ProgressiveSource(const ProgressiveSource&) = delete;
@@ -61,6 +64,10 @@ class ProgressiveSource final : public SampleSource {
             penumbra::MediaTime decode_position) override;
   [[nodiscard]] bool SelectAudioTrack(std::string_view id) override;
   [[nodiscard]] bool SelectVideoTrack(std::string_view id) override;
+  [[nodiscard]] bool CanRefetch() const override;
+  [[nodiscard]] bool RestartTrack(penumbra::SeekTicket ticket,
+                                  uint32_t track_id,
+                                  const TrackRestart& window) override;
   [[nodiscard]] std::string SelectedAudioTrackId() const override;
   [[nodiscard]] std::string SelectedVideoTrackId() const override;
   void Close() override;

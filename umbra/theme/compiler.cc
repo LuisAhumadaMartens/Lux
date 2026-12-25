@@ -130,8 +130,13 @@ std::vector<Contexts> CompiledContexts(
 struct Variants {
   Tables tables;
   std::vector<size_t> bodies;
+  std::vector<std::string> settings;
 
-  bool Add(const ResolvedTheme& theme, std::vector<Diagnostic>& diagnostics) {
+  bool Add(const ResolvedTheme& theme, size_t combination,
+           std::vector<Diagnostic>& diagnostics) {
+    if (settings.size() == combination) {
+      settings.push_back(ProjectThemeSettings(theme));
+    }
     const SectionBodies projected = ProjectTheme(theme);
     for (const std::string& body : projected |
                                        std::views::take(kResolvedSectionCount) |
@@ -248,7 +253,8 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
         selection.contexts = context;
         const std::shared_ptr<const ResolvedTheme> theme =
             resolver.Resolve(selection, diagnostics);
-        if (theme == nullptr || !variants.Add(*theme, diagnostics)) {
+        if (theme == nullptr ||
+            !variants.Add(*theme, combination, diagnostics)) {
           return std::nullopt;
         }
         id = theme->id;
@@ -275,6 +281,7 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
   }
   AppendTexts(output, schemes);
   AppendTexts(output, densities);
+  AppendTexts(output, variants.settings);
   AppendLayouts(output, resolver.Layouts());
   AppendNumber(output, variants.tables.fragments.Ordered().size());
   for (const std::string& fragment : variants.tables.fragments.Ordered()) {
