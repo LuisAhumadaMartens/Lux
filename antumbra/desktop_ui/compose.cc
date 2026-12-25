@@ -8,6 +8,7 @@
 #include <SheenBidi/SBRun.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -34,6 +35,8 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
+#include "lux/desktop_ui/theme_animator.h"
+#include "lux/desktop_ui/vector_pose.h"
 #include "penumbra/interface/port_types.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/text_track.h"
@@ -1505,8 +1508,18 @@ class Painter {
     if (layout_->spinner.has_value()) {
       PaintSpinner(*layout_->spinner);
     }
+    PaintSeekFeedback();
     if (input_.chrome_alpha > 0) {
+      const bool hold_to_band = view_model_->modes.ad_active &&
+                                input_.animator != nullptr &&
+                                input_.animator->Active(input_.now_us);
+      if (hold_to_band) {
+        list_.PushClip(layout_->band);
+      }
       PaintChrome();
+      if (hold_to_band) {
+        list_.PopClip();
+      }
       if (layout_->menu.has_value()) {
         PaintMenu(list_, *layout_->menu, panel_style_, input_.interaction,
                   input_.chrome_alpha);
@@ -1554,7 +1567,65 @@ class Painter {
     return style_.idle;
   }
 
+  template <typename Paint>
+  void Moved(const Pose& pose, const Rect& box, Paint paint) {
+    if (pose.Still()) {
+      paint();
+      return;
+    }
+    list_.PushMotion(pose.Over(box), pose.opacity);
+    ++moving_;
+    paint();
+    --moving_;
+    list_.PopMotion();
+  }
+
+  void PaintIcon(const Rect& rect, IconId icon, const Rgba& colour, float alpha,
+                 const std::optional<IconMotion>& motion) {
+    if (!motion.has_value()) {
+      list_.DrawIcon(rect, icon, colour);
+      return;
+    }
+    const Rgba tint = motion->pose.colour.has_value()
+                          ? Scaled(*motion->pose.colour, alpha)
+                          : colour;
+    for (const DecorationMotion& decoration : motion->decorations) {
+      Moved(decoration.pose, rect, [&] {
+        list_.DrawShape(rect, icon, decoration.shape,
+                        decoration.pose.colour.has_value()
+                            ? Scaled(*decoration.pose.colour, alpha)
+                            : colour,
+                        ShapeCells{.needed = 1, .stands_in = false});
+      });
+    }
+    Moved(motion->pose, rect, [&] {
+      if (motion->layers.empty()) {
+        list_.DrawIcon(rect, icon, tint);
+      }
+      ShapeCells cells{.needed = motion->layers.size(), .stands_in = true};
+      for (const IconLayer& layer : motion->layers) {
+        list_.DrawShape(
+            rect, icon, layer.shape,
+            layer.colour.has_value() ? Scaled(*layer.colour, alpha) : tint,
+            cells);
+        cells = ShapeCells{.needed = 0, .stands_in = false};
+      }
+    });
+  }
+
+  [[nodiscard]] std::optional<IconMotion> ControlMotion(
+      const ControlLayout& control) const {
+    if (input_.animator == nullptr) {
+      return std::nullopt;
+    }
+    return input_.animator->Control(control.id, control.icon_id, input_.now_us);
+  }
+
   void PaintRing(const Rect& around, float radius) {
+    if (moving_ > 0) {
+      rings_.emplace_back(around, radius);
+      return;
+    }
     const float gap = style_.tight / 2;
     list_.StrokeRoundedRect(around.Inflated(gap * 2), radius + (gap * 2), gap,
                             Scaled(style_.focus_ring, input_.chrome_alpha));
@@ -1579,16 +1650,18 @@ class Painter {
     list_.FillRoundedRect(control.hit, style_.button_radius,
                           Scaled(colours.background, alpha));
     const float icon_alpha = disabled ? alpha * style_.disabled_opacity : alpha;
+    const std::optional<IconMotion> motion = ControlMotion(control);
     if (control.label.has_value()) {
       const bool at_edge = view_model_->seek_bar.at_live_edge;
       const Rgba& dot = at_edge ? style_.accent : style_.text_secondary;
-      list_.DrawIcon(control.icon, control.icon_id, Scaled(dot, icon_alpha));
+      PaintIcon(control.icon, control.icon_id, Scaled(dot, icon_alpha),
+                icon_alpha, motion);
       PaintText(control.label->shaped, control.label->origin,
                 control.label->font_size,
                 Scaled(colours.foreground, icon_alpha));
     } else {
-      list_.DrawIcon(control.icon, control.icon_id,
-                     Scaled(colours.foreground, icon_alpha));
+      PaintIcon(control.icon, control.icon_id,
+                Scaled(colours.foreground, icon_alpha), icon_alpha, motion);
     }
     if (Focused(control.id)) {
       PaintRing(control.hit, style_.button_radius);
@@ -1622,46 +1695,61 @@ class Painter {
     const Window window = WindowOf(seek_bar);
     const Rect& track = control.track;
     const float radius = track.height / 2;
-    list_.FillRoundedRect(track, radius, Scaled(style_.track, alpha));
-    const bool buffered =
-        !resting || progress.rest == umbra::ui::ProgressRest::kBuffered;
-    for (const umbra::ui::TimeRange& range :
-         buffered ? std::span(seek_bar.buffered)
-                  : std::span<const umbra::ui::TimeRange>()) {
-      const double from = FractionOf(window, range.start_us);
-      const double to = FractionOf(window, range.end_us);
-      if (to > from) {
-        const float width = track.width * static_cast<float>(to - from);
-        list_.FillRoundedRect(
-            Rect{track.FromStart(track.width * static_cast<float>(from), width,
-                                 control.rtl),
-                 track.y, width, track.height},
-            radius, Scaled(style_.buffered, alpha));
-      }
-    }
     const double fraction = seek_bar.scrub.has_value()
                                 ? seek_bar.scrub->fraction
                                 : FractionOf(window, Position());
     const float played_width = track.width * static_cast<float>(fraction);
-    if (played_width > 0) {
-      list_.FillRoundedRect(Rect{track.FromStart(0, played_width, control.rtl),
-                                 track.y, played_width, track.height},
-                            radius, Scaled(style_.played, alpha));
-    }
-    PaintAdMarkers(seek_bar, window, control, alpha);
-    const bool knob =
+    Moved(TrackPose(), track, [&] {
+      list_.FillRoundedRect(track, radius, Scaled(style_.track, alpha));
+      const bool buffered =
+          !resting || progress.rest == umbra::ui::ProgressRest::kBuffered;
+      for (const umbra::ui::TimeRange& range :
+           buffered ? std::span(seek_bar.buffered)
+                    : std::span<const umbra::ui::TimeRange>()) {
+        const double from = FractionOf(window, range.start_us);
+        const double to = FractionOf(window, range.end_us);
+        if (to > from) {
+          const float width = track.width * static_cast<float>(to - from);
+          list_.FillRoundedRect(
+              Rect{track.FromStart(track.width * static_cast<float>(from),
+                                   width, control.rtl),
+                   track.y, width, track.height},
+              radius, Scaled(style_.buffered, alpha));
+        }
+      }
+      if (played_width > 0) {
+        list_.FillRoundedRect(
+            Rect{track.FromStart(0, played_width, control.rtl), track.y,
+                 played_width, track.height},
+            radius, Scaled(style_.played, alpha));
+      }
+      PaintAdMarkers(seek_bar, window, control, alpha);
+    });
+    const bool knob_shown =
         progress.knob == umbra::ui::ProgressKnob::kAlways ||
         (progress.knob == umbra::ui::ProgressKnob::kAwake && !resting);
-    if (knob && view.enabled) {
+    if (knob_shown && view.enabled) {
       const float diameter = style_.medium;
-      list_.FillRoundedRect(
-          Rect{track.FromStart(played_width, 0, control.rtl) - (diameter / 2),
-               track.Centre().y - (diameter / 2), diameter, diameter},
-          diameter / 2, Scaled(style_.accent, alpha));
+      const Rect knob{
+          track.FromStart(played_width, 0, control.rtl) - (diameter / 2),
+          track.Centre().y - (diameter / 2), diameter, diameter};
+      Moved(KnobPose(), knob, [&] {
+        list_.FillRoundedRect(knob, diameter / 2, Scaled(style_.accent, alpha));
+      });
     }
     if (Focused(control.id)) {
       PaintRing(track.Inflated(style_.small), style_.radius_pill);
     }
+  }
+
+  [[nodiscard]] Pose TrackPose() const {
+    return input_.animator == nullptr ? Pose{}
+                                      : input_.animator->Track(input_.now_us);
+  }
+
+  [[nodiscard]] Pose KnobPose() const {
+    return input_.animator == nullptr ? Pose{}
+                                      : input_.animator->Knob(input_.now_us);
   }
 
   void PaintAdMarkers(const umbra::ui::SeekBarSection& seek_bar,
@@ -1717,13 +1805,20 @@ class Painter {
     }
   }
 
-  void PaintClock() {
+  void PaintClock(std::size_t item) {
     if (layout_->time_box.has_value()) {
-      PaintTime(*layout_->time_box, TimeSide::kPrimary, layout_->time_baseline);
+      AsItem(layout_->time_region, item, *layout_->time_box, [&] {
+        PaintTime(*layout_->time_box, TimeSide::kPrimary,
+                  layout_->time_baseline);
+      });
+      ++item;
     }
     if (layout_->secondary_time_box.has_value()) {
-      PaintTime(*layout_->secondary_time_box, TimeSide::kSecondary,
-                layout_->secondary_time_baseline);
+      AsItem(layout_->secondary_time_region, item, *layout_->secondary_time_box,
+             [&] {
+               PaintTime(*layout_->secondary_time_box, TimeSide::kSecondary,
+                         layout_->secondary_time_baseline);
+             });
     }
   }
 
@@ -1743,26 +1838,102 @@ class Painter {
               Scaled(style_.text_primary, input_.chrome_alpha));
   }
 
-  void PaintChrome() {
-    for (const Rect& surface : layout_->surfaces) {
-      list_.FillRoundedRect(surface, 0,
-                            Scaled(style_.scrim, input_.chrome_alpha));
+  [[nodiscard]] static std::size_t RegionIndex(std::string_view region) {
+    constexpr auto kRegions =
+        std::to_array<std::string_view>({"top", "centre", "bottom", "edge"});
+    return static_cast<std::size_t>(std::ranges::distance(
+        kRegions.begin(), std::ranges::find(kRegions, region)));
+  }
+
+  [[nodiscard]] Rect RegionBox(std::string_view region) const {
+    for (std::size_t i = 0; i < layout_->surface_regions.size(); ++i) {
+      if (layout_->surface_regions[i] == region) {
+        return layout_->surfaces[i];
+      }
     }
+    std::optional<Rect> box;
+    const auto add = [&box](const Rect& rect) {
+      if (!box.has_value()) {
+        box = rect;
+        return;
+      }
+      const float left = std::min(box->x, rect.x);
+      const float top = std::min(box->y, rect.y);
+      box = Rect{left, top, std::max(box->Right(), rect.Right()) - left,
+                 std::max(box->Bottom(), rect.Bottom()) - top};
+    };
+    for (const ControlLayout& control : layout_->controls) {
+      if (control.region == region) {
+        add(control.hit);
+      }
+    }
+    if (layout_->time_box.has_value() && layout_->time_region == region) {
+      add(*layout_->time_box);
+    }
+    if (layout_->secondary_time_box.has_value() &&
+        layout_->secondary_time_region == region) {
+      add(*layout_->secondary_time_box);
+    }
+    return box.value_or(Rect{});
+  }
+
+  template <typename Paint>
+  void InRegion(std::string_view region, Paint paint) {
+    if (input_.animator == nullptr) {
+      paint();
+      return;
+    }
+    const Pose pose =
+        input_.animator->Region(region, RegionIndex(region), input_.now_us);
+    if (pose.Still()) {
+      paint();
+      return;
+    }
+    Moved(pose, RegionBox(region), paint);
+  }
+
+  template <typename Paint>
+  void AsItem(std::string_view region, std::size_t index, const Rect& box,
+              Paint paint) {
+    InRegion(region, [&] {
+      const Pose pose = input_.animator == nullptr
+                            ? Pose{}
+                            : input_.animator->Items(index, input_.now_us);
+      Moved(pose, box, paint);
+    });
+  }
+
+  void PaintChrome() {
+    for (std::size_t i = 0; i < layout_->surfaces.size(); ++i) {
+      const Rect& surface = layout_->surfaces[i];
+      InRegion(layout_->surface_regions[i], [&] {
+        list_.FillRoundedRect(surface, 0,
+                              Scaled(style_.scrim, input_.chrome_alpha));
+      });
+    }
+    std::size_t item = 0;
     for (const ControlLayout& control : layout_->controls) {
       const ControlView* view =
           umbra::ui::FindControl(view_model_->controls.controls, control.id);
       if (view == nullptr) {
         continue;
       }
-      if (control.id == ControlId::kSeekBar) {
-        PaintSeek(control, *view);
-      } else if (control.slider) {
-        PaintVolume(control, *view);
-      } else {
-        PaintButton(control, *view);
-      }
+      AsItem(control.region, item, control.hit, [&] {
+        if (control.id == ControlId::kSeekBar) {
+          PaintSeek(control, *view);
+        } else if (control.slider) {
+          PaintVolume(control, *view);
+        } else {
+          PaintButton(control, *view);
+        }
+      });
+      ++item;
     }
-    PaintClock();
+    PaintClock(item);
+    for (const auto& [around, radius] : rings_) {
+      PaintRing(around, radius);
+    }
+    rings_.clear();
     if (layout_->ad_position.has_value()) {
       const TextBlock& block = *layout_->ad_position;
       PaintText(block.shaped, block.origin, block.font_size,
@@ -1775,7 +1946,34 @@ class Painter {
     }
   }
 
+  void PaintSeekFeedback() {
+    if (input_.animator == nullptr || view_model_->modes.ad_active) {
+      return;
+    }
+    const std::optional<SeekFeedback> feedback =
+        input_.animator->Seek(input_.now_us);
+    if (!feedback.has_value()) {
+      return;
+    }
+    const float side = style_.target;
+    const float middle = input_.viewport.width / 2;
+    const float offset = feedback->backwards ? -middle / 2 : middle / 2;
+    const Rect box{middle + offset - (side / 2),
+                   (input_.viewport.height / 2) - (side / 2), side, side};
+    PaintIcon(box, feedback->icon, style_.text_primary, 1, feedback->motion);
+  }
+
   void PaintSpinner(const SpinnerLayout& spinner) {
+    if (input_.animator != nullptr) {
+      if (const std::optional<IconMotion> motion =
+              input_.animator->Spinner(input_.now_us)) {
+        const float side = style_.target;
+        PaintIcon(Rect{spinner.centre.x - (side / 2),
+                       spinner.centre.y - (side / 2), side, side},
+                  IconId::kSpinner, style_.accent, 1, motion);
+        return;
+      }
+    }
     const float phase = SpinnerPhase(input_.now_us, style_.spinner_period_us);
     const auto count = static_cast<float>(kSpinnerDots);
     const float head = phase * count;
@@ -1794,11 +1992,20 @@ class Painter {
   }
 
   void PaintError(const ErrorLayout& error) {
+    const Pose pose = input_.animator == nullptr
+                          ? Pose{}
+                          : input_.animator->Region("centre", 0, input_.now_us);
+    Moved(pose, error.panel, [&] { PaintErrorPanel(error); });
+  }
+
+  void PaintErrorPanel(const ErrorLayout& error) {
     list_.FillAndStrokeRoundedRect(error.panel, panel_style_.radius_large,
-                                   panel_style_.elevated, 1,
-                                   panel_style_.border);
+                                   panel_style_.elevated, 1, panel_style_.border);
     list_.PushClip(error.panel);
-    list_.DrawIcon(error.icon, IconId::kError, panel_style_.text_primary);
+    PaintIcon(error.icon, IconId::kError, panel_style_.text_primary, 1,
+              input_.animator == nullptr
+                  ? std::nullopt
+                  : input_.animator->Error(input_.now_us));
     for (const TextBlock& line : error.title) {
       PaintText(line.shaped, line.origin, line.font_size,
                 panel_style_.text_primary);
@@ -1816,6 +2023,8 @@ class Painter {
   const umbra::ui::ViewModel* view_model_;
   const Layout* layout_;
   DrawList list_;
+  int moving_ = 0;
+  std::vector<std::pair<Rect, float>> rings_;
 };
 
 }

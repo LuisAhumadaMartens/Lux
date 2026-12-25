@@ -1,14 +1,14 @@
 # Design your own theme
 
-**Status:** you can write a theme, check it and pack it with `lux-theme` today. No released player loads your theme
-yet. Building your theme into an app is tracked in [#1739](https://github.com/LuisAhumadaMartens/Lux/issues/1739),
-registering one at run time in [#1764](https://github.com/LuisAhumadaMartens/Lux/issues/1764), and drawing themes on
-the [web](https://github.com/LuisAhumadaMartens/Lux/issues/1756),
-[desktop](https://github.com/LuisAhumadaMartens/Lux/issues/1758),
+**Status:** you can write a theme, check it, pack it and build it into your own copy of Lux today. The desktop player
+draws your colours, sizes, icons and layouts, but not yet [your fonts or a wider gamut than
+sRGB](https://github.com/LuisAhumadaMartens/Lux/issues/1758). Drawing your whole theme is still to come on the
+[web](https://github.com/LuisAhumadaMartens/Lux/issues/1756),
 [iOS](https://github.com/LuisAhumadaMartens/Lux/issues/1759),
 [tvOS](https://github.com/LuisAhumadaMartens/Lux/issues/1761),
 [Android](https://github.com/LuisAhumadaMartens/Lux/issues/1762) and
-[Google TV](https://github.com/LuisAhumadaMartens/Lux/issues/1763).
+[Google TV](https://github.com/LuisAhumadaMartens/Lux/issues/1763). Registering a bundle in a player at run time,
+without building it, is tracked in [#1764](https://github.com/LuisAhumadaMartens/Lux/issues/1764).
 
 A Lux theme is a folder of data: a manifest, design tokens and SVG icons. It holds no code, style sheets or markup, so
 one theme describes the look on every platform. This guide turns a copy of the classic theme into a theme called Dusk,
@@ -251,8 +251,16 @@ Then declare the option:
 }
 ```
 
-`lux-theme check` tests contrast with the default value of every option only. To test another value, make it the
-default, run the check, and change the default back.
+`lux-theme check` tests contrast with the default value of every option only. `lux-theme compile`, which a build runs
+on your theme, tests every combination of values, so compile before you ship:
+
+```sh
+lux-theme compile -o dusk.luxc dusk
+```
+
+It writes the compiled theme that a player embeds, or rejects the theme and writes nothing. The
+[compiled theme reference](../architecture/compiled-and-runtime-themes.md#compiling) lists the limits that only
+compiling applies, such as at most 64 combinations of option values.
 
 ## Fit, sizing and fill
 
@@ -397,6 +405,26 @@ lux-theme check --json dusk.lux
 
 ## Use your theme
 
-Players choose a theme with the settings `ui.theme.id`, the `id` of your manifest, and `ui.theme.options`. Until the
-work listed at the top of this page lands, no SDK can register your bundle and no player embeds it, so keep the bundle
-and its source. [Signing a theme](signing-a-theme.md) describes how you will publish releases from Lux 1.0.
+Build your folder into Lux with the CMake variable `LUX_THEMES`, which lists the theme folders a build embeds. You need
+the tools that [CONTRIBUTING](../../CONTRIBUTING.md) lists for a desktop build.
+
+```sh
+cmake --preset release -DLUX_BUILD_TESTS=OFF -DLUX_THEMES="dusk;themes/classic"
+cmake --build --preset release
+```
+
+The build compiles `dusk` with `lux-theme` and stops if the theme is rejected. The list replaces the official themes,
+and its first folder is the default, so this player starts with Dusk and also holds Classic. It takes folders, not
+`.lux` bundles. CMake remembers the list in the build directory; configure with `-ULUX_THEMES` to embed the official
+themes again. [Embedding themes](../architecture/theme-bundle.md#embedding-themes-in-the-build) covers cross builds.
+
+Two settings choose what a player draws from what it embeds:
+
+- `ui.theme.id` is the `id` of a manifest, such as `cat.lux.theme.classic`. Empty selects the default theme.
+- `ui.theme.options` is a list of `name=value` entries, such as `accent=amber`.
+
+The desktop player draws its default theme when it does not embed the `id` it is given; `lux_ui_create` in the C API
+fails instead. To see your theme, play a file with the [`lux-cli`](lux-cli.md) of this build.
+
+No SDK can register a bundle yet, so keep the `.lux` file and its source.
+[Signing a theme](signing-a-theme.md) describes how you will publish releases from Lux 1.0.

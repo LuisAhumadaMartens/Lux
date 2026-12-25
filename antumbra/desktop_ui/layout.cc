@@ -592,14 +592,17 @@ class Packer {
                : style_->small + RowsHeight(region) + style_->small;
   }
 
-  void AddSurface(const RegionPlan& region, const Rect& area) {
+  void AddSurface(const RegionPlan& region, const Rect& area,
+                  std::string_view name) {
     if (region.surface && !area.Empty()) {
       layout_.surfaces.push_back(area);
+      layout_.surface_regions.push_back(name);
     }
   }
 
-  void PlaceRows(const RegionPlan& region, float top, bool centred,
-                 bool flush) {
+  void PlaceRows(const RegionPlan& region, float top, bool centred, bool flush,
+                 std::string_view name) {
+    region_ = name;
     for (const RowPlan& row : region.rows) {
       PlaceRow(row, top, centred, flush);
       top += style_->target;
@@ -621,23 +624,24 @@ class Packer {
     const float centre_height = RowsHeight(centre);
     const Rect centre_area{0, (height - centre_height) / 2, width,
                            centre_height};
-    AddSurface(top, top_area);
-    AddSurface(centre, centre_area);
-    AddSurface(bottom, Rect{0, bottom_y, width, bottom_height});
-    AddSurface(edge, Rect{0, height - edge_height, width, edge_height});
+    AddSurface(top, top_area, "top");
+    AddSurface(centre, centre_area, "centre");
+    AddSurface(bottom, Rect{0, bottom_y, width, bottom_height}, "bottom");
+    AddSurface(edge, Rect{0, height - edge_height, width, edge_height}, "edge");
     if (view_model_->modes.ad_active && !bottom.surface && !edge.surface &&
         !layout_.band.Empty()) {
       layout_.surfaces.push_back(layout_.band);
+      layout_.surface_regions.emplace_back("bottom");
     }
     for (const Rect& area : {top_area, centre_area}) {
       if (!area.Empty()) {
         layout_.areas.push_back(area);
       }
     }
-    PlaceRows(top, style_->small, false, false);
-    PlaceRows(centre, centre_area.y, true, false);
-    PlaceRows(bottom, bottom_y + style_->small, false, false);
-    PlaceRows(edge, height - edge_height, false, true);
+    PlaceRows(top, style_->small, false, false, "top");
+    PlaceRows(centre, centre_area.y, true, false, "centre");
+    PlaceRows(bottom, bottom_y + style_->small, false, false, "bottom");
+    PlaceRows(edge, height - edge_height, false, true, "edge");
   }
 
   [[nodiscard]] float RowWidth(const RowPlan& row) const {
@@ -741,10 +745,12 @@ class Packer {
       case ElementKind::kControl:
         layout_.controls.push_back(
             PlaceAny(*element.control, hit, *input_, *style_, metrics_));
+        layout_.controls.back().region = region_;
         break;
       case ElementKind::kSeek:
         layout_.controls.push_back(
             PlaceControl(*element.control, hit, *style_, rtl_));
+        layout_.controls.back().region = region_;
         break;
       case ElementKind::kTime: {
         const bool primary = element.side == TimeSide::kPrimary;
@@ -752,6 +758,8 @@ class Packer {
         (primary ? layout_.time_baseline : layout_.secondary_time_baseline) =
             BaselineIn(metrics_, style_->font_body, hit.y, hit.height);
         layout_.time_font_size = style_->font_body;
+        (primary ? layout_.time_region : layout_.secondary_time_region) =
+            region_;
         break;
       }
       case ElementKind::kSpace:
@@ -803,6 +811,7 @@ class Packer {
   const umbra::ui::ViewModel* view_model_;
   FontMetrics metrics_;
   bool rtl_;
+  std::string_view region_;
   bool has_clock_ = false;
   Layout layout_;
 };

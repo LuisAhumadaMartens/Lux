@@ -837,6 +837,31 @@ The position in the creative, read for `LUX_UI_AD_EVENT_PROGRESS`. A negative or
 The position from which the creative can be skipped, read for `LUX_UI_AD_EVENT_AD_START`. A negative or non-finite value
 means that it cannot be skipped.
 
+\struct lux_theme_registration
+One theme bundle to register with a player, and what the app allows it to replace.
+
+\typedef lux_theme_registration
+The theme registration structure.
+
+\var lux_theme_registration::struct_size
+The size in bytes of the structure, covering at least `expected_digest_size`.
+
+\var lux_theme_registration::flags
+A combination of `LUX_THEME_REGISTRATION_*` values, or zero.
+
+\var lux_theme_registration::bundle
+The bytes of a `.lux` theme bundle. The call copies what it keeps, so the buffer can be released when it returns.
+
+\var lux_theme_registration::bundle_size
+The number of bytes at `bundle`, which is not zero.
+
+\var lux_theme_registration::expected_digest
+The SHA-256 digest that the bundle must have, as 64 hexadecimal digits in either case, or null to accept any bundle.
+The bundle is hashed before it is parsed.
+
+\var lux_theme_registration::expected_digest_size
+The number of bytes at `expected_digest`, which is zero when that is null.
+
 \struct lux_ui_frame
 The result of taking a frame: the section versions of the pinned snapshot and the sections that changed.
 
@@ -1284,6 +1309,13 @@ The provider draws its own ad controls, so the UI draws only the ad band.
 
 \def LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP
 The provider draws its own Skip control.
+
+\def LUX_THEME_REGISTRATION_ALLOW_DOWNGRADE
+The bundle may replace a registered bundle of the same identifier that has a higher version.
+
+\def LUX_THEME_REGISTRATION_ALLOW_PUBLISHER_CHANGE
+The bundle may replace a theme that the build embeds. Bundles are not signed yet, so one registered bundle may replace
+another of the same identifier without this flag.
 
 \def LUX_UI_PRESENTATION_INLINE
 Inline presentation mode.
@@ -2134,6 +2166,43 @@ Returns `LUX_STATUS_INVALID_ARGUMENT` when no control has that name, when `name`
 a field is not a `LUX_UI_TRISTATE_*` value. Such a call changes nothing. Returns `LUX_STATUS_INVALID_HANDLE` for an
 unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and `LUX_STATUS_UNSUPPORTED`
 in a build without the UI module.
+
+\fn lux_status lux_theme_register(lux_handle player, const lux_theme_registration* registration, uint8_t* registered)
+Registers a theme bundle with the player, beside the themes that the build embeds.
+
+The bundle is validated and its default options are resolved in every context combination before the player holds it.
+A player holds one bundle for each identifier: a bundle replaces a registered one when its version is not lower, and
+needs a `LUX_THEME_REGISTRATION_*` flag to replace a higher version or a theme of the build. With `ui.theme.signature`
+set to `required` every bundle is refused, because signatures are not verified yet.
+
+`registered` receives 1 when the player now holds the bundle and 0 when it was refused, which changes nothing.
+`lux_theme_read_report` gives the reasons. The setting `ui.theme.id` selects a registered theme by its identifier,
+before or after `lux_ui_create`. When the player's UI already selects that identifier, the UI selects the bundle before
+the call returns and, if that selection succeeds, its next frame carries the changed theme sections. The `applied` and
+`diagnostics` members of the report say whether it did.
+
+Returns `LUX_STATUS_OK` when the bundle was examined, whether or not it was registered. Returns
+`LUX_STATUS_INVALID_ARGUMENT` for a null or short structure, an unknown flag, a null or empty bundle, a null digest with
+a non-zero count, or a null `registered`. Returns `LUX_STATUS_UNSUPPORTED` in a build without the runtime theme loader,
+after writing a report that carries the rule `theme.registry.unavailable`, and in a build without the UI module, which
+writes none. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or destroyed player and `LUX_STATUS_WRONG_THREAD` off the
+player's owner thread. Every return but `LUX_STATUS_OK` leaves `registered` at 0 when it is not null.
+
+\fn lux_status lux_theme_read_report(lux_handle player, char* json, size_t* json_size)
+Reads the report of the player's latest theme registration or selection as JSON.
+
+A selection happens in `lux_ui_create` and whenever `ui.theme.id`, `ui.theme.options` or `ui.theme.signature` changes
+while the player has a UI. The report is an object with `operation` (`registration` or `selection`), `applied` (whether
+this operation attached the theme to the UI), `id` and `diagnostics`, an array of objects with `severity`, `rule`,
+`file`, `member` and `message`. A registration adds `registered` and `version`. A selection that fails keeps the
+previous theme.
+
+`json_size` holds the capacity on entry and receives the number of bytes of the report, which is zero before the first
+registration or selection. The text is not null-terminated. Returns `LUX_STATUS_BUFFER_TOO_SMALL` when the capacity is
+too small, which leaves the buffer untouched, and `LUX_STATUS_INVALID_ARGUMENT` when `json_size` is null or `json` is
+null with a non-zero capacity. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or destroyed player,
+`LUX_STATUS_WRONG_THREAD` off the player's owner thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module,
+which also sets `*json_size` to zero.
 
 \fn lux_status lux_player_take_caption_frame(lux_handle player, lux_caption_frame* frame)
 Reads the showing caption cues and the resolved caption preferences, pins the result and reports its version.

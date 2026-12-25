@@ -135,9 +135,9 @@ A member can also carry a conditional gap: one that applies only on a port that 
 | `select_text_track` | `textTracks` | Without `text_selection` | Changing the mode of an in-stream text track on a port that cannot select one. | `UrlPlayerEmulationTest.AFeatureGapFollowsTheDeclaredFeature` |
 | `preserves_pitch_off` | `preservesPitch` | Without `pitch_control` | Turning pitch preservation off on a port that always preserves pitch. | `UrlPlayerEmulationTest.AFeatureGapFollowsTheDeclaredFeature` |
 | `playback_rate_range` | `playbackRate` | By value | A playback rate outside the range the port declares. | `UrlPlayerEmulationTest.ARateGapFollowsTheDeclaredRange` |
-| `unhonoured_setting` | `settings` | By value | A setting that steers Umbra's own pipeline and is explicitly set. | `UrlPlayerEmulationTest.UnhonouredSettingsAreGapsByPrefix` |
-| `key_status_change` | `keystatuschange` | Always | DRM key status events. The platform player runs its own DRM sessions and reports none of them. | `UrlPlayerEmulationTest.AnUnconditionalGapIsAGapOnEveryPort` |
-| `drm_session_update` | `drmsessionupdate` | Always | DRM session update events. The platform player runs its own DRM sessions and reports none of them. | `UrlPlayerEmulationTest.AnUnconditionalGapIsAGapOnEveryPort` |
+| `unhonoured_setting` | `settings` | By value | A setting that steers Umbra's own pipeline and is explicitly set. It is reported at the next load, and at once when a setting that applies live is set during a session. | `UrlPlayerEmulationTest.UnhonouredSettingsAreGapsByPrefix` |
+| `key_status_change` | `keystatuschange` | Always | DRM key status events. The platform player runs its own DRM sessions and reports none of them. The warning follows a load that is configured for ClearKey licence sessions. | `UrlPlayerEmulationTest.AnUnconditionalGapIsAGapOnEveryPort`<br>`PlayerUrlTest.ConfiguredClearKeyLicenceSessionsReportTheDrmEventGaps` |
+| `drm_session_update` | `drmsessionupdate` | Always | DRM session update events. The platform player runs its own DRM sessions and reports none of them. The warning follows a load that is configured for ClearKey licence sessions. | `UrlPlayerEmulationTest.AnUnconditionalGapIsAGapOnEveryPort`<br>`PlayerUrlTest.ConfiguredClearKeyLicenceSessionsReportTheDrmEventGaps` |
 
 ## Settings that are not honoured
 
@@ -150,6 +150,8 @@ A key that equals a prefix below, or starts with a prefix that ends in a full st
 | `dash.` | The URL player plays HLS only. |
 | `decode.` | The platform player owns decoding. |
 | `demux.` | The platform player demultiplexes the media. |
+| `drm.clearkey.keys` | The platform player cannot use Umbra's ClearKey CDM. |
+| `drm.servers.org_w3_clearkey` | The platform player cannot use Umbra's ClearKey CDM. |
 | `hls.` | The platform player is the HLS client. |
 | `live.` | The platform player holds its own live latency. |
 | `network.` | The platform fetches the media with its own network stack. |
