@@ -5,7 +5,7 @@ import { appendFileSync, chmodSync, copyFileSync, mkdirSync, readFileSync, rmSyn
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkBudget, largestFunctions, measure, report } from "./size-report.mjs";
+import { checkBudget, exceptionWrappers, largestFunctions, measure, report } from "./size-report.mjs";
 
 function fixture(t) {
   const root = join(process.cwd(), `.wasm-size-test-${randomUUID()}`);
@@ -48,6 +48,22 @@ test("reports each exceeded budget and rejects missing limits", () => {
     "single wasm brotli: 4 bytes exceeds 3 bytes",
   ]);
   assert.throws(() => checkBudget("single", sizes, {}), /Invalid single wasm raw/);
+});
+
+test("finds the wrappers that JavaScript exception handling links in", () => {
+  const symbols = "0:invoke_vii\n1:__cxa_find_matching_catch_2\n2:__resumeException\n" +
+    "3:std::__2::__invoke_result_impl<void>\n4:__cxa_throw\n5:umbra::invoke_later()\n";
+  assert.deepEqual(exceptionWrappers(symbols),
+    ["invoke_vii", "__cxa_find_matching_catch_2", "__resumeException"]);
+});
+
+test("fails a build that links JavaScript exception handling", (t) => {
+  const { root, build, wasmOpt, budgets } = fixture(t);
+  writeFileSync(join(build, "wasm-release", "web", "lux_web_bindings.mjs.symbols"), "0:invoke_ii\n1:lux::render()\n");
+  assert.deepEqual(report(build, join(root, "report"), budgets, wasmOpt), [
+    "wasm-release links JavaScript exception handling (1 wrapper functions, for example invoke_ii): " +
+      "apply lux_disable_exceptions to every library that the web bindings link",
+  ]);
 });
 
 test("uses absolute WASM indices to rank symbols when imports precede definitions", () => {
