@@ -37,10 +37,12 @@
 #include "lux/desktop_ui/desktop_window_access.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/playback_pressure.h"
 #include "lux/desktop_ui/style.h"
 #include "penumbra/desktop/caption_preferences.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
+#include "penumbra/desktop/video/ambient_fill.h"
 #include "penumbra/desktop/video/presenter_selection.h"
 #include "penumbra/desktop/video/sdl_session.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -732,6 +734,34 @@ TEST_F(DesktopWindowLifetimeTest, TheMotionSettingReachesTheNextFrame) {
   EXPECT_GT(fade_us(), 0);
   EXPECT_EQ(internal::DesktopWindowAccess::Driver(*window_).Config().motion,
             umbra::ui::MotionPreference::kFull);
+}
+
+TEST_F(DesktopWindowLifetimeTest, MachineConditionsReachTheDriver) {
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  penumbra::desktop::AmbientConditions machine;
+  internal::DesktopWindowAccess::SetConditionsReader(
+      *window_, [&machine] { return machine; });
+  const auto gives_way = [this] {
+    clock_.Advance(absl::Microseconds(kMachineConditionsRefreshUs));
+    RunPendingTasks();
+    static_cast<void>(window_->RenderFrame());
+    return internal::DesktopWindowAccess::Driver(*window_)
+        .TakeSnapshot()
+        ->animations.give_way;
+  };
+  EXPECT_FALSE(gives_way());
+  for (bool penumbra::desktop::AmbientConditions::* const condition :
+       {&penumbra::desktop::AmbientConditions::low_memory,
+        &penumbra::desktop::AmbientConditions::power_saving,
+        &penumbra::desktop::AmbientConditions::thermal_pressure}) {
+    machine.*condition = true;
+    EXPECT_TRUE(gives_way());
+    machine.*condition = false;
+    EXPECT_FALSE(gives_way());
+  }
 }
 
 TEST_F(DesktopWindowLifetimeTest, TheThemeSettingsReachTheNextFrame) {

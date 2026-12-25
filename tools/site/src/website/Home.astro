@@ -24,7 +24,7 @@ const guides = [
   return {label,description:t(description),code,href:root+guidePath(slug)};
 });
 ---
-<Shell title={t("Open-source video player")} page="home" lang={lang} path="">
+<Shell title={t("Open-source video player")} description={t("An open-source media player with an HTMLMediaElement-shaped API. It plays HLS, DASH and media files on the web and desktop. Mobile and TV playback is in development.")} page="home" lang={lang} path="">
   <main id="main">
     <section class="intro wrap">
       <h1 class:list={{long:headline.includes("lightweight")}}>{lang==="en" ? <>{headline} <em>video player</em></> : <><em>{lang==="es" ? "Reproductor de video" : "Reproductor de vídeo"}</em> {lang==="es" ? "de código abierto" : "de codi obert"}</>}</h1>
