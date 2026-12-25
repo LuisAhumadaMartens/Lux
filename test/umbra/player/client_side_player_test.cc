@@ -16,6 +16,8 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "player_fixture.h"
+#include "umbra/base/error_catalogue.h"
+#include "umbra/base/error_detail.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/ad_breaks.h"
@@ -269,6 +271,34 @@ TEST_F(ClientSidePlayerTest, ContentCanReplayAfterPostroll) {
     EXPECT_EQ(Fake()->Seeks().back(), MediaTime::Zero());
     EXPECT_FALSE(player_->error().has_value());
   });
+}
+
+TEST_F(ClientSidePlayerTest, ACreativeAtAnUnusableUrlReportsVastError403) {
+  Start();
+  PlayTo(7);
+  for (const base::ErrorCode code : {base::ErrorCode::kNetworkSchemeUnsupported,
+                                     base::ErrorCode::kNetworkUrlInvalid,
+                                     base::ErrorCode::kSourceTypeUnsupported}) {
+    auto creative = std::make_shared<pipeline::test::SourceControl>();
+    creative->rejection = base::ErrorDetail{code,
+                                            base::ErrorCategory::kNetwork,
+                                            base::ErrorSeverity::kFatal,
+                                            false,
+                                            {},
+                                            nullptr};
+    source_factory_ = [creative](std::string_view) {
+      return std::make_unique<pipeline::test::FakeSampleSource>(creative);
+    };
+    Do([&] { EXPECT_TRUE(internal::StartLinearAd(*player_, "ad.mp4")); });
+    Dispatch();
+    Do([&] {
+      const auto state = internal::PollLinearAd(*player_);
+      ASSERT_TRUE(state.has_value());
+      EXPECT_EQ(state->vast_error, 403);
+      EXPECT_FALSE(player_->error().has_value());
+      internal::EndLinearAd(*player_);
+    });
+  }
 }
 
 TEST_F(ClientSidePlayerTest, ExhaustedCreativeDecoderReturnsToContent) {
