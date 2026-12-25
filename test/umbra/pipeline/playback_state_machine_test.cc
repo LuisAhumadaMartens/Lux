@@ -3589,6 +3589,162 @@ INSTANTIATE_TEST_SUITE_P(
                                        absl::StatusCode::kInvalidArgument,
                                        base::ErrorCode::kManifestInvalid}));
 
+class RefusedChangeTest : public MachineTest {
+ protected:
+  void ToPlayingBeforeACodecChange() {
+    port_.SetDeferredEndReports(true);
+    Create();
+    Load();
+    source_->Hold();
+    Open();
+    DeliverQueued();
+    auto hevc = std::make_shared<penumbra::StreamInfo>(VideoStream().info);
+    hevc->codec = penumbra::CodecId::kHevc;
+    hevc->codec_string = "hvc1.2.4.L123.B0";
+    source_->pending_configuration[kVideoTrack] = std::move(hevc);
+    DeliverQueued();
+    Feed(1);
+    PortState(PlayerState::kReady);
+    StartPlayback();
+    PortState(PlayerState::kPresenting);
+    Pull();
+    ASSERT_EQ(WrittenMs(kVideoTrack, 0), (std::vector<int64_t>{0, 100, 200}));
+  }
+
+  void ToDrainingTheOldPort() {
+    ToPlayingBeforeACodecChange();
+    Grant(kVideoTrack);
+    ASSERT_EQ(port_.PlayersCreated(), 1);
+    ASSERT_TRUE(Fake()->InputEnded(kVideoTrack));
+  }
+
+  [[nodiscard]] penumbra::CodecId OpenedVideoCodec() {
+    return Fake()->Config().streams.front().info.codec;
+  }
+
+  void ExpectResumedWithTheNewCodecFrom(int64_t ms) {
+    ASSERT_EQ(port_.PlayersCreated(), 2);
+    ASSERT_FALSE(machine_->GetError().has_value());
+    EXPECT_EQ(OpenedVideoCodec(), penumbra::CodecId::kHevc);
+    Grant(kVideoTrack);
+    Grant(kAudioTrack);
+    ASSERT_FALSE(WrittenMs(kVideoTrack, 0).empty());
+    EXPECT_EQ(WrittenMs(kVideoTrack, 0).front(), ms);
+    EXPECT_EQ(WrittenMs(kAudioTrack, 0).front(), ms);
+    EXPECT_EQ(Fake()->Samples().front().config_change, nullptr);
+    EXPECT_EQ(port_.PlayersCreated(), 2);
+  }
+};
+
+TEST_F(RefusedChangeTest, ThePortDrainsBeforeItIsRecreatedForTheNewCodec) {
+  ToDrainingTheOldPort();
+  EXPECT_EQ(WrittenMs(kVideoTrack, 0), (std::vector<int64_t>{0, 100, 200}));
+  Grant(kAudioTrack);
+  EXPECT_EQ(WrittenMs(kAudioTrack, 0).back(), 500);
+  PortState(PlayerState::kEndOfStream, kVideoTrack);
+  ExpectResumedWithTheNewCodecFrom(300);
+}
+
+TEST_F(RefusedChangeTest, TheSamplesBeforeTheChangeReachTheOldPort) {
+  port_.SetDeferredEndReports(true);
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  DeliverQueued();
+  auto hevc = std::make_shared<penumbra::StreamInfo>(VideoStream().info);
+  hevc->codec = penumbra::CodecId::kHevc;
+  source_->pending_configuration[kVideoTrack] = std::move(hevc);
+  DeliverQueued();
+  Grant(kVideoTrack, 6);
+  EXPECT_EQ(WrittenMs(kVideoTrack, 0), (std::vector<int64_t>{0, 100, 200}));
+  EXPECT_FALSE(Fake()->InputEnded(kVideoTrack));
+  Grant(kVideoTrack, 6);
+  EXPECT_TRUE(Fake()->InputEnded(kVideoTrack));
+  EXPECT_EQ(port_.PlayersCreated(), 1);
+}
+
+TEST_F(RefusedChangeTest, AnAggregateEndOfStreamDoesNotEndPlayback) {
+  ToDrainingTheOldPort();
+  PortState(PlayerState::kEndOfStream);
+  const Names events = Pull();
+  EXPECT_EQ(std::ranges::count(events, "ended"), 0);
+  ExpectResumedWithTheNewCodecFrom(300);
+}
+
+TEST_F(RefusedChangeTest, AStarvedPortIsRecreatedWithoutItsEndReport) {
+  ToDrainingTheOldPort();
+  PortState(PlayerState::kStarved);
+  ExpectResumedWithTheNewCodecFrom(300);
+}
+
+TEST_F(RefusedChangeTest, SamplesThatArriveWhileDrainingAreKept) {
+  ToDrainingTheOldPort();
+  DeliverQueued();
+  PortState(PlayerState::kEndOfStream, kVideoTrack);
+  ASSERT_EQ(port_.PlayersCreated(), 2);
+  Grant(kVideoTrack, 6);
+  EXPECT_EQ(WrittenMs(kVideoTrack, 0),
+            (std::vector<int64_t>{300, 400, 500, 600, 700, 800}));
+}
+
+TEST_F(RefusedChangeTest, APortThatHoldsNoneOfTheTrackIsRecreatedAtOnce) {
+  ToPlayingBeforeACodecChange();
+  Seek(400);
+  Grant(kVideoTrack);
+  ExpectResumedWithTheNewCodecFrom(400);
+}
+
+TEST_F(RefusedChangeTest, ASeekAbandonsTheDrain) {
+  ToDrainingTheOldPort();
+  Seek(0);
+  PortState(PlayerState::kStarved);
+  const size_t before = Fake()->Samples().size();
+  Grant(kVideoTrack);
+  EXPECT_EQ(WrittenMs(kVideoTrack, before),
+            (std::vector<int64_t>{0, 100, 200}));
+  EXPECT_EQ(port_.PlayersCreated(), 1);
+  EXPECT_FALSE(machine_->GetError().has_value());
+}
+
+TEST_F(RefusedChangeTest, ALaterRecreationOpensWithTheNewCodec) {
+  ToDrainingTheOldPort();
+  PortState(PlayerState::kEndOfStream, kVideoTrack);
+  ASSERT_EQ(port_.PlayersCreated(), 2);
+  Grant(kVideoTrack);
+  SetMediaTime(1500);
+  Do([this] { ReportRecreate(Fake()); });
+  ASSERT_EQ(port_.PlayersCreated(), 3);
+  EXPECT_EQ(OpenedVideoCodec(), penumbra::CodecId::kHevc);
+}
+
+TEST_F(RefusedChangeTest, SeekingAcrossTheChangeIsNotAFault) {
+  ToPlayingBeforeACodecChange();
+  Pause();
+  for (int round = 0; round < 6; ++round) {
+    Seek(round % 2 == 0 ? 400 : 0);
+    Grant(kVideoTrack);
+    Grant(kVideoTrack);
+    ASSERT_FALSE(machine_->GetError().has_value()) << round;
+  }
+  EXPECT_GT(port_.PlayersCreated(), 3);
+}
+
+TEST_F(MachineTest, AFatalPortErrorNamesThePortMessage) {
+  ToReady();
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::InternalError("renderer failed"),
+                           .category = penumbra::PortErrorCategory::kOutput,
+                           .recovery = penumbra::RecoveryHint::kFatal})
+            .ok());
+  });
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->detail.context.at("port_message"),
+            "renderer failed");
+}
+
 TEST_F(MachineTest, PortErrorKeepsAnAttachedErrorDetail) {
   ToReady();
   const base::UrlRedactor redactor;
