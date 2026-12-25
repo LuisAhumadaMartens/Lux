@@ -17,6 +17,7 @@
 
 #ifdef LUX_CLI_DESKTOP_UI
 #include "lux/desktop_ui/desktop_window.h"
+#include "lux/desktop_ui/desktop_window_access.h"
 #endif
 
 #include "interrupt.h"
@@ -426,6 +427,9 @@ int Run(const lux::cli::Options& options) {
       std::cerr << "could not create the desktop window\n";
       return 1;
     }
+    const lux::desktop_ui::internal::ActiveTheme theme =
+        lux::desktop_ui::internal::DesktopWindowAccess::Theme(*desktop_window);
+    evidence.Append(lux::cli::FormatThemeEvidence(theme.theme, theme.layout));
   }
 #endif
   lux::cli::ProgressRecorder progress;

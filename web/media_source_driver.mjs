@@ -185,7 +185,7 @@ export class MediaSourceController {
     this.#mediaSource = mediaSource;
     this.#listen(mediaSource, "sourceopen", () => this.#onSourceOpen(buffers));
     this.#listen(mediaSource, "sourceclose", () => {
-      if (!this.#closed && this.#tracks.size > 0) {
+      if (!this.#closed && this.#tracks.size > 0 && !this.#elementFailedToDecode()) {
         this.#fail(ElementErrorKind.sourceClosed, "The media source closed");
       }
     });
@@ -591,8 +591,15 @@ export class MediaSourceController {
     if (!this.#acceptsOperation(epoch)) {
       return;
     }
+    if (outcome === OperationOutcome.failed && this.#elementFailedToDecode()) {
+      return;
+    }
     this.#sink.operation(operation, trackId, outcome, rangesOf(queue.sourceBuffer));
     this.#settle();
+  }
+
+  #elementFailedToDecode() {
+    return this.#element.error?.code === 3;
   }
 
   #acceptsOperation(epoch) {
@@ -736,7 +743,10 @@ export class MediaSourceController {
       if (finite) {
         const bound = Math.max(duration, ...exceeding.map(([, { queue }]) =>
           bufferedEnd(queue.sourceBuffer)));
-        if (source.duration !== bound) source.duration = bound;
+        if (source.duration !== bound) {
+          source.duration = bound;
+          this.#followDurationChange();
+        }
       } else if (live) {
         if (source.duration !== infinitePosition) source.duration = infinitePosition;
         if (typeof source.setLiveSeekableRange === "function") {
@@ -746,6 +756,20 @@ export class MediaSourceController {
       }
     } catch (error) {
       this.#fail(ElementErrorKind.decode, `Timeline update failed: ${error?.message}`);
+    }
+  }
+
+  #followDurationChange() {
+    const epoch = this.#reset?.epoch ?? this.#epoch;
+    for (const { queue } of this.#tracks.values()) {
+      queue.followUpdate()?.then(
+        () => this.#settle(),
+        (error) => {
+          if (this.#acceptsOperation(epoch) && !this.#elementFailedToDecode()) {
+            this.#fail(ElementErrorKind.decode, `Duration update failed: ${error?.message}`);
+          }
+        },
+      );
     }
   }
 
