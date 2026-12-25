@@ -410,7 +410,7 @@ test("the layout and progress sections are read by name or number", () => {
   assert.equal(context.ui.section(LuxUiViewSection.PROGRESS).name, "PROGRESS");
   assert.deepEqual(
     Object.keys(LuxUiThemeSection).map((name) => name.toLowerCase()),
-    ["theme_palette", "theme_tokens", "theme_icons", "theme_animations", "theme_surfaces"]);
+    ["theme_palette", "theme_tokens", "theme_icons", "theme_animations", "theme_surfaces", "theme_fonts"]);
   for (const name of Object.keys(LuxUiThemeSection)) {
     assert.throws(() => context.ui.section(name.toLowerCase()), { status: 1 });
   }

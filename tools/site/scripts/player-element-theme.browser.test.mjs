@@ -18,6 +18,9 @@ const routes = [["/web/", resolve(repositoryRoot, "web")], ["/engine/", bindings
 const designTokens = resolve(repositoryRoot, "antumbra/generated/design-tokens.css");
 const contentSecurityPolicy = "default-src 'self'; style-src 'self'; img-src 'self'; script-src 'self' 'wasm-unsafe-eval'";
 
+const fontFile = resolve(repositoryRoot, "antumbra/desktop_ui/fonts/Inter-Regular.ttf");
+const fontlessPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'";
+
 const INLINE = "cat.lux.theme.inline";
 const EDGE = "cat.lux.theme.edge";
 
@@ -35,10 +38,12 @@ before(async () => {
   }
   server = createServer(async (request, response) => {
     const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
-    if (path === "/" || path === "/strict") {
+    if (path === "/" || path === "/strict" || path === "/fontless") {
       const headers = { "content-type": "text/html" };
       if (path === "/strict") {
         headers["content-security-policy"] = contentSecurityPolicy;
+      } else if (path === "/fontless") {
+        headers["content-security-policy"] = fontlessPolicy;
       }
       response.writeHead(200, headers).end(page("<link rel=\"icon\" href=\"/web/generated/icons/play.svg\">"));
       return;
@@ -81,7 +86,7 @@ after(async () => {
 });
 
 async function withPlayer(options, body) {
-  const { path = "/", settings = {}, context: contextOptions = {}, emulate = null, attributes = {} } = options;
+  const { path = "/", settings = {}, context: contextOptions = {}, emulate = null, attributes = {}, font = null } = options;
   const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 1000, height: 700 }, ...contextOptions });
   try {
     const tab = await context.newPage();
@@ -98,7 +103,7 @@ async function withPlayer(options, body) {
       });
     });
     await tab.goto(`${origin}${path}`);
-    await tab.evaluate(async ({ values, hostAttributes }) => {
+    await tab.evaluate(async ({ values, hostAttributes, bundled }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
       const { default: create } = await import("/engine/lux_web_bindings.mjs");
@@ -113,13 +118,33 @@ async function withPlayer(options, body) {
       defineLuxPlayer();
       const errors = [];
       element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
+      if (bundled !== null) {
+        const create = element.uiFactory;
+        element.uiFactory = (target, uiOptions) => {
+          const ui = create(target, uiOptions);
+          const read = ui.section.bind(ui);
+          ui.section = (name) => {
+            const section = read(name);
+            if (name === "theme_fonts") {
+              return { fonts: { ui: { family: "Bundled", faces: [{ data: bundled, style: "normal", weight: [400, 400] }] } } };
+            }
+            if (name !== "theme_tokens") {
+              return section;
+            }
+            const tokens = structuredClone(section);
+            tokens.tokens["typography.font_family.ui"].value = ["ui", "inherit", "system"];
+            return tokens;
+          };
+          return ui;
+        };
+      }
       const player = LuxPlayer.create(module, { video: element.videoElement });
       for (const [key, value] of Object.entries(values)) {
         player.setSetting(key, value);
       }
       element.player = player;
       globalThis.fixture = { element, player, errors };
-    }, { values: settings, hostAttributes: attributes });
+    }, { values: settings, hostAttributes: attributes, bundled: font });
     await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".region") !== null);
     await body(tab);
     assert.deepEqual(await tab.evaluate(() => globalThis.fixture.errors), []);
@@ -378,5 +403,96 @@ test("goes back to the built-in structure when the player is removed", { skip },
       };
     });
     assert.deepEqual(state, { regions: 0, bar: 1, accent: "" });
+  });
+});
+
+function fontState(tab) {
+  return tab.evaluate(async () => {
+    const element = globalThis.fixture.element;
+    await document.fonts.ready;
+    const shadow = element.shadowRoot;
+    const family = (selector) => getComputedStyle(shadow.querySelector(selector)).fontFamily;
+    return {
+      faces: [...document.fonts].filter((face) => face.family.includes("lux-theme-font-")).map((face) => face.status),
+      host: getComputedStyle(element).fontFamily,
+      time: family(".time"),
+      menu: family(".menu"),
+      captions: family(".captions"),
+      overlay: family(".overlay"),
+    };
+  });
+}
+
+async function timeFonts(tab) {
+  const session = await tab.context().newCDPSession(tab);
+  await session.send("DOM.enable");
+  await session.send("CSS.enable");
+  const { root } = await session.send("DOM.getDocument", { depth: -1, pierce: true });
+  const pending = [root];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    const attributes = node.attributes ?? [];
+    if (attributes[attributes.indexOf("part") + 1] === "time" && attributes.includes("part")) {
+      const { fonts } = await session.send("CSS.getPlatformFontsForNode", { nodeId: node.nodeId });
+      return fonts.map(({ isCustomFont }) => isCustomFont);
+    }
+    pending.push(...node.children ?? [], ...node.shadowRoots ?? []);
+  }
+  return [];
+}
+
+test("draws interface text in a bundled font under a policy with no font-src", { skip }, async () => {
+  const font = (await readFile(fontFile)).toString("base64");
+  await withPlayer({ path: "/fontless", font }, async (tab) => {
+    const state = await fontState(tab);
+    assert.deepEqual(state.faces, ["loaded"]);
+    assert.match(state.time, /^"?lux-theme-font-\d+-0"?, /);
+    assert.ok(state.time.endsWith(`, ${state.host}, system-ui`), state.time);
+    assert.equal(state.menu, state.time);
+    assert.equal(state.captions, state.host);
+    assert.equal(state.overlay, state.host);
+    assert.deepEqual(await timeFonts(tab), [true]);
+  });
+});
+
+test("falls back to the page font when the browser cannot read a bundled font", { skip }, async () => {
+  const font = Buffer.from("not a font").toString("base64");
+  await withPlayer({ path: "/fontless", font }, async (tab) => {
+    await tab.waitForFunction(() => ![...document.fonts].some((face) => face.family.includes("lux-theme-font-")));
+    assert.deepEqual(await timeFonts(tab), [false]);
+  });
+});
+
+test("follows the page font and releases its bundled font with the element", { skip }, async () => {
+  const font = (await readFile(fontFile)).toString("base64");
+  await withPlayer({ font }, async (tab) => {
+    await tab.evaluate(() => {
+      globalThis.fixture.element.style.fontFamily = "monospace";
+    });
+    await tab.waitForFunction(() => getComputedStyle(globalThis.fixture.element.shadowRoot.querySelector(".time"))
+      .fontFamily.endsWith(", monospace, system-ui"));
+    const counts = await tab.evaluate(() => {
+      const element = globalThis.fixture.element;
+      const count = () => [...document.fonts].filter((face) => face.family.includes("lux-theme-font-")).length;
+      const parent = element.parentNode;
+      const seen = [count()];
+      element.remove();
+      seen.push(count());
+      parent.append(element);
+      seen.push(count());
+      element.player = null;
+      seen.push(count());
+      return seen;
+    });
+    assert.deepEqual(counts, [1, 0, 1, 0]);
+  });
+});
+
+test("leaves interface text alone for a theme with no bundled font", { skip }, async () => {
+  await withPlayer({}, async (tab) => {
+    const state = await fontState(tab);
+    assert.deepEqual(state.faces, []);
+    assert.equal(state.time, state.host);
+    assert.equal(state.menu, state.host);
   });
 });
