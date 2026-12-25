@@ -20,6 +20,7 @@
 #include "lux/desktop_ui/desktop_window_access.h"
 #endif
 
+#include "interrupt.h"
 #include "live_evidence.h"
 #include "lux/cli/args.h"
 #include "lux/cli/scenario.h"
@@ -324,10 +325,12 @@ int RunPlayback(umbra::player::Player& player, TaskQueue& queue,
 #endif
   if (scenario != nullptr) {
     return lux::cli::RunScenarioLoop(player, queue, *scenario, windowed,
-                                     pump_window, std::cerr);
+                                     pump_window, std::cerr,
+                                     lux::cli::Interrupted);
   }
   return lux::cli::RunPlaybackLoop(player, queue, options.start_seconds,
-                                   windowed, pump_window, std::cerr);
+                                   windowed, pump_window, std::cerr,
+                                   lux::cli::Interrupted);
 }
 
 int Run(const lux::cli::Options& options) {
@@ -337,6 +340,9 @@ int Run(const lux::cli::Options& options) {
     return 2;
   }
 #endif
+  if (options.headless) {
+    lux::cli::CatchInterrupts();
+  }
   TaskQueue queue;
   EvidenceOutput evidence;
   if (!evidence.Open(options.evidence_path)) {
@@ -511,7 +517,7 @@ int main(int argc, char** argv) noexcept {
       std::cerr << setting_error << '\n';
       return 2;
     }
-    return Run(parsed.options);
+    return lux::cli::ExitAfterInterrupt(Run(parsed.options));
   } catch (...) {
     std::cerr << "unexpected command-line failure\n";
     return 1;
