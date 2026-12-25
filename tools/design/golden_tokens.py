@@ -450,7 +450,7 @@ def check_on_media(catalogue, index, environment, properties, where):
             continue
         name = on_media_name(token.css)
         if dark == index:
-            if name in properties:
+            if properties.get(name, "initial") != "initial":
                 problems.append(f"{where}: {name} is declared in the dark scheme")
             continue
         if name not in properties:

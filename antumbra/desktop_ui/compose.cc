@@ -2000,7 +2000,8 @@ class Painter {
 
   void PaintErrorPanel(const ErrorLayout& error) {
     list_.FillAndStrokeRoundedRect(error.panel, panel_style_.radius_large,
-                                   panel_style_.elevated, 1, panel_style_.border);
+                                   panel_style_.elevated, 1,
+                                   panel_style_.border);
     list_.PushClip(error.panel);
     PaintIcon(error.icon, IconId::kError, panel_style_.text_primary, 1,
               input_.animator == nullptr
