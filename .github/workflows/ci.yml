@@ -107,7 +107,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:

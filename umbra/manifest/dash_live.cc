@@ -669,6 +669,46 @@ absl::StatusOr<std::shared_ptr<const Period>> ExtendOpenPeriod(
   }
   return Freeze(std::move(candidate));
 }
+
+std::optional<absl::Duration> NextSegmentAvailability(
+    const Track& track, absl::Duration period_elapsed) {
+  const auto* extension = std::get_if<DashTrackExtension>(&track.extension);
+  if (extension == nullptr ||
+      !extension->availability_time_offset.has_value() ||
+      *extension->availability_time_offset <= penumbra::TimeDelta::Zero() ||
+      !track.segments.is_resolved()) {
+    return std::nullopt;
+  }
+  const auto* index =
+      dynamic_cast<const TemplateSegmentIndex*>(track.segments.Index());
+  if (index == nullptr || !index->OpenSeries().has_value()) {
+    return std::nullopt;
+  }
+  const OpenTemplateSeries& series = *index->OpenSeries();
+  const absl::Duration available =
+      period_elapsed +
+      absl::Microseconds(extension->availability_time_offset->InMicroseconds());
+  const std::optional<std::int64_t> ticks = penumbra::Rescale(
+      std::max<std::int64_t>(0, absl::ToInt64Microseconds(available)),
+      penumbra::kMicrosecondTimeBase, index->TimeBase(),
+      penumbra::Rounding::kDown);
+  if (!ticks.has_value()) {
+    return std::nullopt;
+  }
+  const std::int64_t next = (*ticks / series.duration_ticks) + 1;
+  std::int64_t next_ticks = 0;
+  if ((series.max_count.has_value() && next > *series.max_count) ||
+      __builtin_mul_overflow(next, series.duration_ticks, &next_ticks)) {
+    return std::nullopt;
+  }
+  const std::optional<std::int64_t> next_end = penumbra::Rescale(
+      next_ticks, index->TimeBase(), penumbra::kMicrosecondTimeBase,
+      penumbra::Rounding::kUp);
+  if (!next_end.has_value()) {
+    return std::nullopt;
+  }
+  return absl::Microseconds(*next_end) - available;
+}
 }
 
 absl::Status TimingReceiver::OnResponse(penumbra::HttpResponseHead head) {
@@ -768,6 +808,44 @@ void ResolveDashUtcOffset(const Presentation& presentation,
     return;
   }
   operation->Reject();
+}
+
+std::optional<absl::Duration> NextDashEarlyAvailability(
+    const Presentation& presentation, absl::Time utc_now,
+    absl::Duration utc_offset) {
+  if (presentation.protocol != Protocol::kDash ||
+      presentation.type != PresentationType::kDynamic ||
+      !presentation.live.has_value() ||
+      !presentation.live->availability_start_time.has_value()) {
+    return std::nullopt;
+  }
+  const absl::Duration elapsed =
+      utc_now + utc_offset - *presentation.live->availability_start_time;
+  std::optional<absl::Duration> soonest;
+  for (const std::shared_ptr<const Period>& period : presentation.periods) {
+    if (period == nullptr) {
+      continue;
+    }
+    const absl::Duration period_elapsed =
+        elapsed - absl::Microseconds(period->start.InMicroseconds());
+    for (const std::shared_ptr<const SwitchingSet>& set :
+         period->switching_sets) {
+      if (set == nullptr) {
+        continue;
+      }
+      for (const std::shared_ptr<const Track>& track : set->tracks) {
+        if (track == nullptr) {
+          continue;
+        }
+        const std::optional<absl::Duration> next =
+            NextSegmentAvailability(*track, period_elapsed);
+        if (next.has_value() && (!soonest.has_value() || *next < *soonest)) {
+          soonest = next;
+        }
+      }
+    }
+  }
+  return soonest;
 }
 
 absl::StatusOr<DashAvailabilityWindow> DashAvailableWindow(
@@ -1106,22 +1184,6 @@ class DashMpdRefresher::Impl final
       return;
     }
     handle_.reset();
-    const std::string xml(body_.begin(), body_.end());
-    auto parsed =
-        ParseDashMpd(xml, {},
-                     DashParseOptions{.max_bytes = config_.max_mpd_bytes,
-                                      .low_latency = config_.low_latency});
-    if (!parsed.ok()) {
-      Notify(parsed.status());
-      ScheduleRetry();
-      return;
-    }
-    auto refreshed = RefreshPresentation(presentation_, std::move(*parsed));
-    if (!refreshed.ok()) {
-      Notify(refreshed.status());
-      ScheduleRetry();
-      return;
-    }
     std::string final_url = requested_url_;
     if (!response_url_.empty()) {
       final_url = std::move(response_url_);
@@ -1138,6 +1200,22 @@ class DashMpdRefresher::Impl final
         return;
       }
       final_url = std::move(*logical_url);
+    }
+    const std::string xml(body_.begin(), body_.end());
+    auto parsed =
+        ParseDashMpd(xml, final_url,
+                     DashParseOptions{.max_bytes = config_.max_mpd_bytes,
+                                      .low_latency = config_.low_latency});
+    if (!parsed.ok()) {
+      Notify(parsed.status());
+      ScheduleRetry();
+      return;
+    }
+    auto refreshed = RefreshPresentation(presentation_, std::move(*parsed));
+    if (!refreshed.ok()) {
+      Notify(refreshed.status());
+      ScheduleRetry();
+      return;
     }
     presentation_ = std::move(*refreshed);
     manifest_url_ = std::move(final_url);

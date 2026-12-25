@@ -29,6 +29,7 @@
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
 #include "umbra/manifest/validate.h"
+#include "umbra/source/url.h"
 
 namespace umbra::manifest {
 namespace {
@@ -41,6 +42,17 @@ std::string ReadFixture(std::string_view name) {
                      std::string(name));
   return {std::istreambuf_iterator<char>(file),
           std::istreambuf_iterator<char>()};
+}
+
+std::string Requested(const Track& track, std::string_view uri) {
+  const auto* extension = std::get_if<DashTrackExtension>(&track.extension);
+  if (extension == nullptr || extension->base_urls.empty() ||
+      extension->base_urls.front().find("://") == std::string::npos) {
+    return std::string(uri);
+  }
+  const auto resolved =
+      ::umbra::source::ResolveReference(extension->base_urls.front(), uri);
+  return resolved.ok() ? resolved->ToString() : std::string();
 }
 
 TEST(DashMpdParserTest, ParsesFfmpegStaticManifest) {
@@ -458,7 +470,7 @@ TEST(DashMpdParserTest, PreservesAuthorityInNestedBaseUrls) {
         result->periods.at(0)->switching_sets.at(0)->tracks.at(0);
     const SegmentIndex* index = track->segments.Index();
     ASSERT_NE(index, nullptr);
-    EXPECT_EQ(index->At(0).uri, expected);
+    EXPECT_EQ(Requested(*track, index->At(0).uri), expected);
   }
 }
 
@@ -482,7 +494,9 @@ TEST(DashMpdParserTest, ResolvesRelativeBaseUrlsAgainstManifestUrl) {
                                       "https://backup.example/video/"}));
   const SegmentIndex* index = track->segments.Index();
   ASSERT_NE(index, nullptr);
-  EXPECT_EQ(index->At(0).uri, "https://cdn.example/path/assets/00001.m4s");
+  EXPECT_EQ(index->At(0).uri, "00001.m4s");
+  EXPECT_EQ(Requested(*track, index->At(0).uri),
+            "https://cdn.example/path/assets/00001.m4s");
 }
 
 TEST(DashMpdParserTest, ResolvesQueryOnlyBaseAndMediaReferences) {
@@ -505,7 +519,8 @@ TEST(DashMpdParserTest, ResolvesQueryOnlyBaseAndMediaReferences) {
             "https://cdn.example/path/manifest.mpd?base=2");
   const SegmentIndex* index = track->segments.Index();
   ASSERT_NE(index, nullptr);
-  EXPECT_EQ(index->At(0).uri,
+  EXPECT_EQ(index->At(0).uri, "?segment=3");
+  EXPECT_EQ(Requested(*track, index->At(0).uri),
             "https://cdn.example/path/manifest.mpd?segment=3");
 }
 
@@ -567,7 +582,8 @@ TEST(DashMpdParserTest, NetworkPathBaseInheritsParentScheme) {
   const auto& track = result->periods.at(0)->switching_sets.at(0)->tracks.at(0);
   const SegmentIndex* index = track->segments.Index();
   ASSERT_NE(index, nullptr);
-  EXPECT_EQ(index->At(0).uri, "https://backup.example/video/1.m4s");
+  EXPECT_EQ(Requested(*track, index->At(0).uri),
+            "https://backup.example/video/1.m4s");
 }
 
 TEST(DashMpdParserTest, ExpandsInheritedInitializationPerRepresentation) {
@@ -592,9 +608,9 @@ TEST(DashMpdParserTest, ExpandsInheritedInitializationPerRepresentation) {
   ASSERT_NE(second, nullptr);
   ASSERT_EQ(first->InitSections().size(), 1U);
   ASSERT_EQ(second->InitSections().size(), 1U);
-  EXPECT_EQ(first->InitSections()[0].uri,
+  EXPECT_EQ(Requested(*tracks[0], first->InitSections()[0].uri),
             "https://cdn.test/root/init-$-one-00123.mp4");
-  EXPECT_EQ(second->InitSections()[0].uri,
+  EXPECT_EQ(Requested(*tracks[1], second->InitSections()[0].uri),
             "https://cdn.test/root/init-$-two-00456.mp4");
 }
 
@@ -639,8 +655,10 @@ TEST(DashMpdParserTest, RetainsInheritedInitializationRangesForIndexes) {
       ASSERT_NE(index, nullptr);
       ASSERT_EQ(index->InitSections().size(), 1U);
       const auto& init = index->InitSections()[0];
-      EXPECT_EQ(init.uri, with_source ? "https://cdn.example/path/init.mp4"
-                                      : "https://cdn.example/path/video.mp4");
+      EXPECT_EQ(Requested(*parsed->periods[0]->switching_sets[0]->tracks[0],
+                          init.uri),
+                with_source ? "https://cdn.example/path/init.mp4"
+                            : "https://cdn.example/path/video.mp4");
       ASSERT_TRUE(init.byte_range.has_value());
       EXPECT_EQ(init.byte_range->offset, 5);
       EXPECT_EQ(init.byte_range->length, 5);
@@ -1236,7 +1254,9 @@ TEST(DashMpdParserTest, ResolvesAbsoluteRelativeAndHierarchicalBaseUrls) {
   const SegmentIndex* index =
       parsed->periods[0]->switching_sets[0]->tracks[0]->segments.Index();
   ASSERT_NE(index, nullptr);
-  EXPECT_EQ(index->At(0).uri, "https://cdn.example/root/renditions/high/1.m4s");
+  EXPECT_EQ(Requested(*parsed->periods[0]->switching_sets[0]->tracks[0],
+                      index->At(0).uri),
+            "https://cdn.example/root/renditions/high/1.m4s");
 }
 
 TEST(DashMpdParserTest, DecodesXmlEntitiesInTemplateUrls) {
@@ -1919,14 +1939,37 @@ TEST(DashMpdParserTest, SegmentListUsesBaseUrlForRangeOnlySegments) {
             "https://cdn.example/video.mp4?token=1");
   for (std::size_t i = 0; i < index->size(); ++i) {
     const auto segment = index->At(i);
-    EXPECT_EQ(segment.uri, i == 2 ? "https://cdn.example/other.mp4"
-                                  : "https://cdn.example/video.mp4?token=1");
+    EXPECT_EQ(
+        Requested(*parsed->periods.at(0)->switching_sets.at(0)->tracks.at(0),
+                  segment.uri),
+        i == 2 ? "https://cdn.example/other.mp4"
+               : "https://cdn.example/video.mp4?token=1");
     ASSERT_TRUE(segment.byte_range.has_value());
     EXPECT_EQ(segment.byte_range->offset, 10 * (i + 1));
     EXPECT_EQ(segment.byte_range->length, 10);
     ASSERT_TRUE(segment.init_index.has_value());
     EXPECT_EQ(*segment.init_index, 0U);
   }
+}
+
+TEST(DashMpdParserTest, AnEmptyInitializationSourceNamesTheBaseUrl) {
+  constexpr std::string_view xml =
+      "<MPD type='static' mediaPresentationDuration='PT1S'>"
+      "<BaseURL>https://cdn.example/video.mp4</BaseURL>"
+      "<Period><AdaptationSet id='a' mimeType='video/mp4'>"
+      "<SegmentList duration='1'><Initialization sourceURL='' range='0-9'/>"
+      "<SegmentURL mediaRange='10-19'/></SegmentList>"
+      "<Representation id='r' bandwidth='100'/>"
+      "</AdaptationSet></Period></MPD>";
+  const auto parsed = ParseDashMpd(xml);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const SegmentIndex* index = parsed->periods.at(0)
+                                  ->switching_sets.at(0)
+                                  ->tracks.at(0)
+                                  ->segments.Index();
+  ASSERT_NE(index, nullptr);
+  ASSERT_EQ(index->InitSections().size(), 1U);
+  EXPECT_EQ(index->InitSections().front().uri, "https://cdn.example/video.mp4");
 }
 
 TEST(DashMpdParserTest, RejectsInvalidRangeOnlySegmentListRange) {
