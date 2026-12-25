@@ -29,7 +29,7 @@ The web demo is a static page that runs the Lux engine in the browser. It is pub
   and applies the settings but does not start playback, because browsers refuse unattended playback.
 - **Theme switcher.** A list below the player offers every official theme in `themes/index.json`, by the name
   in its `theme.json`; the demo build writes that list to `themes.json`. Choosing one sets `ui.theme.id`, and
-  the page rebuilds the player's controls so that the theme takes effect while the stream keeps playing. The
+  the player's controls follow it live, without being rebuilt, while the stream keeps playing. The
   settings panel and a permalink can set `ui.theme.id` and `ui.theme.options` too. The first theme in the index
   is the default, so choosing it removes `ui.theme.id` from the permalink. The themes themselves are compiled
   into the engine, so a demo built without the engine still records the choice but cannot draw it.
