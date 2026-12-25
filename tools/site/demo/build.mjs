@@ -1,4 +1,4 @@
-import { closeSync, cpSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { closeSync, cpSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -100,6 +100,11 @@ export function collectSdkFiles(root = repositoryRoot) {
   return [...files].sort();
 }
 
+export function themeCatalogue(root = repositoryRoot) {
+  const read = (...parts) => JSON.parse(readFileSync(join(root, "themes", ...parts), "utf8"));
+  return read("index.json").themes.map(({ id, path }) => ({ id, name: read(path, "theme.json").name }));
+}
+
 export const engineFiles = Object.freeze(["lux_web_bindings.mjs", "lux_web_bindings.wasm"]);
 
 export function buildDemo({ output, engine = null, root = repositoryRoot }) {
@@ -112,6 +117,7 @@ export function buildDemo({ output, engine = null, root = repositoryRoot }) {
     cpSync(join(root, "tools/site/demo", file), join(destination, file));
   }
   cpSync(join(root, "antumbra/generated/design-tokens.css"), join(destination, "design-tokens.css"));
+  writeFileSync(join(destination, "themes.json"), `${JSON.stringify(themeCatalogue(root))}\n`);
   mkdirSync(join(destination, "media"), { recursive: true });
   for (const { source, name } of demoMedia) {
     cpSync(join(root, source), join(destination, "media", name));

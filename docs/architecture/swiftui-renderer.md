@@ -38,6 +38,13 @@ enter or leave fullscreen or Picture in Picture. The app performs the change, th
 For Picture in Picture the package does the work: `LuxUIModel.connect(_:)` and `perform(_:with:)` join the model to
 `LuxPictureInPicture`, as [Apple system integration](apple-system-integration.md) describes.
 
+## Taps
+
+On iPhone and iPad, `LuxPlayerControls` covers the player with a surface under the controls. A tap on it sends
+`toggleControls`, so the machine shows the hidden controls or hides visible ones. A host adds no gesture of its own.
+The [Apple sample app](../../antumbra/apps/apple-sample/README.md) tests that a tap brings the controls back after
+they hide.
+
 ## Styling
 
 The overlay draws the [resolved theme](ui-projection.md#theme-sections). `LuxUI` asks for theme layouts, so the
@@ -246,6 +253,6 @@ Video layers do not appear in an offscreen snapshot, so the fit test reads the l
 - iPad multitasking behaviour.
 - Playback-backed `XCUIRemote` tests for track selection and seek previews, and the physical Siri Remote checklist
   from #211.
-- Reference snapshots for the remaining overlay states and the full player. The full player and the XCUITest
-  pass with `performAccessibilityAudit()` need an app target.
+- Reference snapshots for the remaining overlay states and the full player, and the XCUITest pass with
+  `performAccessibilityAudit()` in the sample app.
 - DocC coverage and an API baseline for the `LuxPlayerUI` module.

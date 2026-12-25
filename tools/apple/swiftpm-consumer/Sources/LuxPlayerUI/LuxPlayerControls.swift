@@ -65,6 +65,7 @@ public struct LuxPlayerControls: View {
         let modes = model.viewModel.modes
         let remote = ownedRemote
         ZStack {
+            LuxUITouchSurface(model: model)
             if !modes.chromeVisible, !model.viewModel.menu.open, modes.error == nil {
                 LuxUIRemoteSurface(remote: remote)
             }
@@ -508,6 +509,21 @@ struct LuxUISliderRemote: ViewModifier {
         }
     }
     #endif
+}
+
+struct LuxUITouchSurface: View {
+    let model: LuxUIModel
+
+    var body: some View {
+        #if os(tvOS)
+        EmptyView()
+        #else
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture { model.send(.toggleControls) }
+            .accessibilityHidden(true)
+        #endif
+    }
 }
 
 struct LuxUIRemoteSurface: View {

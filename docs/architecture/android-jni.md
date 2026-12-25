@@ -77,6 +77,11 @@ thread). Playback errors arrive as `LuxErrorEvent`s and through `LuxPlayer.error
 supported. `detail` is the catalogue code, read from the `LUX-` number that starts the message, and `rawCode` is the
 number that the C API reports.
 
+The four media error codes and their names are listed in
+[`media_error_codes.txt`](../../test/fixtures/media_error_codes.txt). A C++ test compares the list with the player's
+`MediaErrorCode`, a JVM test compares it with `LuxMediaErrorCode`, and a compile-time check in the C API keeps the
+number it reports equal to the C++ one. A code that changes on one side only fails CI.
+
 `cat.lux.ErrorCode` is generated from `errors/catalogue.toml`, like the C header. The instrumented tests compare
 the native list of `LUX_ERROR_*` codes with the Kotlin enumeration, so a catalogue entry missing from either side
 fails CI.

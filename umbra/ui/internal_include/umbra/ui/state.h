@@ -170,6 +170,7 @@ struct Announcement {
 struct Picture {
   std::optional<AspectRatio> content;
   std::optional<AspectRatio> ad;
+  bool ad_stale = false;
   friend bool operator==(const Picture&, const Picture&) = default;
 };
 

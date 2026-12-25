@@ -14,6 +14,11 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
       umbra::player::WebVttParser::Parse(input);
   static_cast<void>(
       umbra::player::WebVttParser::ParseWvttSample(input, 0.0, 1.0));
+  static_cast<void>(umbra::player::WebVttParser::ParseMatroskaBlock(
+      input.substr(0, input.size() / 2), input.substr(input.size() / 2), 0.0,
+      1.0));
+  static_cast<void>(
+      umbra::player::WebVttParser::ParseMatroskaBlock({}, input, 0.0, 1.0));
   umbra::player::WebVttParser parser;
   std::size_t cue_count = 0;
   const auto on_cue = [&cue_count](auto&& cue) {
