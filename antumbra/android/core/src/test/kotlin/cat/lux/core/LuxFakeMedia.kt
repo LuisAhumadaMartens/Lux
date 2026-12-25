@@ -15,6 +15,12 @@ internal class FakeMediaBindings : LuxMediaBindings {
     var adValues = DoubleArray(0)
     var adFlags = IntArray(0)
     var currentBreak: String? = null
+    var mapping: LuxAdTimeMappingAdapter? = null
+
+    override fun setAdTimeMapping(handle: Long, adapter: LuxAdTimeMappingAdapter?) {
+        calls.add(if (adapter == null) "mapping cleared" else "mapping set")
+        mapping = adapter
+    }
 
     override fun audioTrackCount(handle: Long): Int = audio.size
 

@@ -10,6 +10,12 @@
 -keep class cat.lux.core.LuxUiNative {
     native <methods>;
 }
+-keep class cat.lux.core.LuxAdTimeMappingAdapter {
+    boolean hasMapping();
+    double contentTime(double);
+    double streamTime(double);
+    byte[] previousBreak(double, double[]);
+}
 -keep class cat.lux.core.LuxException {
     <init>(int);
 }
