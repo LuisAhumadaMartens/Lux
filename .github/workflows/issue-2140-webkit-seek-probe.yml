@@ -68,6 +68,8 @@ jobs:
             cp "$RUNNER_TEMP/driver.$version.mjs" "$driver"
             for run in $(seq 1 "$count"); do
               log="$RUNNER_TEMP/$name-$run.log"
+              export LUX_PROBE_OUT="$RUNNER_TEMP/$name-$run.probe"
+              : > "$LUX_PROBE_OUT"
               if node --test --test-concurrency=1 --test-name-pattern='webkit presents stamped DASH' \
                   scripts/mse-playback.browser.test.mjs > "$log" 2>&1; then
                 passed=$((passed + 1))
@@ -84,21 +86,28 @@ jobs:
                 fi
                 echo "::group::$name run $run failed"
                 sed -n '/failing tests/,$p' "$log" | cut -c1-1500 | sed -n '1,70p'
+                cut -c1-6000 "$LUX_PROBE_OUT"
+                echo "::endgroup::"
+              fi
+              if grep -q '^PROBERAW' "$LUX_PROBE_OUT"; then
+                echo "::group::$name run $run raw"
+                grep '^PROBERAW' "$LUX_PROBE_OUT" | cut -c1-6000
                 echo "::endgroup::"
               fi
             done
+            echo "::group::$name probe summary"
+            cat "$RUNNER_TEMP/$name"-*.probe | grep '^PROBESUM' | sort | uniq -c
+            cat "$RUNNER_TEMP/$name"-*.probe | grep '^PROBEFRAMES' | sort | uniq -c | sort -rn | sed -n '1,12p'
+            echo "::endgroup::"
             line="$name: $passed passed, $failed failed of $count (element clock off at seeked: $clock, C3: $frames, playback did not start: $startup, other: $other)"
             echo "$line"
             echo "$line" >> "$GITHUB_STEP_SUMMARY"
           }
-          phase old-idle old 40
-          phase new-idle new 80
+          phase new-idle new 150
           load 2
-          phase old-two-busy-loops old 60
-          phase new-two-busy-loops new 100
+          phase new-two-busy-loops new 200
           unload
           load 4
-          phase old-four-busy-loops old 30
-          phase new-four-busy-loops new 50
+          phase new-four-busy-loops new 60
           unload
           cp "$RUNNER_TEMP/driver.new.mjs" "$driver"
