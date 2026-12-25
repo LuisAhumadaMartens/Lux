@@ -22,6 +22,7 @@
 #include "umbra/theme/feed.h"
 #include "umbra/theme/library.h"
 #include "umbra/theme/runtime_loader.h"
+#include "umbra/theme/store.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
