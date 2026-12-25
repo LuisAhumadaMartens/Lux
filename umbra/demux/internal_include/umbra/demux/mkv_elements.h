@@ -30,6 +30,7 @@ inline constexpr uint64_t kMaxBlockElementBytes = (uint64_t{256} << 20) + 1024;
 inline constexpr uint64_t kTrackTypeVideo = 1;
 inline constexpr uint64_t kTrackTypeAudio = 2;
 inline constexpr uint64_t kTrackTypeSubtitle = 17;
+inline constexpr uint64_t kTrackTypeMetadata = 33;
 
 struct MkvColour {
   std::optional<uint64_t> primaries;
@@ -91,6 +92,7 @@ struct MkvBlockGroup {
   std::optional<uint64_t> duration;
   bool has_reference = false;
   std::optional<int64_t> discard_padding_ns;
+  EbmlBytes additions;
 };
 
 [[nodiscard]] absl::Status ParseEbmlHeaderElement(EbmlBytes payload);
@@ -102,6 +104,8 @@ struct MkvBlockGroup {
 [[nodiscard]] absl::StatusOr<std::vector<MkvCuePoint>> ParseCues(
     EbmlBytes payload);
 [[nodiscard]] absl::StatusOr<MkvBlockGroup> ParseBlockGroup(EbmlBytes payload);
+[[nodiscard]] std::optional<EbmlBytes> FindBlockAdditional(EbmlBytes additions,
+                                                           uint64_t add_id);
 
 }
 

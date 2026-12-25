@@ -49,6 +49,7 @@ emulation-prevention bytes (`00 00 03`) before reading bits.
 | `ParseOpusHead`, `ParseDOps`, `SerializeDOps` | Ogg `OpusHead` (little endian) or the `dOps` payload (big endian) | `OpusConfig`: channels, pre-skip, input rate, gain and channel mapping |
 | `ParseDac3`, `ParseDec3` and serializers | `dac3` and `dec3` payloads | stream, bitstream and channel information; independent and dependent substreams; the Dolby Digital Plus JOC flag |
 | `ParseFlacStreamInfo`, `ParseDfLa` | `STREAMINFO` or the `dfLa` full box payload | sample rate, channels, bit depth, block and frame sizes, total samples |
+| `FindFlacStreamInfo` | a bare `STREAMINFO`, a `dfLa` payload or a native `fLaC` header | the 34-byte `STREAMINFO` block inside it |
 
 Colour fields are recorded as ITU-T H.273 code points in the `ColorSpace` of `VideoInfo`. H.264 and HEVC
 VUI, the AV1 sequence header and VP9 `vpcC` supply the bitstream description. A VUI or colour description that is

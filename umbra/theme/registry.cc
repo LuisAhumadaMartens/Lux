@@ -21,6 +21,7 @@
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/semantic_version.h"
+#include "umbra/theme/store.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
@@ -43,7 +44,8 @@ std::string Text(const base::JsonValue::Object& object, std::string_view name) {
 }
 
 bool ThemeRegistry::Register(const RegistrationRequest& request,
-                             std::vector<Diagnostic>& diagnostics) {
+                             std::vector<Diagnostic>& diagnostics,
+                             RegisteredTheme* registered) {
   if (!DigestMatches(request, diagnostics)) {
     return false;
   }
@@ -79,6 +81,9 @@ bool ThemeRegistry::Register(const RegistrationRequest& request,
   next.version = Text(*root, "version");
   if (!MayReplace(next, request, diagnostics)) {
     return false;
+  }
+  if (registered != nullptr) {
+    *registered = RegisteredTheme{.id = next.id, .version = next.version};
   }
   const auto held = std::ranges::find(entries_, next.id, &Entry::id);
   if (held == entries_.end()) {
@@ -141,6 +146,10 @@ bool ThemeRegistry::MayReplace(const Entry& next,
 const ThemeRegistry::Entry* ThemeRegistry::Find(std::string_view id) const {
   const auto found = std::ranges::find(entries_, id, &Entry::id);
   return found == entries_.end() ? nullptr : &*found;
+}
+
+bool ThemeRegistry::Holds(std::string_view id) const {
+  return Find(id) != nullptr;
 }
 
 bool ThemeRegistry::IsEmbedded(std::string_view id) const {

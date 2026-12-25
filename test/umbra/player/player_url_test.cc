@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -18,6 +20,7 @@
 #include "umbra/player/media_state.h"
 #include "umbra/player/observability.h"
 #include "umbra/player/player.h"
+#include "umbra/player/settings.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/text_track.h"
 
@@ -25,6 +28,10 @@ namespace umbra::player::test {
 namespace {
 
 constexpr std::string_view kHlsUrl = "https://example.test/vod/master.m3u8";
+
+constexpr std::array<std::string_view, 3> kFixtureSettings{
+    "buffer.forward_goal_ms", "buffer.start_threshold_ms",
+    "buffer.rebuffer_threshold_ms"};
 
 #ifdef __APPLE__
 constexpr bool kHonoured = true;
@@ -65,6 +72,40 @@ class PlayerUrlTest : public PlayerFixture {
   }
 
   std::vector<LogRecord> logs_;
+  std::vector<base::ErrorDetail> warnings_;
+  Subscription warning_listener_;
+
+  void CollectWarnings() {
+    Do([this] {
+      warning_listener_ = player_->AddEventListener<WarningEvent>(
+          [this](const WarningEvent& event) {
+            warnings_.push_back(event.detail);
+          });
+    });
+  }
+
+  [[nodiscard]] std::vector<std::string> Gaps() const {
+    std::vector<std::string> gaps;
+    for (const base::ErrorDetail& warning : warnings_) {
+      if (warning.code != base::ErrorCode::kUrlPlayerApiGap) {
+        continue;
+      }
+      const auto setting = warning.context.find("setting");
+      if (setting == warning.context.end()) {
+        gaps.push_back(warning.context.at("member"));
+      } else if (std::ranges::find(kFixtureSettings, setting->second) ==
+                 kFixtureSettings.end()) {
+        gaps.push_back(setting->second);
+      }
+    }
+    return gaps;
+  }
+
+  void Set(std::string_view key, const SettingValue& value) {
+    Do([this, key, &value] {
+      ASSERT_FALSE(player_->settings().Set(key, value).has_value());
+    });
+  }
 
   void Prefer(const std::string& path) {
     Do([this, &path] {
@@ -187,6 +228,109 @@ TEST_F(PlayerUrlTest, ExplicitSettingsThePlatformIgnoresAreWarnings) {
     EXPECT_EQ(warning.context.at("gap"), "unhonoured_setting");
     EXPECT_EQ(warning.context.at("setting").rfind("buffer.", 0), 0U);
   }
+}
+
+TEST_F(PlayerUrlTest, ConfiguredClearKeyLicenceSessionsReportTheDrmEventGaps) {
+  if (!kHonoured) {
+    GTEST_SKIP() << "playback.path is an Apple setting";
+  }
+  Create();
+  Prefer("avplayer");
+  Set("drm.servers.org_w3_clearkey", "https://licence.example.test/clearkey");
+  CollectWarnings();
+  Load(std::string(kHlsUrl));
+  Dispatch();
+  EXPECT_EQ(Gaps(),
+            (std::vector<std::string>{"drm.servers.org_w3_clearkey",
+                                      "keystatuschange", "drmsessionupdate"}));
+}
+
+TEST_F(PlayerUrlTest, LocalClearKeyKeysDoNotReportTheDrmEventGaps) {
+  if (!kHonoured) {
+    GTEST_SKIP() << "playback.path is an Apple setting";
+  }
+  Create();
+  Prefer("avplayer");
+  Set("drm.servers.org_w3_clearkey", "https://licence.example.test/clearkey");
+  Set("drm.clearkey.keys",
+      std::vector<std::string>{"00112233445566778899aabbccddeeff:"
+                               "ffeeddccbbaa99887766554433221100"});
+  CollectWarnings();
+  Load(std::string(kHlsUrl));
+  Dispatch();
+  EXPECT_EQ(Gaps(), (std::vector<std::string>{"drm.clearkey.keys",
+                                              "drm.servers.org_w3_clearkey"}));
+}
+
+TEST_F(PlayerUrlTest, ALiveSettingSetDuringASessionIsReportedOnce) {
+  if (!kHonoured) {
+    GTEST_SKIP() << "playback.path is an Apple setting";
+  }
+  Create();
+  Prefer("avplayer");
+  Load(std::string(kHlsUrl));
+  Dispatch();
+  CollectWarnings();
+  Set("buffer.back_goal_ms", std::int64_t{20000});
+  Dispatch();
+  Set("buffer.back_goal_ms", std::int64_t{30000});
+  Dispatch();
+  EXPECT_EQ(Gaps(), (std::vector<std::string>{"buffer.back_goal_ms"}));
+  EXPECT_EQ(warnings_.size(), 1U);
+}
+
+TEST_F(PlayerUrlTest, ASettingSetBetweenTheLoadAndLoadstartFollowsLoadstart) {
+  if (!kHonoured) {
+    GTEST_SKIP() << "playback.path is an Apple setting";
+  }
+  Create();
+  Prefer("avplayer");
+  CollectWarnings();
+  std::vector<std::string> order;
+  Subscription load_start;
+  Subscription warning;
+  Do([&] {
+    load_start = player_->AddEventListener<LoadStartEvent>(
+        [&order](const LoadStartEvent&) { order.emplace_back("loadstart"); });
+    warning = player_->AddEventListener<WarningEvent>(
+        [&order](const WarningEvent& event) {
+          order.push_back(event.detail.context.at("setting"));
+        });
+    player_->set_src(std::string(kHlsUrl));
+    ASSERT_FALSE(player_->settings()
+                     .Set("buffer.back_goal_ms", std::int64_t{20000})
+                     .has_value());
+  });
+  Dispatch();
+  ASSERT_FALSE(order.empty());
+  EXPECT_EQ(order.front(), "loadstart");
+  EXPECT_EQ(std::ranges::count(order, "buffer.back_goal_ms"), 1);
+}
+
+TEST_F(PlayerUrlTest, ANextLoadSettingSetDuringASessionWaitsForTheNextLoad) {
+  if (!kHonoured) {
+    GTEST_SKIP() << "playback.path is an Apple setting";
+  }
+  Create();
+  Prefer("avplayer");
+  Load(std::string(kHlsUrl));
+  Dispatch();
+  CollectWarnings();
+  Set("live.target_latency_ms", std::int64_t{4000});
+  Dispatch();
+  EXPECT_TRUE(Gaps().empty());
+  Load(std::string(kHlsUrl));
+  Dispatch();
+  EXPECT_EQ(Gaps(), (std::vector<std::string>{"live.target_latency_ms"}));
+}
+
+TEST_F(PlayerUrlTest, ALiveSettingSetOnThePipelinePathIsNotAGap) {
+  Create();
+  SetSrc("https://example.test/vod/movie.mp4");
+  CollectWarnings();
+  Set("buffer.back_goal_ms", std::int64_t{20000});
+  Dispatch();
+  EXPECT_TRUE(Gaps().empty());
 }
 
 TEST_F(PlayerUrlTest, ASettingTheUrlPlayerHonoursIsNotAWarning) {

@@ -410,6 +410,53 @@ TEST_F(SizingDriverTest, ASecondAdWithTheSamePictureLatchesAgain) {
             (AspectRatio{.width = 4, .height = 3}));
 }
 
+TEST_F(SizingDriverTest, ARefreshLatchesAnAdPictureThatNoSignalReported) {
+  player_.sample.has_source = true;
+  Create();
+  UiConfig following = DynamicConfig();
+  following.size.follow_ads = true;
+  driver_->SetConfig(following);
+  player_.sample.picture = Picture(1920, 1080, 1);
+  player_.Emit(PlayerSignal::kResize);
+  driver_->Dispatch(EngineEvent{AdBreakStarted{.owner = AdInputOwner::kUi}});
+  player_.sample.picture = Picture(960, 720);
+  EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 16, .height = 9}));
+  driver_->RefreshPicture();
+  EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 4, .height = 3}));
+}
+
+TEST_F(SizingDriverTest, TheNextAdKeepsTheRatioUntilItsPictureArrives) {
+  player_.sample.has_source = true;
+  Create();
+  UiConfig following = DynamicConfig();
+  following.size.follow_ads = true;
+  driver_->SetConfig(following);
+  player_.sample.picture = Picture(1920, 1080);
+  player_.Emit(PlayerSignal::kResize);
+  driver_->Dispatch(EngineEvent{AdBreakStarted{.owner = AdInputOwner::kUi}});
+  player_.sample.picture = Picture(960, 720);
+  driver_->RefreshPicture();
+  driver_->Dispatch(
+      EngineEvent{AdBreakStarted{.owner = AdInputOwner::kUi, .pod_index = 2}});
+  player_.sample.picture.reset();
+  driver_->RefreshPicture();
+  EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 4, .height = 3}));
+  player_.sample.picture = Picture(1080, 1080);
+  driver_->RefreshPicture();
+  EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 1, .height = 1}));
+  player_.sample.picture = Picture(960, 720);
+  driver_->RefreshPicture();
+  EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 1, .height = 1}));
+  driver_->Dispatch(EngineEvent{AdBreakEnded{}});
+  EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 16, .height = 9}));
+}
+
 TEST_F(SizingDriverTest, AnAdBreakLatchesThePictureAlreadyOnScreen) {
   player_.sample.has_source = true;
   Create();

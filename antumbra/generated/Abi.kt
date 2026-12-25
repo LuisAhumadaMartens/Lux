@@ -274,6 +274,11 @@ public enum class LuxUiAdFlag(public val value: UInt) {
   ProviderOwnsSkip(4u),
 }
 
+public enum class LuxThemeRegistrationFlag(public val value: UInt) {
+  AllowDowngrade(1u),
+  AllowPublisherChange(2u),
+}
+
 public enum class LuxUiEffect(public val value: UInt) {
   RequestPresentation(0u),
   BackToApp(1u),
