@@ -31,6 +31,7 @@ ANDROID_PREFIXES = (
     "test/android/",
     "test/penumbra_android/",
     "test/penumbra_android_capability/",
+    "test/penumbra_android_captions/",
     "test/penumbra_android_audio/",
     "test/penumbra_android_video/",
     "test/penumbra_conformance/",
