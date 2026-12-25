@@ -115,6 +115,7 @@ struct Movie {
 
 struct TrackTiming {
   int64_t shift = 0;
+  int64_t delay = 0;
   std::optional<int64_t> end;
   size_t ignored_entries = 0;
 };

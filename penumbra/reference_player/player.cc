@@ -368,11 +368,15 @@ class FrameQueue final : public VideoFrameSource {
 
   void NotifyConsumed() const noexcept {
     if (recording_.consumed) {
+#ifdef __cpp_exceptions
       try {
         recording_.consumed();
       } catch (...) {
         return;
       }
+#else
+      recording_.consumed();
+#endif
     }
   }
 
@@ -417,11 +421,15 @@ class FrameQueue final : public VideoFrameSource {
   }
 
   [[nodiscard]] std::optional<int64_t> TryMonotonicMicros() const noexcept {
+#ifdef __cpp_exceptions
     try {
       return recording_.monotonic_micros();
     } catch (...) {
       return std::nullopt;
     }
+#else
+    return recording_.monotonic_micros();
+#endif
   }
 
   [[nodiscard]] MediaTime ClockNow() const noexcept {
@@ -1208,8 +1216,7 @@ void PlayerCore::HandleAudioBuffer(Track& track,
 
 void PlayerCore::StageConverted(Track& track, const ConvertedAudioBlock& block,
                                 const AudioSpan& fallback) const {
-  const size_t channels = static_cast<size_t>(
-      std::max(std::get<AudioInfo>(track.stream.info.format).channel_count, 1));
+  const size_t channels = track.audio->Channels();
   const size_t output_frames = block.samples.size() / channels;
   if (output_frames == 0) {
     return;
@@ -1240,17 +1247,16 @@ bool PlayerCore::FinishAudio(Track& track, AudioDrainMode mode) {
                                      .recovery = RecoveryHint::kFatal}}));
     return false;
   }
-  const auto& format = std::get<AudioInfo>(track.stream.info.format);
-  const size_t frames = drained->samples.size() /
-                        static_cast<size_t>(std::max(format.channel_count, 1));
+  const int32_t sample_rate = track.audio->SampleRate();
+  const size_t frames = drained->samples.size() / track.audio->Channels();
   AudioSpan span{.start = track.continuity.ExpectedStart(),
                  .duration_us = 0,
                  .exact_duration_us = 0.0,
-                 .sample_rate = format.sample_rate,
+                 .sample_rate = sample_rate,
                  .microseconds_per_frame = 0.0};
-  if (format.sample_rate > 0) {
+  if (sample_rate > 0) {
     span.exact_duration_us = static_cast<double>(frames) * 1'000'000.0 /
-                             static_cast<double>(format.sample_rate);
+                             static_cast<double>(sample_rate);
     span.duration_us = static_cast<int64_t>(span.exact_duration_us);
   }
   StageConverted(track, *drained, span);
