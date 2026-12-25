@@ -43,6 +43,9 @@ run -f lavfi -i "testsrc2=size=320x192:rate=12:duration=2,format=yuv420p" \
 run -f lavfi -i "$video_source_10" -map 0:v \
   -c:v libvpx-vp9 -threads 1 -profile:v 2 -g 12 -b:v 0 -crf 33 -deadline good -cpu-used 4 \
   $bitexact "$out/vp9_profile2.webm"
+run -f lavfi -i "$video_source,format=yuv444p" -map 0:v \
+  -c:v libvpx-vp9 -threads 1 -g 12 -b:v 0 -crf 33 -deadline good -cpu-used 4 \
+  $bitexact "$out/vp9_yuv444.webm"
 run -f lavfi -i "$video_source" -f lavfi -i "$audio_source" -map 0:v -map 1:a \
   -c:v libvpx -threads 1 -g 12 -b:v 0 -crf 30 -deadline good -cpu-used 4 \
   -c:a libvorbis -q:a 4 $bitexact "$out/vp8_vorbis.webm"
