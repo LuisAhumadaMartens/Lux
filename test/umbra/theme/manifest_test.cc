@@ -753,13 +753,14 @@ TEST(FilterTest, AmbientFillNeedsAnExistingPercentageStack) {
 
 TEST(FilterTest, HarboursGlassStacksPassForGlassAndFailForAmbientFill) {
   EXPECT_FALSE(HasErrors(ValidateEdited("harbour", {})));
-  for (const std::string stack : {"frost", "frost_refracted"}) {
+  for (const std::string_view stack : {"frost", "frost_refracted"}) {
     SCOPED_TRACE(stack);
-    EXPECT_FALSE(HasErrors(ValidateEdited(
-        "harbour", {{"set", "/surfaces/dock/filter", '"' + stack + '"'}})));
+    const std::string quoted = '"' + std::string(stack) + '"';
+    EXPECT_FALSE(HasErrors(
+        ValidateEdited("harbour", {{"set", "/surfaces/dock/filter", quoted}})));
     EXPECT_TRUE(HasRule(
-        ValidateEdited("harbour", {{"set", "/settings/ui.video.fill.filter",
-                                    '"' + stack + '"'}}),
+        ValidateEdited("harbour",
+                       {{"set", "/settings/ui.video.fill.filter", quoted}}),
         "theme.filter.ambient"));
   }
 }
