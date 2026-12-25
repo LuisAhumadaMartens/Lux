@@ -166,6 +166,7 @@ def main():
                             "tools/site/scripts/theme-animation-harness.mjs",
                             "tools/site/scripts/theme-animation.browser.test.mjs",
                             "tools/site/scripts/player-element-theme-a11y.browser.test.mjs",
+                            "test/fixtures/theme_animation_vectors.json",
                             "tools/site/scripts/mse-browser-fixture.mjs",
                             "tools/site/scripts/mse-playback.browser.test.mjs",
                             "tools/site/scripts/mse-seek-fault.browser.test.mjs",
