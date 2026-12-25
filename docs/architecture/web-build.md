@@ -107,15 +107,28 @@ about 2% above those measurements.
 | Single-threaded | WASM gzip | 1080874 | 1103000 |
 | Threaded | WASM raw | 2819327 | 2876000 |
 | Threaded | WASM gzip | 1080109 | 1103000 |
-| Single-threaded | WASM Brotli | 808437 | 840000 |
-| Threaded | WASM Brotli | 809224 | 840000 |
+| Single-threaded | WASM Brotli | 808437 | 826000 |
+| Threaded | WASM Brotli | 809224 | 826000 |
 
-Both Brotli limits were later raised from 826000 to 840000 bytes, and the npm tarball limit from 5400000 to 5600000
-bytes, for compiled themes. A compiled theme holds its layouts and a variant for every context that a renderer reports,
-so a player needs no runtime theme loader. With this data the single-threaded module measured 829367 Brotli bytes, the
-threaded module 832402 and the tarball 5504364 on macOS. Before it, Linux CI measured 810358, 813753 and 5393777. About
-10 KB of the Brotli growth of each module is the data of the three official themes, and the rest is the code that reads
-it.
+Compiled themes raised both Brotli limits from 826000 to 840000 bytes for a time, and the npm tarball limit from
+5400000 to 5600000 bytes. A compiled theme holds its layouts and a variant for every context that a renderer reports,
+so a player needs no runtime theme loader. About 10 KB of the Brotli growth of each module is the data of the three
+official themes, and the rest is the code that reads it.
+
+The Brotli limits are back at 826000 bytes, because the web bindings and every library that they link are now built
+without [exception support](#exception-support). On macOS arm64 with Emscripten 6.0.13 this took the single-threaded
+module to 816189 Brotli bytes and the threaded module from 839321 to 818121. The tarball limit stays at 5600000 bytes:
+most of the package is the two source maps and the Lux sources that each of them carries, so it grows with the source
+whatever the modules weigh.
+
+## Exception support
+
+Umbra does not use C++ exceptions, and nothing in the web bindings catches one. One object built with JavaScript
+exception handling makes Emscripten route calls through `invoke_*` wrappers, add landing pads to the callers and link
+the exception-catching C++ runtime. Every library that `lux_web_bindings` links therefore calls
+`lux_disable_exceptions`, and the bindings link with `-fignore-exceptions`, which overrides the `-fexceptions` of the
+presets that the GoogleTest executables need. `-fno-exceptions` cannot be used at the link, because the vcpkg libraries
+still hold `throw` expressions. `tools/wasm/size-report.mjs` fails a build whose symbol map names one of the wrappers.
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
 On pull requests, the debug build and conformance suites run when the changed paths select WASM and the

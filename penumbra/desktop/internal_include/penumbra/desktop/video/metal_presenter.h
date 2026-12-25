@@ -90,6 +90,7 @@ class MetalPresenter final : public WindowPresenter {
   [[nodiscard]] std::vector<MetalBoundPlane> BoundPlanes() const;
   [[nodiscard]] PresentFeedbackCounters FeedbackCounters() const;
   void WaitIdle();
+  [[nodiscard]] int64_t CompletedGpuTimeNs() const;
 
  private:
   class Impl;
