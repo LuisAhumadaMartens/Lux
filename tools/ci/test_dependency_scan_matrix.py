@@ -32,6 +32,10 @@ CI_CONFIGURATIONS = [
     ("apple-tvos", "arm64-tvos-lux", "arm64-osx", set(), "apple.yml", "apple-xcframework"),
     ("apple-tvos-simulator", "arm64-tvos-simulator-lux", "arm64-osx", set(), "apple.yml",
      "apple-xcframework"),
+    ("apple-ios-port-tests", "arm64-ios-simulator-lux", "arm64-osx", {"tests"}, "apple.yml",
+     "cmake --preset apple-ios-simulator-tests"),
+    ("apple-tvos-port-tests", "arm64-tvos-simulator-lux", "arm64-osx", {"tests"}, "apple.yml",
+     "cmake --preset apple-tvos-simulator-tests"),
 ]
 
 

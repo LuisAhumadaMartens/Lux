@@ -16,6 +16,7 @@ import {
   LuxUiLayout,
   LuxUiPresentation,
   LuxUiSection,
+  LuxUiSizeSection,
   LuxUiSlot,
   LuxUiThemeSection,
   LuxUiTriState,
@@ -372,7 +373,7 @@ test("the constant tables equal the C ABI", () => {
     assert.deepEqual({ ...table }, abiConstants(prefix), prefix);
   }
   const sections = abiConstants("LUX_UI_SECTION_");
-  assert.deepEqual({ ...LuxUiSection, ...LuxUiThemeSection, ...LuxUiViewSection }, sections);
+  assert.deepEqual({ ...LuxUiSection, ...LuxUiThemeSection, ...LuxUiViewSection, ...LuxUiSizeSection }, sections);
   assert.deepEqual(luxUiSectionNames.map((name) => sections[name.toUpperCase()]), [0, 1, 2, 3, 4, 5]);
 });
 
@@ -381,7 +382,7 @@ test("a renderer built against the view model sections keeps its frame size and 
   const modelSections = Object.keys(LuxUiSection).length;
   assert.equal(modelSections, luxUiSectionNames.length);
   assert.ok(Object.keys(sections).length > modelSections);
-  for (const name of Object.keys(LuxUiThemeSection)) {
+  for (const name of [...Object.keys(LuxUiThemeSection), ...Object.keys(LuxUiSizeSection)]) {
     assert.ok(sections[name] >= modelSections, name);
   }
   const context = setup();
@@ -408,7 +409,12 @@ test("the layout and progress sections are read by name or number", () => {
   context.ui.takeFrame();
   assert.equal(context.ui.section("layout").name, "LAYOUT");
   assert.equal(context.ui.section(LuxUiViewSection.PROGRESS).name, "PROGRESS");
-  assert.throws(() => context.ui.section(LuxUiThemeSection.THEME_TOKENS), TypeError);
+  assert.deepEqual(
+    Object.keys(LuxUiThemeSection).map((name) => name.toLowerCase()),
+    ["theme_palette", "theme_tokens", "theme_icons", "theme_animations", "theme_surfaces"]);
+  for (const name of Object.keys(LuxUiThemeSection)) {
+    assert.throws(() => context.ui.section(name.toLowerCase()), { status: 1 });
+  }
   teardown(context);
 });
 
@@ -685,7 +691,7 @@ test("the first frame marks all six sections and carries the machine clock", () 
   const context = setup();
   const frame = context.ui.takeFrame();
   assert.equal(frame.changed, 0b111111);
-  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2]);
+  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2, 0]);
   assert.equal(frame.now, 1000000);
   assert.ok(Object.isFrozen(frame));
   assert.equal(context.ui.takeFrame().changed, 0);
@@ -711,7 +717,7 @@ test("sections parse once per version and read the pinned snapshot", () => {
   assert.equal(ui.section("modes"), second);
   assert.equal(module.sectionReads, 2);
   assert.throws(() => ui.section("toolbar"), TypeError);
-  assert.throws(() => ui.section(6), TypeError);
+  assert.throws(() => ui.section(99), TypeError);
   teardown(context);
 });
 
@@ -968,3 +974,39 @@ test("the menu schema accepts nested nodes with label arguments", () => {
   menu.root.children[0].children[0].kind = "radio";
   assert.equal(validateSection("menu", menu).length, 1);
 });
+
+for (const [name, start] of [
+  ["an intent", (ui) => ui.dispatch("TOGGLE_PLAY")],
+  ["a key", (ui) => ui.dispatchKey({ key: "k" })],
+]) {
+  test(`${name} that starts playback unlocks the element inside the call`, () => {
+    const module = createModule();
+    let paused = true;
+    module._lux_player_get_paused = function (handle, output) {
+      this.HEAPU8[output] = paused ? 1 : 0;
+      return 0;
+    };
+    for (const method of ["_lux_ui_dispatch", "_lux_ui_dispatch_key"]) {
+      const dispatch = module[method];
+      module[method] = function (...args) {
+        paused = false;
+        return dispatch.apply(this, args);
+      };
+    }
+    const calls = [];
+    const video = Object.assign(new EventTarget(), {
+      paused: true,
+      ended: false,
+      play: () => { calls.push("play"); },
+      pause: () => { calls.push("pause"); },
+    });
+    const player = LuxPlayer.create(module, { video });
+    const frames = manualFrames();
+    const ui = LuxUi.create(player, { layout: "desktop", requestFrame: frames.request, cancelFrame: frames.cancel });
+    start(ui);
+    assert.deepEqual(calls, ["play", "pause"]);
+    start(ui);
+    assert.deepEqual(calls, ["play", "pause"]);
+    player.dispose();
+  });
+}

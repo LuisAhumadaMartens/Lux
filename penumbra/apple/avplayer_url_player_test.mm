@@ -287,10 +287,16 @@ const std::vector<PortCase>& Cases() {
 class CollectingCallbacks final : public PlayerCallbacks {
  public:
   absl::Status OnEvent(PlayerEvent event) override {
+    const auto* changed = std::get_if<StateChanged>(&event.detail);
+    if (changed != nullptr && changed->state == PlayerState::kPresenting && on_presenting_) {
+      on_presenting_();
+    }
     const std::scoped_lock lock(mutex_);
     events_.push_back(std::move(event));
     return absl::OkStatus();
   }
+
+  void OnPresenting(std::function<void()> action) { on_presenting_ = std::move(action); }
 
   [[nodiscard]] std::vector<PlayerEvent> Events() const {
     const std::scoped_lock lock(mutex_);
@@ -308,6 +314,7 @@ class CollectingCallbacks final : public PlayerCallbacks {
   }
 
  private:
+  std::function<void()> on_presenting_;
   mutable std::mutex mutex_;
   std::vector<PlayerEvent> events_;
 };
@@ -550,6 +557,22 @@ TEST_F(AvPlayerUrlPlayerTest, MalformedOrUnknownTrackIdentifiersAreNotFound) {
   }
   EXPECT_EQ(player_->SelectTextTrack("text-99").code(), absl::StatusCode::kNotFound);
   EXPECT_EQ(player_->SelectTextTrack("audio-0").code(), absl::StatusCode::kNotFound);
+}
+
+TEST_F(AvPlayerUrlPlayerTest, PresentingIsReportedOnlyOnceTheClockHasMoved) {
+  const auto held = player_->GetSnapshot();
+  ASSERT_TRUE(held.ok()) << held.status();
+  std::optional<MediaTime> at_presenting;
+  callbacks_->OnPresenting([this, &at_presenting] {
+    const auto snapshot = player_->GetSnapshot();
+    if (snapshot.ok()) {
+      at_presenting = snapshot->media_time;
+    }
+  });
+  ASSERT_TRUE(player_->SetPlaybackRate(1.0).ok());
+  ASSERT_TRUE(SpinUntil([this] { return callbacks_->Reached(PlayerState::kPresenting); }));
+  ASSERT_TRUE(at_presenting.has_value());
+  EXPECT_GT(*at_presenting, held->media_time);
 }
 
 TEST_F(AvPlayerUrlPlayerTest, BoundsDriveTheVideoLayer) {

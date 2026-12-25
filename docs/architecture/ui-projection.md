@@ -322,13 +322,13 @@ added later:
 
 ### Frames and sections
 
-`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[13]}`: the six view model sections, then the
+`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[14]}`: the six view model sections, then the
 five theme sections of [Theme sections](#theme-sections), then the `layout` (11) and `progress` (12) sections of the view
-model.
+model, then the size section (13) of [Size section](#size-section).
 
 - `section_versions[s]` is the version of section `s` (`LUX_UI_SECTION_*`) in the pinned snapshot.
 - Bit `s` of `changed_sections` is set when that version differs from the previous take. The first take sets the
-  six view model bits, the `layout` and `progress` bits, and the five theme bits.
+  six view model bits, the `layout`, `progress` and size bits, and the five theme bits.
 - A caller sets `struct_size` to the size of the structure it was built with, and the call writes only what fits: the
   header and at least the six view model versions, and the later versions when the caller has room for them. A
   renderer built before those sections therefore keeps working. It sees no later bit and no later version, and never
@@ -491,6 +491,10 @@ has a theme and every theme section has a version of at least one. The C ABI has
 because registering a bundle is a later change; `LUX_THEMES` fixes the embedded set at build time
 ([embedding themes](theme-bundle.md#embedding-themes-in-the-build)).
 
+The call also installs the theme's [settings](theme-bundle.md#theme-layer-settings) in the player's theme layer, before
+it reads the UI settings, so the first frame already draws them. `lux_ui_destroy` removes the layer. A theme with a
+value that the settings store rejects leaves no theme layer and logs a warning, and the UI still attaches.
+
 ### Version negotiation
 
 Two numbers keep an old renderer and a new engine apart.
@@ -610,6 +614,27 @@ the parameters of that operation as numbers, and `color` as a colour for `tint`.
 also has `effect`, which is `{name, parameters}`, and its `operations` are then the built-in fallback for a renderer that
 does not know the effect. The `ui.video.fill.filter` setting and the `filter` of a glass surface refer to these names.
 
+## Size section
+
+The size section (`SIZE`, 13) publishes the preferred aspect ratio that [Preferred aspect ratio](ui.md#preferred-aspect-ratio)
+computes. It is a view model section, but its number follows the theme, `layout` and `progress` sections because a section number is never
+reused and a number is only ever appended. It is not one of the first `LUX_UI_VIEW_MODEL_SECTION_COUNT` entries, and a
+renderer that wants it passes a frame structure that holds all `LUX_UI_SECTION_COUNT` versions.
+
+The JSON is the output of `SizeSectionToJson`:
+
+| Member | Value |
+| --- | --- |
+| `version` | The section's version. It rises once for each change of the section's content. |
+| `active` | `true` while the presentation is inline. Full screen and picture-in-picture ignore the section, so a renderer does not apply the ratio while it is `false`. |
+| `mode` | `"fixed"` or `"dynamic"`, from `ui.size.mode`. |
+| `latched` | `true` once the ratio comes from the picture of the source. It is `false` in `fixed` mode and before the first picture in `dynamic` mode. |
+| `aspect_ratio` | `{"width": w, "height": h}`, two positive integers. |
+
+The version follows the section, so a renderer re-reads it when the bit is set. A new latch raises it once. A
+rendition switch that keeps the ratio within one per cent of the latched one does not change the section, and so does
+not raise the version.
+
 ## Caption frames
 
 Captions are not a UI section. ADR-0035 resolves timing, layout and style in Umbra and leaves shaping and painting to
@@ -720,6 +745,8 @@ Animation, layout and the platform's accessibility objects stay with the rendere
   [Web binding for the UI projection](web-ui-binding.md), and `<lux-player>` renders its sections
   ([the element](web-player-element.md)). The caption layer that paints the [caption frames](#caption-frames) is
   described in [Web caption layer](web-caption-layer.md).
+- The web binding names `SIZE` (`LuxUiSizeSection`) but does not read the size section yet. The web player element
+  applies it in #1890.
 - A provider written in C++ feeds the driver through `umbra::ads_ui::AdUiBridge`. A provider that the host runs, such as
   web IMA, reports its events with `lux_ui_report_ad_event`. Both use `umbra::ads_ui::AdUiTranslator`.
 - `UiDriver` reports no resample ratio from `Player`, so the playhead rate is the playback rate.

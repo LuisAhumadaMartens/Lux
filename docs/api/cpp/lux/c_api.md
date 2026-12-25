@@ -1129,7 +1129,7 @@ The URL player cannot play the source type.
 
 \def LUX_UI_VIEW_MODEL_SECTION_COUNT
 The number of view model sections, which are the first entries of `lux_ui_frame::section_versions`. The sections that
-the theme adds follow them.
+the theme adds follow them, then the layout, progress and size sections.
 
 \def LUX_UI_SECTION_COUNT
 The number of UI sections, which is the length of `lux_ui_frame::section_versions`. A renderer built against an earlier
@@ -1199,6 +1199,11 @@ The `layout` section of the view model: the regions, rows and items of the theme
 
 \def LUX_UI_SECTION_PROGRESS
 The `progress` section of the view model: the track, time display and idle state.
+
+\def LUX_UI_SECTION_SIZE
+Select the size section: whether the preferred aspect ratio applies, the sizing mode, whether the ratio is latched from the
+picture, and the ratio as two integers. It follows the progress section so that the numbers of the earlier sections stay
+as they were.
 
 \def LUX_UI_GAMUT_SRGB
 The renderer shows sRGB only.
@@ -1929,6 +1934,10 @@ from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default
 `ui.theme.id` names among the themes embedded in the build, or with the build's first theme when the setting is empty,
 resolved with the entries of `ui.theme.options`. `ui` receives the handle, and is set to zero when the call fails.
 
+The call installs the theme's settings in the player's theme layer, so `lux_settings_get` returns them until the UI is
+destroyed. A value that the application or the user set still wins. A theme with a setting value that the player rejects
+leaves no theme layer, and the call still succeeds.
+
 Returns `LUX_STATUS_INVALID_HANDLE` when `player` does not identify a live player, and `LUX_STATUS_WRONG_THREAD` off
 the player's owner thread. Returns `LUX_STATUS_INVALID_ARGUMENT` when `config` or `ui` is null, when `struct_size` does
 not cover `right_to_left`, when `layout` is not a `LUX_UI_LAYOUT_*` value, when `right_to_left` is neither 0 nor 1, when
@@ -1938,7 +1947,8 @@ resolved with `ui.theme.options`. Returns `LUX_STATUS_UNSUPPORTED` in a build wi
 \fn lux_status lux_ui_destroy(lux_ui_handle ui)
 Detaches the UI from its player and invalidates its handle.
 
-The player keeps playing, and can be given a new UI. Host effects that were not polled are discarded.
+The player keeps playing, and can be given a new UI. Host effects that were not polled are discarded, and the settings
+of the theme are removed from the player's theme layer.
 `lux_player_destroy` releases a UI that is still attached, so a renderer need not call this function first.
 
 Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's
@@ -2008,7 +2018,7 @@ nothing and returns `LUX_STATUS_BUFFER_TOO_SMALL`. Retry with a buffer of that s
 the next `lux_ui_take_frame`. On success `*json_size` is the number of bytes copied, and the JSON is not
 zero-terminated. The first member of the object is `version`, the same number as the section's entry in
 `lux_ui_frame::section_versions`. The theme sections follow it with `schema`, the number of the section's document
-format.
+format. The size section holds `active`, `mode`, `latched` and `aspect_ratio`, which is `{width, height}`.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` when `section` is not a `LUX_UI_SECTION_*` value, when `json_size` is null, when
 `json` is null and the capacity is not zero, or when no frame has been taken yet. Returns `LUX_STATUS_INVALID_HANDLE`
