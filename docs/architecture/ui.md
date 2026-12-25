@@ -592,7 +592,7 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 | Field | Key | Default |
 |-------|-------------|---------|
 | `auto_hide_ms` | `ui.controls.auto_hide_ms` | 3000 |
-| `seek_step_ms` | `ui.controls.seek_step_ms` | 5000 |
+| `seek_step_ms` | `ui.controls.seek_step_ms`, or `ui.tv.seek_step_ms` in the TV layout | 5000, or 10000 on TV |
 | `volume_step` | `ui.controls.volume_step` | 0.05 |
 | `spinner_delay_ms` | `ui.spinner.delay_ms` | 500 |
 | `hidden_controls` | `ui.controls.hidden` | none |
@@ -601,6 +601,11 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 | `pip_auto_enter` | `ui.pip.auto_enter` | off |
 | `pip_mirror_captions` | `ui.pip.mirror_captions` | on |
 | `ads_keyboard_shortcuts` | `ads.ui.keyboard_shortcuts_during_ads` | `media_keys_only` |
+
+In the TV layout `ui.tv.seek_step_ms` sets the step. A `ui.controls.seek_step_ms` set by the integrator or the user
+applies there too, unless `ui.tv.seek_step_ms` is also set. An Android build reports the platform `android` on a
+television as well as on a phone, so it ignores writes to `ui.tv.seek_step_ms`, which the schema limits to `google_tv`
+and `tvos`. Use `ui.controls.seek_step_ms` there.
 
 ## Tests
 

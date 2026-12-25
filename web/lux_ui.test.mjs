@@ -977,3 +977,39 @@ test("the menu schema accepts nested nodes with label arguments", () => {
   menu.root.children[0].children[0].kind = "radio";
   assert.equal(validateSection("menu", menu).length, 1);
 });
+
+for (const [name, start] of [
+  ["an intent", (ui) => ui.dispatch("TOGGLE_PLAY")],
+  ["a key", (ui) => ui.dispatchKey({ key: "k" })],
+]) {
+  test(`${name} that starts playback unlocks the element inside the call`, () => {
+    const module = createModule();
+    let paused = true;
+    module._lux_player_get_paused = function (handle, output) {
+      this.HEAPU8[output] = paused ? 1 : 0;
+      return 0;
+    };
+    for (const method of ["_lux_ui_dispatch", "_lux_ui_dispatch_key"]) {
+      const dispatch = module[method];
+      module[method] = function (...args) {
+        paused = false;
+        return dispatch.apply(this, args);
+      };
+    }
+    const calls = [];
+    const video = Object.assign(new EventTarget(), {
+      paused: true,
+      ended: false,
+      play: () => { calls.push("play"); },
+      pause: () => { calls.push("pause"); },
+    });
+    const player = LuxPlayer.create(module, { video });
+    const frames = manualFrames();
+    const ui = LuxUi.create(player, { layout: "desktop", requestFrame: frames.request, cancelFrame: frames.cancel });
+    start(ui);
+    assert.deepEqual(calls, ["play", "pause"]);
+    start(ui);
+    assert.deepEqual(calls, ["play", "pause"]);
+    player.dispose();
+  });
+}

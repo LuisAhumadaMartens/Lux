@@ -1938,6 +1938,10 @@ from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default
 `ui.theme.id` names among the themes embedded in the build, or with the build's first theme when the setting is empty,
 resolved with the entries of `ui.theme.options`. `ui` receives the handle, and is set to zero when the call fails.
 
+The call installs the theme's settings in the player's theme layer, so `lux_settings_get` returns them until the UI is
+destroyed. A value that the application or the user set still wins. A theme with a setting value that the player rejects
+leaves no theme layer, and the call still succeeds.
+
 Returns `LUX_STATUS_INVALID_HANDLE` when `player` does not identify a live player, and `LUX_STATUS_WRONG_THREAD` off
 the player's owner thread. Returns `LUX_STATUS_INVALID_ARGUMENT` when `config` or `ui` is null, when `struct_size` does
 not cover `right_to_left`, when `layout` is not a `LUX_UI_LAYOUT_*` value, when `right_to_left` is neither 0 nor 1, when
@@ -1947,7 +1951,8 @@ resolved with `ui.theme.options`. Returns `LUX_STATUS_UNSUPPORTED` in a build wi
 \fn lux_status lux_ui_destroy(lux_ui_handle ui)
 Detaches the UI from its player and invalidates its handle.
 
-The player keeps playing, and can be given a new UI. Host effects that were not polled are discarded.
+The player keeps playing, and can be given a new UI. Host effects that were not polled are discarded, and the settings
+of the theme are removed from the player's theme layer.
 `lux_player_destroy` releases a UI that is still attached, so a renderer need not call this function first.
 
 Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's
