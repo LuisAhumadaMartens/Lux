@@ -3067,11 +3067,15 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const context = motionContext(this.#setting("ui.motion.reduce"));
+    if (context === this.#root.getAttribute("data-motion")) {
+      return;
+    }
     if (context === null) {
       this.#root.removeAttribute("data-motion");
-    } else if (this.#root.getAttribute("data-motion") !== context) {
+    } else {
       this.#root.setAttribute("data-motion", context);
     }
+    this.#reportEnvironment();
   }
 }
 
