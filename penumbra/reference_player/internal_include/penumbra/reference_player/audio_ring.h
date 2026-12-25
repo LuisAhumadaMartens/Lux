@@ -46,6 +46,8 @@ class AudioRing final : public AudioSource {
 
   [[nodiscard]] AudioReadRecord LatestRead() const noexcept;
   [[nodiscard]] size_t BufferedFrames() const noexcept;
+  [[nodiscard]] size_t Channels() const noexcept { return channels_; }
+  [[nodiscard]] int32_t SampleRate() const noexcept { return sample_rate_; }
   [[nodiscard]] size_t CapacityFrames() const noexcept {
     return capacity_frames_;
   }
