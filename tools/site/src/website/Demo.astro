@@ -8,7 +8,7 @@ const t = translator(lang);
 const assets = sitePath;
 const root = localeRoot(lang);
 ---
-<Shell title={t("Demo")} page="demo" lang={lang} path="demo/">
+<Shell title={t("Demo")} description={t("Play an HLS, DASH or progressive stream with the Lux media engine running in your browser.")} page="demo" lang={lang} path="demo/">
   <main id="main" class="wrap bench">
     <section class="view" aria-label={t("Player")}>
       <img class="perch" src={assets+"perch.svg"} alt=""/>

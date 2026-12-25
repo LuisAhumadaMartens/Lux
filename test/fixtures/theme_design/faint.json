@@ -1,0 +1,11 @@
+{
+  "tokens": {
+    "base": [
+      "tokens/primitives.tokens.json",
+      "tokens/semantic.tokens.json",
+      "tokens/components.tokens.json",
+      "tokens/accent.tokens.json",
+      "tokens/faint-time.tokens.json"
+    ]
+  }
+}

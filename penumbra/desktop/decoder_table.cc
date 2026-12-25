@@ -6,16 +6,16 @@
 #include <string>
 #include <utility>
 
-#include "penumbra/desktop/codec_string.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/reference_player/codec_string.h"
 
 namespace penumbra::desktop {
 namespace {
 
 constexpr int64_t kUhd60 = int64_t{3840} * 2160 * 60;
 
-bool AcceptsAvc(const ParsedCodec& parsed) {
+bool AcceptsAvc(const reference_player::ParsedCodec& parsed) {
   switch (parsed.profile) {
     case -1:
     case 66:
@@ -29,11 +29,11 @@ bool AcceptsAvc(const ParsedCodec& parsed) {
   }
 }
 
-bool AcceptsHevc(const ParsedCodec& parsed) {
+bool AcceptsHevc(const reference_player::ParsedCodec& parsed) {
   return parsed.profile == -1 || (parsed.profile >= 1 && parsed.profile <= 3);
 }
 
-bool AcceptsVp9(const ParsedCodec& parsed) {
+bool AcceptsVp9(const reference_player::ParsedCodec& parsed) {
   if (parsed.profile == -1) {
     return true;
   }
@@ -43,7 +43,7 @@ bool AcceptsVp9(const ParsedCodec& parsed) {
   return parsed.profile == 2 && parsed.bit_depth == 10;
 }
 
-bool AcceptsAv1(const ParsedCodec& parsed) {
+bool AcceptsAv1(const reference_player::ParsedCodec& parsed) {
   if (parsed.profile == -1) {
     return true;
   }
@@ -51,7 +51,9 @@ bool AcceptsAv1(const ParsedCodec& parsed) {
          (parsed.bit_depth == 8 || parsed.bit_depth == 10);
 }
 
-bool AcceptsAny(const ParsedCodec& parsed) { return parsed.profile >= -1; }
+bool AcceptsAny(const reference_player::ParsedCodec& parsed) {
+  return parsed.profile >= -1;
+}
 
 constexpr std::array<DecoderEntry, 13> kTable = {{
     {.codec = CodecId::kH264,
