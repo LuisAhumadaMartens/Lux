@@ -39,6 +39,10 @@ android {
         res.directories.add(repositoryRoot.resolve("antumbra/generated/ui_strings/android/res").path)
     }
 
+    sourceSets.named("androidTest") {
+        assets.directories.add(repositoryRoot.resolve("test/umbra/ui/golden").path)
+    }
+
     publishing {
         singleVariant("release")
     }
@@ -68,6 +72,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4.accessibility)
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
