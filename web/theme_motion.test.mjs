@@ -52,8 +52,8 @@ test("normalises outlines so that lines and curves morph into each other", () =>
   const cubic = shapeOf([["M", 0, 0], ["C", 0, 3, 3, 3, 3, 0], ["Z"]]);
   assert.equal(line.operations, "MCZ");
   assert.ok(matchingShapes(line, cubic));
-  assert.equal(pathText(line), "M0 0C1 0 2 0 3 0Z");
-  assert.equal(pathText(interpolateShape(line, cubic, 0.5)), "M0 0C0.5 1.5 2.5 1.5 3 0Z");
+  assert.equal(pathText(line), ["M0 0", "C1 0 2 0 3 0", "Z"].join(""));
+  assert.equal(pathText(interpolateShape(line, cubic, 0.5)), ["M0 0", "C0.5 1.5 2.5 1.5 3 0", "Z"].join(""));
 });
 
 test("names parts by identifier, else by their order among shapes", () => {
