@@ -1506,7 +1506,9 @@ void PlaybackStateMachine::HandleEndOfPlayback() {
   }
   RefreshPosition();
   if (end_of_media_error_.has_value()) {
-    FailFatal(*std::exchange(end_of_media_error_, std::nullopt));
+    base::ErrorDetail detail = std::move(*end_of_media_error_);
+    end_of_media_error_.reset();
+    FailFatal(std::move(detail));
     return;
   }
   if (duration_.is_finite()) {

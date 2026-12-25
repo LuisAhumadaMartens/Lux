@@ -666,9 +666,7 @@ class ProgressiveSource::Impl final
         return;
       }
       if (!step.ok()) {
-        if (!EndAtTruncation(step.status())) {
-          Fail(step.status());
-        }
+        FailStep(step.status());
         return;
       }
       if (scan_.has_value() && scan_->complete) {
@@ -945,16 +943,16 @@ class ProgressiveSource::Impl final
     }
   }
 
-  bool EndAtTruncation(const absl::Status& status) {
+  void FailStep(const absl::Status& status) {
     if (!input_ended_ || !opened_ || !sample_since_seek_ ||
         !absl::IsDataLoss(status) || sink_ == nullptr) {
-      return false;
+      Fail(status);
+      return;
     }
     if (!scan_.has_value() && !ended_) {
       sink_->OnEndOfMediaError(ticket_, ErrorFor(status));
     }
     End();
-    return true;
   }
 
   void Fail(const absl::Status& status) {
