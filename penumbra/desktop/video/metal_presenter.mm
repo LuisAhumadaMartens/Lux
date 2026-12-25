@@ -224,6 +224,7 @@ struct FlightGate {
   std::mutex mutex;
   std::condition_variable changed;
   int in_flight = 0;
+  int64_t completed_gpu_ns = 0;
 };
 
 struct BoundFrame {
@@ -742,6 +743,7 @@ class MetalPresenter::Impl {
   [[nodiscard]] std::vector<MetalBoundPlane> BoundPlanes() const;
   [[nodiscard]] PresentFeedbackCounters FeedbackCounters() const { return feedback_->Counters(); }
   void WaitIdle();
+  [[nodiscard]] int64_t CompletedGpuTimeNs() const;
 
  private:
   explicit Impl(const MetalPresenterOptions& options);
@@ -1368,6 +1370,11 @@ absl::Status MetalPresenter::Impl::PrepareOverlay(const OverlayFrame& frame) {
   return overlay_->Prepare(frame);
 }
 
+int64_t MetalPresenter::Impl::CompletedGpuTimeNs() const {
+  const std::scoped_lock lock(gate_->mutex);
+  return gate_->completed_gpu_ns;
+}
+
 void MetalPresenter::Impl::WaitIdle() {
   std::unique_lock<std::mutex> lock(gate_->mutex);
   gate_->changed.wait(lock, [this] { return gate_->in_flight == 0; });
@@ -1794,7 +1801,9 @@ void MetalPresenter::Impl::Commit(id<MTLCommandBuffer> commands) {
   counters_->command_buffers.fetch_add(1);
   Completion* const raw = completion.release();
   [commands addCompletedHandler:^(id<MTLCommandBuffer> finished) {
-    static_cast<void>(finished);
+    constexpr double kNanosecondsPerSecond = 1e9;
+    const auto gpu_ns = static_cast<int64_t>(
+        std::max(0.0, finished.GPUEndTime - finished.GPUStartTime) * kNanosecondsPerSecond);
     const std::unique_ptr<Completion> owned(raw);
     std::shared_ptr<FlightGate> gate;
     {
@@ -1806,6 +1815,7 @@ void MetalPresenter::Impl::Commit(id<MTLCommandBuffer> commands) {
     {
       const std::scoped_lock lock(gate->mutex);
       --gate->in_flight;
+      gate->completed_gpu_ns += gpu_ns;
     }
     gate->changed.notify_all();
   }];
@@ -2151,6 +2161,8 @@ std::string MetalPresenter::DeviceName() const { return impl_->DeviceName(); }
 std::vector<MetalBoundPlane> MetalPresenter::BoundPlanes() const { return impl_->BoundPlanes(); }
 
 void MetalPresenter::WaitIdle() { impl_->WaitIdle(); }
+
+int64_t MetalPresenter::CompletedGpuTimeNs() const { return impl_->CompletedGpuTimeNs(); }
 
 PresentFeedbackCounters MetalPresenter::FeedbackCounters() const {
   return impl_->FeedbackCounters();
