@@ -645,6 +645,56 @@ class WebVttParser::Impl {
     block.push_back(std::move(line));
   }
 
+  void Close() {
+    if (finished) {
+      return;
+    }
+    if (!bom_resolved) {
+      ResolveByteOrderMark(callback);
+    }
+    if (!partial.empty()) {
+      AddLine(std::move(partial), callback);
+    }
+    ProcessBlock(callback);
+    if (!signature_read) {
+      result.warnings.push_back({1, "missing WEBVTT signature"});
+    }
+    finished = true;
+  }
+
+  [[nodiscard]] bool CompleteCue(std::string_view settings,
+                                 const std::string& text, size_t line,
+                                 TextCue* cue) {
+    ParseCueSettings(settings, cue);
+    ResolveCueRegion(cue);
+    if (text.size() > options.max_cue_text_bytes ||
+        cue_count >= options.max_cues) {
+      result.warnings.push_back({line, "cue limit exceeded"});
+      return false;
+    }
+    if (options.parse_cue_text) {
+      bool valid = true;
+      cue->runs = ParseCueText(text, cue, options.max_nesting_depth, &valid);
+      if (!valid) {
+        result.warnings.push_back({line, "cue text nesting limit exceeded"});
+        return false;
+      }
+    } else if (!text.empty()) {
+      StyledTextRun run;
+      run.text = text;
+      cue->runs.push_back(std::move(run));
+    }
+    if (!cue_styles_ready) {
+      cue_styles = WebVttCueStyleSheet(result.styles);
+      cue_styles_ready = true;
+    }
+    cue_styles.Apply(cue->runs);
+    cue->right_to_left = CueIsRightToLeft(cue->runs);
+    cue->constrain_size_to_anchor = true;
+    ++cue_count;
+    return true;
+  }
+
   void FlushBlock(const std::function<void(TextCue)>& callback) {
     ProcessBlock(callback);
     block.clear();
@@ -962,30 +1012,10 @@ class WebVttParser::Impl {
     }
     cue.id = StableHash(id + std::to_string(cue.start_time) +
                         std::to_string(cue_count));
-    ParseCueSettings(settings, &cue);
-    ResolveCueRegion(&cue);
-    const std::string text = JoinBlock(timing_index + 1, '\n');
-    if (text.size() > options.max_cue_text_bytes ||
-        cue_count >= options.max_cues) {
-      result.warnings.push_back(
-          {line_number - block.size(), "cue limit exceeded"});
+    if (!CompleteCue(settings, JoinBlock(timing_index + 1, '\n'),
+                     line_number - block.size(), &cue)) {
       return;
     }
-    bool valid = true;
-    cue.runs = ParseCueText(text, &cue, options.max_nesting_depth, &valid);
-    if (!valid) {
-      result.warnings.push_back(
-          {line_number - block.size(), "cue text nesting limit exceeded"});
-      return;
-    }
-    if (!cue_styles_ready) {
-      cue_styles = WebVttCueStyleSheet(result.styles);
-      cue_styles_ready = true;
-    }
-    cue_styles.Apply(cue.runs);
-    cue.right_to_left = CueIsRightToLeft(cue.runs);
-    cue.constrain_size_to_anchor = true;
-    ++cue_count;
     if (callback) {
       callback(std::move(cue));
     } else {
@@ -1056,19 +1086,7 @@ void WebVttParser::Feed(std::string_view bytes,
 }
 
 WebVttResult WebVttParser::Finish() {
-  if (!impl_->finished) {
-    if (!impl_->bom_resolved) {
-      impl_->ResolveByteOrderMark(impl_->callback);
-    }
-    if (!impl_->partial.empty()) {
-      impl_->AddLine(std::move(impl_->partial), impl_->callback);
-    }
-    impl_->ProcessBlock(impl_->callback);
-    if (!impl_->signature_read) {
-      impl_->result.warnings.push_back({1, "missing WEBVTT signature"});
-    }
-    impl_->finished = true;
-  }
+  impl_->Close();
   return std::move(impl_->result);
 }
 
@@ -1177,6 +1195,79 @@ WebVttResult ParseWvttCue(const WvttCueBox& cue, double start_time,
   return WebVttParser::Parse(document, options);
 }
 
+std::string NormaliseBlockText(std::string_view bytes) {
+  std::string text;
+  text.reserve(bytes.size());
+  for (size_t i = 0; i < bytes.size(); ++i) {
+    if (bytes[i] == '\r') {
+      text.push_back('\n');
+      if (i + 1 < bytes.size() && bytes[i + 1] == '\n') {
+        ++i;
+      }
+    } else if (bytes[i] == '\0') {
+      text += "\xEF\xBF\xBD";
+    } else {
+      text.push_back(bytes[i]);
+    }
+  }
+  return text;
+}
+
+}
+
+WebVttResult WebVttParser::ParseMatroskaBlock(std::string_view header,
+                                              std::string_view block,
+                                              double start_time,
+                                              double end_time,
+                                              WebVttOptions options) {
+  WebVttResult result;
+  if (!std::isfinite(start_time) || !std::isfinite(end_time) ||
+      start_time < 0 || end_time < start_time) {
+    result.warnings.push_back({0, "invalid sample interval"});
+    return result;
+  }
+  WebVttParser parser(options);
+  Impl& impl = *parser.impl_;
+  if (block.size() >
+          impl.options.max_cue_text_bytes + (2 * impl.options.max_line_bytes) ||
+      header.size() > impl.options.max_cue_text_bytes) {
+    result.warnings.push_back({0, "block exceeds configured limit"});
+    return result;
+  }
+  const std::string text = NormaliseBlockText(block);
+  const std::string_view lines = text;
+  const size_t identifier_end = lines.find('\n');
+  const size_t settings_end = identifier_end == std::string_view::npos
+                                  ? std::string_view::npos
+                                  : lines.find('\n', identifier_end + 1);
+  if (settings_end == std::string_view::npos) {
+    result.warnings.push_back(
+        {0, "block has no identifier and settings lines"});
+    return result;
+  }
+  const std::string_view identifier = lines.substr(0, identifier_end);
+  const std::string_view settings =
+      lines.substr(identifier_end + 1, settings_end - identifier_end - 1);
+  std::string_view payload = lines.substr(settings_end + 1);
+  while (payload.ends_with('\n')) {
+    payload.remove_suffix(1);
+  }
+  if (!header.empty()) {
+    parser.Feed(header, {});
+    impl.Close();
+  }
+  TextCue cue;
+  cue.start_time = start_time;
+  cue.end_time = end_time;
+  cue.id =
+      StableHash(std::string(identifier) + '\n' + std::string(settings) + '\n' +
+                 std::string(payload) + '\n' + std::to_string(start_time) +
+                 '\n' + std::to_string(end_time));
+  if (impl.CompleteCue(settings, std::string(payload), 0, &cue)) {
+    result.cues.push_back(std::move(cue));
+  }
+  result.warnings = std::move(impl.result.warnings);
+  return result;
 }
 
 WebVttResult WebVttParser::ParseWvttSample(std::string_view bytes,

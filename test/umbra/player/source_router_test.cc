@@ -1699,6 +1699,72 @@ TEST_F(SourceRouterTest, DiscoversSiblingSubtitleFilesWhenEnabled) {
   environment_.RunUntilIdle();
 }
 
+TEST_F(SourceRouterTest, ShowsTheWebVttTrackOfAWebMFile) {
+  std::ifstream input(
+      std::string(LUX_PROGRESSIVE_FIXTURE_DIR) + "/webm_webvtt.webm",
+      std::ios::binary);
+  std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(input),
+                             std::istreambuf_iterator<char>()};
+  ASSERT_FALSE(bytes.empty());
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(
+      std::move(bytes), true, true, 4096);
+  transport_ = std::make_shared<source::test::FakeHttpTransport>();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  auto loader = CreateTextTrackUrlLoader(resolver, runner_, redactor_);
+  auto create = CreateSourceResolver(
+      resolver, runner_,
+      std::static_pointer_cast<penumbra::HttpTransport>(transport_), redactor_,
+      loader);
+  TextTrackList tracks;
+  TextTrackRoutingOptions options;
+  options.cue_memory_budget_bytes = size_t{1024} * 1024;
+  options.max_payload_bytes = 1024;
+  auto routed = create("file:///media/movie.webm", &tracks, options, {}, false,
+                       {}, manifest::kDefaultDashMpdMaxBytes, {});
+  ASSERT_NE(routed, nullptr);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = routed.get(), sink] { source->Open(sink); }));
+  const auto serve = [this] {
+    for (size_t attempt = 0; attempt < 20; ++attempt) {
+      environment_.RunUntilIdle();
+      provider_->StepAll();
+    }
+  };
+  serve();
+  ASSERT_TRUE(sink->description.has_value());
+  ASSERT_EQ(sink->description->streams.size(), 1U);
+  ASSERT_TRUE(
+      runner_->PostTask([source = routed.get(),
+                         id = sink->description->streams[0].info.track_id] {
+        source->RequestSamples(0, id, 100);
+      }));
+  serve();
+  ASSERT_EQ(tracks.length(), 1U);
+  const auto track = tracks.item(0);
+  EXPECT_EQ(track->kind(), TextTrackKind::kSubtitles);
+  EXPECT_EQ(track->label(), "webvtt");
+  EXPECT_EQ(track->language(), "cat");
+  const auto cues = track->cues();
+  ASSERT_EQ(cues.size(), 2U);
+  EXPECT_DOUBLE_EQ(cues[0].start_time, 0.1);
+  EXPECT_DOUBLE_EQ(cues[0].end_time, 0.6);
+  EXPECT_EQ(cues[0].alignment, "start");
+  EXPECT_DOUBLE_EQ(cues[0].line, 10.0);
+  EXPECT_FALSE(cues[0].line_auto);
+  ASSERT_EQ(cues[0].runs.size(), 3U);
+  EXPECT_EQ(cues[0].runs[0].text, "Italic");
+  EXPECT_TRUE(cues[0].runs[0].italic);
+  EXPECT_EQ(cues[0].runs[1].text, " & ");
+  EXPECT_TRUE(cues[0].runs[2].bold);
+  ASSERT_EQ(cues[1].runs.size(), 1U);
+  EXPECT_EQ(cues[1].runs[0].text, "Plain\nsecond line");
+  ASSERT_TRUE(runner_->PostTask([source = routed.get()] { source->Close(); }));
+  environment_.RunUntilIdle();
+}
+
 TEST_F(SourceRouterTest, DoesNotDiscoverSiblingFilesWhenDisabled) {
   std::ifstream input(
       std::string(LUX_PROGRESSIVE_FIXTURE_DIR) + "/matroska_multi_codec.mkv",
