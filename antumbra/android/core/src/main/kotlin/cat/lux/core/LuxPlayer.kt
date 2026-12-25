@@ -425,6 +425,9 @@ public class LuxPlayer internal constructor(
         return bindings.setClientSideAdBreaks(live(), ids.bytes, ids.sizes, values).also { refresh() }
     }
 
+    public fun setAdTimeMapping(mapping: LuxAdTimeMapping?): Unit =
+        update { bindings.setAdTimeMapping(live(), mapping?.let { LuxAdTimeMappingAdapter(it) }) }
+
     public fun reportClientSideAdBreak(id: String, time: Double): Boolean =
         bindings.reportClientSideAdBreak(live(), id.utf8(), time).also { refresh() }
 

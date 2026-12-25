@@ -26,6 +26,7 @@
 | [Ads](guides/ads.md) | The ad models, what works today, the ad settings and the controls rules during an ad |
 | [Performance](guides/performance.md) | Measure a session, choose decoders, size memory and the web bundle, and see what is not measured yet |
 | [Versioning and migration](guides/versioning-and-migration.md) | What each surface promises, how a name is retired and what to check when you upgrade |
+| [Design your own theme](guides/designing-a-theme.md) | Turn a copy of an official theme into your own: colours, layouts, icons, options, contrast, checking and packing |
 | [Theme icons](guides/theme-icons.md) | Which icons a theme can replace, the accepted SVG, colour, parts and the AirPlay and Cast buttons |
 | [Theme fonts](guides/theme-fonts.md) | The font order, how to bundle a face, the rules it must pass and how `lux-theme pack` subsets it |
 | [Animating a theme](guides/animating-a-theme.md) | The animation slots and primitives of the planned theme format, with worked examples and limits |

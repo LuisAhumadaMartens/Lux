@@ -459,9 +459,9 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
     const insets = { top: 47, right: 13, bottom: 34, left: 21 };
     await page.evaluate((insets) => {
       const { element } = globalThis.fixture;
-      const sheet = element.shadowRoot.querySelector("style");
-      sheet.textContent = sheet.textContent.replace(/env\(safe-area-inset-(top|right|bottom|left)\)/g,
-        (_, side) => `${insets[side]}px`);
+      const [sheet] = element.shadowRoot.adoptedStyleSheets;
+      sheet.replaceSync([...sheet.cssRules].map((rule) => rule.cssText).join("\n")
+        .replace(/env\(safe-area-inset-(top|right|bottom|left)\)/g, (_, side) => `${insets[side]}px`));
       document.body.style.cssText = "margin: 0; padding: 400px 0 1000px";
       document.documentElement.style.cssText =
         "overflow-x: clip !important; overflow-y: scroll; overscroll-behavior-y: contain !important";
@@ -1021,22 +1021,22 @@ test(`${browserName} changes RTL bar direction live and follows its physical foc
       const modes = await fixture(page, ({ element }) => element.ui.section("modes"));
       assert.equal(modes.rtl, true);
       assert.equal(modes.control_bar_rtl, dir === "rtl");
-      const play = await control("play_pause").boundingBox();
+      const settings = await control("settings").boundingBox();
       const mute = await control("mute").boundingBox();
-      assert.equal(play.x > mute.x, dir === "rtl");
+      assert.equal(settings.x > mute.x, dir === "rtl");
     };
     await expectDirection("rtl");
-    await control("play_pause").focus();
+    await control("settings").focus();
     await page.keyboard.press("ArrowLeft");
     await focused("mute");
     await fixture(page, ({ player }) => { player.setSetting("ui.controls.rtl_layout", "menus-only"); });
     await expectDirection("ltr");
     await focused("mute");
     await page.keyboard.press("ArrowLeft");
-    await focused("play_pause");
+    await focused("settings");
     await fixture(page, ({ player }) => { player.setSetting("ui.controls.rtl_layout", "mirror"); });
     await expectDirection("rtl");
-    await focused("play_pause");
+    await focused("settings");
     await page.keyboard.press("ArrowLeft");
     await focused("mute");
     assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
@@ -1125,6 +1125,14 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
     await page.keyboard.press("Enter");
     await waitForFocus(play);
     await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
+    await arrow("ArrowRight", stats);
+    await page.keyboard.press("Enter");
+    await overlay.waitFor();
+    await waitForFocus(stats);
+    assert.equal(await stats.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.getByRole("button", { name: "Picture in picture" }).count(), 0);
+
+    await arrow("ArrowRight", settings);
     await arrow("ArrowRight", mute);
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => globalThis.fixture.player.muted);
@@ -1139,17 +1147,9 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
     await arrow("ArrowUp", volume);
     await page.waitForFunction((initial) => globalThis.fixture.player.volume === initial, initialVolume);
 
-    await arrow("ArrowRight", stats);
-    await page.keyboard.press("Enter");
-    await overlay.waitFor();
-    await waitForFocus(stats);
-    assert.equal(await stats.getAttribute("aria-pressed"), "true");
-    assert.equal(await page.getByRole("button", { name: "Picture in picture" }).count(), 0);
-
-    await arrow("ArrowRight", settings);
+    await arrow("ArrowLeft", mute);
+    await arrow("ArrowLeft", settings);
     await arrow("ArrowLeft", stats);
-    await arrow("ArrowLeft", volume);
-    await arrow("ArrowRight", stats);
     await page.keyboard.press("Enter");
     await overlay.waitFor({ state: "hidden" });
     assert.equal(await stats.getAttribute("aria-pressed"), "false");
@@ -1169,7 +1169,7 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
       `The remote seek must advance within the clip: ${start} to ${end} of ${duration} s`);
     assert.equal(await fixture(page, ({ element }) => element.videoElement.paused), true);
     await arrow("ArrowDown", play);
-    for (const control of [mute, volume, stats, settings, fullscreen]) {
+    for (const control of [stats, settings, mute, volume, fullscreen]) {
       await arrow("ArrowRight", control);
     }
     await page.keyboard.press("Enter");
@@ -1219,15 +1219,17 @@ for (const shortcuts of [true, false]) {
       };
       await page.locator("lux-player [data-control=fullscreen]").waitFor({ state: "hidden" });
       await root.focus();
+      const mute = page.getByRole("button", { name: "Mute", exact: true });
+      const volume = page.locator("lux-player [data-control=volume]");
       await arrow("ArrowRight", play);
-      await arrow("ArrowRight", page.getByRole("button", { name: "Mute", exact: true }));
-      await arrow("ArrowRight", page.locator("lux-player [data-control=volume]"));
       await arrow("ArrowRight", stats);
       await arrow("ArrowRight", settings);
-      await arrow("ArrowRight", settings);
+      await arrow("ArrowRight", mute);
+      await arrow("ArrowRight", volume);
+      await arrow("ArrowRight", volume);
       await page.evaluate(() => new Promise((frame) => requestAnimationFrame(frame)));
-      assert.equal(await fixture(page, ({ element }) => element.ui.section("focus").target), "settings");
-      await arrow("ArrowLeft", stats);
+      assert.equal(await fixture(page, ({ element }) => element.ui.section("focus").target), "volume");
+      await arrow("ArrowLeft", mute);
       assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
       assert.deepEqual(failures, []);
     } finally {
@@ -1256,7 +1258,7 @@ test(`${browserName} starts TV focus past reordered unavailable fullscreen`, { s
   }
 });
 
-test(`${browserName} moves keyboard focus past reordered unavailable fullscreen`, { skip: skipDesktop }, async () => {
+test(`${browserName} keeps the theme order of listed controls and moves keyboard focus past unavailable fullscreen`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({
     "ui.spatial_navigation": "off",
     "ui.controls.order": ["fullscreen", "settings"],
@@ -1279,7 +1281,7 @@ test(`${browserName} moves keyboard focus past reordered unavailable fullscreen`
     await page.waitForFunction(() => {
       const focusSection = globalThis.fixture.element.ui.section("focus");
       return focusSection.target === "seek_bar"
-        && focusSection.edges.some(({ id, down }) => id === "seek_bar" && down === "fullscreen");
+        && focusSection.edges.some(({ id, down }) => id === "seek_bar" && down === "settings");
     });
     await page.keyboard.press("ArrowDown");
     await settings.and(focus).waitFor({ timeout: 3000 });
@@ -2472,6 +2474,67 @@ test("a play() that the media element refuses rejects with NotAllowedError on th
     await context.close();
   }
 });
+
+function requireGesturePerElement() {
+  const unlocked = new WeakSet();
+  let gesture;
+  for (const type of ["click", "keydown"]) {
+    addEventListener(type, (event) => {
+      if (event.isTrusted) {
+        gesture = event;
+      }
+    }, { capture: true });
+  }
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function (...args) {
+    if (gesture !== undefined && gesture.eventPhase !== Event.NONE) {
+      unlocked.add(this);
+    }
+    return unlocked.has(this)
+      ? play.apply(this, args)
+      : Promise.reject(new DOMException("play() needs a user gesture", "NotAllowedError"));
+  };
+}
+
+for (const [input, activate] of [
+  ["click", (page) => page.getByRole("button", { name: "Play", exact: true }).click()],
+  ["key press", (page) => page.locator("lux-player [part=root]").press("k")],
+]) {
+  test(`${browserName} plays after a ${input} that arrives before the media, where each element needs its own gesture`, {
+    skip: skipDesktop,
+  }, async () => {
+    const [{ source }] = mseClips;
+    const held = Promise.withResolvers();
+    const { context, page, failures } = await openEngine({}, source, requireGesturePerElement, {
+      preparePage: (prepared) => prepared.route(`**${source}`, async (route) => {
+        await held.promise;
+        await route.continue();
+      }),
+    });
+    try {
+      await waitForPlayButton(page);
+      assert.equal(await fixture(page, ({ element }) => element.videoElement.readyState), 0);
+      await activate(page);
+      assert.equal(await fixture(page, ({ player }) => player.paused), false);
+      held.resolve();
+      await page.waitForFunction(() => {
+        const { element, player, errors } = globalThis.fixture;
+        return element.videoElement.currentTime > 0.3 || player.paused || player.error !== null || errors.length > 0;
+      }, undefined, { timeout: 30000 });
+      const state = await fixture(page, ({ element, player, errors }) => ({
+        advanced: element.videoElement.currentTime > 0.3,
+        paused: player.paused,
+        error: player.error?.message ?? null,
+        errors,
+      }));
+      assert.deepEqual(state, { advanced: true, paused: false, error: null, errors: [] });
+      assert.deepEqual(failures, []);
+    } finally {
+      held.resolve();
+      await context.close();
+    }
+  });
+}
 
 const waitForPlayButton = (page) => page.waitForFunction(
   () => globalThis.fixture.element.shadowRoot.querySelector("[data-control=play_pause]")?.disabled === false,

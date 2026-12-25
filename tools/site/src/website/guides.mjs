@@ -20,7 +20,7 @@ export const groups = [
     ["ads", "Ads"], ["ima-ads-web", "IMA ads on the web"], ["ima-dai-web", "IMA DAI on the web"], ["drm", "DRM"]
   ]],
   ["Player themes", [
-    ["theme-icons", "Theme icons"], ["theme-fonts", "Theme fonts"], ["animating-a-theme", "Animating a theme"],
+    ["designing-a-theme", "Design your own theme"], ["theme-icons", "Theme icons"], ["theme-fonts", "Theme fonts"], ["animating-a-theme", "Animating a theme"],
     ["signing-a-theme", "Signing a theme"]
   ]],
   ["Maintenance", [
