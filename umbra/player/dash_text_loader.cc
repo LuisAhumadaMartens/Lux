@@ -24,7 +24,6 @@
 #include "umbra/manifest/segment_index.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
-#include "umbra/source/url.h"
 
 namespace umbra::player::internal {
 namespace {

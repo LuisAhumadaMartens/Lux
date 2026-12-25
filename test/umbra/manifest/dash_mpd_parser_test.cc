@@ -29,7 +29,6 @@
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
 #include "umbra/manifest/validate.h"
-#include "umbra/source/url.h"
 
 namespace umbra::manifest {
 namespace {

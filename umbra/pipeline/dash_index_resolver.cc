@@ -220,8 +220,8 @@ absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> CreateIndex(
   return std::shared_ptr<const manifest::SegmentIndex>(std::move(*index));
 }
 
-const std::string& MediaReference(const manifest::IndexLocation& location,
-                                  const std::string& url) {
+std::string MediaReference(const manifest::IndexLocation& location,
+                           const std::string& url) {
   return location.uri == manifest::kBaseUrlReference ? location.uri : url;
 }
 

@@ -10686,18 +10686,34 @@ struct MirrorCase {
 
 TEST(AdaptiveSourceTest, DashByteRangeAddressingFailsOverToTheNextBaseUrl) {
   for (const MirrorCase& scenario : {
-           MirrorCase{kMirrorSegmentBase, 503, 0},
-           MirrorCase{kMirrorSegmentBase, 404, 0},
-           MirrorCase{kMirrorSegmentBase, 503, 1341},
-           MirrorCase{kMirrorSegmentBase, 404, 1341},
-           MirrorCase{kMirrorSegmentList, 503, 0},
-           MirrorCase{kMirrorSegmentList, 404, 0},
-           MirrorCase{kMirrorSegmentList, 503, 1341},
-           MirrorCase{kMirrorSegmentList, 404, 1341},
-           MirrorCase{"", 503, 0},
-           MirrorCase{"", 404, 0},
-           MirrorCase{"", 503, 1341},
-           MirrorCase{"", 404, 1341},
+           MirrorCase{.addressing = kMirrorSegmentBase,
+                      .status = 503,
+                      .failing_from = 0},
+           MirrorCase{.addressing = kMirrorSegmentBase,
+                      .status = 404,
+                      .failing_from = 0},
+           MirrorCase{.addressing = kMirrorSegmentBase,
+                      .status = 503,
+                      .failing_from = 1341},
+           MirrorCase{.addressing = kMirrorSegmentBase,
+                      .status = 404,
+                      .failing_from = 1341},
+           MirrorCase{.addressing = kMirrorSegmentList,
+                      .status = 503,
+                      .failing_from = 0},
+           MirrorCase{.addressing = kMirrorSegmentList,
+                      .status = 404,
+                      .failing_from = 0},
+           MirrorCase{.addressing = kMirrorSegmentList,
+                      .status = 503,
+                      .failing_from = 1341},
+           MirrorCase{.addressing = kMirrorSegmentList,
+                      .status = 404,
+                      .failing_from = 1341},
+           MirrorCase{.addressing = "", .status = 503, .failing_from = 0},
+           MirrorCase{.addressing = "", .status = 404, .failing_from = 0},
+           MirrorCase{.addressing = "", .status = 503, .failing_from = 1341},
+           MirrorCase{.addressing = "", .status = 404, .failing_from = 1341},
        }) {
     SCOPED_TRACE(absl::StrCat(scenario.addressing, " ", scenario.status,
                               " from ", scenario.failing_from));
@@ -10722,8 +10738,8 @@ TEST(AdaptiveSourceTest, DashNamedInitialisationSourceFailsOverWithItsBaseUrl) {
   const MirrorRun run = RunMirrored(kMirrorNamedSources, 503, 0);
   EXPECT_TRUE(run.opened);
   EXPECT_FALSE(run.failed);
-  EXPECT_TRUE(
-      std::ranges::contains(run.second, "https://second.example/b/init.mp4"));
+  EXPECT_NE(std::ranges::find(run.second, "https://second.example/b/init.mp4"),
+            run.second.end());
   EXPECT_EQ(run.second_media_offsets,
             (std::vector<std::uint64_t>{1341, 14558}));
 }

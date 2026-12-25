@@ -1118,7 +1118,7 @@ std::string RangeOnlyListMpd(std::string_view base_url, int start,
       "</BaseURL><Period id='p' start='PT0S'>"
       "<AdaptationSet id='a' mimeType='video/mp4'>"
       "<SegmentList timescale='1' startNumber='",
-      1 + start / 2, "'><Initialization range='0-9'/><SegmentTimeline><S t='",
+      1 + (start / 2), "'><Initialization range='0-9'/><SegmentTimeline><S t='",
       start, "' d='2' r='1'/></SegmentTimeline>", ranges,
       "</SegmentList><Representation id='r' bandwidth='100'/>"
       "</AdaptationSet></Period></MPD>");
