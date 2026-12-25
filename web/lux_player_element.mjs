@@ -210,10 +210,15 @@ const STYLE = `
   aspect-ratio: 16 / 9;
 }
 .frame[data-sized]:not([data-fullscreen]) {
-  min-height: min-content;
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-height: 100%;
   border-radius: inherit;
 }
 .frame[data-sized]:not([data-fullscreen]) > .root {
+  flex: 1 0 auto;
+  height: auto;
   border-radius: inherit;
 }
 .frame[data-sized]:not([data-fullscreen]) > .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"] {
@@ -221,9 +226,6 @@ const STYLE = `
 }
 .root[data-sized] {
   aspect-ratio: auto;
-}
-.root[data-sized]:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"] {
-  min-height: min-content;
 }
 .root[data-sized]:not([data-ad]):is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"]::before {
   aspect-ratio: auto;

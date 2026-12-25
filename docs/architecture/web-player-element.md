@@ -89,7 +89,8 @@ Before the UI exists the player is 16:9. Once a ratio applies, the element drops
 the ratio is kept on the host alone. While the height comes from the ratio, the player still grows to its contents: it
 is never lower than four minimum targets, and on `mobile` and `tv` never lower than its wrapped controls. For that
 growth the host clips with `clip-path` and layout containment while a ratio applies, not with paint containment, under
-which WebKit drops the content minimum.
+which WebKit drops the content minimum. Inside the host, the frame is a flex column at least as high as the host and the
+root stretches in it, because Firefox does not carry a content minimum up through percentage heights.
 
 A new ratio is one transition of `motion.duration.medium`. It applies at once the first time, on the way back from
 fullscreen or picture-in-picture, and under reduced motion: `ui.motion.reduce` of `always`, or `platform` with
