@@ -656,6 +656,11 @@ absl::Status DecoderChainCore::Flush(SeekTicket ticket) {
   if (!status.ok()) {
     failed_ = true;
     fatal_status_ = status;
+    Defer([status](DecoderChainCore& core) {
+      if (!core.stopped_) {
+        core.DeliverError(status, RecoveryHint::kFatal);
+      }
+    });
   }
   return status;
 }

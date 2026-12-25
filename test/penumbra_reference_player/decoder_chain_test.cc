@@ -489,6 +489,27 @@ TEST_F(ChainTest, AStreamTheLastDecoderRefusesLaterIsUnsupported) {
   EXPECT_EQ(sink_->Errors()[0].recovery, RecoveryHint::kFatal);
 }
 
+TEST_F(ChainTest, ARefusalWhileRecreatingForAFlushReachesTheSink) {
+  factory_.AddCandidate(Candidate("a"));
+  factory_.AddCandidate(Candidate("b"));
+  Create();
+  Grant("a", 2);
+  Write({Sample(0, true)});
+  Fail("a");
+  factory_.SetScript(
+      "a", CreateFails(absl::UnimplementedError("no such format")));
+  factory_.SetScript(
+      "b", CreateFails(absl::UnimplementedError("no such format")));
+  Run([this] {
+    EXPECT_EQ(chain_->Flush(2).code(), absl::StatusCode::kUnimplemented);
+  });
+  ASSERT_EQ(sink_->Errors().size(), 2U);
+  EXPECT_EQ(sink_->Errors()[1].status.code(), absl::StatusCode::kUnimplemented);
+  EXPECT_EQ(sink_->Errors()[1].category, PortErrorCategory::kCapability);
+  EXPECT_EQ(sink_->Errors()[1].recovery, RecoveryHint::kFatal);
+  EXPECT_EQ(sink_->events.back().ticket, 2U);
+}
+
 TEST_F(ChainTest, ARefusalBeforeTheLastDecoderFailsIsNotUnsupported) {
   factory_.AddCandidate(Candidate("a"), NoOutput());
   factory_.AddCandidate(Candidate("b"), NoOutput());
