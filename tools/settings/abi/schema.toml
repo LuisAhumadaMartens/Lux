@@ -427,6 +427,16 @@ values = [
 ]
 
 [[enums]]
+name = "LuxThemeRegistrationFlag"
+c_prefix = "LUX_THEME_REGISTRATION_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "AllowDowngrade", c_name = "ALLOW_DOWNGRADE", value = 1 },
+  { name = "AllowPublisherChange", c_name = "ALLOW_PUBLISHER_CHANGE", value = 2 },
+]
+
+[[enums]]
 name = "LuxUiEffect"
 c_prefix = "LUX_UI_EFFECT_"
 c_type = ""

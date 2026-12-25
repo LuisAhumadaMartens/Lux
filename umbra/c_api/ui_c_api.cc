@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -20,10 +21,12 @@
 #include "penumbra/interface/port_types.h"
 #include "umbra/ads/provider.h"
 #include "umbra/ads_ui/ad_ui_translator.h"
+#include "umbra/base/json.h"
 #include "umbra/base/tick_clock.h"
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/c_api.h"
 #include "umbra/c_api/player_bridge.h"
+#include "umbra/c_api/theme_store.h"
 #include "umbra/c_api/ui_testing.h"
 #include "umbra/c_api/ui_theme.h"
 #include "umbra/player/events.h"
@@ -35,10 +38,9 @@
 #include "umbra/settings/store.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contexts.h"
-#include "umbra/theme/embedded_themes.h"
 #include "umbra/theme/feed.h"
 #include "umbra/theme/layout.h"
-#include "umbra/theme/library.h"
+#include "umbra/theme/store.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
@@ -88,6 +90,19 @@ struct ThemeState {
   std::array<std::optional<std::string>, umbra::theme::kThemeSectionCount> json;
 };
 
+struct ThemeRequest {
+  std::string id;
+  std::vector<std::string> options;
+  bool require_signature = false;
+
+  bool operator==(const ThemeRequest&) const = default;
+};
+
+struct PlayerThemes {
+  std::unique_ptr<umbra::theme::ThemeStore> store;
+  std::string report;
+};
+
 struct UiContext {
   lux_handle player = 0;
   std::unique_ptr<umbra::player_ui::PlayerUiAdapter> adapter;
@@ -107,6 +122,10 @@ struct UiContext {
   std::shared_ptr<const umbra::theme::ThemeLayout> theme_layout;
   bool draws_theme_layout = false;
   umbra::player::Subscription config_watch;
+  std::shared_ptr<PlayerThemes> themes;
+  ThemeRequest theme_request;
+  bool theme_needs_signature = false;
+  umbra::player::Subscription theme_watch;
 };
 
 struct UiSlot {
@@ -117,6 +136,7 @@ struct UiSlot {
 struct UiRegistry {
   std::mutex mutex;
   std::vector<UiSlot> slots;
+  std::map<lux_handle, std::shared_ptr<PlayerThemes>> themes;
 };
 
 UiRegistry& GetRegistry() {
@@ -517,18 +537,77 @@ std::optional<umbra::theme::Palette> ToPalette(uint32_t gamut) {
   }
 }
 
-std::unique_ptr<umbra::theme::ThemeFeed> OpenConfiguredTheme(
-    const umbra::player::Player& player) {
+ThemeRequest RequestOf(const umbra::player::Player& player) {
   const umbra::settings::Snapshot snapshot =
       umbra::player::internal::SettingsAccess::Snapshot(player.settings());
-  umbra::theme::ThemeLibrary library;
-  std::vector<umbra::theme::Diagnostic> diagnostics;
-  if (!library.AddEmbedded(umbra::theme::EmbeddedThemes(), diagnostics)) {
-    return nullptr;
+  return ThemeRequest{
+      .id = snapshot.Get(umbra::settings::kUiThemeId),
+      .options = snapshot.Get(umbra::settings::kUiThemeOptions),
+      .require_signature = snapshot.Get(umbra::settings::kUiThemeSignature) ==
+                           umbra::settings::UiThemeSignature::kRequired};
+}
+
+umbra::theme::ThemeSelection SelectionOf(const ThemeRequest& request,
+                                         umbra::theme::Palette palette) {
+  return umbra::theme::ThemeSelection{
+      .id = request.id,
+      .options = request.options,
+      .palette = palette,
+      .require_signature = request.require_signature};
+}
+
+std::shared_ptr<PlayerThemes> ThemesOf(lux_handle handle,
+                                       umbra::player::Player& player) {
+  const std::scoped_lock lock(GetRegistry().mutex);
+  std::shared_ptr<PlayerThemes>& themes = GetRegistry().themes[handle];
+  if (themes == nullptr) {
+    themes = std::make_shared<PlayerThemes>();
+    themes->store = umbra::c_api::internal::MakeDefaultThemeStore(
+        umbra::player_ui::ThemeCryptoProvider(player));
   }
-  return library.Open(snapshot.Get(umbra::settings::kUiThemeId),
-                      snapshot.Get(umbra::settings::kUiThemeOptions),
-                      umbra::theme::Palette::kSrgb, diagnostics);
+  return themes;
+}
+
+std::shared_ptr<UiContext> UiOf(lux_handle player) {
+  const std::scoped_lock lock(GetRegistry().mutex);
+  for (const UiSlot& slot : GetRegistry().slots) {
+    if (slot.ui != nullptr && slot.ui->player == player) {
+      return slot.ui;
+    }
+  }
+  return nullptr;
+}
+
+std::string ThemeReport(std::string_view operation,
+                        const std::optional<bool>& registered, bool applied,
+                        const umbra::theme::RegisteredTheme& theme,
+                        const std::vector<umbra::theme::Diagnostic>& problems) {
+  using Json = umbra::base::JsonValue;
+  Json::Array diagnostics;
+  for (const umbra::theme::Diagnostic& problem : problems) {
+    Json::Object entry;
+    entry.emplace_back(
+        "severity",
+        Json{std::string(problem.severity == umbra::theme::Severity::kError
+                             ? "error"
+                             : "warning")});
+    entry.emplace_back("rule", Json{problem.rule});
+    entry.emplace_back("file", Json{problem.file});
+    entry.emplace_back("member", Json{problem.member});
+    entry.emplace_back("message", Json{problem.message});
+    diagnostics.push_back(Json{std::move(entry)});
+  }
+  Json::Object report;
+  report.emplace_back("operation", Json{std::string(operation)});
+  if (registered.has_value()) {
+    report.emplace_back("registered", Json{*registered});
+    report.emplace_back("version", Json{theme.version});
+  }
+  report.emplace_back("applied", Json{applied});
+  report.emplace_back("id", Json{theme.id});
+  report.emplace_back("diagnostics", Json{std::move(diagnostics)});
+  auto text = umbra::base::SerializeCanonicalJson(Json{std::move(report)});
+  return text.ok() ? *std::move(text) : std::string("{}");
 }
 
 std::string_view LayoutClass(umbra::ui::Layout layout) {
@@ -708,6 +787,7 @@ namespace umbra::c_api::internal {
 
 void ReleasePlayerUi(lux_handle player) {
   std::vector<std::shared_ptr<UiContext>> released;
+  std::shared_ptr<PlayerThemes> themes;
   {
     const std::scoped_lock lock(GetRegistry().mutex);
     for (UiSlot& slot : GetRegistry().slots) {
@@ -716,15 +796,36 @@ void ReleasePlayerUi(lux_handle player) {
         Retire(slot);
       }
     }
+    if (const auto held = GetRegistry().themes.find(player);
+        held != GetRegistry().themes.end()) {
+      themes = std::move(held->second);
+      GetRegistry().themes.erase(held);
+    }
   }
 }
 
-lux_status AttachUiTheme(lux_ui_handle ui,
-                         std::unique_ptr<theme::ThemeFeed> feed) {
-  const std::shared_ptr<UiContext> context = FindUi(ui);
-  if (context == nullptr) {
-    return LUX_STATUS_INVALID_HANDLE;
+lux_status InstallThemeStore(lux_handle player,
+                             std::unique_ptr<theme::ThemeStore> store) {
+  PlayerBridge bridge;
+  if (const lux_status status = AcquirePlayer(player, &bridge);
+      status != LUX_STATUS_OK) {
+    return status;
   }
+  if (store == nullptr || UiOf(player) != nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  auto themes = std::make_shared<PlayerThemes>();
+  themes->store = std::move(store);
+  const std::scoped_lock lock(GetRegistry().mutex);
+  GetRegistry().themes[player] = std::move(themes);
+  return LUX_STATUS_OK;
+}
+
+namespace {
+
+lux_status AttachFeed(UiContext* context,
+                      std::unique_ptr<theme::ThemeFeed> feed,
+                      std::vector<theme::Diagnostic>& diagnostics) {
   const std::optional<theme::Palette> palette = ToPalette(context->gamut);
   if (feed == nullptr || !palette) {
     return LUX_STATUS_UNSUPPORTED;
@@ -733,7 +834,6 @@ lux_status AttachUiTheme(lux_ui_handle ui,
       SelectThemeLayout(*context, *feed);
   const theme::Contexts contexts =
       EffectiveContexts(*context, *feed, context->reported);
-  std::vector<theme::Diagnostic> diagnostics;
   if ((context->draws_theme_layout && layout == nullptr) ||
       !feed->Select(*palette, contexts, diagnostics)) {
     return LUX_STATUS_UNSUPPORTED;
@@ -748,6 +848,73 @@ lux_status AttachUiTheme(lux_ui_handle ui,
   config.theme_layout = context->theme_layout;
   context->driver->SetConfig(std::move(config));
   return LUX_STATUS_OK;
+}
+
+bool OpenAndAttach(UiContext* context, const theme::ThemeSelection& selection,
+                   std::vector<theme::Diagnostic>& diagnostics) {
+  std::unique_ptr<theme::ThemeFeed> feed =
+      context->themes->store->Open(selection, diagnostics);
+  if (feed == nullptr) {
+    return false;
+  }
+  if (AttachFeed(context, std::move(feed), diagnostics) == LUX_STATUS_OK) {
+    return true;
+  }
+  if (!theme::HasErrors(diagnostics)) {
+    theme::Report(diagnostics, theme::Severity::kError,
+                  "theme.selection.layout", "theme.json", "/layouts",
+                  "the theme has no layout that this UI can draw");
+  }
+  return false;
+}
+
+bool SelectTheme(UiContext* context, ThemeRequest request, std::string& id,
+                 std::vector<theme::Diagnostic>& diagnostics) {
+  const theme::ThemeStore& store = *context->themes->store;
+  const theme::Palette palette =
+      ToPalette(context->gamut).value_or(theme::Palette::kSrgb);
+  theme::ThemeSelection selection = SelectionOf(request, palette);
+  id = store.Resolve(selection);
+  bool applied = OpenAndAttach(context, selection, diagnostics);
+  if (!applied && request.require_signature && context->theme_needs_signature) {
+    selection.id = {};
+    id = store.Resolve(selection);
+    applied = OpenAndAttach(context, selection, diagnostics);
+  }
+  if (applied) {
+    context->theme_needs_signature =
+        !request.require_signature && store.NeedsSignature(id);
+  }
+  context->theme_request = std::move(request);
+  if (applied && context->notify) {
+    context->notify();
+  }
+  return applied;
+}
+
+void FollowThemeSettings(UiContext* context) {
+  ThemeRequest request = RequestOf(*context->source);
+  if (request == context->theme_request) {
+    return;
+  }
+  theme::RegisteredTheme selected;
+  std::vector<theme::Diagnostic> diagnostics;
+  const bool applied =
+      SelectTheme(context, std::move(request), selected.id, diagnostics);
+  context->themes->report =
+      ThemeReport("selection", std::nullopt, applied, selected, diagnostics);
+}
+
+}
+
+lux_status AttachUiTheme(lux_ui_handle ui,
+                         std::unique_ptr<theme::ThemeFeed> feed) {
+  const std::shared_ptr<UiContext> context = FindUi(ui);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  std::vector<theme::Diagnostic> diagnostics;
+  return AttachFeed(context.get(), std::move(feed), diagnostics);
 }
 
 }
@@ -800,9 +967,18 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
       }
     }
   }
+  const std::shared_ptr<PlayerThemes> themes = ThemesOf(player, *bridge.player);
+  ThemeRequest request = RequestOf(*bridge.player);
+  const umbra::theme::ThemeSelection selection =
+      SelectionOf(request, umbra::theme::Palette::kSrgb);
+  const umbra::theme::RegisteredTheme selected{
+      .id = themes->store->Resolve(selection), .version = {}};
+  std::vector<umbra::theme::Diagnostic> problems;
   std::unique_ptr<umbra::theme::ThemeFeed> feed =
-      OpenConfiguredTheme(*bridge.player);
+      themes->store->Open(selection, problems);
   if (feed == nullptr) {
+    themes->report =
+        ThemeReport("selection", std::nullopt, false, selected, problems);
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   auto context = std::make_shared<UiContext>();
@@ -818,6 +994,8 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
       EffectiveContexts(*context, *feed, context->reported);
   std::vector<umbra::theme::Diagnostic> diagnostics;
   if (!feed->Select(umbra::theme::Palette::kSrgb, contexts, diagnostics)) {
+    themes->report =
+        ThemeReport("selection", std::nullopt, false, selected, diagnostics);
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   context->theme_layout = SelectThemeLayout(*context, *feed);
@@ -844,6 +1022,17 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
   context->ads = std::make_unique<umbra::ads_ui::AdUiTranslator>(
       [driver = context->driver.get()](umbra::ui::EngineEvent event) {
         driver->Dispatch(std::move(event));
+      });
+  context->theme_needs_signature =
+      !request.require_signature && themes->store->NeedsSignature(selected.id);
+  context->theme_request = std::move(request);
+  problems.insert(problems.end(), diagnostics.begin(), diagnostics.end());
+  themes->report =
+      ThemeReport("selection", std::nullopt, true, selected, problems);
+  context->themes = themes;
+  context->theme_watch = umbra::player_ui::WatchThemeSelection(
+      *bridge.player, [ui_context = context.get()] {
+        umbra::c_api::internal::FollowThemeSettings(ui_context);
       });
   context->config_watch = umbra::player_ui::WatchUiConfig(
       *bridge.player, *layout, config->right_to_left != 0,
@@ -1201,5 +1390,84 @@ lux_status lux_ui_update_control(lux_ui_handle ui, const char* name,
                                .enabled = usable.value,
                                .pressed = toggled.value}});
   return LUX_STATUS_OK;
+}
+
+lux_status lux_theme_register(lux_handle player,
+                              const lux_theme_registration* registration,
+                              uint8_t* registered) {
+  if (registered != nullptr) {
+    *registered = 0;
+  }
+  umbra::c_api::internal::PlayerBridge bridge;
+  if (const lux_status status =
+          umbra::c_api::internal::AcquirePlayer(player, &bridge);
+      status != LUX_STATUS_OK) {
+    return status;
+  }
+  constexpr uint32_t kKnownFlags =
+      LUX_THEME_REGISTRATION_ALLOW_DOWNGRADE |
+      LUX_THEME_REGISTRATION_ALLOW_PUBLISHER_CHANGE;
+  if (registration == nullptr || registered == nullptr ||
+      registration->struct_size <
+          offsetof(lux_theme_registration, expected_digest_size) +
+              sizeof(registration->expected_digest_size) ||
+      (registration->flags & ~kKnownFlags) != 0 ||
+      registration->bundle == nullptr || registration->bundle_size == 0 ||
+      (registration->expected_digest == nullptr &&
+       registration->expected_digest_size != 0)) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  const std::shared_ptr<PlayerThemes> themes = ThemesOf(player, *bridge.player);
+  ThemeRequest request = RequestOf(*bridge.player);
+  const std::span<const uint8_t> bytes(registration->bundle,
+                                       registration->bundle_size);
+  const std::string bundle(bytes.begin(), bytes.end());
+  umbra::theme::RegisteredTheme theme;
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  const bool accepted = themes->store->Register(
+      umbra::theme::RegistrationRequest{
+          .bundle = bundle,
+          .expected_digest =
+              registration->expected_digest == nullptr
+                  ? std::string_view()
+                  : std::string_view(registration->expected_digest,
+                                     registration->expected_digest_size),
+          .require_signature = request.require_signature,
+          .allow_downgrade = (registration->flags &
+                              LUX_THEME_REGISTRATION_ALLOW_DOWNGRADE) != 0,
+          .allow_publisher_change =
+              (registration->flags &
+               LUX_THEME_REGISTRATION_ALLOW_PUBLISHER_CHANGE) != 0},
+      theme, diagnostics);
+  bool applied = false;
+  if (const std::shared_ptr<UiContext> ui = UiOf(player);
+      accepted && ui != nullptr &&
+      themes->store->Resolve(
+          SelectionOf(request, umbra::theme::Palette::kSrgb)) == theme.id) {
+    std::string selected;
+    applied = umbra::c_api::internal::SelectTheme(ui.get(), std::move(request),
+                                                  selected, diagnostics);
+  }
+  themes->report =
+      ThemeReport("registration", accepted, applied, theme, diagnostics);
+  *registered = accepted ? 1 : 0;
+  if (!themes->store->Registers()) {
+    return LUX_STATUS_UNSUPPORTED;
+  }
+  return umbra::c_api::internal::PumpPlayer(player);
+}
+
+lux_status lux_theme_read_report(lux_handle player, char* json,
+                                 size_t* json_size) {
+  umbra::c_api::internal::PlayerBridge bridge;
+  if (const lux_status status =
+          umbra::c_api::internal::AcquirePlayer(player, &bridge);
+      status != LUX_STATUS_OK) {
+    return status;
+  }
+  if (!ValidBuffer(json, json_size)) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  return CopyText(ThemesOf(player, *bridge.player)->report, json, json_size);
 }
 }

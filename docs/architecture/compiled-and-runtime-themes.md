@@ -48,8 +48,9 @@ first one, and a density outside the contract is refused.
 
 `LUX_THEME_RUNTIME_LOADER` is off by default. When it is on, the player links `umbra::theme`, which holds the bundle
 reader, the validator and the resolver, and `LoadThemeBundle` in `umbra/theme/runtime_loader.h` turns
-a `.lux` bundle into the same theme feed that a compiled theme gives. No public API registers a runtime theme
-yet, so a build with the option on behaves as before until one does.
+a `.lux` bundle into the same theme feed that a compiled theme gives. An app registers a bundle with
+`lux_theme_register` ([UI projection](ui-projection.md#switching-and-registering-themes)). In a build without the
+option that call registers nothing, reports `theme.registry.unavailable` and answers `LUX_STATUS_UNSUPPORTED`.
 
 ## The theme registry
 
@@ -84,6 +85,27 @@ opening and selecting the new one succeeds.
 | `theme.registry.unknown` | No theme has the identifier that `Open` was given |
 
 Validation reports its own rules, as `lux-theme check` does.
+
+## The theme store
+
+`ThemeStore` in `umbra/theme/store.h` is what a UI asks for its theme
+([ADR-0080](../adr/0080-register-run-time-themes-with-the-player-and-follow-the-theme-settings-live.md)). It takes
+the themes of the build as an argument and has two forms:
+
+| | `MakeEmbeddedThemeStore` | `MakeRuntimeThemeStore` |
+|---|---|---|
+| Library | `umbra::theme_runtime` | `umbra::theme` |
+| Opens | The compiled themes of the build | Those and the registered bundles |
+| Registers | Nothing: `theme.registry.unavailable` | Through the theme registry |
+
+A selection names an identifier, option entries, a palette and whether a signature is required. An empty identifier
+selects the default theme. When a signature is required, the runtime store opens only the themes of the build: a
+registered bundle is refused with `theme.registry.signature`, and an identifier that a bundle replaced opens the theme
+the build embeds. `NeedsSignature` tells a UI whether the theme it draws is such a bundle, so that it can leave it when
+the policy changes.
+
+The C ABI keeps one store for each player and links the form that matches `LUX_THEME_RUNTIME_LOADER`. A UI that cannot
+draw the selected theme because it has no layout for the UI's class reports `theme.selection.layout`.
 
 A default build reads compiled data through `umbra::theme_runtime`. The desktop UI also links `umbra::theme_icons`,
 which holds the built-in icons, the SVG reader and the icon rasteriser, but no theme parser. The

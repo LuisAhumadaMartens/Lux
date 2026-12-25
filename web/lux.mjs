@@ -21,6 +21,7 @@ const faultCatalogueCode = 8003;
 const faultMediaErrorCode = 3;
 
 const audioTrackSize = 24;
+const themeRegistrationSize = 24;
 const videoTrackSize = 40;
 const styledRunSize = 56;
 const styledCueSize = 112;
@@ -1336,6 +1337,63 @@ export class LuxPlayer extends EventTarget {
     if (this.mediaOutput !== null) {
       applyMediaOutputSetting(this.mediaOutput, key, this.getSetting(key));
     }
+  }
+
+  registerTheme(bundle, options = {}) {
+    this.ensureLive();
+    const module = this.module;
+    if (typeof module._lux_theme_register !== "function") {
+      throw new LuxBindingError(3, "theme registration");
+    }
+    let bytes = null;
+    if (bundle instanceof ArrayBuffer) {
+      bytes = new Uint8Array(bundle);
+    } else if (ArrayBuffer.isView(bundle)) {
+      bytes = new Uint8Array(bundle.buffer, bundle.byteOffset, bundle.byteLength);
+    } else {
+      throw new TypeError("A theme bundle is an ArrayBuffer or a view of one");
+    }
+    const flags = (options.allowDowngrade ? 1 : 0) | (options.allowPublisherChange ? 2 : 0);
+    const status = withScratch(module, (scratch) => {
+      const data = scratch(bytes.length);
+      module.HEAPU8.set(bytes, data);
+      let digest = 0;
+      let digestSize = 0;
+      if (options.digest !== undefined) {
+        digestSize = module.lengthBytesUTF8(options.digest);
+        digest = scratch(digestSize + 1);
+        module.stringToUTF8(options.digest, digest, digestSize + 1);
+      }
+      const registration = scratch(themeRegistrationSize);
+      const registered = scratch(1);
+      module.HEAPU32.set([themeRegistrationSize, flags, data, bytes.length, digest, digestSize], registration >>> 2);
+      module.HEAPU8[registered] = 0;
+      return module._lux_theme_register(this.handle, registration, registered);
+    });
+    if (status !== 0 && status !== 3) {
+      check(module, status, "theme registration");
+    }
+    const report = this.getThemeReport();
+    if (report === null) {
+      throw new LuxBindingError(3, "theme registration");
+    }
+    return report;
+  }
+  getThemeReport() {
+    this.ensureLive();
+    if (typeof this.module._lux_theme_read_report !== "function") {
+      return null;
+    }
+    let text = "";
+    try {
+      text = readString(this.module, this.handle, "_lux_theme_read_report");
+    } catch (error) {
+      if (error instanceof LuxBindingError && error.status === 3) {
+        return null;
+      }
+      throw error;
+    }
+    return text === "" ? null : JSON.parse(text);
   }
 
   getError() {

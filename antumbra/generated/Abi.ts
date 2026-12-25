@@ -269,6 +269,11 @@ export enum LuxUiAdFlag {
   ProviderOwnsSkip = 4,
 }
 
+export enum LuxThemeRegistrationFlag {
+  AllowDowngrade = 1,
+  AllowPublisherChange = 2,
+}
+
 export enum LuxUiEffect {
   RequestPresentation = 0,
   BackToApp = 1,

@@ -2542,3 +2542,80 @@ test("generated setting kinds cover every web setting and nothing else", () => {
   assert.equal(settingKinds["network.cmcd.enabled"], "boolean");
   assert.equal(settingKinds["network.cmcd.mode"], "enum");
 });
+
+function themeModule(reports) {
+  const module = createSettingsModule();
+  module.registrations = [];
+  module._lux_theme_register = function (handle, registration, registered) {
+    const fields = this.HEAPU32.subarray(registration >>> 2, (registration >>> 2) + 6);
+    module.registrations.push({
+      structSize: fields[0],
+      flags: fields[1],
+      bundle: Array.from(this.HEAPU8.subarray(fields[2], fields[2] + fields[3])),
+      digest: fields[4] === 0 ? null : this.UTF8ToString(fields[4], fields[5])
+    });
+    const next = reports.shift();
+    module.report = next.report;
+    this.HEAPU8[registered] = next.registered ? 1 : 0;
+    return next.status;
+  };
+  module._lux_theme_read_report = function (handle, output, sizePointer) {
+    if (module.reportStatus !== undefined) return module.reportStatus;
+    const bytes = new TextEncoder().encode(module.report ?? "");
+    const capacity = this.HEAPU32[sizePointer >>> 2];
+    this.HEAPU32[sizePointer >>> 2] = bytes.length;
+    if (output === 0 || capacity < bytes.length) return bytes.length === 0 ? 0 : 4;
+    this.HEAPU8.set(bytes, output);
+    return 0;
+  };
+  return module;
+}
+
+test("a theme bundle is registered with its options and the report comes back parsed", () => {
+  const accepted = { operation: "registration", registered: true, version: "1.2.0", applied: false, id: "cat.example.theme.dusk", diagnostics: [] };
+  const refused = { ...accepted, registered: false, diagnostics: [{ severity: "error", rule: "theme.registry.digest", file: "theme.json", member: "", message: "no" }] };
+  const module = themeModule([
+    { status: 0, registered: true, report: JSON.stringify(accepted) },
+    { status: 0, registered: false, report: JSON.stringify(refused) },
+    { status: 0, registered: false, report: JSON.stringify(refused) }
+  ]);
+  const player = LuxPlayer.create(module);
+  const allocated = module.allocations.size;
+  assert.equal(player.getThemeReport(), null);
+  assert.deepEqual(player.registerTheme(new Uint8Array([1, 2, 3])), accepted);
+  const view = new Uint8Array([9, 4, 5, 6, 9]).subarray(1, 4);
+  assert.deepEqual(player.registerTheme(view.buffer.slice(1, 4), { digest: "ab12", allowDowngrade: true, allowPublisherChange: true }), refused);
+  assert.deepEqual(player.registerTheme(new DataView(view.buffer, 1, 3)), refused);
+  assert.deepEqual(module.registrations, [
+    { structSize: 24, flags: 0, bundle: [1, 2, 3], digest: null },
+    { structSize: 24, flags: 3, bundle: [4, 5, 6], digest: "ab12" },
+    { structSize: 24, flags: 0, bundle: [4, 5, 6], digest: null }
+  ]);
+  assert.deepEqual(player.getThemeReport(), refused);
+  assert.equal(module.allocations.size, allocated);
+  assert.throws(() => player.registerTheme("bundle"), TypeError);
+  player.dispose();
+});
+
+test("a build that cannot register themes says why or reports the status", () => {
+  const unavailable = { operation: "registration", registered: false, version: "", applied: false, id: "", diagnostics: [{ severity: "error", rule: "theme.registry.unavailable", file: "", member: "", message: "this build has no runtime theme loader" }] };
+  const module = themeModule([
+    { status: 3, registered: false, report: JSON.stringify(unavailable) },
+    { status: 1, registered: false, report: "" },
+    { status: 3, registered: false, report: "" }
+  ]);
+  const player = LuxPlayer.create(module);
+  assert.deepEqual(player.registerTheme(new Uint8Array([1])), unavailable);
+  assert.throws(() => player.registerTheme(new Uint8Array([1])), { status: 1 });
+  module.reportStatus = 3;
+  assert.equal(player.getThemeReport(), null);
+  assert.throws(() => player.registerTheme(new Uint8Array([1])), { status: 3 });
+  module.reportStatus = 2;
+  assert.throws(() => player.getThemeReport(), { status: 2 });
+  player.dispose();
+  const older = createSettingsModule();
+  const bare = LuxPlayer.create(older);
+  assert.equal(bare.getThemeReport(), null);
+  assert.throws(() => bare.registerTheme(new Uint8Array([1])), { status: 3 });
+  bare.dispose();
+});
