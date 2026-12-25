@@ -368,7 +368,7 @@ class FrameQueue final : public VideoFrameSource {
 
   void NotifyConsumed() const noexcept {
     if (recording_.consumed) {
-#ifdef __cpp_exceptions
+#ifndef __EMSCRIPTEN__
       try {
         recording_.consumed();
       } catch (...) {
@@ -421,7 +421,7 @@ class FrameQueue final : public VideoFrameSource {
   }
 
   [[nodiscard]] std::optional<int64_t> TryMonotonicMicros() const noexcept {
-#ifdef __cpp_exceptions
+#ifndef __EMSCRIPTEN__
     try {
       return recording_.monotonic_micros();
     } catch (...) {
