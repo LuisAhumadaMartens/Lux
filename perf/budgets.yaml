@@ -356,6 +356,32 @@ budgets:
     baseline: 82425
     baselined: "2026-12-23"
     limit: 164850
+  - id: bench-icon-atlas-build
+    title: Build the coverage atlas of the default icons at four pixels per unit
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:icon_atlas_benchmark:BuildDefaultIconAtlas/4
+    baseline: 668000
+    baselined: "2026-12-24"
+    limit: 4000000
+  - id: bench-icon-redraw-24-curve
+    title: Redraw a filled and stroked 24-curve icon part at four pixels per unit
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:icon_atlas_benchmark:RedrawMorphingPart/4
+    baseline: 231000
+    baselined: "2026-12-24"
+    limit: 500000
   - id: size-lux-cli-macos
     title: lux-cli executable, release preset, macOS arm64
     platform: desktop

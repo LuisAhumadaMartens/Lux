@@ -35,6 +35,7 @@ at all, so a metric cannot silently drop out of the file.
 | WASM linear memory and JavaScript heap while playing the HLS fixture | four | `ci`, through `tools/site/scripts/wasm-startup-report.mjs` |
 | WASM compile time and time to first frame on the desktop, mobile and TV browser profiles | four | `report`; the pull request report compares each change with its base |
 | Microbenchmarks for HLS and DASH parsing, demuxing, WebVTT and TTML, ABR, settings and ClearKey decryption | twelve | `device` |
+| Building the default icon atlas and redrawing a 24-curve icon part | two | `device` |
 | Instructions executed by the HLS and DASH manifest parsers, the MP4 and transport stream demuxers and the WebVTT and TTML parsers | eight | `ci`, in the parser instruction job |
 | Size of the `lux-cli` executable on macOS | one | `device` |
 | Time from `load()` to the first presented frame of a VOD clip on the reference Mac, cold and warm | two | `device` |
@@ -72,7 +73,7 @@ Collect the measurements for the `device` gate from a release build, then compar
 cmake --preset release
 cmake --build --preset release --target hls_parser_benchmark dash_mpd_parser_benchmark demux_benchmark \
   text_parser_benchmark abr_policy_benchmark settings_lookup_benchmark clear_key_decryption_benchmark \
-  ambient_gpu_benchmark playback_gpu_benchmark lux-cli
+  ambient_gpu_benchmark playback_gpu_benchmark icon_atlas_benchmark lux-cli
 python3 tools/perf/budgets.py collect all --build-dir build/release --output build/release/perf-values.json
 python3 tools/perf/budgets.py check --gate device --results build/release/perf-values.json
 ```
@@ -146,6 +147,22 @@ without.
 python3 tools/perf/budgets.py check-artifact-size size-android-aar \
   antumbra/android/core/build/outputs/aar/lux-core-release.aar
 ```
+
+### Icon atlas
+
+The two limits come from the desktop budgets of
+[ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md), not from twice the
+baseline: activating an embedded theme takes at most 4 ms with its icon atlas, and animation at most 0.5 ms of
+processor time a frame. Both benchmarks use four pixels per unit, the atlas of a display at twice the standard
+density. `icon_atlas_benchmark` also reports two and eight pixels per unit. On 2026-12-24, with a load average of about
+8 on the reference Mac, the atlas took 296, 668 and 1975 microseconds and the redraw 113, 231 and 474 microseconds at
+two, four and eight pixels per unit. Before stroked lines formed single rings, the same redraw took 896, 2784 and 6860
+microseconds. With a load average near 40 the redraw at eight pixels per unit exceeded 0.5 ms.
+
+The atlas budget covers the rasterising share of activation. `ActivateDefaultTheme` also resolves the `classic`
+theme from its folder files through `ThemeResolver`, as a theme loaded at run time would. It measured between 4.1 and
+5.9 ms from run to run, mostly spent creating the resolver. That can exceed 4 ms, and no budget gates it: an embedded
+theme is meant to arrive already resolved.
 
 ### Time to first frame
 
