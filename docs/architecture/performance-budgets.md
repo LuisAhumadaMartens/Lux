@@ -42,7 +42,7 @@ at all, so a metric cannot silently drop out of the file.
 | Dropped frames per minute, steady-state CPU and resident memory, and peak memory while playing the generated 1080p60 and 2160p30 profiles on the reference Mac | five | `device` |
 | Average time from `seeking` to `seeked` over ten seeks of the generated 1080p60 profile on the reference Mac | one | `device` |
 | Stalled time as a share of playing time while the generated 1080p60 profile streams over a shaped local link on the reference Mac | one | `device` |
-| GPU time that ambient fill adds to a 60 Hz frame in a 1080p and a 2160p box on the reference Mac | two | `device` |
+| GPU time that ambient fill adds to a 60 Hz frame in a 1080p and a 2160p box on the reference Mac, unfiltered and filtered | four | `device` |
 | Share of the time the GPU is busy while the Metal presenter shows 1080p60 video on the reference Mac | one | `device` |
 
 The limits of the WASM budgets are the checked-in values in `tools/wasm/size-budgets.json` and
@@ -278,7 +278,10 @@ A `gpu-time:<executable>:<benchmark>` source runs a Google Benchmark that report
 that counter, in nanoseconds. `ambient_gpu_benchmark`, built on macOS only, presents a letterboxed picture at
 60 frames per second through the Metal presenter, once with solid fill and once with ambient fill, and takes the GPU
 time of each command buffer from Metal. The counter is the 95th percentile with ambient fill less the median with solid
-fill, and the run also prints both medians. The benchmark fails if the fill was never drawn. The limit is the whole GPU
+fill, and the run also prints both medians. `AmbientFillGpuTime` measures the unfiltered copy and
+`AmbientFilterGpuTime` the heaviest filter stack a theme can name, a 25% blur with eight operations. The filter runs
+when the copy is sampled, ten times a second, which is one frame in six and therefore inside the 95th percentile. The
+benchmark fails if the fill was never drawn. The limit is the whole GPU
 budget of [ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
 10% of a 60 Hz frame or 1.7 ms, not a margin above the baseline, because the value rises with other GPU work on a shared
 Mac.

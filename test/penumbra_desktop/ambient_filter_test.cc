@@ -1,0 +1,204 @@
+#include "penumbra/desktop/video/ambient_filter.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "penumbra/desktop/video/ambient_fill.h"
+#include "penumbra/desktop/video/video_geometry.h"
+#include "penumbra/interface/port_types.h"
+
+namespace penumbra::desktop {
+namespace {
+
+constexpr VideoColour kBackdrop{
+    .red = 255, .green = 0, .blue = 51, .alpha = 255};
+
+PixelSize Size(int32_t width, int32_t height) {
+  return PixelSize{.width = width, .height = height};
+}
+
+VideoFilterStack Blur(float percent) {
+  VideoFilterStack stack;
+  stack.blur_percent = percent;
+  return stack;
+}
+
+VideoFilterStack Brightness(float amount) {
+  VideoFilterStack stack;
+  stack.operation_count = 1;
+  stack.operations.at(0) = {.kind = VideoFilterKind::kBrightness,
+                            .amount = amount};
+  return stack;
+}
+
+AmbientFilterStage StageOf(const AmbientFilterPass& pass) {
+  return static_cast<AmbientFilterStage>(
+      static_cast<int>(pass.uniforms.stage_values.at(0)));
+}
+
+size_t Count(const std::vector<AmbientFilterPass>& passes,
+             AmbientFilterStage stage) {
+  return static_cast<size_t>(
+      std::ranges::count_if(passes, [stage](const AmbientFilterPass& pass) {
+        return StageOf(pass) == stage;
+      }));
+}
+
+TEST(AmbientFilterTest, AnEmptyStackNeedsNoPass) {
+  EXPECT_FALSE(FiltersAmbient(VideoFilterStack{}));
+  EXPECT_TRUE(PlanAmbientFilter(VideoFilterStack{}, kBackdrop, Size(256, 144),
+                                Size(1920, 1080))
+                  .empty());
+}
+
+TEST(AmbientFilterTest, ColourOperationsShareOnePassAtTheWorkingSize) {
+  VideoFilterStack stack = Brightness(0.5F);
+  stack.operation_count = 2;
+  stack.operations.at(1) = {
+      .kind = VideoFilterKind::kTint,
+      .amount = 0.25F,
+      .colour = {.red = 0, .green = 255, .blue = 0, .alpha = 255}};
+  const std::vector<AmbientFilterPass> passes =
+      PlanAmbientFilter(stack, kBackdrop, Size(256, 144), Size(1920, 1080));
+  ASSERT_EQ(passes.size(), 1U);
+  EXPECT_EQ(StageOf(passes.front()), AmbientFilterStage::kColour);
+  EXPECT_EQ(passes.front().size, Size(256, 144));
+  const AmbientFilterUniforms& uniforms = passes.front().uniforms;
+  EXPECT_EQ(uniforms.extent.at(0), 256.0F);
+  EXPECT_EQ(uniforms.extent.at(1), 144.0F);
+  EXPECT_EQ(uniforms.extent.at(2), 2.0F);
+  EXPECT_EQ(uniforms.backdrop.at(0), 1.0F);
+  EXPECT_FLOAT_EQ(uniforms.backdrop.at(2), 0.2F);
+  EXPECT_EQ(uniforms.operations.at(0).at(0),
+            static_cast<float>(VideoFilterKind::kBrightness));
+  EXPECT_EQ(uniforms.operations.at(0).at(1), 0.5F);
+  EXPECT_EQ(uniforms.operations.at(1).at(0),
+            static_cast<float>(VideoFilterKind::kTint));
+  EXPECT_EQ(uniforms.tints.at(1).at(1), 1.0F);
+}
+
+TEST(AmbientFilterTest, NeverReadsPastTheFixedOperationList) {
+  VideoFilterStack stack;
+  stack.operation_count = 200;
+  EXPECT_EQ(
+      AmbientColourPass(stack, kBackdrop, Size(1, 1)).uniforms.extent.at(2),
+      static_cast<float>(kMaxVideoFilterOperations));
+}
+
+TEST(AmbientFilterTest, AWideBlurRunsDownsampledThenReturnsToTheWorkingSize) {
+  const std::vector<AmbientFilterPass> passes = PlanAmbientFilter(
+      Blur(10.0F), kBackdrop, Size(256, 144), Size(1920, 1080));
+  ASSERT_EQ(passes.size(), 5U);
+  EXPECT_EQ(StageOf(passes.at(0)), AmbientFilterStage::kResample);
+  EXPECT_EQ(passes.at(0).size, Size(128, 72));
+  EXPECT_EQ(StageOf(passes.at(1)), AmbientFilterStage::kResample);
+  EXPECT_EQ(passes.at(1).size, Size(64, 36));
+  EXPECT_EQ(StageOf(passes.at(2)), AmbientFilterStage::kBlur);
+  EXPECT_FLOAT_EQ(passes.at(2).uniforms.stage_values.at(1), 3.6F);
+  EXPECT_FLOAT_EQ(passes.at(2).uniforms.stage_values.at(2), 1.0F / 64.0F);
+  EXPECT_EQ(passes.at(2).uniforms.stage_values.at(3), 0.0F);
+  EXPECT_EQ(passes.at(2).uniforms.extent.at(3), 11.0F);
+  EXPECT_EQ(StageOf(passes.at(3)), AmbientFilterStage::kBlur);
+  EXPECT_EQ(passes.at(3).uniforms.stage_values.at(2), 0.0F);
+  EXPECT_FLOAT_EQ(passes.at(3).uniforms.stage_values.at(3), 1.0F / 36.0F);
+  EXPECT_EQ(StageOf(passes.at(4)), AmbientFilterStage::kColour);
+  EXPECT_EQ(passes.at(4).size, Size(256, 144));
+}
+
+TEST(AmbientFilterTest, TheBlurIsMeasuredInBoxPixelsOnEachAxis) {
+  const std::vector<AmbientFilterPass> passes = PlanAmbientFilter(
+      Blur(1.0F), kBackdrop, Size(256, 128), Size(1024, 1024));
+  ASSERT_EQ(Count(passes, AmbientFilterStage::kResample), 0U);
+  ASSERT_EQ(Count(passes, AmbientFilterStage::kBlur), 2U);
+  EXPECT_FLOAT_EQ(passes.at(0).uniforms.stage_values.at(1), 2.56F);
+  EXPECT_FLOAT_EQ(passes.at(1).uniforms.stage_values.at(1), 1.28F);
+}
+
+TEST(AmbientFilterTest, ABlurBelowATexelIsNotDrawn) {
+  const std::vector<AmbientFilterPass> passes = PlanAmbientFilter(
+      Blur(0.1F), kBackdrop, Size(256, 144), Size(1920, 1080));
+  ASSERT_EQ(passes.size(), 1U);
+  EXPECT_EQ(StageOf(passes.front()), AmbientFilterStage::kColour);
+}
+
+TEST(AmbientFilterTest, EveryPlanStaysWithinTheWorkingImageAndThePassLimit) {
+  for (const PixelSize box :
+       {Size(1, 1), Size(1, 8192), Size(8192, 1), Size(8192, 8192),
+        Size(7680, 4320), Size(320, 180)}) {
+    const PixelSize working = AmbientWorkingSize(box);
+    const std::vector<AmbientFilterPass> passes =
+        PlanAmbientFilter(Blur(25.0F), kBackdrop, working, box);
+    ASSERT_FALSE(passes.empty());
+    EXPECT_LT(passes.size(), kAmbientMaxFilterPasses);
+    for (const AmbientFilterPass& pass : passes) {
+      EXPECT_GE(pass.size.width, 1);
+      EXPECT_GE(pass.size.height, 1);
+      EXPECT_LE(pass.size.width, working.width);
+      EXPECT_LE(pass.size.height, working.height);
+      if (StageOf(pass) == AmbientFilterStage::kBlur) {
+        EXPECT_LE(pass.uniforms.stage_values.at(1), kAmbientMaxBlurSigma);
+        EXPECT_GE(pass.uniforms.stage_values.at(1), kAmbientMinBlurSigma);
+      }
+    }
+  }
+}
+
+class AmbientRefilterTest : public ::testing::Test {
+ protected:
+  AmbientPlan Advance(const VideoFilterStack& filter, VideoColour colour,
+                      bool new_frame = false) {
+    AmbientPresentation presentation;
+    presentation.requested = true;
+    presentation.source = 1;
+    presentation.new_frame = new_frame;
+    presentation.box = Size(320, 180);
+    presentation.filter = filter;
+    presentation.colour = colour;
+    return fill_.Advance(presentation);
+  }
+
+  void Settle() { now_ns_ += 2 * kAmbientFadeInNs; }
+
+  int64_t now_ns_ = 0;
+  AmbientFill fill_{AmbientFillOptions{.conditions = {},
+                                       .clock_ns = [this] { return now_ns_; }}};
+};
+
+TEST_F(AmbientRefilterTest, AChangedStackSamplesThePausedPictureAgain) {
+  ASSERT_TRUE(Advance(Brightness(0.5F), kBackdrop, true).sample.has_value());
+  Settle();
+  EXPECT_FALSE(Advance(Brightness(0.5F), kBackdrop).sample.has_value());
+  Settle();
+  const AmbientPlan changed = Advance(Brightness(0.75F), kBackdrop);
+  EXPECT_TRUE(changed.sample.has_value());
+  EXPECT_TRUE(changed.under.has_value());
+  Settle();
+  EXPECT_TRUE(Advance(VideoFilterStack{}, kBackdrop).sample.has_value());
+}
+
+TEST_F(AmbientRefilterTest, AChangeDuringAFadeWaitsForTheFadeToEnd) {
+  ASSERT_TRUE(Advance(Brightness(0.5F), kBackdrop, true).sample.has_value());
+  const AmbientPlan during = Advance(Brightness(0.75F), kBackdrop);
+  EXPECT_FALSE(during.sample.has_value());
+  EXPECT_TRUE(during.pending);
+  Settle();
+  EXPECT_TRUE(Advance(Brightness(0.75F), kBackdrop).sample.has_value());
+}
+
+TEST_F(AmbientRefilterTest, TheFillColourOnlyMattersToAFilteredPicture) {
+  const VideoColour other{.red = 0, .green = 0, .blue = 0, .alpha = 255};
+  ASSERT_TRUE(Advance(VideoFilterStack{}, kBackdrop, true).sample.has_value());
+  Settle();
+  EXPECT_FALSE(Advance(VideoFilterStack{}, other).sample.has_value());
+  Settle();
+  EXPECT_TRUE(Advance(Brightness(0.5F), other).sample.has_value());
+  Settle();
+  EXPECT_TRUE(Advance(Brightness(0.5F), kBackdrop).sample.has_value());
+}
+
+}
+}

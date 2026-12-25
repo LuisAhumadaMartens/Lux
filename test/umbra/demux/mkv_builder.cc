@@ -196,6 +196,9 @@ Bytes TrackEntry(const MkvTrackSpec& track) {
   writer.Add(UintElement(0x73C5, track.number));
   writer.Add(UintElement(kIdTrackType, TrackType(track.codec)));
   writer.Add(StringElement(kIdCodecId, CodecIdOf(track.codec)));
+  if (!track.language.empty()) {
+    writer.Add(StringElement(0x22B59C, track.language));
+  }
   const Bytes private_data = CodecPrivate(track);
   if (!private_data.empty()) {
     writer.Add(Element(kIdCodecPrivate, private_data));

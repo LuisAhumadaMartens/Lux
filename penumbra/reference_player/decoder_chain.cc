@@ -55,6 +55,18 @@ absl::Status Wrap(absl::StatusCode code, std::string_view message,
   return status;
 }
 
+bool IsRefusal(const absl::Status& status) {
+  return status.code() == absl::StatusCode::kUnimplemented;
+}
+
+absl::Status ExhaustedStatus(const absl::Status& cause) {
+  if (IsRefusal(cause)) {
+    return Wrap(absl::StatusCode::kUnimplemented,
+                "no decoder accepted the stream configuration", cause);
+  }
+  return Wrap(absl::StatusCode::kInternal, "every decoder failed", cause);
+}
+
 bool HasConfigChange(const EncodedSample& sample) {
   return sample.config_change != nullptr;
 }
@@ -119,7 +131,6 @@ class DecoderChainCore : public std::enable_shared_from_this<DecoderChainCore> {
   void DiscardPending();
   void HandleError(const PortError& error);
   void FailFatally(absl::Status status);
-  absl::Status ExhaustedStatus(const absl::Status& cause) const;
 
   DecoderChainConfig config_;
   std::vector<DecoderCandidate> candidates_;
@@ -148,7 +159,6 @@ class DecoderChainCore : public std::enable_shared_from_this<DecoderChainCore> {
   bool eos_requested_ = false;
   bool eos_sent_ = false;
   bool downstream_outstanding_ = false;
-  bool any_decoder_started_ = false;
   size_t granted_max_ = 0;
   size_t decoder_grant_ = 0;
   FlushAction flush_action_ = FlushAction::kNone;
@@ -308,7 +318,6 @@ void DecoderChainCore::Install(std::unique_ptr<Decoder> decoder, size_t index,
   decoder_grant_ = 0;
   eos_sent_ = false;
   flush_action_ = FlushAction::kNone;
-  any_decoder_started_ = true;
   pending_ = retained_;
 }
 
@@ -328,16 +337,6 @@ void DecoderChainCore::RetryRetired() {
   std::erase_if(retiring_, [](const std::unique_ptr<Decoder>& decoder) {
     return decoder->Stop().ok();
   });
-}
-
-absl::Status DecoderChainCore::ExhaustedStatus(
-    const absl::Status& cause) const {
-  if (!any_decoder_started_ &&
-      cause.code() == absl::StatusCode::kUnimplemented) {
-    return Wrap(absl::StatusCode::kUnimplemented,
-                "no decoder accepted the stream configuration", cause);
-  }
-  return Wrap(absl::StatusCode::kInternal, "every decoder failed", cause);
 }
 
 void DecoderChainCore::EmitFallback(DecoderFallbackEvent event) {
@@ -436,9 +435,13 @@ void DecoderChainCore::Deliver(DecoderEvent event) {
 }
 
 void DecoderChainCore::DeliverError(absl::Status status, RecoveryHint hint) {
+  const PortErrorCategory category =
+      hint == RecoveryHint::kFatal && IsRefusal(status)
+          ? PortErrorCategory::kCapability
+          : PortErrorCategory::kDecode;
   Deliver({.ticket = ticket_,
            .detail = PortError{.status = std::move(status),
-                               .category = PortErrorCategory::kDecode,
+                               .category = category,
                                .recovery = hint}});
 }
 
@@ -475,7 +478,8 @@ void DecoderChainCore::HandleError(const PortError& error) {
     return;
   }
   if (!config_.settings.fallback_enabled) {
-    FailFatally(Wrap(absl::StatusCode::kInternal,
+    FailFatally(Wrap(IsRefusal(error.status) ? absl::StatusCode::kUnimplemented
+                                             : absl::StatusCode::kInternal,
                      "decoder failed before its first output", error.status));
     return;
   }
@@ -742,6 +746,11 @@ absl::Status DecoderChainCore::Flush(SeekTicket ticket) {
   if (!status.ok()) {
     failed_ = true;
     fatal_status_ = status;
+    Defer([status](DecoderChainCore& core) {
+      if (!core.stopped_) {
+        core.DeliverError(status, RecoveryHint::kFatal);
+      }
+    });
   }
   return status;
 }
