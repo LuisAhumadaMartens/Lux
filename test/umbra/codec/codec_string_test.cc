@@ -207,12 +207,25 @@ TEST(CodecStringTest, DolbyVisionMapsToItsBaseLayer) {
   EXPECT_FALSE(ParseCodecString("dvh1.5.06").ok());
 }
 
+TEST(CodecStringTest, ReadsBareVp9AsTheBaselineProfile) {
+  const absl::StatusOr<CodecDescription> bare = ParseCodecString("vp9");
+  ASSERT_TRUE(bare.ok()) << bare.status();
+  EXPECT_EQ(*bare, *ParseCodecString("vp09.00.10.08"));
+  EXPECT_EQ(CodecIdOf(*bare), penumbra::CodecId::kVp9);
+  EXPECT_EQ(FormatCodecString(*bare), "vp09.00.10.08");
+
+  const auto list = ParseCodecList("vp9, opus");
+  ASSERT_TRUE(list.ok()) << list.status();
+  ASSERT_EQ(list->size(), 2U);
+  EXPECT_EQ((*list)[0], *bare);
+}
+
 TEST(CodecStringTest, RejectsMalformedStrings) {
   for (const std::string_view text :
        {"", ".", "avc1", "avc1.", "avc1.64002", "avc1.64002g", "avc1.640020.1",
         "hvc1", "hvc1.1.6", "hvc1.1.6.X93", "hvc1.32.6.L93",
         "hvc1.1.6.L93.B0.0.0.0.0.0.0", "hvc1.1.123456789.L93", "opus.1",
-        "ac-3.1", "vp09"}) {
+        "ac-3.1", "vp09", "vp9.0", "vp9.00.10.08"}) {
     EXPECT_FALSE(ParseCodecString(text).ok()) << text;
   }
   EXPECT_EQ(ParseCodecString("unknown").status().code(),
