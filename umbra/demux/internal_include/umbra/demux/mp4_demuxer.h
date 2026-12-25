@@ -100,6 +100,7 @@ class Mp4Demuxer final : public Demuxer {
   absl::Status BuildTracks(Movie movie);
   void AnnounceMovie();
   void ApplyFragment(Fragment fragment);
+  void IndexFragment(uint64_t start);
   void ScheduleSamples(uint64_t first_offset, uint64_t box_end);
   void RestoreMoovSamples();
   [[nodiscard]] bool MoovHoldsFirstFragment() const;
@@ -141,6 +142,7 @@ class Mp4Demuxer final : public Demuxer {
   uint32_t next_metadata_stream_id_ = 1;
   std::map<int64_t, IndexedSeekPoint> index_points_;
   std::optional<uint32_t> index_reference_id_;
+  std::shared_ptr<std::vector<IndexedSeekPoint>> fragment_points_;
   int64_t index_end_micros_ = 0;
   uint64_t moov_end_offset_ = 0;
 };
