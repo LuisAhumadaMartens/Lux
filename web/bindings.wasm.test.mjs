@@ -10,6 +10,7 @@ import { validateSection } from "./lux_ui_schema.mjs";
 
 const { default: createModule } = await import(pathToFileURL(process.argv[2]));
 const module = await createModule();
+const runtimeThemeLoader = process.argv[3] === "1";
 assert.doesNotThrow(() => module._lux_web_codec_event(1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0));
 assert.doesNotThrow(() => module._lux_web_canvas_event(1, 0, 0, 0));
 const baseline = LuxPlayer.instances.size;
@@ -523,6 +524,37 @@ assert.equal(LuxPlayer.instances.size, baseline);
   assert.throws(() => ui.dispatch("PLAY"), { status: 2 });
   assert.doesNotThrow(() => ui.dispose());
   assert.equal(module._lux_ui_destroy(ui.handle), 2);
+}
+
+{
+  const player = LuxPlayer.create(module);
+  assert.equal(player.getThemeReport(), null);
+  const refused = player.registerTheme(new Uint8Array([1, 2, 3]), { digest: "00", allowDowngrade: true });
+  assert.equal(refused.operation, "registration");
+  assert.equal(refused.registered, false);
+  assert.equal(refused.applied, false);
+  assert.deepEqual(refused.diagnostics.map(({ severity, rule }) => [severity, rule]), [["error", runtimeThemeLoader ? "theme.registry.digest" : "theme.registry.unavailable"]]);
+  assert.deepEqual(player.getThemeReport(), refused);
+  assert.throws(() => player.registerTheme(new Uint8Array(0)), { status: 1 });
+  const ui = LuxUi.create(player, { layout: "desktop", drawsThemeLayout: true, requestFrame: null });
+  ui.takeFrame();
+  const { diagnostics: first, ...created } = player.getThemeReport();
+  assert.deepEqual(created, { operation: "selection", applied: true, id: "cat.lux.theme.classic" });
+  assert.ok(first.every(({ severity }) => severity === "warning"));
+  player.setSetting("ui.theme.id", "cat.lux.theme.edge");
+  const { diagnostics: second, ...switched } = player.getThemeReport();
+  assert.deepEqual(switched, { operation: "selection", applied: true, id: "cat.lux.theme.edge" });
+  assert.ok(second.every(({ severity }) => severity === "warning"));
+  assert.notEqual(ui.takeFrame().changed, 0);
+  player.setSetting("ui.theme.id", "cat.example.theme.nowhere");
+  const missing = player.getThemeReport();
+  assert.equal(missing.applied, false);
+  assert.equal(missing.id, "cat.example.theme.nowhere");
+  assert.ok(missing.diagnostics.some(({ severity }) => severity === "error"));
+  player.setSetting("ui.theme.id", "cat.lux.theme.classic");
+  assert.equal(player.getThemeReport().applied, true);
+  ui.dispose();
+  player.dispose();
 }
 
 assert.equal(LuxPlayer.instances.size, baseline);

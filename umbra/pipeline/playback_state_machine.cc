@@ -1174,6 +1174,7 @@ void PlaybackStateMachine::AbortAndReset() {
   url_audio_choice_.reset();
   url_text_choice_.reset();
   url_rate_gap_.reset();
+  reported_url_gaps_.clear();
   output_conditions_.Reset();
   ReportOutputConditions();
   ReportRenditionCap(std::nullopt);
@@ -2172,6 +2173,20 @@ penumbra::PlaybackControl* PlaybackStateMachine::Control() const {
   return player_.get();
 }
 
+void PlaybackStateMachine::ReportUrlGap(base::ErrorDetail detail) {
+  assert(sequence_.CalledOnValidSequence());
+  if (shut_down_ || !url_source_.has_value()) {
+    return;
+  }
+  if (network_ == NetworkState::kNoSource) {
+    url_source_->load_gaps.push_back(std::move(detail));
+    return;
+  }
+  if (reported_url_gaps_.insert(detail.context).second) {
+    RaiseUrlGap(std::move(detail));
+  }
+}
+
 void PlaybackStateMachine::RaiseUrlGap(base::ErrorDetail detail) {
   Fire(MediaEventType::kWarning, std::move(detail));
 }
@@ -2223,10 +2238,10 @@ void PlaybackStateMachine::SelectUrlResource() {
   network_ = NetworkState::kLoading;
   Fire(MediaEventType::kLoadStart);
   if (url_source_.has_value()) {
-    std::vector<base::ErrorDetail> gaps = std::move(url_source_->setting_gaps);
-    url_source_->setting_gaps.clear();
+    std::vector<base::ErrorDetail> gaps = std::move(url_source_->load_gaps);
+    url_source_->load_gaps.clear();
     for (base::ErrorDetail& gap : gaps) {
-      RaiseUrlGap(std::move(gap));
+      ReportUrlGap(std::move(gap));
     }
   }
   if (preload_ == player::Preload::kNone && !autoplay_ && paused_) {

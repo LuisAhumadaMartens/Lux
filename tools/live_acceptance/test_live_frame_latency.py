@@ -1,4 +1,8 @@
 import contextlib
+import datetime
+import functools
+import http.client
+import http.server
 import pathlib
 import subprocess
 import tempfile
@@ -8,9 +12,11 @@ from unittest.mock import Mock, patch
 
 from live_acceptance import CheckFailed
 from live_frame_latency import (HEIGHT, LL_HLS_LATENCY_URL, LL_HLS_PUBLISH_URL, RTMP_LATENCY_URL,
-                                STREAM, WIDTH, check_live_playback, check_low_latency_playback,
-                                check_rtmp_playback, check_udp_playback, frame_latencies,
-                                ll_hls_origin, rtmp_origin, stamped_frame, wait_for_playlist)
+                                STREAM, WIDTH, LowLatencyDashHandler, check_chunked_delivery,
+                                check_live_playback, check_low_latency_playback,
+                                check_rtmp_playback, check_udp_playback, find_segment,
+                                frame_latencies, growing_file, ll_dash_output, ll_hls_origin,
+                                rtmp_origin, stamped_frame, wait_for_playlist)
 
 
 def presented(frame, time):
@@ -166,6 +172,143 @@ class LowLatencyOriginTest(unittest.TestCase):
         self.assertIn("mediamtx_ll.yml", serve)
         for address in (publish, play[0]):
             self.assertIn(f"/dev/tcp/{address.replace(':', '/')}", serve)
+
+
+class ScriptedEncoder:
+    def __init__(self, *steps):
+        self.steps = list(steps)
+
+    def wait(self, _interval):
+        if not self.steps:
+            return True
+        self.steps.pop(0)()
+        return False
+
+
+def append(path, data):
+    with path.open("ab") as output:
+        output.write(data)
+
+
+class GrowingSegmentTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = pathlib.Path(temporary.name)
+        self.complete = self.directory / "chunk-stream0-00001.m4s"
+        self.partial = self.directory / "chunk-stream0-00001.m4s.tmp"
+
+    def test_a_finished_segment_wins_over_its_temporary_file(self):
+        self.assertIsNone(find_segment(self.directory, self.complete.name))
+        self.partial.write_bytes(b"a")
+        self.assertEqual(find_segment(self.directory, self.complete.name), self.partial)
+        self.complete.write_bytes(b"ab")
+        self.assertEqual(find_segment(self.directory, self.complete.name), self.complete)
+
+    def test_follows_every_write_until_the_encoder_renames_the_file(self):
+        self.partial.write_bytes(b"one")
+
+        def finish():
+            append(self.partial, b"three")
+            self.partial.rename(self.complete)
+
+        encoder = ScriptedEncoder(lambda: append(self.partial, b"two"), finish)
+        with self.partial.open("rb") as source:
+            pieces = list(growing_file(source, self.partial, encoder))
+        self.assertEqual(pieces, [b"one", b"two", b"three"])
+
+    def test_gives_up_on_a_segment_the_encoder_never_completes(self):
+        self.partial.write_bytes(b"one")
+        with self.partial.open("rb") as source, \
+                self.assertRaisesRegex(TimeoutError, "was not completed"):
+            list(growing_file(source, self.partial, ScriptedEncoder()))
+
+
+class LowLatencyDashOriginTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = pathlib.Path(temporary.name)
+        self.deliveries = []
+        self.encoder = ScriptedEncoder()
+        handler = functools.partial(LowLatencyDashHandler, directory=self.directory,
+                                    deliveries=self.deliveries, stop=self.encoder)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        self.port = server.server_port
+
+    def get(self, path):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        self.addCleanup(connection.close)
+        connection.request("GET", path)
+        response = connection.getresponse()
+        return response, response.read()
+
+    def test_streams_a_segment_while_it_is_being_written(self):
+        partial = self.directory / "chunk-stream0-00002.m4s.tmp"
+        complete = self.directory / "chunk-stream0-00002.m4s"
+        partial.write_bytes(b"first")
+
+        def finish():
+            append(partial, b"last")
+            partial.rename(complete)
+
+        self.encoder.steps = [finish]
+        response, body = self.get(f"/{complete.name}")
+        self.assertEqual((response.status, body), (200, b"firstlast"))
+        self.assertEqual(response.getheader("Transfer-Encoding"), "chunked")
+        response, body = self.get(f"/{complete.name}")
+        self.assertEqual((response.status, body), (200, b"firstlast"))
+        self.assertEqual(self.deliveries, [{"segment": complete.name, "in_progress": True},
+                                           {"segment": complete.name, "in_progress": False}])
+
+    def test_holds_a_request_until_the_encoder_opens_the_segment(self):
+        complete = self.directory / "chunk-stream0-00003.m4s"
+        self.encoder.steps = [lambda: complete.write_bytes(b"late")]
+        response, body = self.get(f"/{complete.name}")
+        self.assertEqual((response.status, body), (200, b"late"))
+
+    def test_refuses_a_segment_that_never_appears(self):
+        response, _ = self.get("/chunk-stream0-00009.m4s")
+        self.assertEqual(response.status, 404)
+        self.assertEqual(self.deliveries, [])
+
+    def test_serves_the_manifest_and_a_utc_time(self):
+        (self.directory / "live.mpd").write_bytes(b"<MPD/>")
+        response, body = self.get("/live.mpd")
+        self.assertEqual((response.status, body), (200, b"<MPD/>"))
+        response, body = self.get("/time")
+        self.assertEqual(response.status, 200)
+        text = body.decode()
+        self.assertTrue(text.endswith("Z"), text)
+        self.assertIsNotNone(datetime.datetime.fromisoformat(text).tzinfo)
+
+
+class LowLatencyDashEvidenceTest(unittest.TestCase):
+    def deliveries(self, prefix, count, in_progress=True):
+        return [{"segment": f"{prefix}{number:05d}.m4s", "in_progress": in_progress}
+                for number in range(count)]
+
+    def test_asks_ffmpeg_for_chunked_low_latency_segments(self):
+        output = ll_dash_output(pathlib.Path("live.mpd"), "http://127.0.0.1:1/time")
+        for option, value in (("-ldash", "1"), ("-streaming", "1"), ("-frag_duration", "0.2"),
+                              ("-utc_timing_url", "http://127.0.0.1:1/time")):
+            self.assertEqual(output[output.index(option) + 1], value)
+        self.assertEqual(output[-1], "live.mpd")
+
+    def test_accepts_video_fetched_while_it_was_being_written(self):
+        check_chunked_delivery(self.deliveries("chunk-stream0-", 5))
+
+    def test_rejects_finished_or_audio_only_partial_segments(self):
+        deliveries = (self.deliveries("chunk-stream0-", 4)
+                      + self.deliveries("chunk-stream0-", 9, in_progress=False)
+                      + self.deliveries("chunk-stream1-", 9))
+        with self.assertRaisesRegex(CheckFailed, "only 4 video segments"):
+            check_chunked_delivery(deliveries)
 
 
 class RtmpOriginTest(unittest.TestCase):

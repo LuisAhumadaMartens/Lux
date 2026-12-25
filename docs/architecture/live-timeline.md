@@ -44,7 +44,7 @@ longest last segment among the resolved tracks when the MPD omits it. The source
 and from a timer that fires once per edge step (at least every 500 ms, and every 2 s when the step is unknown),
 because the window also moves when no refresh arrives. Before it publishes, each tick extends an open DASH series to
 the current availability window, so a stream without `minimumUpdatePeriod` keeps growing, as [live DASH](dash-live.md)
-describes.
+describes. The extra wake that finds an early available segment does not publish.
 
 A timeline equal to the last published one is not sent again.
 

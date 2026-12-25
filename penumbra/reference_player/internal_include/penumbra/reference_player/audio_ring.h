@@ -91,7 +91,7 @@ class AudioRing final : public AudioSource {
   size_t capacity_frames_;
   size_t fade_frames_;
   std::function<int64_t()> monotonic_micros_;
-  std::vector<float> samples_;
+  std::vector<std::atomic<float>> samples_;
   std::vector<Segment> segments_;
   AudioRecording recording_;
 
