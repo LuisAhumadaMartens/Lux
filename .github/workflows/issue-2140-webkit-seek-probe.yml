@@ -63,6 +63,7 @@ jobs:
             failed=0
             clock=0
             frames=0
+            startup=0
             other=0
             cp "$RUNNER_TEMP/driver.$version.mjs" "$driver"
             for run in $(seq 1 "$count"); do
@@ -76,26 +77,28 @@ jobs:
                   clock=$((clock + 1))
                 elif grep -q 'C3 failed' "$log"; then
                   frames=$((frames + 1))
+                elif grep -q 'Error: playback:' "$log"; then
+                  startup=$((startup + 1))
                 else
                   other=$((other + 1))
                 fi
                 echo "::group::$name run $run failed"
-                sed -n '/failing tests/,$p' "$log" | cut -c1-700 | sed -n '1,70p'
+                sed -n '/failing tests/,$p' "$log" | cut -c1-1500 | sed -n '1,70p'
                 echo "::endgroup::"
               fi
             done
-            line="$name: $passed passed, $failed failed of $count (element clock off at seeked: $clock, C3: $frames, other: $other)"
+            line="$name: $passed passed, $failed failed of $count (element clock off at seeked: $clock, C3: $frames, playback did not start: $startup, other: $other)"
             echo "$line"
             echo "$line" >> "$GITHUB_STEP_SUMMARY"
           }
           phase old-idle old 40
-          phase new-idle new 40
+          phase new-idle new 80
           load 2
           phase old-two-busy-loops old 60
-          phase new-two-busy-loops new 60
+          phase new-two-busy-loops new 100
           unload
           load 4
           phase old-four-busy-loops old 30
-          phase new-four-busy-loops new 30
+          phase new-four-busy-loops new 50
           unload
           cp "$RUNNER_TEMP/driver.new.mjs" "$driver"
