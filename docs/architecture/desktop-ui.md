@@ -43,7 +43,8 @@ platform headers. It is built when
 ## Draw list
 
 The draw list is backend-neutral. Its primitives are rounded rectangles with an optional border, coverage icons, glyphs
-and push and pop of a clip rectangle. Coordinates are logical pixels; the overlay builder multiplies by the window's pixel
+push and pop of a clip rectangle, and push and pop of a motion (a transform and an opacity for what is drawn between
+them). An icon command may carry a reshaped drawing. Coordinates are logical pixels; the overlay builder multiplies by the window's pixel
 density. `DrawList::Describe()` prints it as text, which the tests use for determinism.
 
 Images are in ADR-0030's list of primitives but M1 draws none, so there is no image command yet.
@@ -121,6 +122,49 @@ for an animated part and uploads only that rectangle. A theme that lacks an icon
 stays in use. The fragment shader reads the coverage directly. `IconFromToken` maps the ViewModel's `icon_token`
 strings to atlas cells and falls back to a dot. The source paths, generated platform assets and
 verification are described in [shared icons](shared-icons.md).
+
+## Theme animations
+
+The renderer plays the transitions and loops that the active theme resolves for each animation slot of
+[ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md). The ViewModel decides what
+starts, in which direction and whether it jumps to its end. The renderer only evaluates the tracks for the frame it is
+drawing, from the time the start carries, so a late frame skips ahead instead of slowing the animation down.
+
+- **Slots.** `DesktopUi::SetTheme` decodes the theme's animations, icons and decorations and writes `animated_slots` and
+  `reduced_animation_slots` into the driver's configuration, so the driver publishes starts only for slots the theme
+  animates. A change of the system motion preference selects the theme again.
+- **State.** `ThemeAnimator` keeps the running transitions and the loop. A start with `at_end` set, or the `give_way`
+  flag, drops the transition, so the same frame shows the end state. So does a start issued for one motion preference
+  that arrives after the renderer has installed the tracks of the other.
+- **Moving a whole target.** Opacity, translation, scale and rotation of a region, the items, an icon, the knob or the
+  track are applied to the finished vertices. Nothing is rasterised again, and layout boxes, hit targets and focus
+  rings do not move.
+- **Reshaping a drawing.** Morphs, trims, dash offsets, clips, gradient stops and the motion of one part of an icon
+  change the drawing. `PoseShape` builds the posed SVG and the overlay builder rasterises it into one of 16 spare cells
+  of the icon atlas. When a frame needs more, an icon whose layers do not all fit is drawn at rest and a decoration
+  that does not fit is left out.
+- **Colour.** A `fill` or `stroke` track recolours only that paint. A drawing with several colours is split into layers
+  that keep its paint order.
+- **Sources.** The reserved `from` and `to` sources are the icons the start names, exchanged when it plays backwards. A
+  start that names none takes the slot's own icons.
+- **Ads.** No seek feedback is drawn during an ad, and controls that are moving are clipped to the ad band.
+- **Controls.** A theme that animates `controls.show` or `controls.hide` replaces the built-in fade for that direction.
+  A region the animation does not target appears at once.
+- **Spinner and seek.** A `loading` or `buffering` loop draws the theme's spinner icon in place of the dots. A `seek`
+  animation draws the seek icon and its decorations over the video, a quarter of the width from the side it seeks
+  towards.
+
+Three parts of the format have no effect on desktop yet. No time preview is drawn, so `preview` tracks do nothing. The
+atlas holds coverage only, so a `stop_color` track changes the stop's opacity and not its colour. The desktop window
+reports no late frames, low memory, power saving or thermal pressure, so animations do not give way on their own.
+
+`theme_animation_benchmark` measures one frame with twelve animating icons; see
+[performance budgets](performance-budgets.md#theme-animation).
+
+The desktop tests read the [animation reference vectors](theme-bundle.md#reference-vectors) and compare the sampler
+with every entry. They also put that section into the `edge` theme and, for every slot, draw it playing, skipped,
+giving way part of the way through and with reduced motion. A captions button registered by the test stands in for
+`captionsToggle`, because the default controls have none.
 
 ## Shaders
 
@@ -446,8 +490,8 @@ to right. Non-desktop outputs are catalogue data only; their runtime formatting 
 
 | Target | Covers |
 |--------|--------|
-| `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), the publisher (one update per change, each announcement once, requests resolved against the published tree), on macOS the NSAccessibility elements (roles, values, frames, actions as requests, removal and teardown), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, mirrored controls and slider coordinates, token density), the rows of each example theme layout, the time modes, theme and layout fallbacks, the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism and the extrapolated playhead at 144 Hz. No GPU |
-| `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; the two-row television, inline, edge and hybrid layouts; a token override; reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
+| `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), the publisher (one update per change, each announcement once, requests resolved against the published tree), on macOS the NSAccessibility elements (roles, values, frames, actions as requests, removal and teardown), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, mirrored controls and slider coordinates, token density), the rows of each example theme layout, the time modes, theme and layout fallbacks, the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism, the extrapolated playhead at 144 Hz and theme animation timing, state, posing and the reference vectors. No GPU |
+| `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; the two-row television, inline, edge and hybrid layouts; a token override; reduced motion; `edge` theme animations at fixed times, each also checked to end where a skipped one does and loaded from the committed compiled theme whatever `LUX_THEMES` embeds; every animation slot playing, skipped, giving way and with reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
 | `desktop_ui_literal_lint`, `desktop_ui_literal_lint.unit` | The literal-value lint and its tests |
 | `conformance.desktop_vast_playback` | The built-in VAST provider in a real window, with creatives and beacons from a loopback server. See [Ad scenarios](#ad-scenarios) |
 

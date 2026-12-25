@@ -20,7 +20,7 @@ import { defineLuxPlayer } from "../../../web/lux_player_element.mjs";
 import type { LuxPlayerElement } from "../../../web/lux_player_element.mjs";
 import { formatMessage, uiString } from "../../../web/ui_format.mjs";
 import { LuxUi, LuxUiEffect, LuxUiIntent, LuxUiSection, LuxUiSlot } from "../../../web/lux_ui.mjs";
-import type { LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName } from "../../../web/lux_ui.mjs";
+import type { LuxUiAspectRatio, LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName, LuxUiSizeSectionData } from "../../../web/lux_ui.mjs";
 import { LuxCaptions } from "../../../web/lux_captions.mjs";
 import { IMA_DAI_SDK_URL, LuxImaDaiError, LuxImaDaiStream, loadImaDaiSdk } from "../../../web/lux_ima_dai.mjs";
 import type { LuxImaDaiCuePoint, LuxImaDaiLoadedStream, LuxImaDaiSeekPlan } from "../../../web/lux_ima_dai.mjs";
@@ -276,6 +276,9 @@ const rootLabel: string | undefined = ui.section("menu").root?.label_key;
 void rootLabel;
 const bar: number = ui.section("seek_bar").playhead.anchor_us - ui.now();
 void bar;
+const size: LuxUiSizeSectionData = ui.section("size");
+const preferred: LuxUiAspectRatio = size.aspect_ratio;
+void (preferred.width / preferred.height);
 ui.dispose();
 
 const captions: LuxCaptions = LuxCaptions.create(player);
