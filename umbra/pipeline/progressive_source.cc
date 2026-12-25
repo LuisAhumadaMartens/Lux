@@ -333,8 +333,8 @@ class ProgressiveSource::Impl final
     }
     sample.track_id = *track_id;
     if (scan_.has_value()) {
-      ObserveEnd(sample);
       ObserveScanned(*scan_, sample);
+      ObserveEnd(sample);
       return;
     }
     if (!Admit(*track_id, time, sample.key_frame)) {
