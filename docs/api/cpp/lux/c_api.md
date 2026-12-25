@@ -1194,6 +1194,11 @@ motion context, with every colour in the selected palette.
 \def LUX_UI_SECTION_THEME_SURFACES
 Select the theme surfaces section: every surface and filter stack of the theme, with every colour in the selected palette.
 
+\def LUX_UI_SECTION_THEME_FONTS
+Select the theme fonts section: the family name and faces of every font the theme ships, with the bytes of each face in
+base64. It is numbered after `LUX_UI_SECTION_PROGRESS`, because a section number is only ever appended. It does not
+change with the palette or the contexts.
+
 \def LUX_UI_SECTION_LAYOUT
 The `layout` section of the view model: the regions, rows and items of the theme layout in use.
 

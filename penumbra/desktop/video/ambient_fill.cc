@@ -4,9 +4,11 @@
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <optional>
+#include <string>
 #include <utility>
 
 #include "penumbra/desktop/video/ambient_filter.h"
@@ -121,6 +123,12 @@ AmbientBox FindAmbientBox(PixelSize frame, Rational sample_aspect_ratio,
     result.exposed = PixelSize{.width = box.width, .height = box.height};
   }
   return result;
+}
+
+bool PlatformProfileSavesPower(const std::filesystem::path& profile) {
+  std::ifstream input(profile);
+  std::string name;
+  return static_cast<bool>(input >> name) && name == "low-power";
 }
 
 AmbientFill::AmbientFill(AmbientFillOptions options)

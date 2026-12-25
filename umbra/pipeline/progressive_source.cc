@@ -59,12 +59,19 @@ base::ErrorDetail ErrorFor(const absl::Status& status) {
         "status", std::string(absl::StatusCodeToString(status.code())));
     return detail;
   }
-  const base::ErrorCode code =
-      status.code() == absl::StatusCode::kInvalidArgument ||
-              status.code() == absl::StatusCode::kFailedPrecondition ||
-              status.code() == absl::StatusCode::kDataLoss
-          ? base::ErrorCode::kMediaCorrupt
-          : base::ErrorCode::kSourceReadFailed;
+  base::ErrorCode code = base::ErrorCode::kSourceReadFailed;
+  switch (status.code()) {
+    case absl::StatusCode::kInvalidArgument:
+    case absl::StatusCode::kFailedPrecondition:
+    case absl::StatusCode::kDataLoss:
+      code = base::ErrorCode::kMediaCorrupt;
+      break;
+    case absl::StatusCode::kUnimplemented:
+      code = base::ErrorCode::kCodecUnsupported;
+      break;
+    default:
+      break;
+  }
   const base::ErrorCatalogueEntry* entry = base::FindError(code);
   assert(entry != nullptr);
   return {code,
@@ -206,6 +213,9 @@ class ProgressiveSource::Impl final
     demuxer_ = std::move(*created);
     demuxer_->SetSourceInfo(data_source_->Info().size,
                             data_source_->Info().seekable);
+    if (result->type == source::SourceType::kMp4) {
+      reader_->HoldForRewind(source::kRewindHoldBytes);
+    }
     Pump();
   }
 

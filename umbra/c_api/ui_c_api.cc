@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -76,12 +77,15 @@ constexpr std::array<TailSection, 3> kTailSections{
           [](const umbra::ui::ViewModel& view) { return view.size.version; },
       .json = &umbra::ui::SizeSectionToJson}}};
 
-constexpr std::size_t kThemeFirst = LUX_UI_VIEW_MODEL_SECTION_COUNT;
-constexpr std::size_t kThemeEnd =
-    kThemeFirst + umbra::theme::kThemeSectionCount;
+constexpr std::array<std::size_t, umbra::theme::kThemeSectionCount>
+    kThemeSectionIds{
+        LUX_UI_SECTION_THEME_PALETTE,  LUX_UI_SECTION_THEME_TOKENS,
+        LUX_UI_SECTION_THEME_ICONS,    LUX_UI_SECTION_THEME_ANIMATIONS,
+        LUX_UI_SECTION_THEME_SURFACES, LUX_UI_SECTION_THEME_FONTS};
 
-static_assert(kTailSections.front().id == kThemeEnd);
-static_assert(kTailSections.back().id + 1 == LUX_UI_SECTION_COUNT);
+static_assert(LUX_UI_SECTION_THEME_PALETTE == LUX_UI_VIEW_MODEL_SECTION_COUNT);
+static_assert(kTailSections.back().id + 1 == LUX_UI_SECTION_THEME_FONTS);
+static_assert(LUX_UI_SECTION_THEME_FONTS + 1 == LUX_UI_SECTION_COUNT);
 constexpr std::size_t kFrameHeader = offsetof(lux_ui_frame, section_versions);
 constexpr std::size_t kMinimumFrameSize =
     kFrameHeader + (LUX_UI_VIEW_MODEL_SECTION_COUNT * sizeof(uint64_t));
@@ -705,8 +709,8 @@ uint32_t PinTheme(ThemeState& theme, std::size_t covered) {
     theme.taken.at(index) = version;
     theme.json.at(index) =
         umbra::theme::WrapSection(version, theme.published.at(index));
-    if (kThemeFirst + index < covered) {
-      changed |= 1U << (kThemeFirst + index);
+    if (kThemeSectionIds.at(index) < covered) {
+      changed |= 1U << kThemeSectionIds.at(index);
     }
   }
   return changed;
@@ -1056,9 +1060,11 @@ lux_status lux_ui_take_frame(lux_ui_handle ui, lux_ui_frame* frame) {
     }
   }
   frame->changed_sections |= PinTheme(context.theme, covered);
-  for (std::size_t index = kThemeFirst; index < std::min(covered, kThemeEnd);
-       ++index) {
-    versions[index] = context.theme.taken.at(index - kThemeFirst);
+  for (std::size_t index = 0; index < kThemeSectionIds.size(); ++index) {
+    const std::size_t id = kThemeSectionIds.at(index);
+    if (id < covered) {
+      versions[id] = context.theme.taken.at(index);
+    }
   }
   for (std::size_t index = 0; index < kTailSections.size(); ++index) {
     const TailSection& tail = kTailSections.at(index);
@@ -1100,9 +1106,11 @@ lux_status lux_ui_read_section(lux_ui_handle ui, uint32_t section, char* json,
     }
     return CopyText(*cached, json, json_size);
   }
-  if (section >= kThemeFirst) {
-    const std::optional<std::string>& pinned =
-        context.theme.json.at(section - kThemeFirst);
+  if (section >= LUX_UI_VIEW_MODEL_SECTION_COUNT) {
+    const auto themed = static_cast<std::size_t>(
+        std::ranges::distance(kThemeSectionIds.begin(),
+                              std::ranges::find(kThemeSectionIds, section)));
+    const std::optional<std::string>& pinned = context.theme.json.at(themed);
     if (!pinned) {
       *json_size = 0;
       return LUX_STATUS_UNSUPPORTED;
