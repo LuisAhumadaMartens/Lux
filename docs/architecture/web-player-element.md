@@ -70,6 +70,11 @@ grows in height when the wrapped controls need more space. The mobile player lea
 playback surface at least as tall as a control button. Tap it to hide or show the controls. Long settings menus
 scroll within the player on both layouts. As focus moves, the menu scrolls to keep the highlighted entry in view.
 
+In a themed layout the progress bar keeps at least two targets of width and takes a row of its own when the other
+items leave less. The `centre` region is centred horizontally. On `mobile`, a layout with a `centre` region makes
+the player at least five targets high, so on a narrow phone it is taller than 16:9 and the picture has bars above and
+below it. The centre controls move up from the middle when the bottom region needs the space.
+
 ## What the element draws
 
 Each frame the UI reports which sections changed. The element reads only those and updates the matching DOM.
@@ -385,6 +390,12 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `tools/site/scripts/player-element-theme.browser.test.mjs` runs the element on the real `wasm-release` module. It
   compares the rows of each official layout, the default theme's colours with the generated token stylesheet, a strict
   content security policy, a Display P3 screen, page overrides and `page-tokens`.
+- `tools/site/scripts/player-element-theme-a11y.browser.test.mjs` audits every official theme and every layout of each
+  class on the real `wasm-release` module while it plays a stream with two audio and two subtitle tracks: desktop,
+  phones 360 and 412 CSS pixels wide, and TV. In the dark and light schemes axe finds no serious or critical
+  violation. Every control and settings entry has a name, is at least `target.minimum` wide and high for the density,
+  stays inside the player and is not covered. `Tab` reaches every enabled control and shows a focus outline, and on
+  TV the arrow keys reach every control. Live streams and ad breaks are not part of this audit.
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
   time with and without cells.
 - `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,
