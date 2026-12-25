@@ -248,6 +248,10 @@ jobs:
             args+=(--subtree "conformance=$RUNNER_TEMP/conformance-artefact")
           fi
           node scripts/assemble.mjs "${args[@]}" >> "$GITHUB_OUTPUT"
+      - name: Audit the website's accessibility
+        env:
+          LUX_SITE_DIR: ${{ steps.assemble.outputs.artefact }}
+        run: node --test scripts/website-a11y.browser.test.mjs
       - name: Install lychee
         env:
           LYCHEE_VERSION: 0.24.2
