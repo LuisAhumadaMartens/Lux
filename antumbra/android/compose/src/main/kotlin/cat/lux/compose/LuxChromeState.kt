@@ -5,6 +5,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import cat.lux.LuxUiIntent
 import cat.lux.core.LuxUi
@@ -14,6 +15,7 @@ import cat.lux.core.LuxUiFocus
 import cat.lux.core.LuxUiMenu
 import cat.lux.core.LuxUiModes
 import cat.lux.core.LuxUiSeekBar
+import cat.lux.core.LuxUiThemeTokens
 
 public class LuxChromeState(
     public val controls: State<LuxUiControls>,
@@ -25,6 +27,7 @@ public class LuxChromeState(
     public val nowUs: () -> Long,
     public val send: (intent: LuxUiIntent, argument: Int, value: Double) -> Unit,
     public val dispatchKey: (key: String) -> Boolean,
+    public val themeTokens: State<LuxUiThemeTokens?> = mutableStateOf(null),
 )
 
 @Composable
@@ -36,6 +39,7 @@ public fun rememberLuxChromeState(ui: LuxUi): LuxChromeState =
         val focus = ui.focus.collectAsState()
         val announcements = ui.announcements.collectAsState()
         val modes = ui.modes.collectAsState()
+        val themeTokens = ui.themeTokens.collectAsState()
         remember {
             LuxChromeState(
                 controls = controls,
@@ -51,6 +55,7 @@ public fun rememberLuxChromeState(ui: LuxUi): LuxChromeState =
                     }
                 },
                 dispatchKey = { name -> !ui.isClosed && ui.dispatchKey(name) },
+                themeTokens = themeTokens,
             )
         }
     }

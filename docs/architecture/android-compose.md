@@ -39,8 +39,16 @@ the `LuxUi` and the player, and handles host effects, such as a fullscreen reque
 
 ## Tokens
 
-Every colour, size, radius, font size and duration comes from the generated
-[design tokens](../reference/design-tokens.md). Pass `tokens` to restyle the renderer:
+Every colour, size, radius, font size and duration comes from the tokens of the resolved theme, which `LuxUi`
+publishes as `themeTokens` from the [theme sections](ui-projection.md#theme-sections). The renderer looks them up by the
+generated `ThemeTokenId` identifiers. A theme that changes reaches the controls without a reload. A `LuxChromeState`
+without theme tokens draws the generated [design tokens](../reference/design-tokens.md).
+
+The scheme, contrast, motion and dynamic range are those that the application reports with `LuxUi.reportContexts`, and
+the palette follows `LuxUi.reportGamut`. The renderer reports neither by itself yet, so an application that says nothing
+gets the dark, standard contrast, sRGB form of the theme.
+
+Passing `tokens` replaces the theme: the renderer then draws exactly those tokens and ignores the ones of the theme.
 
 ```kotlin
 val overrides = Overrides().apply { lux_token_player_sseekbar_splayed = brandColour }
@@ -84,5 +92,6 @@ changes once a second. `compose/compose-stability.conf` tells the Compose compil
 
 ## Not covered yet
 
-Caption drawing, the statistics overlay, theme sections and layouts, cue markers and the obstruction registry for ad
-providers.
+Caption drawing, the statistics overlay, cue markers and the obstruction registry for ad providers. Of the theme, only
+colour and number tokens are drawn: theme icons, decorations, layouts, fonts, surfaces, animations and the video fill
+are not.

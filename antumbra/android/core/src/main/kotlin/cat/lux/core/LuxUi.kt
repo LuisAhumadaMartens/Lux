@@ -84,6 +84,7 @@ public class LuxUi internal constructor(
     private val mutableFocus: MutableStateFlow<LuxUiFocus>
     private val mutableAnnouncements: MutableStateFlow<LuxUiAnnouncements>
     private val mutableModes: MutableStateFlow<LuxUiModes>
+    private val mutableThemeTokens: MutableStateFlow<LuxUiThemeTokens?>
     private val mutableEffects = MutableSharedFlow<LuxUiHostEffect>(extraBufferCapacity = Int.MAX_VALUE)
 
     init {
@@ -96,6 +97,7 @@ public class LuxUi internal constructor(
             mutableFocus = MutableStateFlow(LuxUiDecoder.focus(read(LuxUiSection.Focus)))
             mutableAnnouncements = MutableStateFlow(LuxUiDecoder.announcements(read(LuxUiSection.Announcements)))
             mutableModes = MutableStateFlow(LuxUiDecoder.modes(read(LuxUiSection.Modes)))
+            mutableThemeTokens = MutableStateFlow(changedThemeTokens(frame[0].toInt()))
         } catch (failure: Throwable) {
             bindings.destroy(handle)
             throw failure
@@ -114,6 +116,8 @@ public class LuxUi internal constructor(
     public val announcements: StateFlow<LuxUiAnnouncements> = mutableAnnouncements.asStateFlow()
 
     public val modes: StateFlow<LuxUiModes> = mutableModes.asStateFlow()
+
+    public val themeTokens: StateFlow<LuxUiThemeTokens?> = mutableThemeTokens.asStateFlow()
 
     public val effects: SharedFlow<LuxUiHostEffect> = mutableEffects.asSharedFlow()
 
@@ -245,13 +249,18 @@ public class LuxUi internal constructor(
         val announcements =
             changedSection(changed, LuxUiSection.Announcements)?.let { LuxUiDecoder.announcements(it) }
         val modes = changedSection(changed, LuxUiSection.Modes)?.let { LuxUiDecoder.modes(it) }
+        val themeTokens = changedThemeTokens(changed)
         controls?.let { mutableControls.value = it }
         menu?.let { mutableMenu.value = it }
         seekBar?.let { mutableSeekBar.value = it }
         focus?.let { mutableFocus.value = it }
         announcements?.let { mutableAnnouncements.value = it }
         modes?.let { mutableModes.value = it }
+        themeTokens?.let { mutableThemeTokens.value = it }
     }
+
+    private fun changedThemeTokens(changed: Int): LuxUiThemeTokens? =
+        changedSection(changed, LuxUiSection.ThemeTokens)?.let { LuxUiDecoder.themeTokens(it) }
 
     private fun changedSection(changed: Int, section: LuxUiSection): Any? =
         if (changed and (1 shl section.value.toInt()) != 0) read(section) else null
@@ -285,7 +294,7 @@ public class LuxUi internal constructor(
     }
 
     private companion object {
-        private const val FRAME_LONG_COUNT = 8
+        private const val FRAME_LONG_COUNT = 10
         private const val EFFECT_LONG_COUNT = 4
         private const val NANOS_PER_MICRO = 1000L
     }

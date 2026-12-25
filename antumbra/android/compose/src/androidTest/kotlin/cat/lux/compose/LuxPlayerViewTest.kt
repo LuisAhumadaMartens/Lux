@@ -17,7 +17,10 @@ import cat.lux.LuxUiIntent
 import cat.lux.core.LuxPlayer
 import cat.lux.core.LuxUi
 import cat.lux.core.LuxUiEffectListener
+import cat.lux.designtokens.ThemeTokenId
+import cat.lux.designtokens.ThemeTokenType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,6 +55,31 @@ class LuxPlayerViewTest {
         compose.runOnUiThread {
             ui.close()
             player.close()
+        }
+    }
+
+    @Test
+    fun theDefaultThemePublishesEveryColourAndNumberIdentifier() {
+        compose.runOnUiThread {
+            LuxPlayer(headless = true).use { player ->
+                LuxUi(player).use { ui ->
+                    val tokens = requireNotNull(ui.themeTokens.value)
+                    ThemeTokenId.entries.forEach { identifier ->
+                        when (identifier.type) {
+                            ThemeTokenType.Color -> assertTrue(identifier.id, identifier.id in tokens.colors)
+                            ThemeTokenType.Dimension,
+                            ThemeTokenType.Duration,
+                            ThemeTokenType.Number,
+                            ThemeTokenType.FontWeight,
+                            -> assertTrue(identifier.id, identifier.id in tokens.numbers)
+                            ThemeTokenType.FontFamily,
+                            ThemeTokenType.CubicBezier,
+                            ThemeTokenType.Shadow,
+                            -> Unit
+                        }
+                    }
+                }
+            }
         }
     }
 
