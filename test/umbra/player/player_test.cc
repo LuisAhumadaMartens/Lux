@@ -1,6 +1,7 @@
 #include "umbra/player/player.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -10,6 +11,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
@@ -2530,6 +2532,52 @@ class DrainingVideoSink final : public penumbra::VideoSink {
   std::thread worker_;
 };
 
+struct SteppedAudioDevice {
+  void Drain() {
+    const std::scoped_lock lock(mutex);
+    if (audio != nullptr) {
+      std::vector<uint8_t> buffer(4096);
+      static_cast<void>(audio->Read(buffer));
+    }
+  }
+
+  std::vector<int> StartedRates() {
+    const std::scoped_lock lock(mutex);
+    return rates;
+  }
+
+  std::mutex mutex;
+  std::shared_ptr<penumbra::AudioSource> audio;
+  std::vector<int> rates;
+};
+
+class SteppedAudioSink final : public penumbra::AudioSink {
+ public:
+  explicit SteppedAudioSink(std::shared_ptr<SteppedAudioDevice> device)
+      : device_(std::move(device)) {}
+
+  absl::Status Start(penumbra::AudioInfo format,
+                     std::shared_ptr<penumbra::AudioSource> audio) override {
+    const std::scoped_lock lock(device_->mutex);
+    device_->audio = std::move(audio);
+    device_->rates.push_back(format.sample_rate);
+    return absl::OkStatus();
+  }
+
+  absl::StatusOr<penumbra::TimeDelta> GetOutputLatency() const override {
+    return penumbra::TimeDelta::Zero();
+  }
+
+  absl::Status Stop() override {
+    const std::scoped_lock lock(device_->mutex);
+    device_->audio.reset();
+    return absl::OkStatus();
+  }
+
+ private:
+  std::shared_ptr<SteppedAudioDevice> device_;
+};
+
 class DefaultAudioSinkFactoryReset final {
  public:
   DefaultAudioSinkFactoryReset() = default;
@@ -2546,13 +2594,8 @@ class DefaultAudioSinkFactoryReset final {
 class DefaultDesktopPlayerE2ETest
     : public ::testing::TestWithParam<const char*> {
  protected:
-  static void PlayFixtureToEnd(
-      const char* fixture_name, double playback_rate,
-      bool preserves_pitch = true,
-      const std::vector<std::string>& trace_categories = {}) {
-    umbra::base::TestTaskEnvironment environment;
-    const auto runner = environment.CreateSequencedTaskRunner(
-        umbra::base::TaskPriority::kControl);
+  static PlayerOptions HeadlessOptions(
+      const std::shared_ptr<umbra::base::SequencedTaskRunner>& runner) {
     PlayerOptions options;
     options.headless = true;
     options.preroll_ms = 100;
@@ -2564,7 +2607,10 @@ class DefaultDesktopPlayerE2ETest
     options.runs_on_sequence = [runner] {
       return runner->RunsTasksInCurrentSequence();
     };
-    const DefaultAudioSinkFactoryReset reset_audio_sink;
+    return options;
+  }
+
+  static void InstallDrainingSinks() {
     penumbra::desktop::SetDefaultAudioSinkFactoryForTesting([] {
       return absl::StatusOr<std::unique_ptr<penumbra::AudioSink>>(
           std::make_unique<DrainingAudioSink>());
@@ -2574,6 +2620,18 @@ class DefaultDesktopPlayerE2ETest
           return absl::StatusOr<std::unique_ptr<penumbra::VideoSink>>(
               std::make_unique<DrainingVideoSink>());
         });
+  }
+
+  static void PlayFixtureToEnd(
+      const char* fixture_name, double playback_rate,
+      bool preserves_pitch = true,
+      const std::vector<std::string>& trace_categories = {}) {
+    umbra::base::TestTaskEnvironment environment;
+    const auto runner = environment.CreateSequencedTaskRunner(
+        umbra::base::TaskPriority::kControl);
+    PlayerOptions options = HeadlessOptions(runner);
+    const DefaultAudioSinkFactoryReset reset_audio_sink;
+    InstallDrainingSinks();
     const auto run_on_sequence = [&environment,
                                   &runner](std::function<void()> task) {
       EXPECT_TRUE(runner->PostTask(std::move(task)));
@@ -2715,11 +2773,154 @@ TEST_F(DefaultDesktopPlayerE2ETest, TracingRecordsDemuxHandOffsAndCounters) {
   EXPECT_EQ(begun, stepped);
 }
 
+TEST_F(DefaultDesktopPlayerE2ETest,
+       SwitchingAudioTracksOfAFileChangesTheSound) {
+  umbra::base::TestTaskEnvironment environment;
+  const auto runner = environment.CreateSequencedTaskRunner(
+      umbra::base::TaskPriority::kControl);
+  PlayerOptions options;
+  options.headless = true;
+  options.preroll_ms = 100;
+  options.post_task = [runner](std::function<void()> task,
+                               std::chrono::microseconds delay) {
+    static_cast<void>(runner->PostDelayedTask(
+        std::move(task), absl::Microseconds(delay.count())));
+  };
+  options.runs_on_sequence = [runner] {
+    return runner->RunsTasksInCurrentSequence();
+  };
+  const auto device = std::make_shared<SteppedAudioDevice>();
+  const DefaultAudioSinkFactoryReset reset_audio_sink;
+  penumbra::desktop::SetDefaultAudioSinkFactoryForTesting([device] {
+    return absl::StatusOr<std::unique_ptr<penumbra::AudioSink>>(
+        std::make_unique<SteppedAudioSink>(device));
+  });
+  penumbra::desktop::SetDefaultVideoSinkFactoryForTesting(
+      [](penumbra::OutputMode) {
+        return absl::StatusOr<std::unique_ptr<penumbra::VideoSink>>(
+            std::make_unique<DrainingVideoSink>());
+      });
+  const auto run_on_sequence = [&environment,
+                                &runner](std::function<void()> task) {
+    EXPECT_TRUE(runner->PostTask(std::move(task)));
+    environment.RunUntilIdle();
+  };
+  std::unique_ptr<Player> player;
+  run_on_sequence([&player, options = std::move(options)]() mutable {
+    player = Player::Create(std::move(options));
+  });
+  ASSERT_NE(player, nullptr);
+  const std::filesystem::path path =
+      std::filesystem::path(LUX_PROGRESSIVE_FIXTURE_DIR) / "three_audio.mkv";
+  run_on_sequence([&] {
+    player->set_src("file://" + std::filesystem::absolute(path).string());
+    player->Play([](const PlayResult&) {});
+  });
+
+  struct Switch {
+    double at;
+    std::string id;
+    int rate;
+    size_t starts;
+  };
+  const std::array<Switch, 3> switches = {
+      Switch{.at = 0.4, .id = "3", .rate = 48000, .starts = 1},
+      Switch{.at = 1.4, .id = "4", .rate = 44100, .starts = 2},
+      Switch{.at = 2.4, .id = "2", .rate = 48000, .starts = 3}};
+  size_t next = 0;
+  double position = 0.0;
+  bool ended = false;
+  bool has_error = false;
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(60);
+  while (!ended && !has_error && std::chrono::steady_clock::now() < deadline) {
+    environment.FastForwardBy(absl::Milliseconds(10));
+    device->Drain();
+    run_on_sequence([&] {
+      player->DispatchEvents();
+      position = player->current_time();
+      ended = player->ended();
+      has_error = player->error().has_value();
+      if (next == switches.size() || position < switches.at(next).at) {
+        return;
+      }
+      if (next > 0) {
+        const std::vector<int> rates = device->StartedRates();
+        EXPECT_EQ(rates.size(), switches.at(next - 1).starts);
+        EXPECT_EQ(rates.back(), switches.at(next - 1).rate);
+      }
+      EXPECT_TRUE(player->SelectAudioTrack(switches.at(next).id));
+      for (const AudioTrack& track : player->audio_tracks()) {
+        EXPECT_EQ(track.enabled, track.id == switches.at(next).id);
+      }
+      ++next;
+    });
+    std::this_thread::yield();
+  }
+  run_on_sequence([&player] { player.reset(); });
+
+  EXPECT_FALSE(has_error);
+  EXPECT_EQ(next, switches.size());
+  EXPECT_TRUE(ended) << "position " << position;
+  EXPECT_EQ(device->StartedRates(), (std::vector<int>{48000, 44100, 48000}));
+}
+
 TEST_F(DefaultDesktopPlayerE2ETest, PlaybackRatesReachTheHeadlessDesktopPort) {
   for (const double rate : {0.5, 1.5, 2.0}) {
     PlayFixtureToEnd("packed_mp3.mp3", rate);
   }
   PlayFixtureToEnd("packed_mp3.mp3", 1.5, false);
+}
+
+TEST_F(DefaultDesktopPlayerE2ETest,
+       APixelFormatNoDecoderCanDescribeIsAnUnsupportedCodec) {
+  umbra::base::TestTaskEnvironment environment;
+  const auto runner = environment.CreateSequencedTaskRunner(
+      umbra::base::TaskPriority::kControl);
+  PlayerOptions options = HeadlessOptions(runner);
+  const DefaultAudioSinkFactoryReset reset_audio_sink;
+  InstallDrainingSinks();
+  const auto run_on_sequence = [&environment,
+                                &runner](std::function<void()> task) {
+    EXPECT_TRUE(runner->PostTask(std::move(task)));
+    environment.RunUntilIdle();
+  };
+  std::unique_ptr<Player> player;
+  run_on_sequence([&player, options = std::move(options)]() mutable {
+    player = Player::Create(std::move(options));
+  });
+  ASSERT_NE(player, nullptr);
+  const std::string url =
+      "file://" +
+      std::filesystem::absolute(std::filesystem::path(LUX_DECODE_FIXTURE_DIR) /
+                                "vp9_yuv444.webm")
+          .string();
+  run_on_sequence([&] {
+    player->set_src(url);
+    player->Play([](const PlayResult&) {});
+  });
+
+  bool failed = false;
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(60);
+  while (!failed && std::chrono::steady_clock::now() < deadline) {
+    environment.FastForwardBy(absl::Milliseconds(10));
+    run_on_sequence([&] {
+      player->DispatchEvents();
+      failed = player->error().has_value();
+    });
+    std::this_thread::yield();
+  }
+
+  run_on_sequence([&] {
+    const auto error = player->error();
+    EXPECT_TRUE(error.has_value());
+    if (error.has_value()) {
+      EXPECT_EQ(error->detail().code, umbra::base::ErrorCode::kCodecUnsupported)
+          << error->message();
+    }
+    player.reset();
+  });
 }
 
 INSTANTIATE_TEST_SUITE_P(Formats, DefaultDesktopPlayerE2ETest,

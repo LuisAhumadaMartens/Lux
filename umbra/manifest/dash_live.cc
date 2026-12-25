@@ -272,11 +272,12 @@ class TimingOperation final
       return;
     }
     response_seen_ = true;
+    response_time_ = wall_clock_();
     if (method_ == penumbra::HttpMethod::kHead) {
       const std::optional<absl::Time> server =
           ParseHttpDate(HeaderValue(head.headers, "date"));
       if (server.has_value()) {
-        Finish(*server - request_started_);
+        Finish(*server - response_time_);
       } else {
         TryNext();
       }
@@ -305,7 +306,7 @@ class TimingOperation final
       server = ParseTime(body);
     }
     if (server.has_value()) {
-      Finish(*server - request_started_);
+      Finish(*server - response_time_);
     } else {
       TryNext();
     }
@@ -363,7 +364,6 @@ class TimingOperation final
     request.request_class = penumbra::RequestClass::kManifest;
     request.priority = penumbra::RequestPriority::kHigh;
     request.connect_timeout = connect_timeout_;
-    request_started_ = wall_clock_();
     auto receiver = std::make_shared<TimingReceiver>(shared_from_this(),
                                                      attempt_generation_);
     SetReceiver(receiver);
@@ -401,7 +401,7 @@ class TimingOperation final
   std::size_t entry_index_ = 0;
   std::string scheme_;
   penumbra::HttpMethod method_ = penumbra::HttpMethod::kGet;
-  absl::Time request_started_;
+  absl::Time response_time_;
   bool response_seen_ = false;
   bool done_ = false;
   std::uint64_t attempt_generation_ = 0;

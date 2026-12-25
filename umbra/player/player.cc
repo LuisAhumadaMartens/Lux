@@ -755,6 +755,31 @@ class Settings::Impl {
     return absl::OkStatus();
   }
 
+  absl::Status ReplaceTheme(std::string_view json) {
+    const settings::Snapshot before = store_.TakeSnapshot();
+    absl::Status status = store_.ReplaceThemeJson(json);
+    if (status.ok()) {
+      NotifyChangesSince(before);
+    }
+    return status;
+  }
+
+  void ClearTheme() {
+    const settings::Snapshot before = store_.TakeSnapshot();
+    store_.ClearTheme();
+    NotifyChangesSince(before);
+  }
+
+  void NotifyChangesSince(const settings::Snapshot& before) {
+    const settings::Snapshot after = store_.TakeSnapshot();
+    const auto& schema = store_.Schema().settings;
+    for (std::size_t index = 0; index < schema.size(); ++index) {
+      if (before.GetValue(index) != after.GetValue(index)) {
+        NotifyChange(schema[index].name);
+      }
+    }
+  }
+
   std::optional<base::ErrorDetail> ResetUser(std::string_view key) {
     return FinishChange(key, store_.Reset(settings::Layer::kUser, key));
   }
@@ -924,6 +949,15 @@ absl::Status internal::SettingsAccess::SetAppFromString(
     Settings& settings, std::string_view key, std::string_view value) {
   return settings.impl_->SetFromString(settings::Layer::kIntegrator, key,
                                        value);
+}
+
+absl::Status internal::SettingsAccess::ReplaceTheme(Settings& settings,
+                                                    std::string_view json) {
+  return settings.impl_->ReplaceTheme(json);
+}
+
+void internal::SettingsAccess::ClearTheme(Settings& settings) {
+  settings.impl_->ClearTheme();
 }
 
 settings::Snapshot internal::SettingsAccess::Snapshot(
