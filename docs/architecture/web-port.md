@@ -51,6 +51,10 @@ not HDR and the device does not require `ManagedMediaSource`. `output_modes` rep
 `preferred_output_mode` names the one that `engine.output_path` chooses for the stream on its own. A key system, an
 encryption scheme or a text stream is unsupported.
 
+Browsers disagree on the name of Opus in MP4. The media output asks about `opus` first. When the browser rejects it,
+as WebKit does, it asks about `Opus`, the name of the MP4 sample entry, and gives the source buffer whichever name was
+accepted.
+
 `CanChangeType` follows the current player. On MSE, it is true for an identical type, and otherwise needs
 `SourceBuffer.prototype.changeType` and support for the new type. On WebCodecs, it checks support for the new codec.
 
