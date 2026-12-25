@@ -153,6 +153,57 @@ TEST(DashUtcTimingTest, HttpHeadReadsTheDateHeader) {
   EXPECT_EQ(*offset, absl::Seconds(1));
 }
 
+TEST(DashUtcTimingTest, TheCorrectedClockIsNeverAheadOfTheTimingServer) {
+  struct Case {
+    std::string scheme;
+    penumbra::HttpMethod method;
+  };
+  const std::vector<Case> cases = {
+      {"urn:mpeg:dash:utc:http-xsdate:2014", penumbra::HttpMethod::kGet},
+      {"urn:mpeg:dash:utc:http-iso:2014", penumbra::HttpMethod::kGet},
+      {"urn:mpeg:dash:utc:http-head:2014", penumbra::HttpMethod::kHead},
+  };
+  for (const Case& test_case : cases) {
+    SCOPED_TRACE(test_case.scheme);
+    base::TestTaskEnvironment environment;
+    auto transport = std::make_shared<FakeHttpTransport>();
+    absl::Time local = kLocalNow;
+    std::optional<absl::Duration> result;
+    ResolveDashUtcOffset(
+        TimingPresentation(test_case.scheme, "https://time.example/now"),
+        transport,
+        environment.CreateSequencedTaskRunner(base::TaskPriority::kControl),
+        [&local] { return local; }, {},
+        [&result](absl::StatusOr<absl::Duration> offset) {
+          if (offset.ok()) {
+            result = *offset;
+          }
+        });
+    RunUntilIdle(environment);
+    ASSERT_EQ(transport->Requests().size(), 1U);
+
+    local += absl::Seconds(3);
+    if (test_case.method == penumbra::HttpMethod::kHead) {
+      transport->Respond(
+          0, 200, {{.name = "Date", .value = "Mon, 12 Jan 1970 13:46:52 GMT"}});
+      RunUntilIdle(environment);
+      local += absl::Seconds(5);
+      transport->Complete(0, 200, 0);
+    } else {
+      transport->Respond(0, 200, {});
+      RunUntilIdle(environment);
+      local += absl::Seconds(5);
+      const std::string body = "1970-01-12T13:46:52Z";
+      transport->Chunk(0, std::vector<std::uint8_t>(body.begin(), body.end()));
+      transport->Complete(0, 200, body.size());
+    }
+    RunUntilIdle(environment);
+
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(*result, absl::Seconds(-1));
+  }
+}
+
 TEST(DashUtcTimingTest, TheSourceChoiceSelectsWhichEntriesAreTried) {
   struct Case {
     DashUtcSource source;
