@@ -578,6 +578,49 @@ class AnsweringCapabilities final : public penumbra::CapabilityProvider {
   bool supported_;
 };
 
+TEST_F(ProgressiveSeekResolutionTest, ALateStartingFlvCountsFromPositionZero) {
+  auto source = OpenBytes(Fixture("h264_aac_rebased.flv"));
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+  const auto duration = sink_->description->duration;
+  ASSERT_TRUE(duration.is_finite());
+  EXPECT_GT(duration, Millis(1900));
+  EXPECT_LT(duration, Millis(2200));
+  ASSERT_TRUE(sink_->description->seekable_range.has_value());
+  EXPECT_EQ(sink_->description->seekable_range->start,
+            penumbra::MediaTime::Zero());
+  EXPECT_EQ(sink_->description->seekable_range->end, duration);
+  ASSERT_FALSE(sink_->key_times.empty());
+  for (const auto& [track, keys] : sink_->key_times) {
+    ASSERT_FALSE(keys.empty());
+    EXPECT_LT(keys.front(), Millis(200));
+    EXPECT_LT(keys.back(), duration);
+  }
+  const SeekPoint late = Resolve(*source, 1500);
+  EXPECT_GT(late.presentation_time, Millis(800));
+  EXPECT_LE(late.presentation_time, Millis(1500));
+  sink_->first_sample.reset();
+  const uint32_t video = sink_->description->streams.front().info.track_id;
+  ASSERT_TRUE(runner_->PostTask(
+      [raw = source.get(), target = late.presentation_time, video] {
+        raw->Seek(2, target);
+        raw->RequestSamples(2, video, 1);
+      }));
+  Run(200);
+  ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+  Run();
+
+  ASSERT_FALSE(sink_->error.has_value());
+  ASSERT_TRUE(sink_->first_sample.has_value());
+  EXPECT_TRUE(sink_->first_sample->key_frame);
+  EXPECT_TRUE(sink_->first_sample->discontinuity);
+  const auto pts = penumbra::ToMediaTime(sink_->first_sample->pts,
+                                         penumbra::Rounding::kDown);
+  ASSERT_TRUE(pts.has_value());
+  EXPECT_GE(*pts, Millis(800));
+  EXPECT_LE(*pts, Millis(1500));
+}
+
 TEST_F(ProgressiveSeekResolutionTest, ListsTheTracksAndPlaysTheFirstOfEach) {
   auto second = Opus();
   second.number = 3;

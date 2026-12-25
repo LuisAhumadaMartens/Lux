@@ -255,6 +255,11 @@ class PlaybackStateMachine {
     bool eos_written = false;
     bool reselected = false;
     bool unspliced_selection = false;
+    bool port_holds_samples = false;
+    bool recreated_for_change = false;
+    std::shared_ptr<const penumbra::StreamInfo> refused;
+    penumbra::MediaTime refused_at = penumbra::MediaTime::Unknown();
+    absl::Status refusal;
   };
 
   struct LiveCatchUp {
@@ -419,6 +424,12 @@ class PlaybackStateMachine {
   bool ServeGrant(TrackState& track);
   [[nodiscard]] bool AdoptConfigurations(
       uint32_t track_id, std::span<const penumbra::EncodedSample> samples);
+  bool WriteUnread(TrackState& track, std::size_t max_samples);
+  bool HandleRefusedChange(TrackState& track,
+                           const penumbra::EncodedSample& sample,
+                           const absl::Status& status);
+  bool RecreateAfterDrain(const penumbra::StateChanged& change);
+  void RecreateForRefusedChanges(absl::Status refusal);
   bool DecryptSamples(uint32_t track_id,
                       std::vector<penumbra::EncodedSample>& samples);
   void FillTracks();
@@ -436,7 +447,10 @@ class PlaybackStateMachine {
   void OnPlaybackRequested(const penumbra::PlaybackRequested& request);
   void OnMemoryPressure(penumbra::MemoryPressure pressure);
   void OnPortState(const penumbra::StateChanged& change);
-  void HandlePortFailure(const penumbra::PortError& error);
+  void HandlePortFailure(
+      const penumbra::PortError& error,
+      penumbra::MediaTime resume_floor = penumbra::MediaTime::Unknown());
+  void RecreatePort();
   [[nodiscard]] bool AwaitingPortStart() const;
   void ConfirmPortStart();
   void FailFatal(base::ErrorDetail detail);
