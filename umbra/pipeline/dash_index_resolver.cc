@@ -220,6 +220,22 @@ absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> CreateIndex(
   return std::shared_ptr<const manifest::SegmentIndex>(std::move(*index));
 }
 
+const std::string& MediaReference(const manifest::IndexLocation& location,
+                                  const std::string& url) {
+  return location.uri == manifest::kBaseUrlReference ? location.uri : url;
+}
+
+bool SameResource(const std::string& url, const std::string& first,
+                  const std::string& second) {
+  if (first == second) {
+    return true;
+  }
+  const auto resolved_first = manifest::ResolveSegmentReference(url, first);
+  const auto resolved_second = manifest::ResolveSegmentReference(url, second);
+  return resolved_first.ok() && resolved_second.ok() &&
+         *resolved_first == *resolved_second;
+}
+
 absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> BuildSidxIndex(
     const manifest::IndexLocation& location, const std::string& url,
     const LocatedSidx& located) {
@@ -248,7 +264,7 @@ absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> BuildSidxIndex(
     parameters.init_sections.push_back(*location.init_section);
   } else if (located.inferred_init.has_value()) {
     parameters.init_sections.push_back(
-        manifest::InitSection{.uri = url,
+        manifest::InitSection{.uri = MediaReference(location, url),
                               .byte_range = located.inferred_init,
                               .key_index = std::nullopt});
   }
@@ -269,8 +285,9 @@ absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> BuildSidxIndex(
     if (!end.has_value()) {
       return absl::DataLossError("sidx duration is unrepresentable");
     }
-    if (absl::Status status = AppendSegment(parameters, url, *start, *end,
-                                            offset, reference.size);
+    if (absl::Status status =
+            AppendSegment(parameters, MediaReference(location, url), *start,
+                          *end, offset, reference.size);
         !status.ok()) {
       return status;
     }
@@ -439,7 +456,7 @@ absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> BuildWebmIndex(
   if (!location.byte_range.has_value() || !init_section.has_value() ||
       !init_section->byte_range.has_value() ||
       init_section->byte_range->offset != 0 ||
-      init_section->uri != location.uri) {
+      !SameResource(url, init_section->uri, location.uri)) {
     return absl::UnimplementedError(
         "a WebM index needs an index range and an initialisation range at the "
         "start of the media file");
@@ -505,8 +522,8 @@ absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> BuildWebmIndex(
     const std::uint64_t end =
         index + 1 < points->size() ? (*points)[index + 1].offset : *last_end;
     if (absl::Status status =
-            AppendSegment(parameters, url, times[index], times[index + 1],
-                          offset, end - offset);
+            AppendSegment(parameters, MediaReference(location, url),
+                          times[index], times[index + 1], offset, end - offset);
         !status.ok()) {
       return status;
     }

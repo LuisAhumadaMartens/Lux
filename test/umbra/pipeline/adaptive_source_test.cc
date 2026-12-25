@@ -265,6 +265,74 @@ class RefreshTransport final : public penumbra::HttpTransport {
   absl::Status Stop() override { return absl::OkStatus(); }
 };
 
+class MirrorTransport final : public penumbra::HttpTransport {
+ public:
+  MirrorTransport(std::vector<uint8_t> body, int status,
+                  std::uint64_t failing_from)
+      : body_(std::move(body)), status_(status), failing_from_(failing_from) {}
+
+  struct Request {
+    std::string url;
+    std::uint64_t offset = 0;
+  };
+
+  std::vector<Request> requests;
+
+  absl::StatusOr<std::unique_ptr<penumbra::HttpRequestHandle>> Start(
+      penumbra::HttpRequest request,
+      std::shared_ptr<penumbra::HttpTransportCallbacks> callbacks) override {
+    const size_t offset =
+        request.range.has_value()
+            ? std::min(static_cast<size_t>(request.range->offset), body_.size())
+            : 0;
+    const size_t length =
+        request.range.has_value()
+            ? std::min(static_cast<size_t>(
+                           request.range->length.value_or(body_.size())),
+                       body_.size() - offset)
+            : body_.size();
+    requests.push_back({.url = request.url, .offset = offset});
+    penumbra::test::HttpScript script;
+    script.request_start = timeline_end_;
+    script.response_start = timeline_end_ + absl::Milliseconds(1);
+    script.completion = timeline_end_ + absl::Milliseconds(2);
+    timeline_end_ = script.completion;
+    if (request.url.starts_with("https://first.example/") &&
+        offset >= failing_from_) {
+      script.status = status_;
+    } else {
+      script.status = request.range.has_value() ? 206 : 200;
+      script.chunks.push_back(
+          {.data = penumbra::SharedBytes::Copy(
+               std::span<const uint8_t>(body_).subspan(offset, length)),
+           .arrival_time = script.completion});
+    }
+    auto transport = std::make_shared<penumbra::test::FakeHttpTransport>();
+    absl::Status status = transport->SetScript(std::move(script));
+    if (!status.ok()) {
+      return status;
+    }
+    transports_.push_back(transport);
+    return transport->Start(std::move(request), std::move(callbacks));
+  }
+
+  absl::Status Stop() override { return absl::OkStatus(); }
+
+  void Pump() {
+    const auto snapshot = transports_;
+    for (const auto& transport : snapshot) {
+      transport->Pump();
+    }
+  }
+
+ private:
+  std::vector<uint8_t> body_;
+  int status_;
+  std::uint64_t failing_from_;
+  std::vector<std::shared_ptr<penumbra::test::FakeHttpTransport>> transports_;
+  absl::Duration timeline_end_ = absl::ZeroDuration();
+};
+
 class RecordingSink : public SampleSink {
  public:
   [[nodiscard]] std::optional<penumbra::MediaTime> PlaybackPosition(
@@ -10518,6 +10586,146 @@ TEST(AdaptiveSourceTest, DashRefreshValidatesAudioBeforeChangingVideo) {
   EXPECT_EQ(source->SelectedAudioTrackId(), "audio");
   EXPECT_EQ(source->SelectedVideoTrackId(), "video");
   source->Close();
+}
+
+constexpr std::string_view kMirrorSegmentBase =
+    "<SegmentBase indexRange='1213-1276' indexRangeExact='true'>"
+    "<Initialization range='0-1212'/></SegmentBase>";
+
+constexpr std::string_view kMirrorSegmentList =
+    "<SegmentList duration='1'><Initialization range='0-1212'/>"
+    "<SegmentURL mediaRange='1341-14557'/>"
+    "<SegmentURL mediaRange='14558-27973'/></SegmentList>";
+
+constexpr std::string_view kMirrorNamedSources =
+    "<SegmentBase indexRange='1213-1276' indexRangeExact='true'>"
+    "<Initialization sourceURL='init.mp4' range='0-1212'/></SegmentBase>";
+
+std::vector<uint8_t> SingleIndexFixture() {
+  std::vector<uint8_t> bytes = ReadFixture("fragmented_sidx.mp4");
+  const std::array<uint8_t, 4> index = {'s', 'i', 'd', 'x'};
+  const auto first = std::ranges::search(bytes, index);
+  const auto second =
+      std::ranges::search(first.end(), bytes.end(), index.begin(), index.end());
+  EXPECT_NE(second.begin(), bytes.end());
+  if (second.begin() != bytes.end()) {
+    std::ranges::copy(std::string_view("free"), second.begin());
+  }
+  return bytes;
+}
+
+struct MirrorRun {
+  std::vector<std::string> first;
+  std::vector<std::string> second;
+  std::vector<std::uint64_t> second_media_offsets;
+  bool opened = false;
+  bool failed = false;
+};
+
+MirrorRun RunMirrored(std::string_view addressing, int status,
+                      std::uint64_t failing_from) {
+  const std::string xml = absl::StrCat(
+      "<MPD type='static' mediaPresentationDuration='PT2S'>"
+      "<Period duration='PT2S'>"
+      "<AdaptationSet mimeType='video/mp4' startWithSAP='1'>"
+      "<Representation id='video' bandwidth='1000000'>"
+      "<BaseURL>https://first.example/a/video.mp4?token=1</BaseURL>"
+      "<BaseURL>https://second.example/b/copy.mp4?token=2</BaseURL>",
+      addressing, "</Representation></AdaptationSet></Period></MPD>");
+  auto presentation =
+      manifest::ParseDashMpd(xml, "https://origin.example/stream.mpd");
+  EXPECT_TRUE(presentation.ok()) << presentation.status();
+  if (!presentation.ok()) {
+    return {.first = {}, .second = {}, .second_media_offsets = {}};
+  }
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  config.manifest_url = "https://origin.example/stream.mpd";
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(*presentation));
+  config.recovery.backoff.max_attempts = 0;
+  auto transport = std::make_shared<MirrorTransport>(SingleIndexFixture(),
+                                                     status, failing_from);
+  config.transport = transport;
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  EXPECT_TRUE(created.ok()) << created.status();
+  if (!created.ok()) {
+    return {.first = {}, .second = {}, .second_media_offsets = {}};
+  }
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  runner->PostTask([&] { source->Open(sink); });
+  for (int step = 0; step < 16; ++step) {
+    environment.RunUntilIdle();
+    transport->Pump();
+    environment.RunUntilIdle();
+  }
+  MirrorRun run{.first = {},
+                .second = {},
+                .second_media_offsets = {},
+                .opened = sink->opened,
+                .failed = sink->error.has_value()};
+  for (const auto& request : transport->requests) {
+    const bool first = request.url.starts_with("https://first.example/");
+    (first ? run.first : run.second).push_back(request.url);
+    if (!first && request.offset >= 1341) {
+      run.second_media_offsets.push_back(request.offset);
+    }
+  }
+  runner->PostTask([&] { source->Close(); });
+  environment.RunUntilIdle();
+  return run;
+}
+
+struct MirrorCase {
+  std::string_view addressing;
+  int status;
+  std::uint64_t failing_from;
+};
+
+TEST(AdaptiveSourceTest, DashByteRangeAddressingFailsOverToTheNextBaseUrl) {
+  for (const MirrorCase& scenario : {
+           MirrorCase{kMirrorSegmentBase, 503, 0},
+           MirrorCase{kMirrorSegmentBase, 404, 0},
+           MirrorCase{kMirrorSegmentBase, 503, 1341},
+           MirrorCase{kMirrorSegmentBase, 404, 1341},
+           MirrorCase{kMirrorSegmentList, 503, 0},
+           MirrorCase{kMirrorSegmentList, 404, 0},
+           MirrorCase{kMirrorSegmentList, 503, 1341},
+           MirrorCase{kMirrorSegmentList, 404, 1341},
+           MirrorCase{"", 503, 0},
+           MirrorCase{"", 404, 0},
+           MirrorCase{"", 503, 1341},
+           MirrorCase{"", 404, 1341},
+       }) {
+    SCOPED_TRACE(absl::StrCat(scenario.addressing, " ", scenario.status,
+                              " from ", scenario.failing_from));
+    const MirrorRun run = RunMirrored(scenario.addressing, scenario.status,
+                                      scenario.failing_from);
+    EXPECT_TRUE(run.opened);
+    EXPECT_FALSE(run.failed);
+    ASSERT_FALSE(run.first.empty());
+    for (const std::string& url : run.first) {
+      EXPECT_EQ(url, "https://first.example/a/video.mp4?token=1");
+    }
+    EXPECT_EQ(run.second.size(), 3U);
+    for (const std::string& url : run.second) {
+      EXPECT_EQ(url, "https://second.example/b/copy.mp4?token=2");
+    }
+    EXPECT_EQ(run.second_media_offsets,
+              (std::vector<std::uint64_t>{1341, 14558}));
+  }
+}
+
+TEST(AdaptiveSourceTest, DashNamedInitialisationSourceFailsOverWithItsBaseUrl) {
+  const MirrorRun run = RunMirrored(kMirrorNamedSources, 503, 0);
+  EXPECT_TRUE(run.opened);
+  EXPECT_FALSE(run.failed);
+  EXPECT_TRUE(
+      std::ranges::contains(run.second, "https://second.example/b/init.mp4"));
+  EXPECT_EQ(run.second_media_offsets,
+            (std::vector<std::uint64_t>{1341, 14558}));
 }
 
 TEST(AdaptiveSourceTest, Primary503ContinuesOnAlternativeBaseUrl) {

@@ -17,6 +17,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "fake_http_transport.h"
 #include "gtest/gtest.h"
@@ -1106,6 +1107,51 @@ TEST(DashTimeTemplateRefreshTest, DoesNotRenumberNumberAddressedTemplates) {
       ParseDashMpd(SlidingTimelineMpd("$Number$-$Time$.m4s", 2, 2, 2, 1));
   ASSERT_TRUE(parsed.ok()) << parsed.status();
   EXPECT_FALSE(RefreshPresentation(*snapshot, std::move(*parsed)).ok());
+}
+
+std::string RangeOnlyListMpd(std::string_view base_url, int start,
+                             std::string_view ranges) {
+  return absl::StrCat(
+      "<MPD type='dynamic' availabilityStartTime='1970-01-01T00:00:00Z' "
+      "minimumUpdatePeriod='PT2S'><BaseURL>",
+      base_url,
+      "</BaseURL><Period id='p' start='PT0S'>"
+      "<AdaptationSet id='a' mimeType='video/mp4'>"
+      "<SegmentList timescale='1' startNumber='",
+      1 + start / 2, "'><Initialization range='0-9'/><SegmentTimeline><S t='",
+      start, "' d='2' r='1'/></SegmentTimeline>", ranges,
+      "</SegmentList><Representation id='r' bandwidth='100'/>"
+      "</AdaptationSet></Period></MPD>");
+}
+
+TEST(DashTimeTemplateRefreshTest, ARangeOnlyListKeepsIdentityWhenItsBaseMoves) {
+  auto initial =
+      ParseDashMpd(RangeOnlyListMpd("https://cdn.example/a/video.mp4", 0,
+                                    "<SegmentURL mediaRange='10-19'/>"
+                                    "<SegmentURL mediaRange='20-29'/>"),
+                   "https://origin.example/live.mpd");
+  ASSERT_TRUE(initial.ok()) << initial.status();
+  auto snapshot = RefreshPresentation(nullptr, std::move(*initial));
+  ASSERT_TRUE(snapshot.ok()) << snapshot.status();
+  auto moved =
+      ParseDashMpd(RangeOnlyListMpd("https://edge.example/b/video.mp4", 2,
+                                    "<SegmentURL mediaRange='20-29'/>"
+                                    "<SegmentURL mediaRange='30-39'/>"),
+                   "https://origin.example/live.mpd");
+  ASSERT_TRUE(moved.ok()) << moved.status();
+  snapshot = RefreshPresentation(*snapshot, std::move(*moved));
+  ASSERT_TRUE(snapshot.ok()) << snapshot.status();
+  const auto& track = *(*snapshot)->periods[0]->switching_sets[0]->tracks[0];
+  const SegmentIndex* index = track.segments.Index();
+  ASSERT_NE(index, nullptr);
+  ASSERT_FALSE(index->empty());
+  for (std::size_t position = 0; position < index->size(); ++position) {
+    EXPECT_EQ(index->At(position).uri, kBaseUrlReference);
+  }
+  const auto* dash = std::get_if<DashTrackExtension>(&track.extension);
+  ASSERT_NE(dash, nullptr);
+  EXPECT_EQ(dash->base_urls,
+            (std::vector<std::string>{"https://edge.example/b/video.mp4"}));
 }
 
 TEST(DashTimeTemplateRefreshTest, AnEndingStreamKeepsIdentityUnderABaseUrl) {

@@ -473,6 +473,10 @@ std::string_view ReferenceBase(std::string_view base_url) {
   return IsAbsoluteUriReference(base_url) ? std::string_view() : base_url;
 }
 
+std::string_view BaseItself(std::string_view base_url) {
+  return IsAbsoluteUriReference(base_url) ? kBaseUrlReference : base_url;
+}
+
 absl::StatusOr<std::string> ResolveUri(std::string_view base,
                                        std::string_view reference) {
   if (IsAbsoluteUriReference(reference)) {
@@ -1814,7 +1818,7 @@ absl::StatusOr<InitSection> ParseInitialization(
       return InvalidManifest("invalid initialization range");
     }
   }
-  std::string init_uri(base_url);
+  std::string init_uri(BaseItself(base_url));
   if (source != nullptr && !source->empty()) {
     auto uri = ResolveUri(reference_base, *source);
     if (!uri.ok()) {
@@ -1834,7 +1838,8 @@ absl::Status ReadSegmentBaseInitialization(const Node& segment_base,
   if (initialization == nullptr) {
     return absl::OkStatus();
   }
-  auto init = ParseInitialization(*initialization, base_url, base_url);
+  auto init =
+      ParseInitialization(*initialization, base_url, ReferenceBase(base_url));
   if (!init.ok()) {
     return init.status();
   }
@@ -1851,7 +1856,7 @@ absl::StatusOr<SegmentIndexProvider> ParseSegmentBase(
   if (!segment_base.has_value()) {
     return SegmentIndexProvider::Deferred(
         IndexLocation{.source = IndexLocation::Source::kDashSegmentBase,
-                      .uri = std::string(base_url),
+                      .uri = std::string(BaseItself(base_url)),
                       .byte_range = std::nullopt,
                       .init_section = std::nullopt,
                       .index_range_exact = false,
@@ -1860,7 +1865,7 @@ absl::StatusOr<SegmentIndexProvider> ParseSegmentBase(
                       .timescale = 1});
   }
   IndexLocation location;
-  location.uri = std::string(base_url);
+  location.uri = std::string(BaseItself(base_url));
   location.period_start = period_start;
   if (const std::string* value = Attribute(*segment_base, "timescale")) {
     const auto parsed = ParseSigned(*value);
@@ -2025,7 +2030,7 @@ absl::Status AppendSegmentUrl(const Node& segment_url,
     return InvalidManifest("SegmentList sequence number overflows");
   }
   auto uri = media == nullptr || media->empty()
-                 ? ResolveUri(base_urls.front(), "")
+                 ? absl::StatusOr<std::string>(BaseItself(base_urls.front()))
                  : ResolveUri(ReferenceBase(base_urls.front()), *media);
   if (!uri.ok()) {
     return uri.status();
