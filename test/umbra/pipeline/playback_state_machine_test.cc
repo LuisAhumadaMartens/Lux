@@ -4327,6 +4327,51 @@ TEST_F(MachineTest, FatalSourceErrorAfterMetadata) {
   EXPECT_EQ(machine_->GetNetworkState(), NetworkState::kIdle);
 }
 
+TEST_F(MachineTest, AnEndOfMediaErrorWaitsForPlaybackToReachTheEnd) {
+  ToPlaying();
+  Do([this] {
+    source_->sink->OnEndOfMediaError(source_->seek_ticket,
+                                     Detail(base::ErrorCode::kMediaCorrupt));
+  });
+  EXPECT_TRUE(Pull().empty());
+  EXPECT_EQ(machine_->GetState(), S::kPlaying);
+  PortState(PlayerState::kEndOfStream);
+  const Names events = Pull();
+  EXPECT_EQ(std::ranges::count(events, "error"), 1);
+  EXPECT_EQ(std::ranges::count(events, "ended"), 0);
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->code, MediaErrorCode::kDecode);
+  EXPECT_EQ(machine_->GetError()->detail.code, base::ErrorCode::kMediaCorrupt);
+  EXPECT_EQ(machine_->GetState(), S::kError);
+}
+
+TEST_F(MachineTest, AnEndOfMediaErrorStopsALoop) {
+  ToPlaying();
+  Do([this] {
+    machine_->SetLoop(true);
+    source_->sink->OnEndOfMediaError(1, Detail(base::ErrorCode::kMediaCorrupt));
+  });
+  PortState(PlayerState::kEndOfStream);
+  EXPECT_EQ(std::ranges::count(Pull(), "seeking"), 0);
+  EXPECT_EQ(machine_->GetState(), S::kError);
+}
+
+TEST_F(MachineTest, ASeekDropsAnEndOfMediaErrorUntilTheSourceRepeatsIt) {
+  ToPlaying();
+  Do([this] {
+    source_->sink->OnEndOfMediaError(1, Detail(base::ErrorCode::kMediaCorrupt));
+  });
+  Seek(2500);
+  DeliverAndReady();
+  Do([this] {
+    source_->sink->OnEndOfMediaError(1, Detail(base::ErrorCode::kMediaCorrupt));
+  });
+  PortState(PlayerState::kPresenting);
+  PortState(PlayerState::kEndOfStream);
+  EXPECT_FALSE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetState(), S::kEnded);
+}
+
 TEST_F(MachineTest, NonFatalSourceErrorsDoNotStopPlayback) {
   ToPlaying();
   Do([this] {

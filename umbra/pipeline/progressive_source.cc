@@ -355,6 +355,7 @@ class ProgressiveSource::Impl final
       sample.config_change = stated->second;
     }
     ObserveEnd(sample);
+    sample_since_seek_ = true;
     samples_[*track_id].push_back(std::move(sample));
     Deliver(*track_id);
   }
@@ -668,7 +669,7 @@ class ProgressiveSource::Impl final
         return;
       }
       if (!step.ok()) {
-        Fail(step.status());
+        FailStep(step.status());
         return;
       }
       if (scan_.has_value() && scan_->complete) {
@@ -720,8 +721,10 @@ class ProgressiveSource::Impl final
           return;
         }
         if (result->empty()) {
+          self->input_ended_ = true;
           self->demuxer_->EndOfInput();
         } else {
+          self->input_ended_ = false;
           const absl::Status status = self->demuxer_->Append(offset, *result);
           if (!status.ok()) {
             self->Fail(status);
@@ -812,6 +815,7 @@ class ProgressiveSource::Impl final
       return false;
     }
     ended_ = false;
+    sample_since_seek_ = false;
     samples_.clear();
     grants_.clear();
     eos_sent_.clear();
@@ -836,6 +840,7 @@ class ProgressiveSource::Impl final
       read_->Cancel();
       read_.reset();
     }
+    input_ended_ = false;
     return true;
   }
 
@@ -942,6 +947,18 @@ class ProgressiveSource::Impl final
     }
   }
 
+  void FailStep(const absl::Status& status) {
+    if (!input_ended_ || !opened_ || !sample_since_seek_ ||
+        !absl::IsDataLoss(status) || sink_ == nullptr) {
+      Fail(status);
+      return;
+    }
+    if (!scan_.has_value() && !ended_) {
+      sink_->OnEndOfMediaError(ticket_, ErrorFor(status));
+    }
+    End();
+  }
+
   void Fail(const absl::Status& status) {
     const auto keep_alive = shared_from_this();
     if (sink_ != nullptr && !closed_) {
@@ -1004,6 +1021,8 @@ class ProgressiveSource::Impl final
   std::vector<penumbra::StreamConfig> stream_configs_;
   std::vector<uint32_t> track_ids_;
   std::set<uint32_t> eos_sent_;
+  bool input_ended_ = false;
+  bool sample_since_seek_ = false;
   std::map<uint32_t, std::deque<penumbra::EncodedSample>> samples_;
   std::map<uint32_t, std::shared_ptr<const penumbra::StreamInfo>>
       configurations_;

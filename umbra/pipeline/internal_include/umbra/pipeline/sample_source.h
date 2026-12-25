@@ -153,6 +153,11 @@ class SampleSink {
     static_cast<void>(ticket);
     static_cast<void>(cap);
   }
+  virtual void OnEndOfMediaError(penumbra::SeekTicket ticket,
+                                 base::ErrorDetail detail) {
+    static_cast<void>(ticket);
+    OnSourceError(std::move(detail));
+  }
   virtual void OnSourceError(base::ErrorDetail detail) = 0;
 };
 

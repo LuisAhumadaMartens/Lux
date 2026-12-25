@@ -448,6 +448,8 @@ class PlaybackStateMachine {
   void EvictBehindPlayhead();
   void OnSourceEndOfStream(penumbra::SeekTicket ticket, uint32_t track_id);
   void OnSourceError(base::ErrorDetail detail);
+  void OnSourceEndOfMediaError(penumbra::SeekTicket ticket,
+                               base::ErrorDetail detail);
 
   void OnPortEvent(penumbra::PlayerEvent event);
   void OnNeedsData(const penumbra::NeedsData& request);
@@ -549,6 +551,7 @@ class PlaybackStateMachine {
   bool rebuffering_ = false;
   bool loaded_data_fired_ = false;
   bool fetch_complete_ = false;
+  std::optional<base::ErrorDetail> end_of_media_error_;
   bool can_autoplay_ = true;
   bool autoplay_ = false;
   bool loop_ = false;
