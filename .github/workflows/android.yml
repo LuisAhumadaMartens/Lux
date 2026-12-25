@@ -544,7 +544,7 @@ jobs:
           mkdir -p reports
           adb start-server
           setsid nohup emulator -avd lux-test -no-window -no-snapshot -no-boot-anim -no-audio -memory 4096 -gpu swiftshader_indirect > reports/emulator.log 2>&1 &
-          timeout 600 bash -c "adb wait-for-device; until [[ \$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; do sleep 2; done"
+          python3 tools/android/emulator_tests.py wait-ready --timeout 600 --settle 10
           adb shell getprop ro.build.version.sdk
           adb shell getprop ro.product.cpu.abi
 
