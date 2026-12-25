@@ -190,9 +190,11 @@ picture covers the box. Theme filter stacks, and therefore the blur, are not app
 - A new sample is taken at most every 100 ms and cross-fades from the last one over 100 ms. The first sample fades in
   from the solid colour over 200 ms. A paused picture is not sampled again, and on the Metal display link the presenter
   asks for single refreshes until the fade has finished.
-- Reduced motion, reduced transparency, increased contrast, low power mode and a serious or critical thermal state
-  draw the solid colour on the next presentation and discard the cached images. On macOS the presenter reads them from
-  the system. No Linux source exists, so a Linux presenter only gets the conditions that the player applies.
+- Reduced motion, reduced transparency, increased contrast, low memory, power saving and a serious or critical
+  thermal state draw the solid colour on the next presentation and discard the cached images. The presenter reads them
+  from the system where it can. macOS reports all of them, Windows reports low memory and battery saver, and Linux
+  reports only an ACPI platform profile of `low-power`
+  ([playback pressure](desktop-ui.md#window-and-driver)).
 - Each `DesktopVideoSink` presents as its own `PresentRequest::source`. A new source discards everything, and nothing
   is sampled before that source has presented a frame of its own, so the last picture of one load never fills the next.
 - The load is drawn solid from then on when a video frame is late while the pass runs, or when sampling fails. A frame

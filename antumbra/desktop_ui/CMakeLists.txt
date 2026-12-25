@@ -30,6 +30,7 @@ add_library(antumbra_desktop_ui STATIC
   menu_paint.cc
   motion.cc
   overlay_builder.cc
+  playback_pressure.cc
   strings.cc
   style.cc
   system_fallback.cc

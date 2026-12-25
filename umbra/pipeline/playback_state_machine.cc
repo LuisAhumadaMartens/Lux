@@ -1910,6 +1910,9 @@ void PlaybackStateMachine::AccountDroppedFrames(
   if (dropped > previous && config_.on_frames_dropped) {
     config_.on_frames_dropped(dropped - previous);
   }
+  if (dropped > previous && config_.on_late_video) {
+    config_.on_late_video();
+  }
 }
 
 AdaptationLimits PlaybackStateMachine::CurrentAdaptationLimits() {
