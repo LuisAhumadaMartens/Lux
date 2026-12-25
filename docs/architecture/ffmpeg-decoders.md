@@ -216,7 +216,7 @@ Decoded events may therefore arrive on any thread, as the contract allows.
 - **Configuration change.** `StreamInfo` carried by `EncodedSample::config_change` is accepted in place when the codec is
   unchanged and the configuration is unchanged, or when it is H.264 or HEVC, whose new parameter sets are passed as
   `NEW_EXTRADATA` side data. A different codec, or a new AAC, Opus or FLAC configuration, makes the write return
-  `kUnimplemented`, and the chain recreates the decoder.
+  `kUnimplemented`, and the chain [drains and replaces the decoder](decoder-chain.md#configuration-changes).
 - **Errors.** A corrupt sample is a `PortError` with `kDataLoss`, category `kDecode` and hint `kTransient`, and the decoder
   goes on with the next sample. A frame that FFmpeg flags as corrupt is dropped and reported the same way. A pixel or
   sample format that the frame descriptors cannot hold is `kUnimplemented` with category `kCapability` and hint `kFatal`.
