@@ -73,7 +73,7 @@ typed `LuxSettingKey` for every Android and Google TV key. Enumerated settings h
 
 `LuxUi(player, layout, rightToLeft)` attaches the [headless UI state machine](ui.md) to a player through the C ABI
 of the [UI projection](ui-projection.md). It is the Android counterpart of the web `LuxUi` class: a renderer, such as
-the Compose one that `:compose` will hold, draws what it publishes and sends intents back. It decides no behaviour.
+[the Compose one](android-compose.md), draws what it publishes and sends intents back. It decides no behaviour.
 
 | Member | Content |
 |--------|---------|

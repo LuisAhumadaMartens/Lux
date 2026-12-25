@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createMarkdownProcessor } from "@astrojs/markdown-remark";
 import { docsRoot, repositoryRoot } from "../docs.mjs";
-import { remarkRepositoryLinks } from "../remark-repository-links.mjs";
-import { repository, repositoryBranch, sitePath } from "../site.mjs";
+import { sitePath } from "../site.mjs";
 import { localeRoot, translator } from "./languages.mjs";
+import { markdown } from "./markdown.mjs";
 import { summaries } from "./summaries.mjs";
 
 export const groups = [
@@ -41,15 +40,6 @@ function translateWeb(source, lang) {
   });
 }
 
-let processor;
-function markdown() {
-  processor ??= createMarkdownProcessor({
-    syntaxHighlight: "prism",
-    remarkPlugins: [[remarkRepositoryLinks, { base: sitePath, repository, branch: repositoryBranch }]]
-  });
-  return processor;
-}
-
 export async function guides(lang) {
   const t = translator(lang);
   const root = localeRoot(lang);
@@ -72,7 +62,8 @@ export async function guides(lang) {
       label: t(page.label),
       title: fallback ? t(page.label) : title,
       article,
-      headings: metadata.headings.filter(h => h.depth === 2)
+      headings: metadata.headings.filter(h => h.depth === 2),
+      description: fallback ? intro : metadata.frontmatter.description
     };
   }));
 }
