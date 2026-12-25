@@ -160,7 +160,9 @@ endif()
 add_executable(penumbra_desktop_ambient_fill_test
   ambient_fill_test.cc ambient_filter_test.cc)
 target_link_libraries(penumbra_desktop_ambient_fill_test PRIVATE
-  penumbra::desktop GTest::gtest_main)
+  penumbra::desktop umbra::base GTest::gtest_main)
+target_compile_definitions(penumbra_desktop_ambient_fill_test PRIVATE
+  LUX_AMBIENT_VECTORS="${PROJECT_SOURCE_DIR}/test/fixtures/ambient_fill_vectors.json")
 lux_target_options(penumbra_desktop_ambient_fill_test)
 gtest_discover_tests(penumbra_desktop_ambient_fill_test
   TEST_PREFIX "penumbra_desktop_ambient_fill_test.")
