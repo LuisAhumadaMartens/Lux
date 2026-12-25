@@ -14,6 +14,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -98,6 +99,33 @@ std::string SizedPod(std::string_view origin) {
                                            origin, sequence));
   }
   return absl::StrCat(R"xml(<VAST version="4.3">)xml", ads, "</VAST>");
+}
+
+std::string WideThenSquarePod(std::string_view origin) {
+  return absl::Substitute(R"xml(
+<VAST version="4.3">
+<Ad id="wide" sequence="1"><InLine>
+  <Creatives><Creative><Linear skipoffset="50%">
+    <Duration>00:00:02</Duration>
+    <MediaFiles>
+      <MediaFile delivery="progressive" type="video/mp4" width="160" height="90" codec="avc1.4d401e">
+        $0progressive_faststart.mp4
+      </MediaFile>
+    </MediaFiles>
+  </Linear></Creative></Creatives>
+</InLine></Ad>
+<Ad id="square" sequence="2"><InLine>
+  <Creatives><Creative><Linear>
+    <Duration>00:00:01</Duration>
+    <MediaFiles>
+      <MediaFile delivery="progressive" type="video/mp4" width="64" height="64" codec="avc1.64000a">
+        $0colour_sdr_bt709.mp4
+      </MediaFile>
+    </MediaFiles>
+  </Linear></Creative></Creatives>
+</InLine></Ad>
+</VAST>)xml",
+                          origin);
 }
 
 std::string VmapBreak(std::string_view origin, std::string_view id,
@@ -341,6 +369,33 @@ class VastWindowConformance : public testing::Test {
   }
 
   bool AdActive() { return Driver().TakeSnapshot()->modes.ad_active; }
+
+  std::string PreferredRatio() {
+    const auto ratio = Driver().TakeSnapshot()->size.ratio;
+    return absl::StrCat(ratio.width, ":", ratio.height);
+  }
+
+  static float LockedRatio() {
+    int count = 0;
+    const std::unique_ptr<SDL_Window*, void (*)(void*)> windows(
+        SDL_GetWindows(&count), &SDL_free);
+    float minimum = 0.0F;
+    float maximum = 0.0F;
+    EXPECT_EQ(count, 1);
+    if (count == 1) {
+      EXPECT_TRUE(SDL_GetWindowAspectRatio(*windows, &minimum, &maximum));
+    }
+    return maximum;
+  }
+
+  void SizeFromThePicture() {
+    ASSERT_FALSE(
+        player_->settings().Set("ui.size.mode", std::string("dynamic")));
+    ASSERT_TRUE(PumpUntil([this] {
+      return Driver().TakeSnapshot()->size.latched &&
+             PreferredRatio() == "16:9";
+    }));
+  }
 
   bool SkipAvailable() {
     return Driver().TakeSnapshot()->modes.ad_skip ==
@@ -780,6 +835,32 @@ TEST_F(VastWindowConformance, PlaysEachCreativeOfAPodBeforeTheContent) {
   EXPECT_TRUE(errors_->empty());
   EXPECT_FALSE(player_->paused());
   EXPECT_FALSE(player_->current_ad_break().has_value());
+}
+
+TEST_F(VastWindowConformance, FollowAdsSizesForEachCreativeThenForTheContent) {
+  ASSERT_FALSE(player_->settings().Set("ui.size.dynamic.follow_ads", true));
+  ASSERT_NO_FATAL_FAILURE(SizeFromThePicture());
+  ASSERT_TRUE(Play(WideThenSquarePod(origin_)));
+  ASSERT_TRUE(
+      PumpUntil([this] { return AdActive() && PreferredRatio() == "1:1"; }));
+  EXPECT_FLOAT_EQ(LockedRatio(), 1.0F);
+  ASSERT_TRUE(
+      PumpUntil([this] { return !AdActive() && PreferredRatio() == "16:9"; }));
+  EXPECT_FLOAT_EQ(LockedRatio(), 16.0F / 9.0F);
+  EXPECT_TRUE(errors_->empty());
+}
+
+TEST_F(VastWindowConformance, CreativesKeepTheContentRatioWithoutFollowAds) {
+  ASSERT_NO_FATAL_FAILURE(SizeFromThePicture());
+  ASSERT_TRUE(Play(WideThenSquarePod(origin_)));
+  ASSERT_TRUE(PumpUntil([this] { return AdActive(); }));
+  std::set<std::string> ratios;
+  ASSERT_TRUE(PumpUntil([this, &ratios] {
+    ratios.insert(PreferredRatio());
+    return !AdActive();
+  }));
+  EXPECT_EQ(ratios, std::set<std::string>{"16:9"});
+  EXPECT_TRUE(errors_->empty());
 }
 
 TEST_F(VastWindowConformance, MouseOnLearnMoreOpensTheClickThroughAndPauses) {
