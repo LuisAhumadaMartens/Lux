@@ -337,10 +337,9 @@ void UiDriver::SyncMedia(const PlayerSample& sample) {
 void UiDriver::SyncPicture(const PlayerSample& sample) {
   const bool in_break = InAdBreak(machine_.State());
   const bool left_break = sent_picture_in_break_ && !in_break;
-  const bool ad_latch_cleared =
-      in_break && sent_picture_in_break_ && !machine_.State().picture.ad;
+  const bool ad_latch_empty = in_break && !machine_.State().picture.ad;
   if (!sample.picture ||
-      (sent_.picture == sample.picture && !left_break && !ad_latch_cleared)) {
+      (sent_.picture == sample.picture && !left_break && !ad_latch_empty)) {
     return;
   }
   const std::uint64_t period = sample.picture->period;
