@@ -10,6 +10,7 @@ function availableStorage() {
 }
 
 const presets = await (await fetch(new URL("./presets.json", import.meta.url))).json();
+const themes = await (await fetch(new URL("./themes.json", import.meta.url))).json();
 
 await startDemo({
   document,
@@ -17,6 +18,7 @@ await startDemo({
   history: globalThis.history,
   storage: availableStorage(),
   presets,
+  themes,
   loadEngine,
   probeOutputPath,
 });

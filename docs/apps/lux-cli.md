@@ -59,7 +59,8 @@ and, when playback ends, one `palette` line that names the palette of the last f
 `display-p3` or `rec2020`), such as `{"kind":"palette","palette":"display-p3"}`.
 The file is created before the player, so a path that
 cannot be written is a usage error (exit 2) and playback never starts. The player drains its log every 100 ms and once
-more when it is destroyed, and the tool flushes the file before it exits, also when playback fails. A run that cannot
+more when it is destroyed, and the tool flushes each line as it writes it, so a run that is killed or crashes keeps
+every line drained up to then. A run that cannot
 write the file ends with exit 1 unless playback already failed. The log has Umbra's `media_event` and `seek` records
 and whatever the port records, and it holds no URL. Check it with
 `python3 tools/evidence/check.py --log out.jsonl --expect clip.expect.json`.

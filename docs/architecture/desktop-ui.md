@@ -498,9 +498,9 @@ against the built-in provider, one process per case.
 | Canary | A draw command placed over the ad is found |
 
 The web `remote` and `omid` scenarios do not apply: `ui.spatial_navigation` is a web setting, and the built-in provider
-has no OMID session. The desktop window has no ad-tag scheduling, so the host times each break with `PlayVast`. The
-cases above cover breaks timed that way, but the results record the `breaks` scenario as `not-run`, because no VMAP
-schedule has been played.
+has no OMID session. The `breaks` scenario runs a VMAP playlist on a 12-second clip: a pre-roll, a mid-roll and a
+post-roll with their break beacons, forward seeks under each skipped-break policy, a pre-roll on paused content, a break
+that names an ad tag and a source that replaces the scheduled one.
 
 #### Nothing over the ad
 

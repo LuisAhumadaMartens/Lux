@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "penumbra/interface/crypto_provider.h"
 #include "umbra/player/events.h"
 #include "umbra/player/player.h"
 #include "umbra/ui/types.h"
@@ -28,6 +29,12 @@ namespace umbra::player_ui {
 [[nodiscard]] player::Subscription WatchUiConfig(
     player::Player& player, ui::Layout layout, bool rtl,
     std::function<void(ui::UiConfig)> apply);
+
+[[nodiscard]] bool IsThemeSelectionSetting(std::string_view key);
+[[nodiscard]] player::Subscription WatchThemeSelection(
+    player::Player& player, std::function<void()> changed);
+[[nodiscard]] std::shared_ptr<penumbra::CryptoProvider> ThemeCryptoProvider(
+    player::Player& player);
 
 class PlayerUiAdapter final : public ui::UiPlayer {
  public:
