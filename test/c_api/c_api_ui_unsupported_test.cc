@@ -95,6 +95,23 @@ TEST(CApiUiUnsupportedTest, CaptionFramesReportUnsupported) {
             LUX_STATUS_UNSUPPORTED);
 }
 
+TEST(CApiUiUnsupportedTest, ThemeRegistrationReportsUnsupported) {
+  const uint8_t bundle = 0;
+  lux_theme_registration registration{};
+  registration.struct_size = sizeof(registration);
+  registration.bundle = &bundle;
+  registration.bundle_size = 1;
+  uint8_t registered = 7;
+  EXPECT_EQ(lux_theme_register(1, &registration, &registered),
+            LUX_STATUS_UNSUPPORTED);
+  EXPECT_EQ(registered, 0);
+  EXPECT_EQ(lux_theme_register(1, nullptr, nullptr), LUX_STATUS_UNSUPPORTED);
+  size_t size = 9;
+  EXPECT_EQ(lux_theme_read_report(1, nullptr, &size), LUX_STATUS_UNSUPPORTED);
+  EXPECT_EQ(size, 0U);
+  EXPECT_EQ(lux_theme_read_report(1, nullptr, nullptr), LUX_STATUS_UNSUPPORTED);
+}
+
 TEST(CApiUiUnsupportedTest, ReleasingAPlayerUiDoesNothing) {
   umbra::c_api::internal::ReleasePlayerUi(1);
   umbra::c_api::internal::ReleasePlayerUi(0);
