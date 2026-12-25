@@ -152,10 +152,12 @@ picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-an
 - The `ui.video.fill.filter` stack is applied in the working image: first a `blur` with `radius_percent`, then every
   other operation in list order in one final pass, with the rules of the
   [port contract](port-contract.md#filter-stacks). The vignette and the noise are measured on the working image, and the
-  noise is a tile the element uploads once. A tint from a wider palette is converted to sRGB and clipped. A stack with a
-  registered effect draws its built-in fallback. A stack that is missing from the theme, has a blur in pixels or after
+  noise is a tile the element uploads once. A tint from a wider palette is converted to sRGB and clipped. A stack that
+  names a [registered effect](#registered-effects) draws the effect when the application registered it on this
+  element, and its built-in fallback otherwise. A stack that is missing from the theme, has a blur in pixels or after
   another operation, or holds an unknown operation draws the fill colour.
-- A new stack filters the last sample again and cross-fades to it, also while the picture is paused.
+- A new stack filters the last sample again and cross-fades to it, also while the picture is paused. So does a newly
+  registered effect.
 
 The fill colour shows instead, from the next presentation and with every sample discarded, when any of these holds:
 
@@ -168,6 +170,77 @@ The fill colour shows instead, from the next presentation and with every sample 
 
 A failed sample, such as a cross-origin picture, keeps the load solid. So does a dropped frame while the copy runs.
 Frames dropped within a second of the start, a seek or a change of page visibility are not counted.
+
+### Registered effects
+
+`registerVideoEffect(effect)` is `experimental`: its shape may change in any release before 1.0. It gives the element a
+WebGL fragment shader for a named effect, the extension point of
+[ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)
+("Filters") with the interface of
+[ADR-0083](../adr/0083-register-native-video-effects-per-renderer-and-draw-them-as-the-final-pass.md). A theme refers to the effect by name and never carries the code. The registration belongs to the one
+element, lasts as long as the element does, and a later registration of the same name replaces the earlier one. It
+can be made before or after the element is connected.
+
+| Member | Type and default | Meaning |
+|--------|------------------|---------|
+| `name` | string, required | The name a theme uses: three to eight lower-case segments separated by dots, at most 128 characters |
+| `fragment` | string, required | The source of a GLSL ES 3.00 fragment shader, starting with `#version 300 es` |
+| `parameters` | list of `{name, value}`, empty | Up to 16 numbers in slot order. `value` is the default and is 0 when left out. A name is `[a-z][a-z0-9_]{0,31}` and appears once |
+| `blur` | boolean, `false` | Whether the shader samples the picture after the leading blur of the stack |
+| `passes` | number, 1 | The passes the effect needs after the blur. Only 1 can be drawn |
+
+The method returns one of these strings and never throws for a refused effect:
+
+| Result | Meaning |
+|--------|---------|
+| `registered` | The element keeps the effect |
+| `invalid_name` | The descriptor is not an object, or the name does not have the form above |
+| `invalid_parameters` | More than 16 parameters, a repeated or malformed name, a value that is not a finite number, or a `blur` that is not a boolean |
+| `unsupported_passes` | `passes` is not 1. The effect is not kept, so its stacks draw their fallback |
+| `missing_shader` | `fragment` is not a string with content |
+
+The element links the shader with its own vertex shader and draws it as the single final pass of the stack, in place
+of the built-in operations, into the working image. The shader may declare any of these, and what it leaves out is
+not set:
+
+| Declaration | Value |
+|-------------|-------|
+| `uniform sampler2D image` | The working image, with linear filtering and clamped edges |
+| `uniform vec2 extent` | The size of the working image in pixels |
+| `uniform vec4 parameters[4]` | The 16 slots. Slot `i` is `parameters[i / 4][i % 4]`. The theme's values replace the defaults by name |
+| `in vec2 position` | The place of the pixel in the working image, from 0 to 1 on each axis |
+| one `out vec4` | The result as non-linear sRGB with straight alpha |
+
+The names `crop` and `flipped` belong to the vertex shader. Where the result's alpha is below 1, the fill colour shows
+through, as it does for a built-in stack. With `blur` set, the input is the picture after the `blur` at the head of the
+stack's fallback, so a stack has one leading blur whichever of the two draws the final pass. Without it the shader
+receives the unblurred copy.
+
+The fallback of the stack draws instead whenever the effect cannot: no effect of that name is registered on the
+element, the theme passes a parameter that the registration does not declare, the shader does not compile or link, or
+it declares one of the uniforms above with another type or a longer array. A shader that fails is not compiled again
+until the effect is registered again or the WebGL context is restored.
+
+```js
+const status = document.querySelector("lux-player").registerVideoEffect({
+  name: "com.example.effect.warmth",
+  parameters: [{ name: "amount", value: 0.2 }],
+  blur: true,
+  fragment: `#version 300 es
+precision highp float;
+uniform sampler2D image;
+uniform vec4 parameters[4];
+in vec2 position;
+out vec4 colour;
+void main() {
+  vec4 pixel = texture(image, position);
+  colour = vec4(pixel.r + parameters[0].x, pixel.g, pixel.b - parameters[0].x, pixel.a);
+}`,
+});
+```
+
+A theme then names it as
+`{"op": "effect", "name": "com.example.effect.warmth", "parameters": {"amount": 0.3}, "fallback": [...]}`.
 
 ## Fonts and the time display
 
@@ -420,13 +493,17 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   the statistics overlay and its public getters.
 - `web/ambient_fill.test.mjs` (CTest `web_ambient_fill_test`) covers the working size and blur radius, the reading of
   a filter stack, the sampling and fading schedule, every fallback condition and a protected load between clear ones,
-  with a fake clock and a fake renderer.
+  with a fake clock and a fake renderer. It also covers each result of an effect registration, the parameter slots,
+  and, against a recording WebGL context, the single blended pass of an effect, its program cache and the fallback for
+  a shader that does not build or declares the uniforms differently.
 - `tools/site/scripts/ambient-fill.browser.test.mjs` draws the fill with real WebGL over both outputs under
   `default-src 'self'` and reads the composited pixels, in Chromium and WebKit in CI. `LUX_BROWSER` selects the engine.
   It runs the colour pass against `test/fixtures/video_filter_vectors.json`, and it draws the letterbox of every
   operation against `test/fixtures/video_filter_parity.json`, which the desktop presenters are held to as well
   (`AmbientFilterParityTest`). The box in that file equals the working image, so the vignette and the noise land on the
-  same pixels in both.
+  same pixels in both. For registered effects it reads the letterbox with the effect registered, with a translucent
+  result, and with the fallback drawn because the effect is unregistered, asks for a second pass, lacks a theme
+  parameter or does not compile. It also checks that registering an effect filters a paused picture again.
 - `web/presentation.test.mjs` (CTest `web_presentation_test`) drives `PresentationController` against a fake document,
   frame and video: mode selection, scroll lock and restore, the orientation lock for each value and for phones and
   other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.

@@ -526,6 +526,25 @@ test("a custom control is shown with its label and activates through ACTIVATE_CU
   });
 });
 
+test("the element registers a video effect and says why it refuses one", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    assert.deepEqual(await fixture(page, ({ element }) => {
+      const fragment = "#version 300 es\nprecision highp float;\nout vec4 colour;\nvoid main() { colour = vec4(1.0); }";
+      const effect = { name: "cat.lux.effect.glow", fragment, parameters: [{ name: "strength", value: 0.5 }] };
+      return [
+        element.registerVideoEffect(effect),
+        element.registerVideoEffect({ ...effect, blur: true }),
+        element.registerVideoEffect({ ...effect, name: "glow" }),
+        element.registerVideoEffect({ ...effect, parameters: [{ name: "strength" }, { name: "strength" }] }),
+        element.registerVideoEffect({ ...effect, passes: 2 }),
+        element.registerVideoEffect({ ...effect, fragment: "" }),
+        element.registerVideoEffect(null),
+      ];
+    }), ["registered", "registered", "invalid_name", "invalid_parameters", "unsupported_passes", "missing_shader",
+      "invalid_name"]);
+  });
+});
+
 test("a control registered on the element reaches every UI and draws its slotted content", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     assert.equal(await fixture(page, ({ element }) => element.registerControl({ name: "share", labelKey: "control.share", slot: "trailing" })), 64);
