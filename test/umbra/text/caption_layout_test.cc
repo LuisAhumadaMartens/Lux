@@ -522,6 +522,32 @@ TEST(CaptionLayoutKeepClearTest, CueWithNoClearPositionIsStillShown) {
   }
 }
 
+TEST(CaptionLayoutKeepClearTest, NeverDropsACueThatFitsWithoutTheKeptAreas) {
+  CaptionCueLayout one_line = FlowCue();
+  one_line.snap_line = -1;
+  one_line.width = 200;
+  one_line.line_height = 28;
+  one_line.height = 28;
+  CaptionCueLayout tall = one_line;
+  tall.height = 100;
+  const std::array cues = {one_line, tall};
+  const std::array keep_clear = {
+      CaptionRect{.x = 218, .y = 113, .width = 44, .height = 44}};
+  CaptionLayoutInput without = ControlsInput(cues);
+  without.viewport_width = 480;
+  without.viewport_height = 270;
+  without.controls_top = 166;
+  CaptionLayoutInput input = without;
+  input.keep_clear = keep_clear;
+  const auto baseline = LayoutCaptions(without);
+  const auto result = LayoutCaptions(input);
+
+  ASSERT_EQ(baseline.size(), 2U);
+  ASSERT_EQ(result.size(), 2U);
+  EXPECT_EQ(result[0].rect, baseline[0].rect);
+  EXPECT_EQ(result[1].rect, baseline[1].rect);
+}
+
 TEST(CaptionLayoutKeepClearTest, FixedPositionCueStaysWhereItWasAuthored) {
   CaptionCueLayout cue = FlowCue();
   cue.fixed_position = true;

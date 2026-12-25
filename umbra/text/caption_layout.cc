@@ -406,21 +406,21 @@ std::optional<CaptionRect> Position(
     const InitialPlacement& initial, const CaptionCueLayout& cue,
     const CaptionRect& safe, std::optional<float> controls_top,
     const std::vector<PositionedCaption>& placed,
-    const CaptionLayoutInput& input) {
-  if (!input.keep_clear.empty()) {
+    std::span<const CaptionCueLayout> cues,
+    std::span<const CaptionRect> keep_clear) {
+  if (!keep_clear.empty()) {
     const auto clear = AvoidOverlaps(initial, cue, safe, controls_top, placed,
-                                     input.cues, input.keep_clear);
+                                     cues, keep_clear);
     if (clear.has_value() &&
         !CoversAny({.x = initial.box.x + (clear->x - initial.rect.x),
                     .y = initial.box.y + (clear->y - initial.rect.y),
                     .width = initial.box.width,
                     .height = initial.box.height},
-                   input.keep_clear)) {
+                   keep_clear)) {
       return clear;
     }
   }
-  return AvoidOverlaps(initial, cue, safe, controls_top, placed, input.cues,
-                       {});
+  return AvoidOverlaps(initial, cue, safe, controls_top, placed, cues, {});
 }
 
 std::optional<float> ControlsTop(const CaptionLayoutInput& input) {
@@ -471,22 +471,20 @@ std::vector<InitialPlacement> InitialRects(const CaptionLayoutInput& input,
   return placements;
 }
 
-}
-
-std::vector<PositionedCaption> LayoutCaptions(const CaptionLayoutInput& input) {
+std::vector<PositionedCaption> PlaceCues(
+    const CaptionLayoutInput& input, const CaptionRect& safe,
+    std::optional<float> controls_top,
+    const std::vector<InitialPlacement>& initial,
+    std::span<const CaptionRect> keep_clear) {
   std::vector<PositionedCaption> result;
   result.reserve(input.cues.size());
-  const CaptionRect safe = SafeRect(input);
-  const std::optional<float> controls_top = ControlsTop(input);
-  const std::vector<InitialPlacement> initial =
-      InitialRects(input, safe, controls_top);
   for (std::size_t index = 0; index < input.cues.size(); ++index) {
     const CaptionCueLayout& cue = input.cues[index];
     if (!FitsSnapGrid(cue, safe)) {
       continue;
     }
-    if (const auto rect =
-            Position(initial[index], cue, safe, controls_top, result, input)) {
+    if (const auto rect = Position(initial[index], cue, safe, controls_top,
+                                   result, input.cues, keep_clear)) {
       const InitialPlacement& origin = initial[index];
       result.push_back({.rect = *rect,
                         .box = {.x = origin.box.x + (rect->x - origin.rect.x),
@@ -494,6 +492,25 @@ std::vector<PositionedCaption> LayoutCaptions(const CaptionLayoutInput& input) {
                                 .width = origin.box.width,
                                 .height = origin.box.height},
                         .cue_index = index});
+    }
+  }
+  return result;
+}
+
+}
+
+std::vector<PositionedCaption> LayoutCaptions(const CaptionLayoutInput& input) {
+  const CaptionRect safe = SafeRect(input);
+  const std::optional<float> controls_top = ControlsTop(input);
+  const std::vector<InitialPlacement> initial =
+      InitialRects(input, safe, controls_top);
+  std::vector<PositionedCaption> result =
+      PlaceCues(input, safe, controls_top, initial, input.keep_clear);
+  if (!input.keep_clear.empty() && result.size() < input.cues.size()) {
+    std::vector<PositionedCaption> uncleared =
+        PlaceCues(input, safe, controls_top, initial, {});
+    if (uncleared.size() > result.size()) {
+      return uncleared;
     }
   }
   return result;
