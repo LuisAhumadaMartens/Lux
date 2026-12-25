@@ -110,6 +110,17 @@ offset. A mitre beyond the limit falls back to a bevel. Dashes follow the path l
 and last dash, and a zero-length dash with round caps draws a dot. A dash pattern that needs more than a million
 vertices fails with `kResourceExhausted`.
 
+Each stroked path or dash becomes one outline ring, plus one ring for each round or square cap. The ring runs forward
+along one offset side and back along the other. The outer side of a join follows the mitre tip, the chord or the arc.
+The inner side passes through the path vertex, so that the edges inside the stroke cancel and the winding number at
+every point equals the sum of the segment quadrilaterals and join wedges that cover it. The ring therefore fills their
+union without holes at any curvature. Where a join turns less than a right angle and both neighbouring segments are
+long enough for the offset sides to meet within their nearer half, the inner side takes that meeting point instead of
+the path vertex. This removes only area that both neighbouring quadrilaterals already cover.
+
+The scan keeps the active edges ordered from one sub-scanline to the next with an insertion sort. Edges that cross
+heavily would make that quadratic, so after eight moves for each edge it sorts the sub-scanline from scratch.
+
 Linear and radial gradients use `objectBoundingBox` or `userSpaceOnUse` units, any spread method and a focal point.
 Because the bitmap holds coverage only, a gradient contributes its stop opacity and not its colour; the renderer
 tints the coverage with the token colour. A gradient in bounding-box units on a shape with an empty bounding box
@@ -342,15 +353,20 @@ background, and a failure rejects the selection like any other contrast error.
 manifest members `fit`, `sizing` and `aspectRatio` under the keys the contract names (`ui.video.fit`,
 `ui.size.mode` and `ui.size.aspect_ratio`), the entries of `settings`, and the `settings` overlay of the value each
 option has in the selection, which wins over the theme's own value. A member the theme leaves out has no entry, so
-the lower layers decide. `Store::ReplaceTheme` takes these entries when a theme is selected, and an integrator or
-user value outranks them key by key, as [settings](settings.md) describes.
+the lower layers decide. A `ThemeFeed` hands the entries over as JSON, from compiled data as well as from a resolver.
+`Store::ReplaceThemeJson` reads them by each setting's type and passes them to `Store::ReplaceTheme`, and an integrator
+or user value outranks them key by key, as [settings](settings.md) describes. The desktop window installs the layer
+when it opens a theme. The C ABI does not install it yet, so a web, Apple or Android player still draws from the other
+layers ([#2095](https://github.com/LuisAhumadaMartens/Lux/issues/2095)).
 
 The fill keys `ui.video.fill.mode` and `ui.video.fill.color` are `required`, so `ReplaceTheme` rejects a theme that omits
 either, and `ui.video.fill.filter` is optional. The colour is a token reference or a literal colour. The component token
 `player.video.backdrop` is the reference the registry defaults to; it aliases the semantic token
 `color.surface.backdrop`, and the classic theme sets that to black, because no layer below the theme has a black of
 its own. Umbra resolves a reference against the tokens of the active selection and the palette in force, and
-hands the player an 8-bit sRGB colour for each colour token, so a palette change updates the fill at once.
+hands the player an 8-bit sRGB colour for each colour token, so a palette change updates the fill at once. The C ABI and
+the desktop window share these colours, the theme's filter stacks and the request for reduced decoration with the
+player each time they select the theme or change its contexts.
 
 ## Projecting a theme
 

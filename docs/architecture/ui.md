@@ -233,7 +233,7 @@ them in order as the clock advances. Nothing sleeps.
 [ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)
 sizes the player from a preferred aspect ratio that a renderer applies when the host leaves one dimension free. The
 machine computes it and publishes it in the **size** section, which holds `active`, `mode`, `latched` and the
-`aspect_ratio` as two integers. The section's JSON is `SizeSectionToJson`; it is not yet part of the C ABI frame.
+`aspect_ratio` as two integers. The section's JSON is `SizeSectionToJson`, and the C ABI frame publishes it as `LUX_UI_SECTION_SIZE` (see [Size section](ui-projection.md#size-section)).
 
 The configuration comes from five settings: `ui.size.mode`, `ui.size.aspect_ratio`,
 `ui.size.dynamic.min_aspect_ratio`, `ui.size.dynamic.max_aspect_ratio` and `ui.size.dynamic.follow_ads`, carried
@@ -241,8 +241,8 @@ in `UiConfig::size`. In `fixed` mode the preferred ratio is `ui.size.aspect_rati
 
 In `dynamic` mode the state keeps a **latch** for the content item and another for the current ad.
 The `PictureChanged` event carries the picture's display size, sample aspect ratio, rotation and a period number.
-The driver sends it when the sampled geometry changes, and marks it `new_period` when the period number differs
-from the last one it sent.
+The driver sends it when the sampled geometry changes, or when an ad break has no picture latched yet, and marks
+it `new_period` when the period number differs from the last one it sent.
 
 - The latch is empty until the first usable picture. Before then the preferred ratio is `ui.size.aspect_ratio`
   and `latched` is false.
@@ -261,11 +261,11 @@ from the last one it sent.
 A new latch changes the section once, so its `version` is the renderer's cue for one transition of
 `motion.duration.medium`, or an immediate change under reduced motion.
 
-The player reports the picture through an internal accessor, described in
-[Picture geometry](ui-projection.md#picture-geometry). It reports the display size with the sample aspect ratio
-already applied, so the adapter sends a sample aspect ratio of 1:1, and no rotation, because no demuxer or URL player
-reports one yet. A rotation that a platform applies before it reports the size is already in the size. Applying the
-ratio in the web element and the desktop window, and adding the section to the C ABI frame, are open under #1741.
+The player reports the picture through an internal accessor, described in [Picture
+geometry](ui-projection.md#picture-geometry). It reports the display size with the sample aspect ratio already applied,
+so the adapter sends a sample aspect ratio of 1:1, and no rotation, because no demuxer or URL player reports one yet. A
+rotation that a platform applies before it reports the size is already in the size. Applying the ratio in the web
+element and the desktop window is open under #1741.
 
 ## ViewModel and snapshots
 
@@ -593,7 +593,7 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 | Field | Key | Default |
 |-------|-------------|---------|
 | `auto_hide_ms` | `ui.controls.auto_hide_ms` | 3000 |
-| `seek_step_ms` | `ui.controls.seek_step_ms` | 5000 |
+| `seek_step_ms` | `ui.controls.seek_step_ms`, or `ui.tv.seek_step_ms` in the TV layout | 5000, or 10000 on TV |
 | `volume_step` | `ui.controls.volume_step` | 0.05 |
 | `spinner_delay_ms` | `ui.spinner.delay_ms` | 500 |
 | `hidden_controls` | `ui.controls.hidden` | none |
@@ -602,6 +602,11 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 | `pip_auto_enter` | `ui.pip.auto_enter` | off |
 | `pip_mirror_captions` | `ui.pip.mirror_captions` | on |
 | `ads_keyboard_shortcuts` | `ads.ui.keyboard_shortcuts_during_ads` | `media_keys_only` |
+
+In the TV layout `ui.tv.seek_step_ms` sets the step. A `ui.controls.seek_step_ms` set by the integrator or the user
+applies there too, unless `ui.tv.seek_step_ms` is also set. An Android build reports the platform `android` on a
+television as well as on a phone, so it ignores writes to `ui.tv.seek_step_ms`, which the schema limits to `google_tv`
+and `tvos`. Use `ui.controls.seek_step_ms` there.
 
 ## Tests
 

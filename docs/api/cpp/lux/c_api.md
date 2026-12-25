@@ -1129,7 +1129,7 @@ The URL player cannot play the source type.
 
 \def LUX_UI_VIEW_MODEL_SECTION_COUNT
 The number of view model sections, which are the first entries of `lux_ui_frame::section_versions`. The sections that
-the theme adds follow them.
+the theme adds follow them, then the layout, progress and size sections.
 
 \def LUX_UI_SECTION_COUNT
 The number of UI sections, which is the length of `lux_ui_frame::section_versions`. A renderer built against an earlier
@@ -1199,6 +1199,11 @@ The `layout` section of the view model: the regions, rows and items of the theme
 
 \def LUX_UI_SECTION_PROGRESS
 The `progress` section of the view model: the track, time display and idle state.
+
+\def LUX_UI_SECTION_SIZE
+Select the size section: whether the preferred aspect ratio applies, the sizing mode, whether the ratio is latched from the
+picture, and the ratio as two integers. It follows the progress section so that the numbers of the earlier sections stay
+as they were.
 
 \def LUX_UI_GAMUT_SRGB
 The renderer shows sRGB only.
@@ -2008,7 +2013,7 @@ nothing and returns `LUX_STATUS_BUFFER_TOO_SMALL`. Retry with a buffer of that s
 the next `lux_ui_take_frame`. On success `*json_size` is the number of bytes copied, and the JSON is not
 zero-terminated. The first member of the object is `version`, the same number as the section's entry in
 `lux_ui_frame::section_versions`. The theme sections follow it with `schema`, the number of the section's document
-format.
+format. The size section holds `active`, `mode`, `latched` and `aspect_ratio`, which is `{width, height}`.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` when `section` is not a `LUX_UI_SECTION_*` value, when `json_size` is null, when
 `json` is null and the capacity is not zero, or when no frame has been taken yet. Returns `LUX_STATUS_INVALID_HANDLE`

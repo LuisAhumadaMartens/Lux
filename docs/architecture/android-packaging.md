@@ -11,7 +11,7 @@ dependency rule and the vcpkg baseline apply to Android exactly as they do to ev
 | Module | Artefact | Content |
 |--------|----------|---------|
 | `:core` | `cat.lux:lux-core` | The native library `liblux.so` for every ABI, `libc++_shared.so`, the Kotlin entry points `cat.lux.core.Lux` and `cat.lux.core.LuxPlayer`, the JNI layer ([Android JNI bindings](android-jni.md)) and the consumer R8 rules |
-| `:compose` | `cat.lux:lux-compose` | Compose UI renderer; depends on `:core`. No code yet |
+| `:compose` | `cat.lux:lux-compose` | [Compose UI renderer](android-compose.md); depends on `:core` |
 | `:ima` | `cat.lux:lux-ima` | Google IMA ad provider; depends on `:core`. No code yet |
 | `:session` | `cat.lux:lux-session` | Media session, audio focus and picture-in-picture over Media3; depends on `:core` ([Android system media integration](android-media-session.md)) |
 | `:sample` | none | The reference embedder in [`antumbra/apps/android-sample`](../../antumbra/apps/android-sample), built with R8 enabled |
@@ -126,7 +126,7 @@ public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still reso
 | `gate` | Decides from the changed paths whether the Android jobs run; `main`, the schedule and the `full-ci` label always run them |
 | `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the Kotlin unit tests and public API check, and an upload of the AARs and the sample APK |
 | `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator and waits for it to log the C API version from `liblux.so` |
-| `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test package of `:core`, then uploads both as the emulator inputs |
+| `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test packages of `:core` and `:compose`, then uploads them as the emulator inputs |
 | `android-emulator` | Runs the native and instrumented tests on every image in the matrix below, and publishes logcat, a screenshot and the test reports when a leg fails |
 | `android-ok` | Summarises the results against the gate, so a skipped job passes only when the gate skipped it |
 
@@ -179,6 +179,9 @@ API 36 only. Each leg asserts the page size it expects before running any test, 
   `LuxPlayerBindingsTest` covers the [JNI bindings](android-jni.md). `emulator_tests.py instrumented` turns CheckJNI
   on before the run and parses the raw instrumentation output, so a CheckJNI abort, any other crashed process, an
   unfinished run and an empty run all fail.
+  The tests in `compose/src/androidTest` run the same way, as a second package. `LuxPlayerChromeTest` drives the
+  [Compose renderer](android-compose.md) from fixed view models and `LuxPlayerViewTest` drives it from the native
+  state machine.
 
 When a leg fails, it uploads logcat, a screenshot, the emulator log and the test reports as
 `android-emulator-<leg>-reports`. A failed smoke test uploads `android-smoke-reports` in the same way.

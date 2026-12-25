@@ -17,7 +17,6 @@
 #include <vector>
 
 #include "penumbra/interface/media_time.h"
-#include "penumbra/interface/port_types.h"
 #include "umbra/ads/provider.h"
 #include "umbra/ads_ui/ad_ui_translator.h"
 #include "umbra/base/tick_clock.h"
@@ -29,8 +28,8 @@
 #include "umbra/player/events.h"
 #include "umbra/player/player.h"
 #include "umbra/player/settings_access.h"
-#include "umbra/player/video_fill.h"
 #include "umbra/player_ui/player_ui_adapter.h"
+#include "umbra/player_ui/theme_presentation.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/theme/colour.h"
@@ -52,13 +51,14 @@ namespace {
 static_assert(std::variant_size_v<umbra::ui::Intent> ==
               LUX_UI_INTENT_CYCLE_TIME_MODE + 1);
 static_assert(umbra::ui::kSections.size() == LUX_UI_VIEW_MODEL_SECTION_COUNT);
+
 struct TailSection {
   std::size_t id;
   std::uint64_t (*version)(const umbra::ui::ViewModel&);
   std::string (*json)(const umbra::ui::ViewModel&);
 };
 
-constexpr std::array<TailSection, 2> kTailSections{
+constexpr std::array<TailSection, 3> kTailSections{
     {{.id = LUX_UI_SECTION_LAYOUT,
       .version =
           [](const umbra::ui::ViewModel& view) { return view.layout.version; },
@@ -68,7 +68,11 @@ constexpr std::array<TailSection, 2> kTailSections{
           [](const umbra::ui::ViewModel& view) {
             return view.progress.version;
           },
-      .json = &umbra::ui::ProgressSectionToJson}}};
+      .json = &umbra::ui::ProgressSectionToJson},
+     {.id = LUX_UI_SECTION_SIZE,
+      .version =
+          [](const umbra::ui::ViewModel& view) { return view.size.version; },
+      .json = &umbra::ui::SizeSectionToJson}}};
 
 constexpr std::size_t kThemeFirst = LUX_UI_VIEW_MODEL_SECTION_COUNT;
 constexpr std::size_t kThemeEnd =
@@ -617,24 +621,6 @@ void PublishTheme(ThemeState& theme) {
   }
 }
 
-uint8_t ToChannel(double value) {
-  constexpr double kMaxChannel = 255.0;
-  return static_cast<uint8_t>(
-      std::lround(std::clamp(value, 0.0, 1.0) * kMaxChannel));
-}
-
-umbra::player::internal::ColourTokens ColourTokensOf(
-    const umbra::theme::ThemeColours& colours) {
-  umbra::player::internal::ColourTokens tokens;
-  for (const auto& [name, rgba] : colours) {
-    tokens.emplace(name, penumbra::VideoColour{.red = ToChannel(rgba.red),
-                                               .green = ToChannel(rgba.green),
-                                               .blue = ToChannel(rgba.blue),
-                                               .alpha = ToChannel(rgba.alpha)});
-  }
-  return tokens;
-}
-
 void ShareThemePresentation(lux_handle player, const ThemeState& theme,
                             const umbra::theme::Contexts& contexts) {
   if (theme.feed == nullptr) {
@@ -644,11 +630,8 @@ void ShareThemePresentation(lux_handle player, const ThemeState& theme,
   if (umbra::c_api::internal::AcquirePlayer(player, &bridge) != LUX_STATUS_OK) {
     return;
   }
-  umbra::player::internal::SetThemePaint(
-      *bridge.player, {.colours = ColourTokensOf(theme.feed->SrgbColours()),
-                       .ambient_filters = theme.feed->AmbientFilters()});
-  umbra::player::internal::SetDecorationReduced(
-      *bridge.player, contexts.reduced_motion || contexts.high_contrast);
+  umbra::player_ui::ShareThemePresentation(*bridge.player, *theme.feed,
+                                           contexts);
 }
 
 bool ApplyTheme(UiContext& context, umbra::theme::Palette palette,
