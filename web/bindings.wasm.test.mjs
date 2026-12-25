@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
-import { setFlagsFromString } from "node:v8";
+import { getHeapSpaceStatistics, setFlagsFromString } from "node:v8";
 
 import { LuxPlayer } from "./lux.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
@@ -203,11 +203,15 @@ function heapInUse() {
 setFlagsFromString("--expose-gc");
 const collectGarbage = runInNewContext("gc");
 
+function youngGenerationBytes() {
+  return getHeapSpaceStatistics().find((space) => space.space_name === "new_space").space_used_size;
+}
+
 function allocatedBytes(work) {
   collectGarbage();
-  const before = process.memoryUsage().heapUsed;
+  const before = youngGenerationBytes();
   work();
-  return process.memoryUsage().heapUsed - before;
+  return youngGenerationBytes() - before;
 }
 
 const allocationRounds = 11;
