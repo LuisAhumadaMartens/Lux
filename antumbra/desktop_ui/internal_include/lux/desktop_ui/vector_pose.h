@@ -33,6 +33,9 @@ struct ShapeEdit {
   std::optional<Rgba> colour;
 };
 
+[[nodiscard]] bool PaintsOnly(const umbra::theme::SvgIcon& icon,
+                              umbra::theme::AnimationProperty property);
+
 [[nodiscard]] std::vector<IconLayer> PoseShape(
     const umbra::theme::SvgIcon& base, std::span<const ShapeEdit> edits);
 

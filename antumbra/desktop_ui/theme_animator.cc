@@ -129,6 +129,55 @@ std::string_view ControlIconName(std::string_view token) {
   return dot == std::string_view::npos ? token : token.substr(dot + 1);
 }
 
+bool Recolours(AnimationProperty property) {
+  return property == AnimationProperty::kFill ||
+         property == AnimationProperty::kStroke;
+}
+
+std::pair<std::string, std::string> IconPair(IconId from, IconId to) {
+  return {std::string(IconName(from)), std::string(IconName(to))};
+}
+
+std::pair<std::string, std::string> RestingSources(AnimationSlot slot,
+                                                   bool mirrored) {
+  switch (slot) {
+    case AnimationSlot::kPlayPause:
+      return IconPair(IconId::kPlay, IconId::kPause);
+    case AnimationSlot::kFullscreenToggle:
+      return IconPair(IconId::kFullscreen, IconId::kFullscreenExit);
+    case AnimationSlot::kCaptionsToggle:
+      return IconPair(IconId::kCaptions, IconId::kCaptions);
+    case AnimationSlot::kSeek: {
+      const IconId icon = mirrored ? IconId::kSeekBack : IconId::kSeekForward;
+      return IconPair(icon, icon);
+    }
+    case AnimationSlot::kLoading:
+    case AnimationSlot::kBuffering:
+      return IconPair(IconId::kSpinner, IconId::kSpinner);
+    case AnimationSlot::kError:
+      return IconPair(IconId::kError, IconId::kError);
+    case AnimationSlot::kControlsShow:
+    case AnimationSlot::kControlsHide:
+    case AnimationSlot::kVolume:
+    case AnimationSlot::kScrub:
+      break;
+  }
+  return {};
+}
+
+std::pair<std::string, std::string> SourcesFor(
+    const umbra::ui::AnimationStart& start) {
+  std::string from(ControlIconName(start.from));
+  std::string to(ControlIconName(start.to));
+  if (from.empty() || to.empty()) {
+    return RestingSources(start.slot, start.mirrored);
+  }
+  if (start.direction == umbra::ui::AnimationDirection::kBackwards) {
+    std::swap(from, to);
+  }
+  return {std::move(from), std::move(to)};
+}
+
 std::optional<AnimationSlot> SlotOf(umbra::ui::ControlId id) {
   switch (id) {
     case umbra::ui::ControlId::kPlayPause:
@@ -284,9 +333,11 @@ void ThemeAnimator::Update(const umbra::ui::ViewModel& view_model,
     }
     const auto found = theme_->animations.find(
         std::string(umbra::ui::AnimationSlotName(start.slot)));
-    if (start.at_end || found == theme_->animations.end()) {
+    if (start.at_end || start.reduced != theme_->reduced_motion ||
+        found == theme_->animations.end()) {
       continue;
     }
+    auto [from, to] = SourcesFor(start);
     transitions_.at(Index(start.slot)) =
         Transition{.animation = &found->second,
                    .start_us = start.at_us,
@@ -294,8 +345,8 @@ void ThemeAnimator::Update(const umbra::ui::ViewModel& view_model,
                    .backwards = start.direction ==
                                 umbra::ui::AnimationDirection::kBackwards,
                    .mirrored = start.mirrored,
-                   .from = std::string(ControlIconName(start.from)),
-                   .to = std::string(ControlIconName(start.to))};
+                   .from = std::move(from),
+                   .to = std::move(to)};
   }
   for (std::optional<Transition>& transition : transitions_) {
     if (transition.has_value() && now_us >= transition->end_us) {
@@ -328,12 +379,13 @@ std::optional<ThemeAnimator::Playback> ThemeAnimator::At(
     if (loop_.still) {
       return std::nullopt;
     }
+    const std::string_view spinner = IconName(IconId::kSpinner);
     return Playback{.animation = loop_.animation,
                     .elapsed_us = now_us - loop_.start_us,
                     .backwards = false,
                     .mirrored = false,
-                    .from = {},
-                    .to = {}};
+                    .from = spinner,
+                    .to = spinner};
   }
   const std::optional<Transition>& transition = transitions_.at(Index(slot));
   if (!transition.has_value() || now_us >= transition->end_us) {
@@ -443,6 +495,13 @@ ShapeEdit ThemeAnimator::Edit(const Playback& playback,
   edit.origin = track.origin;
   edit.stop = track.stop;
   edit.colour = value.colour;
+  if (playback.mirrored) {
+    if (track.property == AnimationProperty::kTranslate ||
+        track.property == AnimationProperty::kRotate) {
+      edit.numbers[0] = -edit.numbers[0];
+    }
+    edit.origin[0] = 1 - edit.origin[0];
+  }
   if (track.property == AnimationProperty::kPath ||
       track.property == AnimationProperty::kClip) {
     edit.from = Source(playback, std::string(value.from));
@@ -473,7 +532,11 @@ std::vector<DecorationMotion> ThemeAnimator::Decorations(
       found = std::prev(decorations.end());
     }
     const TrackValue value = Value(playback, track);
-    if (ReshapesDrawing(track.property)) {
+    const auto drawing = theme_->decorations.find(std::string(*name));
+    const bool one_paint = Recolours(track.property) &&
+                           drawing != theme_->decorations.end() &&
+                           !PaintsOnly(drawing->second, track.property);
+    if (ReshapesDrawing(track.property) || one_paint) {
       found->edits.push_back(Edit(playback, track, value, {}));
     } else {
       Apply(found->pose, track, value, playback.mirrored);
@@ -486,8 +549,12 @@ std::vector<DecorationMotion> ThemeAnimator::Decorations(
       continue;
     }
     for (IconLayer& layer : PoseShape(base->second, decoration.edits)) {
-      motions.push_back(DecorationMotion{.shape = std::move(layer.shape),
-                                         .pose = decoration.pose});
+      Pose pose = decoration.pose;
+      if (layer.colour.has_value()) {
+        pose.colour = layer.colour;
+      }
+      motions.push_back(
+          DecorationMotion{.shape = std::move(layer.shape), .pose = pose});
     }
   }
   return motions;
@@ -497,23 +564,24 @@ IconMotion ThemeAnimator::Icon(const Playback& playback,
                                std::string_view icon) const {
   IconMotion motion;
   std::vector<ShapeEdit> edits;
+  const auto base = theme_->icons.find(std::string(icon));
   for (const ResolvedTrack& track : playback.animation->tracks) {
     const std::optional<std::string_view> part = Named(track.target, "icon");
     if (!Targets(track, "icon") && !part.has_value()) {
       continue;
     }
     const TrackValue value = Value(playback, track);
-    if (part.has_value() || ReshapesDrawing(track.property)) {
+    const bool one_paint = Recolours(track.property) &&
+                           base != theme_->icons.end() &&
+                           !PaintsOnly(base->second, track.property);
+    if (part.has_value() || ReshapesDrawing(track.property) || one_paint) {
       edits.push_back(Edit(playback, track, value, part.value_or("")));
     } else {
       Apply(motion.pose, track, value, playback.mirrored);
     }
   }
-  if (!edits.empty()) {
-    if (const auto base = theme_->icons.find(std::string(icon));
-        base != theme_->icons.end()) {
-      motion.layers = PoseShape(base->second, edits);
-    }
+  if (!edits.empty() && base != theme_->icons.end()) {
+    motion.layers = PoseShape(base->second, edits);
   }
   motion.decorations = Decorations(playback);
   return motion;

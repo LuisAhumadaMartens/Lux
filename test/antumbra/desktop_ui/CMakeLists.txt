@@ -40,6 +40,10 @@ add_test(NAME icon_atlas_benchmark
 set_tests_properties(icon_atlas_benchmark PROPERTIES LABELS benchmark)
 
 add_executable(theme_animation_benchmark theme_animation_benchmark.cc)
+target_compile_definitions(theme_animation_benchmark PRIVATE
+  LUX_UI_THEME_DIR="${PROJECT_SOURCE_DIR}/themes")
+target_include_directories(theme_animation_benchmark PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(theme_animation_benchmark PRIVATE
   lux::desktop_ui umbra::theme benchmark::benchmark_main)
 lux_target_options(theme_animation_benchmark)

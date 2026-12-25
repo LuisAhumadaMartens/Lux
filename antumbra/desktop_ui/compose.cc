@@ -1508,7 +1508,16 @@ class Painter {
     }
     PaintSeekFeedback();
     if (input_.chrome_alpha > 0) {
+      const bool hold_to_band = view_model_->modes.ad_active &&
+                                input_.animator != nullptr &&
+                                input_.animator->Active(input_.now_us);
+      if (hold_to_band) {
+        list_.PushClip(layout_->band);
+      }
       PaintChrome();
+      if (hold_to_band) {
+        list_.PopClip();
+      }
       if (layout_->menu.has_value()) {
         PaintMenu(list_, *layout_->menu, style_, input_.interaction,
                   input_.chrome_alpha);
@@ -1581,17 +1590,21 @@ class Painter {
         list_.DrawShape(rect, icon, decoration.shape,
                         decoration.pose.colour.has_value()
                             ? Scaled(*decoration.pose.colour, alpha)
-                            : colour);
+                            : colour,
+                        ShapeCells{.needed = 1, .stands_in = false});
       });
     }
     Moved(motion->pose, rect, [&] {
       if (motion->layers.empty()) {
         list_.DrawIcon(rect, icon, tint);
       }
+      ShapeCells cells{.needed = motion->layers.size(), .stands_in = true};
       for (const IconLayer& layer : motion->layers) {
         list_.DrawShape(
             rect, icon, layer.shape,
-            layer.colour.has_value() ? Scaled(*layer.colour, alpha) : tint);
+            layer.colour.has_value() ? Scaled(*layer.colour, alpha) : tint,
+            cells);
+        cells = ShapeCells{.needed = 0, .stands_in = false};
       }
     });
   }
@@ -1904,7 +1917,7 @@ class Painter {
   }
 
   void PaintSeekFeedback() {
-    if (input_.animator == nullptr) {
+    if (input_.animator == nullptr || view_model_->modes.ad_active) {
       return;
     }
     const std::optional<SeekFeedback> feedback =

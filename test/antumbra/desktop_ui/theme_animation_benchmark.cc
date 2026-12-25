@@ -7,6 +7,7 @@
 
 #include "absl/status/statusor.h"
 #include "benchmark/benchmark.h"
+#include "committed_theme.h"
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
@@ -35,9 +36,8 @@ struct Scene {
 };
 
 std::unique_ptr<Scene> EdgeScene(umbra::ui::AnimationSlot slot) {
-  const absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(
-      ThemeRequest{.id = "cat.lux.theme.edge", .options = {}, .layout = {}});
-  if (!theme.ok()) {
+  const std::optional<DesktopTheme> theme = testing::CommittedTheme("edge");
+  if (!theme.has_value()) {
     return nullptr;
   }
   const umbra::theme::SectionBodies& bodies = theme->feed->Bodies();

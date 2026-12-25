@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -15,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -132,53 +134,71 @@ SDL_Event Key(SDL_Keycode key) {
   return event;
 }
 
-bool Visible(const RoundedRectCommand& command, const Rect& area) {
-  return (command.fill.alpha > 0 ||
-          (command.border_width > 0 && command.border.alpha > 0)) &&
-         !command.rect.Intersected(area).Empty();
+std::optional<Rect> Drawn(const RoundedRectCommand& command) {
+  if (command.fill.alpha <= 0 &&
+      (command.border_width <= 0 || command.border.alpha <= 0)) {
+    return std::nullopt;
+  }
+  return command.rect;
 }
 
-bool Visible(const IconCommand& command, const Rect& area) {
-  return command.color.alpha > 0 && !command.rect.Intersected(area).Empty();
+std::optional<Rect> Drawn(const IconCommand& command) {
+  return command.color.alpha > 0 ? std::optional(command.rect) : std::nullopt;
 }
 
-bool Visible(const GlyphCommand& command, const Rect& area) {
-  const Rect glyph{command.origin.x, command.origin.y - command.font_size,
-                   command.font_size, command.font_size};
-  return command.color.alpha > 0 && !glyph.Intersected(area).Empty();
+std::optional<Rect> Drawn(const GlyphCommand& command) {
+  if (command.color.alpha <= 0) {
+    return std::nullopt;
+  }
+  return Rect{command.origin.x, command.origin.y - command.font_size,
+              command.font_size, command.font_size};
 }
 
-bool Visible(const ImageCommand& command, const Rect& area) {
-  return command.opacity > 0 && !command.rect.Intersected(area).Empty();
+std::optional<Rect> Drawn(const ImageCommand& command) {
+  return command.opacity > 0 ? std::optional(command.rect) : std::nullopt;
 }
 
-bool Visible([[maybe_unused]] const PushClipCommand& command,
-             [[maybe_unused]] const Rect& area) {
-  return false;
-}
-
-bool Visible([[maybe_unused]] const PopClipCommand& command,
-             [[maybe_unused]] const Rect& area) {
-  return false;
-}
-
-bool Visible([[maybe_unused]] const PushMotionCommand& command,
-             [[maybe_unused]] const Rect& area) {
-  return false;
-}
-
-bool Visible([[maybe_unused]] const PopMotionCommand& command,
-             [[maybe_unused]] const Rect& area) {
-  return false;
+Rect Under(const Affine& motion, const Rect& rect) {
+  const std::array<Point, 4> corners = {
+      motion.Apply(Point{rect.x, rect.y}),
+      motion.Apply(Point{rect.Right(), rect.y}),
+      motion.Apply(Point{rect.x, rect.Bottom()}),
+      motion.Apply(Point{rect.Right(), rect.Bottom()})};
+  const auto [left, right] = std::ranges::minmax(corners, {}, &Point::x);
+  const auto [top, bottom] = std::ranges::minmax(corners, {}, &Point::y);
+  return Rect{left.x, top.y, right.x - left.x, bottom.y - top.y};
 }
 
 std::ptrdiff_t CommandsOverTheAd(const DrawList& list, const Rect& ad_area) {
-  return std::ranges::count_if(
-      list.Commands(), [&ad_area](const DrawCommand& command) {
-        return std::visit(
-            [&ad_area](const auto& drawn) { return Visible(drawn, ad_area); },
-            command);
-      });
+  std::vector<std::pair<Affine, float>> motions{{Affine{}, 1.0F}};
+  std::vector<Rect> clips{ad_area};
+  std::ptrdiff_t over = 0;
+  for (const DrawCommand& command : list.Commands()) {
+    std::visit(
+        [&](const auto& drawn) {
+          using Kind = std::decay_t<decltype(drawn)>;
+          const auto [motion, opacity] = motions.back();
+          if constexpr (std::is_same_v<Kind, PushMotionCommand>) {
+            motions.emplace_back(motion.After(drawn.transform),
+                                 opacity * drawn.opacity);
+          } else if constexpr (std::is_same_v<Kind, PopMotionCommand>) {
+            motions.pop_back();
+          } else if constexpr (std::is_same_v<Kind, PushClipCommand>) {
+            clips.push_back(
+                clips.back().Intersected(Under(motion, drawn.rect)));
+          } else if constexpr (std::is_same_v<Kind, PopClipCommand>) {
+            clips.pop_back();
+          } else {
+            const std::optional<Rect> rect = Drawn(drawn);
+            if (opacity > 0 && rect.has_value() &&
+                !Under(motion, *rect).Intersected(clips.back()).Empty()) {
+              ++over;
+            }
+          }
+        },
+        command);
+  }
+  return over;
 }
 
 Rect CentreOf(const Rect& area) {
@@ -488,6 +508,21 @@ TEST_F(VastWindowConformance, CanaryOverlayOverTheAdIsDetected) {
   EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 1);
   masked = presented;
   masked.FillRoundedRect(CentreOf(ad_area), 0, Rgba{0, 0, 0, 0});
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 0);
+
+  const Rect below{ad_area.x, ad_area.Bottom(), ad_area.width, ad_area.height};
+  const Affine up = Affine::Translation(0, -ad_area.height);
+  masked = presented;
+  masked.PushMotion(up, 1);
+  masked.FillRoundedRect(below, 0, Rgba{1, 1, 1, 1});
+  masked.PopMotion();
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 1);
+  masked = presented;
+  masked.PushClip(below);
+  masked.PushMotion(up, 1);
+  masked.FillRoundedRect(below, 0, Rgba{1, 1, 1, 1});
+  masked.PopMotion();
+  masked.PopClip();
   EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 0);
 }
 

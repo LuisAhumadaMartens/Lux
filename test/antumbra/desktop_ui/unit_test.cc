@@ -841,6 +841,17 @@ TEST(AnimationTest, ChromeFadeRunsForTheMotionDuration) {
   EXPECT_TRUE(fade.Settled());
 }
 
+TEST(AnimationTest, ASnappedFadeStaysSettledUntilItsGoalChanges) {
+  const Style style = testing::ThemeStyle();
+  ChromeFade fade;
+  EXPECT_FLOAT_EQ(fade.Advance(false, 0, style), 0.0F);
+  fade.Snap(true);
+  EXPECT_FLOAT_EQ(fade.Advance(true, 0, style), 1.0F);
+  EXPECT_TRUE(fade.Settled());
+  EXPECT_FLOAT_EQ(fade.Advance(false, 1000, style), 1.0F);
+  EXPECT_FALSE(fade.Settled());
+}
+
 TEST(AnimationTest, ReducedMotionTurnsFadesAndSpinnersOff) {
   umbra::theme::Selection selection;
   selection.contexts.reduced_motion = true;
@@ -1531,6 +1542,78 @@ TEST_F(ComposeTest, AThemeLoopTurnsTheSpinnerIconInsteadOfTheDots) {
         return std::holds_alternative<PushMotionCommand>(command);
       });
   EXPECT_TRUE(moved);
+}
+
+void AnAdBreak(umbra::ui::Harness& harness) {
+  harness.Prepare(true);
+  harness.Send(umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                         .skippable = true,
+                                         .countdown_seconds = 7,
+                                         .pod_index = 1,
+                                         .pod_size = 3});
+}
+
+std::shared_ptr<const ThemeSources> SlidingTheme() {
+  auto theme = std::make_shared<ThemeSources>();
+  umbra::theme::ResolvedTrack rise;
+  rise.target = "region";
+  rise.property = umbra::theme::AnimationProperty::kTranslate;
+  umbra::theme::ResolvedKeyframe first;
+  first.numbers = {0, -1};
+  umbra::theme::ResolvedKeyframe last;
+  last.offset = 1;
+  rise.keyframes = {first, last};
+  umbra::theme::ResolvedAnimation show;
+  show.duration_ms = 1000;
+  show.tracks = {rise};
+  rise.target = "icon";
+  umbra::theme::ResolvedAnimation seek = show;
+  seek.tracks = {rise};
+  theme->animations.emplace("controls.show", show);
+  theme->animations.emplace("seek", seek);
+  theme->slots = {"controls.show", "seek"};
+  return theme;
+}
+
+umbra::ui::ViewModel Starting(umbra::ui::AnimationSlot slot) {
+  umbra::ui::ViewModel view_model;
+  umbra::ui::AnimationStart start;
+  start.sequence = 1;
+  start.slot = slot;
+  view_model.animations.starts.push_back(start);
+  return view_model;
+}
+
+TEST_F(ComposeTest, SeekFeedbackStaysOffTheScreenDuringAnAd) {
+  ThemeAnimator animator;
+  animator.SetTheme(SlidingTheme());
+  animator.Update(Starting(umbra::ui::AnimationSlot::kSeek), 0);
+  animator_ = &animator;
+  const auto feedback = [](const DrawList& list) {
+    return std::ranges::any_of(list.Commands(), [](const DrawCommand& command) {
+      const auto* icon = std::get_if<IconCommand>(&command);
+      return icon != nullptr && icon->icon == IconId::kSeekForward;
+    });
+  };
+  EXPECT_TRUE(feedback(Run(testing::Playing, 0, 100'000)));
+  EXPECT_FALSE(feedback(Run(AnAdBreak, 0, 100'000)));
+}
+
+TEST_F(ComposeTest, MovingAdControlsAreClippedToTheAdBand) {
+  ThemeAnimator animator;
+  animator.SetTheme(SlidingTheme());
+  animator.Update(Starting(umbra::ui::AnimationSlot::kControlsShow), 0);
+  animator_ = &animator;
+  const auto held = [this](const DrawList& list) {
+    return std::ranges::any_of(
+        list.Commands(), [this](const DrawCommand& command) {
+          const auto* clip = std::get_if<PushClipCommand>(&command);
+          return clip != nullptr && clip->rect == layout_.band;
+        });
+  };
+  EXPECT_TRUE(held(Run(AnAdBreak, 1, 100'000)));
+  EXPECT_FALSE(held(Run(AnAdBreak, 1, 5'000'000)));
+  EXPECT_FALSE(held(Run(testing::Playing, 1, 100'000)));
 }
 
 TEST_F(ComposeTest, EachCueAsksForFontsInItsOwnTrackLanguage) {
@@ -4528,6 +4611,36 @@ TEST_F(OverlayBuilderTest, BuildsOneTrianglePairPerShape) {
   EXPECT_EQ(frame->batches.front().scissor,
             (penumbra::desktop::PixelRect{0, 0, 200, 100}));
   EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
+}
+
+TEST_F(OverlayBuilderTest, ADrawingWithoutASpareCellIsNotReplacedByItsIcon) {
+  const absl::StatusOr<umbra::theme::SvgIcon> drawing =
+      umbra::theme::ReadSvgIcon(
+          "<svg viewBox=\"0 0 24 24\"><path d=\"M 0 0 L 24 0 L 24 24 "
+          "Z\"/></svg>");
+  ASSERT_TRUE(drawing.ok());
+  const auto shape = std::make_shared<const umbra::theme::SvgIcon>(*drawing);
+  const Rect box{70.0F, 10.0F, 20.0F, 20.0F};
+  const Rgba white{1.0F, 1.0F, 1.0F, 1.0F};
+  DrawList list;
+  for (int cell = 1; cell < kAnimationCells; ++cell) {
+    list.DrawShape(box, IconId::kPlay, shape, white,
+                   ShapeCells{.needed = 1, .stands_in = false});
+  }
+  list.DrawShape(box, IconId::kPlay, shape, white,
+                 ShapeCells{.needed = 2, .stands_in = true});
+  list.DrawShape(box, IconId::kPlay, shape, white,
+                 ShapeCells{.needed = 0, .stands_in = false});
+  list.DrawShape(box, IconId::kPlay, shape, white,
+                 ShapeCells{.needed = 1, .stands_in = false});
+  list.DrawShape(box, IconId::kPlay, shape, white,
+                 ShapeCells{.needed = 1, .stands_in = false});
+  auto builder = MakeBuilder();
+  builder->SetDrawList(std::move(list));
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok());
+  constexpr std::size_t kVerticesPerQuad = 6;
+  EXPECT_EQ(frame->vertices.size(), (kAnimationCells + 1) * kVerticesPerQuad);
 }
 
 TEST_F(OverlayBuilderTest, ScalesGeometryByThePixelDensity) {

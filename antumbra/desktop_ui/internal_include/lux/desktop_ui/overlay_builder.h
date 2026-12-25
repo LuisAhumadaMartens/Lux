@@ -120,6 +120,7 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   DrawList draw_list_;
   std::vector<Motion> motions_;
   std::size_t spare_used_ = 0;
+  bool short_of_cells_ = false;
   std::function<void()> before_build_;
   std::vector<penumbra::desktop::OverlayVertex> vertices_;
   std::vector<penumbra::desktop::OverlayBatch> batches_;

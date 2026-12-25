@@ -18,6 +18,7 @@
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/vector_pose.h"
 #include "umbra/theme/animation.h"
+#include "umbra/theme/raster.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
@@ -373,6 +374,108 @@ TEST(ThemeAnimatorTest, TheErrorSlotMovesTheIconAndTheCentreRegion) {
   EXPECT_FLOAT_EQ(animator.Region("centre", 0, kStart + Ms(25)).opacity, 0.25F);
 }
 
+TEST(ThemeAnimatorTest, ASeekBackwardsMirrorsNamedPartsToo) {
+  auto theme = Sources();
+  theme->icons.insert_or_assign("seek_back", Icon(kBar));
+  theme->animations["seek"] =
+      Animation(200, {Ramp("icon.bar", AnimationProperty::kTranslate, 0, 1)});
+  for (const bool mirrored : {false, true}) {
+    ThemeAnimator animator;
+    animator.SetTheme(theme);
+    umbra::ui::ViewModel view_model = Started(1, AnimationSlot::kSeek);
+    view_model.animations.starts.front().mirrored = mirrored;
+    animator.Update(view_model, kStart);
+    const std::optional<SeekFeedback> feedback =
+        animator.Seek(kStart + Ms(100));
+    ASSERT_TRUE(feedback.has_value());
+    ASSERT_EQ(feedback->motion.layers.size(), 1U);
+    const SvgNode& bar = feedback->motion.layers.front().shape->nodes.at(1);
+    EXPECT_DOUBLE_EQ(bar.commands.front().end.x, mirrored ? 0 : 8);
+  }
+}
+
+TEST(ThemeAnimatorTest, AMorphPlayedBackwardsStartsFromTheIconItLeaves) {
+  ThemeAnimator animator;
+  animator.SetTheme(Sources());
+  umbra::ui::ViewModel view_model = Started(1, AnimationSlot::kPlayPause);
+  umbra::ui::AnimationStart& start = view_model.animations.starts.front();
+  start.direction = umbra::ui::AnimationDirection::kBackwards;
+  start.from = "icon.pause";
+  start.to = "icon.play";
+  animator.Update(view_model, kStart);
+  const auto width = [&animator](std::int64_t at_us) {
+    const std::optional<IconMotion> motion = animator.Control(
+        umbra::ui::ControlId::kPlayPause, IconId::kPlay, at_us);
+    return motion.has_value() && !motion->layers.empty()
+               ? Width(*motion->layers.front().shape)
+               : 0.0F;
+  };
+  EXPECT_FLOAT_EQ(width(kStart), 16);
+  EXPECT_FLOAT_EQ(width(kStart + Ms(75)), 10);
+}
+
+TEST(ThemeAnimatorTest, ReservedSourcesResolveWhenTheStartNamesNoIcons) {
+  auto theme = Sources();
+  theme->icons.emplace("fullscreen_enter", Icon(kBar));
+  theme->icons.emplace("fullscreen_exit", Icon(kTallBar));
+  theme->animations["fullscreenToggle"] = theme->animations["playPause"];
+  for (const bool backwards : {false, true}) {
+    ThemeAnimator animator;
+    animator.SetTheme(theme);
+    umbra::ui::ViewModel view_model =
+        Started(1, AnimationSlot::kFullscreenToggle);
+    view_model.animations.starts.front().direction =
+        backwards ? umbra::ui::AnimationDirection::kBackwards
+                  : umbra::ui::AnimationDirection::kForwards;
+    animator.Update(view_model, kStart);
+    const std::optional<IconMotion> motion =
+        animator.Control(umbra::ui::ControlId::kFullscreen,
+                         IconId::kFullscreenExit, kStart + Ms(25));
+    ASSERT_TRUE(motion.has_value());
+    ASSERT_EQ(motion->layers.size(), 1U);
+    EXPECT_FLOAT_EQ(Width(*motion->layers.front().shape), backwards ? 14 : 10);
+  }
+}
+
+TEST(ThemeAnimatorTest, AStartForTheOtherMotionPreferenceShowsTheEndState) {
+  for (const bool reduced_theme : {false, true}) {
+    for (const bool reduced_start : {false, true}) {
+      auto theme = Sources();
+      theme->reduced_motion = reduced_theme;
+      ThemeAnimator animator;
+      animator.SetTheme(theme);
+      umbra::ui::ViewModel view_model =
+          Started(1, AnimationSlot::kControlsShow);
+      view_model.animations.starts.front().reduced = reduced_start;
+      animator.Update(view_model, kStart);
+      EXPECT_EQ(animator.Active(kStart), reduced_theme == reduced_start)
+          << reduced_theme << reduced_start;
+    }
+  }
+}
+
+TEST(ThemeAnimatorTest, AFillTrackOnTheWholeIconLeavesItsStrokeAlone) {
+  auto theme = Sources();
+  theme->icons.insert_or_assign("error", Icon(std::string(kBar) + kLine));
+  theme->icons.emplace("replay", Icon(kBar));
+  ResolvedTrack fill;
+  fill.target = "icon";
+  fill.property = AnimationProperty::kFill;
+  fill.keyframes = {Frame(0, 0), Frame(1, 0)};
+  fill.keyframes[0].colour = umbra::theme::Rgba{1, 0, 0, 1};
+  fill.keyframes[1].colour = umbra::theme::Rgba{1, 0, 0, 1};
+  theme->animations["error"] = Animation(100, {fill});
+  ThemeAnimator animator;
+  animator.SetTheme(theme);
+  animator.Update(Started(1, AnimationSlot::kError), kStart);
+  const std::optional<IconMotion> motion = animator.Error(kStart + Ms(50));
+  ASSERT_TRUE(motion.has_value());
+  EXPECT_FALSE(motion->pose.colour.has_value());
+  ASSERT_EQ(motion->layers.size(), 2U);
+  EXPECT_EQ(motion->layers[0].colour, (Rgba{1, 0, 0, 1}));
+  EXPECT_FALSE(motion->layers[1].colour.has_value());
+}
+
 TEST(ThemeAnimatorTest, ALoopRunsFromWhenItFirstAppeared) {
   ThemeAnimator animator;
   animator.SetTheme(Sources());
@@ -461,9 +564,14 @@ TEST(PoseShapeTest, TrimsTheStrokeAndKeepsTheFill) {
       *Posed(icon, Edit("line", AnimationProperty::kTrim, 0.25, 0.75))
            .front()
            .shape;
-  ASSERT_EQ(trimmed.nodes.size(), icon.nodes.size() + 1);
-  EXPECT_EQ(trimmed.nodes[1].attributes.at("stroke"), "none");
+  ASSERT_EQ(trimmed.nodes.size(), icon.nodes.size() + 2);
+  EXPECT_EQ(trimmed.nodes[1].element, "g");
+  EXPECT_EQ(trimmed.nodes[1].attributes.at("id"), "line");
+  const SvgNode& fill = trimmed.nodes[icon.nodes.size()];
+  EXPECT_EQ(fill.parent, 1U);
+  EXPECT_EQ(fill.attributes.at("stroke"), "none");
   const SvgNode& stroke = trimmed.nodes.back();
+  EXPECT_EQ(stroke.parent, 1U);
   EXPECT_EQ(stroke.attributes.at("fill"), "none");
   ASSERT_EQ(stroke.commands.size(), 2U);
   EXPECT_NEAR(stroke.commands.front().end.x, 7, 1e-3);
@@ -487,22 +595,162 @@ TEST(PoseShapeTest, ClipsToTheMixedShapeAndStillWritesAnIcon) {
   const std::vector<IconLayer> layers = Posed(icon, edit);
   const SvgIcon& clipped = *layers.front().shape;
   EXPECT_EQ(clipped.nodes.front().attributes.at("clip-path"),
-            "url(#lux-motion-clip)");
+            "url(#lux-motion-clip-0)");
   EXPECT_EQ(clipped.nodes.back().element, "path");
   EXPECT_TRUE(umbra::theme::WriteSvgIcon(clipped).ok());
 }
 
+std::vector<std::uint8_t> Coverage(const SvgIcon& icon) {
+  return umbra::theme::RasteriseIcon(icon, 24, 24).value().pixels;
+}
+
+std::uint8_t At(const std::vector<std::uint8_t>& coverage, int x, int y) {
+  return coverage.at((static_cast<std::size_t>(y) * 24) + x);
+}
+
+ShapeEdit Colour(const std::string& part, AnimationProperty property,
+                 const Rgba& colour) {
+  ShapeEdit edit = Edit(part, property, 0);
+  edit.colour = colour;
+  return edit;
+}
+
+constexpr Rgba kRed{1, 0, 0, 1};
+constexpr Rgba kBlue{0, 0, 1, 1};
+
 TEST(PoseShapeTest, AColouredPartBecomesItsOwnLayer) {
   const SvgIcon icon = Icon(std::string(kBar) + kLine);
-  ShapeEdit edit = Edit("bar", AnimationProperty::kFill, 0);
-  edit.colour = Rgba{1, 0, 0, 1};
-  const std::vector<IconLayer> layers = Posed(icon, edit);
+  const std::vector<IconLayer> layers =
+      Posed(icon, Colour("bar", AnimationProperty::kFill, kRed));
   ASSERT_EQ(layers.size(), 2U);
-  EXPECT_FALSE(layers[0].colour.has_value());
-  EXPECT_TRUE(layers[0].shape->nodes[1].commands.empty());
-  EXPECT_FALSE(layers[0].shape->nodes[2].commands.empty());
-  EXPECT_EQ(layers[1].colour, (Rgba{1, 0, 0, 1}));
-  EXPECT_TRUE(layers[1].shape->nodes[2].commands.empty());
+  EXPECT_EQ(layers[0].colour, kRed);
+  EXPECT_FALSE(layers[1].colour.has_value());
+  EXPECT_GT(At(Coverage(*layers[0].shape), 6, 6), 0);
+  EXPECT_EQ(At(Coverage(*layers[0].shape), 18, 11), 0);
+  EXPECT_EQ(At(Coverage(*layers[1].shape), 6, 6), 0);
+  EXPECT_GT(At(Coverage(*layers[1].shape), 18, 11), 0);
+}
+
+TEST(PoseShapeTest, ColouredLayersKeepThePaintOrder) {
+  const std::string rear =
+      R"(<path id="rear" fill="currentColor" d="M 2 2 L 14 2 L 14 14 Z"/>)";
+  const std::string front =
+      R"(<path id="front" fill="currentColor" d="M 8 2 L 20 2 L 8 14 Z"/>)";
+  const std::vector<IconLayer> layers =
+      Posed(Icon(rear + front), Colour("rear", AnimationProperty::kFill, kRed));
+  ASSERT_EQ(layers.size(), 2U);
+  EXPECT_EQ(layers[0].colour, kRed);
+  EXPECT_FALSE(layers[1].colour.has_value());
+}
+
+TEST(PoseShapeTest, FillAndStrokeTracksColourOnlyTheirOwnPaint) {
+  const std::string box =
+      R"(<path id="box" fill="currentColor" stroke="currentColor" )"
+      R"(stroke-width="2" d="M 6 6 L 18 6 L 18 18 L 6 18 Z"/>)";
+  const std::vector<ShapeEdit> edits{
+      Colour("box", AnimationProperty::kFill, kRed),
+      Colour("box", AnimationProperty::kStroke, kBlue)};
+  const std::vector<IconLayer> layers = PoseShape(Icon(box), edits);
+  ASSERT_EQ(layers.size(), 2U);
+  EXPECT_EQ(layers[0].colour, kRed);
+  EXPECT_EQ(layers[1].colour, kBlue);
+  EXPECT_GT(At(Coverage(*layers[0].shape), 12, 12), 0);
+  EXPECT_EQ(At(Coverage(*layers[0].shape), 5, 12), 0);
+  EXPECT_EQ(At(Coverage(*layers[1].shape), 12, 12), 0);
+  EXPECT_GT(At(Coverage(*layers[1].shape), 5, 12), 0);
+}
+
+TEST(PoseShapeTest, ATrimmedStrokeMovesWithItsPart) {
+  const std::vector<ShapeEdit> edits{
+      Edit("line", AnimationProperty::kTrim, 0, 0.5),
+      Edit("line", AnimationProperty::kTranslate, 0, 0),
+      Edit("line", AnimationProperty::kDashOffset, 3)};
+  std::vector<ShapeEdit> moved = edits;
+  moved[1].numbers = {0.25, 0};
+  const SvgIcon posed = *PoseShape(Icon(kLine), moved).front().shape;
+  const SvgNode& stroke = posed.nodes.back();
+  EXPECT_NEAR(stroke.commands.front().end.x, 7, 1e-3);
+  EXPECT_EQ(stroke.attributes.at("stroke-dashoffset"), "3");
+}
+
+TEST(PoseShapeTest, ATrimKeepsThePaintOrder) {
+  const SvgIcon icon = Icon(std::string(kLine) + kBar);
+  const std::vector<IconLayer> layers =
+      Posed(icon, Edit("line", AnimationProperty::kTrim, 0, 0.5));
+  const std::vector<IconLayer> coloured = PoseShape(
+      *layers.front().shape,
+      std::vector<ShapeEdit>{Colour("bar", AnimationProperty::kFill, kRed)});
+  ASSERT_EQ(coloured.size(), 2U);
+  EXPECT_FALSE(coloured[0].colour.has_value());
+  EXPECT_EQ(coloured[1].colour, kRed);
+}
+
+TEST(PoseShapeTest, EachClippedPartUsesItsOwnClip) {
+  const std::string left =
+      R"(<path id="left" fill="currentColor" d="M 0 0 L 12 0 L 12 24 L 0 24 Z"/>)";
+  const std::string right = R"(<path id="right" fill="currentColor" )"
+                            R"(d="M 12 0 L 24 0 L 24 24 L 12 24 Z"/>)";
+  const SvgIcon top = Icon(R"(<path d="M 0 0 L 12 0 L 12 6 L 0 6 Z"/>)");
+  const SvgIcon bottom =
+      Icon(R"(<path d="M 12 18 L 24 18 L 24 24 L 12 24 Z"/>)");
+  ShapeEdit first = Edit("left", AnimationProperty::kClip, 0);
+  first.from = &top;
+  first.to = &top;
+  ShapeEdit second = Edit("right", AnimationProperty::kClip, 0);
+  second.from = &bottom;
+  second.to = &bottom;
+  const std::vector<std::uint8_t> drawn = Coverage(
+      *PoseShape(Icon(left + right), std::vector<ShapeEdit>{first, second})
+           .front()
+           .shape);
+  EXPECT_GT(At(drawn, 6, 3), 0);
+  EXPECT_EQ(At(drawn, 6, 21), 0);
+  EXPECT_GT(At(drawn, 18, 21), 0);
+  EXPECT_EQ(At(drawn, 18, 3), 0);
+}
+
+TEST(PoseShapeTest, AClipKeepsItsSourcesClipRule) {
+  const SvgIcon icon =
+      Icon(R"(<path fill="currentColor" d="M 0 0 L 24 0 L 24 24 L 0 24 Z"/>)");
+  const SvgIcon ring =
+      Icon(R"(<g clip-rule="evenodd"><path d="M 2 2 L 22 2 L 22 22 L 2 22 Z )"
+           R"(M 8 8 L 16 8 L 16 16 L 8 16 Z"/></g>)");
+  ShapeEdit edit = Edit("", AnimationProperty::kClip, 0);
+  edit.from = &ring;
+  edit.to = &ring;
+  const std::vector<std::uint8_t> drawn =
+      Coverage(*Posed(icon, edit).front().shape);
+  EXPECT_GT(At(drawn, 4, 12), 0);
+  EXPECT_EQ(At(drawn, 12, 12), 0);
+}
+
+TEST(PoseShapeTest, AStopTrackChangesOnlyItsPartsGradient) {
+  const std::string gradients =
+      R"(<defs><linearGradient id="g">)"
+      R"(<stop offset="0"/><stop offset="1"/></linearGradient>)"
+      R"(<linearGradient id="h"><stop offset="0"/><stop offset="1"/>)"
+      R"(</linearGradient></defs>)";
+  const std::string shapes =
+      R"x(<path id="a" fill="url(#g)" d="M 0 0 L 8 0 L 8 8 Z"/>)x"
+      R"x(<path id="b" fill="url(#h)" d="M 8 0 L 16 0 L 16 8 Z"/>)x"
+      R"x(<path id="c" fill="url(#g)" d="M 16 0 L 24 0 L 24 8 Z"/>)x";
+  ShapeEdit edit = Edit("a", AnimationProperty::kStopColor, 0);
+  edit.colour = Rgba{0, 0, 0, 0.25F};
+  const SvgIcon icon = Icon(gradients + shapes);
+  const SvgIcon posed = *Posed(icon, edit).front().shape;
+  std::vector<std::string> fills;
+  std::vector<std::string> faded;
+  for (const SvgNode& node : posed.nodes) {
+    if (node.attributes.contains("fill")) {
+      fills.push_back(node.attributes.at("fill"));
+    }
+    if (node.element == "stop" && node.attributes.contains("stop-opacity")) {
+      faded.push_back(posed.nodes.at(*node.parent).attributes.at("id"));
+    }
+  }
+  EXPECT_EQ(fills, (std::vector<std::string>{"url(#lux-motion-gradient-0)",
+                                             "url(#h)", "url(#g)"}));
+  EXPECT_EQ(faded, std::vector<std::string>{"lux-motion-gradient-0"});
 }
 
 TEST(IconSpareCellTest, RedrawsAPosedShapeWithoutTouchingTheNamedIcons) {

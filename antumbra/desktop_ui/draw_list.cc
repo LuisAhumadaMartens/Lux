@@ -108,15 +108,21 @@ void DrawList::FillAndStrokeRoundedRect(const Rect& rect, float radius,
 }
 
 void DrawList::DrawIcon(const Rect& rect, IconId icon, const Rgba& color) {
-  commands_.emplace_back(IconCommand{
-      .rect = rect, .icon = icon, .color = color, .shape = nullptr});
+  commands_.emplace_back(IconCommand{.rect = rect,
+                                     .icon = icon,
+                                     .color = color,
+                                     .shape = nullptr,
+                                     .cells = {}});
 }
 
 void DrawList::DrawShape(const Rect& rect, IconId icon,
                          std::shared_ptr<const umbra::theme::SvgIcon> shape,
-                         const Rgba& color) {
-  commands_.emplace_back(IconCommand{
-      .rect = rect, .icon = icon, .color = color, .shape = std::move(shape)});
+                         const Rgba& color, const ShapeCells& cells) {
+  commands_.emplace_back(IconCommand{.rect = rect,
+                                     .icon = icon,
+                                     .color = color,
+                                     .shape = std::move(shape),
+                                     .cells = cells});
 }
 
 void DrawList::PushMotion(const Affine& transform, float opacity) {

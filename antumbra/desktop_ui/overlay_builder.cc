@@ -261,10 +261,17 @@ void UiOverlayBuilder::AppendIcon(const IconCommand& icon, float density) {
   const float scale = icons_->CellScale();
   const Point centre = icon.rect.Centre();
   IconAtlasCell cell = icons_->Cell(icon.icon);
-  if (icon.shape != nullptr && spare_used_ < icons_->SpareCells() &&
-      icons_->RedrawSpare(spare_used_, *icon.shape).ok()) {
-    cell = icons_->SpareCell(spare_used_);
-    ++spare_used_;
+  if (icon.shape != nullptr) {
+    if (icon.cells.needed > 0) {
+      short_of_cells_ = icon.cells.needed > icons_->SpareCells() - spare_used_;
+    }
+    if (!short_of_cells_ &&
+        icons_->RedrawSpare(spare_used_, *icon.shape).ok()) {
+      cell = icons_->SpareCell(spare_used_);
+      ++spare_used_;
+    } else if (!icon.cells.stands_in) {
+      return;
+    }
   }
   OverlayVertex prototype;
   prototype.red = icon.color.red;
@@ -516,6 +523,7 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
   std::vector<PixelRect> clips;
   motions_.clear();
   spare_used_ = 0;
+  short_of_cells_ = false;
   const auto current = [&]() -> PixelRect {
     return clips.empty() ? full : clips.back();
   };

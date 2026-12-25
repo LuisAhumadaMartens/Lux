@@ -67,7 +67,7 @@ absl::StatusOr<umbra::theme::AnimationMap> AnimationsOf(
 
 absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
     const std::string& icons, umbra::theme::AnimationMap animations,
-    std::uint16_t slots) {
+    std::uint16_t slots, bool reduced_motion) {
   if (slots == 0) {
     return std::shared_ptr<const ThemeSources>();
   }
@@ -91,6 +91,7 @@ absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
     }
   }
   sources->animations = std::move(animations);
+  sources->reduced_motion = reduced_motion;
   return std::shared_ptr<const ThemeSources>(std::move(sources));
 }
 
@@ -193,8 +194,8 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   const std::string& icons = body(umbra::theme::ThemeSection::kIcons);
   const std::uint16_t current = SlotBits(*animations);
   const std::uint16_t other = SlotBits(other_motion);
-  absl::StatusOr<std::shared_ptr<const ThemeSources>> sources =
-      SourcesOf(icons, *std::move(animations), current | other);
+  absl::StatusOr<std::shared_ptr<const ThemeSources>> sources = SourcesOf(
+      icons, *std::move(animations), current | other, contexts.reduced_motion);
   if (!sources.ok()) {
     return sources.status();
   }

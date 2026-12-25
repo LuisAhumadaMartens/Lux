@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 
+#include "committed_theme.h"
 #include "driver_harness.h"
 #include "golden_expect.h"
 #include "golden_image.h"
@@ -72,16 +74,14 @@ const Moment kError{.name = "animation_error",
 
 class DesktopUiAnimationTest : public UiGpuTest {
  protected:
-  static DesktopTheme Theme(const std::string& id) {
-    const DesktopTheme theme =
-        OpenDesktopTheme(ThemeRequest{.id = id, .options = {}, .layout = {}})
-            .value();
-    EXPECT_EQ(theme.id, id);
-    return theme;
+  static DesktopTheme Theme(const std::string& name) {
+    const std::optional<DesktopTheme> theme = testing::CommittedTheme(name);
+    EXPECT_TRUE(theme.has_value()) << name;
+    return theme.value_or(DesktopTheme{});
   }
 
   static RigOptions Edge() {
-    const DesktopTheme theme = Theme("cat.lux.theme.edge");
+    const DesktopTheme theme = Theme("edge");
     RigOptions options;
     options.ui.theme = theme.feed;
     options.config.theme_layout = theme.layout;
@@ -153,7 +153,7 @@ TEST_P(DesktopUiAnimationTest, ReportsTheSlotsTheThemeAnimates) {
   EXPECT_EQ(rig->harness.Driver().Config().reduced_animation_slots,
             config.reduced_animation_slots);
 
-  ASSERT_TRUE(rig->ui->SetTheme(Theme("cat.lux.theme.classic").feed, {}).ok());
+  ASSERT_TRUE(rig->ui->SetTheme(Theme("classic").feed, {}).ok());
   EXPECT_EQ(rig->harness.Driver().Config().animated_slots, 0);
   EXPECT_EQ(rig->harness.Driver().Config().reduced_animation_slots, 0);
 }

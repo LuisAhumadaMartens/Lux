@@ -32,6 +32,7 @@ using umbra::theme::SvgPoint;
 constexpr int kLengthSteps = 16;
 constexpr double kTrimEpsilon = 1e-6;
 constexpr std::string_view kClipId = "lux-motion-clip";
+constexpr std::string_view kGradientId = "lux-motion-gradient";
 
 struct Cubic {
   SvgPoint first;
@@ -179,6 +180,61 @@ const SvgNode* FindKey(const SvgIcon& icon,
     }
   }
   return nullptr;
+}
+
+bool Rendered(const SvgIcon& icon, std::size_t index) {
+  for (std::optional<std::size_t> at = index; at.has_value();
+       at = icon.nodes[*at].parent) {
+    const std::string& element = icon.nodes[*at].element;
+    if (element == "defs" || element == "clipPath" ||
+        element == "linearGradient" || element == "radialGradient") {
+      return false;
+    }
+  }
+  return true;
+}
+
+std::optional<std::string_view> Inherited(const SvgIcon& icon,
+                                          std::size_t index,
+                                          std::string_view name) {
+  for (std::optional<std::size_t> at = index; at.has_value();
+       at = icon.nodes[*at].parent) {
+    if (const std::optional<std::string_view> value =
+            Attribute(icon.nodes[*at], name)) {
+      return value;
+    }
+  }
+  return std::nullopt;
+}
+
+std::string_view PaintName(AnimationProperty property) {
+  return property == AnimationProperty::kStroke ? "stroke" : "fill";
+}
+
+bool Painted(const SvgIcon& icon, std::size_t index,
+             AnimationProperty property) {
+  if (icon.nodes[index].commands.empty() || !Rendered(icon, index)) {
+    return false;
+  }
+  const std::optional<std::string_view> paint =
+      Inherited(icon, index, PaintName(property));
+  if (!paint.has_value()) {
+    return property == AnimationProperty::kFill;
+  }
+  return *paint != "none";
+}
+
+std::string FreshId(const SvgIcon& icon, std::string_view stem) {
+  for (std::size_t number = 0;; ++number) {
+    std::string id = absl::StrCat(stem, "-", number);
+    const bool taken =
+        std::ranges::any_of(icon.nodes, [&id](const SvgNode& node) {
+          return Attribute(node, "id") == std::string_view(id);
+        });
+    if (!taken) {
+      return id;
+    }
+  }
 }
 
 std::vector<bool> Scope(const SvgIcon& icon, std::string_view part) {
@@ -432,14 +488,26 @@ void TrimShapes(SvgIcon& icon, const ShapeEdit& edit) {
   const std::vector<bool> inside = Scope(icon, edit.part);
   const std::size_t count = icon.nodes.size();
   for (std::size_t i = 0; i < count; ++i) {
-    if (!inside[i] || icon.nodes[i].commands.empty()) {
+    if (!inside[i] || icon.nodes[i].commands.empty() || !Rendered(icon, i)) {
       continue;
     }
-    SvgNode stroke = icon.nodes[i];
-    stroke.attributes.erase("id");
+    SvgNode fill = icon.nodes[i];
+    SvgNode group;
+    group.element = "g";
+    group.parent = fill.parent;
+    for (const std::string_view name : {"id", "opacity", "clip-path"}) {
+      if (const auto found = fill.attributes.find(name);
+          found != fill.attributes.end()) {
+        group.attributes.insert(fill.attributes.extract(found));
+      }
+    }
+    fill.parent = i;
+    SvgNode stroke = fill;
+    fill.attributes.insert_or_assign("stroke", "none");
     stroke.attributes.insert_or_assign("fill", "none");
     stroke.commands = Trimmed(stroke.commands, low, high);
-    icon.nodes[i].attributes.insert_or_assign("stroke", "none");
+    icon.nodes[i] = std::move(group);
+    icon.nodes.push_back(std::move(fill));
     icon.nodes.push_back(std::move(stroke));
   }
 }
@@ -454,21 +522,92 @@ void SetOnShapes(SvgIcon& icon, std::string_view part, const std::string& name,
   }
 }
 
+std::size_t CloneGradient(SvgIcon& icon, std::size_t gradient) {
+  const std::size_t copy = icon.nodes.size();
+  SvgNode holder = icon.nodes[gradient];
+  holder.attributes.insert_or_assign("id", FreshId(icon, kGradientId));
+  icon.nodes.push_back(std::move(holder));
+  for (std::size_t i = 0; i < copy; ++i) {
+    if (icon.nodes[i].parent == gradient) {
+      SvgNode child = icon.nodes[i];
+      child.attributes.erase("id");
+      child.parent = copy;
+      icon.nodes.push_back(std::move(child));
+    }
+  }
+  return copy;
+}
+
+std::vector<std::size_t> GradientsOf(SvgIcon& icon, std::string_view part) {
+  const std::vector<bool> inside = Scope(icon, part);
+  const std::size_t count = icon.nodes.size();
+  std::vector<std::size_t> gradients;
+  for (std::size_t g = 0; g < count; ++g) {
+    const std::string& element = icon.nodes[g].element;
+    const std::optional<std::string_view> id = Attribute(icon.nodes[g], "id");
+    if (element != "linearGradient" && element != "radialGradient") {
+      continue;
+    }
+    if (part.empty()) {
+      gradients.push_back(g);
+      continue;
+    }
+    if (!id.has_value()) {
+      continue;
+    }
+    const std::string reference = absl::StrCat("url(#", *id, ")");
+    std::vector<std::pair<std::size_t, AnimationProperty>> users;
+    bool shared = false;
+    for (std::size_t i = 0; i < count; ++i) {
+      for (const AnimationProperty paint :
+           {AnimationProperty::kFill, AnimationProperty::kStroke}) {
+        if (!Painted(icon, i, paint) || Inherited(icon, i, PaintName(paint)) !=
+                                            std::string_view(reference)) {
+          continue;
+        }
+        if (inside[i]) {
+          users.emplace_back(i, paint);
+        } else {
+          shared = true;
+        }
+      }
+    }
+    if (users.empty()) {
+      continue;
+    }
+    if (!shared) {
+      gradients.push_back(g);
+      continue;
+    }
+    const std::size_t copy = CloneGradient(icon, g);
+    const std::string moved =
+        absl::StrCat("url(#", icon.nodes[copy].attributes.at("id"), ")");
+    for (const auto& [user, paint] : users) {
+      icon.nodes[user].attributes.insert_or_assign(
+          std::string(PaintName(paint)), moved);
+    }
+    gradients.push_back(copy);
+  }
+  return gradients;
+}
+
 void SetStop(SvgIcon& icon, const ShapeEdit& edit) {
-  std::vector<std::int64_t> seen(icon.nodes.size(), 0);
-  for (SvgNode& node : icon.nodes) {
-    if (node.element != "stop" || !node.parent.has_value()) {
-      continue;
-    }
-    if (seen[*node.parent]++ != edit.stop) {
-      continue;
-    }
-    if (edit.property == AnimationProperty::kStopOffset) {
-      node.attributes.insert_or_assign(
-          "offset", absl::StrCat(std::clamp(edit.numbers[0], 0.0, 1.0)));
-    } else if (edit.colour.has_value()) {
-      node.attributes.insert_or_assign("stop-opacity",
-                                       absl::StrCat(edit.colour->alpha));
+  for (const std::size_t gradient : GradientsOf(icon, edit.part)) {
+    std::int64_t seen = 0;
+    for (SvgNode& node : icon.nodes) {
+      if (node.element != "stop" || node.parent != gradient) {
+        continue;
+      }
+      if (seen++ != edit.stop) {
+        continue;
+      }
+      if (edit.property == AnimationProperty::kStopOffset) {
+        node.attributes.insert_or_assign(
+            "offset", absl::StrCat(std::clamp(edit.numbers[0], 0.0, 1.0)));
+      } else if (edit.colour.has_value()) {
+        node.attributes.insert_or_assign("stop-opacity",
+                                         absl::StrCat(edit.colour->alpha));
+      }
     }
   }
 }
@@ -478,22 +617,25 @@ void ClipTo(SvgIcon& icon, const ShapeEdit& edit) {
   if (edit.from == nullptr || edit.to == nullptr || !top.has_value()) {
     return;
   }
+  const std::string id = FreshId(icon, kClipId);
   const std::size_t clip = icon.nodes.size();
   SvgNode holder;
   holder.element = "clipPath";
-  holder.attributes.emplace("id", std::string(kClipId));
+  holder.attributes.emplace("id", id);
   holder.parent = 0;
   icon.nodes.push_back(std::move(holder));
   const std::vector<std::string> from_keys = PartKeys(*edit.from);
   const std::vector<std::string> to_keys = PartKeys(*edit.to);
   for (std::size_t i = 0; i < edit.from->nodes.size(); ++i) {
-    if (from_keys[i].empty()) {
+    if (from_keys[i].empty() || !Rendered(*edit.from, i)) {
       continue;
     }
     const SvgNode* second = FindKey(*edit.to, to_keys, from_keys[i]);
     SvgNode shape;
     shape.element = "path";
     shape.parent = clip;
+    shape.attributes.emplace(
+        "clip-rule", Inherited(*edit.from, i, "clip-rule").value_or("nonzero"));
     shape.commands = edit.from->nodes[i].commands;
     if (second != nullptr) {
       if (std::optional<std::vector<SvgCommand>> mixed =
@@ -503,18 +645,84 @@ void ClipTo(SvgIcon& icon, const ShapeEdit& edit) {
     }
     icon.nodes.push_back(std::move(shape));
   }
-  icon.nodes[*top].attributes.insert_or_assign(
-      "clip-path", absl::StrCat("url(#", kClipId, ")"));
+  icon.nodes[*top].attributes.insert_or_assign("clip-path",
+                                               absl::StrCat("url(#", id, ")"));
 }
 
-SvgIcon Keeping(const SvgIcon& icon, const std::vector<bool>& keep) {
+struct PaintRun {
+  std::optional<Rgba> colour;
+  std::vector<bool> fill;
+  std::vector<bool> stroke;
+};
+
+std::vector<std::size_t> PaintOrder(const SvgIcon& icon) {
+  std::vector<std::vector<std::size_t>> children(icon.nodes.size());
+  std::vector<std::size_t> pending;
+  for (std::size_t i = icon.nodes.size(); i > 0; --i) {
+    if (const std::optional<std::size_t> parent = icon.nodes[i - 1].parent) {
+      children[*parent].push_back(i - 1);
+    } else {
+      pending.push_back(i - 1);
+    }
+  }
+  std::vector<std::size_t> order;
+  while (!pending.empty()) {
+    const std::size_t next = pending.back();
+    pending.pop_back();
+    order.push_back(next);
+    pending.insert(pending.end(), children[next].begin(), children[next].end());
+  }
+  return order;
+}
+
+std::vector<PaintRun> PaintRuns(const SvgIcon& icon,
+                                std::span<const ShapeEdit> colours) {
+  std::vector<std::optional<Rgba>> fills(icon.nodes.size());
+  std::vector<std::optional<Rgba>> strokes(icon.nodes.size());
+  for (const bool named : {false, true}) {
+    for (const ShapeEdit& edit : colours) {
+      if (edit.part.empty() == named) {
+        continue;
+      }
+      const std::vector<bool> inside = Scope(icon, edit.part);
+      auto& paints =
+          edit.property == AnimationProperty::kStroke ? strokes : fills;
+      for (std::size_t i = 0; i < icon.nodes.size(); ++i) {
+        if (inside[i]) {
+          paints[i] = edit.colour;
+        }
+      }
+    }
+  }
+  std::vector<PaintRun> runs;
+  for (const std::size_t i : PaintOrder(icon)) {
+    for (const AnimationProperty paint :
+         {AnimationProperty::kFill, AnimationProperty::kStroke}) {
+      if (!Painted(icon, i, paint)) {
+        continue;
+      }
+      const bool is_fill = paint == AnimationProperty::kFill;
+      const std::optional<Rgba>& colour = is_fill ? fills[i] : strokes[i];
+      if (runs.empty() || runs.back().colour != colour) {
+        runs.push_back(
+            PaintRun{.colour = colour,
+                     .fill = std::vector<bool>(icon.nodes.size(), false),
+                     .stroke = std::vector<bool>(icon.nodes.size(), false)});
+      }
+      (is_fill ? runs.back().fill : runs.back().stroke)[i] = true;
+    }
+  }
+  return runs;
+}
+
+SvgIcon Keeping(const SvgIcon& icon, const PaintRun& run) {
   SvgIcon out = icon;
   for (std::size_t i = 0; i < out.nodes.size(); ++i) {
-    const std::optional<std::size_t> parent = out.nodes[i].parent;
-    const bool clip =
-        parent.has_value() && out.nodes[*parent].element == "clipPath";
-    if (!keep[i] && !clip) {
-      out.nodes[i].commands.clear();
+    if (Painted(icon, i, AnimationProperty::kFill) && !run.fill[i]) {
+      out.nodes[i].attributes.insert_or_assign("fill", "none");
+    }
+    if (Painted(icon, i, AnimationProperty::kStroke) && !run.stroke[i]) {
+      out.nodes[i].attributes.insert_or_assign("stroke", "none");
     }
   }
   return out;
@@ -532,6 +740,18 @@ PartMotion& MotionOf(std::vector<PartMotion>& motions,
   return motions.back();
 }
 
+}
+
+bool PaintsOnly(const SvgIcon& icon, AnimationProperty property) {
+  const AnimationProperty other = property == AnimationProperty::kStroke
+                                      ? AnimationProperty::kFill
+                                      : AnimationProperty::kStroke;
+  for (std::size_t i = 0; i < icon.nodes.size(); ++i) {
+    if (Painted(icon, i, other)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 std::vector<IconLayer> PoseShape(const SvgIcon& base,
@@ -594,31 +814,24 @@ std::vector<IconLayer> PoseShape(const SvgIcon& base,
     MovePart(icon, motion);
   }
   std::vector<IconLayer> layers;
-  std::vector<bool> rest(icon.nodes.size(), true);
-  std::vector<IconLayer> coloured;
-  for (const ShapeEdit& edit : colours) {
-    const std::vector<bool> inside = Scope(icon, edit.part);
-    std::vector<bool> only(icon.nodes.size(), false);
-    bool any = false;
-    for (std::size_t i = 0; i < icon.nodes.size(); ++i) {
-      if (inside[i] && rest[i]) {
-        only[i] = true;
-        rest[i] = false;
-        any = true;
-      }
-    }
-    if (any) {
-      coloured.push_back(IconLayer{
-          .shape = std::make_shared<const SvgIcon>(Keeping(icon, only)),
-          .colour = edit.colour});
-    }
+  std::vector<PaintRun> runs;
+  if (!colours.empty()) {
+    runs = PaintRuns(icon, colours);
   }
-  layers.push_back(
-      IconLayer{.shape = std::make_shared<const SvgIcon>(
-                    coloured.empty() ? std::move(icon) : Keeping(icon, rest)),
-                .colour = std::nullopt});
-  layers.insert(layers.end(), std::make_move_iterator(coloured.begin()),
-                std::make_move_iterator(coloured.end()));
+  if (runs.size() < 2) {
+    const std::optional<Rgba> colour =
+        runs.empty() ? std::nullopt : runs.front().colour;
+    layers.push_back(
+        IconLayer{.shape = std::make_shared<const SvgIcon>(std::move(icon)),
+                  .colour = colour});
+    return layers;
+  }
+  layers.reserve(runs.size());
+  for (const PaintRun& run : runs) {
+    layers.push_back(
+        IconLayer{.shape = std::make_shared<const SvgIcon>(Keeping(icon, run)),
+                  .colour = run.colour});
+  }
   return layers;
 }
 

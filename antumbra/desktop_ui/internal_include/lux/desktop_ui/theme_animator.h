@@ -56,6 +56,7 @@ struct ThemeSources {
   std::map<std::string, umbra::theme::ResolvedAnimation> animations;
   IconSet icons;
   IconSet decorations;
+  bool reduced_motion = false;
 };
 
 struct TrackValue {

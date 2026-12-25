@@ -27,11 +27,18 @@ struct RoundedRectCommand {
                          const RoundedRectCommand&) = default;
 };
 
+struct ShapeCells {
+  std::size_t needed = 0;
+  bool stands_in = false;
+  friend bool operator==(const ShapeCells&, const ShapeCells&) = default;
+};
+
 struct IconCommand {
   Rect rect;
   IconId icon = IconId::kDot;
   Rgba color;
   std::shared_ptr<const umbra::theme::SvgIcon> shape;
+  ShapeCells cells;
   friend bool operator==(const IconCommand&, const IconCommand&) = default;
 };
 
@@ -93,7 +100,7 @@ class DrawList {
   void DrawIcon(const Rect& rect, IconId icon, const Rgba& color);
   void DrawShape(const Rect& rect, IconId icon,
                  std::shared_ptr<const umbra::theme::SvgIcon> shape,
-                 const Rgba& color);
+                 const Rgba& color, const ShapeCells& cells);
   void PushMotion(const Affine& transform, float opacity);
   void PopMotion();
   void DrawGlyph(std::uint32_t glyph, Point origin, float font_size,
