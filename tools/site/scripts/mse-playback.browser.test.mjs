@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -37,59 +36,13 @@ for (const [path, fixture] of Object.entries(fixtures)) {
 
 const heldMarginSeconds = 0.5;
 
-function summariseProbe(entries) {
-  const lines = [];
-  const same = (a, b) => a != null && b != null && Math.abs(a - b) <= 1000;
-  const frames = entries.filter((entry) => entry.e === "frame");
-  const late = frames.filter((entry) => entry.pt >= entry.now).length;
-  const equal = frames.filter((entry) => entry.pt === entry.edt).length;
-  const unseen = frames.filter((entry) => !same(entry.shown, entry.pts)).length;
-  lines.push(`PROBEFRAMES total=${frames.length} pt>=now=${late} pt==edt=${equal} shown!=pts=${unseen}`);
-  const starts = entries.map((entry, index) => entry.e === "seeking" ? index : -1).filter((index) => index >= 0);
-  starts.forEach((start, position) => {
-    const end = position + 1 < starts.length ? starts[position + 1] : entries.length;
-    const seeking = entries[start];
-    const target = seeking.ct * 1e6;
-    const near = (pts) => pts != null && pts >= target - 45000 && pts <= target + 200000;
-    const kind = (shown, reported) =>
-      shown == null ? "null" : same(shown, reported) ? "reported" : near(shown) ? "target" : "unreported";
-    const span = entries.slice(start + 1, end);
-    const seeked = span.find((entry) => entry.e === "seeked");
-    const first = span.find((entry) => entry.e === "frame");
-    let firstKind = "none";
-    if (first !== undefined) {
-      firstKind = near(first.pts) ? "target" : "old";
-      if (firstKind === "old") {
-        firstKind += seeked !== undefined && first.at >= seeked.at ? "-after-seeked" : "-before-seeked";
-        firstKind += same(first.pts, seeking.shown) ? "+s1" : "";
-        firstKind += seeked !== undefined && same(first.pts, seeked.shown) ? "+s2" : "";
-        firstKind += same(first.pts, seeking.reported) ? "+reported" : "";
-        firstKind += first.sf != null && first.sf === seeking.sf ? "+f1" : "";
-        firstKind += seeked !== undefined && first.sf != null && first.sf === seeked.sf ? "+f2" : "";
-      }
-    }
-    const before = entries.slice(0, start).findLast((entry) => entry.e === "frame");
-    const stampKind = (entry) => entry === undefined ? "none" : entry.sf == null ? "null"
-      : before !== undefined && entry.sf === before.sf ? "reported"
-        : Math.abs(entry.sf - Math.floor(seeking.ct * 25)) <= 5 ? "target" : "unreported";
-    const wait = seeked === undefined ? "none" : seeked.at - seeking.at < 3 ? "fast" : "slow";
-    const paused = span.some((entry) => entry.e === "pause") || entries.slice(Math.max(0, start - 2), start).some((entry) => entry.e === "pause");
-    lines.push(`PROBESUM seek=${position + 1} vf=${seeking.vf} s1=${kind(seeking.shown, seeking.reported)} seeked=${wait} s2=${seeked === undefined ? "none" : kind(seeked.shown, seeked.reported)} f1=${stampKind(seeking)} f2=${stampKind(seeked)} first=${firstKind}`);
-    if (firstKind.startsWith("old-after") || seeked === undefined || first === undefined) {
-      lines.push(`PROBERAW seek=${position + 1} paused=${paused} ${JSON.stringify(entries.slice(Math.max(0, start - 4), Math.min(end, start + 14)))}`);
-    }
-  });
-  return lines;
-}
-
 async function seekThroughDash(browserType) {
   const keepsRunningTimeAcrossRemoval = isGStreamerWebKit(browserType);
   const { server, origin } = await createFixtureServer();
   let browser;
-  let page;
   try {
     browser = await browserType.launch({ headless: true });
-    page = await browser.newPage();
+    const page = await browser.newPage();
     const failures = [];
     page.on("pageerror", (error) => failures.push(error.message));
     await page.goto(`${origin}/`);
@@ -312,10 +265,6 @@ async function seekThroughDash(browserType) {
     }
     await checkDashSeekEvidence(result.evidence, browserType);
   } finally {
-    if (page !== undefined && process.env.LUX_PROBE_OUT) {
-      const entries = await page.evaluate(() => globalThis.__luxProbe ?? []).catch(() => []);
-      appendFileSync(process.env.LUX_PROBE_OUT, `${summariseProbe(entries).join("\n")}\n`);
-    }
     if (browser !== undefined) {
       await browser.close();
     }

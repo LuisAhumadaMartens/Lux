@@ -192,9 +192,6 @@ export function createEvidenceRecorder(video, options = {}) {
         target_us: currentTimeUs(),
       });
     }
-    if (event.type === "seeked" || event.type === "pause") {
-      probe.push({ e: event.type, at, shown: readShownPts(video), sf: shownStamp(), reported: reportedPtsUs, ct: video.currentTime });
-    }
     write({ t, kind: "media_event", event: event.type, current_time_us: currentTimeUs() });
   }
 
@@ -219,17 +216,6 @@ export function createEvidenceRecorder(video, options = {}) {
       return;
     }
     callback = video.requestVideoFrameCallback(onFrame);
-    const entry = {
-      e: "frame",
-      at: now(),
-      now: frameNow,
-      pt: metadata.presentationTime,
-      edt: metadata.expectedDisplayTime,
-      pts: microseconds(metadata.mediaTime),
-      count: metadata.presentedFrames,
-      reported: reportedPtsUs,
-    };
-    probe.push(entry);
     recordPresented({
       at: isDocumentTime(metadata.expectedDisplayTime) ? metadata.expectedDisplayTime : frameNow,
       presentedAt: metadata.presentationTime,
@@ -237,8 +223,6 @@ export function createEvidenceRecorder(video, options = {}) {
       word: readStamp(video, metadata),
       presentedFrames: metadata.presentedFrames,
     });
-    entry.shown = readShownPts(video);
-    entry.sf = shownStamp();
   }
 
   const listened = [...events, "seeking"];
