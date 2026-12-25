@@ -132,8 +132,9 @@ budget at the new position.
   The tests also match the element's seek target to the request and use rule C3 to check the first presented frame
   after forward, backward, paused, burst, and near-end seeks. For each destination whose position they check, the
   element's own time at `seeked` must be within two frames of the target, which fails whenever WebKit's GStreamer
-  clock runs ahead. A wait for playback after a seek counts only frames painted after `seeked`, because WebKit
-  paints one more frame of the old position when the element pauses for the seek.
+  clock runs ahead. A wait for playback after a seek counts only frames painted after `seeked`. On Linux WebKit
+  the evidence check allows one frame of the old position after `seeked`
+  ([playback evidence](playback-evidence.md), `allow.old_frames_after_seeked`).
 - The seek matrix records whether old media held each destination. Forward and backward seeks must be free, and
   the near-end seek must be held, so both reset orders run in both browsers.
 - `media_source_driver.test.mjs` holds the order for a free destination, a destination held by one track, the
@@ -141,7 +142,8 @@ budget at the new position.
   after it sought ahead, an element that does not start seeking and a destination outside the seekable range. For a
   seek ahead it also holds that the removals wait for `seeking` through other element events, that a reset replaced
   or closed during the wait removes nothing, and that a seek which ends unannounced is found by the next element
-  event or timer tick and assigned again after the removals.
+  event or timer tick and assigned again after the removals. A seek that the element announced, ended early and
+  played on from is not assigned again.
 - The switch test seeks into unbuffered media after the engine accepts the lower rendition while the last presented
   frame still carries the higher rendition's stamp. The suite also checks playback after the end and the terminal
   error at a damaged keyframe.

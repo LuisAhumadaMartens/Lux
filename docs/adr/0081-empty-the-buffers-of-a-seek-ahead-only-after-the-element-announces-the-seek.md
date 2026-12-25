@@ -82,6 +82,13 @@ Steps 3 and 4 of the reset in ADR-0058 become three:
 The other steps keep their order and their meaning. Snapshots sent during the wait carry the old epoch, as they did
 between the assignment and the end of the removals. The rule for a held destination does not change.
 
+A seek that the element announced is the element's from then on. The reset arms the retry of a seek only for a
+position it assigned after the removals. An announced seek can be over before the removals end: WebKit's GStreamer
+ports sometimes dispatch `seeked` within a few milliseconds, before the media of the destination arrives. The player
+then resumes, the position moves on from the destination, and a retry would assign the same position a second time.
+The first version of this change armed the retry and did exactly that in 7 of 770 runs on the hosted runner, which
+the seek test saw as two seeks of the element for one of the player.
+
 The wait accepts the first `seeking` event after the assignment. After a burst of resets that can be the event of a
 seek that a replaced reset issued. That is sound: the element has flushed for that seek, and the driver runs no
 append while a reset is open, so nothing has been handed to the pipeline since.
@@ -105,11 +112,19 @@ The MSE player, the port contract and `penumbra::kApiVersion` do not change.
 - A reset replaced during the wait has removed nothing, so the newer reset judges its destination against the old
   media and takes the held order more often than before.
 - The limit of ADR-0058 for a held destination on WebKit's GStreamer ports remains.
+- WebKit's GStreamer ports still dispatch `seeked` early after some backward seeks, with the last frame of the old
+  position on screen, and now and then paint the next frame of the old position before the frame at the
+  destination. The wait does not cure that. Whether the old order had it too is not known, because its runs failed
+  on the clock first. The evidence checker allows that one frame on those ports
+  ([playback evidence](../architecture/playback-evidence.md), `allow.old_frames_after_seeked`).
 
 **Follow-ups**
 
 - The WebKit report from ADR-0058 should name both sequences: a removal before a seek, and a removal that overtakes
   the seek task.
+- Find out why those ports end a seek early. The player pauses the element a few milliseconds before each seek, and
+  the port suspends its data flow when it is paused (`MediaPlayerPrivateGStreamerMSE::suspendDataFlowIfNeeded`) and
+  ends a seek on any preroll (`didPreroll`). If the pause is what opens the window, the player can close it.
 
 ## Pros and cons of the options
 
