@@ -684,10 +684,8 @@ export class MediaSourceController {
       await Promise.all(tracks.map((track) => this.#emptyTrack(track)));
       if (!this.#isCurrentReset(reset)) return;
       this.#settleTimeline();
-      if (reset.position != null) {
-        if (!moved) {
-          this.#element.currentTime = reset.position;
-        }
+      if (reset.position != null && !moved) {
+        this.#element.currentTime = reset.position;
         this.#pendingSeek = reset.position;
       }
     } catch (error) {

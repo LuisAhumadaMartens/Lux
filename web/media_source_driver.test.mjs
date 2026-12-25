@@ -1243,6 +1243,11 @@ const seekingElement = (environment, {
       if (announces) queueMicrotask(() => element.dispatchEvent(new Event("seeking")));
     },
   });
+  Object.defineProperty(assignments, "advance", {
+    value: (value) => {
+      current = value;
+    },
+  });
   return assignments;
 };
 
@@ -1293,6 +1298,34 @@ test("reset seeks ahead and empties the buffers once the element announces the s
     environment.events.filter(([name]) => name === "buffered"),
     [["buffered", 1, []], ["buffered", 2, []]],
   );
+});
+
+test("a seek ahead that the element ends early and plays on from is not assigned again", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video, audio] = source.buffers;
+  video.ranges = [[60, 72]];
+  audio.ranges = [[60, 71]];
+  const assignments = seekingElement(environment);
+  await tick();
+  environment.controller.reset(2, 5);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  assert.equal(removals(video), 1);
+  environment.element.seeking = false;
+  assignments.advance(5.004);
+  environment.element.dispatchEvent(new Event("seeked"));
+  video.ranges = [];
+  video.finish();
+  audio.ranges = [];
+  audio.finish();
+  await tick();
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  const stamped = elementEvents(environment).filter((snapshot) => snapshot.epoch === 2);
+  assert.ok(stamped.length >= 1);
+  assert.equal(stamped[0].seeking, false);
 });
 
 test("reset empties the buffers first when one track still holds the destination", async () => {
