@@ -490,6 +490,10 @@ jobs:
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
         run: node scripts/video-fill.browser.test.mjs
+      - name: Test glass surfaces in headless Chromium
+        if: env.WASM_CONFORMANCE == 'true'
+        working-directory: src/tools/site
+        run: node scripts/glass-surface.browser.test.mjs
       - name: Test the ambient fill in Chromium and WebKit
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site

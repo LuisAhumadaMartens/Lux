@@ -51,6 +51,11 @@ function positive(value) {
   return Number.isFinite(value) && value > 0;
 }
 
+export function ambientLowMemory(profile, memoryGib) {
+  return profile === "low_memory"
+    || ((profile === undefined || profile === "auto") && positive(memoryGib) && memoryGib <= lowMemoryGib);
+}
+
 export function ambientWorkingSize(box) {
   const width = Math.floor(box.width);
   const height = Math.floor(box.height);
@@ -818,8 +823,7 @@ export class AmbientFill {
       stack,
       style,
       reduced: setting("ui.motion.reduce") === "always",
-      lowMemory: profile === "low_memory"
-        || ((profile === undefined || profile === "auto") && positive(memory) && memory <= lowMemoryGib),
+      lowMemory: ambientLowMemory(profile, memory),
     };
   }
 
