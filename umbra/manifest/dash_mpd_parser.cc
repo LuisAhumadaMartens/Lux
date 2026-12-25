@@ -25,6 +25,7 @@
 #include <variant>
 #include <vector>
 
+#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_split.h"
 #include "absl/time/time.h"
@@ -62,6 +63,27 @@ struct Node {
   std::map<std::string, std::string, std::less<>> attributes;
   std::vector<Node> children;
 };
+
+bool SchemeIsTemplated(std::string_view reference) {
+  const std::size_t end = reference.find_first_of(":/?#");
+  return end != std::string_view::npos && reference[end] == ':' &&
+         absl::StrContains(reference.substr(0, end), "$RepresentationID$");
+}
+
+bool AnyValueNamesLocalFile(const Node& node, std::string_view manifest_url) {
+  const auto names = [manifest_url](std::string_view value) {
+    const std::string_view reference = absl::StripLeadingAsciiWhitespace(value);
+    return source::NamesLocalFileFromNetwork(
+        manifest_url, SchemeIsTemplated(reference) ? "file:" : reference);
+  };
+  return names(node.text) ||
+         std::ranges::any_of(
+             node.attributes,
+             [&names](const auto& entry) { return names(entry.second); }) ||
+         std::ranges::any_of(node.children, [manifest_url](const Node& child) {
+           return AnyValueNamesLocalFile(child, manifest_url);
+         });
+}
 
 std::string_view LocalName(std::string_view name) {
   const std::size_t colon = name.find(':');
@@ -3311,6 +3333,9 @@ absl::StatusOr<Presentation> ParseDashMpd(std::string_view xml,
   if (!options.low_latency) {
     RemoveLowLatencySignals(*root);
   }
+  if (AnyValueNamesLocalFile(*root, manifest_url)) {
+    return InvalidManifest("a network manifest cannot name a local file");
+  }
   Presentation presentation;
   presentation.protocol = Protocol::kDash;
   auto metadata = ReadRootMetadata(*root, presentation, manifest_url);
@@ -3406,6 +3431,9 @@ absl::StatusOr<DashListMpd> ParseDashListMpd(std::string_view xml,
   const std::string* type = Attribute(*root, "type");
   if (type == nullptr || *type != "list") {
     return InvalidManifest("MPD type is not list");
+  }
+  if (AnyValueNamesLocalFile(*root, list_url)) {
+    return InvalidManifest("a network manifest cannot name a local file");
   }
   DashListMpd list;
   std::size_t index = 0;
