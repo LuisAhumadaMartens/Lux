@@ -299,7 +299,25 @@ class ApplePort final : public Port {
   absl::StatusOr<bool> CanChangeType(const StreamConfig& from,
                                      const StreamConfig& to) const override {
     const PortCallScope scope;
-    return capabilities_.CanChangeType(from, to);
+    if (from.info.type() != StreamType::kVideo ||
+        from.output_mode != OutputMode::kPunchOut) {
+      return capabilities_.CanChangeType(from, to);
+    }
+    if (to.output_mode != OutputMode::kPunchOut ||
+        from.info.track_id != to.info.track_id ||
+        from.encryption_scheme.has_value() ||
+        to.encryption_scheme.has_value() || to.info.codec_config.empty() ||
+        !SampleBufferPlayerChangesInPlace(from.info, to.info)) {
+      return false;
+    }
+    CapabilityRequest request;
+    request.stream = to.info;
+    absl::StatusOr<DecodingCapability> capability =
+        capabilities_.QueryDecoding(request);
+    if (!capability.ok()) {
+      return capability.status();
+    }
+    return capability->supported;
   }
 
   absl::StatusOr<std::vector<DecoderCandidate>> GetDecoderCandidates(
