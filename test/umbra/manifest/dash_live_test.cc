@@ -1640,6 +1640,63 @@ TEST(DashOpenSeriesTest,
   }
 }
 
+std::string OpenTemplateMpd(std::string_view offset,
+                            std::string_view period_attributes = "") {
+  return "<MPD type='dynamic' availabilityStartTime='1970-01-01T00:00:00Z' "
+         "publishTime='1970-01-01T00:00:08Z'><Period id='p' " +
+         std::string(period_attributes) +
+         "><AdaptationSet id='v' mimeType='video/mp4'><Representation id='r' "
+         "bandwidth='1'><SegmentTemplate media='$Number$.m4s' duration='2' " +
+         std::string(offset) +
+         "/></Representation></AdaptationSet></Period></MPD>";
+}
+
+std::optional<absl::Duration> EarlyAvailabilityAt(
+    const std::string& xml, absl::Duration now,
+    absl::Duration utc_offset = absl::ZeroDuration()) {
+  const auto parsed = ParseDashMpd(xml);
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  if (!parsed.ok()) {
+    return std::nullopt;
+  }
+  return NextDashEarlyAvailability(*parsed, absl::UnixEpoch() + now,
+                                   utc_offset);
+}
+
+TEST(DashEarlyAvailabilityTest, CountsDownToTheNextEarlySegment) {
+  const std::string xml = OpenTemplateMpd("availabilityTimeOffset='1.8'");
+  EXPECT_EQ(EarlyAvailabilityAt(xml, absl::Seconds(10)),
+            absl::Milliseconds(200));
+  EXPECT_EQ(EarlyAvailabilityAt(xml, absl::Milliseconds(10'200)),
+            absl::Seconds(2));
+  EXPECT_EQ(EarlyAvailabilityAt(xml, absl::Milliseconds(10'199)),
+            absl::Milliseconds(1));
+  EXPECT_EQ(
+      EarlyAvailabilityAt(xml, absl::Seconds(9), absl::Milliseconds(1'100)),
+      absl::Milliseconds(100));
+}
+
+TEST(DashEarlyAvailabilityTest, MeasuresALaterPeriodFromItsStart) {
+  const std::string xml =
+      OpenTemplateMpd("availabilityTimeOffset='1.5'", "start='PT10S'");
+  EXPECT_EQ(EarlyAvailabilityAt(xml, absl::Seconds(5)),
+            absl::Milliseconds(5'500));
+  EXPECT_EQ(EarlyAvailabilityAt(xml, absl::Seconds(11)),
+            absl::Milliseconds(1'500));
+}
+
+TEST(DashEarlyAvailabilityTest, IgnoresTracksThatGainNothingEarly) {
+  EXPECT_EQ(EarlyAvailabilityAt(OpenTemplateMpd(""), absl::Seconds(10)),
+            std::nullopt);
+  EXPECT_EQ(EarlyAvailabilityAt(OpenTemplateMpd("availabilityTimeOffset='0'"),
+                                absl::Seconds(10)),
+            std::nullopt);
+  EXPECT_EQ(EarlyAvailabilityAt(OpenTemplateMpd("availabilityTimeOffset='1.5'",
+                                                "duration='PT4S'"),
+                                absl::Seconds(10)),
+            std::nullopt);
+}
+
 TEST(DashOpenSeriesTest, StaticTemplateOverTheSegmentLimitIsStillRejected) {
   const auto parsed = ParseDashMpd(
       "<MPD type='static' mediaPresentationDuration='PT10000000S'><Period>"

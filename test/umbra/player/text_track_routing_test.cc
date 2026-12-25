@@ -901,6 +901,66 @@ TEST(TextTrackRoutingTest, RoutesTx3gSampleToTimedCue) {
   EXPECT_EQ(track.cues().front().runs.front().text, "test");
 }
 
+TEST(TextTrackRoutingTest, KeepsSimultaneousWebVttCuesAndNoneTwice) {
+  TextTrack track(TextTrackKind::kSubtitles, "webvtt", "en", 4096);
+  penumbra::StreamInfo stream;
+  stream.track_id = 1;
+  stream.codec_string = "webvtt";
+  stream.time_base = penumbra::Rational::Of(1, 1000);
+  stream.format = penumbra::TextInfo{};
+  const auto first =
+      TextSample({'\n', '\n', '<', 'i', '>', 'a', '<', '/', 'i', '>'});
+  const auto second = TextSample({'\n', '\n', 'b'});
+
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, first));
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, second));
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, first));
+
+  ASSERT_EQ(track.cues().size(), 2U);
+  EXPECT_EQ(track.cues().back().runs.front().text, "b");
+  EXPECT_EQ(track.cues().front().runs.front().text, "a");
+  EXPECT_TRUE(track.cues().front().runs.front().italic);
+  EXPECT_DOUBLE_EQ(track.cues().front().start_time, 2.0);
+  EXPECT_DOUBLE_EQ(track.cues().front().end_time, 3.0);
+}
+
+TEST(TextTrackRoutingTest, DescribesContainerTextTracks) {
+  struct Case {
+    const char* codec_string;
+    const char* label;
+    TextTrackKind kind;
+  };
+  for (const Case& item : {Case{.codec_string = "srt",
+                                .label = "srt",
+                                .kind = TextTrackKind::kSubtitles},
+                           Case{.codec_string = "webvtt",
+                                .label = "webvtt",
+                                .kind = TextTrackKind::kSubtitles},
+                           Case{.codec_string = "webvtt/captions",
+                                .label = "webvtt",
+                                .kind = TextTrackKind::kCaptions},
+                           Case{.codec_string = "webvtt/descriptions",
+                                .label = "webvtt",
+                                .kind = TextTrackKind::kDescriptions},
+                           Case{.codec_string = "webvtt/metadata",
+                                .label = "webvtt",
+                                .kind = TextTrackKind::kMetadata},
+                           Case{.codec_string = "",
+                                .label = "Subtitles",
+                                .kind = TextTrackKind::kSubtitles}}) {
+    SCOPED_TRACE(item.codec_string);
+    penumbra::StreamInfo stream;
+    stream.codec_string = item.codec_string;
+    stream.language = "cat";
+
+    const TextTrackMetadata metadata = MetadataForContainerTextTrack(stream);
+
+    EXPECT_EQ(metadata.label, item.label);
+    EXPECT_EQ(metadata.kind, item.kind);
+    EXPECT_EQ(metadata.language, "cat");
+  }
+}
+
 TEST(TextTrackRoutingTest, RoutesSubRipSamplesAndKeepsOneCueOnReplay) {
   TextTrack track(TextTrackKind::kSubtitles, "srt", "en", 4096);
   penumbra::StreamInfo stream;
@@ -1202,7 +1262,7 @@ TEST(TextSegmentPayloadTest, KeepsOneCopyOfACueRepeatedAcrossSegments) {
 }
 
 TEST(TextSegmentPayloadTest, KeepsCuesWhoseSegmentLocalIdentifiersCollide) {
-  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 4096);
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 65536);
   constexpr std::string_view segment =
       "WEBVTT\n\n00:00.500 --> 00:01.500\nagain\n\n"
       "00:02.000 --> 00:03.000\nafter\n";

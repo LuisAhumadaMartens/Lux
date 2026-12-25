@@ -57,6 +57,10 @@ constexpr std::array<ErrorCodeMap, 4> kErrorCodeMap{{
      .c_code = 4},
 }};
 
+static_assert(std::ranges::all_of(kErrorCodeMap, [](const ErrorCodeMap& entry) {
+  return entry.c_code == static_cast<uint32_t>(entry.player_code);
+}));
+
 constexpr uint32_t kStatisticsBaseSize =
     static_cast<uint32_t>(offsetof(lux_statistics, display_width));
 constexpr std::size_t kStitchedAdBreakBaseSize =

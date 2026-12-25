@@ -30,12 +30,17 @@ class VastWindowResultsTest(unittest.TestCase):
     def test_every_mapped_case_is_in_the_suite(self):
         source = (ROOT / "test/antumbra/desktop_ui/vast_window_test.cc").read_text(encoding="utf-8")
         declared = set(re.findall(r"TEST_F\(VastWindowConformance,\s+(\w+)\)", source))
-        self.assertLessEqual(set(cases()) | suite.PAUSING_CASES, declared)
+        self.assertLessEqual(set(cases()) | set(suite.CASE_BEACONS), declared)
 
-    def test_breaks_stay_not_run_without_an_ad_schedule(self):
+    def test_every_scenario_passes_when_every_case_passes(self):
         result = statuses(suite.result_report(cases(), "linux", {}, "passed"))
-        self.assertEqual(result.pop("breaks"), "not-run")
         self.assertEqual(set(result.values()), {"passed"})
+
+    def test_a_failed_schedule_case_fails_the_breaks_scenario_alone(self):
+        result = statuses(suite.result_report(
+            cases(VmapPreRollWaitsForPlay="failed"), "linux", {}, "not-run"))
+        self.assertEqual(result.pop("breaks"), "failed")
+        self.assertEqual(set(result.values()), {"not-run"})
 
     def test_a_failed_case_fails_each_scenario_that_uses_it(self):
         result = statuses(suite.result_report(
@@ -49,7 +54,6 @@ class VastWindowResultsTest(unittest.TestCase):
 
     def test_a_wrong_fetch_log_fails_every_scenario_with_a_case(self):
         result = statuses(suite.result_report(cases(), "linux", {}, "failed"))
-        self.assertEqual(result.pop("breaks"), "not-run")
         self.assertEqual(set(result.values()), {"failed"})
 
     def test_nothing_passes_while_the_fetch_log_is_unchecked(self):
@@ -69,7 +73,7 @@ class VastWindowResultsTest(unittest.TestCase):
             written = pathlib.Path(temporary) / "desktop-window-linux.json"
             self.assertEqual(json.loads(written.read_text(encoding="utf-8"))["runId"], "12")
             links = generate.load_ad_evidence(pathlib.Path(temporary), "Desktop")
-        self.assertEqual(list(links), ["Styled fullscreen during ads"])
+        self.assertEqual(list(links), ["Client-side VAST 4 / VMAP", "Styled fullscreen during ads"])
 
 
 if __name__ == "__main__":

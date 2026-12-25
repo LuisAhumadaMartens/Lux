@@ -459,9 +459,9 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
     const insets = { top: 47, right: 13, bottom: 34, left: 21 };
     await page.evaluate((insets) => {
       const { element } = globalThis.fixture;
-      const sheet = element.shadowRoot.querySelector("style");
-      sheet.textContent = sheet.textContent.replace(/env\(safe-area-inset-(top|right|bottom|left)\)/g,
-        (_, side) => `${insets[side]}px`);
+      const [sheet] = element.shadowRoot.adoptedStyleSheets;
+      sheet.replaceSync([...sheet.cssRules].map((rule) => rule.cssText).join("\n")
+        .replace(/env\(safe-area-inset-(top|right|bottom|left)\)/g, (_, side) => `${insets[side]}px`));
       document.body.style.cssText = "margin: 0; padding: 400px 0 1000px";
       document.documentElement.style.cssText =
         "overflow-x: clip !important; overflow-y: scroll; overscroll-behavior-y: contain !important";
@@ -1021,22 +1021,22 @@ test(`${browserName} changes RTL bar direction live and follows its physical foc
       const modes = await fixture(page, ({ element }) => element.ui.section("modes"));
       assert.equal(modes.rtl, true);
       assert.equal(modes.control_bar_rtl, dir === "rtl");
-      const play = await control("play_pause").boundingBox();
+      const settings = await control("settings").boundingBox();
       const mute = await control("mute").boundingBox();
-      assert.equal(play.x > mute.x, dir === "rtl");
+      assert.equal(settings.x > mute.x, dir === "rtl");
     };
     await expectDirection("rtl");
-    await control("play_pause").focus();
+    await control("settings").focus();
     await page.keyboard.press("ArrowLeft");
     await focused("mute");
     await fixture(page, ({ player }) => { player.setSetting("ui.controls.rtl_layout", "menus-only"); });
     await expectDirection("ltr");
     await focused("mute");
     await page.keyboard.press("ArrowLeft");
-    await focused("play_pause");
+    await focused("settings");
     await fixture(page, ({ player }) => { player.setSetting("ui.controls.rtl_layout", "mirror"); });
     await expectDirection("rtl");
-    await focused("play_pause");
+    await focused("settings");
     await page.keyboard.press("ArrowLeft");
     await focused("mute");
     assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
@@ -1125,6 +1125,14 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
     await page.keyboard.press("Enter");
     await waitForFocus(play);
     await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
+    await arrow("ArrowRight", stats);
+    await page.keyboard.press("Enter");
+    await overlay.waitFor();
+    await waitForFocus(stats);
+    assert.equal(await stats.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.getByRole("button", { name: "Picture in picture" }).count(), 0);
+
+    await arrow("ArrowRight", settings);
     await arrow("ArrowRight", mute);
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => globalThis.fixture.player.muted);
@@ -1139,17 +1147,9 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
     await arrow("ArrowUp", volume);
     await page.waitForFunction((initial) => globalThis.fixture.player.volume === initial, initialVolume);
 
-    await arrow("ArrowRight", stats);
-    await page.keyboard.press("Enter");
-    await overlay.waitFor();
-    await waitForFocus(stats);
-    assert.equal(await stats.getAttribute("aria-pressed"), "true");
-    assert.equal(await page.getByRole("button", { name: "Picture in picture" }).count(), 0);
-
-    await arrow("ArrowRight", settings);
+    await arrow("ArrowLeft", mute);
+    await arrow("ArrowLeft", settings);
     await arrow("ArrowLeft", stats);
-    await arrow("ArrowLeft", volume);
-    await arrow("ArrowRight", stats);
     await page.keyboard.press("Enter");
     await overlay.waitFor({ state: "hidden" });
     assert.equal(await stats.getAttribute("aria-pressed"), "false");
@@ -1169,7 +1169,7 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
       `The remote seek must advance within the clip: ${start} to ${end} of ${duration} s`);
     assert.equal(await fixture(page, ({ element }) => element.videoElement.paused), true);
     await arrow("ArrowDown", play);
-    for (const control of [mute, volume, stats, settings, fullscreen]) {
+    for (const control of [stats, settings, mute, volume, fullscreen]) {
       await arrow("ArrowRight", control);
     }
     await page.keyboard.press("Enter");
@@ -1219,15 +1219,17 @@ for (const shortcuts of [true, false]) {
       };
       await page.locator("lux-player [data-control=fullscreen]").waitFor({ state: "hidden" });
       await root.focus();
+      const mute = page.getByRole("button", { name: "Mute", exact: true });
+      const volume = page.locator("lux-player [data-control=volume]");
       await arrow("ArrowRight", play);
-      await arrow("ArrowRight", page.getByRole("button", { name: "Mute", exact: true }));
-      await arrow("ArrowRight", page.locator("lux-player [data-control=volume]"));
       await arrow("ArrowRight", stats);
       await arrow("ArrowRight", settings);
-      await arrow("ArrowRight", settings);
+      await arrow("ArrowRight", mute);
+      await arrow("ArrowRight", volume);
+      await arrow("ArrowRight", volume);
       await page.evaluate(() => new Promise((frame) => requestAnimationFrame(frame)));
-      assert.equal(await fixture(page, ({ element }) => element.ui.section("focus").target), "settings");
-      await arrow("ArrowLeft", stats);
+      assert.equal(await fixture(page, ({ element }) => element.ui.section("focus").target), "volume");
+      await arrow("ArrowLeft", mute);
       assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
       assert.deepEqual(failures, []);
     } finally {
@@ -1256,7 +1258,7 @@ test(`${browserName} starts TV focus past reordered unavailable fullscreen`, { s
   }
 });
 
-test(`${browserName} moves keyboard focus past reordered unavailable fullscreen`, { skip: skipDesktop }, async () => {
+test(`${browserName} keeps the theme order of listed controls and moves keyboard focus past unavailable fullscreen`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({
     "ui.spatial_navigation": "off",
     "ui.controls.order": ["fullscreen", "settings"],
@@ -1279,11 +1281,48 @@ test(`${browserName} moves keyboard focus past reordered unavailable fullscreen`
     await page.waitForFunction(() => {
       const focusSection = globalThis.fixture.element.ui.section("focus");
       return focusSection.target === "seek_bar"
-        && focusSection.edges.some(({ id, down }) => id === "seek_bar" && down === "fullscreen");
+        && focusSection.edges.some(({ id, down }) => id === "seek_bar" && down === "settings");
     });
     await page.keyboard.press("ArrowDown");
     await settings.and(focus).waitFor({ timeout: 3000 });
     assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
+test(`${browserName} grows a TV player sized by its ratio to hold its wrapped controls`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" },
+    "/hls/master.m3u8", undefined, { width: 500 });
+  try {
+    await page.evaluate(() => { document.documentElement.dataset.luxDensity = "tv"; });
+    await ready(page);
+    for (const width of [500, 360]) {
+      await fixture(page, ({ element }, pixels) => { element.style.width = `${pixels}px`; }, width);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const sizes = await fixture(page, ({ element }) => {
+        const root = element.shadowRoot.querySelector("[part=root]");
+        const host = element.getBoundingClientRect();
+        const controls = [...root.querySelectorAll("[part=controls] :is(button, input, [part=time])")]
+          .map((control) => control.getBoundingClientRect())
+          .filter((bounds) => bounds.width > 0 && bounds.height > 0);
+        return {
+          layout: root.dataset.layout,
+          sized: root.hasAttribute("data-sized"),
+          host: host.height,
+          root: root.getBoundingClientRect().height,
+          ratio: host.width * 9 / 16,
+          hostBottom: host.bottom,
+          controlsBottom: Math.max(...controls.map((bounds) => bounds.bottom)),
+        };
+      });
+      const context = `${width}px: ${JSON.stringify(sizes)}`;
+      assert.deepEqual([sizes.layout, sizes.sized], ["tv", true], context);
+      assert.ok(sizes.host > sizes.ratio, `The controls do not exceed the ratio box at ${context}`);
+      assert.equal(sizes.host, sizes.root, context);
+      assert.ok(sizes.controlsBottom <= sizes.hostBottom, `The host clips its controls at ${context}`);
+    }
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -2015,6 +2054,26 @@ test("automatic quality stays within the display box and rises when the element 
     assert.deepEqual(failures, []);
   } finally {
     resize.resolve();
+    await context.close();
+  }
+});
+
+test(`${browserName} sizes the element from the picture in dynamic mode`, { skip: skipDesktop }, async () => {
+  const { context, page, failures } = await openEngine({
+    "ui.size.mode": "dynamic",
+    "ui.size.aspect_ratio": "1:1",
+    "ui.size.dynamic.max_aspect_ratio": "4:3",
+  }, "/mse/hls-fmp4.m3u8");
+  try {
+    await ready(page);
+    await startPlayback(page, 1);
+    await page.waitForFunction(() => getComputedStyle(globalThis.fixture.element).aspectRatio === "4 / 3");
+    await page.waitForFunction(() => Math.round(globalThis.fixture.element.getBoundingClientRect().height) === 480);
+    assert.deepEqual(await fixture(page, ({ element }) => [element.videoElement.videoWidth * 3 > element.videoElement.videoHeight * 4,
+      Math.round(element.videoElement.getBoundingClientRect().height)]), [true, 480]);
+    assert.deepEqual(await fixture(page, ({ player }) => [player.error, ...globalThis.fixture.errors]), [null]);
+    assert.deepEqual(failures, []);
+  } finally {
     await context.close();
   }
 });

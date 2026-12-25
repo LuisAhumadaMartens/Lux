@@ -232,5 +232,134 @@ TEST(WebVttTest, EmptyWvttSampleProducesNoCue) {
   EXPECT_TRUE(result.warnings.empty());
 }
 
+void ExpectSameCue(const TextCue& actual, const TextCue& expected) {
+  EXPECT_DOUBLE_EQ(actual.start_time, expected.start_time);
+  EXPECT_DOUBLE_EQ(actual.end_time, expected.end_time);
+  EXPECT_EQ(actual.line, expected.line);
+  EXPECT_EQ(actual.line_auto, expected.line_auto);
+  EXPECT_EQ(actual.snap_to_lines, expected.snap_to_lines);
+  EXPECT_EQ(actual.position, expected.position);
+  EXPECT_EQ(actual.position_alignment, expected.position_alignment);
+  EXPECT_EQ(actual.size, expected.size);
+  EXPECT_EQ(actual.alignment, expected.alignment);
+  EXPECT_EQ(actual.region, expected.region);
+  EXPECT_EQ(actual.has_region_box, expected.has_region_box);
+  EXPECT_EQ(actual.region_width_percent, expected.region_width_percent);
+  EXPECT_EQ(actual.right_to_left, expected.right_to_left);
+  ASSERT_EQ(actual.runs.size(), expected.runs.size());
+  for (size_t index = 0; index < actual.runs.size(); ++index) {
+    EXPECT_EQ(actual.runs[index].text, expected.runs[index].text);
+    EXPECT_EQ(actual.runs[index].italic, expected.runs[index].italic);
+    EXPECT_EQ(actual.runs[index].bold, expected.runs[index].bold);
+    EXPECT_EQ(actual.runs[index].voice, expected.runs[index].voice);
+    EXPECT_EQ(actual.runs[index].foreground_argb,
+              expected.runs[index].foreground_argb);
+  }
+}
+
+constexpr std::string_view kMatroskaHeader =
+    "WEBVTT\n\nSTYLE\n::cue { color: lime; }\n\n"
+    "REGION\nid:low width:40%\n";
+
+TEST(WebVttTest, MatroskaBlockMatchesTheSameCueInAFile) {
+  const std::string file = std::string(kMatroskaHeader) +
+                           "\nintro\n00:00:01.400 --> 00:00:02.900 "
+                           "region:low align:start position:20%\n"
+                           "<v Ana><i>One</i> &amp; <b>two</b></v>\nthree\n";
+  const WebVttResult expected = WebVttParser::Parse(file);
+  ASSERT_EQ(expected.cues.size(), 1U);
+
+  const WebVttResult actual = WebVttParser::ParseMatroskaBlock(
+      kMatroskaHeader,
+      "intro\nregion:low align:start position:20%\n"
+      "<v Ana><i>One</i> &amp; <b>two</b></v>\nthree",
+      1.4, 2.9);
+
+  ASSERT_EQ(actual.cues.size(), 1U);
+  EXPECT_TRUE(actual.cues.front().has_region_box);
+  ExpectSameCue(actual.cues.front(), expected.cues.front());
+}
+
+TEST(WebVttTest, MatroskaBlockAcceptsEveryLineTerminator) {
+  for (const std::string_view block :
+       {"id\nline:0\na\nb", "id\r\nline:0\r\na\r\nb\r\n",
+        "id\rline:0\ra\rb\r"}) {
+    const WebVttResult result =
+        WebVttParser::ParseMatroskaBlock({}, block, 0.0, 1.0);
+
+    ASSERT_EQ(result.cues.size(), 1U);
+    EXPECT_TRUE(result.warnings.empty());
+    EXPECT_FALSE(result.cues.front().line_auto);
+    ASSERT_EQ(result.cues.front().runs.size(), 1U);
+    EXPECT_EQ(result.cues.front().runs.front().text, "a\nb");
+  }
+}
+
+TEST(WebVttTest, MatroskaBlockIdentifiesCuesByContent) {
+  const auto id = [](std::string_view block, double start) {
+    const WebVttResult result =
+        WebVttParser::ParseMatroskaBlock({}, block, start, start + 1.0);
+    return result.cues.empty() ? 0 : result.cues.front().id;
+  };
+
+  EXPECT_EQ(id("\n\none", 1.0), id("\n\none", 1.0));
+  EXPECT_NE(id("\n\none", 1.0), id("\n\ntwo", 1.0));
+  EXPECT_NE(id("\n\none", 1.0), id("\n\none", 2.0));
+  EXPECT_NE(id("\n\none", 1.0), id("\nline:0\none", 1.0));
+}
+
+TEST(WebVttTest, MatroskaBlockKeepsMetadataTextUnparsed) {
+  WebVttOptions options;
+  options.parse_cue_text = false;
+  const WebVttResult result = WebVttParser::ParseMatroskaBlock(
+      {}, "\n\n{\"html\": \"<b>&amp;</b>\"}", 0.0, 1.0, options);
+
+  ASSERT_EQ(result.cues.size(), 1U);
+  ASSERT_EQ(result.cues.front().runs.size(), 1U);
+  EXPECT_EQ(result.cues.front().runs.front().text,
+            "{\"html\": \"<b>&amp;</b>\"}");
+}
+
+TEST(WebVttTest, MatroskaBlockHonoursDisabledStyleBlocks) {
+  WebVttOptions options;
+  options.enable_style_blocks = false;
+  const WebVttResult styled =
+      WebVttParser::ParseMatroskaBlock(kMatroskaHeader, "\n\ntext", 0.0, 1.0);
+  const WebVttResult plain = WebVttParser::ParseMatroskaBlock(
+      kMatroskaHeader, "\n\ntext", 0.0, 1.0, options);
+
+  ASSERT_EQ(styled.cues.size(), 1U);
+  ASSERT_EQ(plain.cues.size(), 1U);
+  EXPECT_NE(styled.cues.front().runs.front().foreground_argb,
+            plain.cues.front().runs.front().foreground_argb);
+}
+
+TEST(WebVttTest, MatroskaBlockRejectsMalformedAndOversizedInput) {
+  const std::string oversized = "\n\n" + std::string(70000, 'x');
+  for (const std::string_view block :
+       {std::string_view(), std::string_view("text"),
+        std::string_view("id\ntext"), std::string_view(oversized)}) {
+    const WebVttResult result =
+        WebVttParser::ParseMatroskaBlock({}, block, 0.0, 1.0);
+
+    EXPECT_TRUE(result.cues.empty());
+    EXPECT_FALSE(result.warnings.empty());
+  }
+  EXPECT_TRUE(
+      WebVttParser::ParseMatroskaBlock({}, "\n\ntext", 2.0, 1.0).cues.empty());
+  EXPECT_TRUE(
+      WebVttParser::ParseMatroskaBlock({}, "\n\ntext", -1.0, 1.0).cues.empty());
+}
+
+TEST(WebVttTest, MatroskaBlockReplacesNullCharacters) {
+  const WebVttResult result = WebVttParser::ParseMatroskaBlock(
+      {}, std::string_view("\n\na\0b", 5), 0.0, 1.0);
+
+  ASSERT_EQ(result.cues.size(), 1U);
+  EXPECT_EQ(result.cues.front().runs.front().text,
+            "a\xEF\xBF\xBD"
+            "b");
+}
+
 }
 }
