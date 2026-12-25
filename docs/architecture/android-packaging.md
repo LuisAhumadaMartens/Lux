@@ -113,7 +113,8 @@ python3 tools/android/check_elf_alignment.py path/to/lux-core-release.aar \
 
 ## Consumer R8 rules
 
-`core/consumer-rules.pro` is packaged into the AAR. It keeps every `native` method name under `cat.lux`, the `LuxNative` class, the `LuxException(int)` constructor and the
+`core/consumer-rules.pro` is packaged into the AAR. It keeps every `native` method name under `cat.lux`, the `LuxNative` class, the `LuxException(int)` constructor, the methods of
+`LuxAdTimeMappingAdapter` that native code calls and the
 public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still resolves its JNI symbols.
 
 ## Continuous integration

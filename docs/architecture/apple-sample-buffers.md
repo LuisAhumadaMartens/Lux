@@ -131,7 +131,8 @@ through the C ABI.
 | Other | No fallback demuxer and no elementary-stream providers. Log lines go to `os_log`. Caption preferences report `enabled` only when the user's Media Accessibility display type is Always On (see the caption defaults in [CEA caption decoding](cea-caption-decoding.md)). The character size, colours, opacities and text edge style are reported only where Media Accessibility marks the user's value as overriding the content; the caption font is not reported. The device memory signals report the physical memory from `hw.memsize`. |
 
 `ApplePortOptions` replaces each of these with a fake in tests: the session factory, the transport, the platform probe,
-the URL player provider, the caption display source, the player options and the log function.
+the output change observer, the URL player provider, the caption display source, the player options and the log
+function.
 
 `penumbra_apple_port_test` covers the table above with the real renderers and the H.264 and AAC clips: the player
 lease, the stream types reaching the session factory, the punch-out answers, the dispatch runner's ordering and
