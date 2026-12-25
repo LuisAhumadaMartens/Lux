@@ -1,3 +1,4 @@
+import { AmbientFill } from "./ambient_fill.mjs";
 import { CaptionLayer } from "./caption_layer.mjs";
 import { CaptionMirror } from "./caption_mirror.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
@@ -818,6 +819,7 @@ export class LuxPlayerElement extends HTMLElement {
   #uiRtl = false;
   #layout = "desktop";
   #sections = {};
+  #ambient = null;
   #root = null;
   #parts = {};
   #controlNodes = new Map();
@@ -897,6 +899,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncPlayheadLoop();
     this.#syncCaptions();
     this.#setCaptionMirroring(false);
+    this.#ambient?.setRequested(false);
   }
 
   attributeChangedCallback(name, previous, value) {
@@ -1895,6 +1898,16 @@ export class LuxPlayerElement extends HTMLElement {
         rotateHint.textContent = visible ? this.#labels.rotateHint : "";
       },
     });
+    this.#ambient = new AmbientFill({
+      surface,
+      video,
+      picture: canvas,
+      setting: (key) => this.#setting(key),
+      filters: () => this.#themeFilters(),
+      playing: () => this.#sections.modes?.phase === "playing",
+      droppedFrames: () => this.#droppedFrames(),
+      fit: () => this.#root.getAttribute("data-fit") ?? "contain",
+    });
     pipButton.addEventListener("click", () => this.#send("TOGGLE_PIP"));
     statsButton.addEventListener("click", () => {
       this.#statsOn = !this.#statsOn;
@@ -1919,8 +1932,27 @@ export class LuxPlayerElement extends HTMLElement {
       }
       return;
     }
+    if (type === "loadstart" || type === "emptied") {
+      this.#ambient.newLoad();
+    }
     this.#renderChrome();
     this.#renderStats();
+  }
+
+  #droppedFrames() {
+    try {
+      return this.#player?.getStatistics?.().droppedFrames;
+    } catch {
+      return undefined;
+    }
+  }
+
+  #themeFilters() {
+    try {
+      return this.#ui?.section("theme_surfaces").filters;
+    } catch {
+      return undefined;
+    }
   }
 
   #applyFrame(frame) {
@@ -1995,6 +2027,7 @@ export class LuxPlayerElement extends HTMLElement {
       parts.adBand.hidden = true;
       this.#renderFailure(this.#fault === null ? null : { code: this.#fault.luxCode });
       this.#updatePoster();
+      this.#ambient.setRequested(false);
       return;
     }
     for (const chrome of [parts.controls, parts.topRegions, parts.centreRegions]) {
@@ -2019,6 +2052,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#renderFailure(modes.error);
     this.#renderAdBand(modes.ad);
     this.#updatePoster();
+    this.#ambient.setRequested(this.#connected && modes.video_fill_mode === "ambient");
   }
 
   #observeAdLayout() {

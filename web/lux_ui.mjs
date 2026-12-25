@@ -17,10 +17,11 @@ export const LuxUiThemeSection = Object.freeze({
   THEME_ICONS: 8,
   THEME_ANIMATIONS: 9,
   THEME_SURFACES: 10,
-  THEME_FONTS: 13
+  THEME_FONTS: 14
 });
 
 export const LuxUiViewSection = Object.freeze({ LAYOUT: 11, PROGRESS: 12 });
+export const LuxUiSizeSection = Object.freeze({ SIZE: 13 });
 
 export const LuxUiScheme = Object.freeze({ DARK: 0, LIGHT: 1 });
 
@@ -138,7 +139,7 @@ const contextFields = Object.freeze([
   ["dynamicRange", LuxUiDynamicRange]
 ]);
 
-const sectionCount = 14;
+const sectionCount = 15;
 const contextsSize = 4 + contextFields.length * 4;
 
 const statusInvalidArgument = 1;

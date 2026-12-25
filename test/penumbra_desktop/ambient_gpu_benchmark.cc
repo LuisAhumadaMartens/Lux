@@ -1,6 +1,7 @@
 #include <benchmark/benchmark.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -45,6 +46,24 @@ double Percentile(std::vector<int64_t> samples, double share) {
   return static_cast<double>(samples.at(index));
 }
 
+VideoFilterStack HeaviestStack() {
+  VideoFilterStack stack;
+  stack.blur_percent = 25.0F;
+  stack.operation_count = kMaxVideoFilterOperations;
+  constexpr std::array<VideoFilterKind, kMaxVideoFilterOperations> kKinds = {
+      VideoFilterKind::kBrightness, VideoFilterKind::kContrast,
+      VideoFilterKind::kSaturate,   VideoFilterKind::kTint,
+      VideoFilterKind::kOpacity,    VideoFilterKind::kVignette,
+      VideoFilterKind::kNoise,      VideoFilterKind::kSaturate};
+  for (size_t index = 0; index < kKinds.size(); ++index) {
+    stack.operations.at(index) = {
+        .kind = kKinds.at(index),
+        .amount = 0.9F,
+        .colour = {.red = 16, .green = 32, .blue = 64, .alpha = 64}};
+  }
+  return stack;
+}
+
 bool IsSolidFill(const RgbaImage& image) {
   return image.pixels.at(0) == kFill.red && image.pixels.at(1) == kFill.green &&
          image.pixels.at(2) == kFill.blue;
@@ -55,7 +74,8 @@ class Playback {
   Playback(MetalPresenter& presenter, std::vector<DecodedVideoFrame> pool)
       : presenter_(&presenter), pool_(std::move(pool)) {}
 
-  bool Play(VideoFillMode mode, std::vector<int64_t>& samples) {
+  bool Play(VideoFillMode mode, const VideoFilterStack& filter,
+            std::vector<int64_t>& samples) {
     auto next = std::chrono::steady_clock::now();
     for (int index = 0; index < kFramesPerBlock; ++index) {
       DecodedVideoFrame& frame =
@@ -65,7 +85,7 @@ class Playback {
       ++shown_;
       PresentRequest request;
       request.frame = &frame;
-      request.fill = {.mode = mode, .colour = kFill};
+      request.fill = {.mode = mode, .colour = kFill, .filter = filter};
       const int64_t before = presenter_->CompletedGpuTimeNs();
       if (!presenter_->Present(request).ok()) {
         return false;
@@ -86,7 +106,7 @@ class Playback {
   int64_t shown_ = 0;
 };
 
-void AmbientFillGpuTime(benchmark::State& state) {
+void MeasureAmbient(benchmark::State& state, const VideoFilterStack& filter) {
   const auto height = static_cast<int32_t>(state.range(0));
   const int32_t width = height * 16 / 9;
   const int32_t picture_height = width * 5 / 12;
@@ -123,8 +143,8 @@ void AmbientFillGpuTime(benchmark::State& state) {
   std::vector<int64_t> ambient;
   for (auto _ : state) {
     static_cast<void>(_);
-    if (!playback.Play(VideoFillMode::kSolid, solid) ||
-        !playback.Play(VideoFillMode::kAmbient, ambient)) {
+    if (!playback.Play(VideoFillMode::kSolid, {}, solid) ||
+        !playback.Play(VideoFillMode::kAmbient, filter, ambient)) {
       state.SkipWithError("Present failed");
       return;
     }
@@ -143,7 +163,22 @@ void AmbientFillGpuTime(benchmark::State& state) {
   state.counters["added_gpu_ns"] = std::max(0.0, ambient_tail - solid_median);
 }
 
+void AmbientFillGpuTime(benchmark::State& state) {
+  MeasureAmbient(state, VideoFilterStack{});
+}
+
+void AmbientFilterGpuTime(benchmark::State& state) {
+  MeasureAmbient(state, HeaviestStack());
+}
+
 BENCHMARK(AmbientFillGpuTime)
+    ->ArgName("height")
+    ->Arg(1080)
+    ->Arg(2160)
+    ->Iterations(kRounds)
+    ->Unit(benchmark::kMillisecond);
+
+BENCHMARK(AmbientFilterGpuTime)
     ->ArgName("height")
     ->Arg(1080)
     ->Arg(2160)
