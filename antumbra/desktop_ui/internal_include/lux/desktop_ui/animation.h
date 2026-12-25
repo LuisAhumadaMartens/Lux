@@ -16,6 +16,13 @@ class ChromeFade {
   [[nodiscard]] float Advance(bool visible, std::int64_t now_us,
                               const Style& style);
   [[nodiscard]] bool Settled() const { return settled_; }
+  void Snap(bool visible) {
+    initialised_ = true;
+    target_ = visible;
+    value_ = visible ? 1.0F : 0.0F;
+    from_ = value_;
+    settled_ = true;
+  }
 
  private:
   bool initialised_ = false;

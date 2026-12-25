@@ -146,7 +146,8 @@ struct TextSegmentTiming {
                                        const penumbra::StreamInfo& stream,
                                        const penumbra::EncodedSample& sample,
                                        double segment_start_seconds = 0.0,
-                                       TextTrackWarnings* warnings = nullptr);
+                                       TextTrackWarnings* warnings = nullptr,
+                                       bool webvtt_style_blocks = true);
 [[nodiscard]] bool LoadDashStppSample(TextTrack& track,
                                       const penumbra::EncodedSample& sample,
                                       penumbra::Timestamp composition_pts,
@@ -154,6 +155,8 @@ struct TextSegmentTiming {
 void LoadDashWvttSamples(TextTrack& track,
                          std::span<const penumbra::EncodedSample> samples,
                          DashTextTiming timing);
+[[nodiscard]] TextTrackMetadata MetadataForContainerTextTrack(
+    const penumbra::StreamInfo& stream);
 [[nodiscard]] TextTrackMetadata MetadataForManifestTextTrack(
     const manifest::SwitchingSet& switching_set);
 [[nodiscard]] TextTrackMetadata MetadataForHlsTextRendition(
