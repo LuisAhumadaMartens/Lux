@@ -8935,10 +8935,13 @@ class LiveSimTransport final : public penumbra::HttpTransport {
     penumbra::test::HttpScript script;
     std::string body;
     std::vector<uint8_t> bytes;
-    if (request.url.starts_with("https://time.example/")) {
+    if (request.url.starts_with("https://time.example/") &&
+        !request.url.ends_with(".mpd") && !request.url.ends_with(".mp4") &&
+        !request.url.ends_with(".m4s")) {
       body = absl::FormatTime("%Y-%m-%dT%H:%M:%E3SZ", true_now,
                               absl::UTCTimeZone());
       bytes.assign(body.begin(), body.end());
+      time_urls.push_back(request.url);
       ++time_requests;
     } else if (request.url.ends_with(".mpd")) {
       bytes.assign(mpd_.begin(), mpd_.end());
@@ -8982,6 +8985,7 @@ class LiveSimTransport final : public penumbra::HttpTransport {
   penumbra::test::FakeHttpTransport inner;
   absl::Time true_now;
   std::vector<std::int64_t> media_numbers;
+  std::vector<std::string> time_urls;
   int unavailable_requests = 0;
   int manifest_requests = 0;
   int time_requests = 0;
@@ -9013,6 +9017,46 @@ std::string LivesimTestpicMpd() {
       <UTCTiming schemeIdUri="urn:mpeg:dash:utc:http-xsdate:2014"
                  value="https://time.example/?iso"/>
     </MPD>)";
+}
+
+TEST(AdaptiveSourceTest, ARefreshedMpdResolvesUtcTimingAgainstItsOwnUrl) {
+  std::string mpd = LivesimTestpicMpd();
+  const std::string_view absolute = "https://time.example/?iso";
+  mpd.replace(mpd.find(absolute), absolute.size(), "time");
+  mpd.insert(mpd.find("<Period"),
+             "<Location>https://time.example/b/live.mpd</Location>");
+  auto parsed = manifest::ParseDashMpd(mpd, "https://time.example/a/live.mpd");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  base::TestTaskEnvironment environment;
+  auto config = MakeConfig(environment);
+  config.manifest_url = "https://time.example/a/live.mpd";
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(*parsed));
+  auto transport = std::make_shared<LiveSimTransport>(
+      mpd, std::vector<uint8_t>{}, std::vector<uint8_t>{}, 2);
+  transport->true_now = absl::FromUnixSeconds(1'700'000'001);
+  config.wall_clock = [&transport] { return transport->true_now; };
+  config.transport = transport;
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  runner->PostTask([&] { source->Open(sink); });
+  for (int step = 0; step < 4; ++step) {
+    for (int pump = 0; pump < 4; ++pump) {
+      transport->inner.Pump();
+      environment.RunUntilIdle();
+    }
+    transport->true_now += absl::Seconds(2);
+    environment.FastForwardBy(absl::Seconds(2));
+  }
+  ASSERT_GE(transport->time_urls.size(), 2U);
+  EXPECT_EQ(transport->time_urls.front(), "https://time.example/a/time");
+  EXPECT_EQ(transport->time_urls[1], "https://time.example/b/time");
+  EXPECT_EQ(transport->time_urls.back(), "https://time.example/b/time");
+  runner->PostTask([&] { source->Close(); });
+  environment.RunUntilIdle();
 }
 
 TEST(AdaptiveSourceTest, LivesimTestpicNeverRequestsUnavailableSegments) {

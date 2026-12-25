@@ -10,6 +10,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -86,6 +87,11 @@ uint8_t Byte(const JsonValue& value) {
 VideoFilterStack Stack(const JsonValue& value) {
   VideoFilterStack stack;
   for (const JsonValue& item : Items(value)) {
+    if (std::get<std::string>(Field(item, "op").value) == "blur") {
+      stack.blur_percent =
+          static_cast<float>(Number(Field(item, "radius_percent")));
+      continue;
+    }
     VideoFilterOperation& operation =
         stack.operations.at(stack.operation_count++);
     operation.kind = Kind(Field(item, "op"));
@@ -124,6 +130,34 @@ ColorSpace Bt709() {
   color.transfer = 1;
   color.matrix = 1;
   return color;
+}
+
+JsonValue ReadJson(const char* path) {
+  const std::ifstream file(path);
+  std::stringstream text;
+  text << file.rdbuf();
+  auto parsed = umbra::base::ParseJson(text.str(), umbra::base::JsonLimits{});
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  return parsed.ok() ? *std::move(parsed) : JsonValue{};
+}
+
+TestFrame SplitFrame(PixelSize size, const JsonValue::Array& left,
+                     const JsonValue::Array& right) {
+  TestFrame frame(PixelFormat::kI420, size.width, size.height, Bt709());
+  for (int32_t y = 0; y < size.height; ++y) {
+    for (int32_t x = 0; x < size.width; ++x) {
+      frame.SetLuma(x, y, Byte((x < size.width / 2 ? left : right).at(0)));
+    }
+  }
+  const int32_t chroma_width = frame.Layout().chroma_width;
+  for (int32_t y = 0; y < frame.Layout().chroma_height; ++y) {
+    for (int32_t x = 0; x < chroma_width; ++x) {
+      const JsonValue::Array& side = x < chroma_width / 2 ? left : right;
+      frame.SetChroma(x, y, Byte(side.at(1)), Byte(side.at(2)));
+    }
+  }
+  frame.Frame().presentation_time = MediaTime::FromMilliseconds(0);
+  return frame;
 }
 
 TestFrame WhiteFrame() {
@@ -195,15 +229,10 @@ class AmbientFilterGoldenTest
 };
 
 TEST_P(AmbientFilterGoldenTest, TheColourPassMatchesEverySharedVector) {
-  const std::ifstream file(LUX_FILTER_VECTORS);
-  std::stringstream text;
-  text << file.rdbuf();
-  const auto parsed =
-      umbra::base::ParseJson(text.str(), umbra::base::JsonLimits{});
-  ASSERT_TRUE(parsed.ok()) << parsed.status();
-  const double tolerance = Number(Field(*parsed, "tolerance"));
-  ASSERT_FALSE(Items(Field(*parsed, "cases")).empty());
-  for (const JsonValue& item : Items(Field(*parsed, "cases"))) {
+  const JsonValue vectors = ReadJson(LUX_FILTER_VECTORS);
+  const double tolerance = Number(Field(vectors, "tolerance"));
+  ASSERT_FALSE(Items(Field(vectors, "cases")).empty());
+  for (const JsonValue& item : Items(Field(vectors, "cases"))) {
     SCOPED_TRACE(std::get<std::string>(Field(item, "name").value));
     const JsonValue::Array& input = Items(Field(item, "input"));
     const JsonValue::Array& position = Items(Field(item, "position"));
@@ -289,6 +318,76 @@ TEST_P(AmbientFilterGoldenTest, TheFillIsDrawnThroughTheStack) {
   Settle(VideoFilterStack{});
   ExpectLetterbox(255, 255, 255, "no stack draws the unfiltered copy");
 }
+
+class AmbientFilterParityTest
+    : public ::testing::TestWithParam<PresenterBackend> {};
+
+TEST_P(AmbientFilterParityTest, TheLetterboxMatchesTheWebPlayer) {
+  const JsonValue parity = ReadJson(LUX_FILTER_PARITY);
+  const auto size_of = [&parity](std::string_view key) {
+    const JsonValue::Array& parts = Items(Field(parity, key));
+    return testing::Size(static_cast<int32_t>(Number(parts.at(0))),
+                         static_cast<int32_t>(Number(parts.at(1))));
+  };
+  const PixelSize box = size_of("box");
+  const PixelSize picture = size_of("picture");
+  const JsonValue::Array& fill = Items(Field(parity, "fill"));
+  const JsonValue::Array& solid = Items(Field(Field(parity, "solid"), "yuv"));
+  const JsonValue::Array& halves = Items(Field(Field(parity, "halves"), "yuv"));
+  ASSERT_FALSE(Items(Field(parity, "cases")).empty());
+  int64_t now_ns = 1'000'000'000;
+  OffscreenOptions options;
+  options.logical_size = testing::Size(box.width, box.height);
+  options.ambient.conditions = [] { return AmbientConditions{}; };
+  options.ambient.clock_ns = [&now_ns] { return now_ns; };
+  for (const JsonValue& item : Items(Field(parity, "cases"))) {
+    SCOPED_TRACE(std::get<std::string>(Field(item, "name").value));
+    const bool split =
+        std::get<std::string>(Field(item, "source").value) == "halves";
+    const TestFrame frame =
+        split ? SplitFrame(picture, Items(halves.at(0)), Items(halves.at(1)))
+              : SplitFrame(picture, solid, solid);
+    const std::unique_ptr<OffscreenPresenter> presenter =
+        CreateOffscreenPresenter(GetParam(), options);
+    if (presenter == nullptr) {
+      GTEST_SKIP() << "The presenter is unavailable";
+    }
+    PresentRequest request;
+    request.frame = &frame.Frame();
+    request.fill = {.mode = VideoFillMode::kAmbient,
+                    .colour = {.red = Byte(fill.at(0)),
+                               .green = Byte(fill.at(1)),
+                               .blue = Byte(fill.at(2)),
+                               .alpha = 255},
+                    .filter = Stack(Field(item, "stack"))};
+    request.source = 1;
+    ASSERT_TRUE(presenter->Get().Present(request).ok());
+    request.frame = nullptr;
+    for (int settle = 0; settle < 2; ++settle) {
+      now_ns += 2 * kAmbientFadeInNs;
+      ASSERT_TRUE(presenter->Get().Present(request).ok());
+    }
+    const absl::StatusOr<RgbaImage> image = presenter->ReadbackTarget();
+    ASSERT_TRUE(image.ok()) << image.status();
+    ASSERT_EQ(image->size, box);
+    const double tolerance = Number(Field(item, "tolerance"));
+    for (const JsonValue& point : Items(Field(item, "points"))) {
+      const JsonValue::Array& values = Items(point);
+      const auto x = static_cast<int32_t>(Number(values.at(0)));
+      const auto y = static_cast<int32_t>(Number(values.at(1)));
+      const size_t offset = Offset(box, x, y);
+      for (size_t channel = 0; channel < 3; ++channel) {
+        EXPECT_NEAR(image->pixels.at(offset + channel),
+                    Number(values.at(channel + 2)), tolerance)
+            << "at " << x << ',' << y << " channel " << channel;
+      }
+    }
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(Backends, AmbientFilterParityTest,
+                         ::testing::ValuesIn(AvailableBackends()),
+                         ::testing::PrintToStringParamName());
 
 INSTANTIATE_TEST_SUITE_P(Backends, AmbientFilterGoldenTest,
                          ::testing::ValuesIn(AvailableBackends()),

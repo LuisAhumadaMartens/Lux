@@ -145,6 +145,12 @@ class AcceptanceTest(unittest.TestCase):
         self.assertTrue(problems(
             "harbour", ("set", "/options/dock/settings/bare/ui.video.fill.filter", "frost")))
 
+    def test_harbours_glass_stacks_pass_for_glass_and_fail_for_ambient_fill(self):
+        for stack in ("frost", "frost_refracted"):
+            with self.subTest(stack=stack):
+                self.assertFalse(problems("harbour", ("set", "/surfaces/dock/filter", stack)))
+                self.assertTrue(problems("harbour", ("set", "/settings/ui.video.fill.filter", stack)))
+
     def test_ambient_filter_selection_requires_a_string(self):
         for path in ("/settings/ui.video.fill.filter", "/options/dock/settings/bare/ui.video.fill.filter"):
             self.assertFalse(problems("harbour", ("set", path, "")))

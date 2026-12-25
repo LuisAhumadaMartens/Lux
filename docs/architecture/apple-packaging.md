@@ -61,6 +61,10 @@ job. Every included destination is checked again on its test runner; if the runt
 job fails rather than reporting a test that did not run. The SDK-major runtime is not necessarily the latest
 publicly released OS. Runtime availability and successful CI results must be checked before claiming coverage.
 
+A separate job builds the C++ tests of the Apple port and runs them on the newest iOS and tvOS simulators, as
+described in [the sample-buffer path](apple-sample-buffers.md#on-the-simulators). It builds from source rather than
+from the XCFramework and uploads the CTest results as JUnit XML.
+
 Each available destination runs the package's `LuxConsumer-Package` XCTest scheme, which covers both the `LuxConsumer` and the `LuxPlayerUI` product and uploads its `.xcresult` and a
 JUnit XML conversion, including on test failure. `tools/apple/xcresult_junit.py` converts the test-results JSON
 from `xcresulttool`; the original bundle remains the authoritative diagnostic artefact. Conversion errors fail

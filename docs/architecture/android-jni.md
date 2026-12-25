@@ -41,6 +41,9 @@ with a delay only run inside C ABI calls.
   reference. Closing twice is harmless. Using a closed player throws `IllegalStateException` before any native
   call.
 - No JNI call creates local references in a loop; temporary references are deleted straight away.
+- An ad time mapping crosses as a global reference to an adapter object. The C ABI releases it through the table's
+  `release` function when the mapping is replaced or removed, or the player is destroyed. A call that the C ABI
+  refuses releases it at once.
 - `LuxNative.diagnostics()` returns the number of live native players and live global references, which the
   instrumented leak test compares before and after creating and closing 200 players. Leaked handles are
   reported, never used for cleanup.
@@ -91,6 +94,7 @@ test-only and are not packaged into the AAR.
 
 ## Not bound yet
 
-Part of #182 is still open. `lux_player_set_ad_time_mapping`, the host HTTP transport callbacks, the UI's theme
-sections, the context, colour gamut and ad event reports and the `Surface` lifetime (`ANativeWindow_fromSurface`) have
-no JNI binding. The `Surface` work waits for the Android Penumbra port, because the build uses `LUX_PORT=none`.
+Part of #182 is still open. The host HTTP transport callbacks, the UI's theme sections and the `Surface` lifetime
+(`ANativeWindow_fromSurface`) have no JNI binding. The `Surface` work waits for the Android Penumbra port, because the
+build uses `LUX_PORT=none`. For the same reason the C API refuses to create a player with a host HTTP transport, so a
+binding for it could not be tested yet.
