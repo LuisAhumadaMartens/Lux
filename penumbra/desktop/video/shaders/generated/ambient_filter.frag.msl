@@ -1,1 +1,110 @@
-pending
+#include <metal_stdlib>
+
+using namespace metal;
+
+struct Params
+{
+    float4 stage_values;
+    float4 extent;
+    float4 backdrop;
+    float4 operations[8];
+    float4 tints[8];
+};
+
+struct main0_out
+{
+    float4 target [[color(0)]];
+};
+
+struct main0_in
+{
+    float2 uv [[user(locn0)]];
+};
+
+static float4 composite(float4 under, float3 colour, float coverage)
+{
+    float kept = under.a * (1.0 - coverage);
+    float alpha = coverage + kept;
+    if (alpha <= 0.0)
+    {
+        return under;
+    }
+    return saturate(float4((colour * coverage + under.rgb * kept) / alpha, alpha));
+}
+
+static float noise_at(uint2 position)
+{
+    uint hash = (position.x % 64u) * 0x9E3779B1u + (position.y % 64u) * 0x85EBCA77u;
+    hash ^= hash >> 15;
+    hash *= 0x2C1B3C6Du;
+    hash ^= hash >> 12;
+    hash *= 0x297A2D39u;
+    hash ^= hash >> 15;
+    return float(hash >> 24) / 255.0;
+}
+
+fragment main0_out main0(main0_in in [[stage_in]], constant Params& params [[buffer(0)]], texture2d<float> source_image [[texture(0)]], sampler source_sampler [[sampler(0)]], float4 position [[position]])
+{
+    main0_out out = {};
+    int stage = int(params.stage_values.x);
+    if (stage == 1)
+    {
+        int radius = int(params.extent.w);
+        float4 total = float4(0.0);
+        float weights = 0.0;
+        for (int index = -radius; index <= radius; ++index)
+        {
+            float away = float(index) / params.stage_values.y;
+            float weight = exp(-0.5 * away * away);
+            total += weight * source_image.sample(source_sampler, in.uv + params.stage_values.zw * float(index), level(0.0));
+            weights += weight;
+        }
+        out.target = total / weights;
+        return out;
+    }
+    float4 pixel = source_image.sample(source_sampler, in.uv, level(0.0));
+    if (stage != 2)
+    {
+        out.target = pixel;
+        return out;
+    }
+    uint2 at = uint2(position.xy);
+    for (int index = 0; index < int(params.extent.z); ++index)
+    {
+        int kind = int(params.operations[index].x);
+        float amount = params.operations[index].y;
+        if (kind == 0)
+        {
+            pixel = saturate(float4(pixel.rgb * amount, pixel.a));
+        }
+        else if (kind == 1)
+        {
+            pixel = saturate(float4(pixel.rgb * amount + (0.5 - 0.5 * amount), pixel.a));
+        }
+        else if (kind == 2)
+        {
+            float grey = dot(pixel.rgb, float3(0.213, 0.715, 0.072));
+            pixel = saturate(float4(grey + (pixel.rgb - grey) * amount, pixel.a));
+        }
+        else if (kind == 3)
+        {
+            pixel = composite(pixel, params.tints[index].rgb, amount * params.tints[index].a);
+        }
+        else if (kind == 4)
+        {
+            pixel = saturate(float4(pixel.rgb, pixel.a * amount));
+        }
+        else if (kind == 5)
+        {
+            float2 centred = ((float2(at) + 0.5) / params.extent.xy) * 2.0 - 1.0;
+            float ramp = saturate((sqrt(dot(centred, centred) / 2.0) - 0.5) * 2.0);
+            pixel = composite(pixel, float3(0.0), amount * ramp);
+        }
+        else if (kind == 6)
+        {
+            pixel = saturate(float4(pixel.rgb + amount * (2.0 * noise_at(at) - 1.0), pixel.a));
+        }
+    }
+    out.target = params.backdrop.a <= 0.0 ? pixel : composite(params.backdrop, pixel.rgb, pixel.a);
+    return out;
+}
