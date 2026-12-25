@@ -9,7 +9,8 @@ settings, and the buffer byte budgets into those values.
 The port provides the desktop capability query, FFmpeg and dav1d decoder
 factory, SDL audio and video sinks, curl transport, file and HTTP(S) byte-stream
 providers, task runners, a stderr log sink and a memory-pressure observer slot.
-Headless audio selects SDL's dummy driver. Headless video presents nothing but takes frames as a display would: its
+Headless audio uses the
+[timed headless sink](desktop-audio.md#headless-operation-and-capture), which needs no device. Headless video presents nothing but takes frames as a display would: its
 sink polls the frame source every 1/60 s on the port's control sequence, offers it the media time of the player's own
 clock and discards the frame it receives at once. No frame is copied, converted or uploaded. A held clock therefore
 takes at most the one frame that shows the current position, a 30 frames per second clip is taken frame by frame, and

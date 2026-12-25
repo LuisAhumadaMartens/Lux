@@ -8,6 +8,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -54,6 +55,15 @@ absl::Status Wrap(absl::StatusCode code, std::string_view message,
   return status;
 }
 
+bool HasConfigChange(const EncodedSample& sample) {
+  return sample.config_change != nullptr;
+}
+
+bool IsEndOfStream(const DecoderEvent& event) {
+  const auto* state = std::get_if<StateChanged>(&event.detail);
+  return state != nullptr && state->state == PlayerState::kEndOfStream;
+}
+
 bool IsCorrupted(const PortError& error) {
   return error.status.code() == absl::StatusCode::kDataLoss &&
          error.recovery == RecoveryHint::kTransient;
@@ -88,6 +98,9 @@ class DecoderChainCore : public std::enable_shared_from_this<DecoderChainCore> {
   absl::Status AdvanceCandidate(FallbackReason reason, absl::Status cause,
                                 const StreamConfig& config);
   absl::Status RecreateCurrent(const StreamConfig& config);
+  absl::Status SelectForCodec(const StreamConfig& config);
+  absl::StatusOr<std::vector<DecoderCandidate>> SelectCandidates(
+      const StreamConfig& config) const;
   absl::StatusOr<std::unique_ptr<Decoder>> CreateInstance(
       const DecoderCandidate& candidate, const StreamConfig& config);
   void Install(std::unique_ptr<Decoder> decoder, size_t index,
@@ -101,13 +114,17 @@ class DecoderChainCore : public std::enable_shared_from_this<DecoderChainCore> {
   void DeliverError(absl::Status status, RecoveryHint hint);
   void Pump();
   void WritePending();
+  void DrainForReconfiguration();
   void ReconfigureByRecreate();
+  void DiscardPending();
   void HandleError(const PortError& error);
   void FailFatally(absl::Status status);
   absl::Status ExhaustedStatus(const absl::Status& cause) const;
 
   DecoderChainConfig config_;
   std::vector<DecoderCandidate> candidates_;
+  CodecId candidate_codec_ = CodecId::kUnknown;
+  std::vector<std::pair<std::string, CodecId>> abandoned_;
   size_t next_index_ = 0;
   size_t current_index_ = 0;
   std::string current_name_;
@@ -124,6 +141,8 @@ class DecoderChainCore : public std::enable_shared_from_this<DecoderChainCore> {
   std::vector<EncodedSample> retained_;
   bool can_refeed_ = true;
   bool has_output_ = false;
+  bool draining_ = false;
+  bool recreated_for_change_ = false;
   bool failed_ = false;
   bool stopped_ = false;
   bool eos_requested_ = false;
@@ -200,11 +219,6 @@ absl::Status DecoderChainCore::Start(SeekTicket ticket) {
   assert(config_.control->RunsTasksInCurrentSequence());
   ticket_ = ticket;
   track_id_ = config_.stream.info.track_id;
-  auto available =
-      config_.factory->GetDecoderCandidates(config_.stream.info.type());
-  if (!available.ok()) {
-    return available.status();
-  }
   auto capability =
       config_.capabilities->QueryDecoding(config_.capability_request);
   if (!capability.ok()) {
@@ -213,18 +227,53 @@ absl::Status DecoderChainCore::Start(SeekTicket ticket) {
   if (!capability->supported) {
     return absl::UnimplementedError("no decoder supports the stream");
   }
-  candidates_ = SelectDecoderCandidates(
-      std::move(*available), {.stream = config_.stream,
+  auto selected = SelectCandidates(config_.stream);
+  if (!selected.ok()) {
+    return selected.status();
+  }
+  candidates_ = *std::move(selected);
+  candidate_codec_ = config_.stream.info.codec;
+  return AdvanceCandidate(FallbackReason::kConfigurationFailed,
+                          absl::OkStatus(), config_.stream);
+}
+
+absl::StatusOr<std::vector<DecoderCandidate>>
+DecoderChainCore::SelectCandidates(const StreamConfig& config) const {
+  auto available = config_.factory->GetDecoderCandidates(config.info.type());
+  if (!available.ok()) {
+    return available.status();
+  }
+  std::vector<DecoderCandidate> selected = SelectDecoderCandidates(
+      std::move(*available), {.stream = config,
                               .require_secure = config_.require_secure,
                               .settings = config_.settings,
                               .device = config_.device,
                               .blocklist = config_.blocklist});
-  if (candidates_.empty()) {
+  std::erase_if(selected, [this, &config](const DecoderCandidate& candidate) {
+    return std::ranges::find(abandoned_,
+                             std::pair{candidate.name, config.info.codec}) !=
+           abandoned_.end();
+  });
+  if (selected.empty()) {
     return absl::UnimplementedError(
         "no decoder remains after filtering for the stream");
   }
+  return selected;
+}
+
+absl::Status DecoderChainCore::SelectForCodec(const StreamConfig& config) {
+  auto selected = SelectCandidates(config);
+  if (!selected.ok()) {
+    return selected.status();
+  }
+  RetireCurrent();
+  candidates_ = *std::move(selected);
+  candidate_codec_ = config.info.codec;
+  next_index_ = 0;
+  current_index_ = 0;
+  current_name_.clear();
   return AdvanceCandidate(FallbackReason::kConfigurationFailed,
-                          absl::OkStatus(), config_.stream);
+                          absl::OkStatus(), config);
 }
 
 absl::StatusOr<std::unique_ptr<Decoder>> DecoderChainCore::CreateInstance(
@@ -316,6 +365,9 @@ absl::Status DecoderChainCore::AdvanceCandidate(FallbackReason reason,
                               reason == FallbackReason::kConfigurationFailed &&
                               current_name_.empty();
   while (true) {
+    if (!leaving.empty()) {
+      abandoned_.emplace_back(leaving, candidate_codec_);
+    }
     if (next_index_ >= candidates_.size()) {
       if (!leaving.empty()) {
         EmitFallback(
@@ -346,6 +398,9 @@ absl::Status DecoderChainCore::AdvanceCandidate(FallbackReason reason,
 
 absl::Status DecoderChainCore::RecreateCurrent(const StreamConfig& config) {
   ++stats_.recreations;
+  if (config.info.codec != candidate_codec_) {
+    return SelectForCodec(config);
+  }
   auto created = CreateInstance(candidates_[current_index_], config);
   if (created.ok()) {
     Install(std::move(*created), current_index_, config);
@@ -403,13 +458,19 @@ void DecoderChainCore::HandleError(const PortError& error) {
   if (corrupted) {
     ++stats_.corrupted;
   }
+  if (draining_) {
+    if (!corrupted) {
+      ReconfigureByRecreate();
+    }
+    return;
+  }
   if (has_output_) {
     if (corrupted) {
       return;
     }
     failed_ = true;
+    DiscardPending();
     flush_action_ = FlushAction::kRecreateSame;
-    pending_.clear();
     DeliverError(error.status, RecoveryHint::kRecreate);
     return;
   }
@@ -420,10 +481,10 @@ void DecoderChainCore::HandleError(const PortError& error) {
   }
   if (!can_refeed_) {
     failed_ = true;
+    DiscardPending();
     flush_action_ = FlushAction::kAdvance;
     flush_reason_ = FallbackReason::kErrorBeforeFirstOutput;
     flush_cause_ = error.status;
-    pending_.clear();
     DeliverError(error.status, RecoveryHint::kRecreate);
     return;
   }
@@ -452,6 +513,10 @@ void DecoderChainCore::OnEvent(uint64_t instance, DecoderEvent event) {
     HandleError(*error);
     return;
   }
+  if (draining_ && IsEndOfStream(event)) {
+    ReconfigureByRecreate();
+    return;
+  }
   if (std::holds_alternative<DecodedVideoFrame>(event.detail) ||
       std::holds_alternative<DecodedAudioBuffer>(event.detail)) {
     ++stats_.decoded;
@@ -464,7 +529,8 @@ void DecoderChainCore::OnEvent(uint64_t instance, DecoderEvent event) {
 }
 
 void DecoderChainCore::Pump() {
-  if (stopped_ || failed_ || decoder_ == nullptr || decoder_grant_ == 0) {
+  if (stopped_ || failed_ || draining_ || decoder_ == nullptr ||
+      decoder_grant_ == 0) {
     return;
   }
   if (!pending_.empty()) {
@@ -497,9 +563,7 @@ void DecoderChainCore::WritePending() {
   size_t count = std::min(decoder_grant_, pending_.size());
   const auto change = std::find_if(
       pending_.begin(), pending_.begin() + static_cast<std::ptrdiff_t>(count),
-      [](const EncodedSample& sample) {
-        return sample.config_change != nullptr;
-      });
+      HasConfigChange);
   const auto change_index =
       static_cast<size_t>(std::distance(pending_.begin(), change));
   const bool leading_change = change_index == 0 && pending_[0].config_change;
@@ -511,6 +575,7 @@ void DecoderChainCore::WritePending() {
   decoder_grant_ = 0;
   const auto status = decoder_->WriteSamples(ticket_, {pending_.data(), count});
   if (status.ok()) {
+    recreated_for_change_ = false;
     if (leading_change) {
       stream_config_.info = *pending_[0].config_change;
     }
@@ -518,9 +583,9 @@ void DecoderChainCore::WritePending() {
                    pending_.begin() + static_cast<std::ptrdiff_t>(count));
     return;
   }
-  if (leading_change && has_output_ &&
+  if (leading_change && !recreated_for_change_ &&
       status.code() == absl::StatusCode::kUnimplemented) {
-    ReconfigureByRecreate();
+    DrainForReconfiguration();
     return;
   }
   HandleError({.status = status,
@@ -528,7 +593,28 @@ void DecoderChainCore::WritePending() {
                .recovery = RecoveryHint::kRecreate});
 }
 
+void DecoderChainCore::DrainForReconfiguration() {
+  draining_ = true;
+  if (!decoder_->EndOfStream(ticket_).ok()) {
+    ReconfigureByRecreate();
+  }
+}
+
+void DecoderChainCore::DiscardPending() {
+  auto newest_first = std::views::reverse(pending_);
+  const auto last = std::ranges::find_if(newest_first, HasConfigChange);
+  if (last != newest_first.end()) {
+    stream_config_.info = *last->config_change;
+    if (flush_action_ == FlushAction::kNone) {
+      flush_action_ = FlushAction::kRecreateSame;
+    }
+  }
+  pending_.clear();
+}
+
 void DecoderChainCore::ReconfigureByRecreate() {
+  draining_ = false;
+  recreated_for_change_ = true;
   StreamConfig config = stream_config_;
   config.info = *pending_[0].config_change;
   retained_ = pending_;
@@ -625,7 +711,10 @@ absl::Status DecoderChainCore::Flush(SeekTicket ticket) {
   if (gate_ != nullptr) {
     gate_->ticket.store(ticket);
   }
-  pending_.clear();
+  DiscardPending();
+  draining_ = false;
+  recreated_for_change_ = false;
+  retention_config_ = stream_config_;
   retained_.clear();
   can_refeed_ = true;
   decoder_grant_ = 0;
@@ -644,7 +733,8 @@ absl::Status DecoderChainCore::Flush(SeekTicket ticket) {
     action = FlushAction::kRecreateSame;
   }
   flush_action_ = FlushAction::kNone;
-  if (action == FlushAction::kAdvance) {
+  if (action == FlushAction::kAdvance &&
+      stream_config_.info.codec == candidate_codec_) {
     status = AdvanceCandidate(flush_reason_, flush_cause_, stream_config_);
   } else {
     status = RecreateCurrent(stream_config_);
