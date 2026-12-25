@@ -90,6 +90,7 @@ class PlaybackStateMachine {
     std::function<bool()> allow_playback;
     StateTracker::Observer on_transition;
     std::function<void(uint64_t)> on_frames_dropped;
+    std::function<void()> on_late_video;
     std::function<void(const observability::MetricsEvent&)> on_metric;
     std::function<AdaptationLimits()> adaptation_limits;
     std::shared_ptr<penumbra::EvidenceRecorder> evidence;
@@ -178,6 +179,9 @@ class PlaybackStateMachine {
   void SetFastSeekSnap(FastSeekSnap snap);
   [[nodiscard]] bool IsLowMemory() const {
     return memory_profile_.IsLowMemory();
+  }
+  [[nodiscard]] bool IsMemoryConstrained() const {
+    return memory_profile_.RenditionHeightCap().has_value();
   }
   [[nodiscard]] int MaxVideoHeight() const {
     return memory_profile_.MaxVideoHeight();
