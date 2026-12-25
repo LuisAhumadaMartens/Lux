@@ -60,6 +60,7 @@ struct TsDemuxerOptions {
   uint32_t program_number = 0;
   bool extract_captions = true;
   bool probe_duration = true;
+  bool start_at_zero = false;
 };
 
 struct TsDemuxerStats {
@@ -206,7 +207,11 @@ class TsDemuxer final : public Demuxer {
   void NoteTimes(int64_t first, int64_t pts);
 
   void EmitSample(TsSampleParts sample);
-  static penumbra::EncodedSample ToEncodedSample(TsSampleParts parts);
+  [[nodiscard]] penumbra::EncodedSample ToEncodedSample(
+      TsSampleParts parts) const;
+  [[nodiscard]] int64_t OriginTicks() const;
+  [[nodiscard]] penumbra::Timestamp OnTimeline(
+      penumbra::Timestamp stamped) const;
   void EmitMetadataStream(const MetadataStreamInfo& stream);
   void EmitItem(TimedMetadataItem item);
   void FlushPending();

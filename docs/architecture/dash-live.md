@@ -21,11 +21,15 @@ continues with the local clock so a timing outage does not stop the programme.
 
 `DashAvailableWindow` maps corrected UTC through `availabilityStartTime` to
 presentation time. A segment is available when its end is no later than the
-corrected time plus its inherited `availabilityTimeOffset`. The common edge is
-bounded by every resolved track, and `timeShiftBufferDepth` bounds the start of
-the window. The segment index is generated only through MPD `publishTime` plus
-the declared availability offset, so a future template segment is not queued
-before a later refresh advertises it.
+corrected time plus its inherited `availabilityTimeOffset`. Within a period,
+the common edge is bounded by every resolved track. The presentation's edge is
+that of the newest period with available media, so a finished period that the
+MPD still lists does not hold the edge at its own end. A period with nothing
+available yet, or one that has not started when an earlier period has an edge,
+does not move it. `timeShiftBufferDepth` bounds the start of the window. The
+segment index is generated only through MPD `publishTime` plus the declared
+availability offset, so a future template segment is not queued before a later
+refresh advertises it.
 
 A dynamic `SegmentTemplate` that uses `@duration` without a `SegmentTimeline`
 describes a series that the clock extends, so `publishTime` is only a lower

@@ -29,6 +29,9 @@ test("publishes the playground and its assets beside the demo under a project ba
   const html = readFileSync(join(page, "index.html"), "utf8");
   assert.match(html, /href="\.\.\/demo\/design-tokens\.css"/);
   assert.match(html, /src="\.\/main\.mjs"/);
+  assert.match(html, /src="\.\/theme-check-panel\.mjs"/);
+  assert.equal(readFileSync(join(page, "checker/theme_check.mjs"), "utf8"),
+    readFileSync(join(repositoryRoot, "web/theme_check.mjs"), "utf8"));
   assert.match(readFileSync(join(page, "preview.vtt"), "utf8"), /^WEBVTT/);
   assert.match(readFileSync(join(page, "export.mjs"), "utf8"), /export function exportOverrides/);
   assert.deepEqual(readFileSync(join(page, "preview.mp4")),
@@ -40,4 +43,20 @@ test("publishes the playground and its assets beside the demo under a project ba
   assert.equal(readFileSync(join(page, "tokens/contract.json"), "utf8"),
     readFileSync(join(repositoryRoot, "design/contract/contract.json"), "utf8"));
   assert.match(readFileSync(join(page, "../demo/design-tokens.css"), "utf8"), /--lux-player-/);
+});
+
+test("copies the theme checker module when a build provides one", (t) => {
+  const work = mkdtempSync(join(tmpdir(), "lux-playground-checker-"));
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  const checker = join(work, "checker");
+  mkdirSync(checker);
+  for (const name of ["lux_theme_check.mjs", "lux_theme_check.wasm"]) {
+    writeFileSync(join(checker, name), name);
+  }
+  const playground = join(work, "playground");
+  buildPlayground({ output: playground, checker });
+
+  for (const name of ["lux_theme_check.mjs", "lux_theme_check.wasm"]) {
+    assert.equal(readFileSync(join(playground, "checker", name), "utf8"), name);
+  }
 });

@@ -20,6 +20,10 @@ aac=(-c:a aac -b:a 64k)
   "${x264[@]}" "${aac[@]}" "${bitexact[@]}" "$out/progressive_moov_end.mp4"
 
 "$ffmpeg" "${quiet[@]}" -f lavfi -i "$video_src" -f lavfi -i "$audio_src" \
+  "${x264[@]}" "${aac[@]}" "${bitexact[@]}" -output_ts_offset 3600 \
+  -flvflags add_keyframe_index "$out/h264_aac_rebased.flv"
+
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "$video_src" -f lavfi -i "$audio_src" \
   "${x264[@]}" "${aac[@]}" "${bitexact[@]}" -movflags +faststart \
   "$out/progressive_faststart.mp4"
 

@@ -61,8 +61,8 @@ function(lux_embed_themes target)
       if(LUX_THEME_TOOL)
         set(_tool "${LUX_THEME_TOOL}")
         set(_tool_depends "${LUX_THEME_TOOL}")
-      elseif(TARGET lux-theme OR (LUX_PORT STREQUAL "desktop"
-          AND NOT CMAKE_CROSSCOMPILING))
+      elseif(NOT CMAKE_CROSSCOMPILING
+          AND (TARGET lux-theme OR LUX_PORT STREQUAL "desktop"))
         set(_tool "$<TARGET_FILE:lux-theme>")
         set(_tool_depends lux-theme)
       else()
@@ -71,7 +71,9 @@ function(lux_embed_themes target)
           "it with lux-theme. Set LUX_THEME_TOOL to a host copy of lux-theme.")
       endif()
       file(GLOB_RECURSE _files CONFIGURE_DEPENDS "${_directory}/*")
-      set(_file "${CMAKE_CURRENT_BINARY_DIR}/${target}_themes/${_name}.luxc")
+      list(LENGTH _ids _index)
+      set(_file
+        "${CMAKE_CURRENT_BINARY_DIR}/${target}_themes/${_index}_${_name}.luxc")
       add_custom_command(
         OUTPUT "${_file}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory
