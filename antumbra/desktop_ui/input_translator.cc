@@ -4,6 +4,8 @@
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -72,15 +74,39 @@ std::optional<std::string> KeyName(SDL_Keycode key, SDL_Keymod modifiers) {
   return std::nullopt;
 }
 
+void InputTranslator::ReportTrackDistance(Point point, const Layout& layout,
+                                          std::vector<Input>& out) {
+  const ControlLayout* seek = layout.Find(ControlId::kSeekBar);
+  if (seek == nullptr) {
+    return;
+  }
+  float distance = 0;
+  if (!seek->hit.Contains(point)) {
+    const Rect& track = seek->track;
+    distance = std::hypot(
+        std::max({track.x - point.x, point.x - (track.x + track.width), 0.0F}),
+        std::max(
+            {track.y - point.y, point.y - (track.y + track.height), 0.0F}));
+  }
+  track_reported_ = true;
+  out.emplace_back(umbra::ui::Intent{umbra::ui::PointerTrackDistance{
+      .distance_px = static_cast<double>(distance)}});
+}
+
+void InputTranslator::Leave(std::vector<Input>& out) {
+  if (pointer_in_band_ || track_reported_) {
+    pointer_in_band_ = false;
+    track_reported_ = false;
+    out.emplace_back(umbra::ui::Intent{umbra::ui::PointerLeft{}});
+  }
+}
+
 void InputTranslator::OnMotion(Point point, const Layout& layout,
                                bool chrome_visible, std::vector<Input>& out) {
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
     interaction_.hover = std::nullopt;
-    if (pointer_in_band_) {
-      pointer_in_band_ = false;
-      out.emplace_back(umbra::ui::Intent{umbra::ui::PointerLeft{}});
-    }
+    Leave(out);
     return;
   }
   out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
@@ -101,6 +127,7 @@ void InputTranslator::OnMotion(Point point, const Layout& layout,
       out.emplace_back(umbra::ui::Intent{umbra::ui::PointerLeft{}});
     }
   }
+  ReportTrackDistance(point, layout, out);
   if (drag_ == Drag::kSeek) {
     if (const ControlLayout* seek = layout.Find(ControlId::kSeekBar)) {
       out.emplace_back(umbra::ui::Intent{
@@ -274,10 +301,7 @@ std::vector<Input> InputTranslator::Translate(const SDL_Event& event,
       break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
       interaction_.hover = std::nullopt;
-      if (pointer_in_band_) {
-        pointer_in_band_ = false;
-        out.emplace_back(umbra::ui::Intent{umbra::ui::PointerLeft{}});
-      }
+      Leave(out);
       break;
     case SDL_EVENT_KEY_DOWN: {
       const auto& key = EventAs<SDL_KeyboardEvent>(event);

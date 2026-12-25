@@ -56,6 +56,7 @@
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/sample_store.h"
+#include "umbra/pipeline/stream_configuration.h"
 #include "umbra/pipeline/track_switch.h"
 #include "umbra/pipeline/url_player_emulation.h"
 #include "umbra/pipeline/url_player_emulation_table.h"
@@ -2523,7 +2524,11 @@ absl::Status PlaybackStateMachine::IssueSeek(
     return absl::InternalError("source returned an invalid seek point");
   }
   position_ = point.presentation_time;
-  const bool from_store = source_ != nullptr &&
+  const bool store_outdated =
+      source_ != nullptr &&
+      std::ranges::any_of(tracks_, &TrackState::unspliced_selection) &&
+      source_->CanRefetch();
+  const bool from_store = source_ != nullptr && !store_outdated &&
                           store_.Covers(point.presentation_time) &&
                           store_.Rewind(point.decode_time);
   port_state_ = PortState::kNone;
@@ -2575,6 +2580,7 @@ void PlaybackStateMachine::ResetTracks() {
   RestartTracks();
   for (TrackState& track : tracks_) {
     track.requested = 0;
+    track.unspliced_selection = false;
   }
 }
 
@@ -2610,6 +2616,11 @@ bool PlaybackStateMachine::AcceptsSamples(const TrackState& track) const {
 }
 
 void PlaybackStateMachine::RestartForSelection(penumbra::StreamType type) {
+  const auto found = std::ranges::find(tracks_, type, &TrackState::type);
+  if (found != tracks_.end()) {
+    found->reselected = true;
+    found->unspliced_selection = true;
+  }
   static_cast<void>(RestartTrack(type, 0));
 }
 
@@ -2980,6 +2991,8 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
                        .grant = 0,
                        .requested = 0,
                        .eos_written = false,
+                       .reselected = false,
+                       .unspliced_selection = false,
                        .port_holds_samples = false,
                        .recreated_for_change = false,
                        .refused = nullptr,
@@ -3451,6 +3464,7 @@ bool PlaybackStateMachine::AppendReplacement(
   if (!splice->joined) {
     return true;
   }
+  track.unspliced_selection = false;
   if (splice->recalled && track.type == penumbra::StreamType::kVideo) {
     DropPendingPicturesFrom(splice->at);
   }
@@ -3468,6 +3482,28 @@ bool PlaybackStateMachine::AppendReplacement(
     }
   }
   return true;
+}
+
+bool PlaybackStateMachine::AdoptConfigurations(
+    uint32_t track_id, std::span<const penumbra::EncodedSample> samples) {
+  const auto found = std::ranges::find(
+      description_.streams, track_id, [](const penumbra::StreamConfig& stream) {
+        return stream.info.track_id;
+      });
+  if (found == description_.streams.end()) {
+    return false;
+  }
+  bool adopted = false;
+  for (const penumbra::EncodedSample& sample : samples) {
+    if (sample.config_change == nullptr ||
+        SameStreamConfiguration(found->info, *sample.config_change)) {
+      continue;
+    }
+    found->info = *sample.config_change;
+    found->info.track_id = track_id;
+    adopted = true;
+  }
+  return adopted;
 }
 
 bool PlaybackStateMachine::DecryptSamples(
@@ -3564,6 +3600,17 @@ bool PlaybackStateMachine::WriteUnread(TrackState& track,
     return true;
   }
   const bool unsupported = status.code() == absl::StatusCode::kUnimplemented;
+  if (unsupported && track.reselected &&
+      AdoptConfigurations(track.track_id, samples)) {
+    if (track.type == penumbra::StreamType::kVideo) {
+      NotePictureChanges(samples, changes);
+    }
+    RecordRenditionChanges(track.track_id, changes);
+    RefreshPosition();
+    store_.SetTracks(description_.streams);
+    AcquireOutput(ReleaseOutput());
+    return false;
+  }
   if (unsupported) {
     const auto change =
         std::ranges::find_if(samples.rbegin(), samples.rend(),
