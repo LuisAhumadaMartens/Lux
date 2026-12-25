@@ -194,7 +194,8 @@ public enum LuxUiSection: UInt32 {
   case layout = 11
   case progress = 12
   case size = 13
-  case animation = 14
+  case themeFonts = 14
+  case animation = 15
 }
 
 public enum LuxUiGamut: UInt32 {

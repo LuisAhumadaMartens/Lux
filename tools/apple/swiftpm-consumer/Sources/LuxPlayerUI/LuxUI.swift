@@ -31,6 +31,7 @@ public enum LuxUISection: Int, Sendable, CaseIterable {
     case layout
     case progress
     case size
+    case themeFonts
     case animation
 }
 

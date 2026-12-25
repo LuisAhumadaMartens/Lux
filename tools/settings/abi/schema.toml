@@ -291,7 +291,8 @@ values = [
   { name = "Layout", c_name = "LAYOUT", value = 11 },
   { name = "Progress", c_name = "PROGRESS", value = 12 },
   { name = "Size", c_name = "SIZE", value = 13 },
-  { name = "Animation", c_name = "ANIMATION", value = 14 },
+  { name = "ThemeFonts", c_name = "THEME_FONTS", value = 14 },
+  { name = "Animation", c_name = "ANIMATION", value = 15 },
 ]
 
 [[enums]]

@@ -1,6 +1,7 @@
 #include "umbra/pipeline/progressive_source.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -396,6 +397,29 @@ TEST_F(ProgressiveSourceTest, ATruncatedFileFailsWithFatalMediaCorruption) {
   EXPECT_EQ(sink->error->code, base::ErrorCode::kMediaCorrupt);
   EXPECT_EQ(sink->error->severity, base::ErrorSeverity::kFatal);
   EXPECT_TRUE(source_data_->Closed());
+}
+
+TEST_F(ProgressiveSourceTest, AFileWithNoSupportedTrackIsAnUnsupportedCodec) {
+  std::vector<uint8_t> bytes = Fixture("audio_priming.m4a");
+  ASSERT_FALSE(bytes.empty());
+  constexpr std::array<uint8_t, 4> kAac = {'m', 'p', '4', 'a'};
+  constexpr std::array<uint8_t, 4> kAlac = {'a', 'l', 'a', 'c'};
+  const auto entry = std::ranges::search(bytes, kAac);
+  ASSERT_FALSE(entry.empty());
+  std::ranges::copy(kAlac, entry.begin());
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      std::move(bytes), true, true, runner_);
+  auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+  ASSERT_TRUE(created.ok());
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = source.get(), sink] { source->Open(sink); }));
+  Run();
+  EXPECT_FALSE(sink->description.has_value());
+  ASSERT_TRUE(sink->error.has_value());
+  EXPECT_EQ(sink->error->code, base::ErrorCode::kCodecUnsupported);
+  EXPECT_EQ(sink->error->severity, base::ErrorSeverity::kFatal);
 }
 
 TEST_F(ProgressiveSourceTest, AReadFailureAfterOpeningIsFatalAndKeepsItsCode) {

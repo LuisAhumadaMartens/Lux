@@ -201,6 +201,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android" OR
     (LUX_BUILD_TESTS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten"))
   add_subdirectory(penumbra/android)
   add_subdirectory(penumbra/android/capability)
+  add_subdirectory(penumbra/android/captions)
   add_subdirectory(penumbra/android/video)
   add_subdirectory(penumbra/android/audio)
 endif()

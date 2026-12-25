@@ -1,0 +1,8 @@
+add_executable(penumbra_android_captions_test
+  caption_preference_provider_test.cc
+  caption_settings_test.cc)
+target_link_libraries(penumbra_android_captions_test PRIVATE
+  penumbra_android_captions GTest::gtest_main)
+lux_target_options(penumbra_android_captions_test)
+gtest_discover_tests(penumbra_android_captions_test
+  TEST_PREFIX "penumbra_android_captions_test.")

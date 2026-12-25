@@ -25,7 +25,9 @@ SCENARIO_CASES = {
     "controls": ("PauseControlHoldsTheCreativeUntilPlay", "PreRollControlsLeaveNewContentPaused",
                  "BandPausePreservesAPendingContentPlayRequest", "PostRollControlsLeaveEndedContentAtTheEnd",
                  "MuteKeyAndControlLeaveTheCreativePlaying"),
-    "breaks": (),
+    "breaks": ("VmapPlaysThePreMidAndPostRollsAroundTheContent", "VmapForwardSeekPlaysTheLastCrossedBreak",
+               "VmapForwardSeekFollowsTheSkippedBreakSetting", "VmapPreRollWaitsForPlay",
+               "VmapAdTagBreakReportsAnErrorAndContentPlaysOn", "VmapScheduleEndsWithItsSource"),
     "pod": ("PlaysEachCreativeOfAPodBeforeTheContent",),
     "fullscreen": ("FullscreenDuringABreakResizesTheAdAndItsControls",),
     "resize": ("FullscreenDuringABreakResizesTheAdAndItsControls",),
@@ -33,6 +35,17 @@ SCENARIO_CASES = {
 PAUSING_CASES = {"PauseControlHoldsTheCreativeUntilPlay", "PreRollControlsLeaveNewContentPaused",
                  "BandPausePreservesAPendingContentPlayRequest", "PostRollControlsLeaveEndedContentAtTheEnd",
                  "ClickThroughPauseResumesOnTheFirstActivation", "PlaybackKeyPausesAndResumesTheCreative"}
+
+
+SCHEDULE_CONTENT = (pathlib.Path(__file__).resolve().parents[1]
+                    / "fixtures/web/av_sync/flash_beep_vp9_vorbis.webm")
+BREAK_BEACONS = ("breakstart", "breakend", "vmap-error-900", "never-requested")
+CASE_BEACONS = {
+    **{name: {"pause": 1, "resume": 1} for name in PAUSING_CASES},
+    "VmapPlaysThePreMidAndPostRollsAroundTheContent": {"breakstart": 3, "breakend": 3},
+    "VmapAdTagBreakReportsAnErrorAndContentPlaysOn": {"breakstart": 0, "breakend": 1, "vmap-error-900": 1,
+                                                      "never-requested": 0},
+}
 
 
 def decode(output):
@@ -53,8 +66,8 @@ def case_names(test_binary, environment):
 
 
 def run_case(name, test_binary, environment, server):
-    tracked = ("pause", "resume")
-    before = [server.get_count(path) for path in tracked]
+    expected = CASE_BEACONS.get(name, {})
+    before = {path: server.get_count(path) for path in expected}
     try:
         run = subprocess.run([test_binary, f"--gtest_filter={SUITE}.{name}"], env=environment,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -68,11 +81,10 @@ def run_case(name, test_binary, environment, server):
         return "failed"
     if "[  SKIPPED ]" in run.stdout:
         return "not-run"
-    if name in PAUSING_CASES:
-        counts = [server.get_count(path) - previous for path, previous in zip(tracked, before)]
-        if counts != [1, 1]:
-            print(f"{name} sent {counts[0]} pause and {counts[1]} resume beacons")
-            return "failed"
+    sent = {path: server.get_count(path) - previous for path, previous in before.items()}
+    if sent != expected:
+        print(f"{name} sent the beacons {sent}, not {expected}")
+        return "failed"
     return "passed"
 
 
@@ -142,7 +154,8 @@ def main(test_binary, fixture_dir, adaptive_dir):
             shutil.copyfile(pathlib.Path(fixture_dir) / media, root / media)
         for name in adaptive:
             shutil.copyfile(pathlib.Path(adaptive_dir) / name, root / name)
-        for beacon in (*beacons, *impressions, *unplayed, "replaced-skip", "landing"):
+        shutil.copyfile(SCHEDULE_CONTENT, root / SCHEDULE_CONTENT.name)
+        for beacon in (*beacons, *impressions, *unplayed, *BREAK_BEACONS, "replaced-skip", "landing"):
             (root / beacon).touch()
         with LoopbackServer(root) as server:
             environment = dict(os.environ, LUX_VAST_TEST_ORIGIN=server.url(""))

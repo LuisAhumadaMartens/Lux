@@ -196,7 +196,8 @@ public enum class LuxUiSection(public val value: UInt) {
   Layout(11u),
   Progress(12u),
   Size(13u),
-  Animation(14u),
+  ThemeFonts(14u),
+  Animation(15u),
 }
 
 public enum class LuxUiGamut(public val value: UInt) {

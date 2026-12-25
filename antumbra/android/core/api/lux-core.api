@@ -988,6 +988,7 @@ public final class cat/lux/LuxUiSection : java/lang/Enum {
 	public static final field SeekBar Lcat/lux/LuxUiSection;
 	public static final field Size Lcat/lux/LuxUiSection;
 	public static final field ThemeAnimations Lcat/lux/LuxUiSection;
+	public static final field ThemeFonts Lcat/lux/LuxUiSection;
 	public static final field ThemeIcons Lcat/lux/LuxUiSection;
 	public static final field ThemePalette Lcat/lux/LuxUiSection;
 	public static final field ThemeSurfaces Lcat/lux/LuxUiSection;

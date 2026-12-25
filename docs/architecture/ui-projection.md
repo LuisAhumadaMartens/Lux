@@ -322,9 +322,10 @@ added later:
 
 ### Frames and sections
 
-`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[15]}`: the six view model sections, then the
+`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[16]}`: the six view model sections, then the
 five theme sections of [Theme sections](#theme-sections), then the `layout` (11) and `progress` (12) sections of the view
-model, then the size section (13) of [Size section](#size-section) and the `animation` section (14) of the view model.
+model, then the size section (13) of [Size section](#size-section), the theme fonts section (14) and the `animation`
+section (15) of the view model.
 
 - `section_versions[s]` is the version of section `s` (`LUX_UI_SECTION_*`) in the pinned snapshot.
 - Bit `s` of `changed_sections` is set when that version differs from the previous take. The first take sets the
@@ -472,7 +473,7 @@ Section 12. It is published with or without a theme: `visible`, `awake`, `rest` 
 
 ### `animation`
 
-Section 14. It holds what to animate now, and [`theme_animations`](#theme_animations) holds how. `give_way` asks the
+Section 15. It holds what to animate now, and [`theme_animations`](#theme_animations) holds how. `give_way` asks the
 renderer to stop animating while the device is under pressure. `starts` lists `{sequence, slot, direction, mirrored,
 at_end, reduced, at_us, control, from, to}` and `loops` lists `{slot, static_icon, reduced}`.
 [UI](ui.md#animation-slots) says when each one is published.
@@ -493,8 +494,7 @@ well-formed sequence. A number that is not finite is written as `null`.
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) step 4 publishes the
 resolved theme beside the view model. The sections follow the six view model sections, in the order of
 `LUX_UI_SECTION_*`: `THEME_PALETTE` (6), `THEME_TOKENS` (7), `THEME_ICONS` (8), `THEME_ANIMATIONS` (9) and
-`THEME_SURFACES` (10). Fonts join them as a later number once the engine checks bundled faces, and that is an addition
-like these.
+`THEME_SURFACES` (10). `THEME_FONTS` (14) joined later, so it follows the `layout`, `progress` and `size` sections.
 
 `lux_ui_create` opens the theme before it returns: the embedded theme that `ui.theme.id` names, or the build's first
 theme when the setting is empty, with the entries of `ui.theme.options` ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md),
@@ -629,6 +629,20 @@ fills with `fallback`.
 the parameters of that operation as numbers, and `color` as a colour for `tint`. A stack that names a registered effect
 also has `effect`, which is `{name, parameters}`, and its `operations` are then the built-in fallback for a renderer that
 does not know the effect. The `ui.video.fill.filter` setting and the `filter` of a glass surface refer to these names.
+
+### `theme_fonts`
+
+`fonts` maps each key of the manifest's `fonts` section to `{family, faces}`, and is empty for a theme that ships no
+font. A face is `{data, style, weight}`: `data` is the whole font file in padded base64, `style` is `normal` or
+`italic`, and `weight` is the lowest and highest weight as two numbers. A `fontFamily` token refers to a font by its
+key. A key with no entry here falls to the next entry of the token's list, which is how a skipped font behaves.
+
+The bytes are the sanitiser's rewritten font, never the file that the theme shipped. `lux-theme compile` and
+`lux-theme pack` apply the [font rules](../guides/theme-fonts.md) and keep what they rewrite, in the format of the file,
+so an embedded theme can publish WOFF2. The runtime loader applies the rules again to a bundle and publishes what the
+sanitiser returns, which is TrueType or OpenType even for a WOFF2 file. A renderer reads the format from the bytes. A
+build without the sanitiser publishes no font from a runtime bundle and reports `font_sanitiser_unavailable`. The
+section does not change with the palette or the contexts, so its version stays the same while a theme is attached.
 
 ## Size section
 
