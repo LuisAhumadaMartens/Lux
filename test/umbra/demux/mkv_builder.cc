@@ -194,8 +194,11 @@ Bytes TrackEntry(const MkvTrackSpec& track) {
   Writer writer;
   writer.Add(UintElement(kIdTrackNumber, track.number));
   writer.Add(UintElement(0x73C5, track.number));
-  writer.Add(UintElement(kIdTrackType, TrackType(track.codec)));
-  writer.Add(StringElement(kIdCodecId, CodecIdOf(track.codec)));
+  writer.Add(UintElement(kIdTrackType,
+                         track.track_type.value_or(TrackType(track.codec))));
+  writer.Add(StringElement(kIdCodecId, track.codec_id.empty()
+                                           ? CodecIdOf(track.codec)
+                                           : std::string_view(track.codec_id)));
   if (!track.language.empty()) {
     writer.Add(StringElement(0x22B59C, track.language));
   }
@@ -342,6 +345,9 @@ Bytes BlockGroupElement(const MkvBlockSpec& block) {
   }
   if (block.discard_padding.has_value()) {
     group.Add(SintElement(kIdDiscardPadding, *block.discard_padding));
+  }
+  if (block.additions.has_value()) {
+    group.Add(Element(kIdBlockAdditions, *block.additions));
   }
   return Element(kIdBlockGroup, group.Data());
 }

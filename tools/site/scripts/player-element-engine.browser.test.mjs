@@ -1327,6 +1327,43 @@ test(`${browserName} keeps the theme order of listed controls and moves keyboard
   }
 });
 
+test(`${browserName} grows a TV player sized by its ratio to hold its wrapped controls`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" },
+    "/hls/master.m3u8", undefined, { width: 500 });
+  try {
+    await page.evaluate(() => { document.documentElement.dataset.luxDensity = "tv"; });
+    await ready(page);
+    for (const width of [500, 360]) {
+      await fixture(page, ({ element }, pixels) => { element.style.width = `${pixels}px`; }, width);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const sizes = await fixture(page, ({ element }) => {
+        const root = element.shadowRoot.querySelector("[part=root]");
+        const host = element.getBoundingClientRect();
+        const controls = [...root.querySelectorAll("[part=controls] :is(button, input, [part=time])")]
+          .map((control) => control.getBoundingClientRect())
+          .filter((bounds) => bounds.width > 0 && bounds.height > 0);
+        return {
+          layout: root.dataset.layout,
+          sized: root.hasAttribute("data-sized"),
+          host: host.height,
+          root: root.getBoundingClientRect().height,
+          ratio: host.width * 9 / 16,
+          hostBottom: host.bottom,
+          controlsBottom: Math.max(...controls.map((bounds) => bounds.bottom)),
+        };
+      });
+      const context = `${width}px: ${JSON.stringify(sizes)}`;
+      assert.deepEqual([sizes.layout, sizes.sized], ["tv", true], context);
+      assert.ok(sizes.host > sizes.ratio, `The controls do not exceed the ratio box at ${context}`);
+      assert.equal(sizes.host, sizes.root, context);
+      assert.ok(sizes.controlsBottom <= sizes.hostBottom, `The host clips its controls at ${context}`);
+    }
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test(`${browserName} keeps TV remote focus visible in a compact settings menu`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({
     "ui.keyboard_shortcuts.enabled": false,
@@ -2052,6 +2089,26 @@ test("automatic quality stays within the display box and rises when the element 
     assert.deepEqual(failures, []);
   } finally {
     resize.resolve();
+    await context.close();
+  }
+});
+
+test(`${browserName} sizes the element from the picture in dynamic mode`, { skip: skipDesktop }, async () => {
+  const { context, page, failures } = await openEngine({
+    "ui.size.mode": "dynamic",
+    "ui.size.aspect_ratio": "1:1",
+    "ui.size.dynamic.max_aspect_ratio": "4:3",
+  }, "/mse/hls-fmp4.m3u8");
+  try {
+    await ready(page);
+    await startPlayback(page, 1);
+    await page.waitForFunction(() => getComputedStyle(globalThis.fixture.element).aspectRatio === "4 / 3");
+    await page.waitForFunction(() => Math.round(globalThis.fixture.element.getBoundingClientRect().height) === 480);
+    assert.deepEqual(await fixture(page, ({ element }) => [element.videoElement.videoWidth * 3 > element.videoElement.videoHeight * 4,
+      Math.round(element.videoElement.getBoundingClientRect().height)]), [true, 480]);
+    assert.deepEqual(await fixture(page, ({ player }) => [player.error, ...globalThis.fixture.errors]), [null]);
+    assert.deepEqual(failures, []);
+  } finally {
     await context.close();
   }
 });

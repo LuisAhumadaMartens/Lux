@@ -1376,8 +1376,9 @@ void ReducePicture(UiState& next, const Input& input) {
   if (As<LoadStarted>(input) != nullptr ||
       As<SourceCleared>(input) != nullptr) {
     ClearPicture(next);
-  } else if (As<AdBreakStarted>(input) != nullptr ||
-             As<AdBreakEnded>(input) != nullptr) {
+  } else if (As<AdBreakStarted>(input) != nullptr) {
+    ExpireAdPicture(next);
+  } else if (As<AdBreakEnded>(input) != nullptr) {
     ClearAdPicture(next);
   } else if (const auto* changed = As<PictureChanged>(input)) {
     LatchPicture(next, changed->geometry, changed->new_period);
