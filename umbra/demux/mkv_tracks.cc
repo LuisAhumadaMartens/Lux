@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -31,6 +32,7 @@
 #include "umbra/codec/vp9.h"
 #include "umbra/demux/ebml.h"
 #include "umbra/demux/mkv_elements.h"
+#include "umbra/demux/webvtt_codec.h"
 
 namespace umbra::demux {
 namespace {
@@ -496,6 +498,39 @@ absl::StatusOr<std::optional<Built>> BuildAudio(const MkvTrack& track) {
   return std::optional<Built>(*std::move(built));
 }
 
+std::optional<std::string_view> TextCodecString(const MkvTrack& track) {
+  const std::string_view id = track.codec_id;
+  const bool subtitle = track.type == kTrackTypeSubtitle;
+  if (subtitle && id == "S_TEXT/UTF8") {
+    return "srt";
+  }
+  if (subtitle && id == "S_TEXT/ASS") {
+    return "ass";
+  }
+  if (subtitle && id == "S_TEXT/SSA") {
+    return "ssa";
+  }
+  if (subtitle && id == "S_TEXT/WEBVTT") {
+    return kWebVttCodec;
+  }
+  if (!subtitle && track.type != kTrackTypeMetadata) {
+    return std::nullopt;
+  }
+  if (id == "D_WEBVTT/SUBTITLES") {
+    return kWebVttCodec;
+  }
+  if (id == "D_WEBVTT/CAPTIONS") {
+    return kWebVttCaptionsCodec;
+  }
+  if (id == "D_WEBVTT/DESCRIPTIONS") {
+    return kWebVttDescriptionsCodec;
+  }
+  if (id == "D_WEBVTT/METADATA") {
+    return kWebVttMetadataCodec;
+  }
+  return std::nullopt;
+}
+
 absl::StatusOr<int64_t> ToSignedNanoseconds(uint64_t value) {
   if (value > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
     return codec::Corrupt("duration is out of range");
@@ -510,21 +545,12 @@ absl::StatusOr<std::optional<MkvTrackConfig>> BuildTrackConfig(
   if (track.encrypted || track.unsupported_encoding) {
     return std::optional<MkvTrackConfig>();
   }
-  if (track.type == kTrackTypeSubtitle &&
-      (track.codec_id == "S_TEXT/UTF8" || track.codec_id == "S_TEXT/ASS" ||
-       track.codec_id == "S_TEXT/SSA" || track.codec_id == "S_TEXT/WEBVTT")) {
+  if (const std::optional<std::string_view> text = TextCodecString(track)) {
     MkvTrackConfig config;
     config.number = track.number;
+    config.webvtt_block_additions = track.codec_id == "S_TEXT/WEBVTT";
     config.stream.track_id = static_cast<uint32_t>(track.number);
-    if (track.codec_id == "S_TEXT/UTF8") {
-      config.stream.codec_string = "srt";
-    } else if (track.codec_id == "S_TEXT/ASS") {
-      config.stream.codec_string = "ass";
-    } else if (track.codec_id == "S_TEXT/SSA") {
-      config.stream.codec_string = "ssa";
-    } else {
-      config.stream.codec_string = "webvtt";
-    }
+    config.stream.codec_string = std::string(*text);
     config.stream.codec_config =
         penumbra::SharedBytes::Copy(track.codec_private);
     config.stream.time_base = scale_base;

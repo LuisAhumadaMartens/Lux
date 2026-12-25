@@ -573,10 +573,10 @@ class RoutedSource final : public pipeline::SampleSource {
           source_languages_[stream.track_id] = stream.language;
           continue;
         }
-        std::string label =
-            stream.codec_string.empty() ? "Subtitles" : stream.codec_string;
+        TextTrackMetadata metadata = MetadataForContainerTextTrack(stream);
         auto track = std::make_shared<TextTrack>(
-            TextTrackKind::kSubtitles, std::move(label), stream.language,
+            metadata.kind, std::move(metadata.label),
+            std::move(metadata.language),
             text_options_.cue_memory_budget_bytes);
         inband_tracks_[stream.track_id] = std::move(track);
         AddSourceTextTrack(inband_tracks_.at(stream.track_id));
@@ -590,8 +590,9 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       TextTrackWarnings warnings;
-      static_cast<void>(
-          LoadTextTrackSample(*found->second, stream, sample, 0.0, &warnings));
+      static_cast<void>(LoadTextTrackSample(*found->second, stream, sample, 0.0,
+                                            &warnings,
+                                            text_options_.webvtt_style_blocks));
       ReportTextWarnings(*found->second, warnings);
     }
 
