@@ -166,6 +166,12 @@
   --lux-media-scheme-player-captions-text: var(--lux-color-neutral-50);
   --lux-media-scheme-player-focus-ring: var(--lux-color-blue-500);
   --lux-media-scheme-player-seekbar-track: var(--lux-color-neutral-500);
+  --lux-on-media-color-text-primary: initial;
+  --lux-on-media-color-text-secondary: initial;
+  --lux-on-media-player-button-foreground: initial;
+  --lux-on-media-player-captions-text: initial;
+  --lux-on-media-player-focus-ring: initial;
+  --lux-on-media-player-seekbar-track: initial;
 }
 
 @supports (color: oklch(0 0 0)) {

@@ -194,6 +194,7 @@ export enum LuxUiSection {
   Layout = 11,
   Progress = 12,
   Size = 13,
+  ThemeFonts = 14,
 }
 
 export enum LuxUiGamut {
@@ -268,6 +269,11 @@ export enum LuxUiAdFlag {
   Skippable = 1,
   ProviderRendersUi = 2,
   ProviderOwnsSkip = 4,
+}
+
+export enum LuxThemeRegistrationFlag {
+  AllowDowngrade = 1,
+  AllowPublisherChange = 2,
 }
 
 export enum LuxUiEffect {

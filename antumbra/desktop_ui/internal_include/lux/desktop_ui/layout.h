@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "lux/desktop_ui/geometry.h"
@@ -34,6 +35,7 @@ struct ControlLayout {
   bool slider = false;
   bool rtl = false;
   std::optional<TextBlock> label;
+  std::string_view region;
 };
 
 struct ErrorLayout {
@@ -73,11 +75,14 @@ struct Layout {
   Rect band;
   Rect provider_reserved;
   std::vector<Rect> surfaces;
+  std::vector<std::string_view> surface_regions;
   std::vector<Rect> areas;
   std::vector<Rect> centre_controls;
   std::vector<ControlLayout> controls;
   std::optional<Rect> time_box;
   std::optional<Rect> secondary_time_box;
+  std::string_view time_region;
+  std::string_view secondary_time_region;
   bool combined_time = true;
   std::optional<TextBlock> ad_position;
   std::optional<TextBlock> ad_countdown;

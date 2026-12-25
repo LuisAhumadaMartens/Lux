@@ -201,6 +201,30 @@ byte outside the RFC 3986 unreserved set and `/`. The CLI makes a plain path abs
 function and hands the URL to the resolver, so `lux-cli movie.mkv` and `lux-cli file:///…/movie.mkv`
 take the same route.
 
+### HLS and DASH from local files
+
+Adaptive loading asks an `HttpTransport` for playlists, keys and segments. When the source itself is a `file` URL,
+the source router gives that load a `LocalFileTransport` (`umbra/source/local_file_transport.h`). It serves `GET`
+requests for `file` URLs through the port's `file` `ByteStreamProvider` and passes every other request to the
+network transport, so a local playlist can still name `http` segments.
+
+| File result | Response |
+|-------------|----------|
+| Whole file | `200` with `Content-Length` |
+| Byte range | `206` with `Content-Range`, cut at the end of the file |
+| Range that starts at or past the end | `416` |
+| Missing file, or not a regular file | `404` |
+| File that the user cannot read | `403` |
+| Read failure after the response started | Transport error with the provider's status |
+
+Callbacks arrive on the sequence that runs the load, never on the provider's worker thread. Destroying a request
+joins that thread, so a consumer must not be able to do it from the thread itself. A cancelled or destroyed request
+delivers nothing further.
+
+A source that is not a `file` URL never gets this transport. A local source can also lead to network playlists, so
+the parsers refuse an `http` or `https` HLS playlist that names a `file` URL, and an `http` or `https` MPD that holds
+one in any element or attribute.
+
 ## HTTP sources
 
 `HttpByteStreamProvider` is the `http` and `https` `ByteStreamProvider`. Umbra builds it on `HttpTransport`, so it
@@ -321,7 +345,14 @@ asking once the window is full, which is where #75 pauses the transport (ADR-002
 - One read can be outstanding. A second returns `kFailedPrecondition`; a cancelled one is replaced silently.
 - A read behind the buffered window restarts the source at that offset for a seekable source and fails with
   `kOutOfRange` for a live one. A read far ahead of the window restarts a seekable source and otherwise reads
-  forward, discarding.
+  forward in chunks, discarding.
+- `HoldForRewind` keeps what a source that cannot seek would discard, so that a later read can return to it. The
+  hold ends at the first read behind the one before it, or once more than the given bound is buffered. It has no
+  effect on a seekable source. Until it ends, the reader keeps bytes that it has already delivered.
+- `ProgressiveSource` asks for a 64 MiB hold for ISO-BMFF, because a `moov` box after `mdat` is read before the
+  samples in front of it. Such a file therefore plays from a server without byte ranges when the whole file fits in
+  64 MiB. A larger one fails with `SourceReadFailed` (1009); a seekable source or a `moov` box before `mdat` has no
+  such limit.
 - The end of the source is the place where a short read ended, or else the size that the data source reports at
   that moment. The reader does not keep a copy of the size from the time it was created, so it follows a size
   that a reopened stream corrects.

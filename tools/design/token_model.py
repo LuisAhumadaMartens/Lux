@@ -501,7 +501,8 @@ class CssWriter:
         defaults = {item.name: item.default for item in catalogue.modifiers}
         media_default = self.media_values(defaults, paths)
         blocks = [((), (":root", ":host"), self.declarations(default, paths),
-                   [(media_scheme_name(css), *value) for css, value in media_default.items()])]
+                   [(media_scheme_name(css), *value) for css, value in media_default.items()]
+                   + [(on_media_name(css), None, "initial") for css in media_default])]
         for modifier in catalogue.modifiers:
             for context in modifier.contexts:
                 if context == modifier.default:

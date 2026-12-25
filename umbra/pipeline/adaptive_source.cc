@@ -106,6 +106,7 @@ constexpr std::int64_t kFallbackSegmentDurationMs = 4000;
 constexpr absl::Duration kPlayheadPollInterval = absl::Milliseconds(250);
 constexpr absl::Duration kDefaultLiveTimelineTick = absl::Seconds(2);
 constexpr absl::Duration kMinimumLiveTimelineTick = absl::Milliseconds(500);
+constexpr absl::Duration kEarlyAvailabilityMargin = absl::Milliseconds(50);
 constexpr penumbra::TimeDelta kBufferedGapTolerance =
     penumbra::TimeDelta::FromMilliseconds(100);
 
@@ -488,6 +489,27 @@ std::optional<penumbra::MediaTime> FinitePeriodEnd(
     return std::nullopt;
   }
   return end;
+}
+
+struct DashPathway {
+  std::string id;
+  std::string base_url;
+};
+
+std::vector<DashPathway> DashPathways(const manifest::DashTrackExtension& dash,
+                                      const std::string& manifest_url) {
+  const bool declared = dash.base_url_ids.size() == dash.base_urls.size();
+  std::vector<DashPathway> pathways;
+  pathways.reserve(dash.base_urls.size());
+  for (size_t index = 0; index < dash.base_urls.size(); ++index) {
+    const std::string& url = dash.base_urls[index];
+    const std::string& base_url = url.empty() ? manifest_url : url;
+    pathways.push_back({.id = declared && !dash.base_url_ids[index].empty()
+                                  ? dash.base_url_ids[index]
+                                  : base_url,
+                        .base_url = base_url});
+  }
+  return pathways;
 }
 
 struct PeriodBounds {
@@ -919,12 +941,10 @@ class PresentationRecovery final : public fetch::RedundancyProvider,
       const manifest::DashTrackExtension& dash,
       const std::string& manifest_url) {
     std::vector<fetch::RedundantSource> sources;
-    sources.reserve(dash.base_urls.size());
-    for (const std::string& url : dash.base_urls) {
-      const auto& base_url = url.empty() ? manifest_url : url;
-      sources.push_back({.pathway_id = base_url,
+    for (DashPathway& pathway : DashPathways(dash, manifest_url)) {
+      sources.push_back({.pathway_id = std::move(pathway.id),
                          .track = track,
-                         .base_url = base_url,
+                         .base_url = std::move(pathway.base_url),
                          .cloned = false});
     }
     return sources;
@@ -990,6 +1010,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   struct PresentationUpdate {
     std::shared_ptr<const manifest::Presentation> presentation;
     std::string manifest_url;
+    bool holds_live_edge = false;
   };
 
  public:
@@ -1304,7 +1325,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         SeekableRange{.start = std::min(start, end), .end = end});
   }
 
-  void ExtendOpenDashSeries() {
+  void ExtendOpenDashSeries(bool holds_live_edge) {
     if (!opened_ || fetcher_ == nullptr || pending_seek_.has_value() ||
         performing_seek_depth_ != 0 || updating_presentation_ ||
         pending_presentation_.has_value()) {
@@ -1319,13 +1340,43 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (*extended == config_.presentation) {
       return;
     }
-    if (const absl::Status status = UpdatePresentation(*std::move(extended));
+    if (const absl::Status status =
+            SubmitPresentationUpdate({.presentation = *std::move(extended),
+                                      .manifest_url = config_.manifest_url,
+                                      .holds_live_edge = holds_live_edge});
         !status.ok()) {
       Fail(status);
     }
   }
 
+  void ScheduleEarlyAvailabilityTick() {
+    if (early_tick_armed_ || closed_ ||
+        config_.presentation->protocol != manifest::Protocol::kDash ||
+        config_.presentation->type != manifest::PresentationType::kDynamic) {
+      return;
+    }
+    const std::optional<absl::Duration> next =
+        manifest::NextDashEarlyAvailability(*config_.presentation,
+                                            WallClockNow(), utc_offset_);
+    if (!next.has_value()) {
+      return;
+    }
+    early_tick_armed_ = config_.runner->PostDelayedTask(
+        [weak = weak_from_this()] {
+          if (const std::shared_ptr<Impl> owner = weak.lock();
+              owner != nullptr) {
+            owner->early_tick_armed_ = false;
+            if (!owner->closed_) {
+              owner->ExtendOpenDashSeries(true);
+              owner->ScheduleEarlyAvailabilityTick();
+            }
+          }
+        },
+        *next + kEarlyAvailabilityMargin);
+  }
+
   void ScheduleLiveTimelineTick() {
+    ScheduleEarlyAvailabilityTick();
     if (live_tick_armed_ || closed_ ||
         config_.presentation->protocol != manifest::Protocol::kDash ||
         config_.presentation->type != manifest::PresentationType::kDynamic) {
@@ -1345,7 +1396,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
               owner != nullptr) {
             owner->live_tick_armed_ = false;
             if (!owner->closed_) {
-              owner->ExtendOpenDashSeries();
+              owner->ExtendOpenDashSeries(false);
               if (!owner->closed_) {
                 owner->PublishLiveTimeline();
                 owner->ScheduleLiveTimelineTick();
@@ -1831,7 +1882,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   absl::Status UpdatePresentation(
       std::shared_ptr<const manifest::Presentation> presentation) {
     return SubmitPresentationUpdate({.presentation = std::move(presentation),
-                                     .manifest_url = config_.manifest_url});
+                                     .manifest_url = config_.manifest_url,
+                                     .holds_live_edge = false});
   }
 
   absl::Status SubmitPresentationUpdate(PresentationUpdate update) {
@@ -2011,7 +2063,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     absl::Status status = fetcher_->UpdateTrack(
         kind, updated,
         update.presentation->type == manifest::PresentationType::kDynamic,
-        TrackBaseUrl(*updated, update.manifest_url), bounds.end, bounds.closed);
+        StreamBaseUrl(kind, *updated, update.manifest_url), bounds.end,
+        bounds.closed);
     if (closed_) {
       return absl::CancelledError("adaptive source closed during update");
     }
@@ -2038,6 +2091,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                                           config_.manifest_url);
       if (config_.presentation->protocol == manifest::Protocol::kDash) {
         RefreshRecoveryPeriods();
+        if (recovery_ != nullptr) {
+          recovery_->OnSourcesChanged();
+        }
       }
     }
     if (video_track_ != nullptr) {
@@ -2054,7 +2110,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (ended_live) {
       PublishFinishedLiveRange();
     }
-    PublishLiveTimeline();
+    if (!update.holds_live_edge) {
+      PublishLiveTimeline();
+    }
     RefreshHlsSelection();
     ResumeAwaitingPeriods();
     PublishDashPresentation();
@@ -2114,6 +2172,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         update.presentation->type == manifest::PresentationType::kDynamic;
     const std::shared_ptr<const manifest::Presentation> presentation =
         update.presentation;
+    const std::string manifest_url = update.manifest_url;
     auto apply = [weak = weak_from_this(), update = std::move(update),
                   is_dynamic](absl::StatusOr<absl::Duration> offset) mutable {
       const std::shared_ptr<Impl> owner = weak.lock();
@@ -2132,7 +2191,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       }
       const absl::Status status = owner->SubmitPresentationUpdate(
           {.presentation = std::move(update.presentation),
-           .manifest_url = std::move(update.manifest_url)});
+           .manifest_url = std::move(update.manifest_url),
+           .holds_live_edge = false});
       if (!status.ok()) {
         owner->Fail(status);
         return;
@@ -2149,7 +2209,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     manifest::ResolveDashUtcOffset(
         *presentation, config_.transport, config_.runner, wall_clock,
         config_.dash_default_utc_timing_url, SelectedClockSource(),
-        config_.manifest_url, std::move(apply), config_.fetch.connect_timeout);
+        manifest_url, std::move(apply), config_.fetch.connect_timeout);
   }
 
   void Request(penumbra::SeekTicket ticket, uint32_t track_id,
@@ -4383,7 +4443,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
             next.has_value()) {
           successor = fetch::StreamSuccessor{
               .track = next->track,
-              .base_url = TrackBaseUrl(*next->track, config_.manifest_url),
+              .base_url =
+                  StreamBaseUrl(kind, *next->track, config_.manifest_url),
               .start = config_.presentation->periods.at(next->index)->start};
         }
       }
@@ -5802,6 +5863,22 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
   }
 
+  std::string StreamBaseUrl(fetch::StreamKind kind,
+                            const manifest::Track& track,
+                            const std::string& manifest_url) const {
+    const auto* dash =
+        std::get_if<manifest::DashTrackExtension>(&track.extension);
+    if (recovery_ != nullptr && dash != nullptr) {
+      const std::string current = recovery_->CurrentPathway(kind);
+      for (DashPathway& pathway : DashPathways(*dash, manifest_url)) {
+        if (pathway.id == current) {
+          return std::move(pathway.base_url);
+        }
+      }
+    }
+    return TrackBaseUrl(track, manifest_url);
+  }
+
   bool CachedIndexMatches(
       fetch::StreamKind kind,
       const std::shared_ptr<const manifest::Track>& period_track,
@@ -6382,6 +6459,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       low_latency_presentation_;
   mutable bool low_latency_ = false;
   bool live_tick_armed_ = false;
+  bool early_tick_armed_ = false;
   bool video_kind_audio_only_ = false;
   bool published_video_ = false;
   bool published_audio_ = false;
