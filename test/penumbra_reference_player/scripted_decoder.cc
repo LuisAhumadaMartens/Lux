@@ -64,7 +64,8 @@ absl::Status ScriptedDecoder::WriteSamples(
   }
   for (const auto& sample : samples) {
     if (sample.config_change != nullptr && record.script.reject_config_change &&
-        CodedWidth(*sample.config_change) != CodedWidth(record.config.info)) {
+        (sample.config_change->codec != record.config.info.codec ||
+         CodedWidth(*sample.config_change) != CodedWidth(record.config.info))) {
       return absl::UnimplementedError("cannot change type in place");
     }
   }
@@ -94,7 +95,7 @@ absl::Status ScriptedDecoder::EndOfStream(SeekTicket ticket) {
   }
   record.grant = 0;
   ++record.end_of_streams;
-  if (!record.script.emit_output) {
+  if (!record.script.emit_output || record.script.hold_end_of_stream) {
     return absl::OkStatus();
   }
   return record.callbacks->OnDecoded(
