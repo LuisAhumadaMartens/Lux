@@ -220,8 +220,6 @@ struct LuxUIThemeFont: ViewModifier {
     let theme: LuxUITheme
     var isTitle = false
 
-    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
-
     func body(content: Content) -> some View {
         if theme.resolved == nil {
             content.font(isTitle ? .headline : .body)
@@ -231,12 +229,10 @@ struct LuxUIThemeFont: ViewModifier {
     }
 
     private var font: Font {
-        let size = (isTitle ? theme.titleSize : theme.bodySize) * scale
+        let size = isTitle ? theme.titleSize : theme.bodySize
         let weight: Font.Weight = isTitle ? .semibold : .regular
-        if let family = theme.fontFamily {
-            return .custom(family, fixedSize: size).weight(weight)
-        }
-        return .system(size: size, weight: weight)
+        let family = theme.fontFamily ?? UIFont.systemFont(ofSize: size).familyName
+        return .custom(family, size: size, relativeTo: .body).weight(weight)
     }
 }
 
