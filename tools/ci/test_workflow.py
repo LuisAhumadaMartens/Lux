@@ -1938,6 +1938,12 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         self.assertIn("--protocol ll-dash", dash["run"])
         self.assertEqual(dash["if"],
                          self.steps["Measure latency at the desktop HLS video sink"]["if"])
+        convergence = self.steps[
+            "Check that off-target live playback converges on the target latency"]
+        self.assertIn("tools/live_acceptance/live_convergence.py", convergence["run"])
+        self.assertIn("$RUNNER_TEMP/live-acceptance/convergence", convergence["run"])
+        self.assertEqual(convergence["if"],
+                         self.steps["Measure latency at the desktop HLS video sink"]["if"])
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")

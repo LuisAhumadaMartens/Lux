@@ -186,9 +186,10 @@ class SourceRouterTest : public ::testing::Test {
     std::shared_ptr<RecordingSink> sink;
   };
 
-  ManifestLoad OpenManifest(const std::string& manifest, const std::string& url,
-                            const std::string& scheme,
-                            const pipeline::CmcdOptions& options) {
+  ManifestLoad OpenManifest(
+      const std::string& manifest, const std::string& url,
+      const std::string& scheme, const pipeline::CmcdOptions& options,
+      const std::optional<settings::Snapshot>& snapshot = std::nullopt) {
     provider_ = std::make_shared<source::test::FakeStreamProvider>(
         std::vector<uint8_t>(manifest.begin(), manifest.end()), true, true,
         4096);
@@ -202,7 +203,7 @@ class SourceRouterTest : public ::testing::Test {
         CreateSourceResolver(resolver, runner_, transport_, redactor_);
     ManifestLoad load;
     load.source = create(url, nullptr, DefaultTextOptions(), {}, false, options,
-                         manifest::kDefaultDashMpdMaxBytes, {});
+                         manifest::kDefaultDashMpdMaxBytes, snapshot);
     EXPECT_NE(load.source, nullptr);
     load.sink = std::make_shared<RecordingSink>();
     EXPECT_TRUE(runner_->PostTask([source = load.source.get(),
@@ -1403,6 +1404,46 @@ TEST_F(SourceRouterTest, InitialHlsManifestCarriesCmcdHeaders) {
                 session.find("sid="), std::string("sid=\"\"").size() + 32)),
             std::string::npos)
       << sid->value;
+  CloseManifest(load);
+}
+
+TEST_F(SourceRouterTest, TheDashLiveStartDelaySettingPlacesTheJoin) {
+  for (const auto& [delay_ms, first_segment] :
+       {std::pair<std::int64_t, std::string_view>{-1, "3.m4s"},
+        std::pair<std::int64_t, std::string_view>{10000, "1.m4s"}}) {
+    SCOPED_TRACE(delay_ms);
+    settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+    ASSERT_TRUE(store
+                    .Set(settings::Layer::kIntegrator,
+                         settings::kDashLiveStartDelayMs, delay_ms)
+                    .ok());
+    auto load = OpenManifest(LiveMpd(), "https://example.test/live.mpd",
+                             "https", {}, store.TakeSnapshot());
+    std::vector<std::string> media;
+    for (const auto& started : transport_->Requests()) {
+      if (started->request.url.ends_with(".m4s")) {
+        media.push_back(started->request.url);
+      }
+    }
+    ASSERT_FALSE(media.empty());
+    EXPECT_EQ(media.front(),
+              absl::StrCat("https://example.test/", first_segment));
+    CloseManifest(load);
+  }
+}
+
+TEST_F(SourceRouterTest, TheDefaultDashUtcTimingUrlSettingSuppliesTheClock) {
+  settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+  ASSERT_TRUE(store
+                  .Set(settings::Layer::kIntegrator,
+                       settings::kDashLiveDefaultUtcTimingUrl,
+                       std::string("https://time.example.test/now"))
+                  .ok());
+  auto load = OpenManifest(LiveMpd(), "https://example.test/live.mpd", "https",
+                           {}, store.TakeSnapshot());
+  ASSERT_FALSE(transport_->Requests().empty());
+  EXPECT_EQ(transport_->Requests().front()->request.url,
+            "https://time.example.test/now");
   CloseManifest(load);
 }
 
