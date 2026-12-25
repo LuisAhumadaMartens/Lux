@@ -253,6 +253,8 @@ class PlaybackStateMachine {
     size_t grant = 0;
     size_t requested = 0;
     bool eos_written = false;
+    bool reselected = false;
+    bool unspliced_selection = false;
     bool port_holds_samples = false;
     bool recreated_for_change = false;
     std::shared_ptr<const penumbra::StreamInfo> refused;
@@ -420,6 +422,8 @@ class PlaybackStateMachine {
   void OnSourceMediaDelivered(penumbra::SeekTicket ticket, uint32_t track_id,
                               const DeliveredMedia& media);
   bool ServeGrant(TrackState& track);
+  [[nodiscard]] bool AdoptConfigurations(
+      uint32_t track_id, std::span<const penumbra::EncodedSample> samples);
   bool WriteUnread(TrackState& track, std::size_t max_samples);
   bool HandleRefusedChange(TrackState& track,
                            const penumbra::EncodedSample& sample,

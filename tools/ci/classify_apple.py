@@ -22,6 +22,7 @@ APPLE_PREFIXES = (
     "test/api_conformance/ad_timelines/",
     "test/api_conformance/traces/",
     "test/conformance_driver/",
+    "test/penumbra_conformance/",
     "test/umbra/player_ui/caption_golden/",
 )
 GENERATED_DIRECTORY = "antumbra/generated/"
