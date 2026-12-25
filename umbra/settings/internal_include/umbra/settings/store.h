@@ -147,6 +147,7 @@ class Store {
 
   [[nodiscard]] absl::Status ReplaceTheme(
       std::span<const ThemeSetting> settings);
+  [[nodiscard]] absl::Status ReplaceThemeJson(std::string_view json);
   void ClearTheme();
 
   template <typename T>
