@@ -88,7 +88,8 @@ target_include_directories(umbra_player_unittests PRIVATE
 target_compile_definitions(umbra_player_unittests PRIVATE
   LUX_ROUTER_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/manifest/fixtures"
   LUX_ADAPTIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
-  LUX_PROGRESSIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures")
+  LUX_PROGRESSIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
+  LUX_MEDIA_ERROR_CODES="${PROJECT_SOURCE_DIR}/test/fixtures/media_error_codes.txt")
 if(LUX_PORT STREQUAL "desktop")
   target_compile_definitions(umbra_player_unittests PRIVATE
     LUX_PLAYER_DESKTOP_E2E=1
