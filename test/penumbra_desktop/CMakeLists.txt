@@ -182,6 +182,7 @@ endif()
 target_link_libraries(penumbra_desktop_golden_test PRIVATE
   penumbra::desktop penumbra::desktop_port umbra::base GTest::gtest_main)
 target_compile_definitions(penumbra_desktop_golden_test PRIVATE
+  LUX_FILTER_PARITY="${PROJECT_SOURCE_DIR}/test/fixtures/video_filter_parity.json"
   LUX_FILTER_VECTORS="${PROJECT_SOURCE_DIR}/test/fixtures/video_filter_vectors.json")
 if(APPLE)
   target_link_libraries(penumbra_desktop_golden_test PRIVATE
