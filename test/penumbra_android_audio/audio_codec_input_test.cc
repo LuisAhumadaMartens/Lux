@@ -99,7 +99,11 @@ TEST(AudioCodecInputTest, FlacGetsAStreamMarkerFromEitherForm) {
                 StreamInfoBlock().end());
   Bytes box = {0, 0, 0, 0, 0x80, 0, 0, 34};
   box.insert(box.end(), StreamInfoBlock().begin(), StreamInfoBlock().end());
-  for (const Bytes& config : {StreamInfoBlock(), box}) {
+  Bytes header = Join("fLaC", {0x00, 0, 0, 34});
+  header.insert(header.end(), StreamInfoBlock().begin(),
+                StreamInfoBlock().end());
+  header.insert(header.end(), {0x84, 0, 0, 4, 0, 0, 0, 0});
+  for (const Bytes& config : {StreamInfoBlock(), box, header}) {
     const auto setup = DescribeAudioInput(Audio(CodecId::kFlac, config));
     ASSERT_TRUE(setup.ok()) << setup.status();
     EXPECT_EQ(setup->mime, "audio/flac");

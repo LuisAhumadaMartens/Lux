@@ -20,11 +20,18 @@ budgets and keeps delivery ordered. Its default load policy uses the supplied
 buffer forward goal and audio/video byte limits; an embedder may supply a
 `LoadPolicy` that also accounts for current port budgets and buffered samples.
 When a DASH manifest declares no base URL, relative segment references use the
-manifest URL, including when recovery is enabled. Static DASH manifests resolve
-relative base URLs against the manifest URL before constructing segment indexes.
-Dynamic manifests retain their existing relative URL identities across refreshes
-and redirects. Resolving their base URLs and alternative-base recovery remain
-follow-up work.
+manifest URL, including when recovery is enabled. Static and dynamic manifests
+resolve relative base URLs against the URL the MPD was fetched from, after
+redirects. When the base URL is absolute, segment indexes keep the references
+relative to it and the fetcher resolves them for each request. A refresh that
+moves the base URL, for example through a redirect, therefore keeps the identity
+of every segment, and later requests use the new location.
+
+Recovery names each DASH source after its `BaseURL` text as the MPD declares it,
+resolved through the hierarchy but not against the manifest URL. An excluded
+base URL stays excluded when a refresh moves it, and the stream stays on the
+base URL it failed over to. If a refresh declares different base URLs, the
+ladder forgets the old ones and uses the first new one.
 Static presentations report their declared duration. Dynamic presentations
 report an infinite duration.
 

@@ -21,6 +21,7 @@ inline constexpr size_t kDefaultReadAheadBytes = 2097152;
 inline constexpr size_t kMinReadAheadBytes = 65536;
 inline constexpr size_t kMaxReadAheadBytes = 67108864;
 inline constexpr size_t kDefaultChunkBytes = 65536;
+inline constexpr size_t kRewindHoldBytes = kMaxReadAheadBytes;
 
 struct BufferedReaderOptions {
   size_t read_ahead_bytes = kDefaultReadAheadBytes;
@@ -43,6 +44,7 @@ class BufferedReader {
   void Close();
   void Release();
   void DeliverAvailableBytes();
+  void HoldForRewind(size_t max_bytes);
 
   [[nodiscard]] const DataSourceInfo& Info() const;
   [[nodiscard]] size_t BufferedBytes() const;
@@ -75,6 +77,9 @@ class BufferedReader {
   std::vector<uint8_t> buffer_;
   uint64_t buffer_start_ = 0;
   uint64_t cursor_ = 0;
+  uint64_t last_offset_ = 0;
+  size_t hold_bytes_ = 0;
+  bool held_ = false;
   std::optional<uint64_t> observed_end_;
   std::shared_ptr<ReadRequest> fetch_;
   std::optional<Pending> pending_;

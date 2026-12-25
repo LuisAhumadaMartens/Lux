@@ -1202,7 +1202,7 @@ TEST(TextSegmentPayloadTest, KeepsOneCopyOfACueRepeatedAcrossSegments) {
 }
 
 TEST(TextSegmentPayloadTest, KeepsCuesWhoseSegmentLocalIdentifiersCollide) {
-  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 4096);
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 65536);
   constexpr std::string_view segment =
       "WEBVTT\n\n00:00.500 --> 00:01.500\nagain\n\n"
       "00:02.000 --> 00:03.000\nafter\n";

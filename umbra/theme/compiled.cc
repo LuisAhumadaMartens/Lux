@@ -344,7 +344,9 @@ class CompiledFeed final : public ThemeFeed {
   CompiledFeed(CompiledTheme theme, std::map<std::string, std::string> chosen)
       : theme_(std::move(theme)),
         chosen_(std::move(chosen)),
-        layouts_(std::move(theme_.layouts)) {}
+        layouts_(std::move(theme_.layouts)) {
+    bodies_.at(static_cast<size_t>(ThemeSection::kFonts)) = theme_.fonts;
+  }
 
   bool Select(Palette palette, const Contexts& contexts,
               std::vector<Diagnostic>& diagnostics) override {
@@ -445,7 +447,7 @@ std::optional<CompiledTheme> ReadCompiledTheme(
   if (reader.Bytes(kCompiledMagic.size()) != kCompiledMagic ||
       reader.Number() != kCompiledFormat ||
       reader.Number() != static_cast<std::uint32_t>(kProjectionSchema) ||
-      reader.Number() != kThemeSectionCount) {
+      reader.Number() != kResolvedSectionCount) {
     return std::nullopt;
   }
   CompiledTheme theme;
@@ -482,6 +484,12 @@ std::optional<CompiledTheme> ReadCompiledTheme(
       if (body >= theme.bodies.size()) {
         return std::nullopt;
       }
+    }
+  }
+  if (!reader.Done()) {
+    theme.fonts = reader.Text();
+    if (theme.fonts.empty() || theme.fonts.size() > kMaxCompiledBodyBytes) {
+      return std::nullopt;
     }
   }
   if (!reader.Ok() || !reader.Done()) {

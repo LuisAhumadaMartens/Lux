@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -375,6 +376,26 @@ TEST(FlacTest, StreamInfoAloneParsesTheSameValues) {
   ASSERT_TRUE(direct.ok());
   ASSERT_TRUE(boxed.ok());
   EXPECT_EQ(*direct, *boxed);
+}
+
+TEST(FlacTest, FindsStreamInfoInEveryContainerForm) {
+  const std::vector<std::uint8_t> dfla = FromHex(test_data::kDfLa);
+  const std::vector<std::uint8_t> block(dfla.begin() + 8, dfla.begin() + 42);
+  std::vector<std::uint8_t> header = {'f', 'L', 'a', 'C', 0x00, 0x00, 0x00, 34};
+  header.insert(header.end(), block.begin(), block.end());
+  header.insert(header.end(), {0x84, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00});
+  for (const std::vector<std::uint8_t>& config : {block, dfla, header}) {
+    const absl::StatusOr<Bytes> found = FindFlacStreamInfo(config);
+    ASSERT_TRUE(found.ok()) << found.status();
+    EXPECT_TRUE(std::ranges::equal(*found, block));
+  }
+  for (std::size_t length = 0; length < 42; ++length) {
+    EXPECT_FALSE(FindFlacStreamInfo(Bytes(header).first(length)).ok())
+        << length;
+  }
+  header[4] = 0x84;
+  EXPECT_EQ(FindFlacStreamInfo(header).status().code(),
+            absl::StatusCode::kDataLoss);
 }
 
 TEST(FlacTest, RejectsInvalidStreamInfo) {
