@@ -57,6 +57,9 @@ class RecordingSink final : public SampleSink {
   }
   void OnDurationChanged(penumbra::MediaTime value) override {
     duration = value;
+    if (on_duration_changed) {
+      on_duration_changed();
+    }
   }
   void OnSeekableRangeChanged(std::optional<SeekableRange> range) override {
     seekable_range = range;
@@ -82,6 +85,9 @@ class RecordingSink final : public SampleSink {
     if (!first_sample.has_value() && !values.empty()) {
       first_sample = std::move(values.front());
     }
+    if (on_samples) {
+      std::exchange(on_samples, nullptr)();
+    }
   }
   void OnEndOfStream(penumbra::SeekTicket ticket, uint32_t track_id) override {
     static_cast<void>(ticket);
@@ -96,6 +102,8 @@ class RecordingSink final : public SampleSink {
   }
 
   std::function<void()> on_source_error;
+  std::function<void()> on_duration_changed;
+  std::function<void()> on_samples;
   std::optional<SourceDescription> description;
   std::optional<base::ErrorDetail> error;
   std::optional<penumbra::EncodedSample> first_sample;
@@ -329,6 +337,35 @@ TEST_F(ProgressiveSourceTest, ReportsRawAudioDurationRefinementsAfterOpening) {
   EXPECT_EQ(sink->duration, exact);
   ASSERT_TRUE(sink->seekable_range.has_value());
   EXPECT_EQ(sink->seekable_range->end, exact);
+}
+
+TEST_F(ProgressiveSourceTest, KeepsTheRequestsOfASeekMadeDuringADelivery) {
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      Fixture("progressive_faststart.mp4"), true, true, runner_);
+  auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+  ASSERT_TRUE(created.ok());
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([raw = source.get(), sink] { raw->Open(sink); }));
+  Run();
+  ASSERT_TRUE(sink->description.has_value());
+  const uint32_t id = sink->description->streams.front().info.track_id;
+  size_t before_seek = 0;
+  sink->on_samples = [raw = source.get(), recorded = sink.get(), id,
+                      &before_seek] {
+    before_seek = recorded->samples;
+    raw->Seek(2, penumbra::MediaTime::Zero());
+    raw->RequestSamples(2, id, 5);
+  };
+
+  ASSERT_TRUE(runner_->PostTask(
+      [raw = source.get(), id] { raw->RequestSamples(1, id, 3); }));
+  Run();
+
+  EXPECT_FALSE(sink->error.has_value());
+  EXPECT_GT(before_seek, 0U);
+  EXPECT_EQ(sink->samples - before_seek, 5U);
 }
 
 TEST_F(ProgressiveSourceTest, ATruncatedFileFailsWithFatalMediaCorruption) {
@@ -729,7 +766,7 @@ TEST_F(ProgressiveSeekResolutionTest,
 }
 
 TEST_F(ProgressiveSeekResolutionTest, ErrorObserverCanReleaseUnindexedSource) {
-  auto source = OpenBytes(Fixture("abr_baseline_160x90.mp4"));
+  auto source = OpenBytes(Fixture("abr_baseline_160x90.mp4"), 1000, false);
   ASSERT_NE(source, nullptr);
   sink_->on_source_error = [&source] { source.reset(); };
   ASSERT_TRUE(runner_->PostTask([&source] {
@@ -738,6 +775,80 @@ TEST_F(ProgressiveSeekResolutionTest, ErrorObserverCanReleaseUnindexedSource) {
   Run();
   EXPECT_TRUE(sink_->error.has_value());
   EXPECT_EQ(source, nullptr);
+}
+
+TEST_F(ProgressiveSeekResolutionTest,
+       PublishesTheLastSampleEndAsAnUnstatedDuration) {
+  auto source = OpenBytes(Fixture("abr_baseline_160x90.mp4"));
+  ASSERT_NE(source, nullptr);
+  EXPECT_FALSE(sink_->description->duration.is_finite());
+  EXPECT_FALSE(sink_->description->seekable_range.has_value());
+  EXPECT_EQ(sink_->duration, Millis(8000));
+  ASSERT_TRUE(sink_->seekable_range.has_value());
+  EXPECT_EQ(sink_->seekable_range->start, Millis(0));
+  EXPECT_EQ(sink_->seekable_range->end, Millis(8000));
+}
+
+TEST_F(ProgressiveSeekResolutionTest,
+       ASourceThatCannotSeekGetsADurationButNoSeekableRange) {
+  auto source = OpenBytes(Fixture("abr_baseline_160x90.mp4"), 1000, false);
+  ASSERT_NE(source, nullptr);
+  EXPECT_EQ(sink_->duration, Millis(8000));
+  EXPECT_FALSE(sink_->seekable_range.has_value());
+}
+
+TEST_F(ProgressiveSeekResolutionTest,
+       ADurationListenerCanCloseTheSourceAtTheEnd) {
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      Fixture("abr_baseline_160x90.mp4"), true, true, runner_);
+  auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+  ASSERT_TRUE(created.ok());
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  sink->on_duration_changed = [&source] { source->Close(); };
+  ASSERT_TRUE(
+      runner_->PostTask([raw = source.get(), sink] { raw->Open(sink); }));
+  Run();
+  ASSERT_TRUE(sink->description.has_value());
+  const uint32_t id = sink->description->streams.front().info.track_id;
+  ASSERT_TRUE(runner_->PostTask(
+      [raw = source.get(), id] { raw->RequestSamples(1, id, 1000); }));
+  Run();
+  EXPECT_EQ(sink->duration, Millis(8000));
+  EXPECT_EQ(sink->eos, 0U);
+  EXPECT_FALSE(sink->seekable_range.has_value());
+  EXPECT_FALSE(sink->error.has_value());
+}
+
+TEST_F(ProgressiveSeekResolutionTest, LeavesAStatedDurationAlone) {
+  auto source = OpenBytes(Fixture("progressive_faststart.mp4"));
+  ASSERT_NE(source, nullptr);
+  EXPECT_TRUE(sink_->description->duration.is_finite());
+  EXPECT_GT(sink_->eos, 0U);
+  EXPECT_FALSE(sink_->duration.is_finite());
+  EXPECT_FALSE(sink_->seekable_range.has_value());
+}
+
+TEST_F(ProgressiveSeekResolutionTest,
+       SeeksAFragmentedFileWithoutAnIndexFromAKeyFrame) {
+  auto source = OpenBytes(Fixture("abr_baseline_160x90.mp4"));
+  ASSERT_NE(source, nullptr);
+  const uint32_t id = sink_->description->streams.front().info.track_id;
+  sink_->first_sample.reset();
+  ASSERT_TRUE(runner_->PostTask([raw = source.get(), id] {
+    raw->Seek(2, penumbra::MediaTime::FromMilliseconds(5000));
+    raw->RequestSamples(2, id, 1);
+  }));
+  Run();
+
+  ASSERT_FALSE(sink_->error.has_value());
+  ASSERT_TRUE(sink_->first_sample.has_value());
+  EXPECT_TRUE(sink_->first_sample->key_frame);
+  const auto pts = penumbra::ToMediaTime(sink_->first_sample->pts,
+                                         penumbra::Rounding::kDown);
+  ASSERT_TRUE(pts.has_value());
+  EXPECT_LE(*pts, Millis(5000));
+  EXPECT_GE(*pts, Millis(3000));
 }
 
 class TransportStreamScanTest : public ProgressiveSeekResolutionTest {
@@ -1720,6 +1831,23 @@ TEST_F(ProgressivePlaybackTest, ATruncatedSourceEndsInAnErrorAndNeverStalls) {
 
 TEST_F(ProgressivePlaybackTest, DeliversEveryFaststartSampleToPort) {
   PlayAndCount("progressive_faststart.mp4", 50, 88);
+}
+
+TEST_F(ProgressivePlaybackTest,
+       AnUnindexedFragmentedFileGainsADurationAndSeeksBackToTheStart) {
+  PlayAndCount("abr_baseline_160x90.mp4", 200, 0);
+  ASSERT_TRUE(control_
+                  ->PostTask(
+                      [this] {
+                        EXPECT_EQ(machine_->GetDuration(),
+                                  penumbra::MediaTime::FromMilliseconds(8000));
+                        EXPECT_TRUE(
+                            machine_->Seek(penumbra::MediaTime::Zero()).ok());
+                      },
+                      absl::ZeroDuration())
+                  .ok());
+  Run();
+  EXPECT_FALSE(machine_->GetError().has_value());
 }
 
 TEST_F(ProgressivePlaybackTest, DeliversEveryTrailingMoovSampleToPort) {

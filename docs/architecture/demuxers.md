@@ -200,8 +200,12 @@ CMAF segments arrive as `styp`, optional `sidx`, `moof` and `mdat`, without `moo
 - **`sidx`** builds the seek map. The anchor is the end of the box plus `first_offset`, and each reference adds its
   size and duration. References to another `sidx` (hierarchical indexes) are entries too, and the nested index
   replaces them when it is parsed. Only the first reference id that matches a track is used. The map duration is
-  the end of the last reference. Without a `sidx`, a fragmented file with an empty `moov` reports a map that is not
-  seekable, and the HLS and DASH layers seek by segment.
+  the end of the last reference.
+- **No `sidx`:** a fragmented file read from a seekable source indexes its own fragments. The map starts with one
+  point at the end of `moov` for time zero, and each `moof` adds a point as it is parsed, if it states its decode
+  time and its reference track starts on a sync sample. A seek past the indexed part starts at the last point and
+  reads forward. The points carry no verified access time, so a fast seek behaves as an accurate one. The HLS and
+  DASH layers read segments from a source that cannot seek, get a map with no points, and seek by segment.
 - **`emsg`** and **`prft`** are described above and reach the output as timed metadata and a producer reference.
 
 ### Timestamps
@@ -238,8 +242,8 @@ For a progressive file `SeekPointFor(t)` finds, in the reference track (the firs
 the last sync sample whose `pts` is at or before `t`, and returns its time rounded up to a microsecond so that the
 point converts back to the same sample. The byte offset is the smallest offset any track needs. `Seek` repositions
 every track at the sync sample at or before the time, so audio starts slightly earlier than video and the pipeline
-drops what it does not need. For a fragmented file the point is a fragment start from the `sidx`, and `Seek`
-returns that offset.
+drops what it does not need. For a fragmented file the point is a fragment start from the `sidx` or from the
+fragments already read, and `Seek` returns that offset.
 
 ## ADTS, MPEG audio and ID3
 

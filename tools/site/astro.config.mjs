@@ -1,4 +1,5 @@
 import { unified } from '@astrojs/markdown-remark';
+import sitemap from '@astrojs/sitemap';
 import starlight from '@astrojs/starlight';
 import { defineConfig, passthroughImageService } from 'astro/config';
 import rehypeMermaid from 'rehype-mermaid';
@@ -6,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { generateWebIcons } from './scripts/generate-brand-icons.mjs';
 import { sidebar } from './src/docs.mjs';
 import { remarkRepositoryLinks } from './src/remark-repository-links.mjs';
-import { repository, repositoryBranch, siteLanguage, sitePath, siteUrl } from './src/site.mjs';
+import { hiddenPages, repository, repositoryBranch, siteLanguage, sitePath, siteUrl } from './src/site.mjs';
 
 export default defineConfig({
   site: siteUrl.href,
@@ -20,6 +21,7 @@ export default defineConfig({
     }),
   },
   integrations: [
+    sitemap({ filter: (page) => !hiddenPages.some((path) => new URL(page).pathname.endsWith(path)) }),
     starlight({
       title: 'Lux',
       description: 'A portable media player engine with an HTMLMediaElement-shaped API on every platform.',
