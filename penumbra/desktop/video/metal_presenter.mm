@@ -227,6 +227,7 @@ struct FlightGate {
   std::condition_variable changed;
   int in_flight = 0;
   int64_t completed_gpu_ns = 0;
+  int64_t failed_command_buffers = 0;
 };
 
 struct BoundFrame {
@@ -748,6 +749,7 @@ class MetalPresenter::Impl {
   [[nodiscard]] PresentFeedbackCounters FeedbackCounters() const { return feedback_->Counters(); }
   void WaitIdle();
   [[nodiscard]] int64_t CompletedGpuTimeNs() const;
+  [[nodiscard]] int64_t FailedCommandBuffers() const;
 
  private:
   explicit Impl(const MetalPresenterOptions& options);
@@ -1390,6 +1392,11 @@ int64_t MetalPresenter::Impl::CompletedGpuTimeNs() const {
   return gate_->completed_gpu_ns;
 }
 
+int64_t MetalPresenter::Impl::FailedCommandBuffers() const {
+  const std::scoped_lock lock(gate_->mutex);
+  return gate_->failed_command_buffers;
+}
+
 void MetalPresenter::Impl::WaitIdle() {
   std::unique_lock<std::mutex> lock(gate_->mutex);
   gate_->changed.wait(lock, [this] { return gate_->in_flight == 0; });
@@ -2004,6 +2011,9 @@ void MetalPresenter::Impl::Commit(id<MTLCommandBuffer> commands) {
       const std::scoped_lock lock(gate->mutex);
       --gate->in_flight;
       gate->completed_gpu_ns += gpu_ns;
+      if (finished.status == MTLCommandBufferStatusError) {
+        ++gate->failed_command_buffers;
+      }
     }
     gate->changed.notify_all();
   }];
@@ -2356,6 +2366,8 @@ std::vector<MetalBoundPlane> MetalPresenter::BoundPlanes() const { return impl_-
 void MetalPresenter::WaitIdle() { impl_->WaitIdle(); }
 
 int64_t MetalPresenter::CompletedGpuTimeNs() const { return impl_->CompletedGpuTimeNs(); }
+
+int64_t MetalPresenter::FailedCommandBuffers() const { return impl_->FailedCommandBuffers(); }
 
 PresentFeedbackCounters MetalPresenter::FeedbackCounters() const {
   return impl_->FeedbackCounters();
