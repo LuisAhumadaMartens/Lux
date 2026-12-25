@@ -345,11 +345,13 @@ def check_rendition_switch(origin, evidence):
 
 def check_bandwidth_step(origin, evidence):
     problems = []
-    renditions = [event["index"] for event in evidence
-                  if event["kind"] == "rendition"]
+    switches = [event for event in evidence if event["kind"] == "rendition"]
+    renditions = [event["index"] for event in switches]
     if renditions != STEP_RENDITIONS:
+        first = next((event["t"] for event in evidence if "t" in event), 0)
+        times = [round((event["t"] - first) / 1e9, 1) for event in switches]
         problems.append(f"expected renditions {STEP_RENDITIONS} on screen, "
-                        f"saw {renditions}")
+                        f"saw {renditions} at {times} s")
     playing = next((position for position, event in enumerate(evidence)
                     if event.get("event") == "playing"), None)
     if playing is None:
