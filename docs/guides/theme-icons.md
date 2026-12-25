@@ -49,7 +49,7 @@ the table is `theme.icon.unknown`.
 An icon is one SVG file with a `viewBox`. Draw it on a 24 by 24 grid so that it lines up with the icons you do not
 replace.
 
-| Allowed | |
+| Allowed | Names |
 |---------|---|
 | Elements | `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath` |
 | Fill | `fill`, `fill-rule`, `fill-opacity`, `opacity` |

@@ -29,6 +29,7 @@ STEPS = {
     "faint.json": ("merge", "dusk-faint"),
 }
 REJECTED = {"dusk-faint": "theme.contrast.error"}
+CMAKE_DEFINITIONS = {"LUX_BUILD_TESTS", "LUX_THEMES"}
 tool = None
 
 
@@ -42,6 +43,13 @@ def merge(target, changes):
             merge(target[key], value)
         else:
             target[key] = value
+
+
+def preset_names(kind):
+    presets = json.loads(
+        (ROOT / "CMakePresets.json").read_text(encoding="utf-8"))
+    return {preset["name"] for preset in presets[kind]
+            if not preset.get("hidden")}
 
 
 def merge_manifest(folder, changes):
@@ -67,6 +75,9 @@ class ThemeDesignGuideTest(unittest.TestCase):
         if words[:2] == ["cp", "-R"]:
             shutil.copytree(self.work / words[2], self.work / words[3])
             return
+        if words[0] == "cmake":
+            self.run_cmake(words[1:])
+            return
         self.assertEqual(words[0], "lux-theme", command)
         result = self.lux_theme(*words[1:])
         rule = REJECTED.get(words[-1])
@@ -80,6 +91,39 @@ class ThemeDesignGuideTest(unittest.TestCase):
             self.assertTrue(json.loads(result.stdout)["ok"])
         if words[1] == "pack":
             self.assertRegex(result.stdout, r"sha256:[0-9a-f]{64}")
+        if words[1] == "compile":
+            self.assertTrue(
+                (self.work / words[words.index("-o") + 1]).is_file())
+
+    def run_cmake(self, words):
+        if words[0] == "--build":
+            self.assertEqual(words[1], "--preset")
+            self.assertIn(words[2], preset_names("buildPresets"))
+            return
+        self.assertEqual(words[0], "--preset")
+        self.assertIn(words[1], preset_names("configurePresets"))
+        definitions = dict(word.removeprefix("-D").split("=", 1)
+                           for word in words[2:])
+        self.assertLessEqual(set(definitions), CMAKE_DEFINITIONS)
+        self.embed(definitions["LUX_THEMES"].split(";"))
+
+    def embed(self, folders):
+        identifiers = []
+        for position, folder in enumerate(folders):
+            official = ROOT / f"{folder}.luxc"
+            if folder.startswith("themes/"):
+                self.assertTrue(official.is_file(), folder)
+                manifest = ROOT / folder / "theme.json"
+            else:
+                result = self.lux_theme(
+                    "compile", "-o", f"embedded-{position}.luxc", folder)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                manifest = self.work / folder / "theme.json"
+            identifiers.append(
+                json.loads(manifest.read_text(encoding="utf-8"))["id"])
+        self.assertEqual(len(set(identifiers)), len(identifiers))
+        self.assertEqual(identifiers[0], "com.example.theme.dusk")
+        self.embedded = identifiers
 
     def apply(self, name):
         action, place = STEPS[name]
@@ -113,21 +157,24 @@ class ThemeDesignGuideTest(unittest.TestCase):
             sorted(path.name for path in (ROOT / EXAMPLES).iterdir()),
             sorted(STEPS))
         self.assertGreater(commands, 0)
+        self.assertEqual(self.embedded,
+                         ["com.example.theme.dusk", "cat.lux.theme.classic"])
         bundle = (self.work / "dusk.lux").read_text(encoding="utf-8")
         for expected in ("com.example.theme.dusk", "one_row",
                          "tokens/accent-amber.tokens.json"):
             self.assertIn(expected, bundle)
 
-    def test_only_the_default_option_value_is_checked_for_contrast(self):
+    def test_only_compiling_checks_every_option_value_for_contrast(self):
         self.follow_guide()
         theme = self.work / "dusk"
         shutil.copyfile(ROOT / EXAMPLES / "faint-time.tokens.json",
                         theme / "tokens/accent-amber.tokens.json")
         self.assertEqual(self.lux_theme("check", "dusk").returncode, 0)
-        merge_manifest(theme, {"options": {"accent": {"default": "amber"}}})
-        result = self.lux_theme("check", "dusk")
+        result = self.lux_theme("compile", "-o", "faint.luxc", "dusk")
         self.assertEqual(result.returncode, 1)
         self.assertIn("error [theme.contrast.error]", result.stderr)
+        self.assertIn("options [accent=amber]", result.stderr)
+        self.assertFalse((self.work / "faint.luxc").exists())
 
 
 if __name__ == "__main__":

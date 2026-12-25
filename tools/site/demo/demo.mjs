@@ -43,6 +43,7 @@ export async function startDemo({
   history,
   storage = null,
   presets,
+  themes,
   loadEngine,
   probeOutputPath,
 }) {
@@ -58,6 +59,7 @@ export async function startDemo({
   const copyButton = part("copy-link");
   const settingsRoot = part("settings");
   const player = part("player");
+  const themeSelect = part("theme-select");
 
   const requested = readSelection(location.search);
   const model = new SettingsModel({ storage, hash: location.hash });
@@ -67,6 +69,34 @@ export async function startDemo({
   const extras = {};
   let engine = null;
   let forcedOutputPath = null;
+
+  const themeChoice = () => JSON.stringify([model.get("ui.theme.id"), model.get("ui.theme.options")]);
+  let drawnTheme = themeChoice();
+
+  function showThemeChoice() {
+    themeSelect.value = model.get("ui.theme.id") || themes[0].id;
+  }
+
+  function redrawForTheme() {
+    const wanted = themeChoice();
+    if (wanted === drawnTheme) {
+      return false;
+    }
+    drawnTheme = wanted;
+    player.uiFactory = player.uiFactory;
+    return true;
+  }
+
+  themeSelect.append(...themes.map((theme) => make(document, "option", { value: theme.id, text: theme.name })));
+  showThemeChoice();
+  themeSelect.addEventListener("change", () => {
+    const id = themeSelect.value;
+    if (id === themes[0].id) {
+      model.reset("ui.theme.id");
+    } else {
+      model.set("ui.theme.id", id);
+    }
+  });
 
   function updateStats() {
     player.statsExtras = { ...extras };
@@ -219,7 +249,10 @@ export async function startDemo({
   });
 
   model.subscribe(() => {
-    forcedOutputPath = null;
+    if (!redrawForTheme()) {
+      forcedOutputPath = null;
+    }
+    showThemeChoice();
     updatePermalink();
   });
 

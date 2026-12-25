@@ -10,6 +10,7 @@ import { validateSection } from "./lux_ui_schema.mjs";
 
 const { default: createModule } = await import(pathToFileURL(process.argv[2]));
 const module = await createModule();
+const runtimeThemeLoader = process.argv[3] === "1";
 assert.doesNotThrow(() => module._lux_web_codec_event(1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0));
 assert.doesNotThrow(() => module._lux_web_canvas_event(1, 0, 0, 0));
 const baseline = LuxPlayer.instances.size;
@@ -532,7 +533,7 @@ assert.equal(LuxPlayer.instances.size, baseline);
   assert.equal(refused.operation, "registration");
   assert.equal(refused.registered, false);
   assert.equal(refused.applied, false);
-  assert.deepEqual(refused.diagnostics.map(({ severity, rule }) => [severity, rule]), [["error", "theme.registry.unavailable"]]);
+  assert.deepEqual(refused.diagnostics.map(({ severity, rule }) => [severity, rule]), [["error", runtimeThemeLoader ? "theme.registry.digest" : "theme.registry.unavailable"]]);
   assert.deepEqual(player.getThemeReport(), refused);
   assert.throws(() => player.registerTheme(new Uint8Array(0)), { status: 1 });
   const ui = LuxUi.create(player, { layout: "desktop", drawsThemeLayout: true, requestFrame: null });

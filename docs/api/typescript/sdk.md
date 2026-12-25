@@ -905,7 +905,7 @@ Version of the bundle, or an empty string when the bundle could not be read. Pre
 
 ## `LuxThemeReport.applied`
 
-Whether the player's UI now draws the theme. A selection that fails keeps the theme that was drawn before.
+Whether this operation attached the theme to the player's UI. A selection that fails keeps the theme that was drawn before, and a refused registration reports false even when an earlier bundle of the same identifier is still drawn.
 
 ## `LuxThemeReport.id`
 
@@ -929,7 +929,7 @@ Lets the bundle replace a registered theme of a higher version.
 
 ## `LuxThemeRegistrationOptions.allowPublisherChange`
 
-Lets the bundle replace a theme of the build or of another publisher under the same identifier.
+Lets the bundle replace a theme of the build under the same identifier. Bundles are not signed yet, so one registered bundle may replace another without this choice.
 
 ## `LuxMediaError`
 

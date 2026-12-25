@@ -89,11 +89,11 @@ class EvidenceOutput {
       return nullptr;
     }
     return [this](std::string_view line) {
-      file_ << line << '\n';
+      Write(line);
       if (!started_) {
         started_ = true;
         for (const std::string& pending : pending_) {
-          file_ << pending << '\n';
+          Write(pending);
         }
         pending_.clear();
       }
@@ -107,7 +107,7 @@ class EvidenceOutput {
       return;
     }
     if (started_) {
-      file_ << line << '\n';
+      Write(line);
     } else {
       pending_.push_back(std::move(line));
     }
@@ -117,7 +117,6 @@ class EvidenceOutput {
     if (!file_.is_open()) {
       return exit_code;
     }
-    file_.flush();
     if (Check()) {
       return exit_code;
     }
@@ -125,6 +124,8 @@ class EvidenceOutput {
   }
 
  private:
+  void Write(std::string_view line) { file_ << line << '\n' << std::flush; }
+
   [[nodiscard]] bool Check() const {
     if (file_) {
       return true;

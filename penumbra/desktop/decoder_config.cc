@@ -24,7 +24,6 @@ namespace penumbra::desktop {
 namespace {
 
 constexpr std::string_view kOpusHeadMagic = "OpusHead";
-constexpr size_t kDfLaStreamInfoOffset = 8;
 constexpr int64_t kLevelDimensionFactor = 8;
 
 bool StartsWith(std::span<const uint8_t> bytes, std::string_view prefix) {
@@ -74,19 +73,11 @@ absl::StatusOr<std::vector<uint8_t>> OpusHeadFrom(
 
 absl::StatusOr<std::vector<uint8_t>> FlacStreamInfoFrom(
     std::span<const uint8_t> config) {
-  if (config.size() == umbra::codec::kFlacStreamInfoSize) {
-    auto parsed = umbra::codec::ParseFlacStreamInfo(config);
-    if (!parsed.ok()) {
-      return parsed.status();
-    }
-    return std::vector<uint8_t>(config.begin(), config.end());
+  auto block = umbra::codec::FindFlacStreamInfo(config);
+  if (!block.ok()) {
+    return block.status();
   }
-  auto parsed = umbra::codec::ParseDfLa(config);
-  if (!parsed.ok()) {
-    return parsed.status();
-  }
-  const auto begin = config.begin() + kDfLaStreamInfoOffset;
-  return std::vector<uint8_t>(begin, begin + umbra::codec::kFlacStreamInfoSize);
+  return std::vector<uint8_t>(block->begin(), block->end());
 }
 
 }

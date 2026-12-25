@@ -27,6 +27,7 @@ export class ThemeLayout {
   #slots = [];
   #parked;
   #combinedTime = true;
+  #timeInSecondary = false;
 
   constructor({ element, hosts, fixed }) {
     this.#element = element;
@@ -43,6 +44,10 @@ export class ThemeLayout {
     return this.#combinedTime;
   }
 
+  get timeInSecondary() {
+    return this.#timeInSecondary;
+  }
+
   region(name) {
     return this.#regions.get(name) ?? null;
   }
@@ -57,6 +62,7 @@ export class ThemeLayout {
     this.#key = key;
     const present = new Set(regions.flatMap((region) => region.rows.flat().map((item) => item.item)));
     this.#combinedTime = !present.has("time_primary") || !present.has("time_secondary");
+    this.#timeInSecondary = !present.has("time_primary") && present.has("time_secondary");
     for (const name of REGIONS) {
       const region = regions.find((candidate) => candidate.region === name);
       if (region === undefined) {
@@ -165,5 +171,6 @@ export class ThemeLayout {
     this.#slots = [];
     this.#key = null;
     this.#combinedTime = true;
+    this.#timeInSecondary = false;
   }
 }
