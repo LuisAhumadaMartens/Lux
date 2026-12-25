@@ -2,7 +2,10 @@ import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { chromium } from 'playwright';
+
+const { chromium } = process.env.LUX_PLAYWRIGHT_PATH
+  ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
+  : await import('playwright');
 
 const brand = new URL('../../../brand/', import.meta.url);
 const background = '#10131A';
@@ -28,7 +31,7 @@ function json(root, name, data) {
   return output(root, name, JSON.stringify(data, null, 2) + '\n');
 }
 
-async function withPage(run) {
+export async function withPage(run) {
   const browser = await chromium.launch();
   try {
     return await run(await browser.newPage());
@@ -132,7 +135,7 @@ ${paths.join('\n')}
 `;
 }
 
-async function androidIcons(page, root) {
+export async function androidIcons(page, root) {
   const res = join(root, 'android/res');
   const listingIcon = await page.evaluate(async svg => {
     const canvas = document.createElement('canvas');
