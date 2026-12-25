@@ -6,9 +6,13 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <optional>
+#include <string>
 #include <utility>
 
+#include "penumbra/desktop/video/ambient_filter.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/media_time.h"
@@ -122,6 +126,12 @@ AmbientBox FindAmbientBox(PixelSize frame, Rational sample_aspect_ratio,
   return result;
 }
 
+bool PlatformProfileSavesPower(const std::filesystem::path& profile) {
+  std::ifstream input(profile);
+  std::string name;
+  return static_cast<bool>(input >> name) && name == "low-power";
+}
+
 AmbientFill::AmbientFill(AmbientFillOptions options)
     : options_(std::move(options)) {
   if (!options_.conditions) {
@@ -151,6 +161,12 @@ AmbientPlan AmbientFill::Advance(const AmbientPresentation& presentation) {
   if (MissedFrame(presentation)) {
     Disable();
     return {};
+  }
+  if (presentation.filter != filter_ ||
+      (FiltersAmbient(filter_) && presentation.colour != colour_)) {
+    filter_ = presentation.filter;
+    colour_ = presentation.colour;
+    stale_ = true;
   }
   if (presentation.new_frame) {
     stale_ = true;

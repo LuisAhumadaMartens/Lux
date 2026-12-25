@@ -20,6 +20,7 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/cord.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/str_split.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/media_time.h"
@@ -31,6 +32,7 @@
 #include "umbra/manifest/refresh.h"
 #include "umbra/manifest/segment_index.h"
 #include "umbra/source/cmcd.h"
+#include "umbra/source/url.h"
 
 namespace umbra::manifest {
 namespace {
@@ -44,6 +46,7 @@ constexpr std::string_view kRfc3339Full = "%Y-%m-%dT%H:%M:%E*S%Ez";
 constexpr std::string_view kCmcdErrorPayload =
     "type.lux.dev/dash-refresh-cmcd-error";
 constexpr std::int64_t kNtpUnixEpoch = 2'208'988'800;
+constexpr std::size_t kMaxTimingEntries = 16;
 
 std::optional<absl::Time> ParseTime(std::string_view text) {
   absl::Time result;
@@ -200,6 +203,34 @@ struct TimingEntry {
   std::string value;
 };
 
+std::string ResolveTimingUrl(std::string_view base_url, std::string_view url) {
+  const auto reference = source::UrlReference::Parse(url);
+  if (reference.ok() && !reference->is_absolute()) {
+    const auto resolved = source::ResolveReference(base_url, url);
+    if (resolved.ok()) {
+      return resolved->ToString();
+    }
+  }
+  return std::string(url);
+}
+
+void AddTimingEntries(std::vector<TimingEntry>& entries,
+                      const DashUtcTiming& timing, std::string_view base_url) {
+  const std::string_view scheme = timing.scheme_id_uri;
+  if (scheme != kXsDate && scheme != kIso && scheme != kHead &&
+      scheme != kNtp) {
+    entries.push_back({timing.scheme_id_uri, timing.value});
+    return;
+  }
+  for (const std::string_view url : absl::StrSplit(
+           timing.value, absl::ByAnyChar(" \t\r\n"), absl::SkipEmpty())) {
+    if (entries.size() >= kMaxTimingEntries) {
+      return;
+    }
+    entries.push_back({timing.scheme_id_uri, ResolveTimingUrl(base_url, url)});
+  }
+}
+
 class TimingOperation;
 
 class TimingReceiver final : public penumbra::HttpTransportCallbacks {
@@ -272,11 +303,12 @@ class TimingOperation final
       return;
     }
     response_seen_ = true;
+    response_time_ = wall_clock_();
     if (method_ == penumbra::HttpMethod::kHead) {
       const std::optional<absl::Time> server =
           ParseHttpDate(HeaderValue(head.headers, "date"));
       if (server.has_value()) {
-        Finish(*server - request_started_);
+        Finish(*server - response_time_);
       } else {
         TryNext();
       }
@@ -305,7 +337,7 @@ class TimingOperation final
       server = ParseTime(body);
     }
     if (server.has_value()) {
-      Finish(*server - request_started_);
+      Finish(*server - response_time_);
     } else {
       TryNext();
     }
@@ -363,7 +395,6 @@ class TimingOperation final
     request.request_class = penumbra::RequestClass::kManifest;
     request.priority = penumbra::RequestPriority::kHigh;
     request.connect_timeout = connect_timeout_;
-    request_started_ = wall_clock_();
     auto receiver = std::make_shared<TimingReceiver>(shared_from_this(),
                                                      attempt_generation_);
     SetReceiver(receiver);
@@ -401,7 +432,7 @@ class TimingOperation final
   std::size_t entry_index_ = 0;
   std::string scheme_;
   penumbra::HttpMethod method_ = penumbra::HttpMethod::kGet;
-  absl::Time request_started_;
+  absl::Time response_time_;
   bool response_seen_ = false;
   bool done_ = false;
   std::uint64_t attempt_generation_ = 0;
@@ -702,9 +733,14 @@ void ResolveDashUtcOffset(const Presentation& presentation,
   const bool reads_manifest =
       source == DashUtcSource::kAuto || source == DashUtcSource::kManifest;
   if (reads_manifest && presentation.dash_extension.has_value()) {
+    const std::vector<std::string>& base_urls =
+        presentation.dash_extension->base_urls;
+    const std::string timing_base =
+        base_urls.empty() ? manifest_url
+                          : ResolveTimingUrl(manifest_url, base_urls.front());
     for (const DashUtcTiming& timing :
          presentation.dash_extension->utc_timings) {
-      entries.push_back({timing.scheme_id_uri, timing.value});
+      AddTimingEntries(entries, timing, timing_base);
     }
   }
   if (source == DashUtcSource::kAuto && entries.empty() &&

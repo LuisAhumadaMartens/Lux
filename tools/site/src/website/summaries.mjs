@@ -67,6 +67,10 @@ export const summaries = {
     "Conecta una página al SDK de IMA para HTML5 y muestra anuncios insertados en el dispositivo. IMA solicita la etiqueta, reproduce los anuncios y avisa con eventos; la guía explica cómo coordinarlos con el contenido.",
     "Connecta una pàgina a l’SDK d’IMA per a HTML5 i mostra anuncis inserits al dispositiu. IMA sol·licita l’etiqueta, reprodueix els anuncis i avisa amb esdeveniments; la guia explica com coordinar-los amb el contingut."
   ],
+  "designing-a-theme": [
+    "Copia un diseño oficial y cambia sus colores, la disposición de los controles y los íconos. La guía explica cómo comprobar el contraste y empaquetarlo con lux-theme. Todavía ningún reproductor publicado carga tu diseño.",
+    "Copia un tema oficial i canvia’n els colors, la disposició dels controls i les icones. La guia explica com comprovar-ne el contrast i empaquetar-lo amb lux-theme. Encara cap reproductor publicat carrega el teu tema."
+  ],
   "theme-icons": [
     "Un diseño del reproductor puede reemplazar el dibujo de cada control de Lux. La guía explica qué íconos se pueden cambiar, qué SVG se acepta y cómo toma su color cada ícono.",
     "Un tema del reproductor pot substituir el dibuix de cada control de Lux. La guia explica quines icones es poden canviar, quin SVG s’accepta i com pren el color cada icona."

@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createMarkdownProcessor } from "@astrojs/markdown-remark";
 import { docsRoot, repositoryRoot } from "../docs.mjs";
-import { remarkRepositoryLinks } from "../remark-repository-links.mjs";
-import { repository, repositoryBranch, sitePath } from "../site.mjs";
+import { sitePath } from "../site.mjs";
 import { localeRoot, translator } from "./languages.mjs";
+import { markdown } from "./markdown.mjs";
 import { summaries } from "./summaries.mjs";
 
 export const groups = [
@@ -21,7 +20,7 @@ export const groups = [
     ["ads", "Ads"], ["ima-ads-web", "IMA ads on the web"], ["ima-dai-web", "IMA DAI on the web"], ["drm", "DRM"]
   ]],
   ["Player themes", [
-    ["theme-icons", "Theme icons"], ["theme-fonts", "Theme fonts"], ["animating-a-theme", "Animating a theme"],
+    ["designing-a-theme", "Design your own theme"], ["theme-icons", "Theme icons"], ["theme-fonts", "Theme fonts"], ["animating-a-theme", "Animating a theme"],
     ["signing-a-theme", "Signing a theme"]
   ]],
   ["Maintenance", [
@@ -39,15 +38,6 @@ function translateWeb(source, lang) {
     if (!blocks.has(key)) throw new Error("Missing web guide sample " + key);
     return blocks.get(key);
   });
-}
-
-let processor;
-function markdown() {
-  processor ??= createMarkdownProcessor({
-    syntaxHighlight: "prism",
-    remarkPlugins: [[remarkRepositoryLinks, { base: sitePath, repository, branch: repositoryBranch }]]
-  });
-  return processor;
 }
 
 export async function guides(lang) {
@@ -72,7 +62,8 @@ export async function guides(lang) {
       label: t(page.label),
       title: fallback ? t(page.label) : title,
       article,
-      headings: metadata.headings.filter(h => h.depth === 2)
+      headings: metadata.headings.filter(h => h.depth === 2),
+      description: fallback ? intro : metadata.frontmatter.description
     };
   }));
 }

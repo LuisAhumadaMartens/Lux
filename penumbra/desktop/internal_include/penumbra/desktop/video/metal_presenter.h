@@ -7,12 +7,14 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/desktop/video/ambient_fill.h"
+#include "penumbra/desktop/video/ambient_filter.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/present_feedback.h"
 #include "penumbra/desktop/video/presentation_timing.h"
@@ -84,6 +86,8 @@ class MetalPresenter final : public WindowPresenter {
   absl::StatusOr<RgbaImage> ReadbackTarget();
   absl::StatusOr<std::shared_ptr<const GpuSurfaceHandle>> CreateTestSurface(
       const DecodedVideoFrame& frame);
+  absl::StatusOr<RgbaImage> FilterImage(
+      const RgbaImage& input, std::span<const AmbientFilterPass> passes);
 
   [[nodiscard]] std::shared_ptr<MetalResourceCounters> Counters() const;
   [[nodiscard]] std::string DeviceName() const;
@@ -91,6 +95,7 @@ class MetalPresenter final : public WindowPresenter {
   [[nodiscard]] PresentFeedbackCounters FeedbackCounters() const;
   void WaitIdle();
   [[nodiscard]] int64_t CompletedGpuTimeNs() const;
+  [[nodiscard]] int64_t FailedCommandBuffers() const;
 
  private:
   class Impl;

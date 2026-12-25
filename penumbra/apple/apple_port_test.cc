@@ -23,6 +23,7 @@
 #include "gtest/gtest.h"
 #include "penumbra/apple/audio_session_attachment.h"
 #include "penumbra/apple/audio_session_controller.h"
+#include "penumbra/apple/capability_provider.h"
 #include "penumbra/apple/caption_preferences.h"
 #include "penumbra/apple/sample_buffer_session.h"
 #include "penumbra/interface/components.h"
@@ -372,6 +373,79 @@ TEST(ApplePortTest, RefusesEncryptedStreamsInCapabilityAnswers) {
   const auto answer = harness.port->QueryDecoding(request);
   ASSERT_TRUE(answer.ok());
   EXPECT_FALSE(answer->supported);
+}
+
+class SwitchableDisplayProbe final : public PlatformProbe {
+ public:
+  [[nodiscard]] bool IsHardwareDecodeSupported(CodecId codec) const override {
+    static_cast<void>(codec);
+    return true;
+  }
+  [[nodiscard]] DecodeSessionKind ProbeDecodeSession(
+      const StreamInfo& stream) const override {
+    static_cast<void>(stream);
+    return DecodeSessionKind::kHardware;
+  }
+  [[nodiscard]] int32_t MaximumOutputChannels() const override { return 2; }
+  [[nodiscard]] bool EligibleForHdrPlayback() const override { return hdr; }
+
+  bool hdr = false;
+};
+
+struct OutputChangeHarness {
+  OutputChangeHarness() {
+    ApplePortOptions options;
+    options.probe = probe;
+    options.transport = std::make_shared<FakeTransport>();
+    options.output_change_observer_factory =
+        [this](std::function<void()> callback) -> std::shared_ptr<void> {
+      changed = std::move(callback);
+      return registration;
+    };
+    auto created = CreateApplePort(std::move(options));
+    EXPECT_TRUE(created.ok()) << created.status();
+    port = *std::move(created);
+    request.stream =
+        LoadStream("h264_high_bframes.mp4", StreamType::kVideo, kVideo);
+    request.stream.codec = CodecId::kHevc;
+    request.stream.codec_string.clear();
+    request.hdr_format = "pq";
+  }
+
+  [[nodiscard]] bool Supported() const {
+    const auto answer = port->QueryDecoding(request);
+    EXPECT_TRUE(answer.ok()) << answer.status();
+    return answer.ok() && answer->supported;
+  }
+
+  std::shared_ptr<SwitchableDisplayProbe> probe =
+      std::make_shared<SwitchableDisplayProbe>();
+  std::shared_ptr<int> registration = std::make_shared<int>(0);
+  std::function<void()> changed;
+  CapabilityRequest request;
+  std::unique_ptr<Port> port;
+};
+
+TEST(ApplePortTest, AnswersAgainAfterTheOutputChanges) {
+  const OutputChangeHarness harness;
+  ASSERT_TRUE(harness.changed);
+  EXPECT_FALSE(harness.Supported());
+  harness.probe->hdr = true;
+  EXPECT_FALSE(harness.Supported());
+  harness.changed();
+  EXPECT_TRUE(harness.Supported());
+  harness.probe->hdr = false;
+  harness.changed();
+  EXPECT_FALSE(harness.Supported());
+}
+
+TEST(ApplePortTest, StopsObservingOutputChangesWithThePort) {
+  OutputChangeHarness harness;
+  ASSERT_EQ(harness.registration.use_count(), 2);
+  harness.port.reset();
+  EXPECT_EQ(harness.registration.use_count(), 1);
+  ASSERT_TRUE(harness.changed);
+  harness.changed();
 }
 
 bool ChangesInPlace(Harness& harness, const StreamConfig& from,

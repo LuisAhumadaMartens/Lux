@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <optional>
 
@@ -61,6 +62,9 @@ struct AmbientConditions {
 
 [[nodiscard]] AmbientConditions ReadSystemAmbientConditions();
 
+[[nodiscard]] bool PlatformProfileSavesPower(
+    const std::filesystem::path& profile);
+
 struct AmbientFillOptions {
   std::function<AmbientConditions()> conditions;
   std::function<int64_t()> clock_ns;
@@ -81,6 +85,8 @@ struct AmbientPresentation {
   MediaTime media_time = MediaTime::Unknown();
   Rational content_frame_rate;
   PixelSize box;
+  VideoFilterStack filter = {};
+  VideoColour colour = {};
 };
 
 struct AmbientPlan {
@@ -116,6 +122,8 @@ class AmbientFill {
   std::optional<size_t> newest_;
   int64_t sampled_ns_ = 0;
   int64_t fade_ns_ = 0;
+  VideoFilterStack filter_;
+  VideoColour colour_;
   MediaTime media_time_ = MediaTime::Unknown();
 };
 

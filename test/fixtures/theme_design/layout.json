@@ -1,0 +1,29 @@
+{
+  "layoutDefaults": {
+    "desktop": "one_row"
+  },
+  "layouts": {
+    "one_row": {
+      "description": "Every control in one row beside the scrubber.",
+      "classes": ["desktop"],
+      "slots": {
+        "leading": ["play_pause", "mute", "volume", "live"],
+        "trailing": ["settings", "fullscreen"]
+      },
+      "rest": "trailing",
+      "regions": {
+        "bottom": {
+          "surface": "band",
+          "rows": [
+            [
+              { "item": "slot", "slot": "leading" },
+              { "item": "progress", "grow": true },
+              { "item": "time_primary" },
+              { "item": "slot", "slot": "trailing" }
+            ]
+          ]
+        }
+      }
+    }
+  }
+}

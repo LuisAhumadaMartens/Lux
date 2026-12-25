@@ -97,6 +97,42 @@ captions.
 The element has no timer. The auto-hide, the spinner delay and the value-text sampling are timers inside the
 machine, and the element only draws what the next frame says.
 
+## Ambient fill
+
+With `ui.video.fill.mode` set to `ambient`, the element draws a copy of the picture that covers the box, behind the
+picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
+"Fill"). `web/ambient_fill.mjs` owns it. The default mode is `solid`, and then nothing is created and nothing runs.
+
+- The copy is a WebGL 2 canvas, the `ambient` part, whose longer side is at most 256 pixels. CSS scales it to the box.
+  Every intermediate texture fits in that working image.
+- The canvas has the standard sRGB range, so the copy is never brighter than SDR reference white, also for HDR
+  pictures.
+- A new sample is taken at most every 100 ms and cross-fades from the last one over 100 ms. The first sample fades in
+  from the fill colour over 200 ms. A paused picture is not sampled again.
+- On the native and MSE paths the source is the `<video>` element. On the WebCodecs path it is each decoded frame,
+  which the canvas presenter announces with a `luxframedrawn` event, and the presenter leaves the area around the
+  picture transparent while the copy shows.
+- The pass is skipped when the picture covers the box.
+- The `ui.video.fill.filter` stack is applied in the working image: first a `blur` with `radius_percent`, then every
+  other operation in list order in one final pass, with the rules of the
+  [port contract](port-contract.md#filter-stacks). The vignette and the noise are measured on the working image, and the
+  noise is a tile the element uploads once. A tint from a wider palette is converted to sRGB and clipped. A stack with a
+  registered effect draws its built-in fallback. A stack that is missing from the theme, has a blur in pixels or after
+  another operation, or holds an unknown operation draws the fill colour.
+- A new stack filters the last sample again and cross-fades to it, also while the picture is paused.
+
+The fill colour shows instead, from the next presentation and with every sample discarded, when any of these holds:
+
+- the media is protected: the video has media keys or has reported `encrypted` since it was last emptied;
+- the browser asks for reduced motion, reduced transparency, more contrast or forced colours, or
+  `ui.motion.reduce` is `always`;
+- the profile is `low_memory`, or it is `auto` and the device reports 1 GiB of memory or less;
+- the Compute Pressure API, where the browser has it, reports `serious` or `critical` processor pressure;
+- WebGL 2 is missing or its context is lost.
+
+A failed sample, such as a cross-origin picture, keeps the load solid. So does a dropped frame while the copy runs.
+Frames dropped within a second of the start, a seek or a change of page visibility are not counted.
+
 ## Fonts and the time display
 
 The element sets no `font-family`, so its text uses the font of the host page, which is the inherited font of
@@ -346,6 +382,15 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   colour or length, that every `var(--lux-…)` it uses is a generated token, that the icons are the shared icons, that
   every setting it reads is in the schema, that the element creates no timer and that it reads playback state only for
   the statistics overlay and its public getters.
+- `web/ambient_fill.test.mjs` (CTest `web_ambient_fill_test`) covers the working size and blur radius, the reading of
+  a filter stack, the sampling and fading schedule, every fallback condition and a protected load between clear ones,
+  with a fake clock and a fake renderer.
+- `tools/site/scripts/ambient-fill.browser.test.mjs` draws the fill with real WebGL over both outputs under
+  `default-src 'self'` and reads the composited pixels, in Chromium and WebKit in CI. `LUX_BROWSER` selects the engine.
+  It runs the colour pass against `test/fixtures/video_filter_vectors.json`, and it draws the letterbox of every
+  operation against `test/fixtures/video_filter_parity.json`, which the desktop presenters are held to as well
+  (`AmbientFilterParityTest`). The box in that file equals the working image, so the vignette and the noise land on the
+  same pixels in both.
 - `web/presentation.test.mjs` (CTest `web_presentation_test`) drives `PresentationController` against a fake document,
   frame and video: mode selection, scroll lock and restore, the orientation lock for each value and for phones and
   other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.

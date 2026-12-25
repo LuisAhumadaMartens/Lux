@@ -486,6 +486,57 @@ TEST_F(PlayerTest, FramesTheRendererDroppedReachTheStatistics) {
   EXPECT_EQ(*snapshot.dropped_frames.value, 9U);
 }
 
+TEST_F(PlayerTest, EveryNewlyDroppedFrameIsReportedAsLateVideo) {
+  Create();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  Preroll();
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  const auto reports = [this] {
+    std::uint64_t count = 0;
+    Do([&] {
+      count = internal::ReadPlaybackPressure(*player_).late_video_reports;
+    });
+    return count;
+  };
+  EXPECT_EQ(reports(), 0U);
+  Do([this] { Fake()->SetDroppedFrames(7); });
+  env_.FastForwardBy(absl::Milliseconds(250));
+  EXPECT_EQ(reports(), 1U);
+  env_.FastForwardBy(absl::Milliseconds(250));
+  EXPECT_EQ(reports(), 1U);
+  Do([this] { Fake()->SetDroppedFrames(9); });
+  env_.FastForwardBy(absl::Milliseconds(250));
+  EXPECT_EQ(reports(), 2U);
+}
+
+TEST_F(PlayerTest, MemoryPressureConstrainsMemoryUntilItClears) {
+  Create();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  const auto constrained = [this] {
+    bool value = false;
+    Do([&] {
+      value = internal::ReadPlaybackPressure(*player_).memory_constrained;
+    });
+    return value;
+  };
+  EXPECT_FALSE(constrained());
+  for (const auto pressure : {penumbra::MemoryPressure::kModerate,
+                              penumbra::MemoryPressure::kCritical}) {
+    Do([&] { ASSERT_TRUE(port_.SignalMemoryPressure(pressure).ok()); });
+    env_.FastForwardBy(absl::Milliseconds(1));
+    EXPECT_TRUE(constrained());
+    Do([&] {
+      ASSERT_TRUE(
+          port_.SignalMemoryPressure(penumbra::MemoryPressure::kNormal).ok());
+    });
+    env_.FastForwardBy(absl::Milliseconds(1));
+    EXPECT_FALSE(constrained());
+  }
+}
+
 TEST_F(PlayerTest, StatisticsAreIndependentAcrossPlayerInstances) {
   Create();
   settings::Store preview_settings(settings::GetRegistry(),
@@ -2594,13 +2645,8 @@ class DefaultAudioSinkFactoryReset final {
 class DefaultDesktopPlayerE2ETest
     : public ::testing::TestWithParam<const char*> {
  protected:
-  static void PlayFixtureToEnd(
-      const char* fixture_name, double playback_rate,
-      bool preserves_pitch = true,
-      const std::vector<std::string>& trace_categories = {}) {
-    umbra::base::TestTaskEnvironment environment;
-    const auto runner = environment.CreateSequencedTaskRunner(
-        umbra::base::TaskPriority::kControl);
+  static PlayerOptions HeadlessOptions(
+      const std::shared_ptr<umbra::base::SequencedTaskRunner>& runner) {
     PlayerOptions options;
     options.headless = true;
     options.preroll_ms = 100;
@@ -2612,7 +2658,10 @@ class DefaultDesktopPlayerE2ETest
     options.runs_on_sequence = [runner] {
       return runner->RunsTasksInCurrentSequence();
     };
-    const DefaultAudioSinkFactoryReset reset_audio_sink;
+    return options;
+  }
+
+  static void InstallDrainingSinks() {
     penumbra::desktop::SetDefaultAudioSinkFactoryForTesting([] {
       return absl::StatusOr<std::unique_ptr<penumbra::AudioSink>>(
           std::make_unique<DrainingAudioSink>());
@@ -2622,6 +2671,18 @@ class DefaultDesktopPlayerE2ETest
           return absl::StatusOr<std::unique_ptr<penumbra::VideoSink>>(
               std::make_unique<DrainingVideoSink>());
         });
+  }
+
+  static void PlayFixtureToEnd(
+      const char* fixture_name, double playback_rate,
+      bool preserves_pitch = true,
+      const std::vector<std::string>& trace_categories = {}) {
+    umbra::base::TestTaskEnvironment environment;
+    const auto runner = environment.CreateSequencedTaskRunner(
+        umbra::base::TaskPriority::kControl);
+    PlayerOptions options = HeadlessOptions(runner);
+    const DefaultAudioSinkFactoryReset reset_audio_sink;
+    InstallDrainingSinks();
     const auto run_on_sequence = [&environment,
                                   &runner](std::function<void()> task) {
       EXPECT_TRUE(runner->PostTask(std::move(task)));
@@ -2860,6 +2921,57 @@ TEST_F(DefaultDesktopPlayerE2ETest, PlaybackRatesReachTheHeadlessDesktopPort) {
     PlayFixtureToEnd("packed_mp3.mp3", rate);
   }
   PlayFixtureToEnd("packed_mp3.mp3", 1.5, false);
+}
+
+TEST_F(DefaultDesktopPlayerE2ETest,
+       APixelFormatNoDecoderCanDescribeIsAnUnsupportedCodec) {
+  umbra::base::TestTaskEnvironment environment;
+  const auto runner = environment.CreateSequencedTaskRunner(
+      umbra::base::TaskPriority::kControl);
+  PlayerOptions options = HeadlessOptions(runner);
+  const DefaultAudioSinkFactoryReset reset_audio_sink;
+  InstallDrainingSinks();
+  const auto run_on_sequence = [&environment,
+                                &runner](std::function<void()> task) {
+    EXPECT_TRUE(runner->PostTask(std::move(task)));
+    environment.RunUntilIdle();
+  };
+  std::unique_ptr<Player> player;
+  run_on_sequence([&player, options = std::move(options)]() mutable {
+    player = Player::Create(std::move(options));
+  });
+  ASSERT_NE(player, nullptr);
+  const std::string url =
+      "file://" +
+      std::filesystem::absolute(std::filesystem::path(LUX_DECODE_FIXTURE_DIR) /
+                                "vp9_yuv444.webm")
+          .string();
+  run_on_sequence([&] {
+    player->set_src(url);
+    player->Play([](const PlayResult&) {});
+  });
+
+  bool failed = false;
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(60);
+  while (!failed && std::chrono::steady_clock::now() < deadline) {
+    environment.FastForwardBy(absl::Milliseconds(10));
+    run_on_sequence([&] {
+      player->DispatchEvents();
+      failed = player->error().has_value();
+    });
+    std::this_thread::yield();
+  }
+
+  run_on_sequence([&] {
+    const auto error = player->error();
+    EXPECT_TRUE(error.has_value());
+    if (error.has_value()) {
+      EXPECT_EQ(error->detail().code, umbra::base::ErrorCode::kCodecUnsupported)
+          << error->message();
+    }
+    player.reset();
+  });
 }
 
 INSTANTIATE_TEST_SUITE_P(Formats, DefaultDesktopPlayerE2ETest,
