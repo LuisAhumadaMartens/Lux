@@ -63,11 +63,17 @@ function summariseProbe(entries) {
         firstKind += same(first.pts, seeking.shown) ? "+s1" : "";
         firstKind += seeked !== undefined && same(first.pts, seeked.shown) ? "+s2" : "";
         firstKind += same(first.pts, seeking.reported) ? "+reported" : "";
+        firstKind += first.sf != null && first.sf === seeking.sf ? "+f1" : "";
+        firstKind += seeked !== undefined && first.sf != null && first.sf === seeked.sf ? "+f2" : "";
       }
     }
+    const before = entries.slice(0, start).findLast((entry) => entry.e === "frame");
+    const stampKind = (entry) => entry === undefined ? "none" : entry.sf == null ? "null"
+      : before !== undefined && entry.sf === before.sf ? "reported"
+        : Math.abs(entry.sf - Math.floor(seeking.ct * 25)) <= 5 ? "target" : "unreported";
     const wait = seeked === undefined ? "none" : seeked.at - seeking.at < 3 ? "fast" : "slow";
     const paused = span.some((entry) => entry.e === "pause") || entries.slice(Math.max(0, start - 2), start).some((entry) => entry.e === "pause");
-    lines.push(`PROBESUM seek=${position + 1} vf=${seeking.vf} s1=${kind(seeking.shown, seeking.reported)} seeked=${wait} s2=${seeked === undefined ? "none" : kind(seeked.shown, seeked.reported)} first=${firstKind}`);
+    lines.push(`PROBESUM seek=${position + 1} vf=${seeking.vf} s1=${kind(seeking.shown, seeking.reported)} seeked=${wait} s2=${seeked === undefined ? "none" : kind(seeked.shown, seeked.reported)} f1=${stampKind(seeking)} f2=${stampKind(seeked)} first=${firstKind}`);
     if (firstKind.startsWith("old-after") || seeked === undefined || first === undefined) {
       lines.push(`PROBERAW seek=${position + 1} paused=${paused} ${JSON.stringify(entries.slice(Math.max(0, start - 4), Math.min(end, start + 14)))}`);
     }

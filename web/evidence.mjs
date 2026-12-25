@@ -158,6 +158,15 @@ export function createEvidenceRecorder(video, options = {}) {
   const readShownPts = options.readShownPts ?? shownFramePts;
   let reportedPtsUs = null;
   const probe = (globalThis.__luxProbe ??= []);
+  const probeStamp = createCanvasStampReader({ drawVideoElement: true, captureFrame: () => null });
+  const shownStamp = () => {
+    try {
+      const word = probeStamp(video);
+      return word === null || word === undefined || word === staleFrame ? null : unpackFrameStamp(word)?.frame ?? null;
+    } catch {
+      return null;
+    }
+  };
   let pending = [];
   let refused = 0;
   let headerWritten = false;
@@ -218,7 +227,7 @@ export function createEvidenceRecorder(video, options = {}) {
     if (event.type === "seeking") {
       ticket += 1;
       const shownPtsUs = readShownPts(video);
-      probe.push({ e: "seeking", at, vf: typeof VideoFrame, shown: shownPtsUs, reported: reportedPtsUs, ct: video.currentTime });
+      probe.push({ e: "seeking", at, vf: typeof VideoFrame, shown: shownPtsUs, sf: shownStamp(), reported: reportedPtsUs, ct: video.currentTime });
       ticketStarts.push({ ticket, at, shownPtsUs: sameFrame(shownPtsUs, reportedPtsUs) ? null : shownPtsUs });
       if (ticketStarts.length > maximumTicketStarts) {
         ticketStarts.shift();
@@ -231,8 +240,8 @@ export function createEvidenceRecorder(video, options = {}) {
         target_us: currentTimeUs(),
       });
     }
-    if (event.type !== "seeking" && event.type !== "timeupdate") {
-      probe.push({ e: event.type, at, shown: readShownPts(video), reported: reportedPtsUs, ct: video.currentTime });
+    if (event.type === "seeked" || event.type === "pause") {
+      probe.push({ e: event.type, at, shown: readShownPts(video), sf: shownStamp(), reported: reportedPtsUs, ct: video.currentTime });
     }
     write({ t, kind: "media_event", event: event.type, current_time_us: currentTimeUs() });
   }
@@ -263,7 +272,7 @@ export function createEvidenceRecorder(video, options = {}) {
       return;
     }
     callback = video.requestVideoFrameCallback(onFrame);
-    probe.push({
+    const entry = {
       e: "frame",
       at: now(),
       now: frameNow,
@@ -271,9 +280,9 @@ export function createEvidenceRecorder(video, options = {}) {
       edt: metadata.expectedDisplayTime,
       pts: microseconds(metadata.mediaTime),
       count: metadata.presentedFrames,
-      shown: readShownPts(video),
       reported: reportedPtsUs,
-    });
+    };
+    probe.push(entry);
     recordPresented({
       at: isDocumentTime(metadata.expectedDisplayTime) ? metadata.expectedDisplayTime : frameNow,
       presentedAt: metadata.presentationTime,
@@ -281,6 +290,8 @@ export function createEvidenceRecorder(video, options = {}) {
       word: readStamp(video, metadata),
       presentedFrames: metadata.presentedFrames,
     });
+    entry.shown = readShownPts(video);
+    entry.sf = shownStamp();
   }
 
   const listened = [...events, "seeking"];
