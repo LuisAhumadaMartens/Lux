@@ -2489,5 +2489,49 @@ TEST(DashMpdParserTest, HasNoResyncWithoutTheElement) {
   EXPECT_TRUE(OnlyTrackExtension(*result).resyncs.empty());
 }
 
+TEST(DashMpdParserTest, ANetworkManifestCannotNameALocalFile) {
+  const std::array<std::string_view, 4> contents = {
+      "<BaseURL>file:///private/</BaseURL>"
+      "<SegmentList duration='4'><SegmentURL media='a.m4s'/></SegmentList>",
+      "<SegmentList duration='4'>"
+      "<SegmentURL media='file:///private/a.m4s'/></SegmentList>",
+      "<SegmentList duration='4'>"
+      "<Initialization sourceURL='file:///private/init.mp4'/>"
+      "<SegmentURL media='a.m4s'/></SegmentList>",
+      "<SegmentTemplate duration='4' media='file:///private/$Number$.m4s'/>"};
+  for (const std::string_view content : contents) {
+    const std::string manifest = absl::StrCat(
+        "<MPD type='static' mediaPresentationDuration='PT4S'>"
+        "<Period id='p' duration='PT4S'><AdaptationSet id='v' "
+        "mimeType='video/mp4'><Representation id='r' bandwidth='1000'>",
+        content, "</Representation></AdaptationSet></Period></MPD>");
+    EXPECT_FALSE(ParseDashMpd(manifest, "https://cdn.example/show/a.mpd").ok())
+        << content;
+    const auto local = ParseDashMpd(manifest, "file:///show/a.mpd");
+    EXPECT_TRUE(local.ok()) << local.status() << content;
+  }
+}
+
+TEST(DashMpdParserTest, ATemplateCannotExpandIntoALocalFile) {
+  const std::array<std::string_view, 2> contents = {
+      "<SegmentTemplate duration='4' "
+      "initialization='$RepresentationID$:///private/init.mp4' "
+      "media='$Number$.m4s'/>",
+      "<SegmentTemplate duration='4' "
+      "media='$RepresentationID$:///private/$Number$.m4s'/>"};
+  for (const std::string_view content : contents) {
+    const std::string manifest = absl::StrCat(
+        "<MPD type='static' mediaPresentationDuration='PT4S'>"
+        "<Period id='p' duration='PT4S'><AdaptationSet id='v' "
+        "mimeType='video/mp4'><Representation id='file' bandwidth='1000'>",
+        content, "</Representation></AdaptationSet></Period></MPD>");
+    const auto parsed =
+        ParseDashMpd(manifest, "https://cdn.example/show/a.mpd");
+    EXPECT_FALSE(parsed.ok()) << content;
+    const auto local = ParseDashMpd(manifest, "file:///show/a.mpd");
+    EXPECT_TRUE(local.ok()) << local.status() << content;
+  }
+}
+
 }
 }
