@@ -77,6 +77,12 @@ constexpr bool kTlsPostQuantumApplies = true;
 constexpr bool kTlsPostQuantumApplies = false;
 #endif
 
+#if defined(__linux__) || defined(__APPLE__) || defined(__EMSCRIPTEN__)
+constexpr bool kReducedMotionSettingApplies = true;
+#else
+constexpr bool kReducedMotionSettingApplies = false;
+#endif
+
 class PlayerTest : public PlayerFixture {};
 
 TEST_F(PlayerTest, PostControlTaskRunsOnTheControlSequenceAfterItsDelay) {
@@ -406,6 +412,9 @@ TEST_F(PlayerTest, AnAmbientFillGivesWayToReducedDecoration) {
   EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
             penumbra::VideoFillMode::kAmbient);
 
+  if (!kReducedMotionSettingApplies) {
+    GTEST_SKIP() << "ui.motion.reduce applies on Linux, macOS and the web";
+  }
   Do([&] {
     ASSERT_FALSE(player_->settings()
                      .Set("ui.motion.reduce", std::string("always"))
@@ -484,6 +493,57 @@ TEST_F(PlayerTest, FramesTheRendererDroppedReachTheStatistics) {
   env_.FastForwardBy(absl::Milliseconds(250));
   Do([&] { snapshot = player_->Statistics(); });
   EXPECT_EQ(*snapshot.dropped_frames.value, 9U);
+}
+
+TEST_F(PlayerTest, EveryNewlyDroppedFrameIsReportedAsLateVideo) {
+  Create();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  Preroll();
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  const auto reports = [this] {
+    std::uint64_t count = 0;
+    Do([&] {
+      count = internal::ReadPlaybackPressure(*player_).late_video_reports;
+    });
+    return count;
+  };
+  EXPECT_EQ(reports(), 0U);
+  Do([this] { Fake()->SetDroppedFrames(7); });
+  env_.FastForwardBy(absl::Milliseconds(250));
+  EXPECT_EQ(reports(), 1U);
+  env_.FastForwardBy(absl::Milliseconds(250));
+  EXPECT_EQ(reports(), 1U);
+  Do([this] { Fake()->SetDroppedFrames(9); });
+  env_.FastForwardBy(absl::Milliseconds(250));
+  EXPECT_EQ(reports(), 2U);
+}
+
+TEST_F(PlayerTest, MemoryPressureConstrainsMemoryUntilItClears) {
+  Create();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  const auto constrained = [this] {
+    bool value = false;
+    Do([&] {
+      value = internal::ReadPlaybackPressure(*player_).memory_constrained;
+    });
+    return value;
+  };
+  EXPECT_FALSE(constrained());
+  for (const auto pressure : {penumbra::MemoryPressure::kModerate,
+                              penumbra::MemoryPressure::kCritical}) {
+    Do([&] { ASSERT_TRUE(port_.SignalMemoryPressure(pressure).ok()); });
+    env_.FastForwardBy(absl::Milliseconds(1));
+    EXPECT_TRUE(constrained());
+    Do([&] {
+      ASSERT_TRUE(
+          port_.SignalMemoryPressure(penumbra::MemoryPressure::kNormal).ok());
+    });
+    env_.FastForwardBy(absl::Milliseconds(1));
+    EXPECT_FALSE(constrained());
+  }
 }
 
 TEST_F(PlayerTest, StatisticsAreIndependentAcrossPlayerInstances) {

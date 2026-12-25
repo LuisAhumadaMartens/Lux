@@ -1,4 +1,4 @@
-#include "penumbra/desktop/codec_string.h"
+#include "penumbra/reference_player/codec_string.h"
 
 #include <cstddef>
 #include <optional>
@@ -7,7 +7,7 @@
 
 #include "penumbra/interface/stream_info.h"
 
-namespace penumbra::desktop {
+namespace penumbra::reference_player {
 namespace {
 
 std::vector<std::string_view> Split(std::string_view text) {
@@ -71,6 +71,7 @@ std::optional<ParsedCodec> ParseAvc(
     return std::nullopt;
   }
   parsed.profile = *profile;
+  parsed.constraints = *constraints;
   parsed.level = *level;
   return parsed;
 }
@@ -101,6 +102,7 @@ std::optional<ParsedCodec> ParseHevc(
   }
   parsed.profile = *idc;
   parsed.level = *level;
+  parsed.high_tier = tier_level.front() == 'H';
   return parsed;
 }
 

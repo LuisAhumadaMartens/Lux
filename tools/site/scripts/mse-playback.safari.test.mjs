@@ -12,7 +12,7 @@ import {
   assertMsePlayback, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
   readPlaybackProfile,
 } from "./mse-conformance.mjs";
-import { WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript } from "./webdriver.mjs";
+import { ReplaceableSession, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript } from "./webdriver.mjs";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
@@ -95,10 +95,7 @@ const failureSchema = evidence.record({
 });
 let server;
 let origin;
-let driver;
-let session;
-let page;
-let endpoint;
+let browserVersion;
 let playbackProfile;
 
 function freePort() {
@@ -123,6 +120,40 @@ async function startDriver() {
 function reportRetry(step) {
   return (attempt, error) => console.log(`${browser} ${step} attempt ${attempt} of ${startAttempts} failed: ${error.message}`);
 }
+
+async function openSession() {
+  let driver;
+  let endpoint = external;
+  if (!external) {
+    ({ driver, endpoint } = await launchWebDriver(startDriver, { attempts: startAttempts, onRetry: reportRetry("driver start") }));
+  }
+  let session;
+  try {
+    session = await WebDriverSession.create(endpoint, {
+      browserName: "safari",
+      timeouts: { script: 60000 },
+      ...(simulator && { platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": simulator }),
+      ...(simulatorUdid && { "safari:deviceUDID": simulatorUdid }),
+    }, { attempts: startAttempts, onRetry: reportRetry("session") });
+    if (!simulator) {
+      await session.setWindowRect({ x: 0, y: 0, width: 900, height: 700 });
+    }
+  } catch (error) {
+    await session?.end({ signal: AbortSignal.timeout(10000) }).catch(() => {});
+    driver?.kill();
+    throw error;
+  }
+  browserVersion = session.browserVersion;
+  console.log(`${browser} ${browserVersion}`);
+  return { session, driver };
+}
+
+function warnSessionLost(attempt, error) {
+  const reason = trustedText(String(error.message).replace(/\s+/g, " "), 256);
+  console.log(`::warning::${browser} lost its WebDriver session; repeating the clip in a new one: ${reason}`);
+}
+
+const browserSession = new ReplaceableSession(openSession, { onLost: warnSessionLost });
 
 function serve(request, response) {
   const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
@@ -183,37 +214,18 @@ before(async () => {
     server.listen(0, "127.0.0.1", resolveListen);
   });
   origin = `http://127.0.0.1:${server.address().port}`;
-  if (external) {
-    endpoint = external;
-  } else {
-    ({ driver, endpoint } = await launchWebDriver(startDriver, { attempts: startAttempts, onRetry: reportRetry("driver start") }));
-  }
-  session = await WebDriverSession.create(endpoint, {
-    browserName: "safari",
-    timeouts: { script: 60000 },
-    ...(simulator && { platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": simulator }),
-    ...(simulatorUdid && { "safari:deviceUDID": simulatorUdid }),
-  }, { attempts: startAttempts, onRetry: reportRetry("session") });
-  if (!simulator) {
-    await session.setWindowRect({ x: 0, y: 0, width: 900, height: 700 });
-  }
-  page = new WebDriverPage(session);
-  console.log(`${browser} ${session.browserVersion}`);
+  await browserSession.start();
 });
 
 after(async () => {
   try {
-    await session?.end();
+    await browserSession.close();
   } finally {
-    try {
-      driver?.kill();
-    } finally {
-      if (server?.listening) {
-        await new Promise((resolveClose) => {
-          server.close(resolveClose);
-          server.closeAllConnections();
-        });
-      }
+    if (server?.listening) {
+      await new Promise((resolveClose) => {
+        server.close(resolveClose);
+        server.closeAllConnections();
+      });
     }
   }
   if (skip || !browser) {
@@ -222,7 +234,7 @@ after(async () => {
   const result = {
     schema: 1,
     browser,
-    version: session?.browserVersion,
+    version: browserVersion,
     platform,
     commit: process.env.GITHUB_SHA ?? null,
     runId: process.env.GITHUB_RUN_ID ?? null,
@@ -239,13 +251,13 @@ after(async () => {
   }
 });
 
-async function keepFailureEvidence(source) {
+async function keepFailureEvidence(page, source) {
   if (!traceOutput) {
     return;
   }
   const stem = `${browser}-${basename(source)}`;
-  await writePngEvidence(traceOutput, stem, await session.screenshot());
-  const pageSource = String(await session.source());
+  await writePngEvidence(traceOutput, stem, await page.session.screenshot());
+  const pageSource = String(await page.session.source());
   const errors = await page.pageErrors().catch((error) => [String(error)]);
   const state = await page.evaluate(() => {
     const fixture = globalThis.fixture;
@@ -275,29 +287,32 @@ async function keepFailureEvidence(source) {
 for (const clip of h264Clips) {
   test(`safari plays ${clip.format} through MSE from a trusted click`, { skip }, async (context) => {
     results.set(clip.source, "failed");
-    await page.goto(`${origin}/`);
-    if (!(await mediaSourceSupports(page, clip))) {
-      results.set(clip.source, "unsupported");
-      context.skip(`MediaSource does not support ${clip.mseType}`);
-      return;
-    }
-    try {
-      const measurePlayback = Boolean(simulator) && clip.source === hlsFmp4Source;
-      const wasm = await loadFixture(page, {}, clip.source, 640, "single", { measurePlayback });
-      assert.deepEqual(wasm, { isolated: false, selectedThreaded: false, sharedHeap: false });
-      await assertMsePlayback(page, clip, context, {
-        checkPolicy: true,
-        click: () => simulator ? page.pressEnter(playButton) : page.clickCentre(playButton),
-      });
-      assert.deepEqual(await page.pageErrors(), []);
-      results.set(clip.source, "passed");
-      if (measurePlayback) {
-        playbackProfile = await readPlaybackProfile(page, clip.source);
-        context.diagnostic(JSON.stringify(playbackProfile));
+    await browserSession.run(async (session) => {
+      const page = new WebDriverPage(session);
+      await page.goto(`${origin}/`);
+      if (!(await mediaSourceSupports(page, clip))) {
+        results.set(clip.source, "unsupported");
+        context.skip(`MediaSource does not support ${clip.mseType}`);
+        return;
       }
-    } catch (error) {
-      await keepFailureEvidence(clip.source).catch((evidenceError) => console.error(evidenceError));
-      throw error;
-    }
+      try {
+        const measurePlayback = Boolean(simulator) && clip.source === hlsFmp4Source;
+        const wasm = await loadFixture(page, {}, clip.source, 640, "single", { measurePlayback });
+        assert.deepEqual(wasm, { isolated: false, selectedThreaded: false, sharedHeap: false });
+        await assertMsePlayback(page, clip, context, {
+          checkPolicy: true,
+          click: () => simulator ? page.pressEnter(playButton) : page.clickCentre(playButton),
+        });
+        assert.deepEqual(await page.pageErrors(), []);
+        results.set(clip.source, "passed");
+        if (measurePlayback) {
+          playbackProfile = await readPlaybackProfile(page, clip.source);
+          context.diagnostic(JSON.stringify(playbackProfile));
+        }
+      } catch (error) {
+        await keepFailureEvidence(page, clip.source).catch((evidenceError) => console.error(evidenceError));
+        throw error;
+      }
+    });
   });
 }

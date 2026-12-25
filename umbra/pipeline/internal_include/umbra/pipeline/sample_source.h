@@ -159,6 +159,9 @@ class SampleSink {
 class SampleSource {
  public:
   virtual ~SampleSource() = default;
+  [[nodiscard]] virtual std::optional<base::ErrorDetail> Rejection() const {
+    return std::nullopt;
+  }
   virtual void Open(std::shared_ptr<SampleSink> sink) = 0;
   virtual void RequestSamples(penumbra::SeekTicket ticket, uint32_t track_id,
                               size_t max_samples) = 0;

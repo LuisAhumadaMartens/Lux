@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "browser": "chromium",
+  "version": "161.0.8219.4",
+  "platform": "linux",
+  "commit": "ca780acb423652478fdbe6c4c294277b65218ce9",
+  "runId": "51518368561",
+  "runAttempt": "1",
+  "results": [
+    {
+      "profile": "desktop",
+      "scenario": "skip",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "learn-more",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "fullscreen",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "keyboard",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "remote",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "shortcut",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "controls",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "breaks",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "pod",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "resize",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "omid",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "canary",
+      "status": "passed"
+    },
+    {
+      "profile": "android",
+      "scenario": "skip",
+      "status": "passed"
+    },
+    {
+      "profile": "android",
+      "scenario": "learn-more",
+      "status": "passed"
+    },
+    {
+      "profile": "android",
+      "scenario": "fullscreen",
+      "status": "passed"
+    },
+    {
+      "profile": "android",
+      "scenario": "controls",
+      "status": "passed"
+    },
+    {
+      "profile": "android",
+      "scenario": "breaks",
+      "status": "passed"
+    },
+    {
+      "profile": "android",
+      "scenario": "pod",
+      "status": "passed"
+    },
+    {
+      "profile": "android",
+      "scenario": "resize",
+      "status": "passed"
+    },
+    {
+      "profile": "android",
+      "scenario": "omid",
+      "status": "passed"
+    },
+    {
+      "profile": "android",
+      "scenario": "canary",
+      "status": "passed"
+    }
+  ]
+}

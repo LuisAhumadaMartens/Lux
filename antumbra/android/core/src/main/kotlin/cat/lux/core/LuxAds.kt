@@ -35,6 +35,33 @@ public data class LuxAdBreak(
     val restrictJump: Boolean,
 )
 
+public interface LuxAdTimeMapping {
+    public fun hasMapping(): Boolean
+
+    public fun contentTimeForStreamTime(streamTime: Double): Double
+
+    public fun streamTimeForContentTime(contentTime: Double): Double
+
+    public fun previousBreakForStreamTime(streamTime: Double): LuxAdBreak?
+}
+
+internal class LuxAdTimeMappingAdapter(private val mapping: LuxAdTimeMapping) {
+    fun hasMapping(): Boolean = mapping.hasMapping()
+
+    fun contentTime(streamTime: Double): Double = mapping.contentTimeForStreamTime(streamTime)
+
+    fun streamTime(contentTime: Double): Double = mapping.streamTimeForContentTime(contentTime)
+
+    fun previousBreak(streamTime: Double, times: DoubleArray): ByteArray? {
+        val found = mapping.previousBreakForStreamTime(streamTime) ?: return null
+        times[0] = found.start
+        times[1] = found.end
+        times[2] = found.contentStart
+        times[3] = found.contentResume
+        return found.id.utf8()
+    }
+}
+
 public enum class LuxAdRestrictionKind(public val value: Int) {
     Seek(0),
     PlaybackRate(1),

@@ -396,7 +396,7 @@ test("the source is applied when the player is attached after the attribute", as
 
 test("a UI is created with the layout and direction of the surface and disposed on detach", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    assert.deepEqual(await fixture(page, ({ ui }) => ui.options), { layout: "desktop", rtl: false });
+    assert.deepEqual(await fixture(page, ({ ui }) => ui.options), { layout: "desktop", rtl: false, drawsThemeLayout: true });
     assert.equal(await fixture(page, ({ element, ui }) => element.ui === ui), true);
     await fixture(page, ({ element }) => { element.setAttribute("lang", "ar-XB"); });
     assert.equal(await fixture(page, () => globalThis.fixture.ui.options.rtl), true);

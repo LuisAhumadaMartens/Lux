@@ -298,6 +298,21 @@ right phase for a player that was already loading or playing when the window was
   `UiDriver::SetConfig`, so a change to a `ui.*` or `ads.ui.*` key or to `playback.seek.default_mode` reaches the
   running window ([live configuration](ui-projection.md#live-configuration)). On every frame the window also reads
   `ui.theme.id`, `ui.theme.options` and `ui.layout.desktop` and reopens the theme when one of them changed.
+- **Playback pressure.** On every frame the window tells the driver what asks decoration to give way to video, so
+  that transitions jump to their end and loops show their static icon
+  ([how the state machine holds it](ui.md#timers)). A late video frame holds for two seconds, and the other
+  conditions hold until they clear. The window reads the machine's conditions at most once a second.
+
+  | Signal | macOS | Windows | Linux |
+  | --- | --- | --- | --- |
+  | Late video frame | The player's dropped-frame count, content and ads | The same | The same |
+  | Low memory | [The low-memory profile](memory-profiles.md), and a warning or critical system pressure level | The profile, and the system's low-memory notification | The profile |
+  | Power saving | Low Power Mode | Battery saver | An ACPI platform profile of `low-power` |
+  | Thermal pressure | A serious or critical thermal state | Not reported | Not reported |
+
+  Windows and Linux have no thermal signal that the port reads. Linux has no live memory signal, and firmware without
+  an ACPI platform profile reports no power saving there. The desktop port raises no memory pressure events, so the
+  player's own pressure level only changes on a port that does.
 - **Tests.** The golden rig drives a `UiDriver` over a fake `UiPlayer` and a fake clock. The window tests use the
   player fixture's mock clock and control runner, so timers are delivered by the runner and a test advances time with
   the task environment.
@@ -461,9 +476,9 @@ against the built-in provider, one process per case.
 | Canary | A draw command placed over the ad is found |
 
 The web `remote` and `omid` scenarios do not apply: `ui.spatial_navigation` is a web setting, and the built-in provider
-has no OMID session. The desktop window has no ad-tag scheduling, so the host times each break with `PlayVast`. The
-cases above cover breaks timed that way, but the results record the `breaks` scenario as `not-run`, because no VMAP
-schedule has been played.
+has no OMID session. The `breaks` scenario runs a VMAP playlist on a 12-second clip: a pre-roll, a mid-roll and a
+post-roll with their break beacons, forward seeks under each skipped-break policy, a pre-roll on paused content, a break
+that names an ad tag and a source that replaces the scheduled one.
 
 #### Nothing over the ad
 

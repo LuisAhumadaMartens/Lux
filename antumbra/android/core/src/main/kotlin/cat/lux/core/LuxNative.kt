@@ -159,6 +159,7 @@ internal object LuxNative {
 
     @JvmStatic external fun reportClientSideAdBreak(handle: Long, id: ByteArray, time: Double): Boolean
     @JvmStatic external fun endClientSideAdBreak(handle: Long)
+    @JvmStatic external fun setAdTimeMapping(handle: Long, adapter: LuxAdTimeMappingAdapter?)
     @JvmStatic external fun adBreakCount(handle: Long): Int
     @JvmStatic external fun adBreak(handle: Long, index: Int, doubles: DoubleArray, flags: IntArray): ByteArray
     @JvmStatic external fun currentAdBreak(handle: Long, doubles: DoubleArray, flags: IntArray): ByteArray?

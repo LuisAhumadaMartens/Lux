@@ -5,7 +5,7 @@ It lives in `web/lux_player_element.mjs`, with declarations in `web/lux_player_e
 core SDK in `web/lux.mjs`. It is a renderer of the headless UI machine, as
 [ADR-0051](../adr/0051-drive-the-headless-ui-from-one-shared-driver-and-project-it-over-the-c-abi.md) and
 [UI projection](ui-projection.md) describe: it holds no player state and no UI state. When a player is attached it
-creates a [`LuxUi`](web-ui-binding.md), draws the six sections that the machine publishes, and sends intents back.
+creates a [`LuxUi`](web-ui-binding.md), draws the sections that the machine publishes, and sends intents back.
 Visibility of the controls, the menu, focus, the spinner, the error panel, the announcements and the ad band are all
 decisions of the machine. The element name and export name follow ADR-0012; the final export path of the package
 depends on the packaging work in #355.
@@ -20,11 +20,9 @@ const element = document.querySelector("lux-player");
 element.player = luxPlayer;
 ```
 
-`defineLuxPlayer(name, registry)` is idempotent and does not run on import. The element needs the generated design
-token stylesheet, `antumbra/generated/design-tokens.css`, loaded in the page. The tokens are custom properties on
-`:root`, so they inherit into the Shadow DOM and a page can restyle the player at run time by changing a property on
-`:root` or on the element. Without the stylesheet the controls work but are unstyled. Density tokens, such as the
-larger touch targets for phones, are selected with `data-lux-density` on `:root`, as the token stylesheet defines.
+`defineLuxPlayer(name, registry)` is idempotent and does not run on import. Load the generated design token
+stylesheet, `antumbra/generated/design-tokens.css`, in the page as well: it styles the element before a player is
+attached and when the UI supplies no theme. See [Themes](#themes) for how a theme and the page share the tokens.
 
 The player is a `LuxPlayer` from the SDK, built with a module that includes the UI (`LUX_BUILD_UI`, which the wasm
 presets set). Setting `element.player` applies the pending `src`, `autoplay` and `muted` values, subscribes to the
@@ -36,6 +34,7 @@ running. The element never creates or disposes a player.
 | `src` | Assigned to `player.src`, which starts a load. Held until a player is attached. |
 | `autoplay`, `muted` | Reflect the boolean attributes onto the player. |
 | `controls` | Shows the control bar. Without it the surface is bare, and the machine still runs. |
+| `page-tokens` | Leaves the `--lux-*` properties to the page, so that values set on `:root` reach the player. |
 | `poster` | Shown while the machine's phase is `idle` or `loading`. |
 | `lang` | Selects the interface language from the shared UI string catalogue. The requested locale determines direction even when strings fall back to English. Right-to-left locales mirror menus and the control bar. Set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right. Changing the locale direction creates a new UI. |
 | `cueMarkers` | Times in seconds drawn as markers on the seek bar. |
@@ -44,7 +43,7 @@ running. The element never creates or disposes a player.
 | `fullscreenMode`, `requestFullscreen()`, `exitFullscreen()` | The fullscreen mode in use or about to be used, and the calls that enter and leave it. See Fullscreen and picture-in-picture below. |
 | `videoElement`, `canvasElement` | The media surfaces for an output path to attach to. |
 | `adContainer` | The element an ad SDK draws in, above the controls. It takes pointer events only while it has the `data-active` attribute, and while an ad break is active it ends above the ad band and the control bar. See [IMA client-side ads on the web](../guides/ima-ads-web.md). |
-| `uiFactory` | The function that creates the UI from the player and `{ layout, rtl }`. It defaults to `LuxUi.create`. Tests replace it with a fake that serves recorded sections. |
+| `uiFactory` | The function that creates the UI from the player and `{ layout, rtl, drawsThemeLayout }`. It defaults to `LuxUi.create`. Tests replace it with a fake that serves recorded sections. |
 | `ui` | The current UI object, or `null`. |
 
 The player events listed in `FORWARDED_EVENTS` are re-dispatched from the element as `CustomEvent`s with the same
@@ -70,6 +69,11 @@ On `mobile` and `tv`, the control bar wraps so the buttons and sliders fit insid
 grows in height when the wrapped controls need more space. The mobile player leaves an exposed area of the
 playback surface at least as tall as a control button. Tap it to hide or show the controls. Long settings menus
 scroll within the player on both layouts. As focus moves, the menu scrolls to keep the highlighted entry in view.
+
+In a themed `mobile` or `tv` layout the progress bar keeps at least two targets of width and takes a row of its own
+when the other items leave less. The `centre` region is centred horizontally. On `mobile`, a layout with a `centre`
+region makes the player at least five targets high, so on a narrow phone it is taller than 16:9 and the picture has
+bars above and below it. The centre controls move up from the middle when the bottom region needs the space.
 
 ## Preferred aspect ratio
 
@@ -107,7 +111,7 @@ Each frame the UI reports which sections changed. The element reads only those a
 
 | Section | What it draws |
 | --- | --- |
-| `controls` | One node per control, keyed by name and placed in its slot (`progress`, `leading`, `trailing`). A button gets its label from `label_key`, its icon from `icon_token`, `aria-pressed` from `pressed`, and `aria-haspopup` and `aria-expanded` from `expanded`. A slider gets its range, value and `aria-valuetext`. A control that is not visible is hidden, and one that is not enabled is disabled. A custom control shows its label when the icon token is not in the shared set. |
+| `controls` | One node per control, keyed by name and placed by the theme's layout, or without one in its slot (`progress`, `leading`, `trailing`). A button gets its label from `label_key`, its icon from `icon_token`, `aria-pressed` from `pressed`, and `aria-haspopup` and `aria-expanded` from `expanded`. A slider gets its range, value and `aria-valuetext`. A control that is not visible is hidden, and one that is not enabled is disabled. A custom control shows its label when the icon token is not in the shared set. |
 | `size` | The `aspect-ratio` of the host, as [Preferred aspect ratio](#preferred-aspect-ratio) describes. |
 | `menu` | The open level of the settings menu with `menuitem`, `menuitemradio` and `menuitemcheckbox` rows. A submenu level has a back button above it. The highlighted row has DOM focus. Labels with unknown keys fall back to the key, so a stream's own text shows as given through `menu.literal`. |
 | `seek_bar` | Buffered ranges, cue markers, the played fraction and the time text, from the playhead. While the playhead's rate is not zero, the element repaints from `requestAnimationFrame` using the machine clock and does not read a section; it stops when the rate is zero or the controls are hidden. A scrub shows the scrub position. |
@@ -115,8 +119,40 @@ Each frame the UI reports which sections changed. The element reads only those a
 | `announcements` | New sequence numbers are written to a polite or an assertive live region. |
 | `modes` | The spinner, the error panel (`error.title` and `error.message` with the category from the catalogue code), chrome visibility, the ad band (`ad.pod_position` and `ad.countdown`), the poster and the layout and phase attributes on the root. While picture-in-picture suspends the interface, the controls and the caption overlay are hidden. |
 
-The element places controls by their `slot` and does not draw the `layout` section yet, so it creates its UI without
-`drawsThemeLayout`. A theme's layout therefore moves neither its controls nor their focus.
+It also reads the theme sections that the next part describes, and the `layout` and `progress` sections.
+
+## Themes
+
+The machine resolves the theme, as [UI projection](ui-projection.md) describes, and the element draws the result. It
+builds everything through the DOM and CSSOM APIs, with no `innerHTML`, no `<style>` element and no `style` attribute
+written as text, so a page can use `style-src 'self'`. A page that runs the Wasm engine also needs
+`'wasm-unsafe-eval'` in `script-src`, with or without a theme.
+
+| Section | What it draws |
+| --- | --- |
+| `theme_tokens` | One `--lux-*` custom property per token, in a constructed style sheet adopted by the shadow root, under `:host`. |
+| `theme_icons` | SVG elements built from the drawing. Only listed element and attribute names are copied, and token paints become `var(--lux-…)` references. An icon the theme does not draw keeps the shared image. |
+| `theme_surfaces` | The background of each region that names a surface. A glass surface is painted with its fallback colour. A decoration that the surface names is stretched along the top of the region, at the height of its view box. |
+| `layout` | A `.region` per region and a flex row per row, with one growing item. Controls go into the slots the layout lists them in. |
+| `progress` | The time mode. A layout with both time items splits the two clocks. |
+
+Custom properties that a page sets on the `lux-player` element outrank the theme, because an outer rule wins over
+`:host`. A value the player only inherits, such as one set on `:root`, does not. The `page-tokens` attribute removes
+the theme's properties, so a page that restyles from `:root` with the token stylesheet keeps doing that. Layouts and
+icons still come from the theme.
+
+The element reports the context the theme is resolved for when the UI is created and when it changes. Colour scheme,
+contrast and motion follow the media queries, and the `data-lux-scheme`, `data-lux-theme`, `data-lux-contrast` and
+`data-lux-motion` attributes on the element or on `:root` outrank them. Density is `desktop` unless
+`data-lux-density` says otherwise, and dynamic range is standard unless `data-lux-dynamic-range` is `hdr`. The gamut
+is the widest that the screen matches and `CSS.supports` accepts, so colours arrive as `rgb()`,
+`color(display-p3 …)` or `color(rec2020 …)`.
+
+The `title` item of a layout is a `title` slot for the application's own content. The statistics and
+picture-in-picture buttons sit before the last `trailing` slot, or at the end of the last row when the layout has
+none. A control that the layout does not place is kept out of sight.
+
+The element does not yet play theme animations, and the time display has no click that changes the time mode.
 
 Captions are not a section. The element creates a [caption layer](web-caption-layer.md) over the `captions` part when
 it creates the UI, with a `LuxCaptions` source from `captionsFactory` (a seam like `uiFactory`; a player without the
@@ -144,8 +180,13 @@ picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-an
   which the canvas presenter announces with a `luxframedrawn` event, and the presenter leaves the area around the
   picture transparent while the copy shows.
 - The pass is skipped when the picture covers the box.
-- The `ui.video.fill.filter` stack may hold one `blur` with `radius_percent`, which is applied in the working image. A
-  stack that is missing from the theme or holds any other operation draws the fill colour.
+- The `ui.video.fill.filter` stack is applied in the working image: first a `blur` with `radius_percent`, then every
+  other operation in list order in one final pass, with the rules of the
+  [port contract](port-contract.md#filter-stacks). The vignette and the noise are measured on the working image, and the
+  noise is a tile the element uploads once. A tint from a wider palette is converted to sRGB and clipped. A stack with a
+  registered effect draws its built-in fallback. A stack that is missing from the theme, has a blur in pixels or after
+  another operation, or holds an unknown operation draws the fill colour.
+- A new stack filters the last sample again and cross-fades to it, also while the picture is paused.
 
 The fill colour shows instead, from the next presentation and with every sample discarded, when any of these holds:
 
@@ -408,14 +449,29 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   colour or length, that every `var(--lux-…)` it uses is a generated token, that the icons are the shared icons, that
   every setting it reads is in the schema, that the element creates no timer and that it reads playback state only for
   the statistics overlay and its public getters.
-- `web/ambient_fill.test.mjs` (CTest `web_ambient_fill_test`) covers the working size and blur radius, the sampling
-  and fading schedule, every fallback condition and a protected load between clear ones, with a fake clock and a fake
-  renderer.
+- `web/ambient_fill.test.mjs` (CTest `web_ambient_fill_test`) covers the working size and blur radius, the reading of
+  a filter stack, the sampling and fading schedule, every fallback condition and a protected load between clear ones,
+  with a fake clock and a fake renderer.
 - `tools/site/scripts/ambient-fill.browser.test.mjs` draws the fill with real WebGL over both outputs under
   `default-src 'self'` and reads the composited pixels, in Chromium and WebKit in CI. `LUX_BROWSER` selects the engine.
+  It runs the colour pass against `test/fixtures/video_filter_vectors.json`, and it draws the letterbox of every
+  operation against `test/fixtures/video_filter_parity.json`, which the desktop presenters are held to as well
+  (`AmbientFilterParityTest`). The box in that file equals the working image, so the vignette and the noise land on the
+  same pixels in both.
 - `web/presentation.test.mjs` (CTest `web_presentation_test`) drives `PresentationController` against a fake document,
   frame and video: mode selection, scroll lock and restore, the orientation lock for each value and for phones and
   other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.
+- `web/theme_values.test.mjs` (CTest `web_theme_values_test`) covers the colour and token values, the context and
+  gamut choice, the clock texts, the growing item of a row and the elements an icon may contain.
+- `tools/site/scripts/player-element-theme.browser.test.mjs` runs the element on the real `wasm-release` module. It
+  compares the rows of each official layout, the default theme's colours with the generated token stylesheet, a strict
+  content security policy, a Display P3 screen, page overrides and `page-tokens`.
+- `tools/site/scripts/player-element-theme-a11y.browser.test.mjs` audits every official theme and every layout of each
+  class on the real `wasm-release` module while it plays a stream with two audio and two subtitle tracks: desktop,
+  phones 360 and 412 CSS pixels wide, and TV. In the dark and light schemes axe finds no serious or critical
+  violation. Every control and settings entry has a name, is at least `target.minimum` wide and high for the density,
+  stays inside the player and is not covered. `Tab` reaches every enabled control and shows a focus outline, and on
+  TV the arrow keys reach every control. Live streams and ad breaks are not part of this audit.
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
   time with and without cells.
 - `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,

@@ -1,0 +1,9 @@
+add_executable(penumbra_android_capability_test
+  capability_provider_test.cc
+  media_codec_profiles_test.cc
+  probe_report_test.cc)
+target_link_libraries(penumbra_android_capability_test PRIVATE
+  penumbra_android_capability GTest::gtest_main)
+lux_target_options(penumbra_android_capability_test)
+gtest_discover_tests(penumbra_android_capability_test
+  TEST_PREFIX "penumbra_android_capability_test.")
