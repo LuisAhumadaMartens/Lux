@@ -866,7 +866,8 @@ export class LuxPlayer extends EventTarget {
   play() {
     this.ensureLive();
     this.ensurePump();
-    return new Promise((resolve, reject) => {
+    const element = this.elementAwaitingPlay();
+    const result = new Promise((resolve, reject) => {
       const id = this.nextPlayId;
       this.nextPlayId = BigInt.asUintN(64, id + 1n);
       while (this.pendingPlays.has(this.nextPlayId)) {
@@ -880,6 +881,20 @@ export class LuxPlayer extends EventTarget {
         reject(error);
       }
     });
+    this.unlockElement(element);
+    return result;
+  }
+  elementAwaitingPlay() {
+    const element = this.outputElement;
+    return typeof element?.play === "function" && !this.disposed && this.fault === null && this.isPaused() ? element : null;
+  }
+  unlockElement(element) {
+    if (element === null || this.disposed || this.fault !== null || !element.paused || element.ended || this.isPaused()) {
+      return;
+    }
+    const started = element.play();
+    element.pause();
+    started?.catch(() => {});
   }
   pause() {
     this.call("_lux_player_pause", "pause");

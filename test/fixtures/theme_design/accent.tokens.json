@@ -1,0 +1,14 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "color": {
+    "accent": {
+      "$type": "color",
+      "played": {
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [0.78, 0.13, 185]
+        }
+      }
+    }
+  }
+}

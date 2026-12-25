@@ -495,6 +495,10 @@ build [compiled](compiled-and-runtime-themes.md) its embedded themes, so the cal
 theme section has a version of at least one. `LUX_THEMES` fixes the embedded set at build time ([embedding
 themes](theme-bundle.md#embedding-themes-in-the-build)).
 
+The call also installs the theme's [settings](theme-bundle.md#theme-layer-settings) in the player's theme layer, before
+it reads the UI settings, so the first frame already draws them. `lux_ui_destroy` removes the layer. A theme with a
+value that the settings store rejects leaves no theme layer and logs a warning, and the UI still attaches.
+
 ### Version negotiation
 
 Two numbers keep an old renderer and a new engine apart.
