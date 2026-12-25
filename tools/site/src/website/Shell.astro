@@ -7,8 +7,11 @@ import { repositoryRoot } from "../docs.mjs";
 import { repository, sitePath, siteUrl } from "../site.mjs";
 import { languages, localeRoot, runtime, translator } from "./languages.mjs";
 import { guidePath } from "./guides.mjs";
+import { pageMetadata } from "./metadata.mjs";
+import { policyLinks } from "./policies.mjs";
 
-const { title, page = "docs", lang, path } = Astro.props;
+const { title, description, page = "docs", lang, path } = Astro.props;
+const metadata = pageMetadata({ lang, path, title, description });
 const language = languages.find(item => item.id === lang);
 const t = translator(lang);
 const root = localeRoot(lang);
@@ -17,6 +20,7 @@ const demo = page === "demo";
 const home = page === "home";
 const branding = page === "branding";
 const player = demo || home;
+const scripted = !branding && page !== "policy";
 const links = [
   { text: "Home", href: root, page: "home" },
   { text: "Docs", href: root + guidePath("web"), page: "docs" },
@@ -26,7 +30,7 @@ const hash = value => "'sha256-" + createHash("sha256").update(value).digest("ba
 const imports = player && readFileSync(join(repositoryRoot, "tools/site/demo/index.html"), "utf8").split('<script type="importmap">')[1].split("</script>")[0].trim().replaceAll("./lux/", assets + "demo/lux/");
 const playerStyle = player && readFileSync(join(repositoryRoot, "web/lux_player_element.mjs"), "utf8").split("const STYLE = `")[1].split("`;")[0].replaceAll("\\\\", "\\");
 const policy = [
-  "default-src 'none'", "font-src 'self'", "img-src 'self' data:", "base-uri 'none'", "form-action 'none'",
+  "default-src 'none'", "font-src 'self'", "img-src 'self' data:", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'",
   "style-src 'self'" + (player ? " " + hash(playerStyle) : ""),
   "script-src 'self'" + (player ? " 'wasm-unsafe-eval' " + hash(imports) : ""),
   ...(player ? ["worker-src 'self' blob:", "connect-src 'self' https: http: blob:", "media-src 'self' blob: https: http:"] : [])
@@ -40,13 +44,17 @@ const policy = [
   <meta http-equiv="Content-Security-Policy" content={policy}/>
   {languages.map(item => <link rel="alternate" hreflang={item.tag} href={new URL(item.dir + path, siteUrl)}/>)}
   {branding && <meta name="robots" content="noindex"/>}
-  <title>{title} · Lux</title>
+  <title>{metadata.title}</title>
+  <link rel="canonical" href={metadata.canonical}/>
+  {metadata.meta.map(attributes => <meta {...attributes}/>)}
   <link rel="icon" sizes="any" href={assets+"favicon.svg"} type="image/svg+xml"/>
+  {import.meta.env.PROD && <link rel="apple-touch-icon" href={assets+"apple-touch-icon.png"}/>}
+  {import.meta.env.PROD && <link rel="manifest" href={assets+"manifest.webmanifest"}/>}
   <script src={assets+"site.js"} is:inline></script>
   {player && <link rel="stylesheet" href={assets+"demo/design-tokens.css"} is:inline/>}
   <link rel="stylesheet" href={assets+"site.css"} is:inline/>
   <link rel="stylesheet" href={assets+(branding ? "brand.css" : home ? "home.css" : "workspace.css")} is:inline/>
-  {!branding && <script src={assets+(home ? "preview.js" : "workspace.js")} is:inline defer></script>}
+  {scripted && <script src={assets+(home ? "preview.js" : "workspace.js")} is:inline defer></script>}
   {player && <script is:inline type="importmap" set:html={imports}></script>}
 </head>
 <body class={page} data-ui={JSON.stringify(runtime(lang))}>
@@ -84,7 +92,7 @@ const policy = [
   <footer class="wrap">
     <img src={assets+"sphinx.svg"} width="114" alt=""/>
     <span class="wordmark">L<span>u</span>x</span>
-    <a href={repository+"/blob/main/LICENSE"}>Apache 2.0</a>
+    {policyLinks.map(([slug, label]) => <a href={root+slug+"/"} aria-current={path === slug+"/" ? "page" : undefined}>{t(label)}</a>)}
     <a href={sitePath+"roadmap/"}>{t("Roadmap")}</a>
     <GitHub/>
   </footer>

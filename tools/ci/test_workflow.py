@@ -939,12 +939,25 @@ class AppleWorkflowTest(unittest.TestCase):
 
     def test_macos_jobs_wait_for_the_gate(self):
         jobs = self.workflow["jobs"]
-        for name in ("apple-xcframework", "simulator"):
+        for name in ("apple-xcframework", "simulator", "port-tests"):
             with self.subTest(job=name):
                 self.assertEqual(jobs[name]["runs-on"], "macos-26")
                 self.assertEqual(jobs[name]["if"], "needs.gate.outputs.run == 'true'")
                 self.assertIn("gate", jobs[name]["needs"])
         self.assertEqual(jobs["simulator-matrix"]["runs-on"], "ubuntu-26.04")
+
+    def test_port_tests_run_on_both_simulator_platforms(self):
+        steps = self.workflow["jobs"]["port-tests"]["steps"]
+        for platform in ("ios", "tvos"):
+            preset = f"apple-{platform}-simulator-tests"
+            run = next(step for step in steps
+                       if f"ctest --preset {preset} " in step.get("run", ""))
+            self.assertEqual(run["if"], "!cancelled()")
+            self.assertIn(f"cmake --preset {preset}\n", run["run"])
+            self.assertIn(f"cmake --build --preset {preset}\n", run["run"])
+        upload = next(step for step in steps if step.get("name") == "Upload the port test results")
+        self.assertEqual(upload["if"], "always()")
+        self.assertEqual(upload["with"]["if-no-files-found"], "error")
 
     def test_simulator_always_requires_a_result_artefact(self):
         steps = self.workflow["jobs"]["simulator"]["steps"]
@@ -1115,6 +1128,7 @@ class AndroidWorkflowTest(unittest.TestCase):
         self.assertIn("lux_android_base_tests", text)
         self.assertIn("lux_android_settings_tests", text)
         self.assertIn("emulator_tests.py instrumented", text)
+        self.assertIn("cat.lux.compose.test/androidx.test.runner.AndroidJUnitRunner", text)
         self.assertIn("cat.lux.penumbra.nettests.test/androidx.test.runner.AndroidJUnitRunner", text)
         self.assertIn("adb logcat -d", text)
         upload = next(step for step in steps if step.get("name") == "Upload the reports")
@@ -1175,6 +1189,7 @@ class AndroidWorkflowTest(unittest.TestCase):
         for fragment in ("-DANDROID_ABI=x86_64", "-DLUX_BUILD_TESTS=ON", "-DLUX_PORT=none",
                          "--target lux_android_native_tests",
                          "-Plux.abis=x86_64 :core:assembleDebugAndroidTest",
+                         ":compose:assembleDebugAndroidTest", "lux-compose-debug-androidTest.apk",
                          ":penumbra-network-tests:assembleDebugAndroidTest",
                          "penumbra-network-tests-debug-androidTest.apk",
                          "libc++_shared.so", "lux-core-debug-androidTest.apk",
