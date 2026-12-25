@@ -550,7 +550,7 @@ stability = "experimental"
 themeable = "required"
 apply = "live"
 since = "0.1.0"
-description = "What shows where the picture does not. A theme must set it. Solid stays the default on every platform until device evidence supports ambient, and every renderer draws solid until the ambient pass lands."
+description = "What shows where the picture does not. A theme must set it. Solid stays the default on every platform until device evidence supports ambient."
 
 [[settings]]
 key = "ui.video.fill.color"
