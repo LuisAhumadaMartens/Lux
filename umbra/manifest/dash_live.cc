@@ -1070,22 +1070,6 @@ class DashMpdRefresher::Impl final
       return;
     }
     handle_.reset();
-    const std::string xml(body_.begin(), body_.end());
-    auto parsed =
-        ParseDashMpd(xml, {},
-                     DashParseOptions{.max_bytes = config_.max_mpd_bytes,
-                                      .low_latency = config_.low_latency});
-    if (!parsed.ok()) {
-      Notify(parsed.status());
-      ScheduleRetry();
-      return;
-    }
-    auto refreshed = RefreshPresentation(presentation_, std::move(*parsed));
-    if (!refreshed.ok()) {
-      Notify(refreshed.status());
-      ScheduleRetry();
-      return;
-    }
     std::string final_url = requested_url_;
     if (!response_url_.empty()) {
       final_url = std::move(response_url_);
@@ -1102,6 +1086,22 @@ class DashMpdRefresher::Impl final
         return;
       }
       final_url = std::move(*logical_url);
+    }
+    const std::string xml(body_.begin(), body_.end());
+    auto parsed =
+        ParseDashMpd(xml, final_url,
+                     DashParseOptions{.max_bytes = config_.max_mpd_bytes,
+                                      .low_latency = config_.low_latency});
+    if (!parsed.ok()) {
+      Notify(parsed.status());
+      ScheduleRetry();
+      return;
+    }
+    auto refreshed = RefreshPresentation(presentation_, std::move(*parsed));
+    if (!refreshed.ok()) {
+      Notify(refreshed.status());
+      ScheduleRetry();
+      return;
     }
     presentation_ = std::move(*refreshed);
     manifest_url_ = std::move(final_url);

@@ -245,6 +245,7 @@ struct DashTrackExtension {
   bool availability_time_offset_infinite = false;
   std::vector<std::string> dependency_ids;
   std::vector<std::string> base_urls;
+  std::vector<std::string> base_url_ids;
   std::vector<std::string> supplemental_properties;
   std::vector<DashResync> resyncs;
 

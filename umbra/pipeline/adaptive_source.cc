@@ -490,6 +490,27 @@ std::optional<penumbra::MediaTime> FinitePeriodEnd(
   return end;
 }
 
+struct DashPathway {
+  std::string id;
+  std::string base_url;
+};
+
+std::vector<DashPathway> DashPathways(const manifest::DashTrackExtension& dash,
+                                      const std::string& manifest_url) {
+  const bool declared = dash.base_url_ids.size() == dash.base_urls.size();
+  std::vector<DashPathway> pathways;
+  pathways.reserve(dash.base_urls.size());
+  for (size_t index = 0; index < dash.base_urls.size(); ++index) {
+    const std::string& url = dash.base_urls[index];
+    const std::string& base_url = url.empty() ? manifest_url : url;
+    pathways.push_back({.id = declared && !dash.base_url_ids[index].empty()
+                                  ? dash.base_url_ids[index]
+                                  : base_url,
+                        .base_url = base_url});
+  }
+  return pathways;
+}
+
 struct PeriodBounds {
   std::optional<penumbra::MediaTime> end;
   bool closed = false;
@@ -919,12 +940,10 @@ class PresentationRecovery final : public fetch::RedundancyProvider,
       const manifest::DashTrackExtension& dash,
       const std::string& manifest_url) {
     std::vector<fetch::RedundantSource> sources;
-    sources.reserve(dash.base_urls.size());
-    for (const std::string& url : dash.base_urls) {
-      const auto& base_url = url.empty() ? manifest_url : url;
-      sources.push_back({.pathway_id = base_url,
+    for (DashPathway& pathway : DashPathways(dash, manifest_url)) {
+      sources.push_back({.pathway_id = std::move(pathway.id),
                          .track = track,
-                         .base_url = base_url,
+                         .base_url = std::move(pathway.base_url),
                          .cloned = false});
     }
     return sources;
@@ -2011,7 +2030,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     absl::Status status = fetcher_->UpdateTrack(
         kind, updated,
         update.presentation->type == manifest::PresentationType::kDynamic,
-        TrackBaseUrl(*updated, update.manifest_url), bounds.end, bounds.closed);
+        StreamBaseUrl(kind, *updated, update.manifest_url), bounds.end,
+        bounds.closed);
     if (closed_) {
       return absl::CancelledError("adaptive source closed during update");
     }
@@ -2038,6 +2058,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                                           config_.manifest_url);
       if (config_.presentation->protocol == manifest::Protocol::kDash) {
         RefreshRecoveryPeriods();
+        if (recovery_ != nullptr) {
+          recovery_->OnSourcesChanged();
+        }
       }
     }
     if (video_track_ != nullptr) {
@@ -4383,7 +4406,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
             next.has_value()) {
           successor = fetch::StreamSuccessor{
               .track = next->track,
-              .base_url = TrackBaseUrl(*next->track, config_.manifest_url),
+              .base_url =
+                  StreamBaseUrl(kind, *next->track, config_.manifest_url),
               .start = config_.presentation->periods.at(next->index)->start};
         }
       }
@@ -5800,6 +5824,22 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (mapped.has_value()) {
       timestamp = *mapped;
     }
+  }
+
+  std::string StreamBaseUrl(fetch::StreamKind kind,
+                            const manifest::Track& track,
+                            const std::string& manifest_url) const {
+    const auto* dash =
+        std::get_if<manifest::DashTrackExtension>(&track.extension);
+    if (recovery_ != nullptr && dash != nullptr) {
+      const std::string current = recovery_->CurrentPathway(kind);
+      for (DashPathway& pathway : DashPathways(*dash, manifest_url)) {
+        if (pathway.id == current) {
+          return std::move(pathway.base_url);
+        }
+      }
+    }
+    return TrackBaseUrl(track, manifest_url);
   }
 
   bool CachedIndexMatches(
