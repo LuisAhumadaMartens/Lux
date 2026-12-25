@@ -25,8 +25,10 @@
 #include "penumbra/apple/audio_session_controller.h"
 #include "penumbra/apple/caption_preferences.h"
 #include "penumbra/apple/sample_buffer_session.h"
+#include "penumbra/interface/components.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/default_port.h"
+#include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/fallback_demuxer.h"
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/interface.h"
@@ -372,15 +374,35 @@ TEST(ApplePortTest, RefusesEncryptedStreamsInCapabilityAnswers) {
   EXPECT_FALSE(answer->supported);
 }
 
-TEST(ApplePortTest, RecreatesPunchOutVideoInsteadOfChangingItsType) {
+bool ChangesInPlace(Harness& harness, const StreamConfig& from,
+                    const StreamConfig& to) {
+  const auto change = harness.port->CanChangeType(from, to);
+  EXPECT_TRUE(change.ok()) << change.status();
+  return change.ok() && *change;
+}
+
+TEST(ApplePortTest, ChangesPunchOutVideoBetweenH264AndHevcInPlace) {
   Harness harness;
-  const StreamConfig stream{
+  const StreamConfig h264{
       .info = LoadStream("h264_high_bframes.mp4", StreamType::kVideo, kVideo),
       .encryption_scheme = std::nullopt,
       .output_mode = OutputMode::kPunchOut};
-  const auto change = harness.port->CanChangeType(stream, stream);
-  ASSERT_TRUE(change.ok());
-  EXPECT_FALSE(*change);
+  const StreamConfig hevc{
+      .info = LoadStream("hevc_main_bframes.mp4", StreamType::kVideo, kVideo),
+      .encryption_scheme = std::nullopt,
+      .output_mode = OutputMode::kPunchOut};
+  EXPECT_TRUE(ChangesInPlace(harness, h264, h264));
+  EXPECT_TRUE(ChangesInPlace(harness, h264, hevc));
+  EXPECT_TRUE(ChangesInPlace(harness, hevc, h264));
+  StreamConfig unrecorded = hevc;
+  unrecorded.info.codec_config = {};
+  StreamConfig encrypted = hevc;
+  encrypted.encryption_scheme = EncryptionScheme::kCbcs;
+  StreamConfig other = hevc;
+  other.info.codec = CodecId::kAv1;
+  EXPECT_FALSE(ChangesInPlace(harness, h264, unrecorded));
+  EXPECT_FALSE(ChangesInPlace(harness, h264, encrypted));
+  EXPECT_FALSE(ChangesInPlace(harness, h264, other));
 }
 
 TEST(ApplePortTest, ChangesTheTypeOfAudioLikeTheCapabilityProvider) {
