@@ -134,11 +134,16 @@ test("builds an icon from allowed elements and attributes only", () => {
         commands: [["M", 1, 2], ["L", 3, 4], ["Z"]],
       },
       { element: "rect", parent: 0, attributes: { fill: "none", stroke: "black", "data-token": "color.accent" } },
+      {
+        element: "line", parent: 0,
+        attributes: { fill: "URL(https://example.test/x)", stroke: "u\\72l(https://example.test/x)" },
+      },
     ],
   });
   assert.deepEqual(icon.attributes, { viewBox: "0 0 24 24", "aria-hidden": "true", focusable: "false" });
-  assert.deepEqual(icon.children.map((child) => child.tagName), ["linearGradient", "path", "rect"]);
-  const [gradient, path, rect] = icon.children;
+  assert.deepEqual(icon.children.map((child) => child.tagName), ["linearGradient", "path", "rect", "line"]);
+  const [gradient, path, rect, line] = icon.children;
+  assert.deepEqual(line.attributes, {});
   const prefix = gradient.attributes.id.slice(0, -"shade".length);
   assert.match(prefix, /^lux-icon-\d+-$/);
   assert.deepEqual(path.attributes, { fill: `url(#${prefix}shade)`, d: "M1 2L3 4Z" });

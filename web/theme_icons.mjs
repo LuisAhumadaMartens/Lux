@@ -24,7 +24,7 @@ function pathData(commands) {
 }
 
 function attributeValue(value, prefix) {
-  if (!value.includes("url(")) {
+  if (!/url\(|\\/i.test(value)) {
     return value;
   }
   const reference = value.match(REFERENCE);
