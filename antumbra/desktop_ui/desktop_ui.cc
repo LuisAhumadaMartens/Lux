@@ -27,6 +27,7 @@
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
+#include "lux/desktop_ui/theme_animator.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/port_types.h"
@@ -37,12 +38,63 @@
 #include "umbra/theme/feed.h"
 #include "umbra/theme/section_decode.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/ui/animation.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/state.h"
+#include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
 namespace lux::desktop_ui {
+namespace {
+
+std::uint16_t SlotBits(const umbra::theme::AnimationMap& animations) {
+  std::uint16_t bits = 0;
+  for (std::size_t index = 0; index < umbra::ui::kAnimationSlotCount; ++index) {
+    const auto slot = static_cast<umbra::ui::AnimationSlot>(index);
+    if (animations.contains(std::string(umbra::ui::AnimationSlotName(slot)))) {
+      bits |= umbra::ui::AnimationSlotBit(slot);
+    }
+  }
+  return bits;
+}
+
+absl::StatusOr<umbra::theme::AnimationMap> AnimationsOf(
+    const umbra::theme::ThemeFeed& theme) {
+  return umbra::theme::DecodeAnimationsSection(theme.Bodies().at(
+      static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
+}
+
+absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
+    const std::string& icons, umbra::theme::AnimationMap animations,
+    std::uint16_t slots) {
+  if (slots == 0) {
+    return std::shared_ptr<const ThemeSources>();
+  }
+  absl::StatusOr<umbra::theme::IconMap> drawings =
+      umbra::theme::DecodeIconsSection(icons);
+  if (!drawings.ok()) {
+    return drawings.status();
+  }
+  absl::StatusOr<umbra::theme::IconMap> decorations =
+      umbra::theme::DecodeDecorationsSection(icons);
+  if (!decorations.ok()) {
+    return decorations.status();
+  }
+  auto sources = std::make_shared<ThemeSources>();
+  sources->icons = *std::move(drawings);
+  sources->decorations = *std::move(decorations);
+  for (std::size_t index = 0; index < umbra::ui::kAnimationSlotCount; ++index) {
+    const auto slot = static_cast<umbra::ui::AnimationSlot>(index);
+    if ((slots & umbra::ui::AnimationSlotBit(slot)) != 0) {
+      sources->slots.emplace(umbra::ui::AnimationSlotName(slot));
+    }
+  }
+  sources->animations = std::move(animations);
+  return std::shared_ptr<const ThemeSources>(std::move(sources));
+}
+
+}
 
 absl::StatusOr<std::unique_ptr<DesktopUi>> DesktopUi::Create(
     penumbra::desktop::WindowPresenter& presenter, umbra::ui::UiDriver& driver,
@@ -104,6 +156,17 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     return absl::InvalidArgumentError("A theme is required");
   }
   std::vector<umbra::theme::Diagnostic> diagnostics;
+  umbra::theme::Contexts opposite = contexts;
+  opposite.reduced_motion = !contexts.reduced_motion;
+  umbra::theme::AnimationMap other_motion;
+  if (theme->Select(umbra::theme::Palette::kSrgb, opposite, diagnostics)) {
+    absl::StatusOr<umbra::theme::AnimationMap> decoded = AnimationsOf(*theme);
+    if (!decoded.ok()) {
+      return decoded.status();
+    }
+    other_motion = *std::move(decoded);
+  }
+  diagnostics.clear();
   if (!theme->Select(umbra::theme::Palette::kSrgb, contexts, diagnostics)) {
     return absl::InvalidArgumentError(
         diagnostics.empty() ? std::string("The theme cannot be resolved")
@@ -123,7 +186,18 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   if (!style.ok()) {
     return style.status();
   }
+  absl::StatusOr<umbra::theme::AnimationMap> animations = AnimationsOf(*theme);
+  if (!animations.ok()) {
+    return animations.status();
+  }
   const std::string& icons = body(umbra::theme::ThemeSection::kIcons);
+  const std::uint16_t current = SlotBits(*animations);
+  const std::uint16_t other = SlotBits(other_motion);
+  absl::StatusOr<std::shared_ptr<const ThemeSources>> sources =
+      SourcesOf(icons, *std::move(animations), current | other);
+  if (!sources.ok()) {
+    return sources.status();
+  }
   if (icons != icons_body_) {
     const absl::StatusOr<umbra::theme::IconMap> decoded =
         umbra::theme::DecodeIconsSection(icons);
@@ -139,7 +213,18 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   options_.contexts = contexts;
   theme_id_ = *std::move(id);
   style_ = *style;
+  animator_.SetTheme(*std::move(sources));
+  animated_slots_ = current | other;
+  reduced_animation_slots_ = contexts.reduced_motion ? current : other;
+  ReportAnimatedSlots();
   return absl::OkStatus();
+}
+
+void DesktopUi::ReportAnimatedSlots() {
+  umbra::ui::UiConfig config = driver_.Config();
+  config.animated_slots = animated_slots_;
+  config.reduced_animation_slots = reduced_animation_slots_;
+  driver_.SetConfig(std::move(config));
 }
 
 void DesktopUi::SetReducedMotion(bool reduced) {
@@ -264,6 +349,9 @@ bool DesktopUi::Frame(std::int64_t now_us) {
     snapshot_ = std::move(taken);
   }
   frame_time_us_ = now_us;
+  if (snapshot_ != nullptr) {
+    animator_.Update(*snapshot_, now_us);
+  }
   if (snapshot_ == nullptr || !ComposeFrame(Geometry())) {
     return false;
   }
@@ -272,9 +360,22 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   }
   const umbra::ui::SeekBarSection& seek = snapshot_->seek_bar;
   animating_ = snapshot_->modes.spinner || !fade_.Settled() ||
-               seek.scrub.has_value() ||
+               animator_.Active(now_us) || seek.scrub.has_value() ||
                (snapshot_->modes.chrome_visible && seek.playhead.rate != 0);
   return animating_;
+}
+
+float DesktopUi::ChromeAlpha() {
+  const bool visible = snapshot_->modes.chrome_visible;
+  if (animator_.Animates(visible ? umbra::ui::AnimationSlot::kControlsShow
+                                 : umbra::ui::AnimationSlot::kControlsHide)) {
+    fade_.Snap(visible);
+  }
+  const float alpha = fade_.Advance(visible, frame_time_us_, style_);
+  return animator_.Playing(umbra::ui::AnimationSlot::kControlsHide,
+                           frame_time_us_)
+             ? 1.0F
+             : alpha;
 }
 
 DesktopUi::PresentationGeometry DesktopUi::Geometry() const {
@@ -307,8 +408,8 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.catalogue = &catalogue_;
   input.now_us = frame_time_us_;
   input.interaction = translator_.GetInteraction();
-  input.chrome_alpha =
-      fade_.Advance(snapshot_->modes.chrome_visible, frame_time_us_, style_);
+  input.animator = &animator_;
+  input.chrome_alpha = ChromeAlpha();
   input.viewport = logical;
   input.video_rect = Rect{static_cast<float>(video.x) / density,
                           static_cast<float>(video.y) / density,

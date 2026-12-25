@@ -13,6 +13,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
 #include "umbra/player/text_track.h"
+#include "umbra/theme/svg_icon.h"
 
 namespace lux::desktop_ui {
 
@@ -30,6 +31,7 @@ struct IconCommand {
   Rect rect;
   IconId icon = IconId::kDot;
   Rgba color;
+  std::shared_ptr<const umbra::theme::SvgIcon> shape;
   friend bool operator==(const IconCommand&, const IconCommand&) = default;
 };
 
@@ -61,8 +63,21 @@ struct PopClipCommand {
                          const PopClipCommand&) = default;
 };
 
+struct PushMotionCommand {
+  Affine transform;
+  float opacity = 1.0F;
+  friend bool operator==(const PushMotionCommand&,
+                         const PushMotionCommand&) = default;
+};
+
+struct PopMotionCommand {
+  friend bool operator==(const PopMotionCommand&,
+                         const PopMotionCommand&) = default;
+};
+
 using DrawCommand = std::variant<RoundedRectCommand, IconCommand, GlyphCommand,
-                                 ImageCommand, PushClipCommand, PopClipCommand>;
+                                 ImageCommand, PushClipCommand, PopClipCommand,
+                                 PushMotionCommand, PopMotionCommand>;
 
 class DrawList {
  public:
@@ -76,6 +91,11 @@ class DrawList {
                                 const Rgba& fill, float width,
                                 const Rgba& border);
   void DrawIcon(const Rect& rect, IconId icon, const Rgba& color);
+  void DrawShape(const Rect& rect, IconId icon,
+                 std::shared_ptr<const umbra::theme::SvgIcon> shape,
+                 const Rgba& color);
+  void PushMotion(const Affine& transform, float opacity);
+  void PopMotion();
   void DrawGlyph(std::uint32_t glyph, Point origin, float font_size,
                  const Rgba& color, std::size_t face_id = 0,
                  GlyphStyle style = {});

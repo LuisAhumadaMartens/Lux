@@ -382,6 +382,19 @@ budgets:
     baseline: 231000
     baselined: "2026-12-24"
     limit: 500000
+  - id: bench-theme-animation-morph
+    title: Pose and redraw twelve morphing theme icons for one frame at four pixels per unit
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:theme_animation_benchmark:MorphTwelveIcons
+    baseline: 455000
+    baselined: "2026-12-24"
+    limit: 500000
   - id: size-lux-cli-macos
     title: lux-cli executable, release preset, macOS arm64
     platform: desktop

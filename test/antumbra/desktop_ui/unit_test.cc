@@ -44,6 +44,7 @@
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
+#include "lux/desktop_ui/theme_animator.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/port_types.h"
@@ -60,6 +61,7 @@
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
 #include "umbra/text/ttml_parser.h"
+#include "umbra/theme/animation.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/svg_icon.h"
@@ -1394,6 +1396,7 @@ class ComposeTest : public LayoutTest {
     input.catalogue = &catalogue_;
     input.now_us = now_us;
     input.chrome_alpha = chrome_alpha;
+    input.animator = animator_;
     return Compose(input);
   }
 
@@ -1449,6 +1452,7 @@ class ComposeTest : public LayoutTest {
     return Compose(input);
   }
 
+  const ThemeAnimator* animator_ = nullptr;
   Layout layout_;
 };
 
@@ -1478,6 +1482,55 @@ std::vector<Rect> CaptionBoxes(const DrawList& list) {
     }
   }
   return boxes;
+}
+
+std::shared_ptr<const ThemeSources> SpinningTheme() {
+  auto theme = std::make_shared<ThemeSources>();
+  umbra::theme::ResolvedTrack turn;
+  turn.target = "icon";
+  turn.property = umbra::theme::AnimationProperty::kRotate;
+  const umbra::theme::ResolvedKeyframe first;
+  umbra::theme::ResolvedKeyframe last;
+  last.offset = 1;
+  last.numbers = {360, 0};
+  turn.keyframes = {first, last};
+  umbra::theme::ResolvedAnimation loading;
+  loading.is_loop = true;
+  loading.duration_ms = 1000;
+  loading.tracks = {turn};
+  theme->animations.emplace("buffering", loading);
+  theme->slots.emplace("buffering");
+  return theme;
+}
+
+std::size_t DrawnSpinners(const DrawList& list) {
+  return static_cast<std::size_t>(
+      std::ranges::count_if(list.Commands(), [](const DrawCommand& command) {
+        const auto* icon = std::get_if<IconCommand>(&command);
+        return icon != nullptr && icon->icon == IconId::kSpinner;
+      }));
+}
+
+TEST_F(ComposeTest, AThemeLoopTurnsTheSpinnerIconInsteadOfTheDots) {
+  const DrawList dots = Run(testing::Buffering, 0);
+  EXPECT_EQ(DrawnSpinners(dots), 0U);
+
+  ThemeAnimator animator;
+  animator.SetTheme(SpinningTheme());
+  umbra::ui::ViewModel looping = *snapshot_;
+  looping.animations.loops = {
+      umbra::ui::AnimationLoop{.slot = umbra::ui::AnimationSlot::kBuffering,
+                               .static_icon = false,
+                               .reduced = false}};
+  animator.Update(looping, 0);
+  animator_ = &animator;
+  const DrawList turned = Run(testing::Buffering, 0, 250'000);
+  EXPECT_EQ(DrawnSpinners(turned), 1U);
+  const bool moved =
+      std::ranges::any_of(turned.Commands(), [](const DrawCommand& command) {
+        return std::holds_alternative<PushMotionCommand>(command);
+      });
+  EXPECT_TRUE(moved);
 }
 
 TEST_F(ComposeTest, EachCueAsksForFontsInItsOwnTrackLanguage) {

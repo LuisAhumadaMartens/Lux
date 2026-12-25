@@ -162,6 +162,16 @@ bool Visible([[maybe_unused]] const PopClipCommand& command,
   return false;
 }
 
+bool Visible([[maybe_unused]] const PushMotionCommand& command,
+             [[maybe_unused]] const Rect& area) {
+  return false;
+}
+
+bool Visible([[maybe_unused]] const PopMotionCommand& command,
+             [[maybe_unused]] const Rect& area) {
+  return false;
+}
+
 std::ptrdiff_t CommandsOverTheAd(const DrawList& list, const Rect& ad_area) {
   return std::ranges::count_if(
       list.Commands(), [&ad_area](const DrawCommand& command) {

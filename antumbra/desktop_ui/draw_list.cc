@@ -12,6 +12,7 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "umbra/player/text_track.h"
+#include "umbra/theme/svg_icon.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -36,7 +37,8 @@ struct Describer {
   std::string operator()(const IconCommand& command) const {
     return absl::StrCat("icon ", Format(command.rect),
                         " id=", static_cast<int>(command.icon), " ",
-                        Format(command.color));
+                        Format(command.color),
+                        command.shape == nullptr ? "" : " reshaped");
   }
   std::string operator()(const GlyphCommand& command) const {
     return absl::StrCat("glyph ", command.glyph, " at ",
@@ -58,6 +60,15 @@ struct Describer {
   }
   std::string operator()([[maybe_unused]] const PopClipCommand& command) const {
     return "unclip";
+  }
+  std::string operator()(const PushMotionCommand& command) const {
+    const Affine& t = command.transform;
+    return absl::StrCat("motion [", t.a, " ", t.b, " ", t.c, " ", t.d, " ", t.e,
+                        " ", t.f, "] opacity=", command.opacity);
+  }
+  std::string operator()(
+      [[maybe_unused]] const PopMotionCommand& command) const {
+    return "unmotion";
   }
 };
 
@@ -97,9 +108,23 @@ void DrawList::FillAndStrokeRoundedRect(const Rect& rect, float radius,
 }
 
 void DrawList::DrawIcon(const Rect& rect, IconId icon, const Rgba& color) {
-  commands_.emplace_back(
-      IconCommand{.rect = rect, .icon = icon, .color = color});
+  commands_.emplace_back(IconCommand{
+      .rect = rect, .icon = icon, .color = color, .shape = nullptr});
 }
+
+void DrawList::DrawShape(const Rect& rect, IconId icon,
+                         std::shared_ptr<const umbra::theme::SvgIcon> shape,
+                         const Rgba& color) {
+  commands_.emplace_back(IconCommand{
+      .rect = rect, .icon = icon, .color = color, .shape = std::move(shape)});
+}
+
+void DrawList::PushMotion(const Affine& transform, float opacity) {
+  commands_.emplace_back(
+      PushMotionCommand{.transform = transform, .opacity = opacity});
+}
+
+void DrawList::PopMotion() { commands_.emplace_back(PopMotionCommand{}); }
 
 void DrawList::DrawGlyph(std::uint32_t glyph, Point origin, float font_size,
                          const Rgba& color, std::size_t face_id,
