@@ -196,6 +196,10 @@ class Demuxer {
     static_cast<void>(track_id);
     return stamped;
   }
+
+  [[nodiscard]] virtual penumbra::TimeDelta SharedTrackDelay() const {
+    return penumbra::TimeDelta::Zero();
+  }
 };
 
 }

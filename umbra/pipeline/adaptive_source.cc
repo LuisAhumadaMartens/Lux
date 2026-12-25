@@ -98,6 +98,7 @@ namespace umbra::pipeline {
 namespace {
 
 constexpr size_t kMaxDemuxSteps = 100000;
+constexpr size_t kMaxHeldTimedMetadata = 64;
 constexpr uint32_t kVideoPipelineTrack = 1;
 constexpr uint32_t kAudioPipelineTrack = 2;
 constexpr std::int64_t kUnknownBufferMs = -1;
@@ -2996,7 +2997,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       const manifest::Track& track, std::int64_t discontinuity_sequence) const {
     std::optional<penumbra::TimeDelta> shift;
     if (shared_rebase_.anchor == discontinuity_sequence) {
-      shift = hls_live_shift_;
+      shift = shared_rebase_.anchor_shift;
     } else if (const auto known =
                    shared_rebase_.shifts.find(discontinuity_sequence);
                known != shared_rebase_.shifts.end()) {
@@ -3154,6 +3155,81 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
            window.latest <= presentation.live->window_end;
   }
 
+  struct RestartTarget {
+    std::shared_ptr<const manifest::Track> track;
+    TrackRestart window;
+    const manifest::Period* earlier_period = nullptr;
+  };
+
+  RestartTarget LocateRestart(
+      fetch::StreamKind kind,
+      const std::shared_ptr<const manifest::Track>& track,
+      const TrackRestart& window) const {
+    RestartTarget target{.track = track, .window = window};
+    const std::optional<size_t> owner = OwnerIndex(track);
+    if (config_.presentation->protocol != manifest::Protocol::kDash ||
+        !owner.has_value() || *owner == 0) {
+      return target;
+    }
+    const auto& periods = config_.presentation->periods;
+    const penumbra::MediaTime owner_start = periods[*owner]->start;
+    if (window.earliest >= owner_start) {
+      return target;
+    }
+    const penumbra::StreamType type = kind == fetch::StreamKind::kVideo
+                                          ? penumbra::StreamType::kVideo
+                                          : penumbra::StreamType::kAudio;
+    penumbra::MediaTime period_start = owner_start;
+    for (size_t index = 0; index < *owner; ++index) {
+      const manifest::Period& period = *periods[index];
+      if (window.earliest >=
+          FinitePeriodEnd(period).value_or(periods[index + 1]->start)) {
+        continue;
+      }
+      if (auto counterpart = TrackForPeriod(period, track, type);
+          counterpart != nullptr) {
+        target.track = std::move(counterpart);
+        target.earlier_period = &period;
+        period_start = period.start;
+        break;
+      }
+    }
+    target.window.earliest = std::max(window.earliest, period_start);
+    target.window.latest = std::max(window.latest, target.window.earliest);
+    return target;
+  }
+
+  bool ReturnToDashPeriod(fetch::StreamKind kind, const RestartTarget& target) {
+    if (!CheckOutputMode(kind, target.track).ok()) {
+      return false;
+    }
+    const manifest::Period& period = *target.earlier_period;
+    const uint64_t epoch = seek_epoch_;
+    if (kind == fetch::StreamKind::kVideo) {
+      automatic_video_track_ =
+          manual_video_selection_
+              ? TrackForPeriod(period, automatic_video_track_,
+                               penumbra::StreamType::kVideo)
+              : target.track;
+      video_track_ = target.track;
+    } else {
+      audio_track_ = target.track;
+    }
+    if (kind == fetch::StreamKind::kVideo || video_track_ == nullptr) {
+      active_position_ = std::min(active_position_, target.window.earliest);
+    }
+    RefreshRecoveryPeriods();
+    const absl::Status status = Select(kind, target.track, period.start);
+    if (closed_ || seek_epoch_ != epoch) {
+      return false;
+    }
+    if (!status.ok()) {
+      Fail(status);
+      return false;
+    }
+    return true;
+  }
+
   size_t QueuedVideoContinuation() const {
     const auto& samples = video_queue_.samples;
     const auto next =
@@ -3192,26 +3268,53 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         switched_ms = choice.now_ms;
       }
     }
-    if (track == nullptr || !RestartWindowIsAvailable(track, window)) {
+    if (track == nullptr) {
+      return false;
+    }
+    const RestartTarget target = LocateRestart(kind, track, window);
+    if (!RestartWindowIsAvailable(target.track, target.window)) {
       return false;
     }
     const auto fetcher = fetcher_;
     const fetch::SegmentFetcher::Hold hold = fetcher->HoldScheduling();
-    if (kind == fetch::StreamKind::kVideo && track != video_track_) {
-      const uint64_t epoch = seek_epoch_;
-      const absl::Status status = Select(kind, track);
-      if (closed_ || seek_epoch_ != epoch || !status.ok()) {
-        return false;
-      }
-      track = video_track_;
-      automatic_video_track_ = video_track_;
-      last_video_switch_ms_ = switched_ms;
-      RefreshHlsSelection();
-      if (closed_ || seek_epoch_ != epoch) {
-        return false;
-      }
+    if (!InstallRestartRendition(kind, target, switched_ms)) {
+      return false;
     }
-    return RestartSelectedStream(kind, *track, window);
+    const std::shared_ptr<const manifest::Track> installed =
+        kind == fetch::StreamKind::kVideo ? video_track_ : target.track;
+    if (!RestartSelectedStream(kind, *installed, target.window)) {
+      return false;
+    }
+    if (target.earlier_period != nullptr) {
+      PublishTrackList();
+    }
+    return true;
+  }
+
+  bool InstallRestartRendition(fetch::StreamKind kind,
+                               const RestartTarget& target,
+                               std::int64_t switched_ms) {
+    if (target.earlier_period != nullptr) {
+      if (!ReturnToDashPeriod(kind, target)) {
+        return false;
+      }
+      if (kind == fetch::StreamKind::kVideo) {
+        last_video_switch_ms_ = switched_ms;
+      }
+      return true;
+    }
+    if (kind != fetch::StreamKind::kVideo || target.track == video_track_) {
+      return true;
+    }
+    const uint64_t epoch = seek_epoch_;
+    const absl::Status status = Select(kind, target.track);
+    if (closed_ || seek_epoch_ != epoch || !status.ok()) {
+      return false;
+    }
+    automatic_video_track_ = video_track_;
+    last_video_switch_ms_ = switched_ms;
+    RefreshHlsSelection();
+    return !closed_ && seek_epoch_ == epoch;
   }
 
   bool RestartSelectedStream(fetch::StreamKind kind,
@@ -4410,6 +4513,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     const std::optional<manifest::TimelineMapping> timeline = RebasedTimeline(
         kind, ContainerTimestamp(kind, demux_track_id, sample.pts),
         ContainerTimestamp(kind, demux_track_id, sample.dts), true);
+    ReleaseTimedMetadata(kind);
     bool trimmed = false;
     if (timeline.has_value()) {
       MapTimestamp(sample.pts, *timeline);
@@ -4740,12 +4844,39 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         config_.text_observer == nullptr) {
       return;
     }
+    std::vector<demux::TimedMetadataItem>& held =
+        held_metadata_.at(static_cast<size_t>(kind));
+    if (!AwaitsShift(kind)) {
+      DeliverTimedMetadata(kind, std::move(item));
+    } else if (held.size() < kMaxHeldTimedMetadata) {
+      held.push_back(std::move(item));
+    }
+  }
+
+  bool AwaitsShift(fetch::StreamKind kind) const {
+    const DiscontinuityRebase& rebase = rebases_.at(static_cast<size_t>(kind));
+    return timelines_.at(static_cast<size_t>(kind)).has_value() &&
+           (rebase.pending || rebase.measuring);
+  }
+
+  void DeliverTimedMetadata(fetch::StreamKind kind,
+                            demux::TimedMetadataItem item) {
     const std::optional<manifest::TimelineMapping> timeline =
         RebasedTimeline(kind, item.time, penumbra::Timestamp{}, false);
     if (timeline.has_value()) {
       MapTimestamp(item.time, *timeline);
     }
     config_.text_observer->OnTimedMetadata(std::move(item));
+  }
+
+  void ReleaseTimedMetadata(fetch::StreamKind kind) {
+    if (AwaitsShift(kind)) {
+      return;
+    }
+    for (demux::TimedMetadataItem& item :
+         std::exchange(held_metadata_.at(static_cast<size_t>(kind)), {})) {
+      DeliverTimedMetadata(kind, std::move(item));
+    }
   }
 
   void OnDemuxProducerReference(fetch::StreamKind kind,
@@ -4868,7 +4999,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
 
   struct SharedRebase {
     std::optional<std::int64_t> anchor;
-    std::optional<penumbra::TimeDelta> skew;
+    std::optional<penumbra::TimeDelta> anchor_shift;
     std::map<std::int64_t, penumbra::TimeDelta> shifts;
   };
 
@@ -5403,6 +5534,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return;
     }
     DiscontinuityRebase& rebase = rebases_.at(static_cast<size_t>(kind));
+    held_metadata_.at(static_cast<size_t>(kind)).clear();
     if (!shared_rebase_.anchor.has_value()) {
       std::int64_t anchor = segment.discontinuity_sequence;
       if (track != nullptr) {
@@ -5418,13 +5550,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     rebase.shift = penumbra::TimeDelta::Zero();
     rebase.target = segment.start;
     if (segment.discontinuity_sequence == *shared_rebase_.anchor) {
-      if (hls_live_shift_.has_value()) {
-        rebase.shift = *hls_live_shift_;
-        shared_rebase_.skew = penumbra::TimeDelta::Zero();
+      if (shared_rebase_.anchor_shift.has_value()) {
+        rebase.shift = *shared_rebase_.anchor_shift;
         return;
       }
-      rebase.measuring =
-          !shared_rebase_.skew.has_value() && segment.start.is_finite();
+      rebase.measuring = segment.start.is_finite();
       return;
     }
     const auto known =
@@ -5447,6 +5577,13 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                : demuxer->ContainerTimestamp(demux_track_id, stamped);
   }
 
+  penumbra::TimeDelta SharedTrackDelay(fetch::StreamKind kind) const {
+    const demux::Demuxer* demuxer =
+        demuxers_.at(static_cast<size_t>(kind)).get();
+    return demuxer == nullptr ? penumbra::TimeDelta::Zero()
+                              : demuxer->SharedTrackDelay();
+  }
+
   std::optional<manifest::TimelineMapping> RebasedTimeline(
       fetch::StreamKind kind, const penumbra::Timestamp& pts,
       const penumbra::Timestamp& dts, bool resolve) {
@@ -5458,25 +5595,19 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     DiscontinuityRebase& rebase = rebases_.at(static_cast<size_t>(kind));
     if (resolve && (rebase.pending || rebase.measuring)) {
       const penumbra::Timestamp& reference = dts.is_known() ? dts : pts;
-      const std::optional<penumbra::MediaTime> media =
+      std::optional<penumbra::MediaTime> media =
           reference.is_known()
               ? penumbra::ToMediaTime(reference, penumbra::Rounding::kNearest)
               : std::nullopt;
       if (media.has_value() && rebase.target.is_finite()) {
+        *media = *media + SharedTrackDelay(kind);
         if (rebase.measuring) {
-          shared_rebase_.skew = mapping->ToPresentation(*media) - rebase.target;
+          shared_rebase_.anchor_shift =
+              rebase.target - mapping->ToPresentation(*media);
+          rebase.shift = *shared_rebase_.anchor_shift;
           rebase.measuring = false;
-          if (hls_live_timeline_) {
-            hls_live_shift_ =
-                penumbra::TimeDelta::Zero() - *shared_rebase_.skew;
-            rebase.shift = *hls_live_shift_;
-            shared_rebase_.skew = penumbra::TimeDelta::Zero();
-          }
         } else {
-          const penumbra::MediaTime target =
-              rebase.target +
-              shared_rebase_.skew.value_or(penumbra::TimeDelta::Zero());
-          rebase.shift = mapping->ToMedia(target) - *media;
+          rebase.shift = mapping->ToMedia(rebase.target) - *media;
           shared_rebase_.shifts[rebase.sequence] = rebase.shift;
           rebase.pending = false;
         }
@@ -6029,7 +6160,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       timelines_;
   std::array<DiscontinuityRebase, fetch::kStreamKindCount> rebases_;
   SharedRebase shared_rebase_;
-  std::optional<penumbra::TimeDelta> hls_live_shift_;
+  std::array<std::vector<demux::TimedMetadataItem>, fetch::kStreamKindCount>
+      held_metadata_;
   std::array<std::optional<ResolvedIndex>, fetch::kStreamKindCount>
       resolved_indexes_;
   std::shared_ptr<const manifest::Track> video_track_;
