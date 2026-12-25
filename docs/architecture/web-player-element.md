@@ -97,10 +97,10 @@ the spinner and the focus ring. The settings menu follows the scheme.
 Without a theme, [`design-tokens.css`](../../antumbra/generated/design-tokens.css) sets those properties to the dark
 scheme's values in the light scheme and leaves them unset in the dark one. With a theme, the element sets them from the
 `media` member of the [theme sections](ui-projection.md#media), so the theme's own dark values are drawn, with or without
-the stylesheet, and the themed regions use them for every token and surface that differs. A token that does not differ,
-and every token of a theme without a dark scheme, leaves its property unset. So in the dark scheme a page that overrides
-a token changes what is drawn over the video too, and in the light scheme a page overrides the `--lux-on-media-*`
-property.
+the stylesheet, and the themed regions use them for every colour, shadow and surface that differs. Spacing, radii and
+type keep the selected scheme's values. A token that does not differ, and every token of a theme without a dark scheme,
+leaves its property unset. The element sets these on itself, so a page overrides them with a rule on `lux-player`, not on
+an ancestor: in the dark scheme it overrides the token, and in the light scheme the `--lux-on-media-*` property.
 
 It also reads the theme sections that the next part describes, and the `layout` and `progress` sections.
 

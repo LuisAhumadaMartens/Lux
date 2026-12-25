@@ -139,6 +139,7 @@ const SCRUB_THRESHOLD_PX = 3;
 const ACTIVITY_INTERVAL_MS = 100;
 const SEEK_PAGE_STEPS = 6;
 
+const OVER_MEDIA_TYPES = new Set(["color", "shadow"]);
 const OVER_MEDIA = ".controls, .region-host, .captions, .error, .spinner, .ad-band, .stats, .rotate-hint";
 
 const STYLE = `
@@ -1390,7 +1391,8 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const section = this.#sections.theme_tokens;
-    const media = new Map(tokenProperties(section?.media));
+    const overMediaTokens = Object.entries(section?.media ?? {}).filter(([, token]) => OVER_MEDIA_TYPES.has(token.type));
+    const media = new Map(tokenProperties(Object.fromEntries(overMediaTokens)));
     for (const [name, value] of tokenProperties(section?.tokens)) {
       host.setProperty(name, value);
       host.setProperty(onMediaName(name), media.get(name) ?? "initial");

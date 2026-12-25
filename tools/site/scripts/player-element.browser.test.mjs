@@ -2449,12 +2449,14 @@ for (const stylesheet of [false, true]) {
         "color.text.secondary": solid(30, 40, 100),
         "player.focus.ring": solid(0, 60, 120),
         "player.captions.text": solid(50, 0, 50),
+        "spacing.small": { type: "dimension", value: 8 },
       };
       const dark = {
         "color.text.primary": solid(255, 220, 0),
         "color.text.secondary": solid(200, 255, 120),
         "player.focus.ring": solid(255, 0, 200),
         "player.captions.text": solid(0, 255, 255),
+        "spacing.small": { type: "dimension", value: 24 },
       };
       const drawn = await page.evaluate(async ({ tokens, media, linked }) => {
         const { LuxUiThemeSection } = await import("/web/lux_ui.mjs");
@@ -2479,6 +2481,7 @@ for (const stylesheet of [false, true]) {
           captionText: captions.getPropertyValue("--lux-player-captions-text").trim(),
           focusRing: captions.getPropertyValue("--lux-player-focus-ring").trim(),
           menu: colourOf("[part=menu]"),
+          spacing: captions.getPropertyValue("--lux-spacing-small").trim(),
         };
       }, { tokens: selected, media: dark, linked: stylesheet });
       const primary = "rgb(255, 220, 0)";
@@ -2492,6 +2495,7 @@ for (const stylesheet of [false, true]) {
         captionText: "rgb(0% 100% 100%)",
         focusRing: "rgb(100% 0% 78.43137%)",
         menu: "rgb(10, 20, 90)",
+        spacing: "8px",
       });
     });
   });
