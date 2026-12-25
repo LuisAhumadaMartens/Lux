@@ -462,8 +462,10 @@ TEST(ThemeAnimatorTest, AFillTrackOnTheWholeIconLeavesItsStrokeAlone) {
   fill.target = "icon";
   fill.property = AnimationProperty::kFill;
   fill.keyframes = {Frame(0, 0), Frame(1, 0)};
-  fill.keyframes[0].colour = umbra::theme::Rgba{1, 0, 0, 1};
-  fill.keyframes[1].colour = umbra::theme::Rgba{1, 0, 0, 1};
+  fill.keyframes[0].colour =
+      umbra::theme::Rgba{.red = 1, .green = 0, .blue = 0, .alpha = 1};
+  fill.keyframes[1].colour =
+      umbra::theme::Rgba{.red = 1, .green = 0, .blue = 0, .alpha = 1};
   theme->animations["error"] = Animation(100, {fill});
   ThemeAnimator animator;
   animator.SetTheme(theme);

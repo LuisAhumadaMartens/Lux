@@ -69,6 +69,7 @@
 #include "umbra/ui/input.h"
 #include "umbra/ui/keyboard_map.h"
 #include "umbra/ui/player_menu.h"
+#include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/ui_player.h"
 #include "umbra/ui/view_model.h"

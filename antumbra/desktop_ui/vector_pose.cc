@@ -5,7 +5,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <iterator>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -538,55 +537,73 @@ std::size_t CloneGradient(SvgIcon& icon, std::size_t gradient) {
   return copy;
 }
 
+bool IsGradient(std::string_view element) {
+  return element == "linearGradient" || element == "radialGradient";
+}
+
+struct PaintUse {
+  std::size_t node = 0;
+  AnimationProperty paint = AnimationProperty::kFill;
+};
+
+struct GradientUse {
+  std::vector<PaintUse> inside;
+  bool outside = false;
+};
+
+GradientUse UseOf(const SvgIcon& icon, std::size_t gradient,
+                  const std::vector<bool>& inside) {
+  GradientUse use;
+  const std::optional<std::string_view> id =
+      Attribute(icon.nodes[gradient], "id");
+  if (!id.has_value()) {
+    return use;
+  }
+  const std::string reference = absl::StrCat("url(#", *id, ")");
+  for (std::size_t i = 0; i < inside.size(); ++i) {
+    for (const AnimationProperty paint :
+         {AnimationProperty::kFill, AnimationProperty::kStroke}) {
+      if (!Painted(icon, i, paint) ||
+          Inherited(icon, i, PaintName(paint)) != std::string_view(reference)) {
+        continue;
+      }
+      if (inside[i]) {
+        use.inside.push_back(PaintUse{.node = i, .paint = paint});
+      } else {
+        use.outside = true;
+      }
+    }
+  }
+  return use;
+}
+
+std::size_t OwnCopy(SvgIcon& icon, std::size_t gradient,
+                    const GradientUse& use) {
+  const std::size_t copy = CloneGradient(icon, gradient);
+  const std::string moved =
+      absl::StrCat("url(#", icon.nodes[copy].attributes.at("id"), ")");
+  for (const PaintUse& user : use.inside) {
+    icon.nodes[user.node].attributes.insert_or_assign(
+        std::string(PaintName(user.paint)), moved);
+  }
+  return copy;
+}
+
 std::vector<std::size_t> GradientsOf(SvgIcon& icon, std::string_view part) {
   const std::vector<bool> inside = Scope(icon, part);
-  const std::size_t count = icon.nodes.size();
   std::vector<std::size_t> gradients;
-  for (std::size_t g = 0; g < count; ++g) {
-    const std::string& element = icon.nodes[g].element;
-    const std::optional<std::string_view> id = Attribute(icon.nodes[g], "id");
-    if (element != "linearGradient" && element != "radialGradient") {
+  for (std::size_t g = 0; g < inside.size(); ++g) {
+    if (!IsGradient(icon.nodes[g].element)) {
       continue;
     }
     if (part.empty()) {
       gradients.push_back(g);
       continue;
     }
-    if (!id.has_value()) {
-      continue;
+    const GradientUse use = UseOf(icon, g, inside);
+    if (!use.inside.empty()) {
+      gradients.push_back(use.outside ? OwnCopy(icon, g, use) : g);
     }
-    const std::string reference = absl::StrCat("url(#", *id, ")");
-    std::vector<std::pair<std::size_t, AnimationProperty>> users;
-    bool shared = false;
-    for (std::size_t i = 0; i < count; ++i) {
-      for (const AnimationProperty paint :
-           {AnimationProperty::kFill, AnimationProperty::kStroke}) {
-        if (!Painted(icon, i, paint) || Inherited(icon, i, PaintName(paint)) !=
-                                            std::string_view(reference)) {
-          continue;
-        }
-        if (inside[i]) {
-          users.emplace_back(i, paint);
-        } else {
-          shared = true;
-        }
-      }
-    }
-    if (users.empty()) {
-      continue;
-    }
-    if (!shared) {
-      gradients.push_back(g);
-      continue;
-    }
-    const std::size_t copy = CloneGradient(icon, g);
-    const std::string moved =
-        absl::StrCat("url(#", icon.nodes[copy].attributes.at("id"), ")");
-    for (const auto& [user, paint] : users) {
-      icon.nodes[user].attributes.insert_or_assign(
-          std::string(PaintName(paint)), moved);
-    }
-    gradients.push_back(copy);
   }
   return gradients;
 }
@@ -675,18 +692,16 @@ std::vector<std::size_t> PaintOrder(const SvgIcon& icon) {
   return order;
 }
 
-std::vector<PaintRun> PaintRuns(const SvgIcon& icon,
-                                std::span<const ShapeEdit> colours) {
-  std::vector<std::optional<Rgba>> fills(icon.nodes.size());
-  std::vector<std::optional<Rgba>> strokes(icon.nodes.size());
+std::vector<std::optional<Rgba>> Overrides(const SvgIcon& icon,
+                                           std::span<const ShapeEdit> colours,
+                                           AnimationProperty property) {
+  std::vector<std::optional<Rgba>> paints(icon.nodes.size());
   for (const bool named : {false, true}) {
     for (const ShapeEdit& edit : colours) {
-      if (edit.part.empty() == named) {
+      if (edit.property != property || edit.part.empty() == named) {
         continue;
       }
       const std::vector<bool> inside = Scope(icon, edit.part);
-      auto& paints =
-          edit.property == AnimationProperty::kStroke ? strokes : fills;
       for (std::size_t i = 0; i < icon.nodes.size(); ++i) {
         if (inside[i]) {
           paints[i] = edit.colour;
@@ -694,6 +709,15 @@ std::vector<PaintRun> PaintRuns(const SvgIcon& icon,
       }
     }
   }
+  return paints;
+}
+
+std::vector<PaintRun> PaintRuns(const SvgIcon& icon,
+                                std::span<const ShapeEdit> colours) {
+  const std::vector<std::optional<Rgba>> fills =
+      Overrides(icon, colours, AnimationProperty::kFill);
+  const std::vector<std::optional<Rgba>> strokes =
+      Overrides(icon, colours, AnimationProperty::kStroke);
   std::vector<PaintRun> runs;
   for (const std::size_t i : PaintOrder(icon)) {
     for (const AnimationProperty paint :
