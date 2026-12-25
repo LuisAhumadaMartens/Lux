@@ -19,7 +19,7 @@ const presets = {
 };
 const [action, preset] = presets[slug] || ["Open the demo", ""];
 ---
-<Shell title={(slug === "web" ? "Web" : title)+" · Docs"} lang={lang} path={guidePath(slug)}>
+<Shell title={(slug === "web" ? "Web" : title)+" · "+t("Docs")} description={page.description} lang={lang} path={guidePath(slug)}>
   <div class="manual wrap">
     <aside class="directory">
       <button id="menu" aria-expanded="false" aria-controls="chapters">{t("Browse guides")} <span>⌄</span></button>

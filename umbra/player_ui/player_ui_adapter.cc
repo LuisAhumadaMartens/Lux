@@ -78,6 +78,16 @@ ui::SizingConfig SizingFromSettings(const settings::Snapshot& snapshot) {
   return size;
 }
 
+absl::Duration SeekStepFor(const settings::Snapshot& snapshot,
+                           ui::Layout layout) {
+  const bool television =
+      layout == ui::Layout::kTv &&
+      (snapshot.IsOverridden(settings::kUiTvSeekStepMs.Index()) ||
+       !snapshot.IsOverridden(settings::kUiControlsSeekStepMs.Index()));
+  return snapshot.Get(television ? settings::kUiTvSeekStepMs
+                                 : settings::kUiControlsSeekStepMs);
+}
+
 ui::VideoFit ToVideoFit(settings::UiVideoFit value) {
   switch (value) {
     case settings::UiVideoFit::kContain:
@@ -227,7 +237,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.auto_hide_ms =
       absl::ToInt64Milliseconds(snapshot.Get(settings::kUiControlsAutoHideMs));
   config.seek_step_ms =
-      absl::ToInt64Milliseconds(snapshot.Get(settings::kUiControlsSeekStepMs));
+      absl::ToInt64Milliseconds(SeekStepFor(snapshot, layout));
   config.volume_step = snapshot.Get(settings::kUiControlsVolumeStep);
   config.spinner_delay_ms =
       absl::ToInt64Milliseconds(snapshot.Get(settings::kUiSpinnerDelayMs));

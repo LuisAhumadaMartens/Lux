@@ -203,11 +203,26 @@ Umbra [recreates the player](playback-state-machine.md#refused-changes). The por
 `kUnimplemented` to the fallback demuxer probe, as every port without the slot does, and `WriteFragment` answers
 `kInvalidArgument` because a sample player takes no fragments.
 
+### On the simulators
+
+The Apple packages workflow builds every `penumbra_apple` test for the iOS and tvOS simulators and runs it there
+with `xcrun simctl spawn`, the port conformance kit included. To run the same tests locally, boot one simulator of
+the platform and use its preset:
+
+```sh
+cmake --preset apple-ios-simulator-tests
+cmake --build --preset apple-ios-simulator-tests
+ctest --preset apple-ios-simulator-tests
+```
+
+`apple-tvos-simulator-tests` does the same on an Apple TV simulator. The presets target the booted device. With more
+than one booted, pass the identifier of the one to use when configuring, as
+`-DCMAKE_CROSSCOMPILING_EMULATOR="xcrun;simctl;spawn;<identifier>"`.
+
 ## Not covered yet
 
-The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead`, the component, elementary
-stream, stepped-transport and truncation cases of the port conformance kit, and the runs on the reference devices
-(including a real background and foreground cycle) remain in
+The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead` and the runs on the
+reference devices (including a real background and foreground cycle) remain in
 [#204](https://github.com/LuisAhumadaMartens/Lux/issues/204). The port activates the audio session through
 `ApplePortOptions::audio_session_factory`; it does not yet hand the display layer to a UI, which belongs to the
 SwiftUI renderer. The audio path is [#205](https://github.com/LuisAhumadaMartens/Lux/issues/205), described in
