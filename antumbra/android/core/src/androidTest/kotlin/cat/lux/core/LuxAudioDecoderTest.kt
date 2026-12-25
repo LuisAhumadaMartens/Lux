@@ -35,6 +35,7 @@ class LuxAudioDecoderTest {
     fun decodesAndPlaysThroughAudioTrackAndAgainAfterAFlush() {
         System.loadLibrary("lux_android_audio_test")
         val tone = encode()
+        awaitAudioOutput(SAMPLE_RATE, CHANNELS)
         val session = nativeStart(tone.units, tone.presentationUs, tone.config)
         assertNotEquals(0L, session)
         try {
