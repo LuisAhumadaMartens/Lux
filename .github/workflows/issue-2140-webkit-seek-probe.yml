@@ -1,0 +1,101 @@
+name: WebKit seek stress probe
+on:
+  push:
+    branches: [tmp/issue-2140-webkit-seek-stress]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: tools/site/.nvmrc
+          package-manager-cache: false
+      - name: Install pinned pnpm
+        env:
+          PNPM_VERSION: 12.16.1
+          PNPM_SHA256: 565ff81174a14f6f7bd5d84c1b17e51031a80230d370a1fe24be5d16bd02a825
+        run: |
+          archive="$RUNNER_TEMP/pnpm.tar.gz"
+          curl -sSfL -o "$archive" "https://github.com/pnpm/pnpm/releases/download/v${PNPM_VERSION}/pnpm-linux-x64.tar.gz"
+          echo "${PNPM_SHA256}  ${archive}" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/pnpm"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/pnpm"
+          echo "$RUNNER_TEMP/pnpm" >> "$GITHUB_PATH"
+      - working-directory: tools/site
+        run: pnpm install --frozen-lockfile
+      - working-directory: tools/site
+        run: pnpm exec playwright install --with-deps webkit
+      - name: Repeat the WebKit DASH seek test with the old and the new driver
+        working-directory: tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+          LUX_TEST_WASM_WEBKIT: "1"
+          LUX_WASM_BINDINGS_DIR: probe/web
+        run: |
+          nproc
+          driver=../../web/media_source_driver.mjs
+          cp "$driver" "$RUNNER_TEMP/driver.new.mjs"
+          cp ../../probe/driver.old.mjs "$RUNNER_TEMP/driver.old.mjs"
+          hogs=()
+          load() {
+            for _ in $(seq 1 "$1"); do
+              sh -c 'while :; do :; done' &
+              hogs+=("$!")
+            done
+          }
+          unload() {
+            if [ "${#hogs[@]}" -gt 0 ]; then
+              kill "${hogs[@]}" || true
+              hogs=()
+            fi
+          }
+          phase() {
+            name="$1"
+            version="$2"
+            count="$3"
+            passed=0
+            failed=0
+            clock=0
+            frames=0
+            other=0
+            cp "$RUNNER_TEMP/driver.$version.mjs" "$driver"
+            for run in $(seq 1 "$count"); do
+              log="$RUNNER_TEMP/$name-$run.log"
+              if node --test --test-concurrency=1 --test-name-pattern='webkit presents stamped DASH' \
+                  scripts/mse-playback.browser.test.mjs > "$log" 2>&1; then
+                passed=$((passed + 1))
+              else
+                failed=$((failed + 1))
+                if grep -q '"completion"' "$log"; then
+                  clock=$((clock + 1))
+                elif grep -q 'C3 failed' "$log"; then
+                  frames=$((frames + 1))
+                else
+                  other=$((other + 1))
+                fi
+                echo "::group::$name run $run failed"
+                sed -n '/failing tests/,$p' "$log" | cut -c1-700 | sed -n '1,70p'
+                echo "::endgroup::"
+              fi
+            done
+            line="$name: $passed passed, $failed failed of $count (element clock off at seeked: $clock, C3: $frames, other: $other)"
+            echo "$line"
+            echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          }
+          phase old-idle old 40
+          phase new-idle new 40
+          load 2
+          phase old-two-busy-loops old 60
+          phase new-two-busy-loops new 60
+          unload
+          load 4
+          phase old-four-busy-loops old 30
+          phase new-four-busy-loops new 30
+          unload
+          cp "$RUNNER_TEMP/driver.new.mjs" "$driver"
