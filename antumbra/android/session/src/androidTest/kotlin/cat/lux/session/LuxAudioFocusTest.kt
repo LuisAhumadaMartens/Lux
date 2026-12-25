@@ -4,10 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Looper
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import cat.lux.core.LuxPlayer
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -21,27 +21,25 @@ class LuxAudioFocusTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val manager = context.getSystemService(AudioManager::class.java)
 
-    private fun awaitPaused(player: LuxPlayer, paused: Boolean) {
+    private fun awaitPaused(target: RecordingTarget, paused: Boolean) {
         runBlocking {
             withTimeout(TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS)) {
-                player.playbackState.first { it.paused == paused }
+                target.playbackState.first { it.paused == paused }
             }
         }
     }
 
-    private fun withPlayingPlayer(block: (LuxPlayer, LuxAudioFocus) -> Unit) {
+    private fun withPlayingTarget(block: (RecordingTarget, LuxAudioFocus) -> Unit) {
         ActivityScenario.launch(TestActivity::class.java).use {
-            val player = onMain { LuxPlayer() }
-            val focus = onMain { LuxAudioFocus(context, player) }
+            val target = RecordingTarget()
+            target.playbackState.value = target.playbackState.value.copy(muted = false)
+            val focus = onMain { LuxAudioFocus(context, target, Looper.getMainLooper()) }
             try {
-                onMain { player.play() }
-                awaitPaused(player, false)
-                block(player, focus)
+                onMain { target.play() }
+                awaitPaused(target, false)
+                block(target, focus)
             } finally {
-                onMain {
-                    focus.close()
-                    player.close()
-                }
+                onMain { focus.close() }
             }
         }
     }
@@ -51,25 +49,25 @@ class LuxAudioFocusTest {
 
     @Test
     fun aCallLikeInterruptionPausesAndResumes() {
-        withPlayingPlayer { player, _ ->
+        withPlayingTarget { target, _ ->
             val call = otherClient(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, manager.requestAudioFocus(call))
-            awaitPaused(player, true)
+            awaitPaused(target, true)
 
             manager.abandonAudioFocusRequest(call)
 
-            awaitPaused(player, false)
+            awaitPaused(target, false)
         }
     }
 
     @Test
     fun anotherApplicationTakingFocusPauses() {
-        withPlayingPlayer { player, _ ->
+        withPlayingTarget { target, _ ->
             val other = otherClient(AudioManager.AUDIOFOCUS_GAIN)
             try {
                 assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, manager.requestAudioFocus(other))
 
-                awaitPaused(player, true)
+                awaitPaused(target, true)
             } finally {
                 manager.abandonAudioFocusRequest(other)
             }
@@ -78,10 +76,10 @@ class LuxAudioFocusTest {
 
     @Test
     fun unpluggingHeadphonesPauses() {
-        withPlayingPlayer { player, focus ->
+        withPlayingTarget { target, focus ->
             onMain { focus.noisyReceiver.onReceive(context, Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY)) }
 
-            awaitPaused(player, true)
+            awaitPaused(target, true)
         }
     }
 }
