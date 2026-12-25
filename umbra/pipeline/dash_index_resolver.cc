@@ -1,5 +1,6 @@
 #include "umbra/pipeline/dash_index_resolver.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -8,12 +9,14 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "umbra/demux/ebml.h"
+#include "umbra/demux/mkv_elements.h"
 #include "umbra/demux/mp4_box.h"
 #include "umbra/demux/mp4_fragment.h"
 #include "umbra/fetch/fetch_types.h"
@@ -108,15 +111,15 @@ struct LocatedSidx {
   std::optional<manifest::ByteRange> inferred_init;
 };
 
-bool IsMatroskaIndex(std::span<const std::uint8_t> bytes) {
+bool StartsWithEbmlId(std::span<const std::uint8_t> bytes, std::uint32_t id) {
   if (bytes.size() < 4) {
     return false;
   }
-  const std::uint32_t id = (static_cast<std::uint32_t>(bytes[0]) << 24U) |
-                           (static_cast<std::uint32_t>(bytes[1]) << 16U) |
-                           (static_cast<std::uint32_t>(bytes[2]) << 8U) |
-                           static_cast<std::uint32_t>(bytes[3]);
-  return id == demux::kIdCues || id == demux::kIdEbml;
+  const std::uint32_t first = (static_cast<std::uint32_t>(bytes[0]) << 24U) |
+                              (static_cast<std::uint32_t>(bytes[1]) << 16U) |
+                              (static_cast<std::uint32_t>(bytes[2]) << 8U) |
+                              static_cast<std::uint32_t>(bytes[3]);
+  return first == id;
 }
 
 absl::StatusOr<demux::Sidx> ParseSidxBox(
@@ -181,7 +184,43 @@ absl::StatusOr<LocatedSidx> FindSidx(const manifest::IndexLocation& location,
   return std::move(*result);
 }
 
-absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> BuildIndex(
+using ExplicitParameters = manifest::ExplicitSegmentIndexParameters;
+
+absl::Status AppendSegment(ExplicitParameters& parameters,
+                           const std::string& url, std::int64_t start,
+                           std::int64_t end, std::uint64_t offset,
+                           std::uint64_t length) {
+  std::int64_t duration = 0;
+  if (end <= start || __builtin_sub_overflow(end, start, &duration) ||
+      duration > penumbra::internal::kMaxFiniteMicros) {
+    return absl::DataLossError("segment duration is unrepresentable");
+  }
+  manifest::Segment segment;
+  segment.sequence_number =
+      1 + static_cast<std::int64_t>(parameters.segments.size());
+  segment.start = penumbra::MediaTime::FromMicroseconds(start);
+  segment.duration = penumbra::TimeDelta::FromMicroseconds(duration);
+  segment.uri = url;
+  segment.byte_range =
+      manifest::ByteRange{.offset = static_cast<std::int64_t>(offset),
+                          .length = static_cast<std::int64_t>(length)};
+  if (!parameters.init_sections.empty()) {
+    segment.init_index = 0;
+  }
+  parameters.segments.push_back(std::move(segment));
+  return absl::OkStatus();
+}
+
+absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> CreateIndex(
+    ExplicitParameters parameters) {
+  auto index = manifest::ExplicitSegmentIndex::Create(std::move(parameters));
+  if (!index.ok()) {
+    return index.status();
+  }
+  return std::shared_ptr<const manifest::SegmentIndex>(std::move(*index));
+}
+
+absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> BuildSidxIndex(
     const manifest::IndexLocation& location, const std::string& url,
     const LocatedSidx& located) {
   const demux::Sidx& sidx = located.sidx;
@@ -203,7 +242,7 @@ absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> BuildIndex(
   if (!start.has_value()) {
     return absl::DataLossError("sidx presentation time overflows");
   }
-  manifest::ExplicitSegmentIndexParameters parameters;
+  ExplicitParameters parameters;
   parameters.first_sequence_number = 1;
   if (location.init_section.has_value()) {
     parameters.init_sections.push_back(*location.init_section);
@@ -227,53 +266,282 @@ absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> BuildIndex(
     ticks += reference.duration;
     auto end = PresentationMicros(ticks, sidx.timescale, location,
                                   *presentation_offset);
-    std::int64_t duration = 0;
-    if (!end.has_value() || *end <= *start ||
-        __builtin_sub_overflow(*end, *start, &duration) ||
-        duration > penumbra::internal::kMaxFiniteMicros) {
+    if (!end.has_value()) {
       return absl::DataLossError("sidx duration is unrepresentable");
     }
-    manifest::Segment segment;
-    segment.sequence_number =
-        1 + static_cast<std::int64_t>(parameters.segments.size());
-    segment.start = penumbra::MediaTime::FromMicroseconds(*start);
-    segment.duration = penumbra::TimeDelta::FromMicroseconds(duration);
-    segment.uri = url;
-    segment.byte_range = manifest::ByteRange{
-        .offset = static_cast<std::int64_t>(offset),
-        .length = static_cast<std::int64_t>(reference.size)};
-    if (!parameters.init_sections.empty()) {
-      segment.init_index = 0;
+    if (absl::Status status = AppendSegment(parameters, url, *start, *end,
+                                            offset, reference.size);
+        !status.ok()) {
+      return status;
     }
-    parameters.segments.push_back(std::move(segment));
     offset += reference.size;
     start = end;
   }
-  auto index = manifest::ExplicitSegmentIndex::Create(std::move(parameters));
-  if (!index.ok()) {
-    return index.status();
+  return CreateIndex(std::move(parameters));
+}
+
+struct WebmSegment {
+  std::uint64_t data_offset;
+  std::optional<std::uint64_t> end;
+  demux::MkvInfo info;
+};
+
+absl::StatusOr<demux::EbmlHeader> ParseBoundedHeader(
+    std::span<const std::uint8_t> bytes, std::size_t position) {
+  if (position >= bytes.size()) {
+    return absl::DataLossError("truncated WebM element");
   }
-  return std::shared_ptr<const manifest::SegmentIndex>(std::move(*index));
+  return demux::ParseEbmlHeader(bytes.subspan(position));
+}
+
+bool FitsAfter(std::span<const std::uint8_t> bytes, std::size_t position,
+               const demux::EbmlHeader& header) {
+  return !header.UnknownSize() &&
+         header.header_size <= bytes.size() - position &&
+         header.size <= bytes.size() - position - header.header_size;
+}
+
+absl::StatusOr<WebmSegment> ParseWebmSegment(
+    std::span<const std::uint8_t> init) {
+  const auto ebml = ParseBoundedHeader(init, 0);
+  if (!ebml.ok()) {
+    return ebml.status();
+  }
+  if (ebml->id != demux::kIdEbml || !FitsAfter(init, 0, *ebml)) {
+    return absl::DataLossError("WebM initialisation has no EBML header");
+  }
+  std::size_t position =
+      ebml->header_size + static_cast<std::size_t>(ebml->size);
+  const auto segment = ParseBoundedHeader(init, position);
+  if (!segment.ok()) {
+    return segment.status();
+  }
+  if (segment->id != demux::kIdSegment) {
+    return absl::DataLossError("WebM initialisation has no Segment");
+  }
+  position += segment->header_size;
+  WebmSegment result{
+      .data_offset = position, .end = std::nullopt, .info = demux::MkvInfo()};
+  if (!segment->UnknownSize()) {
+    if (segment->size > kMaxOffset - position) {
+      return absl::DataLossError("WebM Segment size overflows");
+    }
+    result.end = position + segment->size;
+  }
+  while (position < init.size()) {
+    const auto child = ParseBoundedHeader(init, position);
+    if (!child.ok()) {
+      return child.status();
+    }
+    if (!FitsAfter(init, position, *child)) {
+      break;
+    }
+    const auto size = static_cast<std::size_t>(child->size);
+    if (child->id == demux::kIdInfo) {
+      auto info =
+          demux::ParseInfo(init.subspan(position + child->header_size, size));
+      if (!info.ok()) {
+        return info.status();
+      }
+      result.info = *info;
+      return result;
+    }
+    position += child->header_size + size;
+  }
+  return absl::DataLossError("WebM initialisation has no Info element");
+}
+
+absl::StatusOr<std::vector<demux::MkvCuePoint>> ParseCuesElement(
+    const manifest::IndexLocation& location,
+    std::span<const std::uint8_t> bytes) {
+  const auto header = ParseBoundedHeader(bytes, 0);
+  if (!header.ok()) {
+    return header.status();
+  }
+  if (!FitsAfter(bytes, 0, *header)) {
+    return absl::DataLossError("incomplete or unbounded Cues element");
+  }
+  const auto size = static_cast<std::size_t>(header->size);
+  if (location.index_range_exact &&
+      header->header_size + size != bytes.size()) {
+    return absl::DataLossError("exact index range is not one Cues element");
+  }
+  return demux::ParseCues(bytes.subspan(header->header_size, size));
+}
+
+struct WebmAccessPoint {
+  std::uint64_t ticks;
+  std::uint64_t offset;
+};
+
+absl::StatusOr<std::vector<WebmAccessPoint>> ClusterAccessPoints(
+    const std::vector<demux::MkvCuePoint>& cues, std::uint64_t data_offset) {
+  std::vector<WebmAccessPoint> points;
+  points.reserve(cues.size());
+  for (const demux::MkvCuePoint& cue : cues) {
+    if (cue.cluster_position > kMaxOffset - data_offset) {
+      return absl::DataLossError("WebM cue position overflows");
+    }
+    const WebmAccessPoint point{.ticks = cue.time,
+                                .offset = data_offset + cue.cluster_position};
+    if (!points.empty()) {
+      const WebmAccessPoint& previous = points.back();
+      if (point.offset < previous.offset || point.ticks < previous.ticks) {
+        return absl::DataLossError("WebM cues are out of order");
+      }
+      if (point.offset == previous.offset || point.ticks == previous.ticks) {
+        continue;
+      }
+    }
+    points.push_back(point);
+  }
+  if (points.empty()) {
+    return absl::DataLossError("WebM index has no cue points");
+  }
+  return points;
+}
+
+std::optional<std::uint64_t> LastClusterEnd(const WebmSegment& segment,
+                                            std::uint64_t cues_offset,
+                                            std::uint64_t last_cluster) {
+  if (cues_offset <= last_cluster) {
+    return segment.end;
+  }
+  return std::min(cues_offset, segment.end.value_or(cues_offset));
+}
+
+std::optional<std::int64_t> WebmMicros(std::uint64_t nanoseconds,
+                                       const manifest::IndexLocation& location,
+                                       const ScaledTime& offset) {
+  constexpr std::uint32_t kNanosecondsPerSecond = 1'000'000'000;
+  return PresentationMicros(nanoseconds, kNanosecondsPerSecond, location,
+                            offset);
+}
+
+absl::StatusOr<std::uint64_t> WebmDurationNanoseconds(
+    const demux::MkvInfo& info) {
+  if (!info.duration_ticks.has_value()) {
+    return absl::DataLossError("WebM initialisation has no Duration");
+  }
+  const double nanoseconds =
+      *info.duration_ticks * static_cast<double>(info.timestamp_scale);
+  if (!(nanoseconds < static_cast<double>(kMaxOffset))) {
+    return absl::DataLossError("WebM Duration overflows");
+  }
+  return static_cast<std::uint64_t>(nanoseconds);
+}
+
+absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> BuildWebmIndex(
+    const manifest::IndexLocation& location, const std::string& url,
+    std::span<const std::uint8_t> bytes, std::uint64_t cues_offset,
+    std::span<const std::uint8_t> init) {
+  const auto& init_section = location.init_section;
+  if (!location.byte_range.has_value() || !init_section.has_value() ||
+      !init_section->byte_range.has_value() ||
+      init_section->byte_range->offset != 0 ||
+      init_section->uri != location.uri) {
+    return absl::UnimplementedError(
+        "a WebM index needs an index range and an initialisation range at the "
+        "start of the media file");
+  }
+  if (std::cmp_not_equal(init_section->byte_range->length, init.size())) {
+    return absl::DataLossError("incomplete WebM initialisation");
+  }
+  const auto segment = ParseWebmSegment(init);
+  if (!segment.ok()) {
+    return segment.status();
+  }
+  const auto cues = ParseCuesElement(location, bytes);
+  if (!cues.ok()) {
+    return cues.status();
+  }
+  const auto points = ClusterAccessPoints(*cues, segment->data_offset);
+  if (!points.ok()) {
+    return points.status();
+  }
+  const auto last_end =
+      LastClusterEnd(*segment, cues_offset, points->back().offset);
+  if (!last_end.has_value()) {
+    return absl::UnimplementedError(
+        "a WebM file of unknown size needs its Cues after the clusters");
+  }
+  if (*last_end <= points->back().offset) {
+    return absl::DataLossError("WebM cue points past the end of the Segment");
+  }
+  const auto presentation_offset =
+      ToMicros(location.presentation_time_offset, location.timescale);
+  if (!presentation_offset.has_value()) {
+    return absl::DataLossError("DASH presentation offset overflows");
+  }
+  const auto duration = WebmDurationNanoseconds(segment->info);
+  if (!duration.ok()) {
+    return duration.status();
+  }
+  const std::uint64_t scale = segment->info.timestamp_scale;
+  std::vector<std::int64_t> times;
+  times.reserve(points->size() + 1);
+  for (const WebmAccessPoint& point : *points) {
+    std::uint64_t nanoseconds = 0;
+    if (__builtin_mul_overflow(point.ticks, scale, &nanoseconds)) {
+      return absl::DataLossError("WebM cue time overflows");
+    }
+    const auto time = WebmMicros(nanoseconds, location, *presentation_offset);
+    if (!time.has_value()) {
+      return absl::DataLossError("WebM cue time overflows");
+    }
+    times.push_back(*time);
+  }
+  const auto end_time = WebmMicros(*duration, location, *presentation_offset);
+  if (!end_time.has_value()) {
+    return absl::DataLossError("WebM Duration overflows");
+  }
+  times.push_back(*end_time);
+  ExplicitParameters parameters;
+  parameters.first_sequence_number = 1;
+  parameters.init_sections.push_back(*init_section);
+  parameters.segments.reserve(points->size());
+  for (std::size_t index = 0; index < points->size(); ++index) {
+    const std::uint64_t offset = (*points)[index].offset;
+    const std::uint64_t end =
+        index + 1 < points->size() ? (*points)[index + 1].offset : *last_end;
+    if (absl::Status status =
+            AppendSegment(parameters, url, times[index], times[index + 1],
+                          offset, end - offset);
+        !status.ok()) {
+      return status;
+    }
+  }
+  return CreateIndex(std::move(parameters));
 }
 
 class DashIndexResolver final : public fetch::IndexResolver {
  public:
+  [[nodiscard]] bool NeedsInitSection(
+      const penumbra::SharedBytes& bytes) const override {
+    return StartsWithEbmlId(bytes.span(), demux::kIdCues);
+  }
+
   absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> ParseIndex(
       const manifest::IndexLocation& location, const std::string& url,
-      const penumbra::SharedBytes& bytes) override {
+      const penumbra::SharedBytes& bytes,
+      const penumbra::SharedBytes& init_bytes) override {
     const auto base = ValidateInput(location, url, bytes);
     if (!base.ok()) {
       return base.status();
     }
-    if (IsMatroskaIndex(bytes.span())) {
+    if (StartsWithEbmlId(bytes.span(), demux::kIdCues)) {
+      return BuildWebmIndex(location, url, bytes.span(), *base,
+                            init_bytes.span());
+    }
+    if (StartsWithEbmlId(bytes.span(), demux::kIdEbml)) {
       return absl::UnimplementedError(
-          "WebM Cues segment indexes are not supported");
+          "a WebM file without an index range is not supported");
     }
     const auto sidx = FindSidx(location, bytes, *base);
     if (!sidx.ok()) {
       return sidx.status();
     }
-    return BuildIndex(location, url, *sidx);
+    return BuildSidxIndex(location, url, *sidx);
   }
 };
 
