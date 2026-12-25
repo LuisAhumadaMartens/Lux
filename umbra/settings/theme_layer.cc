@@ -39,13 +39,17 @@ std::optional<Value> ThemeValue(ValueType type, const base::JsonValue& json) {
     case ValueType::kInteger:
     case ValueType::kDuration:
     case ValueType::kByteSize:
-      if (number != nullptr && number->AsInt64().has_value()) {
-        return Value(*number->AsInt64());
+      if (number != nullptr) {
+        if (const auto whole = number->AsInt64()) {
+          return Value(*whole);
+        }
       }
       break;
     case ValueType::kDouble:
-      if (number != nullptr && number->AsDouble().has_value()) {
-        return Value(*number->AsDouble());
+      if (number != nullptr) {
+        if (const auto real = number->AsDouble()) {
+          return Value(*real);
+        }
       }
       break;
     case ValueType::kEnum:

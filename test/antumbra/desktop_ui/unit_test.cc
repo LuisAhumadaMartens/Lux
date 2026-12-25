@@ -4156,7 +4156,7 @@ class ProgressTrackTest : public ComposeTest {
     };
   }
 
-  TrackParts Parts(const DrawList& list) const {
+  [[nodiscard]] TrackParts Parts(const DrawList& list) const {
     TrackParts parts;
     const ControlLayout* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
     if (seek == nullptr) {
@@ -4183,14 +4183,15 @@ class ProgressTrackTest : public ComposeTest {
 
 TEST_F(ProgressTrackTest, ARestingTrackFollowsTheRestLook) {
   struct Case {
-    umbra::ui::ProgressRest rest;
+    umbra::ui::ProgressRest rest = umbra::ui::ProgressRest::kHidden;
     TrackParts expected;
   };
   const std::array<Case, 3> cases{
-      {{umbra::ui::ProgressRest::kHidden, {}},
-       {umbra::ui::ProgressRest::kLine, {.track = true, .played = true}},
-       {umbra::ui::ProgressRest::kBuffered,
-        {.track = true, .buffered = true, .played = true}}}};
+      {{.rest = umbra::ui::ProgressRest::kHidden, .expected = {}},
+       {.rest = umbra::ui::ProgressRest::kLine,
+        .expected = {.track = true, .played = true}},
+       {.rest = umbra::ui::ProgressRest::kBuffered,
+        .expected = {.track = true, .buffered = true, .played = true}}}};
   for (const Case& entry : cases) {
     Configure(entry.rest, umbra::ui::ProgressKnob::kAwake,
               umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kHidden);
