@@ -11,6 +11,7 @@ public final class LuxUIModel {
     public internal(set) var controlBarHeight: CGFloat = 0
     public var effectHandler: ((LuxUIEffect) -> Void)?
     @ObservationIgnored weak var presentationHost: (any LuxPresentationHost)?
+    @ObservationIgnored private weak var pictureInPicture: LuxPictureInPicture?
     @ObservationIgnored public let messages: LuxUIMessages
     @ObservationIgnored private let ui: LuxUI
     @ObservationIgnored private var observer: UUID?
@@ -99,7 +100,17 @@ public final class LuxUIModel {
         }
     }
 
+    func attach(_ adapter: LuxPictureInPicture?) {
+        pictureInPicture = adapter
+        if let adapter {
+            connect(adapter)
+        }
+    }
+
     func deliver(_ effect: LuxUIEffect) {
+        if let pictureInPicture, perform(effect, with: pictureInPicture) {
+            return
+        }
         if let presentationHost {
             switch effect {
             case .requestPresentation(let presentation) where presentation != .pictureInPicture:

@@ -1,6 +1,6 @@
 import AVFoundation
 import LuxConsumer
-import LuxPlayerUI
+@testable import LuxPlayerUI
 import MediaPlayer
 import XCTest
 
@@ -474,5 +474,58 @@ final class LuxPictureInPictureTests: XCTestCase {
         player.drainEvents()
         XCTAssertEqual(model.viewModel.modes.presentation, "inline")
         pictureInPicture.invalidate()
+    }
+
+    func testAnAttachedWindowPerformsItsEffectsWithoutTheApp() throws {
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let ui = try LuxUI(player: player)
+        let model = LuxUIModel(ui: ui)
+        let harness = harness()
+        let pictureInPicture = harness.pictureInPicture()
+        var received: [LuxUIEffect] = []
+        model.effectHandler = { received.append($0) }
+        model.attach(pictureInPicture)
+
+        model.deliver(.requestPresentation(.pictureInPicture))
+        XCTAssertEqual(harness.windows[0].starts, 1)
+        harness.windows[0].owner.windowDidChange(active: true)
+        XCTAssertEqual(model.viewModel.modes.presentation, "picture_in_picture")
+        received.removeAll()
+
+        model.deliver(.requestPresentation(.inline))
+        XCTAssertEqual(harness.windows[0].stops, 1)
+        XCTAssertEqual(received, [])
+
+        pictureInPicture.invalidate()
+        XCTAssertEqual(model.viewModel.modes.presentation, "inline")
+
+        model.attach(nil)
+        received.removeAll()
+        model.deliver(.requestPresentation(.pictureInPicture))
+        XCTAssertEqual(received, [.requestPresentation(.pictureInPicture)])
+        XCTAssertEqual(harness.windows[0].starts, 1)
+    }
+
+    func testAVideoViewKeepsAWindowAdapterOnlyWhileItIsAllowedAndHasAPlayer() throws {
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let view = LuxVideoUIView(player: player)
+        XCTAssertNil(view.pictureInPicture)
+
+        view.allowsPictureInPicture = true
+        let first = try XCTUnwrap(view.pictureInPicture)
+        view.allowsPictureInPicture = true
+        XCTAssertTrue(view.pictureInPicture === first)
+
+        view.player = nil
+        XCTAssertNil(view.pictureInPicture)
+
+        view.player = player
+        XCTAssertNotNil(view.pictureInPicture)
+        XCTAssertFalse(view.pictureInPicture === first)
+
+        view.allowsPictureInPicture = false
+        XCTAssertNil(view.pictureInPicture)
     }
 }

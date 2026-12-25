@@ -83,6 +83,14 @@ model.effectHandler = { effect in
 `perform(_:with:)` returns `false` for effects the app still has to carry out, including a change to fullscreen that
 follows leaving Picture in Picture.
 
+`LuxPlayerView` does this itself when the app passes `allowsPictureInPicture: true`: it creates the adapter for its own
+video layer, connects the model and replaces the adapter when the player changes. It is off by default, because the app
+decides whether it takes part in system playback, and because Picture in Picture also needs the background mode
+[below](#background-audio).
+
+The system puts a hidden window of zero size ahead of the app's own window once the controller exists. Code and UI
+tests that take the first window of a scene or an app as the main one pick the wrong one.
+
 **Captions.** Captions that Lux draws over the video are not part of the video layer, so they are not visible in the
 window. `ui.pip.mirror_captions` has no effect on Apple platforms yet.
 
@@ -103,11 +111,14 @@ refuses to open the window and stops the sound in the background.
 `LuxSystemIntegrationTests` in the Swift package covers position correction, publish throttling, command availability
 for each situation in the table, clamping, refused input, teardown, the time ranges, the window controls, automatic
 entry, layer replacement and the UI wiring. `LuxPlaybackTests` checks the transport against a real player. The Apple
-workflow runs both on the iPhone, iPad and Apple TV simulators. Simulators cannot show a real window or lock screen.
+workflow runs both on the iPhone, iPad and Apple TV simulators. The
+[sample app](../../antumbra/apps/apple-sample/README.md) UI tests enter and leave Picture in Picture on the iPad
+simulator. Simulators cannot show a lock screen, and the iPhone simulator has no Picture in Picture.
 
 ## Not covered yet
 
 - Automatic entry, the window controls, remote commands, headphones and AirPlay on a reference device.
 - The time range against live and DVR streams on a device.
 - Mirroring captions into the window.
-- The sample apps do not use the adapters yet ([#215](https://github.com/LuisAhumadaMartens/Lux/issues/215)).
+- A Picture in Picture button in the built-in controls ([#2246](https://github.com/LuisAhumadaMartens/Lux/issues/2246)).
+  An app sends `togglePictureInPicture` from its own button.
