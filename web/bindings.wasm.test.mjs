@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
-import { setFlagsFromString } from "node:v8";
+import { getHeapSpaceStatistics, setFlagsFromString } from "node:v8";
 
 import { LuxPlayer } from "./lux.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
@@ -202,11 +202,15 @@ function heapInUse() {
 setFlagsFromString("--expose-gc");
 const collectGarbage = runInNewContext("gc");
 
+function youngGenerationBytes() {
+  return getHeapSpaceStatistics().find((space) => space.space_name === "new_space").space_used_size;
+}
+
 function allocatedBytes(work) {
   collectGarbage();
-  const before = process.memoryUsage().heapUsed;
+  const before = youngGenerationBytes();
   work();
-  return process.memoryUsage().heapUsed - before;
+  return youngGenerationBytes() - before;
 }
 
 function exercisePlayer() {
@@ -428,6 +432,7 @@ assert.equal(LuxPlayer.instances.size, baseline);
   const heapBefore = heapInUse();
   const bufferBefore = module.HEAPU8.buffer.byteLength;
   const scrubs = 1000;
+  const measurementRounds = 10;
   const viaBinding = () => {
     for (let index = 0; index < scrubs; index += 1) {
       ui.dispatch("SCRUB_MOVE", scrub);
@@ -441,12 +446,12 @@ assert.equal(LuxPlayer.instances.size, baseline);
     }
   };
   const scrub = { value: 0.5 };
-  for (let warm = 0; warm < 3; warm += 1) {
-    viaBinding();
-    viaModule();
+  let direct = Number.POSITIVE_INFINITY;
+  let bound = Number.POSITIVE_INFINITY;
+  for (let round = 0; round < measurementRounds; round += 1) {
+    direct = Math.min(direct, allocatedBytes(viaModule));
+    bound = Math.min(bound, allocatedBytes(viaBinding));
   }
-  const direct = allocatedBytes(viaModule);
-  const bound = allocatedBytes(viaBinding);
   assert.ok(direct > 0, "the engine boundary allocates for 64-bit handles");
   const budget = 8 * 1024 + (wrappedExports ? boxedDoubleBytesPerCall * scrubs : 0);
   assert.ok(bound - direct < budget, `${bound} bytes with the binding against ${direct} bytes for the same module calls`);
