@@ -9,6 +9,7 @@
 #include <optional>
 #include <utility>
 
+#include "penumbra/desktop/video/ambient_filter.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/media_time.h"
@@ -151,6 +152,12 @@ AmbientPlan AmbientFill::Advance(const AmbientPresentation& presentation) {
   if (MissedFrame(presentation)) {
     Disable();
     return {};
+  }
+  if (presentation.filter != filter_ ||
+      (FiltersAmbient(filter_) && presentation.colour != colour_)) {
+    filter_ = presentation.filter;
+    colour_ = presentation.colour;
+    stale_ = true;
   }
   if (presentation.new_frame) {
     stale_ = true;

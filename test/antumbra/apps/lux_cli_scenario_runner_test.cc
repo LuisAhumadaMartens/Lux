@@ -508,5 +508,21 @@ TEST(ScenarioLoopTest, AppliesTwoHundredSeeksInOrder) {
   EXPECT_EQ(harness.player.calls[200], "seek 0.200000");
 }
 
+TEST(ScenarioLoopTest, AnInterruptEndsAnUnfinishedScenarioQuietly) {
+  Harness harness(R"({"do":"play"},{"after":{"event":"seeked"},"do":"quit"})");
+  FakeQueue queue;
+  bool interrupted = false;
+  queue.on_wait = [&interrupted] { interrupted = true; };
+  std::ostringstream errors;
+  EXPECT_EQ(
+      RunScenarioLoop(
+          harness.player, queue, harness.runner, false, [] { return true; },
+          errors, [&interrupted] { return interrupted; }),
+      0);
+  EXPECT_EQ(queue.waits, 1);
+  EXPECT_TRUE(harness.errors.str().empty());
+  EXPECT_TRUE(errors.str().empty());
+}
+
 }
 }

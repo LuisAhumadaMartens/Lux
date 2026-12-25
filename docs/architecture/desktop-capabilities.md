@@ -72,7 +72,9 @@ candidates the decoder selection allows), which the port sets again when the pre
 - Windows ([ADR-0031](../adr/0031-windows-support-scope-and-toolchain.md)) has no capability code.
 - `CanChangeType` accepts any change to a clear stream that `QueryDecoding` supports, including a codec change, as
   long as the track ID, stream type and texture output mode stay the same. The
-  [decoder chain](decoder-chain.md#configuration-changes) applies it in place or replaces the decoder.
+  [decoder chain](decoder-chain.md#configuration-changes) applies it in place or replaces the decoder. An audio change
+  of sample rate or channel count is refused, because the audio output keeps the layout it opened with and has to be
+  reopened.
 - The narrowed FFmpeg build of #85 contains every decoder in the table except AV1, which is dav1d ([dav1d decoder](dav1d-decoder.md)). A build that drops the
   patent-encumbered decoders ([FFmpeg decoders](ffmpeg-decoders.md#patent-encumbered-decoders)) makes the probe report
   them unsupported.

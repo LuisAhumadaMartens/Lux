@@ -12,7 +12,13 @@ each refreshed immutable presentation to the active streams.
 order. It supports `direct`, `http-xsdate`, `http-iso`, `http-head` and
 `http-ntp`. HTTP requests use the injected transport and runner; GET bodies are
 limited to 4096 bytes. The result is a duration added to the injected local
-wall clock. If the MPD has no timing entry, the configured
+wall clock. It is the server time minus the local time at which the response
+headers arrived. The server cannot have stamped its answer after that, so the
+corrected clock never runs ahead of the timing source and a segment is not
+requested before the source says it exists. The cost is that the clock lags by
+the return trip, plus up to one second for `http-head`, whose `Date` header has
+no fraction. Timing from the moment the request was sent would instead count
+connection setup and the outbound trip as server time. If the MPD has no timing entry, the configured
 `dash.live.default_utc_timing_url` is requested as an HTTP xsdate source. An
 empty setting uses the local clock. If every advertised source fails, playback
 continues with the local clock so a timing outage does not stop the programme.
