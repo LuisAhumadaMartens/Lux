@@ -69,12 +69,21 @@ packet durations and trimming are exact.
 | `A_MPEG/L3`, `A_MPEG/L2` | MP3 | empty | The audio element gives rate and channels |
 | `S_TEXT/UTF8` | SubRip | empty | Text samples are emitted unchanged for signature-based parsing |
 | `S_TEXT/ASS`, `S_TEXT/SSA` | ASS, SSA | `CodecPrivate` (script header and style/event formats) | `AssParser::ParseMatroskaEvent` consumes block event fields with sample timing |
-| `S_TEXT/WEBVTT` | WebVTT | empty | Text samples are emitted unchanged for WebVTT parsing |
+| `S_TEXT/WEBVTT` | WebVTT | `CodecPrivate` (the blocks before the first cue, such as `STYLE` and `REGION`) | Each sample is rewritten to the identifier line, the settings line and the cue text |
+| `D_WEBVTT/SUBTITLES`, `CAPTIONS`, `DESCRIPTIONS`, `METADATA` | WebVTT as [WebM stores it](https://www.webmproject.org/docs/container/) | empty | Samples are emitted unchanged: identifier line, settings line, cue text |
 
 `codec_config` is the record as the container stores it, as for ISO-BMFF, except for VP8, which needs no record, and VP9, where Matroska has no
 `vpcC`, so the demuxer builds the same record an MP4 file carries. Vorbis and Theora retain their validated Xiph-laced headers for the decoder. Without a level in the `CodecPrivate` the VP9
 level comes from the picture size. Video dimensions, the sample aspect ratio from `DisplayWidth` and `DisplayHeight`,
 the colour description from `Colour` and the frame rate from `DefaultDuration` fill the `VideoInfo`.
+
+The two WebVTT mappings differ, and the player reads one layout. [Matroska](https://www.matroska.org/technical/subtitles.html)
+keeps only the cue text in the block, with the settings and then the identifier in the `BlockAdditional` whose
+`BlockAddID` is 1, so the demuxer puts the identifier and settings lines in front of the text. A missing or damaged
+`BlockAdditions` element leaves both lines empty. WebM, and FFmpeg for Matroska files too, writes `D_WEBVTT` blocks
+that already have this layout. The `D_WEBVTT` kind gives the text track its kind: subtitles, captions, descriptions or
+metadata. Metadata cue text is kept as written; the other kinds are parsed as WebVTT cue text. A `D_WEBVTT` track may
+use the subtitle or metadata track type.
 
 A track is **skipped and counted** (`MatroskaDemuxerStats::skipped_tracks`) when it is not audio, video or one of
 the text subtitle tracks above, when its codec is not in the table, or when its `ContentEncodings` are not
@@ -184,7 +193,7 @@ forward for the next four-byte level-one identifier. The scan is bounded to 16 M
 | Chapters and tags | Skipped by size. | |
 | Ordered chapters and linked segments | The physical segment plays in storage order. | ADR-0025 |
 | Encryption | The track is not offered. | #236 |
-| `BlockAdditions`, `EncryptedBlock`, `SilentTracks`, `Position` | Ignored. | |
+| `BlockAdditions` other than the `S_TEXT/WEBVTT` cue settings and identifier, `EncryptedBlock`, `SilentTracks`, `Position` | Ignored. | |
 | Caption extraction from H.264 and HEVC samples | Not done by this demuxer. | #136 |
 | Decode time from reordered H.264 and HEVC | Derived from the reorder depth of the SPS; see below. | |
 | Frame durations from codec parsers | Unknown when the container has none. | |
@@ -213,6 +222,9 @@ ffmpeg -v error -i test/umbra/demux/fixtures/progressive_faststart.mp4 -map 0:v:
   -map_metadata -1 -fflags +bitexact -flags:v +bitexact -flags:a +bitexact \
   test/umbra/demux/fixtures/cli_h264_aac.mkv
 ```
+
+`webm_webvtt.webm`, written by `fixtures/generate_matroska.sh`, holds an Opus track and a `D_WEBVTT/SUBTITLES` track
+and checks that the player lists and fills the text track.
 
 The eight files of the Matroska test suite were checked by hand with the same comparison, outside CI, because they
 are about 200 MB and their licence is not in the conformance manifest. `test1` to `test3` and `test5` to `test8`
