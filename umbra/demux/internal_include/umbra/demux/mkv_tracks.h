@@ -21,6 +21,7 @@ struct MkvTrackConfig {
   int64_t seek_pre_roll_micros = 0;
   std::vector<uint8_t> header_strip;
   bool opus = false;
+  bool webvtt_block_additions = false;
   uint32_t reorder_depth = 0;
 };
 

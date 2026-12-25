@@ -536,12 +536,60 @@ absl::StatusOr<MkvBlockGroup> ParseBlockGroup(EbmlBytes payload) {
       LUX_ASSIGN_OR_RETURN(const int64_t padding,
                            ReadEbmlSigned(element.payload));
       group.discard_padding_ns = padding;
+    } else if (element.id == kIdBlockAdditions) {
+      group.additions = element.payload;
     }
   }
   if (!has_block) {
     return codec::Corrupt("block group has no block");
   }
   return group;
+}
+
+namespace {
+
+std::optional<EbmlBytes> AdditionalOfBlockMore(EbmlBytes payload,
+                                               uint64_t add_id) {
+  uint64_t id = 1;
+  std::optional<EbmlBytes> additional;
+  EbmlReader reader(payload);
+  while (!reader.AtEnd()) {
+    const absl::StatusOr<EbmlElement> element = reader.Next();
+    if (!element.ok()) {
+      return std::nullopt;
+    }
+    if (element->id == kIdBlockAddId) {
+      const absl::StatusOr<uint64_t> value = ReadEbmlUnsigned(element->payload);
+      if (!value.ok()) {
+        return std::nullopt;
+      }
+      id = *value;
+    } else if (element->id == kIdBlockAdditional) {
+      additional = element->payload;
+    }
+  }
+  return id == add_id ? additional : std::nullopt;
+}
+
+}
+
+std::optional<EbmlBytes> FindBlockAdditional(EbmlBytes additions,
+                                             uint64_t add_id) {
+  EbmlReader reader(additions);
+  while (!reader.AtEnd()) {
+    const absl::StatusOr<EbmlElement> element = reader.Next();
+    if (!element.ok()) {
+      break;
+    }
+    if (element->id != kIdBlockMore) {
+      continue;
+    }
+    if (const std::optional<EbmlBytes> additional =
+            AdditionalOfBlockMore(element->payload, add_id)) {
+      return additional;
+    }
+  }
+  return std::nullopt;
 }
 
 }
