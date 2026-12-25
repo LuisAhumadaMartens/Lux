@@ -20,6 +20,7 @@
 #include "umbra/theme/contract.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
 namespace {
