@@ -106,6 +106,7 @@ constexpr std::int64_t kFallbackSegmentDurationMs = 4000;
 constexpr absl::Duration kPlayheadPollInterval = absl::Milliseconds(250);
 constexpr absl::Duration kDefaultLiveTimelineTick = absl::Seconds(2);
 constexpr absl::Duration kMinimumLiveTimelineTick = absl::Milliseconds(500);
+constexpr absl::Duration kEarlyAvailabilityMargin = absl::Milliseconds(50);
 constexpr penumbra::TimeDelta kBufferedGapTolerance =
     penumbra::TimeDelta::FromMilliseconds(100);
 
@@ -1338,6 +1339,12 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       delay =
           std::max(kMinimumLiveTimelineTick,
                    absl::Microseconds(timeline->edge_step.InMicroseconds()));
+    }
+    if (const std::optional<absl::Duration> next =
+            manifest::NextDashEarlyAvailability(*config_.presentation,
+                                                WallClockNow(), utc_offset_);
+        next.has_value()) {
+      delay = std::min(delay, *next + kEarlyAvailabilityMargin);
     }
     live_tick_armed_ = config_.runner->PostDelayedTask(
         [weak = weak_from_this()] {

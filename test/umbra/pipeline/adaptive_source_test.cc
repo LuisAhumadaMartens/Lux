@@ -8860,6 +8860,78 @@ TEST(AdaptiveSourceTest, PublishesLiveDashPresentationsAsTheyGrow) {
   environment.RunUntilIdle();
 }
 
+TEST(AdaptiveSourceTest, EarlyAvailableSegmentsAreFoundWhenTheyOpen) {
+  for (const bool early : {true, false}) {
+    SCOPED_TRACE(early);
+    const std::string xml = std::string(R"(
+    <MPD type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z"
+         publishTime="1970-01-01T00:00:08Z">
+      <Period id="p" start="PT0S">
+        <AdaptationSet id="v" contentType="video" mimeType="video/mp4">
+          <Representation id="r" bandwidth="1000000" codecs="avc1.42E01E">
+            <SegmentTemplate timescale="1" duration="2" )") +
+                            (early ? R"(availabilityTimeOffset="1.5")" : "") +
+                            R"(
+                initialization="init.mp4" media="$Number$.m4s"/>
+          </Representation>
+        </AdaptationSet>
+      </Period>
+    </MPD>)";
+    auto parsed = manifest::ParseDashMpd(xml);
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    absl::Time now = absl::UnixEpoch() + absl::Milliseconds(10'200);
+    base::TestTaskEnvironment environment;
+    auto config = MakeConfig(environment);
+    config.presentation =
+        std::make_shared<const manifest::Presentation>(std::move(*parsed));
+    config.wall_clock = [&now] { return now; };
+    std::vector<std::size_t> segments;
+    config.on_dash_presentation =
+        [&segments](
+            const std::shared_ptr<const manifest::Presentation>& presentation,
+            const std::string&) {
+          segments.push_back(presentation->periods.front()
+                                 ->switching_sets.front()
+                                 ->tracks.front()
+                                 ->segments.Index()
+                                 ->size());
+        };
+    auto transport = std::make_shared<RefreshTransport>();
+    ScriptRefreshMedia(*transport);
+    config.transport = transport;
+    const auto runner = config.runner;
+    auto created = AdaptiveSource::Create(std::move(config));
+    ASSERT_TRUE(created.ok()) << created.status();
+    auto source = std::move(*created);
+    auto sink = std::make_shared<RecordingSink>();
+    runner->PostTask([&] { source->Open(sink); });
+    environment.RunUntilIdle();
+    for (int i = 0; i < 3; ++i) {
+      transport->init->Pump();
+      transport->media->Pump();
+      environment.RunUntilIdle();
+    }
+    ASSERT_EQ(segments.size(), 1U);
+    const std::size_t opened = segments.front();
+
+    now += absl::Milliseconds(350);
+    environment.FastForwardBy(absl::Milliseconds(350));
+    if (early) {
+      ASSERT_EQ(segments.size(), 2U);
+      EXPECT_EQ(segments.back(), opened + 1);
+      now += absl::Seconds(2);
+      environment.FastForwardBy(absl::Seconds(2));
+      ASSERT_EQ(segments.size(), 3U);
+      EXPECT_EQ(segments.back(), opened + 2);
+    } else {
+      EXPECT_EQ(segments.size(), 1U);
+    }
+    EXPECT_FALSE(sink->error.has_value());
+    runner->PostTask([&] { source->Close(); });
+    environment.RunUntilIdle();
+  }
+}
+
 TEST(AdaptiveSourceTest, FutureDashPeriodStartsAfterManifestRefresh) {
   const std::string initial_xml = R"(
     <MPD type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z"
