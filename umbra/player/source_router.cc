@@ -64,6 +64,7 @@
 #include "umbra/source/byte_stream_data_source.h"
 #include "umbra/source/cmcd.h"
 #include "umbra/source/data_source.h"
+#include "umbra/source/local_file_transport.h"
 #include "umbra/source/protocol_options.h"
 #include "umbra/source/read_request.h"
 #include "umbra/source/scheme_registry.h"
@@ -235,6 +236,11 @@ class RoutedSource final : public pipeline::SampleSource {
           capabilities_(std::move(capabilities)),
           bandwidth_estimator_(std::move(bandwidth_estimator)),
           crypto_(std::move(crypto)) {
+      if (resolved_.url.scheme == "file" && resolved_.byte_stream != nullptr &&
+          transport_ != nullptr) {
+        transport_ = std::make_shared<source::LocalFileTransport>(
+            resolved_.byte_stream, std::move(transport_), runner_);
+      }
       if (load_settings_.has_value()) {
         fetch::BackoffPolicy policy;
         policy.max_attempts = static_cast<int>(

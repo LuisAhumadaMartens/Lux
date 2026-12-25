@@ -201,6 +201,30 @@ byte outside the RFC 3986 unreserved set and `/`. The CLI makes a plain path abs
 function and hands the URL to the resolver, so `lux-cli movie.mkv` and `lux-cli file:///…/movie.mkv`
 take the same route.
 
+### HLS and DASH from local files
+
+Adaptive loading asks an `HttpTransport` for playlists, keys and segments. When the source itself is a `file` URL,
+the source router gives that load a `LocalFileTransport` (`umbra/source/local_file_transport.h`). It serves `GET`
+requests for `file` URLs through the port's `file` `ByteStreamProvider` and passes every other request to the
+network transport, so a local playlist can still name `http` segments.
+
+| File result | Response |
+|-------------|----------|
+| Whole file | `200` with `Content-Length` |
+| Byte range | `206` with `Content-Range`, cut at the end of the file |
+| Range that starts at or past the end | `416` |
+| Missing file, or not a regular file | `404` |
+| File that the user cannot read | `403` |
+| Read failure after the response started | Transport error with the provider's status |
+
+Callbacks arrive on the sequence that runs the load, never on the provider's worker thread. Destroying a request
+joins that thread, so a consumer must not be able to do it from the thread itself. A cancelled or destroyed request
+delivers nothing further.
+
+A source that is not a `file` URL never gets this transport. A local source can also lead to network playlists, so
+the parsers refuse an `http` or `https` HLS playlist that names a `file` URL, and an `http` or `https` MPD that holds
+one in any element or attribute.
+
 ## HTTP sources
 
 `HttpByteStreamProvider` is the `http` and `https` `ByteStreamProvider`. Umbra builds it on `HttpTransport`, so it
