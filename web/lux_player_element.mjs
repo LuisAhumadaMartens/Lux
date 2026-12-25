@@ -388,6 +388,23 @@ video, canvas, .poster {
 .region[data-region="top"] .row > *, .region[data-region="centre"] .row > * {
   pointer-events: auto;
 }
+.region[data-region="centre"] .row {
+  justify-content: center;
+}
+.root:is([data-layout="mobile"], [data-layout="tv"]) .row > .progress.grow {
+  min-width: min(calc(var(--lux-target-minimum) * 2), 100%);
+}
+.root[data-layout="mobile"]:has(.region[data-region="centre"]) {
+  min-height: calc(var(--lux-target-minimum) * 5);
+  align-content: end;
+}
+.root[data-layout="mobile"] .region[data-region="centre"] {
+  top: clamp(calc(var(--lux-target-minimum) + var(--lux-spacing-medium) * 2),
+    50% - var(--lux-target-minimum) / 2,
+    100% - var(--lux-target-minimum) * 3 - var(--lux-spacing-medium) * 2);
+  padding-block: 0;
+  transform: none;
+}
 .root[data-controls="hidden"] .region:is([data-region="top"], [data-region="centre"]) {
   opacity: 0;
   visibility: hidden;

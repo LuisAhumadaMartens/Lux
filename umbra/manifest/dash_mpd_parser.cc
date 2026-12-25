@@ -2533,12 +2533,13 @@ absl::StatusOr<RootMetadata> ReadRootMetadata(const Node& root,
   ReadProfiles(root, extension);
   ReadRootLocations(root, extension);
   ReadUtcTimings(root, extension);
-  presentation.dash_extension = std::move(extension);
   auto base_urls = ResolveBaseUrls(root, {}, metadata.manifest_url);
   if (!base_urls.ok()) {
     return base_urls.status();
   }
   metadata.base_urls = std::move(*base_urls);
+  extension.base_urls = metadata.base_urls;
+  presentation.dash_extension = std::move(extension);
   return metadata;
 }
 

@@ -317,6 +317,12 @@ if(APPLE)
     "-framework CoreFoundation" "-framework CoreVideo")
   lux_target_options(ambient_gpu_benchmark)
 
+  add_executable(playback_gpu_benchmark playback_gpu_benchmark.cc)
+  target_link_libraries(playback_gpu_benchmark PRIVATE
+    penumbra::desktop penumbra::desktop_port benchmark::benchmark_main GTest::gtest
+    "-framework CoreFoundation" "-framework CoreVideo")
+  lux_target_options(playback_gpu_benchmark)
+
   add_library(penumbra_desktop_videotoolbox_session_observer SHARED
     videotoolbox_session_observer.cc)
   target_link_libraries(penumbra_desktop_videotoolbox_session_observer PRIVATE

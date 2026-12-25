@@ -2475,6 +2475,67 @@ test("a play() that the media element refuses rejects with NotAllowedError on th
   }
 });
 
+function requireGesturePerElement() {
+  const unlocked = new WeakSet();
+  let gesture;
+  for (const type of ["click", "keydown"]) {
+    addEventListener(type, (event) => {
+      if (event.isTrusted) {
+        gesture = event;
+      }
+    }, { capture: true });
+  }
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function (...args) {
+    if (gesture !== undefined && gesture.eventPhase !== Event.NONE) {
+      unlocked.add(this);
+    }
+    return unlocked.has(this)
+      ? play.apply(this, args)
+      : Promise.reject(new DOMException("play() needs a user gesture", "NotAllowedError"));
+  };
+}
+
+for (const [input, activate] of [
+  ["click", (page) => page.getByRole("button", { name: "Play", exact: true }).click()],
+  ["key press", (page) => page.locator("lux-player [part=root]").press("k")],
+]) {
+  test(`${browserName} plays after a ${input} that arrives before the media, where each element needs its own gesture`, {
+    skip: skipDesktop,
+  }, async () => {
+    const [{ source }] = mseClips;
+    const held = Promise.withResolvers();
+    const { context, page, failures } = await openEngine({}, source, requireGesturePerElement, {
+      preparePage: (prepared) => prepared.route(`**${source}`, async (route) => {
+        await held.promise;
+        await route.continue();
+      }),
+    });
+    try {
+      await waitForPlayButton(page);
+      assert.equal(await fixture(page, ({ element }) => element.videoElement.readyState), 0);
+      await activate(page);
+      assert.equal(await fixture(page, ({ player }) => player.paused), false);
+      held.resolve();
+      await page.waitForFunction(() => {
+        const { element, player, errors } = globalThis.fixture;
+        return element.videoElement.currentTime > 0.3 || player.paused || player.error !== null || errors.length > 0;
+      }, undefined, { timeout: 30000 });
+      const state = await fixture(page, ({ element, player, errors }) => ({
+        advanced: element.videoElement.currentTime > 0.3,
+        paused: player.paused,
+        error: player.error?.message ?? null,
+        errors,
+      }));
+      assert.deepEqual(state, { advanced: true, paused: false, error: null, errors: [] });
+      assert.deepEqual(failures, []);
+    } finally {
+      held.resolve();
+      await context.close();
+    }
+  });
+}
+
 const waitForPlayButton = (page) => page.waitForFunction(
   () => globalThis.fixture.element.shadowRoot.querySelector("[data-control=play_pause]")?.disabled === false,
   undefined,

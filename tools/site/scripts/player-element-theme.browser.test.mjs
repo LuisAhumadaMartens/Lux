@@ -221,6 +221,19 @@ for (const layout of layouts) {
   });
 }
 
+test("centres the centre region of the hybrid layout", { skip }, async () => {
+  await withPlayer(layouts.find((layout) => layout.name === "edge hybrid"), async (tab) => {
+    const offset = await tab.evaluate(() => {
+      const element = globalThis.fixture.element;
+      const bounds = element.getBoundingClientRect();
+      const button = element.shadowRoot.querySelector('[data-region="centre"] [data-control="play_pause"]')
+        .getBoundingClientRect();
+      return Math.abs((button.left + button.right) / 2 - (bounds.left + bounds.right) / 2);
+    });
+    assert.ok(offset < 1, `play is ${offset}px from the middle`);
+  });
+});
+
 function computedProperties(tab, names) {
   return tab.evaluate((wanted) => {
     const style = getComputedStyle(globalThis.fixture.element);

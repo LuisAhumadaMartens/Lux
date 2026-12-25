@@ -40,6 +40,18 @@ element waiting at zero with nothing buffered there. At startup, while no track 
 moves it to the start of the data once every track covers that point, whatever the distance. After a seek or during
 playback, only the small-gap rule applies.
 
+## Starting inside the user's gesture
+
+Safari, iOS and Firefox let a media element start only when `play()` has been called on it during a user gesture, and
+remember that permission for the element. The port calls `play()` when Umbra's rate first becomes positive, which needs
+`HAVE_FUTURE_DATA`. A click that arrives earlier, on a slow network or before anything is preloaded, would therefore
+start the element from a later task and the browser would refuse it.
+
+`LuxPlayer.play()`, `LuxUi.dispatch()` and `LuxUi.dispatchKey()` cover this. When one of them takes the player from
+paused to playing and the port has not started the element inside the same call, they call `play()` and then `pause()`
+on it straight away. The element keeps the permission and stays paused, so Umbra still decides when playback begins.
+An ended element is left alone, because `play()` would move it back to the start.
+
 ## Starvation and holes
 
 While the clock runs (a positive rate), the port reports `kStarved` when the element stops advancing because its ready
