@@ -58,7 +58,7 @@ class VideoEffectRegistry {
   VideoEffectCheck Register(VideoEffectDescription description);
 
   [[nodiscard]] size_t size() const { return effects_.size(); }
-  [[nodiscard]] const VideoEffectDescription& at(size_t index) const {
+  [[nodiscard]] const VideoEffectDescription& At(size_t index) const {
     return effects_.at(index);
   }
   [[nodiscard]] std::optional<size_t> Find(std::string_view name) const;

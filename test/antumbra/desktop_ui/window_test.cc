@@ -380,10 +380,10 @@ TEST_F(DesktopWindowLifetimeTest, GivesEachPresenterTheUsableVideoEffects) {
       internal::DesktopWindowAccess::PresenterVideoEffects(*window_);
   ASSERT_NE(registered, nullptr);
   ASSERT_EQ(registered->size(), 1U);
-  EXPECT_EQ(registered->at(0).name, "com.example.effect.ripple");
-  EXPECT_FLOAT_EQ(registered->at(0).blur_percent, 4.0F);
-  ASSERT_EQ(registered->at(0).parameters.size(), 1U);
-  EXPECT_EQ(registered->at(0).parameters[0].name, "strength");
+  EXPECT_EQ(registered->At(0).name, "com.example.effect.ripple");
+  EXPECT_FLOAT_EQ(registered->At(0).blur_percent, 4.0F);
+  ASSERT_EQ(registered->At(0).parameters.size(), 1U);
+  EXPECT_EQ(registered->At(0).parameters[0].name, "strength");
   ASSERT_TRUE(sink->Stop().ok());
   sink.reset();
   sink = CreateSink();

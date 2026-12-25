@@ -1745,7 +1745,7 @@ absl::StatusOr<id<MTLRenderPipelineState>> MetalPresenter::Impl::EffectPipeline(
     return found->second.pipeline->Get();
   }
   EffectProgram& program = effect_programs_[index];
-  const VideoEffectPassDescription& pass = effects_->at(index).passes.front();
+  const VideoEffectPassDescription& pass = effects_->At(index).passes.front();
   absl::StatusOr<std::shared_ptr<LibraryRef>> library =
       CompileLibrary(ShaderBinaries{.spirv = pass.spirv, .msl = pass.msl});
   if (!library.ok()) {

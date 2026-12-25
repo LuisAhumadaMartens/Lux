@@ -39,8 +39,8 @@ namespace video_effect_internal {
     }
     const bool allow_underscore = segments != 0;
     for (const char value : segment) {
-      if (!video_effect_internal::IsLowerAlphanumeric(value) &&
-          !(allow_underscore && value == '_')) {
+      const bool underscore = allow_underscore && value == '_';
+      if (!video_effect_internal::IsLowerAlphanumeric(value) && !underscore) {
         return false;
       }
     }

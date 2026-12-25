@@ -864,7 +864,7 @@ absl::StatusOr<SDL_GPUGraphicsPipeline*> GpuPresenter::EffectPipeline(
     return found->second.pipeline.get();
   }
   EffectProgram& program = effect_programs_[index];
-  const VideoEffectPassDescription& pass = effects_->at(index).passes.front();
+  const VideoEffectPassDescription& pass = effects_->At(index).passes.front();
   absl::StatusOr<ShaderPtr> shader =
       CreateShader(ShaderBinaries{.spirv = pass.spirv, .msl = pass.msl},
                    SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);

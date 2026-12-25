@@ -55,8 +55,10 @@ VideoEffectCheck CheckVideoEffect(const VideoEffectDescription& description) {
   if (!HasUsableParameters(description)) {
     return VideoEffectCheck::kParameters;
   }
-  if (!(description.blur_percent >= 0.0F &&
-        description.blur_percent <= kMaxVideoEffectBlurPercent)) {
+  const bool blur_in_range =
+      description.blur_percent >= 0.0F &&
+      description.blur_percent <= kMaxVideoEffectBlurPercent;
+  if (!blur_in_range) {
     return VideoEffectCheck::kBlur;
   }
   if (description.passes.size() != kVideoEffectPassBudget) {
