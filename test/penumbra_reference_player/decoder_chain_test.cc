@@ -496,10 +496,10 @@ TEST_F(ChainTest, ARefusalWhileRecreatingForAFlushReachesTheSink) {
   Grant("a", 2);
   Write({Sample(0, true)});
   Fail("a");
-  factory_.SetScript(
-      "a", CreateFails(absl::UnimplementedError("no such format")));
-  factory_.SetScript(
-      "b", CreateFails(absl::UnimplementedError("no such format")));
+  factory_.SetScript("a",
+                     CreateFails(absl::UnimplementedError("no such format")));
+  factory_.SetScript("b",
+                     CreateFails(absl::UnimplementedError("no such format")));
   Run([this] {
     EXPECT_EQ(chain_->Flush(2).code(), absl::StatusCode::kUnimplemented);
   });
