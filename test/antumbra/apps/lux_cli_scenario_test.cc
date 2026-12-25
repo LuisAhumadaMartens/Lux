@@ -157,7 +157,7 @@ TEST(ScenarioParserTest, RefusesMissingAndMalformedParameters) {
   EXPECT_EQ(Error(R"({"do":"rate","rate":"2"})"),
             R"(scenario step 1 "rate" must be a number above zero)");
   EXPECT_EQ(Error(R"({"do":"theme"})"),
-            R"(scenario step 1 needs a "id" field)");
+            R"(scenario step 1 needs an "id" field)");
   EXPECT_EQ(Error(R"({"do":"theme","id":3})"),
             R"(scenario step 1 "id" must be a string)");
   EXPECT_EQ(

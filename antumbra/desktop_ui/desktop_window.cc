@@ -59,6 +59,8 @@
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
+#include "umbra/theme/store.h"
+#include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/sizing.h"
@@ -431,7 +433,7 @@ class DesktopWindow::Impl final
             .allow_publisher_change = registration.allow_publisher_change},
         registered, diagnostics);
     bool applied = false;
-    if (accepted &&
+    if (accepted && !lifetime_.Expired() &&
         themes_->Resolve(DesktopSelection(theme_request_)) == registered.id) {
       std::string selected;
       applied = SelectTheme(selected, diagnostics);

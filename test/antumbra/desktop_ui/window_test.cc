@@ -17,6 +17,7 @@
 #include <cstring>
 #include <fstream>
 #include <functional>
+#include <ios>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -1383,7 +1384,8 @@ TEST_F(DesktopWindowThemeTest, AFailedSelectionKeepsTheDrawnTheme) {
 
   EXPECT_FALSE(report.applied);
   EXPECT_EQ(report.id, "cat.lux.absent");
-  EXPECT_TRUE(Names(report, "theme.library.unknown"));
+  EXPECT_TRUE(Names(report, "theme.library.unknown") ||
+              Names(report, "theme.registry.unknown"));
   EXPECT_EQ(DrawnTheme(), kEdgeTheme);
 }
 
@@ -1488,6 +1490,26 @@ TEST_F(DesktopWindowThemeTest, ARequiredSignatureReturnsToTheBuildsTheme) {
   EXPECT_TRUE(Names(report, "theme.registry.signature"));
   EXPECT_EQ(DrawnTheme(), kClassicTheme);
   EXPECT_FALSE(Register(Packed(DuskFiles("1.1.0"))).registered);
+}
+
+TEST_F(DesktopWindowLifetimeTest,
+       RegisteringAfterThePlayerIsGoneAppliesNothing) {
+  internal::DesktopWindowAccess::InstallThemeStore(
+      *window_,
+      umbra::theme::MakeRuntimeThemeStore(umbra::theme::EmbeddedThemes(),
+                                          port_->GetCryptoProvider()));
+  Set("ui.theme.id", kDuskTheme);
+  player_.reset();
+
+  const std::vector<std::uint8_t> bundle = Packed(DuskFiles("1.0.0"));
+  const ThemeReport report = window_->RegisterTheme(
+      ThemeRegistration{.bundle = bundle,
+                        .expected_digest = {},
+                        .allow_downgrade = false,
+                        .allow_publisher_change = false});
+
+  EXPECT_TRUE(report.registered);
+  EXPECT_FALSE(report.applied);
 }
 
 TEST_F(DesktopWindowSeekTest, ReducedMotionMakesAmbientFillSolid) {

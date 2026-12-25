@@ -9,6 +9,7 @@
 #include "umbra/theme/colour.h"
 #include "umbra/theme/embedded_themes.h"
 #include "umbra/theme/feed.h"
+#include "umbra/theme/layout.h"
 #include "umbra/theme/store.h"
 #include "umbra/theme/theme_files.h"
 
