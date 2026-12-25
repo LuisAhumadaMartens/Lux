@@ -2726,6 +2726,7 @@ INSTANTIATE_TEST_SUITE_P(Formats, DefaultDesktopPlayerE2ETest,
                          ::testing::Values("progressive_faststart.mp4",
                                            "webm_vp8_vorbis.webm",
                                            "h264_aac.ts", "h264_aac_rebased.ts",
+                                           "h264_aac_rebased.flv",
                                            "packed_mp3.mp3", "packed_aac.aac"));
 #endif
 
