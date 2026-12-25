@@ -200,6 +200,27 @@ std::vector<CodepointRange> DefaultSubsetRanges() {
           CodepointRange{.first = 0x2000, .last = 0x206F}};
 }
 
+ThemeFonts StoredThemeFonts(const ThemeFiles& files) {
+  ThemeFonts result;
+  for (const DeclaredFamily& declared : ReadDeclaredFonts(files)) {
+    ThemeFontFamily family{.key = declared.key,
+                           .family = declared.family,
+                           .licence = declared.licence,
+                           .faces = {}};
+    for (const DeclaredFace& face : declared.faces) {
+      if (const auto stored = files.find(face.file); stored != files.end()) {
+        family.faces.push_back(ThemeFontFace{.file = face.file,
+                                             .weight_low = face.weight_low,
+                                             .weight_high = face.weight_high,
+                                             .italic = face.italic,
+                                             .bytes = stored->second});
+      }
+    }
+    result.families.push_back(std::move(family));
+  }
+  return result;
+}
+
 ThemeFonts LoadThemeFonts(const ThemeFiles& files,
                           const FontSanitiser* sanitiser,
                           std::vector<Diagnostic>& diagnostics) {
