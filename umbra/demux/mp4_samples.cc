@@ -172,6 +172,7 @@ TrackTiming ComputeTiming(const TrackDef& track, uint32_t movie_timescale,
   }
   if (index == track.edits.size()) {
     timing.shift = delay;
+    timing.delay = delay;
     return timing;
   }
   const EditEntry& first = track.edits[index];
@@ -179,6 +180,7 @@ TrackTiming ComputeTiming(const TrackDef& track, uint32_t movie_timescale,
     return TrackTiming{};
   }
   timing.shift = delay - first.media_time;
+  timing.delay = delay;
   timing.ignored_entries = track.edits.size() - index - 1;
   if (first.segment_duration > 0) {
     const std::optional<int64_t> ticks =
