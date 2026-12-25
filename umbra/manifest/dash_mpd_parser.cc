@@ -24,6 +24,7 @@
 #include <variant>
 #include <vector>
 
+#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_split.h"
 #include "absl/time/time.h"
@@ -62,10 +63,17 @@ struct Node {
   std::vector<Node> children;
 };
 
+bool SchemeIsTemplated(std::string_view reference) {
+  const std::size_t end = reference.find_first_of(":/?#");
+  return end != std::string_view::npos && reference[end] == ':' &&
+         absl::StrContains(reference.substr(0, end), "$RepresentationID$");
+}
+
 bool AnyValueNamesLocalFile(const Node& node, std::string_view manifest_url) {
   const auto names = [manifest_url](std::string_view value) {
+    const std::string_view reference = absl::StripLeadingAsciiWhitespace(value);
     return source::NamesLocalFileFromNetwork(
-        manifest_url, absl::StripLeadingAsciiWhitespace(value));
+        manifest_url, SchemeIsTemplated(reference) ? "file:" : reference);
   };
   return names(node.text) ||
          std::ranges::any_of(
