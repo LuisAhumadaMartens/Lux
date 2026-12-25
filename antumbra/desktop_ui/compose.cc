@@ -1522,6 +1522,8 @@ class Painter {
         PaintMenu(list_, *layout_->menu, style_, input_.interaction,
                   input_.chrome_alpha);
       }
+    } else {
+      PaintRestingTrack();
     }
     return std::move(list_);
   }
@@ -1664,8 +1666,29 @@ class Painter {
     }
   }
 
+  [[nodiscard]] float TrackAlpha() const {
+    const umbra::ui::ProgressSection& progress = view_model_->progress;
+    return progress.visible && progress.idle == umbra::ui::IdleMode::kProgress
+               ? 1.0F
+               : input_.chrome_alpha;
+  }
+
+  void PaintRestingTrack() {
+    const ControlLayout* control = layout_->Find(ControlId::kSeekBar);
+    const ControlView* view = umbra::ui::FindControl(
+        view_model_->controls.controls, ControlId::kSeekBar);
+    if (control != nullptr && view != nullptr && TrackAlpha() > 0) {
+      PaintSeek(*control, *view);
+    }
+  }
+
   void PaintSeek(const ControlLayout& control, const ControlView& view) {
-    const float alpha = input_.chrome_alpha;
+    const umbra::ui::ProgressSection& progress = view_model_->progress;
+    const bool resting = progress.visible && !progress.awake;
+    if (resting && progress.rest == umbra::ui::ProgressRest::kHidden) {
+      return;
+    }
+    const float alpha = TrackAlpha();
     const umbra::ui::SeekBarSection& seek_bar = view_model_->seek_bar;
     const Window window = WindowOf(seek_bar);
     const Rect& track = control.track;
@@ -1676,7 +1699,11 @@ class Painter {
     const float played_width = track.width * static_cast<float>(fraction);
     Moved(TrackPose(), track, [&] {
       list_.FillRoundedRect(track, radius, Scaled(style_.track, alpha));
-      for (const umbra::ui::TimeRange& range : seek_bar.buffered) {
+      const bool buffered =
+          !resting || progress.rest == umbra::ui::ProgressRest::kBuffered;
+      for (const umbra::ui::TimeRange& range :
+           buffered ? std::span(seek_bar.buffered)
+                    : std::span<const umbra::ui::TimeRange>()) {
         const double from = FractionOf(window, range.start_us);
         const double to = FractionOf(window, range.end_us);
         if (to > from) {
@@ -1696,9 +1723,10 @@ class Painter {
       }
       PaintAdMarkers(seek_bar, window, control, alpha);
     });
-    const bool engaged = Hovered(control.id) || Focused(control.id) ||
-                         seek_bar.scrub.has_value();
-    if (engaged && view.enabled) {
+    const bool knob_shown =
+        progress.knob == umbra::ui::ProgressKnob::kAlways ||
+        (progress.knob == umbra::ui::ProgressKnob::kAwake && !resting);
+    if (knob_shown && view.enabled) {
       const float diameter = style_.medium;
       const Rect knob{
           track.FromStart(played_width, 0, control.rtl) - (diameter / 2),

@@ -321,6 +321,10 @@ final rounded values: both colours become extended encoded sRGB without clipping
 over its opaque backdrop and the foreground over the background, then relative luminance gives the ratio. A pair whose
 background is translucent and has no opaque backdrop is `theme.contrast.backdrop`.
 
+Both focus rings, `color.focus.ring` and the `player.focus.ring` that renderers draw around the focused control, are
+`graphic` pairs against `color.surface.base` and `color.surface.elevated`. A theme whose ring is lost against either
+surface is therefore rejected.
+
 | Role | Error below | Warning below |
 |------|-------------|---------------|
 | `text` | 4.5:1 | 7:1 |
@@ -349,15 +353,20 @@ background, and a failure rejects the selection like any other contrast error.
 manifest members `fit`, `sizing` and `aspectRatio` under the keys the contract names (`ui.video.fit`,
 `ui.size.mode` and `ui.size.aspect_ratio`), the entries of `settings`, and the `settings` overlay of the value each
 option has in the selection, which wins over the theme's own value. A member the theme leaves out has no entry, so
-the lower layers decide. `Store::ReplaceTheme` takes these entries when a theme is selected, and an integrator or
-user value outranks them key by key, as [settings](settings.md) describes.
+the lower layers decide. A `ThemeFeed` hands the entries over as JSON, from compiled data as well as from a resolver.
+`Store::ReplaceThemeJson` reads them by each setting's type and passes them to `Store::ReplaceTheme`, and an integrator
+or user value outranks them key by key, as [settings](settings.md) describes. The desktop window installs the layer
+when it opens a theme. The C ABI does not install it yet, so a web, Apple or Android player still draws from the other
+layers ([#2095](https://github.com/LuisAhumadaMartens/Lux/issues/2095)).
 
 The fill keys `ui.video.fill.mode` and `ui.video.fill.color` are `required`, so `ReplaceTheme` rejects a theme that omits
 either, and `ui.video.fill.filter` is optional. The colour is a token reference or a literal colour. The component token
 `player.video.backdrop` is the reference the registry defaults to; it aliases the semantic token
 `color.surface.backdrop`, and the classic theme sets that to black, because no layer below the theme has a black of
 its own. Umbra resolves a reference against the tokens of the active selection and the palette in force, and
-hands the player an 8-bit sRGB colour for each colour token, so a palette change updates the fill at once.
+hands the player an 8-bit sRGB colour for each colour token, so a palette change updates the fill at once. The C ABI and
+the desktop window share these colours, the theme's filter stacks and the request for reduced decoration with the
+player each time they select the theme or change its contexts.
 
 ## Projecting a theme
 

@@ -4,9 +4,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -914,6 +916,9 @@ class LayoutTest : public ::testing::Test {
     config.mirror_control_bar = mirror_control_bar;
     config.theme_layout = theme_layout_;
     config.time_mode = time_mode_;
+    if (configure_ != nullptr) {
+      configure_(config);
+    }
     harness_ = std::make_unique<umbra::ui::Harness>(config);
     scenario(*harness_);
     snapshot_ = harness_->Snapshot();
@@ -933,6 +938,7 @@ class LayoutTest : public ::testing::Test {
   std::shared_ptr<const umbra::theme::ThemeLayout> theme_layout_ =
       testing::DefaultTheme().layout;
   umbra::ui::TimeMode time_mode_ = umbra::ui::TimeMode::kElapsedTotal;
+  std::function<void(umbra::ui::UiConfig&)> configure_;
   Style style_;
   StringCatalogue catalogue_;
 };
@@ -4260,6 +4266,155 @@ TEST_F(LayoutTest, NoMenuIsPlacedDuringAnAdBreak) {
       },
       Size{480, 270});
   EXPECT_FALSE(layout.menu.has_value());
+}
+
+void PlayingWithHiddenControls(umbra::ui::Harness& harness) {
+  testing::Playing(harness);
+  harness.Send(umbra::ui::Intent{umbra::ui::HideControls{}});
+}
+
+class ProgressTrackTest : public ComposeTest {
+ protected:
+  struct TrackParts {
+    bool track = false;
+    bool buffered = false;
+    bool played = false;
+    bool knob = false;
+    friend bool operator==(const TrackParts&, const TrackParts&) = default;
+  };
+
+  void Configure(umbra::ui::ProgressRest rest, umbra::ui::ProgressKnob knob,
+                 umbra::ui::ProgressWake wake, umbra::ui::IdleMode idle) {
+    configure_ = [=](umbra::ui::UiConfig& config) {
+      config.progress_rest = rest;
+      config.progress_knob = knob;
+      config.progress_wake = wake;
+      config.controls_idle = idle;
+    };
+  }
+
+  [[nodiscard]] TrackParts Parts(const DrawList& list) const {
+    TrackParts parts;
+    const ControlLayout* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
+    if (seek == nullptr) {
+      return parts;
+    }
+    for (const DrawCommand& command : list.Commands()) {
+      const auto* box = std::get_if<RoundedRectCommand>(&command);
+      if (box == nullptr) {
+        continue;
+      }
+      const bool on_track = box->rect.y == seek->track.y &&
+                            box->rect.height == seek->track.height;
+      parts.track |= on_track && box->fill == style_.track;
+      parts.buffered |= on_track && box->fill == style_.buffered;
+      parts.played |= on_track && box->fill == style_.played;
+      parts.knob |= box->rect.width == style_.medium &&
+                    box->rect.height == style_.medium &&
+                    box->rect.Centre().y == seek->track.Centre().y &&
+                    box->fill == style_.accent;
+    }
+    return parts;
+  }
+};
+
+TEST_F(ProgressTrackTest, ARestingTrackFollowsTheRestLook) {
+  struct Case {
+    umbra::ui::ProgressRest rest = umbra::ui::ProgressRest::kHidden;
+    TrackParts expected;
+  };
+  const std::array<Case, 3> cases{
+      {{.rest = umbra::ui::ProgressRest::kHidden, .expected = {}},
+       {.rest = umbra::ui::ProgressRest::kLine,
+        .expected = {.track = true, .played = true}},
+       {.rest = umbra::ui::ProgressRest::kBuffered,
+        .expected = {.track = true, .buffered = true, .played = true}}}};
+  for (const Case& entry : cases) {
+    Configure(entry.rest, umbra::ui::ProgressKnob::kAwake,
+              umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kHidden);
+    const DrawList list = Run(testing::Playing, 1.0F);
+    EXPECT_EQ(Parts(list), entry.expected) << static_cast<int>(entry.rest);
+  }
+}
+
+TEST_F(ProgressTrackTest, AnAwakeTrackShowsEveryPart) {
+  Configure(umbra::ui::ProgressRest::kHidden, umbra::ui::ProgressKnob::kAwake,
+            umbra::ui::ProgressWake::kAlways, umbra::ui::IdleMode::kHidden);
+  const DrawList list = Run(testing::Playing, 1.0F);
+  EXPECT_EQ(
+      Parts(list),
+      (TrackParts{
+          .track = true, .buffered = true, .played = true, .knob = true}));
+}
+
+TEST_F(ProgressTrackTest, TheKnobSettingDecidesTheKnob) {
+  const auto knob = [this](umbra::ui::ProgressKnob setting,
+                           umbra::ui::ProgressWake wake) {
+    Configure(umbra::ui::ProgressRest::kBuffered, setting, wake,
+              umbra::ui::IdleMode::kHidden);
+    const DrawList list = Run(testing::Playing, 1.0F);
+    return Parts(list).knob;
+  };
+  using umbra::ui::ProgressKnob;
+  using umbra::ui::ProgressWake;
+  EXPECT_TRUE(knob(ProgressKnob::kAlways, ProgressWake::kHover));
+  EXPECT_FALSE(knob(ProgressKnob::kAwake, ProgressWake::kHover));
+  EXPECT_FALSE(knob(ProgressKnob::kNever, ProgressWake::kAlways));
+}
+
+TEST_F(ProgressTrackTest, AnIdleTrackStaysWhenTheControlsHide) {
+  Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAwake,
+            umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kProgress);
+  const DrawList list = Run(PlayingWithHiddenControls, 0.0F);
+  ASSERT_NE(layout_.Find(umbra::ui::ControlId::kSeekBar), nullptr);
+  EXPECT_EQ(layout_.Find(umbra::ui::ControlId::kPlayPause), nullptr);
+  EXPECT_FALSE(layout_.time_box.has_value());
+  EXPECT_EQ(Parts(list), (TrackParts{.track = true, .played = true}));
+}
+
+TEST_F(ProgressTrackTest, AHiddenIdleStateDropsTheTrackWithTheControls) {
+  Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAlways,
+            umbra::ui::ProgressWake::kAlways, umbra::ui::IdleMode::kHidden);
+  const DrawList list = Run(PlayingWithHiddenControls, 0.0F);
+  EXPECT_EQ(layout_.Find(umbra::ui::ControlId::kSeekBar), nullptr);
+  EXPECT_TRUE(list.Empty()) << list.Describe();
+}
+
+template <typename T>
+const T* IntentOf(const std::vector<umbra::ui::Input>& inputs) {
+  for (const umbra::ui::Input& input : inputs) {
+    if (const auto* intent = std::get_if<umbra::ui::Intent>(&input)) {
+      if (const T* found = std::get_if<T>(intent)) {
+        return found;
+      }
+    }
+  }
+  return nullptr;
+}
+
+TEST_F(ProgressTrackTest, ThePointerReportsItsDistanceFromTheTrack) {
+  const Layout layout = Compute(testing::Playing, Size{480, 270});
+  const ControlLayout* seek = layout.Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  InputTranslator translator;
+  const auto distance = [&](float x, float y) -> std::optional<double> {
+    SDL_Event event{};
+    event.type = SDL_EVENT_MOUSE_MOTION;
+    event.motion.x = x;
+    event.motion.y = y;
+    const auto inputs = translator.Translate(event, layout, true);
+    const auto* track = IntentOf<umbra::ui::PointerTrackDistance>(inputs);
+    return track == nullptr ? std::nullopt
+                            : std::optional<double>(track->distance_px);
+  };
+  const Point centre = seek->track.Centre();
+  EXPECT_EQ(distance(centre.x, centre.y), 0.0);
+  EXPECT_EQ(distance(centre.x, seek->hit.y), 0.0);
+  EXPECT_EQ(distance(centre.x, seek->track.y - 100), 100.0);
+  SDL_Event leave{};
+  leave.type = SDL_EVENT_WINDOW_MOUSE_LEAVE;
+  const auto inputs = translator.Translate(leave, layout, true);
+  EXPECT_NE(IntentOf<umbra::ui::PointerLeft>(inputs), nullptr);
 }
 
 class MenuInputTest : public LayoutTest {

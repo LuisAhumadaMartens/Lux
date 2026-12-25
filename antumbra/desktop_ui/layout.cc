@@ -437,6 +437,13 @@ class Packer {
     return control != nullptr && control->visible ? control : nullptr;
   }
 
+  [[nodiscard]] const ControlView* Placed(ControlId id) const {
+    if (id == ControlId::kSeekBar && view_model_->progress.visible) {
+      return umbra::ui::FindControl(view_model_->controls.controls, id);
+    }
+    return Visible(id);
+  }
+
   [[nodiscard]] float ClockWidth(TimeSide side) const {
     const std::string text =
         TimeText(view_model_->seek_bar, view_model_->progress.time_mode, side,
@@ -454,7 +461,7 @@ class Packer {
       case LayoutItemKind::kProgress:
       case LayoutItemKind::kSlot:
         for (const ControlId id : item.controls) {
-          const ControlView* control = Visible(id);
+          const ControlView* control = Placed(id);
           if (control == nullptr) {
             continue;
           }

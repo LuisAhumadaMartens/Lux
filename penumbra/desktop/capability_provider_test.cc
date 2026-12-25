@@ -550,6 +550,18 @@ TEST(CapabilityProviderTest, AllowsAacRenditionChanges) {
   EXPECT_TRUE(*provider.CanChangeType(from, to));
 }
 
+TEST(CapabilityProviderTest, RefusesAudioLayoutChangesThatNeedANewOutput) {
+  const DesktopCapabilityProvider provider = MakeProvider();
+  StreamConfig from;
+  from.info = Audio(CodecId::kAac, "mp4a.40.2").stream;
+  StreamConfig to = from;
+  std::get<AudioInfo>(to.info.format).sample_rate = 44100;
+  EXPECT_FALSE(*provider.CanChangeType(from, to));
+  to = from;
+  std::get<AudioInfo>(to.info.format).channel_count = 1;
+  EXPECT_FALSE(*provider.CanChangeType(from, to));
+}
+
 TEST(CapabilityProviderTest, AllowsVideoRenditionAndCodecChanges) {
   const DesktopCapabilityProvider provider = MakeProvider();
   StreamConfig from;

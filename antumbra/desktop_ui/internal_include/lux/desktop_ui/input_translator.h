@@ -32,6 +32,9 @@ class InputTranslator {
  private:
   enum class Drag { kNone, kSeek, kVolume };
 
+  void ReportTrackDistance(Point point, const Layout& layout,
+                           std::vector<umbra::ui::Input>& out);
+  void Leave(std::vector<umbra::ui::Input>& out);
   void OnMotion(Point point, const Layout& layout, bool chrome_visible,
                 std::vector<umbra::ui::Input>& out);
   void OnButtonDown(Point point, const Layout& layout, bool chrome_visible,
@@ -49,6 +52,7 @@ class InputTranslator {
   bool menu_dismiss_ = false;
   Drag drag_ = Drag::kNone;
   bool pointer_in_band_ = false;
+  bool track_reported_ = false;
   bool press_started_on_video_ = false;
 };
 
