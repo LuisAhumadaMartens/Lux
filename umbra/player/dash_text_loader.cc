@@ -132,6 +132,10 @@ void DashTextLoader::Collect(const DashTextSource& source,
       std::get_if<manifest::DashTrackExtension>(&source.track->extension);
   const bool mp4 = extension != nullptr && (extension->text_codec == "wvtt" ||
                                             extension->text_codec == "stpp");
+  if (extension != nullptr && !extension->base_urls.empty() &&
+      extension->base_urls.front().find("://") != std::string::npos) {
+    manifest_url = extension->base_urls.front();
+  }
   std::string init_url;
   if (mp4 && !index->InitSections().empty()) {
     const auto resolved =

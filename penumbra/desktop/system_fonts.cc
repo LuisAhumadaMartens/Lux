@@ -33,6 +33,9 @@
 #else
 #include <SDL3/SDL_stdinc.h>
 #include <fcntl.h>
+
+#include <iterator>
+#include <ranges>
 #endif
 #endif
 
@@ -193,6 +196,28 @@ std::optional<std::filesystem::path> WideEnvironment(const wchar_t* name) {
 }
 #endif
 
+#if !defined(_WIN32) && !defined(__APPLE__)
+std::optional<std::string> EnvironmentValue(std::string_view name) {
+  const std::unique_ptr<char*, decltype(&SDL_free)> variables(
+      SDL_GetEnvironmentVariables(SDL_GetEnvironment()), &SDL_free);
+  if (variables == nullptr) {
+    return std::nullopt;
+  }
+  for (const char* const variable :
+       std::ranges::subrange(variables.get(), std::unreachable_sentinel)) {
+    if (variable == nullptr) {
+      break;
+    }
+    const std::string_view entry(variable);
+    if (entry.size() > name.size() && entry.starts_with(name) &&
+        entry[name.size()] == '=') {
+      return std::string(entry.substr(name.size() + 1));
+    }
+  }
+  return std::nullopt;
+}
+#endif
+
 class DirectoryFontProvider final : public SystemFontProvider {
  public:
   explicit DirectoryFontProvider(std::vector<std::filesystem::path> roots)
@@ -310,12 +335,12 @@ std::shared_ptr<const SystemFontProvider> CreateSystemFontProvider() {
     roots.push_back(*windows / "Fonts");
   }
 #else
-  if (const char* const data = SDL_getenv("XDG_DATA_HOME");
-      data != nullptr && *data != '\0') {
-    roots.push_back(std::filesystem::path(data) / "fonts");
+  if (const auto data = EnvironmentValue("XDG_DATA_HOME");
+      data.has_value() && !data->empty()) {
+    roots.push_back(std::filesystem::path(*data) / "fonts");
   }
-  if (const char* const home = SDL_getenv("HOME"); home != nullptr) {
-    roots.push_back(std::filesystem::path(home) / ".local/share/fonts");
+  if (const auto home = EnvironmentValue("HOME"); home.has_value()) {
+    roots.push_back(std::filesystem::path(*home) / ".local/share/fonts");
   }
   roots.emplace_back("/usr/local/share/fonts");
   roots.emplace_back("/usr/share/fonts");

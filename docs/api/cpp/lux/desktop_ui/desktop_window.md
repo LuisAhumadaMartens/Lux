@@ -51,9 +51,15 @@ Content resumes when the break completes, the viewer skips it or an ad fails. Th
 the provider error code. Copy the code during the callback to keep it. The window releases the callback when
 the break ends.
 
-Returns true when the scheduler accepts the pod. Selection and playback errors go to the callback, which can run
-before the call returns. Returns false for malformed XML, an unresolved wrapper, an empty pod, an active break
-or disabled desktop ads. A later request can start after the break finishes.
+The response can also be a VMAP playlist with inline VAST. The window then keeps the schedule, starts each break
+as the content reaches it, gives Player::ad_breaks() and the seek bar their markers and keeps the callback until the
+schedule ends, which is when every break has played or the player loads another source. The content's duration must be
+known and finite. A break that names an ad tag or a wrapper reports 900 and the content plays on.
+
+Returns true when the scheduler accepts the pod or the playlist. Selection and playback errors go to the callback,
+which can run before the call returns. Returns false for malformed XML, an unresolved wrapper, an empty pod, a
+playlist without a usable linear break, an active break or schedule, or disabled desktop ads. A later request can start
+after the break or schedule finishes.
 
 \fn void lux::desktop_ui::DesktopWindow::ResumeAd()
 Call this on the player's control sequence to resume the creative after an explicit pause, such as a click

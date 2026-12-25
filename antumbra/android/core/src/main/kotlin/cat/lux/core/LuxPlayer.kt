@@ -93,11 +93,14 @@ public class LuxPlayer internal constructor(
 
     private val mutablePlaybackState = MutableStateFlow(readPlaybackState())
     private val mutableTimeline = MutableStateFlow(readTimeline())
+    private val mutableTracks = MutableStateFlow(readTracks())
     private val mutableEvents = MutableSharedFlow<LuxQueueEntry.Event>(extraBufferCapacity = Int.MAX_VALUE)
 
     public val playbackState: StateFlow<LuxPlaybackState> = mutablePlaybackState.asStateFlow()
 
     public val timeline: StateFlow<LuxTimeline> = mutableTimeline.asStateFlow()
+
+    public val tracks: StateFlow<LuxTrackList> = mutableTracks.asStateFlow()
 
     public val events: SharedFlow<LuxQueueEntry.Event> = mutableEvents.asSharedFlow()
 
@@ -109,7 +112,7 @@ public class LuxPlayer internal constructor(
         set(value) {
             bindings.setSource(live(), value.utf8())
             supersedePreparation()
-            refresh()
+            refreshWithTracks()
         }
 
     public var autoplay: Boolean
@@ -205,7 +208,7 @@ public class LuxPlayer internal constructor(
     public fun load() {
         bindings.load(live())
         supersedePreparation()
-        refresh()
+        refreshWithTracks()
     }
 
     public fun play(): Unit = update { bindings.play(live()) }
@@ -303,19 +306,21 @@ public class LuxPlayer internal constructor(
         }
 
     public fun selectAudioTrack(id: String): Boolean =
-        bindings.selectAudioTrack(live(), id.utf8()).also { refresh() }
+        bindings.selectAudioTrack(live(), id.utf8()).also { refreshWithTracks() }
 
     public fun selectVideoTrack(id: String): Boolean =
-        bindings.selectVideoTrack(live(), id.utf8()).also { refresh() }
+        bindings.selectVideoTrack(live(), id.utf8()).also { refreshWithTracks() }
 
     public fun clearVideoTrackSelection(): Boolean =
-        bindings.clearVideoTrackSelection(live()).also { refresh() }
+        bindings.clearVideoTrackSelection(live()).also { refreshWithTracks() }
 
-    public fun setTextTrackMode(index: Int, mode: LuxTextTrackMode): Unit =
-        update { bindings.setTextTrackMode(live(), index, mode.value.toInt()) }
+    public fun setTextTrackMode(index: Int, mode: LuxTextTrackMode) {
+        bindings.setTextTrackMode(live(), index, mode.value.toInt())
+        refreshWithTracks()
+    }
 
     public fun addTextTrack(kind: LuxTextTrackKind, label: String = "", language: String = ""): Int =
-        bindings.addTextTrack(live(), kind.value.toInt(), label.utf8(), language.utf8()).also { refresh() }
+        bindings.addTextTrack(live(), kind.value.toInt(), label.utf8(), language.utf8()).also { refreshWithTracks() }
 
     public fun addTextTrackFromUrl(
         kind: LuxTextTrackKind,
@@ -325,7 +330,7 @@ public class LuxPlayer internal constructor(
     ): Int =
         bindings
             .addTextTrackFromUrl(live(), kind.value.toInt(), url.utf8(), label.utf8(), language.utf8())
-            .also { refresh() }
+            .also { refreshWithTracks() }
 
     public fun activeCues(trackIndex: Int): List<LuxActiveCue> {
         val player = live()
@@ -624,6 +629,9 @@ public class LuxPlayer internal constructor(
     private fun deliver(entry: LuxQueueEntry) {
         val awaited = preparation
         refresh()
+        if (entry is LuxQueueEntry.Event && entry.event.type in TRACK_LIST_EVENTS) {
+            refreshTracks()
+        }
         when (entry) {
             is LuxQueueEntry.Event -> {
                 settlePreparation(awaited, entry.event)
@@ -669,6 +677,19 @@ public class LuxPlayer internal constructor(
             mutableTimeline.value = readTimeline()
         }
     }
+
+    private fun refreshWithTracks() {
+        refresh()
+        refreshTracks()
+    }
+
+    private fun refreshTracks() {
+        if (handle != 0L) {
+            mutableTracks.value = readTracks()
+        }
+    }
+
+    private fun readTracks(): LuxTrackList = LuxTrackList(audioTracks, videoTracks, textTracks)
 
     private fun readPlaybackState(): LuxPlaybackState =
         LuxPlaybackState(
@@ -745,6 +766,20 @@ public class LuxPlayer internal constructor(
         private const val TEXT_TRACK_LABEL = 1
         private const val TEXT_TRACK_LANGUAGE = 2
         private const val FULL_PERCENT = 100.0
+        private val TRACK_LIST_EVENTS =
+            setOf(
+                LuxEventType.Emptied,
+                LuxEventType.LoadedMetadata,
+                LuxEventType.AudioTrackAdd,
+                LuxEventType.AudioTrackRemove,
+                LuxEventType.AudioTracksChange,
+                LuxEventType.VideoTrackAdd,
+                LuxEventType.VideoTrackRemove,
+                LuxEventType.VideoTracksChange,
+                LuxEventType.TextTrackAdd,
+                LuxEventType.TextTrackRemove,
+                LuxEventType.TextTracksChange,
+            )
     }
 }
 

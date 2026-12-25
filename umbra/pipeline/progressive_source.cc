@@ -218,6 +218,9 @@ class ProgressiveSource::Impl final
     demuxer_ = std::move(*created);
     demuxer_->SetSourceInfo(data_source_->Info().size,
                             data_source_->Info().seekable);
+    if (result->type == source::SourceType::kMp4) {
+      reader_->HoldForRewind(source::kRewindHoldBytes);
+    }
     Pump();
   }
 

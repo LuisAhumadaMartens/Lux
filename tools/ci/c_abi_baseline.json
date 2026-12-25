@@ -104,6 +104,8 @@
     "lux_text_track_release": "lux_status (lux_track_handle)",
     "lux_text_track_remove_cue": "lux_status (lux_track_handle, uint64_t)",
     "lux_text_track_set_mode": "lux_status (lux_track_handle, uint32_t)",
+    "lux_theme_read_report": "lux_status (lux_handle, char *, size_t *)",
+    "lux_theme_register": "lux_status (lux_handle, const lux_theme_registration *, uint8_t *)",
     "lux_ui_create": "lux_status (lux_handle, const lux_ui_config *, lux_ui_handle *)",
     "lux_ui_destroy": "lux_status (lux_ui_handle)",
     "lux_ui_dispatch": "lux_status (lux_ui_handle, const lux_ui_intent *)",

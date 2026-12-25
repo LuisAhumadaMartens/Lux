@@ -61,6 +61,12 @@ real-time `Read` call maps the first frame it takes to a media time, then
 publishes that time, the frame count and the monotonic time of the call through
 a sequence-protected record. The call takes no lock and posts no task.
 
+A seek flushes the ring while the device thread may still be inside `Read`. The flush moves the read position with an
+atomic exchange, which orders it after a read that has finished, and `Read` loads that position with acquire ordering,
+so it never sees a flushed position without the audio written before it. The sample slots are relaxed atomics: a read
+still in progress may overlap audio pushed after the flush without a data race, and it then fails to take its frames
+and returns none.
+
 `GetSnapshot` and the output poll read the latest record and pass it to
 `MediaClock::UpdateAudio` together with the sink's reported output latency, so
 `currentTime` follows the sound being heard rather than the system clock. The
