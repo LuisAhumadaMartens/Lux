@@ -91,6 +91,10 @@ void PlaybackGpuUse(benchmark::State& state) {
         return;
       }
       presenter->WaitIdle();
+      if (presenter->FailedCommandBuffers() != 0) {
+        state.SkipWithError("The GPU failed to execute a frame");
+        return;
+      }
       if (++shown > kSettlingFrames) {
         busy_ns += presenter->CompletedGpuTimeNs() - before;
         ++measured;
