@@ -24,7 +24,9 @@ target_link_libraries(umbra_ui_unittests PRIVATE
   umbra::ui_test_support umbra::theme GTest::gtest_main)
 target_compile_definitions(umbra_ui_unittests PRIVATE
   LUX_UI_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
-  LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures")
+  LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures"
+  LUX_OFFICIAL_THEMES="${PROJECT_SOURCE_DIR}/themes"
+  LUX_UI_STRINGS="${PROJECT_SOURCE_DIR}/ui/strings.json")
 lux_target_options(umbra_ui_unittests)
 lux_disable_exceptions(umbra_ui_unittests)
 gtest_discover_tests(umbra_ui_unittests

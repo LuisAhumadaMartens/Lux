@@ -125,6 +125,7 @@ export const luxUiSectionNames = Object.freeze([
 
 const sectionIds = new Map([
   ...luxUiSectionNames.map((name, index) => [name, index]),
+  ...Object.entries(LuxUiThemeSection).map(([name, index]) => [name.toLowerCase(), index]),
   ["layout", LuxUiViewSection.LAYOUT],
   ["progress", LuxUiViewSection.PROGRESS]
 ]);

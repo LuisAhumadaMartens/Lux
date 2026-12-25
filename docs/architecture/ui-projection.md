@@ -77,10 +77,11 @@ public API.
   the sample's presentation time and applies it when the playback position reaches that time, so a rendition that is
   buffered but not yet on screen changes nothing. A seek drops the changes not yet applied, and the size stays as it was until the next
   announcement.
-- **Period.** The period number comes with the rendition provenance of each sample. For DASH it is the index of the
-  period that owns the rendition. For HLS it is the segment's discontinuity sequence. It is zero for URL playback and
-  for a stream whose source reports no provenance. A period change alone raises no `resize`; the driver reads it with
-  the next sample, so a period whose size does not change never moves the latch.
+- **Period.** The period number comes with the rendition provenance of each sample. For DASH it is the start, in
+  microseconds, of the period that owns the rendition, which a refresh of the manifest does not change. For HLS it
+  is the segment's discontinuity sequence. It is zero for URL playback and for a stream whose source reports no
+  provenance. A period change alone raises no `resize`; the driver reads it with the next sample, so a period whose
+  size does not change never moves the latch.
 - **Rotation.** The accessor carries none. A URL player's size is already rotated, and no demuxer reads a rotation
   matrix yet, so the adapter reports zero.
 

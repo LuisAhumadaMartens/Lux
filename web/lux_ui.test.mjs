@@ -409,7 +409,12 @@ test("the layout and progress sections are read by name or number", () => {
   context.ui.takeFrame();
   assert.equal(context.ui.section("layout").name, "LAYOUT");
   assert.equal(context.ui.section(LuxUiViewSection.PROGRESS).name, "PROGRESS");
-  assert.throws(() => context.ui.section(LuxUiThemeSection.THEME_TOKENS), TypeError);
+  assert.deepEqual(
+    Object.keys(LuxUiThemeSection).map((name) => name.toLowerCase()),
+    ["theme_palette", "theme_tokens", "theme_icons", "theme_animations", "theme_surfaces"]);
+  for (const name of Object.keys(LuxUiThemeSection)) {
+    assert.throws(() => context.ui.section(name.toLowerCase()), { status: 1 });
+  }
   teardown(context);
 });
 
@@ -712,7 +717,7 @@ test("sections parse once per version and read the pinned snapshot", () => {
   assert.equal(ui.section("modes"), second);
   assert.equal(module.sectionReads, 2);
   assert.throws(() => ui.section("toolbar"), TypeError);
-  assert.throws(() => ui.section(6), TypeError);
+  assert.throws(() => ui.section(99), TypeError);
   teardown(context);
 });
 
