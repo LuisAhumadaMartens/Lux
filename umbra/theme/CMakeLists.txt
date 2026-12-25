@@ -24,6 +24,7 @@ configure_file(default_icons_json.cc.in
 add_library(umbra_theme_runtime STATIC
   compiled.cc
   diagnostics.cc
+  embedded_store.cc
   feed.cc
   layout_model.cc
   library.cc
@@ -104,6 +105,7 @@ add_library(umbra_theme STATIC
   registry.cc
   resolver.cc
   runtime_loader.cc
+  runtime_store.cc
   semantic_version.cc
   surface_resolve.cc
   video_filter_resolve.cc
