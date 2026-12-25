@@ -512,6 +512,7 @@ class ResolverFeed final : public ThemeFeed {
     selection_ = std::move(next);
     const std::shared_ptr<const ResolvedTheme> current = resolver_->Current();
     bodies_ = ProjectTheme(*current);
+    settings_ = ProjectThemeSettings(*current);
     colours_ = SrgbColoursOf(*current);
     filters_ = AmbientFiltersOf(*current);
     return true;
@@ -532,6 +533,8 @@ class ResolverFeed final : public ThemeFeed {
 
   [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
 
+  [[nodiscard]] std::string_view Settings() const override { return settings_; }
+
   [[nodiscard]] const ThemeColours& SrgbColours() const override {
     return colours_;
   }
@@ -546,10 +549,20 @@ class ResolverFeed final : public ThemeFeed {
   Contexts defaults_;
   LayoutSelector layouts_;
   SectionBodies bodies_;
+  std::string settings_;
   ThemeColours colours_;
   ThemeAmbientFilters filters_;
 };
 
+}
+
+std::string ProjectThemeSettings(const ResolvedTheme& theme) {
+  base::JsonValue::Object members;
+  members.reserve(theme.settings.size());
+  for (const auto& [key, value] : theme.settings) {
+    members.push_back(base::JsonMember{.key = key, .value = value});
+  }
+  return Serialise(base::JsonValue{.value = std::move(members)});
 }
 
 std::string ProjectSection(const ResolvedTheme& theme, ThemeSection section) {
