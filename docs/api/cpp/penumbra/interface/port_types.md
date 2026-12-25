@@ -600,6 +600,11 @@ Resolved synchronisation settings, which the reference player applies to its med
 Resolved display settings when the player is created, which the reference player gives to its video sink before
 the sink starts. Later changes arrive through `Player::SetDisplaySettings`.
 
+\var std::optional<TimeDelta> penumbra::PlayerConfig::enqueue_ahead
+Media time to queue ahead of the render clock, from `playback.enqueue_ahead_ms`. A port that hands compressed
+samples to a platform renderer asks for samples until it holds this much; unset leaves the port's own default. A
+port that decodes and schedules frames itself ignores it.
+
 \var AudioSessionSettings penumbra::PlayerConfig::audio_session
 Resolved audio session settings when the player is created. Later changes to the two live fields arrive through
 `PlaybackControl::SetAudioSessionSettings`.

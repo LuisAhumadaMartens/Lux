@@ -260,6 +260,29 @@ TEST_F(PlayerTest, DisplayRateMatchingAppliesAtLoadAndWhilePlaying) {
   EXPECT_TRUE(Fake()->DisplayUpdates().empty());
 }
 
+TEST_F(PlayerTest, TheEnqueueAheadSettingAppliesAtTheNextLoad) {
+  Create();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().enqueue_ahead,
+            std::optional(TimeDelta::FromMilliseconds(500)));
+
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("playback.enqueue_ahead_ms", std::int64_t{2000})
+                     .has_value());
+  });
+  EXPECT_EQ(Fake()->Config().enqueue_ahead,
+            std::optional(TimeDelta::FromMilliseconds(500)));
+
+  SetSrc("https://example.test/b.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().enqueue_ahead,
+            std::optional(TimeDelta::FromMilliseconds(2000)));
+}
+
 TEST_F(PlayerTest, HdrDisplaySettingsApplyAtTheNextLoad) {
   Create();
   SetSrc("https://example.test/a.mp4");

@@ -103,16 +103,6 @@ absl::StatusOr<MediaTime> StartOf(const EncodedSample& sample) {
   return *start;
 }
 
-MediaTime EndOf(const EncodedSample& sample, MediaTime start) {
-  const std::optional<TimeDelta> duration =
-      ToTimeDelta(sample.duration, Rounding::kNearest);
-  if (!duration.has_value() || !duration->is_finite() ||
-      *duration <= TimeDelta::Zero()) {
-    return start;
-  }
-  return start + *duration;
-}
-
 TimeDelta DurationOf(const EncodedSample& sample) {
   const std::optional<TimeDelta> duration =
       ToTimeDelta(sample.duration, Rounding::kNearest);
@@ -178,9 +168,10 @@ absl::StatusOr<Staged> Convert(const Track& track, const EncodedSample& sample,
   if (!buffer.ok()) {
     return buffer.status();
   }
+  const MediaTime end = PresentationEndOf(buffer->get());
   return Staged{.buffer = *std::move(buffer),
                 .start = *start,
-                .end = EndOf(sample, *start)};
+                .end = end.is_unknown() ? *start : end};
 }
 
 absl::StatusOr<PreparedWrite> PrepareWrite(
@@ -1069,6 +1060,8 @@ bool SampleBufferPlayerChangesInPlace(const StreamInfo& from,
 absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
     const PlayerConfig& config, std::shared_ptr<PlayerCallbacks> callbacks,
     SampleBufferPlayerDependencies dependencies) {
+  dependencies.options.enqueue_ahead =
+      config.enqueue_ahead.value_or(dependencies.options.enqueue_ahead);
   if (absl::Status status = ValidateConfig(config, callbacks, dependencies);
       !status.ok()) {
     return status;
