@@ -22,6 +22,7 @@
 
 #ifdef __APPLE__
 #include "penumbra/desktop/video/metal_presenter.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #endif
 
 namespace penumbra::desktop::testing {

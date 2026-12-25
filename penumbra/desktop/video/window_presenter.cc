@@ -8,6 +8,7 @@
 #include "penumbra/desktop/video/presenter.h"
 #ifdef __APPLE__
 #include "penumbra/desktop/video/metal_presenter.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #endif
 #include "penumbra/interface/rational.h"
 
