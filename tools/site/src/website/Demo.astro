@@ -1,0 +1,64 @@
+---
+import Shell from "./Shell.astro";
+import Landscape from "./Landscape.astro";
+import { localeRoot, translator } from "./languages.mjs";
+import { sitePath } from "../site.mjs";
+const { lang } = Astro.props;
+const t = translator(lang);
+const assets = sitePath;
+const root = localeRoot(lang);
+---
+<Shell title={t("Demo")} page="demo" lang={lang} path="demo/">
+  <main id="main" class="wrap bench">
+    <section class="view" aria-label={t("Player")}>
+      <img class="perch" src={assets+"perch.svg"} alt=""/>
+      <div class="frame">
+        <div class="screen">
+          <lux-player id="player" controls></lux-player>
+          <div id="poster">
+            <Landscape lang={lang}/>
+            <button id="centre" aria-label={t("Play Flower, MP4")} disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 21 12 6 21Z"/></svg>
+            </button>
+            <span>Flower · MP4</span>
+          </div>
+        </div>
+      </div>
+      <div class="readout">
+        <span id="engine-status" role="status" data-state="loading">{t("Loading the playback engine…")}</span>
+        <input id="permalink" type="text" readonly aria-label={t("Demo link")} hidden/>
+        <button type="button" id="copy-link" title={t("Includes the stream and subtitle addresses and your settings")}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 14 4-4m-6 1-3 3a4 4 0 0 0 6 6l3-3m2-4 3-3a4 4 0 0 0-6-6l-3 3"/></svg>
+          <span>{t("Copy link")}</span>
+        </button>
+      </div>
+      <p id="message" role="alert" hidden></p>
+      <form id="source-form" novalidate>
+        <div class="row">
+          <label for="source-input">{t("Stream URL")}</label>
+          <button type="button" id="captions" aria-expanded="false" aria-controls="subtitle-row">{t("+ Subtitles")}</button>
+        </div>
+        <div class="row">
+          <input id="source-input" name="src" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/stream.m3u8"/>
+          <button type="submit">{t("Play")}</button>
+        </div>
+        <div id="subtitle-row" hidden>
+          <label for="subtitle-input">{t("Subtitle URL")}</label>
+          <input id="subtitle-input" name="sub" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/subtitles.vtt"/>
+        </div>
+        <p class="hint"><span id="source-kind"></span>{t("Choose a server that allows cross-origin requests. Links include the URLs you enter.")}</p>
+      </form>
+    </section>
+    <aside class="streams">
+      <h1>{t("Sample streams")}</h1>
+      <ul id="preset-list"></ul>
+      <a href={root+"guides/live-streaming/"}>{t("Read the streaming guide")} ↗</a>
+    </aside>
+    <details class="advanced">
+      <summary>{t("Engine settings")}</summary>
+      <label>{t("Find a setting")} <input type="search" placeholder={t("Try buffering or audio")} id="filter"/></label>
+      <div id="settings"></div>
+    </details>
+  </main>
+  <script type="module" src={assets+"demo/boot.mjs"} is:inline></script>
+</Shell>
