@@ -711,6 +711,70 @@ TEST(DashAvailabilityTest, KnownPeriodDurationAndPublishHorizonAreIndependent) {
   }
 }
 
+std::string TwoLivePeriodsMpd(std::string_view first_addressing,
+                              std::string_view second_addressing) {
+  std::string xml =
+      "<MPD type='dynamic' availabilityStartTime='1970-01-01T00:00:00Z' "
+      "publishTime='1970-01-01T00:02:06Z' timeShiftBufferDepth='PT60S'>";
+  for (const auto& [start, id, addressing] :
+       {std::tuple<std::string_view, std::string_view, std::string_view>{
+            "60", "p1", first_addressing},
+        {"120", "p2", second_addressing}}) {
+    xml +=
+        "<Period id='" + std::string(id) + "' start='PT" + std::string(start) +
+        "S'><AdaptationSet id='v' mimeType='video/mp4'>"
+        "<Representation id='r' bandwidth='100'><SegmentTemplate "
+        "timescale='1' presentationTimeOffset='" +
+        std::string(start) + "' media='" + std::string(id) + "-$Number$.m4s' " +
+        std::string(addressing) + "</Representation></AdaptationSet></Period>";
+  }
+  return xml + "</MPD>";
+}
+
+TEST(DashAvailabilityTest, LiveEdgeFollowsTheNewestPeriodThatHasMedia) {
+  const auto parsed =
+      ParseDashMpd(TwoLivePeriodsMpd("duration='2'/>", "duration='2'/>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const auto presentation = std::make_shared<const Presentation>(*parsed);
+  for (const auto& [now_ms, edge] :
+       std::vector<std::pair<std::int64_t, std::int64_t>>{{120'000, 120},
+                                                          {121'999, 120},
+                                                          {122'000, 122},
+                                                          {130'500, 130},
+                                                          {179'000, 178}}) {
+    SCOPED_TRACE(now_ms);
+    const absl::Time now = absl::FromUnixMillis(now_ms);
+    const auto extended =
+        ExtendDashLiveIndexes(presentation, now, absl::ZeroDuration());
+    ASSERT_TRUE(extended.ok()) << extended.status();
+    const auto window =
+        DashAvailableWindow(**extended, now, absl::ZeroDuration());
+    ASSERT_TRUE(window.ok()) << window.status();
+    EXPECT_EQ(window->available_end, penumbra::MediaTime::FromSeconds(edge));
+    EXPECT_EQ(window->end, penumbra::MediaTime::FromSeconds(edge));
+    EXPECT_EQ(window->start, penumbra::MediaTime::FromSeconds(edge - 60));
+    const auto position =
+        DashLiveStartPosition(**extended, now, absl::ZeroDuration(), 6'000);
+    ASSERT_TRUE(position.ok()) << position.status();
+    EXPECT_EQ(*position, penumbra::MediaTime::FromSeconds(edge - 6));
+  }
+}
+
+TEST(DashAvailabilityTest,
+     ListedPeriodWithoutAvailableMediaDoesNotMoveTheEdge) {
+  const auto parsed = ParseDashMpd(
+      TwoLivePeriodsMpd("><SegmentTimeline><S t='60' d='2' r='29'/>"
+                        "</SegmentTimeline></SegmentTemplate>",
+                        "><SegmentTimeline><S t='120' d='2' r='2'/>"
+                        "</SegmentTimeline></SegmentTemplate>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const auto window = DashAvailableWindow(*parsed, absl::FromUnixSeconds(121),
+                                          absl::ZeroDuration());
+  ASSERT_TRUE(window.ok()) << window.status();
+  EXPECT_EQ(window->available_end, penumbra::MediaTime::FromSeconds(120));
+  EXPECT_EQ(window->start, penumbra::MediaTime::FromSeconds(60));
+}
+
 TEST(DashAvailabilityTest, KnownPeriodWithoutPublishTimeRetainsFinalSegment) {
   constexpr std::string_view xml =
       "<MPD type='dynamic' availabilityStartTime='1970-01-01T00:00:00Z'>"

@@ -8356,7 +8356,7 @@ void RunDashCachedInitialisationSeek(int reentrant_mode) {
     presentation.duration = penumbra::TimeDelta::Unknown();
     manifest::LiveInfo live;
     live.availability_start_time = absl::UnixEpoch();
-    live.suggested_presentation_delay = penumbra::TimeDelta::FromSeconds(4);
+    live.suggested_presentation_delay = penumbra::TimeDelta::FromSeconds(8);
     live.target_segment_duration = penumbra::TimeDelta::FromSeconds(4);
     presentation.live = live;
     config.wall_clock = [] { return absl::UnixEpoch() + absl::Seconds(10); };
@@ -9058,6 +9058,95 @@ TEST(AdaptiveSourceTest, LivesimTestpicNeverRequestsUnavailableSegments) {
     EXPECT_GE(transport->time_requests, 30);
     ASSERT_GE(transport->media_numbers.size(), 10U);
     EXPECT_EQ(transport->media_numbers.front(), 849'999'998);
+    for (std::size_t i = 1; i < transport->media_numbers.size(); ++i) {
+      EXPECT_EQ(transport->media_numbers[i],
+                transport->media_numbers[i - 1] + 1);
+    }
+    runner->PostTask([&] { source->Close(); });
+    environment.RunUntilIdle();
+  }
+}
+
+std::string LivesimMultiPeriodMpd() {
+  std::string xml =
+      "<MPD type='dynamic' availabilityStartTime='1970-01-01T00:00:00Z' "
+      "publishTime='2023-11-14T22:14:04Z' minimumUpdatePeriod='PT2S' "
+      "timeShiftBufferDepth='PT1M' maxSegmentDuration='PT2S'>";
+  for (const std::int64_t start : {1'699'999'980, 1'700'000'040}) {
+    xml += absl::StrCat(
+        "<Period id='P", start, "' start='PT", start,
+        "S'><AdaptationSet contentType='video' mimeType='video/mp4'>"
+        "<SegmentTemplate media='$RepresentationID$/$Number$.m4s' "
+        "initialization='$RepresentationID$/init.mp4' duration='2' "
+        "startNumber='",
+        start / 2, "' presentationTimeOffset='", start,
+        "'/><Representation id='V300' bandwidth='300000' "
+        "codecs='avc1.64001e'/></AdaptationSet></Period>");
+  }
+  return xml +
+         "<UTCTiming schemeIdUri='urn:mpeg:dash:utc:http-xsdate:2014' "
+         "value='https://time.example/?iso'/></MPD>";
+}
+
+TEST(AdaptiveSourceTest, LiveMultiPeriodDashPlaysAcrossThePeriodBoundary) {
+  const auto fixture = ReadFixture("fragmented_sidx.mp4");
+  const std::array<uint8_t, 4> moof = {'m', 'o', 'o', 'f'};
+  const auto box = std::ranges::search(fixture, moof).begin();
+  ASSERT_NE(box, fixture.end());
+  const auto media_begin = box - 4;
+  constexpr std::int64_t kBoundary = 1'700'000'040;
+  for (const int joined_after : {2, 4, 8, 30}) {
+    SCOPED_TRACE(joined_after);
+    auto parsed = manifest::ParseDashMpd(LivesimMultiPeriodMpd());
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    base::TestTaskEnvironment environment;
+    auto config = MakeConfig(environment);
+    config.presentation =
+        std::make_shared<const manifest::Presentation>(std::move(*parsed));
+    auto transport = std::make_shared<LiveSimTransport>(
+        LivesimMultiPeriodMpd(),
+        std::vector<uint8_t>(fixture.begin(), media_begin),
+        std::vector<uint8_t>(media_begin, fixture.end()), 2);
+    transport->true_now = absl::FromUnixSeconds(kBoundary + joined_after);
+    config.wall_clock = [&transport] { return transport->true_now; };
+    config.dash_start_delay_ms = 6000;
+    config.transport = transport;
+    const auto runner = config.runner;
+    auto created = AdaptiveSource::Create(std::move(config));
+    ASSERT_TRUE(created.ok()) << created.status();
+    auto source = std::move(*created);
+    auto sink = std::make_shared<RecordingSink>();
+    runner->PostTask([&] { source->Open(sink); });
+    for (int step = 0; step < 8; ++step) {
+      for (int pump = 0; pump < 4; ++pump) {
+        transport->inner.Pump();
+        environment.RunUntilIdle();
+      }
+      transport->true_now += absl::Seconds(2);
+      environment.FastForwardBy(absl::Seconds(2));
+    }
+    ASSERT_FALSE(sink->error.has_value());
+    ASSERT_TRUE(sink->description.live.has_value());
+    EXPECT_EQ(sink->description.live->edge,
+              penumbra::MediaTime::FromSeconds(kBoundary + joined_after));
+    ASSERT_TRUE(sink->description.start_position.has_value());
+    EXPECT_EQ(*sink->description.start_position,
+              penumbra::MediaTime::FromSeconds(kBoundary + joined_after - 6));
+    penumbra::MediaTime previous_edge = sink->description.live->edge;
+    ASSERT_FALSE(sink->live_timelines.empty());
+    for (const std::optional<LiveTimeline>& timeline : sink->live_timelines) {
+      ASSERT_TRUE(timeline.has_value());
+      EXPECT_GE(timeline->edge, previous_edge);
+      previous_edge = timeline->edge;
+    }
+    EXPECT_GE(previous_edge,
+              penumbra::MediaTime::FromSeconds(kBoundary + joined_after + 12));
+    EXPECT_EQ(transport->unavailable_requests, 0);
+    ASSERT_FALSE(transport->media_numbers.empty());
+    EXPECT_EQ(transport->media_numbers.front(),
+              (kBoundary + joined_after - 6) / 2);
+    EXPECT_GE(transport->media_numbers.back(),
+              (kBoundary + joined_after + 8) / 2);
     for (std::size_t i = 1; i < transport->media_numbers.size(); ++i) {
       EXPECT_EQ(transport->media_numbers[i],
                 transport->media_numbers[i - 1] + 1);
