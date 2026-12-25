@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -29,6 +30,7 @@
 #include "fake_sample_source.h"
 #include "fixture_source.h"
 #include "gpu_test_environment.h"
+#include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window.h"
 #include "lux/desktop_ui/desktop_window_access.h"
@@ -50,6 +52,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "player_fixture.h"
 #include "test_frames.h"
+#include "theme_fixture.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/test_support/fake_tick_clock.h"
 #include "umbra/base/time_ticks.h"
@@ -62,6 +65,7 @@
 #include "umbra/player/source_router.h"
 #include "umbra/player/text_track.h"
 #include "umbra/settings/store.h"
+#include "umbra/theme/feed.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/state.h"
@@ -782,6 +786,16 @@ class DesktopWindowSeekTest : public umbra::player::test::PlayerFixture {
     return Driver().TakeSnapshot()->seek_bar.playhead.position_us;
   }
 
+  penumbra::VideoFill SinkFill() {
+    if (Fake() == nullptr) {
+      ADD_FAILURE() << "the player has no port player";
+      return {};
+    }
+    return Fake()->DisplayUpdates().empty()
+               ? Fake()->Config().display.fill
+               : Fake()->DisplayUpdates().back().fill;
+  }
+
   penumbra::MediaTime LastSeek() {
     if (Fake()->Seeks().empty()) {
       ADD_FAILURE() << "the player issued no seek";
@@ -918,6 +932,101 @@ TEST_F(DesktopWindowMacCaptionTest, PlatformChangesRestyleTheActiveCue) {
   EXPECT_TRUE(desktop_port_->SetCaptionPreferencesObserver(nullptr).ok());
 }
 #endif
+
+penumbra::VideoColour TokenColour(const umbra::theme::ThemeFeed& feed,
+                                  std::string_view token) {
+  const auto found = feed.SrgbColours().find(token);
+  if (found == feed.SrgbColours().end()) {
+    ADD_FAILURE() << "the theme has no colour token " << token;
+    return {};
+  }
+  const auto channel = [](double value) {
+    return static_cast<std::uint8_t>(std::lround(value * 255.0));
+  };
+  return {.red = channel(found->second.red),
+          .green = channel(found->second.green),
+          .blue = channel(found->second.blue),
+          .alpha = channel(found->second.alpha)};
+}
+
+TEST_F(DesktopWindowSeekTest, TheLetterboxTakesTheColourOfAThemeToken) {
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set(
+        "ui.video.fill.color", std::string("{color.control.foreground}")));
+  });
+  Prepare();
+
+  const penumbra::VideoColour expected =
+      TokenColour(*testing::DefaultTheme().feed, "color.control.foreground");
+  ASSERT_NE(expected, penumbra::VideoColour{});
+  EXPECT_EQ(SinkFill().colour, expected);
+
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set("ui.theme.id",
+                                         std::string("cat.lux.theme.edge")));
+    ASSERT_FALSE(player_->settings().Set(
+        "ui.theme.options", std::vector<std::string>{"accent=amber"}));
+    ASSERT_FALSE(player_->settings().Set("ui.video.fill.color",
+                                         std::string("{color.accent.played}")));
+  });
+  Dispatch();
+  Frame();
+
+  const absl::StatusOr<DesktopTheme> edge = OpenDesktopTheme(ThemeRequest{
+      .id = "cat.lux.theme.edge", .options = {"accent=amber"}, .layout = {}});
+  ASSERT_TRUE(edge.ok()) << edge.status();
+  const penumbra::VideoColour amber =
+      TokenColour(*edge->feed, "color.accent.played");
+  ASSERT_NE(amber, expected);
+  EXPECT_EQ(SinkFill().colour, amber);
+}
+
+TEST_F(DesktopWindowSeekTest, ANewThemeSharesItsFilterStacks) {
+  Prepare();
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("ui.video.fill.mode", std::string("ambient")));
+    ASSERT_FALSE(player_->settings().Set("ui.video.fill.filter",
+                                         std::string("ambient")));
+  });
+  Frame();
+  EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kSolid);
+
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set("ui.theme.id",
+                                         std::string("cat.lux.theme.edge")));
+  });
+  Dispatch();
+  Frame();
+
+  const absl::StatusOr<DesktopTheme> edge = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.edge", .options = {}, .layout = {}});
+  ASSERT_TRUE(edge.ok()) << edge.status();
+  const auto stack = edge->feed->AmbientFilters().find("ambient");
+  ASSERT_NE(stack, edge->feed->AmbientFilters().end());
+  EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kAmbient);
+  EXPECT_EQ(SinkFill().filter, stack->second);
+}
+
+TEST_F(DesktopWindowSeekTest, ReducedMotionMakesAmbientFillSolid) {
+  Prepare();
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("ui.motion.reduce", std::string("never")));
+    ASSERT_FALSE(
+        player_->settings().Set("ui.video.fill.mode", std::string("ambient")));
+  });
+  Frame();
+  EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kAmbient);
+
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("ui.motion.reduce", std::string("always")));
+  });
+  Dispatch();
+  Frame();
+  EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kSolid);
+}
 
 TEST_F(DesktopWindowSeekTest, ASeekBarClickFollowsTheDefaultSeekMode) {
   Prepare();
