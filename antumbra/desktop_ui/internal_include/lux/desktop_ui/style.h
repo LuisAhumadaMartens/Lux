@@ -56,6 +56,8 @@ struct Style {
 [[nodiscard]] absl::StatusOr<Style> StyleOf(
     const umbra::theme::ThemeFeed& feed);
 
+[[nodiscard]] Style WithColoursOf(Style geometry, const Style& colours);
+
 }
 
 #endif

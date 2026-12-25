@@ -55,11 +55,14 @@ absl::StatusOr<Style> MediaStyleOf(umbra::theme::ThemeFeed& theme,
       !theme.Select(umbra::theme::Palette::kSrgb, media, diagnostics)) {
     return selected;
   }
-  absl::StatusOr<Style> style = StyleOf(theme);
+  const absl::StatusOr<Style> colours = StyleOf(theme);
   if (!theme.Select(umbra::theme::Palette::kSrgb, contexts, diagnostics)) {
     return absl::InternalError("The theme cannot be resolved again");
   }
-  return style;
+  if (!colours.ok()) {
+    return colours.status();
+  }
+  return WithColoursOf(selected, *colours);
 }
 
 }

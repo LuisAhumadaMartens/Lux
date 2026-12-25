@@ -457,32 +457,30 @@ class CssWriter:
             result.append((token, raw, self.deprecated(token, self.value(token, raw))))
         return result
 
-    def varies_by_scheme(self, token):
+    def varies_by_scheme(self, token, contexts):
         catalogue = self.catalogue
-        defaults = {item.name: item.default for item in catalogue.modifiers}
-        selections = [
-            catalogue.selection_index({**defaults, "scheme": context})
-            for item in catalogue.modifiers if item.name == "scheme"
-            for context in item.contexts
-        ]
-        if any(token.raw[index] != token.raw[catalogue.default_index] for index in selections):
+        raw = token.raw[catalogue.selection_index(contexts)]
+        if any(token.raw[catalogue.selection_index({**contexts, "scheme": context})] != raw
+               for item in catalogue.modifiers if item.name == "scheme"
+               for context in item.contexts):
             return True
-        raw = token.raw[catalogue.default_index]
-        return bool(source.alias(raw)) and self.varies_by_scheme(catalogue.by_path[alias_path(raw)])
+        return bool(source.alias(raw)) and self.varies_by_scheme(
+            catalogue.by_path[alias_path(raw)], contexts)
 
-    def outside_scheme(self, token, selection):
+    def outside_scheme(self, token, contexts):
+        selection = self.catalogue.selection_index(contexts)
         raw = token.raw[selection]
         while source.alias(raw):
             target = self.catalogue.by_path[alias_path(raw)]
-            if not self.varies_by_scheme(target):
+            if not self.varies_by_scheme(target, contexts):
                 break
             token, raw = target, target.raw[selection]
         return token, raw
 
-    def media_values(self, selection, paths):
+    def media_values(self, contexts, paths):
         tokens = [self.catalogue.by_path[path] for path in paths]
         return {
-            token.css: self.outside_scheme(token, selection)
+            token.css: self.outside_scheme(token, contexts)
             for token in tokens if token.name in ON_MEDIA
         }
 
@@ -500,15 +498,15 @@ class CssWriter:
                 catalogue.tokens,
                 key=lambda item: (TIERS.index(item.tier), natural_key(item.segments)))
         ]
-        media_default = self.media_values(default, paths)
+        defaults = {item.name: item.default for item in catalogue.modifiers}
+        media_default = self.media_values(defaults, paths)
         blocks = [((), (":root", ":host"), self.declarations(default, paths),
                    [(media_scheme_name(css), *value) for css, value in media_default.items()])]
         for modifier in catalogue.modifiers:
             for context in modifier.contexts:
                 if context == modifier.default:
                     continue
-                contexts = {item.name: item.default for item in catalogue.modifiers}
-                contexts[modifier.name] = context
+                contexts = {**defaults, modifier.name: context}
                 selection = catalogue.selection_index(contexts)
                 changed = [
                     path for path in paths
@@ -521,7 +519,7 @@ class CssWriter:
                              for css in media_default]
                 elif modifier.name == "contrast":
                     extra = [(media_scheme_name(css), token, raw)
-                             for css, (token, raw) in self.media_values(selection, paths).items()
+                             for css, (token, raw) in self.media_values(contexts, paths).items()
                              if self.value(token, raw) != self.value(*media_default[css])]
                 attribute = f"data-lux-{modifier.name}"
                 media = MEDIA.get((modifier.name, context))
