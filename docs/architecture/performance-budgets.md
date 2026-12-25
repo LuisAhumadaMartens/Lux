@@ -131,6 +131,10 @@ Compose and IMA modules are not budgeted while they hold no code. The baseline o
 build at `01a4ff32`. The limit of 3,400,000 bytes is set higher than usual because the JNI bindings
 ([#182](https://github.com/LuisAhumadaMartens/Lux/issues/182)) link the player core into the library: builds of that
 work measured between 2,744,653 and 2,794,062 bytes. Once it is on `main`, the baseline should move to the new size.
+The bindings for tracks, cues, ad breaks and timed metadata keep more of the core alive. With the release libraries
+[built for size](android-packaging.md#build-settings) they measured
+[3,197,224 bytes](https://github.com/LuisAhumadaMartens/Lux/actions/runs/51512394442), against 3,543,249 bytes
+without.
 
 ```sh
 python3 tools/perf/budgets.py check-artifact-size size-android-aar \

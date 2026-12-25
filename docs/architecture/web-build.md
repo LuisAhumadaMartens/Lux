@@ -204,6 +204,11 @@ Emscripten 6.0.13, and the threaded bundle 2,159,503, 895,092 and 703,386. The J
 47,917 raw bytes. Every limit keeps the value it had for the `-O3` build. The module limits can be rebased about 2%
 above the first Linux runner measurement of the `-Oz` build.
 
+Release links also pass `-sBINARYEN_EXTRA_PASSES=--converge`, which repeats Binaryen's passes until the
+module stops shrinking. It changes link time only. Measured on macOS arm64 with Emscripten 6.0.13 at commit
+`41666899`, it took the single-threaded module from 838,460 to 834,753 Brotli bytes and the threaded module
+from 842,043 to 838,645, which brought the threaded module back under its 840,000-byte limit.
+
 The experiment below rebuilt the single-threaded `lux_web_bindings` target from an `-O3` baseline
 at `91e3932949b5` on macOS arm64 (Apple M5 Max) with Emscripten 6.0.13. Each candidate started from the same
 release configuration. The vcpkg dependencies kept their release defaults.

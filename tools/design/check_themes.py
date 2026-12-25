@@ -175,7 +175,7 @@ def run(root, tool=None, update=False):
         if problems:
             return problems
         if update:
-            return update_outputs(root, entries, tool)
+            return update_outputs(root, entries, tool) + check_outputs(root, entries)
     problems.extend(check_outputs(root, entries))
     if tool is not None and not problems:
         problems.extend(check_drift(root, entries, tool))
