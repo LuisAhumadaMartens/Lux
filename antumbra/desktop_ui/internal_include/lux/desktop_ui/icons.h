@@ -48,7 +48,7 @@ struct IconAtlasRegion {
 class IconCoverageAtlas {
  public:
   [[nodiscard]] static absl::StatusOr<IconCoverageAtlas> Create(
-      const IconSet& icons, int pixels_per_unit);
+      const IconSet& icons, int pixels_per_unit, int spare_cells = 0);
 
   [[nodiscard]] int PixelsPerUnit() const { return pixels_per_unit_; }
   [[nodiscard]] int Width() const { return width_; }
@@ -60,8 +60,15 @@ class IconCoverageAtlas {
   [[nodiscard]] IconAtlasCell Cell(IconId icon) const;
   [[nodiscard]] IconAtlasRegion CellRegion(IconId icon) const;
   [[nodiscard]] float CellScale() const;
+  [[nodiscard]] std::size_t SpareCells() const {
+    return static_cast<std::size_t>(spare_cells_);
+  }
+  [[nodiscard]] IconAtlasCell SpareCell(std::size_t index) const;
+  [[nodiscard]] IconAtlasRegion SpareRegion(std::size_t index) const;
 
   absl::Status Redraw(IconId icon, const umbra::theme::SvgIcon& source);
+  absl::Status RedrawSpare(std::size_t index,
+                           const umbra::theme::SvgIcon& source);
 
   [[nodiscard]] const std::optional<IconAtlasRegion>& DirtyRegion() const {
     return dirty_;
@@ -69,8 +76,14 @@ class IconCoverageAtlas {
   void ClearDirty() { dirty_.reset(); }
 
  private:
-  explicit IconCoverageAtlas(int pixels_per_unit);
+  IconCoverageAtlas(int pixels_per_unit, int spare_cells);
 
+  [[nodiscard]] IconAtlasRegion RegionAt(std::size_t index) const;
+  [[nodiscard]] IconAtlasCell CellOf(const IconAtlasRegion& region) const;
+  absl::Status Draw(const IconAtlasRegion& region,
+                    const umbra::theme::SvgIcon& source);
+
+  int spare_cells_;
   int pixels_per_unit_;
   int glyph_;
   int cell_;
