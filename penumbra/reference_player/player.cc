@@ -368,11 +368,15 @@ class FrameQueue final : public VideoFrameSource {
 
   void NotifyConsumed() const noexcept {
     if (recording_.consumed) {
+#ifdef __cpp_exceptions
       try {
         recording_.consumed();
       } catch (...) {
         return;
       }
+#else
+      recording_.consumed();
+#endif
     }
   }
 
@@ -417,11 +421,15 @@ class FrameQueue final : public VideoFrameSource {
   }
 
   [[nodiscard]] std::optional<int64_t> TryMonotonicMicros() const noexcept {
+#ifdef __cpp_exceptions
     try {
       return recording_.monotonic_micros();
     } catch (...) {
       return std::nullopt;
     }
+#else
+    return recording_.monotonic_micros();
+#endif
   }
 
   [[nodiscard]] MediaTime ClockNow() const noexcept {

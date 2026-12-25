@@ -238,6 +238,28 @@ TEST(Mp4FragmentTest, ContainerTimestampUndoesTheEditListShiftOfOneTrack) {
             video[1].pts.value - 630);
 }
 
+TEST(Mp4FragmentTest, SharedTrackDelayIsTheSmallestEmptyEdit) {
+  FragmentedSpec spec = TwoTrackSpec();
+  spec.tracks[0].edits = {MakeEdit(100'021, -1), MakeEdit(0, 0)};
+  spec.tracks[1].edits = {MakeEdit(100'000, -1), MakeEdit(0, 0)};
+  const FragmentedFile file = BuildFragmented(spec);
+  RecordingOutput output;
+  Mp4Demuxer demuxer(output);
+  EXPECT_EQ(demuxer.SharedTrackDelay().InMicroseconds(), 0);
+  ASSERT_TRUE(DriveBytes(demuxer, file.bytes, 1000).status.ok());
+  EXPECT_EQ(demuxer.SharedTrackDelay().InMicroseconds(), 100'000'000);
+}
+
+TEST(Mp4FragmentTest, ADelayOfOneTrackIsNotShared) {
+  FragmentedSpec spec = TwoTrackSpec();
+  spec.tracks[0].edits = {MakeEdit(21, -1), MakeEdit(0, 0)};
+  const FragmentedFile file = BuildFragmented(spec);
+  RecordingOutput output;
+  Mp4Demuxer demuxer(output);
+  ASSERT_TRUE(DriveBytes(demuxer, file.bytes, 1000).status.ok());
+  EXPECT_EQ(demuxer.SharedTrackDelay().InMicroseconds(), 0);
+}
+
 TEST(Mp4FragmentTest, ContainerTimestampLeavesUnknownInputsAlone) {
   FragmentedSpec spec = TwoTrackSpec();
   spec.tracks[0].edits = {MakeEdit(21, -1), MakeEdit(0, 0)};
