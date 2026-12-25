@@ -2,13 +2,15 @@ import contextlib
 import pathlib
 import subprocess
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
 from live_acceptance import CheckFailed
-from live_frame_latency import (HEIGHT, RTMP_LATENCY_URL, STREAM, WIDTH, check_live_playback,
+from live_frame_latency import (HEIGHT, LL_HLS_LATENCY_URL, LL_HLS_PUBLISH_URL, RTMP_LATENCY_URL,
+                                STREAM, WIDTH, check_live_playback, check_low_latency_playback,
                                 check_rtmp_playback, check_udp_playback, frame_latencies,
-                                rtmp_origin, stamped_frame)
+                                ll_hls_origin, rtmp_origin, stamped_frame, wait_for_playlist)
 
 
 def presented(frame, time):
@@ -94,6 +96,76 @@ class PlaybackEvidenceTest(unittest.TestCase):
         records.append({"kind": "media_event", "event": "waiting"})
         with self.assertRaisesRegex(CheckFailed, "stalled"):
             check_rtmp_playback(result, records)
+
+
+class LowLatencyEvidenceTest(unittest.TestCase):
+    result = subprocess.CompletedProcess(["lux-cli"], 0)
+
+    def records(self, target_us):
+        return [{"kind": "media_event", "event": "playing"},
+                {"kind": "live", "trigger": "playing", "target_latency_us": target_us}]
+
+    def test_accepts_a_target_within_two_segments(self):
+        check_low_latency_playback(self.result, self.records(500_000))
+
+    def test_rejects_regular_latency_and_a_missing_target(self):
+        with self.assertRaisesRegex(CheckFailed, "not low latency"):
+            check_low_latency_playback(self.result, self.records(6_000_000))
+        with self.assertRaisesRegex(CheckFailed, "no target latency"):
+            check_low_latency_playback(self.result, self.records(None))
+
+    def test_rejects_stalls_after_startup(self):
+        records = self.records(500_000) + [{"kind": "media_event", "event": "waiting"}]
+        with self.assertRaisesRegex(CheckFailed, "stalled 1 times"):
+            check_low_latency_playback(self.result, records)
+
+
+class LowLatencyOriginTest(unittest.TestCase):
+    def test_publishes_over_rtmp_and_plays_the_playlist_once_it_is_served(self):
+        @contextlib.contextmanager
+        def publisher(_directory, url):
+            self.assertEqual(url, LL_HLS_PUBLISH_URL)
+            yield threading.Event()
+
+        with patch("live_frame_latency.rtmp_publisher", publisher), \
+                patch("live_frame_latency.wait_for_playlist") as wait, \
+                ll_hls_origin(pathlib.Path("unused"), "ca.pem") as url:
+            self.assertEqual(url, LL_HLS_LATENCY_URL)
+        self.assertEqual(wait.call_args.args[:2], (LL_HLS_LATENCY_URL, "ca.pem"))
+
+    def test_retries_until_the_playlist_is_served(self):
+        response = Mock()
+        response.read.return_value = b"#EXTM3U\n"
+        opened = [OSError("not ready"), contextlib.nullcontext(response)]
+        stop = Mock()
+        with patch("live_frame_latency.ssl.create_default_context"), \
+                patch("live_frame_latency.urllib.request.urlopen", side_effect=opened):
+            wait_for_playlist(LL_HLS_LATENCY_URL, None, stop)
+        stop.wait.assert_called_once()
+
+    def test_bounds_the_wait_for_a_playlist(self):
+        stop = Mock()
+        with patch("live_frame_latency.ssl.create_default_context"), \
+                patch("live_frame_latency.time.monotonic", side_effect=[0, 0, 21]), \
+                patch("live_frame_latency.urllib.request.urlopen", side_effect=OSError), \
+                self.assertRaisesRegex(CheckFailed, "no playlist"):
+            wait_for_playlist(LL_HLS_LATENCY_URL, None, stop)
+
+    def test_the_configuration_serves_both_urls_over_tls(self):
+        directory = pathlib.Path(__file__).parent
+        configuration = (directory / "mediamtx_ll.yml").read_text(encoding="utf-8")
+        publish, path = LL_HLS_PUBLISH_URL.split("://", 1)[1].split("/", 1)
+        play = LL_HLS_LATENCY_URL.split("://", 1)[1].split("/", 1)
+        self.assertEqual(play[1], path + "/index.m3u8")
+        self.assertIn(f"\nrtmpAddress: {publish}\n", configuration)
+        self.assertIn(f"\nhlsAddress: {play[0]}\n", configuration)
+        self.assertIn(f"\n  {path}:\n", configuration)
+        for line in ("hlsEncryption: true", "hlsVariant: lowLatency"):
+            self.assertIn(f"\n{line}\n", configuration)
+        serve = (directory / "serve.sh").read_text(encoding="utf-8")
+        self.assertIn("mediamtx_ll.yml", serve)
+        for address in (publish, play[0]):
+            self.assertIn(f"/dev/tcp/{address.replace(':', '/')}", serve)
 
 
 class RtmpOriginTest(unittest.TestCase):

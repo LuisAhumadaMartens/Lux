@@ -125,7 +125,12 @@ test("live edits update aliases, report contrast and round-trip on a prefixed si
     const foreground = page.getByLabel("color.control.foreground", { exact: true });
     const background = page.getByLabel("color.control.background", { exact: true });
     const buttonContrast = page.getByRole("row").filter({ hasText: "player.button.foreground / player.button.background" });
-    assert.equal(await page.locator("#contrast-pairs tr").count(), 14);
+    const { contrastPairs } = await page.evaluate(async () => (await fetch("tokens/contract.json")).json());
+    const checked = contrastPairs.filter(({ role }) => role !== "exempt");
+    assert.ok(checked.some(({ foreground }) => foreground === "player.focus.ring"));
+    assert.equal(await page.locator("#contrast-pairs tr").count(), checked.length);
+    assert.match(await page.getByRole("row").filter({ hasText: "player.focus.ring / color.surface.base" }).innerText(),
+      /Meets 3:1 in preview/);
     assert.match(await buttonContrast.innerText(), /Meets 4\.5:1 in preview/);
     await foreground.fill("#ffffff");
     await background.fill("#ffffff");

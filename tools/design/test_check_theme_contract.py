@@ -388,7 +388,7 @@ class TokenAndIconTest(unittest.TestCase):
         pairs = {(pair["foreground"], pair["background"]): pair["role"] for pair in CONTRACT["contrastPairs"]}
         expected = {(text, surface): role
                     for text, role in [("color.text.primary", "text"), ("color.text.secondary", "text"),
-                                       ("color.focus.ring", "graphic")]
+                                       ("color.focus.ring", "graphic"), ("player.focus.ring", "graphic")]
                     for surface in ["color.surface.base", "color.surface.elevated"]}
         expected["color.control.foreground", "color.control.background"] = "text"
         for suffix in ["", ".hover", ".focus", ".pressed", ".disabled"]:
