@@ -15,10 +15,10 @@ sections and the effects; this page covers how the Swift package consumes them.
 | --- | --- | --- |
 | Binding | `LuxUI` | Wraps the `lux_ui_*` entry points for one `LuxPlayer`. It is main-actor confined, throws `LuxError`, and offers a `frames` stream plus synchronous observers. |
 | Intents | `LuxUIIntent` | A typed factory over the C ABI intent constants, for example `.seek(steps:)` and `.scrubMove(fraction:)`. Operands cannot be mixed up because each intent takes only its own. |
-| View model | `LuxUIViewModel` and the section structs | Decodes the six JSON sections (`controls`, `menu`, `seek_bar`, `focus`, `announcements`, `modes`) into value types. |
+| View model | `LuxUIViewModel` and the section structs | Decodes the view model sections (`controls`, `menu`, `seek_bar`, `focus`, `announcements`, `modes`, `layout`, `progress` and size) and the theme sections (tokens, icons and surfaces) into value types. |
 | Model | `LuxUIModel` | An `@Observable` model that reloads only the sections whose version changed and forwards host effects to one handler. |
 | Messages | `LuxUIMessages` | Resolves catalogue keys and arguments to text for the user's locale. |
-| Views | `LuxPlayerControls` | The SwiftUI control overlay, error panel, spinner and settings menu. |
+| Views | `LuxPlayerControls` | The SwiftUI control overlay, laid out from the theme, and the error panel, spinner and settings menu. |
 | Video | `LuxVideoView`, `LuxVideoUIView` | The picture. The view hands its layer to `LuxPlayer.setVideoOutput(_:)`, and the Apple port keeps the video layer inside it at its size. |
 | Captions | An overlay inside `LuxVideoUIView` | The showing cues, painted with Core Text from the [caption frame](ui-projection.md#caption-frames). |
 
@@ -40,15 +40,51 @@ For Picture in Picture the package does the work: `LuxUIModel.connect(_:)` and `
 
 ## Styling
 
-Colours, spacing, radii and target sizes come from the generated `DesignTokens` for the current context. The context
-follows the SwiftUI environment: the colour scheme, the contrast setting and Reduce Motion. A host passes
-`DesignTokens.Overrides` to restyle the overlay at run time, which is the same path the web renderer takes.
-The control bar sits on the media scrim, which is dark in both appearances, so the bar always resolves the dark
-tokens. The error panel and the menu sit on the elevated surface and follow the appearance.
+The overlay draws the [resolved theme](ui-projection.md#theme-sections). `LuxUI` asks for theme layouts, so the
+[`layout` section](ui-projection.md#layout) orders the controls and the focus graph. A host that places controls by
+their slot passes `drawsThemeLayout: false`, and keeps the theme's colours and icons on the fixed two-row bar.
+
+`LuxPlayerControls` reports what it shows: the colour scheme, the contrast setting, Reduce Motion and the density it was
+given. It reports Display P3 where the screen has a wide gamut, so the theme's colours arrive in that palette.
+
+| Part of the theme | How the views draw it |
+| --- | --- |
+| Tokens | Colours, spacing, radii, the minimum target size and type sizes. A `DesignTokens.Overrides` value wins over the theme, and the generated `DesignTokens` fill a token the theme lacks. |
+| Icons | Each shape becomes a SwiftUI `Path` drawn in a `Canvas`, with fill and clip rules, strokes and dashes, gradients, clip paths and `data-token` paints. A custom control whose icon the theme lacks uses `LuxIcons.bundle`, then its label. |
+| Layout | The `top`, `centre`, `bottom` and `edge` regions, each row a horizontal stack. A row wider than the player wraps: the track first, then the time and the buttons in two columns. The ad band sits above the bottom region. |
+| Surfaces | A solid or scrim surface fills its region and a glass surface uses its fallback colour. A decoration is stretched along the top of its region. |
+| Title | The `title` item shows the `title` string the host passes to `LuxPlayerControls`. |
+
+The time display follows `ui.time.mode`, and a tap cycles through `ui.time.toggle`. Each digit sits in a cell as wide
+as the widest digit, and the readout reserves the width of its longest text, so it does not move while it counts.
+The readout sits on the theme's button background, which the contract checks for contrast, because nothing checks
+text against a scrim.
+
+### Fonts
+
+The theme's `typography.font_family.ui` list is read in order. `inherit` is the font the host names with
+`LuxPlayerControls(font:)`, which the app registers with the system, and `system` is the system font. Sizes follow
+Dynamic Type. Bundled theme fonts are not drawn yet.
+
+### Sizing, fit and fill
+
+The host composes the picture and the overlay, and the model supplies what they need:
+
+```swift
+ZStack {
+    LuxVideoView(player: player, presentation: model.videoPresentation)
+    LuxPlayerControls(model: model)
+}
+.luxPlayerAspectRatio(model)
+```
+
+`luxPlayerAspectRatio` shapes the player to the [preferred aspect ratio](ui.md#preferred-aspect-ratio) while the
+presentation is inline, and leaves the size to the host in full screen and Picture in Picture. `videoPresentation`
+carries `ui.video.fit` and the solid fill colour, resolving a token reference through the theme. The view sets the
+video layer's gravity and paints the fill behind the picture. Ambient fill shows the solid colour.
 
 Controls scale with Dynamic Type through `ScaledMetric` and keep at least the `target.minimum` token as their hit
-size. Icons come from `LuxIcons.bundle` through `LuxUIIcons`; without the bundle a control falls back to its text
-label, so a missing bundle degrades the look and never the function.
+size.
 
 ## Messages
 
@@ -177,7 +213,16 @@ Track and caption menus scroll when their choices exceed the player height. The 
 header, and changing submenus resets the scroll position. A caption menu with 24 tracks exercises the scroll
 range at the largest accessibility text size. The test attaches the top and bottom of the menu in each appearance.
 
+`LuxThemeSnapshotTests` renders the default theme and each example layout on the destination it runs on: `two_row`,
+`inline`, `edge` and `hybrid` on iPhone and iPad, and `two_row_tv`, `inline` and `edge` on Apple TV.
+`LuxThemeDrawingTests` checks the path painter's pixels, `LuxThemeSectionTests` the decoding, time text, and aspect
+ratio, and `LuxThemePlaybackTests` the dynamic ratio across two items and the fit modes on a real video layer.
+Video layers do not appear in an offscreen snapshot, so the fit test reads the layer's gravity.
+
 ## Not yet built
+
+- Theme animations, bundled theme fonts, and glass effects.
+- The resting, hover and proximity looks of the progress track, chapters, thumbnails, and the idle track.
 
 - Fullscreen and rotation hand-over with `UIWindowScene.requestGeometryUpdate(_:errorHandler:)`, and the layering
   slots that #214 needs.

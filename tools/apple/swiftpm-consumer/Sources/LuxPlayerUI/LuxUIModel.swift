@@ -54,6 +54,16 @@ public final class LuxUIModel {
         drainEffects()
     }
 
+    public func report(contexts: LuxUIContexts) {
+        try? ui.reportContexts(contexts)
+        drainEffects()
+    }
+
+    public func report(gamut: LuxUIGamut) {
+        try? ui.reportGamut(gamut)
+        drainEffects()
+    }
+
     public func nowMicroseconds() -> Int64 {
         (try? ui.nowMicroseconds) ?? 0
     }
@@ -81,8 +91,26 @@ public final class LuxUIModel {
                     (try? decoder.decode(LuxUIAnnouncements.self, from: data)) ?? updated.announcements
             case .modes:
                 updated.modes = (try? decoder.decode(LuxUIModes.self, from: data)) ?? updated.modes
-            case .themePalette, .themeTokens, .themeIcons, .themeAnimations,
-                .themeSurfaces, .layout, .progress:
+            case .themeTokens:
+                if let section = try? decoder.decode(LuxUIThemeTokensSection.self, from: data) {
+                    updated.theme.tokens = section.tokens
+                }
+            case .themeIcons:
+                if let section = try? decoder.decode(LuxUIThemeIconsSection.self, from: data) {
+                    updated.theme.icons = section.icons
+                    updated.theme.decorations = section.decorations
+                }
+            case .themeSurfaces:
+                if let section = try? decoder.decode(LuxUIThemeSurfacesSection.self, from: data) {
+                    updated.theme.surfaces = section.surfaces
+                }
+            case .layout:
+                updated.layout = (try? decoder.decode(LuxUIThemeLayout.self, from: data)) ?? updated.layout
+            case .progress:
+                updated.progress = (try? decoder.decode(LuxUIProgress.self, from: data)) ?? updated.progress
+            case .size:
+                updated.size = (try? decoder.decode(LuxUISize.self, from: data)) ?? updated.size
+            case .themePalette, .themeAnimations:
                 break
             }
         }
