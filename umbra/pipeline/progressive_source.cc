@@ -724,6 +724,7 @@ class ProgressiveSource::Impl final
           self->input_ended_ = true;
           self->demuxer_->EndOfInput();
         } else {
+          self->input_ended_ = false;
           const absl::Status status = self->demuxer_->Append(offset, *result);
           if (!status.ok()) {
             self->Fail(status);

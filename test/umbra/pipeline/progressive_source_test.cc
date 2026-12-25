@@ -442,13 +442,19 @@ TEST_F(ProgressiveSourceTest, KeepsTheRequestsOfASeekMadeDuringADelivery) {
 
 TEST_F(ProgressiveSourceTest,
        ATruncatedFileReportsWhereItsMediaEndsAfterEverySample) {
-  for (const std::string_view name :
-       {std::string_view("progressive_faststart.mp4"),
-        std::string_view("abr_baseline_160x90.mp4"),
-        std::string_view("cli_h264_aac.mkv")}) {
+  for (const auto& [name, copies] :
+       {std::pair<std::string_view, int>("progressive_faststart.mp4", 1),
+        std::pair<std::string_view, int>("abr_baseline_160x90.mp4", 1),
+        std::pair<std::string_view, int>("cli_h264_aac.mkv", 1),
+        std::pair<std::string_view, int>("packed_mp3.mp3", 1),
+        std::pair<std::string_view, int>("packed_aac.aac", 16)}) {
     SCOPED_TRACE(name);
-    std::vector<uint8_t> bytes = Fixture(std::string(name));
-    ASSERT_FALSE(bytes.empty());
+    const std::vector<uint8_t> fixture = Fixture(std::string(name));
+    ASSERT_FALSE(fixture.empty());
+    std::vector<uint8_t> bytes;
+    for (int copy = 0; copy < copies; ++copy) {
+      bytes.insert(bytes.end(), fixture.begin(), fixture.end());
+    }
     bytes.resize(bytes.size() * 3 / 5);
     source_data_ = std::make_shared<source::test::FakeDataSource>(
         std::move(bytes), true, true, runner_);
