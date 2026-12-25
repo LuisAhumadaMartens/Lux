@@ -198,6 +198,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 
 | **Check documentation prose** | Runs `typos` (`en-gb`) over every Markdown file and Vale with the Google style over changed Markdown; Vale's error-level rules block. See [CONTRIBUTING.md](../CONTRIBUTING.md#documentation-site). |
 | **Documentation site** | Calls [`.github/workflows/pages.yml`](../.github/workflows/pages.yml): builds the Starlight site with warnings as errors, assembles the Pages artefact and checks internal links and anchors with lychee. A separate job deploys on `main`. |
+| **Release themes** | In `release-themes.yml`, attaches the official theme bundles, the `lux-theme` host tools and their SHA-256 list to a published release. It does a dry run for changes to the workflow or `tools/design/theme_release.py`, with the macOS tool only under `full-ci`, and on manual dispatch. See [release assets](architecture/theme-bundle.md#release-assets). |
 | **WebAssembly** | On Linux only, changes to CMake, presets, settings schemas or web loader inputs configure, build and run the `wasm-debug`, `wasm-release` and `wasm-threaded` presets with pinned Emscripten and Node.js, then run the Chromium isolation-aware loader smoke test. |
 | **ci-ok** | Checks the result of every job in `ci.yml` against the event, label and changed paths. |
 
@@ -256,8 +257,9 @@ right after the first configure, so a later test failure does not discard a cold
 
 **Closed pull requests.** The [cancel workflow](../.github/workflows/cancel-closed-pr.yml) runs when a pull request
 is merged or closed. It checks out `tools/ci/cancel_runs.py` from the base commit and cancels every queued or running
-`pull_request` run for the head commit, so merged branches stop competing with `main` for runners. Its job
-never runs code from the pull request. The same script backs the scheduled duplicate check, which runs only on the
+`pull_request` run for the head commit that was created no later than the close, so merged branches stop competing
+with `main` for runners, while a late job leaves the runs of a reopened pull request alone. Its job never runs code from
+the pull request. The same script backs the scheduled duplicate check, which runs only on the
 schedule. These jobs are the only ones with `actions: write`, and `test_security_automation.py` lists them as trusted.
 
 **Other rules.** Default token permissions are `contents: read`, checkouts do not persist credentials, superseded

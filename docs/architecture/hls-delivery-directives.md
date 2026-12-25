@@ -226,7 +226,9 @@ published parts, the preload hint for the next one and, once every part is publi
   repeat the fixtures for as long as it needs. `pad_transport_stream` adds null packets to give a rendition the size
   its bitrate calls for.
 - **Shaped link.** A `Link` carries every response at the rate its schedule sets for the time since it started, so a
-  test can step the bandwidth down and up.
+  test can step the bandwidth down and up. Each chunk of a response is timed from the moment the one before it was due,
+  not from the moment the sending thread woke, so a host with coarse timers does not turn late wake-ups into a slower
+  link. A link that has been idle saves no capacity for later.
 - **Faults.** A `Fault` answers the nth blocking request with a chosen status. It can hold the response while
   the origin publishes more parts. A delta fault inflates the skipped count of the nth delta reply so that
   the merge needs history the player does not hold.

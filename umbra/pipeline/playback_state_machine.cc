@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
@@ -39,6 +40,7 @@
 #include "umbra/base/error_detail.h"
 #include "umbra/base/status.h"
 #include "umbra/base/time_ticks.h"
+#include "umbra/base/url_redactor.h"
 #include "umbra/demux/demuxer.h"
 #include "umbra/observability/category.h"
 #include "umbra/observability/evidence_format.h"
@@ -128,7 +130,8 @@ base::ErrorDetail DetailForStatus(const absl::Status& status,
   }
   return MakeDetail(
       fallback,
-      {{"port_status", std::string(absl::StatusCodeToString(status.code()))}});
+      {{"port_status", std::string(absl::StatusCodeToString(status.code()))},
+       {"port_message", base::UrlRedactor{}.RedactText(status.message())}});
 }
 
 bool RefusesStart(const penumbra::PortError& error) {
@@ -376,7 +379,7 @@ class PlaybackStateMachine::SourceReceiver final : public SampleSink {
 
   [[nodiscard]] bool WantsRenditionProvenance() const override {
     const PlaybackStateMachine* machine = Live();
-    return machine != nullptr && machine->config_.evidence != nullptr;
+    return machine != nullptr;
   }
 
   void OnSamplesWithRenditions(penumbra::SeekTicket ticket, uint32_t track_id,
@@ -1050,8 +1053,8 @@ bool PlaybackStateMachine::SelectAudioTrack(std::string_view id) {
 
 bool PlaybackStateMachine::SelectTextTrack(std::string_view id) {
   assert(sequence_.CalledOnValidSequence());
-  if (!url_source_.has_value() || url_player_ == nullptr ||
-      !url_description_.has_value()) {
+  if (!url_source_.has_value() || !url_description_.has_value() ||
+      error_.has_value()) {
     return false;
   }
   if (auto gap = CheckUrlPlayerGap(UrlPlayerGap::kSelectTextTrack,
@@ -1059,11 +1062,17 @@ bool PlaybackStateMachine::SelectTextTrack(std::string_view id) {
     RaiseUrlGap(std::move(*gap));
     return false;
   }
-  if (!url_player_->SelectTextTrack(id).ok()) {
+  if (url_player_ != nullptr && !url_player_->SelectTextTrack(id).ok()) {
     return false;
   }
   url_text_choice_ = std::string(id);
   return true;
+}
+
+std::vector<penumbra::UrlTrack> PlaybackStateMachine::UrlTextTracks() const {
+  assert(sequence_.CalledOnValidSequence());
+  return url_description_.has_value() ? url_description_->text_tracks
+                                      : std::vector<penumbra::UrlTrack>{};
 }
 
 bool PlaybackStateMachine::SelectVideoTrack(std::string_view id) {
@@ -1189,6 +1198,9 @@ void PlaybackStateMachine::AbortAndReset() {
   live_catchup_.rebuffers = 0;
   live_catchup_.held = false;
   description_ = {};
+  picture_.reset();
+  pending_sizes_.clear();
+  pending_periods_.clear();
   default_start_position_.reset();
   default_start_position_seconds_.reset();
   default_start_mode_ = SeekMode::kAccurate;
@@ -1766,6 +1778,125 @@ void PlaybackStateMachine::RefreshPosition() {
     if (duration_.is_finite() && position_ > duration_) {
       position_ = duration_;
     }
+    ApplyDuePicture();
+  }
+}
+
+void PlaybackStateMachine::NotePictureChanges(
+    std::span<const penumbra::EncodedSample> samples,
+    const std::vector<SampleRenditionChange>& changes) {
+  for (const penumbra::EncodedSample& sample : samples) {
+    if (sample.config_change == nullptr) {
+      continue;
+    }
+    const auto* info =
+        std::get_if<penumbra::VideoInfo>(&sample.config_change->format);
+    if (info == nullptr || info->display_width <= 0 ||
+        info->display_height <= 0) {
+      continue;
+    }
+    const penumbra::MediaTime from =
+        penumbra::ToMediaTime(sample.pts.is_known() ? sample.pts : sample.dts,
+                              penumbra::Rounding::kNearest)
+            .value_or(penumbra::MediaTime::Unknown());
+    pending_sizes_.push_back({.from = from,
+                              .width = info->display_width,
+                              .height = info->display_height});
+  }
+  for (const SampleRenditionChange& change : changes) {
+    pending_periods_.push_back({.from = change.time,
+                                .period = static_cast<std::uint64_t>(
+                                    std::max<std::int64_t>(change.period, 0))});
+  }
+  ApplyDuePicture();
+}
+
+void PlaybackStateMachine::ApplyDuePicture() {
+  const auto due = [this](penumbra::MediaTime from) {
+    return !from.is_finite() || !position_.is_finite() || from <= position_;
+  };
+  std::int32_t width = picture_.has_value() ? picture_->display_width : 0;
+  std::int32_t height = picture_.has_value() ? picture_->display_height : 0;
+  std::uint64_t period = picture_.has_value() ? picture_->period : 0;
+  while (!pending_sizes_.empty() && due(pending_sizes_.front().from)) {
+    width = pending_sizes_.front().width;
+    height = pending_sizes_.front().height;
+    pending_sizes_.pop_front();
+  }
+  while (!pending_periods_.empty() && due(pending_periods_.front().from)) {
+    period = pending_periods_.front().period;
+    pending_periods_.pop_front();
+  }
+  SetPicture(width, height, period);
+}
+
+void PlaybackStateMachine::SetUrlPicture(std::int32_t width,
+                                         std::int32_t height) {
+  if (width > 0 && height > 0) {
+    picture_ = PictureInfo{
+        .display_width = width, .display_height = height, .period = 0};
+  } else {
+    picture_.reset();
+  }
+}
+
+void PlaybackStateMachine::ClearPendingPictures() {
+  pending_sizes_.clear();
+  pending_periods_.clear();
+}
+
+void PlaybackStateMachine::DropPendingPicturesFrom(penumbra::MediaTime from) {
+  const auto recalled = [from](const auto& pending) {
+    return pending.from.is_finite() && pending.from >= from;
+  };
+  std::erase_if(pending_sizes_, recalled);
+  std::erase_if(pending_periods_, recalled);
+}
+
+void PlaybackStateMachine::RestorePictureFromStore() {
+  if (!picture_.has_value()) {
+    return;
+  }
+  for (const penumbra::StreamConfig& stream : description_.streams) {
+    const std::shared_ptr<const penumbra::StreamInfo> next =
+        store_.NextConfiguration(stream.info.track_id);
+    if (next == nullptr) {
+      continue;
+    }
+    if (const auto* info = std::get_if<penumbra::VideoInfo>(&next->format)) {
+      SetPicture(info->display_width, info->display_height, picture_->period);
+      return;
+    }
+  }
+}
+
+void PlaybackStateMachine::InitPicture() {
+  ClearPendingPictures();
+  picture_.reset();
+  for (const penumbra::StreamConfig& stream : description_.streams) {
+    const auto* info = std::get_if<penumbra::VideoInfo>(&stream.info.format);
+    if (info != nullptr && info->display_width > 0 &&
+        info->display_height > 0) {
+      picture_ = PictureInfo{.display_width = info->display_width,
+                             .display_height = info->display_height,
+                             .period = 0};
+      return;
+    }
+  }
+}
+
+void PlaybackStateMachine::SetPicture(std::int32_t width, std::int32_t height,
+                                      std::uint64_t period) {
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+  const bool resized = !picture_.has_value() ||
+                       picture_->display_width != width ||
+                       picture_->display_height != height;
+  picture_ = PictureInfo{
+      .display_width = width, .display_height = height, .period = period};
+  if (resized) {
+    Fire(MediaEventType::kResize);
   }
 }
 
@@ -1991,7 +2122,7 @@ absl::Status PlaybackStateMachine::CreatePort() {
   player_ = *std::move(created);
   dispatcher_ = std::move(dispatcher);
   ticket_ = initial;
-  store_.ResetDeliveredConfigurations();
+  store_.ResetDeliveredConfigurations(description_.streams);
   port_dropped_frames_ = 0;
   applied_rate_ = 0.0;
   const auto limits = factory_.GetLimits();
@@ -2189,7 +2320,8 @@ void PlaybackStateMachine::RestoreUrlSelections() {
                                 const std::vector<penumbra::UrlTrack>& tracks) {
     return choice.has_value() &&
            std::ranges::any_of(tracks, [&choice](const penumbra::UrlTrack& t) {
-             return t.id == *choice && !t.selected;
+             return choice->empty() ? t.selected
+                                    : t.id == *choice && !t.selected;
            });
   };
   if (url_audio_choice_.has_value() &&
@@ -2266,6 +2398,7 @@ void PlaybackStateMachine::ApplyUrlDescription(
                            : (current.video_width != previous->video_width ||
                               current.video_height != previous->video_height);
   opened_ = true;
+  SetUrlPicture(current.video_width, current.video_height);
   if (first ? duration_ != penumbra::MediaTime::Unknown()
             : duration_ != previous_duration) {
     Fire(MediaEventType::kDurationChange);
@@ -2372,6 +2505,7 @@ absl::Status PlaybackStateMachine::IssueSeek(
   if (std::exchange(resolving_seek_, false)) {
     store_.Clear();
   }
+  ClearPendingPictures();
   const penumbra::SeekTicket next = ticket_ + 1;
   absl::Status status = dispatcher_->AdvanceTicket(next);
   if (!status.ok()) {
@@ -2397,6 +2531,7 @@ absl::Status PlaybackStateMachine::IssueSeek(
   FlushDroppedFrames();
   port_dropped_frames_ = 0;
   if (from_store) {
+    RestorePictureFromStore();
     RestartTracks();
   } else {
     store_.Clear();
@@ -2437,10 +2572,9 @@ absl::Status PlaybackStateMachine::SeekPortToJoin(
 }
 
 void PlaybackStateMachine::ResetTracks() {
+  RestartTracks();
   for (TrackState& track : tracks_) {
-    track.grant = 0;
     track.requested = 0;
-    track.eos_written = false;
   }
 }
 
@@ -2448,6 +2582,8 @@ void PlaybackStateMachine::RestartTracks() {
   for (TrackState& track : tracks_) {
     track.grant = 0;
     track.eos_written = false;
+    track.port_holds_samples = false;
+    track.refused = nullptr;
   }
 }
 
@@ -2842,9 +2978,15 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
                        .type = stream.info.type(),
                        .grant = 0,
                        .requested = 0,
-                       .eos_written = false});
+                       .eos_written = false,
+                       .port_holds_samples = false,
+                       .recreated_for_change = false,
+                       .refused = nullptr,
+                       .refused_at = penumbra::MediaTime::Unknown(),
+                       .refusal = absl::OkStatus()});
   }
   opened_ = true;
+  InitPicture();
   if (duration_ != penumbra::MediaTime::Unknown()) {
     Fire(MediaEventType::kDurationChange);
   }
@@ -3308,11 +3450,15 @@ bool PlaybackStateMachine::AppendReplacement(
   if (!splice->joined) {
     return true;
   }
+  if (splice->recalled && track.type == penumbra::StreamType::kVideo) {
+    DropPendingPicturesFrom(splice->at);
+  }
   if (player_ != nullptr && (splice->recalled || track.eos_written)) {
     const absl::Status status =
         player_->TruncateTrack(ticket_, track.track_id, splice->at);
     track.grant = 0;
     track.eos_written = false;
+    track.refused = nullptr;
     if (!status.ok()) {
       HandlePortFailure({.status = status,
                          .category = penumbra::PortErrorCategory::kPlatform,
@@ -3349,44 +3495,31 @@ bool PlaybackStateMachine::DecryptSamples(
   return true;
 }
 
+void PlaybackStateMachine::RecordRenditionChanges(
+    std::uint32_t track_id,
+    const std::vector<SampleRenditionChange>& changes) const {
+  if (config_.evidence == nullptr) {
+    return;
+  }
+  for (const auto& change : changes) {
+    if (!change.new_variant) {
+      continue;
+    }
+    config_.evidence->Record(observability::RenditionEvidence(
+        ticket_, track_id,
+        change.time.is_finite() ? change.time.InMicroseconds()
+                                : penumbra::kEvidenceUnknown,
+        change.index, change.bitrate));
+  }
+}
+
 bool PlaybackStateMachine::ServeGrant(TrackState& track) {
-  if (track.grant == 0 || track.eos_written || player_ == nullptr) {
+  if (track.grant == 0 || track.eos_written || track.refused != nullptr ||
+      player_ == nullptr) {
     return true;
   }
   if (store_.HasUnread(track.track_id)) {
-    std::vector<SampleRenditionChange> changes;
-    std::vector<penumbra::EncodedSample> samples = store_.Read(
-        track.track_id, track.grant,
-        config_.evidence != nullptr ? &changes : nullptr, key_gate_);
-    if (samples.empty()) {
-      return true;
-    }
-    if (!DecryptSamples(track.track_id, samples)) {
-      return false;
-    }
-    for (const auto& change : changes) {
-      config_.evidence->Record(observability::RenditionEvidence(
-          ticket_, track.track_id,
-          change.time.is_finite() ? change.time.InMicroseconds()
-                                  : penumbra::kEvidenceUnknown,
-          change.index, change.bitrate));
-    }
-    track.grant = 0;
-    LUX_TRACE(kDecode, "write_samples");
-    TraceSampleFlows(track.track_id, samples, false);
-    const absl::Status status = player_->WriteSamples(
-        ticket_, track.track_id,
-        std::span<const penumbra::EncodedSample>(samples));
-    if (!status.ok()) {
-      HandlePortFailure(
-          {.status = status,
-           .category = penumbra::PortErrorCategory::kPlatform,
-           .recovery = status.code() == absl::StatusCode::kUnimplemented
-                           ? penumbra::RecoveryHint::kRecreate
-                           : penumbra::RecoveryHint::kFatal});
-      return false;
-    }
-    return true;
+    return WriteUnread(track, track.grant);
   }
   if (store_.AtEnd(track.track_id)) {
     const absl::Status status = player_->EndOfStream(ticket_, track.track_id);
@@ -3401,6 +3534,131 @@ bool PlaybackStateMachine::ServeGrant(TrackState& track) {
   }
   return true;
 }
+
+bool PlaybackStateMachine::WriteUnread(TrackState& track,
+                                       std::size_t max_samples) {
+  std::vector<SampleRenditionChange> changes;
+  SampleStore::ReadMark mark = store_.Mark(track.track_id);
+  std::vector<penumbra::EncodedSample> samples =
+      store_.Read(track.track_id, max_samples, &changes, key_gate_);
+  if (samples.empty()) {
+    return true;
+  }
+  if (!DecryptSamples(track.track_id, samples)) {
+    return false;
+  }
+  const std::size_t grant = std::exchange(track.grant, 0);
+  LUX_TRACE(kDecode, "write_samples");
+  TraceSampleFlows(track.track_id, samples, false);
+  const absl::Status status =
+      player_->WriteSamples(ticket_, track.track_id,
+                            std::span<const penumbra::EncodedSample>(samples));
+  if (status.ok()) {
+    track.port_holds_samples = true;
+    track.recreated_for_change = false;
+    if (track.type == penumbra::StreamType::kVideo) {
+      NotePictureChanges(samples, changes);
+    }
+    RecordRenditionChanges(track.track_id, changes);
+    return true;
+  }
+  const bool unsupported = status.code() == absl::StatusCode::kUnimplemented;
+  if (unsupported) {
+    const auto change =
+        std::ranges::find_if(samples.rbegin(), samples.rend(),
+                             [](const penumbra::EncodedSample& sample) {
+                               return sample.config_change != nullptr;
+                             });
+    if (change != samples.rend()) {
+      store_.Restore(track.track_id, std::move(mark));
+      track.grant = grant;
+      const auto before = static_cast<std::size_t>(
+          std::ranges::distance(change, samples.rend()) - 1);
+      return before > 0 ? WriteUnread(track, before)
+                        : HandleRefusedChange(track, *change, status);
+    }
+  }
+  HandlePortFailure({.status = status,
+                     .category = penumbra::PortErrorCategory::kPlatform,
+                     .recovery = unsupported ? penumbra::RecoveryHint::kRecreate
+                                             : penumbra::RecoveryHint::kFatal});
+  return false;
+}
+
+bool PlaybackStateMachine::HandleRefusedChange(
+    TrackState& track, const penumbra::EncodedSample& sample,
+    const absl::Status& status) {
+  track.refused = sample.config_change;
+  track.refused_at = penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kUp)
+                         .value_or(penumbra::MediaTime::Unknown());
+  track.refusal = status;
+  if (track.port_holds_samples &&
+      player_->EndOfStream(ticket_, track.track_id).ok()) {
+    track.grant = 0;
+    return true;
+  }
+  RecreateForRefusedChanges(status);
+  return false;
+}
+
+bool PlaybackStateMachine::RecreateAfterDrain(
+    const penumbra::StateChanged& change) {
+  const bool ended = change.state == penumbra::PlayerState::kEndOfStream;
+  const bool starved = change.state == penumbra::PlayerState::kStarved &&
+                       !change.track_id.has_value();
+  if (!ended && !starved) {
+    return false;
+  }
+  const auto drained =
+      std::ranges::find_if(tracks_, [&change](const TrackState& track) {
+        return track.refused != nullptr &&
+               change.track_id.value_or(track.track_id) == track.track_id;
+      });
+  if (drained == tracks_.end()) {
+    return false;
+  }
+  RecreateForRefusedChanges(drained->refusal);
+  return true;
+}
+
+void PlaybackStateMachine::RecreateForRefusedChanges(absl::Status refusal) {
+  penumbra::MediaTime resume = penumbra::MediaTime::Unknown();
+  bool repeated = false;
+  for (TrackState& track : tracks_) {
+    const std::shared_ptr<const penumbra::StreamInfo> refused =
+        std::exchange(track.refused, nullptr);
+    if (refused == nullptr) {
+      continue;
+    }
+    repeated = std::exchange(track.recreated_for_change, true) || repeated;
+    for (penumbra::StreamConfig& stream : description_.streams) {
+      if (stream.info.track_id == track.track_id) {
+        stream.info = *refused;
+      }
+    }
+    if (track.refused_at.is_finite() &&
+        (!resume.is_finite() || track.refused_at > resume)) {
+      resume = track.refused_at;
+    }
+  }
+  if (repeated) {
+    HandlePortFailure({.status = std::move(refusal),
+                       .category = penumbra::PortErrorCategory::kPlatform,
+                       .recovery = penumbra::RecoveryHint::kRecreate},
+                      resume);
+    return;
+  }
+  if (Control() == nullptr || shut_down_ || error_.has_value()) {
+    return;
+  }
+  RefreshPosition();
+  if (resume.is_finite() && resume > position_) {
+    position_ = resume;
+  }
+  RecreatePort();
+}
+
+void PlaybackStateMachine::RecreatePort() { AcquireOutput(ReleaseOutput()); }
 
 bool PlaybackStateMachine::SourceEnded(uint32_t track_id) const {
   const std::optional<SampleStore::TrackLevel> level = store_.Level(track_id);
@@ -3591,7 +3849,8 @@ void PlaybackStateMachine::OnMemoryPressure(penumbra::MemoryPressure pressure) {
 }
 
 void PlaybackStateMachine::OnPortState(const penumbra::StateChanged& change) {
-  if (resolving_seek_ || change.track_id.has_value()) {
+  if (resolving_seek_ || RecreateAfterDrain(change) ||
+      change.track_id.has_value()) {
     return;
   }
   switch (change.state) {
@@ -3639,7 +3898,8 @@ void PlaybackStateMachine::OnPortState(const penumbra::StateChanged& change) {
   Reevaluate();
 }
 
-void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error) {
+void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error,
+                                             penumbra::MediaTime resume_floor) {
   switch (error.recovery) {
     case penumbra::RecoveryHint::kTransient:
       if (RefusesStart(error) && !shut_down_ && !paused_) {
@@ -3651,6 +3911,9 @@ void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error) {
         return;
       }
       RefreshPosition();
+      if (resume_floor.is_finite() && resume_floor > position_) {
+        position_ = resume_floor;
+      }
       if (recreated_at_.has_value() &&
           MovedBy(position_, *recreated_at_, config_.recreate_progress_ms)) {
         recreate_attempts_ = 0;
@@ -3664,7 +3927,7 @@ void PlaybackStateMachine::HandlePortFailure(const penumbra::PortError& error) {
         FailFatal(DetailForStatus(error.status, fallback));
         return;
       }
-      AcquireOutput(ReleaseOutput());
+      RecreatePort();
       return;
     case penumbra::RecoveryHint::kFatal:
       FailFatal(DetailForStatus(

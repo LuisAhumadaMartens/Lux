@@ -150,6 +150,49 @@ TEST(TsSourceTest, ALongFileOpensWithItsDurationFromTheTail) {
   EXPECT_EQ(output.samples.front().dts.value, static_cast<int64_t>(spec.start));
 }
 
+TEST(TsSourceTest, ALateStartingFileSeeksOnATimelineThatStartsAtZero) {
+  SyntheticSpec spec = LongSpec();
+  spec.start = 9000000;
+  const Bytes content = Flatten(BuildSynthetic(spec).packets);
+  SourcePump pump(content);
+  RecordingOutput output;
+  TsDemuxer demuxer(output, TsDemuxerOptions{.program_number = 0,
+                                             .extract_captions = true,
+                                             .probe_duration = true,
+                                             .start_at_zero = true});
+  ASSERT_TRUE(pump.Run(demuxer, output, 1).ok());
+  ASSERT_NE(output.seek_map, nullptr);
+  ASSERT_FALSE(output.samples.empty());
+  EXPECT_EQ(output.samples.front().dts.value, 0);
+  const int64_t ticks = LastPts(spec) - static_cast<int64_t>(spec.start);
+  EXPECT_EQ(output.seek_map->Duration().InMicroseconds(),
+            ticks * 1000000 / 90000);
+  const std::optional<SeekPoint> start =
+      output.seek_map->SeekPointFor(penumbra::MediaTime::Zero());
+  ASSERT_TRUE(start.has_value());
+  EXPECT_EQ(start->time, penumbra::MediaTime::Zero());
+
+  const int64_t target_ticks = 828000;
+  const std::optional<SeekPoint> middle = output.seek_map->SeekPointFor(
+      penumbra::MediaTime::FromMicroseconds(target_ticks * 1000000 / 90000));
+  ASSERT_TRUE(middle.has_value());
+  output.samples.clear();
+  ASSERT_TRUE(demuxer.Seek(*middle).ok());
+  ASSERT_TRUE(pump.Run(demuxer, output, 40).ok());
+  auto video = output.SamplesOf(kVideoPid);
+  ASSERT_FALSE(video.empty());
+  EXPECT_TRUE(video.front().key_frame);
+  EXPECT_LE(video.front().pts.value, target_ticks);
+  EXPECT_GE(video.front().pts.value, target_ticks - (int64_t{3} * 90000));
+
+  output.samples.clear();
+  ASSERT_TRUE(demuxer.Seek(*start).ok());
+  ASSERT_TRUE(pump.Run(demuxer, output, 5).ok());
+  video = output.SamplesOf(kVideoPid);
+  ASSERT_FALSE(video.empty());
+  EXPECT_EQ(video.front().dts.value, 0);
+}
+
 TEST(TsSourceTest, SeekingNeedsALogarithmicNumberOfRangeRequests) {
   const SyntheticSpec spec = LongSpec();
   const Bytes content = Flatten(BuildSynthetic(spec).packets);

@@ -17,6 +17,7 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
@@ -233,6 +234,15 @@ TEST_F(ProjectionTest, ProjectsEveryTokenTypeToItsPlainForm) {
       NumberOf(tokens->Find("typography.font_weight.bold")->Find("value")),
       400);
   EXPECT_EQ(StringOf(tokens->Find("opacity.disabled")->Find("type")), "number");
+}
+
+TEST_F(ProjectionTest, ANumberTooLargeToRoundIsPublishedUnchanged) {
+  Selection selection;
+  selection.token_overrides["layer.controls"] = "1e300";
+  const Json document = Tokens(selection);
+  EXPECT_EQ(
+      NumberOf(document.Find("tokens")->Find("layer.controls")->Find("value")),
+      1e300);
 }
 
 TEST_F(ProjectionTest, ShadowLayersCarryTheirMappedColoursAndPixelDimensions) {

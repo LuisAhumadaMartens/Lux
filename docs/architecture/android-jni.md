@@ -4,7 +4,8 @@ The Kotlin SDK reaches Umbra through one boundary: the public C ABI in `umbra/c_
 ([ADR-0038](../adr/0038-sdk-bindings-through-a-public-c-abi.md)). The JNI layer in
 [`antumbra/android/core/src/main/cpp`](../../antumbra/android/core/src/main/cpp) is handwritten, has no
 fbjni dependency and adds no behaviour of its own. Each native method forwards to one `lux_*` function and turns a
-failed status into a Kotlin exception.
+failed status into a Kotlin exception. The [UI projection](android-sdk.md#ui-projection) has its own class,
+`cat.lux.core.LuxUiNative`, registered beside `cat.lux.core.LuxNative`.
 
 The coroutine, lifecycle and typed settings surface above these calls is described in
 [Android Kotlin SDK](android-sdk.md).
@@ -54,6 +55,15 @@ with a delay only run inside C ABI calls.
 - The event queue is drained with `lux_player_poll_entry_with_detail` into two reusable primitive arrays, and
   Kotlin builds the generated `LuxEvent` classes from them. Unknown event types are skipped.
 
+## Tracks, cues, ad breaks and metadata
+
+A text track handle never crosses the boundary. Each call takes the position of the track, acquires the C handle
+and releases it before it returns, so no Java object can leak one.
+
+Styled cues cross as primitive arrays for the fixed fields of `lux_styled_cue` and `lux_styled_run`, and as one byte
+array with the strings in the order the C API defines. `LuxCueCodec` writes and reads that array, including the
+length of each class name in the byte order of the device.
+
 ## Errors
 
 A status other than `LUX_STATUS_OK` becomes `cat.lux.core.LuxException`, which carries the numeric status and the
@@ -81,7 +91,6 @@ test-only and are not packaged into the AAR.
 
 ## Not bound yet
 
-Part of #182 is still open. The C ABI functions for audio and video tracks, text tracks and cues, ad breaks and
-restrictions, timed metadata, the UI view model and captions, and the `Surface` lifetime
-(`ANativeWindow_fromSurface`) have no JNI binding. The `Surface` work waits for the Android Penumbra port, because
-the build uses `LUX_PORT=none`.
+Part of #182 is still open. `lux_player_set_ad_time_mapping`, the host HTTP transport callbacks, the UI's theme
+sections, the context, colour gamut and ad event reports and the `Surface` lifetime (`ANativeWindow_fromSurface`) have
+no JNI binding. The `Surface` work waits for the Android Penumbra port, because the build uses `LUX_PORT=none`.
