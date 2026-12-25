@@ -1159,6 +1159,50 @@ test("play promises follow individual completions, not events", async () => {
   player.dispose();
 });
 
+const unstartedElement = (changes = {}) => Object.assign(new EventTarget(), {
+  paused: true,
+  ended: false,
+  calls: [],
+  play() {
+    this.calls.push("play");
+    this.paused = false;
+    return Promise.reject(new DOMException("interrupted by pause()", "AbortError"));
+  },
+  pause() {
+    this.calls.push("pause");
+    this.paused = true;
+  },
+}, changes);
+
+for (const { name, paused = true, startsPlayback = true, ended = false, startsElement = false, calls } of [
+  { name: "unlocks an element that the port has not started", calls: ["play", "pause"] },
+  { name: "leaves an element that the port started", startsElement: true, calls: [] },
+  { name: "leaves the element when already playing", paused: false, calls: [] },
+  { name: "leaves the element when the engine stays paused", startsPlayback: false, calls: [] },
+  { name: "leaves an ended element", ended: true, calls: [] },
+]) {
+  test(`play() ${name}`, () => {
+    const module = createModule();
+    const video = unstartedElement({ ended });
+    let enginePaused = paused;
+    module._lux_player_get_paused = function (handle, output) {
+      this.HEAPU8[output] = enginePaused ? 1 : 0;
+      return 0;
+    };
+    module._lux_player_play_with_id = function (handle, id) {
+      this.playIds.push(id);
+      enginePaused &&= !startsPlayback;
+      video.paused &&= !startsElement;
+      return 0;
+    };
+    const player = LuxPlayer.create(module, { video });
+    player.play().catch(() => {});
+    assert.deepEqual(video.calls, calls);
+    assert.equal(video.paused, !startsElement);
+    player.dispose();
+  });
+}
+
 test("play completion without an event and native error codes", async () => {
   const module = createModule();
   const player = LuxPlayer.create(module);

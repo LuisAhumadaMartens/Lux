@@ -66,6 +66,7 @@ const messages = {
   "Download the Lux logo, wordmark, cat illustrations and GitHub banners.": ["Descarga el logotipo de Lux, la marca denominativa, las ilustraciones de gatos y los banners de GitHub.","Descarrega el logotip de Lux, la marca denominativa, les il·lustracions de gats i els bàners de GitHub."],
   "Theme icons": ["Íconos de un diseño","Icones d’un tema"],
   "Theme fonts": ["Fuentes de un diseño","Tipus de lletra d’un tema"],
+  "Design your own theme": ["Crea tu propio diseño","Crea el teu propi tema"],
   "Animating a theme": ["Animar un diseño","Animar un tema"],
   "Signing a theme": ["Firmar un diseño","Signar un tema"],
   "Player themes": ["Diseños del reproductor","Temes del reproductor"],

@@ -1,9 +1,17 @@
 package cat.lux.core
 
+import cat.lux.LuxUiAdEvent
+import cat.lux.LuxUiAdFlag
+import cat.lux.LuxUiContrast
+import cat.lux.LuxUiDensity
+import cat.lux.LuxUiDynamicRange
 import cat.lux.LuxUiEffect
+import cat.lux.LuxUiGamut
 import cat.lux.LuxUiIntent
 import cat.lux.LuxUiLayout
+import cat.lux.LuxUiMotion
 import cat.lux.LuxUiPresentation
+import cat.lux.LuxUiScheme
 import cat.lux.LuxUiSection
 import cat.lux.LuxUiSlot
 import cat.lux.LuxUiTriState
@@ -13,6 +21,27 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+public data class LuxUiContexts
+    @JvmOverloads
+    constructor(
+        val scheme: LuxUiScheme = LuxUiScheme.Dark,
+        val contrast: LuxUiContrast = LuxUiContrast.Standard,
+        val density: LuxUiDensity = LuxUiDensity.Phone,
+        val motion: LuxUiMotion = LuxUiMotion.Full,
+        val dynamicRange: LuxUiDynamicRange = LuxUiDynamicRange.Sdr,
+    )
+
+public data class LuxUiProviderAdEvent
+    @JvmOverloads
+    constructor(
+        val type: LuxUiAdEvent,
+        val flags: Set<LuxUiAdFlag> = emptySet(),
+        val podPosition: Int = 0,
+        val podSize: Int = 1,
+        val positionSeconds: Double = Double.NaN,
+        val skipOffsetSeconds: Double = Double.NaN,
+    )
 
 public data class LuxUiHostEffect(
     val kind: LuxUiEffect,
@@ -105,6 +134,38 @@ public class LuxUi internal constructor(
 
     public fun notifyPresentation(presentation: LuxUiPresentation) {
         bindings.notifyPresentation(live(), presentation.value.toInt())
+        update()
+    }
+
+    public fun reportGamut(gamut: LuxUiGamut) {
+        bindings.reportGamut(live(), gamut.value.toInt())
+        update()
+    }
+
+    public fun reportContexts(contexts: LuxUiContexts) {
+        bindings.reportContexts(
+            live(),
+            contexts.scheme.value.toInt(),
+            contexts.contrast.value.toInt(),
+            contexts.density.value.toInt(),
+            contexts.motion.value.toInt(),
+            contexts.dynamicRange.value.toInt(),
+        )
+        update()
+    }
+
+    public fun reportAdEvent(event: LuxUiProviderAdEvent) {
+        require(event.podPosition >= 0) { "podPosition must not be negative" }
+        require(event.podSize >= 0) { "podSize must not be negative" }
+        bindings.reportAdEvent(
+            live(),
+            event.type.value.toInt(),
+            event.flags.fold(0) { bits, flag -> bits or flag.value.toInt() },
+            event.podPosition,
+            event.podSize,
+            event.positionSeconds,
+            event.skipOffsetSeconds,
+        )
         update()
     }
 

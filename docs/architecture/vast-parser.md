@@ -68,7 +68,11 @@ also wraps a single VAST response as one pre-roll.
 
 On an ads-enabled desktop build, a host can pass an inline VAST response to
 `DesktopWindow::PlayVast` on the player control sequence. The host chooses
-when to start the break and supplies any error callback. A loaded source needs
+when to start the break and supplies any error callback. The same call takes a
+VMAP playlist: the window feeds the ad manager the content playhead, seeks and
+the end of the content, publishes the breaks with
+`Player::SetClientSideAdBreaks` and parses each break's inline VAST when the
+break starts. A loaded source needs
 a buffered restart point or a way to seek back to the current position. The
 player also accepts a pre-roll before content metadata arrives. Each pod
 position identifies one creative, including when several entries have the
