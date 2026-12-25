@@ -69,7 +69,7 @@ out. `EndOfStream` is sent to the decoder after the queued samples.
 |-----------|-----------|
 | A candidate fails in `CreateDecoder` | Next candidate at once, one `DecoderFallbackEvent` per move |
 | An error, or a synchronous write failure, before the first output | Next candidate; the retained samples are re-fed |
-| A configuration change the decoder rejects with `kUnimplemented` after it produced output | The same candidate is recreated with the new configuration; if that fails to create, the chain moves on |
+| A [configuration change](#configuration-changes) the decoder rejects with `kUnimplemented` | The decoder is drained and replaced; if the same candidate fails to create, the chain moves on |
 | An error after the first output, other than a corrupted sample | `PortError` with `kRecreate` goes to the owner. The next `Flush` (the reseek, with a new ticket) recreates the same candidate. If the recreated decoder fails before its own first output, the chain moves on |
 | `SwitchToNextCandidate()` (the drop trigger, M2) | The next `Flush` moves to the next candidate with reason `kDroppedFrames`; the call fails with `kFailedPrecondition` when no candidate remains or fallback is disabled |
 
@@ -92,6 +92,21 @@ refusal rule) and the chain never moves on. Tests that compare golden hashes use
 Secure streams: `require_secure` removes every non-secure candidate before the chain starts, so no fallback path
 reaches a non-secure decoder.
 
+## Configuration changes
+
+A sample with a `config_change` is written on its own. A decoder that can apply the change in place keeps running. A
+decoder that rejects the write with `kUnimplemented` keeps its grant, and the chain sends `EndOfStream` with it, so
+every frame of the earlier samples is delivered. The end of stream stays inside the chain. The chain then creates the
+new decoder and writes the change and the samples behind it.
+
+- With the same codec, the same candidate is recreated.
+- With a new codec, the candidates are selected again for it, without those the chain already left for that codec.
+  Selecting is not a fallback, so no `DecoderFallbackEvent` is emitted. A codec that no candidate accepts is fatal with
+  `kUnimplemented`.
+- A decoder created for a change that still rejects it is treated as a failed decoder.
+- A `Flush` or a decoder error that discards a queued change keeps its configuration for the next decoder. An error
+  while draining replaces the decoder at once.
+
 ## Retained samples
 
 From the moment a decoder instance starts (creation or a flush) until its first output, the chain keeps the samples
@@ -103,10 +118,6 @@ count is in the statistics and belongs in D-12's budgets.
 
 The configuration in force when retention started is used for a fallback, so a configuration change inside the
 retained samples is applied again by the new decoder.
-
-Limitation: when a decoder is recreated for a configuration change, frames still inside the old decoder are lost,
-because the grant model has no drain step. Decoders that accept the change in place (the desktop decoders of #85
-and #86 should) do not lose frames.
 
 ## Drop attribution and statistics
 

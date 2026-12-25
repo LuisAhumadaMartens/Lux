@@ -48,6 +48,19 @@ StreamConfig Video(int32_t width = 640, uint32_t track = 7) {
   return config;
 }
 
+EncodedSample CodecSample(int64_t pts, CodecId codec) {
+  EncodedSample sample;
+  sample.track_id = 7;
+  sample.data = SharedBytes::Adopt({1, 2, 3});
+  sample.pts = {.value = pts, .time_base = Rational::Of(1, 1000000)};
+  sample.key_frame = true;
+  auto info = std::make_shared<StreamInfo>(Video().info);
+  info->codec = codec;
+  info->codec_string.clear();
+  sample.config_change = std::move(info);
+  return sample;
+}
+
 EncodedSample Sample(int64_t pts, bool key = false) {
   EncodedSample sample;
   sample.track_id = 7;
@@ -72,6 +85,19 @@ DecoderCandidate Candidate(std::string name,
   candidate.secure = secure;
   candidate.codecs = {CodecId::kH264};
   return candidate;
+}
+
+DecoderCandidate Vp9Candidate(std::string name) {
+  DecoderCandidate candidate = Candidate(std::move(name));
+  candidate.codecs = {CodecId::kVp9};
+  return candidate;
+}
+
+DecoderScript HoldsEndOfStream() {
+  DecoderScript script;
+  script.reject_config_change = true;
+  script.hold_end_of_stream = true;
+  return script;
 }
 
 DecoderScript CreateFails(absl::Status status, bool reject_changes = false) {
@@ -250,6 +276,19 @@ class ChainTest : public ::testing::Test {
   void Fail(const std::string& name, PortError error = Failure()) {
     Run([this, name, error = std::move(error)] {
       EXPECT_TRUE(factory_.EmitError(name, error).ok());
+    });
+  }
+
+  void EndStream(const std::string& name) {
+    Run([this, name] {
+      const auto record = factory_.Records(name).back();
+      EXPECT_TRUE(
+          record->callbacks
+              ->OnDecoded(
+                  {.ticket = record->last_ticket,
+                   .detail = StateChanged{.state = PlayerState::kEndOfStream,
+                                          .track_id = 7}})
+              .ok());
     });
   }
 
@@ -711,6 +750,128 @@ TEST_F(ChainTest, FailedRecreationForAResolutionChangeMovesOn) {
             FallbackReason::kConfigurationFailed);
   Grant("b", 2);
   EXPECT_EQ(sink_->FrameWidths(), (std::vector<int32_t>{640, 1280}));
+}
+
+TEST_F(ChainTest, AConfigurationChangeDrainsTheDecoderBeforeRecreatingIt) {
+  factory_.AddCandidate(Candidate("a"), HoldsEndOfStream());
+  Create();
+  Grant("a", 2);
+  Write({Sample(0, true)});
+  Grant("a", 2);
+  Write({ChangeSample(1000, 1280)});
+  EXPECT_EQ(factory_.Records("a")[0]->end_of_streams, 1U);
+  Grant("a", 2);
+  Run([this] { EXPECT_TRUE(factory_.EmitFrame("a", 500).ok()); });
+  EXPECT_EQ(factory_.CreationAttempts("a"), 1U);
+  EndStream("a");
+  EXPECT_EQ(factory_.CreationAttempts("a"), 2U);
+  Grant("a", 2);
+  EXPECT_EQ(sink_->FramePts(), (std::vector<int64_t>{0, 500, 1000}));
+  EXPECT_EQ(sink_->FrameWidths(), (std::vector<int32_t>{640, 640, 1280}));
+  EXPECT_EQ(sink_->EndsOfStream(), 0U);
+}
+
+TEST_F(ChainTest, ACodecChangeSelectsADecoderForTheNewCodec) {
+  factory_.AddCandidate(Candidate("a"), RejectsChanges());
+  factory_.AddCandidate(Vp9Candidate("b"), RejectsChanges());
+  Create();
+  Grant("a", 2);
+  Write({Sample(0, true)});
+  Grant("a", 2);
+  Write({CodecSample(1000, CodecId::kVp9)});
+  Grant("b", 2);
+  EXPECT_EQ(chain_->GetStats().decoder_name, "b");
+  Grant("b", 2);
+  Write({CodecSample(2000, CodecId::kH264)});
+  Grant("a", 2);
+  EXPECT_EQ(factory_.CreationOrder(), (Names{"a", "b", "a"}));
+  EXPECT_EQ(sink_->FramePts(), (std::vector<int64_t>{0, 1000, 2000}));
+  EXPECT_EQ(chain_->GetStats().recreations, 2U);
+  EXPECT_TRUE(observer_->fallbacks.empty());
+  EXPECT_TRUE(sink_->Errors().empty());
+}
+
+TEST_F(ChainTest, ACodecChangeWithoutADecoderIsFatal) {
+  factory_.AddCandidate(Candidate("a"), RejectsChanges());
+  Create();
+  Grant("a", 2);
+  Write({Sample(0, true)});
+  Grant("a", 2);
+  Write({CodecSample(1000, CodecId::kVp9)});
+  ASSERT_EQ(sink_->Errors().size(), 1U);
+  EXPECT_EQ(sink_->Errors()[0].recovery, RecoveryHint::kFatal);
+  EXPECT_EQ(sink_->Errors()[0].status.code(), absl::StatusCode::kUnimplemented);
+}
+
+TEST_F(ChainTest, ADecoderTheChainLeftStaysExcludedAfterACodecChange) {
+  factory_.AddCandidate(Candidate("broken"),
+                        CreateFails(absl::UnavailableError("busy")));
+  factory_.AddCandidate(Candidate("a"), RejectsChanges());
+  factory_.AddCandidate(Vp9Candidate("b"), RejectsChanges());
+  Create();
+  Grant("a", 2);
+  Write({CodecSample(0, CodecId::kVp9)});
+  Grant("b", 2);
+  Grant("b", 2);
+  Write({CodecSample(1000, CodecId::kH264)});
+  EXPECT_EQ(factory_.CreationOrder(), (Names{"broken", "a", "b", "a"}));
+}
+
+TEST_F(ChainTest, AChangeBeforeTheFirstOutputRecreatesTheDecoder) {
+  factory_.AddCandidate(Candidate("a"), RejectsChanges());
+  factory_.AddCandidate(Candidate("b"));
+  Create();
+  Grant("a", 2);
+  Write({ChangeSample(0, 1280)});
+  Grant("a", 2);
+  EXPECT_EQ(factory_.CreationOrder(), (Names{"a", "a"}));
+  EXPECT_EQ(sink_->FrameWidths(), (std::vector<int32_t>{1280}));
+  EXPECT_TRUE(observer_->fallbacks.empty());
+}
+
+TEST_F(ChainTest, ADecoderRefusingItsOwnConfigurationMovesOn) {
+  factory_.AddCandidate(
+      Candidate("a"),
+      WriteFails(absl::UnimplementedError("cannot take it"), 1));
+  factory_.AddCandidate(Candidate("b"));
+  Create();
+  Grant("a", 2);
+  Write({ChangeSample(0, 1280)});
+  Grant("a", 2);
+  Grant("b", 2);
+  EXPECT_EQ(factory_.CreationOrder(), (Names{"a", "a", "b"}));
+  EXPECT_EQ(sink_->FrameWidths(), (std::vector<int32_t>{1280}));
+}
+
+TEST_F(ChainTest, AFlushWhileDrainingKeepsTheNewConfiguration) {
+  factory_.AddCandidate(Candidate("a"), HoldsEndOfStream());
+  factory_.AddCandidate(Vp9Candidate("b"));
+  Create();
+  Grant("a", 2);
+  Write({Sample(0, true)});
+  Grant("a", 2);
+  Write({CodecSample(1000, CodecId::kVp9)});
+  FlushTo(2);
+  EXPECT_EQ(factory_.CreationOrder(), (Names{"a", "b"}));
+  Grant("b", 2);
+  Write({Sample(5000, true)}, 2);
+  EXPECT_EQ(sink_->FramePts(), (std::vector<int64_t>{0, 5000}));
+}
+
+TEST_F(ChainTest, AnErrorWhileDrainingRecreatesWithTheNewConfiguration) {
+  factory_.AddCandidate(Candidate("a"), HoldsEndOfStream());
+  Create();
+  Grant("a", 2);
+  Write({Sample(0, true)});
+  Grant("a", 2);
+  Write({ChangeSample(1000, 1280)});
+  Fail("a", Failure(absl::StatusCode::kDataLoss, RecoveryHint::kTransient));
+  EXPECT_EQ(factory_.CreationAttempts("a"), 1U);
+  Fail("a");
+  EXPECT_EQ(factory_.CreationAttempts("a"), 2U);
+  Grant("a", 2);
+  EXPECT_EQ(sink_->FrameWidths(), (std::vector<int32_t>{640, 1280}));
+  EXPECT_TRUE(sink_->Errors().empty());
 }
 
 TEST_F(ChainTest, SecureStreamsNeverFallBackToNonSecureDecoders) {

@@ -149,10 +149,21 @@ sample and the start of its segment once, applies it to every selected stream, a
 timeline, which the seekable range of a live stream and the duration of a static one describe.
 
 The source holds one demuxer per selected stream. MPEG-TS segments use the TS
-demuxer, ISO-BMFF initialisation and media segments use the MP4 demuxer, and
-packed AAC, MP3, AC-3 and E-AC-3 segments use the packed-audio demuxers. The
-extension chooses the demuxer, case-insensitively, and the content is probed
-after any ID3 tags when the extension is unknown.
+demuxer, ISO-BMFF initialisation and media segments use the MP4 demuxer, WebM
+segments use the [Matroska demuxer](matroska-demuxer.md), and packed AAC, MP3,
+AC-3 and E-AC-3 segments use the packed-audio demuxers. An initialisation
+segment or a segment that starts with an EBML header selects the Matroska
+demuxer. Otherwise the extension chooses the demuxer, case-insensitively, and
+the content is probed after any ID3 tags when the extension is unknown.
+
+A DASH period or a track switch can change the container of a stream, for
+example from fMP4 to WebM. When a new initialisation segment is in the other
+container, the source replaces the demuxer and announces the new streams as a
+configuration change.
+
+A DASH `SegmentBase` index is a `sidx` box or, for WebM, a `Cues` element.
+[Segment fetching](segment-fetching.md#webm-indexes) describes what a WebM
+index needs.
 
 An HLS media playlist has no way to say that it carries only audio, so every
 variant and every standalone playlist is a video track. When the segments of
@@ -398,6 +409,9 @@ tag that is 20 ms later than its video segment. The video presentation times
 must stay on the 40 ms frame grid, every AAC frame must sit within one
 microsecond of the grid that its first frame and the 1024-sample frame duration
 define, and the audio of each segment must start exactly 20 ms after its video.
+Three tests serve WebM video segments built by the Matroska test builder: one checks every sample of a DASH
+presentation, and two change the container between periods, from fMP4 to WebM and back.
+Two more play and seek a single WebM file through its `Cues`, placed before and after the clusters.
 
 A rendition selection takes effect for the first segment requested after the
 request that is in flight when it is made, and a segment that has not yet been
