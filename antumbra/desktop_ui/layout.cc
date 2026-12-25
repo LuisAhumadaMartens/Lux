@@ -1,6 +1,7 @@
 #include "lux/desktop_ui/layout.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
