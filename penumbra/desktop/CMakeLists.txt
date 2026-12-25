@@ -72,7 +72,6 @@ install(TARGETS penumbra_desktop EXPORT LuxTargets
 
 add_library(penumbra_desktop_capability STATIC
   capability_provider.cc
-  codec_string.cc
   decoder_table.cc
   software_decoder_probe.cc)
 add_library(penumbra::desktop_capability ALIAS penumbra_desktop_capability)
@@ -83,7 +82,8 @@ target_include_directories(penumbra_desktop_capability SYSTEM PUBLIC
 target_link_directories(penumbra_desktop_capability PUBLIC
   "$<BUILD_INTERFACE:${FFMPEG_LIBRARY_DIRS}>")
 target_link_libraries(penumbra_desktop_capability
-  PUBLIC penumbra::interface ${FFMPEG_LIBRARIES} PkgConfig::DAV1D)
+  PUBLIC penumbra::interface penumbra::reference_player ${FFMPEG_LIBRARIES}
+    PkgConfig::DAV1D)
 lux_target_options(penumbra_desktop_capability)
 install(TARGETS penumbra_desktop_capability EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")

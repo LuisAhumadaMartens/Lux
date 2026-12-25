@@ -66,6 +66,7 @@ android {
             externalNativeBuild {
                 cmake {
                     arguments += "-DANDROID_STL=c++_shared"
+                    targets += "lux_android_capability_test"
                     targets += "lux_android_audio_test"
                     targets += "lux_android_video_test"
                 }
