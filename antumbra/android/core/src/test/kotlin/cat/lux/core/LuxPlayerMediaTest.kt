@@ -20,6 +20,41 @@ class LuxPlayerMediaTest {
     private val player = fixture.player
 
     @Test
+    fun aTimeMappingIsHandedToNativeCodeAndCleared() {
+        val mapping =
+            object : LuxAdTimeMapping {
+                override fun hasMapping(): Boolean = true
+
+                override fun contentTimeForStreamTime(streamTime: Double): Double = streamTime - 30.0
+
+                override fun streamTimeForContentTime(contentTime: Double): Double = contentTime + 30.0
+
+                override fun previousBreakForStreamTime(streamTime: Double): LuxAdBreak? =
+                    if (streamTime < 10.0) {
+                        null
+                    } else {
+                        LuxAdBreak("pré-roll", 1.0, 31.0, 2.0, 3.0, null, null, false, false)
+                    }
+            }
+
+        player.setAdTimeMapping(mapping)
+        val adapter = requireNotNull(media.mapping)
+
+        assertTrue(adapter.hasMapping())
+        assertEquals(12.0, adapter.contentTime(42.0), 0.0)
+        assertEquals(42.0, adapter.streamTime(12.0), 0.0)
+        val times = DoubleArray(4)
+        assertNull(adapter.previousBreak(5.0, times))
+        assertEquals("pré-roll", adapter.previousBreak(40.0, times)!!.text())
+        assertArrayEquals(doubleArrayOf(1.0, 31.0, 2.0, 3.0), times, 0.0)
+
+        player.setAdTimeMapping(null)
+
+        assertNull(media.mapping)
+        assertEquals(listOf("mapping set", "mapping cleared"), media.calls.filter { it.startsWith("mapping") })
+    }
+
+    @Test
     fun aStyledCueSurvivesEncodingAndDecoding() {
         val cue =
             LuxTextCue(

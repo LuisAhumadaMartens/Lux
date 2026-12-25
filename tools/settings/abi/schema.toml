@@ -291,6 +291,7 @@ values = [
   { name = "Layout", c_name = "LAYOUT", value = 11 },
   { name = "Progress", c_name = "PROGRESS", value = 12 },
   { name = "Size", c_name = "SIZE", value = 13 },
+  { name = "ThemeFonts", c_name = "THEME_FONTS", value = 14 },
 ]
 
 [[enums]]
@@ -425,6 +426,16 @@ values = [
   { name = "Skippable", c_name = "SKIPPABLE", value = 1 },
   { name = "ProviderRendersUi", c_name = "PROVIDER_RENDERS_UI", value = 2 },
   { name = "ProviderOwnsSkip", c_name = "PROVIDER_OWNS_SKIP", value = 4 },
+]
+
+[[enums]]
+name = "LuxThemeRegistrationFlag"
+c_prefix = "LUX_THEME_REGISTRATION_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "AllowDowngrade", c_name = "ALLOW_DOWNGRADE", value = 1 },
+  { name = "AllowPublisherChange", c_name = "ALLOW_PUBLISHER_CHANGE", value = 2 },
 ]
 
 [[enums]]

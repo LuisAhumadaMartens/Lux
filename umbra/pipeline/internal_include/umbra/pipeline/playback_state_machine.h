@@ -5,8 +5,10 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -88,6 +90,7 @@ class PlaybackStateMachine {
     std::function<bool()> allow_playback;
     StateTracker::Observer on_transition;
     std::function<void(uint64_t)> on_frames_dropped;
+    std::function<void()> on_late_video;
     std::function<void(const observability::MetricsEvent&)> on_metric;
     std::function<AdaptationLimits()> adaptation_limits;
     std::shared_ptr<penumbra::EvidenceRecorder> evidence;
@@ -119,12 +122,13 @@ class PlaybackStateMachine {
     penumbra::UrlPlayerCapabilities capabilities;
     std::optional<penumbra::VideoCeiling> video_ceiling;
     bool allow_external_playback = false;
-    std::vector<base::ErrorDetail> setting_gaps;
+    std::vector<base::ErrorDetail> load_gaps;
   };
 
   void Load(SourceFactory resolve_source);
   void LoadUrl(UrlSource source);
   void FailLoad(base::ErrorDetail detail);
+  void ReportUrlGap(base::ErrorDetail detail);
   [[nodiscard]] std::unique_ptr<PlaybackStateMachine> CreateAdPipeline() const;
   [[nodiscard]] bool PrepareOutputHandoff();
   [[nodiscard]] std::weak_ptr<void> ReleaseOutput();
@@ -175,6 +179,9 @@ class PlaybackStateMachine {
   void SetFastSeekSnap(FastSeekSnap snap);
   [[nodiscard]] bool IsLowMemory() const {
     return memory_profile_.IsLowMemory();
+  }
+  [[nodiscard]] bool IsMemoryConstrained() const {
+    return memory_profile_.RenditionHeightCap().has_value();
   }
   [[nodiscard]] int MaxVideoHeight() const {
     return memory_profile_.MaxVideoHeight();
@@ -484,6 +491,7 @@ class PlaybackStateMachine {
   std::optional<std::string> url_audio_choice_;
   std::optional<std::string> url_text_choice_;
   std::optional<double> url_rate_gap_;
+  std::set<std::map<std::string, std::string>> reported_url_gaps_;
   std::optional<penumbra::OutputBounds> url_bounds_;
   std::shared_ptr<penumbra::CallbackDispatcher> dispatcher_;
   uint64_t port_generation_ = 0;

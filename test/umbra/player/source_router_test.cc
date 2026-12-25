@@ -54,6 +54,7 @@
 #include "umbra/settings/store.h"
 #include "umbra/source/http_byte_stream_provider.h"
 #include "umbra/source/scheme_registry.h"
+#include "umbra/source/source_error.h"
 #include "umbra/source/source_resolver.h"
 
 namespace umbra::player::internal {
@@ -303,6 +304,102 @@ TEST_F(SourceRouterTest, PlaysAMpegTsStreamFromANonSeekableLiveProvider) {
   EXPECT_GE(sink->description->streams.size(), 2U);
   ASSERT_EQ(provider_->Streams().size(), 1U);
   EXPECT_EQ(provider_->Streams().front()->request.offset, 0U);
+  ASSERT_TRUE(runner_->PostTask([&] { routed->Close(); }));
+  environment_.RunUntilIdle();
+}
+
+TEST_F(SourceRouterTest, AUrlThatCannotResolveKeepsTheResolversCode) {
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(
+      std::vector<uint8_t>(8, 0), true, true, 4096);
+  provider_->SetSchemes({"https"});
+  transport_ = std::make_shared<source::test::FakeHttpTransport>();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  auto create = CreateSourceResolver(resolver, runner_, transport_, redactor_);
+  const std::vector<std::pair<std::string, base::ErrorCode>> cases = {
+      {"foo://media.example/a.mp4", base::ErrorCode::kNetworkSchemeUnsupported},
+      {"https://[bad", base::ErrorCode::kNetworkUrlInvalid},
+      {"https://media.example/a.srt", base::ErrorCode::kSourceTypeUnsupported}};
+  for (const auto& [url, code] : cases) {
+    SCOPED_TRACE(url);
+    auto routed = create(url, nullptr, DefaultTextOptions(), {}, false, {},
+                         manifest::kDefaultDashMpdMaxBytes, {});
+    ASSERT_NE(routed, nullptr);
+    const std::optional<base::ErrorDetail> rejection = routed->Rejection();
+    ASSERT_TRUE(rejection.has_value());
+    EXPECT_EQ(rejection->code, code);
+    EXPECT_EQ(rejection->severity, base::ErrorSeverity::kFatal);
+    auto sink = std::make_shared<RecordingSink>();
+    ASSERT_TRUE(runner_->PostTask([&] { routed->Open(sink); }));
+    environment_.RunUntilIdle();
+    ASSERT_TRUE(sink->error.has_value());
+    EXPECT_EQ(sink->error->code, code);
+    ASSERT_TRUE(runner_->PostTask([&] { routed->Close(); }));
+    environment_.RunUntilIdle();
+  }
+  EXPECT_TRUE(provider_->Streams().empty());
+}
+
+TEST_F(SourceRouterTest, AnOpenFailureKeepsTheCodeTheFailureCarries) {
+  const std::vector<base::ErrorCode> codes = {
+      base::ErrorCode::kNetworkServerError,
+      base::ErrorCode::kNetworkAccessDenied,
+      base::ErrorCode::kSourceNotReadable};
+  for (const base::ErrorCode code : codes) {
+    SCOPED_TRACE(static_cast<int>(code));
+    provider_ = std::make_shared<source::test::FakeStreamProvider>(
+        std::vector<uint8_t>(8, 0), true, true, 4096);
+    provider_->SetSchemes({"https"});
+    provider_->FailOpenWith(source::MakeSourceError(
+        code, absl::StatusCode::kInvalidArgument, "refused", {}, *redactor_));
+    transport_ = std::make_shared<source::test::FakeHttpTransport>();
+    auto registry = std::make_shared<source::SchemeRegistry>();
+    ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+    auto resolver =
+        std::make_shared<source::SourceResolver>(registry, redactor_);
+    auto create =
+        CreateSourceResolver(resolver, runner_, transport_, redactor_);
+    auto routed =
+        create("https://media.example/a.mp4", nullptr, DefaultTextOptions(), {},
+               false, {}, manifest::kDefaultDashMpdMaxBytes, {});
+    ASSERT_NE(routed, nullptr);
+    EXPECT_FALSE(routed->Rejection().has_value());
+    auto sink = std::make_shared<RecordingSink>();
+    ASSERT_TRUE(runner_->PostTask([&] { routed->Open(sink); }));
+    environment_.RunUntilIdle();
+    provider_->StepAll();
+    environment_.RunUntilIdle();
+    ASSERT_TRUE(sink->error.has_value());
+    EXPECT_EQ(sink->error->code, code);
+    EXPECT_EQ(sink->error->severity, base::ErrorSeverity::kFatal);
+    ASSERT_TRUE(runner_->PostTask([&] { routed->Close(); }));
+    environment_.RunUntilIdle();
+  }
+}
+
+TEST_F(SourceRouterTest, UnrecognisedBytesAreAnUnsupportedSourceType) {
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(
+      std::vector<uint8_t>(64, 0x7f), true, true, 4096);
+  provider_->SetSchemes({"https"});
+  transport_ = std::make_shared<source::test::FakeHttpTransport>();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  auto create = CreateSourceResolver(resolver, runner_, transport_, redactor_);
+  auto routed =
+      create("https://media.example/audio.flac", nullptr, DefaultTextOptions(),
+             {}, false, {}, manifest::kDefaultDashMpdMaxBytes, {});
+  ASSERT_NE(routed, nullptr);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(runner_->PostTask([&] { routed->Open(sink); }));
+  environment_.RunUntilIdle();
+  for (size_t i = 0; i < 10 && !sink->error.has_value(); ++i) {
+    provider_->StepAll();
+    environment_.RunUntilIdle();
+  }
+  ASSERT_TRUE(sink->error.has_value());
+  EXPECT_EQ(sink->error->code, base::ErrorCode::kSourceTypeUnsupported);
   ASSERT_TRUE(runner_->PostTask([&] { routed->Close(); }));
   environment_.RunUntilIdle();
 }

@@ -77,6 +77,10 @@ if(LUX_NODE_EXECUTABLE)
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/ui_format.test.mjs"
     LABELS unit)
+  lux_add_test(NAME web_theme_values_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/theme_values.test.mjs"
+    LABELS unit)
   lux_add_test(NAME web_player_element_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/lux_player_element.test.mjs"
@@ -133,6 +137,11 @@ endif()
 lux_add_test(NAME web_bindings_codegen_test
   COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/web/generate_bindings.py" --check
+  LABELS unit)
+
+lux_add_test(NAME kotlin_bindings_coverage_test
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/android/kotlin_coverage.py" --check
   LABELS unit)
 
 lux_add_test(NAME web_bindings_coverage_test
@@ -372,6 +381,12 @@ add_subdirectory(penumbra_protocol)
 add_subdirectory(penumbra_reference_player)
 add_subdirectory(penumbra_android)
 add_subdirectory(penumbra_web)
+if(TARGET penumbra::android_capability)
+  add_subdirectory(penumbra_android_capability)
+endif()
+if(TARGET penumbra::android_captions)
+  add_subdirectory(penumbra_android_captions)
+endif()
 
 add_subdirectory(umbra/base)
 add_subdirectory(umbra/text)

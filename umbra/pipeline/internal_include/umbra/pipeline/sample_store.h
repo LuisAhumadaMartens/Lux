@@ -90,6 +90,8 @@ class SampleStore {
                                            penumbra::MediaTime from) const;
   [[nodiscard]] penumbra::TimeDelta Ahead(penumbra::MediaTime position) const;
   [[nodiscard]] std::optional<Range> BufferedRange() const;
+  [[nodiscard]] penumbra::MediaTime ClampToEnd(
+      penumbra::MediaTime position) const;
   [[nodiscard]] std::uint64_t Bytes(penumbra::StreamType type) const;
 
   [[nodiscard]] std::uint64_t EvictBefore(penumbra::MediaTime cutoff);

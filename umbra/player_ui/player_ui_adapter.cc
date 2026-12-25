@@ -14,6 +14,8 @@
 #include <vector>
 
 #include "absl/time/time.h"
+#include "penumbra/interface/crypto_provider.h"
+#include "penumbra/interface/port.h"
 #include "umbra/pipeline/picture_info.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
@@ -74,6 +76,16 @@ ui::SizingConfig SizingFromSettings(const settings::Snapshot& snapshot) {
       snapshot.Get(settings::kUiSizeDynamicMaxAspectRatio));
   size.follow_ads = snapshot.Get(settings::kUiSizeDynamicFollowAds);
   return size;
+}
+
+absl::Duration SeekStepFor(const settings::Snapshot& snapshot,
+                           ui::Layout layout) {
+  const bool television =
+      layout == ui::Layout::kTv &&
+      (snapshot.IsOverridden(settings::kUiTvSeekStepMs.Index()) ||
+       !snapshot.IsOverridden(settings::kUiControlsSeekStepMs.Index()));
+  return snapshot.Get(television ? settings::kUiTvSeekStepMs
+                                 : settings::kUiControlsSeekStepMs);
 }
 
 ui::VideoFit ToVideoFit(settings::UiVideoFit value) {
@@ -225,7 +237,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.auto_hide_ms =
       absl::ToInt64Milliseconds(snapshot.Get(settings::kUiControlsAutoHideMs));
   config.seek_step_ms =
-      absl::ToInt64Milliseconds(snapshot.Get(settings::kUiControlsSeekStepMs));
+      absl::ToInt64Milliseconds(SeekStepFor(snapshot, layout));
   config.volume_step = snapshot.Get(settings::kUiControlsVolumeStep);
   config.spinner_delay_ms =
       absl::ToInt64Milliseconds(snapshot.Get(settings::kUiSpinnerDelayMs));
@@ -315,6 +327,28 @@ player::Subscription WatchUiConfig(player::Player& player, ui::Layout layout,
           apply(UiConfigFromSettings(player, layout, rtl));
         }
       });
+}
+
+bool IsThemeSelectionSetting(std::string_view key) {
+  return key == "ui.theme.id" || key == "ui.theme.options" ||
+         key == "ui.theme.signature";
+}
+
+player::Subscription WatchThemeSelection(player::Player& player,
+                                         std::function<void()> changed) {
+  return player::internal::PlayerAccess::AddSettingsListener(
+      player, [changed = std::move(changed)](std::string_view key) {
+        if (IsThemeSelectionSetting(key)) {
+          changed();
+        }
+      });
+}
+
+std::shared_ptr<penumbra::CryptoProvider> ThemeCryptoProvider(
+    player::Player& player) {
+  const std::shared_ptr<penumbra::Port> port =
+      player::internal::PlayerAccess::GetPort(player);
+  return port == nullptr ? nullptr : port->GetCryptoProvider();
 }
 
 PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {

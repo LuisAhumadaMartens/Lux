@@ -8,7 +8,7 @@
 
 _Static_assert(LUX_UI_VIEW_MODEL_SECTION_COUNT == LUX_UI_SECTION_MODES + 1,
                "one slot per view model section");
-_Static_assert(LUX_UI_SECTION_COUNT == LUX_UI_SECTION_SIZE + 1,
+_Static_assert(LUX_UI_SECTION_COUNT == LUX_UI_SECTION_THEME_FONTS + 1,
                "one slot per section");
 _Static_assert(LUX_UI_SECTION_SIZE == LUX_UI_SECTION_PROGRESS + 1,
                "the size section follows the progress section");
@@ -18,6 +18,11 @@ _Static_assert(sizeof(lux_ui_frame) == 16 + 8 * LUX_UI_SECTION_COUNT,
                "frame layout");
 _Static_assert(sizeof(lux_ui_effect) == 24, "effect layout");
 _Static_assert(sizeof(lux_ui_config) == 16, "config layout");
+_Static_assert(offsetof(lux_theme_registration, bundle) == 8,
+               "theme registration layout");
+_Static_assert(sizeof(lux_theme_registration) ==
+                   8 + 2 * sizeof(void*) + 2 * sizeof(size_t),
+               "theme registration layout");
 
 static int ReadSection(lux_ui_handle ui, uint32_t section, char** text,
                        size_t* size) {
@@ -201,6 +206,43 @@ int RunCUiConsumer(lux_handle player) {
   free(palette);
   if (!themed) {
     return 20;
+  }
+  static const char kThemeKey[] = "ui.theme.id";
+  static const char kEdge[] = "cat.lux.theme.edge";
+  if (lux_settings_set_app(player, kThemeKey, sizeof(kThemeKey) - 1, kEdge,
+                           sizeof(kEdge) - 1) != LUX_STATUS_OK ||
+      lux_ui_take_frame(ui, &frame) != LUX_STATUS_OK ||
+      (frame.changed_sections & palette_bit) == 0 ||
+      ReadSection(ui, LUX_UI_SECTION_THEME_PALETTE, &palette, &palette_size) !=
+          0) {
+    return 22;
+  }
+  const int switched =
+      Contains(palette, palette_size, "\"theme\":\"cat.lux.theme.edge\"");
+  free(palette);
+  if (!switched) {
+    return 23;
+  }
+  char report[256];
+  size_t report_size = sizeof(report);
+  if (lux_theme_read_report(player, report, &report_size) != LUX_STATUS_OK ||
+      !Contains(report, report_size, "\"operation\":\"selection\"") ||
+      !Contains(report, report_size, "\"applied\":true")) {
+    return 24;
+  }
+  const lux_theme_registration registration = {
+      .struct_size = sizeof(registration),
+      .flags = LUX_THEME_REGISTRATION_ALLOW_DOWNGRADE,
+      .bundle = NULL,
+      .bundle_size = 0,
+      .expected_digest = NULL,
+      .expected_digest_size = 0,
+  };
+  uint8_t registered = 1;
+  if (lux_theme_register(player, &registration, &registered) !=
+          LUX_STATUS_INVALID_ARGUMENT ||
+      registered != 0) {
+    return 25;
   }
   if (lux_ui_destroy(ui) != LUX_STATUS_OK ||
       lux_ui_take_frame(ui, &frame) != LUX_STATUS_INVALID_HANDLE) {
