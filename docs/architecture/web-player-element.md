@@ -70,10 +70,19 @@ grows in height when the wrapped controls need more space. The mobile player lea
 playback surface at least as tall as a control button. Tap it to hide or show the controls. Long settings menus
 scroll within the player on both layouts. As focus moves, the menu scrolls to keep the highlighted entry in view.
 
-In a themed `mobile` or `tv` layout the progress bar keeps at least two targets of width and takes a row of its own
-when the other items leave less. The `centre` region is centred horizontally. On `mobile`, a layout with a `centre`
-region makes the player at least five targets high, so on a narrow phone it is taller than 16:9 and the picture has
-bars above and below it. The centre controls move up from the middle when the bottom region needs the space.
+A themed row that is too narrow for its items gives way in a fixed order, and no control is removed:
+
+1. The volume slider narrows, down to one target, and the time takes only the width of its text.
+2. The progress bar moves to a row of its own above the others. It is never narrower than three targets.
+3. The other items wrap onto further rows, in focus order.
+
+The `centre` region is centred horizontally and vertically. When the player is too short to keep it there with room
+for a line of captions between it and the other regions, its controls move to the start of the bottom row. When the
+regions are too tall for the player, their padding and gaps shrink. The `edge` seek bar sits just above the bottom of
+the player, so that its thumb is centred on the track and stays inside the player.
+
+The rows still overflow a phone player smaller than 384 by 216 pixels. At that size, a live `edge` stream also needs
+four rows, so captions cover its top row.
 
 ## What the element draws
 
