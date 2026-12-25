@@ -103,6 +103,24 @@ class AudioFocusPolicyTest {
     }
 
     @Test
+    fun aPauseMadeWhileTheInterruptionIsPublishedWins() {
+        startPlaying()
+        var repeated = false
+        target.observer = { state ->
+            policy.onPlaybackState(state)
+            if (state.paused && !repeated) {
+                repeated = true
+                target.pause()
+            }
+        }
+
+        policy.onTransientLoss()
+        policy.onGain()
+
+        assertEquals(listOf("pause", "pause"), target.calls)
+    }
+
+    @Test
     fun playingDuringTheInterruptionClearsThePendingResume() {
         startPlaying()
 

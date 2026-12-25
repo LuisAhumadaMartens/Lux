@@ -59,9 +59,10 @@ therefore leaves other applications' audio alone.
 | Headphones unplugged | Playback pauses if `audio.pause_on_route_loss` is true |
 
 A resume never overrides a later decision. `LuxPlayer.pauseRequestCount` counts every `pause()`, `load()` and source
-change, including a `pause()` on a player that is already paused, and a regain resumes only when the count has not
-moved since the interruption. With `audio.focus.enabled` false, the module neither requests nor abandons focus for
-new playback, and the host application owns it. Headphone removal still pauses.
+change, including a `pause()` on a player that is already paused. It also counts every native UI action or key that
+pauses, such as a play/pause toggle. A regain resumes only when the count has not moved since the interruption. With
+`audio.focus.enabled` false, the module neither requests nor abandons focus for new playback, and the host application
+owns it. Headphone removal still pauses.
 
 ## Background playback
 

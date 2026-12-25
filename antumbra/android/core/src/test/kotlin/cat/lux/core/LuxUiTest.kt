@@ -29,6 +29,7 @@ private class FakeUiBindings : LuxUiBindings {
     var time = 5_000_000L
     var destroyed = 0
     var failingSection = -1
+    var onDispatch: () -> Unit = {}
 
     override fun create(player: Long, layout: Int, rightToLeft: Boolean): Long {
         calls.add("create $player $layout $rightToLeft")
@@ -41,10 +42,12 @@ private class FakeUiBindings : LuxUiBindings {
 
     override fun dispatch(ui: Long, kind: Int, argument: Int, value: Double) {
         calls.add("dispatch $kind $argument $value")
+        onDispatch()
     }
 
     override fun dispatchKey(ui: Long, key: ByteArray): Boolean {
         calls.add("key ${key.text()}")
+        onDispatch()
         return key.text() == "Space"
     }
 
@@ -132,6 +135,21 @@ class LuxUiTest {
         ui.send(LuxUiIntent.Pause)
 
         assertEquals(before + 1, player.pauseRequestCount)
+    }
+
+    @Test
+    fun aToggleThatPausesCountsAsAPauseRequest() {
+        val ui = ui()
+        bindings.onDispatch = { fixture.bindings.paused = !fixture.bindings.paused }
+        fixture.bindings.paused = false
+        val before = player.pauseRequestCount
+
+        ui.send(LuxUiIntent.TogglePlay)
+        ui.send(LuxUiIntent.TogglePlay)
+        ui.dispatchKey("Space")
+        ui.dispatchKey("Space")
+
+        assertEquals(before + 2, player.pauseRequestCount)
     }
 
     @Test

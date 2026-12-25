@@ -53,8 +53,8 @@ internal class AudioFocusPolicy(
             return
         }
         interrupted = true
+        pauseRequestsAtInterruption = target.pauseRequestCount + 1
         target.pause()
-        pauseRequestsAtInterruption = target.pauseRequestCount
     }
 
     fun onGain() {

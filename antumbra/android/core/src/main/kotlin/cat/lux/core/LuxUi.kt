@@ -93,16 +93,18 @@ public class LuxUi internal constructor(
 
     @JvmOverloads
     public fun send(intent: LuxUiIntent, argument: Int = 0, value: Double = 0.0) {
+        val wasPlaying = !player.paused
         bindings.dispatch(live(), intent.value.toInt(), argument, value)
-        if (intent == LuxUiIntent.Pause) {
+        if (intent == LuxUiIntent.Pause || wasPlaying && player.paused) {
             player.countPauseRequest()
         }
         update()
     }
 
     public fun dispatchKey(key: String): Boolean {
+        val wasPlaying = !player.paused
         val handled = bindings.dispatchKey(live(), key.utf8())
-        if (handled && key == PAUSE_KEY) {
+        if (handled && (key == PAUSE_KEY || wasPlaying && player.paused)) {
             player.countPauseRequest()
         }
         update()
