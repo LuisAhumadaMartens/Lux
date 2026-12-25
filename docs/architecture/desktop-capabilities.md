@@ -70,10 +70,9 @@ candidates the decoder selection allows), which the port sets again when the pre
 - Opening a decoder per profile and bit depth. The probe checks only that the decoder exists.
 - Hardware decoding on Linux (VA-API and NVDEC, #917).
 - Windows ([ADR-0031](../adr/0031-windows-support-scope-and-toolchain.md)) has no capability code.
-- `CanChangeType` accepts supported clear H.264 video configuration changes
-  and AAC audio renditions with the same framing and AudioSpecificConfig.
-  The track ID and texture output mode stay the same. AAC renditions may use
-  different timestamp units, as happens with MPEG-TS and packed audio in HLS.
+- `CanChangeType` accepts any change to a clear stream that `QueryDecoding` supports, including a codec change, as
+  long as the track ID, stream type and texture output mode stay the same. The
+  [decoder chain](decoder-chain.md#configuration-changes) applies it in place or replaces the decoder.
 - The narrowed FFmpeg build of #85 contains every decoder in the table except AV1, which is dav1d ([dav1d decoder](dav1d-decoder.md)). A build that drops the
   patent-encumbered decoders ([FFmpeg decoders](ffmpeg-decoders.md#patent-encumbered-decoders)) makes the probe report
   them unsupported.

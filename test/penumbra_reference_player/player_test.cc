@@ -1321,6 +1321,36 @@ TEST_F(ReferenceAudioPlayerTest, PacesAudioInputBySinkConsumptionWithoutLoss) {
   EXPECT_EQ(total, size_t{6} * 48'000);
   Stop();
 }
+TEST_F(ReferenceAudioPlayerTest, KeepsTheOutputLayoutAcrossAChannelChange) {
+  port_.can_change_type = true;
+  Create();
+  StreamConfig mono = AudioConfig();
+  std::get<AudioInfo>(mono.info.format).channel_count = 1;
+  EncodedSample changed;
+  const std::array<uint8_t, 3> bytes{1, 2, 3};
+  changed.track_id = kAudioTrack;
+  changed.data = SharedBytes::Copy(bytes);
+  changed.pts = {.value = 0, .time_base = Rational::Of(1, 48000)};
+  changed.key_frame = true;
+  changed.config_change = std::make_shared<const StreamInfo>(mono.info);
+  Run([&] {
+    EXPECT_TRUE(
+        player_->WriteSamples(kTicket, kAudioTrack, {&changed, 1}).ok());
+  });
+  constexpr int kSamples = 20;
+  int fed = 1;
+  size_t total = 0;
+  for (int step = 0; step < (kSamples * 6) + 100; ++step) {
+    fed += FeedAudio(static_cast<int64_t>(fed) * 100, kSamples - fed);
+    total += ReadFrames(960);
+    Advance(20);
+    environment_.FastForwardBy(absl::Milliseconds(20));
+  }
+  EXPECT_EQ(fed, kSamples);
+  EXPECT_EQ(total, size_t{2} * 48'000);
+  Stop();
+}
+
 TEST_F(ReferenceAudioPlayerTest, PrerollStopsAtTheWatermarkWhilePaused) {
   allow_preroll_ = true;
   Create(0.0);
@@ -1981,6 +2011,37 @@ TEST_F(ReferenceOutputConditionsTest, AProtectedLoadNeverReportsFrameSampling) {
     ASSERT_TRUE(snapshot.ok()) << snapshot.status();
     EXPECT_EQ(snapshot->frame_sampling, FrameSampling::kNone);
   });
+  Stop();
+}
+
+TEST_F(ReferenceOutputConditionsTest, AProtectedLoadIsNeverGivenAnAmbientFill) {
+  StreamConfig protected_video = VideoOfHeight(1080);
+  protected_video.encryption_scheme = EncryptionScheme::kCenc;
+  streams_ = {protected_video};
+  Create();
+  Run([&] {
+    EXPECT_TRUE(
+        player_->SetDisplaySettings({.fill = {.mode = VideoFillMode::kAmbient}})
+            .ok());
+  });
+  ASSERT_FALSE(port_.video_sink.displays.empty());
+  for (const DisplaySettings& display : port_.video_sink.displays) {
+    EXPECT_EQ(display.fill.mode, VideoFillMode::kSolid);
+  }
+  Stop();
+}
+
+TEST_F(ReferenceOutputConditionsTest, AClearLoadKeepsTheAmbientFill) {
+  streams_ = {VideoOfHeight(1080)};
+  Create();
+  Run([&] {
+    EXPECT_TRUE(
+        player_->SetDisplaySettings({.fill = {.mode = VideoFillMode::kAmbient}})
+            .ok());
+  });
+  ASSERT_FALSE(port_.video_sink.displays.empty());
+  EXPECT_EQ(port_.video_sink.displays.back().fill.mode,
+            VideoFillMode::kAmbient);
   Stop();
 }
 

@@ -16,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <variant>
@@ -26,7 +27,6 @@
 #include "fake_port.h"
 #include "golden_expect.h"
 #include "golden_image.h"
-#include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/caption_frame.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/embedded_font.h"
@@ -47,12 +47,14 @@
 #include "penumbra/interface/stream_info.h"
 #include "scenarios.h"
 #include "test_frames.h"
+#include "theme_fixture.h"
 #include "ui_rig.h"
 #include "umbra/player/ass_parser.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
+#include "umbra/theme/resolver.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
@@ -114,12 +116,12 @@ TEST_P(DesktopUiGoldenTest, ReducedMotionStopsTheChromeFade) {
   if (rig == nullptr) {
     return;
   }
-  EXPECT_GT(StyleOf(rig->ui->Tokens()).fade_us, 0);
-  rig->ui->SetMotion(design_tokens::Motion::kReduced);
-  EXPECT_EQ(StyleOf(rig->ui->Tokens()).fade_us, 0);
-  EXPECT_EQ(StyleOf(rig->ui->Tokens()).spinner_period_us, 0);
-  rig->ui->SetMotion(design_tokens::Motion::kFull);
-  EXPECT_GT(StyleOf(rig->ui->Tokens()).fade_us, 0);
+  EXPECT_GT(rig->ui->CurrentStyle().fade_us, 0);
+  rig->ui->SetReducedMotion(true);
+  EXPECT_EQ(rig->ui->CurrentStyle().fade_us, 0);
+  EXPECT_EQ(rig->ui->CurrentStyle().spinner_period_us, 0);
+  rig->ui->SetReducedMotion(false);
+  EXPECT_GT(rig->ui->CurrentStyle().fade_us, 0);
 }
 
 std::vector<std::uint8_t> ReadCaptionFixture(const std::string& name) {
@@ -441,6 +443,33 @@ TEST_P(DesktopUiGoldenTest, PlayingWithControls) {
 
 TEST_P(DesktopUiGoldenTest, Paused) { RunGolden("paused", testing::Paused); }
 
+RigOptions WithLayout(std::string_view theme, std::string_view layout) {
+  RigOptions options;
+  options.config.theme_layout = testing::ExampleLayout(theme, layout);
+  return options;
+}
+
+TEST_P(DesktopUiGoldenTest, TelevisionLayout) {
+  RunGolden("layout_two_row_tv", testing::Playing,
+            WithLayout("slate", "two_row_tv"));
+}
+
+TEST_P(DesktopUiGoldenTest, InlineLayout) {
+  RigOptions options = WithLayout("thread", "inline");
+  options.config.time_mode = umbra::ui::TimeMode::kSplitRemaining;
+  RunGolden("layout_inline", testing::Playing, options);
+}
+
+TEST_P(DesktopUiGoldenTest, EdgeLayout) {
+  RigOptions options = WithLayout("harbour", "edge");
+  options.config.time_mode = umbra::ui::TimeMode::kRemaining;
+  RunGolden("layout_edge", testing::Playing, options);
+}
+
+TEST_P(DesktopUiGoldenTest, HybridLayout) {
+  RunGolden("layout_hybrid", testing::Playing, WithLayout("harbour", "hybrid"));
+}
+
 TEST_P(DesktopUiGoldenTest, Buffering) {
   RunGolden("buffering", testing::Buffering);
 }
@@ -487,7 +516,7 @@ TEST_P(DesktopUiGoldenTest, MirroredSettingsMenu) {
 
 TEST_P(DesktopUiGoldenTest, HighContrast) {
   RigOptions options;
-  options.ui.context.contrast = design_tokens::Contrast::kHigh;
+  options.ui.contexts.high_contrast = true;
   RunGolden("high_contrast", testing::Focused, options);
 }
 
@@ -513,11 +542,9 @@ TEST_P(DesktopUiGoldenTest, TokenOverrideChangesTheImageWithoutCodeChanges) {
   testing::Playing(base->harness);
   const RgbaImage before = base->Render();
   RigOptions options;
-  const design_tokens::Rgb orange{.red = 1.0, .green = 0.5, .blue = 0.0};
-  design_tokens::Color colour;
-  colour.components = orange;
-  colour.srgb = orange;
-  options.ui.overrides.lux_token_player_sseekbar_splayed = colour;
+  umbra::theme::Selection selection;
+  selection.token_overrides["player.seekbar.played"] = R"("#ff8000")";
+  options.ui.theme = testing::LoadedTheme(selection);
   std::unique_ptr<Rig> changed = MakeRig(options);
   ASSERT_NE(changed, nullptr);
   testing::Playing(changed->harness);
@@ -537,7 +564,7 @@ TEST_P(DesktopUiGoldenTest, TokenOverrideChangesTheImageWithoutCodeChanges) {
 
 TEST_P(DesktopUiGoldenTest, ReducedMotionKeepsTheSpinnerStill) {
   RigOptions options;
-  options.ui.context.motion = design_tokens::Motion::kReduced;
+  options.ui.contexts.reduced_motion = true;
   std::unique_ptr<Rig> rig = MakeRig(options);
   if (rig == nullptr) {
     return;
