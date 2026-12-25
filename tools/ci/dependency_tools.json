@@ -42,5 +42,8 @@
    "provenance": {"none": "The pinned actions/setup-node action downloads the runtime and this repository records no digest for it."}},
   {"tool": "nodejs",
    "advisories": {"none": "No OSV ecosystem records Node.js runtime releases."},
-   "provenance": {"none": "The pinned actions/setup-node action downloads the runtime from the version file and this repository records no digest for it."}}
+   "provenance": {"none": "The pinned actions/setup-node action downloads the runtime from the version file and this repository records no digest for it."}},
+  {"tool": "java-version",
+   "advisories": {"none": "No OSV ecosystem records Temurin or OpenJDK releases."},
+   "provenance": {"none": "The pinned actions/setup-java action downloads the Temurin build and this repository records no digest for it."}}
 ]

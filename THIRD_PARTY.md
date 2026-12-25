@@ -371,7 +371,7 @@ licensed MIT (100), Apache-2.0 (21, mostly TypeScript's per-platform compiler pa
 BSD-3-Clause (3), Python-2.0 (`argparse`) and CC0-1.0 (`mdn-data`); `svg-tags` declares MIT in its legacy
 `licenses` field. MIT-0, Python-2.0 and CC0-1.0 are permissive but outside ADR-0014's automatic list, which
 governs dependencies of Lux's artefacts; they are recorded here for that reason. CI also uses Node.js
-24.22.2 through the pinned `actions/setup-node` action, the runner image's Temurin JDK 21
+24.22.2 and the Temurin 21.0.13+9 JDK through the pinned `actions/setup-node` and `actions/setup-java` actions,
 and Swift from the pinned Xcode on macOS, as runtimes for these checks only.
 
 Doxygen runs only on CI runners and developer machines, as [ADR-0022](docs/adr/0022-documentation-site-and-api-reference.md)

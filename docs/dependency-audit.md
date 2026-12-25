@@ -67,7 +67,7 @@ decision, not a guarantee.
 | mediamtx (MIT) | Live HLS origin fed by FFmpeg for the [live acceptance](testing.md#live-acceptance) job | Continuously released (v1.22.1 from December 2026 pinned) | A Go module graph of 153 modules, built from source on the CI runner only | Keep: continuously improved, and a real segmenting origin is the point of the test |
 | actionlint, typos, lychee, Vale with the Google style | Workflow, spelling, link and prose checks | Continuously released | Pinned release archives | Keep: each is clearly better than an internal checker |
 | Homebrew and Ubuntu packages (CMake, Ninja, NASM, pkg-config, Autotools, X11, Wayland, Vulkan, FFmpeg command-line tools) | Build hosts and test media tools | Distribution maintained | Runner packages | Keep |
-| `actions/*` (checkout, cache, artefacts, setup-node, Pages) and `github/codeql-action` | Workflow plumbing and code scanning | GitHub, continuously released | Pinned by commit | Keep |
+| `actions/*` (checkout, cache, artefacts, setup-node, setup-java, Pages) and `github/codeql-action` | Workflow plumbing and code scanning | GitHub, continuously released | Pinned by commit | Keep |
 | ilammy/msvc-dev-cmd | Loaded the MSVC x64 environment for the two Windows jobs | No tagged releases on its repository page | Pinned by commit; ran third-party code with the workflow token | **Replaced** by [`tools/ci/msvc_env.py`](../tools/ci/msvc_env.py) ([#1351](https://github.com/LuisAhumadaMartens/Lux/issues/1351)) |
 
 The Swift consumer package and the Android bindings have no third-party dependencies, and the repository has no
