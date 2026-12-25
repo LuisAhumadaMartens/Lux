@@ -359,7 +359,13 @@ class DesktopWindow::Impl final
                 std::function<void(std::string_view)> on_error,
                 std::function<void(const std::string&)> open_click_through) {
 #ifdef LUX_DESKTOP_ADS
-    if (ad_call_active_ || !OnControlSequence() || ad_session_) {
+    if (ad_call_active_ || !OnControlSequence()) {
+      return false;
+    }
+    if (ad_session_ && ad_session_->Done()) {
+      ad_session_.reset();
+    }
+    if (ad_session_) {
       return false;
     }
     int width = 0;
