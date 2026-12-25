@@ -171,17 +171,17 @@ export class ThemeLayout {
     }
   }
 
-  fit(root, controls) {
+  fit(root, controls, height) {
     root.removeAttribute("data-tight");
     this.#wrapRows();
-    const folded = this.#crowded(root, controls);
+    const folded = this.#crowded(height, controls);
     if (folded !== this.#folded) {
       this.#folded = folded;
       this.place(this.#section, this.#nodes);
       this.#wrapRows();
     }
     const margin = Number.parseFloat(globalThis.getComputedStyle?.(controls)?.marginTop) || 0;
-    if (controls.offsetHeight + Math.max(margin, this.#heightAbove()) > root.clientHeight) {
+    if (controls.offsetHeight + Math.max(margin, this.#heightAbove()) > height) {
       root.setAttribute("data-tight", "");
     }
   }
@@ -195,14 +195,14 @@ export class ThemeLayout {
     }
   }
 
-  #crowded(root, controls) {
+  #crowded(height, controls) {
     const centre = this.#regions.get("centre");
     if (centre === undefined || this.#section === null) {
       return false;
     }
     const heights = centreNames(this.#section).map((name) => this.#nodes.get(name)?.offsetHeight ?? 0);
     return crowdsCentre({
-      height: root.clientHeight,
+      height,
       band: controls.offsetHeight,
       centre: Math.max(0, ...heights),
       above: this.#heightAbove(),

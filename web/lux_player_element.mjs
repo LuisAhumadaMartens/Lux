@@ -2181,10 +2181,15 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const focused = this.#root.getRootNode().activeElement;
-    this.#themeLayout.fit(this.#root, this.#parts.controls);
+    this.#themeLayout.fit(this.#root, this.#parts.controls, this.#visibleHeight());
     if (focused !== null && focused !== undefined && focused.isConnected && focused !== this.#root.getRootNode().activeElement) {
       focused.focus({ preventScroll: true });
     }
+  }
+
+  #visibleHeight() {
+    const clipped = this.#frame.hasAttribute("data-sized") && !this.#frame.hasAttribute("data-fullscreen");
+    return clipped ? Math.min(this.#root.clientHeight, this.clientHeight) : this.#root.clientHeight;
   }
 
   #observeLayout() {
@@ -2193,7 +2198,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#layoutObserver?.disconnect();
     this.#layoutObserver = new globalThis.ResizeObserver(() => this.#scheduleFit());
-    for (const node of [this.#parts.controls, this.#root, this.#parts.time, this.#parts.timeSecondary,
+    for (const node of [this, this.#parts.controls, this.#root, this.#parts.time, this.#parts.timeSecondary,
       this.#parts.statsButton, this.#parts.pipButton]) {
       this.#layoutObserver.observe(node);
     }
