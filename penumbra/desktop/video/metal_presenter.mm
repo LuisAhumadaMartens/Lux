@@ -26,6 +26,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -35,6 +36,7 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
+#include "penumbra/desktop/video/ambient_filter.h"
 #include "penumbra/desktop/video/color_conversion.h"
 #include "penumbra/desktop/video/core_video_surface.h"
 #include "penumbra/desktop/video/overlay_frame.h"
@@ -734,6 +736,8 @@ class MetalPresenter::Impl {
   absl::StatusOr<RgbaImage> ReadbackTarget();
   absl::StatusOr<std::shared_ptr<const GpuSurfaceHandle>> CreateTestSurface(
       const DecodedVideoFrame& frame);
+  absl::StatusOr<RgbaImage> FilterImage(const RgbaImage& input,
+                                        std::span<const AmbientFilterPass> passes);
 
   [[nodiscard]] std::shared_ptr<MetalResourceCounters> Counters() const { return counters_; }
   [[nodiscard]] PixelSize TargetPixels() const { return published_target_.Load(); }
@@ -793,6 +797,12 @@ class MetalPresenter::Impl {
   absl::Status EncodeAmbientSample(id<MTLCommandBuffer> commands, const PresentRequest& request,
                                    const AmbientDraw& ambient);
   void ReleaseAmbient();
+  absl::StatusOr<std::shared_ptr<TextureRef>> MakeAmbientTexture(PixelSize size);
+  absl::StatusOr<id<MTLTexture>> ScratchTexture(size_t index, PixelSize size);
+  absl::Status EnsureFilterPipeline();
+  absl::Status EncodeAmbientFilter(id<MTLCommandBuffer> commands, id<MTLTexture> source,
+                                   id<MTLTexture> destination,
+                                   std::span<const AmbientFilterPass> passes);
   PixelRect EncodeVideoPass(id<MTLCommandBuffer> commands, id<MTLTexture> target,
                             const PresentRequest& request, const OverlayFrame& overlay,
                             const AmbientDraw& ambient);
@@ -818,6 +828,9 @@ class MetalPresenter::Impl {
   AmbientFill ambient_;
   std::array<std::shared_ptr<TextureRef>, kAmbientSlotCount> ambient_slots_;
   PixelSize ambient_size_;
+  std::array<std::shared_ptr<TextureRef>, kAmbientMaxFilterPasses> ambient_scratch_;
+  std::shared_ptr<LibraryRef> filter_library_;
+  std::shared_ptr<PipelineRef> filter_pipeline_;
   std::shared_ptr<MetalResourceCounters> counters_ = std::make_shared<MetalResourceCounters>();
   std::shared_ptr<FlightGate> gate_ = std::make_shared<FlightGate>();
   id<MTLDevice> device_ = nil;
@@ -899,6 +912,8 @@ MetalPresenter::Impl::~Impl() {
     overlay_.reset();
     backdrop_.reset();
     ReleaseAmbient();
+    filter_pipeline_.reset();
+    filter_library_.reset();
     layer_ = nil;
     if (metal_view_ != nullptr) {
       SDL_Metal_DestroyView(metal_view_);
@@ -1638,7 +1653,171 @@ void MetalPresenter::Impl::ReleaseAmbient() {
   for (std::shared_ptr<TextureRef>& slot : ambient_slots_) {
     slot.reset();
   }
+  for (std::shared_ptr<TextureRef>& scratch : ambient_scratch_) {
+    scratch.reset();
+  }
   ambient_size_ = PixelSize{};
+}
+
+absl::StatusOr<std::shared_ptr<TextureRef>> MetalPresenter::Impl::MakeAmbientTexture(
+    PixelSize size) {
+  MTLTextureDescriptor* const descriptor =
+      [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:target_format_
+                                                         width:static_cast<NSUInteger>(size.width)
+                                                        height:static_cast<NSUInteger>(size.height)
+                                                     mipmapped:NO];
+  descriptor.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+  descriptor.storageMode = MTLStorageModePrivate;
+  id<MTLTexture> const texture = [device_ newTextureWithDescriptor:descriptor];
+  if (texture == nil) {
+    return absl::UnavailableError("newTextureWithDescriptor failed (ambient)");
+  }
+  return std::make_shared<TextureRef>(texture, counters_, &MetalResourceCounters::textures);
+}
+
+absl::StatusOr<id<MTLTexture>> MetalPresenter::Impl::ScratchTexture(size_t index, PixelSize size) {
+  std::shared_ptr<TextureRef>& scratch = ambient_scratch_.at(index);
+  if (scratch == nullptr || scratch->Get().width != static_cast<NSUInteger>(size.width) ||
+      scratch->Get().height != static_cast<NSUInteger>(size.height)) {
+    absl::StatusOr<std::shared_ptr<TextureRef>> texture = MakeAmbientTexture(size);
+    if (!texture.ok()) {
+      return texture.status();
+    }
+    scratch = *std::move(texture);
+  }
+  return scratch->Get();
+}
+
+absl::Status MetalPresenter::Impl::EnsureFilterPipeline() {
+  if (filter_pipeline_ != nullptr) {
+    return absl::OkStatus();
+  }
+  absl::StatusOr<std::shared_ptr<LibraryRef>> library =
+      CompileLibrary(AmbientFilterFragmentShader());
+  if (!library.ok()) {
+    return library.status();
+  }
+  absl::StatusOr<std::shared_ptr<PipelineRef>> pipeline = CreatePipeline(**library);
+  if (!pipeline.ok()) {
+    return pipeline.status();
+  }
+  filter_library_ = *std::move(library);
+  filter_pipeline_ = *std::move(pipeline);
+  return absl::OkStatus();
+}
+
+absl::Status MetalPresenter::Impl::EncodeAmbientFilter(id<MTLCommandBuffer> commands,
+                                                       id<MTLTexture> source,
+                                                       id<MTLTexture> destination,
+                                                       std::span<const AmbientFilterPass> passes) {
+  if (passes.empty() || passes.size() >= kAmbientMaxFilterPasses) {
+    return absl::InternalError("The ambient filter plan has an unusable length");
+  }
+  if (absl::Status status = EnsureFilterPipeline(); !status.ok()) {
+    return status;
+  }
+  id<MTLTexture> input = source;
+  for (size_t index = 0; index < passes.size(); ++index) {
+    const AmbientFilterPass& step = passes[index];
+    id<MTLTexture> output = destination;
+    if (index + 1 < passes.size()) {
+      absl::StatusOr<id<MTLTexture>> scratch = ScratchTexture(index + 1, step.size);
+      if (!scratch.ok()) {
+        return scratch.status();
+      }
+      output = *scratch;
+    }
+    MTLRenderPassDescriptor* const pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture = output;
+    pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+    id<MTLRenderCommandEncoder> const encoder = [commands renderCommandEncoderWithDescriptor:pass];
+    if (encoder == nil) {
+      return absl::UnavailableError("The Metal queue returned no ambient filter encoder");
+    }
+    [encoder setRenderPipelineState:filter_pipeline_->Get()];
+    [encoder setFragmentTexture:input atIndex:0];
+    [encoder setFragmentSamplerState:chroma_sampler_->Get() atIndex:0];
+    [encoder setFragmentBytes:&step.uniforms length:sizeof(step.uniforms) atIndex:0];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [encoder endEncoding];
+    input = output;
+  }
+  return absl::OkStatus();
+}
+
+absl::StatusOr<RgbaImage> MetalPresenter::Impl::FilterImage(
+    const RgbaImage& input, std::span<const AmbientFilterPass> passes) {
+  const size_t byte_count = static_cast<size_t>(input.size.width) *
+                            static_cast<size_t>(input.size.height) * kRgbaBytesPerPixel;
+  if (input.size.width <= 0 || input.size.height <= 0 || input.pixels.size() != byte_count ||
+      passes.empty() || target_format_ != kOffscreenFormat) {
+    return absl::InvalidArgumentError("Filtering needs an offscreen presenter, pixels and passes");
+  }
+  const size_t row_bytes = static_cast<size_t>(input.size.width) * kRgbaBytesPerPixel;
+  const PixelSize size = passes.back().size;
+  const size_t output_row_bytes = static_cast<size_t>(size.width) * kRgbaBytesPerPixel;
+  const size_t output_bytes = output_row_bytes * static_cast<size_t>(size.height);
+  @autoreleasepool {
+    MTLTextureDescriptor* const descriptor = [MTLTextureDescriptor
+        texture2DDescriptorWithPixelFormat:kOffscreenFormat
+                                     width:static_cast<NSUInteger>(input.size.width)
+                                    height:static_cast<NSUInteger>(input.size.height)
+                                 mipmapped:NO];
+    descriptor.usage = MTLTextureUsageShaderRead;
+    descriptor.storageMode = MTLStorageModeShared;
+    id<MTLTexture> const raw_source = [device_ newTextureWithDescriptor:descriptor];
+    id<MTLBuffer> const raw_output = [device_ newBufferWithLength:output_bytes
+                                                          options:MTLResourceStorageModeShared];
+    if (raw_source == nil || raw_output == nil) {
+      return absl::UnavailableError("The Metal device could not allocate the filter images");
+    }
+    const TextureRef source(raw_source, counters_, &MetalResourceCounters::textures);
+    const BufferRef output(raw_output, counters_, &MetalResourceCounters::buffers);
+    [source.Get() replaceRegion:MTLRegionMake2D(0, 0, static_cast<NSUInteger>(input.size.width),
+                                                static_cast<NSUInteger>(input.size.height))
+                    mipmapLevel:0
+                      withBytes:input.pixels.data()
+                    bytesPerRow:row_bytes];
+    absl::StatusOr<std::shared_ptr<TextureRef>> destination = MakeAmbientTexture(size);
+    if (!destination.ok()) {
+      return destination.status();
+    }
+    id<MTLCommandBuffer> const commands = [queue_ commandBuffer];
+    if (commands == nil) {
+      return absl::UnavailableError("The Metal queue returned no command buffer");
+    }
+    if (absl::Status status =
+            EncodeAmbientFilter(commands, source.Get(), (*destination)->Get(), passes);
+        !status.ok()) {
+      return status;
+    }
+    id<MTLBlitCommandEncoder> const blit = [commands blitCommandEncoder];
+    if (blit == nil) {
+      return absl::UnavailableError("The Metal queue returned no blit encoder");
+    }
+    [blit copyFromTexture:(*destination)->Get()
+                     sourceSlice:0
+                     sourceLevel:0
+                    sourceOrigin:MTLOriginMake(0, 0, 0)
+                      sourceSize:MTLSizeMake(static_cast<NSUInteger>(size.width),
+                                             static_cast<NSUInteger>(size.height), 1)
+                        toBuffer:output.Get()
+               destinationOffset:0
+          destinationBytesPerRow:output_row_bytes
+        destinationBytesPerImage:output_bytes];
+    [blit endEncoding];
+    [commands commit];
+    [commands waitUntilCompleted];
+    if (commands.status != MTLCommandBufferStatusCompleted) {
+      return MetalError("Filter command buffer", commands.error);
+    }
+    RgbaImage image;
+    image.size = size;
+    image.pixels.resize(output_bytes);
+    std::memcpy(image.pixels.data(), output.Get().contents, output_bytes);
+    return image;
+  }
 }
 
 absl::Status MetalPresenter::Impl::EncodeAmbientSample(id<MTLCommandBuffer> commands,
@@ -1651,18 +1830,22 @@ absl::Status MetalPresenter::Impl::EncodeAmbientSample(id<MTLCommandBuffer> comm
   }
   std::shared_ptr<TextureRef>& slot = ambient_slots_.at(*ambient.plan.sample);
   if (slot == nullptr) {
-    MTLTextureDescriptor* const descriptor = [MTLTextureDescriptor
-        texture2DDescriptorWithPixelFormat:target_format_
-                                     width:static_cast<NSUInteger>(working.width)
-                                    height:static_cast<NSUInteger>(working.height)
-                                 mipmapped:NO];
-    descriptor.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
-    descriptor.storageMode = MTLStorageModePrivate;
-    id<MTLTexture> const texture = [device_ newTextureWithDescriptor:descriptor];
-    if (texture == nil) {
-      return absl::UnavailableError("newTextureWithDescriptor failed (ambient)");
+    absl::StatusOr<std::shared_ptr<TextureRef>> texture = MakeAmbientTexture(working);
+    if (!texture.ok()) {
+      return texture.status();
     }
-    slot = std::make_shared<TextureRef>(texture, counters_, &MetalResourceCounters::textures);
+    slot = *std::move(texture);
+  }
+  const std::vector<AmbientFilterPass> filter =
+      PlanAmbientFilter(request.fill.filter, request.fill.colour, working,
+                        PixelSize{.width = ambient.box.width, .height = ambient.box.height});
+  id<MTLTexture> sampled = slot->Get();
+  if (!filter.empty()) {
+    absl::StatusOr<id<MTLTexture>> scratch = ScratchTexture(0, working);
+    if (!scratch.ok()) {
+      return scratch.status();
+    }
+    sampled = *scratch;
   }
   const std::optional<ConversionParams> params = ComputeConversionParams(
       current_->format, current_->color, current_->size.width, current_->size.height);
@@ -1676,7 +1859,7 @@ absl::Status MetalPresenter::Impl::EncodeAmbientSample(id<MTLCommandBuffer> comm
                                     request.tone_mapping, kReferenceWhiteNits);
   }
   MTLRenderPassDescriptor* const pass = [MTLRenderPassDescriptor renderPassDescriptor];
-  pass.colorAttachments[0].texture = slot->Get();
+  pass.colorAttachments[0].texture = sampled;
   pass.colorAttachments[0].loadAction = MTLLoadActionClear;
   pass.colorAttachments[0].storeAction = MTLStoreActionStore;
   id<MTLRenderCommandEncoder> const encoder = [commands renderCommandEncoderWithDescriptor:pass];
@@ -1690,7 +1873,10 @@ absl::Status MetalPresenter::Impl::EncodeAmbientSample(id<MTLCommandBuffer> comm
     DrawVideo(encoder, *current_, *params, tone_map, placement, working);
   }
   [encoder endEncoding];
-  return absl::OkStatus();
+  if (filter.empty()) {
+    return absl::OkStatus();
+  }
+  return EncodeAmbientFilter(commands, sampled, slot->Get(), filter);
 }
 
 MetalPresenter::Impl::AmbientDraw MetalPresenter::Impl::PrepareAmbient(
@@ -1709,6 +1895,8 @@ MetalPresenter::Impl::AmbientDraw MetalPresenter::Impl::PrepareAmbient(
   }
   presentation.content_frame_rate = content_frame_rate_;
   presentation.box = found.exposed;
+  presentation.filter = request.fill.filter;
+  presentation.colour = request.fill.colour;
   AmbientDraw ambient{.plan = ambient_.Advance(presentation), .box = found.box};
   if (!ambient.plan.over.has_value()) {
     ReleaseAmbient();
@@ -2144,6 +2332,11 @@ absl::StatusOr<RgbaImage> MetalPresenter::ReadbackTarget() { return impl_->Readb
 absl::StatusOr<std::shared_ptr<const GpuSurfaceHandle>> MetalPresenter::CreateTestSurface(
     const DecodedVideoFrame& frame) {
   return impl_->CreateTestSurface(frame);
+}
+
+absl::StatusOr<RgbaImage> MetalPresenter::FilterImage(const RgbaImage& input,
+                                                      std::span<const AmbientFilterPass> passes) {
+  return impl_->FilterImage(input, passes);
 }
 
 std::shared_ptr<MetalResourceCounters> MetalPresenter::Counters() const {

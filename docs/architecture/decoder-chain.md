@@ -76,15 +76,18 @@ out. `EndOfStream` is sent to the decoder after the queued samples.
 A corrupted sample after the first output (`kDataLoss` with a `kTransient` hint) is counted in
 `DecoderChainStats::corrupted` and never causes a fallback.
 
-When no candidate remains, `Create` returns, and a running chain reports as `PortError` with `kFatal`: `kInternal`
-(`DecoderInitializationFailed`, 4003) if a candidate ran or failed to create, or `kUnimplemented`
-(`CodecUnsupported`, 4001) if every candidate refused the configuration. Umbra maps these to the catalogue. Every
-move is reported to `DecoderChainObserver::OnFallback` with the previous and the next decoder, the reason
-(`FallbackReason`) and the cause. Umbra turns it into `DecoderFallback` (4002, degraded) and then asks for
-capabilities again.
+When no candidate remains, `Create` returns, and a running chain reports as `PortError` with `kFatal`, a status that
+follows the last candidate's failure. If that candidate refused the stream with `kUnimplemented`, at creation or at
+a later frame (for example a pixel format it cannot describe), the status is `kUnimplemented` and the category
+`kCapability`, which Umbra reports as `CodecUnsupported` (4001). Any other failure is `kInternal` with category
+`kDecode`: Umbra reports `DecoderInitializationFailed` (4003) when creation fails and `MediaCorrupt` (3001) when a
+running chain fails. Every move is reported to `DecoderChainObserver::OnFallback` with the previous and the next
+decoder, the reason (`FallbackReason`) and the cause. Umbra turns it into `DecoderFallback` (4002, degraded) and
+then asks for capabilities again.
 
-With `fallback_enabled` false the first failure is reported as an error (at creation, or as `kFatal`) and the chain
-never moves on. Tests that compare golden hashes use this together with `prefer_hardware` set to `never`.
+With `fallback_enabled` false the first failure is reported as an error (at creation, or as `kFatal`, with the same
+refusal rule) and the chain never moves on. Tests that compare golden hashes use this together with
+`prefer_hardware` set to `never`.
 
 Secure streams: `require_secure` removes every non-secure candidate before the chain starts, so no fallback path
 reaches a non-secure decoder.
