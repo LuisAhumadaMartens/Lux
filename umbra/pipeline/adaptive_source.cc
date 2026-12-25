@@ -2137,6 +2137,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         update.presentation->type == manifest::PresentationType::kDynamic;
     const std::shared_ptr<const manifest::Presentation> presentation =
         update.presentation;
+    const std::string manifest_url = update.manifest_url;
     auto apply = [weak = weak_from_this(), update = std::move(update),
                   is_dynamic](absl::StatusOr<absl::Duration> offset) mutable {
       const std::shared_ptr<Impl> owner = weak.lock();
@@ -2172,7 +2173,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     manifest::ResolveDashUtcOffset(
         *presentation, config_.transport, config_.runner, wall_clock,
         config_.dash_default_utc_timing_url, SelectedClockSource(),
-        config_.manifest_url, std::move(apply), config_.fetch.connect_timeout);
+        manifest_url, std::move(apply), config_.fetch.connect_timeout);
   }
 
   void Request(penumbra::SeekTicket ticket, uint32_t track_id,

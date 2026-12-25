@@ -271,6 +271,7 @@ struct DashUtcTiming {
 
 struct DashPresentationExtension {
   std::vector<std::string> profiles;
+  std::vector<std::string> base_urls;
   std::vector<std::string> locations;
   std::vector<std::string> patch_locations;
   std::vector<DashUtcTiming> utc_timings;

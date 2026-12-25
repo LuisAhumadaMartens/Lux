@@ -275,6 +275,123 @@ TEST(DashUtcTimingTest, TheManifestChoiceSkipsTheConfiguredFallback) {
   EXPECT_EQ(*result, absl::ZeroDuration());
 }
 
+std::vector<std::string> RequestedTimingUrls(const Presentation& presentation,
+                                             const std::string& manifest_url) {
+  base::TestTaskEnvironment environment;
+  auto transport = std::make_shared<FakeHttpTransport>();
+  ResolveDashUtcOffset(
+      presentation, transport,
+      environment.CreateSequencedTaskRunner(base::TaskPriority::kControl),
+      [] { return kLocalNow; }, {}, DashUtcSource::kAuto, manifest_url,
+      [](const absl::StatusOr<absl::Duration>&) {});
+  RunUntilIdle(environment);
+  std::vector<std::string> urls;
+  for (std::size_t index = 0; index < transport->Requests().size(); ++index) {
+    urls.push_back(transport->Requests()[index]->request.url);
+    transport->Fail(index, absl::UnavailableError("offline"));
+    RunUntilIdle(environment);
+  }
+  return urls;
+}
+
+TEST(DashUtcTimingTest, RelativeUrlsResolveAgainstTheManifestUrl) {
+  struct Case {
+    std::string value;
+    std::string requested;
+  };
+  const std::vector<Case> cases = {
+      {"time", "https://cdn.example/live/a/time"},
+      {"/time", "https://cdn.example/time"},
+      {"../time?iso", "https://cdn.example/live/time?iso"},
+      {"?iso", "https://cdn.example/live/a/stream.mpd?iso"},
+      {"//time.example/utc", "https://time.example/utc"},
+      {"/time?from=https://other.example",
+       "https://cdn.example/time?from=https://other.example"},
+      {"http://time.example/a/../utc", "http://time.example/a/../utc"},
+  };
+  for (const char* scheme :
+       {"urn:mpeg:dash:utc:http-xsdate:2014", "urn:mpeg:dash:utc:http-iso:2014",
+        "urn:mpeg:dash:utc:http-ntp:2014",
+        "urn:mpeg:dash:utc:http-head:2014"}) {
+    for (const Case& test_case : cases) {
+      SCOPED_TRACE(std::string(scheme) + " " + test_case.value);
+      EXPECT_EQ(
+          RequestedTimingUrls(TimingPresentation(scheme, test_case.value),
+                              "https://cdn.example/live/a/stream.mpd?token=1"),
+          std::vector<std::string>{test_case.requested});
+    }
+  }
+}
+
+TEST(DashUtcTimingTest, RelativeUrlsResolveAgainstTheMpdBaseUrl) {
+  struct Case {
+    std::string base_url;
+    std::string requested;
+  };
+  const std::vector<Case> cases = {
+      {"https://media.example/dash/", "https://media.example/dash/time"},
+      {"clock/", "https://cdn.example/live/clock/time"},
+      {"/clock/", "https://cdn.example/clock/time"},
+  };
+  for (const char* type : {"static", "dynamic"}) {
+    for (const Case& test_case : cases) {
+      SCOPED_TRACE(std::string(type) + " " + test_case.base_url);
+      const std::string mpd =
+          std::string("<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' type='") +
+          type +
+          "' availabilityStartTime='1970-01-01T00:00:00Z' "
+          "mediaPresentationDuration='PT8S' minBufferTime='PT2S' "
+          "minimumUpdatePeriod='PT2S'><BaseURL>" +
+          test_case.base_url +
+          "</BaseURL><Period start='PT0S' duration='PT8S'>"
+          "<AdaptationSet contentType='video' mimeType='video/mp4'>"
+          "<SegmentTemplate duration='2' media='$Number$.m4s'/>"
+          "<Representation id='v' bandwidth='1' codecs='avc1.64001e'/>"
+          "</AdaptationSet></Period><UTCTiming "
+          "schemeIdUri='urn:mpeg:dash:utc:http-iso:2014' value='time'/></MPD>";
+      const auto presentation =
+          ParseDashMpd(mpd, "https://cdn.example/live/stream.mpd");
+      ASSERT_TRUE(presentation.ok()) << presentation.status();
+      EXPECT_EQ(RequestedTimingUrls(*presentation,
+                                    "https://cdn.example/live/stream.mpd"),
+                std::vector<std::string>{test_case.requested});
+    }
+  }
+}
+
+TEST(DashUtcTimingTest, AUrlListIsTriedInOrder) {
+  EXPECT_EQ(
+      RequestedTimingUrls(
+          TimingPresentation("urn:mpeg:dash:utc:http-iso:2014",
+                             " https://one.example/utc\n\t/two  three\r\n"),
+          "https://cdn.example/live/stream.mpd"),
+      (std::vector<std::string>{"https://one.example/utc",
+                                "https://cdn.example/two",
+                                "https://cdn.example/live/three"}));
+}
+
+TEST(DashUtcTimingTest, ALongUrlListIsCutShort) {
+  std::string value;
+  for (int index = 0; index < 1000; ++index) {
+    value += "time ";
+  }
+  EXPECT_EQ(RequestedTimingUrls(
+                TimingPresentation("urn:mpeg:dash:utc:http-iso:2014", value),
+                "https://cdn.example/live/stream.mpd")
+                .size(),
+            16U);
+}
+
+TEST(DashUtcTimingTest, AnUnusableManifestUrlLeavesTheValueUnchanged) {
+  for (const char* manifest_url : {"", "streams/live.mpd"}) {
+    SCOPED_TRACE(manifest_url);
+    EXPECT_EQ(RequestedTimingUrls(
+                  TimingPresentation("urn:mpeg:dash:utc:http-iso:2014", "time"),
+                  manifest_url),
+              std::vector<std::string>{"time"});
+  }
+}
+
 TEST(DashUtcTimingTest, TheHttpDateChoiceReadsTheDateOfTheManifestUrl) {
   base::TestTaskEnvironment environment;
   auto transport = std::make_shared<FakeHttpTransport>();
