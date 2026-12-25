@@ -131,6 +131,18 @@ its plugin creates no tasks with the Kotlin support built into Android Gradle Pl
 `cat.lux.settings` package is left out: the schema's alias and removal rules already govern settings keys, and each
 new setting would otherwise change the dump.
 
+## API coverage
+
+[Kotlin binding coverage](../api/kotlin/bindings-coverage.md) records how each public player declaration, event,
+type and C ABI function is reached from Kotlin, or why it is not. `tools/android/kotlin_coverage.py` generates it
+and checks it against the C++ headers, the JNI sources and the recorded public API. The `kotlin_bindings_coverage_test`
+CTest and the Android tooling tests fail when something new is neither bound nor excluded, when a named Kotlin member
+is missing, or when the report is out of date. After adding the binding or the exclusion, regenerate the report:
+
+```sh
+python3 tools/android/kotlin_coverage.py --output
+```
+
 ## Tests
 
 The JVM tests in `core/src/test` drive the player through fake bindings and a fake looper, including a Java caller.
