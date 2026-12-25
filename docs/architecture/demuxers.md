@@ -42,7 +42,9 @@ seek state, including any range probes it still needs to make.
 The progressive source lists every audio and video stream of the file in `audioTracks` and `videoTracks`, in the
 order the demuxer announces them, with the stream's track number as the identifier. It plays the first audio and
 the first video stream, which are the enabled and the selected track, and drops the samples of the others.
-Selecting another track is refused.
+Selecting another track reads the file again for that stream, as [track switching](track-switching.md#progressive-sources)
+describes. A selection is refused when the port cannot decode the stream, or cannot change to it in place and the
+source cannot be read again.
 
 ### Step results
 
