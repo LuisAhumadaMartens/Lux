@@ -32,6 +32,7 @@ struct PreferredRatio {
 void LatchPicture(UiState& state, const PictureGeometry& geometry,
                   bool new_period);
 void ClearPicture(UiState& state);
+void ExpireAdPicture(UiState& state);
 void ClearAdPicture(UiState& state);
 
 }

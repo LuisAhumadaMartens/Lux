@@ -20,6 +20,7 @@
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
 
 namespace umbra::theme {
 
@@ -137,7 +138,9 @@ struct Variants {
       settings.push_back(ProjectThemeSettings(theme));
     }
     const SectionBodies projected = ProjectTheme(theme);
-    for (const std::string& body : std::views::drop(projected, 1)) {
+    for (const std::string& body : projected |
+                                       std::views::take(kResolvedSectionCount) |
+                                       std::views::drop(1)) {
       if (body.size() > kMaxCompiledBodyBytes) {
         Report(diagnostics, Severity::kError, "theme.compile.size",
                "theme.json", "", "a compiled section is larger than the limit");
@@ -208,7 +211,8 @@ std::optional<size_t> Combinations(const OptionDeclarations& declared) {
 }
 
 std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
-                                        std::vector<Diagnostic>& diagnostics) {
+                                        std::vector<Diagnostic>& diagnostics,
+                                        const ThemeFonts& fonts) {
   const OptionDeclarations declared = resolver.Options();
   const std::optional<size_t> combinations = Combinations(declared);
   if (!combinations.has_value()) {
@@ -228,6 +232,13 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
            "a compiled theme needs between one and " +
                std::to_string(kMaxCompiledAxisValues) +
                " schemes and densities");
+    return std::nullopt;
+  }
+  const std::string font_body =
+      fonts.families.empty() ? std::string() : ProjectFonts(fonts);
+  if (font_body.size() > kMaxCompiledBodyBytes) {
+    Report(diagnostics, Severity::kError, "theme.compile.size", "theme.json",
+           "/fonts", "the compiled fonts are larger than the limit");
     return std::nullopt;
   }
   const std::vector<Contexts> contexts = CompiledContexts(schemes, densities);
@@ -253,7 +264,7 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
   std::string output(kCompiledMagic);
   AppendNumber(output, kCompiledFormat);
   AppendNumber(output, static_cast<size_t>(kProjectionSchema));
-  AppendNumber(output, kThemeSectionCount);
+  AppendNumber(output, kResolvedSectionCount);
   AppendText(output, id);
   AppendNumber(output, declared.size());
   for (const auto& [name, option] : declared) {
@@ -281,6 +292,9 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
   AppendNumber(output, variants.bodies.size() / kCompiledSectionCount);
   for (const size_t body : variants.bodies) {
     AppendNumber(output, body);
+  }
+  if (!font_body.empty()) {
+    AppendText(output, font_body);
   }
   return output;
 }
