@@ -151,7 +151,7 @@ struct LuxUITimeView: View {
             in: RoundedRectangle(cornerRadius: theme.buttonRadius))
         .opacity(shown.isEmpty ? 0 : 1)
         Group {
-            if model.viewModel.progress.timeToggle {
+            if model.viewModel.progress.timeToggle, !LuxUIPlatform.isTelevision {
                 Button {
                     model.send(.cycleTimeMode)
                 } label: {

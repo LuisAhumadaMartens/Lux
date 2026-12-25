@@ -209,12 +209,28 @@ public struct LuxUILayoutItem: Sendable, Equatable, Decodable {
         case item, grow, slot, controls
     }
 
+    init(item: String, grow: Bool, slot: String? = nil, controls: [String] = []) {
+        self.item = item
+        self.grow = grow
+        self.slot = slot
+        self.controls = controls
+    }
+
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         item = try container.decode(String.self, forKey: .item)
         grow = try container.decodeIfPresent(Bool.self, forKey: .grow) ?? false
         slot = try container.decodeIfPresent(String.self, forKey: .slot)
         controls = try container.decodeIfPresent([String].self, forKey: .controls) ?? []
+    }
+}
+
+extension [LuxUILayoutItem] {
+    var progressLines: [[LuxUILayoutItem]] {
+        let progress = filter { $0.item == "progress" }
+        guard !progress.isEmpty, progress.count < count else { return [self] }
+        let others = map { $0.item == "progress" ? LuxUILayoutItem(item: "spacer", grow: true) : $0 }
+        return [progress, others]
     }
 }
 

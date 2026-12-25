@@ -115,6 +115,17 @@ in the headless UI and match the D-pad model on Google TV.
   `@FocusState` mirrors `focus.target` in both directions: the machine's choice moves the system focus, and a focus
   change from the focus engine is sent back as `focus(controlID:)`. Controls that are hidden or disabled never take
   focus.
+- On Apple TV, `LuxUI` asks for the theme's `tv` layout and `LuxPlayerControls` uses the television density unless
+  the app passes another. The player fills the window the app gives it, and tvOS never rotates.
+- The focused control takes the theme's `player.button.background.focus` and `player.button.foreground.focus` colours
+  and a ring in `player.focus.ring`, with a band of `color.surface.base` on each side. Theme validation holds the ring
+  at 3:1 against that surface, so the ring stays visible over any picture or scrim. The ring is half of
+  `spacing.tight` wide, at least 2 points. Menu rows take the same ring inside their bounds.
+- The progress bar always has its own line. A theme that puts it in one row with buttons is drawn with the bar above
+  that row, which is where the focus graph has it. Otherwise left and right on the bar would seek and move focus at
+  once.
+- The time readout is not a button on Apple TV, so it is never a focus stop outside the graph. Changing the time mode
+  there is not offered.
 - The system focus engine moves focus between controls. Only the scrubber also passes left and right to the machine,
   because there they seek. The volume control leaves them to the focus engine: if the machine handled the same press,
   focus would sometimes move twice and skip the next control.
@@ -134,11 +145,16 @@ in the headless UI and match the D-pad model on Google TV.
 
 The commit delay and the scheduler are injectable, so the tests drive them without sleeping. The package tests
 exercise the remote controller and the headless machine. On Apple TV simulators, the `LuxRemote` Xcode scheme uses
-[XCUIRemote](https://developer.apple.com/documentation/xcuiautomation/xcuiremote) to traverse the idle control
-row in both directions. It checks that directional input skips unavailable controls and keeps focus on visible,
-enabled controls at the edges of the row, and crosses the volume control repeatedly. A second test verifies that three
-presses of Back close Settings, hide the controls, and return to the host. The Apple workflow publishes both cases in `Remote.xcresult` and
-`remote-junit.xml`.
+[XCUIRemote](https://developer.apple.com/documentation/xcuiautomation/xcuiremote) to traverse the default theme's
+`tv` layout. With nothing loaded it checks that directional input skips unavailable controls, keeps focus on visible,
+enabled controls at the edges of the row, and crosses the volume control repeatedly. With a clip served by the test
+runner it visits every control in focus-graph order, moves up to the progress bar and back, and attaches screenshots
+with the focus ring. A third test verifies that three presses of Back close Settings, hide the controls, and return to
+the host. The Apple workflow publishes the cases in `Remote.xcresult` and `remote-junit.xml`.
+
+`LuxThemeFocusTests` checks, for every official theme, that the lines drawn on the television follow the focus graph
+and that the ring keeps 3:1 against the surfaces in the dark, light and high-contrast palettes, and it reads the ring's
+pixels.
 
 To repeat the UI test after packaging the tvOS simulator slice, run the following from the repository root.
 

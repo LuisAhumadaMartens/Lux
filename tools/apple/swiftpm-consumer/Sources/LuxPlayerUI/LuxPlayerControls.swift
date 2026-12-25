@@ -20,7 +20,7 @@ public struct LuxPlayerControls: View {
     public init(
         model: LuxUIModel,
         icons: LuxUIIcons? = nil,
-        density: DesignTokens.Density = .phone,
+        density: DesignTokens.Density = .platformDefault,
         overrides: DesignTokens.Overrides = DesignTokens.Overrides(),
         remote: LuxRemoteController? = nil,
         font: String? = nil,
@@ -211,11 +211,12 @@ struct LuxUIControlView: View {
                         minHeight: max(minimumTarget, theme.targetMinimum))
                     .foregroundStyle(foreground)
                     .background(
-                        theme.buttonBackground(enabled: control.enabled, pressed: control.pressed == true),
+                        theme.buttonBackground(
+                            enabled: control.enabled, pressed: control.pressed == true, focused: isFocused),
                         in: RoundedRectangle(cornerRadius: theme.buttonRadius))
                     .opacity(control.enabled ? 1 : theme.disabledOpacity)
             }
-            .buttonStyle(.plain)
+            .modifier(LuxUIControlButtonStyle(theme: theme))
             .disabled(!control.enabled)
             .modifier(LuxUIFocusBinding(focus: focus, name: control.isFocusTarget ? control.name : nil))
             .accessibilityLabel(label)
@@ -224,8 +225,12 @@ struct LuxUIControlView: View {
         }
     }
 
+    private var isFocused: Bool {
+        LuxUIPlatform.isTelevision && focus.wrappedValue == control.name
+    }
+
     private var foreground: Color {
-        theme.buttonForeground(enabled: control.enabled, pressed: control.pressed == true)
+        theme.buttonForeground(enabled: control.enabled, pressed: control.pressed == true, focused: isFocused)
     }
 
     private var themeIcon: LuxUIThemeDrawing? {
@@ -288,6 +293,9 @@ struct LuxUISlider: View {
         .disabled(!control.enabled)
         .modifier(LuxUISliderRemote(remote: remote, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek))
         .modifier(LuxUIFocusBinding(focus: focus, name: control.isFocusTarget ? control.name : nil))
+        .modifier(
+            LuxUIFocusIndicator(
+                isFocused: LuxUIPlatform.isTelevision && focus.wrappedValue == control.name, theme: theme))
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityValue(accessibilityValue)
@@ -363,6 +371,7 @@ struct LuxUIMenuView: View {
         VStack(alignment: .leading, spacing: 0) {
             if !menu.path.isEmpty {
                 Button(model.messages.string(for: "control.settings")) { model.send(.menuBack) }
+                    .modifier(LuxUIMenuBackStyle(theme: theme))
                     .accessibilityIdentifier("lux.menu.back")
             }
             ViewThatFits(in: .vertical) {
@@ -398,7 +407,7 @@ struct LuxUIMenuView: View {
                     .padding(theme.spacingMedium)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .modifier(LuxUIMenuRowStyle(theme: theme))
                 .accessibilityAddTraits(node.selected ? .isSelected : [])
                 .accessibilityIdentifier("lux.menu.item.\(node.id)")
             }

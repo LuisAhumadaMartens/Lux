@@ -89,6 +89,14 @@ struct LuxUIThemedControls: View {
     }
 
     private func row(_ items: [LuxUILayoutItem]) -> some View {
+        VStack(spacing: theme.spacingSmall) {
+            ForEach(Array((LuxUIPlatform.isTelevision ? items.progressLines : [items]).enumerated()), id: \.offset) {
+                line($0.element)
+            }
+        }
+    }
+
+    private func line(_ items: [LuxUILayoutItem]) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: theme.spacingMedium) {
                 ForEach(Array(items.enumerated()), id: \.offset) { entry in

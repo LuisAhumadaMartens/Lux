@@ -296,7 +296,7 @@ public final class LuxUI {
     }
 
     public init(
-        player: LuxPlayer, layout: LuxUILayout = .desktop,
+        player: LuxPlayer, layout: LuxUILayout = .platformDefault,
         rightToLeft: Bool = Locale.current.language.characterDirection == .rightToLeft,
         drawsThemeLayout: Bool = true
     ) throws {

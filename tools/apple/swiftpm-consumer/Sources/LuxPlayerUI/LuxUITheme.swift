@@ -108,7 +108,23 @@ extension LuxUITheme {
             fallback: tokens.lux_token_player_sseekbar_strack)
     }
 
-    func buttonForeground(enabled: Bool, pressed: Bool) -> Color {
+    var focusRing: Color {
+        color(
+            .playerFocusRing, override: overrides.lux_token_player_sfocus_sring,
+            fallback: tokens.lux_token_player_sfocus_sring)
+    }
+
+    var focusBacking: Color {
+        color(
+            .colorSurfaceBase, override: overrides.lux_token_color_ssurface_sbase,
+            fallback: tokens.lux_token_color_ssurface_sbase)
+    }
+
+    var focusRingWidth: CGFloat {
+        max(2, spacingTight / 2)
+    }
+
+    func buttonForeground(enabled: Bool, pressed: Bool, focused: Bool = false) -> Color {
         guard resolved != nil else { return enabled ? textPrimary : textDisabled }
         if !enabled {
             return color(
@@ -122,12 +138,18 @@ extension LuxUITheme {
                 override: overrides.lux_token_player_sbutton_sforeground_spressed,
                 fallback: tokens.lux_token_player_sbutton_sforeground_spressed)
         }
+        if focused {
+            return color(
+                .playerButtonForegroundFocus,
+                override: overrides.lux_token_player_sbutton_sforeground_sfocus,
+                fallback: tokens.lux_token_player_sbutton_sforeground_sfocus)
+        }
         return color(
             .playerButtonForeground, override: overrides.lux_token_player_sbutton_sforeground,
             fallback: tokens.lux_token_player_sbutton_sforeground)
     }
 
-    func buttonBackground(enabled: Bool, pressed: Bool) -> Color {
+    func buttonBackground(enabled: Bool, pressed: Bool, focused: Bool = false) -> Color {
         guard resolved != nil else { return .clear }
         if !enabled {
             return color(
@@ -140,6 +162,12 @@ extension LuxUITheme {
                 .playerButtonBackgroundPressed,
                 override: overrides.lux_token_player_sbutton_sbackground_spressed,
                 fallback: tokens.lux_token_player_sbutton_sbackground_spressed)
+        }
+        if focused {
+            return color(
+                .playerButtonBackgroundFocus,
+                override: overrides.lux_token_player_sbutton_sbackground_sfocus,
+                fallback: tokens.lux_token_player_sbutton_sbackground_sfocus)
         }
         return color(
             .playerButtonBackground, override: overrides.lux_token_player_sbutton_sbackground,
