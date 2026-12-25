@@ -19,6 +19,7 @@
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/caption_fonts.h"
 #include "umbra/player/player.h"
+#include "umbra/player/port_access.h"
 #include "umbra/player/source_router.h"
 
 namespace umbra::player::internal {
@@ -50,6 +51,7 @@ class PlayerAccess {
   static penumbra::MediaTime PresentationTime(Player& player);
   static std::optional<pipeline::PictureInfo> Picture(Player& player);
   static bool RunsOnControlSequence(Player& player);
+  static PlaybackPressure ReadPlaybackPressure(Player& player);
   [[nodiscard]] static Subscription AddSettingsListener(
       Player& player, std::function<void(std::string_view)> listener);
   static bool PostControlTask(Player& player, std::function<void()> task,

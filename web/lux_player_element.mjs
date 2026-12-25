@@ -1688,6 +1688,9 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("announcements")) {
       this.#renderAnnouncements();
     }
+    if (dirty.has("theme_surfaces")) {
+      this.#ambient.refresh();
+    }
     this.#renderStats();
     this.#syncPlayheadLoop();
   }
