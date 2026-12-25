@@ -20,10 +20,12 @@ dispatcher, because they move to the player's looper themselves.
 | `events` | `SharedFlow<LuxQueueEntry.Event>` | Media events in order, each with its detail text |
 
 `playbackState` and `timeline` are refreshed after a change made through the player and before each event is
-published. `tracks` is read again after a new source, `load()`, a track selection or a track added through the
-player, and before a track event, `emptied` or `loadedmetadata` is published. The state flows hold the latest
-state, so a collector of `events` that runs late can read a later one. Position follows the `timeupdate` cadence. `events` has no replay and drops nothing for a slow collector, whose entries wait in memory.
-As in HTML, a new source or `load()` discards the events that Lux has not yet delivered. After `close()` the state flows keep their last values.
+published. `tracks` is read again after a new source, `load()`, a track selection, a change of a text track's mode
+or a track added through the player, and before a track event, `emptied` or `loadedmetadata` is published. The
+state flows hold the latest state, so a collector of `events` that runs late can read a later one. Position follows
+the `timeupdate` cadence. `events` has no replay and drops nothing for a slow collector, whose entries wait in
+memory. As in HTML, a new source or `load()` discards the events that Lux has not yet delivered. After `close()`
+the state flows keep their last values.
 
 Java callers, and Kotlin callers that do not use coroutines, set `LuxPlayer.listener` instead.
 
