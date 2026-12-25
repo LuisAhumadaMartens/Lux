@@ -18,7 +18,6 @@
 #include <vector>
 
 #include "penumbra/interface/media_time.h"
-#include "penumbra/interface/port_types.h"
 #include "umbra/ads/provider.h"
 #include "umbra/ads_ui/ad_ui_translator.h"
 #include "umbra/base/tick_clock.h"
@@ -30,8 +29,8 @@
 #include "umbra/player/events.h"
 #include "umbra/player/player.h"
 #include "umbra/player/settings_access.h"
-#include "umbra/player/video_fill.h"
 #include "umbra/player_ui/player_ui_adapter.h"
+#include "umbra/player_ui/theme_presentation.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/theme/colour.h"
@@ -621,24 +620,6 @@ void PublishTheme(ThemeState& theme) {
   }
 }
 
-uint8_t ToChannel(double value) {
-  constexpr double kMaxChannel = 255.0;
-  return static_cast<uint8_t>(
-      std::lround(std::clamp(value, 0.0, 1.0) * kMaxChannel));
-}
-
-umbra::player::internal::ColourTokens ColourTokensOf(
-    const umbra::theme::ThemeColours& colours) {
-  umbra::player::internal::ColourTokens tokens;
-  for (const auto& [name, rgba] : colours) {
-    tokens.emplace(name, penumbra::VideoColour{.red = ToChannel(rgba.red),
-                                               .green = ToChannel(rgba.green),
-                                               .blue = ToChannel(rgba.blue),
-                                               .alpha = ToChannel(rgba.alpha)});
-  }
-  return tokens;
-}
-
 void ShareThemePresentation(lux_handle player, const ThemeState& theme,
                             const umbra::theme::Contexts& contexts) {
   if (theme.feed == nullptr) {
@@ -648,11 +629,8 @@ void ShareThemePresentation(lux_handle player, const ThemeState& theme,
   if (umbra::c_api::internal::AcquirePlayer(player, &bridge) != LUX_STATUS_OK) {
     return;
   }
-  umbra::player::internal::SetThemePaint(
-      *bridge.player, {.colours = ColourTokensOf(theme.feed->SrgbColours()),
-                       .ambient_filters = theme.feed->AmbientFilters()});
-  umbra::player::internal::SetDecorationReduced(
-      *bridge.player, contexts.reduced_motion || contexts.high_contrast);
+  umbra::player_ui::ShareThemePresentation(*bridge.player, *theme.feed,
+                                           contexts);
 }
 
 bool ApplyTheme(UiContext& context, umbra::theme::Palette palette,

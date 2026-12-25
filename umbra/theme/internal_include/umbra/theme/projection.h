@@ -19,6 +19,8 @@ namespace umbra::theme {
 
 [[nodiscard]] SectionBodies ProjectTheme(const ResolvedTheme& theme);
 
+[[nodiscard]] std::string ProjectThemeSettings(const ResolvedTheme& theme);
+
 [[nodiscard]] std::unique_ptr<ThemeFeed> MakeThemeFeed(
     std::unique_ptr<ThemeResolver> resolver, Selection selection,
     std::vector<Diagnostic>& diagnostics, const ThemeFonts& fonts = {});

@@ -125,6 +125,32 @@ bool ReadAxis(Reader& reader, std::vector<std::string_view>& values) {
   return true;
 }
 
+bool ReadSettings(Reader& reader, size_t combinations,
+                  std::vector<std::string_view>& settings) {
+  if (reader.Count(4) != combinations) {
+    return false;
+  }
+  settings.reserve(combinations);
+  for (size_t index = 0; index < combinations; ++index) {
+    settings.push_back(reader.Text());
+  }
+  return true;
+}
+
+size_t CombinationIndex(const CompiledTheme& theme,
+                        const std::map<std::string, std::string>& chosen) {
+  size_t index = 0;
+  for (const auto& [name, option] : theme.options) {
+    const auto value = chosen.find(name);
+    const std::string& wanted =
+        value == chosen.end() ? option.default_value : value->second;
+    const auto found = std::ranges::find(option.values, wanted);
+    index = (index * option.values.size()) +
+            static_cast<size_t>(found - option.values.begin());
+  }
+  return index;
+}
+
 bool ReadOption(Reader& reader, OptionDeclarations& options,
                 size_t& combinations) {
   const std::string name(reader.Text());
@@ -371,6 +397,10 @@ class CompiledFeed final : public ThemeFeed {
 
   [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
 
+  [[nodiscard]] std::string_view Settings() const override {
+    return theme_.settings.at(CombinationIndex(theme_, chosen_));
+  }
+
   [[nodiscard]] const ThemeColours& SrgbColours() const override {
     return colours_;
   }
@@ -430,6 +460,7 @@ std::optional<CompiledTheme> ReadCompiledTheme(
     }
   }
   if (!ReadAxis(reader, theme.schemes) || !ReadAxis(reader, theme.densities) ||
+      !ReadSettings(reader, combinations, theme.settings) ||
       !ReadLayoutSet(reader, theme.layouts)) {
     return std::nullopt;
   }
@@ -485,15 +516,7 @@ std::optional<size_t> CompiledVariantIndex(
   if (scheme == theme.schemes.end()) {
     scheme = theme.schemes.begin();
   }
-  size_t index = 0;
-  for (const auto& [name, option] : theme.options) {
-    const auto value = chosen.find(name);
-    const std::string& wanted =
-        value == chosen.end() ? option.default_value : value->second;
-    const auto found = std::ranges::find(option.values, wanted);
-    index = (index * option.values.size()) +
-            static_cast<size_t>(found - option.values.begin());
-  }
+  size_t index = CombinationIndex(theme, chosen);
   const auto digit = [&index](size_t base, size_t value) {
     index = (index * base) + value;
   };
