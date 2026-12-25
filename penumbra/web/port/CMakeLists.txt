@@ -6,3 +6,4 @@ target_link_libraries(penumbra_web_port
   PUBLIC penumbra::interface penumbra::web_mse penumbra::web_webcodecs
   PRIVATE penumbra::reference_player penumbra::subtitle_charset absl::status absl::statusor absl::strings absl::time)
 lux_target_options(penumbra_web_port)
+lux_disable_exceptions(penumbra_web_port)

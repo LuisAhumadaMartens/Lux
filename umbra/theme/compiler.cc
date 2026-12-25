@@ -72,7 +72,6 @@ struct Tables {
 
   size_t Add(std::string_view body) {
     static constexpr std::string_view kEnd = "},";
-    static constexpr size_t kChunk = 8;
     std::vector<size_t> pieces;
     while (!body.empty()) {
       const size_t found = body.find(kEnd);
@@ -82,8 +81,10 @@ struct Tables {
       body.remove_prefix(length);
     }
     std::vector<size_t> parts;
-    for (size_t first = 0; first < pieces.size(); first += kChunk) {
-      const size_t count = std::min(kChunk, pieces.size() - first);
+    for (size_t first = 0; first < pieces.size();
+         first += kMaxCompiledChunkFragments) {
+      const size_t count =
+          std::min(kMaxCompiledChunkFragments, pieces.size() - first);
       const auto begin = pieces.begin() + static_cast<std::ptrdiff_t>(first);
       parts.push_back(
           chunks.Index({begin, begin + static_cast<std::ptrdiff_t>(count)}));
