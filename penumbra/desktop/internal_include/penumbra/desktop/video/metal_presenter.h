@@ -102,6 +102,7 @@ class MetalPresenter final : public WindowPresenter {
   [[nodiscard]] PresentFeedbackCounters FeedbackCounters() const;
   void WaitIdle();
   [[nodiscard]] int64_t CompletedGpuTimeNs() const;
+  [[nodiscard]] int64_t FailedCommandBuffers() const;
 
  private:
   class Impl;

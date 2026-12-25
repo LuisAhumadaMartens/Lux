@@ -160,6 +160,7 @@ TEST(MetalPresenterTest, AddsUpTheGpuTimeOfCompletedPresentations) {
   ASSERT_TRUE(presenter->Present(request).ok());
   presenter->WaitIdle();
   EXPECT_GT(presenter->CompletedGpuTimeNs(), first);
+  EXPECT_EQ(presenter->FailedCommandBuffers(), 0);
 }
 
 TEST(MetalPresenterTest, RejectsAnEmptyOffscreenTarget) {

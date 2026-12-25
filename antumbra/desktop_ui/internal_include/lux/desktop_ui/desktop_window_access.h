@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "lux/desktop_ui/desktop_window.h"
+#include "lux/desktop_ui/playback_pressure.h"
 #include "umbra/ui/driver.h"
 
 namespace umbra::base {
@@ -39,6 +40,8 @@ class DesktopWindowAccess {
   [[nodiscard]] static std::uint64_t EventCount(const DesktopWindow& window);
   [[nodiscard]] static const DesktopUi* Ui(const DesktopWindow& window);
   [[nodiscard]] static umbra::ui::UiDriver& Driver(DesktopWindow& window);
+  static void SetConditionsReader(
+      DesktopWindow& window, PlaybackPressureReporter::ConditionsReader read);
   [[nodiscard]] static std::unique_ptr<DesktopWindow> Create(
       umbra::player::Player& player, const DesktopWindowOptions& options,
       const umbra::base::TickClock& clock);
