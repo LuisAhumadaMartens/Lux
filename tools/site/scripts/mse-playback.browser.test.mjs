@@ -6,7 +6,8 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 import {
-  browserTypes, checkDashSeekEvidence, chromium, createFixtureServer, fixtures, repositoryRoot, skip, skipWebBrowser,
+  browserTypes, checkDashSeekEvidence, chromium, createFixtureServer, fixtures, isGStreamerWebKit, repositoryRoot, skip,
+  skipWebBrowser,
 }
   from "./mse-browser-fixture.mjs";
 
@@ -36,7 +37,7 @@ for (const [path, fixture] of Object.entries(fixtures)) {
 const heldMarginSeconds = 0.5;
 
 async function seekThroughDash(browserType) {
-  const keepsRunningTimeAcrossRemoval = browserType.name() === "webkit" && process.platform === "linux";
+  const keepsRunningTimeAcrossRemoval = isGStreamerWebKit(browserType);
   const { server, origin } = await createFixtureServer();
   let browser;
   try {
@@ -262,7 +263,7 @@ async function seekThroughDash(browserType) {
       assert.equal(completion?.event, "seeked", diagnostic);
       assert.ok(Math.abs(completion.current_time_us - record.target_us) <= 2 * result.frame * 1e6, diagnostic);
     }
-    await checkDashSeekEvidence(result.evidence);
+    await checkDashSeekEvidence(result.evidence, browserType);
   } finally {
     if (browser !== undefined) {
       await browser.close();
