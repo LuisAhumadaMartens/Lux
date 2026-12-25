@@ -85,5 +85,6 @@ Settled decisions. Open questions live in
 | [0077](0077-report-provider-ad-events-to-the-ui-over-the-c-abi.md) | Report provider ad events to the UI over the C ABI | Accepted |
 | [0078](0078-let-an-application-supply-the-http-transport-through-the-c-abi.md) | Let an application supply the HTTP transport through the C ABI | Accepted |
 | [0079](0079-integrate-apple-system-playback-in-the-swift-sdk.md) | Integrate Apple system playback in the Swift SDK, over the public player API | Accepted |
+| [0081](0081-composite-the-desktop-overlay-in-extended-srgb-and-let-each-target-offer-its-gamut.md) | Composite the desktop overlay in extended sRGB and let each target offer its gamut | Accepted on merge |
 
 New ADRs start from [0000-template.md](0000-template.md).

@@ -24,6 +24,7 @@ namespace internal {
 struct ActiveTheme {
   std::string theme;
   std::string layout;
+  std::string palette;
 };
 
 class DesktopWindowAccess {

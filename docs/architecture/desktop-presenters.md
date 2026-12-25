@@ -202,7 +202,8 @@ finite positions. A batch that names an image the presenter does not hold fails 
 `kFailedPrecondition`, like a batch that draws before both atlases exist.
 
 `Presenter::SetOverlaySource` installs the source, and a null source removes it. A presenter calls `BuildOverlay` once
-per presented refresh, after it has acquired its target, and passes the target's size in pixels and its pixel density.
+per presented refresh, after it has acquired its target, and passes the target's size in pixels, its pixel density
+and the gamut it offers.
 It validates the frame before it draws anything. An invalid frame fails that `Present` with the validation status,
 draws no overlay and counts a dropped video frame only when the request carried one. The presenter conformance suite
 checks both rules for the model presenter and the SDL_GPU presenter.
@@ -215,6 +216,33 @@ RGBA8 texture per resident image in a map by identifier and rebinds the image sa
 image. Replacing the source
 creates a fresh renderer, so the new source's first frame sends both atlases whole. The desktop UI's
 `UiOverlayBuilder` is the production source ([desktop UI renderer](desktop-ui.md)).
+
+### Overlay gamut
+
+A vertex colour is an encoded sRGB value, and both presenters blend in that space
+([ADR-0081](../adr/0081-composite-the-desktop-overlay-in-extended-srgb-and-let-each-target-offer-its-gamut.md)). A
+colour outside sRGB has a channel below 0 or above 1, which only some targets can store. `OverlayTargetInfo::gamut`
+therefore tells the source the widest gamut the frame may use: the narrower of the display's gamut and what the
+target stores. `PresenterCapabilities::overlay_gamut` repeats the current value. A target clips what it cannot store,
+so a source draws no palette wider than the offer.
+
+| Target | Stores | Offers |
+|--------|--------|--------|
+| Metal window on an Apple GPU | `BGR10_XR` with the extended sRGB colour space, −0.75 to 1.25 in each channel | The screen's gamut, at most Display P3 |
+| Metal window on another GPU | `BGRA8Unorm` with the sRGB colour space | sRGB |
+| SDL_GPU with the `SDR` composition | 8-bit `UNORM` | sRGB |
+| SDL_GPU with `HDR_EXTENDED_LINEAR` or `HDR10_ST2084` | Half-float linear light, or the BT.2020 container | The display's gamut |
+| Offscreen | 8-bit, unless `offscreen_display_gamut` asks for more | sRGB, unless asked |
+
+`ReadWindowDisplayGamut` reads the display. On macOS it asks the window's `NSScreen` whether it shows Display P3, and
+both presenters ask again on every display event, so moving a window between screens changes the next frame's offer.
+On Windows and Linux it answers sRGB, because SDL has no query for a display's primaries. `OverlayGamutFor` gives the
+SDL_GPU presenter's answer for an output: sRGB for `SDR` and tone-mapped output, and the display's gamut for the two
+HDR outputs, where `ui.frag` decodes the sRGB curve with its sign and without a clamp (`ExtendedSrgbToLinear`).
+
+The Metal window keeps `BGR10_XR` on every screen, so the offer can change without rebuilding a pipeline. Its range
+holds all of Display P3 and not Rec. 2020, so the offer stops at Display P3. An offscreen Metal target with
+`offscreen_display_gamut` set uses the same format, and `ReadbackExtendedTarget` returns its pixels as floats.
 
 ## The Metal presenter
 
@@ -247,7 +275,7 @@ because they need the queued work to be complete.
 
 | Part | Behaviour |
 |------|-----------|
-| Layer | The `CAMetalLayer` gets the presenter's device, `BGRA8Unorm`, `framebufferOnly`, `displaySyncEnabled`, three drawables, an opaque sRGB colour space and a contents scale equal to the window's pixel density. |
+| Layer | The `CAMetalLayer` gets the presenter's device, `framebufferOnly`, `displaySyncEnabled`, three drawables, an opaque layer and a contents scale equal to the window's pixel density. On an Apple GPU (`MTLGPUFamilyApple2`) the drawable is `BGR10_XR` with the extended sRGB colour space; on any other device it is `BGRA8Unorm` with the sRGB colour space ([overlay gamut](#overlay-gamut)). |
 | Target size | Every `Present` and every display event (`HandleEvent` accepts the same events as `GpuPresenter`) reads `SDL_GetWindowSizeInPixels` and `SDL_GetWindowPixelDensity`, sets the layer's drawable size when it differs, and updates `TargetPixels()` and `PixelDensity()`. A resize, a move between displays of different density and fullscreen therefore all refit the picture on the next present. |
 | Present | The presenter acquires the drawable last, encodes the video and overlay in one render pass, calls `presentDrawable` and commits. A zero-sized window or an unavailable drawable counts a dropped frame, uses no refresh and returns success, as the SDL_GPU presenter does. |
 | Refresh rate | Read from the window's display mode through `ReadWindowRefreshRate`, shared with the SDL_GPU presenter, and reported to the observer when it changes. |
@@ -390,5 +418,6 @@ The headless capture sink in the port still creates the SDL_GPU presenter, becau
 | `desktop_ui_golden_test` | The desktop UI goldens, the caption goldens and the input tests run once per presenter (`SdlGpu` and, on macOS, `Metal`) with the same references. `presenter_window_test.cc` opens a real window through the port: backend per preference (and that SDL_GPU does not claim a Metal window), offscreen selection, the warning for a preference that is not honoured (non-macOS only), resizing, display-scale events and fullscreen keeping the picture fitted, and a 45-frame clip presented without a dropped frame. |
 | `refresh_sequencer_test.cc` (in `penumbra_desktop_presenter_test`) | The state table with a fake link: arming, pausing, continuous and single demand, a request made while open, skipped refreshes, spurious fires. A sink test shows that a display-link sink takes no frame outside a refresh. |
 | `metal_window_test.cc` (in `penumbra_desktop_golden_test`) | macOS only, with a real window and link. The conformance suite on the windowed presenter through a harness that pumps SDL events until the link fires and runs `Present` inside the update; the capabilities; a presenter that is idle receives nothing; a single request opens one refresh and a request made inside a refresh arms the next; continuous demand until it drops, with `refresh_link_running` following it; a ten-second run at the display's rate in which presented times advance in multiples of the refresh interval within one millisecond (of half the interval on a display with variable refresh, which presents on a finer grid) and no refresh is abandoned; the rate-match plan for 24 fps. Tests skip when the display link never fires, and fail instead under `LUX_REQUIRE_GPU=1`. A hidden window is throttled by the system, so the harness keeps its window on top. |
+| Overlay gamut | `penumbra_desktop_tone_mapping_test`: the signed sRGB decode, a Display P3 primary in the extended-linear and HDR10 encodings, and `OverlayGamutFor` for every output. `penumbra_desktop_golden_test`: an offscreen SDL_GPU target offers the display's gamut only while its output is extended-linear or HDR10, and a Display P3 red is read back with its negative channels (extended-linear) or inside the BT.2020 container (HDR10); on macOS an offscreen `BGR10_XR` Metal target keeps and blends the same red, stops at Display P3, and an 8-bit target offers sRGB; a Metal window offers its screen's gamut. `desktop_ui_golden_test`: the renderer draws the Display P3 palette on a wide Metal target and the sRGB palette on the SDL_GPU `SDR` target from the same theme, and a display-link window reports the palette that matches its presenter's offer. |
 | `desktop_ui_golden_test`, `DesktopWindowDisplayLinkTest` | macOS only. The window with the Metal presenter: a still window draws once and then sleeps, an event asks for exactly one more refresh, and playing keeps the link running until it pauses. If playback falls short of 20 refreshes, the test still fails when the link was paused, and skips with the shown and discarded counts when the link was running but the display had neither shown nor discarded another frame for a quiet second. That includes the case where every drawable came back discarded and the link then stopped: the test skips it, with the counts, instead of failing. |
 | `penumbra_desktop_core_video_test` | macOS only. `CoreVideoSurface` on NV12 and P010 buffers in both ranges: layout, strides, retain and lock balance in every release order, rejected formats, and the mapped path rendering the same pixels as the CPU frame, with padded rows. |

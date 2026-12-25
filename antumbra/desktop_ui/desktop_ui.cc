@@ -27,6 +27,7 @@
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/port_types.h"
@@ -43,6 +44,21 @@
 #include "umbra/ui/view_model.h"
 
 namespace lux::desktop_ui {
+namespace {
+
+umbra::theme::Palette PaletteFor(penumbra::desktop::OverlayGamut gamut) {
+  switch (gamut) {
+    case penumbra::desktop::OverlayGamut::kDisplayP3:
+      return umbra::theme::Palette::kDisplayP3;
+    case penumbra::desktop::OverlayGamut::kRec2020:
+      return umbra::theme::Palette::kRec2020;
+    case penumbra::desktop::OverlayGamut::kSrgb:
+      break;
+  }
+  return umbra::theme::Palette::kSrgb;
+}
+
+}
 
 absl::StatusOr<std::unique_ptr<DesktopUi>> DesktopUi::Create(
     penumbra::desktop::WindowPresenter& presenter, umbra::ui::UiDriver& driver,
@@ -73,12 +89,10 @@ absl::StatusOr<std::unique_ptr<DesktopUi>> DesktopUi::Create(
       !themed.ok()) {
     return themed;
   }
-  ui->overlay_->SetBeforeBuild([view = ui.get()] {
-    const PresentationGeometry geometry = view->Geometry();
-    if (view->snapshot_ != nullptr && geometry != view->geometry_) {
-      view->ComposeFrame(geometry);
-    }
-  });
+  ui->overlay_->SetBeforeBuild(
+      [view = ui.get()](const penumbra::desktop::OverlayTargetInfo& target) {
+        view->FollowTarget(target);
+      });
   presenter.SetOverlaySource(ui->overlay_);
   return ui;
 }
@@ -104,7 +118,7 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     return absl::InvalidArgumentError("A theme is required");
   }
   std::vector<umbra::theme::Diagnostic> diagnostics;
-  if (!theme->Select(umbra::theme::Palette::kSrgb, contexts, diagnostics)) {
+  if (!theme->Select(palette_, contexts, diagnostics)) {
     return absl::InvalidArgumentError(
         diagnostics.empty() ? std::string("The theme cannot be resolved")
                             : diagnostics.front().message);
@@ -119,7 +133,7 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   if (!id.ok()) {
     return id.status();
   }
-  const absl::StatusOr<Style> style = StyleOf(*theme);
+  const absl::StatusOr<Style> style = StyleOf(*theme, palette_);
   if (!style.ok()) {
     return style.status();
   }
@@ -140,6 +154,33 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   theme_id_ = *std::move(id);
   style_ = *style;
   return absl::OkStatus();
+}
+
+void DesktopUi::FollowTarget(
+    const penumbra::desktop::OverlayTargetInfo& target) {
+  const bool restyled = FollowGamut(target.gamut);
+  const PresentationGeometry geometry = Geometry();
+  if (snapshot_ != nullptr && (restyled || geometry != geometry_)) {
+    ComposeFrame(geometry);
+  }
+}
+
+bool DesktopUi::FollowGamut(penumbra::desktop::OverlayGamut gamut) {
+  if (gamut == gamut_) {
+    return false;
+  }
+  gamut_ = gamut;
+  const umbra::theme::Palette previous =
+      std::exchange(palette_, PaletteFor(gamut));
+  if (palette_ == previous) {
+    return false;
+  }
+  if (SetTheme(options_.theme, options_.contexts).ok()) {
+    return true;
+  }
+  palette_ = previous;
+  static_cast<void>(SetTheme(options_.theme, options_.contexts));
+  return true;
 }
 
 void DesktopUi::SetReducedMotion(bool reduced) {

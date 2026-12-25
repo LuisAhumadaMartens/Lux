@@ -22,6 +22,7 @@ configure_file(default_icons_json.cc.in
   "${CMAKE_CURRENT_BINARY_DIR}/default_icons_json.cc" @ONLY)
 
 add_library(umbra_theme_runtime STATIC
+  colour.cc
   compiled.cc
   diagnostics.cc
   feed.cc
@@ -83,7 +84,6 @@ add_library(umbra_theme STATIC
   animation_resolve.cc
   bundle.cc
   check.cc
-  colour.cc
   compiler.cc
   contract.cc
   contrast.cc

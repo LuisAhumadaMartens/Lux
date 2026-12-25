@@ -74,16 +74,18 @@ light on a window that supports `HDR_EXTENDED_LINEAR` but not HDR10, and tone-ma
 - HLG is rendered with the BT.2100 OOTF for a 1000 cd/m² display, a system gamma of 1.2, which places the BT.2408
   reference white, a 75% signal, at 203 cd/m².
 - `EncodeHdr10` gives the HDR10 signal: a PQ signal unchanged, and an HLG signal through the same OOTF, kept in
-  BT.2020 and encoded with PQ. `UiColorToHdr10` gives the HDR10 signal of an SDR interface colour: the sRGB curve
-  decoded, BT.709 mapped to BT.2020 and white placed at the 203 cd/m² reference white.
+  BT.2020 and encoded with PQ. `UiColorToHdr10` gives the HDR10 signal of an interface colour: the sRGB curve
+  decoded with its sign (`ExtendedSrgbToLinear`), so a colour of a wider palette keeps its channels outside 0 to 1
+  ([overlay gamut](desktop-presenters.md#overlay-gamut)), BT.709 mapped to BT.2020 and white placed at the 203 cd/m²
+  reference white.
 - `EncodeExtendedLinear` gives the extended-linear value: display light from the PQ curve or the same HLG OOTF,
   mapped to BT.709 without clipping, so wide-gamut colours keep their negative components, and scaled so that the
   203 cd/m² reference white lands on the window's SDR white level. When the screen reports its HDR headroom, the
   brightest channel first goes through the same EETF, or is clipped with `ToneMappingAlgorithm::kClip`, to a peak of
   203 cd/m² times the headroom (`ExtendedLinearPeakNits`), and all three channels are scaled by the same ratio, so
   highlights roll off on the screen rather than clipping there and the hue is kept. Without a headroom, the peak is
-  10,000 cd/m² and nothing is changed. `UiColorToExtendedLinear` decodes an interface colour's sRGB curve and places
-  its white on the same SDR white level.
+  10,000 cd/m² and nothing is changed. `UiColorToExtendedLinear` decodes an interface colour's sRGB curve in the same way
+  and places its white on the same SDR white level.
 
 For each frame, `GpuPresenter` classifies the transfer code. For PQ and HLG it draws with `yuv_tone_map.frag`
 in place of `yuv_to_rgb.frag`: the same YUV to RGB conversion, then the steps of `ToneMapToSdr`, then BT.1886

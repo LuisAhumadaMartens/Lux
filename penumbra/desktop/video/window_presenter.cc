@@ -35,6 +35,15 @@ RefreshRate ReadWindowRefreshRate(SDL_Window* window) {
   return rate;
 }
 
+OverlayGamut ReadWindowDisplayGamut(SDL_Window* window) {
+#ifdef __APPLE__
+  return window == nullptr ? OverlayGamut::kSrgb : ReadCocoaWindowGamut(window);
+#else
+  static_cast<void>(window);
+  return OverlayGamut::kSrgb;
+#endif
+}
+
 bool IsWindowOnScreen(SDL_Window* window) {
   constexpr SDL_WindowFlags kOffScreenFlags =
       SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED;
