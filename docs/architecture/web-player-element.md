@@ -88,13 +88,19 @@ Each frame the UI reports which sections changed. The element reads only those a
 | `announcements` | New sequence numbers are written to a polite or an assertive live region. |
 | `modes` | The spinner, the error panel (`error.title` and `error.message` with the category from the catalogue code), chrome visibility, the ad band (`ad.pod_position` and `ad.countdown`), the poster and the layout and phase attributes on the root. While picture-in-picture suspends the interface, the controls and the caption overlay are hidden. |
 
-What the element draws over the video stays readable in the light scheme. In that scheme
-[`design-tokens.css`](../../antumbra/generated/design-tokens.css) sets `--lux-on-media-*` properties to the dark
-scheme's values, and the element reads each of them before the token itself, for example
-`var(--lux-on-media-color-text-primary, var(--lux-color-text-primary))`. They cover the text of the control bar, ad band,
-error panel, statistics and captions, the time, the buffered range and markers, the seek bar track, the spinner and the
-focus ring. The settings menu follows the scheme. In the dark scheme the properties are unset, so a page that overrides a
-token changes what is drawn over the video too. In the light scheme a page overrides the `--lux-on-media-*` property.
+What the element draws over the video stays readable in the light scheme. It reads each colour there from a
+`--lux-on-media-*` property before the token itself, for example
+`var(--lux-on-media-color-text-primary, var(--lux-color-text-primary))`. That covers the text of the control bar, ad
+band, error panel, statistics, rotation hint and captions, the time, the buffered range and markers, the seek bar track,
+the spinner and the focus ring. The settings menu follows the scheme.
+
+Without a theme, [`design-tokens.css`](../../antumbra/generated/design-tokens.css) sets those properties to the dark
+scheme's values in the light scheme and leaves them unset in the dark one. With a theme, the element sets them from the
+`media` member of the [theme sections](ui-projection.md#media), so the theme's own dark values are drawn, with or without
+the stylesheet, and the themed regions use them for every token and surface that differs. A token that does not differ,
+and every token of a theme without a dark scheme, leaves its property unset. So in the dark scheme a page that overrides
+a token changes what is drawn over the video too, and in the light scheme a page overrides the `--lux-on-media-*`
+property.
 
 It also reads the theme sections that the next part describes, and the `layout` and `progress` sections.
 

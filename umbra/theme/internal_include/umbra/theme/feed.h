@@ -51,8 +51,6 @@ using ThemeAmbientFilters =
     std::string_view theme, Palette palette, const Contexts& contexts,
     const std::map<std::string, std::string>& options);
 
-inline constexpr std::string_view kMediaScheme = "dark";
-
 [[nodiscard]] std::string WithMediaValues(std::string body,
                                           std::string_view media_body,
                                           std::string_view member);

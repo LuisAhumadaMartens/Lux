@@ -369,6 +369,58 @@ test("leaves the page's root tokens in charge with page-tokens", { skip }, async
   });
 });
 
+function drawnColours(tab) {
+  return tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const properties = ["color", "backgroundColor", "borderTopColor", "outlineColor", "fill"];
+    const paint = (node) => {
+      const style = getComputedStyle(node);
+      return properties.map((property) => style[property]).join(" | ");
+    };
+    const hosts = shadow.querySelectorAll(".controls, .region-host, .captions, .error, .spinner, .ad-band, .stats, .rotate-hint");
+    const over = [...hosts].flatMap((host) => [host, ...host.querySelectorAll("*")]);
+    const tokens = getComputedStyle(shadow.querySelector(".captions"));
+    return {
+      over: over.map((node) => `${node.getAttribute("part") ?? node.getAttribute("class") ?? node.localName}: ${paint(node)}`),
+      captions: tokens.getPropertyValue("--lux-player-captions-text").trim(),
+      focusRing: tokens.getPropertyValue("--lux-player-focus-ring").trim(),
+      menu: paint(shadow.querySelector("[part=menu]")),
+    };
+  });
+}
+
+async function coloursIn(scheme, id, stylesheet) {
+  let colours;
+  await withPlayer({ settings: { "ui.theme.id": id }, context: { colorScheme: scheme, reducedMotion: "reduce" } }, async (tab) => {
+    if (stylesheet) {
+      await tab.evaluate(async () => {
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = "/design-tokens.css";
+        const loaded = new Promise((resolveLoad) => link.addEventListener("load", resolveLoad));
+        document.head.append(link);
+        await loaded;
+      });
+    }
+    colours = await drawnColours(tab);
+  });
+  return colours;
+}
+
+for (const id of ["cat.lux.theme.classic", INLINE, EDGE]) {
+  for (const stylesheet of [false, true]) {
+    test(`draws over the video in the dark scheme of ${id} when the page is light, ${stylesheet ? "with" : "without"} the token style sheet`, { skip }, async () => {
+      const dark = await coloursIn("dark", id, stylesheet);
+      const light = await coloursIn("light", id, stylesheet);
+      assert.ok(dark.over.length > 8, `only ${dark.over.length} nodes were read`);
+      assert.deepEqual(light.over, dark.over);
+      assert.equal(light.captions, dark.captions);
+      assert.equal(light.focusRing, dark.focusRing);
+      assert.notEqual(light.menu, dark.menu);
+    });
+  }
+}
+
 test("follows a scheme change on the host", { skip }, async () => {
   await withPlayer({}, async (tab) => {
     const [dark] = await computedProperties(tab, ["--lux-color-surface-base"]);

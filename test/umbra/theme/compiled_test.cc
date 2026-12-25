@@ -270,15 +270,15 @@ TEST_F(CompiledThemeTest, EveryContextMatchesTheResolver) {
   }
 }
 
-TEST_F(CompiledThemeTest, ALightSelectionCarriesTheSameDarkValuesAsTheResolver) {
-  ThemeFiles files = FilesFor(Serialise(manifest_), EmbeddedContract(),
-                              PassingColours());
+TEST_F(CompiledThemeTest,
+       ALightSelectionCarriesTheSameDarkValuesAsTheResolver) {
+  ThemeFiles files =
+      FilesFor(Serialise(manifest_), EmbeddedContract(), PassingColours());
   files["tokens/scheme-light.tokens.json"] = kLighterSchemeTokens;
-  std::unique_ptr<ThemeResolver> resolver = ThemeResolver::Create(
-      std::move(files), EmbeddedContract(), diagnostics_);
+  std::unique_ptr<ThemeResolver> resolver =
+      ThemeResolver::Create(std::move(files), EmbeddedContract(), diagnostics_);
   ASSERT_NE(resolver, nullptr) << Describe(diagnostics_);
-  const std::optional<std::string> data =
-      CompileTheme(*resolver, diagnostics_);
+  const std::optional<std::string> data = CompileTheme(*resolver, diagnostics_);
   ASSERT_TRUE(data.has_value()) << Describe(diagnostics_);
   const std::unique_ptr<ThemeFeed> compiled = Open(*data, {});
   const std::unique_ptr<ThemeFeed> resolved =

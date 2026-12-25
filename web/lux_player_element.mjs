@@ -253,6 +253,7 @@ video, canvas, .poster {
   position: absolute;
   inset: 0;
   z-index: var(--lux-layer-captions);
+  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
   pointer-events: none;
 }
 .overlay {

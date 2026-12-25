@@ -29,14 +29,14 @@ base::JsonMember Object(std::string_view key, base::JsonValue::Object members) {
 constexpr std::size_t kMaxSectionEntries = 1U << 16U;
 
 absl::StatusOr<base::JsonValue> ParseSection(std::string_view body) {
-  return base::ParseJson(body,
-                         {.max_nesting = base::JsonLimits{}.max_nesting,
-                          .max_entries = kMaxSectionEntries});
+  return base::ParseJson(body, {.max_nesting = base::JsonLimits{}.max_nesting,
+                                .max_entries = kMaxSectionEntries});
 }
 
 bool Same(const base::JsonValue& first, const base::JsonValue& second) {
   const absl::StatusOr<std::string> left = base::SerializeCanonicalJson(first);
-  const absl::StatusOr<std::string> right = base::SerializeCanonicalJson(second);
+  const absl::StatusOr<std::string> right =
+      base::SerializeCanonicalJson(second);
   return left.ok() && right.ok() && *left == *right;
 }
 

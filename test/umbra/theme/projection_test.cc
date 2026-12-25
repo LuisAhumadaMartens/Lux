@@ -718,14 +718,15 @@ TEST_F(ProjectionTest, ALightSelectionCarriesTheDarkValuesThatDiffer) {
   const Json shown = Parsed(feed->Bodies().at(tokens));
   EXPECT_EQ(KeysOf(shown.Find("media")),
             (std::vector<std::string>{"color.surface.elevated",
-                                      "color.text.secondary"}));
+                                      "color.text.secondary",
+                                      "player.ad.band.background"}));
   const Json dark_tokens = Parsed(dark.at(tokens));
   for (const std::string& name : KeysOf(shown.Find("media"))) {
-    EXPECT_EQ(base::SerializeCanonicalJson(*shown.Find("media")->Find(name))
-                  .value_or("media"),
-              base::SerializeCanonicalJson(
-                  *dark_tokens.Find("tokens")->Find(name))
-                  .value_or("dark"))
+    EXPECT_EQ(
+        base::SerializeCanonicalJson(*shown.Find("media")->Find(name))
+            .value_or("media"),
+        base::SerializeCanonicalJson(*dark_tokens.Find("tokens")->Find(name))
+            .value_or("dark"))
         << name;
   }
   const Json shown_surfaces = Parsed(feed->Bodies().at(surfaces));
@@ -745,10 +746,10 @@ TEST_F(ProjectionTest, AThemeWithoutADarkSchemeCarriesNoDarkValues) {
   std::unique_ptr<ThemeFeed> feed =
       MakeThemeFeed(Create(), selection, diagnostics);
   ASSERT_NE(feed, nullptr) << Describe(diagnostics);
-  EXPECT_EQ(Parsed(feed->Bodies().at(
-                       static_cast<size_t>(ThemeSection::kTokens)))
-                .Find("media"),
-            nullptr);
+  EXPECT_EQ(
+      Parsed(feed->Bodies().at(static_cast<size_t>(ThemeSection::kTokens)))
+          .Find("media"),
+      nullptr);
 }
 
 TEST_F(ProjectionTest, ASectionThatCannotBeReadGainsNoDarkValues) {

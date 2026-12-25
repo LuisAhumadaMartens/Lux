@@ -2436,3 +2436,63 @@ for (const [colorScheme, contrast] of [["light", "no-preference"], ["dark", "no-
     });
   });
 }
+
+function solid(red, green, blue) {
+  return { type: "color", value: { space: "srgb", red: red / 255, green: green / 255, blue: blue / 255, alpha: 1 } };
+}
+
+for (const stylesheet of [false, true]) {
+  test(`a custom theme's dark values are drawn over the video in the light scheme ${stylesheet ? "with" : "without"} the token style sheet`, async () => {
+    await withPlayer({ colorScheme: "light" }, {}, async (page) => {
+      const selected = {
+        "color.text.primary": solid(10, 20, 90),
+        "color.text.secondary": solid(30, 40, 100),
+        "player.focus.ring": solid(0, 60, 120),
+        "player.captions.text": solid(50, 0, 50),
+      };
+      const dark = {
+        "color.text.primary": solid(255, 220, 0),
+        "color.text.secondary": solid(200, 255, 120),
+        "player.focus.ring": solid(255, 0, 200),
+        "player.captions.text": solid(0, 255, 255),
+      };
+      const drawn = await page.evaluate(async ({ tokens, media, linked }) => {
+        const { LuxUiThemeSection } = await import("/web/lux_ui.mjs");
+        if (!linked) {
+          document.querySelector("link[rel=stylesheet]").remove();
+        }
+        const { ui } = globalThis.fixture;
+        ui.sections.theme_tokens = { version: 1, palette: "srgb", tokens, media };
+        ui.pendingChanged |= 1 << LuxUiThemeSection.THEME_TOKENS;
+        ui.emitFrame();
+        await new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)));
+        const shadow = globalThis.fixture.element.shadowRoot;
+        const colourOf = (selector) => getComputedStyle(shadow.querySelector(selector)).color;
+        const captions = getComputedStyle(shadow.querySelector("[part=captions]"));
+        return {
+          time: colourOf("[part=time]"),
+          controls: colourOf("[part=controls]"),
+          adBand: colourOf("[part=ad-band]"),
+          error: colourOf("[part=error]"),
+          statistics: colourOf("[part=stats]"),
+          captions: colourOf("[part=captions]"),
+          captionText: captions.getPropertyValue("--lux-player-captions-text").trim(),
+          focusRing: captions.getPropertyValue("--lux-player-focus-ring").trim(),
+          menu: colourOf("[part=menu]"),
+        };
+      }, { tokens: selected, media: dark, linked: stylesheet });
+      const primary = "rgb(255, 220, 0)";
+      assert.deepEqual(drawn, {
+        time: "rgb(200, 255, 120)",
+        controls: primary,
+        adBand: primary,
+        error: primary,
+        statistics: primary,
+        captions: primary,
+        captionText: "rgb(0% 100% 100%)",
+        focusRing: "rgb(100% 0% 78.43137%)",
+        menu: "rgb(10, 20, 90)",
+      });
+    });
+  });
+}

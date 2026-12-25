@@ -425,14 +425,14 @@ class CompiledFeed final : public ThemeFeed {
       return;
     }
     const auto& variant = theme_.variants.at(*index);
-    constexpr size_t kTokens = static_cast<size_t>(ThemeSection::kTokens);
-    constexpr size_t kSurfaces = static_cast<size_t>(ThemeSection::kSurfaces);
-    bodies_.at(kTokens) = WithMediaValues(std::move(bodies_.at(kTokens)),
-                                          Assemble(variant.at(kTokens - 1)),
-                                          "tokens");
-    bodies_.at(kSurfaces) = WithMediaValues(
-        std::move(bodies_.at(kSurfaces)), Assemble(variant.at(kSurfaces - 1)),
-        "surfaces");
+    constexpr auto kTokens = static_cast<size_t>(ThemeSection::kTokens);
+    constexpr auto kSurfaces = static_cast<size_t>(ThemeSection::kSurfaces);
+    bodies_.at(kTokens) =
+        WithMediaValues(std::move(bodies_.at(kTokens)),
+                        Assemble(variant.at(kTokens - 1)), "tokens");
+    bodies_.at(kSurfaces) =
+        WithMediaValues(std::move(bodies_.at(kSurfaces)),
+                        Assemble(variant.at(kSurfaces - 1)), "surfaces");
   }
 
   [[nodiscard]] std::string Assemble(std::uint32_t body) const {

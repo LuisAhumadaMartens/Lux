@@ -20,6 +20,7 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/feed.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/resolver.h"
@@ -549,10 +550,11 @@ class ResolverFeed final : public ThemeFeed {
     Selection media = selection_;
     media.contexts.scheme = kMediaScheme;
     std::vector<Diagnostic> ignored;
-    if (!resolver_->Select(media, ignored)) {
+    const std::shared_ptr<const ResolvedTheme> theme =
+        resolver_->Resolve(media, ignored);
+    if (theme == nullptr) {
       return;
     }
-    const std::shared_ptr<const ResolvedTheme> theme = resolver_->Current();
     std::string& tokens =
         bodies_.at(static_cast<size_t>(ThemeSection::kTokens));
     tokens = WithMediaValues(std::move(tokens),
