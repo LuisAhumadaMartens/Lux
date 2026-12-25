@@ -88,7 +88,7 @@ int64_t AudioRing::NowMicros() const noexcept {
   if (!monotonic_micros_) {
     return 0;
   }
-#ifdef __cpp_exceptions
+#ifndef __EMSCRIPTEN__
   try {
     return monotonic_micros_();
   } catch (...) {

@@ -1304,6 +1304,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
         self.assertEqual(cancel["run"], "python3 tools/ci/cancel_runs.py pull-request")
         self.assertEqual(cancel["env"]["HEAD_REF"], "${{ github.event.pull_request.head.ref }}")
         self.assertEqual(cancel["env"]["HEAD_SHA"], "${{ github.event.pull_request.head.sha }}")
+        self.assertEqual(cancel["env"]["CLOSED_AT"], "${{ github.event.pull_request.closed_at }}")
         self.assertNotIn("github.event.pull_request.head.ref", cancel["run"])
 
     def test_scheduled_runs_skip_commits_a_push_run_already_covers(self):
