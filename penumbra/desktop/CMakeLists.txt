@@ -15,6 +15,7 @@ lux_generate_shader_blobs("${_shader_blobs_source}"
   yuv_to_rgb.frag:YuvToRgbFragmentShader
   yuv_tone_map.frag:YuvToneMapFragmentShader
   hdr10_encode.frag:Hdr10EncodeFragmentShader
+  ambient_filter.frag:AmbientFilterFragmentShader
   ui.vert:UiVertexShader
   ui.frag:UiFragmentShader)
 
@@ -27,6 +28,7 @@ add_library(penumbra_desktop STATIC
   audio/paced_audio_sink.cc
   stderr_log_sink.cc
   video/ambient_fill.cc
+  video/ambient_filter.cc
   video/color_conversion.cc
   video/headless_video_sink.cc
   video/overlay_frame.cc
