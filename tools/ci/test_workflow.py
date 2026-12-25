@@ -1006,6 +1006,9 @@ class AndroidWorkflowTest(unittest.TestCase):
                      "antumbra/generated/**", "tools/android/**", "tools/layering/**",
                      "test/android/**", "test/umbra/base/**", "test/umbra/settings/**",
                      "test/umbra_base_smoke_test.cc",
+                     "penumbra/android/**", "test/penumbra_android/**",
+                     "test/penumbra_conformance/**", "test/penumbra_interface/**",
+                     "test/penumbra_desktop/http_test_server.*",
                      "docs/architecture/android-packaging.md",
                      "tools/ci/classify_android.py", "tools/ci/require_android_jobs.py",
                      "perf/budgets.yaml", "tools/perf/budgets.py",
@@ -1114,6 +1117,7 @@ class AndroidWorkflowTest(unittest.TestCase):
         self.assertIn("lux_android_base_tests", text)
         self.assertIn("lux_android_settings_tests", text)
         self.assertIn("emulator_tests.py instrumented", text)
+        self.assertIn("cat.lux.penumbra.nettests.test/androidx.test.runner.AndroidJUnitRunner", text)
         self.assertIn("adb logcat -d", text)
         upload = next(step for step in steps if step.get("name") == "Upload the reports")
         self.assertEqual(upload["if"], "failure()")
@@ -1127,6 +1131,9 @@ class AndroidWorkflowTest(unittest.TestCase):
                             if step.get("name") == "Run the instrumented tests")
         self.assertEqual(instrumented["if"],
                          f"!cancelled() && steps.{page_size['id']}.outcome == 'success'")
+        network = next(step for step in steps
+                       if step.get("name") == "Run the network transport tests")
+        self.assertEqual(network["if"], instrumented["if"])
 
     def test_failure_drill_runs_the_canary_only_on_request(self):
         inputs = self.workflow["on"]["workflow_dispatch"]["inputs"]
@@ -1170,6 +1177,8 @@ class AndroidWorkflowTest(unittest.TestCase):
         for fragment in ("-DANDROID_ABI=x86_64", "-DLUX_BUILD_TESTS=ON", "-DLUX_PORT=none",
                          "--target lux_android_native_tests",
                          "-Plux.abis=x86_64 :core:assembleDebugAndroidTest",
+                         ":penumbra-network-tests:assembleDebugAndroidTest",
+                         "penumbra-network-tests-debug-androidTest.apk",
                          "libc++_shared.so", "lux-core-debug-androidTest.apk",
                          "lux_android_canary_tests"):
             self.assertIn(fragment, text)
@@ -1202,7 +1211,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                                   ("web-conformance.yml", "browsers")})
     label_aware_workflows = frozenset({
         "ad-matrix.yml", "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
-        "fuzz-continuous.yml", "live-acceptance.yml", "web-conformance.yml"})
+        "fuzz-continuous.yml", "live-acceptance.yml", "release-themes.yml", "web-conformance.yml"})
     per_commit_workflows = frozenset({"codeql.yml"})
     pull_request_only_workflows = frozenset({"cancel-closed-pr.yml"})
 
@@ -1367,6 +1376,44 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                 self.assertEqual([path for path in paths if path.startswith(".github/")],
                                  [".github/workflows/dependency-scan.yml"])
         self.assertTrue(workflow["on"]["schedule"])
+
+
+class ReleaseThemesWorkflowTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text, cls.workflow = load("release-themes.yml")
+
+    def test_a_published_release_and_a_dry_run_start_it(self):
+        triggers = self.workflow["on"]
+        self.assertEqual(triggers["release"], {"types": ["published"]})
+        self.assertIn("workflow_dispatch", triggers)
+        paths = triggers["pull_request"]["paths"]
+        self.assertEqual(paths, triggers["push"]["paths"])
+        self.assertEqual(paths, [".github/workflows/release-themes.yml", "tools/design/theme_release.py"])
+
+    def test_only_a_published_release_can_write_or_upload(self):
+        self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+        jobs = self.workflow["jobs"]
+        for name, job in jobs.items():
+            with self.subTest(job=name):
+                if name == "publish":
+                    self.assertEqual(job["if"], "github.event_name == 'release'")
+                    self.assertEqual(job["permissions"], {"contents": "write"})
+                else:
+                    self.assertNotIn("permissions", job)
+                    self.assertNotIn("gh release", str(job["steps"]))
+
+    def test_no_signing_step_runs(self):
+        for word in ("id-token", "attestations", "cosign", "sigstore", "attest", "gpg", "codesign"):
+            with self.subTest(word=word):
+                self.assertNotIn(word, self.text.lower())
+
+    def test_a_release_needs_both_host_tools(self):
+        jobs = self.workflow["jobs"]
+        self.assertEqual(jobs["assemble"]["needs"], ["linux", "macos"])
+        self.assertIn("github.event_name == 'pull_request' && needs.macos.result == 'skipped'",
+                      jobs["assemble"]["if"])
+        self.assertIn("--platform linux-x64 --platform macos-arm64", jobs["publish"]["steps"][-1]["run"])
 
 
 class WebConformanceWorkflowTest(unittest.TestCase):

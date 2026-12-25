@@ -3,9 +3,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -36,6 +38,7 @@
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/memory_profile.h"
 #include "umbra/pipeline/output_conditions_tracker.h"
+#include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/playback_state.h"
 #include "umbra/pipeline/producer_clock.h"
 #include "umbra/pipeline/sample_rendition.h"
@@ -128,6 +131,7 @@ class PlaybackStateMachine {
   void AcquireOutput(const std::weak_ptr<void>& previous);
   absl::Status SetBounds(penumbra::OutputBounds bounds);
   [[nodiscard]] bool SelectTextTrack(std::string_view id);
+  [[nodiscard]] std::vector<penumbra::UrlTrack> UrlTextTracks() const;
   [[nodiscard]] bool SelectAudioTrack(std::string_view id);
   [[nodiscard]] bool SelectVideoTrack(std::string_view id);
   [[nodiscard]] bool ClearVideoTrackSelection();
@@ -169,6 +173,9 @@ class PlaybackStateMachine {
   [[nodiscard]] BufferManager::Config GetBufferConfig() const;
   [[nodiscard]] absl::Status SetTimeUpdateInterval(int interval_ms);
   void SetFastSeekSnap(FastSeekSnap snap);
+  [[nodiscard]] bool IsLowMemory() const {
+    return memory_profile_.IsLowMemory();
+  }
   [[nodiscard]] int MaxVideoHeight() const {
     return memory_profile_.MaxVideoHeight();
   }
@@ -205,6 +212,10 @@ class PlaybackStateMachine {
   }
   [[nodiscard]] penumbra::MediaTime CurrentTime();
   [[nodiscard]] penumbra::MediaTime PresentationTime() const;
+  [[nodiscard]] std::optional<PictureInfo> Picture() {
+    RefreshPosition();
+    return picture_;
+  }
   [[nodiscard]] std::optional<double> DefaultStartPositionSeconds() const {
     return default_start_position_seconds_;
   }
@@ -242,6 +253,11 @@ class PlaybackStateMachine {
     size_t grant = 0;
     size_t requested = 0;
     bool eos_written = false;
+    bool port_holds_samples = false;
+    bool recreated_for_change = false;
+    std::shared_ptr<const penumbra::StreamInfo> refused;
+    penumbra::MediaTime refused_at = penumbra::MediaTime::Unknown();
+    absl::Status refusal;
   };
 
   struct LiveCatchUp {
@@ -316,6 +332,19 @@ class PlaybackStateMachine {
   [[nodiscard]] bool PotentiallyPlaying() const;
   void Reevaluate();
   void RefreshPosition();
+  void NotePictureChanges(std::span<const penumbra::EncodedSample> samples,
+                          const std::vector<SampleRenditionChange>& changes);
+  void ApplyDuePicture();
+  void ClearPendingPictures();
+  void DropPendingPicturesFrom(penumbra::MediaTime from);
+  void RestorePictureFromStore();
+  void SetUrlPicture(std::int32_t width, std::int32_t height);
+  void RecordRenditionChanges(
+      std::uint32_t track_id,
+      const std::vector<SampleRenditionChange>& changes) const;
+  void InitPicture();
+  void SetPicture(std::int32_t width, std::int32_t height,
+                  std::uint64_t period);
   void AccountDroppedFrames(const penumbra::PlaybackSnapshot& snapshot);
   void FlushDroppedFrames();
   [[nodiscard]] AdaptationLimits CurrentAdaptationLimits();
@@ -391,6 +420,12 @@ class PlaybackStateMachine {
   void OnSourceMediaDelivered(penumbra::SeekTicket ticket, uint32_t track_id,
                               const DeliveredMedia& media);
   bool ServeGrant(TrackState& track);
+  bool WriteUnread(TrackState& track, std::size_t max_samples);
+  bool HandleRefusedChange(TrackState& track,
+                           const penumbra::EncodedSample& sample,
+                           const absl::Status& status);
+  bool RecreateAfterDrain(const penumbra::StateChanged& change);
+  void RecreateForRefusedChanges(absl::Status refusal);
   bool DecryptSamples(uint32_t track_id,
                       std::vector<penumbra::EncodedSample>& samples);
   void FillTracks();
@@ -408,7 +443,10 @@ class PlaybackStateMachine {
   void OnPlaybackRequested(const penumbra::PlaybackRequested& request);
   void OnMemoryPressure(penumbra::MemoryPressure pressure);
   void OnPortState(const penumbra::StateChanged& change);
-  void HandlePortFailure(const penumbra::PortError& error);
+  void HandlePortFailure(
+      const penumbra::PortError& error,
+      penumbra::MediaTime resume_floor = penumbra::MediaTime::Unknown());
+  void RecreatePort();
   [[nodiscard]] bool AwaitingPortStart() const;
   void ConfirmPortStart();
   void FailFatal(base::ErrorDetail detail);
@@ -458,6 +496,18 @@ class PlaybackStateMachine {
   DeliveryAccounting delivery_accounting_{false};
   std::vector<TrackState> tracks_;
   SampleStore store_;
+  struct PendingSize {
+    penumbra::MediaTime from;
+    std::int32_t width = 0;
+    std::int32_t height = 0;
+  };
+  struct PendingPeriod {
+    penumbra::MediaTime from;
+    std::uint64_t period = 0;
+  };
+  std::optional<PictureInfo> picture_;
+  std::deque<PendingSize> pending_sizes_;
+  std::deque<PendingPeriod> pending_periods_;
   bool filling_ = false;
   bool fill_again_ = false;
   bool reported_transport_ = false;

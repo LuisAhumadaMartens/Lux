@@ -33,7 +33,37 @@ jbyteArray NewBytes(JNIEnv* env, const char* data, std::size_t size);
 
 bool CheckArrayLength(JNIEnv* env, jarray array, jsize minimum);
 
+inline constexpr int kMaxSizedAttempts = 4;
+
+template <typename Call>
+jbyteArray ReadSized(JNIEnv* env, Call call) {
+  std::string buffer;
+  for (int attempt = 0; attempt < kMaxSizedAttempts; ++attempt) {
+    std::size_t size = buffer.size();
+    const lux_status status =
+        call(buffer.empty() ? nullptr : buffer.data(), &size);
+    if (status == LUX_STATUS_OK) {
+      return NewBytes(env, buffer.data(), size);
+    }
+    if (status != LUX_STATUS_BUFFER_TOO_SMALL) {
+      ThrowStatus(env, status);
+      return nullptr;
+    }
+    buffer.assign(size, '\0');
+  }
+  ThrowStatus(env, LUX_STATUS_BUFFER_TOO_SMALL);
+  return nullptr;
+}
+
 bool RegisterPlayerBindings(JNIEnv* env);
+
+bool RegisterTrackBindings(JNIEnv* env);
+
+bool RegisterAdBindings(JNIEnv* env);
+
+bool RegisterSignalBindings(JNIEnv* env);
+
+bool RegisterUiBindings(JNIEnv* env);
 
 }
 

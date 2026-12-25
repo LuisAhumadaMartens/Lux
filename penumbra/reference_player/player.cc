@@ -368,11 +368,15 @@ class FrameQueue final : public VideoFrameSource {
 
   void NotifyConsumed() const noexcept {
     if (recording_.consumed) {
+#ifdef __cpp_exceptions
       try {
         recording_.consumed();
       } catch (...) {
         return;
       }
+#else
+      recording_.consumed();
+#endif
     }
   }
 
@@ -417,11 +421,15 @@ class FrameQueue final : public VideoFrameSource {
   }
 
   [[nodiscard]] std::optional<int64_t> TryMonotonicMicros() const noexcept {
+#ifdef __cpp_exceptions
     try {
       return recording_.monotonic_micros();
     } catch (...) {
       return std::nullopt;
     }
+#else
+    return recording_.monotonic_micros();
+#endif
   }
 
   [[nodiscard]] MediaTime ClockNow() const noexcept {
@@ -640,6 +648,9 @@ class PlayerCore final : public Player,
                       int64_t now_us) const;
   [[nodiscard]] const Track* AudioMaster() const;
   absl::Status InitialiseTrack(StreamConfig& stream);
+  [[nodiscard]] bool HoldsProtectedTrack() const;
+  [[nodiscard]] DisplaySettings SinkDisplay(bool joining_protected) const;
+  void ApplyDisplaySettings();
   absl::Status InitialiseDecoders();
   absl::Status InitialiseController();
   [[nodiscard]] StreamFlowLimits LimitsFor(StreamType type) const;
@@ -1205,8 +1216,7 @@ void PlayerCore::HandleAudioBuffer(Track& track,
 
 void PlayerCore::StageConverted(Track& track, const ConvertedAudioBlock& block,
                                 const AudioSpan& fallback) const {
-  const size_t channels = static_cast<size_t>(
-      std::max(std::get<AudioInfo>(track.stream.info.format).channel_count, 1));
+  const size_t channels = track.audio->Channels();
   const size_t output_frames = block.samples.size() / channels;
   if (output_frames == 0) {
     return;
@@ -1237,17 +1247,16 @@ bool PlayerCore::FinishAudio(Track& track, AudioDrainMode mode) {
                                      .recovery = RecoveryHint::kFatal}}));
     return false;
   }
-  const auto& format = std::get<AudioInfo>(track.stream.info.format);
-  const size_t frames = drained->samples.size() /
-                        static_cast<size_t>(std::max(format.channel_count, 1));
+  const int32_t sample_rate = track.audio->SampleRate();
+  const size_t frames = drained->samples.size() / track.audio->Channels();
   AudioSpan span{.start = track.continuity.ExpectedStart(),
                  .duration_us = 0,
                  .exact_duration_us = 0.0,
-                 .sample_rate = format.sample_rate,
+                 .sample_rate = sample_rate,
                  .microseconds_per_frame = 0.0};
-  if (format.sample_rate > 0) {
+  if (sample_rate > 0) {
     span.exact_duration_us = static_cast<double>(frames) * 1'000'000.0 /
-                             static_cast<double>(format.sample_rate);
+                             static_cast<double>(sample_rate);
     span.duration_us = static_cast<int64_t>(span.exact_duration_us);
   }
   StageConverted(track, *drained, span);
@@ -1412,7 +1421,8 @@ absl::Status PlayerCore::InitialiseTrack(StreamConfig& stream) {
     if (!sink.ok()) {
       return sink.status();
     }
-    (*sink)->SetDisplaySettings(config_.display);
+    (*sink)->SetDisplaySettings(
+        SinkDisplay(stream.encryption_scheme.has_value()));
     (*sink)->SetVideoInfo(std::get<VideoInfo>(stream.info.format));
     auto status = (*sink)->Start(track.frames);
     if (!status.ok()) {
@@ -1440,6 +1450,9 @@ absl::Status PlayerCore::InitialiseTrack(StreamConfig& stream) {
     track.audio_sink = std::move(*sink);
   }
   tracks_.push_back(std::move(track));
+  if (stream.encryption_scheme.has_value()) {
+    ApplyDisplaySettings();
+  }
   return absl::OkStatus();
 }
 
@@ -1799,12 +1812,31 @@ absl::Status PlayerCore::SetDisplaySettings(const DisplaySettings& display) {
     return status;
   }
   config_.display = display;
+  ApplyDisplaySettings();
+  return absl::OkStatus();
+}
+
+bool PlayerCore::HoldsProtectedTrack() const {
+  return std::ranges::any_of(tracks_, [](const Track& track) {
+    return track.stream.encryption_scheme.has_value();
+  });
+}
+
+DisplaySettings PlayerCore::SinkDisplay(bool joining_protected) const {
+  DisplaySettings display = config_.display;
+  if (joining_protected || HoldsProtectedTrack()) {
+    display.fill.mode = VideoFillMode::kSolid;
+  }
+  return display;
+}
+
+void PlayerCore::ApplyDisplaySettings() {
+  const DisplaySettings display = SinkDisplay(false);
   for (auto& track : tracks_) {
     if (track.video_sink != nullptr) {
       track.video_sink->SetDisplaySettings(display);
     }
   }
-  return absl::OkStatus();
 }
 
 absl::Status PlayerCore::SetVolume(double volume) {
@@ -1852,6 +1884,9 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
   result.media_time = clock_->Now(monotonic_micros_());
   bool found_audio_sink = false;
   bool found_display = false;
+  bool found_sampling = false;
+  const bool protected_load = HoldsProtectedTrack();
+  FrameSampling sampling = FrameSampling::kNone;
   result.output.overload_height =
       overload_height_->load(std::memory_order_relaxed);
   for (const auto& track : tracks_) {
@@ -1860,6 +1895,10 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
     }
     if (track.decoder != nullptr) {
       result.frames.corrupted += track.decoder->GetStats().corrupted;
+    }
+    if (track.video_sink != nullptr && !found_sampling) {
+      found_sampling = true;
+      sampling = track.video_sink->GetFrameSampling();
     }
     if (track.video_sink != nullptr && !found_display) {
       const DisplayBox box = track.video_sink->GetDisplayBox();
@@ -1877,6 +1916,7 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
       }
     }
   }
+  result.frame_sampling = protected_load ? FrameSampling::kNone : sampling;
   return result;
 }
 

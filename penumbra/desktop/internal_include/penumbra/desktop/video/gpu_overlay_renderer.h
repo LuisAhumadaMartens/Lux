@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "absl/status/status.h"
@@ -46,6 +47,13 @@ class GpuOverlayRenderer {
             const OverlayFrame& frame, PixelSize target, HdrOutput output,
             float sdr_white_level);
 
+  absl::Status PrepareBackdrop(SDL_GPUCommandBuffer* commands,
+                               SDL_GPUTextureFormat target_format);
+  void DrawBackdrop(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                    SDL_GPUTexture* texture, const PixelRect& box,
+                    float opacity, PixelSize target, HdrOutput output,
+                    float sdr_white_level);
+
  private:
   using TexturePtr =
       std::unique_ptr<SDL_GPUTexture,
@@ -74,7 +82,8 @@ class GpuOverlayRenderer {
 
   absl::Status EnsureShadersAndSampler();
   absl::StatusOr<SDL_GPUGraphicsPipeline*> PipelineFor(
-      SDL_GPUTextureFormat format);
+      SDL_GPUTextureFormat format, bool constant_opacity);
+  absl::Status EnsureBackdropQuad(SDL_GPUCommandBuffer* commands);
   absl::Status EnsureAtlasTextures(const OverlayFrame& frame);
   absl::StatusOr<TexturePtr> CreateAtlasTexture(PixelSize size,
                                                 SDL_GPUTextureFormat format);
@@ -104,8 +113,10 @@ class GpuOverlayRenderer {
   std::size_t vertex_transfer_capacity_ = 0;
   BufferPtr vertex_buffer_;
   std::size_t vertex_buffer_capacity_ = 0;
-  std::map<SDL_GPUTextureFormat, PipelinePtr> pipelines_;
+  std::map<std::pair<SDL_GPUTextureFormat, bool>, PipelinePtr> pipelines_;
   SDL_GPUGraphicsPipeline* current_pipeline_ = nullptr;
+  SDL_GPUGraphicsPipeline* backdrop_pipeline_ = nullptr;
+  BufferPtr backdrop_quad_;
 };
 
 }

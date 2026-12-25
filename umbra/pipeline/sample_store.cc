@@ -71,9 +71,8 @@ void SampleStore::SetTracks(
     Track track;
     track.track_id = stream.info.track_id;
     track.type = stream.info.type();
-    track.initial = std::make_shared<const penumbra::StreamInfo>(stream.info);
-    track.announced = track.initial;
-    track.delivered = track.initial;
+    track.announced = std::make_shared<const penumbra::StreamInfo>(stream.info);
+    track.delivered = track.announced;
     tracks_.push_back(std::move(track));
   }
 }
@@ -94,11 +93,37 @@ void SampleStore::Clear() {
   }
 }
 
-void SampleStore::ResetDeliveredConfigurations() {
-  for (Track& track : tracks_) {
-    track.delivered = track.initial;
-    track.delivered_rendition.reset();
+void SampleStore::ResetDeliveredConfigurations(
+    const std::vector<penumbra::StreamConfig>& opened) {
+  for (const penumbra::StreamConfig& stream : opened) {
+    if (Track* track = Find(stream.info.track_id); track != nullptr) {
+      track->delivered =
+          std::make_shared<const penumbra::StreamInfo>(stream.info);
+      track->delivered_rendition.reset();
+    }
   }
+}
+
+SampleStore::ReadMark SampleStore::Mark(std::uint32_t track_id) const {
+  const Track* track = Find(track_id);
+  if (track == nullptr) {
+    return {};
+  }
+  return {.cursor = track->cursor,
+          .read_end = track->read_end,
+          .delivered = track->delivered,
+          .delivered_rendition = track->delivered_rendition};
+}
+
+void SampleStore::Restore(std::uint32_t track_id, ReadMark mark) {
+  Track* track = Find(track_id);
+  if (track == nullptr) {
+    return;
+  }
+  track->cursor = mark.cursor;
+  track->read_end = mark.read_end;
+  track->delivered = std::move(mark.delivered);
+  track->delivered_rendition = std::move(mark.delivered_rendition);
 }
 
 void SampleStore::Store(Track& track, penumbra::EncodedSample sample,
@@ -332,9 +357,13 @@ std::vector<penumbra::EncodedSample> SampleStore::Read(
           penumbra::ToMediaTime(sample.pts.is_known() ? sample.pts : sample.dts,
                                 penumbra::Rounding::kNearest);
       const SampleRendition& rendition = *entry.rendition;
-      changes->push_back({.time = time.value_or(penumbra::MediaTime::Unknown()),
-                          .index = rendition.index,
-                          .bitrate = rendition.bitrate});
+      changes->push_back(
+          {.time = time.value_or(penumbra::MediaTime::Unknown()),
+           .index = rendition.index,
+           .bitrate = rendition.bitrate,
+           .period = rendition.period,
+           .new_variant = track->delivered_rendition == nullptr ||
+                          !track->delivered_rendition->SameVariant(rendition)});
     }
     track->delivered_rendition = entry.rendition;
     if (entry.end.is_finite() &&
@@ -555,6 +584,15 @@ std::optional<SampleStore::AccessPoints> SampleStore::VideoAccessPointsAround(
     return std::nullopt;
   }
   return points;
+}
+
+std::shared_ptr<const penumbra::StreamInfo> SampleStore::NextConfiguration(
+    std::uint32_t track_id) const {
+  const auto track = std::ranges::find(tracks_, track_id, &Track::track_id);
+  if (track == tracks_.end() || track->cursor >= track->entries.size()) {
+    return nullptr;
+  }
+  return track->entries[track->cursor].configuration;
 }
 
 bool SampleStore::Rewind(penumbra::MediaTime position) {

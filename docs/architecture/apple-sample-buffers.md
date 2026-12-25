@@ -123,7 +123,7 @@ through the C ABI.
 | Display layer | `GetApplePlayerDisplayLayer(player)` returns the `AVSampleBufferDisplayLayer` of a player of this port, or null. The player retains it, so it outlives the session. |
 | Video output | `Port::SetVideoOutput` takes the host `CALayer*` and shows the layer of the current player inside it, as the [port contract](port-contract.md#video-output) describes. |
 | Control runner | The embedder's runner, set with `SetControlTaskRunner`. A port with none creates a serial dispatch queue on demand. A player cannot be created before one exists. |
-| Capabilities | The `AppleCapabilityProvider` answers, except that a supported video stream offers punch-out only, as ADR-0067 requires. `CanChangeType` is false for punch-out video, so Umbra recreates the player when the codec parameters change. |
+| Capabilities | The `AppleCapabilityProvider` answers, except that a supported video stream offers punch-out only, as ADR-0067 requires. `CanChangeType` answers for punch-out video what the sample player does with the write: it is true for a supported, unencrypted H.264 or HEVC configuration that states its codec record. |
 | Components | There are no decoder candidates, and the decoder and sink factories return `Unimplemented`: the renderers are the decoder and the output. |
 | Transport | `UrlSessionHttpTransport`, and an HTTP byte-stream provider on top of it for progressive media. The provider is a copy of the web port's, because ports never depend on each other. |
 | URL player | The AVPlayer provider, so the path selection of [ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md) finds it. |
@@ -195,8 +195,10 @@ port reports the protocol as unknown and the completion metrics carry it.
 
 Three rules of the contract showed up while the suites were enabled. A write, an end of stream, a seek or a flush
 never makes the next grant usable before it returns: the player withholds grants during the call and issues them from a
-task posted to the control sequence. A configuration change that alters the codec, or the audio configuration of an
-AAC track, answers `kUnimplemented` without consuming the grant, which agrees with `CanChangeType`. The port answers
+task posted to the control sequence. A change between H.264 and HEVC is applied in place, because an HLS ladder may mix
+them and the display layer starts a new decompression session for the new format description. Any other change of
+codec, or of the audio configuration of an AAC track, answers `kUnimplemented` without consuming the grant, and
+Umbra [recreates the player](playback-state-machine.md#refused-changes). The port answers
 `kUnimplemented` to the fallback demuxer probe, as every port without the slot does, and `WriteFragment` answers
 `kInvalidArgument` because a sample player takes no fragments.
 

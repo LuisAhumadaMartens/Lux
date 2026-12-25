@@ -51,6 +51,17 @@ android {
     }
 
     buildTypes {
+        named("release") {
+            externalNativeBuild {
+                cmake {
+                    arguments += listOf(
+                        "-DCMAKE_C_FLAGS_RELWITHDEBINFO=-Oz -flto -g -DNDEBUG",
+                        "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-Oz -flto -g -DNDEBUG",
+                    )
+                }
+            }
+        }
+
         named("debug") {
             externalNativeBuild {
                 cmake {
@@ -108,6 +119,12 @@ val apiCheck = tasks.register<KotlinApiCompareTask>("apiCheck") {
 tasks.register<Copy>("apiDump") {
     from(apiBuild.flatMap { it.outputApiFile })
     into(layout.projectDirectory.dir("api"))
+}
+
+tasks.withType<Test>().configureEach {
+    val vectors = repositoryRoot.resolve("test/umbra/ui/golden")
+    inputs.dir(vectors).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("lux.ui.golden", vectors.absolutePath)
 }
 
 tasks.configureEach {

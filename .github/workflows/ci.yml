@@ -330,6 +330,21 @@ jobs:
       - name: Install headless Chromium
         working-directory: src/tools/site
         run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Build the playground theme checker and run the theme corpus through it
+        if: ${{ !cancelled() && steps.wasm_build.outcome == 'success' }}
+        env:
+          EMSDK: ${{ runner.temp }}/emsdk
+        working-directory: src
+        run: |
+          source "$EMSDK/emsdk_env.sh"
+          cmake --build --preset wasm-release --target lux_theme_check
+          ctest --preset wasm-release -R '^web_theme_check'
+      - name: Test the playground with the theme checker in headless Chromium
+        if: ${{ !cancelled() && steps.wasm_build.outcome == 'success' }}
+        working-directory: src
+        run: |
+          LUX_PLAYGROUND_ENGINE="$PWD/build/wasm-release/web" \
+            node --test tools/site/scripts/playground.browser.test.mjs
       - name: Measure WASM startup and HLS playback
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -471,6 +486,10 @@ jobs:
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
         run: node scripts/video-fit.browser.test.mjs
+      - name: Test the video fill in headless Chromium
+        if: env.WASM_CONFORMANCE == 'true'
+        working-directory: src/tools/site
+        run: node scripts/video-fill.browser.test.mjs
       - name: Test the player element against the golden UI scenarios in headless Chromium
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
@@ -826,10 +845,19 @@ jobs:
         with:
           node-version: 24.22.2
           package-manager-cache: false
+      - name: Download the pinned JDK
+        env:
+          JDK_URL: https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13%2B9/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13_9.tar.gz
+          JDK_SHA256: d7f5d5cf865a2902b70ff549b97586a7d3f234e016f041ab447ea740c7d66d1c
+        run: |
+          archive="$RUNNER_TEMP/temurin-jdk.tar.gz"
+          curl -sSfL --retry 3 -o "$archive" "$JDK_URL"
+          echo "${JDK_SHA256}  ${archive}" | sha256sum --check --strict
       - name: Set up the pinned JDK
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
-          distribution: temurin
+          distribution: jdkfile
+          jdkFile: ${{ runner.temp }}/temurin-jdk.tar.gz
           java-version: 21.0.13+9
       - name: Install the pinned Kotlin compiler
         env:
@@ -1066,6 +1094,62 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/demo-smoke.yml
+
+  shaders:
+    name: Check compiled shaders
+    needs: changes
+    if: needs.changes.outputs.shaders == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      CC: gcc-15
+      CXX: g++-15
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
+      VCPKG_DISABLE_METRICS: "1"
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - name: Check out Lux
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: src
+          persist-credentials: false
+      - name: Verify the vcpkg baseline
+        run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
+      - name: Check out vcpkg at the baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/vcpkg
+          ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
+          path: vcpkg
+          persist-credentials: false
+      - name: Install Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm autoconf autoconf-archive automake libtool libx11-dev libxext-dev libxrandr-dev libwayland-dev \
+            wayland-protocols libxkbcommon-dev libegl1-mesa-dev
+      - name: Bootstrap vcpkg
+        run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - name: Restore the vcpkg binary cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-${{ hashFiles('src/vcpkg.json', 'src/cmake/triplets/**') }}
+          restore-keys: |
+            vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
+      - name: Configure debug
+        run: cmake --preset debug
+      - name: Compare the shader outputs with their sources
+        run: ctest --preset debug -R '^shader_outputs_match_sources$' --no-tests=error --output-on-failure
+      - name: Upload the regenerated shaders
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: shaders-regenerated
+          path: src/build/debug/test/penumbra_desktop/shaders-regenerated
+          if-no-files-found: warn
 
   parser-instructions:
     name: Gate parser instruction counts
@@ -2017,62 +2101,6 @@ jobs:
           name: web
           fail_ci_if_error: false
 
-  shaders:
-    name: Check compiled shaders
-    needs: changes
-    if: needs.changes.outputs.shaders == 'true'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 60
-    env:
-      CC: gcc-15
-      CXX: g++-15
-      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
-      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
-      VCPKG_DISABLE_METRICS: "1"
-    defaults:
-      run:
-        working-directory: src
-    steps:
-      - name: Check out Lux
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          path: src
-          persist-credentials: false
-      - name: Verify the vcpkg baseline
-        run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
-      - name: Check out vcpkg at the baseline
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: microsoft/vcpkg
-          ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
-          path: vcpkg
-          persist-credentials: false
-      - name: Install Linux packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends nasm autoconf autoconf-archive automake libtool libx11-dev libxext-dev libxrandr-dev libwayland-dev \
-            wayland-protocols libxkbcommon-dev libegl1-mesa-dev
-      - name: Bootstrap vcpkg
-        run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
-      - name: Restore the vcpkg binary cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: ${{ github.workspace }}/vcpkg-cache
-          key: vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-${{ hashFiles('src/vcpkg.json', 'src/cmake/triplets/**') }}
-          restore-keys: |
-            vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
-      - name: Configure debug
-        run: cmake --preset debug
-      - name: Compare the shader outputs with their sources
-        run: ctest --preset debug -R '^shader_outputs_match_sources$' --no-tests=error --output-on-failure
-      - name: Upload the regenerated shaders
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: shaders-regenerated
-          path: src/build/debug/test/penumbra_desktop/shaders-regenerated
-          if-no-files-found: warn
-
   ci-ok:
     name: ci-ok
     if: always()
@@ -2087,6 +2115,7 @@ jobs:
       - av_sync
       - compatibility
       - build
+      - shaders
       - parser-instructions
       - gcc-pull-request
       - format
@@ -2102,7 +2131,6 @@ jobs:
       - prose
       - site
       - wasm
-      - shaders
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

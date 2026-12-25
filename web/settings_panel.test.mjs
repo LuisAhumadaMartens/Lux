@@ -122,6 +122,16 @@ test("aspect ratios use bounded ASCII integers and optional bounds can be cleare
   }
 });
 
+test("a fill colour is a token reference or a hex colour", () => {
+  const fill = descriptor({ kind: "string", control: "text", format: "fill_colour" });
+  for (const input of ["{player.video.backdrop}", "{color.surface.base}", "#000000", "#aB12ef", "#aB12ef80"]) {
+    assert.deepEqual(validateSetting(fill, input), { ok: true, value: input });
+  }
+  for (const input of ["", "black", "#123", "#12345", "#1234567", "{player}", "{Player.video}", "{player.video.", "player.video.backdrop"]) {
+    assert.equal(validateSetting(fill, input).ok, false, JSON.stringify(input));
+  }
+});
+
 test("a live setting reaches the player without a reload", async () => {
   const target = recordingTarget();
   const model = new SettingsModel({ descriptors: [descriptor({})], target });

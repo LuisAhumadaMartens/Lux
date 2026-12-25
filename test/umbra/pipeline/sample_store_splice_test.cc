@@ -111,12 +111,14 @@ std::vector<std::int32_t> AnnouncedWidths(
 
 class SampleStoreSpliceTest : public ::testing::Test {
  protected:
-  SampleStoreSpliceTest() {
+  SampleStoreSpliceTest() { store_.SetTracks(Opened()); }
+
+  static std::vector<penumbra::StreamConfig> Opened() {
     penumbra::StreamConfig video;
     video.info = VideoConfiguration(kLowWidth);
     penumbra::StreamConfig audio;
     audio.info = AudioConfiguration(48000);
-    store_.SetTracks({video, audio});
+    return {video, audio};
   }
 
   void AppendVideoSeconds(std::int64_t seconds) {
@@ -346,10 +348,10 @@ TEST_F(SampleStoreSpliceTest, RecallRemovesReadSamplesFromTheSplice) {
 }
 
 TEST_F(SampleStoreSpliceTest, RecallRecordsTheRenditionAtTheAcceptedSplice) {
-  const auto low = std::make_shared<const SampleRendition>(
-      SampleRendition{.id = "low", .index = 0, .bitrate = 200'000});
-  const auto high = std::make_shared<const SampleRendition>(
-      SampleRendition{.id = "high", .index = 1, .bitrate = 800'000});
+  const auto low = std::make_shared<const SampleRendition>(SampleRendition{
+      .id = "low", .index = 0, .bitrate = 200'000, .period = 0});
+  const auto high = std::make_shared<const SampleRendition>(SampleRendition{
+      .id = "high", .index = 1, .bitrate = 800'000, .period = 0});
   const std::vector<std::shared_ptr<const SampleRendition>> low_gop(4, low);
   const std::vector<std::shared_ptr<const SampleRendition>> high_gop(4, high);
   ASSERT_TRUE(store_.Append(kVideo, Gop(0), low_gop).ok());
@@ -590,11 +592,11 @@ TEST_F(SampleStoreSpliceTest, ARecreatedPortIsToldWhatDiffersFromItsStart) {
   ASSERT_EQ(store_.Read(kVideo, 8).size(), 8U);
   ASSERT_EQ(store_.Read(kAudio, 4).size(), 4U);
   ASSERT_TRUE(store_.Rewind(MediaTime::FromMilliseconds(1300)));
-  store_.ResetDeliveredConfigurations();
+  store_.ResetDeliveredConfigurations(Opened());
   EXPECT_EQ(AnnouncedWidths(store_.Read(kVideo, 8)),
             (std::vector<std::int32_t>{kHighWidth, 0, 0, 0}));
   ASSERT_TRUE(store_.Rewind(MediaTime::FromMilliseconds(300)));
-  store_.ResetDeliveredConfigurations();
+  store_.ResetDeliveredConfigurations(Opened());
   EXPECT_EQ(AnnouncedWidths(store_.Read(kVideo, 4)),
             (std::vector<std::int32_t>{0, 0, 0, 0}));
 }

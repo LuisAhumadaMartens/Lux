@@ -1,13 +1,14 @@
 #include "umbra/settings/setting_value.h"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <locale>
 #include <map>
+#include <memory>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -29,6 +30,10 @@ constexpr std::size_t kMaxShownValueBytes = 64;
 constexpr std::size_t kMaxSrtStreamIdBytes = 512;
 constexpr std::string_view kSrtStreamIdFormat = "srt_streamid";
 constexpr std::string_view kSrtStreamIdAllowed = "a string of up to 512 bytes";
+constexpr std::string_view kFillColourFormat = "fill_colour";
+constexpr std::string_view kFillColourAllowed =
+    "a token reference such as {player.video.backdrop}, or a colour in #RRGGBB "
+    "or #RRGGBBAA form";
 constexpr std::string_view kAspectRatioFormat = "aspect_ratio";
 constexpr std::string_view kOptionalAspectRatioFormat = "optional_aspect_ratio";
 constexpr std::string_view kAspectRatioAllowed =
@@ -55,6 +60,54 @@ bool IsRgbHex(std::string_view value) {
   });
 }
 
+bool IsHexDigits(std::string_view text) {
+  return std::ranges::all_of(text, [](char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
+           (c >= 'A' && c <= 'F');
+  });
+}
+
+bool IsTokenSegment(std::string_view segment, bool first) {
+  if (segment.empty() ||
+      (first && (segment.front() < 'a' || segment.front() > 'z'))) {
+    return false;
+  }
+  return std::ranges::all_of(segment, [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+  });
+}
+
+bool IsTokenReference(std::string_view value) {
+  if (value.size() < 2 || value.front() != '{' || value.back() != '}') {
+    return false;
+  }
+  std::string_view path = value.substr(1, value.size() - 2);
+  bool first = true;
+  std::size_t segments = 0;
+  while (true) {
+    const std::size_t dot = path.find('.');
+    if (!IsTokenSegment(path.substr(0, dot), first)) {
+      return false;
+    }
+    ++segments;
+    first = false;
+    if (dot == std::string_view::npos) {
+      return segments >= 2;
+    }
+    path.remove_prefix(dot + 1);
+  }
+}
+
+bool IsFillColour(std::string_view value) {
+  constexpr std::size_t kRgbSize = 7;
+  constexpr std::size_t kRgbaSize = 9;
+  if (!value.empty() && value.front() == '#') {
+    return (value.size() == kRgbSize || value.size() == kRgbaSize) &&
+           IsHexDigits(value.substr(1));
+  }
+  return IsTokenReference(value);
+}
+
 bool IsAspectRatioComponent(std::string_view part) {
   constexpr std::size_t kMaxShortComponentDigits = 4;
   return part == "10000" ||
@@ -75,6 +128,9 @@ std::optional<std::string> FindStringFormatViolation(std::string_view format,
                                                      std::string_view value) {
   if (format == "rgb_hex" && !IsRgbHex(value)) {
     return "not a colour in #RRGGBB form";
+  }
+  if (format == kFillColourFormat && !IsFillColour(value)) {
+    return absl::StrCat("expected ", kFillColourAllowed);
   }
   if (format == kSrtStreamIdFormat && value.size() > kMaxSrtStreamIdBytes) {
     return "exceeds the SRT stream identifier length limit";
@@ -138,11 +194,11 @@ std::vector<std::string> Elements(std::string_view list) {
 }
 
 std::string FormatDouble(double value, int precision) {
-  std::ostringstream stream;
-  stream.imbue(std::locale::classic());
-  stream.precision(precision);
-  stream << value;
-  return stream.str();
+  std::array<char, 32> buffer{};
+  const auto encoded =
+      std::to_chars(buffer.data(), std::to_address(buffer.end()), value,
+                    std::chars_format::general, precision);
+  return {buffer.data(), encoded.ptr};
 }
 
 std::string Quote(std::string_view value) {
@@ -246,6 +302,9 @@ std::string DescribeAllowed(const SettingInfo& info) {
     case ValueType::kString:
       if (info.string_format == "rgb_hex") {
         return "a colour in #RRGGBB form";
+      }
+      if (info.string_format == kFillColourFormat) {
+        return std::string(kFillColourAllowed);
       }
       if (info.string_format == kSrtStreamIdFormat) {
         return std::string(kSrtStreamIdAllowed);
