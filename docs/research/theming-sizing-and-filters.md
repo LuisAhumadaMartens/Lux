@@ -186,7 +186,7 @@ again when the presenter starts to draw any of them.
 | Size of one complete look today | 53.6 kB of JSON for the token sources, contexts and 18 icons; 6.4 kB compressed with gzip | `design/tokens` and `design/icons` at 602afdd6 |
 | Parsing a 64 kB theme document | 0.10 ms in Chromium, 0.04 ms in WebKit | `page.mjs`, mean of 200 parses |
 | Switching a theme on the web | 0.6 ms in Chromium, 0.8 ms to 1.0 ms in WebKit | `page.mjs`: one constructed style sheet replaced with 400 custom properties, then style recomputed for 200 elements; mean of 50 switches |
-| Activating an embedded theme on desktop, with its icon atlas at four pixels per unit | 1.4 ms of processor time for each of `classic`, `inline` and `edge`, within the 4 ms budget | `theme_activation_benchmark`, release build on an Apple M5 Max, 2026-12-25 |
+| Activating an embedded theme on desktop, with its icon atlas at four pixels per unit | 1.1 ms to 1.4 ms of processor time for `classic`, `inline` and `edge`, within the 4 ms budget | `theme_activation_benchmark`, release build on an Apple M5 Max, 2026-12-25 |
 | Applying a theme under a strict content security policy | Works in both engines | `run.mjs` serves the page with `style-src 'self'` and `img-src 'self'` |
 
 The policy run shows which mechanisms a web renderer may use. A constructed style sheet adopted by the shadow

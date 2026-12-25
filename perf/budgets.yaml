@@ -366,7 +366,7 @@ budgets:
     owner: LuisAhumadaMartens
     gate: device
     source: benchmark:theme_activation_benchmark:ActivateEmbeddedTheme/classic
-    baseline: 1411000
+    baseline: 1107000
     baselined: "2026-12-25"
     limit: 4000000
   - id: bench-theme-activation-inline
@@ -379,7 +379,7 @@ budgets:
     owner: LuisAhumadaMartens
     gate: device
     source: benchmark:theme_activation_benchmark:ActivateEmbeddedTheme/inline
-    baseline: 1399100
+    baseline: 1088000
     baselined: "2026-12-25"
     limit: 4000000
   - id: bench-theme-activation-edge
@@ -392,7 +392,7 @@ budgets:
     owner: LuisAhumadaMartens
     gate: device
     source: benchmark:theme_activation_benchmark:ActivateEmbeddedTheme/edge
-    baseline: 1415974
+    baseline: 1341000
     baselined: "2026-12-25"
     limit: 4000000
   - id: bench-icon-atlas-build
@@ -983,9 +983,9 @@ budgets:
     owner: LuisAhumadaMartens
     gate: ci
     source: callgrind:embedded_theme_benchmark:ResolveAndDrawEmbeddedTheme/classic
-    baseline: 1
+    baseline: 26491396
     baselined: "2026-12-25"
-    limit: 1
+    limit: 29100000
     enforced_by: .github/workflows/ci.yml
   - id: instructions-theme-activation-inline
     title: Instructions to open the embedded inline theme and rasterise its icons
@@ -997,9 +997,9 @@ budgets:
     owner: LuisAhumadaMartens
     gate: ci
     source: callgrind:embedded_theme_benchmark:ResolveAndDrawEmbeddedTheme/inline
-    baseline: 1
+    baseline: 26485987
     baselined: "2026-12-25"
-    limit: 1
+    limit: 29100000
     enforced_by: .github/workflows/ci.yml
   - id: instructions-theme-activation-edge
     title: Instructions to open the embedded edge theme and rasterise its icons
@@ -1011,7 +1011,7 @@ budgets:
     owner: LuisAhumadaMartens
     gate: ci
     source: callgrind:embedded_theme_benchmark:ResolveAndDrawEmbeddedTheme/edge
-    baseline: 1
+    baseline: 27125120
     baselined: "2026-12-25"
-    limit: 1
+    limit: 29800000
     enforced_by: .github/workflows/ci.yml

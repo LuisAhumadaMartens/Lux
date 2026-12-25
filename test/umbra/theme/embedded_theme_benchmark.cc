@@ -7,6 +7,7 @@
 #include "absl/status/statusor.h"
 #include "benchmark/benchmark.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/embedded_themes.h"
 #include "umbra/theme/feed.h"
 #include "umbra/theme/library.h"
@@ -27,14 +28,39 @@ bool Activate(const std::string& id) {
   }
   const std::unique_ptr<ThemeFeed> feed =
       library.Open(id, {}, Palette::kSrgb, diagnostics);
-  if (feed == nullptr || !feed->Select(Palette::kSrgb, {}, diagnostics) ||
+  if (feed == nullptr ||
       feed->SelectLayout("desktop", {}, diagnostics) == nullptr) {
     return false;
   }
-  const SectionBodies& bodies = feed->Bodies();
-  const auto body = [&bodies](ThemeSection section) -> const std::string& {
-    return bodies.at(static_cast<std::size_t>(section));
+  const auto body = [&feed](ThemeSection section) -> const std::string& {
+    return feed->Bodies().at(static_cast<std::size_t>(section));
   };
+  Contexts reduced;
+  reduced.reduced_motion = true;
+  if (!feed->Select(Palette::kSrgb, reduced, diagnostics)) {
+    return false;
+  }
+  absl::StatusOr<AnimationMap> reduced_animations =
+      DecodeAnimationsSection(body(ThemeSection::kAnimations));
+  if (!feed->Select(Palette::kSrgb, {}, diagnostics)) {
+    return false;
+  }
+  absl::StatusOr<AnimationMap> animations =
+      DecodeAnimationsSection(body(ThemeSection::kAnimations));
+  if (!animations.ok() || !reduced_animations.ok()) {
+    return false;
+  }
+  if (!animations->empty() || !reduced_animations->empty()) {
+    absl::StatusOr<IconMap> drawings =
+        DecodeIconsSection(body(ThemeSection::kIcons));
+    absl::StatusOr<IconMap> decorations =
+        DecodeDecorationsSection(body(ThemeSection::kIcons));
+    if (!drawings.ok() || !decorations.ok()) {
+      return false;
+    }
+    benchmark::DoNotOptimize(drawings);
+    benchmark::DoNotOptimize(decorations);
+  }
   const absl::StatusOr<std::string> theme_id =
       DecodeThemeId(body(ThemeSection::kPalette));
   absl::StatusOr<TokenMap> tokens =

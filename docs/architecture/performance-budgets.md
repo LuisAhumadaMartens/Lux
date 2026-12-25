@@ -156,16 +156,21 @@ The limit comes from
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): activating an embedded
 theme takes at most 4 ms on the desktop, including the icon atlas. `theme_activation_benchmark` covers the processor
 work of a first activation on a display at twice the standard density, for each of `classic`, `inline` and `edge`: it
-reads the embedded themes, opens the compiled one, selects the desktop layout, resolves the style and draws the atlas at
-four pixels per unit. It does not include the upload of the atlas to the GPU. On 2026-12-25 each took about 1.4 ms of
-processor time on the reference Mac.
+reads the embedded themes, opens the compiled one, selects the desktop layout, resolves the style, decodes the
+animations for both motion preferences and draws the atlas, with its animation cells, at four pixels per unit. It does
+not include the upload of the atlas to the GPU. On 2026-12-25, with a load average above 300 on the reference Mac, the
+median processor time was between 1.1 and 1.4 ms.
+
+The benchmark repeats the steps of `DesktopUi::SetTheme`, which needs a window presenter, so work added to theme
+activation has to be added to the benchmark too.
 
 ADR-0069 also allows one 60 Hz frame under the low-memory profile. That profile does no less work during activation,
 so the desktop figure is well inside the frame, but it has not been measured on a constrained device.
 
-A time cannot be gated on a shared runner, so `embedded_theme_benchmark` gates the same work by instruction count. It
-opens each embedded theme and rasterises every one of its icons at the atlas size, without the desktop port. It is part
-of the [parser instruction job](#parser-instruction-counts), which therefore also runs when a theme changes.
+A time cannot be gated on a shared runner, so `embedded_theme_benchmark` gates the portable part of the same work by
+instruction count. It opens each embedded theme, decodes its animations and rasterises every one of its icons at the
+atlas size, without the desktop port. It is part of the [parser instruction job](#parser-instruction-counts), which
+therefore also runs when a theme changes.
 
 ### Icon atlas
 
@@ -181,7 +186,8 @@ microseconds. With a load average near 40 the redraw at eight pixels per unit ex
 The atlas budget covers the rasterising share of activation. `ActivateDefaultTheme` also resolves the `classic`
 theme from its folder files through `ThemeResolver`, as a theme loaded at run time would. It measured between 4.1 and
 5.9 ms from run to run, mostly spent creating the resolver. That can exceed 4 ms, and no budget gates it: an embedded
-theme is meant to arrive already resolved.
+theme is meant to arrive already resolved, and the [embedded theme activation](#embedded-theme-activation) budgets
+cover that path.
 
 ### Theme animation
 
