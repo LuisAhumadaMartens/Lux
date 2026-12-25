@@ -9,14 +9,14 @@ ad models, what an integrator can use today, the settings and the rules for cont
 
 ## What works today
 
-The ad pieces are built and tested one by one. The desktop player plays an inline VAST response; the other models
-are not driven by the player yet. Be clear about which model you need before you plan around it.
+The ad pieces are built and tested one by one. The desktop window plays an inline VAST response or a VMAP playlist;
+the other models are not driven by the player yet. Be clear about which model you need before you plan around it.
 
 | Model | State |
 |---|---|
 | IMA DAI on the web | `@lux.cat/player/ima` loads the SDK, requests a stitched stream and maps its events. See [IMA DAI on the web](ima-dai-web.md). The provider adapter and the shared ad timeline are not wired to it yet |
 | IMA client-side ads on the web | `@lux.cat/player/ima-ads` loads the SDK, requests an ad tag, passes IMA the content playhead and maps its events to Umbra's provider vocabulary. See [IMA client-side ads on the web](ima-ads-web.md). The player does not drive it yet |
-| Client-side ads (VAST and VMAP) | Umbra parses VAST 4.x and VMAP, resolves wrappers, selects a media file, schedules breaks and builds tracking requests. On the desktop, `DesktopWindow::PlayVast` plays an inline VAST response as a break; see [Play a VAST response on the desktop](#play-a-vast-response-on-the-desktop). The player does not yet fetch wrappers or run a VMAP schedule by itself |
+| Client-side ads (VAST and VMAP) | Umbra parses VAST 4.x and VMAP, resolves wrappers, selects a media file, schedules breaks and builds tracking requests. On the desktop, `DesktopWindow::PlayVast` plays an inline VAST response as a break, or runs the breaks of a VMAP playlist; see [Play a VAST response on the desktop](#play-a-vast-response-on-the-desktop). The player does not yet fetch ad tags or wrappers |
 | HLS Interstitials and the DASH equivalent | Umbra schedules breaks from `EXT-X-DATERANGE` tags and DASH Alternative MPD events and parses asset lists. Fetching and playing the assets is still to come |
 | IMA on Android, iOS and tvOS | Planned for milestones M6 and M7 |
 
@@ -78,6 +78,24 @@ while the break plays. The window then does the rest:
 After a click-through pauses the creative, call `ResumeAd()` when the viewer returns. Content that plays through a
 platform URL player, or that can neither seek nor restart from its buffer, cannot take a break; the callback then
 receives 405 and the content plays on.
+
+### Schedule a VMAP playlist
+
+`PlayVast` also takes a VMAP playlist whose breaks carry inline VAST (`VASTAdData`). Call it once the content's
+duration is known, for example from `loadedmetadata`. The window then times the breaks itself:
+
+- Pre-rolls wait for the content to play, mid-rolls start when the playhead passes their offset and post-rolls start
+  when the content ends.
+- A forward seek over breaks plays what `ads.seek.play_skipped_breaks` selects. A backward seek plays nothing, and a
+  break that has played does not play again.
+- `Player::ad_breaks()` lists the breaks, and the seek bar shows their markers.
+- Each break reports its `breakStart`, `breakEnd` and `error` beacons. A break that names an `AdTagURI`, or whose VAST
+  is a wrapper, is not fetched: the callback receives 900 and the content plays on.
+- A playlist given part way through plays its pre-roll first and leaves out the breaks behind the playhead.
+
+The schedule lasts until every break has played or the player loads another source. The call returns false while the
+duration is unknown or infinite, when no linear break is usable and while an earlier schedule is in force. The callback
+is kept for the length of the schedule.
 
 ## Turn ads off
 

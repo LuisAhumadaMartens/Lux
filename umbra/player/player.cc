@@ -70,6 +70,7 @@
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/url_player_emulation.h"
+#include "umbra/pipeline/url_player_emulation_table.h"
 #include "umbra/player/ad_breaks.h"
 #include "umbra/player/can_play_type.h"
 #include "umbra/player/caption_fonts.h"
@@ -1030,38 +1031,27 @@ class Player::Impl {
       observability::SetTraceCategoryMask(mask);
     }
     ScheduleEvidenceDrain(absl::ZeroDuration());
-    settings_.SetChangeHandler([this, alive = std::weak_ptr<int>(alive_)](
-                                   std::string_view key,
-                                   const SettingValue& value) {
-      if (key == "network.tls.post_quantum") {
-        const absl::Status status = ConfigureTlsPostQuantumMode(value);
-        if (!status.ok() && control_ != nullptr) {
-          const std::string message = absl::StrCat(status.message());
+    settings_.SetChangeHandler(
+        [this, alive = std::weak_ptr<int>(alive_)](std::string_view key,
+                                                   const SettingValue& value) {
+          if (key == "network.tls.post_quantum") {
+            ApplyTlsPostQuantumSetting(alive, value);
+            return;
+          }
+          if (control_ == nullptr) {
+            NotifySettingsListeners(key);
+            return;
+          }
           static_cast<void>(control_->PostTask(
-              [this, alive, message] {
+              [this, alive, owned_key = std::string(key), value] {
                 if (!alive.expired()) {
-                  Log(TraceCategory::kNet, LogLevel::kError,
-                      absl::StrCat("cannot configure TLS post-quantum mode: ",
-                                   message));
+                  ReportUnhonouredLiveSetting(owned_key);
+                  ApplySetting(owned_key, value);
+                  NotifySettingsListeners(owned_key);
                 }
               },
               absl::ZeroDuration()));
-        }
-        return;
-      }
-      if (control_ == nullptr) {
-        NotifySettingsListeners(key);
-        return;
-      }
-      static_cast<void>(control_->PostTask(
-          [this, alive, owned_key = std::string(key), value] {
-            if (!alive.expired()) {
-              ApplySetting(owned_key, value);
-              NotifySettingsListeners(owned_key);
-            }
-          },
-          absl::ZeroDuration()));
-    });
+        });
     text_track_events_ =
         tracks_.AddEventListener([this](TextTrackListEventType type) {
           switch (type) {
@@ -1298,7 +1288,7 @@ class Player::Impl {
     source.url = src_;
     source.capabilities = capabilities;
     source.allow_external_playback = false;
-    source.setting_gaps = UnhonouredSettingGaps();
+    source.load_gaps = UrlLoadGaps(snapshot);
     machine_.LoadUrl(std::move(source));
     return true;
   }
@@ -1348,7 +1338,8 @@ class Player::Impl {
     return PlaybackPathReason::kDefault;
   }
 
-  std::vector<base::ErrorDetail> UnhonouredSettingGaps() const {
+  std::vector<base::ErrorDetail> UrlLoadGaps(
+      const settings::Snapshot& settings) const {
     std::vector<base::ErrorDetail> gaps;
     const settings::Store& store = settings_.impl_->Store();
     for (const std::size_t index : store.OverriddenIndices()) {
@@ -1357,7 +1348,34 @@ class Player::Impl {
         gaps.push_back(*std::move(gap));
       }
     }
+    if (settings.Get(settings::kDrmClearkeyKeys).empty() &&
+        !drm::ResolveLicenseExchangeConfig(settings, drm::kClearKeySystem)
+             .server_url.empty()) {
+      gaps.push_back(pipeline::UrlPlayerGapDetail(
+          pipeline::UrlPlayerGap::kKeyStatusChange));
+      gaps.push_back(pipeline::UrlPlayerGapDetail(
+          pipeline::UrlPlayerGap::kDrmSessionUpdate));
+    }
     return gaps;
+  }
+
+  void ReportUnhonouredLiveSetting(std::string_view key) {
+    if (!machine_.IsUrlPlayback()) {
+      return;
+    }
+    const settings::Store& store = settings_.impl_->Store();
+    const auto found = settings::FindSetting(store.Schema(), key);
+    if (!found.has_value() || store.Schema().settings[found->index].apply !=
+                                  settings::ApplyMode::kLive) {
+      return;
+    }
+    const std::vector<std::size_t> overridden = store.OverriddenIndices();
+    if (std::ranges::find(overridden, found->index) == overridden.end()) {
+      return;
+    }
+    if (auto gap = pipeline::CheckUrlPlayerSetting(key)) {
+      machine_.ReportUrlGap(*std::move(gap));
+    }
   }
 
   std::unique_ptr<pipeline::SampleSource> ResolveSource(
@@ -2969,6 +2987,27 @@ class Player::Impl {
       return true;
     }
     return false;
+  }
+
+  void ApplyTlsPostQuantumSetting(const std::weak_ptr<int>& alive,
+                                  const SettingValue& value) {
+    const absl::Status status = ConfigureTlsPostQuantumMode(value);
+    if (control_ == nullptr) {
+      return;
+    }
+    static_cast<void>(control_->PostTask(
+        [this, alive, status] {
+          if (alive.expired()) {
+            return;
+          }
+          ReportUnhonouredLiveSetting("network.tls.post_quantum");
+          if (!status.ok()) {
+            Log(TraceCategory::kNet, LogLevel::kError,
+                absl::StrCat("cannot configure TLS post-quantum mode: ",
+                             status.message()));
+          }
+        },
+        absl::ZeroDuration()));
   }
 
   void ApplySetting(std::string_view key, const SettingValue& value) {
