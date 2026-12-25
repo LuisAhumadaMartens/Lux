@@ -2,6 +2,7 @@ package cat.lux.session
 
 import android.os.Handler
 import android.os.Looper
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -107,7 +108,24 @@ public class LuxSessionPlayer internal constructor(
     }
 
     override fun handleSetVolume(volume: Float, volumeOperationType: Int): ListenableFuture<*> =
-        act { target.setVolume(volume.coerceIn(0f, 1f).toDouble()) }
+        act {
+            val requested = volume.coerceIn(0f, 1f).toDouble()
+            when (volumeOperationType) {
+                C.VOLUME_OPERATION_TYPE_MUTE -> target.setMuted(true)
+                C.VOLUME_OPERATION_TYPE_UNMUTE -> {
+                    target.setMuted(false)
+                    if (target.playbackState.value.volume <= 0.0) {
+                        target.setVolume(requested)
+                    }
+                }
+                else -> {
+                    target.setVolume(requested)
+                    if (requested > 0.0 && target.playbackState.value.muted) {
+                        target.setMuted(false)
+                    }
+                }
+            }
+        }
 
     override fun handleSetPlaybackParameters(playbackParameters: PlaybackParameters): ListenableFuture<*> =
         act { target.setPlaybackRate(playbackParameters.speed.toDouble()) }

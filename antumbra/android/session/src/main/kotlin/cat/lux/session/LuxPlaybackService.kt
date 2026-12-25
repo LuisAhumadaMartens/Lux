@@ -23,6 +23,7 @@ public abstract class LuxPlaybackService : MediaSessionService() {
         if (mediaSession?.backgroundPlaybackEnabled == true) {
             super.onTaskRemoved(rootIntent)
         } else {
+            mediaSession?.pauseHost()
             pauseAllPlayersAndStopSelf()
         }
     }

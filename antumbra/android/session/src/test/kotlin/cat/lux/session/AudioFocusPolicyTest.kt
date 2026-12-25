@@ -38,6 +38,26 @@ class AudioFocusPolicyTest {
     }
 
     @Test
+    fun playingWithoutASourceLeavesOtherAudioAlone() {
+        target.update(state(source = "", paused = false))
+
+        assertEquals(emptyList<String>(), focus.calls)
+    }
+
+    @Test
+    fun disablingFocusStopsItActingOnTheNextChange() {
+        startPlaying()
+
+        target.set(LuxSettings.AUDIO_FOCUS_ENABLED, false)
+        policy.onTransientLoss()
+        policy.onLoss()
+        policy.onGain()
+
+        assertEquals(emptyList<String>(), target.calls)
+        assertEquals(listOf("request", "abandon"), focus.calls)
+    }
+
+    @Test
     fun aDeniedRequestPauses() {
         focus.granted = false
 

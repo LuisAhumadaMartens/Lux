@@ -92,6 +92,11 @@ internal class FakeTarget : SessionTarget {
         calls.add("volume:$volume")
     }
 
+    override fun setMuted(muted: Boolean) {
+        calls.add("muted:$muted")
+        update(playbackState.value.copy(muted = muted))
+    }
+
     @Suppress("UNCHECKED_CAST")
     override fun <T : Any> setting(key: LuxSettingKey<T>): T = checkNotNull(settings[key.name]) as T
 }

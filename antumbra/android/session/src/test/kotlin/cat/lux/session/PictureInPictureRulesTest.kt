@@ -29,4 +29,24 @@ class PictureInPictureRulesTest {
             entersAutomatically(state(source = "", paused = false), enabled = true, autoEnter = true, adBreakActive = false),
         )
     }
+
+    @Test
+    fun aHeldRequestIsReleasedOnce() {
+        val request = HeldRequest()
+        request.hold()
+        request.onPlaybackState(state())
+
+        assertTrue(request.release())
+        assertFalse(request.release())
+    }
+
+    @Test
+    fun aHeldRequestIsDroppedWhenPlaybackBecomesUnavailable() {
+        val request = HeldRequest()
+        request.hold()
+        request.onPlaybackState(state(source = ""))
+        request.onPlaybackState(state())
+
+        assertFalse(request.release())
+    }
 }

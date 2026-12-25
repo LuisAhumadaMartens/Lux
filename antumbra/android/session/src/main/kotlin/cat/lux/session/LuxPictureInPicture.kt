@@ -33,7 +33,7 @@ public class LuxPictureInPicture internal constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Handler(looper).asCoroutineDispatcher().immediate)
     private val mutableActive = MutableStateFlow(false)
-    private var requestedDuringAdBreak = false
+    private val requestedDuringAdBreak = HeldRequest()
     private var closed = false
 
     public val isActive: StateFlow<Boolean> = mutableActive.asStateFlow()
@@ -59,14 +59,18 @@ public class LuxPictureInPicture internal constructor(
         set(value) {
             field = value
             refresh()
-            if (!value && requestedDuringAdBreak) {
-                requestedDuringAdBreak = false
+            if (!value && requestedDuringAdBreak.release()) {
                 enter()
             }
         }
 
     init {
-        scope.launch { target.playbackState.collect { refresh() } }
+        scope.launch {
+            target.playbackState.collect {
+                requestedDuringAdBreak.onPlaybackState(it)
+                refresh()
+            }
+        }
     }
 
     public fun enter(): Boolean {
@@ -74,10 +78,14 @@ public class LuxPictureInPicture internal constructor(
             return false
         }
         if (adBreakActive) {
-            requestedDuringAdBreak = true
+            requestedDuringAdBreak.hold()
             return true
         }
-        return activity.enterPictureInPictureMode(parameters())
+        return try {
+            activity.enterPictureInPictureMode(parameters())
+        } catch (rejected: IllegalStateException) {
+            false
+        }
     }
 
     public fun onUserLeaveHint() {
@@ -87,6 +95,9 @@ public class LuxPictureInPicture internal constructor(
     }
 
     public fun onPictureInPictureModeChanged(active: Boolean) {
+        if (active) {
+            requestedDuringAdBreak.drop()
+        }
         mutableActive.value = active
     }
 
@@ -103,7 +114,7 @@ public class LuxPictureInPicture internal constructor(
         }
         scope.cancel()
         sourceView = null
-        requestedDuringAdBreak = false
+        requestedDuringAdBreak.drop()
         closed = true
         if (isSupported && !activity.isDestroyed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             activity.setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build())

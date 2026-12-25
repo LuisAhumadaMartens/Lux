@@ -17,6 +17,26 @@ internal fun pictureInPictureAspect(width: Int, height: Int): AspectRatio {
     }
 }
 
+internal class HeldRequest {
+    private var held = false
+
+    fun hold() {
+        held = true
+    }
+
+    fun drop() {
+        held = false
+    }
+
+    fun onPlaybackState(state: LuxPlaybackState) {
+        if (state.source.isEmpty() || state.error != null) {
+            drop()
+        }
+    }
+
+    fun release(): Boolean = held.also { held = false }
+}
+
 internal fun entersAutomatically(
     state: LuxPlaybackState,
     enabled: Boolean,

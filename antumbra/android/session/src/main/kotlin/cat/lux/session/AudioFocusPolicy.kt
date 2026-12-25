@@ -19,14 +19,14 @@ internal class AudioFocusPolicy(
     private var pauseRequestsAtInterruption = 0L
 
     fun onPlaybackState(state: LuxPlaybackState) {
-        if (target.isClosed || !target.setting(LuxSettings.AUDIO_FOCUS_ENABLED)) {
+        if (!managing()) {
             release()
             return
         }
         if (!state.paused) {
             interrupted = false
         }
-        val audible = !state.paused && !state.muted && state.volume > 0.0
+        val audible = state.source.isNotEmpty() && !state.paused && !state.muted && state.volume > 0.0
         if (audible) {
             if (!held) {
                 acquire()
@@ -37,11 +37,17 @@ internal class AudioFocusPolicy(
     }
 
     fun onLoss() {
-        pauseIfPlaying()
+        if (managing()) {
+            pauseIfPlaying()
+        }
         release()
     }
 
     fun onTransientLoss() {
+        if (!managing()) {
+            release()
+            return
+        }
         held = false
         if (target.isClosed || target.playbackState.value.paused) {
             return
@@ -52,6 +58,10 @@ internal class AudioFocusPolicy(
     }
 
     fun onGain() {
+        if (!managing()) {
+            release()
+            return
+        }
         held = registered
         val resume = interrupted
         interrupted = false
@@ -79,6 +89,8 @@ internal class AudioFocusPolicy(
         interrupted = false
         abandon()
     }
+
+    private fun managing(): Boolean = !target.isClosed && target.setting(LuxSettings.AUDIO_FOCUS_ENABLED)
 
     private fun acquire() {
         if (requester.request()) {

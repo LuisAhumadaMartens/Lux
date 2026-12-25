@@ -123,6 +123,18 @@ class LuxUiTest {
     private fun ui(): LuxUi = LuxUi(player, bindings, LuxUiLayout.Mobile, true) { nanos }
 
     @Test
+    fun pausingThroughTheUiCountsAsAPauseRequest() {
+        val ui = ui()
+        val before = player.pauseRequestCount
+
+        ui.send(LuxUiIntent.Play)
+        assertEquals(before, player.pauseRequestCount)
+        ui.send(LuxUiIntent.Pause)
+
+        assertEquals(before + 1, player.pauseRequestCount)
+    }
+
+    @Test
     fun creationReadsEverySectionOnce() {
         val ui = ui()
 

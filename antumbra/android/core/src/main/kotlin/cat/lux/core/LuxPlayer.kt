@@ -222,6 +222,10 @@ public class LuxPlayer internal constructor(
 
     public fun pause(): Unit = update {
         bindings.pause(live())
+        countPauseRequest()
+    }
+
+    internal fun countPauseRequest() {
         pauseRequestCount++
     }
 

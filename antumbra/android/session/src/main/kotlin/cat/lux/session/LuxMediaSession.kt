@@ -28,10 +28,16 @@ public class LuxMediaSession internal constructor(
     public val audioFocus: LuxAudioFocus = LuxAudioFocus(context, target, looper)
 
     public val session: MediaSession =
-        MediaSession.Builder(context, player)
-            .setId(id)
-            .also { builder -> sessionActivity?.let { builder.setSessionActivity(it) } }
-            .build()
+        try {
+            MediaSession.Builder(context, player)
+                .setId(id)
+                .also { builder -> sessionActivity?.let { builder.setSessionActivity(it) } }
+                .build()
+        } catch (failure: Throwable) {
+            player.release()
+            audioFocus.close()
+            throw failure
+        }
 
     private var closed = false
 
@@ -50,7 +56,16 @@ public class LuxMediaSession internal constructor(
     public val backgroundPlaybackEnabled: Boolean
         get() = !target.isClosed && target.setting(LuxSettings.PLAYBACK_BACKGROUND_ENABLED)
 
-    public fun refresh(): Unit = player.refresh()
+    public fun refresh() {
+        player.refresh()
+        audioFocus.refresh()
+    }
+
+    internal fun pauseHost() {
+        if (!target.isClosed) {
+            target.pause()
+        }
+    }
 
     override fun close() {
         if (closed) {

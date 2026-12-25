@@ -42,11 +42,12 @@ position returns to the live edge. Seek commands are withdrawn while there is no
 
 The source URL is not published to controllers. Set `metadata` for what they should show. When
 `ui.now_playing.enabled` is false the session offers no item and no playback commands. Settings have no change
-notification, so call `refresh()` after changing one while nothing is playing.
+notification, so call `refresh()` on the `LuxMediaSession`, or on a `LuxAudioFocus` used on its own, after changing
+one. Muting and unmuting from a controller sets the player's `muted` and keeps its volume.
 
 ## Audio focus
 
-Lux requests focus while media is audible: playing, not muted and with a volume above zero. Muted autoplay
+Lux requests focus while media is audible: it has a source, is playing, is not muted and has a volume above zero. Muted autoplay
 therefore leaves other applications' audio alone.
 
 | Event | Behaviour |
@@ -106,7 +107,9 @@ source rectangle. Ratios outside the range Android accepts, 1:2.39 to 2.39:1, ar
 the feature off and `ui.pip.auto_enter` enters it when the user leaves the application: through the platform's
 automatic entry from Android 12, and through `onUserLeaveHint` before it. A request made while `adBreakActive` is
 true is held and honoured when the break ends
-([ADR-0040](../adr/0040-fullscreen-and-picture-in-picture.md)).
+([ADR-0040](../adr/0040-fullscreen-and-picture-in-picture.md)). The held request is dropped if the source is cleared,
+playback fails or the system enters picture-in-picture on its own. `enter()` returns false when the system refuses,
+for example because the activity has stopped.
 
 `isActive` reports the mode. The application or renderer hides its controls and caption overlay while it is true.
 

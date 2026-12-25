@@ -26,6 +26,8 @@ internal interface SessionTarget {
 
     fun setVolume(volume: Double)
 
+    fun setMuted(muted: Boolean)
+
     fun <T : Any> setting(key: LuxSettingKey<T>): T
 }
 
@@ -62,6 +64,10 @@ internal class PlayerSessionTarget(private val player: LuxPlayer) : SessionTarge
 
     override fun setVolume(volume: Double) {
         player.volume = volume
+    }
+
+    override fun setMuted(muted: Boolean) {
+        player.muted = muted
     }
 
     override fun <T : Any> setting(key: LuxSettingKey<T>): T = player.getSetting(key)

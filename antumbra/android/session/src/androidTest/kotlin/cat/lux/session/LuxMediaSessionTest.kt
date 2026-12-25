@@ -112,6 +112,21 @@ class LuxMediaSessionTest {
     }
 
     @Test
+    fun aControllerMutesAndUnmutesWithoutLosingTheVolume() {
+        val target = RecordingTarget()
+        val media = onMain { LuxMediaSession(context, target, Looper.getMainLooper(), null, "mute") }
+        try {
+            onMain { media.player.unmute() }
+            target.calls.awaitValue("muted:false")
+            onMain { media.player.mute() }
+            target.calls.awaitValue("muted:true")
+            assertEquals(1.0, target.playbackState.value.volume, 0.0)
+        } finally {
+            onMain { media.close() }
+        }
+    }
+
+    @Test
     fun removingTheTaskStopsAServiceWithoutBackgroundPlayback() {
         ActivityScenario.launch(TestActivity::class.java).use {
             val token = SessionToken(context, ComponentName(context, TestPlaybackService::class.java))
@@ -121,7 +136,11 @@ class LuxMediaSessionTest {
                 onMain { controller.play() }
                 service.target.calls.awaitValue("play")
 
-                onMain { service.onTaskRemoved(null) }
+                onMain {
+                    service.target.settings[LuxSettings.UI_NOW_PLAYING_ENABLED.name] = false
+                    service.mediaSession?.refresh()
+                    service.onTaskRemoved(null)
+                }
 
                 service.target.calls.awaitValue("pause")
             } finally {

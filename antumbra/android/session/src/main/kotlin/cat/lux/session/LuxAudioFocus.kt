@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 
 public class LuxAudioFocus internal constructor(
     context: Context,
-    target: SessionTarget,
+    private val target: SessionTarget,
     looper: Looper,
 ) : AutoCloseable {
     public constructor(context: Context, player: LuxPlayer, looper: Looper = Looper.getMainLooper()) :
@@ -81,6 +81,12 @@ public class LuxAudioFocus internal constructor(
             handler,
         )
         scope.launch { target.playbackState.collect { policy.onPlaybackState(it) } }
+    }
+
+    public fun refresh() {
+        if (!closed) {
+            policy.onPlaybackState(target.playbackState.value)
+        }
     }
 
     override fun close() {

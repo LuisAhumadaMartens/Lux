@@ -111,6 +111,11 @@ internal class RecordingTarget : SessionTarget {
         calls.add("volume:$volume")
     }
 
+    override fun setMuted(muted: Boolean) {
+        playbackState.value = playbackState.value.copy(muted = muted)
+        calls.add("muted:$muted")
+    }
+
     @Suppress("UNCHECKED_CAST")
     override fun <T : Any> setting(key: LuxSettingKey<T>): T = checkNotNull(settings[key.name]) as T
 }
