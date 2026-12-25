@@ -13,7 +13,6 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "gtest/gtest.h"
-#include "penumbra/desktop/codec_string.h"
 #include "penumbra/desktop/decoder_probe.h"
 #include "penumbra/desktop/decoder_table.h"
 #include "penumbra/interface/decoder_types.h"
@@ -21,6 +20,7 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/reference_player/codec_string.h"
 
 extern "C" {
 #include "dav1d/dav1d.h"
@@ -631,12 +631,13 @@ TEST(CapabilityProviderTest, H264ChangeRespectsConfiguredLimits) {
 
 void ExpectParsed(std::string_view text, CodecId codec, int profile, int level,
                   int bit_depth) {
-  const std::optional<ParsedCodec> result = ParseCodecString(text);
+  const std::optional<reference_player::ParsedCodec> result =
+      reference_player::ParseCodecString(text);
   ASSERT_TRUE(result.has_value()) << text;
   if (!result.has_value()) {
     return;
   }
-  const ParsedCodec parsed = *result;
+  const reference_player::ParsedCodec parsed = *result;
   EXPECT_EQ(parsed.codec, codec) << text;
   EXPECT_EQ(parsed.profile, profile) << text;
   EXPECT_EQ(parsed.level, level) << text;
@@ -662,9 +663,11 @@ TEST(CodecStringTest, ParsesAudioFamilies) {
   ExpectParsed("mp4a.A5", CodecId::kAc3, -1, -1, 0);
   ExpectParsed("mp4a.A6", CodecId::kEac3, -1, -1, 0);
   ExpectParsed("opus", CodecId::kOpus, -1, -1, 0);
+  ExpectParsed("Opus", CodecId::kOpus, -1, -1, 0);
   ExpectParsed("ac-3", CodecId::kAc3, -1, -1, 0);
   ExpectParsed("ec-3", CodecId::kEac3, -1, -1, 0);
   ExpectParsed("flac", CodecId::kFlac, -1, -1, 0);
+  ExpectParsed("fLaC", CodecId::kFlac, -1, -1, 0);
   ExpectParsed("mp3", CodecId::kMp3, -1, -1, 0);
 }
 
@@ -691,7 +694,7 @@ TEST(CodecStringTest, RejectsMalformedStrings) {
                                        "mp3.1",
                                        "vp09.0000000.10.08"});
   for (const std::string_view text : malformed) {
-    EXPECT_FALSE(ParseCodecString(text).has_value()) << text;
+    EXPECT_FALSE(reference_player::ParseCodecString(text).has_value()) << text;
   }
 }
 

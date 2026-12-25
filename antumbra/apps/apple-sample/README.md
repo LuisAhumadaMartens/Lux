@@ -1,0 +1,99 @@
+# Lux sample for iPhone, iPad and Apple TV
+
+A reference embedder for the Swift SDK. One target builds a universal iPhone and iPad app and an Apple TV app. It
+depends only on the public `LuxConsumer` and `LuxPlayerUI` products and holds no playback, streaming or ad logic,
+as [ADR-0012](../../../docs/adr/0012-repository-topology-and-packaging.md) requires. It is not a product and is not
+published to the App Store.
+
+**Package and product names may change before 1.0.0.**
+
+## What it does
+
+- Lists the unprotected streams of the [conformance manifest](../../../test/conformance/manifest.yaml) and plays a
+  typed or pasted address.
+- Plays with `LuxVideoView` and `LuxPlayerControls`, so seeking, audio selection and the settings menu come from the
+  SDK.
+- Generates its settings screen from the [settings schema](../../../settings/schema) with the same descriptors as the
+  web settings panel. A value applies to the next stream opened. The app stores the values, and never stores the SRT
+  stream ID.
+- Shows playback statistics over the video and keeps a playback log, which iPhone and iPad can share.
+
+## Build and run
+
+Build the Apple slices and the Swift package first, as described in
+[Apple binary packaging](../../../docs/architecture/apple-packaging.md). The simulator slices are enough:
+
+```sh
+cmake --preset apple-xcframework -DLUX_APPLE_SLICES="ios-simulator-arm64;tvos-simulator-arm64"
+cmake --build --preset apple-xcframework
+```
+
+Then generate the catalogue, the settings descriptors, the icons and the test stream. Python 3.11 or newer is
+needed. The output goes to `Generated/`, which is not committed, so run this again after a change to any of its
+sources.
+
+```sh
+python3 tools/apple/sample_app.py prepare
+```
+
+Open `LuxSample.xcodeproj`, choose the `LuxSample` scheme and a simulator, and run. A device build also needs your
+own signing team and the device slices.
+
+## Play a local stream
+
+Type or paste the address on the first screen. The app allows plain HTTP on the local network. The simulator shares
+the Mac's network, so a server on the Mac is reachable at `127.0.0.1`. The server must answer HTTP range requests for
+a stream that addresses byte ranges, such as [the test stream](../../../test/fixtures/apple_sample).
+`python3 -m http.server` does not.
+
+## Drive it from a test
+
+The app reads these launch arguments. The conformance runs use them to open a stream and collect the result.
+
+| Argument | Effect |
+|---|---|
+| `-lux-stream <id>` | Open the manifest entry with this ID. |
+| `-lux-url <address>` | Open this address. It takes precedence over `-lux-stream`. |
+| `-lux-autoplay` | Start playback once the stream has loaded. |
+| `-lux-setting <key>=<value>` | Set a setting for this launch. May be repeated. |
+| `-lux-report` | Show the playback report on screen. |
+
+The app writes the report to `Documents/lux-result.json` each time it changes, with or without `-lux-report`. It
+holds `stream`, `state` (`loading`, `paused`, `playing`, `ended` or `failed`), `position` and `duration` in seconds,
+the `audio` and `captions` languages and `error`. A launch with `-lux-setting` or `-lux-report` neither reads nor
+changes the stored settings.
+
+```sh
+xcrun simctl launch booted cat.lux.sample -lux-autoplay -lux-stream apple-bipbop-advanced-hls
+cat "$(xcrun simctl get_app_container booted cat.lux.sample data)/Documents/lux-result.json"
+```
+
+## Tests
+
+```sh
+python3 tools/apple/sample_app.py check
+python3 -m unittest discover -s tools/apple -p 'test_sample_app.py'
+xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj -scheme LuxSample \
+  -destination "platform=iOS Simulator,name=<simulator>" ARCHS=arm64
+```
+
+`check` fails when the app imports anything beyond the public products and the system UI frameworks, names a media,
+network or advertising type, calls the C ABI, links a binary, or depends on another package.
+
+The UI tests serve [the test stream](../../../test/fixtures/apple_sample) from the test runner. On iPhone and iPad
+they go from the catalogue to playback, seek, change the audio language, enable captions, show the statistics, leave
+the player and open the log. On Apple TV they play a stream and return with the remote.
+
+## Not there yet
+
+These need work in the SDK, not in the app.
+
+- Picture in Picture, Now Playing and the AirPlay route picker are not reachable from the Swift SDK
+  ([#212](https://github.com/LuisAhumadaMartens/lux/issues/212)), so the app has no switch for them and the UI tests
+  do not cover Picture in Picture.
+- A caption track can be selected, but the SwiftUI layer does not draw its cues yet
+  ([#210](https://github.com/LuisAhumadaMartens/lux/issues/210)).
+- There is no IMA product ([#214](https://github.com/LuisAhumadaMartens/lux/issues/214)), so the app has no
+  advertising tags.
+- There is no release pipeline ([#273](https://github.com/LuisAhumadaMartens/lux/issues/273)). Apple CI keeps the
+  simulator builds as workflow artefacts.

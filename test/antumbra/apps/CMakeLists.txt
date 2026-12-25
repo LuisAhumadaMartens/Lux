@@ -152,6 +152,13 @@ add_test(NAME lux_theme_official_themes
 set_tests_properties(lux_theme_official_themes PROPERTIES
   LABELS "cli_integration")
 
+add_test(NAME lux_theme_design_guide
+  COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/theme_design_guide_test.py"
+    "$<TARGET_FILE:lux-theme>")
+set_tests_properties(lux_theme_design_guide PROPERTIES
+  LABELS "cli_integration")
+
 add_test(NAME lux_theme_guide_examples
   COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/design/check_guide_themes.py"
@@ -287,6 +294,16 @@ foreach(_format IN ITEMS hls dash)
       SKIP_RETURN_CODE 77
       TIMEOUT 75)
   endif()
+endforeach()
+
+foreach(_format IN ITEMS hls dash)
+  add_test(NAME lux_cli_headless_${_format}_file
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cli_http_integration_test.py"
+      "$<TARGET_FILE:lux-cli>"
+      "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures" "${_format}-file")
+  set_tests_properties(lux_cli_headless_${_format}_file PROPERTIES
+    LABELS "cli_integration")
 endforeach()
 
 add_test(NAME lux_cli_headless_plain_dash_segment_base

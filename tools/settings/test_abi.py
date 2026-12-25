@@ -101,7 +101,7 @@ class AbiGeneratorTest(unittest.TestCase):
             ("LUX_UI_SECTION_",
              "CONTROLS MENU SEEK_BAR FOCUS ANNOUNCEMENTS MODES "
              "THEME_PALETTE THEME_TOKENS THEME_ICONS "
-             "THEME_ANIMATIONS THEME_SURFACES LAYOUT PROGRESS SIZE"),
+             "THEME_ANIMATIONS THEME_SURFACES LAYOUT PROGRESS SIZE THEME_FONTS"),
             ("LUX_UI_SCHEME_", "DARK LIGHT"),
             ("LUX_UI_CONTRAST_", "STANDARD HIGH"),
             ("LUX_UI_DENSITY_", "DESKTOP PHONE TABLET TV"),
@@ -145,6 +145,8 @@ class AbiGeneratorTest(unittest.TestCase):
             ("LUX_BITMAP_CUE_", "HAS_REGION ASSIGN_ID"),
             ("LUX_UI_AD_FLAG_",
              "SKIPPABLE PROVIDER_RENDERS_UI PROVIDER_OWNS_SKIP"),
+            ("LUX_THEME_REGISTRATION_",
+             "ALLOW_DOWNGRADE ALLOW_PUBLISHER_CHANGE"),
         ]
         for prefix, names in flag_groups:
             expected.update({prefix + name: str(1 << index)

@@ -241,7 +241,7 @@ in `UiConfig::size`. In `fixed` mode the preferred ratio is `ui.size.aspect_rati
 
 In `dynamic` mode the state keeps a **latch** for the content item and another for the current ad.
 The `PictureChanged` event carries the picture's display size, sample aspect ratio, rotation and a period number.
-The driver sends it when the sampled geometry changes, or when an ad break has no picture latched yet, and marks
+The driver sends it when the sampled geometry changes, or when an ad break is waiting for a picture, and marks
 it `new_period` when the period number differs from the last one it sent.
 
 - The latch is empty until the first usable picture. Before then the preferred ratio is `ui.size.aspect_ratio`
@@ -249,9 +249,14 @@ it `new_period` when the period number differs from the last one it sent.
 - A picture in a rendition switch, which keeps the period number, never changes a latch that is set.
 - A new period replaces the latch only when its ratio differs by more than 1%, so renditions of one item that
   differ by less are the same ratio and publish nothing.
-- `LoadStarted` and `SourceCleared` clear both latches. An `AdBreakStarted` or `AdBreakEnded` clears the ad latch.
+- `LoadStarted` and `SourceCleared` clear both latches. `AdBreakEnded` clears the ad latch.
+- `AdBreakStarted` is dispatched for each ad of a pod. It keeps the ad latch until the next picture, which
+  replaces it, so the ratio does not return to the content's between two ads.
 - A picture that arrives during an ad break updates the ad latch. The content latch is untouched, and the ad
   latch affects the preferred ratio only when `ui.size.dynamic.follow_ads` is set.
+- A client-side ad plays in its own pipeline, which raises no player signal, so the desktop ad session calls
+  `UiDriver::RefreshPicture` as the ad progresses. A provider that draws the ad itself, such as IMA on the web,
+  reports no picture geometry, and the ratio stays the content's.
 - The driver sends the picture again on the first time update after an ad break, so a content picture that was
   sampled during a preroll still sets the content latch.
 - The bounds clamp the latch when the ViewModel is built, so a change of bound applies at once. A minimum wider
@@ -264,8 +269,9 @@ A new latch changes the section once, so its `version` is the renderer's cue for
 The player reports the picture through an internal accessor, described in [Picture
 geometry](ui-projection.md#picture-geometry). It reports the display size with the sample aspect ratio already applied,
 so the adapter sends a sample aspect ratio of 1:1, and no rotation, because no demuxer or URL player reports one yet. A
-rotation that a platform applies before it reports the size is already in the size. Applying the ratio in the web
-element and the desktop window is open under #1741.
+rotation that a platform applies before it reports the size is already in the size. The [web
+element](web-player-element.md#preferred-aspect-ratio) applies the ratio; applying it in the desktop window is open
+under #1741.
 
 ## ViewModel and snapshots
 
@@ -593,7 +599,7 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 | Field | Key | Default |
 |-------|-------------|---------|
 | `auto_hide_ms` | `ui.controls.auto_hide_ms` | 3000 |
-| `seek_step_ms` | `ui.controls.seek_step_ms` | 5000 |
+| `seek_step_ms` | `ui.controls.seek_step_ms`, or `ui.tv.seek_step_ms` in the TV layout | 5000, or 10000 on TV |
 | `volume_step` | `ui.controls.volume_step` | 0.05 |
 | `spinner_delay_ms` | `ui.spinner.delay_ms` | 500 |
 | `hidden_controls` | `ui.controls.hidden` | none |
@@ -602,6 +608,11 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 | `pip_auto_enter` | `ui.pip.auto_enter` | off |
 | `pip_mirror_captions` | `ui.pip.mirror_captions` | on |
 | `ads_keyboard_shortcuts` | `ads.ui.keyboard_shortcuts_during_ads` | `media_keys_only` |
+
+In the TV layout `ui.tv.seek_step_ms` sets the step. A `ui.controls.seek_step_ms` set by the integrator or the user
+applies there too, unless `ui.tv.seek_step_ms` is also set. An Android build reports the platform `android` on a
+television as well as on a phone, so it ignores writes to `ui.tv.seek_step_ms`, which the schema limits to `google_tv`
+and `tvos`. Use `ui.controls.seek_step_ms` there.
 
 ## Tests
 

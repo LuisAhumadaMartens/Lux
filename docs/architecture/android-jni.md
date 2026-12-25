@@ -41,6 +41,9 @@ with a delay only run inside C ABI calls.
   reference. Closing twice is harmless. Using a closed player throws `IllegalStateException` before any native
   call.
 - No JNI call creates local references in a loop; temporary references are deleted straight away.
+- An ad time mapping crosses as a global reference to an adapter object. The C ABI releases it through the table's
+  `release` function when the mapping is replaced or removed, or the player is destroyed. A call that the C ABI
+  refuses releases it at once.
 - `LuxNative.diagnostics()` returns the number of live native players and live global references, which the
   instrumented leak test compares before and after creating and closing 200 players. Leaked handles are
   reported, never used for cleanup.
@@ -74,6 +77,11 @@ thread). Playback errors arrive as `LuxErrorEvent`s and through `LuxPlayer.error
 supported. `detail` is the catalogue code, read from the `LUX-` number that starts the message, and `rawCode` is the
 number that the C API reports.
 
+The four media error codes and their names are listed in
+[`media_error_codes.txt`](../../test/fixtures/media_error_codes.txt). A C++ test compares the list with the player's
+`MediaErrorCode`, a JVM test compares it with `LuxMediaErrorCode`, and a compile-time check in the C API keeps the
+number it reports equal to the C++ one. A code that changes on one side only fails CI.
+
 `cat.lux.ErrorCode` is generated from `errors/catalogue.toml`, like the C header. The instrumented tests compare
 the native list of `LUX_ERROR_*` codes with the Kotlin enumeration, so a catalogue entry missing from either side
 fails CI.
@@ -91,6 +99,7 @@ test-only and are not packaged into the AAR.
 
 ## Not bound yet
 
-Part of #182 is still open. `lux_player_set_ad_time_mapping`, the host HTTP transport callbacks, the UI's theme
-sections, the context, colour gamut and ad event reports and the `Surface` lifetime (`ANativeWindow_fromSurface`) have
-no JNI binding. The `Surface` work waits for the Android Penumbra port, because the build uses `LUX_PORT=none`.
+Part of #182 is still open. The host HTTP transport callbacks, the UI's theme sections and the `Surface` lifetime
+(`ANativeWindow_fromSurface`) have no JNI binding. The `Surface` work waits for the Android Penumbra port, because the
+build uses `LUX_PORT=none`. For the same reason the C API refuses to create a player with a host HTTP transport, so a
+binding for it could not be tested yet.

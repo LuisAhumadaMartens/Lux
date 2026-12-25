@@ -809,6 +809,29 @@ TEST_F(MachineTest, UnresolvedResourceFailsEvenWithPreloadNone) {
   EXPECT_EQ(machine_->GetState(), S::kError);
 }
 
+TEST_F(MachineTest, ARejectedSourceFailsWithItsOwnDetailDespitePreloadNone) {
+  Create();
+  source_ = std::make_shared<test::SourceControl>();
+  source_->rejection = base::ErrorDetail{base::ErrorCode::kNetworkUrlInvalid,
+                                         base::ErrorCategory::kNetwork,
+                                         base::ErrorSeverity::kFatal,
+                                         false,
+                                         {},
+                                         nullptr};
+  Do([this] {
+    machine_->SetPreload(player::Preload::kNone);
+    machine_->Load(
+        [this] { return std::make_unique<test::FakeSampleSource>(source_); });
+  });
+  EXPECT_EQ(Pull(), (Names{"loadstart", "error"}));
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->code, MediaErrorCode::kSrcNotSupported);
+  EXPECT_EQ(machine_->GetError()->detail.code,
+            base::ErrorCode::kNetworkUrlInvalid);
+  EXPECT_EQ(machine_->GetNetworkState(), NetworkState::kNoSource);
+  EXPECT_FALSE(source_->opened);
+}
+
 TEST_F(MachineTest, PlayBeforeSelectionIsRejectedAfterLoadstartAndError) {
   Create();
   Do([this] {

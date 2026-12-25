@@ -107,7 +107,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -515,6 +515,18 @@ jobs:
         env:
           LUX_TEST_WASM_BINDINGS: "1"
         run: node scripts/player-element-engine.browser.test.mjs
+      - name: Test the themed player element on the built engine in headless Chromium
+        if: env.WASM_CONFORMANCE == 'true'
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+        run: node scripts/player-element-theme.browser.test.mjs
+      - name: Audit the accessibility of every official theme in headless Chromium
+        if: env.WASM_CONFORMANCE == 'true'
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+        run: node scripts/player-element-theme-a11y.browser.test.mjs
       - name: Test the demo with the built engine in headless Chromium
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
@@ -1948,18 +1960,6 @@ jobs:
         run: cmake --preset windows-release
       - name: Build release
         run: cmake --build --preset windows-release
-      - name: Collect the lux-theme host tool
-        run: |
-          mkdir -p "$RUNNER_TEMP/lux-theme"
-          tool="$(find build/windows-release -type f -name lux-theme.exe | head -n 1)"
-          test -n "$tool"
-          cp "$tool" "$RUNNER_TEMP/lux-theme/"
-      - name: Upload the lux-theme host tool
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: lux-theme-windows-clang-cl
-          path: ${{ runner.temp }}/lux-theme
-          if-no-files-found: error
       - name: Test release
         run: ctest --preset windows-release --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
       - name: Summarize

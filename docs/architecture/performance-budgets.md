@@ -46,6 +46,7 @@ at all, so a metric cannot silently drop out of the file.
 | Average time from `seeking` to `seeked` over ten seeks of the generated 1080p60 profile on the reference Mac | one | `device` |
 | Stalled time as a share of playing time while the generated 1080p60 profile streams over a shaped local link on the reference Mac | one | `device` |
 | GPU time that ambient fill adds to a 60 Hz frame in a 1080p and a 2160p box on the reference Mac, unfiltered and filtered | four | `device` |
+| Share of the time the GPU is busy while the Metal presenter shows 1080p60 video on the reference Mac | one | `device` |
 
 The limits of the WASM budgets are the checked-in values in `tools/wasm/size-budgets.json` and
 `tools/site/scripts/wasm-startup-report-budgets.json`. The validator fails when the two disagree, so there is one
@@ -57,8 +58,8 @@ The Wasm size command's regression test seeds growth in each module and loader f
 It checks that files exactly at their limits pass and that growth fails the command with diagnostics for raw size
 and both compressed sizes.
 
-Everything else is `pending`: GPU use on the desktop, and the device metrics on Android, Google TV, iOS, tvOS and
-Windows. Each pending budget states what is missing.
+Everything else is `pending`: the device metrics on Android, Google TV, iOS, tvOS and Windows. Each pending budget
+states what is missing.
 
 ## Running the checks
 
@@ -74,7 +75,7 @@ Collect the measurements for the `device` gate from a release build, then compar
 cmake --preset release
 cmake --build --preset release --target theme_activation_benchmark hls_parser_benchmark dash_mpd_parser_benchmark \
   demux_benchmark text_parser_benchmark abr_policy_benchmark settings_lookup_benchmark clear_key_decryption_benchmark \
-  icon_atlas_benchmark lux-cli
+  ambient_gpu_benchmark playback_gpu_benchmark icon_atlas_benchmark theme_animation_benchmark lux-cli
 python3 tools/perf/budgets.py collect all --build-dir build/release --output build/release/perf-values.json
 python3 tools/perf/budgets.py check --gate device --results build/release/perf-values.json
 ```
@@ -82,7 +83,8 @@ python3 tools/perf/budgets.py check --gate device --results build/release/perf-v
 `collect benchmarks` runs each benchmark executable with five repetitions and records the median CPU time in
 nanoseconds, so a noisy repetition does not decide the result. `collect sizes` records the size of each named file in
 the build directory. `collect first-frame`, `collect live-first-frame`, `collect playback-profile`,
-`collect seek-latency` and `collect rebuffer` run the release `lux-cli` (see below). `check` prints every budget whose
+`collect seek-latency` and `collect rebuffer` run the release `lux-cli` (see below). `collect gpu-time` runs the two
+macOS GPU benchmarks, so both belong in the build command above on that platform. `check` prints every budget whose
 measurement exceeds its limit and exits with 1; it exits with 2 when a file cannot be read.
 A measurement that is missing fails the check unless `--allow-missing` is given.
 
@@ -181,6 +183,15 @@ theme from its folder files through `ThemeResolver`, as a theme loaded at run ti
 5.9 ms from run to run, mostly spent creating the resolver. That can exceed 4 ms, and no budget gates it: an embedded
 theme is meant to arrive already resolved.
 
+### Theme animation
+
+The limit is the same 0.5 ms of processor time a frame. `theme_animation_benchmark` animates twelve icons with the
+`edge` theme at four pixels per unit. `MorphTwelveIcons` is the budgeted case: each icon plays the fullscreen morph and
+is posed and rasterised again. `MoveTwelveIcons` scales the icons without rasterising them, which took 6 microseconds.
+On 2026-12-24, with a load average between 30 and 50 on the reference Mac, the morphing frame took 452 to 455
+microseconds. It took about 630 microseconds before the rasteriser's byte conversion and solid compositing loops could
+be vectorised.
+
 ### Time to first frame
 
 A `first-frame:<cold|warm>:<fixture>` source measures the interval between the `loadstart` record and the first
@@ -267,8 +278,8 @@ The measures are:
 
 `collect playback-profile` runs each profile three times (`--profile-runs`) and records the median of each measure, so
 one disturbed run does not decide the result. A dropped-frames baseline may be zero, which every other metric forbids,
-because a clean run drops nothing; its limit is a positive rate. GPU use is not measured because macOS offers no
-per-process counter without administrator rights, so the GPU budget stays `pending`. The profiles play from a local
+because a clean run drops nothing; its limit is a positive rate. These runs have no window, so GPU use has its own
+[benchmark](#gpu-use-during-playback). The profiles play from a local
 file, so they say nothing about rebuffering; the [rebuffer ratio](#rebuffer-ratio) run covers that.
 
 The clips use the headless null video output, as the first-frame budgets do, so the numbers cover demuxing, decoding and
@@ -326,6 +337,30 @@ cmake --build --preset release --target ambient_gpu_benchmark
 python3 tools/perf/budgets.py collect gpu-time --build-dir build/release --output build/release/gpu-time.json
 python3 tools/perf/budgets.py check --gate device --source gpu-time --results build/release/gpu-time.json
 ```
+
+### GPU use during playback
+
+A `gpu-use:<executable>:<benchmark>` source runs a Google Benchmark that reports the counter `gpu_busy_permille`: the
+GPU time of the presented frames as a share of the time they cover, in thousandths. `playback_gpu_benchmark`, built on
+macOS only, presents 1920x1080 NV12 Core Video frames, the kind the hardware decoder hands over, at 60 frames per second
+for ten seconds through the Metal presenter into an offscreen 1080p target. Metal reports the GPU time of each command
+buffer; the first half second is left out. The benchmark fails if the picture was never drawn.
+
+The figure covers the presenter's work on the video. It leaves out the controls and captions drawn over it, the system
+compositor, and any scaling up to a larger window. Video decoding runs on the media engine, not on the GPU. Five runs on
+the reference Mac, at a load average near 28, read 6.7 to 6.9, so the baseline is 7 and the limit twice that.
+
+```sh
+cmake --preset release
+cmake --build --preset release --target playback_gpu_benchmark
+python3 tools/perf/budgets.py collect gpu-time --build-dir build/release --output build/release/gpu-time.json
+python3 tools/perf/budgets.py check --gate device --source gpu-use --results build/release/gpu-time.json
+```
+
+`collect gpu-time` also runs `ambient_gpu_benchmark`, so build that target too.
+
+A per-process reading of the GPU counter in the macOS I/O Registry was tried on `lux-cli` in a window first and
+rejected: during the same playback it read anything from 9% to 99% while the system reported an idle GPU.
 
 ## Changing a budget
 

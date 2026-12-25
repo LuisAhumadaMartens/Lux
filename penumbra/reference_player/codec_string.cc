@@ -1,4 +1,4 @@
-#include "penumbra/desktop/codec_string.h"
+#include "penumbra/reference_player/codec_string.h"
 
 #include <cstddef>
 #include <optional>
@@ -7,7 +7,7 @@
 
 #include "penumbra/interface/stream_info.h"
 
-namespace penumbra::desktop {
+namespace penumbra::reference_player {
 namespace {
 
 std::vector<std::string_view> Split(std::string_view text) {
@@ -71,6 +71,7 @@ std::optional<ParsedCodec> ParseAvc(
     return std::nullopt;
   }
   parsed.profile = *profile;
+  parsed.constraints = *constraints;
   parsed.level = *level;
   return parsed;
 }
@@ -101,6 +102,7 @@ std::optional<ParsedCodec> ParseHevc(
   }
   parsed.profile = *idc;
   parsed.level = *level;
+  parsed.high_tier = tier_level.front() == 'H';
   return parsed;
 }
 
@@ -209,7 +211,7 @@ std::optional<ParsedCodec> ParseCodecString(std::string_view codec_string) {
   if (parts.size() != 1) {
     return std::nullopt;
   }
-  if (family == "opus") {
+  if (family == "opus" || family == "Opus") {
     return ParsedCodec{.codec = CodecId::kOpus};
   }
   if (family == "ac-3") {
@@ -218,7 +220,7 @@ std::optional<ParsedCodec> ParseCodecString(std::string_view codec_string) {
   if (family == "ec-3") {
     return ParsedCodec{.codec = CodecId::kEac3};
   }
-  if (family == "flac") {
+  if (family == "fLaC" || family == "flac") {
     return ParsedCodec{.codec = CodecId::kFlac};
   }
   if (family == "mp3") {

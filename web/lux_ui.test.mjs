@@ -237,6 +237,13 @@ function createModule({ withUi = true } = {}) {
       if (this.previousVersions === null || this.previousVersions[index] !== version) changed |= 1 << index;
     });
     this.previousVersions = luxUiSectionNames.map((name) => this.sections[name].version);
+    const sizeEnd = 16 + ((LuxUiSizeSection.SIZE + 1) * 8);
+    if (this.size !== undefined && this.HEAPU32[frame >>> 2] >= sizeEnd) {
+      this.HEAPU64[((frame + 16) >>> 3) + LuxUiSizeSection.SIZE] = BigInt(this.size.version);
+      if (this.previousSizeVersion !== this.size.version) changed |= 1 << LuxUiSizeSection.SIZE;
+      this.previousSizeVersion = this.size.version;
+      this.pinnedSize = JSON.stringify(this.size);
+    }
     this.HEAPU32[(frame >>> 2) + 1] = changed;
     this.HEAPU64[(frame + 8) >>> 3] = BigInt.asUintN(64, this.now);
     this.taken += 1;
@@ -245,6 +252,10 @@ function createModule({ withUi = true } = {}) {
   };
   module._lux_ui_read_section = function (ui, section, json, sizePointer) {
     if (!this.uis.has(ui)) return 2;
+    if (section === LuxUiSizeSection.SIZE && this.pinnedSize !== undefined) {
+      this.sectionReads = (this.sectionReads ?? 0) + 1;
+      return this.copyText(this.pinnedSize, json, sizePointer);
+    }
     const viewSection = Object.entries(LuxUiViewSection).find(([, id]) => id === section);
     if (viewSection !== undefined) {
       return this.copyText(JSON.stringify({ version: 1, name: viewSection[0] }), json, sizePointer);
@@ -390,6 +401,26 @@ test("a renderer built against the view model sections keeps its frame size and 
   teardown(context);
 });
 
+test("the size section has its own version and parses once for it", () => {
+  const context = setup();
+  const size = { version: 1, active: true, mode: "dynamic", latched: false, aspect_ratio: { width: 16, height: 9 } };
+  context.module.size = size;
+  const bit = 1 << LuxUiSizeSection.SIZE;
+  const first = context.ui.takeFrame();
+  assert.equal(first.changed & bit, bit);
+  assert.equal(first.versions.length, Object.keys(abiConstants("LUX_UI_SECTION_")).length);
+  const parsed = context.ui.section("size");
+  assert.deepEqual(parsed, size);
+  assert.equal(context.ui.section(LuxUiSizeSection.SIZE), parsed);
+  assert.equal(context.module.sectionReads, 1);
+  assert.equal(context.ui.takeFrame().changed & bit, 0);
+  context.module.size = { ...size, version: 2, latched: true, aspect_ratio: { width: 4, height: 3 } };
+  assert.equal(context.ui.takeFrame().changed, bit);
+  assert.deepEqual(context.ui.section("size").aspect_ratio, { width: 4, height: 3 });
+  assert.equal(context.module.sectionReads, 2);
+  teardown(context);
+});
+
 test("the widest gamut is reported by name or number", () => {
   const context = setup();
   const { module, ui } = context;
@@ -411,7 +442,7 @@ test("the layout and progress sections are read by name or number", () => {
   assert.equal(context.ui.section(LuxUiViewSection.PROGRESS).name, "PROGRESS");
   assert.deepEqual(
     Object.keys(LuxUiThemeSection).map((name) => name.toLowerCase()),
-    ["theme_palette", "theme_tokens", "theme_icons", "theme_animations", "theme_surfaces"]);
+    ["theme_palette", "theme_tokens", "theme_icons", "theme_animations", "theme_surfaces", "theme_fonts"]);
   for (const name of Object.keys(LuxUiThemeSection)) {
     assert.throws(() => context.ui.section(name.toLowerCase()), { status: 1 });
   }
@@ -691,7 +722,7 @@ test("the first frame marks all six sections and carries the machine clock", () 
   const context = setup();
   const frame = context.ui.takeFrame();
   assert.equal(frame.changed, 0b111111);
-  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2, 0]);
+  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2, 0, 0]);
   assert.equal(frame.now, 1000000);
   assert.ok(Object.isFrozen(frame));
   assert.equal(context.ui.takeFrame().changed, 0);
@@ -974,3 +1005,39 @@ test("the menu schema accepts nested nodes with label arguments", () => {
   menu.root.children[0].children[0].kind = "radio";
   assert.equal(validateSection("menu", menu).length, 1);
 });
+
+for (const [name, start] of [
+  ["an intent", (ui) => ui.dispatch("TOGGLE_PLAY")],
+  ["a key", (ui) => ui.dispatchKey({ key: "k" })],
+]) {
+  test(`${name} that starts playback unlocks the element inside the call`, () => {
+    const module = createModule();
+    let paused = true;
+    module._lux_player_get_paused = function (handle, output) {
+      this.HEAPU8[output] = paused ? 1 : 0;
+      return 0;
+    };
+    for (const method of ["_lux_ui_dispatch", "_lux_ui_dispatch_key"]) {
+      const dispatch = module[method];
+      module[method] = function (...args) {
+        paused = false;
+        return dispatch.apply(this, args);
+      };
+    }
+    const calls = [];
+    const video = Object.assign(new EventTarget(), {
+      paused: true,
+      ended: false,
+      play: () => { calls.push("play"); },
+      pause: () => { calls.push("pause"); },
+    });
+    const player = LuxPlayer.create(module, { video });
+    const frames = manualFrames();
+    const ui = LuxUi.create(player, { layout: "desktop", requestFrame: frames.request, cancelFrame: frames.cancel });
+    start(ui);
+    assert.deepEqual(calls, ["play", "pause"]);
+    start(ui);
+    assert.deepEqual(calls, ["play", "pause"]);
+    player.dispose();
+  });
+}

@@ -288,6 +288,14 @@ class ValidateTest(unittest.TestCase):
             problems = self.problems(document({**good, **overrides}))
             self.assertTrue(any("gpu-time" in problem for problem in problems), overrides)
 
+    def test_a_gpu_use_budget_is_a_device_budget_in_permille(self):
+        good = entry(metric="gpu", unit="permille", source="gpu-use:playback_benchmark:Playback/h:1")
+        self.assertEqual(self.problems(document(good)), [])
+        for overrides in ({"metric": "cpu"}, {"unit": "ns"}, {"gate": "report"},
+                          {"source": "gpu-use:playback_benchmark"}):
+            problems = self.problems(document({**good, **overrides}))
+            self.assertTrue(any("gpu-use" in problem for problem in problems), overrides)
+
     def test_wasm_limits_follow_the_checked_in_budgets(self):
         good = entry(source="wasm-size:wasm-release:wasm:brotli", gate="ci", baseline=250,
                      limit=300, enforced_by="check.mjs", metric="package-size", unit="bytes")
@@ -387,6 +395,15 @@ class CollectTest(unittest.TestCase):
                               "added_gpu_ns": 137750.4}])
         values = budgets.collect_gpu_time(document(gpu_entry()), self.root / "build")
         self.assertEqual(values, {"ambient-gpu": 137750})
+
+    @unittest.skipIf(sys.platform == "win32", "fake benchmarks use a POSIX shebang")
+    def test_collects_the_gpu_busy_share(self):
+        self.fake_benchmark([{"name": "Playback/height:1080", "run_type": "iteration",
+                              "gpu_busy_permille": 6.7}])
+        budget = entry(id="playback-gpu", metric="gpu", unit="permille", gate="device",
+                       source="gpu-use:parser_benchmark:Playback/height:1080")
+        values = budgets.collect_gpu_time(document(budget), self.root / "build")
+        self.assertEqual(values, {"playback-gpu": 7})
 
     @unittest.skipIf(sys.platform == "win32", "fake benchmarks use a POSIX shebang")
     def test_a_gpu_time_run_without_a_result_is_an_error(self):

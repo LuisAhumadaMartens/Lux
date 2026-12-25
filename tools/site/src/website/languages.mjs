@@ -1,9 +1,9 @@
 import { sitePath } from "../site.mjs";
 
 export const languages = [
-  { id: "en", tag: "en-GB", label: "English", dir: "" },
-  { id: "es", tag: "es-CL", label: "Español", dir: "es/" },
-  { id: "ca", tag: "ca", label: "Català", dir: "ca/" }
+  { id: "en", tag: "en-GB", territory: "en_GB", label: "English", dir: "" },
+  { id: "es", tag: "es-CL", territory: "es_CL", label: "Español", dir: "es/" },
+  { id: "ca", tag: "ca", territory: "ca_ES", label: "Català", dir: "ca/" }
 ];
 
 export const localeRoot = lang => sitePath + languages.find(item => item.id === lang).dir;
@@ -57,8 +57,16 @@ const messages = {
   "Platform support": ["Plataformas compatibles","Plataformes compatibles"],
   "Engine reference": ["Referencia del motor","Referència del motor"],
   "All documentation": ["Toda la documentación","Tota la documentació"],
+  "Licence": ["Licencia","Llicència"],
+  "Privacy": ["Privacidad","Privadesa"],
+  "Name and mark": ["Nombre y marca","Nom i marca"],
+  "Lux, an open-source video player": ["Lux, un reproductor de video de código abierto","Lux, un reproductor de vídeo de codi obert"],
+  "An open-source media player with an HTMLMediaElement-shaped API. It plays HLS, DASH and media files on the web and desktop. Mobile and TV playback is in development.": ["Un reproductor multimedia de código abierto con una API al estilo de HTMLMediaElement. Reproduce HLS, DASH y archivos en la web y el escritorio. En celulares y televisores está en desarrollo.","Un reproductor multimèdia de codi obert amb una API a l’estil d’HTMLMediaElement. Reprodueix HLS, DASH i fitxers al web i a l’escriptori. En mòbils i televisors està en desenvolupament."],
+  "Play an HLS, DASH or progressive stream with the Lux media engine running in your browser.": ["Reproduce HLS, DASH o un archivo con el motor de Lux funcionando en tu navegador.","Reprodueix HLS, DASH o un fitxer amb el motor de Lux funcionant al teu navegador."],
+  "Download the Lux logo, wordmark, cat illustrations and GitHub banners.": ["Descarga el logotipo de Lux, la marca denominativa, las ilustraciones de gatos y los banners de GitHub.","Descarrega el logotip de Lux, la marca denominativa, les il·lustracions de gats i els bàners de GitHub."],
   "Theme icons": ["Íconos de un diseño","Icones d’un tema"],
   "Theme fonts": ["Fuentes de un diseño","Tipus de lletra d’un tema"],
+  "Design your own theme": ["Crea tu propio diseño","Crea el teu propi tema"],
   "Animating a theme": ["Animar un diseño","Animar un tema"],
   "Signing a theme": ["Firmar un diseño","Signar un tema"],
   "Player themes": ["Diseños del reproductor","Temes del reproductor"],

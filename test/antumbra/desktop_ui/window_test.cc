@@ -37,10 +37,12 @@
 #include "lux/desktop_ui/desktop_window_access.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/playback_pressure.h"
 #include "lux/desktop_ui/style.h"
 #include "penumbra/desktop/caption_preferences.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
+#include "penumbra/desktop/video/ambient_fill.h"
 #include "penumbra/desktop/video/presenter_selection.h"
 #include "penumbra/desktop/video/sdl_session.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -734,6 +736,34 @@ TEST_F(DesktopWindowLifetimeTest, TheMotionSettingReachesTheNextFrame) {
             umbra::ui::MotionPreference::kFull);
 }
 
+TEST_F(DesktopWindowLifetimeTest, MachineConditionsReachTheDriver) {
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  penumbra::desktop::AmbientConditions machine;
+  internal::DesktopWindowAccess::SetConditionsReader(
+      *window_, [&machine] { return machine; });
+  const auto gives_way = [this] {
+    clock_.Advance(absl::Microseconds(kMachineConditionsRefreshUs));
+    RunPendingTasks();
+    static_cast<void>(window_->RenderFrame());
+    return internal::DesktopWindowAccess::Driver(*window_)
+        .TakeSnapshot()
+        ->animations.give_way;
+  };
+  EXPECT_FALSE(gives_way());
+  for (bool penumbra::desktop::AmbientConditions::* const condition :
+       {&penumbra::desktop::AmbientConditions::low_memory,
+        &penumbra::desktop::AmbientConditions::power_saving,
+        &penumbra::desktop::AmbientConditions::thermal_pressure}) {
+    machine.*condition = true;
+    EXPECT_TRUE(gives_way());
+    machine.*condition = false;
+    EXPECT_FALSE(gives_way());
+  }
+}
+
 TEST_F(DesktopWindowLifetimeTest, TheThemeSettingsReachTheNextFrame) {
   auto sink = CreateSink();
   if (sink == nullptr) {
@@ -1215,6 +1245,8 @@ TEST_F(DesktopWindowSeekTest, ANewThemeSharesItsFilterStacks) {
   Prepare();
   Do([this] {
     ASSERT_FALSE(
+        player_->settings().Set("ui.motion.reduce", std::string("never")));
+    ASSERT_FALSE(
         player_->settings().Set("ui.video.fill.mode", std::string("ambient")));
     ASSERT_FALSE(player_->settings().Set("ui.video.fill.filter",
                                          std::string("ambient")));
@@ -1358,6 +1390,45 @@ TEST_F(DesktopWindowSeekTest, WindowFullscreenEventsReachTheDriver) {
   Send(left);
   EXPECT_TRUE(std::holds_alternative<umbra::ui::presentation::Inline>(
       Driver().State().presentation));
+}
+
+TEST_F(DesktopWindowSeekTest, LeavingFullscreenRestoresTheWindowSize) {
+  Prepare();
+  SDL_Window* const window = OnlyWindow();
+  ASSERT_NE(window, nullptr);
+  ASSERT_TRUE(SDL_SetWindowSize(window, 320, 180));
+  ASSERT_TRUE(SDL_SyncWindow(window));
+  SDL_Event key{};
+  key.type = SDL_EVENT_KEY_DOWN;
+  key.key.down = true;
+  key.key.key = SDLK_F;
+  const auto toggle = [this, window, &key](bool fullscreen) {
+    Send(key);
+    static_cast<void>(SDL_SyncWindow(window));
+    for (int pump = 0;
+         pump < 500 &&
+         std::holds_alternative<umbra::ui::presentation::Fullscreen>(
+             Driver().State().presentation) != fullscreen;
+         ++pump) {
+      Do([this] { ASSERT_TRUE(window_->PumpEvents()); });
+    }
+  };
+
+  ASSERT_NO_FATAL_FAILURE(toggle(true));
+  if ((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0) {
+    GTEST_SKIP() << "Fullscreen is unavailable";
+  }
+  ASSERT_TRUE(SDL_SetWindowSize(window, 640, 360));
+  ASSERT_NO_FATAL_FAILURE(toggle(false));
+  ASSERT_TRUE(std::holds_alternative<umbra::ui::presentation::Inline>(
+      Driver().State().presentation));
+  static_cast<void>(SDL_SyncWindow(window));
+
+  int width = 0;
+  int height = 0;
+  ASSERT_TRUE(SDL_GetWindowSize(window, &width, &height));
+  EXPECT_EQ(width, 320);
+  EXPECT_EQ(height, 180);
 }
 
 TEST_F(DesktopWindowSeekTest, ChoosingAnAudioTrackFromTheMenuSwitchesIt) {

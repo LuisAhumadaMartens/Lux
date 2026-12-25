@@ -194,6 +194,7 @@ public enum LuxUiSection: UInt32 {
   case layout = 11
   case progress = 12
   case size = 13
+  case themeFonts = 14
 }
 
 public enum LuxUiGamut: UInt32 {
@@ -268,6 +269,11 @@ public enum LuxUiAdFlag: UInt32 {
   case skippable = 1
   case providerRendersUi = 2
   case providerOwnsSkip = 4
+}
+
+public enum LuxThemeRegistrationFlag: UInt32 {
+  case allowDowngrade = 1
+  case allowPublisherChange = 2
 }
 
 public enum LuxUiEffect: UInt32 {
