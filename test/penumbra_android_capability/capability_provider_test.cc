@@ -130,11 +130,13 @@ CapabilityRequest Video(std::string codec_string, int32_t width, int32_t height,
   return request;
 }
 
-CapabilityRequest Audio(std::string codec_string, int32_t channels) {
+CapabilityRequest Audio(std::string codec_string, int32_t channels,
+                        int32_t sample_rate = 48000) {
   CapabilityRequest request;
   request.stream.codec_string = std::move(codec_string);
   AudioInfo audio;
   audio.channel_count = channels;
+  audio.sample_rate = sample_rate;
   request.stream.format = audio;
   return request;
 }
@@ -360,6 +362,29 @@ TEST_F(AndroidCapabilityProviderTest, FiltersAudioByChannelCount) {
   EXPECT_FALSE(Query(provider, Audio("mp4a.40.2", 16)).supported);
 }
 
+TEST_F(AndroidCapabilityProviderTest, FiltersAudioBySampleRate) {
+  DecoderDescription mp3 =
+      Decoder("c2.android.mp3.decoder", "audio/mpeg", false);
+  mp3.sample_rates = {{.minimum_hz = 8000, .maximum_hz = 12000},
+                      {.minimum_hz = 48000, .maximum_hz = 48000}};
+  probe_->decoders = {mp3};
+  const AndroidCapabilityProvider provider = Make();
+
+  EXPECT_TRUE(Query(provider, Audio("mp3", 2, 8000)).supported);
+  EXPECT_TRUE(Query(provider, Audio("mp3", 2, 12000)).supported);
+  EXPECT_FALSE(Query(provider, Audio("mp3", 2, 44100)).supported);
+  EXPECT_TRUE(Query(provider, Audio("mp3", 2, 48000)).supported);
+  EXPECT_FALSE(Query(provider, Audio("mp3", 2, 96000)).supported);
+  EXPECT_TRUE(Query(provider, Audio("mp3", 2, 0)).supported);
+}
+
+TEST_F(AndroidCapabilityProviderTest, RejectsANegativeSampleRate) {
+  const AndroidCapabilityProvider provider = Make();
+
+  EXPECT_EQ(provider.QueryDecoding(Audio("mp3", 2, -1)).status().code(),
+            absl::StatusCode::kInvalidArgument);
+}
+
 TEST_F(AndroidCapabilityProviderTest, NeedsAnHdrDisplayForHdrStreams) {
   DecoderDescription hevc =
       Decoder("c2.vendor.hevc.decoder", "video/hevc", true);
@@ -499,7 +524,7 @@ TEST_F(AndroidCapabilityProviderTest, ChangesAacOnlyWithTheSameConfiguration) {
   EXPECT_EQ(provider.CanChangeType(from, different),
             absl::StatusOr<bool>(false));
   StreamConfig other_rate = from;
-  std::get<AudioInfo>(other_rate.info.format).sample_rate = 48000;
+  std::get<AudioInfo>(other_rate.info.format).sample_rate = 44100;
   EXPECT_EQ(provider.CanChangeType(from, other_rate),
             absl::StatusOr<bool>(false));
   StreamConfig other_channels = from;

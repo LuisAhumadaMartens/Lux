@@ -62,6 +62,10 @@ public class LuxCapabilityProbe internal constructor(
                 report.append(capabilities.audioCapabilities?.maxInputChannelCount ?: 0)
                 report.append('\t')
                 capabilities.profileLevels.joinTo(report, ",") { "${it.profile}:${it.level}" }
+                report.append('\t')
+                capabilities.audioCapabilities
+                    ?.supportedSampleRateRanges
+                    ?.joinTo(report, ",") { "${it.lower}:${it.upper}" }
                 report.append('\n')
             }
         }
