@@ -600,6 +600,15 @@ without a recorder the element carries no listener and no callback, and `stop()`
   each `seeking` event. A callback that runs after a seek therefore still files the last frame of the old position
   under the old ticket. A missing or negative `presentationTime` uses the ticket current when the callback ran.
   A missing or negative `expectedDisplayTime` uses the callback time for `t`.
+- **The frame on screen at a seek.** WebKit's GStreamer ports report the time the callback is serviced as
+  `presentationTime`, and they paint one more frame of the old position when the element pauses for a seek. Its
+  callback can run after `seeking`, and after `seeked` when the seek is quick. At every `seeking` event the recorder
+  therefore reads the media time of the frame on screen, from a `VideoFrame` of the element. When no callback has
+  reported that frame yet, the first callback after the seek that describes it is filed under the ticket before the
+  seek. Only that first callback can match, so the frame of a seek to the same position is not held back. When
+  seeks follow one another with no callback between them, the frame goes before the first seek that saw it on
+  screen. A browser without `VideoFrame`, or an element with no frame, leaves the rule out. One case stays wrong: a
+  seek whose target is that unreported frame, when the browser never runs the callback for the old copy.
 - **Bound.** `lines()` returns what was written since the last call. The recorder keeps 4096 lines between calls,
   refuses the rest and reports the number in one `lost` line, so C0 fails for a run that read too late.
 - **No port records.** A browser cannot observe the port, so the recorder writes no `port_attached`,

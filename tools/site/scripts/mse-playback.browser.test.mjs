@@ -82,10 +82,13 @@ async function seekThroughDash(browserType) {
         const poll = () => {
           if (predicate()) resolve();
           else if (player.error || video.error || performance.now() > deadline) {
+            collect();
             reject(new Error(`${label}: ${JSON.stringify({
               playerTime: player.currentTime, elementTime: video.currentTime,
               playerError: player.error?.message, elementError: video.error?.message,
               seeking: player.seeking, readyState: video.readyState,
+              playerPaused: player.paused, elementPaused: video.paused, elementSeeking: video.seeking,
+              buffered: bufferedRanges(), lastEvents: mediaEvents.slice(-16),
             })}`));
           } else setTimeout(poll, 10);
         };
@@ -96,6 +99,7 @@ async function seekThroughDash(browserType) {
       let lastTicket = 1;
       let seekedTicket = 1;
       const presentations = new Map();
+      const mediaEvents = [];
       let latestPresentation;
       let latestAfterSeeked;
       const collect = () => {
@@ -103,6 +107,7 @@ async function seekThroughDash(browserType) {
         while (readLines < lines.length) {
           const record = JSON.parse(lines[readLines++]);
           if (record.kind === "seek") lastTicket = record.ticket;
+          if (record.kind === "media_event") mediaEvents.push(`${record.event}@${record.current_time_us}`);
           if (record.kind === "media_event" && record.event === "seeked") seekedTicket = lastTicket;
           if (record.kind === "video_presented") {
             latestPresentation = record;

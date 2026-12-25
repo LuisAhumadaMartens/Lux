@@ -18,6 +18,11 @@ reported 2.505 s while the element was paused, which is 184 ms ahead, and the fi
 resuming was frame 67 where frame 58 was due. That is the fault ADR-0058 describes, with the clock ahead by the
 time played since the previous seek, on the order that was meant to avoid it.
 
+The fault was not occasional. On a hosted Linux runner the element's clock at `seeked` was 164 to 191 ms ahead
+after that backward seek in 129 of 130 runs of the test. The test passed most of the time because it only looked
+at the first frame after the seek, which is right even with the wrong clock, and failed when the page missed the
+callback for that frame and saw the first frame that survived the late drops.
+
 The assignment does not seek. In WebKit it sets `seeking` and queues the rest of the seek algorithm as a task on
 the media element task source
 ([`HTMLMediaElement::seekWithTolerance`](https://github.com/WebKit/WebKit/blob/68717c460405b4499a2c9317aa4be7b2ded8bb80/Source/WebCore/html/HTMLMediaElement.cpp#L4171-L4240)).
@@ -30,9 +35,9 @@ reset whenever it erased media between that time and the last sample handed to t
 A seek backwards always meets that condition. A seek forwards beyond the last sample handed over never does, which
 is why only the backward seek of the test failed.
 
-The task and the dispatched removal sit in two queues that WebKit does not order against each other. The seek task
-usually runs first. Under load the removal can win, and then the removal's flush clears the flag that the seek's
-flush depends on
+The task and the dispatched removal sit in two queues that WebKit does not order against each other, and in the
+build that Playwright ships the removal wins. The removal's flush then clears the flag that the seek's flush
+depends on
 ([`webKitMediaSrcStreamFlush`](https://github.com/WebKit/WebKit/blob/68717c460405b4499a2c9317aa4be7b2ded8bb80/Source/WebCore/platform/graphics/gstreamer/mse/WebKitMediaSourceGStreamer.cpp#L689-L819)):
 the seek skips its flush, the running time is not reset, and the new segment starts from zero. The sink then finds
 every frame late by the time played since the last seek, drops them, and the decoder skips ahead by about twice
@@ -87,8 +92,9 @@ The MSE player, the port contract and `penumbra::kApiVersion` do not change.
 
 **Positive**
 
-- On Linux WebKit a seek to a free destination resets the pipeline's running time whatever the load, so the clock,
-  the reported position and the first frames after the seek are right.
+- On Linux WebKit a seek to a free destination resets the pipeline's running time, so the clock, the reported
+  position and the first frames after the seek are right. The same 130 runs on the hosted runner had no clock
+  ahead with the wait in place.
 - The driver follows the order MSE applications use: they clear buffers in response to `seeking`.
 - The seek test can state the fault directly. It now checks the time the element reports at `seeked` for every free
   destination, so the fault fails the test whenever it happens and not only when frames go missing.
@@ -110,7 +116,7 @@ The MSE player, the port contract and `penumbra::kApiVersion` do not change.
 ### Option 1 — Keep the order of ADR-0058
 
 - Good, because nothing changes.
-- Bad, because the fault it was chosen to avoid still happens under load.
+- Bad, because the fault it was chosen to avoid still happens after a backward seek.
 
 ### Option 2 — Wait for `seeking`
 

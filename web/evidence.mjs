@@ -89,6 +89,22 @@ function captureVideoFrame(video) {
   return typeof VideoFrame === "function" ? new VideoFrame(video) : null;
 }
 
+function shownFramePts(video) {
+  let frame = null;
+  try {
+    frame = captureVideoFrame(video);
+    return frame === null ? null : frame.timestamp;
+  } catch {
+    return null;
+  } finally {
+    frame?.close();
+  }
+}
+
+function sameFrame(ptsUs, otherPtsUs) {
+  return ptsUs !== null && otherPtsUs !== null && Math.abs(ptsUs - otherPtsUs) <= staleFrameToleranceUs;
+}
+
 export function createCanvasStampReader(options = {}) {
   const size = options.size ?? quarterSize;
   const captureFrame = options.captureFrame ?? captureVideoFrame;
@@ -139,6 +155,8 @@ export function createEvidenceRecorder(video, options = {}) {
   const readFrameStamp =
     options.readFrameStamp ?? createCanvasStampReader({ captureFrame: (source) => source.frame.clone() });
   const events = options.events ?? evidenceMediaEvents;
+  const readShownPts = options.readShownPts ?? shownFramePts;
+  let reportedPtsUs = null;
   let pending = [];
   let refused = 0;
   let headerWritten = false;
@@ -160,16 +178,34 @@ export function createEvidenceRecorder(video, options = {}) {
     return microseconds(video.currentTime);
   }
 
-  function ticketOf(presentedAt) {
+  function startIndexOf(presentedAt) {
     if (!isDocumentTime(presentedAt)) {
-      return ticket;
+      return ticketStarts.length - 1;
     }
     for (let index = ticketStarts.length - 1; index >= 0; index -= 1) {
       if (ticketStarts[index].at <= presentedAt) {
-        return ticketStarts[index].ticket;
+        return index;
       }
     }
-    return ticketStarts.length === 0 ? ticket : ticketStarts[0].ticket - 1;
+    return -1;
+  }
+
+  function ticketOf(presentedAt, ptsUs) {
+    const last = startIndexOf(presentedAt);
+    if (last < 0) {
+      return ticketStarts.length === 0 ? ticket : ticketStarts[0].ticket - 1;
+    }
+    let filed = ticketStarts[last].ticket;
+    let shownBefore = true;
+    for (let index = last; index >= 0; index -= 1) {
+      const start = ticketStarts[index];
+      shownBefore = shownBefore && sameFrame(start.shownPtsUs, ptsUs);
+      if (shownBefore) {
+        filed = start.ticket - 1;
+      }
+      start.shownPtsUs = null;
+    }
+    return filed;
   }
 
   function onEvent(event) {
@@ -180,7 +216,8 @@ export function createEvidenceRecorder(video, options = {}) {
     const t = nanoseconds(at);
     if (event.type === "seeking") {
       ticket += 1;
-      ticketStarts.push({ ticket, at });
+      const shownPtsUs = readShownPts(video);
+      ticketStarts.push({ ticket, at, shownPtsUs: sameFrame(shownPtsUs, reportedPtsUs) ? null : shownPtsUs });
       if (ticketStarts.length > maximumTicketStarts) {
         ticketStarts.shift();
       }
@@ -196,14 +233,19 @@ export function createEvidenceRecorder(video, options = {}) {
   }
 
   function recordPresented({ at, presentedAt, ptsUs, word, presentedFrames }) {
-    if (stopped || word === staleFrame) {
+    if (stopped) {
+      return;
+    }
+    const frameTicket = ticketOf(presentedAt, ptsUs);
+    reportedPtsUs = ptsUs;
+    if (word === staleFrame) {
       return;
     }
     const stamp = word === null || word === undefined ? null : unpackFrameStamp(word);
     write({
       t: nanoseconds(at),
       kind: "video_presented",
-      ticket: ticketOf(presentedAt),
+      ticket: frameTicket,
       pts_us: ptsUs,
       stream: stamp?.stream,
       frame: stamp?.frame,
