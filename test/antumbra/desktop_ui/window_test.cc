@@ -1245,6 +1245,8 @@ TEST_F(DesktopWindowSeekTest, ANewThemeSharesItsFilterStacks) {
   Prepare();
   Do([this] {
     ASSERT_FALSE(
+        player_->settings().Set("ui.motion.reduce", std::string("never")));
+    ASSERT_FALSE(
         player_->settings().Set("ui.video.fill.mode", std::string("ambient")));
     ASSERT_FALSE(player_->settings().Set("ui.video.fill.filter",
                                          std::string("ambient")));
