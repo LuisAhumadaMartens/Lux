@@ -1,13 +1,50 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <span>
+#include <string>
 
 #include "penumbra/interface/shared_bytes.h"
 #include "umbra/demux/mp4_box.h"
+#include "umbra/fetch/fetch_types.h"
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
 #include "umbra/pipeline/dash_index_resolver.h"
+
+namespace {
+
+void ParseWebm(umbra::fetch::IndexResolver& resolver,
+               std::span<const std::uint8_t> input) {
+  if (input.size() < 2) {
+    return;
+  }
+  const auto payload = input.subspan(2);
+  const std::size_t split = std::min(
+      (static_cast<std::size_t>(input[0]) << 8U) | input[1], payload.size());
+  const auto init = payload.first(split);
+  const auto cues = payload.subspan(split);
+  const std::string url = "https://example.test/video.webm";
+  umbra::manifest::IndexLocation location;
+  location.source =
+      umbra::manifest::IndexLocation::Source::kDashSegmentIndexBox;
+  location.uri = url;
+  location.byte_range = umbra::manifest::ByteRange{
+      .offset = static_cast<std::int64_t>(split),
+      .length = static_cast<std::int64_t>(cues.size())};
+  location.init_section = umbra::manifest::InitSection{
+      .uri = url,
+      .byte_range =
+          umbra::manifest::ByteRange{
+              .offset = 0, .length = static_cast<std::int64_t>(split)},
+      .key_index = std::nullopt};
+  static_cast<void>(resolver.ParseIndex(location, url,
+                                        penumbra::SharedBytes::Copy(cues),
+                                        penumbra::SharedBytes::Copy(init)));
+}
+
+}
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
                                       std::size_t size) {
@@ -19,9 +56,10 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
   const auto resolver = umbra::pipeline::CreateDashIndexResolver();
   umbra::manifest::IndexLocation location;
   location.source = umbra::manifest::IndexLocation::Source::kDashSegmentBase;
-  static_cast<void>(resolver->ParseIndex(location,
-                                         "https://example.test/video.mp4",
-                                         penumbra::SharedBytes::Copy(input)));
+  static_cast<void>(resolver->ParseIndex(
+      location, "https://example.test/video.mp4",
+      penumbra::SharedBytes::Copy(input), penumbra::SharedBytes()));
+  ParseWebm(*resolver, input);
 
   std::size_t offset = 0;
   while (offset < input.size()) {
@@ -41,7 +79,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
       location.index_range_exact = true;
       static_cast<void>(resolver->ParseIndex(
           location, "https://example.test/video.mp4",
-          penumbra::SharedBytes::Copy(remaining.first(box_size))));
+          penumbra::SharedBytes::Copy(remaining.first(box_size)),
+          penumbra::SharedBytes()));
     }
     offset += box_size;
   }
