@@ -70,6 +70,7 @@
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/url_player_emulation.h"
+#include "umbra/pipeline/url_player_emulation_table.h"
 #include "umbra/player/ad_breaks.h"
 #include "umbra/player/can_play_type.h"
 #include "umbra/player/caption_fonts.h"
@@ -1029,42 +1030,27 @@ class Player::Impl {
       observability::SetTraceCategoryMask(mask);
     }
     ScheduleEvidenceDrain(absl::ZeroDuration());
-    settings_.SetChangeHandler([this, alive = std::weak_ptr<int>(alive_)](
-                                   std::string_view key,
-                                   const SettingValue& value) {
-      if (key == "network.tls.post_quantum") {
-        const absl::Status status = ConfigureTlsPostQuantumMode(value);
-        if (control_ != nullptr) {
+    settings_.SetChangeHandler(
+        [this, alive = std::weak_ptr<int>(alive_)](std::string_view key,
+                                                   const SettingValue& value) {
+          if (key == "network.tls.post_quantum") {
+            ApplyTlsPostQuantumSetting(alive, value);
+            return;
+          }
+          if (control_ == nullptr) {
+            NotifySettingsListeners(key);
+            return;
+          }
           static_cast<void>(control_->PostTask(
-              [this, alive, status, owned_key = std::string(key)] {
-                if (alive.expired()) {
-                  return;
-                }
-                ReportUnhonouredLiveSetting(owned_key);
-                if (!status.ok()) {
-                  Log(TraceCategory::kNet, LogLevel::kError,
-                      absl::StrCat("cannot configure TLS post-quantum mode: ",
-                                   status.message()));
+              [this, alive, owned_key = std::string(key), value] {
+                if (!alive.expired()) {
+                  ReportUnhonouredLiveSetting(owned_key);
+                  ApplySetting(owned_key, value);
+                  NotifySettingsListeners(owned_key);
                 }
               },
               absl::ZeroDuration()));
-        }
-        return;
-      }
-      if (control_ == nullptr) {
-        NotifySettingsListeners(key);
-        return;
-      }
-      static_cast<void>(control_->PostTask(
-          [this, alive, owned_key = std::string(key), value] {
-            if (!alive.expired()) {
-              ReportUnhonouredLiveSetting(owned_key);
-              ApplySetting(owned_key, value);
-              NotifySettingsListeners(owned_key);
-            }
-          },
-          absl::ZeroDuration()));
-    });
+        });
     text_track_events_ =
         tracks_.AddEventListener([this](TextTrackListEventType type) {
           switch (type) {
@@ -2993,6 +2979,27 @@ class Player::Impl {
       return true;
     }
     return false;
+  }
+
+  void ApplyTlsPostQuantumSetting(const std::weak_ptr<int>& alive,
+                                  const SettingValue& value) {
+    const absl::Status status = ConfigureTlsPostQuantumMode(value);
+    if (control_ == nullptr) {
+      return;
+    }
+    static_cast<void>(control_->PostTask(
+        [this, alive, status] {
+          if (alive.expired()) {
+            return;
+          }
+          ReportUnhonouredLiveSetting("network.tls.post_quantum");
+          if (!status.ok()) {
+            Log(TraceCategory::kNet, LogLevel::kError,
+                absl::StrCat("cannot configure TLS post-quantum mode: ",
+                             status.message()));
+          }
+        },
+        absl::ZeroDuration()));
   }
 
   void ApplySetting(std::string_view key, const SettingValue& value) {

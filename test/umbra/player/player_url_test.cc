@@ -20,6 +20,7 @@
 #include "umbra/player/media_state.h"
 #include "umbra/player/observability.h"
 #include "umbra/player/player.h"
+#include "umbra/player/settings.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/text_track.h"
 
