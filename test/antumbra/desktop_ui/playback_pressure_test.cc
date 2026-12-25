@@ -3,12 +3,12 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
-#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <string_view>
 
+#include "absl/time/time.h"
 #include "driver_harness.h"
 #include "penumbra/desktop/video/ambient_fill.h"
 #include "umbra/player/port_access.h"
