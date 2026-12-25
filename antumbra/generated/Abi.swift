@@ -272,6 +272,11 @@ public enum LuxUiAdFlag: UInt32 {
   case providerOwnsSkip = 4
 }
 
+public enum LuxThemeRegistrationFlag: UInt32 {
+  case allowDowngrade = 1
+  case allowPublisherChange = 2
+}
+
 public enum LuxUiEffect: UInt32 {
   case requestPresentation = 0
   case backToApp = 1

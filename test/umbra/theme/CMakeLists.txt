@@ -21,6 +21,7 @@ add_executable(umbra_theme_unittests
   resolver_test.cc
   section_decode_test.cc
   semantic_version_test.cc
+  store_test.cc
   svg_icon_test.cc
   svg_writer_test.cc
   theme_fonts_test.cc

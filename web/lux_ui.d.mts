@@ -457,6 +457,19 @@ export interface LuxUiSections {
   readonly modes: LuxUiModesSection;
 }
 
+export interface LuxUiAspectRatio {
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface LuxUiSizeSectionData {
+  readonly version: number;
+  readonly active: boolean;
+  readonly mode: "fixed" | "dynamic";
+  readonly latched: boolean;
+  readonly aspect_ratio: LuxUiAspectRatio;
+}
+
 export interface LuxUiFrame {
   readonly changed: number;
   readonly versions: readonly number[];
@@ -514,6 +527,7 @@ export declare class LuxUi extends EventTarget {
   takeFrame(): LuxUiFrame;
   section<K extends LuxUiSectionName>(name: K): LuxUiSections[K];
   section(name: LuxUiSectionIndex): LuxUiSections[LuxUiSectionName];
+  section(name: "size" | (typeof LuxUiSizeSection)["SIZE"]): LuxUiSizeSectionData;
   now(): number;
   dispose(): void;
 }

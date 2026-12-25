@@ -129,7 +129,8 @@ const sectionIds = new Map([
   ...Object.entries(LuxUiThemeSection).map(([name, index]) => [name.toLowerCase(), index]),
   ["layout", LuxUiViewSection.LAYOUT],
   ["progress", LuxUiViewSection.PROGRESS],
-  ["animation", LuxUiViewSection.ANIMATION]
+  ["animation", LuxUiViewSection.ANIMATION],
+  ["size", LuxUiSizeSection.SIZE]
 ]);
 
 const contextFields = Object.freeze([
