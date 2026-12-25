@@ -17,6 +17,7 @@ const ShaderBinaries& FullscreenTriangleVertexShader();
 const ShaderBinaries& YuvToRgbFragmentShader();
 const ShaderBinaries& YuvToneMapFragmentShader();
 const ShaderBinaries& Hdr10EncodeFragmentShader();
+const ShaderBinaries& AmbientFilterFragmentShader();
 const ShaderBinaries& UiVertexShader();
 const ShaderBinaries& UiFragmentShader();
 
