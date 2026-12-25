@@ -27,6 +27,7 @@ async function start() {
   centre.disabled = false;
   centre.onclick = () => {
     screen.classList.add("started");
+    get("poster").inert = true;
     if (!player.hasAttribute("src")) player.setAttribute("src", source);
     player.play().catch(error => report(error.message));
     player.focus();

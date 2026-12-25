@@ -17,6 +17,9 @@ async function boot() {
   const [{ loadEngine, probeOutputPath }, { startDemo }, presets] = await Promise.all([
     import("./engine.mjs"), import("./demo.mjs"), fetch(new URL("./presets.json",import.meta.url)).then(r => r.json())
   ]);
+  for (const preset of presets) {
+    if (preset.url.startsWith("./")) preset.url = new URL(preset.url, import.meta.url).href;
+  }
   const local = presets.find(p => p.id === "webcodecs-vp8-vorbis");
   local.url = new URL("./media/vp8-vorbis.webm", import.meta.url).href;
   const { engine, selection } = await startDemo({ document, location, history, storage: storage(), presets, loadEngine, probeOutputPath });
