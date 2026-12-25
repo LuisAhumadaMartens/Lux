@@ -76,9 +76,42 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  gate:
+    name: Select the ad matrix run
+    if: github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && !contains(github.event.pull_request.labels.*.name, 'full-ci')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.match.outputs.run }}
+    steps:
+      - name: Check out the matcher
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            tools/ci/classify_changes.py
+            tools/ci/pr_touches.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Match the changed paths
+        id: match
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 tools/ci/pr_touches.py \
+            '.github/workflows/ad-matrix.yml' \
+            'test/fixtures/web/av_sync/**' \
+            'test/fixtures/web/hls_switch/**' \
+            'tools/site/scripts/ad-matrix*' \
+            >> "$GITHUB_OUTPUT"
+
   matrix:
     name: Ad UX regression matrix
-    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    needs: gate
+    if: "!cancelled() && (github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && (contains(github.event.pull_request.labels.*.name, 'full-ci') || needs.gate.outputs.run == 'true')))"
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     env:

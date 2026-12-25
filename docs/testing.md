@@ -132,8 +132,10 @@ describes both.
 ## Live acceptance
 
 The [Live acceptance](../.github/workflows/live-acceptance.yml) workflow plays live origins whose window moves with
-the wall clock, which the fake clocks of the unit tests cannot do. It runs on pull requests and pushes that touch
-`lux-cli`, the live timeline, the live manifest code or `tools/live_acceptance`, every Tuesday, and on demand. Both
+the wall clock, which the fake clocks of the unit tests cannot do. It runs on pushes to `main` that touch
+`lux-cli`, the live timeline, the live manifest code or `tools/live_acceptance`, every Tuesday, and on demand. On a
+pull request that touches those paths it runs only with the `full-ci` label or when the pull request changes the
+workflow file or `tools/live_acceptance`. Both
 origins run on the CI runner only; never install or run them on a development machine.
 
 [`install_servers.sh`](../tools/live_acceptance/install_servers.sh) builds livesim2 and mediamtx from their Go
