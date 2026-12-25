@@ -572,3 +572,44 @@ test("the renderer asks for a standard-range canvas so the copy never exceeds re
   assert.equal(requests[0][0], "webgl2");
   assert.equal("colorSpace" in requests[0][1], false);
 });
+
+test("the page keeps no listener on an element whose fill is off", () => {
+  const harness = makeHarness();
+  const listening = new Set();
+  harness.document.addEventListener = (type) => listening.add(type);
+  harness.document.removeEventListener = (type) => listening.delete(type);
+  assert.equal(listening.size, 0);
+  harness.ambient.setRequested(true);
+  assert.deepEqual([...listening], ["visibilitychange"]);
+  harness.ambient.setRequested(false);
+  assert.equal(listening.size, 0);
+});
+
+test("a new working size releases the intermediate textures of the old one", () => {
+  const live = new Set();
+  const answers = {
+    getContext: () => null,
+    createTexture: () => {
+      const texture = {};
+      live.add(texture);
+      return texture;
+    },
+    deleteTexture: (texture) => live.delete(texture),
+    isContextLost: () => false,
+    getShaderParameter: () => true,
+    getProgramParameter: () => true,
+    getError: () => 0,
+    NO_ERROR: 0,
+  };
+  const gl = new Proxy(answers, { get: (target, name) => (name in target ? target[name] : () => ({})) });
+  const renderer = new AmbientRenderer({ getContext: () => gl, addEventListener() {}, removeEventListener() {} });
+  const sample = (height) => renderer.sample(0, {}, {
+    working: { width: 256, height }, crop: { x: 0, y: 0, width: 1, height: 1 }, radius: { x: 0, y: 0 },
+  });
+  assert.equal(sample(144), true);
+  const held = live.size;
+  for (let height = 100; height < 140; height += 1) {
+    assert.equal(sample(height), true);
+  }
+  assert.equal(live.size, held);
+});

@@ -273,6 +273,7 @@ export class AmbientRenderer {
       return false;
     }
     const { sizes, sigma } = blurPlan(working, radius);
+    this.#retireScratch(working);
     gl.useProgram(resources.program);
     gl.disable(gl.BLEND);
     let target = this.#scratch(sizes[0], "a");
@@ -342,11 +343,21 @@ export class AmbientRenderer {
       upload: createTexture(gl),
       slots: new Array(slotCount).fill(null),
       scratch: new Map(),
+      scratchFor: "",
       uniforms: {
         crop: uniform("crop"), flipped: uniform("flipped"), direction: uniform("direction"),
         sigma: uniform("sigma"), opacity: uniform("opacity"),
       },
     };
+  }
+
+  #retireScratch(working) {
+    const size = `${working.width}x${working.height}`;
+    const resources = this.#resources;
+    if (resources.scratchFor === size) return;
+    resources.scratch.forEach((target) => this.#release(target));
+    resources.scratch.clear();
+    resources.scratchFor = size;
   }
 
   #scratch(size, role) {
@@ -461,7 +472,6 @@ export class AmbientFill {
       this.#listen(video, type, () => this.refresh());
     }
     this.#listen(video, "seeking", () => this.#settle());
-    this.#listen(this.#environment.document, "visibilitychange", () => this.#settle());
     this.#listen(picture, AMBIENT_FRAME_EVENT, (event) => this.#evaluate(event.detail));
   }
 
@@ -536,7 +546,8 @@ export class AmbientFill {
   }
 
   #observe() {
-    const { matchMedia, ResizeObserver, PressureObserver } = this.#environment;
+    const { document, matchMedia, ResizeObserver, PressureObserver } = this.#environment;
+    document.addEventListener("visibilitychange", this.#visibilityChanged);
     this.#queries = Object.values(mediaQueries).map((query) => {
       const list = matchMedia?.(query) ?? null;
       const listener = () => this.refresh();
@@ -564,6 +575,7 @@ export class AmbientFill {
 
   #release() {
     this.#cancel();
+    this.#environment.document.removeEventListener("visibilitychange", this.#visibilityChanged);
     for (const { list, listener } of this.#queries) {
       list?.removeEventListener?.("change", listener);
     }
@@ -583,6 +595,8 @@ export class AmbientFill {
   #settle() {
     this.#dropped = null;
   }
+
+  #visibilityChanged = () => this.#settle();
 
   #configure(now) {
     if (this.#configAt !== null && now - this.#configAt < configIntervalMs) return;
