@@ -1013,6 +1013,14 @@ class AndroidWorkflowTest(unittest.TestCase):
                          ["size-android-aar",
                           "antumbra/android/core/build/outputs/aar/lux-core-release.aar"])
 
+    def test_aar_size_budget_cannot_skip_the_kotlin_checks(self):
+        names = [step.get("name") for step in self.workflow["jobs"]["android-aar"]["steps"]]
+        gate = names.index("Check the release AAR contents")
+        for name in ("Run the Kotlin SDK unit tests",
+                     "Check the public Kotlin API against the committed baseline",
+                     "Check that an unannounced API change is rejected"):
+            self.assertLess(names.index(name), gate, name)
+
     def test_gate_selects_android_jobs_for_main_label_and_android_paths(self):
         gate = self.workflow["jobs"]["gate"]
         self.assertEqual(
@@ -1903,6 +1911,10 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         self.assertIn("--protocol udp", udp["run"])
         self.assertEqual(udp["if"],
                          self.steps["Measure latency at the desktop HLS video sink"]["if"])
+        low_latency = self.steps["Measure latency at the desktop LL-HLS video sink"]["run"]
+        self.assertIn("$RUNNER_TEMP/live-acceptance/ll-hls-frame-latency", low_latency)
+        self.assertIn("--protocol ll-hls", low_latency)
+        self.assertIn("--ca-bundle", low_latency)
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")

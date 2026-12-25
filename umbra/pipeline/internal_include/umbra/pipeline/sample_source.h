@@ -186,6 +186,7 @@ class SampleSource {
   }
   [[nodiscard]] virtual bool ClearVideoTrackSelection() { return false; }
   [[nodiscard]] virtual size_t QueuedVideoContinuation() const { return 0; }
+  [[nodiscard]] virtual bool CanRefetch() const { return true; }
   [[nodiscard]] virtual bool RestartTrack(penumbra::SeekTicket ticket,
                                           uint32_t track_id,
                                           const TrackRestart& window) {
