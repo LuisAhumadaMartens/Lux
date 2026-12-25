@@ -21,6 +21,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -92,6 +93,7 @@ internal fun LuxControlButton(
                 .clip(RoundedCornerShape(style.buttonRadius))
                 .background(background)
                 .luxFocusRing(focused, style)
+                .focusProperties { canFocus = false }
                 .then(action)
                 .semantics(mergeDescendants = true) {
                     if (!showLabel) {
