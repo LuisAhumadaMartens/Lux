@@ -70,10 +70,10 @@ grows in height when the wrapped controls need more space. The mobile player lea
 playback surface at least as tall as a control button. Tap it to hide or show the controls. Long settings menus
 scroll within the player on both layouts. As focus moves, the menu scrolls to keep the highlighted entry in view.
 
-In a themed layout the progress bar keeps at least two targets of width and takes a row of its own when the other
-items leave less. The `centre` region is centred horizontally. On `mobile`, a layout with a `centre` region makes
-the player at least five targets high, so on a narrow phone it is taller than 16:9 and the picture has bars above and
-below it. The centre controls move up from the middle when the bottom region needs the space.
+In a themed `mobile` or `tv` layout the progress bar keeps at least two targets of width and takes a row of its own
+when the other items leave less. The `centre` region is centred horizontally. On `mobile`, a layout with a `centre`
+region makes the player at least five targets high, so on a narrow phone it is taller than 16:9 and the picture has
+bars above and below it. The centre controls move up from the middle when the bottom region needs the space.
 
 ## What the element draws
 
