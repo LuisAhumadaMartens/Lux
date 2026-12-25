@@ -5,6 +5,7 @@ import re
 import struct
 import subprocess
 import sys
+import time
 import xml.etree.ElementTree as ElementTree
 
 REMOTE_DIRECTORY = "/data/local/tmp/lux-native-tests"
@@ -13,6 +14,15 @@ FAILED = "failed"
 SKIPPED = "skipped"
 AUXV_END = 0
 AUXV_PAGE_SIZE = 6
+DEVICE_LOST_STATUS = 3
+PROBE_TIMEOUT_SECONDS = 30
+READY_PROBE = "getprop sys.boot_completed; pidof adbd"
+RECOVERY_TIMEOUT_SECONDS = 300
+SETTLE_SECONDS = 10
+TRANSPORT_ERROR = re.compile(
+    r"(?:^|: )(?:adb|error): (?:device offline|closed|no devices/emulators found"
+    r"|device (?:'[^']*' )?not found)\s*$",
+    re.MULTILINE)
 
 STATUS_CODES = {
     "0": PASSED,
@@ -29,16 +39,35 @@ class CaseResult:
     outcome: str
 
 
+class DeviceLost(RuntimeError):
+    pass
+
+
 class Adb:
     def __init__(self, executable="adb", runner=subprocess.run):
         self.executable = executable
         self.runner = runner
 
-    def run(self, *arguments):
-        completed = self.runner(
-            [self.executable, *arguments],
-            capture_output=True, text=True, errors="replace", check=False)
+    def run(self, *arguments, timeout=None):
+        try:
+            completed = self.runner(
+                [self.executable, *arguments],
+                capture_output=True, text=True, errors="replace", check=False, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return 124, f"adb {' '.join(arguments)} did not answer within {timeout} s"
         return completed.returncode, completed.stdout + completed.stderr
+
+    def session(self):
+        code, output = self.run("shell", READY_PROBE, timeout=PROBE_TIMEOUT_SECONDS)
+        fields = output.split()
+        if code != 0 or len(fields) != 2 or fields[0] != "1":
+            return None
+        return fields[1]
+
+    def lost(self, before, output):
+        if TRANSPORT_ERROR.search(output):
+            return True
+        return before is not None and self.session() != before
 
     def read(self, *arguments):
         completed = self.runner(
@@ -98,6 +127,46 @@ def parse_page_size(auxv):
     raise RuntimeError("the device reported no page size in its auxiliary vector")
 
 
+def wait_until_ready(adb, timeout, settle, clock=time.monotonic, sleep=time.sleep):
+    deadline = clock() + timeout
+    seen = None
+    since = clock()
+    while True:
+        current = adb.session()
+        now = clock()
+        if current != seen:
+            seen, since = current, now
+        elif current is not None and now - since >= settle:
+            return
+        if now >= deadline:
+            raise DeviceLost(
+                f"the device did not stay booted and reachable for {settle} s "
+                f"within {timeout} s")
+        sleep(1)
+
+
+def guarded(adb, operation):
+    before = adb.session()
+    try:
+        return operation(before)
+    except DeviceLost:
+        raise
+    except RuntimeError as error:
+        if adb.lost(before, str(error)):
+            raise DeviceLost(str(error)) from error
+        raise
+
+
+def with_recovery(label, operation, recover):
+    try:
+        return operation()
+    except DeviceLost as error:
+        print(f"::warning title=Emulator lost::{label}: {error}. Waiting for the device "
+              "and running the step again.", flush=True)
+        recover()
+        return operation()
+
+
 def check_page_size(adb, expected):
     actual = parse_page_size(adb.read("exec-out", "cat", "/proc/self/auxv"))
     print(f"PAGE_SIZE={actual}")
@@ -119,11 +188,27 @@ def summarise(label, results):
 
 def run_native(adb, binaries, libraries, report_directory):
     report_directory.mkdir(parents=True, exist_ok=True)
+    problems = []
+    try:
+        total = guarded(
+            adb, lambda before: run_binaries(
+                adb, before, binaries, libraries, report_directory, problems))
+    except DeviceLost as error:
+        if not problems:
+            raise
+        print(f"the device was lost after {', '.join(problems)} had already failed: {error}")
+        return 1
+    if total == 0:
+        print("No native tests ran")
+        return 1
+    return 1 if problems else 0
+
+
+def run_binaries(adb, before, binaries, libraries, report_directory, problems):
     adb.require("shell", "rm", "-rf", REMOTE_DIRECTORY)
     adb.require("shell", "mkdir", "-p", REMOTE_DIRECTORY)
     for library in libraries:
         adb.require("push", str(library), f"{REMOTE_DIRECTORY}/{library.name}")
-    problems = 0
     total = 0
     for binary in binaries:
         name = binary.name
@@ -136,36 +221,46 @@ def run_native(adb, binaries, libraries, report_directory):
         code, output = adb.run("shell", command)
         (report_directory / f"{name}.log").write_text(output)
         report_path = report_directory / f"{name}.xml"
+        report_path.unlink(missing_ok=True)
         pull_code, pull_output = adb.run("pull", remote_report, str(report_path))
         if pull_code != 0 or not report_path.exists():
-            print(f"{name}: no test report was written (exit {code}); the binary crashed or did not start")
+            if adb.lost(before, output + pull_output):
+                raise DeviceLost(f"the device was lost while {name} ran (exit {code})")
+            print(f"{name}: no test report was written (exit {code}); "
+                  "the binary crashed or did not start")
             print(output[-2000:])
-            problems += 1
+            problems.append(name)
             continue
         results = parse_gtest_xml(report_path.read_text())
         total += len(results)
         if summarise(name, results) or code != 0:
-            problems += 1
-    if total == 0:
-        print("No native tests ran")
-        return 1
-    return 1 if problems else 0
+            problems.append(name)
+    return total
 
 
 def run_instrumented(adb, apk, runner, report_directory):
     report_directory.mkdir(parents=True, exist_ok=True)
+    return guarded(
+        adb, lambda before: instrument(adb, before, apk, runner, report_directory))
+
+
+def instrument(adb, before, apk, runner, report_directory):
     adb.require("install", "-t", "-r", str(apk))
     adb.require("shell", "setprop", "debug.checkjni", "1")
     code, output = adb.run("shell", "am", "instrument", "-w", "-r", runner)
     (report_directory / "instrument.log").write_text(output)
     results, crashed = parse_instrumentation(output)
     failed = summarise("instrumented", results)
+    if results and not failed and not crashed and code == 0:
+        return 0
+    if not failed and adb.lost(before, output):
+        raise DeviceLost(f"the device was lost during the instrumented tests (exit {code})")
     if crashed:
         print("The instrumentation run crashed or did not finish")
         print(output[-2000:])
     if not results:
         print("No instrumented tests ran")
-    return 0 if results and not failed and not crashed and code == 0 else 1
+    return 1
 
 
 def parse_arguments(argv):
@@ -182,17 +277,36 @@ def parse_arguments(argv):
     instrumented.add_argument("--report-directory", type=pathlib.Path, required=True)
     page_size = commands.add_parser("page-size")
     page_size.add_argument("--expected", type=int, required=True)
+    ready = commands.add_parser("wait-ready")
+    ready.add_argument("--timeout", type=int, default=RECOVERY_TIMEOUT_SECONDS)
+    ready.add_argument("--settle", type=int, default=SETTLE_SECONDS)
     return parser.parse_args(argv)
 
 
-def main(argv=None):
-    arguments = parse_arguments(sys.argv[1:] if argv is None else argv)
-    adb = Adb(arguments.adb)
+def run_command(adb, arguments):
     if arguments.command == "page-size":
-        return check_page_size(adb, arguments.expected)
+        return guarded(adb, lambda _: check_page_size(adb, arguments.expected))
     if arguments.command == "native":
         return run_native(adb, arguments.binary, arguments.library, arguments.report_directory)
     return run_instrumented(adb, arguments.apk, arguments.runner, arguments.report_directory)
+
+
+def main(argv=None, adb=None, clock=time.monotonic, sleep=time.sleep):
+    arguments = parse_arguments(sys.argv[1:] if argv is None else argv)
+    adb = adb or Adb(arguments.adb)
+
+    def recover():
+        wait_until_ready(adb, RECOVERY_TIMEOUT_SECONDS, SETTLE_SECONDS, clock, sleep)
+
+    try:
+        if arguments.command == "wait-ready":
+            wait_until_ready(adb, arguments.timeout, arguments.settle, clock, sleep)
+            return 0
+        return with_recovery(
+            arguments.command, lambda: run_command(adb, arguments), recover)
+    except DeviceLost as error:
+        print(f"::error title=Emulator lost::{error}. This is not a test failure.")
+        return DEVICE_LOST_STATUS
 
 
 if __name__ == "__main__":

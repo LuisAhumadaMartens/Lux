@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "android/instrumented_refusal.h"
 #include "penumbra/android/audio_decoder.h"
 #include "penumbra/android/audio_sink.h"
 #include "penumbra/android/jni_audio_platform.h"
@@ -190,7 +191,7 @@ JNIEXPORT jlong JNICALL Java_cat_lux_core_LuxAudioDecoderTest_nativeStart(
   using namespace penumbra::android;
   auto platform = JniAudioPlatform::Create(env);
   if (!platform.ok()) {
-    return 0;
+    return Refuse(env, "cannot create the audio platform", platform.status());
   }
   auto session = std::make_unique<Session>();
   session->ring = std::make_shared<penumbra::AudioRing>(
@@ -211,16 +212,15 @@ JNIEXPORT jlong JNICALL Java_cat_lux_core_LuxAudioDecoderTest_nativeStart(
       **platform, std::make_shared<ThreadCodecSequence>(), "", stream, 1,
       session->harness);
   if (!decoder.ok()) {
-    return 0;
+    return Refuse(env, "cannot create the audio decoder", decoder.status());
   }
   session->decoder = *std::move(decoder);
   session->sink = std::make_unique<AndroidAudioSink>(
       *platform, std::make_unique<ThreadAudioPacer>());
-  if (!session->sink
-           ->Start(std::get<penumbra::AudioInfo>(stream.info.format),
-                   session->ring)
-           .ok()) {
-    return 0;
+  const absl::Status started = session->sink->Start(
+      std::get<penumbra::AudioInfo>(stream.info.format), session->ring);
+  if (!started.ok()) {
+    return Refuse(env, "cannot start the audio sink", started);
   }
   session->harness->Connect(session->decoder.get());
   return static_cast<jlong>(reinterpret_cast<uintptr_t>(session.release()));

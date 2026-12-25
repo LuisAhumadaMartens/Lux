@@ -3,6 +3,7 @@
 #include <jni.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "android/instrumented_refusal.h"
 #include "penumbra/android/jni_video_platform.h"
 #include "penumbra/android/thread_codec_sequence.h"
 #include "penumbra/android/video_decoder.h"
@@ -34,6 +36,7 @@ namespace penumbra::android {
 namespace {
 
 constexpr uint32_t kTrack = 1;
+constexpr auto kConsumerPatience = std::chrono::milliseconds(500);
 
 class Harness final : public DecoderCallbacks, public VideoFrameSource {
  public:
@@ -52,6 +55,7 @@ class Harness final : public DecoderCallbacks, public VideoFrameSource {
     std::deque<DecodedVideoFrame> discarded;
     const std::scoped_lock lock(mutex_);
     discarded.swap(frames_);
+    hold_until_.reset();
     next_ = 0;
     grant_ = 0;
     decoded_ = 0;
@@ -78,10 +82,25 @@ class Harness final : public DecoderCallbacks, public VideoFrameSource {
     return absl::OkStatus();
   }
 
+  void Watch(bool watched) {
+    const std::scoped_lock lock(mutex_);
+    watched_ = watched;
+    hold_until_.reset();
+  }
+
+  void Consumed() {
+    const std::scoped_lock lock(mutex_);
+    hold_until_.reset();
+  }
+
   std::optional<DecodedVideoFrame> TakeDueFrame(MediaTime) noexcept override {
     const std::scoped_lock lock(mutex_);
-    if (frames_.empty()) {
+    const auto now = std::chrono::steady_clock::now();
+    if (frames_.empty() || (hold_until_.has_value() && now < *hold_until_)) {
       return std::nullopt;
+    }
+    if (watched_) {
+      hold_until_ = now + kConsumerPatience;
     }
     std::optional<DecodedVideoFrame> frame = std::move(frames_.front());
     frames_.pop_front();
@@ -132,6 +151,8 @@ class Harness final : public DecoderCallbacks, public VideoFrameSource {
   size_t grant_ = 0;
   int decoded_ = 0;
   bool ended_ = false;
+  bool watched_ = false;
+  std::optional<std::chrono::steady_clock::time_point> hold_until_;
 };
 
 struct Session {
@@ -159,17 +180,17 @@ std::vector<uint8_t> ToBytes(JNIEnv* env, jbyteArray array) {
   return bytes;
 }
 
-bool Attach(JNIEnv* env, AndroidVideoOutput& output, jobject surface) {
+absl::Status Attach(JNIEnv* env, AndroidVideoOutput& output, jobject surface) {
   if (surface == nullptr) {
-    return output.SetWindow(nullptr).ok();
+    return output.SetWindow(nullptr);
   }
   ANativeWindow* window = ANativeWindow_fromSurface(env, surface);
   if (window == nullptr) {
-    return false;
+    return absl::InvalidArgumentError("the surface has no native window");
   }
   const absl::Status status = output.SetWindow(window);
   ANativeWindow_release(window);
-  return status.ok();
+  return status;
 }
 
 std::vector<EncodedSample> ToSamples(JNIEnv* env, jobjectArray units,
@@ -205,21 +226,25 @@ Java_cat_lux_core_LuxVideoDecoderTest_nativeCreate(
     JNIEnv* env, jobject, jstring decoder_name, jobject surface,
     jobjectArray units, jlongArray presentation_us, jbooleanArray key_frames,
     jbyteArray codec_config, jint width, jint height) {
+  using penumbra::android::Refuse;
   using penumbra::android::Session;
   auto platform = penumbra::android::JniVideoPlatform::Create(env);
   if (!platform.ok()) {
-    return 0;
+    return Refuse(env, "cannot create the video platform", platform.status());
   }
   auto vsync = (*platform)->CreateVsyncSource();
   if (!vsync.ok()) {
-    return 0;
+    return Refuse(env, "cannot create the vsync source", vsync.status());
   }
   auto session = std::make_unique<Session>();
   session->output = std::make_shared<penumbra::android::AndroidVideoOutput>(
       *platform, std::make_shared<penumbra::android::ThreadCodecSequence>());
-  if (!penumbra::android::Attach(env, *session->output, surface)) {
-    return 0;
+  const absl::Status attached =
+      penumbra::android::Attach(env, *session->output, surface);
+  if (!attached.ok()) {
+    return Refuse(env, "cannot attach the surface", attached);
   }
+  session->harness->Watch(surface != nullptr);
   session->harness->Load(
       penumbra::android::ToSamples(env, units, presentation_us, key_frames));
   penumbra::StreamConfig config;
@@ -237,15 +262,16 @@ Java_cat_lux_core_LuxVideoDecoderTest_nativeCreate(
       session->output, penumbra::android::ToString(env, decoder_name), config,
       1, session->harness);
   if (!decoder.ok()) {
-    return 0;
+    return Refuse(env, "cannot create the video decoder", decoder.status());
   }
   session->decoder = *std::move(decoder);
   session->sink = std::make_unique<penumbra::android::AndroidVideoSink>(
       *std::move(vsync), session->output);
   video.frame_rate = penumbra::Rational::Of(30, 1);
   session->sink->SetVideoInfo(video);
-  if (!session->sink->Start(session->harness).ok()) {
-    return 0;
+  const absl::Status started = session->sink->Start(session->harness);
+  if (!started.ok()) {
+    return Refuse(env, "cannot start the video sink", started);
   }
   session->harness->Connect(session->decoder.get());
   return static_cast<jlong>(reinterpret_cast<uintptr_t>(session.release()));
@@ -255,10 +281,17 @@ extern "C" JNIEXPORT jboolean JNICALL
 Java_cat_lux_core_LuxVideoDecoderTest_nativeSetSurface(JNIEnv* env, jobject,
                                                        jlong handle,
                                                        jobject surface) {
-  return penumbra::android::Attach(
-             env, *penumbra::android::SessionOf(handle).output, surface)
+  auto& session = penumbra::android::SessionOf(handle);
+  session.harness->Watch(surface != nullptr);
+  return penumbra::android::Attach(env, *session.output, surface).ok()
              ? JNI_TRUE
              : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_cat_lux_core_LuxVideoDecoderTest_nativeConsumed(JNIEnv*, jobject,
+                                                     jlong handle) {
+  penumbra::android::SessionOf(handle).harness->Consumed();
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
