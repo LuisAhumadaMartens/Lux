@@ -1435,6 +1435,7 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public final fun getTextTracks ()Ljava/util/List;
 	public final fun getTimedMetadata ()Lkotlinx/coroutines/flow/Flow;
 	public final fun getTimeline ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getTracks ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getVideoTracks ()Ljava/util/List;
 	public final fun getVolume ()D
 	public final fun isAtLiveEdge ()Z
@@ -1756,6 +1757,21 @@ public final class cat/lux/core/LuxTimeline {
 	public final fun getCurrentTime ()D
 	public final fun getDuration ()D
 	public final fun getSeekable ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cat/lux/core/LuxTrackList {
+	public fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;Ljava/util/List;Ljava/util/List;)Lcat/lux/core/LuxTrackList;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxTrackList;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lcat/lux/core/LuxTrackList;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAudio ()Ljava/util/List;
+	public final fun getText ()Ljava/util/List;
+	public final fun getVideo ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

@@ -2,9 +2,12 @@ package cat.lux.core
 
 internal class FakeAudioTrack(val ints: IntArray, val strings: String)
 
+internal class FakeTextTrack(val kind: Int, val label: String, val language: String, var mode: Int = 0)
+
 internal class FakeMediaBindings : LuxMediaBindings {
     val calls = mutableListOf<String>()
     var audio = listOf<FakeAudioTrack>()
+    val textItems = mutableListOf<FakeTextTrack>()
     val restrictions = ArrayDeque<Pair<String, Double>>()
     val metadata = ArrayDeque<Pair<LongArray, ByteArray>>()
     var adIds = ""
@@ -30,15 +33,23 @@ internal class FakeMediaBindings : LuxMediaBindings {
 
     override fun clearVideoTrackSelection(handle: Long): Boolean = false
 
-    override fun textTrackCount(handle: Long): Int = 0
+    override fun textTrackCount(handle: Long): Int = textItems.size
 
-    override fun textTrackInfo(handle: Long, index: Int, ints: IntArray) = Unit
+    override fun textTrackInfo(handle: Long, index: Int, ints: IntArray) {
+        intArrayOf(textItems[index].kind, textItems[index].mode).copyInto(ints)
+    }
 
-    override fun textTrackString(handle: Long, index: Int, field: Int): ByteArray = ByteArray(0)
+    override fun textTrackString(handle: Long, index: Int, field: Int): ByteArray =
+        listOf("", textItems[index].label, textItems[index].language)[field].utf8()
 
-    override fun setTextTrackMode(handle: Long, index: Int, mode: Int) = Unit
+    override fun setTextTrackMode(handle: Long, index: Int, mode: Int) {
+        textItems[index].mode = mode
+    }
 
-    override fun addTextTrack(handle: Long, kind: Int, label: ByteArray, language: ByteArray): Int = 0
+    override fun addTextTrack(handle: Long, kind: Int, label: ByteArray, language: ByteArray): Int {
+        textItems.add(FakeTextTrack(kind, label.text(), language.text()))
+        return textItems.lastIndex
+    }
 
     override fun addTextTrackFromUrl(
         handle: Long,
