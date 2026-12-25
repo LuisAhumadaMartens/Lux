@@ -158,6 +158,27 @@ a full-resolution blur scales.
 The budget in ADR-0070 is therefore provisional, and no ambient fill ships on a platform before its row here has
 a number.
 
+### 2.4 Production measurements
+
+These numbers come from the shipped renderers, not from the spikes. Each is the GPU time that ambient fill adds to one
+60 Hz frame: the 95th percentile with ambient fill less the median with solid fill. A new sample is taken about every
+sixth frame, so the 95th percentile covers the frames that sample and composite.
+
+| Platform and renderer | Device and date | 1080p box | 2160p box |
+|---|---|---|---|
+| macOS desktop, Metal presenter | Apple M5 Max (32-core GPU), macOS 27.2, 2026-12-24 | 0.14 ms | 0.52 ms |
+
+`ambient_gpu_benchmark` plays a 12:5 NV12 picture in a 16:9 box at 60 frames per second for ten seconds with each fill
+and reads the GPU start and end times of every presented command buffer. The median frame took 0.10 ms with solid fill
+and 0.23 ms with ambient fill at 1080p, and 0.31 ms and 0.83 ms at 2160p. The medians repeated across five runs. The
+Mac was running other work, and its load moved the added time as high as 0.34 ms at 1080p and 0.98 ms at 2160p, still
+within the 1.7 ms budget. The two sizes are budgets in `perf/budgets.yaml`; see
+[performance budgets](../architecture/performance-budgets.md#ambient-fill-gpu-time).
+
+The measurement covers the pass as the presenter draws it today, into an offscreen target. It does not cover filter
+stacks or blur, which the desktop presenters do not draw yet, a glass backdrop, the system compositor or power. Measure
+again when the presenter starts to draw any of them.
+
 ## 3. Theme delivery measurements
 
 | Question | Result | Source |

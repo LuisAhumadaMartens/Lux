@@ -278,6 +278,14 @@ class LiteralLintTest(unittest.TestCase):
             (source / 'controls.tsx').write_text('const icon = <svg>\n<polygon points={"0,0 24,0 12,24"}/>\n</svg>')
             self.assertEqual(check_literals.check(root), ['web/controls.tsx:2: literal icon path'])
 
+    def test_website_art_is_not_a_control_icon(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            art = root / 'tools/site/public/brand'
+            art.mkdir(parents=True)
+            (art / 'mark.svg').write_text('<svg><path d="M1 2h3"/></svg>\n', encoding='utf-8')
+            self.assertEqual(check_literals.check(root), [])
+
     def test_detects_swift_path_rectangle_initializers(self):
         for value in (
             'Path(ellipseIn: CGRect(x: 2, y: 2, width: 20, height: 20))',
