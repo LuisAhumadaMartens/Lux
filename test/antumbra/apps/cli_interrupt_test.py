@@ -1,10 +1,12 @@
 import json
 import pathlib
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 SCENARIO = """{"schema":1,"steps":[
   {"do":"play"},
@@ -34,6 +36,39 @@ def interrupt_when_audio_opens(command, number, errors):
         process.wait()
 
 
+def wait_for_evidence(process, evidence, event, seconds):
+    deadline = time.monotonic() + seconds
+    needle = f'"event":"{event}"'.encode()
+    while not (evidence.exists() and needle in evidence.read_bytes()):
+        if time.monotonic() > deadline:
+            return False
+        try:
+            process.wait(timeout=0.05)
+            return False
+        except subprocess.TimeoutExpired:
+            pass
+    return True
+
+
+def kill_a_load_that_never_answers(executable):
+    with socket.socket() as server, \
+            tempfile.TemporaryDirectory(prefix="lux-cli-kill-") as name:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        url = f"http://127.0.0.1:{server.getsockname()[1]}/never.m3u8"
+        evidence = pathlib.Path(name) / "evidence.log"
+        process = subprocess.Popen(
+            [executable, "--headless", "--evidence", str(evidence), url],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            written = wait_for_evidence(process, evidence, "loadstart", 30)
+        finally:
+            process.kill()
+            process.wait()
+        if not written:
+            raise SystemExit("kill: loadstart never reached the evidence log")
+
+
 def main():
     executable = str(pathlib.Path(sys.argv[1]).resolve())
     clip = str(pathlib.Path(sys.argv[2]).resolve())
@@ -59,6 +94,7 @@ def main():
                 raise SystemExit(f"{number.name}: the evidence log was cut")
             for line in log.splitlines():
                 json.loads(line)
+    kill_a_load_that_never_answers(executable)
     return 0
 
 
