@@ -32,6 +32,8 @@ private class FakeUiBindings : LuxUiBindings {
     val reads = mutableListOf<Int>()
     var changed = (1 shl 6) - 1
     var phase = "idle"
+    var videoFillMode = "solid"
+    var videoFillColor = ""
     var time = 5_000_000L
     var destroyed = 0
     var failingSection = -1
@@ -134,7 +136,8 @@ private class FakeUiBindings : LuxUiBindings {
                     """"provider_owns_skip":false,"show_countdown":true,"show_pod_position":true,""" +
                     """"countdown_seconds":0,"pod_index":0,"pod_size":0},"presentation":"inline",""" +
                     """"pip":{"suspended":false,"held":false,"restore":"inline","captions_mirrored":false},""" +
-                    """"layout":"mobile","rtl":true,"video_fit":"contain"}"""
+                    """"layout":"mobile","rtl":true,"video_fit":"contain",""" +
+                    """"video_fill_mode":"$videoFillMode","video_fill_color":"$videoFillColor"}"""
         }
 }
 
@@ -217,6 +220,17 @@ class LuxUiTest {
         }
 
         assertTrue(bindings.calls.isEmpty())
+    }
+
+    @Test
+    fun theModesCarryTheVideoFillOfTheFrame() {
+        bindings.videoFillMode = "ambient"
+        bindings.videoFillColor = "#102030"
+
+        val modes = ui().modes.value
+
+        assertEquals(LuxUiVideoFillMode.Ambient, modes.videoFillMode)
+        assertEquals("#102030", modes.videoFillColor)
     }
 
     @Test
