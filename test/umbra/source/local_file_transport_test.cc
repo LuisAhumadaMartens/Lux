@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -22,7 +23,7 @@
 namespace umbra::source {
 namespace {
 
-constexpr char kUrl[] = "file:///show/segment.m4s";
+constexpr std::string_view kUrl = "file:///show/segment.m4s";
 
 class Recorder final : public penumbra::HttpTransportCallbacks {
  public:
@@ -77,7 +78,7 @@ class LocalFileTransportTest : public ::testing::Test {
   std::shared_ptr<test::FakeStreamState> Start(
       std::optional<penumbra::ByteRange> range = std::nullopt) {
     penumbra::HttpRequest request;
-    request.url = kUrl;
+    request.url = std::string(kUrl);
     request.range = range;
     auto started = transport_.Start(std::move(request), recorder_);
     EXPECT_TRUE(started.ok()) << started.status();
@@ -89,7 +90,7 @@ class LocalFileTransportTest : public ::testing::Test {
     penumbra::ByteStreamInfo info;
     info.seekable = true;
     info.size = size;
-    info.final_url = kUrl;
+    info.final_url = std::string(kUrl);
     return state.callbacks->OnOpen(std::move(info));
   }
 
@@ -259,7 +260,7 @@ TEST_F(LocalFileTransportTest, ControlsTheFileStream) {
 TEST_F(LocalFileTransportTest, ReportsAFileThatCannotBeOpened) {
   files_->RejectOpens(absl::InvalidArgumentError("bad path"));
   penumbra::HttpRequest request;
-  request.url = kUrl;
+  request.url = std::string(kUrl);
 
   const auto started = transport_.Start(std::move(request), recorder_);
 
@@ -271,7 +272,7 @@ TEST_F(LocalFileTransportTest, SendsEverythingElseToTheNetwork) {
   remote.url = "https://example.test/segment.m4s";
   ASSERT_TRUE(transport_.Start(std::move(remote), recorder_).ok());
   penumbra::HttpRequest post;
-  post.url = kUrl;
+  post.url = std::string(kUrl);
   post.method = penumbra::HttpMethod::kPost;
   ASSERT_TRUE(transport_.Start(std::move(post), recorder_).ok());
 

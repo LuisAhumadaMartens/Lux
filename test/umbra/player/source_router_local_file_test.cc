@@ -1,6 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <ios>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -12,10 +13,11 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
-#include "absl/time/time.h"
 #include "fake_http_transport.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/encoded_sample.h"
+#include "penumbra/interface/media_time.h"
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_provider.h"
 #include "umbra/base/error_detail.h"
@@ -142,7 +144,7 @@ class SourceRouterLocalFileTest : public ::testing::Test {
         network_(std::make_shared<source::test::FakeHttpTransport>()),
         sink_(std::make_shared<Sink>()) {}
 
-  ~SourceRouterLocalFileTest() override {
+  void TearDown() override {
     if (routed_ != nullptr) {
       static_cast<void>(
           runner_->PostTask([source = routed_.get()] { source->Close(); }));
