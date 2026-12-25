@@ -32,7 +32,7 @@ test("every colour and size reaches the stylesheet through a token", () => {
   const names = new Set([...style.matchAll(/var\((--lux-[a-z0-9_-]+)/g)].map((match) => match[1]));
   const tokens = readFileSync(new URL("../antumbra/generated/design-tokens.css", import.meta.url), "utf8");
   for (const name of names) {
-    if (name === "--lux-icon" || name === "--lux-ad-controls-inset" || name === "--lux-ad-reserved" || name === "--lux-video-fill") {
+    if (name === "--lux-icon" || name === "--lux-ad-controls-inset" || name === "--lux-ad-reserved" || name === "--lux-video-fill" || name === "--lux-volume-level") {
       continue;
     }
     assert.ok(tokens.includes(`${name}:`), `${name} is not a generated token`);

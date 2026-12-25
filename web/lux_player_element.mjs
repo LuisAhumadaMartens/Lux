@@ -95,6 +95,7 @@ const ICON_FILES = Object.freeze({
   "icon.pip": "pip.svg",
   "icon.captions": "captions.svg",
   "icon.spinner": "spinner.svg",
+  "icon.stats": "stats.svg",
 });
 
 const MENU_LABEL_OVERRIDES = Object.freeze({
@@ -104,7 +105,7 @@ const MENU_LABEL_OVERRIDES = Object.freeze({
 });
 
 const CHROME_ICONS = Object.freeze({
-  stats: "icon.settings",
+  stats: "icon.stats",
   pictureInPicture: "icon.pip",
 });
 
@@ -654,6 +655,12 @@ input[type="range"]::-moz-range-track {
 .volume {
   width: calc(var(--lux-target-minimum) * 2);
 }
+input.volume {
+  background: linear-gradient(to right, var(--lux-player-seekbar-played) var(--lux-volume-level, 0%), var(--lux-player-seekbar-track) var(--lux-volume-level, 0%)) center / 100% var(--lux-spacing-small) no-repeat;
+}
+:is(.controls, .region-host)[dir="rtl"] input.volume {
+  background-image: linear-gradient(to left, var(--lux-player-seekbar-played) var(--lux-volume-level, 0%), var(--lux-player-seekbar-track) var(--lux-volume-level, 0%));
+}
 .root[data-layout="mobile"] :is(.bar, .leading, .trailing),
 .root[data-layout="tv"] .bar {
   flex-wrap: wrap;
@@ -811,6 +818,11 @@ function clamp(value, low, high) {
 
 function percent(value, total) {
   return total > 0 ? clamp((value / total) * 100, 0, 100) : 0;
+}
+
+function showLevel(input) {
+  const low = Number(input.min);
+  input.style.setProperty("--lux-volume-level", `${percent(Number(input.value) - low, Number(input.max) - low)}%`);
 }
 
 function defaultUiFactory(player, options) {
@@ -2134,6 +2146,7 @@ export class LuxPlayerElement extends HTMLElement {
         part: partName, class: "volume", type: "range", min: "0", max: "1", step: "any", "data-control": item.name, tabindex: "0",
       });
       input.addEventListener("input", () => {
+        showLevel(input);
         this.#send("SET_VOLUME", { value: clamp(Number(input.value), 0, 1) });
       });
       return { node: input, input, kind: "slider" };
@@ -2192,6 +2205,7 @@ export class LuxPlayerElement extends HTMLElement {
       entry.input.min = String(item.value_min ?? 0);
       entry.input.max = String(item.value_max ?? 1);
       entry.input.value = String(item.value_now ?? 0);
+      showLevel(entry.input);
     }
     if (item.value_text === undefined) {
       entry.input.removeAttribute("aria-valuetext");

@@ -481,6 +481,62 @@ test("player events are re-dispatched and a control click sends its intent", asy
   });
 });
 
+test("the statistics button does not share the settings drawing", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const mask = (part) => page.locator(`lux-player [part~=${part}] .icon`)
+      .evaluate((node) => getComputedStyle(node).maskImage);
+    const statistics = await mask("stats-button");
+    assert.match(statistics, /stats\.svg/);
+    assert.notEqual(statistics, await mask("settings-button"));
+    const drawing = await page.evaluate(async () => {
+      const { iconUrl } = await import("/web/lux_player_element.mjs");
+      return (await fetch(iconUrl("stats"))).ok;
+    });
+    assert.ok(drawing);
+  });
+});
+
+for (const [language, mirror] of [["en", false], ["ar", true]]) {
+  test(`the ${language} volume slider shows its track filled to the set level`, async () => {
+    const attributes = `controls lang="${language}"`;
+    await withPlayer({ deviceScaleFactor: 1 }, { settings: defaults, attributes, sections: { volume: 0.25 } }, async (page) => {
+      await update(page, { modes: { control_bar_rtl: mirror } });
+      const slider = page.locator("lux-player input.volume");
+      const colours = async () => {
+        const shot = (await slider.screenshot()).toString("base64");
+        return page.evaluate(async (data) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${data}`;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext("2d");
+          context.drawImage(image, 0, 0);
+          const at = (fraction) => [...context.getImageData(Math.floor(image.width * fraction), Math.floor(image.height / 2), 1, 1).data].join();
+          const above = [...context.getImageData(Math.floor(image.width / 2), 0, 1, 1).data].join();
+          return { start: at(0.05), middle: at(0.6), end: at(0.95), above };
+        }, shot);
+      };
+      const painted = async () => {
+        const { start, middle, end, above } = await colours();
+        return mirror ? { filled: end, empty: middle, far: start, above } : { filled: start, empty: middle, far: end, above };
+      };
+      const low = await painted();
+      assert.notEqual(low.filled, low.empty);
+      assert.equal(low.far, low.empty);
+      assert.notEqual(low.empty, low.above);
+      await slider.evaluate((node) => {
+        node.value = "0.8";
+        node.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const high = await painted();
+      assert.equal(high.empty, high.filled);
+      assert.notEqual(high.far, high.filled);
+    });
+  });
+}
+
 test("controls come from the controls section and follow its state", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const names = () => page.evaluate(() => [...globalThis.fixture.element.shadowRoot.querySelectorAll(".leading > *, .trailing > *")]

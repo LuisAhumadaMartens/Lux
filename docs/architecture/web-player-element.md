@@ -376,7 +376,11 @@ The shared Settings menu provides the Captions and Speed submenus. Captions appe
 is present. The shared keyboard map handles `c`, so turning captions back on restores the last selected track.
 The statistics and picture-in-picture buttons sit before the machine's trailing controls. Tab reaches those buttons
 when they are visible. On the TV layout, Left and Right include the visible buttons in the toolbar's focus order,
-Up moves from either button to the enabled seek bar, and Enter activates the focused button.
+Up moves from either button to the enabled seek bar, and Enter activates the focused button. The statistics button
+has its own Lux drawing, which a theme cannot replace.
+
+The volume slider draws its own track in the colours of the seek bar, filled up to the set level from the side that
+the control bar starts on.
 
 An application adds its own buttons with `registerControl({name, labelKey, iconToken, slot})`, which returns the
 control identifier, and changes them with `updateControl(name, {visible, enabled, pressed})`. The machine draws each
