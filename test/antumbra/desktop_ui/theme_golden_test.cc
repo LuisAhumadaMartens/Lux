@@ -1,0 +1,345 @@
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "absl/status/statusor.h"
+#include "driver_harness.h"
+#include "golden_expect.h"
+#include "golden_image.h"
+#include "lux/desktop_ui/desktop_theme.h"
+#include "lux/desktop_ui/layout.h"
+#include "offscreen_presenter.h"
+#include "penumbra/desktop/video/presenter.h"
+#include "player_fixture.h"
+#include "ui_rig.h"
+#include "umbra/base/json.h"
+#include "umbra/player/settings_access.h"
+#include "umbra/player/text_track.h"
+#include "umbra/player_ui/player_ui_adapter.h"
+#include "umbra/theme/contract.h"
+#include "umbra/theme/embedded_themes.h"
+#include "umbra/theme/feed.h"
+#include "umbra/theme/library.h"
+#include "umbra/theme/resolver.h"
+#include "umbra/theme/runtime_loader.h"
+#include "umbra/theme/theme_files.h"
+#include "umbra/ui/input.h"
+#include "umbra/ui/types.h"
+
+namespace lux::desktop_ui {
+namespace {
+
+using penumbra::desktop::RgbaImage;
+using testing::Rig;
+using testing::RigOptions;
+using testing::UiGpuTest;
+using umbra::base::JsonValue;
+
+constexpr double kThemePixelLimit = 48;
+
+struct OfficialTheme {
+  std::string id;
+  std::string path;
+};
+
+struct FrameClass {
+  std::string_view name;
+  umbra::ui::Layout layout;
+};
+
+constexpr FrameClass kDesktop{.name = "desktop",
+                              .layout = umbra::ui::Layout::kDesktop};
+constexpr FrameClass kMobile{.name = "mobile",
+                             .layout = umbra::ui::Layout::kMobile};
+constexpr FrameClass kTv{.name = "tv", .layout = umbra::ui::Layout::kTv};
+constexpr std::array<FrameClass, 3> kFrameClasses = {kDesktop, kMobile, kTv};
+
+struct SharedState {
+  std::int64_t duration_us = 0;
+  std::int64_t position_us = 0;
+  std::int64_t buffered_us = 0;
+  double volume = 0;
+  std::string caption;
+  std::vector<std::string> schemes;
+  JsonValue frames;
+};
+
+JsonValue ReadJson(const std::string& path) {
+  const std::optional<std::string> text = testing::ReadFile(path);
+  EXPECT_TRUE(text.has_value()) << path;
+  absl::StatusOr<JsonValue> parsed = umbra::base::ParseJson(
+      text.value_or(std::string()), umbra::base::JsonLimits{});
+  EXPECT_TRUE(parsed.ok()) << path << ": " << parsed.status();
+  return parsed.ok() ? *std::move(parsed) : JsonValue{};
+}
+
+const JsonValue& Member(const JsonValue& object, std::string_view key) {
+  static const JsonValue* const kMissing = new JsonValue();
+  const JsonValue* found = object.Find(key);
+  EXPECT_NE(found, nullptr) << "Missing " << key;
+  return found == nullptr ? *kMissing : *found;
+}
+
+std::string Text(const JsonValue& value) {
+  const auto* text = std::get_if<std::string>(&value.value);
+  EXPECT_NE(text, nullptr);
+  return text == nullptr ? std::string() : *text;
+}
+
+std::int64_t Integer(const JsonValue& value) {
+  const auto* number = std::get_if<umbra::base::JsonNumber>(&value.value);
+  EXPECT_NE(number, nullptr);
+  return number == nullptr ? 0 : number->AsInt64().value_or(0);
+}
+
+std::vector<JsonValue> Items(const JsonValue& value) {
+  const auto* items = std::get_if<JsonValue::Array>(&value.value);
+  EXPECT_NE(items, nullptr);
+  return items == nullptr ? std::vector<JsonValue>() : *items;
+}
+
+SharedState ReadSharedState() {
+  constexpr std::int64_t kMicros = 1'000'000;
+  const JsonValue file = ReadJson(LUX_UI_THEME_STATE);
+  SharedState state{
+      .duration_us = Integer(Member(file, "duration_seconds")) * kMicros,
+      .position_us = Integer(Member(file, "position_seconds")) * kMicros,
+      .buffered_us = Integer(Member(file, "buffered_seconds")) * kMicros,
+      .volume =
+          static_cast<double>(Integer(Member(file, "volume_percent"))) / 100,
+      .caption = Text(Member(file, "caption")),
+      .schemes = {},
+      .frames = Member(file, "frames")};
+  for (const JsonValue& scheme : Items(Member(file, "schemes"))) {
+    state.schemes.push_back(Text(scheme));
+  }
+  return state;
+}
+
+std::vector<OfficialTheme> OfficialThemes() {
+  const JsonValue index =
+      ReadJson(std::string(LUX_UI_THEME_DIR) + "/index.json");
+  std::vector<OfficialTheme> themes;
+  for (const JsonValue& entry : Items(Member(index, "themes"))) {
+    themes.push_back(OfficialTheme{.id = Text(Member(entry, "id")),
+                                   .path = Text(Member(entry, "path"))});
+  }
+  return themes;
+}
+
+std::string GoldenName(const OfficialTheme& theme, const FrameClass& frame,
+                       std::string_view scheme) {
+  return "theme_" + theme.path + "_" + std::string(frame.name) + "_" +
+         std::string(scheme);
+}
+
+class ThemeSettingsPlayer final : public umbra::player::test::PlayerFixture {
+ public:
+  umbra::ui::UiConfig Config(std::string_view theme_settings,
+                             umbra::ui::Layout layout) {
+    umbra::ui::UiConfig config;
+    Create();
+    Do([&] {
+      EXPECT_TRUE(umbra::player::internal::SettingsAccess::ReplaceTheme(
+                      player_->settings(), theme_settings)
+                      .ok());
+      config = umbra::player_ui::UiConfigFromSettings(*player_, layout, false);
+    });
+    Destroy();
+    return config;
+  }
+
+ private:
+  void TestBody() override {}
+};
+
+void Present(testing::DriverHarness& harness, const SharedState& state) {
+  harness.Prepare(true);
+  harness.Send(umbra::ui::DurationChanged{.duration_us = state.duration_us,
+                                          .live = false});
+  harness.Send(
+      umbra::ui::SeekableChanged{.start_us = 0, .end_us = state.duration_us});
+  harness.Send(umbra::ui::BufferedChanged{
+      .ranges = {
+          umbra::ui::TimeRange{.start_us = 0, .end_us = state.buffered_us}}});
+  harness.Send(
+      umbra::ui::VolumeChanged{.volume = state.volume, .muted = false});
+  harness.Send(umbra::ui::TimeUpdate{.position_us = state.position_us,
+                                     .anchor_us = harness.NowMicros()});
+  harness.Send(umbra::ui::TogglePlay{});
+  harness.Send(umbra::ui::PlaybackPaused{});
+}
+
+umbra::player::TextCue Caption(const SharedState& state) {
+  const double position = static_cast<double>(state.position_us) / 1'000'000;
+  umbra::player::TextCue cue;
+  cue.start_time = position - 1;
+  cue.end_time = position + 1;
+  umbra::player::StyledTextRun run;
+  run.text = state.caption;
+  cue.runs.push_back(std::move(run));
+  return cue;
+}
+
+class ThemeMatrixTest : public UiGpuTest {
+ protected:
+  static std::optional<RgbaImage> RenderFrame(
+      const std::shared_ptr<umbra::theme::ThemeFeed>& feed,
+      const FrameClass& frame, const std::string& scheme,
+      const SharedState& state) {
+    const JsonValue& size = Member(state.frames, frame.name);
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    RigOptions options;
+    options.width = static_cast<std::int32_t>(Integer(Member(size, "width")));
+    options.height = static_cast<std::int32_t>(Integer(Member(size, "height")));
+    options.config =
+        ThemeSettingsPlayer().Config(feed->Settings(), frame.layout);
+    options.config.theme_layout =
+        feed->SelectLayout(frame.name, {}, diagnostics);
+    EXPECT_NE(options.config.theme_layout, nullptr) << frame.name;
+    options.ui.theme = feed;
+    options.ui.contexts.scheme = scheme;
+    options.ui.contexts.density = Text(Member(size, "density"));
+    std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return std::nullopt;
+    }
+    Present(rig->harness, state);
+    rig->ui->SetCaptionCues({Caption(state)}, state.position_us);
+    RgbaImage image = rig->Render();
+    EXPECT_NE(rig->ui->GetLayout().Find(umbra::ui::ControlId::kFullscreen),
+              nullptr);
+    EXPECT_NE(rig->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar),
+              nullptr);
+    return image;
+  }
+
+  static testing::GoldenTolerance ToleranceFor(const RgbaImage& image) {
+    return testing::GoldenTolerance{
+        .exceeding_fraction =
+            kThemePixelLimit / (static_cast<double>(image.size.width) *
+                                static_cast<double>(image.size.height))};
+  }
+
+  static void ExpectFrames(const FrameClass& frame) {
+    const SharedState state = ReadSharedState();
+    const std::string suffix =
+        GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+            ? ""
+            : "_" + penumbra::desktop::testing::BackendName(GetParam());
+    for (const OfficialTheme& theme : OfficialThemes()) {
+      for (const std::string& scheme : state.schemes) {
+        SCOPED_TRACE(GoldenName(theme, frame, scheme));
+        const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
+            ThemeRequest{.id = theme.id, .options = {}, .layout = {}});
+        ASSERT_TRUE(opened.ok()) << opened.status();
+        ASSERT_EQ(opened->id, theme.id);
+        EXPECT_TRUE(opened->problems.empty());
+        const std::optional<RgbaImage> image =
+            RenderFrame(opened->feed, frame, scheme, state);
+        if (!image.has_value()) {
+          return;
+        }
+        testing::ExpectGolden(GoldenName(theme, frame, scheme), *image, suffix,
+                              ToleranceFor(*image));
+      }
+    }
+  }
+};
+
+TEST_P(ThemeMatrixTest, FramesForDesktop) { ExpectFrames(kDesktop); }
+
+TEST_P(ThemeMatrixTest, FramesForMobile) { ExpectFrames(kMobile); }
+
+TEST_P(ThemeMatrixTest, FramesForTv) { ExpectFrames(kTv); }
+
+TEST_P(ThemeMatrixTest, OneChangedColourTokenFailsEveryFrameOfItsTheme) {
+  const SharedState state = ReadSharedState();
+  const OfficialTheme theme = OfficialThemes().front();
+  const std::optional<std::string> bundle = testing::ReadFile(
+      std::string(LUX_UI_THEME_DIR) + "/" + theme.path + ".lux");
+  ASSERT_TRUE(bundle.has_value());
+  for (const FrameClass& frame : kFrameClasses) {
+    for (const std::string& scheme : state.schemes) {
+      const std::string name = GoldenName(theme, frame, scheme);
+      SCOPED_TRACE(name);
+      for (const bool changed : {false, true}) {
+        umbra::theme::Selection selection;
+        if (changed) {
+          selection.token_overrides["player.seekbar.played"] = R"("#ff00ff")";
+        }
+        std::vector<umbra::theme::Diagnostic> diagnostics;
+        const std::shared_ptr<umbra::theme::ThemeFeed> feed =
+            umbra::theme::LoadThemeBundle(*bundle,
+                                          umbra::theme::EmbeddedContract(),
+                                          selection, diagnostics);
+        ASSERT_NE(feed, nullptr);
+        const std::optional<RgbaImage> image =
+            RenderFrame(feed, frame, scheme, state);
+        if (!image.has_value()) {
+          return;
+        }
+        const testing::GoldenComparison outcome = testing::CompareGolden(
+            name, *image,
+            name + (changed ? "_changed_" : "_runtime_") +
+                penumbra::desktop::testing::BackendName(GetParam()),
+            ToleranceFor(*image));
+        ASSERT_TRUE(outcome.loaded);
+        EXPECT_EQ(outcome.within, !changed);
+      }
+    }
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Presenters, ThemeMatrixTest,
+    ::testing::ValuesIn(penumbra::desktop::testing::AvailableBackends()),
+    [](const ::testing::TestParamInfo<
+        penumbra::desktop::testing::PresenterBackend>& info) {
+      return penumbra::desktop::testing::BackendName(info.param);
+    });
+
+TEST(ThemeMatrixCoverageTest, GoldensMatchTheOfficialThemesExactly) {
+  const SharedState state = ReadSharedState();
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  umbra::theme::ThemeLibrary library;
+  ASSERT_TRUE(library.AddEmbedded(umbra::theme::EmbeddedThemes(), diagnostics));
+  std::set<std::string> embedded;
+  for (const umbra::theme::ThemeInfo& info : library.Themes()) {
+    embedded.insert(info.id);
+  }
+  std::set<std::string> official;
+  std::set<std::string> expected;
+  for (const OfficialTheme& theme : OfficialThemes()) {
+    official.insert(theme.id);
+    for (const FrameClass& frame : kFrameClasses) {
+      for (const std::string& scheme : state.schemes) {
+        expected.insert(GoldenName(theme, frame, scheme) + ".png");
+      }
+    }
+  }
+  EXPECT_EQ(official, embedded);
+  std::set<std::string> committed;
+  for (const std::filesystem::directory_entry& entry :
+       std::filesystem::directory_iterator(LUX_UI_GOLDEN_DIR)) {
+    const std::string name = entry.path().filename().string();
+    if (name.starts_with("theme_")) {
+      committed.insert(name);
+    }
+  }
+  EXPECT_EQ(committed, expected);
+}
+
+}
+}

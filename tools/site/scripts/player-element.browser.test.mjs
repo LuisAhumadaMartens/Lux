@@ -2382,3 +2382,57 @@ test("on the tv layout an unfocused page hands focus to the ad and ArrowUp asks 
     assert.deepEqual(await keys(page), []);
   });
 });
+
+for (const [colorScheme, contrast] of [["light", "no-preference"], ["dark", "no-preference"], ["light", "more"], ["dark", "more"]]) {
+  test(`what the element draws over the video is readable in the ${colorScheme} scheme with ${contrast} contrast`, async (context) => {
+    if (contrast === "more" && browserName !== "chromium") {
+      context.skip("only Chromium emulates a contrast preference");
+      return;
+    }
+    const sections = { position: 25_000_000, buffered: [[35_000_000, 65_000_000]] };
+    await withPlayer({ colorScheme, contrast }, { sections }, async (page) => {
+      await page.locator("lux-player [part=seekbar-buffered]").waitFor({ state: "attached" });
+      const drawn = await page.evaluate(() => {
+        const shadow = document.getElementById("p").shadowRoot;
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const painter = canvas.getContext("2d", { willReadFrequently: true });
+        const stacked = (colours) => {
+          painter.clearRect(0, 0, 1, 1);
+          for (const colour of colours) {
+            painter.fillStyle = colour;
+            painter.fillRect(0, 0, 1, 1);
+          }
+          return Array.from(painter.getImageData(0, 0, 1, 1).data.slice(0, 3), (channel) => channel / 255);
+        };
+        const luminance = (rgb) => {
+          const [red, green, blue] = rgb.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+          return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+        };
+        const scrim = getComputedStyle(shadow.querySelector("[part=controls]")).backgroundColor;
+        const worst = (colour) => Math.min(...["#000000", "#ffffff"].map((picture) => {
+          const [first, second] = [stacked([picture, scrim, colour]), stacked([picture, scrim])].map(luminance);
+          return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+        }));
+        const probe = document.createElement("span");
+        probe.style.color = "var(--lux-on-media-player-captions-text, var(--lux-player-captions-text))";
+        shadow.querySelector("[part=captions]").append(probe);
+        const colourOf = (selector, property) => getComputedStyle(shadow.querySelector(selector))[property];
+        return {
+          time: worst(colourOf("[part=time]", "color")),
+          adBand: worst(colourOf("[part=ad-band]", "color")),
+          error: worst(colourOf("[part=error]", "color")),
+          statistics: worst(colourOf("[part=stats]", "color")),
+          captions: worst(getComputedStyle(probe).color),
+          buffered: worst(colourOf("[part=seekbar-buffered]", "backgroundColor")),
+          menu: luminance(stacked([colourOf("[part=menu]", "color")])),
+        };
+      });
+      for (const name of ["time", "adBand", "error", "statistics", "captions"]) {
+        assert.ok(drawn[name] >= 4.5, `${name} is ${drawn[name].toFixed(2)}:1`);
+      }
+      assert.ok(drawn.buffered >= 3, `the buffered range is ${drawn.buffered.toFixed(2)}:1`);
+      assert.equal(drawn.menu < 0.5, colorScheme === "light", "the menu follows the scheme");
+    });
+  });
+}

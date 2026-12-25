@@ -106,6 +106,7 @@ class DesktopUi {
   std::string theme_id_;
   std::string icons_body_;
   Style style_;
+  Style media_style_;
   StringCatalogue catalogue_;
   std::shared_ptr<const std::vector<std::uint8_t>> inherited_font_;
   std::shared_ptr<const std::vector<std::uint8_t>> system_font_;
