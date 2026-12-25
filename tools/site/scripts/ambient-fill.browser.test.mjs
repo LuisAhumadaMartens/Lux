@@ -270,3 +270,143 @@ test("the ambient fill holds 60 frames per second over 1080p60", timed, async (c
   }
   assert.deepEqual(shortfalls, []);
 });
+
+async function readFixture(name) {
+  return JSON.parse(await readFile(resolve(repositoryRoot, `test/fixtures/${name}`), "utf8"));
+}
+
+function themeOperations(stack) {
+  return stack.map((operation) => {
+    if (operation.color === undefined) return operation;
+    const [red, green, blue, alpha] = operation.color.map((channel) => channel / 255);
+    return { ...operation, color: { space: "srgb", red, green, blue, alpha } };
+  });
+}
+
+test("the WebGL colour pass matches every shared filter vector", async () => {
+  const { tolerance, cases } = await readFixture("video_filter_vectors.json");
+  const vectors = cases.map((vector) => ({ ...vector, stack: themeOperations(vector.stack) }));
+  await withPage(async (page) => {
+    const results = await page.evaluate(async (list) => {
+      const { AmbientRenderer, ambientFilterStack } = await import("/ambient_fill.mjs");
+      const canvas = document.createElement("canvas");
+      const renderer = new AmbientRenderer(canvas);
+      const gl = canvas.getContext("webgl2");
+      return list.map(({ stack, input, position: [x, y], size: [width, height] }) => {
+        const image = new ImageData(width, height);
+        for (let offset = 0; offset < image.data.length; offset += 4) image.data.set(input, offset);
+        const { operations } = ambientFilterStack("vector", { vector: { operations: stack } });
+        const working = { width, height };
+        const crop = { x: 0, y: 0, width: 1, height: 1 };
+        if (!renderer.sample(0, image, { working, crop, radius: { x: 0, y: 0 }, operations })) return null;
+        if (!renderer.composite({ working, under: null, over: 0, overOpacity: 1 })) return null;
+        const pixel = new Uint8Array(4);
+        gl.readPixels(x, height - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return [...pixel];
+      });
+    }, vectors);
+    assert.ok(results.length > 0);
+    results.forEach((actual, index) => {
+      const { name, expected, stack } = vectors[index];
+      assert.ok(actual, name);
+      const coverage = stack.length === 0 ? 1 : expected[3] / 255;
+      near(actual, expected.map((value, channel) => (channel === 3 ? value : value * coverage)), tolerance, name);
+    });
+  });
+});
+
+async function startParity(page, parity, { source, stack }) {
+  const { box, picture, fill, solid, halves } = parity;
+  const colours = source === "halves" ? halves.rgb : [solid.rgb, solid.rgb];
+  const filters = { parity: { operations: themeOperations(stack) }, plain: { operations: [] } };
+  await page.evaluate(async ({ box, picture, fill, colours, filters }) => {
+    globalThis.violations = [];
+    const { AmbientFill } = await import("/ambient_fill.mjs");
+    const { CanvasPresenter } = await import("/canvas_presenter.mjs");
+    const stage = document.getElementById("stage");
+    stage.style.width = `${box[0]}px`;
+    stage.style.height = `${box[1]}px`;
+    stage.style.background = `rgb(${fill.join(",")})`;
+    const source = document.createElement("canvas");
+    [source.width, source.height] = picture;
+    const paint = source.getContext("2d");
+    colours.forEach((colour, side) => {
+      paint.fillStyle = `rgb(${colour.join(",")})`;
+      paint.fillRect(side * source.width / 2, 0, source.width / 2, source.height);
+    });
+    const canvas = document.getElementById("picture");
+    let filter = "parity";
+    const ambient = new AmbientFill({
+      surface: document.getElementById("surface"),
+      video: Object.assign(document.querySelector("video"), { hidden: true }),
+      picture: canvas,
+      setting: (key) => (key === "ui.video.fill.filter" ? filter : undefined),
+      filters: () => filters,
+      playing: () => false,
+      droppedFrames: () => 0,
+      fit: () => "contain",
+    }, { PressureObserver: undefined });
+    const presenter = new CanvasPresenter({
+      canvas,
+      frameRegistry: { get: () => source },
+      onTick() {},
+      onRestored() {},
+      devicePixelRatio: () => 1,
+    });
+    presenter.start();
+    presenter.setFill(((fill[0] << 24) | (fill[1] << 16) | (fill[2] << 8) | 255) >>> 0);
+    const draw = () => presenter.draw(1, 8, 3);
+    ambient.setRequested(true);
+    draw();
+    globalThis.fixture = {
+      ambient,
+      draw,
+      restyle: (name) => {
+        filter = name;
+        ambient.refresh();
+      },
+    };
+  }, { box, picture, fill, colours, filters });
+}
+
+function assertPoints(points, tolerance, label) {
+  return (samples) => samples.forEach((pixel, index) => {
+    const [x, y, ...expected] = points[index];
+    near(pixel, expected, tolerance, `${label} at ${x},${y}`);
+  });
+}
+
+test("the letterbox of every filter operation matches the desktop player", async (context) => {
+  const parity = await readFixture("video_filter_parity.json");
+  assert.ok(parity.cases.length > 0);
+  for (const item of parity.cases) {
+    await context.test(item.name, async () => {
+      await withPage(async (page) => {
+        await startParity(page, parity, item);
+        await eventually(page, item.points, assertPoints(item.points, item.tolerance, item.name));
+      });
+    });
+  }
+});
+
+test("a new stack filters a paused picture again without a new frame", async () => {
+  const parity = await readFixture("video_filter_parity.json");
+  const item = parity.cases.find(({ name }) => name === "brightness");
+  await withPage(async (page) => {
+    await startParity(page, parity, item);
+    await eventually(page, item.points, assertPoints(item.points, item.tolerance, "filtered"));
+    await page.evaluate(() => globalThis.fixture.restyle("plain"));
+    const plain = item.points.map(([x, y]) => [x, y, ...parity.solid.rgb]);
+    const deadline = Date.now() + 10_000;
+    for (;;) {
+      const image = decodePng(await page.screenshot({ scale: "css", caret: "initial" }));
+      try {
+        assertPoints(plain, item.tolerance, "restyled")(plain.map(([x, y]) => image.pixel(x, y)));
+        return;
+      } catch (error) {
+        if (Date.now() > deadline) throw error;
+      }
+      await page.waitForTimeout(50);
+    }
+  });
+});

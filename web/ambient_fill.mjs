@@ -3,6 +3,8 @@ export const AMBIENT_SAMPLE_INTERVAL_MS = 100;
 export const AMBIENT_CROSS_FADE_MS = 100;
 export const AMBIENT_FADE_IN_MS = 200;
 export const AMBIENT_MAX_BLUR_PERCENT = 25;
+export const AMBIENT_MAX_OPERATIONS = 8;
+export const AMBIENT_NOISE_TILE = 64;
 export const AMBIENT_SETTLE_MS = 1000;
 export const AMBIENT_FRAME_EVENT = "luxframedrawn";
 export const AMBIENT_BACKDROP_EVENT = "luxbackdropchange";
@@ -11,6 +13,32 @@ const configIntervalMs = 500;
 const slotCount = 2;
 const maxBlurSigma = 4;
 const blurTaps = 12;
+const operationKinds = Object.freeze(
+  ["brightness", "contrast", "saturate", "tint", "opacity", "vignette", "noise"]);
+const tintKind = operationKinds.indexOf("tint");
+const paletteToXyz = Object.freeze({
+  "display-p3": {
+    exponent: null,
+    matrix: [
+      [608311 / 1250200, 189793 / 714400, 198249 / 1000160],
+      [35783 / 156275, 247089 / 357200, 198249 / 2500400],
+      [0, 32229 / 714400, 5220557 / 5000800],
+    ],
+  },
+  rec2020: {
+    exponent: 2.4,
+    matrix: [
+      [63426534 / 99577255, 20160776 / 139408157, 47086771 / 278816314],
+      [26158966 / 99577255, 472592308 / 697040785, 8267143 / 139408157],
+      [0, 19567812 / 697040785, 295819943 / 278816314],
+    ],
+  },
+});
+const xyzToSrgb = Object.freeze([
+  [12831 / 3959, -329 / 214, -1974 / 3959],
+  [-851781 / 878810, 1648619 / 878810, 36519 / 878810],
+  [705 / 12673, -2585 / 12673, 705 / 667],
+]);
 const lowMemoryGib = 1;
 const mediaQueries = Object.freeze({
   reducedMotion: "(prefers-reduced-motion: reduce)",
@@ -38,17 +66,71 @@ export function ambientBlurRadius(box, working, percent) {
   return { x: radius * working.width / box.width, y: radius * working.height / box.height };
 }
 
-export function ambientFilterBlur(name, filters) {
-  if (typeof name !== "string" || name === "") return 0;
-  const operations = filters !== null && typeof filters === "object" && Object.hasOwn(filters, name)
-    ? filters[name]?.operations : undefined;
-  if (!Array.isArray(operations)) return null;
-  let percent = 0;
-  for (const operation of operations) {
-    if (operation?.op !== "blur" || operation.radius_px !== undefined) return null;
-    percent = Number.isFinite(operation.radius_percent) ? operation.radius_percent : 0;
+function transform(matrix, vector) {
+  return matrix.map((row) => row[0] * vector[0] + row[1] * vector[1] + row[2] * vector[2]);
+}
+
+function srgbDecode(value) {
+  const magnitude = Math.abs(value);
+  return magnitude <= 0.04045 ? value / 12.92 : Math.sign(value) * ((magnitude + 0.055) / 1.055) ** 2.4;
+}
+
+function srgbEncode(value) {
+  const magnitude = Math.abs(value);
+  return magnitude <= 0.0031308 ? value * 12.92 : Math.sign(value) * (1.055 * magnitude ** (1 / 2.4) - 0.055);
+}
+
+function srgbTint(colour) {
+  const channels = [colour?.red, colour?.green, colour?.blue];
+  if (!channels.every(Number.isFinite) || !Number.isFinite(colour.alpha)) return null;
+  let srgb = channels;
+  if (colour.space !== "srgb") {
+    if (!Object.hasOwn(paletteToXyz, colour.space)) return null;
+    const { matrix, exponent } = paletteToXyz[colour.space];
+    const linear = channels.map((value) => (exponent === null
+      ? srgbDecode(value) : Math.sign(value) * Math.abs(value) ** exponent));
+    srgb = transform(xyzToSrgb, transform(matrix, linear)).map(srgbEncode);
   }
-  return Math.min(Math.max(percent, 0), AMBIENT_MAX_BLUR_PERCENT);
+  return [...srgb, colour.alpha].map((value) => Math.round(Math.min(Math.max(value, 0), 1) * 255) / 255);
+}
+
+export function ambientFilterStack(name, filters) {
+  if (typeof name !== "string" || name === "") return { blur: 0, operations: [] };
+  const listed = filters !== null && typeof filters === "object" && Object.hasOwn(filters, name)
+    ? filters[name]?.operations : undefined;
+  if (!Array.isArray(listed)) return null;
+  let blur = 0;
+  const operations = [];
+  for (const [index, operation] of listed.entries()) {
+    if (operation?.op === "blur") {
+      if (index !== 0 || operation.radius_px !== undefined) return null;
+      const percent = Number.isFinite(operation.radius_percent) ? operation.radius_percent : 0;
+      blur = Math.min(Math.max(percent, 0), AMBIENT_MAX_BLUR_PERCENT);
+      continue;
+    }
+    const kind = operationKinds.indexOf(operation?.op);
+    if (kind < 0 || operations.length >= AMBIENT_MAX_OPERATIONS) return null;
+    const tint = kind === tintKind ? srgbTint(operation.color) : [0, 0, 0, 0];
+    if (tint === null) return null;
+    operations.push({ kind, amount: Number.isFinite(operation.amount) ? operation.amount : 1, tint });
+  }
+  return { blur, operations };
+}
+
+export function ambientNoiseTile() {
+  const tile = new Uint8Array(AMBIENT_NOISE_TILE * AMBIENT_NOISE_TILE);
+  for (let y = 0; y < AMBIENT_NOISE_TILE; y += 1) {
+    for (let x = 0; x < AMBIENT_NOISE_TILE; x += 1) {
+      let hash = (Math.imul(x, 0x9e3779b1) + Math.imul(y, 0x85ebca77)) >>> 0;
+      hash ^= hash >>> 15;
+      hash = Math.imul(hash, 0x2c1b3c6d);
+      hash ^= hash >>> 12;
+      hash = Math.imul(hash, 0x297a2d39);
+      hash ^= hash >>> 15;
+      tile[y * AMBIENT_NOISE_TILE + x] = hash >>> 24;
+    }
+  }
+  return tile;
 }
 
 export function ambientExposed(box, picture, fit) {
@@ -71,6 +153,7 @@ export class AmbientSchedule {
   #source = null;
   #disabled = false;
   #stale = false;
+  #restyled = false;
   #working = { width: 0, height: 0 };
   #older = null;
   #newest = null;
@@ -104,29 +187,38 @@ export class AmbientSchedule {
     const duration = () => (this.#older === null ? AMBIENT_FADE_IN_MS : AMBIENT_CROSS_FADE_MS);
     const fading = this.#newest !== null && now - this.#fadeAt < duration();
     let sample = null;
-    if (canSample) {
-      if (this.#newest === null) {
-        sample = 0;
-      } else if (this.#stale && !fading && now - this.#sampledAt >= AMBIENT_SAMPLE_INTERVAL_MS) {
-        this.#older = this.#newest;
-        sample = (this.#newest + 1) % slotCount;
-      }
+    if (this.#newest === null) {
+      if (canSample) sample = 0;
+    } else if ((canSample || this.#restyled) && this.#stale && !fading
+        && now - this.#sampledAt >= AMBIENT_SAMPLE_INTERVAL_MS) {
+      this.#older = this.#newest;
+      sample = (this.#newest + 1) % slotCount;
     }
     if (sample !== null) {
       this.#newest = sample;
       this.#stale = false;
+      this.#restyled = false;
       this.#sampledAt = now;
       this.#fadeAt = now;
     }
+    const restyling = this.#restyled;
     if (this.#newest === null) {
-      return { working, sample, under: null, over: null, overOpacity: 0, fading: false };
+      return { working, sample, under: null, over: null, overOpacity: 0, fading: false, restyling };
     }
     const overOpacity = Math.min(Math.max((now - this.#fadeAt) / duration(), 0), 1);
     if (overOpacity >= 1 && this.#older !== null) {
       this.#older = null;
       this.#fadeAt = now - AMBIENT_FADE_IN_MS;
     }
-    return { working, sample, under: this.#older, over: this.#newest, overOpacity, fading: overOpacity < 1 };
+    return {
+      working, sample, under: this.#older, over: this.#newest, overOpacity, fading: overOpacity < 1, restyling,
+    };
+  }
+
+  restyle() {
+    if (this.#newest === null) return;
+    this.#stale = true;
+    this.#restyled = true;
   }
 
   disable() {
@@ -138,6 +230,7 @@ export class AmbientSchedule {
     this.#older = null;
     this.#newest = null;
     this.#stale = false;
+    this.#restyled = false;
     this.#working = { width: 0, height: 0 };
   }
 }
@@ -162,18 +255,68 @@ uniform float opacity;
 in vec2 position;
 out vec4 colour;
 void main() {
-  vec3 total = texture(image, position).rgb;
+  vec4 total = texture(image, position);
   float weights = 1.0;
   if (sigma > 0.0) {
     for (int tap = 1; tap <= ${blurTaps}; ++tap) {
       float offset = float(tap);
       float weight = exp(-0.5 * offset * offset / (sigma * sigma));
-      total += weight * (texture(image, position + direction * offset).rgb
-          + texture(image, position - direction * offset).rgb);
+      total += weight * (texture(image, position + direction * offset)
+          + texture(image, position - direction * offset));
       weights += 2.0 * weight;
     }
   }
-  colour = vec4(total / weights * opacity, opacity);
+  colour = total / weights * opacity;
+}`;
+
+const filterSource = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D image;
+uniform highp sampler2D noise;
+uniform vec2 extent;
+uniform int count;
+uniform vec2 operations[${AMBIENT_MAX_OPERATIONS}];
+uniform vec4 tints[${AMBIENT_MAX_OPERATIONS}];
+in vec2 position;
+out vec4 colour;
+
+vec4 composite(vec4 under, vec3 over, float coverage) {
+  float kept = under.a * (1.0 - coverage);
+  float alpha = coverage + kept;
+  if (alpha <= 0.0) return under;
+  return clamp(vec4((over * coverage + under.rgb * kept) / alpha, alpha), 0.0, 1.0);
+}
+
+float vignetteRamp() {
+  vec2 centred = gl_FragCoord.xy / extent * 2.0 - 1.0;
+  return clamp((sqrt(dot(centred, centred) / 2.0) - 0.5) * 2.0, 0.0, 1.0);
+}
+
+vec4 applied(int index, vec4 pixel) {
+  int kind = int(operations[index].x);
+  float amount = operations[index].y;
+  if (kind == ${operationKinds.indexOf("brightness")}) return clamp(vec4(pixel.rgb * amount, pixel.a), 0.0, 1.0);
+  if (kind == ${operationKinds.indexOf("contrast")}) {
+    return clamp(vec4(pixel.rgb * amount + (0.5 - 0.5 * amount), pixel.a), 0.0, 1.0);
+  }
+  if (kind == ${operationKinds.indexOf("saturate")}) {
+    float grey = dot(pixel.rgb, vec3(0.213, 0.715, 0.072));
+    return clamp(vec4(grey + (pixel.rgb - grey) * amount, pixel.a), 0.0, 1.0);
+  }
+  if (kind == ${tintKind}) return composite(pixel, tints[index].rgb, amount * tints[index].a);
+  if (kind == ${operationKinds.indexOf("opacity")}) return clamp(vec4(pixel.rgb, pixel.a * amount), 0.0, 1.0);
+  if (kind == ${operationKinds.indexOf("vignette")}) return composite(pixel, vec3(0.0), amount * vignetteRamp());
+  float value = texelFetch(noise, ivec2(gl_FragCoord.xy) % ${AMBIENT_NOISE_TILE}, 0).r;
+  return clamp(vec4(pixel.rgb + amount * (2.0 * value - 1.0), pixel.a), 0.0, 1.0);
+}
+
+void main() {
+  vec4 pixel = texture(image, position);
+  for (int index = 0; index < count; ++index) {
+    pixel = applied(index, pixel);
+  }
+  colour = vec4(pixel.rgb * pixel.a, pixel.a);
 }`;
 
 function compile(gl, type, source) {
@@ -186,9 +329,9 @@ function compile(gl, type, source) {
   return null;
 }
 
-function createProgram(gl) {
+function createProgram(gl, source) {
   const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, fragmentSource);
+  const fragment = compile(gl, gl.FRAGMENT_SHADER, source);
   const program = vertex && fragment ? gl.createProgram() : null;
   if (program) {
     gl.attachShader(program, vertex);
@@ -219,6 +362,15 @@ function createTarget(gl, width, height) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
   return { texture, framebuffer, width, height };
+}
+
+function createNoise(gl) {
+  const texture = createTexture(gl);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, AMBIENT_NOISE_TILE, AMBIENT_NOISE_TILE, 0, gl.RED, gl.UNSIGNED_BYTE,
+    ambientNoiseTile());
+  return texture;
 }
 
 export function ambientBlurPlan(working, radius) {
@@ -261,16 +413,22 @@ export class AmbientRenderer {
     return this.#gl !== null;
   }
 
-  sample(slot, source, { working, crop, radius }) {
+  sample(slot, source, { working, crop, radius, operations = [] }) {
     if (!this.available) return false;
     const gl = this.#gl;
     const resources = this.#resources;
-    try {
-      gl.bindTexture(gl.TEXTURE_2D, resources.upload);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-      if (gl.getError() !== gl.NO_ERROR) return false;
-    } catch {
-      return false;
+    if (source === null) {
+      if (!resources.uploaded) return false;
+    } else {
+      resources.uploaded = false;
+      try {
+        gl.bindTexture(gl.TEXTURE_2D, resources.upload);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+        if (gl.getError() !== gl.NO_ERROR) return false;
+      } catch {
+        return false;
+      }
+      resources.uploaded = true;
     }
     const { sizes, sigma } = ambientBlurPlan(working, radius);
     this.#retireScratch(working);
@@ -286,13 +444,16 @@ export class AmbientRenderer {
     const last = sizes.at(-1);
     const across = this.#scratch(last, "b");
     this.#draw(across, target.texture, { sigma: sigma.x, direction: [1 / last.width, 0] });
+    const size = operations.length > 0 ? working : last;
     let held = resources.slots[slot];
-    if (held === null || held.width !== last.width || held.height !== last.height) {
+    if (held === null || held.width !== size.width || held.height !== size.height) {
       this.#release(held);
-      held = createTarget(gl, last.width, last.height);
+      held = createTarget(gl, size.width, size.height);
       resources.slots[slot] = held;
     }
-    this.#draw(held, across.texture, { sigma: sigma.y, direction: [0, 1 / last.height] });
+    const blurred = operations.length > 0 ? this.#scratch(last, "c") : held;
+    this.#draw(blurred, across.texture, { sigma: sigma.y, direction: [0, 1 / last.height] });
+    if (operations.length > 0) this.#filter(held, blurred.texture, operations);
     return gl.getError() === gl.NO_ERROR;
   }
 
@@ -307,11 +468,17 @@ export class AmbientRenderer {
     gl.viewport(0, 0, working.width, working.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    for (const [slot, opacity] of [[under, 1], [over, overOpacity]]) {
-      if (slot === null || resources.slots[slot] === null || opacity <= 0) continue;
-      this.#apply(resources.slots[slot].texture, { opacity, flipped: true });
+    gl.disable(gl.BLEND);
+    const below = under === null ? null : resources.slots[under];
+    if (below !== null) this.#apply(below.texture, { flipped: true });
+    const above = over === null ? null : resources.slots[over];
+    if (above !== null && overOpacity > 0) {
+      if (below !== null) {
+        gl.enable(gl.BLEND);
+        gl.blendColor(0, 0, 0, overOpacity);
+        gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+      }
+      this.#apply(above.texture, { opacity: below === null ? overOpacity : 1, flipped: true });
     }
     return gl.getError() === gl.NO_ERROR;
   }
@@ -326,7 +493,9 @@ export class AmbientRenderer {
       resources.slots.forEach((target) => this.#release(target));
       resources.scratch.forEach((target) => this.#release(target));
       this.#gl.deleteTexture(resources.upload);
+      this.#gl.deleteTexture(resources.noise);
       this.#gl.deleteProgram(resources.program);
+      this.#gl.deleteProgram(resources.filterProgram);
     }
     this.#gl.getExtension("WEBGL_lose_context")?.loseContext();
     this.#gl = null;
@@ -335,18 +504,32 @@ export class AmbientRenderer {
   #create() {
     const gl = this.#gl;
     if (gl.isContextLost()) return;
-    const program = createProgram(gl);
-    if (!program) return;
+    const program = createProgram(gl, fragmentSource);
+    const filterProgram = program ? createProgram(gl, filterSource) : null;
+    if (!filterProgram) {
+      if (program) gl.deleteProgram(program);
+      return;
+    }
     const uniform = (name) => gl.getUniformLocation(program, name);
+    const filterUniform = (name) => gl.getUniformLocation(filterProgram, name);
+    gl.useProgram(filterProgram);
+    gl.uniform1i(filterUniform("noise"), 1);
     this.#resources = {
       program,
+      filterProgram,
+      noise: createNoise(gl),
       upload: createTexture(gl),
+      uploaded: false,
       slots: new Array(slotCount).fill(null),
       scratch: new Map(),
       scratchFor: "",
       uniforms: {
         crop: uniform("crop"), flipped: uniform("flipped"), direction: uniform("direction"),
         sigma: uniform("sigma"), opacity: uniform("opacity"),
+      },
+      filterUniforms: {
+        crop: filterUniform("crop"), flipped: filterUniform("flipped"), extent: filterUniform("extent"),
+        count: filterUniform("count"), operations: filterUniform("operations[0]"), tints: filterUniform("tints[0]"),
       },
     };
   }
@@ -375,6 +558,26 @@ export class AmbientRenderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
     gl.viewport(0, 0, target.width, target.height);
     this.#apply(texture, options);
+  }
+
+  #filter(target, texture, operations) {
+    const gl = this.#gl;
+    const { filterProgram, filterUniforms, noise, program } = this.#resources;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, target.width, target.height);
+    gl.useProgram(filterProgram);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, noise);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform4f(filterUniforms.crop, 0, 0, 1, 1);
+    gl.uniform1i(filterUniforms.flipped, 0);
+    gl.uniform2f(filterUniforms.extent, target.width, target.height);
+    gl.uniform1i(filterUniforms.count, operations.length);
+    gl.uniform2fv(filterUniforms.operations, operations.flatMap(({ kind, amount }) => [kind, amount]));
+    gl.uniform4fv(filterUniforms.tints, operations.flatMap(({ tint }) => tint));
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.useProgram(program);
   }
 
   #apply(texture, { crop = [0, 0, 1, 1], flipped = false, direction = [0, 0], sigma = 0, opacity = 1 }) {
@@ -433,7 +636,7 @@ export class AmbientFill {
   #box = null;
   #pressure = null;
   #pressured = false;
-  #config = { blur: 0, reduced: false, lowMemory: false };
+  #config = { stack: { blur: 0, operations: [] }, style: "", reduced: false, lowMemory: false };
   #configAt = null;
   #mediaTime = null;
   #dropped = null;
@@ -537,7 +740,10 @@ export class AmbientFill {
     for (const [property, value] of Object.entries(canvasStyle)) {
       canvas.style.setProperty(property, value);
     }
-    const renderer = this.#environment.createRenderer(canvas, () => this.refresh());
+    const renderer = this.#environment.createRenderer(canvas, () => {
+      this.#schedule.discard();
+      this.refresh();
+    });
     if (!renderer.supported) return false;
     this.#surface.prepend(canvas);
     this.#canvas = canvas;
@@ -605,8 +811,12 @@ export class AmbientFill {
     const profile = setting("perf.profile");
     const memory = this.#environment.deviceMemory();
     const name = setting("ui.video.fill.filter");
+    const stack = ambientFilterStack(name, typeof name === "string" && name !== "" ? filters() : undefined);
+    const style = JSON.stringify(stack);
+    if (style !== this.#config.style) this.#schedule.restyle();
     this.#config = {
-      blur: ambientFilterBlur(name, typeof name === "string" && name !== "" ? filters() : undefined),
+      stack,
+      style,
       reduced: setting("ui.motion.reduce") === "always",
       lowMemory: profile === "low_memory"
         || ((profile === undefined || profile === "auto") && positive(memory) && memory <= lowMemoryGib),
@@ -614,8 +824,8 @@ export class AmbientFill {
   }
 
   #allowed() {
-    const { blur, reduced, lowMemory } = this.#config;
-    return blur !== null && !reduced && !lowMemory && !this.#pressured && !this.#encrypted
+    const { stack, reduced, lowMemory } = this.#config;
+    return stack !== null && !reduced && !lowMemory && !this.#pressured && !this.#encrypted
       && !this.#video.mediaKeys
       && !Object.values(mediaQueries).some((query) => this.#environment.matchMedia?.(query).matches === true);
   }
@@ -684,7 +894,8 @@ export class AmbientFill {
       this.#present(plan, source, box);
     }
     this.#retain(frame, plan);
-    if (requested && !this.#schedule.disabled && (playing || plan?.fading === true || this.#held !== null)) {
+    const settling = plan?.fading === true || plan?.restyling === true;
+    if (requested && !this.#schedule.disabled && (playing || settling || this.#held !== null)) {
       this.#request();
     } else {
       this.#cancel();
@@ -709,17 +920,19 @@ export class AmbientFill {
 
   #present(plan, source, box) {
     if (plan.sample !== null) {
-      const sampled = this.#renderer.sample(plan.sample, source.image, {
+      const image = source?.image ?? null;
+      const sampled = this.#renderer.sample(plan.sample, image, {
         working: plan.working,
-        crop: ambientCrop(box, source),
-        radius: ambientBlurRadius(box, plan.working, this.#config.blur),
+        crop: ambientCrop(box, source ?? this.#dimensions),
+        radius: ambientBlurRadius(box, plan.working, this.#config.stack.blur),
+        operations: this.#config.stack.operations,
       });
       if (!sampled) {
         this.#schedule.disable();
         this.#hide();
         return;
       }
-      if (source.image === this.#video) this.#mediaTime = this.#video.currentTime;
+      if (image === this.#video) this.#mediaTime = this.#video.currentTime;
     }
     if (plan.over === null) {
       this.#hide();

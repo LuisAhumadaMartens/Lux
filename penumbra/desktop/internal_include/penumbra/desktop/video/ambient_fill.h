@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <optional>
 
@@ -60,6 +61,9 @@ struct AmbientConditions {
 };
 
 [[nodiscard]] AmbientConditions ReadSystemAmbientConditions();
+
+[[nodiscard]] bool PlatformProfileSavesPower(
+    const std::filesystem::path& profile);
 
 struct AmbientFillOptions {
   std::function<AmbientConditions()> conditions;

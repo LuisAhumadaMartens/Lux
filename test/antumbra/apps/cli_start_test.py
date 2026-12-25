@@ -37,18 +37,27 @@ def test_colon_slash_paths(executable, fixtures):
                 raise SystemExit(
                     f"{source}: exit {result.returncode}\n{result.stderr}"
                 )
-        result = subprocess.run(
-            [executable, "--headless", "Z9+.-://fixture.mp4"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
+        unrecognised = root / "audio.flac"
+        unrecognised.write_bytes(b"fLaC" + bytes(64))
+        failures = (
+            ("unsupported scheme", "Z9+.-://fixture.mp4", "LUX-1004"),
+            ("invalid URL", "http://[fixture", "LUX-1005"),
+            ("unrecognised bytes", str(unrecognised), "LUX-3002"),
+            ("directory", str(root), "LUX-1008"),
         )
-        if result.returncode != 14 or "LUX-4001" not in result.stderr:
-            raise SystemExit(
-                f"unsupported scheme: exit {result.returncode}\n{result.stderr}"
+        for name, source, code in failures:
+            result = subprocess.run(
+                [executable, "--headless", source],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
             )
+            if result.returncode != 14 or code not in result.stderr:
+                raise SystemExit(
+                    f"{name}: exit {result.returncode}\n{result.stderr}"
+                )
 
 
 def main():

@@ -184,6 +184,7 @@ endif()
 target_link_libraries(penumbra_desktop_golden_test PRIVATE
   penumbra::desktop penumbra::desktop_port umbra::base GTest::gtest_main)
 target_compile_definitions(penumbra_desktop_golden_test PRIVATE
+  LUX_FILTER_PARITY="${PROJECT_SOURCE_DIR}/test/fixtures/video_filter_parity.json"
   LUX_FILTER_VECTORS="${PROJECT_SOURCE_DIR}/test/fixtures/video_filter_vectors.json")
 if(APPLE)
   target_link_libraries(penumbra_desktop_golden_test PRIVATE
@@ -317,6 +318,12 @@ if(APPLE)
     penumbra::desktop penumbra::desktop_port benchmark::benchmark_main GTest::gtest
     "-framework CoreFoundation" "-framework CoreVideo")
   lux_target_options(ambient_gpu_benchmark)
+
+  add_executable(playback_gpu_benchmark playback_gpu_benchmark.cc)
+  target_link_libraries(playback_gpu_benchmark PRIVATE
+    penumbra::desktop penumbra::desktop_port benchmark::benchmark_main GTest::gtest
+    "-framework CoreFoundation" "-framework CoreVideo")
+  lux_target_options(playback_gpu_benchmark)
 
   add_library(penumbra_desktop_videotoolbox_session_observer SHARED
     videotoolbox_session_observer.cc)

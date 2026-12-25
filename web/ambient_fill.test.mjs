@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import {
-  AMBIENT_FRAME_EVENT, AMBIENT_SETTLE_MS, AmbientFill, AmbientRenderer, AmbientSchedule, ambientBlurPlan,
-  ambientBlurRadius, ambientCrop, ambientExposed, ambientFilterBlur, ambientWorkingSize,
+  AMBIENT_FRAME_EVENT, AMBIENT_NOISE_TILE, AMBIENT_SETTLE_MS, AmbientFill, AmbientRenderer, AmbientSchedule,
+  ambientBlurPlan, ambientBlurRadius, ambientCrop, ambientExposed, ambientFilterStack, ambientNoiseTile,
+  ambientWorkingSize,
 } from "./ambient_fill.mjs";
 
 const vectors = JSON.parse(await readFile(new URL("../test/fixtures/ambient_fill_vectors.json", import.meta.url)));
@@ -51,24 +52,59 @@ test("a blur radius is a share of the shorter box side, scaled into working pixe
   assert.deepEqual(ambientBlurRadius({ width: 0, height: 0 }, working, 10), { x: 0, y: 0 });
 });
 
-test("only a stack of one percentage blur can filter the copy, and no name means no filter", () => {
+test("a stack is one leading percentage blur and up to eight operations, and no name means no filter", () => {
   const filters = {
     soft: { operations: [{ op: "blur", radius_percent: 8 }] },
     wide: { operations: [{ op: "blur", radius_percent: 90 }] },
-    glass: { operations: [{ op: "blur", radius_px: 12 }] },
-    dim: { operations: [{ op: "blur", radius_percent: 8 }, { op: "brightness", amount: 0.5 }] },
     empty: { operations: [] },
+    dim: { operations: [{ op: "blur", radius_percent: 8 }, { op: "brightness", amount: 0.5 }] },
+    ordered: {
+      operations: [{ op: "vignette", amount: 0.5 }, {
+        op: "tint", amount: 0.25, color: { space: "srgb", red: 0, green: 0.5, blue: 1, alpha: 1 },
+      }, { op: "noise", amount: 0.1 }],
+    },
+    glass: { operations: [{ op: "blur", radius_px: 12 }] },
+    late: { operations: [{ op: "opacity", amount: 1 }, { op: "blur", radius_percent: 1 }] },
+    unknown: { operations: [{ op: "sepia", amount: 1 }] },
+    colourless: { operations: [{ op: "tint", amount: 1 }] },
+    long: { operations: Array.from({ length: 9 }, () => ({ op: "opacity", amount: 1 })) },
   };
-  assert.equal(ambientFilterBlur("", filters), 0);
-  assert.equal(ambientFilterBlur(undefined, undefined), 0);
-  assert.equal(ambientFilterBlur("soft", filters), 8);
-  assert.equal(ambientFilterBlur("wide", filters), 25);
-  assert.equal(ambientFilterBlur("empty", filters), 0);
-  assert.equal(ambientFilterBlur("glass", filters), null);
-  assert.equal(ambientFilterBlur("dim", filters), null);
-  assert.equal(ambientFilterBlur("missing", filters), null);
-  assert.equal(ambientFilterBlur("toString", filters), null);
-  assert.equal(ambientFilterBlur("soft", undefined), null);
+  const none = { blur: 0, operations: [] };
+  assert.deepEqual(ambientFilterStack("", filters), none);
+  assert.deepEqual(ambientFilterStack(undefined, undefined), none);
+  assert.deepEqual(ambientFilterStack("empty", filters), none);
+  assert.deepEqual(ambientFilterStack("soft", filters), { blur: 8, operations: [] });
+  assert.deepEqual(ambientFilterStack("wide", filters), { blur: 25, operations: [] });
+  assert.deepEqual(ambientFilterStack("dim", filters),
+    { blur: 8, operations: [{ kind: 0, amount: 0.5, tint: [0, 0, 0, 0] }] });
+  assert.deepEqual(ambientFilterStack("ordered", filters).operations, [
+    { kind: 5, amount: 0.5, tint: [0, 0, 0, 0] },
+    { kind: 3, amount: 0.25, tint: [0, 128 / 255, 1, 1] },
+    { kind: 6, amount: 0.1, tint: [0, 0, 0, 0] },
+  ]);
+  for (const name of ["glass", "late", "unknown", "colourless", "long", "missing", "toString"]) {
+    assert.equal(ambientFilterStack(name, filters), null, name);
+  }
+  assert.equal(ambientFilterStack("soft", undefined), null);
+});
+
+test("a tint from a wider palette is converted to sRGB and clipped", () => {
+  const tint = (space, red, green, blue) => ambientFilterStack("t", {
+    t: { operations: [{ op: "tint", amount: 1, color: { space, red, green, blue, alpha: 0.5 } }] },
+  })?.operations[0].tint.map((value) => Math.round(value * 255));
+  assert.deepEqual(tint("display-p3", 1, 0, 0), [255, 0, 0, 128]);
+  assert.deepEqual(tint("display-p3", 0.6, 0.6, 0.6), [153, 153, 153, 128]);
+  assert.deepEqual(tint("display-p3", 0.8, 0.4, 0.3), [219, 94, 68, 128]);
+  assert.deepEqual(tint("rec2020", 0.6, 0.5, 0.4), [163, 117, 89, 128]);
+  assert.equal(tint("lab", 0, 0, 0), undefined);
+});
+
+test("the noise tile is the integer hash every renderer uses", () => {
+  const tile = ambientNoiseTile();
+  assert.equal(tile.length, AMBIENT_NOISE_TILE * AMBIENT_NOISE_TILE);
+  assert.equal(tile[0], 0);
+  const mean = tile.reduce((total, value) => total + value, 0) / tile.length;
+  assert.ok(Math.abs(mean - 127.5) < 6, `${mean}`);
 });
 
 test("the pass runs only when the picture leaves part of the box exposed", () => {
@@ -470,17 +506,117 @@ test("frames dropped across a seek or while the page was hidden do not count", (
   assert.equal(shown(harness), true);
 });
 
-test("a theme blur stack sets the radius and an unsupported stack stays solid", () => {
+test("a theme stack sets the radius and the operations, and an unusable stack stays solid", () => {
   const filters = {
     soft: { operations: [{ op: "blur", radius_percent: 10 }] },
     dim: { operations: [{ op: "brightness", amount: 0.5 }] },
+    glass: { operations: [{ op: "blur", radius_px: 24 }] },
   };
   const soft = makeHarness({ settings: { "ui.video.fill.filter": "soft" }, filters });
   soft.ambient.setRequested(true);
   assert.ok(Math.abs(soft.renderer.samples[0].radius.x - 14.4) < 1e-9);
+  assert.deepEqual(soft.renderer.samples[0].operations, []);
   const dim = makeHarness({ settings: { "ui.video.fill.filter": "dim" }, filters });
   dim.ambient.setRequested(true);
-  assert.equal(shown(dim), false);
+  assert.deepEqual(dim.renderer.samples[0].operations, [{ kind: 0, amount: 0.5, tint: [0, 0, 0, 0] }]);
+  const glass = makeHarness({ settings: { "ui.video.fill.filter": "glass" }, filters });
+  glass.ambient.setRequested(true);
+  assert.equal(shown(glass), false);
+});
+
+test("a new stack filters a paused video again and cross-fades to it", () => {
+  const harness = makeHarness({ filters: { dim: { operations: [{ op: "brightness", amount: 0.5 }] } } });
+  const wait = () => {
+    for (let elapsed = 0; elapsed < AMBIENT_SETTLE_MS; elapsed += 50) harness.step(50);
+  };
+  harness.ambient.setRequested(true);
+  wait();
+  assert.equal(harness.renderer.samples.length, 1);
+  assert.equal(harness.frames.size, 0);
+  harness.values["ui.video.fill.filter"] = "dim";
+  harness.ambient.refresh();
+  assert.equal(harness.renderer.samples.length, 2);
+  assert.equal(harness.renderer.samples[1].source, harness.video);
+  assert.equal(harness.renderer.samples[1].operations.length, 1);
+  assert.equal(harness.renderer.composites.at(-1).overOpacity, 0);
+  wait();
+  assert.equal(harness.renderer.composites.at(-1).overOpacity, 1);
+  assert.equal(harness.renderer.samples.length, 2);
+  harness.ambient.refresh();
+  assert.equal(harness.renderer.samples.length, 2);
+});
+
+test("a new stack filters a paused canvas picture again from the last upload", () => {
+  const harness = makeHarness({ filters: { dim: { operations: [{ op: "brightness", amount: 0.5 }] } } });
+  harness.video.hidden = true;
+  const frame = { frame: { clone: () => ({ close() {} }) }, displayWidth: 640, displayHeight: 480 };
+  harness.ambient.setRequested(true);
+  harness.picture.dispatchEvent(new CustomEvent(AMBIENT_FRAME_EVENT, { detail: frame }));
+  harness.play(AMBIENT_SETTLE_MS);
+  assert.equal(harness.renderer.samples.length, 1);
+  harness.values["ui.video.fill.filter"] = "dim";
+  harness.state.now += 20;
+  harness.ambient.refresh();
+  harness.play(AMBIENT_SETTLE_MS);
+  assert.equal(harness.renderer.samples.length, 2);
+  assert.equal(harness.renderer.samples[1].source, null);
+  assert.deepEqual(harness.renderer.samples[1].crop, harness.renderer.samples[0].crop);
+  assert.equal(harness.renderer.composites.at(-1).overOpacity, 1);
+  assert.equal(harness.frames.size, 0);
+});
+
+test("a restored context drops the slots it lost, so a new stack cannot filter them", () => {
+  const harness = makeHarness({ filters: { dim: { operations: [{ op: "brightness", amount: 0.5 }] } } });
+  let restored;
+  const create = harness.renderer;
+  harness.video.hidden = true;
+  const ambient = new AmbientFill({
+    surface: harness.surface, video: harness.video, picture: harness.picture,
+    setting: (key) => harness.values[key],
+    filters: () => ({ dim: { operations: [{ op: "brightness", amount: 0.5 }] } }),
+    playing: () => false,
+    droppedFrames: () => 0n,
+    fit: () => "contain",
+  }, {
+    document: harness.document,
+    matchMedia: undefined,
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame() {},
+    ResizeObserver: undefined,
+    PressureObserver: undefined,
+    devicePixelRatio: () => 1,
+    deviceMemory: () => 8,
+    now: () => harness.state.now,
+    createRenderer: (canvas, onRestored) => {
+      restored = onRestored;
+      return create;
+    },
+  });
+  const frame = { frame: { clone: () => ({ close() {} }) }, displayWidth: 640, displayHeight: 480 };
+  ambient.setRequested(true);
+  harness.picture.dispatchEvent(new CustomEvent(AMBIENT_FRAME_EVENT, { detail: frame }));
+  assert.equal(create.samples.length, 1);
+  restored();
+  harness.values["ui.video.fill.filter"] = "dim";
+  harness.state.now += AMBIENT_SETTLE_MS;
+  ambient.refresh();
+  assert.equal(create.samples.length, 1);
+  assert.equal(ambient.shown, false);
+  ambient.dispose();
+});
+
+test("a new stack never reuses the upload of an earlier load", () => {
+  const harness = makeHarness({ filters: { dim: { operations: [{ op: "brightness", amount: 0.5 }] } } });
+  harness.video.hidden = true;
+  const frame = { frame: { clone: () => ({ close() {} }) }, displayWidth: 640, displayHeight: 480 };
+  harness.ambient.setRequested(true);
+  harness.picture.dispatchEvent(new CustomEvent(AMBIENT_FRAME_EVENT, { detail: frame }));
+  harness.ambient.newLoad();
+  harness.values["ui.video.fill.filter"] = "dim";
+  harness.ambient.refresh();
+  harness.play(AMBIENT_SETTLE_MS);
+  assert.equal(harness.renderer.samples.length, 1);
+  assert.equal(shown(harness), false);
 });
 
 test("the canvas output is sampled from each announced frame", () => {
