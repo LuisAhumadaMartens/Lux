@@ -421,6 +421,33 @@ Compares the kind, the amount and the colour.
 \var uint8_t penumbra::kMaxVideoFilterOperations
 The largest number of operations in a filter stack.
 
+\var uint8_t penumbra::kMaxVideoEffectParameters
+The largest number of parameters a theme passes to a registered effect.
+
+\struct penumbra::VideoEffectParameter
+One number that a theme passes to a registered effect.
+
+\var std::string penumbra::VideoEffectParameter::name
+The name of the parameter in the theme, in the theme format's name grammar.
+
+\var float penumbra::VideoEffectParameter::value
+The value, clamped to the finite range of the type; zero by default.
+
+\fn constexpr bool penumbra::VideoEffectParameter::operator==(const VideoEffectParameter&, const VideoEffectParameter&)
+Compares the name and the value.
+
+\struct penumbra::VideoEffect
+The registered effect that a theme's filter stack names. **Stability: experimental.**
+
+\var std::string penumbra::VideoEffect::name
+The name of the effect, in the theme format's grammar for effect names; empty when the stack names no effect.
+
+\var std::vector<VideoEffectParameter> penumbra::VideoEffect::parameters
+The numbers the theme passes, sorted by name; at most kMaxVideoEffectParameters.
+
+\fn constexpr bool penumbra::VideoEffect::operator==(const VideoEffect&, const VideoEffect&)
+Compares the name and every parameter.
+
 \struct penumbra::VideoFilterStack
 A resolved filter stack: an optional leading blur and the operations that run after it in one pass, in list order.
 
@@ -433,8 +460,12 @@ How many entries of the operation list are in use; zero by default.
 \var std::array<VideoFilterOperation, kMaxVideoFilterOperations> penumbra::VideoFilterStack::operations
 The operations in list order; entries at and after the count keep their defaults.
 
+\var VideoEffect penumbra::VideoFilterStack::effect
+The registered effect the stack names, or an empty name for none. A presenter that has the effect registered and
+can run it draws it instead of the other members, which are its validated fallback; every other presenter ignores it.
+
 \fn constexpr bool penumbra::VideoFilterStack::operator==(const VideoFilterStack&, const VideoFilterStack&)
-Compares the blur, the count and every entry.
+Compares the blur, the count, every entry and the effect.
 
 \struct penumbra::VideoFill
 What shows where the picture does not: the resolved value of `ui.video.fill.mode` and `ui.video.fill.color`.

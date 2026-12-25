@@ -265,6 +265,35 @@ TEST_F(CompiledThemeTest, EveryContextMatchesTheResolver) {
   }
 }
 
+TEST_F(CompiledThemeTest, AnAmbientEffectSurvivesCompiling) {
+  Edit(manifest_, "set", "/filters/ambient",
+       Parse(R"([{"op":"effect","name":"cat.lux.effect.ambient",)"
+             R"("parameters":{"strength":0.4,"angle":30},)"
+             R"("fallback":[{"op":"blur","radius_percent":6},)"
+             R"({"op":"brightness","amount":0.6}]}])"));
+  const std::string data = Compiled();
+  const std::unique_ptr<ThemeResolver> resolver = Resolver();
+  ASSERT_NE(resolver, nullptr);
+  Selection selection;
+  selection.palette = Palette::kSrgb;
+  const std::shared_ptr<const ResolvedTheme> resolved =
+      resolver->Resolve(selection, diagnostics_);
+  ASSERT_NE(resolved, nullptr) << Describe(diagnostics_);
+  const std::unique_ptr<ThemeFeed> feed = Open(data, {});
+  ASSERT_NE(feed, nullptr) << Describe(diagnostics_);
+  const ThemeAmbientFilters filters = feed->AmbientFilters();
+  ASSERT_TRUE(filters.contains("ambient"));
+  const penumbra::VideoFilterStack& ambient = filters.at("ambient");
+  EXPECT_EQ(ambient.effect.name, "cat.lux.effect.ambient");
+  ASSERT_EQ(ambient.effect.parameters.size(), 2U);
+  EXPECT_EQ(ambient.effect.parameters[0].name, "angle");
+  EXPECT_FLOAT_EQ(ambient.effect.parameters[0].value, 30.0F);
+  EXPECT_EQ(ambient.effect.parameters[1].name, "strength");
+  EXPECT_EQ(ambient,
+            ToVideoFilterStack(resolved->filters.at("ambient"), Palette::kSrgb)
+                .filter);
+}
+
 TEST_F(CompiledThemeTest, ASchemeItLacksFallsBackAndAnUnknownDensityIsRefused) {
   const std::string data = Compiled();
   const std::unique_ptr<ThemeFeed> feed = Open(data, {});

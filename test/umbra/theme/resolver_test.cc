@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <limits>
 #include <map>
 #include <memory>
 #include <string>
@@ -240,7 +241,7 @@ TEST_F(ResolverTest, PublishesEachFilterStackInListOrder) {
   EXPECT_EQ(frost.filter.operations[1].kind, Kind::kNoise);
 }
 
-TEST_F(ResolverTest, ReplacesARegisteredEffectWithItsFallback) {
+TEST_F(ResolverTest, KeepsARegisteredEffectBesideItsFallback) {
   const std::unique_ptr<ThemeResolver> resolver = Create();
   ASSERT_NE(resolver, nullptr);
   std::vector<Diagnostic> diagnostics;
@@ -253,6 +254,42 @@ TEST_F(ResolverTest, ReplacesARegisteredEffectWithItsFallback) {
   ASSERT_EQ(stack.filter.operation_count, 1);
   EXPECT_EQ(stack.filter.operations[0].kind,
             penumbra::VideoFilterKind::kSaturate);
+  EXPECT_EQ(stack.filter.effect.name, "cat.lux.effect.refraction");
+  ASSERT_EQ(stack.filter.effect.parameters.size(), 1U);
+  EXPECT_EQ(stack.filter.effect.parameters[0].name, "strength");
+  EXPECT_FLOAT_EQ(stack.filter.effect.parameters[0].value, 0.4F);
+  EXPECT_TRUE(ToVideoFilterStack(theme->filters.at("ambient"), theme->palette)
+                  .filter.effect.name.empty());
+}
+
+TEST_F(ResolverTest, SendsAnAmbientEffectWithItsParametersInNameOrder) {
+  Edit(manifest_, "set", "/filters/ambient",
+       Parse(R"([{"op":"effect","name":"cat.lux.effect.ambient",)"
+             R"("parameters":{"strength":0.4,"angle":1e300,"depth":-2},)"
+             R"("fallback":[{"op":"blur","radius_percent":6},)"
+             R"({"op":"brightness","amount":0.6}]}])"));
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  std::vector<Diagnostic> diagnostics;
+  const std::shared_ptr<const ResolvedTheme> theme =
+      resolver->Resolve(Defaults(), diagnostics);
+  ASSERT_NE(theme, nullptr) << Describe(diagnostics);
+  const PortFilterStack stack =
+      ToVideoFilterStack(theme->filters.at("ambient"), theme->palette);
+  EXPECT_FALSE(stack.blur_radius_px.has_value());
+  EXPECT_FLOAT_EQ(stack.filter.blur_percent, 6.0F);
+  ASSERT_EQ(stack.filter.operation_count, 1);
+  EXPECT_EQ(stack.filter.operations[0].kind,
+            penumbra::VideoFilterKind::kBrightness);
+  const penumbra::VideoEffect& effect = stack.filter.effect;
+  EXPECT_EQ(effect.name, "cat.lux.effect.ambient");
+  ASSERT_EQ(effect.parameters.size(), 3U);
+  EXPECT_EQ(effect.parameters[0].name, "angle");
+  EXPECT_FLOAT_EQ(effect.parameters[0].value,
+                  std::numeric_limits<float>::max());
+  EXPECT_EQ(effect.parameters[1].name, "depth");
+  EXPECT_FLOAT_EQ(effect.parameters[1].value, -2.0F);
+  EXPECT_EQ(effect.parameters[2].name, "strength");
 }
 
 TEST_F(ResolverTest, ResolvesATintThroughATokenInTheSelectedPalette) {

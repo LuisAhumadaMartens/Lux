@@ -82,6 +82,22 @@ TEST(VideoFillTest, AnAmbientFillCarriesTheNamedStack) {
   EXPECT_EQ(fill.filter, paint.ambient_filters.at("ambient"));
 }
 
+TEST(VideoFillTest, AnAmbientFillCarriesTheRegisteredEffectOfTheStack) {
+  ThemePaint paint = PaintWithAFilter();
+  paint.ambient_filters.at("ambient").effect = {
+      .name = "com.example.effect.ripple",
+      .parameters = {{.name = "strength", .value = 0.4F}}};
+  const penumbra::VideoFill fill =
+      ResolveVideoFill(UiVideoFillMode::kAmbient, "#000000", "ambient", paint);
+  EXPECT_EQ(fill.filter.effect.name, "com.example.effect.ripple");
+  ASSERT_EQ(fill.filter.effect.parameters.size(), 1U);
+  EXPECT_EQ(fill.filter.effect.parameters[0].name, "strength");
+  EXPECT_EQ(fill.filter.operation_count, 1);
+  EXPECT_TRUE(
+      ResolveVideoFill(UiVideoFillMode::kSolid, "#000000", "ambient", paint)
+          .filter.effect.name.empty());
+}
+
 TEST(VideoFillTest, AnIneligibleOrUnknownStackDrawsSolid) {
   const penumbra::VideoFill fill = ResolveVideoFill(
       UiVideoFillMode::kAmbient, "#102030", "frost", PaintWithAFilter());

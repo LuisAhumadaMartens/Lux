@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **38**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **39**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -40,6 +40,8 @@ Version 36 (#140) adds `SystemFontProvider` and `Port::GetSystemFontProvider`, a
 Version 37 (#1743, ADR-0070) adds `VideoFill`, `VideoColour` and `DisplaySettings::fill`, which a presenter draws where the picture does not ([display settings](#display-settings)), and the port capability `FrameSampling` with `VideoSink::GetFrameSampling` and `PlaybackSnapshot::frame_sampling` ([frame sampling](#frame-sampling)); the fill defaults to opaque black and the capability to `kNone`, so a port that draws no fill and offers no sampling needs no code beyond following the wider structures.
 
 Version 38 (#1744, ADR-0070) adds `VideoFilterKind`, `VideoFilterOperation`, `VideoFilterStack` and `VideoFill::filter`, the filter stack an ambient fill applies to its copy of the picture ([filter stacks](#filter-stacks)); the stack is empty by default, so a presenter without the ambient pass needs no code.
+
+Version 39 (#1747, ADR-0083) adds `VideoEffect`, `VideoEffectParameter` and `VideoFilterStack::effect`, the registered effect that a theme's stack names beside its built-in fallback ([registered effects](#registered-effects)); the member is empty by default and a presenter without effects ignores it, so it needs no code.
 Reject a mismatch with `kInvalidArgument`; never guess a compatible layout. A source-incompatible change (including a new pure virtual method, changed ownership/thread semantics or changed enum meaning) increments the integer. Additive optional value fields may keep the version only when their defaults preserve old behaviour. Enum values cannot be reused or silently reinterpreted. There is no
 stable binary ABI: core and ports rebuild together with one toolchain. An out-of-tree installed port contract
 requires a separately reviewed packaging/ABI decision.
@@ -329,7 +331,8 @@ of the theme when a theme is active. The fill is `live`: a change reaches the pr
 ### Filter stacks
 
 `VideoFill::filter` (`VideoFilterStack`) is the stack that `ui.video.fill.filter` names in the active theme, already
-resolved: a tint colour is an 8-bit sRGB value, and a registered effect is replaced by its built-in fallback. Umbra
+resolved: a tint colour is an 8-bit sRGB value, and the operations of a stack that names a
+[registered effect](#registered-effects) are its built-in fallback. Umbra
 sends it with `kAmbient` only. When the name is not a stack of the active theme, or the stack blurs by pixels, which
 only a glass surface may do, Umbra sends `kSolid` with an empty stack instead. An empty name sends `kAmbient` with
 an empty stack, which draws the unfiltered copy.
@@ -364,6 +367,24 @@ uploads the same texels.
 shader that implements the pass is tested against them. `test/fixtures/video_filter_parity.json` holds the letterbox
 pixels of each operation, with a tolerance for each, and the desktop presenters and the web element are both tested
 against it.
+
+### Registered effects
+
+`VideoFilterStack::effect` (`VideoEffect`) is empty unless the theme's stack is
+`{"op": "effect", ...}`. It then holds the name of the effect and the numbers the theme passes, sorted by name,
+at most `kMaxVideoEffectParameters` of them, each clamped to the range of `float`. The other members of the
+stack are the effect's fallback, which Umbra has already validated against the ambient grammar. This is contract
+version 39 ([ADR-0083](../adr/0083-register-native-effects-as-one-pass-descriptions-and-choose-the-fallback-in-the-renderer.md)).
+
+The choice between the effect and the fallback belongs to the presenter, because only the presenter knows
+whether the application registered the effect and whether its pass compiled. A presenter draws the effect when a
+description with that name is registered, the description declares every parameter in `effect.parameters`, and
+its pass can run on the device. Otherwise it draws `blur_percent` and `operations` exactly as it would for a
+stack with no effect. A presenter with no registration interface never reads the member.
+
+An effect receives at most the leading blur chain that its description asks for and one final pass over the
+working image, and its result is opaque. The desktop port's side is in
+[desktop video](desktop-video.md#registered-effects).
 
 ### Frame sampling
 

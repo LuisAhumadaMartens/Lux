@@ -178,11 +178,29 @@ struct VideoFilterOperation {
 };
 
 inline constexpr uint8_t kMaxVideoFilterOperations = 8;
+inline constexpr uint8_t kMaxVideoEffectParameters = 16;
+
+struct VideoEffectParameter {
+  std::string name;
+  float value = 0.0F;
+
+  friend constexpr bool operator==(const VideoEffectParameter&,
+                                   const VideoEffectParameter&) = default;
+};
+
+struct VideoEffect {
+  std::string name;
+  std::vector<VideoEffectParameter> parameters;
+
+  friend constexpr bool operator==(const VideoEffect&,
+                                   const VideoEffect&) = default;
+};
 
 struct VideoFilterStack {
   float blur_percent = 0.0F;
   uint8_t operation_count = 0;
   std::array<VideoFilterOperation, kMaxVideoFilterOperations> operations = {};
+  VideoEffect effect = {};
 
   friend constexpr bool operator==(const VideoFilterStack&,
                                    const VideoFilterStack&) = default;

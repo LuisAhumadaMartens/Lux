@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -87,6 +88,23 @@ void AddOperation(const ResolvedFilterOperation& operation,
   ++filter.operation_count;
 }
 
+void AddEffect(const ResolvedFilterStack& stack,
+               penumbra::VideoEffect& effect) {
+  if (stack.effect.empty()) {
+    return;
+  }
+  constexpr double kLargest = std::numeric_limits<float>::max();
+  effect.name = stack.effect;
+  for (const auto& [name, value] : stack.effect_parameters) {
+    if (effect.parameters.size() >= penumbra::kMaxVideoEffectParameters) {
+      break;
+    }
+    effect.parameters.push_back(penumbra::VideoEffectParameter{
+        .name = name,
+        .value = static_cast<float>(std::clamp(value, -kLargest, kLargest))});
+  }
+}
+
 }
 
 PortFilterStack ToVideoFilterStack(const ResolvedFilterStack& stack) {
@@ -94,6 +112,7 @@ PortFilterStack ToVideoFilterStack(const ResolvedFilterStack& stack) {
   for (const ResolvedFilterOperation& operation : stack.operations) {
     AddOperation(operation, result);
   }
+  AddEffect(stack, result.filter.effect);
   return result;
 }
 
