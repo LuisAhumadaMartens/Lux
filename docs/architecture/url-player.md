@@ -88,6 +88,10 @@ The states map as follows:
 | later `MediaChanged` | `durationchange`, `resize`, `progress` and track events, for whichever part changed |
 | `PortError` with `kFatal` | `error`, with the catalogue error of the [mapping](port-contract.md#url-player) |
 
+The Apple port reports `kPresenting` once `AVPlayer`'s time has moved from where it was held, not as soon as
+`timeControlStatus` says that it is playing: the status can change well before the clock does, and `kPresenting`
+promises an [advancing clock](port-contract.md#presentation-states).
+
 ## Text tracks
 
 `Player::text_tracks` lists the in-stream text tracks of the `UrlMediaDescription` beside the tracks the application

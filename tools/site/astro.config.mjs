@@ -6,6 +6,8 @@ import rehypeMermaid from 'rehype-mermaid';
 import { fileURLToPath } from 'node:url';
 import { generateWebIcons } from './scripts/generate-brand-icons.mjs';
 import { sidebar } from './src/docs.mjs';
+import { generateSocialImages } from './scripts/generate-social-images.mjs';
+import { socialImageTags } from './src/website/metadata.mjs';
 import { remarkRepositoryLinks } from './src/remark-repository-links.mjs';
 import { hiddenPages, repository, repositoryBranch, siteLanguage, sitePath, siteUrl } from './src/site.mjs';
 
@@ -40,11 +42,17 @@ export default defineConfig({
               head: [
                 { tag: 'link', attrs: { rel: 'apple-touch-icon', href: sitePath + 'apple-touch-icon.png' } },
                 { tag: 'link', attrs: { rel: 'manifest', href: sitePath + 'manifest.webmanifest' } },
+                ...socialImageTags('en').map((attrs) => ({ tag: 'meta', attrs })),
               ],
             });
             addIntegration({
               name: 'lux-brand-icons',
-              hooks: { 'astro:build:done': ({ dir }) => generateWebIcons(fileURLToPath(dir)) },
+              hooks: {
+                'astro:build:done': async ({ dir }) => {
+                  await generateWebIcons(fileURLToPath(dir));
+                  await generateSocialImages(fileURLToPath(dir));
+                },
+              },
             });
           },
         },

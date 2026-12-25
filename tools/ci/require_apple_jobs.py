@@ -3,7 +3,7 @@ import os
 import sys
 
 ALWAYS_JOBS = ("gate", "simulator-matrix")
-MACOS_JOBS = ("apple-xcframework", "simulator")
+MACOS_JOBS = ("apple-xcframework", "simulator", "port-tests")
 
 
 def validation_error(needs):

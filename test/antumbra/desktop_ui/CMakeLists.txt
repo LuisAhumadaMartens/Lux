@@ -29,6 +29,16 @@ gtest_discover_tests(desktop_ui_unit_test
   TEST_PREFIX "desktop_ui_unit_test."
   DISCOVERY_TIMEOUT 60)
 
+add_executable(icon_atlas_benchmark icon_atlas_benchmark.cc)
+target_compile_definitions(icon_atlas_benchmark PRIVATE
+  LUX_OFFICIAL_THEMES="${PROJECT_SOURCE_DIR}/themes")
+target_link_libraries(icon_atlas_benchmark PRIVATE
+  lux::desktop_ui umbra::theme absl::strings benchmark::benchmark_main)
+lux_target_options(icon_atlas_benchmark)
+add_test(NAME icon_atlas_benchmark
+  COMMAND icon_atlas_benchmark --benchmark_min_time=0.01s)
+set_tests_properties(icon_atlas_benchmark PROPERTIES LABELS benchmark)
+
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/actual")
 add_executable(desktop_ui_golden_test
   attachment_font_test.cc gpu_test.cc caption_golden_test.cc dash_stpp_window_test.cc
