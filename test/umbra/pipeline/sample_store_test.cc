@@ -237,6 +237,22 @@ TEST_F(SampleStoreTest, AnEndedTrackCountsAsUnlimited) {
   EXPECT_EQ(store_.Ahead(MediaTime::Zero()), TimeDelta::Infinite());
 }
 
+TEST_F(SampleStoreTest, ClampsToTheShortestEndOnceEveryTrackHasEnded) {
+  ASSERT_TRUE(store_.Append(kVideo, Gop(kVideo, 0)).ok());
+  ASSERT_TRUE(store_.Append(kAudio, {Sample(kAudio, 0, 1005, 10, true)}).ok());
+  const MediaTime duration = MediaTime::FromMilliseconds(1005);
+  EXPECT_EQ(store_.ClampToEnd(duration), duration);
+  ASSERT_TRUE(store_.MarkEnded(kAudio).ok());
+  EXPECT_EQ(store_.ClampToEnd(duration), duration);
+  ASSERT_TRUE(store_.MarkEnded(kVideo).ok());
+  EXPECT_FALSE(store_.Covers(duration));
+  EXPECT_EQ(store_.ClampToEnd(duration), MediaTime::FromMilliseconds(1000));
+  EXPECT_TRUE(store_.Covers(store_.ClampToEnd(duration)));
+  EXPECT_TRUE(store_.Rewind(store_.ClampToEnd(duration)));
+  EXPECT_EQ(store_.ClampToEnd(MediaTime::FromMilliseconds(400)),
+            MediaTime::FromMilliseconds(400));
+}
+
 TEST_F(SampleStoreTest, BufferedRangeIsTheIntersection) {
   ASSERT_TRUE(store_.Append(kVideo, Gop(kVideo, 0)).ok());
   EXPECT_FALSE(store_.BufferedRange().has_value());

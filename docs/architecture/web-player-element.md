@@ -70,6 +70,11 @@ grows in height when the wrapped controls need more space. The mobile player lea
 playback surface at least as tall as a control button. Tap it to hide or show the controls. Long settings menus
 scroll within the player on both layouts. As focus moves, the menu scrolls to keep the highlighted entry in view.
 
+In a themed `mobile` or `tv` layout the progress bar keeps at least two targets of width and takes a row of its own
+when the other items leave less. The `centre` region is centred horizontally. On `mobile`, a layout with a `centre`
+region makes the player at least five targets high, so on a narrow phone it is taller than 16:9 and the picture has
+bars above and below it. The centre controls move up from the middle when the bottom region needs the space.
+
 ## What the element draws
 
 Each frame the UI reports which sections changed. The element reads only those and updates the matching DOM.
@@ -144,8 +149,13 @@ picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-an
   which the canvas presenter announces with a `luxframedrawn` event, and the presenter leaves the area around the
   picture transparent while the copy shows.
 - The pass is skipped when the picture covers the box.
-- The `ui.video.fill.filter` stack may hold one `blur` with `radius_percent`, which is applied in the working image. A
-  stack that is missing from the theme or holds any other operation draws the fill colour.
+- The `ui.video.fill.filter` stack is applied in the working image: first a `blur` with `radius_percent`, then every
+  other operation in list order in one final pass, with the rules of the
+  [port contract](port-contract.md#filter-stacks). The vignette and the noise are measured on the working image, and the
+  noise is a tile the element uploads once. A tint from a wider palette is converted to sRGB and clipped. A stack with a
+  registered effect draws its built-in fallback. A stack that is missing from the theme, has a blur in pixels or after
+  another operation, or holds an unknown operation draws the fill colour.
+- A new stack filters the last sample again and cross-fades to it, also while the picture is paused.
 
 The fill colour shows instead, from the next presentation and with every sample discarded, when any of these holds:
 
@@ -425,11 +435,15 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   colour or length, that every `var(--lux-…)` it uses is a generated token, that the icons are the shared icons, that
   every setting it reads is in the schema, that the element creates no timer and that it reads playback state only for
   the statistics overlay and its public getters.
-- `web/ambient_fill.test.mjs` (CTest `web_ambient_fill_test`) covers the working size and blur radius, the sampling
-  and fading schedule, every fallback condition and a protected load between clear ones, with a fake clock and a fake
-  renderer.
+- `web/ambient_fill.test.mjs` (CTest `web_ambient_fill_test`) covers the working size and blur radius, the reading of
+  a filter stack, the sampling and fading schedule, every fallback condition and a protected load between clear ones,
+  with a fake clock and a fake renderer.
 - `tools/site/scripts/ambient-fill.browser.test.mjs` draws the fill with real WebGL over both outputs under
   `default-src 'self'` and reads the composited pixels, in Chromium and WebKit in CI. `LUX_BROWSER` selects the engine.
+  It runs the colour pass against `test/fixtures/video_filter_vectors.json`, and it draws the letterbox of every
+  operation against `test/fixtures/video_filter_parity.json`, which the desktop presenters are held to as well
+  (`AmbientFilterParityTest`). The box in that file equals the working image, so the vignette and the noise land on the
+  same pixels in both.
 - `web/presentation.test.mjs` (CTest `web_presentation_test`) drives `PresentationController` against a fake document,
   frame and video: mode selection, scroll lock and restore, the orientation lock for each value and for phones and
   other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.
@@ -439,6 +453,12 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   compares the rows of each official layout, the default theme's colours with the generated token stylesheet, a strict
   content security policy, a Display P3 screen, page overrides and `page-tokens`. For bundled fonts it replaces the
   `theme_fonts` section with a real font and checks, under `default-src 'none'`, that Chromium draws the time with it.
+- `tools/site/scripts/player-element-theme-a11y.browser.test.mjs` audits every official theme and every layout of each
+  class on the real `wasm-release` module while it plays a stream with two audio and two subtitle tracks: desktop,
+  phones 360 and 412 CSS pixels wide, and TV. In the dark and light schemes axe finds no serious or critical
+  violation. Every control and settings entry has a name, is at least `target.minimum` wide and high for the density,
+  stays inside the player and is not covered. `Tab` reaches every enabled control and shows a focus outline, and on
+  TV the arrow keys reach every control. Live streams and ad breaks are not part of this audit.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled
   font faces.
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the

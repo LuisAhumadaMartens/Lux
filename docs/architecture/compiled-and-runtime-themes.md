@@ -53,6 +53,40 @@ reader, the validator and the resolver, and `LoadThemeBundle` in `umbra/theme/ru
 a `.lux` bundle into the same theme feed that a compiled theme gives. No public API registers a runtime theme
 yet, so a build with the option on behaves as before until one does.
 
+## The theme registry
+
+`ThemeRegistry` in `umbra/theme/registry.h` holds the bundles an app registers beside the themes of the build, one for
+each `id`. It is an object of its owner, with no process-wide state, and it is used from one sequence.
+
+`Register` runs these steps and changes nothing when one of them fails:
+
+1. When the request names a digest, the SHA-256 digest of the bundle bytes must equal it. The registry hashes before it
+   parses, so a bundle that was altered is never read.
+2. When the request requires a signature, as `ui.theme.signature` set to `required` does, the bundle is refused:
+   Lux does not verify signatures yet.
+3. The bundle is unpacked and validated, and its default option tuple is resolved in every context combination, so a
+   contrast error in any of them refuses the theme.
+4. The identity rules of ADR-0069 are applied. A registered bundle is replaced by an equal or higher version. A lower
+   one needs an explicit downgrade. Precedence is that of Semantic Versioning 2.0.0.
+
+A theme that the build embeds counts as another publisher than any registered bundle, so a bundle with its `id` needs an
+explicit change of publisher. A compiled theme records no version, so none is compared with it. A registered theme is
+reported as `PublisherState::kUnverified`.
+
+`Open` returns the feed of a registered or embedded theme. Each feed holds its own reference to the theme it was opened
+from, so replacing or refusing a bundle does not change a feed that a player is showing. A host swaps feeds only when
+opening and selecting the new one succeeds.
+
+| Rule | Meaning |
+|------|---------|
+| `theme.registry.digest` | The digest differs, or no provider can compute it |
+| `theme.registry.signature` | A signature is required |
+| `theme.registry.publisher` | The bundle would replace a theme of the build |
+| `theme.registry.version` | The version is lower than the registered one |
+| `theme.registry.unknown` | No theme has the identifier that `Open` was given |
+
+Validation reports its own rules, as `lux-theme check` does.
+
 A default build reads compiled data through `umbra::theme_runtime`. The desktop UI also links `umbra::theme_icons`,
 which holds the built-in icons, the SVG reader and the icon rasteriser, but no theme parser. The
 `lux_theme_player.no_theme_parser` test links a player and fails when a symbol of the parser is in it.

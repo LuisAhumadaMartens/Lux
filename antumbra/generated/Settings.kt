@@ -360,6 +360,8 @@ public object LuxSettings {
   @JvmField
   public val DASH_MPD_MAX_BYTES: LuxSettingKey<Long> = longSetting("dash.mpd.max_bytes")
   @JvmField
+  public val DECODE_ALLOW_SOFTWARE_DECODERS: LuxSettingKey<Boolean> = booleanSetting("decode.allow_software_decoders")
+  @JvmField
   public val DECODE_BLOCKLIST_EXTRA_DECODERS: LuxSettingKey<List<String>> = stringListSetting("decode.blocklist.extra_decoders")
   @JvmField
   public val DECODE_BLOCKLIST_IGNORED_ENTRIES: LuxSettingKey<List<String>> = stringListSetting("decode.blocklist.ignored_entries")
@@ -745,6 +747,7 @@ public object LuxSettings {
       DASH_LL_RESYNC_ENABLED,
       DASH_LL_USE_SERVICE_DESCRIPTION,
       DASH_MPD_MAX_BYTES,
+      DECODE_ALLOW_SOFTWARE_DECODERS,
       DECODE_BLOCKLIST_EXTRA_DECODERS,
       DECODE_BLOCKLIST_IGNORED_ENTRIES,
       DECODE_DROPPED_FRAMES_MAX_PERCENT,

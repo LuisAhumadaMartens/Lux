@@ -209,6 +209,18 @@ function allocatedBytes(work) {
   return process.memoryUsage().heapUsed - before;
 }
 
+const allocationRounds = 11;
+
+function typicalAllocatedBytes(...works) {
+  const samples = works.map(() => []);
+  for (let round = 0; round < allocationRounds; round += 1) {
+    for (const [index, work] of works.entries()) {
+      samples[index].push(allocatedBytes(work));
+    }
+  }
+  return samples.map((values) => values.sort((left, right) => left - right)[allocationRounds >> 1]);
+}
+
 function exercisePlayer() {
   const player = LuxPlayer.create(module);
   const handle = player.handle;
@@ -441,12 +453,11 @@ assert.equal(LuxPlayer.instances.size, baseline);
     }
   };
   const scrub = { value: 0.5 };
-  for (let warm = 0; warm < 3; warm += 1) {
+  for (let warm = 0; warm < 30; warm += 1) {
     viaBinding();
     viaModule();
   }
-  const direct = allocatedBytes(viaModule);
-  const bound = allocatedBytes(viaBinding);
+  const [direct, bound] = typicalAllocatedBytes(viaModule, viaBinding);
   assert.ok(direct > 0, "the engine boundary allocates for 64-bit handles");
   const budget = 8 * 1024 + (wrappedExports ? boxedDoubleBytesPerCall * scrubs : 0);
   assert.ok(bound - direct < budget, `${bound} bytes with the binding against ${direct} bytes for the same module calls`);
@@ -463,14 +474,20 @@ assert.equal(LuxPlayer.instances.size, baseline);
   const first = LuxUi.create(player, { requestFrame: null });
   const slot = slotOf(first);
   first.dispose();
-  const heapBefore = heapInUse();
-  const bufferBefore = module.HEAPU8.buffer.byteLength;
-  for (let index = 0; index < 500; index += 1) {
+  const cycle = (index) => {
     const ui = LuxUi.create(player, { layout: index % 2 === 0 ? "mobile" : "tv", requestFrame: null });
     assert.equal(slotOf(ui), slot);
     ui.takeFrame();
     ui.section("menu");
     ui.dispose();
+  };
+  for (let index = 0; index < 100; index += 1) {
+    cycle(index);
+  }
+  const heapBefore = heapInUse();
+  const bufferBefore = module.HEAPU8.buffer.byteLength;
+  for (let index = 0; index < 500; index += 1) {
+    cycle(index);
   }
   assert.ok(heapInUse() - heapBefore <= allocatorSlackBytes);
   assert.equal(module.HEAPU8.buffer.byteLength, bufferBefore);

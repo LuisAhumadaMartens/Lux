@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -1456,6 +1458,16 @@ class CApiUiThemeTest : public CApiUiTest {
         << key;
   }
 
+  [[nodiscard]] std::string Setting(std::string_view key) const {
+    std::array<char, 128> value{};
+    std::size_t size = value.size();
+    EXPECT_EQ(lux_settings_get(player_handle_, key.data(), key.size(),
+                               value.data(), &size),
+              LUX_STATUS_OK)
+        << key;
+    return {value.data(), std::min(size, value.size())};
+  }
+
   static lux_ui_contexts Contexts() {
     lux_ui_contexts contexts{};
     contexts.struct_size = sizeof(contexts);
@@ -1575,7 +1587,7 @@ TEST_F(CApiUiThemeTest, TheBackdropTokenReachesThePlayerAsItsVideoFill) {
   const penumbra::test::FakePlayer* port_player = ports_.back()->LatestPlayer();
   ASSERT_NE(port_player, nullptr);
   const penumbra::VideoFill fill = port_player->Config().display.fill;
-  EXPECT_EQ(fill.mode, penumbra::VideoFillMode::kSolid);
+  EXPECT_EQ(fill.mode, penumbra::VideoFillMode::kAmbient);
   EXPECT_EQ(fill.colour,
             (penumbra::VideoColour{
                 .red = 0x33, .green = 0x66, .blue = 0x99, .alpha = 255}));
@@ -2036,6 +2048,93 @@ TEST_F(CApiUiThemeTest, TheProgressSectionFollowsItsSettings) {
   EXPECT_EQ(frame.changed_sections, Bit(LUX_UI_SECTION_PROGRESS));
   EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
             "line");
+}
+
+TEST_F(CApiUiThemeTest, AUiInstallsTheSettingsOfItsThemeAndRemovesThem) {
+  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
+  EXPECT_EQ(Setting("ui.progress.rest"), "buffered");
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_EQ(Setting("ui.time.mode"), "remaining");
+  EXPECT_EQ(Setting("ui.progress.rest"), "line");
+  EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
+            "line");
+  const umbra::ui::UiDriver* driver = umbra::c_api::testing::FindUiDriver(ui);
+  ASSERT_NE(driver, nullptr);
+  EXPECT_EQ(driver->Config().time_mode, umbra::ui::TimeMode::kRemaining);
+  EXPECT_EQ(driver->Config().progress_rest, umbra::ui::ProgressRest::kLine);
+  ASSERT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
+  EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
+  EXPECT_EQ(Setting("ui.progress.rest"), "buffered");
+}
+
+TEST_F(CApiUiThemeTest, TheThemeSettingsReachTheEngineBeforeTheCallReturns) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  SetSource();
+  source_->CompleteOpen();
+  const lux_ui_handle first = CreateUi();
+  SettlePlayback(first);
+  ASSERT_EQ(lux_ui_destroy(first), LUX_STATUS_OK);
+  const penumbra::test::FakePlayer* port_player = ports_.back()->LatestPlayer();
+  ASSERT_NE(port_player, nullptr);
+  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  const std::size_t before = port_player->DisplayUpdates().size();
+  const lux_ui_handle ui = CreateUi();
+  ASSERT_GT(port_player->DisplayUpdates().size(), before);
+  EXPECT_EQ(port_player->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kAmbient);
+  ASSERT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
+  EXPECT_EQ(port_player->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kSolid);
+}
+
+TEST_F(CApiUiThemeTest, IntegratorAndUserValuesOutrankTheThemeOfAUi) {
+  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  SetApp("ui.time.mode", "elapsed_total");
+  constexpr std::string_view kKey = "ui.progress.rest";
+  constexpr std::string_view kValue = "hidden";
+  ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
+                             kValue.data(), kValue.size()),
+            LUX_STATUS_OK);
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
+  EXPECT_EQ(Setting("ui.progress.rest"), "hidden");
+  EXPECT_EQ(Setting("ui.progress.knob"), "never");
+  EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
+            "hidden");
+}
+
+TEST_F(CApiUiThemeTest, AnAttachedThemeReplacesTheSettingsLayer) {
+  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed(
+      R"("ui.time.mode": "remaining",)", R"("ui.time.mode": "split_total",)");
+  ASSERT_NE(feed, nullptr);
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
+            LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_EQ(Setting("ui.time.mode"), "split_total");
+  const umbra::ui::UiDriver* driver = umbra::c_api::testing::FindUiDriver(ui);
+  ASSERT_NE(driver, nullptr);
+  EXPECT_EQ(driver->Config().time_mode, umbra::ui::TimeMode::kSplitTotal);
+}
+
+TEST_F(CApiUiThemeTest, AThemeWithARejectedSettingLeavesNoThemeLayer) {
+  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed(
+      R"("ui.time.mode": "remaining",)", R"("ui.time.mode": "sideways",)");
+  ASSERT_NE(feed, nullptr);
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
+            LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
+  EXPECT_EQ(Setting("ui.progress.rest"), "buffered");
 }
 
 TEST_F(CApiUiThemeTest, ARendererThatDrawsNoLayoutKeepsTheSlotArrangement) {

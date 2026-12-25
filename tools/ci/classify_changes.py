@@ -162,6 +162,7 @@ def main():
         site = any(is_site_input(path) for path in files)
         wasm = any(path in {"tools/site/scripts/player-element-engine.browser.test.mjs",
                             "tools/site/scripts/player-element-theme.browser.test.mjs",
+                            "tools/site/scripts/player-element-theme-a11y.browser.test.mjs",
                             "tools/site/scripts/mse-browser-fixture.mjs",
                             "tools/site/scripts/mse-playback.browser.test.mjs",
                             "tools/site/scripts/mse-seek-fault.browser.test.mjs",
