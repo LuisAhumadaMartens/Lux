@@ -1492,6 +1492,27 @@ TEST_F(DesktopWindowThemeTest, ARequiredSignatureReturnsToTheBuildsTheme) {
   EXPECT_FALSE(Register(Packed(DuskFiles("1.1.0"))).registered);
 }
 
+TEST_F(DesktopWindowThemeTest,
+       ARequiredSignatureDropsAnUnsignedThemeWhenTheOptionsFail) {
+  Prepare();
+  UseRuntimeThemes();
+  Choose("ui.theme.id", kDuskTheme);
+  ASSERT_TRUE(Register(Packed(DuskFiles("1.0.0"))).applied);
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set("ui.theme.options",
+                                         std::vector<std::string>{"invalid"}));
+  });
+  ASSERT_FALSE(Report().applied);
+  ASSERT_EQ(DrawnTheme(), kDuskTheme);
+
+  Choose("ui.theme.signature", "required");
+  const ThemeReport report = Report();
+
+  EXPECT_TRUE(report.applied);
+  EXPECT_EQ(report.id, kClassicTheme);
+  EXPECT_EQ(DrawnTheme(), kClassicTheme);
+}
+
 TEST_F(DesktopWindowLifetimeTest,
        RegisteringAfterThePlayerIsGoneAppliesNothing) {
   internal::DesktopWindowAccess::InstallThemeStore(

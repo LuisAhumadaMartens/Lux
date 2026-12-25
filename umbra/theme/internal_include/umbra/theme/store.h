@@ -69,6 +69,10 @@ bool SelectUnderSignaturePolicy(const ThemeStore& store,
     selection.id = {};
     id = store.Resolve(selection);
     applied = attach(selection);
+    if (!applied && !selection.options.empty()) {
+      selection.options = {};
+      applied = attach(selection);
+    }
   }
   if (applied) {
     draws_unverified = !selection.require_signature && store.NeedsSignature(id);
