@@ -2628,6 +2628,13 @@ TEST_F(MachineTest, ABufferedSeekRestoresThePictureOfTheReadAheadSamples) {
   EXPECT_EQ(current,
             (pipeline::PictureInfo{
                 .display_width = 360, .display_height = 640, .period = 0}));
+
+  Seek(100);
+  EXPECT_TRUE(source_->seeks.empty());
+  Do([this, &current] { current = machine_->Picture(); });
+  EXPECT_EQ(current,
+            (pipeline::PictureInfo{
+                .display_width = 640, .display_height = 360, .period = 0}));
 }
 
 TEST_F(MachineTest, ASeekOutsideTheStoredRangeSeeksTheSourceWithOneTicket) {

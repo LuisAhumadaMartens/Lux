@@ -254,5 +254,20 @@ TEST(PlaybackLoopTest, ReportsErrorWhenWindowClosesInSameTurn) {
   EXPECT_EQ(errors.str(), "failed\n");
 }
 
+TEST(PlaybackLoopTest, AnInterruptEndsPlaybackAfterTheWaitItArrivesIn) {
+  FakePlayer player;
+  FakeQueue queue;
+  bool interrupted = false;
+  queue.on_wait = [&interrupted] { interrupted = true; };
+  std::ostringstream errors;
+  EXPECT_EQ(RunPlaybackLoop(
+                player, queue, std::nullopt, false, [] { return true; }, errors,
+                [&interrupted] { return interrupted; }),
+            0);
+  EXPECT_EQ(queue.waits, 1);
+  EXPECT_TRUE(player.played);
+  EXPECT_TRUE(errors.str().empty());
+}
+
 }
 }

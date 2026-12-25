@@ -1,10 +1,12 @@
 ---
 import { languages } from "../website/languages.mjs";
 import { guides, guidePath } from "../website/guides.mjs";
+import { policies, policyPath } from "../website/policies.mjs";
 import Brand from "../website/Brand.astro";
 import Home from "../website/Home.astro";
 import Demo from "../website/Demo.astro";
 import Guide from "../website/Guide.astro";
+import Policy from "../website/Policy.astro";
 
 export async function getStaticPaths() {
   const routes = [];
@@ -13,13 +15,14 @@ export async function getStaticPaths() {
     add("", { view: "home" });
     add("brand/", { view: "branding" });
     add("demo/", { view: "demo" });
+    for (const policy of await policies(lang)) add(policyPath(policy.slug), { view: "policy", policy });
     const pages = await guides(lang);
     const directory = pages.map(({ slug, label, headings }) => ({ slug, label, headings }));
     for (const page of pages) add(guidePath(page.slug), { view: "docs", page, directory });
   }
   return routes;
 }
-const components = { branding: Brand, home: Home, docs: Guide, demo: Demo };
+const components = { branding: Brand, home: Home, docs: Guide, demo: Demo, policy: Policy };
 const View = components[Astro.props.view];
 ---
 <View {...Astro.props}/>

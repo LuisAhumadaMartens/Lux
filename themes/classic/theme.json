@@ -205,7 +205,7 @@
   },
   "settings": {
     "ui.progress.rest": "buffered",
-    "ui.progress.wake": "always",
+    "ui.progress.wake": "hover",
     "ui.progress.knob": "awake",
     "ui.progress.segments": "none",
     "ui.progress.preview": "time",
