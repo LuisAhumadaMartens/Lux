@@ -68,6 +68,7 @@ add_executable(umbra_player_unittests
   dash_text_loader_test.cc
   source_router_capabilities_test.cc
   source_router_elementary_test.cc
+  source_router_local_file_test.cc
   source_router_open_retry_test.cc
   source_router_test.cc
   text_track_test.cc
