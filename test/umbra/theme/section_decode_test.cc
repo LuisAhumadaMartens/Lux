@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/compiled.h"
 #include "umbra/theme/contexts.h"
@@ -92,6 +93,68 @@ TEST(SectionDecodeTest, RefusesMalformedSections) {
           .ok());
 }
 
+std::string AnimationBody(const std::string& timing, const std::string& track) {
+  return R"({"animations":{"seek":{"loop":false,"alternate":false,)" + timing +
+         R"(,"tracks":[)" + track + "]}}}";
+}
+
+std::string TrackBody(const std::string& property, const std::string& value,
+                      const std::string& easing = R"({"kind":"linear"})",
+                      const std::string& stagger = "0") {
+  return R"({"target":"icon","property":")" + property +
+         R"(","origin":[0.5,1],"stop":0,"stagger_ms":)" + stagger +
+         R"(,"keyframes":[{"offset":0,"easing":)" + easing + R"(,"value":)" +
+         value + "}]}";
+}
+
+constexpr const char* kTiming = R"("duration_ms":200,"delay_ms":20)";
+
+TEST(SectionDecodeTest, ReadsAnAnimationWithEveryKindOfValue) {
+  const auto animations = DecodeAnimationsSection(AnimationBody(
+      kTiming, TrackBody("translate", "[1,2]",
+                         R"({"kind":"curve","curve":[0.1,0.2,0.3,0.4]})") +
+                   "," +
+                   TrackBody("opacity", "0.5",
+                             R"({"kind":"samples","samples":[0,0.5,1]})") +
+                   "," + TrackBody("path", R"("play")")));
+  ASSERT_TRUE(animations.ok()) << animations.status();
+  const ResolvedAnimation& seek = animations->at("seek");
+  EXPECT_EQ(seek.duration_ms, 200);
+  EXPECT_EQ(seek.delay_ms, 20);
+  ASSERT_EQ(seek.tracks.size(), 3U);
+  EXPECT_DOUBLE_EQ(seek.tracks[0].origin[1], 1);
+  EXPECT_DOUBLE_EQ(seek.tracks[0].keyframes[0].numbers[1], 2);
+  EXPECT_EQ(seek.tracks[0].keyframes[0].easing.kind, EasingKind::kCurve);
+  EXPECT_EQ(seek.tracks[1].keyframes[0].easing.samples.size(), 3U);
+  EXPECT_EQ(seek.tracks[2].keyframes[0].source, "play");
+}
+
+TEST(SectionDecodeTest, RefusesAnAnimationOutsideItsLimits) {
+  const std::string track = TrackBody("opacity", "1");
+  for (const char* timing :
+       {R"("duration_ms":0,"delay_ms":0)",
+        R"("duration_ms":10001,"delay_ms":0)",
+        R"("duration_ms":200,"delay_ms":-1)",
+        R"("duration_ms":200,"delay_ms":1001)", R"("duration_ms":200)"}) {
+    EXPECT_FALSE(DecodeAnimationsSection(AnimationBody(timing, track)).ok())
+        << timing;
+  }
+  for (const std::string& bad :
+       {TrackBody("opacity", "1", R"({"kind":"linear"})", "201"),
+        TrackBody("opacity", "1", R"({"kind":"linear"})", "-1"),
+        TrackBody("opacity", "[1,2]"), TrackBody("translate", "1"),
+        TrackBody("path", "1"), TrackBody("fill", "1"),
+        TrackBody("wobble", "1"),
+        TrackBody("opacity", "1", R"({"kind":"spring"})"),
+        TrackBody("opacity", "1", R"({"kind":"samples","samples":[1]})"),
+        TrackBody("opacity", "1", R"({"kind":"curve","curve":[1]})")}) {
+    EXPECT_FALSE(DecodeAnimationsSection(AnimationBody(kTiming, bad)).ok())
+        << bad;
+  }
+  EXPECT_FALSE(DecodeAnimationsSection("{}").ok());
+  EXPECT_FALSE(DecodeDecorationsSection("{}").ok());
+}
+
 TEST(SectionDecodeTest, EveryOfficialThemeDecodesInEveryContext) {
   for (const std::string name : {"classic", "edge", "inline"}) {
     std::ifstream file(std::string(LUX_OFFICIAL_THEMES) + "/" + name + ".luxc",
@@ -120,6 +183,13 @@ TEST(SectionDecodeTest, EveryOfficialThemeDecodesInEveryContext) {
       const auto icons = DecodeIconsSection(body(ThemeSection::kIcons));
       ASSERT_TRUE(icons.ok()) << name << " " << icons.status();
       EXPECT_FALSE(icons->empty());
+      const auto decorations =
+          DecodeDecorationsSection(body(ThemeSection::kIcons));
+      ASSERT_TRUE(decorations.ok()) << name << " " << decorations.status();
+      const auto animations =
+          DecodeAnimationsSection(body(ThemeSection::kAnimations));
+      ASSERT_TRUE(animations.ok()) << name << " " << animations.status();
+      EXPECT_EQ(animations->empty(), name != "edge") << name;
       const auto id = DecodeThemeId(body(ThemeSection::kPalette));
       ASSERT_TRUE(id.ok()) << id.status();
       EXPECT_EQ(*id, expected);

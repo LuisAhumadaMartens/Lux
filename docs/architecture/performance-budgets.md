@@ -73,7 +73,7 @@ Collect the measurements for the `device` gate from a release build, then compar
 cmake --preset release
 cmake --build --preset release --target hls_parser_benchmark dash_mpd_parser_benchmark demux_benchmark \
   text_parser_benchmark abr_policy_benchmark settings_lookup_benchmark clear_key_decryption_benchmark \
-  ambient_gpu_benchmark playback_gpu_benchmark icon_atlas_benchmark lux-cli
+  ambient_gpu_benchmark playback_gpu_benchmark icon_atlas_benchmark theme_animation_benchmark lux-cli
 python3 tools/perf/budgets.py collect all --build-dir build/release --output build/release/perf-values.json
 python3 tools/perf/budgets.py check --gate device --results build/release/perf-values.json
 ```
@@ -163,6 +163,15 @@ The atlas budget covers the rasterising share of activation. `ActivateDefaultThe
 theme from its folder files through `ThemeResolver`, as a theme loaded at run time would. It measured between 4.1 and
 5.9 ms from run to run, mostly spent creating the resolver. That can exceed 4 ms, and no budget gates it: an embedded
 theme is meant to arrive already resolved.
+
+### Theme animation
+
+The limit is the same 0.5 ms of processor time a frame. `theme_animation_benchmark` animates twelve icons with the
+`edge` theme at four pixels per unit. `MorphTwelveIcons` is the budgeted case: each icon plays the fullscreen morph and
+is posed and rasterised again. `MoveTwelveIcons` scales the icons without rasterising them, which took 6 microseconds.
+On 2026-12-24, with a load average between 30 and 50 on the reference Mac, the morphing frame took 452 to 455
+microseconds. It took about 630 microseconds before the rasteriser's byte conversion and solid compositing loops could
+be vectorised.
 
 ### Time to first frame
 

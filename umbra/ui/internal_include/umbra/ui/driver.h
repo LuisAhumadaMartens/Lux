@@ -49,6 +49,7 @@ class UiDriver final : private UiPlayer::Observer {
   [[nodiscard]] std::shared_ptr<const ViewModel> TakeSnapshot();
   [[nodiscard]] const SequencedEffect* PeekHostEffect() const;
   void PopHostEffect();
+  void RefreshPicture();
   [[nodiscard]] std::size_t DroppedHostEffects() const {
     return dropped_host_effects_;
   }
