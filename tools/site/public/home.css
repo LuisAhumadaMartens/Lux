@@ -19,7 +19,7 @@ h1 em{display:block;width:fit-content;max-width:100%;margin-inline:auto;padding:
 #start{display:grid;grid-template-columns:2fr 3fr;gap:6%;align-items:center;padding:90px 0 135px;border-top:1px solid var(--edge);margin-top:0}
 .copy img{margin:0 0 16px}h2{font-size:clamp(40px,4vw,60px)}
 .copy p,.example p{color:var(--muted);max-width:41ch}
-#start a{color:var(--link)}#start a:hover{text-decoration:underline}
+#start a{color:var(--link)}#start a:hover,#start p a{text-decoration:underline;text-underline-offset:3px}
 .guide{min-width:0;background:var(--panel);border:1px solid var(--edge);border-radius:var(--radius)}
 .options{gap:clamp(12px,2vw,28px);padding:0 22px;border-bottom:1px solid var(--edge);font-size:14px;color:var(--muted)}
 .options button{padding:16px 0;border-bottom:2px solid transparent}

@@ -567,7 +567,7 @@ id = "unhonoured_setting"
 kind = "extension"
 member = "settings"
 applies = "by_value"
-description = "A setting that steers Umbra's own pipeline and is explicitly set."
+description = "A setting that steers Umbra's own pipeline and is explicitly set. It is reported at the next load, and at once when a setting that applies live is set during a session."
 tests = ["UrlPlayerEmulationTest.UnhonouredSettingsAreGapsByPrefix"]
 
 [[gap]]
@@ -575,16 +575,16 @@ id = "key_status_change"
 kind = "extension"
 member = "keystatuschange"
 applies = "always"
-description = "DRM key status events. The platform player runs its own DRM sessions and reports none of them."
-tests = ["UrlPlayerEmulationTest.AnUnconditionalGapIsAGapOnEveryPort"]
+description = "DRM key status events. The platform player runs its own DRM sessions and reports none of them. The warning follows a load that is configured for ClearKey licence sessions."
+tests = ["UrlPlayerEmulationTest.AnUnconditionalGapIsAGapOnEveryPort", "PlayerUrlTest.ConfiguredClearKeyLicenceSessionsReportTheDrmEventGaps"]
 
 [[gap]]
 id = "drm_session_update"
 kind = "extension"
 member = "drmsessionupdate"
 applies = "always"
-description = "DRM session update events. The platform player runs its own DRM sessions and reports none of them."
-tests = ["UrlPlayerEmulationTest.AnUnconditionalGapIsAGapOnEveryPort"]
+description = "DRM session update events. The platform player runs its own DRM sessions and reports none of them. The warning follows a load that is configured for ClearKey licence sessions."
+tests = ["UrlPlayerEmulationTest.AnUnconditionalGapIsAGapOnEveryPort", "PlayerUrlTest.ConfiguredClearKeyLicenceSessionsReportTheDrmEventGaps"]
 
 [[unhonoured_setting]]
 prefix = "abr."
@@ -605,6 +605,14 @@ reason = "The platform player owns decoding."
 [[unhonoured_setting]]
 prefix = "demux."
 reason = "The platform player demultiplexes the media."
+
+[[unhonoured_setting]]
+prefix = "drm.clearkey.keys"
+reason = "The platform player cannot use Umbra's ClearKey CDM."
+
+[[unhonoured_setting]]
+prefix = "drm.servers.org_w3_clearkey"
+reason = "The platform player cannot use Umbra's ClearKey CDM."
 
 [[unhonoured_setting]]
 prefix = "hls."

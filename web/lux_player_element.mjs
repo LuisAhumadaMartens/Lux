@@ -2275,13 +2275,17 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#timeCells === null) {
       this.#timeCells = this.#measureTimeCells();
     }
+    const { time, timeSecondary } = this.#parts;
+    const [primaryNode, secondaryNode] = this.#themeLayout.timeInSecondary
+      ? [timeSecondary, time]
+      : [time, timeSecondary];
     if (text !== this.#timeText) {
       this.#timeText = text;
-      this.#writeTimecode(this.#parts.time, text);
+      this.#writeTimecode(primaryNode, text);
     }
     if (secondary !== this.#secondaryTimeText) {
       this.#secondaryTimeText = secondary;
-      this.#writeTimecode(this.#parts.timeSecondary, secondary);
+      this.#writeTimecode(secondaryNode, secondary);
     }
   }
 

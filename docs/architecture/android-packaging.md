@@ -10,7 +10,7 @@ dependency rule and the vcpkg baseline apply to Android exactly as they do to ev
 
 | Module | Artefact | Content |
 |--------|----------|---------|
-| `:core` | `cat.lux:lux-core` | The native library `liblux.so` for every ABI, `libc++_shared.so`, the Kotlin entry points `cat.lux.core.Lux` and `cat.lux.core.LuxPlayer`, the JNI layer ([Android JNI bindings](android-jni.md)) and the consumer R8 rules |
+| `:core` | `cat.lux:lux-core` | The native library `liblux.so` for every ABI, the Kotlin entry points `cat.lux.core.Lux` and `cat.lux.core.LuxPlayer`, the JNI layer ([Android JNI bindings](android-jni.md)) and the consumer R8 rules |
 | `:compose` | `cat.lux:lux-compose` | [Compose UI renderer](android-compose.md); depends on `:core` |
 | `:ima` | `cat.lux:lux-ima` | Google IMA ad provider; depends on `:core`. No code yet |
 | `:sample` | none | The reference embedder in [`antumbra/apps/android-sample`](../../antumbra/apps/android-sample), built with R8 enabled |
@@ -31,12 +31,21 @@ numbers.
 | NDK | r29 (29.0.14206865), Clang 21 with libc++ 21, which meets the [ADR-0013](../adr/0013-cpp-language-standard.md) floor | `gradle/libs.versions.toml` |
 | `minSdk` | 28, per [ADR-0039](../adr/0039-compatibility-matrix-and-support-tiers.md) | `gradle.properties` |
 | ABIs | `arm64-v8a`, `armeabi-v7a`, `x86_64` | `gradle.properties` |
-| STL | `c++_shared` | `core/build.gradle.kts` |
+| STL | `c++_static` in the released AAR, `c++_shared` in the debug build | `core/build.gradle.kts` |
 | Release native optimisation | `-Oz` with link-time optimisation, with debug information for symbol files | `core/build.gradle.kts` |
 
-`c++_shared` is the choice for AAR consumers. A consumer app usually loads other native libraries, and several
-copies of a static C++ runtime in one process break exception handling and `std::` objects that cross library
-boundaries. AGP packages `libc++_shared.so` next to `liblux.so`.
+The released AAR links the C++ runtime into `liblux.so`. The NDK guide to
+[C++ library support](https://developer.android.com/ndk/guides/cpp-support) says that JNI libraries distributed in an
+AAR must not use the shared runtime, because an app can package only one `libc++_shared.so` and it may not be the one
+the library was built against. Static linking is safe under the conditions in the
+[guidance for middleware vendors](https://developer.android.com/ndk/guides/middleware-vendors), which `liblux.so`
+meets: it is the only native library in the AAR, it exposes no C++ interface, and its version script
+(`core/src/main/cpp/liblux.map`) exports `JNI_OnLoad` alone, so no `std::` object crosses its boundary. CI checks the
+exported symbols and that the AAR carries no `libc++_shared.so`. The linker also keeps only the parts of the runtime
+that Lux calls.
+
+The debug build also holds the libraries of the instrumented decoder tests. More than one native library in a process
+needs the shared runtime, so that variant uses `c++_shared`.
 
 The release libraries are optimised for size, as the WebAssembly modules are, and the linker folds identical code
 (`--icf=safe`). Decoding stays with the platform, so the native code that the AAR carries is demuxing, scheduling and
@@ -96,10 +105,9 @@ compatible libraries:
 
 - `liblux.so` links with `-Wl,-z,max-page-size=16384` explicitly, and CMake sets
   `ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON`.
-- CI runs `tools/android/check_elf_alignment.py` on the core AAR. It requires `liblux.so` and
-  `libc++_shared.so` for every ABI and checks the alignment and congruence of every `PT_LOAD` segment in every
-  packaged library. Only 64-bit devices use 16 KB pages, so 32-bit libraries such as the NDK's own
-  `armeabi-v7a/libc++_shared.so` need 4 KB alignment, and 64-bit libraries need 16 KB.
+- CI runs `tools/android/check_elf_alignment.py` on the core AAR. It requires `liblux.so` for every ABI and checks the alignment and congruence of every `PT_LOAD` segment in every
+  packaged library. Only 64-bit devices use 16 KB pages, so 32-bit libraries need 4 KB alignment, and 64-bit
+  libraries need 16 KB.
 - CI then links a library for 4 KB pages with the pinned NDK and checks that the same tool rejects it, so a
   broken checker cannot pass silently.
 - The smoke test below runs on an emulator image with a 16 KB page size and asserts `getconf PAGE_SIZE` reports
@@ -108,7 +116,7 @@ compatible libraries:
 ```sh
 python3 tools/android/check_elf_alignment.py path/to/lux-core-release.aar \
   --abi arm64-v8a --abi armeabi-v7a --abi x86_64 \
-  --library liblux.so --library libc++_shared.so
+  --library liblux.so
 ```
 
 ## Consumer R8 rules
