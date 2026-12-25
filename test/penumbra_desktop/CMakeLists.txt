@@ -69,6 +69,23 @@ add_test(NAME clear_key_decryption_benchmark
 set_tests_properties(clear_key_decryption_benchmark PROPERTIES
   LABELS benchmark)
 
+if(TARGET penumbra_desktop_decode_testing)
+  add_executable(penumbra_desktop_reconfiguration_test
+    decoder_reconfiguration_test.cc)
+  target_link_libraries(penumbra_desktop_reconfiguration_test PRIVATE
+    penumbra_desktop_decode_testing penumbra::desktop_capability
+    penumbra::reference_player GTest::gtest_main)
+  if(APPLE)
+    target_link_libraries(penumbra_desktop_reconfiguration_test PRIVATE
+      penumbra::desktop_port
+      "-framework CoreFoundation" "-framework CoreVideo"
+      "-framework CoreMedia" "-framework VideoToolbox")
+  endif()
+  lux_target_options(penumbra_desktop_reconfiguration_test)
+  gtest_discover_tests(penumbra_desktop_reconfiguration_test
+    TEST_PREFIX "penumbra_desktop_reconfiguration_test.")
+endif()
+
 find_package(OpenSSL REQUIRED)
 add_executable(penumbra_desktop_port_test
   audio_preferences_test.cc
@@ -288,6 +305,12 @@ if(APPLE)
     penumbra::desktop penumbra::desktop_port benchmark::benchmark GTest::gtest
     "-framework CoreFoundation" "-framework CoreVideo")
   lux_target_options(metal_import_benchmark)
+
+  add_executable(ambient_gpu_benchmark ambient_gpu_benchmark.cc)
+  target_link_libraries(ambient_gpu_benchmark PRIVATE
+    penumbra::desktop penumbra::desktop_port benchmark::benchmark_main GTest::gtest
+    "-framework CoreFoundation" "-framework CoreVideo")
+  lux_target_options(ambient_gpu_benchmark)
 
   add_library(penumbra_desktop_videotoolbox_session_observer SHARED
     videotoolbox_session_observer.cc)
