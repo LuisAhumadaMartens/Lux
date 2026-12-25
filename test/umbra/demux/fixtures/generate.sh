@@ -36,6 +36,16 @@ aac=(-c:a aac -b:a 64k)
   -movflags +faststart "$out/audio_priming.m4a"
 
 "$ffmpeg" "${quiet[@]}" \
+  -f lavfi -i "testsrc=size=160x90:rate=25:duration=4,format=yuv420p" \
+  -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=4" \
+  -f lavfi -i "sine=frequency=880:sample_rate=48000:duration=4" \
+  -f lavfi -i "sine=frequency=660:sample_rate=44100:duration=4" \
+  -map 0:v -map 1:a -map 2:a -map 3:a "${x264[@]}" \
+  -c:a:0 libopus -c:a:1 libopus -c:a:2 aac -b:a 48k "${bitexact[@]}" \
+  -metadata:s:a:0 language=eng -metadata:s:a:1 language=spa \
+  -metadata:s:a:2 language=fra "$out/three_audio.mkv"
+
+"$ffmpeg" "${quiet[@]}" \
   -f lavfi -i "testsrc=size=64x64:rate=10:duration=1,format=yuv420p" \
   -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=1" \
   -map 0:v -map 0:v -map 0:v -map 1:a -map 1:a -map 1:a \

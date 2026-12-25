@@ -300,9 +300,10 @@ bool DesktopUi::Frame(std::int64_t now_us) {
     accessibility_->Publish(*snapshot_, layout_, catalogue_);
   }
   const umbra::ui::SeekBarSection& seek = snapshot_->seek_bar;
-  animating_ = snapshot_->modes.spinner || !fade_.Settled() ||
-               seek.scrub.has_value() ||
-               (snapshot_->modes.chrome_visible && seek.playhead.rate != 0);
+  animating_ =
+      snapshot_->modes.spinner || !fade_.Settled() || seek.scrub.has_value() ||
+      ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
+       seek.playhead.rate != 0);
   return animating_;
 }
 

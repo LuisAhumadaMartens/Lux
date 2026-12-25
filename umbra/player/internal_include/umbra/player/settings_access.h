@@ -19,6 +19,8 @@ class SettingsAccess {
                                         std::string_view value);
   static absl::Status SetAppFromString(Settings& settings, std::string_view key,
                                        std::string_view value);
+  static absl::Status ReplaceTheme(Settings& settings, std::string_view json);
+  static void ClearTheme(Settings& settings);
   [[nodiscard]] static settings::Snapshot Snapshot(const Settings& settings);
 };
 
