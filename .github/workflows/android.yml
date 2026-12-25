@@ -205,17 +205,6 @@ jobs:
             exit 1
           fi
 
-      - name: Check the release AAR contents
-        run: |
-          set -euo pipefail
-          for module in core compose ima; do
-            test -s "antumbra/android/$module/build/outputs/aar/lux-$module-release.aar"
-          done
-          test -s antumbra/apps/android-sample/build/outputs/apk/release/android-sample-release.apk
-          ls -l antumbra/android/*/build/outputs/aar antumbra/apps/android-sample/build/outputs/apk/release
-          python3 tools/perf/budgets.py check-artifact-size size-android-aar \
-            antumbra/android/core/build/outputs/aar/lux-core-release.aar
-
       - name: Run the Kotlin SDK unit tests
         working-directory: antumbra/android
         run: ./gradlew --no-daemon --stacktrace :core:testDebugUnitTest
@@ -236,6 +225,17 @@ jobs:
             exit 1
           fi
           git checkout -- "$baseline"
+
+      - name: Check the release AAR contents
+        run: |
+          set -euo pipefail
+          for module in core compose ima; do
+            test -s "antumbra/android/$module/build/outputs/aar/lux-$module-release.aar"
+          done
+          test -s antumbra/apps/android-sample/build/outputs/apk/release/android-sample-release.apk
+          ls -l antumbra/android/*/build/outputs/aar antumbra/apps/android-sample/build/outputs/apk/release
+          python3 tools/perf/budgets.py check-artifact-size size-android-aar \
+            antumbra/android/core/build/outputs/aar/lux-core-release.aar
 
       - name: Upload the generated Kotlin API dump
         if: failure()

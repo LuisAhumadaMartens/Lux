@@ -145,6 +145,14 @@ every theme layout:
 - Within a row, the item that grows splits it into a start side and an end side; a row without a growing item grows
   its progress item. A growing progress item takes the width that is left. A centre row without one is centred, and
   an `edge` row that holds only progress runs the whole width with its track on the bottom edge.
+- The progress track follows the [progress section](ui.md#progress-track-time-display-and-idle-state). An awake track
+  shows the unplayed line, the buffered ranges, the played range and the ad markers. A resting track shows nothing for
+  `ui.progress.rest = hidden`, and leaves out the buffered ranges for `line`. The knob is drawn when `ui.progress.knob`
+  is `always`, or is `awake` and the track is; a resting track that is hidden has no knob either. With
+  `ui.controls.idle = progress` the track stays at full opacity when the other controls hide, and a progress item that
+  shared its region with other rows then moves down to where the remaining rows are. The renderer reports
+  `PointerTrackDistance` in logical pixels on every pointer movement, zero anywhere in the seek bar's hit target.
+  Chapter segments and thumbnail previews are not drawn yet.
 - A layout with both `time_primary` and `time_secondary` splits the clock as `ui.time.mode` asks. A layout with only
   one of them shows the whole time text in that item. The `title` item draws nothing yet, because the ViewModel
   carries no title.
@@ -237,6 +245,11 @@ therefore drawn by the same code, and changing a theme changes the screenshot wi
 names, and falls back to the default of each, with a logged warning, when a name is unknown. Both GPU paths composite
 in sRGB, so the renderer resolves the sRGB palette.
 
+`DesktopWindow` also installs the theme's settings as the player's
+[theme layer](theme-bundle.md#theme-layer-settings) whenever it opens a theme, so integrator and user values still
+outrank them, and clears the layer when the window is destroyed. A theme whose settings the store refuses is drawn
+with no theme layer and a logged warning.
+
 `tools/ui/check_literals.py` fails when `layout.cc`, `compose.cc`, `style.cc`, `animation.cc`, `menu_layout.cc` or `menu_paint.cc` contain a hexadecimal
 or colour literal, a colour built from numbers, or a number other than 0, 1, 2, 3, 0.5 and 2.0 (as ratios and
 structure, not sizes). Counts that are not styles, such as the spinner's dot count and the atlas sizes, are in
@@ -303,6 +316,31 @@ right phase for a player that was already loading or playing when the window was
 - **Tests.** The golden rig drives a `UiDriver` over a fake `UiPlayer` and a fake clock. The window tests use the
   player fixture's mock clock and control runner, so timers are delivered by the runner and a test advances time with
   the task environment.
+
+### Window size
+
+The window applies the preferred aspect ratio of [ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md).
+It reads the same ratio as the ViewModel's `size` section from the driver's state and configuration, so it applies
+before any presenter is attached. `WindowAspectKeeper` (`window_sizing.cc`) does the work:
+
+- **Lock.** While the player is inline, `SDL_SetWindowAspectRatio` holds the content area to the ratio, so the window
+  system keeps it while a person drags an edge.
+- **Initial size.** A new window takes the largest size with that ratio inside `DesktopWindowOptions::width` and
+  `height`.
+- **New ratio.** A new latch, or a new `ui.size.aspect_ratio`, resizes the content area once and keeps its area, so
+  going from 16:9 to 4:3 and back returns to the first size. The top left corner stays where it is. The window does not
+  grow past the usable area of the display to the right of and below that corner, and is not made smaller than its
+  minimum size; where the two conflict, the minimum wins. A size the person chooses afterwards is left alone until the
+  ratio changes again. The resize is immediate: the window does not animate it over `motion.duration.medium` as
+  ADR-0070 describes for a player box, whatever the motion preference.
+- **Placeholder.** In `dynamic` mode the ratio falls back to `ui.size.aspect_ratio` when a new load starts. A window
+  that already has a ratio keeps it until the next picture latches, so it does not resize twice between two items.
+- **Full screen.** The lock is released, and leaving full screen restores it, resizing first if the ratio changed in
+  the meantime. A maximised or minimised window keeps its box and takes the new ratio when it is restored.
+
+On macOS, SDL releases the lock by setting a content aspect ratio of zero by zero, from which AppKit computes a window
+height that is not a number when the window leaves full screen. `ForgetNativeAspectRatio` (`window_sizing_mac.mm`)
+replaces it with one-point resize increments, which AppKit treats as no constraint.
 
 ## Accessibility
 

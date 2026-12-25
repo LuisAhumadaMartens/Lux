@@ -14812,6 +14812,7 @@ TEST(AdaptiveSourceTest, RefreshExtendingTheCurrentPeriodFetchesTheExtension) {
 
 TEST(AdaptiveSourceTest, SlidingRefreshDroppingTheExhaustedPeriodHandsOver) {
   TimedHarness harness;
+  harness.sink->wants_provenance = true;
   const auto base = *harness.config.presentation;
   const auto first = MakeTimedTrack("video-0", penumbra::StreamType::kVideo, 0,
                                     {{0, 1000, Cdn("p0-0.m4s")}});
@@ -14826,6 +14827,9 @@ TEST(AdaptiveSourceTest, SlidingRefreshDroppingTheExhaustedPeriodHandsOver) {
   EXPECT_FALSE(harness.sink->error.has_value());
   EXPECT_EQ(harness.source->SelectedVideoTrackId(), "video-1");
   EXPECT_GE(TimedHarness::IndexOf(harness.Urls(), Cdn("p1-0.m4s")), 0);
+  ASSERT_FALSE(harness.sink->periods.empty());
+  EXPECT_EQ(harness.sink->periods.front(), 0);
+  EXPECT_EQ(harness.sink->periods.back(), 1'000'000);
 }
 
 TEST(AdaptiveSourceTest, JumpPastTheDefaultFetchWindowKeepsFetching) {
@@ -15548,6 +15552,17 @@ TEST(AdaptiveSourceTest, DashWebmSegmentsAreDemuxedAsMatroska) {
   for (size_t index = 0; index < played.video.size(); ++index) {
     EXPECT_EQ(played.video[index].key_frame, index % 4 == 0) << index;
   }
+  EXPECT_TRUE(played.ended);
+}
+
+TEST(AdaptiveSourceTest, DashWebmWithABareVp9CodecStringPlays) {
+  ContainerSegments webm = WebmVideoSegments(3);
+  webm.codecs = "vp9";
+  const DashContainerPlayback played = PlayDashContainers({webm});
+  ASSERT_FALSE(played.error.has_value());
+  ASSERT_TRUE(played.opened_video.has_value());
+  EXPECT_EQ(played.opened_video->codec, penumbra::CodecId::kVp9);
+  EXPECT_EQ(PresentationMicroseconds(played.video), HalfSecondSteps(12));
   EXPECT_TRUE(played.ended);
 }
 

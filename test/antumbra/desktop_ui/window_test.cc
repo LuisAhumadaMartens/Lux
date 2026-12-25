@@ -3,6 +3,7 @@
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_platform.h>
+#include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
@@ -10,6 +11,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -29,6 +31,7 @@
 #include "fake_sample_source.h"
 #include "fixture_source.h"
 #include "gpu_test_environment.h"
+#include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window.h"
 #include "lux/desktop_ui/desktop_window_access.h"
@@ -52,6 +55,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "player_fixture.h"
 #include "test_frames.h"
+#include "theme_fixture.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/test_support/fake_tick_clock.h"
 #include "umbra/base/time_ticks.h"
@@ -63,7 +67,9 @@
 #include "umbra/player/settings_access.h"
 #include "umbra/player/source_router.h"
 #include "umbra/player/text_track.h"
+#include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
+#include "umbra/theme/feed.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/state.h"
@@ -177,6 +183,78 @@ class DesktopWindowLifetimeTest : public ::testing::Test {
       tasks_.erase(due);
       run();
     }
+  }
+
+  struct Box {
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+  };
+
+  static Box ReadBox() {
+    SDL_Window* const window = OnlyWindow();
+    static_cast<void>(SDL_SyncWindow(window));
+    Box box;
+    EXPECT_TRUE(SDL_GetWindowPosition(window, &box.x, &box.y));
+    EXPECT_TRUE(SDL_GetWindowSize(window, &box.width, &box.height));
+    return box;
+  }
+
+  static float LockedRatio() {
+    float minimum = -1.0F;
+    float maximum = -1.0F;
+    EXPECT_TRUE(SDL_GetWindowAspectRatio(OnlyWindow(), &minimum, &maximum));
+    EXPECT_EQ(minimum, maximum);
+    return maximum;
+  }
+
+  void Settle() {
+    RunPendingTasks();
+    EXPECT_TRUE(window_->PumpEvents());
+    static_cast<void>(window_->RenderFrame());
+    EXPECT_TRUE(window_->PumpEvents());
+  }
+
+  void Set(std::string_view key, std::string_view value) {
+    ASSERT_FALSE(player_->settings().Set(key, std::string(value)));
+    Settle();
+  }
+
+  bool PumpUntilFullscreen(bool fullscreen) {
+    constexpr std::uint64_t kTimeoutNs = 5'000'000'000;
+    const std::uint64_t deadline = SDL_GetTicksNS() + kTimeoutNs;
+    const auto reached = [fullscreen] {
+      return ((SDL_GetWindowFlags(OnlyWindow()) & SDL_WINDOW_FULLSCREEN) !=
+              0) == fullscreen;
+    };
+    while (!reached() && SDL_GetTicksNS() < deadline) {
+      if (!window_->PumpEvents()) {
+        return false;
+      }
+    }
+    Settle();
+    return reached();
+  }
+
+  void PressFullscreenKey() {
+    SDL_Event event{};
+    event.type = SDL_EVENT_KEY_DOWN;
+    event.key.key = SDLK_F;
+    event.key.down = true;
+    ASSERT_TRUE(SDL_PushEvent(&event));
+    ASSERT_TRUE(window_->PumpEvents());
+  }
+
+  void Latch(std::int32_t width, std::int32_t height, std::uint64_t period) {
+    internal::DesktopWindowAccess::Driver(*window_).Dispatch(
+        umbra::ui::PictureChanged{.geometry = {.display_width = width,
+                                               .display_height = height,
+                                               .sar_width = 1,
+                                               .sar_height = 1,
+                                               .rotation_degrees = 0,
+                                               .period = period}});
+    Settle();
   }
 
   void PressSeekForward() {
@@ -532,6 +610,106 @@ TEST_F(DesktopWindowLifetimeTest,
   EXPECT_EQ(std::count(traces_.begin(), traces_.end(), "player.fast_seek"), 0);
 }
 
+TEST_F(DesktopWindowLifetimeTest, ResizingEitherEdgeKeepsThePreferredRatio) {
+  EXPECT_FLOAT_EQ(LockedRatio(), 16.0F / 9.0F);
+  const Box initial = ReadBox();
+  EXPECT_NEAR(initial.width * 9.0 / 16.0, initial.height, 1.0);
+
+  ASSERT_TRUE(
+      SDL_SetWindowSize(OnlyWindow(), initial.width - 200, initial.height));
+  const Box narrowed = ReadBox();
+  EXPECT_LT(narrowed.width, initial.width);
+  EXPECT_NEAR(narrowed.width * 9.0 / 16.0, narrowed.height, 1.0);
+
+  ASSERT_TRUE(
+      SDL_SetWindowSize(OnlyWindow(), narrowed.width, narrowed.height - 90));
+  const Box shortened = ReadBox();
+  EXPECT_LT(shortened.height, narrowed.height);
+  EXPECT_NEAR(shortened.width * 9.0 / 16.0, shortened.height, 1.0);
+}
+
+TEST_F(DesktopWindowLifetimeTest, ANewRatioResizesOnceWithoutMovingTheWindow) {
+  ASSERT_TRUE(SDL_SetWindowSize(OnlyWindow(), 640, 360));
+  Settle();
+  const Box before = ReadBox();
+
+  Set("ui.size.aspect_ratio", "4:3");
+
+  EXPECT_FLOAT_EQ(LockedRatio(), 4.0F / 3.0F);
+  const Box after = ReadBox();
+  EXPECT_EQ(after.x, before.x);
+  EXPECT_EQ(after.y, before.y);
+  EXPECT_NEAR(after.width * 3.0 / 4.0, after.height, 1.0);
+  EXPECT_NEAR(after.width, 554, 1);
+
+  ASSERT_TRUE(SDL_SetWindowSize(OnlyWindow(), 400, 300));
+  Settle();
+  Settle();
+  EXPECT_EQ(ReadBox().width, 400);
+  EXPECT_EQ(ReadBox().height, 300);
+}
+
+TEST_F(DesktopWindowLifetimeTest, ATallRatioStaysOnTheScreen) {
+  SDL_Rect screen{};
+  ASSERT_TRUE(SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(OnlyWindow()),
+                                         &screen));
+  const Box before = ReadBox();
+
+  Set("ui.size.aspect_ratio", "9:21");
+
+  const Box after = ReadBox();
+  EXPECT_EQ(after.x, before.x);
+  EXPECT_EQ(after.y, before.y);
+  EXPECT_LE(after.y + after.height,
+            std::max(screen.y + screen.h, before.y + before.height));
+  EXPECT_NEAR(after.width * 21.0 / 9.0, after.height, 2.0);
+}
+
+TEST_F(DesktopWindowLifetimeTest, FullScreenIgnoresSizingAndLeavingRestoresIt) {
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  ASSERT_TRUE(SDL_SetWindowSize(OnlyWindow(), 640, 360));
+  Settle();
+  PressFullscreenKey();
+  EXPECT_EQ(LockedRatio(), 0.0F);
+  if (!PumpUntilFullscreen(true)) {
+    GTEST_SKIP() << "Full screen is unavailable";
+  }
+  EXPECT_EQ(LockedRatio(), 0.0F);
+
+  Set("ui.size.aspect_ratio", "4:3");
+  EXPECT_EQ(LockedRatio(), 0.0F);
+
+  PressFullscreenKey();
+  ASSERT_TRUE(PumpUntilFullscreen(false));
+  EXPECT_FLOAT_EQ(LockedRatio(), 4.0F / 3.0F);
+  const Box restored = ReadBox();
+  EXPECT_NEAR(restored.width * 3.0 / 4.0, restored.height, 1.0);
+}
+
+TEST_F(DesktopWindowLifetimeTest, DynamicSizingFollowsEachLatchOnce) {
+  ASSERT_TRUE(SDL_SetWindowSize(OnlyWindow(), 640, 360));
+  Set("ui.size.mode", "dynamic");
+  EXPECT_FLOAT_EQ(LockedRatio(), 16.0F / 9.0F);
+
+  Latch(640, 480, 1);
+  EXPECT_FLOAT_EQ(LockedRatio(), 4.0F / 3.0F);
+  EXPECT_NEAR(ReadBox().width * 3.0 / 4.0, ReadBox().height, 1.0);
+
+  ASSERT_TRUE(SDL_SetWindowSize(OnlyWindow(), 400, 300));
+  internal::DesktopWindowAccess::Driver(*window_).Dispatch(
+      umbra::ui::LoadStarted{});
+  Settle();
+  EXPECT_FLOAT_EQ(LockedRatio(), 4.0F / 3.0F);
+  EXPECT_EQ(ReadBox().width, 400);
+
+  Latch(640, 480, 2);
+  EXPECT_EQ(ReadBox().width, 400);
+  EXPECT_EQ(ReadBox().height, 300);
+}
+
 TEST_F(DesktopWindowLifetimeTest, TheMotionSettingReachesTheNextFrame) {
   auto sink = CreateSink();
   if (sink == nullptr) {
@@ -611,6 +789,62 @@ TEST_F(DesktopWindowLifetimeTest, TheThemeSettingsReachTheNextFrame) {
   EXPECT_TRUE(
       internal::DesktopWindowAccess::Driver(*window_).Config().theme_layout !=
       nullptr);
+}
+
+TEST_F(DesktopWindowLifetimeTest,
+       ThePlayerTakesTheThemeSettingsWhileTheWindowShowsTheTheme) {
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  const auto config = [this] {
+    return internal::DesktopWindowAccess::Driver(*window_).Config();
+  };
+  const auto switch_to = [this](std::string_view theme) {
+    ASSERT_FALSE(player_->settings().Set("ui.theme.id", std::string(theme)));
+    for (int frame = 0; frame < 3; ++frame) {
+      RunPendingTasks();
+      static_cast<void>(window_->RenderFrame());
+    }
+    RunPendingTasks();
+  };
+  EXPECT_EQ(config().progress_wake, umbra::ui::ProgressWake::kHover);
+  EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kAwake);
+  EXPECT_EQ(config().controls_idle, umbra::ui::IdleMode::kHidden);
+
+  switch_to("cat.lux.theme.edge");
+  EXPECT_EQ(config().progress_rest, umbra::ui::ProgressRest::kLine);
+  EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kNever);
+  EXPECT_EQ(config().controls_idle, umbra::ui::IdleMode::kProgress);
+  EXPECT_EQ(config().time_mode, umbra::ui::TimeMode::kRemaining);
+
+  EXPECT_EQ(DesktopWindow::Create(*player_), nullptr);
+  RunPendingTasks();
+  EXPECT_EQ(
+      umbra::player::internal::SettingsAccess::Snapshot(player_->settings())
+          .Get(umbra::settings::kUiProgressRest),
+      umbra::settings::UiProgressRest::kLine);
+
+  ASSERT_FALSE(
+      player_->settings().Set("ui.progress.knob", std::string("awake")));
+  RunPendingTasks();
+  EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kAwake);
+
+  switch_to("cat.lux.theme.classic");
+  EXPECT_EQ(config().progress_rest, umbra::ui::ProgressRest::kBuffered);
+  EXPECT_EQ(config().controls_idle, umbra::ui::IdleMode::kHidden);
+
+  switch_to("cat.lux.theme.edge");
+  window_.reset();
+  RunPendingTasks();
+  const auto snapshot =
+      umbra::player::internal::SettingsAccess::Snapshot(player_->settings());
+  EXPECT_EQ(snapshot.Get(umbra::settings::kUiProgressRest),
+            umbra::settings::UiProgressRest::kBuffered);
+  EXPECT_EQ(snapshot.Get(umbra::settings::kUiProgressKnob),
+            umbra::settings::UiProgressKnob::kAwake);
+  EXPECT_EQ(snapshot.Get(umbra::settings::kUiControlsIdle),
+            umbra::settings::UiControlsIdle::kHidden);
 }
 
 SDL_Event MouseButton(SDL_EventType type, float x, float y) {
@@ -812,6 +1046,16 @@ class DesktopWindowSeekTest : public umbra::player::test::PlayerFixture {
     return Driver().TakeSnapshot()->seek_bar.playhead.position_us;
   }
 
+  penumbra::VideoFill SinkFill() {
+    if (Fake() == nullptr) {
+      ADD_FAILURE() << "the player has no port player";
+      return {};
+    }
+    return Fake()->DisplayUpdates().empty()
+               ? Fake()->Config().display.fill
+               : Fake()->DisplayUpdates().back().fill;
+  }
+
   penumbra::MediaTime LastSeek() {
     if (Fake()->Seeks().empty()) {
       ADD_FAILURE() << "the player issued no seek";
@@ -948,6 +1192,101 @@ TEST_F(DesktopWindowMacCaptionTest, PlatformChangesRestyleTheActiveCue) {
   EXPECT_TRUE(desktop_port_->SetCaptionPreferencesObserver(nullptr).ok());
 }
 #endif
+
+penumbra::VideoColour TokenColour(const umbra::theme::ThemeFeed& feed,
+                                  std::string_view token) {
+  const auto found = feed.SrgbColours().find(token);
+  if (found == feed.SrgbColours().end()) {
+    ADD_FAILURE() << "the theme has no colour token " << token;
+    return {};
+  }
+  const auto channel = [](double value) {
+    return static_cast<std::uint8_t>(std::lround(value * 255.0));
+  };
+  return {.red = channel(found->second.red),
+          .green = channel(found->second.green),
+          .blue = channel(found->second.blue),
+          .alpha = channel(found->second.alpha)};
+}
+
+TEST_F(DesktopWindowSeekTest, TheLetterboxTakesTheColourOfAThemeToken) {
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set(
+        "ui.video.fill.color", std::string("{color.control.foreground}")));
+  });
+  Prepare();
+
+  const penumbra::VideoColour expected =
+      TokenColour(*testing::DefaultTheme().feed, "color.control.foreground");
+  ASSERT_NE(expected, penumbra::VideoColour{});
+  EXPECT_EQ(SinkFill().colour, expected);
+
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set("ui.theme.id",
+                                         std::string("cat.lux.theme.edge")));
+    ASSERT_FALSE(player_->settings().Set(
+        "ui.theme.options", std::vector<std::string>{"accent=amber"}));
+    ASSERT_FALSE(player_->settings().Set("ui.video.fill.color",
+                                         std::string("{color.accent.played}")));
+  });
+  Dispatch();
+  Frame();
+
+  const absl::StatusOr<DesktopTheme> edge = OpenDesktopTheme(ThemeRequest{
+      .id = "cat.lux.theme.edge", .options = {"accent=amber"}, .layout = {}});
+  ASSERT_TRUE(edge.ok()) << edge.status();
+  const penumbra::VideoColour amber =
+      TokenColour(*edge->feed, "color.accent.played");
+  ASSERT_NE(amber, expected);
+  EXPECT_EQ(SinkFill().colour, amber);
+}
+
+TEST_F(DesktopWindowSeekTest, ANewThemeSharesItsFilterStacks) {
+  Prepare();
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("ui.video.fill.mode", std::string("ambient")));
+    ASSERT_FALSE(player_->settings().Set("ui.video.fill.filter",
+                                         std::string("ambient")));
+  });
+  Frame();
+  EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kSolid);
+
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set("ui.theme.id",
+                                         std::string("cat.lux.theme.edge")));
+  });
+  Dispatch();
+  Frame();
+
+  const absl::StatusOr<DesktopTheme> edge = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.edge", .options = {}, .layout = {}});
+  ASSERT_TRUE(edge.ok()) << edge.status();
+  const auto stack = edge->feed->AmbientFilters().find("ambient");
+  ASSERT_NE(stack, edge->feed->AmbientFilters().end());
+  EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kAmbient);
+  EXPECT_EQ(SinkFill().filter, stack->second);
+}
+
+TEST_F(DesktopWindowSeekTest, ReducedMotionMakesAmbientFillSolid) {
+  Prepare();
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("ui.motion.reduce", std::string("never")));
+    ASSERT_FALSE(
+        player_->settings().Set("ui.video.fill.mode", std::string("ambient")));
+  });
+  Frame();
+  EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kAmbient);
+
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("ui.motion.reduce", std::string("always")));
+  });
+  Dispatch();
+  Frame();
+  EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kSolid);
+}
 
 TEST_F(DesktopWindowSeekTest, ASeekBarClickFollowsTheDefaultSeekMode) {
   Prepare();

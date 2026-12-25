@@ -41,7 +41,8 @@ A sample buffer holds one sample. Its timing entry carries the duration, present
 - **Zero copy.** The block buffer points at the memory of the `SharedBytes` and keeps a reference to it until Core
   Media releases the block. Core Media treats the block as writable, so the bytes must stay read-only. This holds
   while samples are clear; an encrypted sample is refused with `Unimplemented`, and FairPlay support in M9 has to
-  decide where decryption output lands.
+  decide where decryption output lands. How the key attaches to a buffer is
+  assessed in [content keys and `CMReadySampleBuffer`](../research/cmreadysamplebuffer-migration.md).
 - **Length-prefixed units.** H.264 and HEVC samples must be length-prefixed with the length size that the codec
   record declares. Samples that arrive in Annex B form (`NalUnitFraming::kAnnexB`) are converted to that form in a
   copy. Start codes of three or four bytes and trailing zero bytes are handled. A sample without a start code is
