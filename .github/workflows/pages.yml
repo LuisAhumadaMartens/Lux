@@ -87,11 +87,12 @@ jobs:
         run: |
           source "$EMSDK/emsdk_env.sh"
           cmake --preset wasm-release
-          cmake --build --preset wasm-release --target lux_web_bindings
+          cmake --build --preset wasm-release --target lux_web_bindings lux_theme_check
       - name: Collect the engine files
         run: |
           mkdir -p "$RUNNER_TEMP/engine"
           cp src/build/wasm-release/web/lux_web_bindings.{mjs,wasm,wasm.map} "$RUNNER_TEMP/engine/"
+          cp src/build/wasm-release/web/lux_theme_check.{mjs,wasm} "$RUNNER_TEMP/engine/"
       - name: Upload the engine
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -224,7 +225,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg
           python3 ../av_sync/generate_demo.py "$RUNNER_TEMP/demo/media/av-markers"
       - name: Build the design token playground
-        run: node playground/build.mjs --output "$RUNNER_TEMP/playground"
+        run: |
+          args=(--output "$RUNNER_TEMP/playground")
+          if [[ "$INCLUDE_ENGINE" == "true" ]]; then
+            args+=(--checker "$RUNNER_TEMP/engine")
+          fi
+          node playground/build.mjs "${args[@]}"
       - name: Download the conformance dashboard
         if: env.INCLUDE_DASHBOARD == 'true' && needs.dashboard.outputs.found == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333

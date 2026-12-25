@@ -1,5 +1,6 @@
 #include "penumbra/desktop/video/video_sink.h"
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -17,6 +18,14 @@
 #include "penumbra/interface/stream_info.h"
 
 namespace penumbra::desktop {
+namespace {
+
+uint64_t NextSource() {
+  static std::atomic<uint64_t> next{1};
+  return next.fetch_add(1, std::memory_order_relaxed);
+}
+
+}
 
 DesktopVideoSink::DesktopVideoSink(
     std::shared_ptr<Presenter> presenter,
@@ -25,7 +34,8 @@ DesktopVideoSink::DesktopVideoSink(
     : presenter_(std::move(presenter)),
       paths_(paths != nullptr ? std::move(paths)
                               : std::make_shared<SurfacePathTally>()),
-      observer_(std::move(observer)) {
+      observer_(std::move(observer)),
+      source_(NextSource()) {
   if (presenter_ != nullptr) {
     capabilities_ = presenter_->Capabilities();
   }
@@ -136,6 +146,7 @@ absl::Status DesktopVideoSink::RunFrame(MediaTime media_time) {
   request.tone_mapping = tone_mapping_;
   request.fit = fit_;
   request.fill = fill_;
+  request.source = source_;
   if (!due.has_value()) {
     return presenter_->Present(request);
   }

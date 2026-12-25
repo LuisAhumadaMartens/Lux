@@ -228,7 +228,7 @@ foreach(_variant IN ITEMS master master-invalid)
     LABELS "cli_integration")
 endforeach()
 
-foreach(_container IN ITEMS ts fmp4)
+foreach(_container IN ITEMS ts ts-late fmp4)
   add_test(NAME lux_cli_headless_hls_paced_${_container}
     COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/cli_http_integration_test.py"

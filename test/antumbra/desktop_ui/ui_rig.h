@@ -20,6 +20,7 @@
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/stream_info.h"
 #include "test_frames.h"
+#include "theme_fixture.h"
 #include "umbra/ui/types.h"
 
 namespace lux::desktop_ui::testing {
@@ -110,7 +111,11 @@ class UiGpuTest : public ::testing::TestWithParam<
     presenter_options.logical_size = penumbra::desktop::PixelSize{
         .width = kLogicalWidth, .height = kLogicalHeight};
     presenter_options.pixel_density = options.density;
-    auto rig = std::make_unique<Rig>(MakeBackdrop(), options.config);
+    umbra::ui::UiConfig config = options.config;
+    if (config.theme_layout == nullptr) {
+      config.theme_layout = DefaultTheme().layout;
+    }
+    auto rig = std::make_unique<Rig>(MakeBackdrop(), config);
     rig->presenter = CreatePresenter(presenter_options);
     if (rig->presenter == nullptr) {
       return nullptr;
