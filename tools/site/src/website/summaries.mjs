@@ -59,6 +59,22 @@ export const summaries = {
     "Antes de actualizar Lux, revisa los cambios de versión, las funciones obsoletas y sus alternativas. Prueba la integración con la nueva versión antes de publicarla.",
     "Abans d’actualitzar Lux, revisa els canvis de versió, les funcions obsoletes i les alternatives. Prova la integració amb la nova versió abans de publicar-la."
   ],
+  "av-sync-capture": [
+    "Mide la sincronía entre imagen y sonido grabando con un iPhone en cámara lenta un video con destellos y pitidos. La guía explica cómo grabar la reproducción y analizar la captura.",
+    "Mesura la sincronia entre imatge i so enregistrant amb un iPhone a càmera lenta un vídeo amb flaixos i xiulets. La guia explica com enregistrar la reproducció i analitzar la captura."
+  ],
+  "ima-ads-web": [
+    "Conecta una página al SDK de IMA para HTML5 y muestra anuncios insertados en el dispositivo. IMA solicita la etiqueta, reproduce los anuncios y avisa con eventos; la guía explica cómo coordinarlos con el contenido.",
+    "Connecta una pàgina a l’SDK d’IMA per a HTML5 i mostra anuncis inserits al dispositiu. IMA sol·licita l’etiqueta, reprodueix els anuncis i avisa amb esdeveniments; la guia explica com coordinar-los amb el contingut."
+  ],
+  "theme-icons": [
+    "Un diseño del reproductor puede reemplazar el dibujo de cada control de Lux. La guía explica qué íconos se pueden cambiar, qué SVG se acepta y cómo toma su color cada ícono.",
+    "Un tema del reproductor pot substituir el dibuix de cada control de Lux. La guia explica quines icones es poden canviar, quin SVG s’accepta i com pren el color cada icona."
+  ],
+  "theme-fonts": [
+    "Un diseño del reproductor puede incluir las fuentes del texto de la interfaz. La guía explica en qué orden se prueban las fuentes, cómo se declara cada una y qué reglas debe cumplir.",
+    "Un tema del reproductor pot incloure els tipus de lletra del text de la interfície. La guia explica en quin ordre es proven, com es declara cadascun i quines regles ha de complir."
+  ],
   "animating-a-theme": [
     "Un diseño del reproductor se anima con fotogramas clave descritos en theme.json, sin scripts ni efectos predefinidos. La guía explica los momentos que se pueden animar, como mostrar los controles o pausar, y cómo se combinan. El motor de diseños todavía no existe, así que la guía describe el formato previsto.",
     "Un tema del reproductor s’anima amb fotogrames clau descrits a theme.json, sense scripts ni efectes predefinits. La guia explica els moments que es poden animar, com mostrar els controls o posar en pausa, i com es combinen. El motor de temes encara no existeix, de manera que la guia descriu el format previst."

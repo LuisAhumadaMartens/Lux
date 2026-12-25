@@ -18,13 +18,14 @@ export const groups = [
     ["hdr", "HDR and colour"], ["network-protocols", "Network protocols"]
   ]],
   ["Ads and protection", [
-    ["ads", "Ads"], ["ima-dai-web", "IMA DAI on the web"], ["drm", "DRM"]
+    ["ads", "Ads"], ["ima-ads-web", "IMA ads on the web"], ["ima-dai-web", "IMA DAI on the web"], ["drm", "DRM"]
   ]],
   ["Player themes", [
-    ["animating-a-theme", "Animating a theme"], ["signing-a-theme", "Signing a theme"]
+    ["theme-icons", "Theme icons"], ["theme-fonts", "Theme fonts"], ["animating-a-theme", "Animating a theme"],
+    ["signing-a-theme", "Signing a theme"]
   ]],
   ["Maintenance", [
-    ["performance", "Performance"], ["troubleshooting", "Troubleshooting"], ["versioning-and-migration", "Migration"]
+    ["performance", "Performance"], ["av-sync-capture", "A/V sync capture"], ["troubleshooting", "Troubleshooting"], ["versioning-and-migration", "Migration"]
   ]]
 ];
 
