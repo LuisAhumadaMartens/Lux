@@ -252,3 +252,7 @@ Cues in `wvtt` and `stpp` samples are placed by the period start and
 `presentationTimeOffset`, the same mapping as audio and video. A plain WebVTT
 or TTML segment starts where its media segment starts. A cue repeated in a
 later segment is stored once.
+
+Every `vttc` box of a `wvtt` sample becomes its own cue, in box order, in DASH
+and in fragmented MP4 alike. Boxes with the same text stay separate cues, and
+reading a sample again, after a seek for instance, adds no duplicate.
