@@ -247,7 +247,7 @@ names, and falls back to the default of each, with a logged warning, when a name
 
 ### Palette and gamut
 
-[ADR-0081](../adr/0081-composite-the-desktop-overlay-in-extended-srgb-and-let-each-target-offer-its-gamut.md) decides
+[ADR-0082](../adr/0082-composite-the-desktop-overlay-in-extended-srgb-and-let-each-target-offer-its-gamut.md) decides
 how the renderer chooses among a theme's sRGB, Display P3 and Rec. 2020 palettes. Both GPU paths composite in encoded
 sRGB, and a target that stores values outside 0 to 1 can show more than sRGB.
 

@@ -220,7 +220,7 @@ creates a fresh renderer, so the new source's first frame sends both atlases who
 ### Overlay gamut
 
 A vertex colour is an encoded sRGB value, and both presenters blend in that space
-([ADR-0081](../adr/0081-composite-the-desktop-overlay-in-extended-srgb-and-let-each-target-offer-its-gamut.md)). A
+([ADR-0082](../adr/0082-composite-the-desktop-overlay-in-extended-srgb-and-let-each-target-offer-its-gamut.md)). A
 colour outside sRGB has a channel below 0 or above 1, which only some targets can store. `OverlayTargetInfo::gamut`
 therefore tells the source the widest gamut the frame may use: the narrower of the display's gamut and what the
 target stores. `PresenterCapabilities::overlay_gamut` repeats the current value. A target clips what it cannot store,

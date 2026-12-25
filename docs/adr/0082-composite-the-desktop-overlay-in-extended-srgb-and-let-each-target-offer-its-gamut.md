@@ -1,4 +1,4 @@
-# 0081 — Composite the desktop overlay in extended sRGB and let each target offer its gamut
+# 0082 — Composite the desktop overlay in extended sRGB and let each target offer its gamut
 
 - **Status:** Accepted on merge
 - **Date:** 2026-12-25
