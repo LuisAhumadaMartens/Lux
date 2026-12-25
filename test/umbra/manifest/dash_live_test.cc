@@ -753,6 +753,7 @@ TEST(DashAvailabilityTest, AvailabilityTimeOffsetMakesSegmentsAvailableEarly) {
                          .availability_time_offset_infinite = false,
                          .dependency_ids = {},
                          .base_urls = {},
+                         .base_url_ids = {},
                          .supplemental_properties = {},
                          .resyncs = {}};
   set->tracks.front() = track;
@@ -1107,6 +1108,31 @@ TEST(DashTimeTemplateRefreshTest, DoesNotRenumberNumberAddressedTemplates) {
   EXPECT_FALSE(RefreshPresentation(*snapshot, std::move(*parsed)).ok());
 }
 
+TEST(DashTimeTemplateRefreshTest, AnEndingStreamKeepsIdentityUnderABaseUrl) {
+  std::string live_xml = SlidingTimelineMpd("$Time$.m4s", 0, 2, 2, 1);
+  live_xml.insert(live_xml.find('>') + 1,
+                  "<BaseURL>https://cdn.example/a/</BaseURL>");
+  std::string ended_xml = SlidingTimelineMpd("$Time$.m4s", 2, 2, 2, 1);
+  ended_xml.insert(ended_xml.find('>') + 1,
+                   "<BaseURL>https://cdn.example/b/</BaseURL>");
+  const std::string dynamic = "type='dynamic'";
+  ended_xml.replace(ended_xml.find(dynamic), dynamic.size(),
+                    "type='static' mediaPresentationDuration='PT8S'");
+  auto initial = ParseDashMpd(live_xml, "https://origin.example/live.mpd");
+  ASSERT_TRUE(initial.ok()) << initial.status();
+  auto snapshot = RefreshPresentation(nullptr, std::move(*initial));
+  ASSERT_TRUE(snapshot.ok()) << snapshot.status();
+  auto ended = ParseDashMpd(ended_xml, "https://origin.example/live.mpd");
+  ASSERT_TRUE(ended.ok()) << ended.status();
+  snapshot = RefreshPresentation(*snapshot, std::move(*ended));
+  ASSERT_TRUE(snapshot.ok()) << snapshot.status();
+  const SegmentIndex* index =
+      (*snapshot)->periods[0]->switching_sets[0]->tracks[0]->segments.Index();
+  ASSERT_NE(index, nullptr);
+  EXPECT_EQ(index->FirstSequenceNumber(), 2);
+  EXPECT_EQ(index->At(0).uri, "2.m4s");
+}
+
 TEST(DashTimeTemplateRefreshTest, RefresherPublishesSlidingWindow) {
   auto initial = ParseDashMpd(SlidingTimelineMpd("$Time$.m4s", 0, 2, 2, 1));
   ASSERT_TRUE(initial.ok()) << initial.status();
@@ -1348,7 +1374,7 @@ TEST(DashMpdRefresherTest, PreservesRelativeBaseUrlIdentityAcrossRedirect) {
   const SegmentIndex* initial_index =
       initial->periods[0]->switching_sets[0]->tracks[0]->segments.Index();
   ASSERT_NE(initial_index, nullptr);
-  EXPECT_EQ(initial_index->At(0).uri, "assets/0.m4s");
+  EXPECT_EQ(initial_index->At(0).uri, "0.m4s");
   base::TestTaskEnvironment environment;
   auto transport = std::make_shared<FakeHttpTransport>();
   std::optional<DashMpdRefreshUpdate> update;
@@ -1393,9 +1419,10 @@ TEST(DashMpdRefresherTest, PreservesRelativeBaseUrlIdentityAcrossRedirect) {
   const auto* extension = std::get_if<DashTrackExtension>(&track.extension);
   ASSERT_NE(extension, nullptr);
   ASSERT_EQ(extension->base_urls.size(), 1U);
-  EXPECT_EQ(extension->base_urls[0], "assets/");
+  EXPECT_EQ(extension->base_urls[0], "https://edge.test/new/assets/");
+  EXPECT_EQ(extension->base_url_ids, (std::vector<std::string>{"assets/"}));
   ASSERT_NE(track.segments.Index(), nullptr);
-  EXPECT_EQ(track.segments.Index()->At(0).uri, "assets/2.m4s");
+  EXPECT_EQ(track.segments.Index()->At(0).uri, "2.m4s");
   EXPECT_EQ(track.segments.Index()->FirstSequenceNumber(), 2);
   environment.FastForwardBy(absl::Seconds(1));
   ASSERT_EQ(transport->Requests().size(), 2U);

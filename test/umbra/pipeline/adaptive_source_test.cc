@@ -9021,6 +9021,7 @@ class LiveSimTransport final : public penumbra::HttpTransport {
       ++time_requests;
     } else if (request.url.ends_with(".mpd")) {
       bytes.assign(mpd_.begin(), mpd_.end());
+      script.final_url = mpd_final_url;
       ++manifest_requests;
     } else if (request.url.ends_with("init.mp4")) {
       bytes = init_;
@@ -9029,6 +9030,8 @@ class LiveSimTransport final : public penumbra::HttpTransport {
       const std::int64_t number = std::stoll(
           request.url.substr(slash + 1, request.url.size() - slash - 5));
       media_numbers.push_back(number);
+      const bool failing = !failing_path.empty() &&
+                           request.url.find(failing_path) != std::string::npos;
       const std::int64_t now_seconds = absl::ToUnixSeconds(true_now);
       const bool available = (number + 1) * segment_seconds_ <= now_seconds;
       const bool expired =
@@ -9036,12 +9039,15 @@ class LiveSimTransport final : public penumbra::HttpTransport {
       if (!available) {
         ++unavailable_requests;
       }
-      if (!available || expired) {
+      if (failing) {
+        script.status = 503;
+      } else if (!available || expired) {
         script.status = 404;
       } else {
         bytes = media_;
       }
     }
+    urls.push_back(request.url);
     if (!bytes.empty()) {
       script.chunks.push_back(
           {.data = penumbra::SharedBytes::Adopt(std::move(bytes)),
@@ -9062,6 +9068,9 @@ class LiveSimTransport final : public penumbra::HttpTransport {
   absl::Time true_now;
   std::vector<std::int64_t> media_numbers;
   std::vector<std::string> time_urls;
+  std::vector<std::string> urls;
+  std::string mpd_final_url;
+  std::string failing_path;
   int unavailable_requests = 0;
   int manifest_requests = 0;
   int time_requests = 0;
@@ -9275,6 +9284,109 @@ TEST(AdaptiveSourceTest, LiveMultiPeriodDashPlaysAcrossThePeriodBoundary) {
     runner->PostTask([&] { source->Close(); });
     environment.RunUntilIdle();
   }
+}
+
+struct LiveBaseUrlRun {
+  std::vector<std::string> segment_urls;
+  int manifest_requests = 0;
+  bool failed = false;
+};
+
+LiveBaseUrlRun RunLiveWithBaseUrls(std::string_view base_urls,
+                                   const std::string& failing_path) {
+  const std::string manifest_url = "https://origin.example/live/stream.mpd";
+  std::string mpd = LivesimTestpicMpd();
+  mpd.insert(mpd.find("<Period"), base_urls);
+  const auto fixture = ReadFixture("fragmented_sidx.mp4");
+  const std::array<uint8_t, 4> moof = {'m', 'o', 'o', 'f'};
+  const auto box = std::ranges::search(fixture, moof).begin();
+  EXPECT_NE(box, fixture.end());
+  const auto media_begin = box - 4;
+  auto parsed = manifest::ParseDashMpd(mpd, manifest_url);
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  if (!parsed.ok()) {
+    return {.segment_urls = {}, .manifest_requests = 0, .failed = true};
+  }
+  base::TestTaskEnvironment environment;
+  auto config = MakeConfig(environment);
+  config.manifest_url = manifest_url;
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(*parsed));
+  config.recovery.backoff.max_attempts = 0;
+  auto transport = std::make_shared<LiveSimTransport>(
+      mpd, std::vector<uint8_t>(fixture.begin(), media_begin),
+      std::vector<uint8_t>(media_begin, fixture.end()), 2);
+  transport->true_now = absl::FromUnixSeconds(1'700'000'001);
+  transport->mpd_final_url = "https://edge.example/moved/stream.mpd";
+  transport->failing_path = failing_path;
+  config.wall_clock = [&transport] { return transport->true_now; };
+  config.transport = transport;
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  EXPECT_TRUE(created.ok()) << created.status();
+  if (!created.ok()) {
+    return {.segment_urls = {}, .manifest_requests = 0, .failed = true};
+  }
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  runner->PostTask([&] { source->Open(sink); });
+  for (int step = 0; step < 8; ++step) {
+    for (int pump = 0; pump < 4; ++pump) {
+      transport->inner.Pump();
+      environment.RunUntilIdle();
+    }
+    transport->true_now += absl::Seconds(2);
+    environment.FastForwardBy(absl::Seconds(2));
+  }
+  LiveBaseUrlRun run{.segment_urls = {},
+                     .manifest_requests = transport->manifest_requests,
+                     .failed = sink->error.has_value()};
+  for (const std::string& url : transport->urls) {
+    if (url.ends_with(".m4s") || url.ends_with("init.mp4")) {
+      run.segment_urls.push_back(url);
+    }
+  }
+  runner->PostTask([&] { source->Close(); });
+  environment.RunUntilIdle();
+  return run;
+}
+
+std::vector<std::string> Prefixes(const std::vector<std::string>& urls) {
+  std::vector<std::string> prefixes;
+  for (const std::string& url : urls) {
+    std::string prefix = url.substr(0, url.find("V300/"));
+    if (std::ranges::find(prefixes, prefix) == prefixes.end()) {
+      prefixes.push_back(std::move(prefix));
+    }
+  }
+  return prefixes;
+}
+
+TEST(AdaptiveSourceTest, LiveDashRelativeBaseUrlFollowsTheFetchedManifest) {
+  const LiveBaseUrlRun run =
+      RunLiveWithBaseUrls("<BaseURL>media/</BaseURL>", "");
+  EXPECT_FALSE(run.failed);
+  EXPECT_GE(run.manifest_requests, 2);
+  EXPECT_EQ(Prefixes(run.segment_urls),
+            (std::vector<std::string>{"https://origin.example/live/media/",
+                                      "https://edge.example/moved/media/"}));
+  ASSERT_FALSE(run.segment_urls.empty());
+  EXPECT_TRUE(
+      run.segment_urls.back().starts_with("https://edge.example/moved/media/"));
+}
+
+TEST(AdaptiveSourceTest, LiveDashKeepsTheFailedBaseUrlOutAcrossARefresh) {
+  const LiveBaseUrlRun run = RunLiveWithBaseUrls(
+      "<BaseURL>first/</BaseURL><BaseURL>second/</BaseURL>", "/first/");
+  EXPECT_FALSE(run.failed);
+  EXPECT_GE(run.manifest_requests, 2);
+  EXPECT_EQ(Prefixes(run.segment_urls),
+            (std::vector<std::string>{"https://origin.example/live/first/",
+                                      "https://origin.example/live/second/",
+                                      "https://edge.example/moved/second/"}));
+  ASSERT_FALSE(run.segment_urls.empty());
+  EXPECT_TRUE(run.segment_urls.back().starts_with(
+      "https://edge.example/moved/second/"));
 }
 
 TEST(AdaptiveSourceTest, LivesimTestpicPublishesTheSlidingTimeShiftWindow) {
