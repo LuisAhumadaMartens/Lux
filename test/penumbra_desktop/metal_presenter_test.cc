@@ -141,6 +141,24 @@ TEST(MetalPresenterTest, DescribesItself) {
   EXPECT_FALSE(presenter->CurrentRefreshRate().is_known());
 }
 
+TEST(MetalPresenterTest, AddsUpTheGpuTimeOfCompletedPresentations) {
+  const std::unique_ptr<MetalPresenter> presenter = CreateMetal();
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "Metal is unavailable";
+  }
+  EXPECT_EQ(presenter->CompletedGpuTimeNs(), 0);
+  const TestFrame frame = MakeSolidFrame(PixelFormat::kNv12, 64, 64, 128);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  presenter->WaitIdle();
+  const int64_t first = presenter->CompletedGpuTimeNs();
+  EXPECT_GT(first, 0);
+  ASSERT_TRUE(presenter->Present(request).ok());
+  presenter->WaitIdle();
+  EXPECT_GT(presenter->CompletedGpuTimeNs(), first);
+}
+
 TEST(MetalPresenterTest, RejectsAnEmptyOffscreenTarget) {
   MetalPresenterOptions options;
   options.offscreen_logical_size = testing::Size(0, 10);
