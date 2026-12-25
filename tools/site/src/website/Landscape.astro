@@ -1,0 +1,51 @@
+---
+const noise = (n) => Math.sin(n*237.13)**2;
+const trees = Array.from({length:78},(_,i)=>{
+  const x = i*16+noise(i)*12;
+  const edge = Math.max(0,(Math.abs(x-650)-285)/340);
+  const size = edge*(0.4+noise(i+8)*1.7);
+  return {x,y:700-235*edge,size};
+}).filter(tree=>tree.size>0);
+---
+<svg viewBox="0 0 1200 675" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-label={Astro.props.lang==="es" ? "Atardecer en un lago alpino" : Astro.props.lang==="ca" ? "Posta de sol en un llac alpí" : "A sunset over an alpine lake"} role="img">
+  <defs>
+    <linearGradient id="sky" x2="0%" y2="100%">
+      <stop stop-color="#081948"/><stop offset=".39" stop-color="#4b6ae4"/>
+      <stop offset=".68" stop-color="#bd99ec"/><stop offset=".88" stop-color="#ffb7a0"/><stop offset="1" stop-color="#ffdfae"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0%" y2="100%"><stop stop-color="#dbb6ea"/><stop offset=".2" stop-color="#647cde"/><stop offset="1" stop-color="#081a4d"/></linearGradient>
+    <radialGradient id="glow"><stop stop-color="#fff1c1"/><stop offset=".32" stop-color="#ffad7b" stop-opacity=".74"/><stop offset="1" stop-color="#f372a2" stop-opacity="0"/></radialGradient>
+    <path id="fir" d="M0 0 -2 -14 -17 -10 -7 -22 -14 -20 -5 -32 -12 -30 -4 -43 -8 -41 0 -64 8 -41 4 -43 12 -30 5 -32 14 -20 7 -22 17 -10 2 -14Z"/>
+    <path id="bird" d="M-15 -4 Q-6 -5 0 1 Q5 -6 16 -7 Q5 -4 0 5 Q-5 -2 -15 -4"/>
+  </defs>
+  <g id="scene">
+  <rect width="1200" height="429" fill="url(#sky)"/>
+  <g fill="white" opacity=".7">
+    {Array.from({length:87},(_,i)=><circle cx={noise(i+11)*1200} cy={noise(i*2+3)*190} r={noise(i)*1.45+.35}/>)}
+  </g>
+  <g id="sunset"><circle cx="823" cy="254" r="316" fill="url(#glow)"/><circle cx="823" cy="254" r="63" fill="#fff3cf"/></g>
+  <g id="cloud" fill="#ffd2cb" opacity=".32">
+    <path d="M550 194 753 173 846 179 1030 167 831 193Z M740 211 945 197 1110 207Z M165 140 290 119 431 129 525 122 334 146Z"/>
+  </g>
+  <path fill="#927ccd" d="M0 320 163 216 289 269 395 214 547 322 623 281 685 318 741 303 819 334 937 268 1034 317 1200 207V430H0Z"/>
+  <path fill="#6269cd" d="M0 236 124 166 225 243 290 216 459 336 528 309 654 383 770 358 815 373 932 323 1054 202 1200 298V430H0Z"/>
+  <path fill="#3c53ad" d="M0 141 122 247 246 139 339 252 385 236 482 329 589 375 712 420H0Z"/>
+  <path fill="#9db3fd" d="M122 247 246 139 339 252 255 197 228 225 224 194Z"/>
+  <path fill="#253e98" d="M246 139 339 252 385 236 482 329 589 375 439 351 355 315 280 275Z"/>
+  <path fill="#394da6" d="M752 423 879 381 1000 265 1061 280 1200 130V428Z"/>
+  <path fill="#222e80" d="M898 423 1042 328 1091 325 1200 214V428Z"/>
+  <path fill="#142968" d="M0 218 72 246 145 304 244 317 319 366 398 380 561 428H0Z"/>
+  <path fill="#10225a" d="M1200 284 1083 336 975 392 863 428H1200Z"/>
+  <rect y="427" width="1200" height="248" fill="url(#lake)"/>
+  <g id="reflection" fill="#ffdfa9">
+    {Array.from({length:32},(_,i)=><rect x={770+noise(i)*79} y={428+i**1.42} width={12+noise(i+5)*74} height={1+i%3} opacity={.78-i*.019}/>)}
+  </g>
+  <path d="M0 428H573L421 448 493 451 0 485Z M1200 424H850L986 442 931 447 1200 478Z" fill="#273c91"/>
+  <path d="M0 307 168 391 258 401 354 449 475 471 306 483 409 499 0 555Z M1200 367 959 455 1083 470 887 509 1200 553Z" fill="#0b2051"/>
+  <g id="birds" fill="#243675"><use href="#bird" x="686" y="207"/><use href="#bird" transform="translate(726 184) scale(.72)"/><use href="#bird" transform="translate(738 217) scale(.54)"/></g>
+  <g fill="#071431">
+    <path d="M0 393 110 477 213 516 348 615 562 675H0Z M1200 469 1040 549 924 639 743 675H1200Z"/>
+    {trees.map(({x,y,size})=><use href="#fir" transform={`translate(${x} ${y}) scale(${size})`}/>)}
+  </g>
+  </g>
+</svg>

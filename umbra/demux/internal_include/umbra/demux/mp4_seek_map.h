@@ -55,9 +55,14 @@ class IndexedSeekMap final : public SeekMap {
  public:
   IndexedSeekMap(std::vector<IndexedSeekPoint> points,
                  penumbra::TimeDelta duration)
+      : IndexedSeekMap(std::make_shared<const std::vector<IndexedSeekPoint>>(
+                           std::move(points)),
+                       duration) {}
+  IndexedSeekMap(std::shared_ptr<const std::vector<IndexedSeekPoint>> points,
+                 penumbra::TimeDelta duration)
       : points_(std::move(points)), duration_(duration) {}
 
-  [[nodiscard]] bool IsSeekable() const override { return !points_.empty(); }
+  [[nodiscard]] bool IsSeekable() const override { return !points_->empty(); }
   [[nodiscard]] penumbra::TimeDelta Duration() const override {
     return duration_;
   }
@@ -67,7 +72,7 @@ class IndexedSeekMap final : public SeekMap {
       penumbra::MediaTime target, bool nearest) const override;
 
  private:
-  std::vector<IndexedSeekPoint> points_;
+  std::shared_ptr<const std::vector<IndexedSeekPoint>> points_;
   penumbra::TimeDelta duration_;
 };
 

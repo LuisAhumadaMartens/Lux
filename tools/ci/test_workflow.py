@@ -540,9 +540,8 @@ class WorkflowTest(unittest.TestCase):
         steps = {step["name"]: step for step in jobs["tokens"]["steps"]}
         self.assertRegex(steps["Set up the pinned Node.js"]["with"]["node-version"],
                          r"^\d+\.\d+\.\d+$")
-        self.assertIn("JAVA_HOME=${JAVA_HOME_21_X64:?}", steps["Select the runner's JDK 21"]["run"])
-        self.assertFalse([step for step in jobs["tokens"]["steps"]
-                          if step.get("uses", "").startswith("actions/setup-java@")])
+        self.assertRegex(steps["Set up the pinned JDK"]["with"]["java-version"],
+                         r"^\d+\.\d+\.\d+\+\d+$")
         kotlin = steps["Install the pinned Kotlin compiler"]
         self.assertRegex(kotlin["env"]["KOTLIN_VERSION"], r"^\d+\.\d+\.\d+$")
         self.assertRegex(kotlin["env"]["KOTLIN_SHA256"], r"^[0-9a-f]{64}$")
@@ -1305,6 +1304,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
         self.assertEqual(cancel["run"], "python3 tools/ci/cancel_runs.py pull-request")
         self.assertEqual(cancel["env"]["HEAD_REF"], "${{ github.event.pull_request.head.ref }}")
         self.assertEqual(cancel["env"]["HEAD_SHA"], "${{ github.event.pull_request.head.sha }}")
+        self.assertEqual(cancel["env"]["CLOSED_AT"], "${{ github.event.pull_request.closed_at }}")
         self.assertNotIn("github.event.pull_request.head.ref", cancel["run"])
 
     def test_scheduled_runs_skip_commits_a_push_run_already_covers(self):
