@@ -5,3 +5,4 @@ target_include_directories(penumbra_web_mse PUBLIC
 target_link_libraries(penumbra_web_mse
   PUBLIC penumbra::interface absl::status absl::statusor absl::time)
 lux_target_options(penumbra_web_mse)
+lux_disable_exceptions(penumbra_web_mse)
