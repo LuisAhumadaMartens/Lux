@@ -409,11 +409,14 @@ class Packer {
     layout_.combined_time =
         !HasItem(regions, umbra::theme::LayoutItemKind::kTimePrimary) ||
         !HasItem(regions, umbra::theme::LayoutItemKind::kTimeSecondary);
-    const RegionPlan top = Plan(regions, "top");
-    const RegionPlan centre = Plan(regions, "centre");
+    RegionPlan top = Plan(regions, "top");
+    RegionPlan centre = Plan(regions, "centre");
     RegionPlan bottom = Plan(regions, "bottom");
     RegionPlan edge = Plan(regions, "edge");
     PlaceAdBand(bottom.rows.empty() && !edge.rows.empty() ? edge : bottom);
+    for (RegionPlan* region : {&top, &centre, &bottom, &edge}) {
+      Wrap(*region);
+    }
     PlaceRegions(top, centre, bottom, edge);
     PlaceContentElements(layout_, *input_, *style_, layout_.band.height);
     layout_.menu = PlaceMenu(*input_, layout_);
@@ -609,7 +612,8 @@ class Packer {
     const float height = input_->viewport.height;
     const float edge_height = RowsHeight(edge);
     const float bottom_height = PaddedHeight(bottom);
-    const float bottom_y = height - edge_height - bottom_height;
+    const float bottom_y =
+        std::max(height - edge_height - bottom_height, -style_->small);
     layout_.band = Rect{0, bottom_y, width, bottom_height + edge_height};
     PlaceAdElements(layout_, *input_, *style_, metrics_, style_->medium,
                     style_->target);
@@ -636,29 +640,100 @@ class Packer {
     PlaceRows(edge, height - edge_height, false, true);
   }
 
-  static void DropFirst(std::vector<Element>& elements, auto predicate) {
-    const auto found = std::ranges::find_if(elements, predicate);
-    if (found != elements.end()) {
-      elements.erase(found);
+  [[nodiscard]] float RowWidth(const RowPlan& row) const {
+    const float gap = style_->tight;
+    float width = Total(row.start, gap);
+    if (!row.end.empty()) {
+      width += Total(row.end, gap) + gap;
     }
+    if (row.flex.has_value()) {
+      width += row.flex->width + gap;
+    }
+    return width;
   }
 
-  void Fit(std::vector<Element>& elements, float budget) const {
-    const float gap = style_->tight;
-    if (Total(elements, gap) > budget) {
-      DropFirst(elements, [](const Element& element) {
-        return element.control != nullptr &&
-               element.control->kind == ControlKind::kSlider;
-      });
+  [[nodiscard]] bool Shrink(RowPlan& row, float budget) const {
+    RowPlan narrowed = row;
+    float excess = RowWidth(narrowed) - budget;
+    for (std::vector<Element>* side : {&narrowed.start, &narrowed.end}) {
+      for (Element& element : *side) {
+        if (excess > 0 && element.control != nullptr &&
+            element.control->kind == ControlKind::kSlider) {
+          const float cut = std::min(excess, element.width - style_->target);
+          element.width -= cut;
+          excess -= cut;
+        }
+      }
     }
-    if (Total(elements, gap) > budget) {
-      DropFirst(elements, [](const Element& element) {
+    if (excess > 0) {
+      return false;
+    }
+    row = std::move(narrowed);
+    return true;
+  }
+
+  void WrapControls(const RowPlan& row, float budget,
+                    std::vector<RowPlan>& lines) const {
+    RowPlan line;
+    line.split = row.split;
+    const auto add = [&](std::vector<Element> RowPlan::* side,
+                         const Element& element) {
+      RowPlan longer = line;
+      (longer.*side).push_back(element);
+      if (Shrink(longer, budget) || (line.start.empty() && line.end.empty())) {
+        line = std::move(longer);
+        return;
+      }
+      lines.push_back(std::move(line));
+      line = RowPlan{};
+      line.split = row.split;
+      (line.*side).push_back(element);
+    };
+    for (const Element& element : row.start) {
+      add(&RowPlan::start, element);
+    }
+    for (const Element& element : row.end) {
+      add(&RowPlan::end, element);
+    }
+    lines.push_back(std::move(line));
+  }
+
+  void WrapRow(RowPlan row, float budget, std::vector<RowPlan>& lines) const {
+    const bool alone = row.start.empty() && row.end.empty();
+    if (alone || Shrink(row, budget)) {
+      lines.push_back(std::move(row));
+      return;
+    }
+    if (row.flex.has_value()) {
+      RowPlan progress;
+      progress.flex = row.flex;
+      progress.split = true;
+      lines.push_back(std::move(progress));
+      row.flex.reset();
+      if (Shrink(row, budget)) {
+        lines.push_back(std::move(row));
+        return;
+      }
+    }
+    for (std::vector<Element>* side : {&row.end, &row.start}) {
+      const auto removed = std::erase_if(*side, [](const Element& element) {
         return element.kind == ElementKind::kTime;
       });
+      if (removed > 0 && Shrink(row, budget)) {
+        lines.push_back(std::move(row));
+        return;
+      }
     }
-    while (!elements.empty() && Total(elements, gap) > budget) {
-      elements.pop_back();
+    WrapControls(row, budget, lines);
+  }
+
+  void Wrap(RegionPlan& region) const {
+    const float budget = input_->viewport.width - (2 * style_->medium);
+    std::vector<RowPlan> lines;
+    for (RowPlan& row : region.rows) {
+      WrapRow(std::move(row), budget, lines);
     }
+    region.rows = std::move(lines);
   }
 
   void PlaceElement(const Element& element, const Rect& hit) {
@@ -700,15 +775,9 @@ class Packer {
     const float pad = flush && seek_only ? 0.0F : style_->medium;
     const float gap = style_->tight;
     const float right = row.width - pad;
-    std::vector<Element> start = plan.start;
-    std::vector<Element> end = plan.end;
-    const float flex_width =
-        plan.flex.has_value() ? plan.flex->width + gap : 0.0F;
-    if (plan.flex.has_value()) {
-      Fit(end, right - pad - flex_width);
-    }
+    const std::vector<Element>& start = plan.start;
+    const std::vector<Element>& end = plan.end;
     const float end_width = Total(end, gap);
-    Fit(start, right - end_width - gap - pad - flex_width);
     const float start_width = Total(start, gap);
     if (centred && !plan.split) {
       PlaceSide(start, row, (row.width - start_width) / 2);
