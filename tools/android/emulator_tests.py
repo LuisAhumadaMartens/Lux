@@ -15,6 +15,7 @@ SKIPPED = "skipped"
 AUXV_END = 0
 AUXV_PAGE_SIZE = 6
 DEVICE_LOST_STATUS = 3
+GTEST_FAILURE = re.compile(r"^\[  FAILED  \] ", re.MULTILINE)
 PROBE_TIMEOUT_SECONDS = 30
 READY_PROBE = "getprop sys.boot_completed; pidof adbd"
 RECOVERY_TIMEOUT_SECONDS = 300
@@ -225,6 +226,8 @@ def run_binaries(adb, before, binaries, libraries, report_directory, problems):
         pull_code, pull_output = adb.run("pull", remote_report, str(report_path))
         if pull_code != 0 or not report_path.exists():
             if adb.lost(before, output + pull_output):
+                if GTEST_FAILURE.search(output):
+                    problems.append(name)
                 raise DeviceLost(f"the device was lost while {name} ran (exit {code})")
             print(f"{name}: no test report was written (exit {code}); "
                   "the binary crashed or did not start")

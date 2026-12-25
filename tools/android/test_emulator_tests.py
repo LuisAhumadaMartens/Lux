@@ -372,6 +372,14 @@ class LostDeviceTest(unittest.TestCase):
         self.assertIn("had already failed", output)
         self.assertNotIn("::warning", output)
 
+    def test_a_failure_printed_before_the_device_is_lost_is_not_run_again(self):
+        adb = FakeAdb(shell_code=255, shell_output="[  FAILED  ] Suite.Fails (0 ms)\n",
+                      probes=[READY, OFFLINE])
+        code, output = self.native(adb)
+        self.assertEqual(code, 1)
+        self.assertIn("had already failed", output)
+        self.assertNotIn("::warning", output)
+
     def test_a_native_crash_on_a_reachable_device_is_a_test_failure(self):
         code, output = self.native(FakeAdb(shell_code=139, shell_output="Segmentation fault"))
         self.assertEqual(code, 1)

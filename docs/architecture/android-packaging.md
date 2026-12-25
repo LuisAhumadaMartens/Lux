@@ -198,8 +198,8 @@ guard:
   busy emulator the first `AudioTrack` of a freshly installed test package can be refused with `unknown uid`. Tests
   that play audio call `awaitAudioOutput` before they assert anything.
 - **Frames dropped by a slow consumer.** A surface may drop the frames that its consumer has not taken. The video
-  harness releases the next frame only after the `ImageReader` took the last one, so a busy emulator slows the test
-  down and loses no frame.
+  harness releases the next frame after the `ImageReader` took the last one, or after 500 ms if it has not, so a busy
+  emulator slows the test down and a frame that never arrives still fails the image count.
 
 To check that a failing test is reported, run the workflow by hand with `failure_drill` set:
 
