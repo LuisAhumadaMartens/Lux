@@ -64,17 +64,18 @@ uint64_t Version(const lux_ui_frame& frame, uint32_t section) {
   return versions[section];
 }
 
-penumbra::StreamConfig VideoStreamConfig() {
+penumbra::StreamConfig VideoStreamConfig(int32_t width = 640,
+                                         int32_t height = 360) {
   penumbra::StreamConfig stream;
   stream.info.track_id = 7;
   stream.info.codec = penumbra::CodecId::kH264;
   stream.info.codec_string = "avc1.64001f";
   stream.info.time_base = penumbra::Rational::Of(1, 1000);
   penumbra::VideoInfo video;
-  video.coded_width = 640;
-  video.coded_height = 360;
-  video.display_width = 640;
-  video.display_height = 360;
+  video.coded_width = width;
+  video.coded_height = height;
+  video.display_width = width;
+  video.display_height = height;
   stream.info.format = video;
   return stream;
 }
@@ -451,6 +452,8 @@ TEST_F(CApiUiTest, TheFirstFrameReportsEverySection) {
   size_t size = 0;
   EXPECT_EQ(lux_ui_read_section(ui, LUX_UI_SECTION_MODES, nullptr, &size),
             LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_ui_read_section(ui, LUX_UI_SECTION_SIZE, nullptr, &size),
+            LUX_STATUS_INVALID_ARGUMENT);
   lux_ui_frame small{};
   small.struct_size = kViewModelFrameSize - 1U;
   EXPECT_EQ(lux_ui_take_frame(ui, &small), LUX_STATUS_INVALID_ARGUMENT);
@@ -741,6 +744,152 @@ TEST_F(CApiUiTest, TheDefaultSeekModeSettingChoosesTheNextSeek) {
   ASSERT_EQ(lux_ui_dispatch(ui, &forward), LUX_STATUS_OK);
   SettlePlayback(ui);
   EXPECT_DOUBLE_EQ(CurrentTime(), 8.0);
+}
+
+void SetSetting(lux_handle player, std::string_view key,
+                std::string_view value) {
+  ASSERT_EQ(lux_settings_set(player, key.data(), key.size(), value.data(),
+                             value.size()),
+            LUX_STATUS_OK)
+      << key;
+}
+
+umbra::ui::PictureGeometry Picture(int32_t width, int32_t height,
+                                   uint64_t period) {
+  return umbra::ui::PictureGeometry{.display_width = width,
+                                    .display_height = height,
+                                    .sar_width = 1,
+                                    .sar_height = 1,
+                                    .rotation_degrees = 0,
+                                    .period = period};
+}
+
+TEST_F(CApiUiTest, TheSizeSectionReportsTheFixedRatioBeforeAnyPicture) {
+  const lux_ui_handle ui = CreateUi();
+  const lux_ui_frame first = Take(ui);
+  EXPECT_NE(first.changed_sections & Bit(LUX_UI_SECTION_SIZE), 0U);
+  EXPECT_EQ(
+      Read(ui, LUX_UI_SECTION_SIZE),
+      "{\"version\":" + std::to_string(Version(first, LUX_UI_SECTION_SIZE)) +
+          ",\"active\":true,\"mode\":\"fixed\",\"latched\":false,"
+          "\"aspect_ratio\":{\"width\":16,\"height\":9}}");
+  EXPECT_EQ(Take(ui).changed_sections, 0U);
+}
+
+TEST_F(CApiUiTest, TheSizeSectionFollowsTheSizeSettings) {
+  const lux_ui_handle ui = CreateUi();
+  const lux_ui_frame first = Take(ui);
+  SetSetting(player_handle_, "ui.size.aspect_ratio", "4:3");
+  const lux_ui_frame second = Take(ui);
+  EXPECT_EQ(second.changed_sections, Bit(LUX_UI_SECTION_SIZE));
+  EXPECT_GT(Version(second, LUX_UI_SECTION_SIZE),
+            Version(first, LUX_UI_SECTION_SIZE));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE),
+                  R"("aspect_ratio":{"width":4,"height":3})"));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE), R"("latched":false)"));
+  SetSetting(player_handle_, "ui.size.mode", "dynamic");
+  const lux_ui_frame third = Take(ui);
+  EXPECT_EQ(third.changed_sections, Bit(LUX_UI_SECTION_SIZE));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE), R"("mode":"dynamic")"));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE), R"("latched":false)"));
+}
+
+TEST_F(CApiUiTest, ADynamicSizeSectionLatchesTheRatioOfTheSourcePicture) {
+  SetSetting(player_handle_, "ui.size.mode", "dynamic");
+  const lux_ui_handle ui = CreateUi();
+  const lux_ui_frame before = Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE), R"("latched":false)"));
+  source_->description.streams = {VideoStreamConfig(1440, 1080)};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  SetSource();
+  source_->CompleteOpen();
+  SettlePlayback(ui);
+  const lux_ui_frame after = Take(ui);
+  EXPECT_GT(Version(after, LUX_UI_SECTION_SIZE),
+            Version(before, LUX_UI_SECTION_SIZE));
+  const std::string text = Read(ui, LUX_UI_SECTION_SIZE);
+  EXPECT_TRUE(Has(text, R"("latched":true)")) << text;
+  EXPECT_TRUE(Has(text, R"("aspect_ratio":{"width":4,"height":3})")) << text;
+}
+
+TEST_F(CApiUiTest, ASizeSectionOf1080pReportsSixteenByNine) {
+  SetSetting(player_handle_, "ui.size.mode", "dynamic");
+  SetSetting(player_handle_, "ui.size.aspect_ratio", "4:3");
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  source_->description.streams = {VideoStreamConfig(1920, 1080)};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  SetSource();
+  source_->CompleteOpen();
+  SettlePlayback(ui);
+  Take(ui);
+  const std::string text = Read(ui, LUX_UI_SECTION_SIZE);
+  EXPECT_TRUE(Has(text, R"("latched":true)")) << text;
+  EXPECT_TRUE(Has(text, R"("aspect_ratio":{"width":16,"height":9})")) << text;
+}
+
+TEST_F(CApiUiTest, TheSizeVersionRisesOncePerLatchAndNotForARenditionSwitch) {
+  SetSetting(player_handle_, "ui.size.mode", "dynamic");
+  const lux_ui_handle ui = CreateUi();
+  umbra::ui::UiDriver* driver = umbra::c_api::testing::FindUiDriver(ui);
+  ASSERT_NE(driver, nullptr);
+  Take(ui);
+  driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
+      .geometry = Picture(1600, 900, 1), .new_period = true}});
+  const lux_ui_frame latched = Take(ui);
+  EXPECT_EQ(latched.changed_sections, Bit(LUX_UI_SECTION_SIZE));
+  driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
+      .geometry = Picture(1604, 900, 1), .new_period = false}});
+  const lux_ui_frame switched = Take(ui);
+  EXPECT_EQ(switched.changed_sections, 0U);
+  EXPECT_EQ(Version(switched, LUX_UI_SECTION_SIZE),
+            Version(latched, LUX_UI_SECTION_SIZE));
+  driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
+      .geometry = Picture(1440, 1080, 2), .new_period = true}});
+  const lux_ui_frame next = Take(ui);
+  EXPECT_EQ(next.changed_sections, Bit(LUX_UI_SECTION_SIZE));
+  EXPECT_EQ(Version(next, LUX_UI_SECTION_SIZE),
+            Version(latched, LUX_UI_SECTION_SIZE) + 1U);
+}
+
+TEST_F(CApiUiTest, TheSizeSectionIsInactiveInFullScreen) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE), R"("active":true)"));
+  ASSERT_EQ(lux_ui_notify_presentation(ui, LUX_UI_PRESENTATION_FULLSCREEN),
+            LUX_STATUS_OK);
+  const lux_ui_frame frame = Take(ui);
+  EXPECT_NE(frame.changed_sections & Bit(LUX_UI_SECTION_SIZE), 0U);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE), R"("active":false)"));
+  ASSERT_EQ(lux_ui_notify_presentation(ui, LUX_UI_PRESENTATION_INLINE),
+            LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE), R"("active":true)"));
+}
+
+TEST_F(CApiUiTest, ARendererThatDoesNotCoverTheSizeSectionNeverSeesIt) {
+  const lux_ui_handle ui = CreateUi();
+  constexpr size_t kHeader = offsetof(lux_ui_frame, section_versions);
+  lux_ui_frame frame{};
+  frame.struct_size =
+      static_cast<uint32_t>(kHeader + (LUX_UI_SECTION_SIZE * sizeof(uint64_t)));
+  frame.section_versions[LUX_UI_SECTION_SIZE] = 0xDEADBEEF;
+  ASSERT_EQ(lux_ui_take_frame(ui, &frame), LUX_STATUS_OK);
+  EXPECT_EQ(frame.changed_sections >> LUX_UI_SECTION_SIZE, 0U);
+  EXPECT_EQ(frame.section_versions[LUX_UI_SECTION_SIZE], 0xDEADBEEF);
+}
+
+TEST_F(CApiUiTest, ASmallerFrameStillRefreshesTheSizeSection) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE),
+                  R"("aspect_ratio":{"width":16,"height":9})"));
+  SetSetting(player_handle_, "ui.size.aspect_ratio", "4:3");
+  lux_ui_frame frame{};
+  frame.struct_size = kViewModelFrameSize;
+  ASSERT_EQ(lux_ui_take_frame(ui, &frame), LUX_STATUS_OK);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE),
+                  R"("aspect_ratio":{"width":4,"height":3})"));
 }
 
 TEST_F(CApiUiTest, ADestroyedUiStopsListeningToSettings) {
