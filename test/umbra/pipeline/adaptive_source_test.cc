@@ -12480,44 +12480,81 @@ constexpr int64_t kAudioFrameTicks = 1024;
 constexpr uint32_t kVideoPipelineTrackId = 1;
 constexpr uint32_t kAudioPipelineTrackId = 2;
 
-std::string AudioSwitchManifest() {
+struct SwitchPeriod {
+  int64_t start_s = 0;
+  size_t first_segment = 0;
+  size_t segments = 0;
+};
+
+std::vector<SwitchPeriod> OneSwitchPeriod() {
+  return {{.start_s = 0, .first_segment = 0, .segments = kSwitchSegments}};
+}
+
+std::vector<SwitchPeriod> TwoSwitchPeriods() {
+  return {{.start_s = 0, .first_segment = 0, .segments = 2},
+          {.start_s = 4, .first_segment = 2, .segments = 2}};
+}
+
+std::string SwitchSegmentList(const SwitchPeriod& period, int64_t timescale,
+                              int64_t duration, const std::string& id) {
+  std::string xml = "<SegmentList timescale='";
+  xml.append(std::to_string(timescale)).append("' duration='");
+  xml.append(std::to_string(duration)).append("' presentationTimeOffset='");
+  xml.append(std::to_string(period.start_s * timescale)).append("'>");
+  xml.append("<Initialization sourceURL='").append(id).append("/init.mp4'/>");
+  for (size_t i = 0; i < period.segments; ++i) {
+    xml.append("<SegmentURL media='").append(id).append("/");
+    xml.append(std::to_string(period.first_segment + i)).append(".m4s'/>");
+  }
+  xml += "</SegmentList>";
+  return xml;
+}
+
+std::string AudioSwitchManifest(
+    const std::vector<SwitchPeriod>& periods = OneSwitchPeriod(),
+    const std::vector<std::string>& video_ids = {"low"},
+    const std::vector<std::string>& languages = {"en", "es"}) {
   std::string xml =
       "<MPD type='static' mediaPresentationDuration='PT8S' "
-      "minBufferTime='PT1S'><Period id='p' duration='PT8S'>"
-      "<AdaptationSet id='v' mimeType='video/mp4' segmentAlignment='true' "
-      "startWithSAP='1'><Representation id='low' bandwidth='300000' "
-      "width='160' height='90' frameRate='25' codecs='avc1.42c00a'>"
-      "<SegmentList timescale='12800' duration='25600'>"
-      "<Initialization sourceURL='low/init.mp4'/>";
-  for (size_t i = 0; i < kSwitchSegments; ++i) {
-    xml += "<SegmentURL media='low/" + std::to_string(i) + ".m4s'/>";
-  }
-  xml += "</SegmentList></Representation></AdaptationSet>";
-  for (const std::string_view language : {"en", "es"}) {
-    const std::string id = "a-" + std::string(language);
-    const std::string_view role = language == "en" ? "main" : "alternate";
-    xml.append("<AdaptationSet id='").append(id);
-    xml.append("' mimeType='audio/mp4' lang='").append(language);
-    xml.append("' segmentAlignment='true' startWithSAP='1'>");
-    xml.append("<Role schemeIdUri='urn:mpeg:dash:role:2011' value='")
-        .append(role);
-    xml.append("'/><AudioChannelConfiguration ");
-    xml.append("schemeIdUri='urn:mpeg:dash:23003:3:");
-    xml.append("audio_channel_configuration:2011' value='2'/>");
-    xml.append("<Representation id='").append(id);
-    xml.append("' bandwidth='64000' audioSamplingRate='48000' ");
-    xml.append("codecs='mp4a.40.2'><SegmentList timescale='48000' duration='");
-    xml.append(std::to_string(kAudioFramesPerSegment * kAudioFrameTicks));
-    xml.append("'><Initialization sourceURL='")
-        .append(id)
-        .append("/init.mp4'/>");
-    for (size_t i = 0; i < kSwitchSegments; ++i) {
-      xml.append("<SegmentURL media='").append(id).append("/");
-      xml.append(std::to_string(i)).append(".m4s'/>");
+      "minBufferTime='PT1S'>";
+  for (size_t index = 0; index < periods.size(); ++index) {
+    const SwitchPeriod& period = periods[index];
+    xml.append("<Period id='p").append(std::to_string(index));
+    xml.append("' start='PT").append(std::to_string(period.start_s));
+    xml.append("S' duration='PT").append(std::to_string(period.segments * 2));
+    xml.append("S'><AdaptationSet id='v' mimeType='video/mp4' ");
+    xml.append("segmentAlignment='true' startWithSAP='1'>");
+    for (const std::string& id : video_ids) {
+      xml.append("<Representation id='").append(id);
+      xml.append(id == "low"
+                     ? "' bandwidth='300000' width='160' height='90' "
+                     : "' bandwidth='900000' width='320' height='180' ");
+      xml.append("frameRate='25' codecs='avc1.42c00a'>");
+      xml.append(SwitchSegmentList(period, 12800, 25600, id));
+      xml.append("</Representation>");
     }
-    xml.append("</SegmentList></Representation></AdaptationSet>");
+    xml.append("</AdaptationSet>");
+    for (const std::string& language : languages) {
+      const std::string id = "a-" + language;
+      const std::string_view role = language == "en" ? "main" : "alternate";
+      xml.append("<AdaptationSet id='").append(id);
+      xml.append("' mimeType='audio/mp4' lang='").append(language);
+      xml.append("' segmentAlignment='true' startWithSAP='1'>");
+      xml.append("<Role schemeIdUri='urn:mpeg:dash:role:2011' value='")
+          .append(role);
+      xml.append("'/><AudioChannelConfiguration ");
+      xml.append("schemeIdUri='urn:mpeg:dash:23003:3:");
+      xml.append("audio_channel_configuration:2011' value='2'/>");
+      xml.append("<Representation id='").append(id);
+      xml.append("' bandwidth='64000' audioSamplingRate='48000' ");
+      xml.append("codecs='mp4a.40.2'>");
+      xml.append(SwitchSegmentList(
+          period, 48000, kAudioFramesPerSegment * kAudioFrameTicks, id));
+      xml.append("</Representation></AdaptationSet>");
+    }
+    xml += "</Period>";
   }
-  xml += "</Period></MPD>";
+  xml += "</MPD>";
   return xml;
 }
 
@@ -12529,9 +12566,13 @@ struct AudioLanguage {
 
 class AudioSwitchHarness {
  public:
-  explicit AudioSwitchHarness(std::shared_ptr<RoutingTransport> transport,
-                              int64_t forward_goal_ms = 1000)
-      : transport_(std::move(transport)), forward_goal_ms_(forward_goal_ms) {}
+  explicit AudioSwitchHarness(
+      std::shared_ptr<RoutingTransport> transport,
+      int64_t forward_goal_ms = 1000,
+      std::vector<SwitchPeriod> periods = OneSwitchPeriod())
+      : transport_(std::move(transport)),
+        forward_goal_ms_(forward_goal_ms),
+        periods_(std::move(periods)) {}
 
   AudioSwitchHarness(const AudioSwitchHarness&) = delete;
   AudioSwitchHarness& operator=(const AudioSwitchHarness&) = delete;
@@ -12545,7 +12586,8 @@ class AudioSwitchHarness {
 
   bool Start() {
     constexpr auto kManifestUrl = "https://cdn.example/manifest.mpd";
-    auto parsed = manifest::ParseDashMpd(AudioSwitchManifest(), kManifestUrl);
+    auto parsed =
+        manifest::ParseDashMpd(AudioSwitchManifest(periods_), kManifestUrl);
     if (!parsed.ok()) {
       ADD_FAILURE() << parsed.status();
       return false;
@@ -12578,6 +12620,23 @@ class AudioSwitchHarness {
     });
     environment_.RunUntilIdle();
     return true;
+  }
+
+  void AllowTruncation() {
+    constexpr auto kGuard = penumbra::TimeDelta::FromMilliseconds(200);
+    runner_->PostTask([&] {
+      port_->SetTruncationGuard(kGuard);
+      port_->LatestPlayer()->SetTruncationGuard(kGuard);
+    });
+    environment_.RunUntilIdle();
+  }
+
+  size_t Truncations() {
+    size_t count = 0;
+    runner_->PostTask(
+        [&] { count = port_->LatestPlayer()->Truncations().size(); });
+    environment_.RunUntilIdle();
+    return count;
   }
 
   std::string SelectedAudio() {
@@ -12675,6 +12734,7 @@ class AudioSwitchHarness {
   base::TestTaskEnvironment environment_;
   std::shared_ptr<RoutingTransport> transport_;
   int64_t forward_goal_ms_;
+  std::vector<SwitchPeriod> periods_;
   std::shared_ptr<base::SequencedTaskRunner> runner_;
   std::shared_ptr<penumbra::test::RunnerAdapter> control_;
   std::unique_ptr<penumbra::test::FakePort> port_;
@@ -12739,14 +12799,7 @@ TEST(AdaptiveSourceTest, AudioSwitchReplacesAFullyBufferedPeriod) {
   EXPECT_EQ(samples.back().data.size(), languages.at(1).golden.back().size);
 }
 
-TEST(AdaptiveSourceTest, AudioLanguageSwitchKeepsVideoOnItsTimeline) {
-  auto transport = std::make_shared<RoutingTransport>();
-  const std::vector<SwitchRendition> video = [&] {
-    std::vector<SwitchRendition> loaded = LoadSwitchRenditions(*transport);
-    loaded.resize(1);
-    return loaded;
-  }();
-  ASSERT_EQ(video.size(), 1U);
+std::vector<AudioLanguage> LoadAudioLanguages(RoutingTransport& transport) {
   std::vector<AudioLanguage> languages;
   languages.push_back({.id = "en",
                        .fixture = "abr_audio_en.m4a",
@@ -12757,15 +12810,28 @@ TEST(AdaptiveSourceTest, AudioLanguageSwitchKeepsVideoOnItsTimeline) {
   for (const AudioLanguage& language : languages) {
     const CmafRendition cmaf =
         SplitFragmentedMp4(ReadFixture(language.fixture));
-    ASSERT_EQ(cmaf.segments.size(), kSwitchSegments);
-    ASSERT_EQ(language.golden.size(), kSwitchSegments * kAudioFramesPerSegment);
+    EXPECT_EQ(cmaf.segments.size(), kSwitchSegments);
+    EXPECT_EQ(language.golden.size(), kSwitchSegments * kAudioFramesPerSegment);
     const std::string base = "https://cdn.example/a-" + language.id;
-    transport->Add(base + "/init.mp4", cmaf.init);
-    for (size_t segment = 0; segment < kSwitchSegments; ++segment) {
-      transport->Add(base + "/" + std::to_string(segment) + ".m4s",
-                     cmaf.segments.at(segment));
+    transport.Add(base + "/init.mp4", cmaf.init);
+    for (size_t segment = 0; segment < cmaf.segments.size(); ++segment) {
+      transport.Add(base + "/" + std::to_string(segment) + ".m4s",
+                    cmaf.segments.at(segment));
     }
   }
+  return languages;
+}
+
+TEST(AdaptiveSourceTest, AudioLanguageSwitchKeepsVideoOnItsTimeline) {
+  auto transport = std::make_shared<RoutingTransport>();
+  const std::vector<SwitchRendition> video = [&] {
+    std::vector<SwitchRendition> loaded = LoadSwitchRenditions(*transport);
+    loaded.resize(1);
+    return loaded;
+  }();
+  ASSERT_EQ(video.size(), 1U);
+  const std::vector<AudioLanguage> languages = LoadAudioLanguages(*transport);
+  ASSERT_EQ(languages.size(), 2U);
 
   ASSERT_NE(languages[0].golden[kAudioFramesPerSegment].size,
             languages[1].golden[kAudioFramesPerSegment].size);
@@ -14981,6 +15047,132 @@ TEST(AdaptiveSourceTest, ContinuityDoesNotHideACodecChange) {
   ASSERT_FALSE(harness.sink_->error.has_value());
   EXPECT_EQ(harness.ConfigChanges(),
             (std::vector<size_t>{static_cast<size_t>(kPeriodFrames)}));
+}
+
+TEST(AdaptiveSourceTest, AudioSwitchReplacesAudioBufferedIntoALaterPeriod) {
+  auto transport = std::make_shared<RoutingTransport>();
+  ASSERT_EQ(LoadSwitchRenditions(*transport).size(), 2U);
+  const std::vector<AudioLanguage> languages = LoadAudioLanguages(*transport);
+  ASSERT_EQ(languages.size(), 2U);
+  const std::vector<GoldenPacket>& english = languages[0].golden;
+  const std::vector<GoldenPacket>& spanish = languages[1].golden;
+
+  AudioSwitchHarness harness(transport, 30000, TwoSwitchPeriods());
+  ASSERT_TRUE(harness.Start());
+  harness.ReleaseAll();
+  harness.StartPlayback();
+  harness.ReleaseAll();
+  ASSERT_EQ(std::ranges::count(transport->Released(),
+                               "https://cdn.example/a-en/3.m4s"),
+            1);
+  harness.AllowTruncation();
+
+  ASSERT_TRUE(harness.SelectAudio("dash/a-es/a-es"));
+  for (int64_t position = 500; position <= 8000; position += 500) {
+    harness.ReleaseAll();
+    harness.Grant(position);
+  }
+  EXPECT_FALSE(harness.HasError());
+  EXPECT_EQ(harness.SelectedAudio(), "dash/a-es/a-es");
+  EXPECT_EQ(harness.Truncations(), 1U);
+
+  const std::vector<penumbra::EncodedSample> samples =
+      harness.Samples(kAudioPipelineTrackId);
+  ASSERT_EQ(samples.size(), spanish.size());
+  size_t first_spanish = samples.size();
+  for (size_t index = 0; index < samples.size(); ++index) {
+    SCOPED_TRACE(index);
+    const auto pts = penumbra::ToMediaTime(samples.at(index).pts,
+                                           penumbra::Rounding::kNearest);
+    ASSERT_TRUE(pts.has_value());
+    EXPECT_EQ((pts->InMicroseconds() * 48 + 500 * kAudioFrameTicks) /
+                  (1000 * kAudioFrameTicks),
+              static_cast<int64_t>(index));
+    if (first_spanish == samples.size() &&
+        samples.at(index).data.size() != english.at(index).size) {
+      first_spanish = index;
+    }
+    EXPECT_EQ(samples.at(index).data.size(), index < first_spanish
+                                                 ? english.at(index).size
+                                                 : spanish.at(index).size);
+  }
+  EXPECT_LT(first_spanish, kAudioFramesPerSegment);
+}
+
+bool OpenTwoRenditionPeriods(RestartFixture& fixture,
+                             const std::vector<SwitchPeriod>& periods) {
+  const std::string url = "https://cdn.example/manifest.mpd";
+  auto parsed = manifest::ParseDashMpd(
+      AudioSwitchManifest(periods, {"low", "high"}, {}), url);
+  if (!parsed.ok()) {
+    ADD_FAILURE() << parsed.status();
+    return false;
+  }
+  return fixture.Open(*std::move(parsed), url);
+}
+
+TEST(AdaptiveSourceRestartTest,
+     ARestartReturnsToAnEarlierPeriodAndThenFollowsTheNextOne) {
+  RestartFixture fixture;
+  const std::vector<SwitchRendition> renditions =
+      LoadSwitchRenditions(*fixture.transport);
+  ASSERT_EQ(renditions.size(), 2U);
+  ASSERT_TRUE(OpenTwoRenditionPeriods(fixture, TwoSwitchPeriods()));
+  ASSERT_TRUE(fixture.SelectVideo("dash/v/low"));
+  ASSERT_TRUE(fixture.ReleaseUntilOpened());
+  fixture.ReleaseAll();
+  ASSERT_EQ(fixture.DeliveredMatching("low/3.m4s").size(), 1U);
+  fixture.Request(1, kSwitchFramesPerSegment);
+  fixture.sink->samples.clear();
+  fixture.sink->sample_track_ids.clear();
+  const size_t delivered = fixture.transport->Delivered().size();
+
+  ASSERT_TRUE(fixture.SelectVideo("dash/v/high"));
+  ASSERT_TRUE(fixture.Restart(1, 3000, 8000));
+  fixture.Request(1, 3 * kSwitchFramesPerSegment);
+  fixture.ReleaseAll();
+
+  const std::vector<penumbra::EncodedSample> samples = fixture.Take(1);
+  ASSERT_EQ(samples.size(), 3 * kSwitchFramesPerSegment);
+  ExpectRestartedVideo(samples, renditions[1], kSwitchFramesPerSegment);
+  std::vector<std::string> media;
+  for (const std::string& requested : fixture.DeliveredSince(delivered)) {
+    if (requested.find("high/") != std::string::npos &&
+        requested.ends_with(".m4s")) {
+      media.push_back(requested);
+    }
+  }
+  EXPECT_EQ(media,
+            (std::vector<std::string>{"https://cdn.example/high/1.m4s",
+                                      "https://cdn.example/high/2.m4s",
+                                      "https://cdn.example/high/3.m4s"}));
+  EXPECT_FALSE(fixture.sink->error.has_value());
+}
+
+TEST(AdaptiveSourceRestartTest, ARestartInAGapStartsAtTheBufferedPeriod) {
+  RestartFixture fixture;
+  const std::vector<SwitchRendition> renditions =
+      LoadSwitchRenditions(*fixture.transport);
+  ASSERT_EQ(renditions.size(), 2U);
+  ASSERT_TRUE(OpenTwoRenditionPeriods(
+      fixture, {{.start_s = 0, .first_segment = 0, .segments = 1},
+                {.start_s = 4, .first_segment = 2, .segments = 2}}));
+  ASSERT_TRUE(fixture.SelectVideo("dash/v/low"));
+  ASSERT_TRUE(fixture.ReleaseUntilOpened());
+  fixture.ReleaseAll();
+  fixture.Request(1, kSwitchFramesPerSegment);
+  fixture.sink->samples.clear();
+  fixture.sink->sample_track_ids.clear();
+
+  ASSERT_TRUE(fixture.SelectVideo("dash/v/high"));
+  ASSERT_TRUE(fixture.Restart(1, 3000, 8000));
+  fixture.Request(1, 2 * kSwitchFramesPerSegment);
+  fixture.ReleaseAll();
+
+  const std::vector<penumbra::EncodedSample> samples = fixture.Take(1);
+  ASSERT_EQ(samples.size(), 2 * kSwitchFramesPerSegment);
+  ExpectRestartedVideo(samples, renditions[1], 2 * kSwitchFramesPerSegment);
+  EXPECT_FALSE(fixture.sink->error.has_value());
 }
 
 }

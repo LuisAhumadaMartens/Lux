@@ -490,6 +490,20 @@ selection of another rendition replaces the stream before that, and the stream t
 Samples that precede the first access point of a segment that does not start at one are not removed by the source. The
 sample store drops them when it splices (ADR-0053, invariant T1).
 
+### Returning to an earlier period
+
+In a presentation with several periods, a stream moves to the next period as soon as the current one has been fetched,
+so playback can still be in an earlier period when a track is switched. A window that starts before the stream's period
+moves that stream back: the source picks the track of the earlier period that matches the selected one, as it does at a
+period transition, gives it to the fetcher as a new handover and restarts it at `earliest`. The stream then advances
+through the later periods again and fetches them with the new selection. The other stream is left where it is.
+
+A period with no track of that kind, or a gap between periods, holds nothing to replace, so the restart begins at the
+next period that does.
+
+The selection itself is still resolved against the period that the stream had reached. A rendition that exists only in
+the earlier period, under an identifier the later period does not use, is refused.
+
 ### Limits
 
 The source refuses, so the selection applies to the next fetch, when:
@@ -499,9 +513,10 @@ The source refuses, so the selection applies to the next fetch, when:
 - The track is unknown, has no selected rendition, or the window is reversed or not finite.
 - An audio-only video-kind playlist supplies track 2, or restarting video would also reposition muxed audio.
   A declared muxed audio rendition can restart on its own when a retained audio access point lies in the window.
-- A DASH window starts before the period of the selected rendition or after it. A window that only ends after the
-  period is accepted and its `latest` is taken as the period end: buffered audio commonly passes the end by part of an
-  audio frame. A restart therefore never reaches into another period.
+- A DASH window starts before the first period, or after the end of the period it restarts in. A window that only
+  ends after that period is accepted and its `latest` is taken as the period end: buffered audio commonly passes the
+  end by part of an audio frame. A window that starts in an earlier period than the stream has reached is handled as
+  described under "Returning to an earlier period".
 - The presentation is dynamic and the window is not inside the available range: the DASH availability window at the
   wall clock, or the live window of an HLS playlist.
 
@@ -513,4 +528,6 @@ one for DASH, HLS fMP4 and HLS MPEG-TS, and an audio track from English to Spani
 samples with the `ffprobe` goldens. It checks the request log, including that the request in flight at the restart
 is cancelled and delivers nothing, that the other track keeps its requests and samples, that a second restart and a
 seek each supersede the earlier restart, that a window reaching past the period end is accepted and one that starts
-after it is refused, that a live window outside the available range is refused, and that each refusal changes nothing.
+after it is refused, that a video track returns to an earlier period and then fetches the following one with the new
+rendition, that a restart in a gap begins at the next period, that a live window outside the available range is refused,
+and that each refusal changes nothing.
