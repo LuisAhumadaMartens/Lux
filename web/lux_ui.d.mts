@@ -19,7 +19,8 @@ export declare const LuxUiThemeSection: Readonly<{
   THEME_SURFACES: 10;
 }>;
 
-export declare const LuxUiViewSection: Readonly<{ LAYOUT: 11; PROGRESS: 12; ANIMATION: 13 }>;
+export declare const LuxUiViewSection: Readonly<{ LAYOUT: 11; PROGRESS: 12; ANIMATION: 14 }>;
+export declare const LuxUiSizeSection: Readonly<{ SIZE: 13 }>;
 
 export declare const LuxUiScheme: Readonly<{ DARK: 0; LIGHT: 1 }>;
 

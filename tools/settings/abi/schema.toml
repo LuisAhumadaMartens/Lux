@@ -290,7 +290,8 @@ values = [
   { name = "ThemeSurfaces", c_name = "THEME_SURFACES", value = 10 },
   { name = "Layout", c_name = "LAYOUT", value = 11 },
   { name = "Progress", c_name = "PROGRESS", value = 12 },
-  { name = "Animation", c_name = "ANIMATION", value = 13 },
+  { name = "Size", c_name = "SIZE", value = 13 },
+  { name = "Animation", c_name = "ANIMATION", value = 14 },
 ]
 
 [[enums]]

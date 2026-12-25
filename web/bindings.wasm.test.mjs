@@ -360,8 +360,8 @@ assert.equal(LuxPlayer.instances.size, baseline);
   const player = LuxPlayer.create(module);
   const ui = LuxUi.create(player, { layout: "desktop", requestFrame: null });
   const frame = ui.takeFrame();
-  assert.equal(frame.changed, 0b1111111111111);
-  assert.equal(frame.versions.length, 13);
+  assert.equal(frame.changed, 0b111111111111111);
+  assert.equal(frame.versions.length, 15);
   for (const name of luxUiSectionNames) {
     assert.deepEqual(validateSection(name, ui.section(name)), [], name);
   }

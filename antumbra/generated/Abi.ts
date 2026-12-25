@@ -193,7 +193,8 @@ export enum LuxUiSection {
   ThemeSurfaces = 10,
   Layout = 11,
   Progress = 12,
-  Animation = 13,
+  Size = 13,
+  Animation = 14,
 }
 
 export enum LuxUiGamut {

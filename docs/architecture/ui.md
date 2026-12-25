@@ -233,7 +233,7 @@ them in order as the clock advances. Nothing sleeps.
 [ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)
 sizes the player from a preferred aspect ratio that a renderer applies when the host leaves one dimension free. The
 machine computes it and publishes it in the **size** section, which holds `active`, `mode`, `latched` and the
-`aspect_ratio` as two integers. The section's JSON is `SizeSectionToJson`; it is not yet part of the C ABI frame.
+`aspect_ratio` as two integers. The section's JSON is `SizeSectionToJson`, and the C ABI frame publishes it as `LUX_UI_SECTION_SIZE` (see [Size section](ui-projection.md#size-section)).
 
 The configuration comes from five settings: `ui.size.mode`, `ui.size.aspect_ratio`,
 `ui.size.dynamic.min_aspect_ratio`, `ui.size.dynamic.max_aspect_ratio` and `ui.size.dynamic.follow_ads`, carried
@@ -261,11 +261,11 @@ it `new_period` when the period number differs from the last one it sent.
 A new latch changes the section once, so its `version` is the renderer's cue for one transition of
 `motion.duration.medium`, or an immediate change under reduced motion.
 
-The player reports the picture through an internal accessor, described in
-[Picture geometry](ui-projection.md#picture-geometry). It reports the display size with the sample aspect ratio
-already applied, so the adapter sends a sample aspect ratio of 1:1, and no rotation, because no demuxer or URL player
-reports one yet. A rotation that a platform applies before it reports the size is already in the size. Applying the
-ratio in the web element and the desktop window, and adding the section to the C ABI frame, are open under #1741.
+The player reports the picture through an internal accessor, described in [Picture
+geometry](ui-projection.md#picture-geometry). It reports the display size with the sample aspect ratio already applied,
+so the adapter sends a sample aspect ratio of 1:1, and no rotation, because no demuxer or URL player reports one yet. A
+rotation that a platform applies before it reports the size is already in the size. Applying the ratio in the web
+element and the desktop window is open under #1741.
 
 ## ViewModel and snapshots
 
