@@ -47,6 +47,7 @@
 #include "umbra/base/error_detail.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
+#include "umbra/base/time_ticks.h"
 #include "umbra/codec/codec_string.h"
 #include "umbra/demux/demuxer.h"
 #include "umbra/demux/ts_packet.h"
