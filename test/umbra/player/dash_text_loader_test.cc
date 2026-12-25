@@ -212,6 +212,17 @@ TEST_F(DashTextLoaderTest, RequestsEachPublishedSegmentOnce) {
                         {0.5, "one"}, {2.5, "two"}, {4.5, "three"}}));
 }
 
+TEST_F(DashTextLoaderTest, ResolvesSegmentsAgainstTheFirstAbsoluteBaseUrl) {
+  std::string mpd = LiveMpd(0, 1);
+  mpd.insert(mpd.find("<Period"), "<BaseURL>https://text.test/subs/</BaseURL>");
+  SetMode(TextTrackMode::kShowing);
+
+  Publish(mpd);
+
+  EXPECT_EQ(requests_,
+            (std::vector<std::string>{"https://text.test/subs/s-0.vtt"}));
+}
+
 TEST_F(DashTextLoaderTest, LoadsNothingWhileTheLiveTrackIsDisabled) {
   Vtt(0, "one");
   Vtt(2, "two");

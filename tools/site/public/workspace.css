@@ -2,7 +2,7 @@ input,select{min-width:0;max-width:100%;padding:10px 13px;color:var(--fg);backgr
 select,summary,input[type=checkbox]{cursor:pointer}
 input::placeholder{color:var(--muted)}
 .policy{max-width:760px;margin-inline:auto;padding-block:40px 120px}
-.policy article a{text-decoration:underline;text-underline-offset:3px}
+article :is(p,li,td,th,dd,blockquote) a,.policy article a{text-decoration:underline;text-underline-offset:3px}
 .policy h1{margin:16px 0 22px;font-size:clamp(36px,3.55vw,54px);letter-spacing:-.042em;line-height:1.09}
 .manual{padding-bottom:40px;display:grid;grid-template-columns:clamp(194px,17vw,238px) minmax(0,1fr) clamp(176px,15vw,214px);gap:clamp(32px,4vw,72px);align-items:start;padding-top:40px}
 .directory,.outline{position:sticky;top:24px;max-height:calc(100dvh - 48px);overflow:auto;font-size:14px;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;padding:5px 7px 32px;margin:-5px -7px 0}

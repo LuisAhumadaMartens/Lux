@@ -21,7 +21,7 @@ const [action, preset] = presets[slug] || ["Open the demo", ""];
 ---
 <Shell title={(slug === "web" ? "Web" : title)+" · "+t("Docs")} description={page.description} lang={lang} path={guidePath(slug)}>
   <div class="manual wrap">
-    <aside class="directory">
+    <aside class="directory" aria-label={t("Browse guides")}>
       <button id="menu" aria-expanded="false" aria-controls="chapters">{t("Browse guides")} <span>⌄</span></button>
       <div id="chapters">
         <label class="search">
@@ -61,7 +61,7 @@ const [action, preset] = presets[slug] || ["Open the demo", ""];
       </div>
       <div class="neighbours">{neighbours.map((item,index)=>item && <a href={root+guidePath(item.slug)}>{index ? item.label+" →" : "← "+item.label}</a>)}</div>
     </main>
-    <aside class="outline">
+    <aside class="outline" aria-label={t("On this page")}>
       <h2>{t("On this page")}</h2>
       {headings.map(h => <a href={"#"+h.slug}>{h.text}</a>)}
       <a class="sample" href={root+"demo/"+(preset ? "?preset="+preset : "")}>
