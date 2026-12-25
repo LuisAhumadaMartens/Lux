@@ -52,13 +52,14 @@ namespace {
 static_assert(std::variant_size_v<umbra::ui::Intent> ==
               LUX_UI_INTENT_CYCLE_TIME_MODE + 1);
 static_assert(umbra::ui::kSections.size() == LUX_UI_VIEW_MODEL_SECTION_COUNT);
+
 struct TailSection {
   std::size_t id;
   std::uint64_t (*version)(const umbra::ui::ViewModel&);
   std::string (*json)(const umbra::ui::ViewModel&);
 };
 
-constexpr std::array<TailSection, 2> kTailSections{
+constexpr std::array<TailSection, 3> kTailSections{
     {{.id = LUX_UI_SECTION_LAYOUT,
       .version =
           [](const umbra::ui::ViewModel& view) { return view.layout.version; },
@@ -68,7 +69,11 @@ constexpr std::array<TailSection, 2> kTailSections{
           [](const umbra::ui::ViewModel& view) {
             return view.progress.version;
           },
-      .json = &umbra::ui::ProgressSectionToJson}}};
+      .json = &umbra::ui::ProgressSectionToJson},
+     {.id = LUX_UI_SECTION_SIZE,
+      .version =
+          [](const umbra::ui::ViewModel& view) { return view.size.version; },
+      .json = &umbra::ui::SizeSectionToJson}}};
 
 constexpr std::array<std::size_t, umbra::theme::kThemeSectionCount>
     kThemeSectionIds{
