@@ -369,8 +369,8 @@ option has in the selection, which wins over the theme's own value. A member the
 the lower layers decide. A `ThemeFeed` hands the entries over as JSON, from compiled data as well as from a resolver.
 `Store::ReplaceThemeJson` reads them by each setting's type and passes them to `Store::ReplaceTheme`, and an integrator
 or user value outranks them key by key, as [settings](settings.md) describes. The desktop window installs the layer
-when it opens a theme. The C ABI does not install it yet, so a web, Apple or Android player still draws from the other
-layers ([#2095](https://github.com/LuisAhumadaMartens/Lux/issues/2095)).
+when it opens a theme. The C ABI installs it when `lux_ui_create` attaches a UI, so the web, Apple and Android players
+follow the same settings, and `lux_ui_destroy` removes it.
 
 The fill keys `ui.video.fill.mode` and `ui.video.fill.color` are `required`, so `ReplaceTheme` rejects a theme that omits
 either, and `ui.video.fill.filter` is optional. The colour is a token reference or a literal colour. The component token
@@ -468,13 +468,16 @@ official folder as it is, so an ordinary build runs no tool. Any other folder is
 with that advice. A folder with no `theme.json` or no `id`, or two folders with one `id`, fail configuration. The
 library holds one byte array for each theme and `EmbeddedThemes()` returns the identifiers and bytes in list order.
 
-`ThemeLibrary` in `umbra/theme/library.h` takes those entries with `AddEmbedded`, keeps their order and reports each
-as `PublisherState::kEmbedded`. `Open` reads the compiled theme, chooses the variant that the option entries and the
+`ThemeLibrary` in `umbra/theme/library.h` takes those entries with `AddEmbedded`, keeps their order and reports each as
+`PublisherState::kEmbedded`. `Open` reads the compiled theme, chooses the variant that the option entries and the
 palette name, and returns a `ThemeFeed`. Option entries are accepted and refused by the same rules as in the resolver.
 An empty identifier opens the default theme. An unknown identifier gives `theme.library.unknown`, a repeated or empty
 entry `theme.library.embedded`, data that cannot be read `theme.library.compiled`, and a refused selection returns its
 diagnostics. `lux_ui_create` opens the theme that `ui.theme.id` and `ui.theme.options` name, and fails with
 `LUX_STATUS_INVALID_ARGUMENT` when the build does not embed it.
+
+Bundles that an app registers at run time are held by the
+[theme registry](compiled-and-runtime-themes.md#the-theme-registry).
 
 ## Release assets
 

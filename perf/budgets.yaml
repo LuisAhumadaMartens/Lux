@@ -530,11 +530,14 @@ budgets:
     platform: desktop
     device_class: reference-desktop-mac
     metric: gpu
-    unit: percent
-    status: pending
+    unit: permille
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: Needs a GPU counter capture on the dedicated device (D-31); none is automated yet.
+    source: gpu-use:playback_gpu_benchmark:PlaybackGpuUse/height:1080/iterations:10
+    baseline: 7
+    baselined: "2026-12-25"
+    limit: 14
   - id: gpu-ambient-desktop-1080p
     title: GPU time that ambient fill adds to a 60 Hz frame in a 1080p box, 95th percentile
     platform: desktop

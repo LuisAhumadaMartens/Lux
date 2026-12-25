@@ -34,6 +34,7 @@
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window_access.h"
 #include "lux/desktop_ui/motion.h"
+#include "lux/desktop_ui/playback_pressure.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/window_sizing.h"
@@ -414,6 +415,10 @@ class DesktopWindow::Impl final
 
   [[nodiscard]] umbra::ui::UiDriver& Driver() { return *driver_; }
 
+  void SetConditionsReader(PlaybackPressureReporter::ConditionsReader read) {
+    pressure_.SetConditionsReader(std::move(read));
+  }
+
   [[nodiscard]] const DesktopUi* Ui() const { return ui_.get(); }
 
   [[nodiscard]] internal::ActiveTheme Theme() const {
@@ -665,6 +670,8 @@ class DesktopWindow::Impl final
       ShareTheme();
     }
     ReportSystemMotion(*driver_, preference, system_reduced);
+    pressure_.Report(*driver_,
+                     umbra::player::internal::ReadPlaybackPressure(player_));
   }
 
   void PresentFrame(std::int64_t lead_us) {
@@ -866,6 +873,7 @@ class DesktopWindow::Impl final
   std::shared_ptr<penumbra::Port> port_;
   penumbra::CaptionPreferences platform_preferences_;
   SystemMotionPreference system_motion_;
+  PlaybackPressureReporter pressure_;
   penumbra::desktop::DesktopWindowControl* control_ = nullptr;
   penumbra::desktop::WindowPresenter* presenter_ = nullptr;
   umbra::player_ui::PlayerUiAdapter adapter_;
@@ -978,6 +986,11 @@ const DesktopUi* internal::DesktopWindowAccess::Ui(
 umbra::ui::UiDriver& internal::DesktopWindowAccess::Driver(
     DesktopWindow& window) {
   return window.impl_->Driver();
+}
+
+void internal::DesktopWindowAccess::SetConditionsReader(
+    DesktopWindow& window, PlaybackPressureReporter::ConditionsReader read) {
+  window.impl_->SetConditionsReader(std::move(read));
 }
 
 std::unique_ptr<DesktopWindow> internal::DesktopWindowAccess::Create(
