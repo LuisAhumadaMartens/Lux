@@ -469,6 +469,73 @@ TEST(CaptionLayoutControlsTest, NonFiniteLimitIsIgnored) {
   }
 }
 
+TEST(CaptionLayoutKeepClearTest, CueOverAKeptAreaMovesAboveIt) {
+  const std::array cues = {FlowCue()};
+  const std::array keep_clear = {
+      CaptionRect{.x = 296, .y = 250, .width = 48, .height = 48}};
+  CaptionLayoutInput input = ControlsInput(cues);
+  input.keep_clear = keep_clear;
+  const auto result = LayoutCaptions(input);
+
+  ASSERT_EQ(result.size(), 1U);
+  EXPECT_FLOAT_EQ(result[0].rect.y, 204.0F);
+  EXPECT_FLOAT_EQ(result[0].rect.x, 220.0F);
+}
+
+TEST(CaptionLayoutKeepClearTest, CueBesideAKeptAreaDoesNotMove) {
+  const std::array cues = {FlowCue()};
+  const std::array keep_clear = {
+      CaptionRect{.x = 0, .y = 250, .width = 48, .height = 48}};
+  CaptionLayoutInput input = ControlsInput(cues);
+  input.keep_clear = keep_clear;
+
+  EXPECT_EQ(LayoutCaptions(input)[0].rect,
+            LayoutCaptions(ControlsInput(cues))[0].rect);
+}
+
+TEST(CaptionLayoutKeepClearTest, PercentLineCueFindsTheNearestClearPosition) {
+  CaptionCueLayout cue = FlowCue();
+  cue.line_percent = 50;
+  const std::array cues = {cue};
+  const std::array keep_clear = {
+      CaptionRect{.x = 296, .y = 156, .width = 48, .height = 48}};
+  CaptionLayoutInput input = ControlsInput(cues);
+  input.keep_clear = keep_clear;
+  const auto result = LayoutCaptions(input);
+
+  ASSERT_EQ(result.size(), 1U);
+  EXPECT_FLOAT_EQ(result[0].rect.y, 204.0F);
+}
+
+TEST(CaptionLayoutKeepClearTest, CueWithNoClearPositionIsStillShown) {
+  CaptionCueLayout snapped = FlowCue();
+  snapped.snap_line = -1;
+  const std::array keep_clear = {
+      CaptionRect{.x = 0, .y = 0, .width = 640, .height = 360}};
+  for (const CaptionCueLayout& cue : {FlowCue(), snapped}) {
+    const std::array cues = {cue};
+    CaptionLayoutInput input = ControlsInput(cues);
+    input.keep_clear = keep_clear;
+    const auto result = LayoutCaptions(input);
+    ASSERT_EQ(result.size(), 1U);
+    EXPECT_EQ(result[0].rect, LayoutCaptions(ControlsInput(cues))[0].rect);
+  }
+}
+
+TEST(CaptionLayoutKeepClearTest, FixedPositionCueStaysWhereItWasAuthored) {
+  CaptionCueLayout cue = FlowCue();
+  cue.fixed_position = true;
+  cue.line_percent = 50;
+  const std::array cues = {cue};
+  const std::array keep_clear = {
+      CaptionRect{.x = 0, .y = 0, .width = 640, .height = 360}};
+  CaptionLayoutInput input = ControlsInput(cues);
+  input.keep_clear = keep_clear;
+
+  EXPECT_EQ(LayoutCaptions(input)[0].rect,
+            LayoutCaptions(ControlsInput(cues))[0].rect);
+}
+
 TEST(CaptionLayoutControlsTest, CueTallerThanTheRoomAboveStopsAtTheSafeTop) {
   CaptionCueLayout cue = FlowCue();
   cue.height = 100;

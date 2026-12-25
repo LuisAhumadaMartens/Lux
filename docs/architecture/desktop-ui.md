@@ -176,10 +176,13 @@ every theme layout:
   gives the progress item its own row above them. Next the clock is dropped, and the controls that still do not fit
   wrap onto further rows in their focus order. The space above and below the band shrinks before a row leaves the
   window.
+- The `centre` region stays in the middle only while it clears the `top` rows above it and the band below it. In a
+  shorter window its controls move to the start of the first `bottom` row that holds buttons, which then wraps as any
+  other row, so play/pause stays at the leading end.
 - The official themes are audited in `theme_audit_test.cc`: every desktop layout, on demand, live and in an ad break,
   in each catalogue locale and in windows from 1920 by 1080 down to 320 by 180 and 360 by 640. Keyboard traversal
   reaches every control, each is drawn inside the window at `target.minimum` or larger, has its catalogue string as
-  its accessible name and shows the focus ring. Every settings entry can be reached, and the dark-scheme ring stands
+  its accessible name and shows the focus ring. A one-line English caption covers no control while the controls show. Every settings entry can be reached, and the dark-scheme ring stands
   out at least 3:1 from the bar over a black picture. Smaller windows are not covered.
 - The error panel is centred in the area above the band. Its icon and text are aligned to the start edge, which is the
   right edge in the mirrored pseudo-locale. The title and message wrap at spaces so that every line, and therefore
@@ -547,6 +550,10 @@ Two integrator settings shape it, and `RefreshCaptionFrame` reads both on every 
   A cue that is already above the limit does not move. The position offset preference cannot push the group back
   into the band while the controls are visible. Moving a cue only changes its box, so the glyph atlas rasterises no
   new glyph when the controls appear or hide.
+- The same setting keeps captions off the controls of the `centre` region. While those controls show at all, a text
+  cue that would cover one moves to the nearest clear position, without gliding with the fade, and the position offset
+  preference stops short of them. A cue with no clear position is still shown where it would otherwise be. Fixed-position
+  cues and the cues of WebVTT and CEA regions stay where their author put them.
 
 Bitmap cues (the IMSC image profile and any later bitmap subtitle source) take a separate path from text cues.
 `RefreshCaptionFrame` asks each showing caption or subtitle track for `ActiveBitmapCues`, which shares the immutable
@@ -559,6 +566,7 @@ draws them before the text cues:
   centred at the bottom of it;
 - the image moves, without scaling, to stay inside the safe rectangle that `text.layout.safe_area_percent` defines, and
   above the `text.layout.avoid_controls` limit while the controls are visible, but never above the safe rectangle's top;
+- while the centre controls are visible, an image that would cover one moves to the nearer side of it that has room;
 - the whole group is clipped to the viewport, and a cue outside its start and end time draws nothing.
 
 `UiOverlayBuilder` turns each image command into one quad of kind 3, uploads the premultiplied pixels the first time it

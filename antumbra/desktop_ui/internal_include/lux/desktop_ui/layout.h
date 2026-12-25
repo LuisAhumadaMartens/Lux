@@ -74,6 +74,7 @@ struct Layout {
   Rect provider_reserved;
   std::vector<Rect> surfaces;
   std::vector<Rect> areas;
+  std::vector<Rect> centre_controls;
   std::vector<ControlLayout> controls;
   std::optional<Rect> time_box;
   std::optional<Rect> secondary_time_box;

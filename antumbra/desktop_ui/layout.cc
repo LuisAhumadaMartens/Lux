@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -417,6 +418,9 @@ class Packer {
     for (RegionPlan* region : {&top, &centre, &bottom, &edge}) {
       Wrap(*region);
     }
+    if (!CentreFits(top, centre, bottom, edge)) {
+      FoldIntoBottom(centre, bottom);
+    }
     PlaceRegions(top, centre, bottom, edge);
     PlaceContentElements(layout_, *input_, *style_, layout_.band.height);
     layout_.menu = PlaceMenu(*input_, layout_);
@@ -606,6 +610,43 @@ class Packer {
     }
   }
 
+  [[nodiscard]] bool CentreFits(const RegionPlan& top, const RegionPlan& centre,
+                                const RegionPlan& bottom,
+                                const RegionPlan& edge) const {
+    if (centre.rows.empty()) {
+      return true;
+    }
+    const float above =
+        top.rows.empty() ? 0.0F : style_->small + RowsHeight(top);
+    const float below =
+        RowsHeight(edge) +
+        (bottom.rows.empty() ? 0.0F : style_->small + RowsHeight(bottom));
+    const float gap = (input_->viewport.height - RowsHeight(centre)) / 2;
+    return gap >= std::max(above, below);
+  }
+
+  void FoldIntoBottom(RegionPlan& centre, RegionPlan& bottom) const {
+    auto row = std::ranges::find_if(bottom.rows, [](const RowPlan& plan) {
+      return !plan.start.empty() || !plan.end.empty();
+    });
+    if (row == bottom.rows.end()) {
+      RowPlan added;
+      added.split = true;
+      row = bottom.rows.insert(bottom.rows.end(), std::move(added));
+    }
+    std::vector<Element> moved;
+    for (const RowPlan& plan : centre.rows) {
+      moved.insert(moved.end(), plan.start.begin(), plan.start.end());
+      if (plan.flex.has_value()) {
+        moved.push_back(*plan.flex);
+      }
+      moved.insert(moved.end(), plan.end.begin(), plan.end.end());
+    }
+    row->start.insert(row->start.begin(), moved.begin(), moved.end());
+    centre.rows.clear();
+    Wrap(bottom);
+  }
+
   void PlaceRegions(const RegionPlan& top, const RegionPlan& centre,
                     const RegionPlan& bottom, const RegionPlan& edge) {
     const float width = input_->viewport.width;
@@ -635,7 +676,12 @@ class Packer {
       }
     }
     PlaceRows(top, style_->small, false, false);
+    const std::size_t first_centre = layout_.controls.size();
     PlaceRows(centre, centre_area.y, true, false);
+    for (const ControlLayout& control :
+         std::span(layout_.controls).subspan(first_centre)) {
+      layout_.centre_controls.push_back(control.hit);
+    }
     PlaceRows(bottom, bottom_y + style_->small, false, false);
     PlaceRows(edge, height - edge_height, false, true);
   }

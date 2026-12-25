@@ -65,6 +65,7 @@ struct CaptionLayoutInput {
   float viewport_height = 0;
   CaptionInsets safe_area;
   std::optional<float> controls_top;
+  std::span<const CaptionRect> keep_clear;
   std::span<const CaptionCueLayout> cues;
 };
 
