@@ -17,10 +17,11 @@ export declare const LuxUiThemeSection: Readonly<{
   THEME_ICONS: 8;
   THEME_ANIMATIONS: 9;
   THEME_SURFACES: 10;
-  THEME_FONTS: 13;
+  THEME_FONTS: 14;
 }>;
 
 export declare const LuxUiViewSection: Readonly<{ LAYOUT: 11; PROGRESS: 12 }>;
+export declare const LuxUiSizeSection: Readonly<{ SIZE: 13 }>;
 
 export declare const LuxUiScheme: Readonly<{ DARK: 0; LIGHT: 1 }>;
 
