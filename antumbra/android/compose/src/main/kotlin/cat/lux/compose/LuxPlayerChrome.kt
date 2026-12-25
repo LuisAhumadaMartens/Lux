@@ -71,6 +71,7 @@ import cat.lux.designtokens.Tokens
 
 private const val SEEK_BAR = "seek_bar"
 private const val VOLUME = "volume"
+private const val PRIMARY_CONTROL = "play_pause"
 private val AD_CONTROLS = setOf("skip_ad", "ad_learn_more")
 private const val VOLUME_TARGETS = 2
 private const val FULL_TURN_DEGREES = 360f
@@ -95,10 +96,16 @@ public fun LuxPlayerChrome(
     var keyboardNavigation by remember(modes.layout) { mutableStateOf(modes.layout == LuxUiLayout.Tv) }
     val suspended = modes.presentation == LuxUiPresentation.PictureInPicture || modes.pictureInPicture.suspended
     val menuOpen by remember(state) { derivedStateOf { state.menu.value.open } }
+    val focusMissing by remember(state) { derivedStateOf { luxTelevisionFocusMissing(state) } }
 
     LaunchedEffect(modes.layout) {
         if (modes.layout == LuxUiLayout.Tv) {
             focusRequester.requestFocus()
+        }
+    }
+    LaunchedEffect(state, focusMissing) {
+        if (focusMissing) {
+            state.send(LuxUiIntent.FocusChrome, 0, 0.0)
         }
     }
     LaunchedEffect(state, modes.chromeVisible) {
@@ -174,6 +181,20 @@ public fun LuxPlayerChrome(
             LuxAnnouncer(state, style, strings)
         }
     }
+}
+
+private fun luxTelevisionFocusMissing(state: LuxChromeState): Boolean {
+    val modes = state.modes.value
+    val suspended = modes.presentation == LuxUiPresentation.PictureInPicture || modes.pictureInPicture.suspended
+    if (modes.layout != LuxUiLayout.Tv || !modes.chromeVisible || suspended) {
+        return false
+    }
+    if (state.menu.value.open || state.focus.value.target != null) {
+        return false
+    }
+    val controls = state.controls.value.items.filter { it.visible }
+    val primary = controls.firstOrNull { it.name == PRIMARY_CONTROL }
+    return primary?.focusable ?: controls.any { it.focusable }
 }
 
 private fun direction(rightToLeft: Boolean): LayoutDirection =

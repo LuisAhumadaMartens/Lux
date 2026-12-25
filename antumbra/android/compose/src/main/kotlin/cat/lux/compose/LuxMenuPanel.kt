@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -108,6 +109,7 @@ private fun MenuRow(
                 .heightIn(min = style.target)
                 .widthIn(min = style.target * MENU_MINIMUM_TARGETS)
                 .luxFocusRing(highlighted, style)
+                .focusProperties { canFocus = false }
                 .then(action)
                 .padding(horizontal = style.small),
         verticalAlignment = Alignment.CenterVertically,

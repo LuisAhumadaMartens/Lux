@@ -158,6 +158,7 @@ internal class LuxChromeFixture(initialModes: LuxUiModes = modes()) {
     val menu: MutableState<LuxUiMenu> = mutableStateOf(LuxUiMenu(1, false, emptyList(), 0, null))
     val seekBar: MutableState<LuxUiSeekBar> = mutableStateOf(seekBar(1_000_000))
     val modes: MutableState<LuxUiModes> = mutableStateOf(initialModes)
+    val focus: MutableState<LuxUiFocus> = mutableStateOf(LuxUiFocus(1, "play_pause", "play_pause", emptyList()))
     val sent = mutableListOf<Sent>()
     val keys = mutableListOf<String>()
 
@@ -166,7 +167,7 @@ internal class LuxChromeFixture(initialModes: LuxUiModes = modes()) {
             controls = controls,
             menu = menu,
             seekBar = seekBar,
-            focus = mutableStateOf(LuxUiFocus(1, "play_pause", "play_pause", emptyList())),
+            focus = focus,
             announcements = mutableStateOf(LuxUiAnnouncements(1, emptyList())),
             modes = modes,
             nowUs = { 0 },
