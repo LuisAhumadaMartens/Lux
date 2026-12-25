@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "absl/status/statusor.h"
 #include "gpu_test_environment.h"
 #include "gtest/gtest.h"
+#include "penumbra/desktop/video/ambient_filter.h"
 #include "penumbra/desktop/video/gpu_presenter.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/sdl_session.h"
@@ -59,6 +61,12 @@ class SdlGpuOffscreen final : public OffscreenPresenter {
   absl::StatusOr<std::shared_ptr<const GpuSurfaceHandle>> CreateTestSurface(
       const DecodedVideoFrame& frame) override {
     return presenter_->CreateTestSurface(frame);
+  }
+
+  absl::StatusOr<RgbaImage> FilterImage(
+      const RgbaImage& input,
+      std::span<const AmbientFilterPass> passes) override {
+    return presenter_->FilterImage(input, passes);
   }
 
   [[nodiscard]] PixelSize TargetPixels() const override {
@@ -123,6 +131,12 @@ class MetalOffscreen final : public OffscreenPresenter {
   absl::StatusOr<std::shared_ptr<const GpuSurfaceHandle>> CreateTestSurface(
       const DecodedVideoFrame& frame) override {
     return presenter_->CreateTestSurface(frame);
+  }
+
+  absl::StatusOr<RgbaImage> FilterImage(
+      const RgbaImage& input,
+      std::span<const AmbientFilterPass> passes) override {
+    return presenter_->FilterImage(input, passes);
   }
 
   [[nodiscard]] PixelSize TargetPixels() const override {
