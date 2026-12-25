@@ -1238,6 +1238,11 @@ void PlaybackStateMachine::SelectResource(const SourceFactory& resolve_source) {
                          {{"reason", "no source handles this resource"}}));
     return;
   }
+  if (std::optional<base::ErrorDetail> rejection = source_->Rejection()) {
+    source_.reset();
+    FailFatal(*std::move(rejection));
+    return;
+  }
   if (preload_ == player::Preload::kNone && !autoplay_ && paused_) {
     deferred_open_ = true;
     network_ = NetworkState::kIdle;
@@ -2802,8 +2807,9 @@ bool PlaybackStateMachine::PrepareOutputHandoff() {
   if (!opened_ || description_.seekable_on_resume) {
     return true;
   }
-  const auto point = source_->ResolveSeek(position_, SeekMode::kAccurate,
-                                          config_.fast_seek_snap);
+  const auto point =
+      source_->ResolveSeek(store_.ClampToEnd(position_), SeekMode::kAccurate,
+                           config_.fast_seek_snap);
   return store_.Covers(point.presentation_time) &&
          store_.Rewind(point.decode_time);
 }

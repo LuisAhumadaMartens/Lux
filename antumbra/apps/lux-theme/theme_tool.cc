@@ -435,12 +435,13 @@ void Compile(const Options& options, theme::ThemeFiles files, Result& result) {
     return;
   }
   std::vector<theme::Diagnostic> diagnostics;
+  const theme::ThemeFonts fonts = theme::StoredThemeFonts(files);
   const std::unique_ptr<theme::ThemeResolver> resolver =
       theme::ThemeResolver::Create(std::move(files), theme::EmbeddedContract(),
                                    diagnostics);
   std::optional<std::string> compiled;
   if (resolver != nullptr) {
-    compiled = theme::CompileTheme(*resolver, diagnostics);
+    compiled = theme::CompileTheme(*resolver, diagnostics, fonts);
   }
   AppendUnseen(result.diagnostics, std::move(diagnostics));
   ApplyStrictness(options.strict, result.diagnostics);

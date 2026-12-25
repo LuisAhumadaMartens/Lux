@@ -2604,6 +2604,8 @@ class Player::Impl {
           break;
         case base::ErrorCode::kCodecUnsupported:
         case base::ErrorCode::kSourceTypeUnsupported:
+        case base::ErrorCode::kNetworkSchemeUnsupported:
+        case base::ErrorCode::kNetworkUrlInvalid:
           code = 403;
           break;
         default:
