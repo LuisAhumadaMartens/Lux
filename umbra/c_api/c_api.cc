@@ -840,6 +840,13 @@ lux_status AcquireTextTrack(lux_track_handle track,
   return LUX_STATUS_OK;
 }
 
+void PumpPlayerTasks(lux_handle player) {
+  const auto context = FindPlayer(player);
+  if (context != nullptr && CheckOwner(context) == LUX_STATUS_OK) {
+    PumpTasks(context);
+  }
+}
+
 lux_status PumpPlayer(lux_handle player) {
   const auto context = FindPlayer(player);
   if (context == nullptr) {

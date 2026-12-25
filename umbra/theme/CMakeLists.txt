@@ -101,8 +101,10 @@ add_library(umbra_theme STATIC
   manifest_layout.cc
   manifest_tokens.cc
   projection.cc
+  registry.cc
   resolver.cc
   runtime_loader.cc
+  semantic_version.cc
   surface_resolve.cc
   video_filter_resolve.cc
   svg_writer.cc

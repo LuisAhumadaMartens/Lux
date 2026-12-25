@@ -1211,6 +1211,13 @@ public final class cat/lux/core/LuxAdRestrictionKind : java/lang/Enum {
 	public static fun values ()[Lcat/lux/core/LuxAdRestrictionKind;
 }
 
+public abstract interface class cat/lux/core/LuxAdTimeMapping {
+	public abstract fun contentTimeForStreamTime (D)D
+	public abstract fun hasMapping ()Z
+	public abstract fun previousBreakForStreamTime (D)Lcat/lux/core/LuxAdBreak;
+	public abstract fun streamTimeForContentTime (D)D
+}
+
 public final class cat/lux/core/LuxAudioTrack {
 	public fun <init> (Ljava/lang/String;Lcat/lux/LuxAudioTrackKind;Ljava/lang/String;Ljava/lang/String;Z)V
 	public final fun component1 ()Ljava/lang/String;
@@ -1453,6 +1460,7 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public final fun seekToLive ()Z
 	public final fun selectAudioTrack (Ljava/lang/String;)Z
 	public final fun selectVideoTrack (Ljava/lang/String;)Z
+	public final fun setAdTimeMapping (Lcat/lux/core/LuxAdTimeMapping;)V
 	public final fun setAppSetting (Lcat/lux/core/LuxSettingKey;Ljava/lang/Object;)V
 	public final fun setAppSetting (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun setAutoplay (Z)V
@@ -1784,6 +1792,9 @@ public final class cat/lux/core/LuxUi : java/lang/AutoCloseable {
 	public final fun registerControl (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I
 	public final fun registerControl (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcat/lux/LuxUiSlot;)I
 	public static synthetic fun registerControl$default (Lcat/lux/core/LuxUi;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcat/lux/LuxUiSlot;ILjava/lang/Object;)I
+	public final fun reportAdEvent (Lcat/lux/core/LuxUiProviderAdEvent;)V
+	public final fun reportContexts (Lcat/lux/core/LuxUiContexts;)V
+	public final fun reportGamut (Lcat/lux/LuxUiGamut;)V
 	public final fun send (Lcat/lux/LuxUiIntent;)V
 	public final fun send (Lcat/lux/LuxUiIntent;I)V
 	public final fun send (Lcat/lux/LuxUiIntent;ID)V
@@ -1888,6 +1899,31 @@ public final class cat/lux/core/LuxUiAnnouncements {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getQueue ()Ljava/util/List;
 	public final fun getVersion ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cat/lux/core/LuxUiContexts {
+	public fun <init> ()V
+	public fun <init> (Lcat/lux/LuxUiScheme;)V
+	public fun <init> (Lcat/lux/LuxUiScheme;Lcat/lux/LuxUiContrast;)V
+	public fun <init> (Lcat/lux/LuxUiScheme;Lcat/lux/LuxUiContrast;Lcat/lux/LuxUiDensity;)V
+	public fun <init> (Lcat/lux/LuxUiScheme;Lcat/lux/LuxUiContrast;Lcat/lux/LuxUiDensity;Lcat/lux/LuxUiMotion;)V
+	public fun <init> (Lcat/lux/LuxUiScheme;Lcat/lux/LuxUiContrast;Lcat/lux/LuxUiDensity;Lcat/lux/LuxUiMotion;Lcat/lux/LuxUiDynamicRange;)V
+	public synthetic fun <init> (Lcat/lux/LuxUiScheme;Lcat/lux/LuxUiContrast;Lcat/lux/LuxUiDensity;Lcat/lux/LuxUiMotion;Lcat/lux/LuxUiDynamicRange;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcat/lux/LuxUiScheme;
+	public final fun component2 ()Lcat/lux/LuxUiContrast;
+	public final fun component3 ()Lcat/lux/LuxUiDensity;
+	public final fun component4 ()Lcat/lux/LuxUiMotion;
+	public final fun component5 ()Lcat/lux/LuxUiDynamicRange;
+	public final fun copy (Lcat/lux/LuxUiScheme;Lcat/lux/LuxUiContrast;Lcat/lux/LuxUiDensity;Lcat/lux/LuxUiMotion;Lcat/lux/LuxUiDynamicRange;)Lcat/lux/core/LuxUiContexts;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiContexts;Lcat/lux/LuxUiScheme;Lcat/lux/LuxUiContrast;Lcat/lux/LuxUiDensity;Lcat/lux/LuxUiMotion;Lcat/lux/LuxUiDynamicRange;ILjava/lang/Object;)Lcat/lux/core/LuxUiContexts;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContrast ()Lcat/lux/LuxUiContrast;
+	public final fun getDensity ()Lcat/lux/LuxUiDensity;
+	public final fun getDynamicRange ()Lcat/lux/LuxUiDynamicRange;
+	public final fun getMotion ()Lcat/lux/LuxUiMotion;
+	public final fun getScheme ()Lcat/lux/LuxUiScheme;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2180,6 +2216,33 @@ public final class cat/lux/core/LuxUiPoliteness : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcat/lux/core/LuxUiPoliteness;
 	public static fun values ()[Lcat/lux/core/LuxUiPoliteness;
+}
+
+public final class cat/lux/core/LuxUiProviderAdEvent {
+	public fun <init> (Lcat/lux/LuxUiAdEvent;)V
+	public fun <init> (Lcat/lux/LuxUiAdEvent;Ljava/util/Set;)V
+	public fun <init> (Lcat/lux/LuxUiAdEvent;Ljava/util/Set;I)V
+	public fun <init> (Lcat/lux/LuxUiAdEvent;Ljava/util/Set;II)V
+	public fun <init> (Lcat/lux/LuxUiAdEvent;Ljava/util/Set;IID)V
+	public fun <init> (Lcat/lux/LuxUiAdEvent;Ljava/util/Set;IIDD)V
+	public synthetic fun <init> (Lcat/lux/LuxUiAdEvent;Ljava/util/Set;IIDDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcat/lux/LuxUiAdEvent;
+	public final fun component2 ()Ljava/util/Set;
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()D
+	public final fun component6 ()D
+	public final fun copy (Lcat/lux/LuxUiAdEvent;Ljava/util/Set;IIDD)Lcat/lux/core/LuxUiProviderAdEvent;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiProviderAdEvent;Lcat/lux/LuxUiAdEvent;Ljava/util/Set;IIDDILjava/lang/Object;)Lcat/lux/core/LuxUiProviderAdEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFlags ()Ljava/util/Set;
+	public final fun getPodPosition ()I
+	public final fun getPodSize ()I
+	public final fun getPositionSeconds ()D
+	public final fun getSkipOffsetSeconds ()D
+	public final fun getType ()Lcat/lux/LuxUiAdEvent;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class cat/lux/core/LuxUiRange {

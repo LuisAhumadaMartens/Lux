@@ -15,53 +15,12 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/android/callback_registry.h"
+#include "penumbra/android/jni_scoped_env.h"
 #include "penumbra/android/platform_probe.h"
 #include "penumbra/android/probe_report.h"
 
 namespace penumbra::android {
 namespace {
-
-constexpr jint kLocalReferences = 16;
-
-class ScopedEnv {
- public:
-  explicit ScopedEnv(JavaVM* vm) : vm_(vm) {
-    void* current = nullptr;
-    const jint state = vm_->GetEnv(&current, JNI_VERSION_1_6);
-    if (state == JNI_OK) {
-      env_ = static_cast<JNIEnv*>(current);
-    } else if (state == JNI_EDETACHED &&
-               vm_->AttachCurrentThread(&env_, nullptr) == JNI_OK) {
-      attached_ = true;
-    }
-    if (env_ != nullptr && env_->PushLocalFrame(kLocalReferences) != JNI_OK) {
-      env_->ExceptionClear();
-      Detach();
-      env_ = nullptr;
-    }
-  }
-  ScopedEnv(const ScopedEnv&) = delete;
-  ScopedEnv& operator=(const ScopedEnv&) = delete;
-  ~ScopedEnv() {
-    if (env_ != nullptr) {
-      env_->PopLocalFrame(nullptr);
-      Detach();
-    }
-  }
-
-  [[nodiscard]] JNIEnv* get() const { return env_; }
-
- private:
-  void Detach() {
-    if (attached_) {
-      vm_->DetachCurrentThread();
-    }
-  }
-
-  JavaVM* const vm_;
-  JNIEnv* env_ = nullptr;
-  bool attached_ = false;
-};
 
 absl::Status Unattached() {
   return absl::UnavailableError("cannot attach the thread to the Java VM");

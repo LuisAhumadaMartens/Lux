@@ -1,10 +1,18 @@
 package cat.lux.core
 
 import cat.lux.LuxEventType
+import cat.lux.LuxUiAdEvent
+import cat.lux.LuxUiAdFlag
+import cat.lux.LuxUiContrast
+import cat.lux.LuxUiDensity
+import cat.lux.LuxUiDynamicRange
 import cat.lux.LuxUiEffect
+import cat.lux.LuxUiGamut
 import cat.lux.LuxUiIntent
 import cat.lux.LuxUiLayout
+import cat.lux.LuxUiMotion
 import cat.lux.LuxUiPresentation
+import cat.lux.LuxUiScheme
 import cat.lux.LuxUiSection
 import cat.lux.LuxUiSlot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -53,6 +61,26 @@ private class FakeUiBindings : LuxUiBindings {
 
     override fun notifyPresentation(ui: Long, presentation: Int) {
         calls.add("presentation $presentation")
+    }
+
+    override fun reportGamut(ui: Long, gamut: Int) {
+        calls.add("gamut $gamut")
+    }
+
+    override fun reportContexts(ui: Long, scheme: Int, contrast: Int, density: Int, motion: Int, dynamicRange: Int) {
+        calls.add("contexts $scheme $contrast $density $motion $dynamicRange")
+    }
+
+    override fun reportAdEvent(
+        ui: Long,
+        type: Int,
+        flags: Int,
+        podPosition: Int,
+        podSize: Int,
+        positionSeconds: Double,
+        skipOffsetSeconds: Double,
+    ) {
+        calls.add("ad $type $flags $podPosition $podSize $positionSeconds $skipOffsetSeconds")
     }
 
     override fun takeFrame(ui: Long, longs: LongArray) {
@@ -161,6 +189,67 @@ class LuxUiTest {
         assertEquals("play_pause", ui.focus.value.restore)
         assertTrue(ui.modes.value.rightToLeft)
         assertTrue(ui.modes.value.controlBarRightToLeft)
+    }
+
+    @Test
+    fun hostReportsCrossAsAbiValues() {
+        val ui = ui()
+        bindings.calls.clear()
+
+        ui.reportGamut(LuxUiGamut.DisplayP3)
+        ui.reportContexts(LuxUiContexts())
+        ui.reportContexts(
+            LuxUiContexts(
+                scheme = LuxUiScheme.Light,
+                contrast = LuxUiContrast.High,
+                density = LuxUiDensity.Tv,
+                motion = LuxUiMotion.Reduced,
+                dynamicRange = LuxUiDynamicRange.Hdr,
+            ),
+        )
+        ui.reportAdEvent(LuxUiProviderAdEvent(LuxUiAdEvent.BreakStart))
+        ui.reportAdEvent(
+            LuxUiProviderAdEvent(
+                type = LuxUiAdEvent.Progress,
+                flags = setOf(LuxUiAdFlag.Skippable, LuxUiAdFlag.ProviderOwnsSkip),
+                podPosition = 1,
+                podSize = 3,
+                positionSeconds = 0.5,
+                skipOffsetSeconds = 5.0,
+            ),
+        )
+
+        assertEquals(
+            listOf(
+                "gamut 1",
+                "contexts 0 0 1 0 0",
+                "contexts 1 1 3 1 1",
+                "ad 0 0 0 1 NaN NaN",
+                "ad 2 5 1 3 0.5 5.0",
+            ),
+            bindings.calls,
+        )
+    }
+
+    @Test
+    fun aNegativePodOrAClosedUiSendsNoReport() {
+        val ui = ui()
+        bindings.calls.clear()
+
+        assertThrows(IllegalArgumentException::class.java) {
+            ui.reportAdEvent(LuxUiProviderAdEvent(LuxUiAdEvent.AdStart, podPosition = -1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ui.reportAdEvent(LuxUiProviderAdEvent(LuxUiAdEvent.AdStart, podSize = -1))
+        }
+        ui.close()
+        assertThrows(IllegalStateException::class.java) { ui.reportGamut(LuxUiGamut.Srgb) }
+        assertThrows(IllegalStateException::class.java) { ui.reportContexts(LuxUiContexts()) }
+        assertThrows(IllegalStateException::class.java) {
+            ui.reportAdEvent(LuxUiProviderAdEvent(LuxUiAdEvent.AdStart))
+        }
+
+        assertTrue(bindings.calls.isEmpty())
     }
 
     @Test

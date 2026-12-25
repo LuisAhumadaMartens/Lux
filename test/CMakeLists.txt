@@ -135,6 +135,11 @@ lux_add_test(NAME web_bindings_codegen_test
     "${PROJECT_SOURCE_DIR}/tools/web/generate_bindings.py" --check
   LABELS unit)
 
+lux_add_test(NAME kotlin_bindings_coverage_test
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/android/kotlin_coverage.py" --check
+  LABELS unit)
+
 lux_add_test(NAME web_bindings_coverage_test
   COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/web/js_coverage.py" --check
@@ -374,6 +379,9 @@ add_subdirectory(penumbra_android)
 add_subdirectory(penumbra_web)
 if(TARGET penumbra::android_capability)
   add_subdirectory(penumbra_android_capability)
+endif()
+if(TARGET penumbra::android_captions)
+  add_subdirectory(penumbra_android_captions)
 endif()
 
 add_subdirectory(umbra/base)
