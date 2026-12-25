@@ -47,6 +47,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/codec/codec_string.h"
+#include "umbra/demux/demuxer.h"
 #include "umbra/demux/ts_packet.h"
 #include "umbra/fetch/backoff.h"
 #include "umbra/fetch/fetch_types.h"
@@ -62,6 +63,7 @@
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/producer_clock.h"
+#include "umbra/pipeline/progressive_source.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/stream_configuration.h"
@@ -3358,7 +3360,8 @@ struct DiscontinuityPlayback {
 
 DiscontinuityPlayback PlayDiscontinuousHls(
     const std::vector<std::int64_t>& sequences,
-    const std::vector<std::string>& fixtures) {
+    const std::vector<std::string>& fixtures,
+    std::optional<penumbra::MediaTime> seek_to = std::nullopt) {
   base::TestTaskEnvironment environment;
   AdaptiveSourceConfig config = MakeConfig(environment);
   config.presentation = MakeDiscontinuousHlsPresentation(sequences);
@@ -3380,6 +3383,10 @@ DiscontinuityPlayback PlayDiscontinuousHls(
   auto source = std::move(*created);
   auto sink = std::make_shared<RecordingSink>();
   runner->PostTask([&source, sink] { source->Open(sink); });
+  if (seek_to.has_value()) {
+    runner->PostTask([&source, seek_to] { source->Seek(2, *seek_to); });
+  }
+  const std::uint64_t ticket = seek_to.has_value() ? 2 : 1;
   environment.RunUntilIdle();
   transport->Pump();
   environment.RunUntilIdle();
@@ -3387,8 +3394,8 @@ DiscontinuityPlayback PlayDiscontinuousHls(
   for (int round = 0; round < 8; ++round) {
     transport->Pump();
     environment.RunUntilIdle();
-    runner->PostTask([&source] {
-      source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
+    runner->PostTask([&source, ticket] {
+      source->RequestSamples(ticket, 1, std::numeric_limits<size_t>::max());
     });
     environment.RunUntilIdle();
   }
@@ -4009,9 +4016,10 @@ TEST(AdaptiveSourceTest, HlsPlaysAcrossATimestampBaseDiscontinuity) {
       PlayDiscontinuousHls({0, 1}, {"h264_aac.ts", "h264_aac_rebased.ts"});
   ASSERT_EQ(played.video_dts_ms.size(), 100U);
   EXPECT_TRUE(std::ranges::is_sorted(played.video_dts_ms));
-  EXPECT_EQ(played.video_dts_ms[49], 3360);
-  EXPECT_EQ(played.video_dts_ms[50], 3400);
-  EXPECT_EQ(played.video_dts_ms.back(), 5360);
+  EXPECT_EQ(played.video_dts_ms.front(), 0);
+  EXPECT_EQ(played.video_dts_ms[49], 1960);
+  EXPECT_EQ(played.video_dts_ms[50], 2000);
+  EXPECT_EQ(played.video_dts_ms.back(), 3960);
 }
 
 TEST(AdaptiveSourceTest, HlsRequestsEverySegmentAcrossADiscontinuity) {
@@ -4026,12 +4034,28 @@ TEST(AdaptiveSourceTest, HlsRequestsEverySegmentAcrossADiscontinuity) {
   EXPECT_EQ(played.video_dts_ms.size(), 200U);
 }
 
-TEST(AdaptiveSourceTest, HlsWithoutDiscontinuityKeepsContainerTimestamps) {
+TEST(AdaptiveSourceTest, HlsVodStartingLateStartsItsTimelineAtZero) {
+  const DiscontinuityPlayback played =
+      PlayDiscontinuousHls({0}, {"h264_aac_rebased.ts"});
+  ASSERT_EQ(played.video_dts_ms.size(), 50U);
+  EXPECT_EQ(played.video_dts_ms.front(), 0);
+  EXPECT_EQ(played.video_dts_ms.back(), 1960);
+}
+
+TEST(AdaptiveSourceTest, HlsSeekBeforeTheFirstSampleUsesTheSameTimeline) {
+  const DiscontinuityPlayback played = PlayDiscontinuousHls(
+      {0, 0}, {"h264_aac_rebased.ts", "h264_aac_rebased.ts"},
+      penumbra::MediaTime::FromSeconds(2));
+  ASSERT_EQ(played.video_dts_ms.size(), 50U);
+  EXPECT_EQ(played.video_dts_ms.front(), 2000);
+}
+
+TEST(AdaptiveSourceTest, HlsWithoutDiscontinuityDoesNotRebaseLaterSegments) {
   const DiscontinuityPlayback played =
       PlayDiscontinuousHls({0, 0}, {"h264_aac.ts", "h264_aac_rebased.ts"});
   ASSERT_EQ(played.video_dts_ms.size(), 100U);
-  EXPECT_EQ(played.video_dts_ms.front(), 1400);
-  EXPECT_EQ(played.video_dts_ms[49], 3360);
+  EXPECT_EQ(played.video_dts_ms.front(), 0);
+  EXPECT_EQ(played.video_dts_ms[49], 1960);
   EXPECT_GT(played.video_dts_ms[50], 3'000'000);
 }
 
@@ -4039,8 +4063,8 @@ TEST(AdaptiveSourceTest, HlsReusesTheShiftOfASequenceForLaterSegments) {
   const DiscontinuityPlayback played = PlayDiscontinuousHls(
       {0, 1, 1}, {"h264_aac.ts", "h264_aac_rebased.ts", "h264_aac_rebased.ts"});
   ASSERT_EQ(played.video_dts_ms.size(), 150U);
-  EXPECT_EQ(played.video_dts_ms[50], 3400);
-  EXPECT_EQ(played.video_dts_ms[100], 3400);
+  EXPECT_EQ(played.video_dts_ms[50], 2000);
+  EXPECT_EQ(played.video_dts_ms[100], 2000);
   for (size_t index = 0; index < 50; ++index) {
     EXPECT_EQ(played.video_dts_ms[100 + index],
               played.video_dts_ms[50 + index]);
@@ -4052,25 +4076,62 @@ TEST(AdaptiveSourceTest, HlsRebasesEverySequenceAfterTheAnchor) {
       {4, 5, 6}, {"h264_aac.ts", "h264_aac_rebased.ts", "h264_aac.ts"});
   ASSERT_EQ(played.video_dts_ms.size(), 150U);
   EXPECT_TRUE(std::ranges::is_sorted(played.video_dts_ms));
-  EXPECT_EQ(played.video_dts_ms[50], 3400);
-  EXPECT_EQ(played.video_dts_ms[100], 5400);
+  EXPECT_EQ(played.video_dts_ms[50], 2000);
+  EXPECT_EQ(played.video_dts_ms[100], 4000);
 }
+
+class MetadataTimes final : public ProgressiveTextObserver {
+ public:
+  void OnFontAttachments(std::vector<penumbra::SharedBytes> fonts) override {
+    static_cast<void>(fonts);
+  }
+  void OnTextStreams(std::vector<penumbra::StreamInfo> streams) override {
+    static_cast<void>(streams);
+  }
+  void OnTextSample(penumbra::StreamInfo stream,
+                    penumbra::EncodedSample sample) override {
+    static_cast<void>(stream);
+    static_cast<void>(sample);
+  }
+  void OnMetadataStream(const demux::MetadataStreamInfo& stream) override {
+    static_cast<void>(stream);
+  }
+  void OnTimedMetadata(demux::TimedMetadataItem item) override {
+    const std::optional<penumbra::MediaTime> time =
+        penumbra::ToMediaTime(item.time, penumbra::Rounding::kNearest);
+    if (time.has_value()) {
+      times_us.push_back(time->InMicroseconds());
+    }
+  }
+
+  std::vector<std::int64_t> times_us;
+};
 
 struct Fmp4Playback {
   std::vector<penumbra::EncodedSample> video;
   std::vector<penumbra::EncodedSample> audio;
 };
 
-Fmp4Playback PlayHlsFmp4WithEditedVideo(manifest::PresentationType type) {
+Fmp4Playback PlayHlsFmp4WithEditedVideo(
+    manifest::PresentationType type,
+    std::optional<std::int64_t> late_start_ticks = std::nullopt,
+    std::int64_t shared_delay_ms = 0,
+    std::shared_ptr<ProgressiveTextObserver> observer = nullptr,
+    int metadata_count = 1) {
   demux::test::TrackSpec video;
   video.id = 1;
   video.timescale = 30000;
   video.codec = demux::test::TestCodec::kAvc;
-  video.edits = {demux::test::MakeEdit(21, -1), demux::test::MakeEdit(0, 0)};
+  video.edits = {demux::test::MakeEdit(shared_delay_ms + 21, -1),
+                 demux::test::MakeEdit(0, 0)};
   demux::test::TrackSpec audio;
   audio.id = 2;
   audio.timescale = 44100;
   audio.codec = demux::test::TestCodec::kAac;
+  if (shared_delay_ms > 0) {
+    audio.edits = {demux::test::MakeEdit(shared_delay_ms, -1),
+                   demux::test::MakeEdit(0, 0)};
+  }
   for (size_t index = 0; index < 8; ++index) {
     video.samples.push_back(demux::test::MakeSample(
         200 + static_cast<uint32_t>(index), 1001, 0, index % 4 == 0));
@@ -4078,9 +4139,23 @@ Fmp4Playback PlayHlsFmp4WithEditedVideo(manifest::PresentationType type) {
         80 + static_cast<uint32_t>(index), 1024, 0, true));
   }
   demux::test::FragmentedSpec spec;
+  if (late_start_ticks.has_value()) {
+    audio.timescale = video.timescale;
+    spec.tfdt_override[0] = *late_start_ticks;
+  }
   spec.tracks = {video, audio};
   spec.fragments = 1;
   spec.samples_per_fragment = 8;
+  if (observer != nullptr) {
+    for (int index = 0; index < metadata_count; ++index) {
+      const auto box = demux::test::EmsgV1(
+          "https://aomedia.org/emsg/ID3", "", video.timescale,
+          static_cast<std::uint64_t>(late_start_ticks.value_or(0)), 0,
+          static_cast<std::uint32_t>(index + 1), {'I', 'D', '3', 4, 0});
+      auto& boxes = spec.boxes_before_fragment[0];
+      boxes.insert(boxes.end(), box.begin(), box.end());
+    }
+  }
   const demux::test::FragmentedFile file = demux::test::BuildFragmented(spec);
   const auto split = static_cast<std::ptrdiff_t>(file.init_size);
 
@@ -4116,6 +4191,7 @@ Fmp4Playback PlayHlsFmp4WithEditedVideo(manifest::PresentationType type) {
   transport->bodies[media_prefix + "part0.m4s"] = {file.bytes.begin() + split,
                                                    file.bytes.end()};
   config.transport = transport;
+  config.text_observer = std::move(observer);
   auto runner = config.runner;
   auto created = AdaptiveSource::Create(std::move(config));
   EXPECT_TRUE(created.ok()) << created.status();
@@ -4145,8 +4221,12 @@ Fmp4Playback PlayHlsFmp4WithEditedVideo(manifest::PresentationType type) {
   return result;
 }
 
-void ExpectEditedVideoKeepsItsDelay(manifest::PresentationType type) {
-  const Fmp4Playback played = PlayHlsFmp4WithEditedVideo(type);
+void ExpectEditedVideoKeepsItsDelay(
+    manifest::PresentationType type,
+    std::optional<std::int64_t> late_start_ticks = std::nullopt,
+    std::int64_t shared_delay_ms = 0) {
+  const Fmp4Playback played =
+      PlayHlsFmp4WithEditedVideo(type, late_start_ticks, shared_delay_ms);
   ASSERT_EQ(played.video.size(), 8U);
   ASSERT_EQ(played.audio.size(), 8U);
   const auto video = penumbra::ToMediaTime(played.video.front().dts,
@@ -4162,6 +4242,38 @@ void ExpectEditedVideoKeepsItsDelay(manifest::PresentationType type) {
 
 TEST(AdaptiveSourceTest, HlsFmp4KeepsTheInitialEmptyEditOfItsOwnTrack) {
   ExpectEditedVideoKeepsItsDelay(manifest::PresentationType::kStatic);
+}
+
+TEST(AdaptiveSourceTest, HlsFmp4VodStartingLateStartsItsTimelineAtZero) {
+  ExpectEditedVideoKeepsItsDelay(manifest::PresentationType::kStatic,
+                                 30000 * 100);
+}
+
+TEST(AdaptiveSourceTest, HlsFmp4MetadataAheadOfTheFirstSampleIsRebasedWithIt) {
+  auto observer = std::make_shared<MetadataTimes>();
+  const Fmp4Playback played = PlayHlsFmp4WithEditedVideo(
+      manifest::PresentationType::kStatic, 30000 * 100, 0, observer);
+  ASSERT_EQ(played.video.size(), 8U);
+  EXPECT_EQ(observer->times_us, std::vector<std::int64_t>{0});
+}
+
+TEST(AdaptiveSourceTest, HlsFmp4MetadataBeyondTheHoldLimitIsDropped) {
+  auto observer = std::make_shared<MetadataTimes>();
+  const Fmp4Playback played = PlayHlsFmp4WithEditedVideo(
+      manifest::PresentationType::kStatic, 30000 * 100, 0, observer, 65);
+  ASSERT_EQ(played.video.size(), 8U);
+  EXPECT_EQ(observer->times_us, std::vector<std::int64_t>(64, 0));
+}
+
+TEST(AdaptiveSourceTest, HlsFmp4VodDropsAnEmptyEditThatEveryTrackShares) {
+  ExpectEditedVideoKeepsItsDelay(manifest::PresentationType::kStatic,
+                                 std::nullopt, 100'000);
+}
+
+TEST(AdaptiveSourceTest,
+     HlsFmp4OfAMultivariantPlaylistDropsAnEmptyEditThatEveryTrackShares) {
+  ExpectEditedVideoKeepsItsDelay(manifest::PresentationType::kDynamic,
+                                 std::nullopt, 100'000);
 }
 
 TEST(AdaptiveSourceTest,
@@ -4352,19 +4464,19 @@ TEST(AdaptiveSourceTest, HlsTransportStreamDeliversSamplesAfterASeek) {
   fixture.Start({0, 1}, {"h264_aac.ts", "h264_aac_rebased.ts"});
   fixture.Request(1);
   ASSERT_EQ(fixture.sink->samples.size(), 100U);
-  EXPECT_EQ(fixture.FirstDtsMs(), 1400);
+  EXPECT_EQ(fixture.FirstDtsMs(), 0);
 
   fixture.SeekTo(2, 2);
   ASSERT_FALSE(fixture.sink->error.has_value());
   ASSERT_EQ(fixture.sink->samples.size(), 50U);
-  EXPECT_EQ(fixture.FirstDtsMs(), 3400);
+  EXPECT_EQ(fixture.FirstDtsMs(), 2000);
   EXPECT_TRUE(std::ranges::all_of(fixture.sink->sample_tickets,
                                   [](auto ticket) { return ticket == 2; }));
 
   fixture.SeekTo(3, 0);
   ASSERT_FALSE(fixture.sink->error.has_value());
   ASSERT_EQ(fixture.sink->samples.size(), 100U);
-  EXPECT_EQ(fixture.FirstDtsMs(), 1400);
+  EXPECT_EQ(fixture.FirstDtsMs(), 0);
   EXPECT_TRUE(fixture.sink->samples.front().discontinuity);
   fixture.Close();
 }
@@ -4473,7 +4585,7 @@ TEST(AdaptiveSourceTest, HlsDiscontinuityIntoAMidGopSegmentWaitsForAKeyFrame) {
   const std::optional<penumbra::MediaTime> key_time =
       penumbra::ToMediaTime(video.at(50).pts, penumbra::Rounding::kNearest);
   ASSERT_TRUE(key_time.has_value());
-  EXPECT_EQ(key_time->InMicroseconds(), 4400000);
+  EXPECT_EQ(key_time->InMicroseconds(), 3000000);
   fixture.Close();
 }
 
@@ -7026,29 +7138,24 @@ TEST(AdaptiveSourceTest, HlsPackedAudioExtensionsDeliverTimestampedSamples) {
     std::string uri;
     std::vector<uint8_t> frame;
     penumbra::CodecId codec;
-    int64_t pts;
     int64_t duration;
   };
   const std::vector<AudioCase> cases = {
       {.uri = "https://cdn.example/segment.AAC?token=1",
        .frame = AdtsFrame(),
        .codec = penumbra::CodecId::kAac,
-       .pts = 441000,
        .duration = 1024},
       {.uri = "https://cdn.example/segment.mp3",
        .frame = Mp3Frame(),
        .codec = penumbra::CodecId::kMp3,
-       .pts = 441000,
        .duration = 1152},
       {.uri = "https://cdn.example/segment.ac3",
        .frame = Ac3Frame(),
        .codec = penumbra::CodecId::kAc3,
-       .pts = 480000,
        .duration = 1536},
       {.uri = "https://cdn.example/segment.ec3",
        .frame = Eac3Frame(),
        .codec = penumbra::CodecId::kEac3,
-       .pts = 480000,
        .duration = 256},
   };
   for (const AudioCase& audio_case : cases) {
@@ -7089,8 +7196,8 @@ TEST(AdaptiveSourceTest, HlsPackedAudioExtensionsDeliverTimestampedSamples) {
     environment.RunUntilIdle();
     ASSERT_EQ(sink->samples.size(), 2U);
     EXPECT_EQ(sink->samples.front().track_id, 2U);
-    EXPECT_EQ(sink->samples.front().pts.value, audio_case.pts);
-    EXPECT_EQ(sink->samples.front().dts.value, audio_case.pts);
+    EXPECT_EQ(sink->samples.front().pts.value, 0);
+    EXPECT_EQ(sink->samples.front().dts.value, 0);
     EXPECT_EQ(sink->samples.front().duration.value, audio_case.duration);
     EXPECT_EQ(sink->samples.front().data.size(), audio_case.frame.size());
     EXPECT_FALSE(sink->error.has_value());
@@ -7133,7 +7240,7 @@ TEST(AdaptiveSourceTest, HlsPackedAudioProbesUnknownExtensionAfterId3) {
   });
   environment.RunUntilIdle();
   ASSERT_EQ(sink->samples.size(), 1U);
-  EXPECT_EQ(sink->samples.front().pts.value, 441000);
+  EXPECT_EQ(sink->samples.front().pts.value, 0);
   EXPECT_EQ(sink->samples.front().duration.value, 1024);
   EXPECT_FALSE(sink->error.has_value());
 }
@@ -12189,7 +12296,8 @@ void ExpectSwitchedSamples(const std::vector<penumbra::EncodedSample>& samples,
         penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kNearest);
     ASSERT_TRUE(pts.has_value());
     EXPECT_EQ(pts->InMicroseconds(),
-              expected.pts * 1'000'000 / rendition.timescale);
+              (expected.pts - rendition.golden.front().pts) * 1'000'000 /
+                  rendition.timescale);
     EXPECT_EQ(pts->InMicroseconds() - first_pts_us,
               static_cast<int64_t>(index) * kSwitchFrameUs);
     EXPECT_EQ(sample.dts, sample.pts);
@@ -13750,7 +13858,8 @@ void ExpectRestartedVideo(const std::vector<penumbra::EncodedSample>& samples,
         penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kNearest);
     ASSERT_TRUE(pts.has_value());
     EXPECT_EQ(pts->InMicroseconds(),
-              expected.pts * 1'000'000 / rendition.timescale);
+              (expected.pts - rendition.golden.front().pts) * 1'000'000 /
+                  rendition.timescale);
     EXPECT_EQ(sample.data.size(), expected.size);
     EXPECT_EQ(sample.key_frame, expected.key);
     EXPECT_EQ(sample.track_id, 1U);

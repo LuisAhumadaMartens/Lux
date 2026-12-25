@@ -144,9 +144,9 @@ For a dynamic presentation, the source publishes a [live timeline](live-timeline
 window changes, through `SampleSink::OnLiveTimelineChanged`. The playback state machine derives the seekable range
 from the latest one and clamps seeks against it, so a sliding window stays seekable and expired positions are no
 longer offered. Playlist timelines start at
-zero, but the timestamps inside live segments are arbitrary. The source measures the offset between the first demuxed
+zero, but the timestamps inside segments are arbitrary. The source measures the offset between the first demuxed
 sample and the start of its segment once, applies it to every selected stream, and so places samples on the playlist
-timeline that the seekable range describes. Static HLS keeps its container timestamps.
+timeline, which the seekable range of a live stream and the duration of a static one describe.
 
 The source holds one demuxer per selected stream. MPEG-TS segments use the TS
 demuxer, ISO-BMFF initialisation and media segments use the MP4 demuxer, and
@@ -321,34 +321,35 @@ An HLS stream may reset its media timestamps at `EXT-X-DISCONTINUITY`, and the
 two sides of the tag may use unrelated timestamp bases. The source keeps the
 discontinuity sequence of the first segment that it fetches, from either kind,
 as the anchor.
-Segments of the anchor sequence keep the container timestamps, and the first
-sample of the first such segment records its offset from the segment start (the
-skew, for example the 1.4 s that FFmpeg's MPEG-TS muxer adds). The first sample
-of the first segment of any other sequence is placed at the segment start plus
-that skew, using the DTS when it is present. The resulting shift is remembered
-for the sequence, so later segments of the same sequence, and segments fetched
-again after a seek, use it unchanged. Timed metadata and text samples use the
-shift but never establish it. DASH presentations are not rebased, because
-their period timeline mapping already does this.
+Every HLS presentation timeline starts at zero, whatever the first container timestamp is, as the duration and the
+segment lookup do. The first sample of the first segment of the anchor sequence is placed at the start of that
+segment, using the DTS when it is present, and the resulting shift also removes the fixed offset that a packager adds
+(the 1.4 s of FFmpeg's MPEG-TS muxer, for example). The first sample of the first segment of any other sequence is
+placed at the start of its segment in the same way. The shift is remembered for the sequence, so later segments of
+the same sequence, and segments fetched again after a seek, use it unchanged. Timed metadata and text samples use the
+shift but never establish it. Timed metadata that the demuxer delivers before the first sample of a segment whose shift
+is still unknown is held and delivered once that sample has established it. At most 64 items are held, and later ones
+are dropped. DASH presentations are not rebased, because their period timeline mapping already does this.
 
-The skew is measured on the timestamp that the container states, not on the
+The shift is measured on the timestamp that the container states, not on the
 one the demuxer delivers. The MP4 demuxer shifts every sample of a track by the
 track's edit list: an initial empty edit delays the track, and a start offset
 such as AAC priming moves it earlier (see [demuxers](demuxers.md#timestamps)).
 Those shifts are the packager's statement about how the tracks of a segment sit
 against each other, so they must survive the rebase. Measured on the delivered
 timestamp, a video track with a 21.354 ms empty edit that arrives first would
-record that delay as skew, and the shift would remove it from every track: the
+record that delay as part of the offset, and the shift would remove it from every track: the
 video would then play 21 ms early against its audio, and the same ladder
 packaged as MPEG-TS and as fMP4 would present a frame at different times. The
 source therefore asks the demuxer for the container timestamp of the sample
-(`Demuxer::ContainerTimestamp`, the delivered one by default) before it measures
-the skew or places the first sample after a discontinuity. A media
-playlist of type `VOD` keeps the container timestamps of its anchor sequence,
-but a multivariant playlist is dynamic until its media playlists are known, so
-the rule matters for VOD streams reached through one.
+(`Demuxer::ContainerTimestamp`, the delivered one by default) before it places
+the first sample of a sequence. An empty edit that every track of a segment
+carries is a different thing: it delays the whole segment and says nothing about
+the tracks' order, so it counts towards the offset that the shift removes
+(`Demuxer::SharedTrackDelay`). FFmpeg writes a stream's start offset into fMP4
+initialisation sections this way.
 
-The skew and the shifts are shared by the video and audio fetches. Whichever
+The shifts are shared by the video and audio fetches. Whichever
 kind first reaches a sequence establishes its shift, and the other kind applies
 the same one, so a packed-audio rendition, whose ID3 timestamps share the
 timeline of the video, keeps the offset that the new timestamp base gives it
@@ -384,8 +385,8 @@ Four tests join the TS fixture with a copy whose timestamps are an hour later
 (`h264_aac_rebased.ts`) across
 `EXT-X-DISCONTINUITY` and check that video decode times stay contiguous, that a
 later segment of the same sequence reuses the shift, that sequences after the
-anchor are each rebased, and that a playlist without the tag keeps the
-container timestamps. Two more tests serve a TS video with an alternate packed
+anchor are each rebased, and that a playlist without the tag does not rebase
+later segments. Two more tests serve a TS video with an alternate packed
 audio rendition: one seeks to 8 s and checks that the audio segment requested
 is the third and that both streams resume at 8 s, and one seeks past the end of
 a shorter audio rendition and checks that the audio ends, the video still
@@ -421,8 +422,8 @@ the same two renditions as MPEG-TS (`test/umbra/demux/fixtures/generate_ts.sh`
 cuts each into four keyframe-aligned two-second files with the FFmpeg segment
 muxer): the media playlists have no `EXT-X-MAP`, no initialisation segment is
 requested, and the samples are compared with `ffprobe` goldens of the
-concatenated segments. A static HLS presentation keeps the container timestamps,
-so the timeline starts at the muxer's 1.4 s offset and stays contiguous across
+concatenated segments, less the muxer's 1.4 s offset: the timeline starts at
+zero and stays contiguous across
 every switch, and each switch still carries the configuration change that the
 transport stream demuxer derives from the in-band parameter sets. This is the
 Umbra half of the forced-switch acceptance criterion of issue 104. The desktop
