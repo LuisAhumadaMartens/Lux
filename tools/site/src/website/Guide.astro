@@ -1,0 +1,74 @@
+---
+import Shell from "./Shell.astro";
+import Landscape from "./Landscape.astro";
+import { groups, guidePath } from "./guides.mjs";
+import { repository, sitePath, siteUrl } from "../site.mjs";
+
+import { translator } from "./languages.mjs";
+const { lang } = Astro.props;
+const t = translator(lang);
+const { page, directory } = Astro.props;
+const { slug, label, root, title, group, article, headings } = page;
+const i = directory.findIndex(item => item.slug === slug);
+const neighbours = [directory[i-1], directory[i+1]];
+const presets = {
+  web: ["Play an MP4", "flower-progressive"],
+  "live-streaming": ["Try HLS", "apple-bipbop-fmp4"],
+  "quality-tracks-and-buffering": ["Try DASH", "big-buck-bunny-dash"],
+  performance: ["Try WebCodecs", "webcodecs-vp8-vorbis"]
+};
+const [action, preset] = presets[slug] || ["Open the demo", ""];
+---
+<Shell title={(slug === "web" ? "Web" : title)+" · Docs"} lang={lang} path={guidePath(slug)}>
+  <div class="manual wrap">
+    <aside class="directory">
+      <button id="menu" aria-expanded="false" aria-controls="chapters">{t("Browse guides")} <span>⌄</span></button>
+      <div id="chapters">
+        <label class="search">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+          <input type="search" id="query" aria-label={t("Search guide titles and sections")} placeholder={t("Search guides")} autocomplete="off"/>
+          <kbd>/</kbd>
+        </label>
+        <div id="results" aria-live="polite" hidden></div>
+        <div id="links">
+          {groups.map(([name,items]) => <section>
+            <h2>{t(name)}</h2>
+            {items.map(([id,text]) => <a href={root+guidePath(id)} aria-current={id === slug ? "page" : undefined}>{t(text)}</a>)}
+          </section>)}
+          <section><h2>{t("Reference")}</h2>
+            <a href={sitePath+"api/typescript/"}>TypeScript ↗</a>
+            <a href={new URL("api/cpp/", siteUrl)}>C++ ↗</a>
+            <a href={sitePath+"reference/"}>{t("Engine reference")} ↗</a>
+            <a href={sitePath+"overview/"}>{t("All documentation")} ↗</a>
+          </section>
+        </div>
+        <template id="entries">
+          {directory.map(item => <div>
+            <a href={root+guidePath(item.slug)}>{item.label}</a>
+            {item.headings.map(h => <a href={root+guidePath(item.slug)+"#"+h.slug}><small>{item.label}</small>{h.text}</a>)}
+          </div>)}
+        </template>
+      </div>
+    </aside>
+    <main id="main">
+      <div class="trail">{t(group)} <span>/</span> <b>{label}</b><a class="shortcut" href={root+"demo/"+(preset ? "?preset="+preset : "")}>{t(action)} ↗</a></div>
+      <h1>{slug === "web" ? <>{lang==="es" ? "Reproduce videos en la " : lang==="ca" ? "Reprodueix vídeos al " : "Play video on the "}<em>web</em></> : title}</h1>
+      {page.fallback && <p class="english">{page.intro} <span>{lang==="es" ? "Guía completa en inglés" : "Guia completa en anglès"}</span></p>}
+      <article lang={page.fallback ? "en-GB" : undefined} set:html={article}/>
+      <div class="end">
+        <img src={sitePath+"walk.svg"} alt="" width="92"/>
+        <a href={repository+"/blob/main/docs/guides/"+slug+".md"}>{t("View source")} ↗</a>
+      </div>
+      <div class="neighbours">{neighbours.map((item,index)=>item && <a href={root+guidePath(item.slug)}>{index ? item.label+" →" : "← "+item.label}</a>)}</div>
+    </main>
+    <aside class="outline">
+      <h2>{t("On this page")}</h2>
+      {headings.map(h => <a href={"#"+h.slug}>{h.text}</a>)}
+      <a class="sample" href={root+"demo/"+(preset ? "?preset="+preset : "")}>
+        <div><Landscape lang={lang}/><span aria-hidden="true">▶</span></div>
+        {t(action)} ↗
+      </a>
+      {slug === "live-streaming" && <a class="also" href={root+"demo/?preset=big-buck-bunny-dash"}>{t("Try DASH")} ↗</a>}
+    </aside>
+  </div>
+</Shell>

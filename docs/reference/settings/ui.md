@@ -872,7 +872,7 @@ Name of a filter stack in the theme that the ambient fill applies to its copy of
 
 ## `ui.video.fill.mode`
 
-What shows where the picture does not. A theme must set it. Solid stays the default on every platform until device evidence supports ambient, and every renderer draws solid until the ambient pass lands.
+What shows where the picture does not. A theme must set it. Solid stays the default on every platform until device evidence supports ambient.
 
 | Field | Value |
 |-------|-------|
