@@ -23,14 +23,19 @@ struct main0_in
 fragment main0_out main0(main0_in in [[stage_in]], constant type_VideoEffectParams& VideoEffectParams [[buffer(0)]], texture2d<float> source_image [[texture(0)]], sampler source_sampler [[sampler(0)]], float4 gl_FragCoord [[position]])
 {
     main0_out out = {};
-    float4 pixel = source_image.sample(source_sampler, in.in_var_TEXCOORD0, level(0.0));
-    if (gl_FragCoord.x >= (VideoEffectParams.extent.x * VideoEffectParams.parameters[0].w))
+    float4 _84;
+    do
     {
-        out.out_var_SV_Target0 = pixel;
-        return out;
-    }
-    float3 mixed = fast::clamp(mix(pixel.xyz, pixel.zyx, float3(fast::clamp(VideoEffectParams.parameters[0].x, 0.0, 1.0))) * VideoEffectParams.parameters[0].y, float3(0.0), float3(1.0));
-    out.out_var_SV_Target0 = float4(mix(mixed, VideoEffectParams.backdrop.xyz, float3(fast::clamp(VideoEffectParams.parameters[0].z, 0.0, 1.0))), pixel.w);
+        float4 _49 = source_image.sample(source_sampler, in.in_var_TEXCOORD0, level(0.0));
+        if (gl_FragCoord.x >= (VideoEffectParams.extent.x * VideoEffectParams.parameters[0].w))
+        {
+            _84 = _49;
+            break;
+        }
+        _84 = float4(mix(fast::clamp(mix(_49.xyz, _49.zyx, float3(fast::clamp(VideoEffectParams.parameters[0].x, 0.0, 1.0))) * VideoEffectParams.parameters[0].y, float3(0.0), float3(1.0)), VideoEffectParams.backdrop.xyz, float3(fast::clamp(VideoEffectParams.parameters[0].z, 0.0, 1.0))), _49.w);
+        break;
+    } while(false);
+    out.out_var_SV_Target0 = _84;
     return out;
 }
 
