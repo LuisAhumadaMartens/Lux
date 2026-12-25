@@ -237,6 +237,13 @@ therefore drawn by the same code, and changing a theme changes the screenshot wi
 names, and falls back to the default of each, with a logged warning, when a name is unknown. Both GPU paths composite
 in sRGB, so the renderer resolves the sRGB palette.
 
+The picture behind the controls can be any colour, so everything drawn over the video takes its colours from the
+dark scheme, whichever scheme is selected: captions, the control bar and its buttons, the time, the ad band and the
+focus ring. The settings menu and the error panel are opaque surfaces of their own and follow the selected scheme. The
+dark scheme is also what the SwiftUI player draws over the video. A theme without a dark scheme is drawn in the scheme it
+has. The theme check holds the colours to this: a
+[`media_text` pair](../../design/contract/README.md) must pass over a black picture and over a white one.
+
 `tools/ui/check_literals.py` fails when `layout.cc`, `compose.cc`, `style.cc`, `animation.cc`, `menu_layout.cc` or `menu_paint.cc` contain a hexadecimal
 or colour literal, a colour built from numbers, or a number other than 0, 1, 2, 3, 0.5 and 2.0 (as ratios and
 structure, not sizes). Counts that are not styles, such as the spinner's dot count and the atlas sizes, are in

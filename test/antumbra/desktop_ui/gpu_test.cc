@@ -74,6 +74,12 @@ using testing::UiGpuTest;
 
 RigOptions Options() { return RigOptions{}; }
 
+RigOptions LightScheme() {
+  RigOptions options;
+  options.ui.contexts.scheme = "light";
+  return options;
+}
+
 std::vector<std::uint8_t> Pixel(const RgbaImage& image, int x, int y) {
   const std::size_t offset = ((static_cast<std::size_t>(y) *
                                static_cast<std::size_t>(image.size.width)) +
@@ -442,6 +448,37 @@ TEST_P(DesktopUiGoldenTest, PlayingWithControls) {
 }
 
 TEST_P(DesktopUiGoldenTest, Paused) { RunGolden("paused", testing::Paused); }
+
+TEST_P(DesktopUiGoldenTest, LightSchemeKeepsPlayingControlsDark) {
+  RunGolden("playing", testing::Playing, LightScheme());
+}
+
+TEST_P(DesktopUiGoldenTest, LightSchemeKeepsTheAdBandDark) {
+  RunGolden("ad_learn_more_focused", testing::AdLearnMoreFocused,
+            LightScheme());
+}
+
+TEST_P(DesktopUiGoldenTest, LightSchemeDrawsALightMenuOverDarkControls) {
+  RunGolden("menu_light", testing::MenuOpened, LightScheme());
+}
+
+TEST_P(DesktopUiGoldenTest, LightSchemeKeepsCaptionsLight) {
+  std::unique_ptr<Rig> dark = MakeRig(Options());
+  std::unique_ptr<Rig> light = MakeRig(LightScheme());
+  if (dark == nullptr || light == nullptr) {
+    return;
+  }
+  for (Rig* rig : {dark.get(), light.get()}) {
+    testing::Playing(rig->harness);
+    rig->ui->SetCaptionCues({CaptionCue("Captions over video")}, 500000);
+  }
+  const RgbaImage expected = dark->Render();
+  const testing::Comparison comparison =
+      testing::Compare(light->Render(), expected, 0);
+  EXPECT_EQ(comparison.exceeding_fraction, 0);
+  EXPECT_LT(light->ui->CurrentStyle().text_primary.red,
+            dark->ui->CurrentStyle().text_primary.red);
+}
 
 RigOptions WithLayout(std::string_view theme, std::string_view layout) {
   RigOptions options;

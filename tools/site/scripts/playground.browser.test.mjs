@@ -125,7 +125,7 @@ test("live edits update aliases, report contrast and round-trip on a prefixed si
     const foreground = page.getByLabel("color.control.foreground", { exact: true });
     const background = page.getByLabel("color.control.background", { exact: true });
     const buttonContrast = page.getByRole("row").filter({ hasText: "player.button.foreground / player.button.background" });
-    assert.equal(await page.locator("#contrast-pairs tr").count(), 11);
+    assert.equal(await page.locator("#contrast-pairs tr").count(), 14);
     assert.match(await buttonContrast.innerText(), /Meets 4\.5:1 in preview/);
     await foreground.fill("#ffffff");
     await background.fill("#ffffff");
@@ -152,6 +152,22 @@ test("live edits update aliases, report contrast and round-trip on a prefixed si
     await page.close();
   }
 });
+
+for (const colorScheme of ["light", "dark"]) {
+  test(`text over the video is reported with the colours drawn there in the ${colorScheme} scheme`, async () => {
+    const page = await browser.newPage({ colorScheme });
+    try {
+      await page.goto(url);
+      for (const pair of ["color.text.primary / color.surface.scrim", "color.text.secondary / color.surface.scrim",
+        "player.captions.text / player.captions.window"]) {
+        const row = page.getByRole("row").filter({ hasText: pair });
+        await row.filter({ hasText: "Meets 4.5:1 in preview" }).waitFor({ state: "attached" });
+      }
+    } finally {
+      await page.close();
+    }
+  });
+}
 
 test("large text preview follows the resolved size and weight", async () => {
   const page = await browser.newPage();

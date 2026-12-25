@@ -178,6 +178,7 @@ const STYLE = `
   padding: var(--lux-spacing-small) var(--lux-spacing-medium);
   border-radius: var(--lux-radius-medium);
   background: var(--lux-color-surface-scrim);
+  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
   text-align: center;
   z-index: var(--lux-layer-controls);
   pointer-events: none;
@@ -252,7 +253,7 @@ video, canvas, .poster {
   width: var(--lux-spacing-extra_large);
   height: var(--lux-spacing-extra_large);
   margin: calc(var(--lux-spacing-large) * -1) 0 0 calc(var(--lux-spacing-large) * -1);
-  background: var(--lux-player-button-foreground);
+  background: var(--lux-on-media-player-button-foreground, var(--lux-player-button-foreground));
   mask: var(--lux-icon) center / contain no-repeat;
   z-index: var(--lux-layer-controls);
 }
@@ -268,6 +269,7 @@ video, canvas, .poster {
   justify-content: center;
   gap: var(--lux-spacing-small);
   padding: var(--lux-spacing-large);
+  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
   text-align: center;
   background: var(--lux-color-surface-scrim);
   z-index: var(--lux-layer-controls);
@@ -286,6 +288,7 @@ video, canvas, .poster {
   flex-direction: column;
   gap: var(--lux-spacing-small);
   padding: var(--lux-spacing-medium);
+  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
   background: var(--lux-color-surface-scrim);
   opacity: 1;
   visibility: visible;
@@ -372,6 +375,7 @@ video, canvas, .poster {
   gap: var(--lux-spacing-medium);
   padding: var(--lux-spacing-small) var(--lux-spacing-medium);
   border-radius: var(--lux-radius-medium);
+  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
   background: var(--lux-color-surface-scrim);
   pointer-events: none;
 }
@@ -421,6 +425,9 @@ button:focus-visible, input:focus-visible {
   outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
   outline-offset: var(--lux-spacing-tight);
 }
+.controls :focus-visible, .ad-band :focus-visible, .error :focus-visible {
+  outline-color: var(--lux-on-media-player-focus-ring, var(--lux-player-focus-ring));
+}
 .icon {
   display: inline-block;
   width: var(--lux-spacing-large);
@@ -441,7 +448,7 @@ button[data-control="live"][data-live-edge="true"] .icon {
 .time {
   min-width: calc(var(--lux-target-minimum) * 2);
   font-variant-numeric: tabular-nums;
-  color: var(--lux-color-text-secondary);
+  color: var(--lux-on-media-color-text-secondary, var(--lux-color-text-secondary));
 }
 .time .digit {
   display: inline-block;
@@ -471,7 +478,7 @@ button[data-control="live"][data-live-edge="true"] .icon {
   right: 0;
   height: var(--lux-spacing-small);
   border-radius: var(--lux-radius-pill);
-  background: var(--lux-player-seekbar-track);
+  background: var(--lux-on-media-player-seekbar-track, var(--lux-player-seekbar-track));
   overflow: hidden;
 }
 .buffered, .played, .marker {
@@ -480,7 +487,7 @@ button[data-control="live"][data-live-edge="true"] .icon {
   bottom: 0;
 }
 .buffered {
-  background: var(--lux-color-text-disabled);
+  background: var(--lux-on-media-color-text-secondary, var(--lux-color-text-secondary));
 }
 .played {
   inset-inline-start: 0;
@@ -488,14 +495,14 @@ button[data-control="live"][data-live-edge="true"] .icon {
 }
 .marker {
   width: var(--lux-spacing-tight);
-  background: var(--lux-color-text-primary);
+  background: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
 }
 .ad-marker {
   position: absolute;
   top: 0;
   bottom: 0;
   min-width: var(--lux-spacing-tight);
-  background: var(--lux-color-text-primary);
+  background: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
 }
 .ad-marker[data-played] {
   background: var(--lux-color-text-disabled);
@@ -611,12 +618,13 @@ input[type="range"]::-moz-range-track {
   grid-template-columns: auto auto;
   gap: var(--lux-spacing-tight) var(--lux-spacing-medium);
   border-radius: var(--lux-radius-medium);
+  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
   background: var(--lux-color-surface-scrim);
   font-size: var(--lux-typography-font_size-caption);
   pointer-events: none;
 }
 .stats dt {
-  color: var(--lux-color-text-secondary);
+  color: var(--lux-on-media-color-text-secondary, var(--lux-color-text-secondary));
 }
 .stats dd {
   margin: 0;

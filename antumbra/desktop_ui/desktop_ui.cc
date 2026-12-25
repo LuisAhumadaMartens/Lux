@@ -43,6 +43,26 @@
 #include "umbra/ui/view_model.h"
 
 namespace lux::desktop_ui {
+namespace {
+
+absl::StatusOr<Style> MediaStyleOf(umbra::theme::ThemeFeed& theme,
+                                   const umbra::theme::Contexts& contexts,
+                                   const Style& selected) {
+  umbra::theme::Contexts media = contexts;
+  media.scheme = umbra::theme::kMediaScheme;
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  if (media == contexts ||
+      !theme.Select(umbra::theme::Palette::kSrgb, media, diagnostics)) {
+    return selected;
+  }
+  absl::StatusOr<Style> style = StyleOf(theme);
+  if (!theme.Select(umbra::theme::Palette::kSrgb, contexts, diagnostics)) {
+    return absl::InternalError("The theme cannot be resolved again");
+  }
+  return style;
+}
+
+}
 
 absl::StatusOr<std::unique_ptr<DesktopUi>> DesktopUi::Create(
     penumbra::desktop::WindowPresenter& presenter, umbra::ui::UiDriver& driver,
@@ -135,10 +155,16 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     }
     icons_body_ = icons;
   }
+  const absl::StatusOr<Style> media_style =
+      MediaStyleOf(*theme, contexts, *style);
+  if (!media_style.ok()) {
+    return media_style.status();
+  }
   options_.theme = std::move(theme);
   options_.contexts = contexts;
   theme_id_ = *std::move(id);
   style_ = *style;
+  media_style_ = *media_style;
   return absl::OkStatus();
 }
 
@@ -302,7 +328,8 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   FrameInput input;
   input.view_model = snapshot_.get();
   input.layout = &layout_;
-  input.style = &style_;
+  input.style = &media_style_;
+  input.panel_style = &style_;
   input.shaper = shaper_.get();
   input.catalogue = &catalogue_;
   input.now_us = frame_time_us_;
