@@ -103,7 +103,7 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
       last_text_id_.clear();
       captions_sent_ = false;
       has_sent_ = false;
-      Dispatch(EngineEvent{LoadStarted{}});
+      Dispatch(EngineEvent{LoadStarted{.paused = player_.Sample().paused}});
       SyncMedia(player_.Sample());
       RefreshMenu();
       break;
@@ -112,7 +112,7 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
       last_text_id_.clear();
       captions_sent_ = false;
       has_sent_ = false;
-      Dispatch(EngineEvent{SourceCleared{}});
+      Dispatch(EngineEvent{SourceCleared{.paused = player_.Sample().paused}});
       RefreshMenu();
       break;
     case PlayerSignal::kCanPlay:
@@ -176,7 +176,7 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
 void UiDriver::Attach() {
   const PlayerSample sample = player_.Sample();
   if (sample.has_source) {
-    Dispatch(EngineEvent{LoadStarted{}});
+    Dispatch(EngineEvent{LoadStarted{.paused = sample.paused}});
   }
   SyncMedia(sample);
   RefreshMenu();

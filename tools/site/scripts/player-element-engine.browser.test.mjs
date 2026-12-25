@@ -823,6 +823,41 @@ test("a click and the shared keys play, pause and seek through the machine, and 
   }
 });
 
+test(`${browserName} offers Play after the source changes during playback`, { skip: skipDesktop }, async (context) => {
+  const clip = h264Clips.find(({ source }) => source === hlsFmp4Source);
+  const { page, failures, close } = await openEngine({}, clip.source);
+  let passed = false;
+  try {
+    if (!(await mediaSourceSupports(page, clip))) {
+      passed = true;
+      context.skip(`MediaSource does not support ${clip.mseType}`);
+      return;
+    }
+    await ready(page);
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.3, undefined, { timeout: 30000 });
+
+    await fixture(page, ({ element, player }, source) => {
+      player.addEventListener("loadedmetadata", () => { element.dataset.reloaded = "true"; }, { once: true });
+      element.setAttribute("src", new URL(`${source}?second`, location.href).href);
+    }, hlsFmp4Source);
+    await page.waitForFunction(() => globalThis.fixture.element.dataset.reloaded === "true", undefined, { timeout: 30000 });
+    assert.equal(await fixture(page, ({ player }) => player.paused), true);
+    await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=root]").dataset.phase === "paused");
+
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    assert.equal(await fixture(page, ({ player }) => player.paused), false);
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=root]").dataset.phase === "playing");
+    assert.deepEqual(failures, []);
+    passed = true;
+  } finally {
+    await close(!passed);
+  }
+});
+
 test("the shared menu selects captions and speed, and c restores the selected track", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({}, "/hls/master.m3u8");
   try {
