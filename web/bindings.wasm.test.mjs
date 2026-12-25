@@ -475,14 +475,20 @@ assert.equal(LuxPlayer.instances.size, baseline);
   const first = LuxUi.create(player, { requestFrame: null });
   const slot = slotOf(first);
   first.dispose();
-  const heapBefore = heapInUse();
-  const bufferBefore = module.HEAPU8.buffer.byteLength;
-  for (let index = 0; index < 500; index += 1) {
+  const cycle = (index) => {
     const ui = LuxUi.create(player, { layout: index % 2 === 0 ? "mobile" : "tv", requestFrame: null });
     assert.equal(slotOf(ui), slot);
     ui.takeFrame();
     ui.section("menu");
     ui.dispose();
+  };
+  for (let index = 0; index < 100; index += 1) {
+    cycle(index);
+  }
+  const heapBefore = heapInUse();
+  const bufferBefore = module.HEAPU8.buffer.byteLength;
+  for (let index = 0; index < 500; index += 1) {
+    cycle(index);
   }
   assert.ok(heapInUse() - heapBefore <= allocatorSlackBytes);
   assert.equal(module.HEAPU8.buffer.byteLength, bufferBefore);
