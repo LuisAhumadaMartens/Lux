@@ -81,9 +81,12 @@ constexpr size_t kMaxManifestBytes = size_t{16} * 1024 * 1024;
 base::ErrorDetail ErrorFor(const absl::Status& status) {
   absl::StatusOr<std::optional<base::ErrorDetail>> attached =
       base::GetErrorDetail(status);
-  if (attached.ok() && attached->has_value() &&
-      (*attached)->code == base::ErrorCode::kNetworkTimeout) {
-    return **std::move(attached);
+  if (attached.ok() && attached->has_value()) {
+    base::ErrorDetail detail = **std::move(attached);
+    detail.severity = base::ErrorSeverity::kFatal;
+    detail.context.insert_or_assign(
+        "status", std::string(absl::StatusCodeToString(status.code())));
+    return detail;
   }
   base::ErrorCode code = base::ErrorCode::kSourceReadFailed;
   switch (status.code()) {
@@ -109,6 +112,41 @@ base::ErrorDetail ErrorFor(const absl::Status& status) {
           {{"status", std::string(absl::StatusCodeToString(status.code()))}},
           nullptr};
 }
+
+class RejectedSource final : public pipeline::SampleSource {
+ public:
+  explicit RejectedSource(base::ErrorDetail detail)
+      : detail_(std::move(detail)) {}
+
+  [[nodiscard]] std::optional<base::ErrorDetail> Rejection() const override {
+    return detail_;
+  }
+  void Open(std::shared_ptr<pipeline::SampleSink> sink) override {
+    sink->OnOpenFailed(detail_);
+  }
+  void RequestSamples(penumbra::SeekTicket ticket, uint32_t track_id,
+                      size_t max_samples) override {
+    static_cast<void>(ticket);
+    static_cast<void>(track_id);
+    static_cast<void>(max_samples);
+  }
+  [[nodiscard]] pipeline::SeekPoint ResolveSeek(
+      penumbra::MediaTime position, pipeline::SeekMode mode,
+      pipeline::FastSeekSnap snap) const override {
+    static_cast<void>(mode);
+    static_cast<void>(snap);
+    return {.presentation_time = position, .decode_time = position};
+  }
+  void Seek(penumbra::SeekTicket ticket,
+            penumbra::MediaTime decode_position) override {
+    static_cast<void>(ticket);
+    static_cast<void>(decode_position);
+  }
+  void Close() override {}
+
+ private:
+  base::ErrorDetail detail_;
+};
 
 class RoutedSource final : public pipeline::SampleSource {
  public:
@@ -535,10 +573,10 @@ class RoutedSource final : public pipeline::SampleSource {
           source_languages_[stream.track_id] = stream.language;
           continue;
         }
-        std::string label =
-            stream.codec_string.empty() ? "Subtitles" : stream.codec_string;
+        TextTrackMetadata metadata = MetadataForContainerTextTrack(stream);
         auto track = std::make_shared<TextTrack>(
-            TextTrackKind::kSubtitles, std::move(label), stream.language,
+            metadata.kind, std::move(metadata.label),
+            std::move(metadata.language),
             text_options_.cue_memory_budget_bytes);
         inband_tracks_[stream.track_id] = std::move(track);
         AddSourceTextTrack(inband_tracks_.at(stream.track_id));
@@ -552,8 +590,9 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       TextTrackWarnings warnings;
-      static_cast<void>(
-          LoadTextTrackSample(*found->second, stream, sample, 0.0, &warnings));
+      static_cast<void>(LoadTextTrackSample(*found->second, stream, sample, 0.0,
+                                            &warnings,
+                                            text_options_.webvtt_style_blocks));
       ReportTextWarnings(*found->second, warnings);
     }
 
@@ -1912,7 +1951,7 @@ SourceResolverCallback CreateSourceResolver(
              -> std::unique_ptr<pipeline::SampleSource> {
     auto result = resolver->Resolve(url);
     if (!result.ok()) {
-      return nullptr;
+      return std::make_unique<RejectedSource>(ErrorFor(result.status()));
     }
     return std::make_unique<RoutedSource>(
         std::move(*result), text_tracks, std::move(text_options),

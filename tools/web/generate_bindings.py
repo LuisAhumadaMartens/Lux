@@ -390,6 +390,8 @@ export interface LuxModule {
   readonly _lux_ui_get_time?: (ui: bigint, now: number) => number;
   readonly _lux_ui_register_control?: (ui: bigint, name: number, nameSize: number, labelKey: number, labelKeySize: number, iconToken: number, iconTokenSize: number, slot: number, controlId: number) => number;
   readonly _lux_ui_update_control?: (ui: bigint, name: number, nameSize: number, visible: number, enabled: number, pressed: number) => number;
+  readonly _lux_theme_register?: (handle: bigint, registration: number, registered: number) => number;
+  readonly _lux_theme_read_report?: (handle: bigint, json: number, jsonSize: number) => number;
   readonly _lux_player_take_caption_frame?: (handle: bigint, frame: number) => number;
   readonly _lux_player_read_caption_frame?: (handle: bigint, json: number, size: number) => number;
   readonly UTF8ToString: (pointer: number, maxBytesToRead?: number) => string;
@@ -409,6 +411,29 @@ export declare function setRequestHook(module: LuxModule, hook: LuxRequestHook |
 
 export class LuxBindingError extends Error {
   readonly status: LuxStatus;
+}
+
+export interface LuxThemeDiagnostic {
+  readonly severity: "error" | "warning";
+  readonly rule: string;
+  readonly file: string;
+  readonly member: string;
+  readonly message: string;
+}
+
+export interface LuxThemeReport {
+  readonly operation: "registration" | "selection";
+  readonly registered?: boolean;
+  readonly version?: string;
+  readonly applied: boolean;
+  readonly id: string;
+  readonly diagnostics: readonly LuxThemeDiagnostic[];
+}
+
+export interface LuxThemeRegistrationOptions {
+  readonly digest?: string;
+  readonly allowDowngrade?: boolean;
+  readonly allowPublisherChange?: boolean;
 }
 
 export class LuxMediaError extends Error {

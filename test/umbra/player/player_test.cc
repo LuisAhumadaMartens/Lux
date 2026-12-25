@@ -77,6 +77,12 @@ constexpr bool kTlsPostQuantumApplies = true;
 constexpr bool kTlsPostQuantumApplies = false;
 #endif
 
+#if defined(__linux__) || defined(__APPLE__) || defined(__EMSCRIPTEN__)
+constexpr bool kReducedMotionSettingApplies = true;
+#else
+constexpr bool kReducedMotionSettingApplies = false;
+#endif
+
 class PlayerTest : public PlayerFixture {};
 
 TEST_F(PlayerTest, PostControlTaskRunsOnTheControlSequenceAfterItsDelay) {
@@ -406,6 +412,9 @@ TEST_F(PlayerTest, AnAmbientFillGivesWayToReducedDecoration) {
   EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
             penumbra::VideoFillMode::kAmbient);
 
+  if (!kReducedMotionSettingApplies) {
+    GTEST_SKIP() << "ui.motion.reduce applies on Linux, macOS and the web";
+  }
   Do([&] {
     ASSERT_FALSE(player_->settings()
                      .Set("ui.motion.reduce", std::string("always"))
@@ -484,6 +493,57 @@ TEST_F(PlayerTest, FramesTheRendererDroppedReachTheStatistics) {
   env_.FastForwardBy(absl::Milliseconds(250));
   Do([&] { snapshot = player_->Statistics(); });
   EXPECT_EQ(*snapshot.dropped_frames.value, 9U);
+}
+
+TEST_F(PlayerTest, EveryNewlyDroppedFrameIsReportedAsLateVideo) {
+  Create();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  Preroll();
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  const auto reports = [this] {
+    std::uint64_t count = 0;
+    Do([&] {
+      count = internal::ReadPlaybackPressure(*player_).late_video_reports;
+    });
+    return count;
+  };
+  EXPECT_EQ(reports(), 0U);
+  Do([this] { Fake()->SetDroppedFrames(7); });
+  env_.FastForwardBy(absl::Milliseconds(250));
+  EXPECT_EQ(reports(), 1U);
+  env_.FastForwardBy(absl::Milliseconds(250));
+  EXPECT_EQ(reports(), 1U);
+  Do([this] { Fake()->SetDroppedFrames(9); });
+  env_.FastForwardBy(absl::Milliseconds(250));
+  EXPECT_EQ(reports(), 2U);
+}
+
+TEST_F(PlayerTest, MemoryPressureConstrainsMemoryUntilItClears) {
+  Create();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  const auto constrained = [this] {
+    bool value = false;
+    Do([&] {
+      value = internal::ReadPlaybackPressure(*player_).memory_constrained;
+    });
+    return value;
+  };
+  EXPECT_FALSE(constrained());
+  for (const auto pressure : {penumbra::MemoryPressure::kModerate,
+                              penumbra::MemoryPressure::kCritical}) {
+    Do([&] { ASSERT_TRUE(port_.SignalMemoryPressure(pressure).ok()); });
+    env_.FastForwardBy(absl::Milliseconds(1));
+    EXPECT_TRUE(constrained());
+    Do([&] {
+      ASSERT_TRUE(
+          port_.SignalMemoryPressure(penumbra::MemoryPressure::kNormal).ok());
+    });
+    env_.FastForwardBy(absl::Milliseconds(1));
+    EXPECT_FALSE(constrained());
+  }
 }
 
 TEST_F(PlayerTest, StatisticsAreIndependentAcrossPlayerInstances) {
@@ -2873,6 +2933,44 @@ TEST_F(DefaultDesktopPlayerE2ETest, PlaybackRatesReachTheHeadlessDesktopPort) {
 }
 
 TEST_F(DefaultDesktopPlayerE2ETest,
+       CanPlayTypeAnswersEverySpellingOfADecodableCodec) {
+  umbra::base::TestTaskEnvironment environment;
+  const auto runner = environment.CreateSequencedTaskRunner(
+      umbra::base::TaskPriority::kControl);
+  PlayerOptions options = HeadlessOptions(runner);
+  std::unique_ptr<Player> player;
+  EXPECT_TRUE(runner->PostTask(
+      [&player, &options] { player = Player::Create(std::move(options)); }));
+  environment.RunUntilIdle();
+  ASSERT_NE(player, nullptr);
+
+  constexpr std::array<std::string_view, 15> kTypes = {
+      "video/mp4; codecs=\"avc1.42E01E\"",
+      "video/mp4; codecs=\"hvc1.1.6.L93.B0\"",
+      "video/mp4; codecs=\"av01.0.04M.08\"",
+      "video/webm; codecs=\"vp8\"",
+      "video/webm; codecs=\"vp9\"",
+      "video/webm; codecs=\"vp09.00.10.08\"",
+      "audio/mp4; codecs=\"mp4a.40.2\"",
+      "audio/mp4; codecs=\"opus\"",
+      "audio/mp4; codecs=\"Opus\"",
+      "audio/mp4; codecs=\"flac\"",
+      "audio/mp4; codecs=\"fLaC\"",
+      "audio/mp4; codecs=\"ac-3\"",
+      "audio/mp4; codecs=\"ec-3\"",
+      "audio/webm; codecs=\"vorbis\"",
+      "audio/flac; codecs=\"flac\""};
+  EXPECT_TRUE(runner->PostTask([&player, &kTypes] {
+    for (const std::string_view type : kTypes) {
+      EXPECT_EQ(player->CanPlayType(type), CanPlayTypeResult::kProbably)
+          << type;
+    }
+    player.reset();
+  }));
+  environment.RunUntilIdle();
+}
+
+TEST_F(DefaultDesktopPlayerE2ETest,
        APixelFormatNoDecoderCanDescribeIsAnUnsupportedCodec) {
   umbra::base::TestTaskEnvironment environment;
   const auto runner = environment.CreateSequencedTaskRunner(
@@ -2928,7 +3026,9 @@ INSTANTIATE_TEST_SUITE_P(Formats, DefaultDesktopPlayerE2ETest,
                                            "webm_vp8_vorbis.webm",
                                            "h264_aac.ts", "h264_aac_rebased.ts",
                                            "h264_aac_rebased.flv",
-                                           "packed_mp3.mp3", "packed_aac.aac"));
+                                           "packed_mp3.mp3", "packed_aac.aac",
+                                           "progressive_flac.mp4",
+                                           "progressive_flac.mkv"));
 #endif
 
 }

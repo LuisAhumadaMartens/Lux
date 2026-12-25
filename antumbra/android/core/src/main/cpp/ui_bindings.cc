@@ -71,6 +71,36 @@ void UiNotifyPresentation(JNIEnv* env, jclass, jlong ui, jint presentation) {
                                         static_cast<uint32_t>(presentation)));
 }
 
+void UiReportGamut(JNIEnv* env, jclass, jlong ui, jint gamut) {
+  Check(env, lux_ui_report_gamut(ToUi(ui), static_cast<uint32_t>(gamut)));
+}
+
+void UiReportContexts(JNIEnv* env, jclass, jlong ui, jint scheme, jint contrast,
+                      jint density, jint motion, jint dynamic_range) {
+  lux_ui_contexts contexts{};
+  contexts.struct_size = sizeof(contexts);
+  contexts.scheme = static_cast<uint32_t>(scheme);
+  contexts.contrast = static_cast<uint32_t>(contrast);
+  contexts.density = static_cast<uint32_t>(density);
+  contexts.motion = static_cast<uint32_t>(motion);
+  contexts.dynamic_range = static_cast<uint32_t>(dynamic_range);
+  Check(env, lux_ui_report_contexts(ToUi(ui), &contexts));
+}
+
+void UiReportAdEvent(JNIEnv* env, jclass, jlong ui, jint type, jint flags,
+                     jint pod_position, jint pod_size, jdouble position_seconds,
+                     jdouble skip_offset_seconds) {
+  lux_ui_ad_event event{};
+  event.struct_size = sizeof(event);
+  event.type = static_cast<uint32_t>(type);
+  event.flags = static_cast<uint32_t>(flags);
+  event.pod_position = static_cast<uint32_t>(pod_position);
+  event.pod_size = static_cast<uint32_t>(pod_size);
+  event.position_seconds = position_seconds;
+  event.skip_offset_seconds = skip_offset_seconds;
+  Check(env, lux_ui_report_ad_event(ToUi(ui), &event));
+}
+
 void UiTakeFrame(JNIEnv* env, jclass, jlong ui, jlongArray output) {
   if (!CheckArrayLength(env, output, kFrameLongCount)) {
     return;
@@ -167,6 +197,11 @@ bool RegisterUiBindings(JNIEnv* env) {
       {"dispatchKey", "(J[B)Z", reinterpret_cast<void*>(&UiDispatchKey)},
       {"notifyPresentation", "(JI)V",
        reinterpret_cast<void*>(&UiNotifyPresentation)},
+      {"reportGamut", "(JI)V", reinterpret_cast<void*>(&UiReportGamut)},
+      {"reportContexts", "(JIIIII)V",
+       reinterpret_cast<void*>(&UiReportContexts)},
+      {"reportAdEvent", "(JIIIIDD)V",
+       reinterpret_cast<void*>(&UiReportAdEvent)},
       {"takeFrame", "(J[J)V", reinterpret_cast<void*>(&UiTakeFrame)},
       {"readSection", "(JI)[B", reinterpret_cast<void*>(&UiReadSection)},
       {"pollEffect", "(J[J)[B", reinterpret_cast<void*>(&UiPollEffect)},

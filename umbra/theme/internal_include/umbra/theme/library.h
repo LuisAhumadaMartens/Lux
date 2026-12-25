@@ -15,7 +15,7 @@
 
 namespace umbra::theme {
 
-enum class PublisherState { kEmbedded };
+enum class PublisherState { kEmbedded, kUnverified };
 
 struct ThemeInfo {
   std::string id;

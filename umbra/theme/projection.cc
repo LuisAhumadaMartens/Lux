@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "absl/status/statusor.h"
+#include "absl/strings/escaping.h"
 #include "json_access.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/animation.h"
@@ -24,6 +25,7 @@
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
 #include "umbra/theme/token_value.h"
 #include "umbra/theme/video_filter.h"
 
@@ -460,8 +462,7 @@ ThemeColours SrgbColoursOf(const ResolvedTheme& theme) {
   ThemeColours colours;
   for (const auto& [name, token] : theme.tokens) {
     if (token.type == "color" && !token.colours.empty()) {
-      colours.emplace(name,
-                      ToExtendedSrgb(token.colours.front(), theme.palette));
+      colours.emplace(name, token.colours.front());
     }
   }
   return colours;
@@ -470,7 +471,7 @@ ThemeColours SrgbColoursOf(const ResolvedTheme& theme) {
 ThemeAmbientFilters AmbientFiltersOf(const ResolvedTheme& theme) {
   ThemeAmbientFilters filters;
   for (const auto& [name, resolved] : theme.filters) {
-    const PortFilterStack stack = ToVideoFilterStack(resolved, theme.palette);
+    const PortFilterStack stack = ToVideoFilterStack(resolved, Palette::kSrgb);
     if (!stack.blur_radius_px.has_value()) {
       filters.emplace(name, stack.filter);
     }
@@ -480,11 +481,13 @@ ThemeAmbientFilters AmbientFiltersOf(const ResolvedTheme& theme) {
 
 class ResolverFeed final : public ThemeFeed {
  public:
-  ResolverFeed(std::unique_ptr<ThemeResolver> resolver, Selection selection)
+  ResolverFeed(std::unique_ptr<ThemeResolver> resolver, Selection selection,
+               std::string fonts)
       : resolver_(std::move(resolver)),
         selection_(std::move(selection)),
         defaults_(selection_.contexts),
-        layouts_(resolver_->Layouts()) {}
+        layouts_(resolver_->Layouts()),
+        fonts_(std::move(fonts)) {}
 
   bool Select(Palette palette, const Contexts& contexts,
               std::vector<Diagnostic>& diagnostics) override {
@@ -496,15 +499,28 @@ class ResolverFeed final : public ThemeFeed {
         std::ranges::find(schemes, contexts.scheme) == schemes.end()) {
       next.contexts.scheme = schemes.front();
     }
+    std::shared_ptr<const ResolvedTheme> standard;
+    if (next.palette != Palette::kSrgb) {
+      Selection reference = next;
+      reference.palette = Palette::kSrgb;
+      std::vector<Diagnostic> refused;
+      standard = resolver_->Resolve(reference, refused);
+      if (standard == nullptr) {
+        diagnostics.insert(diagnostics.end(), refused.begin(), refused.end());
+        return false;
+      }
+    }
     if (!resolver_->Select(next, diagnostics)) {
       return false;
     }
     selection_ = std::move(next);
     const std::shared_ptr<const ResolvedTheme> current = resolver_->Current();
     bodies_ = ProjectTheme(*current);
+    bodies_.at(static_cast<size_t>(ThemeSection::kFonts)) = fonts_;
     settings_ = ProjectThemeSettings(*current);
-    colours_ = SrgbColoursOf(*current);
-    filters_ = AmbientFiltersOf(*current);
+    const ResolvedTheme& srgb = standard == nullptr ? *current : *standard;
+    colours_ = SrgbColoursOf(srgb);
+    filters_ = AmbientFiltersOf(srgb);
     return true;
   }
 
@@ -538,12 +554,43 @@ class ResolverFeed final : public ThemeFeed {
   Selection selection_;
   Contexts defaults_;
   LayoutSelector layouts_;
+  std::string fonts_;
   SectionBodies bodies_;
   std::string settings_;
   ThemeColours colours_;
   ThemeAmbientFilters filters_;
 };
 
+}
+
+std::string ProjectFonts(const ThemeFonts& fonts) {
+  base::JsonValue::Object families;
+  for (const ThemeFontFamily& family : fonts.families) {
+    base::JsonValue::Array faces;
+    for (const ThemeFontFace& face : family.faces) {
+      faces.push_back(base::JsonValue{
+          .value = base::JsonValue::Object{
+              {.key = "weight",
+               .value = base::JsonValue{.value =
+                                            base::JsonValue::Array{
+                                                Integer(face.weight_low),
+                                                Integer(face.weight_high)}}},
+              {.key = "style",
+               .value = Text(face.italic ? "italic" : "normal")},
+              {.key = "data", .value = Text(absl::Base64Escape(face.bytes))}}});
+    }
+    families.push_back(
+        {.key = family.key,
+         .value = base::JsonValue{
+             .value = base::JsonValue::Object{
+                 {.key = "family", .value = Text(family.family)},
+                 {.key = "faces",
+                  .value = base::JsonValue{.value = std::move(faces)}}}}});
+  }
+  return Serialise(base::JsonValue{
+      .value = base::JsonValue::Object{
+          {.key = "fonts",
+           .value = base::JsonValue{.value = std::move(families)}}}});
 }
 
 std::string ProjectThemeSettings(const ResolvedTheme& theme) {
@@ -568,6 +615,8 @@ std::string ProjectSection(const ResolvedTheme& theme, ThemeSection section) {
       return Serialise(AnimationsBody(theme));
     case ThemeSection::kSurfaces:
       return Serialise(SurfacesBody(theme));
+    case ThemeSection::kFonts:
+      return std::string(kNoFonts);
   }
   return "{}";
 }
@@ -582,14 +631,14 @@ SectionBodies ProjectTheme(const ResolvedTheme& theme) {
 
 std::unique_ptr<ThemeFeed> MakeThemeFeed(
     std::unique_ptr<ThemeResolver> resolver, Selection selection,
-    std::vector<Diagnostic>& diagnostics) {
+    std::vector<Diagnostic>& diagnostics, const ThemeFonts& fonts) {
   if (resolver == nullptr) {
     return nullptr;
   }
   const Palette palette = selection.palette;
   const Contexts contexts = selection.contexts;
-  auto feed =
-      std::make_unique<ResolverFeed>(std::move(resolver), std::move(selection));
+  auto feed = std::make_unique<ResolverFeed>(
+      std::move(resolver), std::move(selection), ProjectFonts(fonts));
   if (!feed->Select(palette, contexts, diagnostics)) {
     return nullptr;
   }

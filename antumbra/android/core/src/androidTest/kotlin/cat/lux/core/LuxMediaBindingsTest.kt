@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -69,6 +70,7 @@ class LuxMediaBindingsTest {
             assertEquals("fr", track.language)
             player.setTextTrackMode(index, LuxTextTrackMode.Showing)
             assertEquals(LuxTextTrackMode.Showing, player.textTracks[index].mode)
+            assertEquals(player.textTracks, player.tracks.value.text)
 
             val cue =
                 LuxTextCue(
@@ -158,6 +160,83 @@ class LuxMediaBindingsTest {
         }
     }
 
+    private class ShiftedMapping(private val offset: Double) : LuxAdTimeMapping {
+        var streamTimeCalls = 0
+        var failing = false
+
+        override fun hasMapping(): Boolean = true
+
+        override fun contentTimeForStreamTime(streamTime: Double): Double {
+            check(!failing) { "content time is unavailable" }
+            return streamTime + offset
+        }
+
+        override fun streamTimeForContentTime(contentTime: Double): Double {
+            check(!failing) { "stream time is unavailable" }
+            streamTimeCalls += 1
+            return contentTime - offset
+        }
+
+        override fun previousBreakForStreamTime(streamTime: Double): LuxAdBreak? =
+            LuxAdBreak("mid-roll \uD83D\uDCFA", 1.0, 2.0, 101.0, 101.0, null, null, false, false)
+    }
+
+    @Test
+    fun anAdTimeMappingConvertsBetweenStreamAndContentTime() {
+        withPlayer { player ->
+            val references = LuxNative.diagnostics()[1]
+            val mapping = ShiftedMapping(100.0)
+
+            player.setAdTimeMapping(mapping)
+
+            assertEquals(references + 1, LuxNative.diagnostics()[1])
+            assertEquals(100.0, player.contentTime, 0.0)
+            assertTrue(player.seekToContentTime(130.0))
+            assertTrue(mapping.streamTimeCalls > 0)
+            assertEquals(1.0, player.currentTime, 0.0)
+            assertEquals(101.0, player.contentTime, 0.0)
+
+            player.setAdTimeMapping(ShiftedMapping(5.0))
+            assertEquals(references + 1, LuxNative.diagnostics()[1])
+            assertEquals(6.0, player.contentTime, 0.0)
+
+            player.setAdTimeMapping(null)
+            assertEquals(references, LuxNative.diagnostics()[1])
+            assertEquals(player.currentTime, player.contentTime, 0.0)
+        }
+    }
+
+    @Test
+    fun aThrowingAdTimeMappingDoesNotUnwindIntoThePlayer() {
+        withPlayer { player ->
+            val mapping = ShiftedMapping(100.0)
+            player.setAdTimeMapping(mapping)
+            mapping.failing = true
+
+            assertTrue(player.contentTime.isNaN())
+            assertFalse(player.seekToContentTime(130.0))
+
+            mapping.failing = false
+            assertEquals(100.0, player.contentTime, 0.0)
+        }
+    }
+
+    @Test
+    fun closingAPlayerReleasesItsAdTimeMapping() {
+        var outcome: Result<Unit>? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            outcome =
+                runCatching {
+                    val before = LuxNative.diagnostics()
+                    repeat(MAPPED_PLAYERS) {
+                        LuxPlayer().use { player -> player.setAdTimeMapping(ShiftedMapping(1.0)) }
+                    }
+                    assertArrayEquals(before, LuxNative.diagnostics())
+                }
+        }
+        outcome!!.getOrThrow()
+    }
+
     @Test
     fun restrictionAndMetadataFlowsStartAndStopNatively() {
         val scope = CoroutineScope(Dispatchers.Main.immediate)
@@ -178,5 +257,6 @@ class LuxMediaBindingsTest {
 
     private companion object {
         private const val PUMP_WAIT_MILLIS = 200L
+        private const val MAPPED_PLAYERS = 50
     }
 }

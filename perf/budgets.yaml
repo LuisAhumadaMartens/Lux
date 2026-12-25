@@ -382,6 +382,19 @@ budgets:
     baseline: 231000
     baselined: "2026-12-24"
     limit: 500000
+  - id: bench-theme-animation-morph
+    title: Pose and redraw twelve morphing theme icons for one frame at four pixels per unit
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:theme_animation_benchmark:MorphTwelveIcons
+    baseline: 455000
+    baselined: "2026-12-24"
+    limit: 500000
   - id: size-lux-cli-macos
     title: lux-cli executable, release preset, macOS arm64
     platform: desktop
@@ -517,11 +530,14 @@ budgets:
     platform: desktop
     device_class: reference-desktop-mac
     metric: gpu
-    unit: percent
-    status: pending
+    unit: permille
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: Needs a GPU counter capture on the dedicated device (D-31); none is automated yet.
+    source: gpu-use:playback_gpu_benchmark:PlaybackGpuUse/height:1080/iterations:10
+    baseline: 7
+    baselined: "2026-12-25"
+    limit: 14
   - id: gpu-ambient-desktop-1080p
     title: GPU time that ambient fill adds to a 60 Hz frame in a 1080p box, 95th percentile
     platform: desktop

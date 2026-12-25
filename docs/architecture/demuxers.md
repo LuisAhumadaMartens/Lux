@@ -31,7 +31,7 @@ class Demuxer {
 |--------|----------|
 | `NextOffset()` | The offset of the first byte the demuxer does not hold yet. The next `Append` must start exactly there, or it fails with `kFailedPrecondition`. After a seek request it is the requested offset. |
 | `Append` | Takes ownership of a chunk of any size, down to one byte. A sample that lies inside one chunk reaches the output as a `SharedBytes` slice of it without a copy; a sample that spans chunks is assembled with one copy. |
-| `EndOfInput()` | The source has no byte at `NextOffset()` and beyond. A demuxer that needs more bytes then fails with `DataLoss` (the file is truncated). A seek request clears it. |
+| `EndOfInput()` | The source has no byte at `NextOffset()` and beyond. A demuxer that needs more bytes then fails with `DataLoss` (the file is truncated). A seek request clears it. The progressive source [plays a short file](player.md) up to that point. |
 | `Step()` | One bounded unit of work. Returns a `StepResult` or an error `absl::Status` and, after an error, keeps returning it until `Seek` or `Reset`. |
 | `Seek` | Takes a `SeekPoint` from the `SeekMap`, repositions the parser and returns the byte offset the data source must continue at. The first sample of every track after it has `discontinuity` set. |
 | `Reset(offset)` | Drops all buffered state except the track description and continues at `offset` of a new resource. HLS and DASH use it to feed one segment after another to the same demuxer. |
