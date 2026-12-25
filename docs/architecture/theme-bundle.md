@@ -368,6 +368,10 @@ hands the player an 8-bit sRGB colour for each colour token, so a palette change
 the desktop window share these colours, the theme's filter stacks and the request for reduced decoration with the
 player each time they select the theme or change its contexts.
 
+The shared colours, and the colours inside the shared filter stacks, always come from the theme's sRGB palette, whatever
+palette the renderer draws with. A compiled theme reads them from its sRGB variant, and a run-time theme resolves that
+palette as well, so both fill the video with the same colour.
+
 ## Projecting a theme
 
 `ResolvedTheme` also holds the icons: `ThemeResolver::Create` resolves every replaceable icon of the contract, from the

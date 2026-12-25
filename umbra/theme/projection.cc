@@ -460,8 +460,7 @@ ThemeColours SrgbColoursOf(const ResolvedTheme& theme) {
   ThemeColours colours;
   for (const auto& [name, token] : theme.tokens) {
     if (token.type == "color" && !token.colours.empty()) {
-      colours.emplace(name,
-                      ToExtendedSrgb(token.colours.front(), theme.palette));
+      colours.emplace(name, token.colours.front());
     }
   }
   return colours;
@@ -470,7 +469,7 @@ ThemeColours SrgbColoursOf(const ResolvedTheme& theme) {
 ThemeAmbientFilters AmbientFiltersOf(const ResolvedTheme& theme) {
   ThemeAmbientFilters filters;
   for (const auto& [name, resolved] : theme.filters) {
-    const PortFilterStack stack = ToVideoFilterStack(resolved, theme.palette);
+    const PortFilterStack stack = ToVideoFilterStack(resolved, Palette::kSrgb);
     if (!stack.blur_radius_px.has_value()) {
       filters.emplace(name, stack.filter);
     }
@@ -496,6 +495,17 @@ class ResolverFeed final : public ThemeFeed {
         std::ranges::find(schemes, contexts.scheme) == schemes.end()) {
       next.contexts.scheme = schemes.front();
     }
+    std::shared_ptr<const ResolvedTheme> standard;
+    if (next.palette != Palette::kSrgb) {
+      Selection reference = next;
+      reference.palette = Palette::kSrgb;
+      std::vector<Diagnostic> refused;
+      standard = resolver_->Resolve(reference, refused);
+      if (standard == nullptr) {
+        diagnostics.insert(diagnostics.end(), refused.begin(), refused.end());
+        return false;
+      }
+    }
     if (!resolver_->Select(next, diagnostics)) {
       return false;
     }
@@ -503,8 +513,9 @@ class ResolverFeed final : public ThemeFeed {
     const std::shared_ptr<const ResolvedTheme> current = resolver_->Current();
     bodies_ = ProjectTheme(*current);
     settings_ = ProjectThemeSettings(*current);
-    colours_ = SrgbColoursOf(*current);
-    filters_ = AmbientFiltersOf(*current);
+    const ResolvedTheme& srgb = standard == nullptr ? *current : *standard;
+    colours_ = SrgbColoursOf(srgb);
+    filters_ = AmbientFiltersOf(srgb);
     return true;
   }
 
