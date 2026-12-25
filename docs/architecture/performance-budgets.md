@@ -42,6 +42,7 @@ at all, so a metric cannot silently drop out of the file.
 | Dropped frames per minute, steady-state CPU and resident memory, and peak memory while playing the generated 1080p60 and 2160p30 profiles on the reference Mac | five | `device` |
 | Average time from `seeking` to `seeked` over ten seeks of the generated 1080p60 profile on the reference Mac | one | `device` |
 | Stalled time as a share of playing time while the generated 1080p60 profile streams over a shaped local link on the reference Mac | one | `device` |
+| GPU time that ambient fill adds to a 60 Hz frame in a 1080p and a 2160p box on the reference Mac | two | `device` |
 
 The limits of the WASM budgets are the checked-in values in `tools/wasm/size-budgets.json` and
 `tools/site/scripts/wasm-startup-report-budgets.json`. The validator fails when the two disagree, so there is one
@@ -87,8 +88,8 @@ The Wasm CI job checks the compressed `@lux.cat/player` tarball returned by `npm
 installed SDK tests. [The Linux x64 main run](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50715052333)
 and [a second hosted build](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50730691125) produced identical
 5,114,385-byte tarballs. The budget allows up to 5,600,000 bytes for the whole package. It was raised from
-5,400,000 bytes for [compiled themes](web-build.md), whose data and reader are in both Wasm modules and their source
-maps.
+5,400,000 bytes for [compiled themes](web-build.md), and most of the package is the two source maps with the Lux
+sources that they carry.
 
 ```sh
 tarball="$(node tools/web/pack-sdk.mjs build build/web-sdk)"
@@ -267,6 +268,24 @@ well above 500 permille: the player waits for its restart threshold on every sta
 the player buffers, restarts or reports stalls; it is not a quality score. The loopback link has no latency and no loss,
 and the clip is a single progressive file with no ladder to step down, so adaptive behaviour is not covered.
 The limit is twice the baseline.
+
+### Ambient fill GPU time
+
+A `gpu-time:<executable>:<benchmark>` source runs a Google Benchmark that reports the counter `added_gpu_ns` and records
+that counter, in nanoseconds. `ambient_gpu_benchmark`, built on macOS only, presents a letterboxed picture at
+60 frames per second through the Metal presenter, once with solid fill and once with ambient fill, and takes the GPU
+time of each command buffer from Metal. The counter is the 95th percentile with ambient fill less the median with solid
+fill, and the run also prints both medians. The benchmark fails if the fill was never drawn. The limit is the whole GPU
+budget of [ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
+10% of a 60 Hz frame or 1.7 ms, not a margin above the baseline, because the value rises with other GPU work on a shared
+Mac.
+
+```sh
+cmake --preset release
+cmake --build --preset release --target ambient_gpu_benchmark
+python3 tools/perf/budgets.py collect gpu-time --build-dir build/release --output build/release/gpu-time.json
+python3 tools/perf/budgets.py check --gate device --source gpu-time --results build/release/gpu-time.json
+```
 
 ## Changing a budget
 
