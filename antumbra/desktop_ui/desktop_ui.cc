@@ -54,9 +54,14 @@ absl::StatusOr<Style> MediaStyleOf(umbra::theme::ThemeFeed& theme,
   umbra::theme::Contexts media = contexts;
   media.scheme = umbra::theme::kMediaScheme;
   std::vector<umbra::theme::Diagnostic> diagnostics;
-  if (media == contexts ||
-      !theme.Select(umbra::theme::Palette::kSrgb, media, diagnostics)) {
+  if (media == contexts) {
     return selected;
+  }
+  if (!theme.Select(umbra::theme::Palette::kSrgb, media, diagnostics)) {
+    return absl::InvalidArgumentError(
+        diagnostics.empty()
+            ? std::string("The media colours cannot be resolved")
+            : diagnostics.front().message);
   }
   const absl::StatusOr<Style> colours = StyleOf(theme);
   if (!theme.Select(umbra::theme::Palette::kSrgb, contexts, diagnostics)) {
