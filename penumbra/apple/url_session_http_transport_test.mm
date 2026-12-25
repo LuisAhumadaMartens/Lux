@@ -113,7 +113,9 @@ class LocalServer {
     size_t last = 7;
     const size_t range = request.find("Range: bytes=");
     const bool trickle = request.find("/trickle ") != std::string::npos;
-    const bool timeout = request.find("/timeout ") != std::string::npos;
+    const bool silent = request.find("/silent ") != std::string::npos;
+    const bool late = request.find("/late ") != std::string::npos;
+    const bool stall = request.find("/stall ") != std::string::npos;
     if (range != std::string::npos) {
       first = static_cast<size_t>(std::stoull(request.substr(range + 13)));
       last = std::min<size_t>(7, first + 2);
@@ -124,24 +126,33 @@ class LocalServer {
     const size_t length = last - first + 1;
     std::string head =
         range == std::string::npos ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 206 Partial Content\r\n";
-    head += "Content-Length: " + std::to_string(length) + "\r\nConnection: close\r\n\r\n";
-    Send(client, head);
+    head += "Content-Type: video/mp4\r\nContent-Length: " + std::to_string(length) +
+            "\r\nConnection: close\r\n\r\n";
+    if (silent || late) {
+      WaitForRelease();
+    }
+    if (!silent) {
+      Send(client, head);
+    }
     const std::string body =
         trickle ? std::string(length, 'x') : std::string("abcdefgh").substr(first, length);
-    const size_t split = std::min<size_t>(65536, body.size());
-    if (!timeout) {
+    const size_t split = std::min<size_t>(stall ? 1 : 65536, body.size());
+    if (!silent) {
       Send(client, body.substr(0, split));
     }
-    if (body.size() > split || timeout) {
-      std::unique_lock lock(mutex_);
-      condition_.wait(lock, [this] { return finish_ || stopped_.load(); });
-      lock.unlock();
-      if (body.size() > split) {
+    if (body.size() > split || silent) {
+      WaitForRelease();
+      if (!silent) {
         Send(client, body.substr(split));
       }
     }
     ::shutdown(client, SHUT_RDWR);
     ::close(client);
+  }
+
+  void WaitForRelease() {
+    std::unique_lock lock(mutex_);
+    condition_.wait(lock, [this] { return finish_ || stopped_.load(); });
   }
 
   static void Send(int socket, std::string_view bytes) {
@@ -200,9 +211,9 @@ class Collector final : public HttpTransportCallbacks {
     return condition_.wait_for(lock, std::chrono::seconds(10),
                                [this] { return !body.empty() || error.has_value(); });
   }
-  bool WaitTerminal() {
+  bool WaitTerminal(std::chrono::milliseconds timeout = std::chrono::seconds(10)) {
     std::unique_lock lock(mutex_);
-    return condition_.wait_for(lock, std::chrono::seconds(10),
+    return condition_.wait_for(lock, timeout,
                                [this] { return metrics.has_value() || error.has_value(); });
   }
 
@@ -298,22 +309,86 @@ TEST(UrlSessionHttpTransportTest, CancellationSuppressesLaterChunks) {
   EXPECT_EQ((*transport)->Stop(), absl::OkStatus());
 }
 
-TEST(UrlSessionHttpTransportTest, RequestTimeoutMapsToDeadlineExceeded) {
+TEST(UrlSessionHttpTransportTest, ConnectTimeoutWithoutAResponseMapsToDeadlineExceeded) {
   LocalServer server;
   auto transport = UrlSessionHttpTransport::Create();
   ASSERT_TRUE(transport.ok());
   auto collector = std::make_shared<Collector>();
   HttpRequest request;
-  request.url = server.Url("/timeout");
+  request.url = server.Url("/silent");
   request.connect_timeout = absl::Seconds(1);
   auto handle = (*transport)->Start(std::move(request), collector);
   ASSERT_TRUE(handle.ok());
   ASSERT_TRUE(collector->WaitTerminal());
-  ASSERT_TRUE(collector->error.has_value());
-  EXPECT_EQ(collector->error->code(), absl::StatusCode::kDeadlineExceeded);
+  {
+    const std::scoped_lock lock(collector->mutex_);
+    ASSERT_TRUE(collector->error.has_value());
+    EXPECT_EQ(collector->error->code(), absl::StatusCode::kDeadlineExceeded);
+    EXPECT_FALSE(collector->response.has_value());
+  }
   server.AllowCompletion();
   server.Stop();
   EXPECT_EQ((*transport)->Stop(), absl::OkStatus());
+}
+
+TEST(UrlSessionHttpTransportTest, LeavesAStalledBodyToTheCallersIdleTimer) {
+  LocalServer server;
+  auto transport = UrlSessionHttpTransport::Create();
+  ASSERT_TRUE(transport.ok());
+  auto collector = std::make_shared<Collector>();
+  HttpRequest request;
+  request.url = server.Url("/stall");
+  request.connect_timeout = absl::Seconds(1);
+  auto handle = (*transport)->Start(std::move(request), collector);
+  ASSERT_TRUE(handle.ok());
+  ASSERT_TRUE(collector->WaitForChunk());
+  EXPECT_FALSE(collector->WaitTerminal(std::chrono::milliseconds(2500)));
+  server.AllowCompletion();
+  ASSERT_TRUE(collector->WaitTerminal());
+  const std::scoped_lock lock(collector->mutex_);
+  EXPECT_FALSE(collector->error.has_value());
+  EXPECT_EQ(collector->body, "abcdefgh");
+}
+
+TEST(UrlSessionHttpTransportTest, APausedTransferOutlivesTheConnectTimeout) {
+  LocalServer server;
+  auto transport = UrlSessionHttpTransport::Create();
+  ASSERT_TRUE(transport.ok());
+  auto collector = std::make_shared<Collector>();
+  HttpRequest request;
+  request.url = server.Url("/trickle");
+  request.connect_timeout = absl::Seconds(1);
+  auto handle = (*transport)->Start(std::move(request), collector);
+  ASSERT_TRUE(handle.ok());
+  ASSERT_TRUE(collector->WaitForChunk());
+  ASSERT_TRUE((*handle)->Pause().ok());
+  EXPECT_FALSE(collector->WaitTerminal(std::chrono::milliseconds(2500)));
+  server.AllowCompletion();
+  ASSERT_TRUE((*handle)->Resume().ok());
+  ASSERT_TRUE(collector->WaitTerminal());
+  const std::scoped_lock lock(collector->mutex_);
+  EXPECT_FALSE(collector->error.has_value());
+  EXPECT_EQ(collector->body.size(), 131072);
+}
+
+TEST(UrlSessionHttpTransportTest, PausingBeforeTheResponseHoldsTheConnectTimeout) {
+  LocalServer server;
+  auto transport = UrlSessionHttpTransport::Create();
+  ASSERT_TRUE(transport.ok());
+  auto collector = std::make_shared<Collector>();
+  HttpRequest request;
+  request.url = server.Url("/late");
+  request.connect_timeout = absl::Seconds(1);
+  auto handle = (*transport)->Start(std::move(request), collector);
+  ASSERT_TRUE(handle.ok());
+  ASSERT_TRUE((*handle)->Pause().ok());
+  EXPECT_FALSE(collector->WaitTerminal(std::chrono::milliseconds(2500)));
+  server.AllowCompletion();
+  ASSERT_TRUE((*handle)->Resume().ok());
+  ASSERT_TRUE(collector->WaitTerminal());
+  const std::scoped_lock lock(collector->mutex_);
+  EXPECT_FALSE(collector->error.has_value());
+  EXPECT_EQ(collector->body, "abcdefgh");
 }
 
 TEST(UrlSessionMetricsTest, MapsNegotiatedProtocolNames) {

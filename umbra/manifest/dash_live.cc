@@ -407,7 +407,6 @@ class TimingOperation final
   std::uint64_t attempt_generation_ = 0;
 };
 
-std::vector<const Track*> ResolvedTracks(const Presentation& presentation);
 void AppendResolvedTracks(const Period& period,
                           std::vector<const Track*>& tracks);
 
@@ -427,18 +426,37 @@ absl::StatusOr<DashAvailabilityWindow> ComputeWindow(
   const LiveInfo& live = *presentation.live;
   const absl::Duration elapsed =
       utc_now + utc_offset - *live.availability_start_time;
-  penumbra::MediaTime available_end = penumbra::MediaTime::FromMicroseconds(
-      std::numeric_limits<std::int64_t>::max());
+  const penumbra::MediaTime now =
+      penumbra::MediaTime::FromMicroseconds(absl::ToInt64Microseconds(elapsed));
+  std::optional<penumbra::MediaTime> newest_edge;
   penumbra::MediaTime earliest = penumbra::MediaTime::FromMicroseconds(
       std::numeric_limits<std::int64_t>::max());
-  const std::vector<const Track*> tracks = ResolvedTracks(presentation);
-  for (const Track* track : tracks) {
-    earliest = std::min(earliest, track->segments.Index()->Start());
-    available_end =
-        std::min(available_end, TrackAvailableEdge(*track, elapsed));
+  bool has_tracks = false;
+  for (const auto& period : presentation.periods) {
+    if (period == nullptr) {
+      continue;
+    }
+    std::vector<const Track*> tracks;
+    AppendResolvedTracks(*period, tracks);
+    if (tracks.empty()) {
+      continue;
+    }
+    has_tracks = true;
+    penumbra::MediaTime period_edge = penumbra::MediaTime::FromMicroseconds(
+        std::numeric_limits<std::int64_t>::max());
+    for (const Track* track : tracks) {
+      earliest = std::min(earliest, track->segments.Index()->Start());
+      period_edge = std::min(period_edge, TrackAvailableEdge(*track, elapsed));
+    }
+    if (period_edge == penumbra::MediaTime::Zero() ||
+        (newest_edge.has_value() && period->start > now)) {
+      continue;
+    }
+    newest_edge = std::max(newest_edge.value_or(period_edge), period_edge);
   }
-  if (tracks.empty()) {
-    available_end = penumbra::MediaTime::Zero();
+  penumbra::MediaTime available_end =
+      newest_edge.value_or(penumbra::MediaTime::Zero());
+  if (!has_tracks) {
     for (const auto& period : presentation.periods) {
       if (period != nullptr) {
         available_end = period->start;
@@ -453,16 +471,6 @@ absl::StatusOr<DashAvailabilityWindow> ComputeWindow(
   }
   return DashAvailabilityWindow{
       .start = start, .end = available_end, .available_end = available_end};
-}
-
-std::vector<const Track*> ResolvedTracks(const Presentation& presentation) {
-  std::vector<const Track*> tracks;
-  for (const auto& period : presentation.periods) {
-    if (period != nullptr) {
-      AppendResolvedTracks(*period, tracks);
-    }
-  }
-  return tracks;
 }
 
 void AppendResolvedTracks(const Period& period,

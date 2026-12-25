@@ -32,5 +32,5 @@ otherwise.
 
 The desktop port registers `file`, `http` and `https` byte streams and exposes
 its HTTP transport to adaptive segment fetching. Headless playback uses the
-same source and decode path as windowed playback, with null video and dummy
+same source and decode path as windowed playback, with null video and discarded
 audio output.
