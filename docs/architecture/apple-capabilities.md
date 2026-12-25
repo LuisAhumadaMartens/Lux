@@ -4,8 +4,8 @@ Part of #206. `penumbra::apple::AppleCapabilityProvider` implements `CapabilityP
 ([ADR-0045](../adr/0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md),
 [port contract](port-contract.md)). It answers `QueryDecoding` and `CanChangeType` from VideoToolbox and the audio
 session, behind a small `PlatformProbe` interface so that the logic is tested with a fake and the answers come from the
-system only in `SystemPlatformProbe`. The library is `penumbra::apple_capability`; no `Port` uses it yet, because the
-Apple port itself is still being assembled (#203).
+system only in `SystemPlatformProbe`. The library is `penumbra::apple_capability`, and the
+[Apple port](apple-sample-buffers.md) answers its capability queries with it.
 
 ## Answer
 
@@ -51,9 +51,18 @@ HDR eligibility, so the host can decide between passthrough and decoding.
 ## Caching and invalidation
 
 Answers are cached by request, up to 512 entries, and the output capabilities until the next invalidation. `Invalidate`
-clears both. `NotificationObserver::CreateForOutputChanges` calls a function when the audio route changes
-(`AVAudioSessionRouteChangeNotification`) or the screen mode changes (`UIScreenModeDidChangeNotification`) on iOS and
-tvOS; the owner passes `Invalidate`. The observer removes its registrations on destruction.
+marks both as stale and the next query discards them. It takes no lock, so a notification never waits for a decode
+session probe, and an answer that was being probed when the output changed is not reused.
+
+The Apple port invalidates through `NotificationObserver::CreateForOutputChanges`, which reports these changes:
+
+| Notification | Platforms |
+|--------------|-----------|
+| `AVPlayerEligibleForHDRPlaybackDidChangeNotification` | All |
+| `AVAudioSessionRouteChangeNotification` | iOS and tvOS |
+| `UIScreenModeDidChangeNotification` | iOS and tvOS |
+
+The port releases the observer when it is destroyed. A notification that is already being delivered then does nothing.
 
 ## Display criteria on tvOS
 
