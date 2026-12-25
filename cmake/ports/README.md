@@ -88,3 +88,11 @@ installs nothing, so the port carries its own `CMakeLists.txt` that compiles the
 library, leaves the Graphite tables out (which also drops the LZ4 dependency), and installs `ots::ots` with the two
 public headers. It links the baseline's `woff2` and `brotli` ports for WOFF2 decoding. Remove the overlay when a
 baseline bump brings an `ots` port.
+
+## `woff2`
+
+Copy of vcpkg's `woff2` 1.0.2 with two changes. `0003-bytewise-integer-access.patch` stops `port.h` from
+detecting the host byte order, so the library reads and writes integers one byte at a time. The upstream little-endian
+path stores through a `uint16_t` pointer at odd addresses, which is undefined behaviour and fails the undefined
+behaviour sanitiser. `0004-empty-byte-range.patch` skips the `memcpy` of an empty range, whose source may be a null
+pointer. Remove the overlay when a baseline bump brings a release with both fixes.

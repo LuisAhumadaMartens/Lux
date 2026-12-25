@@ -190,7 +190,31 @@ jobs:
           for abi in $ABIS; do abis+=(--abi "$abi"); done
           python3 tools/android/check_elf_alignment.py \
             antumbra/android/core/build/outputs/aar/lux-core-release.aar \
-            "${abis[@]}" --library liblux.so --library libc++_shared.so
+            "${abis[@]}" --library liblux.so
+
+      - name: Check that the release library keeps its C++ runtime to itself
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          unpacked="$RUNNER_TEMP/release-libraries"
+          unzip -q antumbra/android/core/build/outputs/aar/lux-core-release.aar 'jni/*' -d "$unpacked"
+          if [[ -n "$(find "$unpacked" -name 'libc++_shared.so')" ]]; then
+            echo "::error::The release AAR must not carry libc++_shared.so"
+            exit 1
+          fi
+          for abi in $ABIS; do
+            library="$unpacked/jni/$abi/liblux.so"
+            exported="$("$tools/llvm-nm" --dynamic --defined-only --format=just-symbols "$library")"
+            if [[ "$exported" != JNI_OnLoad ]]; then
+              echo "::error::$abi liblux.so must export only JNI_OnLoad, not: ${exported//$'\n'/ }"
+              exit 1
+            fi
+            needed="$("$tools/llvm-readelf" --needed-libs "$library")"
+            if grep -F 'libc++' <<< "$needed"; then
+              echo "::error::$abi liblux.so must link the C++ runtime statically"
+              exit 1
+            fi
+          done
 
       - name: Check that a misaligned library is rejected
         run: |

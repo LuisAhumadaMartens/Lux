@@ -43,11 +43,7 @@ public struct LuxPlayerControls: View {
         let modes = model.viewModel.modes
         let remote = ownedRemote
         ZStack {
-            #if os(iOS)
-            if !model.viewModel.menu.open, modes.error == nil, !modes.ad.active {
-                LuxUITouchSurface(model: model)
-            }
-            #endif
+            LuxUITouchSurface(model: model)
             if !modes.chromeVisible, !model.viewModel.menu.open, modes.error == nil {
                 LuxUIRemoteSurface(remote: remote)
             }
@@ -114,35 +110,6 @@ public struct LuxPlayerControls: View {
         AccessibilityNotification.Announcement(announcement).post()
     }
 }
-
-#if os(iOS)
-private struct LuxUITouchSurface: View {
-    let model: LuxUIModel
-
-    var body: some View {
-        GeometryReader { geometry in
-            Color.clear
-                .contentShape(Rectangle())
-                .gesture(SpatialTapGesture(count: 2).onEnded { tap in
-                    let width = geometry.size.width
-                    guard width > 0, let device,
-                          let intent = model.doubleTapSeekIntent(fraction: Double(tap.location.x / width), device: device)
-                    else { return }
-                    model.send(intent)
-                })
-                .accessibilityHidden(true)
-        }
-    }
-
-    private var device: LuxUITouchDevice? {
-        switch UIDevice.current.userInterfaceIdiom {
-        case .phone: .phone
-        case .pad: .tablet
-        default: nil
-        }
-    }
-}
-#endif
 
 struct LuxUIControlBar: View {
     let model: LuxUIModel
@@ -490,6 +457,52 @@ struct LuxUISliderRemote: ViewModifier {
             if direction == .left || direction == .right {
                 remote.handle(.move(LuxUIDirection(direction)))
             }
+        }
+    }
+    #endif
+}
+
+struct LuxUITouchSurface: View {
+    let model: LuxUIModel
+
+    var body: some View {
+        #if os(tvOS)
+        EmptyView()
+        #elseif os(iOS)
+        GeometryReader { geometry in
+            surface
+                .gesture(SpatialTapGesture(count: 2).onEnded { tap in
+                    seek(x: tap.location.x, width: geometry.size.width)
+                })
+                .onTapGesture { model.send(.toggleControls) }
+                .accessibilityHidden(true)
+        }
+        #else
+        surface
+            .onTapGesture { model.send(.toggleControls) }
+            .accessibilityHidden(true)
+        #endif
+    }
+
+    private var surface: some View {
+        Color.clear
+            .contentShape(Rectangle())
+    }
+
+    #if os(iOS)
+    private func seek(x: CGFloat, width: CGFloat) {
+        let modes = model.viewModel.modes
+        guard width > 0, !model.viewModel.menu.open, modes.error == nil, !modes.ad.active, let device,
+              let intent = model.doubleTapSeekIntent(fraction: Double(x / width), device: device)
+        else { return }
+        model.send(intent)
+    }
+
+    private var device: LuxUITouchDevice? {
+        switch UIDevice.current.userInterfaceIdiom {
+        case .phone: .phone
+        case .pad: .tablet
+        default: nil
         }
     }
     #endif

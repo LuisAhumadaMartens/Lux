@@ -880,5 +880,34 @@ TEST_F(SplicerTest, EndsTheAssetWhereItsSourceFailedMidPlay) {
   }
   EXPECT_EQ(recorder_->ended.size(), 2U);
 }
+
+TEST_F(SplicerTest, KeepsPlayingAnAssetThatReportsADegradedSource) {
+  MakePrimary(3000);
+  const auto ad = AddAsset("ad", 1000);
+  Build();
+  ASSERT_TRUE(splicer_
+                  ->Expect({.id = "b",
+                            .start = MediaTime::FromMilliseconds(1000),
+                            .resume_offset = penumbra::TimeDelta::Zero(),
+                            .playout_limit = penumbra::TimeDelta::Unknown()})
+                  .ok());
+  ASSERT_TRUE(
+      splicer_
+          ->Resolve("b", {{.uri = "ad",
+                           .declared_duration =
+                               penumbra::TimeDelta::FromMilliseconds(1000)}})
+          .ok());
+  ad->Hold();
+  Run(10);
+  base::ErrorDetail warning = Failure();
+  warning.severity = base::ErrorSeverity::kDegraded;
+  ad->sink->OnSourceError(warning);
+  ad->Release();
+  Run();
+  EXPECT_EQ(recorder_->errors, 1);
+  EXPECT_THAT(EventTypes(),
+              testing::Not(testing::Contains(SpliceEventType::kAssetFailed)));
+  EXPECT_EQ(recorder_->ended.size(), 2U);
+}
 }
 }
