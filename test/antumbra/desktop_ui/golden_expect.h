@@ -17,6 +17,11 @@ inline constexpr int kPerPixelThreshold = 24;
 inline constexpr double kExceedingFractionLimit = 0.004;
 inline constexpr double kMeanLimit = 0.5;
 
+struct GoldenTolerance {
+  double exceeding_fraction = kExceedingFractionLimit;
+  double mean = kMeanLimit;
+};
+
 struct GoldenComparison {
   bool loaded = false;
   bool within = false;
@@ -54,7 +59,7 @@ inline penumbra::desktop::RgbaImage DiffImage(
 
 inline GoldenComparison CompareGolden(
     const std::string& golden_name, const penumbra::desktop::RgbaImage& actual,
-    const std::string& artefact_name) {
+    const std::string& artefact_name, const GoldenTolerance& tolerance = {}) {
   GoldenComparison outcome;
   outcome.actual_path = ActualPath(artefact_name);
   outcome.diff_path = DiffPath(artefact_name);
@@ -70,8 +75,8 @@ inline GoldenComparison CompareGolden(
   outcome.loaded = true;
   outcome.result = Compare(actual, *expected, kPerPixelThreshold);
   outcome.within =
-      outcome.result.exceeding_fraction <= kExceedingFractionLimit &&
-      outcome.result.mean_difference <= kMeanLimit;
+      outcome.result.exceeding_fraction <= tolerance.exceeding_fraction &&
+      outcome.result.mean_difference <= tolerance.mean;
   if (!outcome.within) {
     WriteFile(outcome.actual_path, ToPng(actual));
     WriteFile(outcome.diff_path, ToPng(DiffImage(actual, *expected)));
@@ -81,7 +86,8 @@ inline GoldenComparison CompareGolden(
 
 inline void ExpectGolden(const std::string& name,
                          const penumbra::desktop::RgbaImage& actual,
-                         const std::string& artefact_suffix = {}) {
+                         const std::string& artefact_suffix = {},
+                         const GoldenTolerance& tolerance = {}) {
   const std::string golden_path =
       std::string(LUX_UI_GOLDEN_DIR) + "/" + name + ".png";
   const std::string artefact_name = name + artefact_suffix;
@@ -97,7 +103,8 @@ inline void ExpectGolden(const std::string& name,
            << ActualPath(artefact_name)
            << " and commit it with LUX_UI_GOLDEN_UPDATE=1";
   }
-  const GoldenComparison outcome = CompareGolden(name, actual, artefact_name);
+  const GoldenComparison outcome =
+      CompareGolden(name, actual, artefact_name, tolerance);
   ASSERT_TRUE(outcome.loaded)
       << "Unreadable or differently sized " << golden_path;
   EXPECT_TRUE(outcome.within)
