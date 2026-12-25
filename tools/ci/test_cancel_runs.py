@@ -11,8 +11,12 @@ SHA = "a" * 40
 OTHER_SHA = "b" * 40
 
 
-def run(identifier, sha=SHA, event="pull_request"):
-    return {"databaseId": identifier, "headSha": sha, "event": event, "workflowName": "CI"}
+CLOSED_AT = "2026-01-02T10:00:00Z"
+
+
+def run(identifier, sha=SHA, event="pull_request", created_at="2026-01-02T09:00:00Z"):
+    return {"databaseId": identifier, "headSha": sha, "event": event, "workflowName": "CI",
+            "createdAt": created_at}
 
 
 class FakeGh:
@@ -50,6 +54,14 @@ class PullRequestTest(unittest.TestCase):
             runner, REPOSITORY, "feature/x", SHA, 99)
         self.assertEqual(cancelled, [2])
         self.assertEqual(runner.cancelled(), [2])
+
+    def test_keeps_runs_created_after_the_pull_request_closed(self):
+        runner = FakeGh({"queued": [run(1), run(2, created_at=CLOSED_AT),
+                                    run(3, created_at="2026-01-02T10:00:01Z")]})
+        cancelled = cancel_runs.cancel_pull_request_runs(
+            runner, REPOSITORY, "feature/x", SHA, 99, CLOSED_AT)
+        self.assertEqual(cancelled, [1, 2])
+        self.assertEqual(runner.cancelled(), [1, 2])
 
     def test_lists_only_pull_request_runs_of_the_branch(self):
         runner = FakeGh({})
@@ -127,6 +139,15 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(runner.cancelled(), [1])
         self.assertIn("cancelled 1 active runs", output)
+
+    def test_pull_request_command_spares_runs_of_a_reopened_pull_request(self):
+        environ = {"GITHUB_REPOSITORY": REPOSITORY, "GITHUB_RUN_ID": "99",
+                   "HEAD_REF": "feature/x", "HEAD_SHA": SHA, "CLOSED_AT": CLOSED_AT}
+        code, runner, _ = self.invoke(
+            ["pull-request"], environ,
+            {"queued": [run(1), run(2, created_at="2026-01-02T10:05:00Z")]})
+        self.assertEqual(code, 0)
+        self.assertEqual(runner.cancelled(), [1])
 
     def test_pull_request_command_requires_the_head(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
