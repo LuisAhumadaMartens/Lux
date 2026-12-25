@@ -121,17 +121,19 @@ a text is its length followed by its bytes.
 2. The theme identifier.
 3. The number of options, then for each option, in order of name, its name, its values and the position of its default.
 4. The schemes, then the densities, each a count and that many texts.
-5. The layouts: for each its name, classes, slots (name and controls), rest slot and regions (name, surface and rows of
+5. The settings: one text for each combination of option values, ordered with the last option changing fastest. Each is
+   a JSON object of the values the theme layer takes from the theme under that combination.
+6. The layouts: for each its name, classes, slots (name and controls), rest slot and regions (name, surface and rows of
    items, each a kind, a slot name and a grow flag), then the default layout of each class, in order of class.
-6. The number of fragments, then the fragments. A section body is split after every `},`, and equal fragments are stored
+7. The number of fragments, then the fragments. A section body is split after every `},`, and equal fragments are stored
    once.
-7. The number of chunks, then for each chunk its length and fragment positions. A chunk is eight consecutive fragments of
+8. The number of chunks, then for each chunk its length and fragment positions. A chunk is eight consecutive fragments of
    a body, and equal chunks are stored once.
-8. The number of bodies, then for each body its length and chunk positions. Equal bodies are stored once.
-9. The number of variants, then for each variant one body position for each of the token, icon, animation and surface
-   sections. The reader builds the palette section itself from the selection, with the serialiser the projection uses.
-   Variants are ordered by the values of the options, the last option changing fastest, and then by palette, scheme,
-   contrast, density, motion and dynamic range.
+9. The number of bodies, then for each body its length and chunk positions. Equal bodies are stored once.
+10. The number of variants, then for each variant one body position for each of the token, icon, animation and surface
+    sections. The reader builds the palette section itself from the selection, with the serialiser the projection uses.
+    Variants are ordered by the values of the options, the last option changing fastest, and then by palette, scheme,
+    contrast, density, motion and dynamic range.
 
 Contexts differ in a few tokens, so sharing fragments keeps the data small: the three official themes, with all their
 contexts, take about 240 KB, and about 10 KB after Brotli compression.

@@ -20,6 +20,7 @@ export declare const LuxUiThemeSection: Readonly<{
 }>;
 
 export declare const LuxUiViewSection: Readonly<{ LAYOUT: 11; PROGRESS: 12 }>;
+export declare const LuxUiSizeSection: Readonly<{ SIZE: 13 }>;
 
 export declare const LuxUiScheme: Readonly<{ DARK: 0; LIGHT: 1 }>;
 
