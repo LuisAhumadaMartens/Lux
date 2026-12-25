@@ -411,7 +411,7 @@ test("the layout and progress sections are read by name or number", () => {
   assert.equal(context.ui.section(LuxUiViewSection.PROGRESS).name, "PROGRESS");
   assert.deepEqual(
     Object.keys(LuxUiThemeSection).map((name) => name.toLowerCase()),
-    ["theme_palette", "theme_tokens", "theme_icons", "theme_animations", "theme_surfaces"]);
+    ["theme_palette", "theme_tokens", "theme_icons", "theme_animations", "theme_surfaces", "theme_fonts"]);
   for (const name of Object.keys(LuxUiThemeSection)) {
     assert.throws(() => context.ui.section(name.toLowerCase()), { status: 1 });
   }
@@ -691,7 +691,7 @@ test("the first frame marks all six sections and carries the machine clock", () 
   const context = setup();
   const frame = context.ui.takeFrame();
   assert.equal(frame.changed, 0b111111);
-  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2, 0]);
+  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2, 0, 0]);
   assert.equal(frame.now, 1000000);
   assert.ok(Object.isFrozen(frame));
   assert.equal(context.ui.takeFrame().changed, 0);
