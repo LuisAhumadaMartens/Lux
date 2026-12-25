@@ -473,7 +473,7 @@ class ApplePort final : public Port {
   }
 
  private:
-  AudioSessionFactory LoggedAudioSessionFactory() const {
+  [[nodiscard]] AudioSessionFactory LoggedAudioSessionFactory() const {
     if (!options_.audio_session_factory) {
       return nullptr;
     }
