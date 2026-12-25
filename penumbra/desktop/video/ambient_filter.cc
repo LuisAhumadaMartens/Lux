@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "penumbra/desktop/video/video_effect.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/port_types.h"
 
@@ -115,6 +116,26 @@ std::vector<AmbientFilterPass> PlanAmbientFilter(const VideoFilterStack& stack,
   std::vector<AmbientFilterPass> passes;
   AppendBlur(passes, stack.blur_percent, working, box);
   passes.push_back(AmbientColourPass(stack, backdrop, working));
+  return passes;
+}
+
+std::vector<AmbientFilterPass> PlanAmbientEffect(
+    const VideoEffectSelection& effect, PixelSize working, PixelSize box) {
+  if (working.width <= 0 || working.height <= 0) {
+    return {};
+  }
+  std::vector<AmbientFilterPass> passes;
+  AppendBlur(passes, effect.blur_percent, working, box);
+  AmbientFilterPass pass;
+  pass.size = working;
+  pass.effect = AmbientEffectPass{
+      .index = effect.index,
+      .uniforms = {.extent = {static_cast<float>(working.width),
+                              static_cast<float>(working.height),
+                              static_cast<float>(box.width),
+                              static_cast<float>(box.height)},
+                   .parameters = effect.values}};
+  passes.push_back(pass);
   return passes;
 }
 

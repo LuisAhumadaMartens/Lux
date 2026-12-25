@@ -211,6 +211,8 @@ void AmbientFill::Disable() {
   Discard();
 }
 
+void AmbientFill::Restyle() { stale_ = true; }
+
 bool AmbientFill::MissedFrame(const AmbientPresentation& presentation) const {
   const Rational& rate = presentation.content_frame_rate;
   if (!newest_.has_value() || !presentation.new_frame || !rate.is_positive() ||

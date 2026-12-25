@@ -37,7 +37,8 @@ SITE_PREFIXES = (
     "tools/ci/", "brand/", "themes/classic/tokens/")
 SITE_HEADER_PREFIXES = ("umbra/", "penumbra/", "antumbra/")
 SHADER_PREFIXES = (
-    "penumbra/desktop/video/shaders/", "tools/shaders/", "cmake/ports/sdl3-shadercross/")
+    "penumbra/desktop/video/shaders/", "test/penumbra_desktop/shaders/", "tools/shaders/",
+    "cmake/ports/sdl3-shadercross/")
 PARSER_PERF_FILES = frozenset({
     ".github/workflows/ci.yml", "CMakeLists.txt", "CMakePresets.json", "vcpkg.json",
     "perf/budgets.yaml", "test/CMakeLists.txt", "tools/ci/classify_changes.py",

@@ -38,6 +38,7 @@ add_library(penumbra_desktop STATIC
   video/refresh_sequencer.cc
   video/surface_path.cc
   video/tone_mapping.cc
+  video/video_effect.cc
   video/video_geometry.cc
   video/video_sink.cc
   "${_shader_blobs_source}")

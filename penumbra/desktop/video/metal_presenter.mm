@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -48,6 +49,7 @@
 #include "penumbra/desktop/video/shader_blobs.h"
 #include "penumbra/desktop/video/surface_path.h"
 #include "penumbra/desktop/video/tone_mapping.h"
+#include "penumbra/desktop/video/video_effect.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/decoded_frame.h"
@@ -728,6 +730,12 @@ class MetalPresenter::Impl {
   [[nodiscard]] bool CanPresent() const { return link_ == nil || sequencer_->IsOpen(); }
   void SetOverlaySource(std::shared_ptr<OverlaySource> source);
   void SetWindowLifetime(std::shared_ptr<void> lifetime) { window_lifetime_ = std::move(lifetime); }
+  void SetVideoEffects(std::shared_ptr<const VideoEffectRegistry> effects) {
+    effect_programs_.clear();
+    effects_ = std::move(effects);
+    ambient_.Restyle();
+  }
+  [[nodiscard]] std::shared_ptr<const VideoEffectRegistry> VideoEffects() const { return effects_; }
   bool HandleEvent(const SDL_Event& event);
   [[nodiscard]] RefreshRate CurrentRefreshRate() const { return refresh_rate_; }
   [[nodiscard]] PresenterStats Stats() const;
@@ -756,7 +764,8 @@ class MetalPresenter::Impl {
 
   absl::Status Initialize();
   absl::StatusOr<std::shared_ptr<LibraryRef>> CompileLibrary(const ShaderBinaries& binaries);
-  absl::StatusOr<std::shared_ptr<PipelineRef>> CreatePipeline(const LibraryRef& fragment_library);
+  absl::StatusOr<std::shared_ptr<PipelineRef>> CreatePipeline(
+      const LibraryRef& fragment_library, MTLColorWriteMask write_mask = MTLColorWriteMaskAll);
   absl::Status CreateWindowTarget();
   void CreateDisplayLink();
   void DestroyDisplayLink();
@@ -802,6 +811,9 @@ class MetalPresenter::Impl {
   absl::StatusOr<std::shared_ptr<TextureRef>> MakeAmbientTexture(PixelSize size);
   absl::StatusOr<id<MTLTexture>> ScratchTexture(size_t index, PixelSize size);
   absl::Status EnsureFilterPipeline();
+  absl::StatusOr<id<MTLRenderPipelineState>> EffectPipeline(size_t index);
+  std::vector<AmbientFilterPass> PlanAmbient(const VideoFill& fill, PixelSize working,
+                                             PixelSize box);
   absl::Status EncodeAmbientFilter(id<MTLCommandBuffer> commands, id<MTLTexture> source,
                                    id<MTLTexture> destination,
                                    std::span<const AmbientFilterPass> passes);
@@ -833,6 +845,12 @@ class MetalPresenter::Impl {
   std::array<std::shared_ptr<TextureRef>, kAmbientMaxFilterPasses> ambient_scratch_;
   std::shared_ptr<LibraryRef> filter_library_;
   std::shared_ptr<PipelineRef> filter_pipeline_;
+  struct EffectProgram {
+    std::shared_ptr<LibraryRef> library;
+    std::shared_ptr<PipelineRef> pipeline;
+  };
+  std::shared_ptr<const VideoEffectRegistry> effects_;
+  std::map<size_t, EffectProgram> effect_programs_;
   std::shared_ptr<MetalResourceCounters> counters_ = std::make_shared<MetalResourceCounters>();
   std::shared_ptr<FlightGate> gate_ = std::make_shared<FlightGate>();
   id<MTLDevice> device_ = nil;
@@ -916,6 +934,7 @@ MetalPresenter::Impl::~Impl() {
     ReleaseAmbient();
     filter_pipeline_.reset();
     filter_library_.reset();
+    effect_programs_.clear();
     layer_ = nil;
     if (metal_view_ != nullptr) {
       SDL_Metal_DestroyView(metal_view_);
@@ -995,7 +1014,7 @@ absl::StatusOr<std::shared_ptr<LibraryRef>> MetalPresenter::Impl::CompileLibrary
 }
 
 absl::StatusOr<std::shared_ptr<PipelineRef>> MetalPresenter::Impl::CreatePipeline(
-    const LibraryRef& fragment_library) {
+    const LibraryRef& fragment_library, MTLColorWriteMask write_mask) {
   NSString* const entry = EntryPointName();
   id<MTLFunction> const vertex = [vertex_library_->Get() newFunctionWithName:entry];
   id<MTLFunction> const fragment = [fragment_library.Get() newFunctionWithName:entry];
@@ -1006,6 +1025,7 @@ absl::StatusOr<std::shared_ptr<PipelineRef>> MetalPresenter::Impl::CreatePipelin
   descriptor.vertexFunction = vertex;
   descriptor.fragmentFunction = fragment;
   descriptor.colorAttachments[0].pixelFormat = target_format_;
+  descriptor.colorAttachments[0].writeMask = write_mask;
   NSError* error = nil;
   id<MTLRenderPipelineState> const state = [device_ newRenderPipelineStateWithDescriptor:descriptor
                                                                                    error:&error];
@@ -1713,6 +1733,45 @@ absl::Status MetalPresenter::Impl::EnsureFilterPipeline() {
   return absl::OkStatus();
 }
 
+absl::StatusOr<id<MTLRenderPipelineState>> MetalPresenter::Impl::EffectPipeline(size_t index) {
+  if (effects_ == nullptr || index >= effects_->size()) {
+    return absl::NotFoundError("The effect is not registered");
+  }
+  const auto found = effect_programs_.find(index);
+  if (found != effect_programs_.end()) {
+    if (found->second.pipeline == nullptr) {
+      return absl::UnavailableError("The effect did not compile");
+    }
+    return found->second.pipeline->Get();
+  }
+  EffectProgram& program = effect_programs_[index];
+  const VideoEffectPassDescription& pass = effects_->at(index).passes.front();
+  absl::StatusOr<std::shared_ptr<LibraryRef>> library =
+      CompileLibrary(ShaderBinaries{.spirv = pass.spirv, .msl = pass.msl});
+  if (!library.ok()) {
+    return library.status();
+  }
+  absl::StatusOr<std::shared_ptr<PipelineRef>> pipeline = CreatePipeline(
+      **library, MTLColorWriteMaskRed | MTLColorWriteMaskGreen | MTLColorWriteMaskBlue);
+  if (!pipeline.ok()) {
+    return pipeline.status();
+  }
+  program.library = *std::move(library);
+  program.pipeline = *std::move(pipeline);
+  return program.pipeline->Get();
+}
+
+std::vector<AmbientFilterPass> MetalPresenter::Impl::PlanAmbient(const VideoFill& fill,
+                                                                 PixelSize working, PixelSize box) {
+  if (effects_ != nullptr) {
+    const std::optional<VideoEffectSelection> effect = effects_->Select(fill.filter.effect);
+    if (effect.has_value() && EffectPipeline(effect->index).ok()) {
+      return PlanAmbientEffect(*effect, working, box);
+    }
+  }
+  return PlanAmbientFilter(fill.filter, fill.colour, working, box);
+}
+
 absl::Status MetalPresenter::Impl::EncodeAmbientFilter(id<MTLCommandBuffer> commands,
                                                        id<MTLTexture> source,
                                                        id<MTLTexture> destination,
@@ -1734,18 +1793,34 @@ absl::Status MetalPresenter::Impl::EncodeAmbientFilter(id<MTLCommandBuffer> comm
       }
       output = *scratch;
     }
+    id<MTLRenderPipelineState> pipeline = filter_pipeline_->Get();
+    if (step.effect.has_value()) {
+      const absl::StatusOr<id<MTLRenderPipelineState>> effect = EffectPipeline(step.effect->index);
+      if (!effect.ok()) {
+        return effect.status();
+      }
+      pipeline = *effect;
+    }
     MTLRenderPassDescriptor* const pass = [MTLRenderPassDescriptor renderPassDescriptor];
     pass.colorAttachments[0].texture = output;
-    pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+    pass.colorAttachments[0].loadAction =
+        step.effect.has_value() ? MTLLoadActionClear : MTLLoadActionDontCare;
+    pass.colorAttachments[0].clearColor = MTLClearColorMake(0.0, 0.0, 0.0, 1.0);
     pass.colorAttachments[0].storeAction = MTLStoreActionStore;
     id<MTLRenderCommandEncoder> const encoder = [commands renderCommandEncoderWithDescriptor:pass];
     if (encoder == nil) {
       return absl::UnavailableError("The Metal queue returned no ambient filter encoder");
     }
-    [encoder setRenderPipelineState:filter_pipeline_->Get()];
+    [encoder setRenderPipelineState:pipeline];
     [encoder setFragmentTexture:input atIndex:0];
     [encoder setFragmentSamplerState:chroma_sampler_->Get() atIndex:0];
-    [encoder setFragmentBytes:&step.uniforms length:sizeof(step.uniforms) atIndex:0];
+    if (step.effect.has_value()) {
+      [encoder setFragmentBytes:&step.effect->uniforms
+                         length:sizeof(step.effect->uniforms)
+                        atIndex:0];
+    } else {
+      [encoder setFragmentBytes:&step.uniforms length:sizeof(step.uniforms) atIndex:0];
+    }
     [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     [encoder endEncoding];
     input = output;
@@ -1843,9 +1918,8 @@ absl::Status MetalPresenter::Impl::EncodeAmbientSample(id<MTLCommandBuffer> comm
     }
     slot = *std::move(texture);
   }
-  const std::vector<AmbientFilterPass> filter =
-      PlanAmbientFilter(request.fill.filter, request.fill.colour, working,
-                        PixelSize{.width = ambient.box.width, .height = ambient.box.height});
+  const std::vector<AmbientFilterPass> filter = PlanAmbient(
+      request.fill, working, PixelSize{.width = ambient.box.width, .height = ambient.box.height});
   id<MTLTexture> sampled = slot->Get();
   if (!filter.empty()) {
     absl::StatusOr<id<MTLTexture>> scratch = ScratchTexture(0, working);
@@ -2321,6 +2395,14 @@ bool MetalPresenter::HandleEvent(const SDL_Event& event) { return impl_->HandleE
 
 void MetalPresenter::SetWindowLifetime(std::shared_ptr<void> lifetime) {
   impl_->SetWindowLifetime(std::move(lifetime));
+}
+
+void MetalPresenter::SetVideoEffects(std::shared_ptr<const VideoEffectRegistry> effects) {
+  impl_->SetVideoEffects(std::move(effects));
+}
+
+std::shared_ptr<const VideoEffectRegistry> MetalPresenter::VideoEffects() const {
+  return impl_->VideoEffects();
 }
 
 void MetalPresenter::SetOverlaySource(std::shared_ptr<OverlaySource> source) {

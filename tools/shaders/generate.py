@@ -9,6 +9,9 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SHADER_DIR = ROOT / "penumbra/desktop/video/shaders"
 GENERATED_DIR = SHADER_DIR / "generated"
+TEST_SHADER_DIR = ROOT / "test/penumbra_desktop/shaders"
+SHADER_SETS = ((SHADER_DIR, GENERATED_DIR),
+               (TEST_SHADER_DIR, TEST_SHADER_DIR / "generated"))
 STAGES = {".vert": "vertex", ".frag": "fragment", ".comp": "compute"}
 TARGETS = {"spv": "SPIRV", "msl": "MSL"}
 ENTRY_POINT = "main"
@@ -77,13 +80,16 @@ def main(argv=None):
                         help="write regenerated files here when checking")
     args = parser.parse_args(argv)
     if not args.check:
-        generate(args.shadercross, SHADER_DIR, GENERATED_DIR, args.library_path)
+        for shader_dir, generated_dir in SHADER_SETS:
+            generate(args.shadercross, shader_dir, generated_dir, args.library_path)
         return 0
+    problems = []
     with tempfile.TemporaryDirectory() as scratch:
         output_dir = args.output_dir or pathlib.Path(scratch)
-        produced = generate(args.shadercross, SHADER_DIR, output_dir,
-                            args.library_path)
-        problems = differences(produced, GENERATED_DIR, output_dir)
+        for shader_dir, generated_dir in SHADER_SETS:
+            produced = generate(args.shadercross, shader_dir, output_dir,
+                                args.library_path)
+            problems += differences(produced, generated_dir, output_dir)
     for problem in problems:
         print(problem, file=sys.stderr)
     if problems:

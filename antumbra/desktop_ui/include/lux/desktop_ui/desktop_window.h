@@ -6,7 +6,9 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "lux/desktop_ui/video_effect.h"
 #include "umbra/player/player.h"
 
 namespace umbra::base {
@@ -24,6 +26,7 @@ struct DesktopWindowOptions {
   std::int32_t width = 1280;
   std::int32_t height = 720;
   bool fullscreen = false;
+  std::vector<VideoEffect> video_effects;
 };
 
 class DesktopWindow {

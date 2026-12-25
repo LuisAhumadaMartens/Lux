@@ -200,6 +200,47 @@ Every intermediate fits within the working image. A stack without a blur or an o
 or a new fill colour under a stack, samples the current picture again and cross-fades to it, also while paused.
 Glass surfaces are not drawn yet.
 
+### Registered effects
+
+**Stability: experimental.** A stack that names a registered effect arrives with the effect in
+`VideoFilterStack::effect` and its fallback in the other members
+([port contract](port-contract.md#registered-effects),
+[ADR-0083](../adr/0083-register-native-effects-as-one-pass-descriptions-and-choose-the-fallback-in-the-renderer.md)).
+An application registers effects through `DesktopWindowOptions::video_effects`
+(`lux/desktop_ui/video_effect.h`). The window checks each description, keeps the usable ones in a
+`VideoEffectRegistry`, and hands the registry to every presenter it is attached to with
+`WindowPresenter::SetVideoEffects`.
+
+For each sample a presenter asks the registry to select the effect. The selection fails when no description has
+the name or the theme passes a parameter that the description does not declare, and it otherwise holds the sixteen
+parameter values: the theme's value where it gives one, the declared default elsewhere. The presenter then compiles
+the pass on first use, from MSL on Metal and from SPIR-V on Vulkan, and remembers a failure. With a selection and
+a pipeline, `PlanAmbientEffect` replaces the built-in plan:
+
+1. The blur chain of step 1 above, for the blur that the description asks for. The theme's fallback blur is not
+   used.
+2. One draw of the effect's fragment stage at the working size. Its constant buffer holds the extent and the
+   parameters. The target is cleared to opaque black and the pipeline writes red, green and blue only, so the result
+   is opaque whatever the stage returns.
+
+In every other case `PlanAmbientFilter` draws the fallback. A description is refused at registration when its name
+or parameters are malformed, its blur is out of range, or it does not have exactly one pass, so an effect that asks
+for an extra pass always draws its fallback. Setting a registry samples a paused picture again.
+
+An application compiles its HLSL with SDL_shadercross as the port does for its own [shaders](#shaders).
+`test/penumbra_desktop/shaders/video_effect_probe.frag.hlsl` is a complete pass with the binding layout, which the
+presenter tests register:
+
+```hlsl
+Texture2D<float4> source_image : register(t0, space2);
+SamplerState source_sampler : register(s0, space2);
+
+cbuffer VideoEffectParams : register(b0, space3) {
+  float4 extent;
+  float4 parameters[4];
+};
+```
+
 `AmbientFill` decides what each presentation does, from the request, a clock and the system's conditions:
 
 - A new sample is taken at most every 100 ms and cross-fades from the last one over 100 ms. The first sample fades in
@@ -264,6 +305,9 @@ python3 tools/shaders/generate.py \
   --library-path build/debug/vcpkg_installed/x64-linux/lib
 ```
 
+The generator also compiles the sources in `test/penumbra_desktop/shaders`, which only the presenter tests embed, and
+the same check covers them.
+
 DXC and SPIRV-Cross are build-only tools and are never shipped; their licence entries are in
 [THIRD_PARTY.md](../../THIRD_PARTY.md).
 
@@ -285,8 +329,9 @@ lavapipe (`mesa-vulkan-drivers`, `libvulkan1`) because CI has no GPU.
 |--------|--------|
 | `penumbra_desktop_video_test` | Matrix, range and siting maths, plane layouts, display aspect ratio, letterboxing, the placement of a picture under each fit, pixel density. No GPU. |
 | `penumbra_desktop_tone_mapping_test` | PQ and HLG curves, the BT.2020 and BT.709 matrices, output selection, the BT.2390 EETF, the HDR10, extended-linear and sRGB encodings and the tone-mapping shader's parameters. No GPU. |
-| `penumbra_desktop_ambient_fill_test` | The working-size formula, the sample placement, the fade and sampling schedule, each fallback condition, a protected load between clear ones and late frames, with a fake clock, and the filter pass plan. No GPU. |
+| `penumbra_desktop_ambient_fill_test` | The working-size formula, the sample placement, the fade and sampling schedule, each fallback condition, a protected load between clear ones and late frames, with a fake clock, and the filter pass plan. For registered effects: each registration check, the name grammar, the selection of an effect with its defaults and the theme's values, and the effect pass plan. No GPU. |
 | `penumbra_desktop_golden_test` (label `golden`) | Colour bars in BT.601 and BT.709, limited and full range, in I420, NV12 and P010, within +/-4 of the reference RGB. Detailed frames against an independent double-precision CPU reference (max error 4, mean error 1). Chroma siting, anamorphic display aspect ratio, letterboxing, bounds, a 4:3 and a 21:9 picture in a 16:9 box under each fit against an independent placement, the visible rectangle recorded for each fit, scaling filter, opaque surfaces, counters, observer records. A 200-step resize and pixel-density stress test with resource counters. PQ and HLG bars in P010 against `ToneMapToSdr` (within +/-3), `MaxCLL` darkening the tone map, and SDR frames keeping the SDR conversion. On an offscreen HDR10 target: PQ and HLG bars against `EncodeHdr10` (within +/-3 after the 10-bit values are scaled to 8 bits), `HdrOutputMode::kSdr` still tone-mapping, an SDR frame returning the target to SDR, and overlay colours at the reference white, with the same overlay unchanged on an SDR target. On an offscreen half-float target: PQ and HLG bars against `EncodeExtendedLinear` at SDR white levels of 1.0 and 2.5, with no headroom and with a headroom of 2 under the EETF and clipping (within 1% plus 0.005), highlights held under the headroom's peak while the reference white stays put, HDR10 preferred when both are offered, `HdrOutputMode::kSdr` still tone-mapping, overlay colours at the SDR white level, and the 8-bit readback clamping. Ambient fill on every backend: the fade from the solid colour to the cropped picture, the cross-fade, a protected load, a condition and the release of its images, and on the HDR10 and half-float targets a fill no brighter than reference white. The ambient filter shader on every backend against each vector in `test/fixtures/video_filter_vectors.json`, a blurred edge, a translucent result over the fill colour, and a stack changed while paused. On macOS the native Metal presenter renders the same PQ and HLG bars, uploaded and as imported CoreVideo buffers, against `ToneMapToSdr` and within +/-1 of the SDL_GPU presenter. |
+| `penumbra_desktop_golden_test`, `VideoEffectGoldenTest` | On each presenter, the letterbox with an effect registered, unregistered, registered with two passes, passed an undeclared parameter, with a pass that does not compile and registered late, read back from the target. The pass itself: the image and the order of its parameters, the opaque result, the first row at the top, the extent, and the leading blur. |
 | `shader_generator.unit`, `shader_outputs_match_sources` | The generator, and the drift check on `x64-linux`. |
 
 The GPU tests run through the same SDL_GPU code path on Metal (macOS) and on lavapipe (Linux, selected through SDL's

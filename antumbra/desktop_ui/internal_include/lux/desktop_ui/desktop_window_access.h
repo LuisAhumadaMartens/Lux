@@ -9,6 +9,7 @@
 
 #include "lux/desktop_ui/desktop_window.h"
 #include "lux/desktop_ui/playback_pressure.h"
+#include "penumbra/desktop/video/video_effect.h"
 #include "umbra/ui/driver.h"
 
 namespace umbra::base {
@@ -37,6 +38,9 @@ class DesktopWindowAccess {
       const DesktopWindow& window);
   [[nodiscard]] static std::uint64_t RefreshCount(const DesktopWindow& window);
   [[nodiscard]] static std::uint64_t EventCount(const DesktopWindow& window);
+  [[nodiscard]] static std::shared_ptr<
+      const penumbra::desktop::VideoEffectRegistry>
+  PresenterVideoEffects(const DesktopWindow& window);
   [[nodiscard]] static const DesktopUi* Ui(const DesktopWindow& window);
   [[nodiscard]] static umbra::ui::UiDriver& Driver(DesktopWindow& window);
   static void SetConditionsReader(

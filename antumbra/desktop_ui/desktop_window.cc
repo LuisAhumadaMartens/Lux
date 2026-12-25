@@ -37,11 +37,13 @@
 #include "lux/desktop_ui/playback_pressure.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
+#include "lux/desktop_ui/video_effect_registry.h"
 #include "lux/desktop_ui/window_sizing.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/sdl_session.h"
+#include "penumbra/desktop/video/video_effect.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port.h"
@@ -267,6 +269,11 @@ class DesktopWindow::Impl final
     }
   }
 
+  void SetVideoEffects(
+      std::shared_ptr<const penumbra::desktop::VideoEffectRegistry> effects) {
+    video_effects_ = std::move(effects);
+  }
+
   bool Attach(std::shared_ptr<penumbra::Port> port,
               penumbra::desktop::DesktopWindowControl& control) {
     if (!control.AttachWindow(window_->window->get(), window_, *this)) {
@@ -284,6 +291,7 @@ class DesktopWindow::Impl final
     ++ui_generation_;
     ui_.reset();
     presenter_ = &presenter;
+    presenter.SetVideoEffects(video_effects_);
     link_driven_ = presenter.Capabilities().refresh_drive ==
                    penumbra::desktop::RefreshDrive::kDisplayLink;
     requested_continuous_ = false;
@@ -414,6 +422,10 @@ class DesktopWindow::Impl final
   }
 
   [[nodiscard]] std::uint64_t RefreshCount() const { return refresh_count_; }
+  [[nodiscard]] std::shared_ptr<const penumbra::desktop::VideoEffectRegistry>
+  PresenterVideoEffects() const {
+    return presenter_ == nullptr ? nullptr : presenter_->VideoEffects();
+  }
   [[nodiscard]] std::uint64_t EventCount() const { return event_count_; }
 
   [[nodiscard]] umbra::ui::UiDriver& Driver() { return *driver_; }
@@ -919,6 +931,7 @@ class DesktopWindow::Impl final
   PlaybackPressureReporter pressure_;
   penumbra::desktop::DesktopWindowControl* control_ = nullptr;
   penumbra::desktop::WindowPresenter* presenter_ = nullptr;
+  std::shared_ptr<const penumbra::desktop::VideoEffectRegistry> video_effects_;
   umbra::player_ui::PlayerUiAdapter adapter_;
   WindowAspectKeeper aspect_;
   bool fullscreen_ = false;
@@ -970,6 +983,7 @@ std::unique_ptr<DesktopWindow> DesktopWindow::CreateWithClock(
   }
   auto impl = std::make_shared<Impl>(player, clock, std::move(*session),
                                      std::move(*window));
+  impl->SetVideoEffects(internal::RegisterVideoEffects(options.video_effects));
   const std::shared_ptr<penumbra::Port> port =
       umbra::player::internal::GetPort(player);
   auto* control = port == nullptr
@@ -1010,6 +1024,12 @@ bool internal::DesktopWindowAccess::PlayVast(
 std::uint64_t internal::DesktopWindowAccess::RefreshCount(
     const DesktopWindow& window) {
   return window.impl_->RefreshCount();
+}
+
+std::shared_ptr<const penumbra::desktop::VideoEffectRegistry>
+internal::DesktopWindowAccess::PresenterVideoEffects(
+    const DesktopWindow& window) {
+  return window.impl_->PresenterVideoEffects();
 }
 
 std::uint64_t internal::DesktopWindowAccess::EventCount(

@@ -331,6 +331,7 @@ class ClassifyChangesTest(unittest.TestCase):
     def test_shader_inputs_select_the_shader_check(self):
         for path in ("penumbra/desktop/video/shaders/ui.frag.hlsl",
                      "penumbra/desktop/video/shaders/generated/ui.frag.spv",
+                     "test/penumbra_desktop/shaders/video_effect_probe.frag.hlsl",
                      "tools/shaders/generate.py",
                      "cmake/ports/sdl3-shadercross/portfile.cmake"):
             with self.subTest(path=path):

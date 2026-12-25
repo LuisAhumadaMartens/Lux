@@ -26,7 +26,9 @@
 #include "penumbra/desktop/video/plane_layout.h"
 #include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/presenter.h"
+#include "penumbra/desktop/video/shader_blobs.h"
 #include "penumbra/desktop/video/tone_mapping.h"
+#include "penumbra/desktop/video/video_effect.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/decoded_frame.h"
@@ -134,6 +136,12 @@ class GpuPresenter final : public WindowPresenter {
   void RequestRefresh(RefreshDemand demand) override;
   void SetOverlaySource(std::shared_ptr<OverlaySource> source) override;
   void SetWindowLifetime(std::shared_ptr<void> lifetime) override;
+  void SetVideoEffects(
+      std::shared_ptr<const VideoEffectRegistry> effects) override;
+  [[nodiscard]] std::shared_ptr<const VideoEffectRegistry> VideoEffects()
+      const override {
+    return effects_;
+  }
   [[nodiscard]] RefreshRate CurrentRefreshRate() const override;
   [[nodiscard]] PresenterStats Stats() const override;
   [[nodiscard]] PresenterCapabilities Capabilities() const override;
@@ -229,11 +237,23 @@ class GpuPresenter final : public WindowPresenter {
     PixelRect box;
   };
 
+  struct EffectProgram {
+    ShaderPtr shader;
+    PipelinePtr pipeline;
+  };
+
   GpuPresenter(std::shared_ptr<GpuContext> context,
                const GpuPresenterOptions& options);
 
   absl::Status Initialize();
   absl::Status CreateShaders();
+  absl::StatusOr<ShaderPtr> CreateShader(const ShaderBinaries& binaries,
+                                         SDL_GPUShaderStage stage,
+                                         Uint32 samplers,
+                                         Uint32 uniform_buffers);
+  absl::StatusOr<SDL_GPUGraphicsPipeline*> EffectPipeline(size_t index);
+  std::vector<AmbientFilterPass> PlanAmbient(const VideoFill& fill,
+                                             PixelSize working, PixelSize box);
   absl::Status CreateSamplers();
   absl::StatusOr<SDL_GPUGraphicsPipeline*> PipelineFor(
       SDL_GPUTextureFormat format, FullscreenPass pass);
@@ -308,6 +328,8 @@ class GpuPresenter final : public WindowPresenter {
   SamplerPtr chroma_sampler_;
   std::map<std::pair<SDL_GPUTextureFormat, FullscreenPass>, PipelinePtr>
       pipelines_;
+  std::shared_ptr<const VideoEffectRegistry> effects_;
+  std::map<size_t, EffectProgram> effect_programs_;
   PlaneTextures planes_;
   std::optional<BoundFrame> current_;
   Rational sample_aspect_ratio_ = Rational::Of(1, 1);

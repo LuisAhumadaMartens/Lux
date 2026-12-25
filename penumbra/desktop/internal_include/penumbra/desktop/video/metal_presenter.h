@@ -78,6 +78,10 @@ class MetalPresenter final : public WindowPresenter {
   [[nodiscard]] PresenterCapabilities Capabilities() const override;
   bool HandleEvent(const SDL_Event& event) override;
   void SetWindowLifetime(std::shared_ptr<void> lifetime) override;
+  void SetVideoEffects(
+      std::shared_ptr<const VideoEffectRegistry> effects) override;
+  [[nodiscard]] std::shared_ptr<const VideoEffectRegistry> VideoEffects()
+      const override;
   [[nodiscard]] PixelSize TargetPixels() const override;
   [[nodiscard]] float PixelDensity() const override;
   [[nodiscard]] PixelRect VideoRect() const override;

@@ -158,12 +158,18 @@ if(LUX_SANITIZER STREQUAL "none")
 endif()
 
 add_executable(penumbra_desktop_ambient_fill_test
-  ambient_fill_test.cc ambient_filter_test.cc)
+  ambient_fill_test.cc ambient_filter_test.cc video_effect_test.cc)
 target_link_libraries(penumbra_desktop_ambient_fill_test PRIVATE
   penumbra::desktop GTest::gtest_main)
 lux_target_options(penumbra_desktop_ambient_fill_test)
 gtest_discover_tests(penumbra_desktop_ambient_fill_test
   TEST_PREFIX "penumbra_desktop_ambient_fill_test.")
+
+include("${PROJECT_SOURCE_DIR}/cmake/LuxShaderBlobs.cmake")
+set(_test_shader_blobs_source "${CMAKE_CURRENT_BINARY_DIR}/test_shader_blobs.cc")
+lux_generate_shader_blobs("${_test_shader_blobs_source}"
+  "${CMAKE_CURRENT_SOURCE_DIR}/shaders/generated"
+  video_effect_probe.frag:VideoEffectProbeFragmentShader)
 
 add_executable(penumbra_desktop_golden_test
   ambient_filter_golden_test.cc
@@ -171,7 +177,9 @@ add_executable(penumbra_desktop_golden_test
   gpu_presenter_conformance_test.cc
   offscreen_presenter.cc
   presenter_conformance.cc
-  video_golden_test.cc)
+  video_effect_golden_test.cc
+  video_golden_test.cc
+  "${_test_shader_blobs_source}")
 if(APPLE)
   target_sources(penumbra_desktop_golden_test PRIVATE
     metal_core_video_test.cc

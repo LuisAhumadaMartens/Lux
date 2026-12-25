@@ -22,6 +22,12 @@ Initial window height in pixels. Must be positive.
 \var lux::desktop_ui::DesktopWindowOptions::fullscreen
 Whether the newly created window starts in fullscreen mode.
 
+\var lux::desktop_ui::DesktopWindowOptions::video_effects
+The effects the application registers with the window's renderer. **Stability: experimental.** The window keeps
+each description that CheckVideoEffect() accepts and whose name is not already taken, and gives them to every
+presenter it is attached to. A theme stack that names one of them draws it in the ambient fill; see VideoEffect.
+Empty by default.
+
 \class lux::desktop_ui::DesktopWindow
 Owns the desktop window, platform event loop and UI wiring for one player. SDL and presenter types remain internal.
 

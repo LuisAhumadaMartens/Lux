@@ -4,8 +4,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
+#include "penumbra/desktop/video/video_effect.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/port_types.h"
 
@@ -29,9 +31,20 @@ struct AmbientFilterUniforms {
   std::array<std::array<float, 4>, kMaxVideoFilterOperations> tints = {};
 };
 
+struct AmbientEffectUniforms {
+  std::array<float, 4> extent = {};
+  VideoEffectValues parameters = {};
+};
+
+struct AmbientEffectPass {
+  size_t index = 0;
+  AmbientEffectUniforms uniforms;
+};
+
 struct AmbientFilterPass {
   PixelSize size;
   AmbientFilterUniforms uniforms;
+  std::optional<AmbientEffectPass> effect;
 };
 
 [[nodiscard]] bool FiltersAmbient(const VideoFilterStack& stack);
@@ -43,6 +56,9 @@ struct AmbientFilterPass {
 [[nodiscard]] std::vector<AmbientFilterPass> PlanAmbientFilter(
     const VideoFilterStack& stack, const VideoColour& backdrop,
     PixelSize working, PixelSize box);
+
+[[nodiscard]] std::vector<AmbientFilterPass> PlanAmbientEffect(
+    const VideoEffectSelection& effect, PixelSize working, PixelSize box);
 
 }
 

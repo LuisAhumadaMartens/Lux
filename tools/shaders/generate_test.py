@@ -49,12 +49,18 @@ class DifferencesTest(unittest.TestCase):
         self.assertTrue(any("stale.msl" in p for p in problems))
 
     def test_the_committed_outputs_have_a_source_for_each_shader(self):
-        names = {path.stem for path in generate.sources(generate.SHADER_DIR)}
-        self.assertTrue(names)
-        for name in names:
-            for extension in generate.TARGETS:
-                self.assertTrue(
-                    (generate.GENERATED_DIR / f"{name}.{extension}").exists())
+        for shader_dir, generated_dir in generate.SHADER_SETS:
+            names = {path.stem for path in generate.sources(shader_dir)}
+            self.assertTrue(names)
+            for name in names:
+                for extension in generate.TARGETS:
+                    self.assertTrue(
+                        (generated_dir / f"{name}.{extension}").exists())
+
+    def test_the_shader_sets_share_no_output_name(self):
+        names = [path.name for shader_dir, _ in generate.SHADER_SETS
+                 for path in generate.sources(shader_dir)]
+        self.assertEqual(len(names), len(set(names)))
 
 
 if __name__ == "__main__":

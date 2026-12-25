@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "penumbra/desktop/video/presenter.h"
+#include "penumbra/desktop/video/video_effect.h"
 #include "penumbra/desktop/video/video_geometry.h"
 
 namespace penumbra::desktop {
@@ -15,6 +16,14 @@ class WindowPresenter : public Presenter {
  public:
   virtual bool HandleEvent(const SDL_Event& event) = 0;
   virtual void SetWindowLifetime(std::shared_ptr<void> lifetime) = 0;
+  virtual void SetVideoEffects(
+      std::shared_ptr<const VideoEffectRegistry> effects) {
+    static_cast<void>(effects);
+  }
+  [[nodiscard]] virtual std::shared_ptr<const VideoEffectRegistry>
+  VideoEffects() const {
+    return nullptr;
+  }
   [[nodiscard]] PixelSize TargetPixels() const override = 0;
   [[nodiscard]] virtual float PixelDensity() const = 0;
   [[nodiscard]] virtual PixelRect VideoRect() const = 0;

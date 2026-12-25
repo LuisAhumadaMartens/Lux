@@ -354,6 +354,44 @@ TEST_F(DesktopWindowLifetimeTest, DetachKeepsLiveSinkWindowAndIgnoresOldSink) {
   EXPECT_FALSE(window_->RenderFrame());
 }
 
+TEST_F(DesktopWindowLifetimeTest, GivesEachPresenterTheUsableVideoEffects) {
+  window_.reset();
+  VideoEffect ripple;
+  ripple.name = "com.example.effect.ripple";
+  ripple.blur_percent = 4.0F;
+  ripple.passes.push_back({.spirv = {3, 2, 35, 7}, .msl = {'x'}});
+  ripple.parameters.push_back({.name = "strength", .default_value = 0.5F});
+  VideoEffect two_passes = ripple;
+  two_passes.name = "com.example.effect.echo";
+  two_passes.passes.push_back(two_passes.passes.front());
+  EXPECT_EQ(CheckVideoEffect(ripple), VideoEffectCheck::kUsable);
+  EXPECT_EQ(CheckVideoEffect(two_passes), VideoEffectCheck::kPasses);
+  DesktopWindowOptions options;
+  options.video_effects = {ripple, two_passes, ripple};
+  window_ = internal::DesktopWindowAccess::Create(*player_, options, clock_);
+  ASSERT_NE(window_, nullptr);
+  EXPECT_EQ(internal::DesktopWindowAccess::PresenterVideoEffects(*window_),
+            nullptr);
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  const auto registered =
+      internal::DesktopWindowAccess::PresenterVideoEffects(*window_);
+  ASSERT_NE(registered, nullptr);
+  ASSERT_EQ(registered->size(), 1U);
+  EXPECT_EQ(registered->at(0).name, "com.example.effect.ripple");
+  EXPECT_FLOAT_EQ(registered->at(0).blur_percent, 4.0F);
+  ASSERT_EQ(registered->at(0).parameters.size(), 1U);
+  EXPECT_EQ(registered->at(0).parameters[0].name, "strength");
+  ASSERT_TRUE(sink->Stop().ok());
+  sink.reset();
+  sink = CreateSink();
+  ASSERT_NE(sink, nullptr);
+  EXPECT_EQ(internal::DesktopWindowAccess::PresenterVideoEffects(*window_),
+            registered);
+}
+
 TEST_F(DesktopWindowLifetimeTest, SinkReleaseNotifiesAndDetachRetainsWindow) {
   window_.reset();
   struct Lifetime {
