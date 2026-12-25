@@ -7,10 +7,13 @@
 #include <ios>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "penumbra/interface/system_fonts.h"
+
+#ifdef __APPLE__
+#include <utility>
+#endif
 
 namespace penumbra::desktop {
 namespace {

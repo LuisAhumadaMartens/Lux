@@ -24,6 +24,7 @@ add_library(penumbra_desktop STATIC
   desktop.cc
   video/presentation_timing.cc
   audio/audio_renderer.cc
+  audio/paced_audio_sink.cc
   stderr_log_sink.cc
   video/ambient_fill.cc
   video/color_conversion.cc
@@ -264,6 +265,8 @@ if(APPLE)
   target_sources(penumbra_desktop_fonts PRIVATE system_fonts_mac.cc)
   target_link_libraries(penumbra_desktop_fonts PRIVATE
     "-framework CoreFoundation" "-framework CoreText")
+elseif(NOT WIN32)
+  target_link_libraries(penumbra_desktop_fonts PRIVATE SDL3::SDL3)
 endif()
 lux_target_options(penumbra_desktop_fonts)
 install(TARGETS penumbra_desktop_fonts EXPORT LuxTargets

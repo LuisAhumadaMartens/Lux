@@ -482,6 +482,49 @@ class ProgressiveSeekResolutionTest : public ProgressiveSourceTest {
   std::shared_ptr<RecordingSink> sink_;
 };
 
+TEST_F(ProgressiveSeekResolutionTest, ALateStartingFlvCountsFromPositionZero) {
+  auto source = OpenBytes(Fixture("h264_aac_rebased.flv"));
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+  const auto duration = sink_->description->duration;
+  ASSERT_TRUE(duration.is_finite());
+  EXPECT_GT(duration, Millis(1900));
+  EXPECT_LT(duration, Millis(2200));
+  ASSERT_TRUE(sink_->description->seekable_range.has_value());
+  EXPECT_EQ(sink_->description->seekable_range->start,
+            penumbra::MediaTime::Zero());
+  EXPECT_EQ(sink_->description->seekable_range->end, duration);
+  ASSERT_FALSE(sink_->key_times.empty());
+  for (const auto& [track, keys] : sink_->key_times) {
+    ASSERT_FALSE(keys.empty());
+    EXPECT_LT(keys.front(), Millis(200));
+    EXPECT_LT(keys.back(), duration);
+  }
+  const SeekPoint late = Resolve(*source, 1500);
+  EXPECT_GT(late.presentation_time, Millis(800));
+  EXPECT_LE(late.presentation_time, Millis(1500));
+  sink_->first_sample.reset();
+  const uint32_t video = sink_->description->streams.front().info.track_id;
+  ASSERT_TRUE(runner_->PostTask(
+      [raw = source.get(), target = late.presentation_time, video] {
+        raw->Seek(2, target);
+        raw->RequestSamples(2, video, 1);
+      }));
+  Run(200);
+  ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+  Run();
+
+  ASSERT_FALSE(sink_->error.has_value());
+  ASSERT_TRUE(sink_->first_sample.has_value());
+  EXPECT_TRUE(sink_->first_sample->key_frame);
+  EXPECT_TRUE(sink_->first_sample->discontinuity);
+  const auto pts = penumbra::ToMediaTime(sink_->first_sample->pts,
+                                         penumbra::Rounding::kDown);
+  ASSERT_TRUE(pts.has_value());
+  EXPECT_GE(*pts, Millis(800));
+  EXPECT_LE(*pts, Millis(1500));
+}
+
 TEST_F(ProgressiveSeekResolutionTest, ListsTheTracksAndPlaysTheFirstOfEach) {
   auto second = Opus();
   second.number = 3;
@@ -541,7 +584,7 @@ TEST_F(ProgressiveSeekResolutionTest,
   ASSERT_FALSE(sink_->error.has_value());
   sink_->first_sample.reset();
 
-  const auto target = Millis(19200);
+  const auto target = Millis(9200);
   ASSERT_TRUE(
       runner_->PostTask([raw = source.get(), target, id = spec.video_pid] {
         raw->Seek(2, target);
@@ -562,6 +605,32 @@ TEST_F(ProgressiveSeekResolutionTest,
   ASSERT_TRUE(pts.has_value());
   EXPECT_LE(*pts, target);
   EXPECT_GE(*pts, target - penumbra::TimeDelta::FromSeconds(3));
+}
+
+TEST_F(ProgressiveSeekResolutionTest,
+       ALateStartingTransportStreamStartsAtPositionZero) {
+  demux::test::SyntheticSpec spec;
+  spec.start = 9000000;
+  spec.frames = 100;
+  spec.video_bytes = 4000;
+  auto source = OpenBytes(
+      demux::test::Flatten(demux::test::BuildSynthetic(spec).packets));
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+  const auto duration = sink_->description->duration;
+  ASSERT_TRUE(duration.is_finite());
+  EXPECT_GT(duration, Millis(3900));
+  EXPECT_LT(duration, Millis(4200));
+  ASSERT_TRUE(sink_->description->seekable_range.has_value());
+  EXPECT_EQ(sink_->description->seekable_range->start,
+            penumbra::MediaTime::Zero());
+  EXPECT_EQ(sink_->description->seekable_range->end, duration);
+  const auto& keys = sink_->key_times[spec.video_pid];
+  ASSERT_FALSE(keys.empty());
+  EXPECT_LT(keys.front(), Millis(100));
+  EXPECT_LT(keys.back(), duration);
+  ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+  Run();
 }
 
 TEST_F(ProgressiveSeekResolutionTest, ErrorObserverCanReleaseUnindexedSource) {

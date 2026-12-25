@@ -12,9 +12,21 @@
 #include "umbra/theme/compiled.h"
 #include "umbra/theme/contexts.h"
 #include "umbra/theme/feed.h"
+#include "umbra/theme/section_decode.h"
 #include "umbra/theme/theme_files.h"
 
+namespace {
+
+void DecodeSection(std::string_view body) {
+  static_cast<void>(umbra::theme::DecodeThemeId(body));
+  static_cast<void>(umbra::theme::DecodeTokensSection(body));
+  static_cast<void>(umbra::theme::DecodeIconsSection(body));
+}
+
+}
+
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, size_t size) {
+  DecodeSection({reinterpret_cast<const char*>(data), size});
   std::optional<umbra::theme::CompiledTheme> theme =
       umbra::theme::ReadCompiledTheme(std::span(data, size));
   if (!theme.has_value()) {
@@ -50,6 +62,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, size_t size) {
       for (const umbra::theme::Contexts& context : contexts) {
         feed->Select(palette, context, diagnostics);
       }
+    }
+    for (const auto& body : feed->Bodies()) {
+      DecodeSection(body);
     }
     for (const auto& [layout_class, name] : layouts) {
       static_cast<void>(feed->SelectLayout(layout_class, name, diagnostics));
