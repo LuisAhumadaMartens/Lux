@@ -243,9 +243,11 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn("permissions", job)
         checkout = job["steps"][0]
         self.assertEqual(checkout["with"]["fetch-depth"], "0")
-        step = job["steps"][-1]
-        self.assertEqual(step["run"], "python3 tools/ci/check_ai_attribution.py")
-        self.assertNotIn("env", step)
+        self.assertEqual([step["run"] for step in job["steps"][1:]],
+                         ["python3 tools/ci/check_ai_attribution.py",
+                          "python3 tools/ci/check_repository_casing.py"])
+        for step in job["steps"][1:]:
+            self.assertNotIn("env", step)
 
     def test_compatibility_matrix_validation_is_mandatory(self):
         job = self.workflow["jobs"]["compatibility"]
