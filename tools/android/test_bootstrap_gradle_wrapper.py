@@ -77,6 +77,7 @@ class BootstrapTest(unittest.TestCase):
         with self.assertRaises(bootstrap.BootstrapError):
             bootstrap.pinned_distribution(self.project)
 
+    @unittest.skipIf(sys.platform == "win32", "the fake Gradle uses a POSIX shebang")
     def test_generates_jar_from_verified_distribution(self):
         payload = distribution(FAKE_GRADLE)
         write_project(self.project, self.url, hashlib.sha256(payload).hexdigest())
@@ -104,6 +105,7 @@ class BootstrapTest(unittest.TestCase):
         self.assertEqual(jar.read_bytes(), b"existing")
         self.assertEqual(calls, [])
 
+    @unittest.skipIf(sys.platform == "win32", "the fake Gradle uses a POSIX shebang")
     def test_cached_distribution_is_not_downloaded_again(self):
         payload = distribution(FAKE_GRADLE)
         write_project(self.project, self.url, hashlib.sha256(payload).hexdigest())
@@ -114,6 +116,7 @@ class BootstrapTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertTrue((self.project / bootstrap.WRAPPER_JAR).is_file())
 
+    @unittest.skipIf(sys.platform == "win32", "the fake Gradle uses a POSIX shebang")
     def test_rejects_jar_without_wrapper_main(self):
         payload = distribution(BROKEN_GRADLE)
         write_project(self.project, self.url, hashlib.sha256(payload).hexdigest())

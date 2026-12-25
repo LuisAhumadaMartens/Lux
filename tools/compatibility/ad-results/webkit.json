@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "browser": "webkit",
+  "version": "27.2",
+  "platform": "linux",
+  "commit": "ca780acb423652478fdbe6c4c294277b65218ce9",
+  "runId": "51518368561",
+  "runAttempt": "1",
+  "results": [
+    {
+      "profile": "desktop",
+      "scenario": "skip",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "learn-more",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "fullscreen",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "keyboard",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "remote",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "shortcut",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "controls",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "breaks",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "pod",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "resize",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "omid",
+      "status": "passed"
+    },
+    {
+      "profile": "desktop",
+      "scenario": "canary",
+      "status": "passed"
+    },
+    {
+      "profile": "iphone",
+      "scenario": "skip",
+      "status": "passed"
+    },
+    {
+      "profile": "iphone",
+      "scenario": "learn-more",
+      "status": "passed"
+    },
+    {
+      "profile": "iphone",
+      "scenario": "fullscreen",
+      "status": "passed"
+    },
+    {
+      "profile": "iphone",
+      "scenario": "controls",
+      "status": "passed"
+    },
+    {
+      "profile": "iphone",
+      "scenario": "breaks",
+      "status": "passed"
+    },
+    {
+      "profile": "iphone",
+      "scenario": "pod",
+      "status": "passed"
+    },
+    {
+      "profile": "iphone",
+      "scenario": "resize",
+      "status": "passed"
+    },
+    {
+      "profile": "iphone",
+      "scenario": "omid",
+      "status": "passed"
+    },
+    {
+      "profile": "iphone",
+      "scenario": "canary",
+      "status": "passed"
+    }
+  ]
+}
