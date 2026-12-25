@@ -112,6 +112,9 @@ true is held and honoured when the break ends
 playback fails or the system enters picture-in-picture on its own. `enter()` returns false when the system refuses,
 for example because the activity has stopped.
 
+Settings have no change notification, so call `LuxPictureInPicture.refresh()` after changing `ui.pip.enabled` or
+`ui.pip.auto_enter`.
+
 `isActive` reports the mode. The application or renderer hides its controls and caption overlay while it is true.
 
 ## Not here yet
