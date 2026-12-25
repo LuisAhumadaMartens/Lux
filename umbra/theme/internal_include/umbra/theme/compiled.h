@@ -28,7 +28,7 @@ inline constexpr size_t kMaxCompiledBodyBytes = 1U << 20U;
 
 inline constexpr size_t kMaxCompiledAxisValues = 8;
 inline constexpr size_t kMaxCompiledChunkFragments = 8;
-inline constexpr size_t kCompiledSectionCount = kThemeSectionCount - 1;
+inline constexpr size_t kCompiledSectionCount = kResolvedSectionCount - 1;
 
 struct CompiledTheme {
   std::string_view id;
@@ -40,6 +40,7 @@ struct CompiledTheme {
   std::vector<std::vector<std::uint32_t>> chunks;
   std::vector<std::vector<std::uint32_t>> bodies;
   std::vector<std::array<std::uint32_t, kCompiledSectionCount>> variants;
+  std::string_view fonts = kNoFonts;
 };
 
 [[nodiscard]] std::optional<CompiledTheme> ReadCompiledTheme(

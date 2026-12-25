@@ -41,6 +41,7 @@
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/types.h"
@@ -1236,7 +1237,8 @@ class CApiUiThemeTest : public CApiUiTest {
 
   static std::unique_ptr<umbra::theme::ThemeFeed> MakeFeed(
       std::string_view replaced = {}, std::string_view replacement = {},
-      const umbra::theme::ThemeFiles& extra = {}) {
+      const umbra::theme::ThemeFiles& extra = {},
+      const umbra::theme::ThemeFonts& fonts = {}) {
     const umbra::theme::Contract& contract = umbra::theme::EmbeddedContract();
     std::string manifest = umbra::theme::manifest_testing::ReadText(
         std::string(LUX_THEME_FIXTURES) + "/harbour.theme.json");
@@ -1265,8 +1267,8 @@ class CApiUiThemeTest : public CApiUiTest {
         umbra::theme::ThemeResolver::Create(std::move(files), contract,
                                             diagnostics);
     EXPECT_NE(resolver, nullptr);
-    return umbra::theme::MakeThemeFeed(std::move(resolver),
-                                       umbra::theme::Selection{}, diagnostics);
+    return umbra::theme::MakeThemeFeed(
+        std::move(resolver), umbra::theme::Selection{}, diagnostics, fonts);
   }
 
   static void Attach(lux_ui_handle ui) {
@@ -1697,6 +1699,7 @@ TEST_F(CApiUiThemeTest, ARendererBuiltForThreeThemeSectionsSeesNoLaterSection) {
                                         Bit(LUX_UI_SECTION_THEME_ICONS));
   EXPECT_EQ(Version(frame, LUX_UI_SECTION_THEME_ANIMATIONS), 0U);
   EXPECT_EQ(Version(frame, LUX_UI_SECTION_THEME_SURFACES), 0U);
+  EXPECT_EQ(Version(frame, LUX_UI_SECTION_THEME_FONTS), 0U);
 }
 
 TEST_F(CApiUiThemeTest, TheAnimationAndSurfaceSectionsCrossTheAbi) {
@@ -1709,6 +1712,43 @@ TEST_F(CApiUiThemeTest, TheAnimationAndSurfaceSectionsCrossTheAbi) {
   EXPECT_EQ(StringOf(surfaces.Find("surfaces")->Find("dock")->Find("filter")),
             "frost");
   EXPECT_NE(surfaces.Find("filters")->Find("frost"), nullptr);
+}
+
+TEST_F(CApiUiThemeTest, TheFontSectionCrossesTheAbiAndKeepsItsVersion) {
+  const lux_ui_handle ui = CreateUi();
+  umbra::theme::ThemeFonts fonts;
+  fonts.families.push_back(umbra::theme::ThemeFontFamily{
+      .key = "text",
+      .family = "Example Sans",
+      .licence = "OFL-1.1",
+      .faces = {umbra::theme::ThemeFontFace{.file = "fonts/regular.woff2",
+                                            .weight_low = 400,
+                                            .weight_high = 700,
+                                            .italic = false,
+                                            .bytes = "face"}}});
+  std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed({}, {}, {}, fonts);
+  ASSERT_NE(feed, nullptr);
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
+            LUX_STATUS_OK);
+  const lux_ui_frame first = Take(ui);
+  EXPECT_NE(first.changed_sections & Bit(LUX_UI_SECTION_THEME_FONTS), 0U);
+  const Json section = Parsed(Read(ui, LUX_UI_SECTION_THEME_FONTS));
+  EXPECT_EQ(NumberOf(section.Find("version")),
+            static_cast<double>(Version(first, LUX_UI_SECTION_THEME_FONTS)));
+  const Json* text = section.Find("fonts")->Find("text");
+  ASSERT_NE(text, nullptr);
+  EXPECT_EQ(StringOf(text->Find("family")), "Example Sans");
+  const auto* faces = std::get_if<Json::Array>(&text->Find("faces")->value);
+  ASSERT_NE(faces, nullptr);
+  ASSERT_EQ(faces->size(), 1U);
+  EXPECT_EQ(StringOf(faces->front().Find("data")), "ZmFjZQ==");
+
+  ASSERT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3), LUX_STATUS_OK);
+  const lux_ui_frame second = Take(ui);
+  EXPECT_NE(second.changed_sections & Bit(LUX_UI_SECTION_THEME_TOKENS), 0U);
+  EXPECT_EQ(second.changed_sections & Bit(LUX_UI_SECTION_THEME_FONTS), 0U);
+  EXPECT_EQ(Version(second, LUX_UI_SECTION_THEME_FONTS),
+            Version(first, LUX_UI_SECTION_THEME_FONTS));
 }
 
 TEST_F(CApiUiThemeTest, APinnedFrameKeepsItsPaletteWhileTheGamutChanges) {
