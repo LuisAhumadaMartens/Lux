@@ -1013,6 +1013,14 @@ class AndroidWorkflowTest(unittest.TestCase):
                          ["size-android-aar",
                           "antumbra/android/core/build/outputs/aar/lux-core-release.aar"])
 
+    def test_aar_size_budget_cannot_skip_the_kotlin_checks(self):
+        names = [step.get("name") for step in self.workflow["jobs"]["android-aar"]["steps"]]
+        gate = names.index("Check the release AAR contents")
+        for name in ("Run the Kotlin SDK unit tests",
+                     "Check the public Kotlin API against the committed baseline",
+                     "Check that an unannounced API change is rejected"):
+            self.assertLess(names.index(name), gate, name)
+
     def test_gate_selects_android_jobs_for_main_label_and_android_paths(self):
         gate = self.workflow["jobs"]["gate"]
         self.assertEqual(
