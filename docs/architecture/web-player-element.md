@@ -124,6 +124,9 @@ Custom properties that a page sets on the `lux-player` element outrank the theme
 the theme's properties, so a page that restyles from `:root` with the token stylesheet keeps doing that. Layouts and
 icons still come from the theme.
 
+In the light scheme a theme's own values for the colours listed above are dark, and the `--lux-on-media-*` properties of
+`design-tokens.css` outrank them over the video. A page that shows a theme therefore links that style sheet too.
+
 The element reports the context the theme is resolved for when the UI is created and when it changes. Colour scheme,
 contrast and motion follow the media queries, and the `data-lux-scheme`, `data-lux-theme`, `data-lux-contrast` and
 `data-lux-motion` attributes on the element or on `:root` outrank them. Density is `desktop` unless
