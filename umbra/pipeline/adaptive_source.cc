@@ -96,6 +96,7 @@ namespace umbra::pipeline {
 namespace {
 
 constexpr size_t kMaxDemuxSteps = 100000;
+constexpr size_t kMaxHeldTimedMetadata = 64;
 constexpr uint32_t kVideoPipelineTrack = 1;
 constexpr uint32_t kAudioPipelineTrack = 2;
 constexpr std::int64_t kUnknownBufferMs = -1;
@@ -3155,7 +3156,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       const manifest::Track& track, std::int64_t discontinuity_sequence) const {
     std::optional<penumbra::TimeDelta> shift;
     if (shared_rebase_.anchor == discontinuity_sequence) {
-      shift = hls_live_shift_;
+      shift = shared_rebase_.anchor_shift;
     } else if (const auto known =
                    shared_rebase_.shifts.find(discontinuity_sequence);
                known != shared_rebase_.shifts.end()) {
@@ -4668,6 +4669,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     const std::optional<manifest::TimelineMapping> timeline = RebasedTimeline(
         kind, ContainerTimestamp(kind, demux_track_id, sample.pts),
         ContainerTimestamp(kind, demux_track_id, sample.dts), true);
+    ReleaseTimedMetadata(kind);
     bool trimmed = false;
     if (timeline.has_value()) {
       MapTimestamp(sample.pts, *timeline);
@@ -4998,12 +5000,39 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         config_.text_observer == nullptr) {
       return;
     }
+    std::vector<demux::TimedMetadataItem>& held =
+        held_metadata_.at(static_cast<size_t>(kind));
+    if (!AwaitsShift(kind)) {
+      DeliverTimedMetadata(kind, std::move(item));
+    } else if (held.size() < kMaxHeldTimedMetadata) {
+      held.push_back(std::move(item));
+    }
+  }
+
+  bool AwaitsShift(fetch::StreamKind kind) const {
+    const DiscontinuityRebase& rebase = rebases_.at(static_cast<size_t>(kind));
+    return timelines_.at(static_cast<size_t>(kind)).has_value() &&
+           (rebase.pending || rebase.measuring);
+  }
+
+  void DeliverTimedMetadata(fetch::StreamKind kind,
+                            demux::TimedMetadataItem item) {
     const std::optional<manifest::TimelineMapping> timeline =
         RebasedTimeline(kind, item.time, penumbra::Timestamp{}, false);
     if (timeline.has_value()) {
       MapTimestamp(item.time, *timeline);
     }
     config_.text_observer->OnTimedMetadata(std::move(item));
+  }
+
+  void ReleaseTimedMetadata(fetch::StreamKind kind) {
+    if (AwaitsShift(kind)) {
+      return;
+    }
+    for (demux::TimedMetadataItem& item :
+         std::exchange(held_metadata_.at(static_cast<size_t>(kind)), {})) {
+      DeliverTimedMetadata(kind, std::move(item));
+    }
   }
 
   void OnDemuxProducerReference(fetch::StreamKind kind,
@@ -5126,7 +5155,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
 
   struct SharedRebase {
     std::optional<std::int64_t> anchor;
-    std::optional<penumbra::TimeDelta> skew;
+    std::optional<penumbra::TimeDelta> anchor_shift;
     std::map<std::int64_t, penumbra::TimeDelta> shifts;
   };
 
@@ -5634,6 +5663,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return;
     }
     DiscontinuityRebase& rebase = rebases_.at(static_cast<size_t>(kind));
+    held_metadata_.at(static_cast<size_t>(kind)).clear();
     if (!shared_rebase_.anchor.has_value()) {
       std::int64_t anchor = segment.discontinuity_sequence;
       if (track != nullptr) {
@@ -5649,13 +5679,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     rebase.shift = penumbra::TimeDelta::Zero();
     rebase.target = segment.start;
     if (segment.discontinuity_sequence == *shared_rebase_.anchor) {
-      if (hls_live_shift_.has_value()) {
-        rebase.shift = *hls_live_shift_;
-        shared_rebase_.skew = penumbra::TimeDelta::Zero();
+      if (shared_rebase_.anchor_shift.has_value()) {
+        rebase.shift = *shared_rebase_.anchor_shift;
         return;
       }
-      rebase.measuring =
-          !shared_rebase_.skew.has_value() && segment.start.is_finite();
+      rebase.measuring = segment.start.is_finite();
       return;
     }
     const auto known =
@@ -5678,6 +5706,13 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                : demuxer->ContainerTimestamp(demux_track_id, stamped);
   }
 
+  penumbra::TimeDelta SharedTrackDelay(fetch::StreamKind kind) const {
+    const demux::Demuxer* demuxer =
+        demuxers_.at(static_cast<size_t>(kind)).get();
+    return demuxer == nullptr ? penumbra::TimeDelta::Zero()
+                              : demuxer->SharedTrackDelay();
+  }
+
   std::optional<manifest::TimelineMapping> RebasedTimeline(
       fetch::StreamKind kind, const penumbra::Timestamp& pts,
       const penumbra::Timestamp& dts, bool resolve) {
@@ -5689,25 +5724,19 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     DiscontinuityRebase& rebase = rebases_.at(static_cast<size_t>(kind));
     if (resolve && (rebase.pending || rebase.measuring)) {
       const penumbra::Timestamp& reference = dts.is_known() ? dts : pts;
-      const std::optional<penumbra::MediaTime> media =
+      std::optional<penumbra::MediaTime> media =
           reference.is_known()
               ? penumbra::ToMediaTime(reference, penumbra::Rounding::kNearest)
               : std::nullopt;
       if (media.has_value() && rebase.target.is_finite()) {
+        *media = *media + SharedTrackDelay(kind);
         if (rebase.measuring) {
-          shared_rebase_.skew = mapping->ToPresentation(*media) - rebase.target;
+          shared_rebase_.anchor_shift =
+              rebase.target - mapping->ToPresentation(*media);
+          rebase.shift = *shared_rebase_.anchor_shift;
           rebase.measuring = false;
-          if (hls_live_timeline_) {
-            hls_live_shift_ =
-                penumbra::TimeDelta::Zero() - *shared_rebase_.skew;
-            rebase.shift = *hls_live_shift_;
-            shared_rebase_.skew = penumbra::TimeDelta::Zero();
-          }
         } else {
-          const penumbra::MediaTime target =
-              rebase.target +
-              shared_rebase_.skew.value_or(penumbra::TimeDelta::Zero());
-          rebase.shift = mapping->ToMedia(target) - *media;
+          rebase.shift = mapping->ToMedia(rebase.target) - *media;
           shared_rebase_.shifts[rebase.sequence] = rebase.shift;
           rebase.pending = false;
         }
@@ -6259,7 +6288,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       timelines_;
   std::array<DiscontinuityRebase, fetch::kStreamKindCount> rebases_;
   SharedRebase shared_rebase_;
-  std::optional<penumbra::TimeDelta> hls_live_shift_;
+  std::array<std::vector<demux::TimedMetadataItem>, fetch::kStreamKindCount>
+      held_metadata_;
   std::array<std::optional<ResolvedIndex>, fetch::kStreamKindCount>
       resolved_indexes_;
   std::shared_ptr<const manifest::Track> video_track_;

@@ -743,7 +743,10 @@ export class MediaSourceController {
       if (finite) {
         const bound = Math.max(duration, ...exceeding.map(([, { queue }]) =>
           bufferedEnd(queue.sourceBuffer)));
-        if (source.duration !== bound) source.duration = bound;
+        if (source.duration !== bound) {
+          source.duration = bound;
+          this.#followDurationChange();
+        }
       } else if (live) {
         if (source.duration !== infinitePosition) source.duration = infinitePosition;
         if (typeof source.setLiveSeekableRange === "function") {
@@ -753,6 +756,20 @@ export class MediaSourceController {
       }
     } catch (error) {
       this.#fail(ElementErrorKind.decode, `Timeline update failed: ${error?.message}`);
+    }
+  }
+
+  #followDurationChange() {
+    const epoch = this.#reset?.epoch ?? this.#epoch;
+    for (const { queue } of this.#tracks.values()) {
+      queue.followUpdate()?.then(
+        () => this.#settle(),
+        (error) => {
+          if (this.#acceptsOperation(epoch) && !this.#elementFailedToDecode()) {
+            this.#fail(ElementErrorKind.decode, `Duration update failed: ${error?.message}`);
+          }
+        },
+      );
     }
   }
 
