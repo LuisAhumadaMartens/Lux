@@ -56,7 +56,10 @@ SOURCE_KINDS = {
     "playback-profile": 2,
     "seek-latency": 2,
     "rebuffer": 2,
+    "gpu-time": 2,
+    "gpu-use": 2,
 }
+GPU_COUNTERS = {"gpu-time": ("added_gpu_ns", "ns"), "gpu-use": ("gpu_busy_permille", "permille")}
 START_MODES = ("cold", "warm")
 CLI_EXECUTABLE = "antumbra/apps/lux-cli/lux-cli"
 WARM_RUNS = 5
@@ -153,6 +156,10 @@ def check_measured(entry, label, root, problems):
     if kind in ("artifact-size", "install-size") and (
             gate, entry.get("metric"), entry.get("unit")) != ("ci", "package-size", "bytes"):
         problems.append(f"{label}: {kind} needs a ci package-size budget in bytes")
+    if kind in GPU_COUNTERS and (gate, entry.get("metric"), entry.get("unit")) != (
+            "device", "gpu", GPU_COUNTERS[kind][1]):
+        problems.append(f"{label}: {kind} budgets are device gpu budgets "
+                        f"in {GPU_COUNTERS[kind][1]}")
     if kind == "callgrind" and (gate, entry.get("metric"), entry.get("unit")) != (
             "ci", "parser-instructions", "count"):
         problems.append(f"{label}: callgrind budgets are ci parser-instructions budgets in count")
@@ -335,27 +342,49 @@ def median_cpu_ns(document_json):
     return {name: statistics.median(values) for name, values in samples.items()}
 
 
+def run_benchmark(build_dir, executable, names, options=()):
+    pattern = "^(" + "|".join(re.escape(name) for name in sorted(names)) + ")$"
+    with tempfile.TemporaryDirectory() as scratch:
+        output = Path(scratch) / "result.json"
+        result = subprocess.run(
+            [str(find_executable(build_dir, executable)),
+             f"--benchmark_filter={pattern}", *options,
+             f"--benchmark_out={output}", "--benchmark_out_format=json"],
+            capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            raise BudgetError(f"{executable} failed: {result.stderr.strip()[-400:]}")
+        return json.loads(output.read_text(encoding="utf-8"))
+
+
 def collect_benchmarks(document, build_dir, repetitions=DEFAULT_REPETITIONS,
                        min_time=DEFAULT_MIN_TIME):
     values = {}
     for executable, wanted in sorted(benchmark_requests(document).items()):
-        pattern = "^(" + "|".join(re.escape(name) for name in sorted(wanted)) + ")$"
-        with tempfile.TemporaryDirectory() as scratch:
-            output = Path(scratch) / "result.json"
-            result = subprocess.run(
-                [str(find_executable(build_dir, executable)),
-                 f"--benchmark_filter={pattern}",
-                 f"--benchmark_repetitions={repetitions}",
-                 f"--benchmark_min_time={min_time}",
-                 f"--benchmark_out={output}", "--benchmark_out_format=json"],
-                capture_output=True, text=True, check=False)
-            if result.returncode != 0:
-                raise BudgetError(f"{executable} failed: {result.stderr.strip()[-400:]}")
-            medians = median_cpu_ns(json.loads(output.read_text(encoding="utf-8")))
+        medians = median_cpu_ns(run_benchmark(
+            build_dir, executable, wanted,
+            (f"--benchmark_repetitions={repetitions}", f"--benchmark_min_time={min_time}")))
         for name, entry in wanted.items():
             if name not in medians:
                 raise BudgetError(f"{executable} did not report {name!r}")
             values[entry["id"]] = round(medians[name])
+    return values
+
+
+def collect_gpu_time(document, build_dir):
+    values = {}
+    for kind, (counter, _) in GPU_COUNTERS.items():
+        for executable, wanted in sorted(benchmark_requests(document, kind).items()):
+            runs = {}
+            for run in run_benchmark(build_dir, executable, wanted).get("benchmarks", []):
+                if run.get("error_occurred"):
+                    raise BudgetError(
+                        f"{executable}: {run.get('name')}: {run.get('error_message')}")
+                runs[run.get("name")] = run
+            for name, entry in wanted.items():
+                measured = runs.get(name, {}).get(counter)
+                if measured is None:
+                    raise BudgetError(f"{executable} did not report {counter} for {name!r}")
+                values[entry["id"]] = max(1, round(measured))
     return values
 
 
@@ -624,6 +653,8 @@ def command_collect(arguments):
     if arguments.kind in ("benchmarks", "all"):
         values.update(collect_benchmarks(document, arguments.build_dir, arguments.repetitions,
                                          arguments.min_time))
+    if arguments.kind in ("gpu-time", "all"):
+        values.update(collect_gpu_time(document, arguments.build_dir))
     if arguments.kind in ("sizes", "all"):
         values.update(collect_file_sizes(document, arguments.build_dir))
     if arguments.kind in ("first-frame", "all"):
@@ -723,7 +754,7 @@ def build_parser():
     collect = commands.add_parser("collect")
     collect.add_argument("kind", choices=("benchmarks", "instructions", "sizes", "first-frame",
                                          "live-first-frame", "playback-profile", "seek-latency",
-                                         "rebuffer", "all"))
+                                         "rebuffer", "gpu-time", "all"))
     collect.add_argument("--build-dir", required=True)
     collect.add_argument("--output", required=True)
     collect.add_argument("--repetitions", type=int, default=DEFAULT_REPETITIONS)

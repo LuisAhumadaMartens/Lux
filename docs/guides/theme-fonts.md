@@ -119,6 +119,12 @@ still carries it, `lux-theme` reports `theme.font.reserved_name`: rename the fon
 With `--strict`, the packed faces must total at most 128 KiB (`theme.limit.fonts.official`). Official themes are held
 to that budget.
 
+## Built-in themes
+
+`lux-theme compile`, which the build runs for a theme folder in `LUX_THEMES`, applies the same rules and rewrites each
+face as `pack` does. A face that breaks a rule rejects the theme. The compiled theme carries the rewritten faces, and
+the player hands them to the renderer in the [theme fonts section](../architecture/ui-projection.md#theme_fonts).
+
 ## Timecodes
 
 Timecodes use tabular figures, so that the display does not change width as it counts, and a theme cannot turn this

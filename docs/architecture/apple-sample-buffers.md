@@ -41,7 +41,8 @@ A sample buffer holds one sample. Its timing entry carries the duration, present
 - **Zero copy.** The block buffer points at the memory of the `SharedBytes` and keeps a reference to it until Core
   Media releases the block. Core Media treats the block as writable, so the bytes must stay read-only. This holds
   while samples are clear; an encrypted sample is refused with `Unimplemented`, and FairPlay support in M9 has to
-  decide where decryption output lands.
+  decide where decryption output lands. How the key attaches to a buffer is
+  assessed in [content keys and `CMReadySampleBuffer`](../research/cmreadysamplebuffer-migration.md).
 - **Length-prefixed units.** H.264 and HEVC samples must be length-prefixed with the length size that the codec
   record declares. Samples that arrive in Annex B form (`NalUnitFraming::kAnnexB`) are converted to that form in a
   copy. Start codes of three or four bytes and trailing zero bytes are handled. A sample without a start code is
@@ -130,7 +131,8 @@ through the C ABI.
 | Other | No fallback demuxer and no elementary-stream providers. Log lines go to `os_log`. Caption preferences report `enabled` only when the user's Media Accessibility display type is Always On (see the caption defaults in [CEA caption decoding](cea-caption-decoding.md)). The character size, colours, opacities and text edge style are reported only where Media Accessibility marks the user's value as overriding the content; the caption font is not reported. The device memory signals report the physical memory from `hw.memsize`. |
 
 `ApplePortOptions` replaces each of these with a fake in tests: the session factory, the transport, the platform probe,
-the URL player provider, the caption display source, the player options and the log function.
+the output change observer, the URL player provider, the caption display source, the player options and the log
+function.
 
 `penumbra_apple_port_test` covers the table above with the real renderers and the H.264 and AAC clips: the player
 lease, the stream types reaching the session factory, the punch-out answers, the dispatch runner's ordering and
@@ -202,11 +204,26 @@ Umbra [recreates the player](playback-state-machine.md#refused-changes). The por
 `kUnimplemented` to the fallback demuxer probe, as every port without the slot does, and `WriteFragment` answers
 `kInvalidArgument` because a sample player takes no fragments.
 
+### On the simulators
+
+The Apple packages workflow builds every `penumbra_apple` test for the iOS and tvOS simulators and runs it there
+with `xcrun simctl spawn`, the port conformance kit included. To run the same tests locally, boot one simulator of
+the platform and use its preset:
+
+```sh
+cmake --preset apple-ios-simulator-tests
+cmake --build --preset apple-ios-simulator-tests
+ctest --preset apple-ios-simulator-tests
+```
+
+`apple-tvos-simulator-tests` does the same on an Apple TV simulator. The presets target the booted device. With more
+than one booted, pass the identifier of the one to use when configuring, as
+`-DCMAKE_CROSSCOMPILING_EMULATOR="xcrun;simctl;spawn;<identifier>"`.
+
 ## Not covered yet
 
-The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead`, the component, elementary
-stream, stepped-transport and truncation cases of the port conformance kit, and the runs on the reference devices
-(including a real background and foreground cycle) remain in
+The `file` scheme, the software fallback for AV1, the settings key for `enqueue_ahead` and the runs on the
+reference devices (including a real background and foreground cycle) remain in
 [#204](https://github.com/LuisAhumadaMartens/Lux/issues/204). The port activates the audio session through
 `ApplePortOptions::audio_session_factory`; it does not yet hand the display layer to a UI, which belongs to the
 SwiftUI renderer. The audio path is [#205](https://github.com/LuisAhumadaMartens/Lux/issues/205), described in

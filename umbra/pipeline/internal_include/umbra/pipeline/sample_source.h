@@ -159,6 +159,9 @@ class SampleSink {
 class SampleSource {
  public:
   virtual ~SampleSource() = default;
+  [[nodiscard]] virtual std::optional<base::ErrorDetail> Rejection() const {
+    return std::nullopt;
+  }
   virtual void Open(std::shared_ptr<SampleSink> sink) = 0;
   virtual void RequestSamples(penumbra::SeekTicket ticket, uint32_t track_id,
                               size_t max_samples) = 0;
@@ -186,6 +189,7 @@ class SampleSource {
   }
   [[nodiscard]] virtual bool ClearVideoTrackSelection() { return false; }
   [[nodiscard]] virtual size_t QueuedVideoContinuation() const { return 0; }
+  [[nodiscard]] virtual bool CanRefetch() const { return true; }
   [[nodiscard]] virtual bool RestartTrack(penumbra::SeekTicket ticket,
                                           uint32_t track_id,
                                           const TrackRestart& window) {

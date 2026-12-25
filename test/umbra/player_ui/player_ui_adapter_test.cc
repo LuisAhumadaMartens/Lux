@@ -1329,6 +1329,34 @@ class UiConfigWatchTest : public PlayerUiAdapterTest {
   std::vector<ui::UiConfig> seen_;
 };
 
+TEST_F(UiConfigWatchTest, AThemeLayerRefreshesTheConfigurationAndCanBeCleared) {
+  Watch(ui::Layout::kDesktop, false);
+  Do([this] {
+    ASSERT_TRUE(
+        player::internal::SettingsAccess::ReplaceTheme(player_->settings(), R"({
+          "ui.progress.knob": "never",
+          "ui.progress.preview": "time",
+          "ui.progress.rest": "line",
+          "ui.progress.segments": "none",
+          "ui.progress.wake": "hover",
+          "ui.time.mode": "elapsed_total",
+          "ui.video.fill.color": "#000000",
+          "ui.video.fill.mode": "solid"
+        })")
+            .ok());
+  });
+  ASSERT_FALSE(seen_.empty());
+  EXPECT_EQ(seen_.back().progress_knob, ui::ProgressKnob::kNever);
+  EXPECT_EQ(seen_.back().progress_rest, ui::ProgressRest::kLine);
+  seen_.clear();
+  Do([this] {
+    player::internal::SettingsAccess::ClearTheme(player_->settings());
+  });
+  ASSERT_FALSE(seen_.empty());
+  EXPECT_EQ(seen_.back().progress_knob, ui::ProgressKnob::kAlways);
+  EXPECT_EQ(seen_.back().progress_rest, ui::ProgressRest::kBuffered);
+}
+
 TEST_F(UiConfigWatchTest,
        AChangedKeyDeliversAFreshConfigurationOnTheControlSequence) {
   Watch(ui::Layout::kTv, true);
@@ -1445,6 +1473,20 @@ TEST_F(PlayerUiAdapterTest, ConfigFollowsTheSeekStepSetting) {
   Attach();
   SetUser("ui.controls.seek_step_ms", "10000");
   EXPECT_EQ(Config().seek_step_ms, 10000);
+}
+
+TEST_F(PlayerUiAdapterTest, TheTelevisionLayoutTakesTheTelevisionSeekStep) {
+  Attach();
+  EXPECT_EQ(Config(ui::Layout::kTv).seek_step_ms, 10000);
+  EXPECT_EQ(Config(ui::Layout::kMobile).seek_step_ms, 5000);
+  EXPECT_EQ(Config(ui::Layout::kDesktop).seek_step_ms, 5000);
+}
+
+TEST_F(PlayerUiAdapterTest, AChosenSeekStepAlsoAppliesOnTelevision) {
+  Attach();
+  SetUser("ui.controls.seek_step_ms", "7000");
+  EXPECT_EQ(Config(ui::Layout::kTv).seek_step_ms, 7000);
+  EXPECT_EQ(Config(ui::Layout::kDesktop).seek_step_ms, 7000);
 }
 
 TEST_F(PlayerUiAdapterTest, ConfigFollowsTheVolumeStepSetting) {

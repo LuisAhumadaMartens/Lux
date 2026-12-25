@@ -35,8 +35,8 @@ cached. A malformed request (negative bitrate, size or frame rate) is `kInvalidA
   `theora`, `av1`, `aac`, `vorbis`, `opus`, `ac3`, `eac3`, `flac` or `mp3`. `DecodeLimits::max_video_height` (`decode.video.max_height`)
   rejects taller video, with 0 meaning unlimited.
 
-The codec-string parser in `codec_string.cc` is minimal and internal. It is replaced by the shared parser when #81
-lands.
+The codec-string parser in `penumbra/reference_player/codec_string.cc` is minimal and internal, and the
+[Android capability query](android-capabilities.md) uses it too. It is replaced by the shared parser when #81 lands.
 
 ## Smoothness
 
@@ -70,10 +70,11 @@ candidates the decoder selection allows), which the port sets again when the pre
 - Opening a decoder per profile and bit depth. The probe checks only that the decoder exists.
 - Hardware decoding on Linux (VA-API and NVDEC, #917).
 - Windows ([ADR-0031](../adr/0031-windows-support-scope-and-toolchain.md)) has no capability code.
-- `CanChangeType` accepts supported clear H.264 video configuration changes
-  and AAC audio renditions with the same framing and AudioSpecificConfig.
-  The track ID and texture output mode stay the same. AAC renditions may use
-  different timestamp units, as happens with MPEG-TS and packed audio in HLS.
+- `CanChangeType` accepts any change to a clear stream that `QueryDecoding` supports, including a codec change, as
+  long as the track ID, stream type and texture output mode stay the same. The
+  [decoder chain](decoder-chain.md#configuration-changes) applies it in place or replaces the decoder. An audio change
+  of sample rate or channel count is refused, because the audio output keeps the layout it opened with and has to be
+  reopened.
 - The narrowed FFmpeg build of #85 contains every decoder in the table except AV1, which is dav1d ([dav1d decoder](dav1d-decoder.md)). A build that drops the
   patent-encumbered decoders ([FFmpeg decoders](ffmpeg-decoders.md#patent-encumbered-decoders)) makes the probe report
   them unsupported.

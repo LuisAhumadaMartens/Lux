@@ -23,6 +23,7 @@ final class LuxUIBindingTests: XCTestCase {
         let frame = try ui.takeFrame()
         XCTAssertEqual(frame.changedSections, Set(LuxUISection.allCases))
         XCTAssertEqual(frame.versions.count, LuxUISection.allCases.count)
+        XCTAssertFalse(try ui.sectionJSON(.size).isEmpty)
         let second = try ui.takeFrame()
         XCTAssertTrue(second.changedSections.isEmpty)
         for section in [

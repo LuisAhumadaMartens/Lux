@@ -37,9 +37,15 @@ run -f lavfi -i "$video_source_10" -map 0:v \
 run -f lavfi -i "$video_source" -map 0:v \
   -c:v libvpx-vp9 -threads 1 -g 12 -b:v 0 -crf 33 -deadline good -cpu-used 4 \
   $bitexact "$out/vp9_profile0.webm"
+run -f lavfi -i "testsrc2=size=320x192:rate=12:duration=2,format=yuv420p" \
+  -map 0:v -c:v libvpx-vp9 -threads 1 -g 12 -b:v 0 -crf 33 -deadline good \
+  -cpu-used 4 $bitexact "$out/vp9_profile0_320x192.webm"
 run -f lavfi -i "$video_source_10" -map 0:v \
   -c:v libvpx-vp9 -threads 1 -profile:v 2 -g 12 -b:v 0 -crf 33 -deadline good -cpu-used 4 \
   $bitexact "$out/vp9_profile2.webm"
+run -f lavfi -i "$video_source,format=yuv444p" -map 0:v \
+  -c:v libvpx-vp9 -threads 1 -g 12 -b:v 0 -crf 33 -deadline good -cpu-used 4 \
+  $bitexact "$out/vp9_yuv444.webm"
 run -f lavfi -i "$video_source" -f lavfi -i "$audio_source" -map 0:v -map 1:a \
   -c:v libvpx -threads 1 -g 12 -b:v 0 -crf 30 -deadline good -cpu-used 4 \
   -c:a libvorbis -q:a 4 $bitexact "$out/vp8_vorbis.webm"
@@ -47,6 +53,9 @@ run -f lavfi -i "$video_source" -f lavfi -i "$audio_source" -map 0:v -map 1:a \
 run -f lavfi -i "$audio_source" -c:a aac -b:a 96k $bitexact "$out/aac_lc.m4a"
 run -f lavfi -i "$audio_source" -c:a libopus -b:a 64k $bitexact "$out/opus.ogg"
 run -f lavfi -i "$audio_source" -c:a libmp3lame -b:a 128k $bitexact "$out/mp3.mp3"
+run -f lavfi -i "$audio_source" -c:a libmp3lame -b:a 64k $bitexact "$out/mp3_48k.mov"
+run -f lavfi -i "$audio_source" -ac 1 -ar 22050 -c:a libmp3lame -b:a 32k $bitexact "$out/mp3_22k.mp4"
+run -f lavfi -i "$audio_source" -ac 1 -ar 8000 -c:a libmp3lame -b:a 16k $bitexact "$out/mp3_8k.mov"
 run -f lavfi -i "$audio_source" -c:a ac3 -b:a 192k $bitexact "$out/ac3.ac3"
 run -f lavfi -i "$audio_source" -c:a eac3 -b:a 192k $bitexact "$out/eac3.eac3"
 run -f lavfi -i "$audio_source" -c:a flac $bitexact "$out/flac.flac"

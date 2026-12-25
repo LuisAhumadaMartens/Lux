@@ -13,7 +13,6 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "gtest/gtest.h"
-#include "penumbra/desktop/codec_string.h"
 #include "penumbra/desktop/decoder_probe.h"
 #include "penumbra/desktop/decoder_table.h"
 #include "penumbra/interface/decoder_types.h"
@@ -21,6 +20,7 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/reference_player/codec_string.h"
 
 extern "C" {
 #include "dav1d/dav1d.h"
@@ -528,8 +528,7 @@ TEST(CapabilityProviderTest, SupportsH264ResolutionAndProfileChanges) {
   EXPECT_TRUE(*result);
 }
 
-TEST(CapabilityProviderTest,
-     AllowsAacRenditionChangesWithTheSameDecoderConfig) {
+TEST(CapabilityProviderTest, AllowsAacRenditionChanges) {
   const DesktopCapabilityProvider provider = MakeProvider();
   StreamConfig from;
   from.info = Audio(CodecId::kAac, "mp4a.40.2").stream;
@@ -545,13 +544,47 @@ TEST(CapabilityProviderTest,
   ASSERT_TRUE(result.ok()) << result.status();
   EXPECT_TRUE(*result);
   to.info.codec_config = SharedBytes::Copy(std::array<uint8_t, 2>{0x11, 0x90});
-  EXPECT_FALSE(*provider.CanChangeType(from, to));
+  EXPECT_TRUE(*provider.CanChangeType(from, to));
   to = from;
   to.info.aac_framing = AacFraming::kUnspecified;
+  EXPECT_TRUE(*provider.CanChangeType(from, to));
+}
+
+TEST(CapabilityProviderTest, RefusesAudioLayoutChangesThatNeedANewOutput) {
+  const DesktopCapabilityProvider provider = MakeProvider();
+  StreamConfig from;
+  from.info = Audio(CodecId::kAac, "mp4a.40.2").stream;
+  StreamConfig to = from;
+  std::get<AudioInfo>(to.info.format).sample_rate = 44100;
+  EXPECT_FALSE(*provider.CanChangeType(from, to));
+  to = from;
+  std::get<AudioInfo>(to.info.format).channel_count = 1;
   EXPECT_FALSE(*provider.CanChangeType(from, to));
 }
 
-TEST(CapabilityProviderTest, RejectsUnsupportedH264Changes) {
+TEST(CapabilityProviderTest, AllowsVideoRenditionAndCodecChanges) {
+  const DesktopCapabilityProvider provider = MakeProvider();
+  StreamConfig from;
+  from.info = Video(CodecId::kVp9, "vp09.00.10.08", 160, 90, 25).stream;
+  StreamConfig to = from;
+  to.info = Video(CodecId::kVp9, "vp09.00.21.08", 320, 180, 25).stream;
+  EXPECT_TRUE(*provider.CanChangeType(from, to));
+  to.info = Video(CodecId::kH264, "avc1.64001f", 1280, 720, 30).stream;
+  EXPECT_TRUE(*provider.CanChangeType(from, to));
+}
+
+TEST(CapabilityProviderTest, AllowsAnAudioCodecChangeButNotATypeChange) {
+  const DesktopCapabilityProvider provider = MakeProvider();
+  StreamConfig from;
+  from.info = Audio(CodecId::kAac, "mp4a.40.2").stream;
+  StreamConfig to = from;
+  to.info = Audio(CodecId::kOpus, "opus").stream;
+  EXPECT_TRUE(*provider.CanChangeType(from, to));
+  to.info = Video(CodecId::kVp9, "vp09.00.10.08", 160, 90, 25).stream;
+  EXPECT_FALSE(*provider.CanChangeType(from, to));
+}
+
+TEST(CapabilityProviderTest, RejectsUnsupportedChanges) {
   auto probe = FakeProbe::WithEveryTableDecoder();
   const DesktopCapabilityProvider provider = MakeProvider({}, probe);
   StreamConfig from;
@@ -598,12 +631,13 @@ TEST(CapabilityProviderTest, H264ChangeRespectsConfiguredLimits) {
 
 void ExpectParsed(std::string_view text, CodecId codec, int profile, int level,
                   int bit_depth) {
-  const std::optional<ParsedCodec> result = ParseCodecString(text);
+  const std::optional<reference_player::ParsedCodec> result =
+      reference_player::ParseCodecString(text);
   ASSERT_TRUE(result.has_value()) << text;
   if (!result.has_value()) {
     return;
   }
-  const ParsedCodec parsed = *result;
+  const reference_player::ParsedCodec parsed = *result;
   EXPECT_EQ(parsed.codec, codec) << text;
   EXPECT_EQ(parsed.profile, profile) << text;
   EXPECT_EQ(parsed.level, level) << text;
@@ -658,7 +692,7 @@ TEST(CodecStringTest, RejectsMalformedStrings) {
                                        "mp3.1",
                                        "vp09.0000000.10.08"});
   for (const std::string_view text : malformed) {
-    EXPECT_FALSE(ParseCodecString(text).has_value()) << text;
+    EXPECT_FALSE(reference_player::ParseCodecString(text).has_value()) << text;
   }
 }
 

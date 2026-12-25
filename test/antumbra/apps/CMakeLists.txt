@@ -47,6 +47,14 @@ lux_target_options(lux_cli_playback_loop_test)
 gtest_discover_tests(lux_cli_playback_loop_test
   TEST_PREFIX "lux_cli_playback_loop_test.")
 
+add_executable(lux_cli_interrupt_test lux_cli_interrupt_test.cc)
+target_include_directories(lux_cli_interrupt_test PRIVATE
+  "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli")
+target_link_libraries(lux_cli_interrupt_test PRIVATE GTest::gtest_main)
+lux_target_options(lux_cli_interrupt_test)
+gtest_discover_tests(lux_cli_interrupt_test
+  TEST_PREFIX "lux_cli_interrupt_test.")
+
 add_executable(lux_cli_scenario_test lux_cli_scenario_test.cc)
 target_link_libraries(lux_cli_scenario_test PRIVATE
   GTest::gtest_main lux_cli_scenario)
@@ -142,6 +150,13 @@ add_test(NAME lux_theme_official_themes
     "${PROJECT_SOURCE_DIR}/tools/design/check_themes.py"
     --tool "$<TARGET_FILE:lux-theme>")
 set_tests_properties(lux_theme_official_themes PROPERTIES
+  LABELS "cli_integration")
+
+add_test(NAME lux_theme_design_guide
+  COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/theme_design_guide_test.py"
+    "$<TARGET_FILE:lux-theme>")
+set_tests_properties(lux_theme_design_guide PROPERTIES
   LABELS "cli_integration")
 
 add_test(NAME lux_theme_guide_examples
@@ -321,6 +336,16 @@ add_test(NAME lux_cli_headless_scenario
     "${PROJECT_SOURCE_DIR}/tools/evidence/make_seek_scenario.py")
 set_tests_properties(lux_cli_headless_scenario PROPERTIES
   LABELS "cli_integration")
+
+if(NOT WIN32)
+  add_test(NAME lux_cli_headless_interrupt
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cli_interrupt_test.py"
+      "$<TARGET_FILE:lux-cli>"
+      "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/progressive_faststart.mp4")
+  set_tests_properties(lux_cli_headless_interrupt PROPERTIES
+    LABELS "cli_integration")
+endif()
 
 add_test(NAME lux_cli_unsupported_scheme_exit
   COMMAND "${Python3_EXECUTABLE}"

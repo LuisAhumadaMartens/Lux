@@ -11,7 +11,7 @@ dependency rule and the vcpkg baseline apply to Android exactly as they do to ev
 | Module | Artefact | Content |
 |--------|----------|---------|
 | `:core` | `cat.lux:lux-core` | The native library `liblux.so` for every ABI, `libc++_shared.so`, the Kotlin entry points `cat.lux.core.Lux` and `cat.lux.core.LuxPlayer`, the JNI layer ([Android JNI bindings](android-jni.md)) and the consumer R8 rules |
-| `:compose` | `cat.lux:lux-compose` | Compose UI renderer; depends on `:core`. No code yet |
+| `:compose` | `cat.lux:lux-compose` | [Compose UI renderer](android-compose.md); depends on `:core` |
 | `:ima` | `cat.lux:lux-ima` | Google IMA ad provider; depends on `:core`. No code yet |
 | `:sample` | none | The reference embedder in [`antumbra/apps/android-sample`](../../antumbra/apps/android-sample), built with R8 enabled |
 
@@ -113,7 +113,8 @@ python3 tools/android/check_elf_alignment.py path/to/lux-core-release.aar \
 
 ## Consumer R8 rules
 
-`core/consumer-rules.pro` is packaged into the AAR. It keeps every `native` method name under `cat.lux`, the `LuxNative` class, the `LuxException(int)` constructor and the
+`core/consumer-rules.pro` is packaged into the AAR. It keeps every `native` method name under `cat.lux`, the `LuxNative` class, the `LuxException(int)` constructor, the methods of
+`LuxAdTimeMappingAdapter` that native code calls and the
 public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still resolves its JNI symbols.
 
 ## Continuous integration
@@ -125,7 +126,7 @@ public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still reso
 | `gate` | Decides from the changed paths whether the Android jobs run; `main`, the schedule and the `full-ci` label always run them |
 | `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the Kotlin unit tests and public API check, and an upload of the AARs and the sample APK |
 | `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator and waits for it to log the C API version from `liblux.so` |
-| `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test package of `:core`, then uploads both as the emulator inputs |
+| `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test packages of `:core` and `:compose`, then uploads them as the emulator inputs |
 | `android-emulator` | Runs the native and instrumented tests on every image in the matrix below, and publishes logcat, a screenshot and the test reports when a leg fails |
 | `android-ok` | Summarises the results against the gate, so a skipped job passes only when the gate skipped it |
 
@@ -178,9 +179,31 @@ API 36 only. Each leg asserts the page size it expects before running any test, 
   `LuxPlayerBindingsTest` covers the [JNI bindings](android-jni.md). `emulator_tests.py instrumented` turns CheckJNI
   on before the run and parses the raw instrumentation output, so a CheckJNI abort, any other crashed process, an
   unfinished run and an empty run all fail.
+  The tests in `compose/src/androidTest` run the same way, as a second package. `LuxPlayerChromeTest` drives the
+  [Compose renderer](android-compose.md) from fixed view models and `LuxPlayerViewTest` drives it from the native
+  state machine.
 
 When a leg fails, it uploads logcat, a screenshot, the emulator log and the test reports as
 `android-emulator-<leg>-reports`. A failed smoke test uploads `android-smoke-reports` in the same way.
+
+### Failures that are not the change's fault
+
+A failing test and a lost emulator are reported differently, and each known cause of a spurious failure has a
+guard:
+
+- **`adbd` restarts after boot.** Android sets `sys.boot_completed` and then restarts `adbd` while the framework
+  settles, which drops the `adb` connection for a moment. `emulator_tests.py wait-ready` therefore waits until the
+  device has been booted and reachable, with the same `adbd` process, for ten seconds.
+- **A lost emulator.** When `adb` reports that the device is gone, or `adbd` is not the process it was when the step
+  started, the runner waits for the device and runs the step once more, with an `Emulator lost` warning. A second
+  loss ends the step with status 3 and an `Emulator lost` error. A recorded test failure is never run again, and a
+  crashed app or native binary on a device that stayed connected is a test failure.
+- **Audio right after install.** `system_server` tells `audioserver` about a new package asynchronously, so on a
+  busy emulator the first `AudioTrack` of a freshly installed test package can be refused with `unknown uid`. Tests
+  that play audio call `awaitAudioOutput` before they assert anything.
+- **Frames dropped by a slow consumer.** A surface may drop the frames that its consumer has not taken. The video
+  harness releases the next frame after the `ImageReader` took the last one, or after 500 ms if it has not, so a busy
+  emulator slows the test down and a frame that never arrives still fails the image count.
 
 To check that a failing test is reported, run the workflow by hand with `failure_drill` set:
 
@@ -207,6 +230,7 @@ ABI's build directory and CI runs the checker on all of them.
 
 The `android-aar` job fails when `lux-core-release.aar` exceeds the `size-android-aar` limit in `perf/budgets.yaml`.
 [Performance budgets](performance-budgets.md#android-aar-size) records the baseline and the headroom.
+The job runs the Kotlin unit tests and the API check before this limit, so an oversized AAR does not hide their results.
 
 ## What is not here yet
 

@@ -755,6 +755,31 @@ class Settings::Impl {
     return absl::OkStatus();
   }
 
+  absl::Status ReplaceTheme(std::string_view json) {
+    const settings::Snapshot before = store_.TakeSnapshot();
+    absl::Status status = store_.ReplaceThemeJson(json);
+    if (status.ok()) {
+      NotifyChangesSince(before);
+    }
+    return status;
+  }
+
+  void ClearTheme() {
+    const settings::Snapshot before = store_.TakeSnapshot();
+    store_.ClearTheme();
+    NotifyChangesSince(before);
+  }
+
+  void NotifyChangesSince(const settings::Snapshot& before) {
+    const settings::Snapshot after = store_.TakeSnapshot();
+    const auto& schema = store_.Schema().settings;
+    for (std::size_t index = 0; index < schema.size(); ++index) {
+      if (before.GetValue(index) != after.GetValue(index)) {
+        NotifyChange(schema[index].name);
+      }
+    }
+  }
+
   std::optional<base::ErrorDetail> ResetUser(std::string_view key) {
     return FinishChange(key, store_.Reset(settings::Layer::kUser, key));
   }
@@ -926,6 +951,15 @@ absl::Status internal::SettingsAccess::SetAppFromString(
                                        value);
 }
 
+absl::Status internal::SettingsAccess::ReplaceTheme(Settings& settings,
+                                                    std::string_view json) {
+  return settings.impl_->ReplaceTheme(json);
+}
+
+void internal::SettingsAccess::ClearTheme(Settings& settings) {
+  settings.impl_->ClearTheme();
+}
+
 settings::Snapshot internal::SettingsAccess::Snapshot(
     const Settings& settings) {
   return settings.impl_->Store().TakeSnapshot();
@@ -964,6 +998,7 @@ class Player::Impl {
               config.on_frames_dropped = [this](std::uint64_t count) {
                 ReportMetric(observability::FramesDropped{count});
               };
+              config.on_late_video = [this] { ++late_video_reports_; };
               config.on_metric =
                   [this](const observability::MetricsEvent& event) {
                     ReportMetric(event);
@@ -2569,6 +2604,8 @@ class Player::Impl {
           break;
         case base::ErrorCode::kCodecUnsupported:
         case base::ErrorCode::kSourceTypeUnsupported:
+        case base::ErrorCode::kNetworkSchemeUnsupported:
+        case base::ErrorCode::kNetworkUrlInvalid:
           code = 403;
           break;
         default:
@@ -2733,6 +2770,11 @@ class Player::Impl {
   }
 
   std::shared_ptr<penumbra::Port> GetPort() const { return port_; }
+
+  internal::PlaybackPressure ReadPlaybackPressure() const {
+    return {.memory_constrained = machine_.IsMemoryConstrained(),
+            .late_video_reports = late_video_reports_};
+  }
 
   VideoOutputResult SetVideoOutput(void* native_window) {
     if (port_ == nullptr) {
@@ -3124,6 +3166,7 @@ class Player::Impl {
   std::uint64_t decryption_generation_ = 0;
   std::unique_ptr<EvidenceStream> evidence_;
   TextTrackList tracks_;
+  std::uint64_t late_video_reports_ = 0;
   pipeline::PlaybackStateMachine machine_;
   internal::UrlTextTracks url_text_tracks_{
       tracks_,
@@ -3233,6 +3276,10 @@ bool PlayerAccess::RunsOnControlSequence(Player& player) {
   return player.impl_->RunsOnControlSequence();
 }
 
+PlaybackPressure PlayerAccess::ReadPlaybackPressure(Player& player) {
+  return player.impl_->ReadPlaybackPressure();
+}
+
 Subscription PlayerAccess::AddSettingsListener(
     Player& player, std::function<void(std::string_view)> listener) {
   return player.impl_->AddSettingsListener(std::move(listener));
@@ -3288,6 +3335,10 @@ penumbra::MediaTime PresentationTime(Player& player) {
 
 bool RunsOnControlSequence(Player& player) {
   return PlayerAccess::RunsOnControlSequence(player);
+}
+
+PlaybackPressure ReadPlaybackPressure(Player& player) {
+  return PlayerAccess::ReadPlaybackPressure(player);
 }
 
 bool PostControlTask(Player& player, std::function<void()> task,

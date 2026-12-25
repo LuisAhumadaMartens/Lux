@@ -360,6 +360,7 @@ absl::StatusOr<DecodingCapability> AppleCapabilityProvider::QueryDecoding(
   }
   const std::string key = CacheKey(request);
   const std::scoped_lock lock(mutex_);
+  DropStaleAnswers();
   const auto found = cache_.find(key);
   if (found != cache_.end()) {
     return found->second;
@@ -486,6 +487,7 @@ absl::StatusOr<bool> AppleCapabilityProvider::CanChangeType(
 
 OutputCapabilities AppleCapabilityProvider::QueryOutput() const {
   const std::scoped_lock lock(mutex_);
+  DropStaleAnswers();
   if (!output_.has_value()) {
     output_ = OutputCapabilities{
         .maximum_output_channels = probe_->MaximumOutputChannels(),
@@ -494,8 +496,14 @@ OutputCapabilities AppleCapabilityProvider::QueryOutput() const {
   return *output_;
 }
 
-void AppleCapabilityProvider::Invalidate() {
-  const std::scoped_lock lock(mutex_);
+void AppleCapabilityProvider::Invalidate() { ++invalidations_; }
+
+void AppleCapabilityProvider::DropStaleAnswers() const {
+  const uint64_t invalidations = invalidations_.load();
+  if (invalidations == dropped_invalidations_) {
+    return;
+  }
+  dropped_invalidations_ = invalidations;
   cache_.clear();
   output_.reset();
 }

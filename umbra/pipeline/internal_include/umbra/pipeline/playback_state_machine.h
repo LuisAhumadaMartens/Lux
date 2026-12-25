@@ -88,6 +88,7 @@ class PlaybackStateMachine {
     std::function<bool()> allow_playback;
     StateTracker::Observer on_transition;
     std::function<void(uint64_t)> on_frames_dropped;
+    std::function<void()> on_late_video;
     std::function<void(const observability::MetricsEvent&)> on_metric;
     std::function<AdaptationLimits()> adaptation_limits;
     std::shared_ptr<penumbra::EvidenceRecorder> evidence;
@@ -176,6 +177,9 @@ class PlaybackStateMachine {
   [[nodiscard]] bool IsLowMemory() const {
     return memory_profile_.IsLowMemory();
   }
+  [[nodiscard]] bool IsMemoryConstrained() const {
+    return memory_profile_.RenditionHeightCap().has_value();
+  }
   [[nodiscard]] int MaxVideoHeight() const {
     return memory_profile_.MaxVideoHeight();
   }
@@ -253,6 +257,8 @@ class PlaybackStateMachine {
     size_t grant = 0;
     size_t requested = 0;
     bool eos_written = false;
+    bool reselected = false;
+    bool unspliced_selection = false;
     bool port_holds_samples = false;
     bool recreated_for_change = false;
     std::shared_ptr<const penumbra::StreamInfo> refused;
@@ -420,6 +426,8 @@ class PlaybackStateMachine {
   void OnSourceMediaDelivered(penumbra::SeekTicket ticket, uint32_t track_id,
                               const DeliveredMedia& media);
   bool ServeGrant(TrackState& track);
+  [[nodiscard]] bool AdoptConfigurations(
+      uint32_t track_id, std::span<const penumbra::EncodedSample> samples);
   bool WriteUnread(TrackState& track, std::size_t max_samples);
   bool HandleRefusedChange(TrackState& track,
                            const penumbra::EncodedSample& sample,

@@ -13,12 +13,12 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
-#include "penumbra/desktop/codec_string.h"
 #include "penumbra/desktop/decoder_probe.h"
 #include "penumbra/desktop/decoder_table.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/reference_player/codec_string.h"
 
 namespace penumbra::desktop {
 namespace {
@@ -134,7 +134,7 @@ bool IsSmooth(const DecoderEntry& entry, const VideoInfo& video) {
   return rate <= static_cast<double>(entry.smooth_luma_samples_per_second);
 }
 
-bool HardwareAccepts(const ParsedCodec& parsed) {
+bool HardwareAccepts(const reference_player::ParsedCodec& parsed) {
   switch (parsed.codec) {
     case CodecId::kH264:
       return parsed.profile == -1 || parsed.profile == 66 ||
@@ -205,9 +205,10 @@ absl::StatusOr<DecodingCapability> DesktopCapabilityProvider::Evaluate(
       !request.hdr_format.empty() || stream.type() == StreamType::kText) {
     return unsupported;
   }
-  ParsedCodec parsed{.codec = stream.codec};
+  reference_player::ParsedCodec parsed{.codec = stream.codec};
   if (!stream.codec_string.empty()) {
-    const auto from_string = ParseCodecString(stream.codec_string);
+    const auto from_string =
+        reference_player::ParseCodecString(stream.codec_string);
     if (!from_string.has_value() || (stream.codec != CodecId::kUnknown &&
                                      stream.codec != from_string->codec)) {
       return unsupported;
@@ -256,19 +257,18 @@ absl::StatusOr<DecodingCapability> DesktopCapabilityProvider::Evaluate(
 
 absl::StatusOr<bool> DesktopCapabilityProvider::CanChangeType(
     const StreamConfig& from, const StreamConfig& to) const {
-  const bool h264_video = from.info.codec == CodecId::kH264 &&
-                          from.info.type() == StreamType::kVideo;
-  const bool aac_audio = from.info.codec == CodecId::kAac &&
-                         from.info.type() == StreamType::kAudio &&
-                         from.info.aac_framing == to.info.aac_framing &&
-                         !from.info.codec_config.empty() &&
-                         std::ranges::equal(from.info.codec_config.span(),
-                                            to.info.codec_config.span());
-  if ((!h264_video && !aac_audio) || from.info.track_id != to.info.track_id ||
-      from.info.codec != to.info.codec || from.info.type() != to.info.type() ||
+  if (from.info.track_id != to.info.track_id ||
+      from.info.type() != to.info.type() ||
       from.encryption_scheme != to.encryption_scheme ||
       from.output_mode != OutputMode::kTexture ||
       to.output_mode != OutputMode::kTexture) {
+    return false;
+  }
+  const auto* from_audio = std::get_if<AudioInfo>(&from.info.format);
+  const auto* to_audio = std::get_if<AudioInfo>(&to.info.format);
+  if (from_audio != nullptr && to_audio != nullptr &&
+      (from_audio->sample_rate != to_audio->sample_rate ||
+       from_audio->channel_count != to_audio->channel_count)) {
     return false;
   }
   CapabilityRequest request;

@@ -91,7 +91,8 @@ target_compile_definitions(umbra_player_unittests PRIVATE
   LUX_PROGRESSIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures")
 if(LUX_PORT STREQUAL "desktop")
   target_compile_definitions(umbra_player_unittests PRIVATE
-    LUX_PLAYER_DESKTOP_E2E=1)
+    LUX_PLAYER_DESKTOP_E2E=1
+    LUX_DECODE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/fixtures/decode")
 elseif(LUX_PORT STREQUAL "apple")
   target_compile_definitions(umbra_player_unittests PRIVATE
     LUX_PLAYER_APPLE_PORT=1)

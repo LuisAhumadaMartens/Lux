@@ -356,6 +356,32 @@ budgets:
     baseline: 82425
     baselined: "2026-12-23"
     limit: 164850
+  - id: bench-icon-atlas-build
+    title: Build the coverage atlas of the default icons at four pixels per unit
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:icon_atlas_benchmark:BuildDefaultIconAtlas/4
+    baseline: 668000
+    baselined: "2026-12-24"
+    limit: 4000000
+  - id: bench-icon-redraw-24-curve
+    title: Redraw a filled and stroked 24-curve icon part at four pixels per unit
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:icon_atlas_benchmark:RedrawMorphingPart/4
+    baseline: 231000
+    baselined: "2026-12-24"
+    limit: 500000
   - id: size-lux-cli-macos
     title: lux-cli executable, release preset, macOS arm64
     platform: desktop
@@ -491,11 +517,66 @@ budgets:
     platform: desktop
     device_class: reference-desktop-mac
     metric: gpu
-    unit: percent
-    status: pending
+    unit: permille
+    status: measured
     owner: LuisAhumadaMartens
     gate: device
-    reason: Needs a GPU counter capture on the dedicated device (D-31); none is automated yet.
+    source: gpu-use:playback_gpu_benchmark:PlaybackGpuUse/height:1080/iterations:10
+    baseline: 7
+    baselined: "2026-12-25"
+    limit: 14
+  - id: gpu-ambient-desktop-1080p
+    title: GPU time that ambient fill adds to a 60 Hz frame in a 1080p box, 95th percentile
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: gpu
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: gpu-time:ambient_gpu_benchmark:AmbientFillGpuTime/height:1080/iterations:5
+    baseline: 140000
+    baselined: "2026-12-24"
+    limit: 1700000
+  - id: gpu-ambient-desktop-2160p
+    title: GPU time that ambient fill adds to a 60 Hz frame in a 2160p box, 95th percentile
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: gpu
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: gpu-time:ambient_gpu_benchmark:AmbientFillGpuTime/height:2160/iterations:5
+    baseline: 530000
+    baselined: "2026-12-24"
+    limit: 1700000
+  - id: gpu-ambient-filter-desktop-1080p
+    title: GPU time that filtered ambient fill adds to a 60 Hz frame in a 1080p box, 95th percentile
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: gpu
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: gpu-time:ambient_gpu_benchmark:AmbientFilterGpuTime/height:1080/iterations:5
+    baseline: 300000
+    baselined: "2026-12-25"
+    limit: 1700000
+  - id: gpu-ambient-filter-desktop-2160p
+    title: GPU time that filtered ambient fill adds to a 60 Hz frame in a 2160p box, 95th percentile
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: gpu
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: gpu-time:ambient_gpu_benchmark:AmbientFilterGpuTime/height:2160/iterations:5
+    baseline: 570000
+    baselined: "2026-12-25"
+    limit: 1700000
   - id: memory-desktop-1080p60
     title: Steady-state resident memory while playing 1080p60
     platform: desktop
