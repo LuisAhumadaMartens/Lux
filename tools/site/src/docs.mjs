@@ -1,12 +1,14 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, posix, relative, sep } from 'node:path';
+import { join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sitePath } from './site.mjs';
 
-export const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
+const sourceRoot = fileURLToPath(new URL('../../../', import.meta.url));
+export const repositoryRoot = existsSync(join(sourceRoot, 'docs')) ? sourceRoot : resolve(process.cwd(), '../..');
 export const docsRoot = join(repositoryRoot, 'docs');
 export const excludedDocsDirectories = ['api'];
 export const excludedDocsFiles = ['adr/0000-template.md'];
+export const websiteDirectories = ['guides'];
 
 const sectionLabels = new Map([
   ['', 'Overview'],
@@ -33,12 +35,11 @@ export function pageId(docsPath) {
     segments.pop();
   }
   const id = segments.join('/').toLowerCase();
-  return id === '' ? 'index' : id;
+  return id === '' ? 'overview' : id;
 }
 
 export function pageRoute(docsPath, base) {
-  const id = pageId(docsPath);
-  return id === 'index' ? base : `${base}${id}/`;
+  return `${base}${pageId(docsPath)}/`;
 }
 
 function plainText(markdown) {
@@ -96,12 +97,19 @@ function sectionItems(directory) {
   ];
 }
 
+function websiteItems(directory) {
+  return listPages(directory).pages.map((docsPath) => ({
+    label: pageTitle(join(docsRoot, docsPath)),
+    link: pageRoute(docsPath, sitePath),
+  }));
+}
+
 function sectionGroup(directory) {
   const name = directory.split('/').at(-1);
   return {
     label: sectionLabels.get(directory) ?? name.charAt(0).toUpperCase() + name.slice(1).replaceAll('-', ' '),
     collapsed: collapsedSections.has(directory),
-    items: sectionItems(directory),
+    items: websiteDirectories.includes(directory) ? websiteItems(directory) : sectionItems(directory),
   };
 }
 
