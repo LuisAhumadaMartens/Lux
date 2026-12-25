@@ -33,6 +33,7 @@ void LogEncoding(const internal::SrtParseResult& parsed) {
 
 struct StoredTextCue : TextCue {
   bool is_subrip_sample = false;
+  std::optional<uint64_t> sample_key;
 };
 
 std::vector<StoredTextCue> ConvertCues(
@@ -302,7 +303,7 @@ double TextTrack::TextEncodingConfidence() const {
 }
 
 bool TextTrack::AddCue(TextCue cue) {
-  return impl_->AddCue(*this, {std::move(cue), false});
+  return impl_->AddCue(*this, {std::move(cue), false, std::nullopt});
 }
 
 bool TextTrack::Impl::AddCue(TextTrack& track, StoredTextCue cue) {
@@ -395,22 +396,32 @@ bool internal::TextTrackCueIdAllocator::Add(TextTrack& track, BitmapCue cue,
   return true;
 }
 
-bool internal::TextTrackCueIdAllocator::AddWithOrigin(TextTrack& track,
-                                                      TextCue cue,
-                                                      uint64_t* assigned_id,
-                                                      bool is_subrip_sample) {
+bool internal::TextTrackCueIdAllocator::AddWithOrigin(
+    TextTrack& track, TextCue cue, uint64_t* assigned_id, bool is_subrip_sample,
+    std::optional<uint64_t> sample_key) {
   const std::optional<uint64_t> id = AllocateCueId(track);
   if (!id.has_value()) {
     return false;
   }
   cue.id = *id;
-  if (!track.impl_->AddCue(track, {std::move(cue), is_subrip_sample})) {
+  if (!track.impl_->AddCue(track,
+                           {std::move(cue), is_subrip_sample, sample_key})) {
     return false;
   }
   if (assigned_id != nullptr) {
     *assigned_id = *id;
   }
   return true;
+}
+
+bool internal::TextTrackCueIdAllocator::AddKeyedSample(TextTrack& track,
+                                                       TextCue cue) {
+  const uint64_t key = cue.id;
+  if (std::ranges::find(track.impl_->text, key, &StoredTextCue::sample_key) !=
+      track.impl_->text.end()) {
+    return true;
+  }
+  return AddWithOrigin(track, std::move(cue), nullptr, false, key);
 }
 
 bool internal::TextTrackCueIdAllocator::AddSubRipSample(TextTrack& track,
