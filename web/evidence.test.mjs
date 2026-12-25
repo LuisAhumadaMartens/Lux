@@ -305,6 +305,124 @@ test("a frame composited before a seek keeps the ticket it was composited under"
   recorder.stop();
 });
 
+const presentedTickets = (recorder) => recorder
+  .lines()
+  .map((line) => JSON.parse(line))
+  .filter((record) => record.kind === "video_presented")
+  .map((record) => [record.pts_us, record.ticket]);
+
+test("a frame on screen when a seek is announced keeps the old ticket when its callback runs late", () => {
+  const video = new FakeVideo();
+  let shown = null;
+  const recorder = createEvidenceRecorder(video, {
+    now: clockAt([100, 105]),
+    readStamp: () => null,
+    readShownPts: () => shown,
+  });
+  video.present({ mediaTime: 8.52, expectedDisplayTime: 90, presentationTime: 90, presentedFrames: 13 });
+  shown = 8560000;
+  video.emit("seeking");
+  video.emit("seeked");
+  video.present({ mediaTime: 8.56, expectedDisplayTime: 120, presentationTime: 120, presentedFrames: 14 });
+  video.present({ mediaTime: 2.32, expectedDisplayTime: 130, presentationTime: 130, presentedFrames: 15 });
+  video.present({ mediaTime: 8.56, expectedDisplayTime: 140, presentationTime: 140, presentedFrames: 16 });
+  assert.deepEqual(presentedTickets(recorder), [[8520000, 1], [8560000, 1], [2320000, 2], [8560000, 2]]);
+  recorder.stop();
+});
+
+test("a frame that a callback already reported is not held back after a seek in place", () => {
+  const video = new FakeVideo();
+  const recorder = createEvidenceRecorder(video, {
+    now: () => 100,
+    readStamp: () => null,
+    readShownPts: () => 1000400,
+  });
+  video.present({ mediaTime: 1, expectedDisplayTime: 90, presentationTime: 90, presentedFrames: 25 });
+  video.emit("seeking");
+  video.present({ mediaTime: 1, expectedDisplayTime: 120, presentationTime: 120, presentedFrames: 26 });
+  assert.deepEqual(presentedTickets(recorder), [[1000000, 1], [1000000, 2]]);
+  recorder.stop();
+});
+
+test("only the first callback after a seek can be the frame shown before it", () => {
+  const video = new FakeVideo();
+  const recorder = createEvidenceRecorder(video, {
+    now: () => 100,
+    readStamp: () => null,
+    readShownPts: () => 8560000,
+  });
+  video.emit("seeking");
+  video.present({ mediaTime: 2.32, presentedFrames: 15 });
+  video.present({ mediaTime: 8.56, presentedFrames: 16 });
+  assert.deepEqual(presentedTickets(recorder), [[2320000, 2], [8560000, 2]]);
+  recorder.stop();
+});
+
+test("a frame shown before two seeks in a row is filed before both", () => {
+  const video = new FakeVideo();
+  let shown = 8560000;
+  const recorder = createEvidenceRecorder(video, {
+    now: clockAt([100, 100, 110, 110, 150, 150]),
+    readStamp: () => null,
+    readShownPts: () => shown,
+  });
+  video.emit("seeking");
+  video.emit("seeking");
+  video.present({ mediaTime: 8.56, expectedDisplayTime: 120, presentationTime: 120, presentedFrames: 14 });
+  shown = 4000000;
+  video.emit("seeking");
+  video.present({ mediaTime: 4, expectedDisplayTime: 160, presentationTime: 160, presentedFrames: 15 });
+  video.present({ mediaTime: 6, expectedDisplayTime: 170, presentationTime: 170, presentedFrames: 16 });
+  assert.deepEqual(presentedTickets(recorder), [[8560000, 1], [4000000, 3], [6000000, 4]]);
+  recorder.stop();
+});
+
+test("a skipped stamp read of the frame shown before a seek still uses up the rule", () => {
+  const video = new FakeVideo();
+  const reads = [staleFrame, null];
+  const recorder = createEvidenceRecorder(video, {
+    now: () => 100,
+    readStamp: () => reads.shift(),
+    readShownPts: () => 8560000,
+  });
+  video.emit("seeking");
+  video.present({ mediaTime: 8.56, presentedFrames: 14 });
+  video.present({ mediaTime: 8.56, presentedFrames: 15 });
+  assert.deepEqual(presentedTickets(recorder), [[8560000, 2]]);
+  recorder.stop();
+});
+
+test("the frame on screen is read through a video frame that is closed, and a failed read changes nothing", () => {
+  const original = globalThis.VideoFrame;
+  let closed = 0;
+  globalThis.VideoFrame = class {
+    constructor(source) {
+      if (source.shownPtsUs === undefined) {
+        throw new DOMException("no frame", "InvalidStateError");
+      }
+      this.timestamp = source.shownPtsUs;
+    }
+
+    close() {
+      closed += 1;
+    }
+  };
+  try {
+    const video = new FakeVideo();
+    const recorder = createEvidenceRecorder(video, { now: () => 100, readStamp: () => null });
+    video.emit("seeking");
+    video.present({ mediaTime: 8.56, presentedFrames: 14 });
+    video.shownPtsUs = 2320000;
+    video.emit("seeking");
+    video.present({ mediaTime: 2.32, presentedFrames: 15 });
+    assert.deepEqual(presentedTickets(recorder), [[8560000, 2], [2320000, 2]]);
+    assert.equal(closed, 1);
+    recorder.stop();
+  } finally {
+    globalThis.VideoFrame = original;
+  }
+});
+
 test("returns the header once and each record once", () => {
   const video = new FakeVideo();
   const recorder = createEvidenceRecorder(video, { now: () => 0, readStamp: () => null });
