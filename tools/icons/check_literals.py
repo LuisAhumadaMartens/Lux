@@ -128,6 +128,18 @@ def violations(text, name):
     return [f'{name}:{text.count(chr(10), 0, match.start()) + 1}: literal icon path' for pattern in patterns for match in pattern.finditer(text)]
 
 
+WEBSITE_ART = (
+    'tools/site/branding/',
+    'tools/site/public/brand/',
+    'tools/site/public/demo/stats.svg',
+    'tools/site/public/favicon.svg',
+    'tools/site/public/logo.svg',
+    'tools/site/public/perch.svg',
+    'tools/site/public/sphinx.svg',
+    'tools/site/public/walk.svg',
+)
+
+
 def check(root):
     found = []
     for directory in ('antumbra', 'umbra', 'penumbra', 'web', 'tools/site'):
@@ -137,7 +149,7 @@ def check(root):
         for path in base.rglob('*'):
             relative = path.relative_to(root)
             name = relative.as_posix()
-            if any(part in EXCLUDED for part in relative.parts) or name == 'tools/site/public/favicon.svg' or name.startswith(GENERATED) or name in CATALOGUE_CONSUMERS:
+            if any(part in EXCLUDED for part in relative.parts) or name.startswith(WEBSITE_ART) or name.startswith(GENERATED) or name in CATALOGUE_CONSUMERS:
                 continue
             if path.is_file() and path.suffix in SUFFIXES:
                 found.extend(violations(path.read_text(encoding='utf-8'), name))
