@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -25,6 +26,7 @@
 #include "penumbra/apple/capability_provider.h"
 #include "penumbra/apple/caption_preferences.h"
 #include "penumbra/apple/http_byte_stream_provider.h"
+#include "penumbra/apple/notification_observer.h"
 #include "penumbra/apple/sample_buffer_player.h"
 #include "penumbra/apple/sample_buffer_session.h"
 #include "penumbra/apple/system_platform_probe.h"
@@ -231,10 +233,17 @@ class ApplePort final : public Port {
                      std::shared_ptr<HttpTransport> transport)
       : options_(std::move(options)),
         transport_(std::move(transport)),
-        capabilities_(options_.probe),
+        capabilities_(
+            std::make_shared<AppleCapabilityProvider>(options_.probe)),
         http_provider_(std::make_shared<HttpByteStreamProvider>(transport_,
                                                                 options_.http)),
-        caption_preferences_(options_.caption_display) {}
+        caption_preferences_(options_.caption_display),
+        output_change_observer_(options_.output_change_observer_factory(
+            [capabilities = std::weak_ptr(capabilities_)] {
+              if (const auto live = capabilities.lock()) {
+                live->Invalidate();
+              }
+            })) {}
 
   absl::StatusOr<PortLimits> GetLimits() const override {
     const PortCallScope scope;
@@ -287,7 +296,7 @@ class ApplePort final : public Port {
   absl::StatusOr<DecodingCapability> QueryDecoding(
       const CapabilityRequest& request) const override {
     const PortCallScope scope;
-    auto answer = capabilities_.QueryDecoding(request);
+    auto answer = capabilities_->QueryDecoding(request);
     if (answer.ok() && answer->supported &&
         request.stream.type() == StreamType::kVideo) {
       answer->output_modes = OutputModes{.texture = false, .punch_out = true};
@@ -301,7 +310,7 @@ class ApplePort final : public Port {
     const PortCallScope scope;
     if (from.info.type() != StreamType::kVideo ||
         from.output_mode != OutputMode::kPunchOut) {
-      return capabilities_.CanChangeType(from, to);
+      return capabilities_->CanChangeType(from, to);
     }
     if (to.output_mode != OutputMode::kPunchOut ||
         from.info.track_id != to.info.track_id ||
@@ -313,7 +322,7 @@ class ApplePort final : public Port {
     CapabilityRequest request;
     request.stream = to.info;
     absl::StatusOr<DecodingCapability> capability =
-        capabilities_.QueryDecoding(request);
+        capabilities_->QueryDecoding(request);
     if (!capability.ok()) {
       return capability.status();
     }
@@ -483,13 +492,14 @@ class ApplePort final : public Port {
 
   ApplePortOptions options_;
   std::shared_ptr<HttpTransport> transport_;
-  AppleCapabilityProvider capabilities_;
+  std::shared_ptr<AppleCapabilityProvider> capabilities_;
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
   std::shared_ptr<ControlTaskRunner> control_runner_;
   std::weak_ptr<int> lease_;
   AppleCaptionPreferences caption_preferences_;
   VideoOutput video_output_;
   std::shared_ptr<MemoryPressureObserver> memory_pressure_observer_;
+  std::shared_ptr<void> output_change_observer_;
 };
 
 }
@@ -507,6 +517,12 @@ absl::StatusOr<std::unique_ptr<Port>> CreateApplePort(
   }
   if (!options.caption_display) {
     options.caption_display = MakeSystemCaptionDisplaySource();
+  }
+  if (!options.output_change_observer_factory) {
+    options.output_change_observer_factory =
+        [](std::function<void()> changed) -> std::shared_ptr<void> {
+      return NotificationObserver::CreateForOutputChanges(std::move(changed));
+    };
   }
   if (!options.url_player_provider) {
     options.url_player_provider = std::make_shared<AvPlayerUrlPlayerProvider>();
