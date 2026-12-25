@@ -1304,6 +1304,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
         self.assertEqual(cancel["run"], "python3 tools/ci/cancel_runs.py pull-request")
         self.assertEqual(cancel["env"]["HEAD_REF"], "${{ github.event.pull_request.head.ref }}")
         self.assertEqual(cancel["env"]["HEAD_SHA"], "${{ github.event.pull_request.head.sha }}")
+        self.assertEqual(cancel["env"]["CLOSED_AT"], "${{ github.event.pull_request.closed_at }}")
         self.assertNotIn("github.event.pull_request.head.ref", cancel["run"])
 
     def test_scheduled_runs_skip_commits_a_push_run_already_covers(self):
@@ -1902,6 +1903,10 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         self.assertIn("--protocol udp", udp["run"])
         self.assertEqual(udp["if"],
                          self.steps["Measure latency at the desktop HLS video sink"]["if"])
+        low_latency = self.steps["Measure latency at the desktop LL-HLS video sink"]["run"]
+        self.assertIn("$RUNNER_TEMP/live-acceptance/ll-hls-frame-latency", low_latency)
+        self.assertIn("--protocol ll-hls", low_latency)
+        self.assertIn("--ca-bundle", low_latency)
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")

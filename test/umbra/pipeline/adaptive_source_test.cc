@@ -15551,6 +15551,17 @@ TEST(AdaptiveSourceTest, DashWebmSegmentsAreDemuxedAsMatroska) {
   EXPECT_TRUE(played.ended);
 }
 
+TEST(AdaptiveSourceTest, DashWebmWithABareVp9CodecStringPlays) {
+  ContainerSegments webm = WebmVideoSegments(3);
+  webm.codecs = "vp9";
+  const DashContainerPlayback played = PlayDashContainers({webm});
+  ASSERT_FALSE(played.error.has_value());
+  ASSERT_TRUE(played.opened_video.has_value());
+  EXPECT_EQ(played.opened_video->codec, penumbra::CodecId::kVp9);
+  EXPECT_EQ(PresentationMicroseconds(played.video), HalfSecondSteps(12));
+  EXPECT_TRUE(played.ended);
+}
+
 TEST(AdaptiveSourceTest, DashPeriodChangingFromMp4ToWebmReplacesTheDemuxer) {
   const DashContainerPlayback played =
       PlayDashContainers({Mp4VideoSegments(), WebmVideoSegments(1)});
