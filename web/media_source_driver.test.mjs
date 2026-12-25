@@ -1220,7 +1220,9 @@ test("a seek the element clamped is assigned again when it reports seeked", asyn
   assert.equal(position, 5);
 });
 
-const seekingElement = (environment, { position = 69, seekable = [[0, 100]], starts = true } = {}) => {
+const seekingElement = (environment, {
+  position = 69, seekable = [[0, 100]], starts = true, announces = true,
+} = {}) => {
   const element = environment.element;
   const assignments = [];
   let current = position;
@@ -1236,7 +1238,9 @@ const seekingElement = (environment, { position = 69, seekable = [[0, 100]], sta
     set: (value) => {
       current = value;
       assignments.push(value);
-      if (starts) element.seeking = true;
+      if (!starts) return;
+      element.seeking = true;
+      if (announces) queueMicrotask(() => element.dispatchEvent(new Event("seeking")));
     },
   });
   return assignments;
@@ -1244,23 +1248,32 @@ const seekingElement = (environment, { position = 69, seekable = [[0, 100]], sta
 
 const removals = (buffer) => buffer.calls.filter(([name]) => name === "remove").length;
 
-test("reset seeks ahead of the removals when no buffer holds the destination", async () => {
+test("reset seeks ahead and empties the buffers once the element announces the seek", async () => {
   const environment = makeEnvironment();
   const source = opened(environment);
   source.durationValue = 100;
   const [video, audio] = source.buffers;
   video.ranges = [[60, 72]];
   audio.ranges = [[60, 71]];
-  const assignments = seekingElement(environment);
+  const assignments = seekingElement(environment, { announces: false });
   await tick();
   environment.events.length = 0;
   environment.controller.reset(2, 5);
   assert.deepEqual(assignments, []);
   await tick();
   assert.deepEqual(assignments, [5]);
+  assert.equal(removals(video), 0);
+  assert.equal(removals(audio), 0);
+  environment.element.dispatchEvent(new Event("pause"));
+  environment.element.dispatchEvent(new Event("timeupdate"));
+  await tick();
+  assert.equal(removals(video), 0);
+  assert.equal(removals(audio), 0);
+  environment.element.dispatchEvent(new Event("seeking"));
+  assert.equal(removals(video), 0);
+  await tick();
   assert.equal(removals(video), 1);
   assert.equal(removals(audio), 1);
-  environment.element.dispatchEvent(new Event("seeking"));
   const early = elementEvents(environment);
   assert.ok(early.length >= 1);
   assert.deepEqual(early.filter((snapshot) => snapshot.epoch === 2), []);
@@ -1400,6 +1413,96 @@ test("a reset replaced after it sought ahead is never stamped", async () => {
   const last = elementEvents(environment).at(-1);
   assert.equal(last.epoch, 3);
   assert.equal(last.currentTime, 62);
+});
+
+test("a reset replaced before the element announced its seek empties nothing of its own", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video, audio] = source.buffers;
+  video.ranges = [[60, 72]];
+  const assignments = seekingElement(environment, { announces: false });
+  await tick();
+  environment.events.length = 0;
+  environment.controller.reset(2, 5);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  assert.equal(removals(video), 0);
+  environment.controller.reset(3, 62);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  assert.equal(removals(video), 1);
+  assert.equal(removals(audio), 1);
+  environment.element.dispatchEvent(new Event("seeking"));
+  await tick();
+  assert.equal(removals(video), 1);
+  video.ranges = [];
+  await settleAll(source);
+  assert.deepEqual(assignments, [5, 62]);
+  assert.equal(removals(video), 1);
+  const epochs = new Set(elementEvents(environment).map((snapshot) => snapshot.epoch));
+  assert.equal(epochs.has(2), false);
+  assert.equal(elementEvents(environment).at(-1).epoch, 3);
+});
+
+test("a seek ahead that ends without being announced is assigned again after the removals", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video] = source.buffers;
+  video.ranges = [[60, 72]];
+  const assignments = seekingElement(environment, { announces: false });
+  environment.controller.reset(2, 5);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  assert.equal(removals(video), 0);
+  environment.element.seeking = false;
+  environment.element.dispatchEvent(new Event("timeupdate"));
+  await tick();
+  assert.equal(removals(video), 1);
+  video.ranges = [];
+  await settleAll(source);
+  assert.deepEqual(assignments, [5, 5]);
+  assert.equal(elementEvents(environment).at(-1).epoch, 2);
+});
+
+test("the snapshot timer notices a seek ahead that ended without any event", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video] = source.buffers;
+  video.ranges = [[60, 72]];
+  const assignments = seekingElement(environment, { announces: false });
+  environment.controller.reset(2, 5);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  environment.intervals[0].callback();
+  await tick();
+  assert.equal(removals(video), 0);
+  environment.element.seeking = false;
+  environment.intervals[0].callback();
+  await tick();
+  assert.equal(removals(video), 1);
+  video.ranges = [];
+  await settleAll(source);
+  assert.deepEqual(assignments, [5, 5]);
+});
+
+test("closing while a reset waits for the seek to be announced empties nothing", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video] = source.buffers;
+  video.ranges = [[60, 72]];
+  const assignments = seekingElement(environment, { announces: false });
+  environment.controller.reset(2, 5);
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  environment.controller.close();
+  environment.element.dispatchEvent(new Event("seeking"));
+  await tick();
+  assert.equal(removals(video), 0);
+  assert.deepEqual(assignments, [5]);
 });
 
 test("a seek ahead that the element does not start is assigned again after the removals", async () => {

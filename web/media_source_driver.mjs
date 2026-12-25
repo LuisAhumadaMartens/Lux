@@ -117,6 +117,7 @@ export class MediaSourceController {
   #epoch = 0;
   #reset = null;
   #pendingSeek = null;
+  #seekAnnounced = null;
   #timestampOffset = 0;
   #timer = null;
   #closed = false;
@@ -217,6 +218,7 @@ export class MediaSourceController {
 
   reset(epoch, position) {
     const reset = { epoch, position, types: new Map(this.#desiredTypes) };
+    this.#abandonSeekAhead();
     this.#reset = reset;
     this.#pendingSeek = null;
     this.#endRequested = false;
@@ -282,6 +284,7 @@ export class MediaSourceController {
       return;
     }
     this.#closed = true;
+    this.#abandonSeekAhead();
     this.#stopTimer();
     this.#resizeObserver?.disconnect();
     this.#resizeObserver = null;
@@ -643,12 +646,32 @@ export class MediaSourceController {
         start - bufferedMarginSeconds <= position && position <= end + bufferedMarginSeconds));
   }
 
-  #seekAheadOfRemoval(position) {
+  async #seekAheadOfRemoval(position) {
     if (!this.#seekableAt(position) || this.#bufferedNear(position)) {
       return false;
     }
     this.#element.currentTime = position;
-    return this.#element.seeking === true;
+    if (this.#element.seeking !== true) {
+      return false;
+    }
+    return new Promise((resolve) => {
+      this.#seekAnnounced = resolve;
+    });
+  }
+
+  #settleSeekAhead(event = null) {
+    const settle = this.#seekAnnounced;
+    if (settle === null) return;
+    const announced = event?.type === "seeking";
+    if (!announced && this.#element.seeking === true) return;
+    this.#seekAnnounced = null;
+    settle(announced);
+  }
+
+  #abandonSeekAhead() {
+    const settle = this.#seekAnnounced;
+    this.#seekAnnounced = null;
+    settle?.(false);
   }
 
   async #finishReset(reset) {
@@ -656,7 +679,8 @@ export class MediaSourceController {
     try {
       await Promise.all(tracks.map((track) => this.#drainTrack(track, reset)));
       if (!this.#isCurrentReset(reset)) return;
-      const moved = reset.position != null && this.#seekAheadOfRemoval(reset.position);
+      const moved = reset.position != null && await this.#seekAheadOfRemoval(reset.position);
+      if (!this.#isCurrentReset(reset)) return;
       await Promise.all(tracks.map((track) => this.#emptyTrack(track)));
       if (!this.#isCurrentReset(reset)) return;
       this.#settleTimeline();
@@ -838,6 +862,7 @@ export class MediaSourceController {
       return;
     }
     this.#emitSnapshot();
+    this.#settleSeekAhead(event);
     if (event.type === "seeked") this.#retrySeek();
   }
 
@@ -880,6 +905,7 @@ export class MediaSourceController {
       return;
     }
     this.#timer = this.#api.setInterval(() => {
+      this.#settleSeekAhead();
       if (!this.#element.paused && !this.#element.seeking) {
         this.#emitSnapshot();
       }
