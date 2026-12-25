@@ -5584,11 +5584,53 @@ TEST_F(TrackSwitchTest, ATruncatingPortNeverRecallsInsideTheGuard) {
 }
 
 TEST_F(TrackSwitchTest,
-       ATruncationThePortRefusesRecreatesThePlayerAndRefetches) {
+       ASpliceThePortsClockHasPassedMovesToTheNextAccessPoint) {
+  port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(200));
+  ToPlayingSwitchable();
+  Grant(kAudioTrack, 6);
+  SetMediaTime(300);
+  Fake()->FailNextTruncation(absl::OutOfRangeError("inside the guard"));
+  Fake()->FailNextTruncation(absl::OutOfRangeError("inside the guard"));
+  source_->pending_configuration[kAudioTrack] = AudioRate(44100);
+  ASSERT_TRUE(SelectAudio("a-es"));
+  EXPECT_EQ(port_.PlayersCreated(), 1);
+  EXPECT_TRUE(source_->seeks.empty());
+  ASSERT_EQ(Fake()->Truncations().size(), 1U);
+  EXPECT_EQ(Fake()->Truncations()[0].from, MediaTime::FromMilliseconds(700));
+  const size_t before = Fake()->Samples().size();
+  Grant(kAudioTrack, 3);
+  EXPECT_EQ(WrittenMs(kAudioTrack, before),
+            (std::vector<int64_t>{700, 800, 900}));
+  EXPECT_EQ(SampleRateOf(Written(kAudioTrack, before).front()), 44100);
+  EXPECT_FALSE(machine_->GetError().has_value());
+  EXPECT_TRUE(NoSwitchEvents(Pull()));
+}
+
+TEST_F(TrackSwitchTest, ARefusedSplicePastWhatThePortHoldsNeedsNoTruncation) {
   port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(200));
   ToPlayingSwitchable();
   SetMediaTime(300);
   Fake()->FailNextTruncation(absl::OutOfRangeError("inside the guard"));
+  source_->pending_configuration[kAudioTrack] = AudioRate(44100);
+  const size_t before = Fake()->Samples().size();
+  ASSERT_TRUE(SelectAudio("a-es"));
+  EXPECT_EQ(port_.PlayersCreated(), 1);
+  EXPECT_TRUE(source_->seeks.empty());
+  EXPECT_TRUE(Fake()->Truncations().empty());
+  Grant(kAudioTrack, 6);
+  const std::vector<int64_t> written = WrittenMs(kAudioTrack, before);
+  ASSERT_FALSE(written.empty());
+  EXPECT_EQ(written.front(), 600);
+  EXPECT_EQ(SampleRateOf(Written(kAudioTrack, before).front()), 44100);
+  EXPECT_FALSE(machine_->GetError().has_value());
+}
+
+TEST_F(TrackSwitchTest, ATruncationThatFailsRecreatesThePlayerAndRefetches) {
+  port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(200));
+  ToPlayingSwitchable();
+  SetMediaTime(300);
+  Fake()->FailNextTruncation(
+      absl::FailedPreconditionError("track has reported its end"));
   source_->pending_configuration[kAudioTrack] = AudioRate(44100);
   ASSERT_TRUE(SelectAudio("a-es"));
   ASSERT_EQ(port_.PlayersCreated(), 2);
