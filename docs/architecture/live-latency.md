@@ -135,7 +135,7 @@ can be checked against what the controller actually uses.
 
 ## Tests
 
-The live acceptance workflow measures per-frame latency for desktop HLS, UDP, and RTMP over loopback. Run the HLS
+The live acceptance workflow measures per-frame latency for desktop HLS, LL-HLS, UDP, and RTMP over loopback. Run the HLS
 and UDP measurements locally after building `lux-cli`.
 
 ```sh
@@ -149,6 +149,12 @@ The RTMP case runs on the hosted Linux runner with the pinned MediaMTX instance.
 AAC to its dedicated `live/frame-latency` path. The harness waits for the encoder to report output before opening
 that path in Lux and requires audio and video playback to continue without a stall after startup.
 
+The LL-HLS case also runs only on the hosted runner. FFmpeg publishes over RTMP to a second MediaMTX instance, which
+packages segments of at least 1 s with 200 ms parts and serves them over TLS, so that the transport can use HTTP/2.
+Lux plays with `live.low_latency.enabled` on and the rate band at 100%. The case fails if the reported target latency
+exceeds four seconds, two of the two-second segments the encoder produces, or if playback waits after it starts. This
+keeps a silent fall back to regular latency from passing as a low-latency measurement.
+
 The producer draws a frame ID in the existing complementary luma grid and records the host monotonic time
 immediately before sending the frame to FFmpeg. FFmpeg publishes a sliding HLS transport-stream playlist,
 a continuous MPEG transport stream over UDP, or an FLV stream over RTMP. Lux reads the stamp from the frame
@@ -161,7 +167,7 @@ frame ages and their median and maximum in separate directories for each protoco
 The check requires at least 240 measured frames, intact evidence, increasing frame IDs and timestamps, and
 ages between zero and 20 seconds. That range detects clock and correlation errors. The HLS origin keeps up to
 seven two-second segments, and its measurement uses a 100% rate band. The UDP observation runs for 24 seconds to allow
-for stream probing, buffering, and playback recovery. All three measurements use a shared host clock and end
+for stream probing, buffering, and playback recovery. All the measurements use a shared host clock and end
 at the software sink. Catch-up tolerance and physical display timing use separate experiments.
 
 `LiveCatchUpTest` in `test/umbra/pipeline/playback_state_machine_test.cc` covers the wiring. The controller tests live in
