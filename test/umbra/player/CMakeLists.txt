@@ -68,6 +68,7 @@ add_executable(umbra_player_unittests
   dash_text_loader_test.cc
   source_router_capabilities_test.cc
   source_router_elementary_test.cc
+  source_router_fallback_test.cc
   source_router_open_retry_test.cc
   source_router_test.cc
   text_track_test.cc
@@ -88,7 +89,8 @@ target_include_directories(umbra_player_unittests PRIVATE
 target_compile_definitions(umbra_player_unittests PRIVATE
   LUX_ROUTER_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/manifest/fixtures"
   LUX_ADAPTIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
-  LUX_PROGRESSIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures")
+  LUX_PROGRESSIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
+  LUX_FALLBACK_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/fixtures/fallback_demux")
 if(LUX_PORT STREQUAL "desktop")
   target_compile_definitions(umbra_player_unittests PRIVATE
     LUX_PLAYER_DESKTOP_E2E=1
