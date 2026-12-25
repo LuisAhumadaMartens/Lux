@@ -85,6 +85,19 @@ update would replace a pending refresh; the next tick retries. An MPD with
 plays past the segments known at the start, and the published edge never passes
 the end of the last segment in the index.
 
+The tick normally runs once per segment duration, counted from the load. A track
+with a positive `availabilityTimeOffset` would then learn of each segment up to
+one segment duration late, often after it is complete. For such a track the
+source also wakes 50 ms after the next segment becomes available, as
+`NextDashEarlyAvailability` computes it, so the request reaches a segment that is
+still being written. Tracks without an offset keep the once-per-segment tick.
+
+The early wake only makes the segment requestable. It does not publish the live
+timeline: the published edge still moves on the once-per-segment tick and on MPD
+refresh. The latency controller adds the time since the edge last moved to its
+estimate, so an edge that moved as soon as a segment opened would read as drift
+on a stream playing at its target and start a catch-up.
+
 `DashLiveStartPosition` uses `dash.live.start_delay_ms` when it is non-negative.
 Otherwise the source starts at the live position of the
 [live timeline](live-timeline.md), which also reads `ServiceDescription` and

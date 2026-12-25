@@ -131,6 +131,13 @@ jobs:
           python3 tools/live_acceptance/live_frame_latency.py "$lux_cli" \
             "$RUNNER_TEMP/live-acceptance/ll-hls-frame-latency" --protocol ll-hls \
             --ca-bundle "$RUNNER_TEMP/live-acceptance/servers/tls/server.crt"
+      - name: Measure latency at the desktop LL-DASH video sink
+        if: ${{ !cancelled() && steps.build-cli.outcome == 'success' }}
+        run: |
+          lux_cli=$(find build/debug -type f -name lux-cli -perm -u+x | head -n 1)
+          test -n "$lux_cli"
+          python3 tools/live_acceptance/live_frame_latency.py "$lux_cli" \
+            "$RUNNER_TEMP/live-acceptance/ll-dash-frame-latency" --protocol ll-dash
       - name: Upload live evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

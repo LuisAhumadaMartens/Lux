@@ -114,6 +114,8 @@
     ["getSetting", "<K extends LuxSettingKey>(key: K): LuxSettingValues[K]"],
     ["setSetting", "<K extends LuxSettingKey>(key: K, value: LuxSettingValues[K]): void"],
     ["setAppSetting", "<K extends LuxSettingKey>(key: K, value: LuxSettingValues[K]): void"],
-    ["resetUserSetting", "(key: LuxSettingKey): void"]
+    ["resetUserSetting", "(key: LuxSettingKey): void"],
+    ["registerTheme", "(bundle: ArrayBuffer | ArrayBufferView, options?: LuxThemeRegistrationOptions): LuxThemeReport"],
+    ["getThemeReport", "(): LuxThemeReport | null"]
   ]
 }

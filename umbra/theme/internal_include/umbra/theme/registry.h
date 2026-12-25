@@ -14,17 +14,10 @@
 #include "umbra/theme/feed.h"
 #include "umbra/theme/library.h"
 #include "umbra/theme/resolver.h"
+#include "umbra/theme/store.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
-
-struct RegistrationRequest {
-  std::string_view bundle;
-  std::string_view expected_digest;
-  bool require_signature = false;
-  bool allow_downgrade = false;
-  bool allow_publisher_change = false;
-};
 
 class ThemeRegistry {
  public:
@@ -35,7 +28,10 @@ class ThemeRegistry {
         crypto_(crypto) {}
 
   bool Register(const RegistrationRequest& request,
-                std::vector<Diagnostic>& diagnostics);
+                std::vector<Diagnostic>& diagnostics,
+                RegisteredTheme* registered = nullptr);
+
+  [[nodiscard]] bool Holds(std::string_view id) const;
 
   [[nodiscard]] std::vector<ThemeInfo> Themes() const;
 

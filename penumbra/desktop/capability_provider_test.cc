@@ -663,9 +663,11 @@ TEST(CodecStringTest, ParsesAudioFamilies) {
   ExpectParsed("mp4a.A5", CodecId::kAc3, -1, -1, 0);
   ExpectParsed("mp4a.A6", CodecId::kEac3, -1, -1, 0);
   ExpectParsed("opus", CodecId::kOpus, -1, -1, 0);
+  ExpectParsed("Opus", CodecId::kOpus, -1, -1, 0);
   ExpectParsed("ac-3", CodecId::kAc3, -1, -1, 0);
   ExpectParsed("ec-3", CodecId::kEac3, -1, -1, 0);
   ExpectParsed("flac", CodecId::kFlac, -1, -1, 0);
+  ExpectParsed("fLaC", CodecId::kFlac, -1, -1, 0);
   ExpectParsed("mp3", CodecId::kMp3, -1, -1, 0);
 }
 

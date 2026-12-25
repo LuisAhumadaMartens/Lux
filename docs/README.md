@@ -1,6 +1,6 @@
 # Documentation
 
-| Start here | |
+| Start here | Contents |
 |------------|---|
 | [Vision](vision.md) | Why Lux exists, goals and non-goals |
 | [Architecture overview](architecture/overview.md) | Umbra, Penumbra and Antumbra, and how a frame flows |

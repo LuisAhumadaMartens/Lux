@@ -70,6 +70,7 @@ class LuxMediaBindingsTest {
             assertEquals("fr", track.language)
             player.setTextTrackMode(index, LuxTextTrackMode.Showing)
             assertEquals(LuxTextTrackMode.Showing, player.textTracks[index].mode)
+            assertEquals(player.textTracks, player.tracks.value.text)
 
             val cue =
                 LuxTextCue(
