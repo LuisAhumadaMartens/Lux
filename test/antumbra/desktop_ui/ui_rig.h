@@ -28,10 +28,17 @@ namespace lux::desktop_ui::testing {
 inline constexpr std::int32_t kLogicalWidth = 480;
 inline constexpr std::int32_t kLogicalHeight = 300;
 
+inline umbra::ui::UiConfig DefaultThemeConfig() {
+  umbra::ui::UiConfig config;
+  config.progress_wake = umbra::ui::ProgressWake::kHover;
+  config.progress_knob = umbra::ui::ProgressKnob::kAwake;
+  return config;
+}
+
 struct RigOptions {
   float density = 1.0F;
   DesktopUiOptions ui;
-  umbra::ui::UiConfig config;
+  umbra::ui::UiConfig config = DefaultThemeConfig();
 };
 
 inline penumbra::desktop::testing::TestFrame MakeBackdrop() {

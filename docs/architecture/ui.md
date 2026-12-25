@@ -241,8 +241,8 @@ in `UiConfig::size`. In `fixed` mode the preferred ratio is `ui.size.aspect_rati
 
 In `dynamic` mode the state keeps a **latch** for the content item and another for the current ad.
 The `PictureChanged` event carries the picture's display size, sample aspect ratio, rotation and a period number.
-The driver sends it when the sampled geometry changes, and marks it `new_period` when the period number differs
-from the last one it sent.
+The driver sends it when the sampled geometry changes, or when an ad break has no picture latched yet, and marks
+it `new_period` when the period number differs from the last one it sent.
 
 - The latch is empty until the first usable picture. Before then the preferred ratio is `ui.size.aspect_ratio`
   and `latched` is false.
