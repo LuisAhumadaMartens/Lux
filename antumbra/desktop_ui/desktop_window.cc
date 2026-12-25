@@ -735,9 +735,8 @@ class DesktopWindow::Impl final
       if (const absl::Status applied =
               ui_->SetTheme(next.feed, ui_->Contexts());
           !applied.ok()) {
-        umbra::theme::Report(diagnostics, umbra::theme::Severity::kError,
-                             "theme.selection.render", "theme.json", "",
-                             std::string(applied.message()));
+        umbra::theme::ReportRenderFailure(diagnostics,
+                                          std::string(applied.message()));
         return false;
       }
     }
