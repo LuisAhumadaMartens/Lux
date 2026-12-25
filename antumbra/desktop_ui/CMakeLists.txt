@@ -36,6 +36,8 @@ add_library(antumbra_desktop_ui STATIC
   system_fallback.cc
   text_shaper.cc
   text_wrap.cc
+  theme_animator.cc
+  vector_pose.cc
   window_sizing.cc
   "${_font_source}")
 add_library(lux::desktop_ui ALIAS antumbra_desktop_ui)
