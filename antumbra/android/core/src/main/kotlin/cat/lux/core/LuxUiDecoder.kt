@@ -105,6 +105,8 @@ internal object LuxUiDecoder {
             rightToLeft = rightToLeft,
             controlBarRightToLeft = section["control_bar_rtl"] as Boolean? ?: rightToLeft,
             videoFit = section.named("video_fit", LuxUiVideoFit.entries) { it.wireName },
+            videoFillMode = section.named("video_fill_mode", LuxUiVideoFillMode.entries) { it.wireName },
+            videoFillColor = section.text("video_fill_color"),
         )
     }
 

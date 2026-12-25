@@ -167,6 +167,43 @@ TEST_F(StoreTest, ThemeLayerResolvesEachKeyInPrecedenceOrder) {
   EXPECT_EQ(store_.Get(desktop), "port");
 }
 
+constexpr std::string_view kThemeJson = R"({
+  "ui.controls.auto_hide_ms": 4500,
+  "ui.progress.knob": "never",
+  "ui.progress.preview": "none",
+  "ui.progress.rest": "line",
+  "ui.progress.segments": "chapters",
+  "ui.progress.wake": "hover",
+  "ui.surface.glass.enabled": true,
+  "ui.time.mode": "remaining",
+  "ui.time.toggle": ["remaining", "elapsed_total"],
+  "ui.video.fill.color": "#000000",
+  "ui.video.fill.mode": "solid"
+})";
+
+TEST_F(StoreTest, AThemeLayerIsReadFromJsonWithTypedValues) {
+  const absl::Status status = store_.ReplaceThemeJson(kThemeJson);
+  ASSERT_TRUE(status.ok()) << status;
+  EXPECT_EQ(store_.Get(kUiControlsAutoHideMs), absl::Milliseconds(4500));
+  EXPECT_EQ(store_.Get(kUiProgressRest), UiProgressRest::kLine);
+  EXPECT_TRUE(store_.Get(kUiSurfaceGlassEnabled));
+  EXPECT_EQ(store_.Get(kUiTimeToggle),
+            (std::vector<std::string>{"remaining", "elapsed_total"}));
+}
+
+TEST_F(StoreTest, AThemeLayerThatCannotBeReadChangesNothing) {
+  ASSERT_TRUE(store_.ReplaceThemeJson(kThemeJson).ok());
+  for (const std::string_view rejected :
+       {"[]", "{", R"({"ui.progress.rest": 1})",
+        R"({"ui.surface.glass.enabled": "true"})",
+        R"({"ui.controls.auto_hide_ms": "soon"})", R"({"ui.time.toggle": [1]})",
+        R"({"ui.absent": true})", R"({"ui.progress.rest": "line"})"}) {
+    EXPECT_TRUE(absl::IsInvalidArgument(store_.ReplaceThemeJson(rejected)))
+        << rejected;
+    EXPECT_EQ(store_.Get(kUiProgressRest), UiProgressRest::kLine) << rejected;
+  }
+}
+
 TEST_F(StoreTest, VideoFitFollowsTheThemeUntilAnIntegratorOrUserValueWins) {
   using Setting = Store::ThemeSetting;
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kContain);

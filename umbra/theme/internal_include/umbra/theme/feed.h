@@ -82,6 +82,8 @@ class ThemeFeed {
 
   [[nodiscard]] virtual const SectionBodies& Bodies() const = 0;
 
+  [[nodiscard]] virtual std::string_view Settings() const = 0;
+
   [[nodiscard]] virtual const ThemeColours& SrgbColours() const = 0;
 
   [[nodiscard]] virtual const ThemeAmbientFilters& AmbientFilters() const = 0;
