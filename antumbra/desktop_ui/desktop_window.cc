@@ -243,6 +243,9 @@ class DesktopWindow::Impl final
         player, umbra::ui::Layout::kDesktop, rtl,
         [this](umbra::ui::UiConfig updated) {
           updated.theme_layout = theme_.layout;
+          updated.animated_slots = driver_->Config().animated_slots;
+          updated.reduced_animation_slots =
+              driver_->Config().reduced_animation_slots;
           driver_->SetConfig(std::move(updated));
         });
     ShareTheme();
