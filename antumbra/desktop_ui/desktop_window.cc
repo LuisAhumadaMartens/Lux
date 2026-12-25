@@ -99,13 +99,6 @@ std::int64_t ToMicros(double seconds) {
 constexpr std::int64_t kMaxPresentLeadNs = 100'000'000;
 constexpr std::size_t kMaxCaptionBitmaps = 8;
 
-struct WindowSize {
-  int width = 0;
-  int height = 0;
-
-  friend bool operator==(const WindowSize&, const WindowSize&) = default;
-};
-
 class RefreshObserver final : public penumbra::desktop::PresenterObserver {
  public:
   explicit RefreshObserver(
@@ -768,8 +761,12 @@ class DesktopWindow::Impl final
             std::get_if<umbra::ui::RequestPresentation>(&effect)) {
       if (presentation->mode !=
           umbra::ui::PresentationMode::kPictureInPicture) {
-        RequestFullscreen(presentation->mode ==
-                          umbra::ui::PresentationMode::kFullscreen);
+        const bool fullscreen =
+            presentation->mode == umbra::ui::PresentationMode::kFullscreen;
+        if (fullscreen) {
+          RememberWindowedSize();
+        }
+        SDL_SetWindowFullscreen(window_->window->get(), fullscreen);
         return;
       }
     }
@@ -780,32 +777,40 @@ class DesktopWindow::Impl final
     }
   }
 
-  void RequestFullscreen(bool fullscreen) {
+  struct WindowedSize {
+    int width = 0;
+    int height = 0;
+  };
+
+  void RememberWindowedSize() {
     SDL_Window* const window = window_->window->get();
-    constexpr SDL_WindowFlags kNotWindowed =
-        SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED;
-    WindowSize size;
-    if (fullscreen && (SDL_GetWindowFlags(window) & kNotWindowed) == 0 &&
-        SDL_GetWindowSize(window, &size.width, &size.height)) {
-      windowed_size_ = size;
+    const SDL_WindowFlags flags = SDL_GetWindowFlags(window);
+    if ((flags & SDL_WINDOW_FULLSCREEN) != 0) {
+      return;
     }
-    SDL_SetWindowFullscreen(window, fullscreen);
+    WindowedSize size;
+    if ((flags & SDL_WINDOW_MAXIMIZED) != 0 ||
+        !SDL_GetWindowSize(window, &size.width, &size.height)) {
+      windowed_size_.reset();
+      return;
+    }
+    windowed_size_ = size;
   }
 
   void RestoreWindowedSize() {
-    const std::optional<WindowSize> wanted =
+    const std::optional<WindowedSize> size =
         std::exchange(windowed_size_, std::nullopt);
     SDL_Window* const window = window_->window->get();
-    WindowSize current;
-    if (!wanted ||
-        !SDL_GetWindowSize(window, &current.width, &current.height) ||
-        current == *wanted) {
+    if (!size || (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0) {
       return;
     }
-    if ((SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0) {
-      SDL_RestoreWindow(window);
+    WindowedSize current;
+    if (SDL_GetWindowSize(window, &current.width, &current.height) &&
+        current.width == size->width && current.height == size->height) {
+      return;
     }
-    SDL_SetWindowSize(window, wanted->width, wanted->height);
+    static_cast<void>(SDL_RestoreWindow(window));
+    static_cast<void>(SDL_SetWindowSize(window, size->width, size->height));
   }
 
   umbra::player::Player& player_;
@@ -831,12 +836,12 @@ class DesktopWindow::Impl final
   std::unique_ptr<DesktopUi> ui_;
   std::uint64_t ui_generation_ = 0;
   bool link_driven_ = false;
-  std::optional<WindowSize> windowed_size_;
   bool requested_continuous_ = false;
   std::optional<DrawnState> drawn_;
   std::uint64_t event_count_ = 0;
   std::uint64_t refresh_count_ = 0;
   std::bitset<std::variant_size_v<umbra::ui::Effect>> unhandled_logged_;
+  std::optional<WindowedSize> windowed_size_;
 };
 
 std::unique_ptr<DesktopWindow> DesktopWindow::Create(

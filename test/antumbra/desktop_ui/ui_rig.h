@@ -95,7 +95,7 @@ class UiGpuTest : public ::testing::TestWithParam<
   }
 
   static std::unique_ptr<penumbra::desktop::testing::OffscreenPresenter>
-  CreatePresenter(penumbra::desktop::testing::OffscreenOptions options) {
+  CreatePresenter(const penumbra::desktop::testing::OffscreenOptions& options) {
     auto presenter = penumbra::desktop::testing::CreateOffscreenPresenter(
         GetParam(), options);
     if (presenter == nullptr) {

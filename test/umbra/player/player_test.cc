@@ -75,6 +75,12 @@ constexpr bool kTlsPostQuantumApplies = true;
 constexpr bool kTlsPostQuantumApplies = false;
 #endif
 
+#if defined(__linux__) || defined(__APPLE__) || defined(__EMSCRIPTEN__)
+constexpr bool kReducedMotionSettingApplies = true;
+#else
+constexpr bool kReducedMotionSettingApplies = false;
+#endif
+
 class PlayerTest : public PlayerFixture {};
 
 TEST_F(PlayerTest, PostControlTaskRunsOnTheControlSequenceAfterItsDelay) {
@@ -404,6 +410,9 @@ TEST_F(PlayerTest, AnAmbientFillGivesWayToReducedDecoration) {
   EXPECT_EQ(Fake()->DisplayUpdates().back().fill.mode,
             penumbra::VideoFillMode::kAmbient);
 
+  if (!kReducedMotionSettingApplies) {
+    GTEST_SKIP() << "ui.motion.reduce applies on Linux, macOS and the web";
+  }
   Do([&] {
     ASSERT_FALSE(player_->settings()
                      .Set("ui.motion.reduce", std::string("always"))

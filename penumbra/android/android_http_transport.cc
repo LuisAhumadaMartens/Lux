@@ -1,7 +1,6 @@
 #include "penumbra/android/android_http_transport.h"
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>

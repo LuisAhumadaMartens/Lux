@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 #include "absl/strings/str_cat.h"
@@ -27,6 +28,10 @@ constexpr std::array<std::string_view, 3> kHintingTables = {"fpgm", "prep",
 constexpr uint16_t kRestrictedEmbedding = 0x0002;
 constexpr uint16_t kBitmapOnlyEmbedding = 0x0200;
 constexpr size_t kMessageBytes = 256;
+
+using VaListArgument =
+    std::conditional_t<std::is_array_v<std::va_list>,
+                       std::decay_t<std::va_list>, std::va_list&>;
 
 bool IsHintingTable(uint32_t tag) {
   return tag == OTS_TAG('f', 'p', 'g', 'm') ||
@@ -44,10 +49,10 @@ class Context : public ots::OTSContext {
     }
     std::array<char, kMessageBytes> buffer{};
     std::va_list arguments{};
-    va_start(arguments, format);
-    const int written =
-        std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
-    va_end(arguments);
+    va_start(static_cast<VaListArgument>(arguments), format);
+    const int written = std::vsnprintf(buffer.data(), buffer.size(), format,
+                                       static_cast<VaListArgument>(arguments));
+    va_end(static_cast<VaListArgument>(arguments));
     if (written >= 0) {
       message_ = buffer.data();
     }

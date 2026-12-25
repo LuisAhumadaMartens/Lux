@@ -845,11 +845,10 @@ jobs:
         with:
           node-version: 24.22.2
           package-manager-cache: false
-      - name: Set up the pinned JDK
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
-        with:
-          distribution: temurin
-          java-version: 21.0.13+9
+      - name: Select the runner's JDK 21
+        run: |
+          echo "JAVA_HOME=${JAVA_HOME_21_X64:?}" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
       - name: Install the pinned Kotlin compiler
         env:
           KOTLIN_VERSION: 2.4.21
@@ -1928,18 +1927,6 @@ jobs:
         run: cmake --preset windows-release
       - name: Build release
         run: cmake --build --preset windows-release
-      - name: Collect the lux-theme host tool
-        run: |
-          mkdir -p "$RUNNER_TEMP/lux-theme"
-          tool="$(find build/windows-release -type f -name lux-theme.exe | head -n 1)"
-          test -n "$tool"
-          cp "$tool" "$RUNNER_TEMP/lux-theme/"
-      - name: Upload the lux-theme host tool
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: lux-theme-windows-clang-cl
-          path: ${{ runner.temp }}/lux-theme
-          if-no-files-found: error
       - name: Test release
         run: ctest --preset windows-release --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
       - name: Summarize

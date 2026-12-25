@@ -1,7 +1,6 @@
 #include "umbra/theme/theme_fonts.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -65,7 +64,7 @@ std::optional<CodepointRange> ParseRange(std::string_view text) {
     return std::nullopt;
   }
   text.remove_prefix(2);
-  const size_t dash = text.find('-');
+  const auto dash = text.find('-');
   const std::optional<uint32_t> first = ParseHexBound(text.substr(0, dash));
   const std::optional<uint32_t> last =
       dash == std::string_view::npos ? first
