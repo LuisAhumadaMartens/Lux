@@ -1166,7 +1166,8 @@ class OverlayQuads final : public OverlaySource {
                         .batches = batches_,
                         .atlas_updates = updates_,
                         .image_updates = {},
-                        .released_images = {}};
+                        .released_images = {},
+                        .glass = {}};
   }
 
  private:

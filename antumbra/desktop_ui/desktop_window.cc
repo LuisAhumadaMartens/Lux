@@ -678,6 +678,10 @@ class DesktopWindow::Impl final
     ReportSystemMotion(*driver_, preference, system_reduced);
     pressure_.Report(*driver_,
                      umbra::player::internal::ReadPlaybackPressure(player_));
+    ui_->SetGlassSurfaces(
+        snapshot.Get(umbra::settings::kUiSurfaceGlassEnabled) &&
+        !driver_->State().environment.low_memory &&
+        !umbra::player::internal::ShowsProtectedContent(player_));
   }
 
   void PresentFrame(std::int64_t lead_us) {

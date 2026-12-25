@@ -1,6 +1,7 @@
 #ifndef PENUMBRA_DESKTOP_VIDEO_OVERLAY_FRAME_H_
 #define PENUMBRA_DESKTOP_VIDEO_OVERLAY_FRAME_H_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -8,6 +9,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/desktop/video/video_geometry.h"
+#include "penumbra/interface/port_types.h"
 
 namespace penumbra::desktop {
 
@@ -62,12 +64,23 @@ struct OverlayImageUpdate {
   std::span<const uint8_t> rgba;
 };
 
+inline constexpr size_t kMaxOverlayGlass = 8;
+
+struct OverlayGlass {
+  PixelRect box;
+  VideoFilterStack filter = {};
+  std::array<float, 4> tint = {};
+  std::array<float, 4> fallback = {};
+  float opacity = 1.0F;
+};
+
 struct OverlayFrame {
   std::span<const OverlayVertex> vertices;
   std::span<const OverlayBatch> batches;
   std::span<const OverlayAtlasUpdate> atlas_updates;
   std::span<const OverlayImageUpdate> image_updates;
   std::span<const uint64_t> released_images;
+  std::span<const OverlayGlass> glass;
 };
 
 struct OverlayTargetInfo {

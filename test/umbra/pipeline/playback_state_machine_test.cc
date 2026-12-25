@@ -1138,6 +1138,39 @@ TEST_F(MachineTest, EncryptedSamplesAreDecryptedBeforeTheyReachThePort) {
   EXPECT_FALSE(machine_->GetError().has_value());
 }
 
+TEST_F(MachineTest, ALoadStaysProtectedFromItsFirstEncryptedSample) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  const auto deliver = [this](std::int64_t pts, bool encrypted) {
+    Do([this, pts, encrypted] {
+      std::vector<penumbra::EncodedSample> samples;
+      samples.push_back(EncryptedVideoSample(pts, 1));
+      if (!encrypted) {
+        samples.back().encryption.reset();
+      }
+      source_->sink->OnSamples(source_->seek_ticket, kVideoTrack,
+                               std::move(samples));
+    });
+    Grant(kVideoTrack, 1);
+  };
+  Do([this] {
+    machine_->SetSampleDecryptor([](penumbra::EncodedSample& sample) {
+      sample.encryption.reset();
+      return absl::OkStatus();
+    });
+  });
+  deliver(0, false);
+  EXPECT_FALSE(machine_->HoldsProtectedSamples());
+  deliver(100, true);
+  EXPECT_TRUE(machine_->HoldsProtectedSamples());
+  deliver(200, false);
+  EXPECT_TRUE(machine_->HoldsProtectedSamples());
+  Load();
+  EXPECT_FALSE(machine_->HoldsProtectedSamples());
+}
+
 TEST_F(MachineTest, KeyGateHoldsEncryptedSamplesUntilTheKeyArrives) {
   Create();
   Load();

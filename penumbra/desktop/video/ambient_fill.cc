@@ -141,6 +141,10 @@ AmbientFill::AmbientFill(AmbientFillOptions options)
   }
 }
 
+AmbientConditions AmbientFill::Conditions() const {
+  return options_.conditions();
+}
+
 AmbientPlan AmbientFill::Advance(const AmbientPresentation& presentation) {
   if (presentation.source != source_) {
     Discard();

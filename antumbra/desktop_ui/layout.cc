@@ -327,7 +327,7 @@ struct RowPlan {
 
 struct RegionPlan {
   std::vector<RowPlan> rows;
-  bool surface = false;
+  std::string surface;
 };
 
 float Total(const std::vector<Element>& elements, float gap) {
@@ -534,7 +534,7 @@ class Packer {
       if (region.name != name) {
         continue;
       }
-      plan.surface = !region.surface.empty();
+      plan.surface = region.surface;
       for (const umbra::ui::LayoutRowView& row : region.rows) {
         if (HoldsContent(row)) {
           plan.rows.push_back(PlanRow(row));
@@ -591,9 +591,9 @@ class Packer {
 
   void AddSurface(const RegionPlan& region, const Rect& area,
                   std::string_view name) {
-    if (region.surface && !area.Empty()) {
-      layout_.surfaces.push_back(area);
-      layout_.surface_regions.push_back(name);
+    if (!region.surface.empty() && !area.Empty()) {
+      layout_.surfaces.push_back(
+          SurfaceArea{.area = area, .surface = region.surface, .region = name});
     }
   }
 
@@ -624,10 +624,10 @@ class Packer {
     AddSurface(centre, centre_area, "centre");
     AddSurface(bottom, Rect{0, bottom_y, width, bottom_height}, "bottom");
     AddSurface(edge, Rect{0, height - edge_height, width, edge_height}, "edge");
-    if (view_model_->modes.ad_active && !bottom.surface && !edge.surface &&
-        !layout_.band.Empty()) {
-      layout_.surfaces.push_back(layout_.band);
-      layout_.surface_regions.emplace_back("bottom");
+    if (view_model_->modes.ad_active && bottom.surface.empty() &&
+        edge.surface.empty() && !layout_.band.Empty()) {
+      layout_.surfaces.push_back(
+          SurfaceArea{.area = layout_.band, .surface = {}, .region = "bottom"});
     }
     for (const Rect& area : {top_area, centre_area}) {
       if (!area.Empty()) {

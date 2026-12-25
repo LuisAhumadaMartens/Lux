@@ -3,6 +3,9 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
 #include <ratio>
 #include <string>
 #include <variant>
@@ -99,6 +102,42 @@ class Reader {
 
 }
 
+namespace {
+
+Rgba ColourOr(const std::optional<umbra::theme::Rgba>& colour,
+              const Rgba& otherwise) {
+  if (!colour.has_value()) {
+    return otherwise;
+  }
+  return Rgba{
+      static_cast<float>(colour->red), static_cast<float>(colour->green),
+      static_cast<float>(colour->blue), static_cast<float>(colour->alpha)};
+}
+
+std::map<std::string, SurfaceStyle, std::less<>> SurfaceStylesOf(
+    const umbra::theme::SurfaceSet& set, const Style& style) {
+  std::map<std::string, SurfaceStyle, std::less<>> surfaces;
+  for (const auto& [name, surface] : set.surfaces) {
+    SurfaceStyle painted;
+    painted.kind = surface.kind;
+    painted.colour = ColourOr(surface.colour, style.scrim);
+    painted.tint = ColourOr(surface.tint, Rgba{});
+    painted.fallback = ColourOr(surface.fallback, painted.colour);
+    const auto filter = set.filters.find(surface.filter);
+    if (filter != set.filters.end()) {
+      painted.filter = filter->second.filter;
+      if (filter->second.blur_radius_px.has_value()) {
+        painted.blur_radius =
+            static_cast<float>(*filter->second.blur_radius_px);
+      }
+    }
+    surfaces.emplace(name, painted);
+  }
+  return surfaces;
+}
+
+}
+
 Style StyleOf(const umbra::theme::TokenMap& tokens) {
   const Reader read(tokens);
   Style style;
@@ -155,7 +194,15 @@ absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed) {
   if (!tokens.ok()) {
     return tokens.status();
   }
-  return StyleOf(*tokens);
+  const absl::StatusOr<umbra::theme::SurfaceSet> surfaces =
+      umbra::theme::DecodeSurfacesSection(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kSurfaces)));
+  if (!surfaces.ok()) {
+    return surfaces.status();
+  }
+  Style style = StyleOf(*tokens);
+  style.surfaces = SurfaceStylesOf(*surfaces, style);
+  return style;
 }
 
 }

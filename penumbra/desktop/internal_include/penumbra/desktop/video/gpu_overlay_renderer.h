@@ -48,7 +48,8 @@ class GpuOverlayRenderer {
             float sdr_white_level);
 
   absl::Status PrepareBackdrop(SDL_GPUCommandBuffer* commands,
-                               SDL_GPUTextureFormat target_format);
+                               SDL_GPUTextureFormat target_format,
+                               bool constant_opacity = true);
   void DrawBackdrop(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
                     SDL_GPUTexture* texture, const PixelRect& box,
                     float opacity, PixelSize target, HdrOutput output,

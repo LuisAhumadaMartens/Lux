@@ -538,7 +538,8 @@ absl::Status GpuOverlayRenderer::EnsureBackdropQuad(
 }
 
 absl::Status GpuOverlayRenderer::PrepareBackdrop(
-    SDL_GPUCommandBuffer* commands, SDL_GPUTextureFormat target_format) {
+    SDL_GPUCommandBuffer* commands, SDL_GPUTextureFormat target_format,
+    bool constant_opacity) {
   backdrop_pipeline_ = nullptr;
   if (absl::Status status = EnsureShadersAndSampler(); !status.ok()) {
     return status;
@@ -547,7 +548,7 @@ absl::Status GpuOverlayRenderer::PrepareBackdrop(
     return status;
   }
   const absl::StatusOr<SDL_GPUGraphicsPipeline*> pipeline =
-      PipelineFor(target_format, true);
+      PipelineFor(target_format, constant_opacity);
   if (!pipeline.ok()) {
     return pipeline.status();
   }
