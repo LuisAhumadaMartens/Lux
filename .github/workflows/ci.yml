@@ -490,6 +490,17 @@ jobs:
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
         run: node scripts/video-fill.browser.test.mjs
+      - name: Test the ambient fill in Chromium and WebKit
+        if: env.WASM_CONFORMANCE == 'true'
+        working-directory: src/tools/site
+        run: |
+          status=0
+          for browser in chromium webkit; do
+            echo "::group::Ambient fill in $browser"
+            LUX_BROWSER="$browser" node --test scripts/ambient-fill.browser.test.mjs || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
       - name: Test the player element against the golden UI scenarios in headless Chromium
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
