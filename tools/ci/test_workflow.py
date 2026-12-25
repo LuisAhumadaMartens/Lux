@@ -1907,6 +1907,11 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         self.assertIn("$RUNNER_TEMP/live-acceptance/ll-hls-frame-latency", low_latency)
         self.assertIn("--protocol ll-hls", low_latency)
         self.assertIn("--ca-bundle", low_latency)
+        dash = self.steps["Measure latency at the desktop LL-DASH video sink"]
+        self.assertIn("$RUNNER_TEMP/live-acceptance/ll-dash-frame-latency", dash["run"])
+        self.assertIn("--protocol ll-dash", dash["run"])
+        self.assertEqual(dash["if"],
+                         self.steps["Measure latency at the desktop HLS video sink"]["if"])
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")
