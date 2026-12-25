@@ -12,6 +12,7 @@ inline constexpr int kIconCellPadding = 4;
 inline constexpr int kIconGridUnits = 24;
 inline constexpr int kIconSupersample = 2;
 inline constexpr int kIconMaxDensity = 4;
+inline constexpr int kAnimationCells = 16;
 
 inline constexpr int kGlyphAtlasSize = 1024;
 inline constexpr int kGlyphPadding = 1;

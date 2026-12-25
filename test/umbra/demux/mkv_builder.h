@@ -33,6 +33,7 @@ struct MkvBlockSpec {
   std::optional<uint64_t> duration;
   bool reference = false;
   std::optional<int64_t> discard_padding;
+  std::optional<Bytes> additions;
 };
 
 struct MkvClusterSpec {
@@ -75,6 +76,8 @@ struct MkvTrackSpec {
   Bytes codec_private;
   Bytes colour;
   std::string language;
+  std::string codec_id;
+  std::optional<uint64_t> track_type;
 };
 
 struct MkvFileSpec {

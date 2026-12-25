@@ -141,6 +141,7 @@ def fetch_failure(server, content, creative, beacons, impressions, unplayed, ada
 def main(test_binary, fixture_dir, adaptive_dir):
     content = "abr_baseline_160x90.mp4"
     creative = "progressive_faststart.mp4"
+    square_creative = "colour_sdr_bt709.mp4"
     beacons = ("skip", "pause", "resume", "complete", "click", "error-401", "error-403", "error-405")
     played = ("progressive_faststart.mp4", "hls-fmp4.m3u8", "dash.mpd")
     impressions = [f"started-{path}-lux-test-1" for path in played]
@@ -150,7 +151,7 @@ def main(test_binary, fixture_dir, adaptive_dir):
                 "dash-init-1.mp4", "dash-1-1.m4s", "dash-1-2.m4s", "dash-1-3.m4s")
     with tempfile.TemporaryDirectory(prefix="lux-vast-") as temp:
         root = pathlib.Path(temp)
-        for media in (content, creative):
+        for media in (content, creative, square_creative):
             shutil.copyfile(pathlib.Path(fixture_dir) / media, root / media)
         for name in adaptive:
             shutil.copyfile(pathlib.Path(adaptive_dir) / name, root / name)
