@@ -271,9 +271,20 @@ load policy sets its own window.
 
 Sample timestamps use the selected track's timeline mapping. The active period,
 which scopes automatic rendition selection, follows the video stream. Recovery
-alternatives and manual audio selection use the period that owns the stream in
-question, so an audio failure never picks an alternative from the period that
-video is still playing.
+alternatives use the period that owns the stream in question, so an audio
+failure never picks an alternative from the period that video is still playing.
+
+The published track list belongs to one period, and a stream can be in another:
+ahead of it while the other stream catches up, or behind it after a track
+restart returns it. A manual selection then looks the identifier up in the
+listed period first. The stream takes that track's counterpart in its own
+period, matched as at a period transition, and a restart or transition that
+reaches the listed period again uses the chosen track itself. A later period
+that lacks the chosen language or representation therefore plays its usual
+fallback. An identifier that the listed period does not have is looked up in the
+period that owns the stream. While a stream is away from the listed period, the
+selected track identifier and the `enabled` and `selected` flags keep naming the
+listed track that the stream left or that was chosen.
 
 The end-of-stream notification is withheld until no later period carries the
 stream. A dynamic presentation withholds it until a refresh supplies the next
