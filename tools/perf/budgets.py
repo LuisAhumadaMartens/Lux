@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "conformance"))
 
 import instruction_count
+import live_start
 import playback_profile
 import rebuffer
 import seek_latency
@@ -51,13 +52,17 @@ SOURCE_KINDS = {
     "js-heap": 1,
     "report": 1,
     "first-frame": 2,
+    "live-first-frame": 1,
     "playback-profile": 2,
     "seek-latency": 2,
     "rebuffer": 2,
+    "gpu-time": 2,
 }
+GPU_TIME_COUNTER = "added_gpu_ns"
 START_MODES = ("cold", "warm")
 CLI_EXECUTABLE = "antumbra/apps/lux-cli/lux-cli"
 WARM_RUNS = 5
+FIRST_FRAME_TIMEOUT_S = 60
 PROFILE_RUNS = 3
 ARTIFACTS = ("wasm", "mjs")
 ENCODINGS = ("raw", "gzip", "brotli")
@@ -150,6 +155,9 @@ def check_measured(entry, label, root, problems):
     if kind in ("artifact-size", "install-size") and (
             gate, entry.get("metric"), entry.get("unit")) != ("ci", "package-size", "bytes"):
         problems.append(f"{label}: {kind} needs a ci package-size budget in bytes")
+    if kind == "gpu-time" and (gate, entry.get("metric"), entry.get("unit")) != (
+            "device", "gpu", "ns"):
+        problems.append(f"{label}: gpu-time budgets are device gpu budgets in ns")
     if kind == "callgrind" and (gate, entry.get("metric"), entry.get("unit")) != (
             "ci", "parser-instructions", "count"):
         problems.append(f"{label}: callgrind budgets are ci parser-instructions budgets in count")
@@ -160,6 +168,12 @@ def check_measured(entry, label, root, problems):
             problems.append(f"{label}: first-frame fixture {parts[1]!r} does not exist")
         if gate != "device" or entry.get("unit") != "ms" or entry.get("metric") != "ttff":
             problems.append(f"{label}: first-frame budgets are ttff budgets in ms on the device gate")
+    if kind == "live-first-frame" and parts is not None:
+        if parts[0] not in START_MODES:
+            problems.append(f"{label}: live-first-frame takes cold or warm")
+        if gate != "device" or entry.get("unit") != "ms" or entry.get("metric") != "ttff":
+            problems.append(f"{label}: live-first-frame budgets are ttff budgets in ms on the "
+                            f"device gate")
     if kind == "playback-profile" and parts is not None:
         profile, measure = parts
         if profile not in playback_profile.PROFILES or measure not in playback_profile.MEASURES:
@@ -326,27 +340,48 @@ def median_cpu_ns(document_json):
     return {name: statistics.median(values) for name, values in samples.items()}
 
 
+def run_benchmark(build_dir, executable, names, options=()):
+    pattern = "^(" + "|".join(re.escape(name) for name in sorted(names)) + ")$"
+    with tempfile.TemporaryDirectory() as scratch:
+        output = Path(scratch) / "result.json"
+        result = subprocess.run(
+            [str(find_executable(build_dir, executable)),
+             f"--benchmark_filter={pattern}", *options,
+             f"--benchmark_out={output}", "--benchmark_out_format=json"],
+            capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            raise BudgetError(f"{executable} failed: {result.stderr.strip()[-400:]}")
+        return json.loads(output.read_text(encoding="utf-8"))
+
+
 def collect_benchmarks(document, build_dir, repetitions=DEFAULT_REPETITIONS,
                        min_time=DEFAULT_MIN_TIME):
     values = {}
     for executable, wanted in sorted(benchmark_requests(document).items()):
-        pattern = "^(" + "|".join(re.escape(name) for name in sorted(wanted)) + ")$"
-        with tempfile.TemporaryDirectory() as scratch:
-            output = Path(scratch) / "result.json"
-            result = subprocess.run(
-                [str(find_executable(build_dir, executable)),
-                 f"--benchmark_filter={pattern}",
-                 f"--benchmark_repetitions={repetitions}",
-                 f"--benchmark_min_time={min_time}",
-                 f"--benchmark_out={output}", "--benchmark_out_format=json"],
-                capture_output=True, text=True, check=False)
-            if result.returncode != 0:
-                raise BudgetError(f"{executable} failed: {result.stderr.strip()[-400:]}")
-            medians = median_cpu_ns(json.loads(output.read_text(encoding="utf-8")))
+        medians = median_cpu_ns(run_benchmark(
+            build_dir, executable, wanted,
+            (f"--benchmark_repetitions={repetitions}", f"--benchmark_min_time={min_time}")))
         for name, entry in wanted.items():
             if name not in medians:
                 raise BudgetError(f"{executable} did not report {name!r}")
             values[entry["id"]] = round(medians[name])
+    return values
+
+
+def collect_gpu_time(document, build_dir):
+    values = {}
+    for executable, wanted in sorted(benchmark_requests(document, "gpu-time").items()):
+        runs = {}
+        for run in run_benchmark(build_dir, executable, wanted).get("benchmarks", []):
+            if run.get("error_occurred"):
+                raise BudgetError(
+                    f"{executable}: {run.get('name')}: {run.get('error_message')}")
+            runs[run.get("name")] = run
+        for name, entry in wanted.items():
+            added = runs.get(name, {}).get(GPU_TIME_COUNTER)
+            if added is None:
+                raise BudgetError(f"{executable} did not report {GPU_TIME_COUNTER} for {name!r}")
+            values[entry["id"]] = max(1, round(added))
     return values
 
 
@@ -399,14 +434,18 @@ def time_to_first_frame_ns(evidence_path):
     raise BudgetError(f"{evidence_path}: no video_presented record after loadstart")
 
 
-def run_first_frame(executable, fixture):
+def run_first_frame(executable, source, options=()):
     with tempfile.TemporaryDirectory() as scratch:
         evidence = Path(scratch) / "evidence.jsonl"
-        result = subprocess.run(
-            [str(executable), "--headless", "--evidence", str(evidence), str(fixture)],
-            capture_output=True, text=True, check=False)
+        try:
+            result = subprocess.run(
+                [str(executable), "--headless", "--evidence", str(evidence), *options, str(source)],
+                capture_output=True, text=True, check=False, timeout=FIRST_FRAME_TIMEOUT_S)
+        except subprocess.TimeoutExpired as error:
+            raise BudgetError(f"lux-cli did not finish {source} within "
+                              f"{FIRST_FRAME_TIMEOUT_S} s") from error
         if result.returncode != 0:
-            raise BudgetError(f"lux-cli failed on {fixture}: {result.stderr.strip()[-400:]}")
+            raise BudgetError(f"lux-cli failed on {source}: {result.stderr.strip()[-400:]}")
         return time_to_first_frame_ns(evidence)
 
 
@@ -414,21 +453,57 @@ def to_milliseconds(nanoseconds):
     return max(1, round(nanoseconds / 1e6))
 
 
+def start_values(wanted, samples):
+    values = {}
+    if "cold" in wanted:
+        values[wanted["cold"]["id"]] = to_milliseconds(samples[0])
+    if "warm" in wanted:
+        values[wanted["warm"]["id"]] = to_milliseconds(statistics.median(samples[1:]))
+    return values
+
+
+def cli_executable(build_dir):
+    executable = Path(build_dir) / CLI_EXECUTABLE
+    if not executable.is_file():
+        raise BudgetError(f"{executable} does not exist")
+    return executable
+
+
 def collect_first_frame(document, build_dir, root=ROOT, warm_runs=WARM_RUNS):
     values = {}
     requests = first_frame_requests(document)
     if not requests:
         return values
-    executable = Path(build_dir) / CLI_EXECUTABLE
-    if not executable.is_file():
-        raise BudgetError(f"{executable} does not exist")
+    executable = cli_executable(build_dir)
     for fixture, wanted in sorted(requests.items()):
         samples = [run_first_frame(executable, root / fixture) for _ in range(1 + warm_runs)]
-        if "cold" in wanted:
-            values[wanted["cold"]["id"]] = to_milliseconds(samples[0])
-        if "warm" in wanted:
-            values[wanted["warm"]["id"]] = to_milliseconds(statistics.median(samples[1:]))
+        values.update(start_values(wanted, samples))
     return values
+
+
+def live_first_frame_requests(document):
+    requests = {}
+    for entry in document["budgets"]:
+        if entry["status"] != "measured":
+            continue
+        kind, parts = split_source(entry["source"])
+        if kind == "live-first-frame":
+            requests[parts[0]] = entry
+    return requests
+
+
+def collect_live_first_frame(document, build_dir, warm_runs=WARM_RUNS, origin=live_start.origin):
+    wanted = live_first_frame_requests(document)
+    if not wanted:
+        return {}
+    executable = cli_executable(build_dir)
+    try:
+        with tempfile.TemporaryDirectory() as scratch, origin() as url:
+            options = ("--scenario", str(live_start.write_scenario(scratch)))
+            samples = [run_first_frame(executable, url, options) for _ in range(1 + warm_runs)]
+    except live_start.LiveStartError as error:
+        raise BudgetError(str(error)) from error
+    return start_values(wanted, samples)
 
 
 def profile_requests(document):
@@ -575,10 +650,14 @@ def command_collect(arguments):
     if arguments.kind in ("benchmarks", "all"):
         values.update(collect_benchmarks(document, arguments.build_dir, arguments.repetitions,
                                          arguments.min_time))
+    if arguments.kind in ("gpu-time", "all"):
+        values.update(collect_gpu_time(document, arguments.build_dir))
     if arguments.kind in ("sizes", "all"):
         values.update(collect_file_sizes(document, arguments.build_dir))
     if arguments.kind in ("first-frame", "all"):
         values.update(collect_first_frame(document, arguments.build_dir))
+    if arguments.kind in ("live-first-frame", "all"):
+        values.update(collect_live_first_frame(document, arguments.build_dir))
     if arguments.kind in ("playback-profile", "all"):
         values.update(collect_playback_profiles(document, arguments.build_dir,
                                                 arguments.fixture_dir, arguments.profile_runs))
@@ -671,7 +750,8 @@ def build_parser():
     commands.add_parser("validate").set_defaults(handler=command_validate)
     collect = commands.add_parser("collect")
     collect.add_argument("kind", choices=("benchmarks", "instructions", "sizes", "first-frame",
-                                         "playback-profile", "seek-latency", "rebuffer", "all"))
+                                         "live-first-frame", "playback-profile", "seek-latency",
+                                         "rebuffer", "gpu-time", "all"))
     collect.add_argument("--build-dir", required=True)
     collect.add_argument("--output", required=True)
     collect.add_argument("--repetitions", type=int, default=DEFAULT_REPETITIONS)

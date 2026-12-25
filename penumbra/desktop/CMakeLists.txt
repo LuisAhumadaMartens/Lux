@@ -24,6 +24,7 @@ add_library(penumbra_desktop STATIC
   desktop.cc
   video/presentation_timing.cc
   audio/audio_renderer.cc
+  audio/paced_audio_sink.cc
   stderr_log_sink.cc
   video/ambient_fill.cc
   video/color_conversion.cc
