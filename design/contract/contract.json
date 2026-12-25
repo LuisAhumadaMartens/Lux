@@ -497,6 +497,16 @@
       "role": "graphic"
     },
     {
+      "foreground": "player.focus.ring",
+      "background": "color.surface.base",
+      "role": "graphic"
+    },
+    {
+      "foreground": "player.focus.ring",
+      "background": "color.surface.elevated",
+      "role": "graphic"
+    },
+    {
       "foreground": "player.button.foreground",
       "background": "player.button.background",
       "role": "text"
