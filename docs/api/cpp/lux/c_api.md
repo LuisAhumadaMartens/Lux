@@ -1309,7 +1309,8 @@ The provider draws its own Skip control.
 The bundle may replace a registered bundle of the same identifier that has a higher version.
 
 \def LUX_THEME_REGISTRATION_ALLOW_PUBLISHER_CHANGE
-The bundle may replace a theme of another publisher, which includes every theme that the build embeds.
+The bundle may replace a theme that the build embeds. Bundles are not signed yet, so one registered bundle may replace
+another of the same identifier without this flag.
 
 \def LUX_UI_PRESENTATION_INLINE
 Inline presentation mode.
@@ -2165,9 +2166,10 @@ needs a `LUX_THEME_REGISTRATION_*` flag to replace a higher version or a theme o
 set to `required` every bundle is refused, because signatures are not verified yet.
 
 `registered` receives 1 when the player now holds the bundle and 0 when it was refused, which changes nothing.
-`lux_theme_read_report` gives the reasons. The setting `ui.theme.id` selects a registered theme by its identifier, before
-or after `lux_ui_create`. When the player's UI already selects that identifier, the UI draws the bundle before the call
-returns and its next frame carries the changed theme sections.
+`lux_theme_read_report` gives the reasons. The setting `ui.theme.id` selects a registered theme by its identifier,
+before or after `lux_ui_create`. When the player's UI already selects that identifier, the UI selects the bundle before
+the call returns and, if that selection succeeds, its next frame carries the changed theme sections. The `applied` and
+`diagnostics` members of the report say whether it did.
 
 Returns `LUX_STATUS_OK` when the bundle was examined, whether or not it was registered. Returns
 `LUX_STATUS_INVALID_ARGUMENT` for a null or short structure, an unknown flag, a null or empty bundle, a null digest with
@@ -2181,8 +2183,9 @@ Reads the report of the player's latest theme registration or selection as JSON.
 
 A selection happens in `lux_ui_create` and whenever `ui.theme.id`, `ui.theme.options` or `ui.theme.signature` changes
 while the player has a UI. The report is an object with `operation` (`registration` or `selection`), `applied` (whether
-the UI now draws the theme), `id` and `diagnostics`, an array of objects with `severity`, `rule`, `file`, `member` and
-`message`. A registration adds `registered` and `version`. A selection that fails keeps the previous theme.
+this operation attached the theme to the UI), `id` and `diagnostics`, an array of objects with `severity`, `rule`,
+`file`, `member` and `message`. A registration adds `registered` and `version`. A selection that fails keeps the
+previous theme.
 
 `json_size` holds the capacity on entry and receives the number of bytes of the report, which is zero before the first
 registration or selection. The text is not null-terminated. Returns `LUX_STATUS_BUFFER_TOO_SMALL` when the capacity is

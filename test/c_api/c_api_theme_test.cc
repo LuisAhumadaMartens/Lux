@@ -668,6 +668,24 @@ TEST_F(CApiThemeTest, RequiringASignatureReturnsToTheThemeOfTheBuild) {
   EXPECT_EQ(ThemeOf(ui), kDusk);
 }
 
+TEST_F(CApiThemeTest,
+       ARequiredSignatureDropsAnUnsignedThemeWhenTheOptionsFail) {
+  ASSERT_TRUE(Register(Bundle(kDusk, "1.0.0"))) << ReportText();
+  Select(kDusk);
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  Set("ui.theme.options", "invalid");
+  Take(ui);
+  ASSERT_EQ(BoolOf(Report().Find("applied")), false) << ReportText();
+  ASSERT_EQ(ThemeOf(ui), kDusk);
+
+  Set("ui.theme.signature", "required");
+
+  Take(ui);
+  EXPECT_EQ(ThemeOf(ui), kClassic);
+  EXPECT_EQ(BoolOf(Report().Find("applied")), true) << ReportText();
+}
+
 TEST_F(CApiThemeTest, ARequiredSignatureDrawsTheBuildsThemeUnderAReplacedId) {
   const lux_ui_handle ui = CreateUi();
   ReportLightScheme(ui);

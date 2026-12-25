@@ -61,9 +61,10 @@ explicit change of publisher. The signature of #1771 joins the end of the struct
   `theme.registry.unavailable`, so a binding can return the reason and not only a status. A build without the UI module
   returns `LUX_STATUS_UNSUPPORTED` and has no report.
 - The signature policy is the player's `ui.theme.signature` at the time of the call.
-- A registration changes a UI only when its settings select the registered `id`. The UI then takes the bundle at once,
+- A registration changes a UI only when its settings select the registered `id`. The UI then selects the bundle at once,
   which also covers a selection that failed earlier because the `id` was not registered yet. A theme author therefore
-  sees each saved bundle without touching a setting.
+  sees each saved bundle without touching a setting. That selection can still fail, for example on a malformed option
+  entry, so `applied` and `diagnostics` say whether the bundle is drawn.
 
 ### The report
 
@@ -75,7 +76,7 @@ canonical JSON, with the buffer rule of `lux_ui_read_section`.
 | `operation` | `registration` or `selection` |
 | `registered` | Registration only: whether the player holds the bundle |
 | `version` | Registration only: the version of the bundle, when it was read |
-| `applied` | Whether the UI now draws the theme named by `id` |
+| `applied` | Whether this operation attached the theme named by `id` to the UI |
 | `id` | The identifier of the bundle or of the selected theme |
 | `diagnostics` | Every diagnostic, each with `severity`, `rule`, `file`, `member` and `message` |
 
@@ -94,7 +95,8 @@ together and reach the renderer in its next frame. The pipeline is not involved.
   switcher needs.
 - With `ui.theme.signature` set to `required`, registration is refused until signatures are verified, and a selection
   sees only the themes of the build. When the policy becomes `required` while the UI draws a registered theme, the UI
-  returns to the build's theme of that `id`, or to the build's default theme.
+  returns to the build's theme of that `id`, or to the build's default theme, without the options of the settings when
+  they do not apply to it.
 
 ### One store for every renderer
 

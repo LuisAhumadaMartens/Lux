@@ -486,11 +486,14 @@ resolved theme beside the view model. The sections follow the six view model sec
 `THEME_SURFACES` (10). Fonts join them as a later number once the engine checks bundled faces, and that is an addition
 like these.
 
-`lux_ui_create` opens the theme before it returns: the embedded theme that `ui.theme.id` names, or the build's first
-theme when the setting is empty, with the entries of `ui.theme.options` ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md),
-"One resolver"). The build [compiled](compiled-and-runtime-themes.md) the theme, so the call parses no theme. It fails with `LUX_STATUS_INVALID_ARGUMENT` when the build does not embed that theme, so a UI always
-has a theme and every theme section has a version of at least one. `LUX_THEMES` fixes the embedded set at build time
-([embedding themes](theme-bundle.md#embedding-themes-in-the-build)).
+`lux_ui_create` opens the theme before it returns: the theme that `ui.theme.id` names, or the build's first theme when
+the setting is empty, with the entries of `ui.theme.options`
+([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md), "One resolver"). The
+build [compiled](compiled-and-runtime-themes.md) its embedded themes, so the call parses none of them. A build with
+`LUX_THEME_RUNTIME_LOADER` also accepts a theme registered with the player. The call fails with
+`LUX_STATUS_INVALID_ARGUMENT` when no theme of the player has that identifier, so a UI always has a theme and every
+theme section has a version of at least one. `LUX_THEMES` fixes the embedded set at build time ([embedding
+themes](theme-bundle.md#embedding-themes-in-the-build)).
 
 ### Version negotiation
 
@@ -549,12 +552,13 @@ continues.
 A selection that fails keeps the previous theme: an identifier that no theme has, a malformed option entry, a
 contrast error for the options and contexts in use, or no layout for a UI that draws layouts.
 
-`lux_theme_register` adds a `.lux` bundle to the themes of the player, with the rules of
-[the theme registry](compiled-and-runtime-themes.md#the-theme-registry). It exists in every build. One without
+`lux_theme_register` adds a `.lux` bundle to the themes of the player, with the rules of [the theme
+registry](compiled-and-runtime-themes.md#the-theme-registry). It exists in every build. One without
 `LUX_THEME_RUNTIME_LOADER` registers nothing: the call writes a report with the rule `theme.registry.unavailable` and
 returns `LUX_STATUS_UNSUPPORTED`. The themes belong to the player, so a bundle can be registered before the UI is
-created. A bundle whose `id` the settings select is drawn at once. On the web, `LuxPlayer.registerTheme` passes the
-bytes of a bundle and returns the parsed report, and `LuxPlayer.getThemeReport` reads the latest one.
+created. A UI whose settings select the `id` of the bundle selects it at once, and the report says whether that
+succeeded. On the web, `LuxPlayer.registerTheme` passes the bytes of a bundle and returns the parsed report, and
+`LuxPlayer.getThemeReport` reads the latest one.
 
 `lux_theme_read_report` returns canonical JSON for the latest registration or selection of the player, including the
 selection that `lux_ui_create` makes:
@@ -564,13 +568,13 @@ selection that `lux_ui_create` makes:
 | `operation` | `registration` or `selection` |
 | `registered` | Registration only: whether the player holds the bundle |
 | `version` | Registration only: the version of the bundle, empty when it was not read |
-| `applied` | Whether the UI now draws the theme named by `id` |
+| `applied` | Whether this operation attached the theme named by `id` to the UI |
 | `id` | The identifier of the bundle or of the selected theme |
 | `diagnostics` | An array of objects with `severity` (`error` or `warning`), `rule`, `file`, `member` and `message` |
 
 With `ui.theme.signature` set to `required`, a registration is refused and a selection sees only the themes of the
 build. Setting it while the UI draws a registered theme returns the UI to the build's theme of that `id`, or to the
-build's default theme.
+build's default theme, without the entries of `ui.theme.options` when they do not apply to it.
 
 ### `theme_palette`
 
