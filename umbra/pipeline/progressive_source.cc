@@ -597,6 +597,7 @@ class ProgressiveSource::Impl final
       return;
     }
     sample_end_ = std::max(sample_end_, end);
+    run_end_ = std::max(run_end_, end);
   }
 
   void AnnounceEndDuration() {
@@ -609,7 +610,13 @@ class ProgressiveSource::Impl final
           std::max(duration, penumbra::MediaTime::FromMicroseconds(
                                  seek_map_->Duration().InMicroseconds()));
     }
-    if (duration <= penumbra::MediaTime::Zero()) {
+    if (duration > penumbra::MediaTime::Zero()) {
+      AnnounceDuration(duration);
+    }
+  }
+
+  void AnnounceDuration(penumbra::MediaTime duration) {
+    if (sink_ == nullptr) {
       return;
     }
     duration_announced_ = true;
@@ -668,7 +675,7 @@ class ProgressiveSource::Impl final
         return;
       }
       if (!step.ok()) {
-        Fail(step.status());
+        StepFailed(step.status());
         return;
       }
       if (scan_.has_value() && scan_->complete) {
@@ -707,7 +714,34 @@ class ProgressiveSource::Impl final
     });
   }
 
+  [[nodiscard]] bool ResourceEndsShort(const absl::Status& status) const {
+    if (status.code() != absl::StatusCode::kDataLoss || !opened_ ||
+        sample_end_ <= penumbra::MediaTime::Zero() || !input_end_.has_value()) {
+      return false;
+    }
+    const std::optional<uint64_t> size = data_source_->Info().size;
+    return !size.has_value() || *input_end_ >= *size;
+  }
+
+  void StepFailed(const absl::Status& status) {
+    if (!ResourceEndsShort(status)) {
+      Fail(status);
+      return;
+    }
+    if (!short_reported_ && !scan_.has_value() && sink_ != nullptr) {
+      short_reported_ = true;
+      base::ErrorDetail detail = ErrorFor(status);
+      detail.severity = base::ErrorSeverity::kDegraded;
+      sink_->OnSourceError(std::move(detail));
+    }
+    if (!scan_.has_value() && run_end_ > penumbra::MediaTime::Zero()) {
+      AnnounceDuration(run_end_);
+    }
+    End();
+  }
+
   void Read(uint64_t offset, size_t size) {
+    input_end_.reset();
     const std::weak_ptr<Impl> weak = shared_from_this();
     read_ = reader_->Read(offset, size, [weak, offset](auto result) {
       if (const auto self = weak.lock()) {
@@ -720,6 +754,7 @@ class ProgressiveSource::Impl final
           return;
         }
         if (result->empty()) {
+          self->input_end_ = offset;
           self->demuxer_->EndOfInput();
         } else {
           const absl::Status status = self->demuxer_->Append(offset, *result);
@@ -812,6 +847,7 @@ class ProgressiveSource::Impl final
       return false;
     }
     ended_ = false;
+    run_end_ = penumbra::MediaTime::Zero();
     samples_.clear();
     grants_.clear();
     eos_sent_.clear();
@@ -1013,7 +1049,10 @@ class ProgressiveSource::Impl final
   bool opened_ = false;
   bool ended_ = false;
   bool duration_announced_ = false;
+  bool short_reported_ = false;
+  std::optional<uint64_t> input_end_;
   penumbra::MediaTime sample_end_ = penumbra::MediaTime::Zero();
+  penumbra::MediaTime run_end_ = penumbra::MediaTime::Zero();
   bool closed_ = false;
   std::shared_ptr<ProgressiveTextObserver> text_observer_;
   std::shared_ptr<const penumbra::CapabilityProvider> capabilities_;

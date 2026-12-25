@@ -2638,5 +2638,31 @@ TEST(HlsOpenSegmentTest, ARefreshKeepsThePartsOfSegmentsItNoLongerDetails) {
   EXPECT_TRUE((*later)->OpenSegment()->segment.hls_parts.empty());
 }
 
+TEST(HlsParserTest, ANetworkPlaylistCannotNameALocalFile) {
+  const std::array<std::string_view, 6> playlists = {
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nfile:///private/a.ts\n",
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+      "#EXT-X-KEY:METHOD=AES-128,URI=\"FILE:///private/key\"\n"
+      "#EXTINF:4,\na.ts\n",
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+      "#EXT-X-MAP:URI=\"file:///private/init.mp4\"\n#EXTINF:4,\na.m4s\n",
+      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\n"
+      "file:///private/index.m3u8\n",
+      "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"n\","
+      "URI=\"file:///private/audio.m3u8\"\n"
+      "#EXT-X-STREAM-INF:BANDWIDTH=1000,AUDIO=\"a\"\nvideo.m3u8\n",
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+      "#EXT-X-DEFINE:NAME=\"s\",VALUE=\"file\"\n"
+      "#EXTINF:4,\n{$s}:///private/a.ts\n"};
+  for (const std::string_view playlist : playlists) {
+    HlsParserOptions options;
+    options.base_uri = "https://cdn.example/show/index.m3u8";
+    EXPECT_FALSE(ParseHlsPlaylist(playlist, options).ok()) << playlist;
+    options.base_uri = "file:///show/index.m3u8";
+    const auto local = ParseHlsPlaylist(playlist, options);
+    EXPECT_TRUE(local.ok()) << local.status() << playlist;
+  }
+}
+
 }
 }
