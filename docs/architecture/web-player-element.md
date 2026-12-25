@@ -152,9 +152,10 @@ picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-an
 - The `ui.video.fill.filter` stack is applied in the working image: first a `blur` with `radius_percent`, then every
   other operation in list order in one final pass, with the rules of the
   [port contract](port-contract.md#filter-stacks). The vignette and the noise are measured on the working image, and the
-  noise is a tile the element uploads once. A tint from a wider palette is converted to sRGB and clipped. A stack with a
-  registered effect draws its built-in fallback. A stack that is missing from the theme, has a blur in pixels or after
-  another operation, or holds an unknown operation draws the fill colour.
+  noise is a tile the element uploads once. A tint from a wider palette is converted to sRGB and clipped. A stack that
+  names an effect draws the effect when the page [registered](#registered-video-effects) it, and its built-in fallback
+  otherwise. A stack that is missing from the theme, has a blur in pixels or after another operation, or holds an
+  unknown operation draws the fill colour, and that applies to the fallback of an effect as well.
 - A new stack filters the last sample again and cross-fades to it, also while the picture is paused.
 
 The fill colour shows instead, from the next presentation and with every sample discarded, when any of these holds:
@@ -168,6 +169,86 @@ The fill colour shows instead, from the next presentation and with every sample 
 
 A failed sample, such as a cross-origin picture, keeps the load solid. So does a dropped frame while the copy runs.
 Frames dropped within a second of the start, a seek or a change of page visibility are not counted.
+
+### Registered video effects
+
+**Stability: experimental.** The interface may change in any release.
+
+A theme can name an effect in a filter stack, `{"op": "effect", "name": ..., "parameters": {...}, "fallback": [...]}`.
+The theme never carries the code. The page registers it with the element, as
+[ADR-0083](../adr/0083-register-native-effects-as-one-pass-descriptions-and-choose-the-fallback-in-the-renderer.md)
+decides:
+
+```js
+const check = element.registerVideoEffect({
+  name: "com.example.effect.wash",
+  blurPercent: 6,
+  passes: [{ fragment: washSource }],
+  parameters: [{ name: "strength", default: 0.5 }, { name: "warmth" }],
+});
+```
+
+| Field | Meaning |
+|-------|---------|
+| `name` | The name themes use: three to eight lower-case segments joined by full stops, at most 128 characters |
+| `blurPercent` | The blur the element runs before the pass, from 0 to 25 per cent of the shorter side of the box. The default is 0 |
+| `passes` | The final passes, each with a WebGL 2 `fragment` source. The budget is exactly one |
+| `parameters` | Up to sixteen named numbers in the order of the slots the pass reads. A `default` is 0 when left out |
+
+`registerVideoEffect` returns the registration check. Each element keeps its own effects, and the call works before
+and after the element is connected. Registering while a stack that names the effect is showing its fallback filters
+the last sample again and cross-fades to the effect.
+
+| Check | Meaning |
+|-------|---------|
+| `"registered"` | The element keeps a copy of the description |
+| `"name"` | The name does not follow the grammar |
+| `"parameters"` | There are more than sixteen, a name repeats or does not follow the theme format's name grammar, or a default is not a finite number |
+| `"blur"` | `blurPercent` is not a number from 0 to 25 |
+| `"passes"` | There is not exactly one pass with a source. A description with two passes asks for more than the budget |
+| `"duplicate"` | The element already has an effect with this name |
+
+Only `"registered"` registers the effect. The checks are made in the order of the table, and the first that fails is
+returned.
+
+The pass is a fragment program for GLSL ES 3.00, drawn once over the whole working image:
+
+```glsl
+#version 300 es
+precision highp float;
+uniform sampler2D image;
+uniform vec4 extent;
+uniform vec4 parameters[4];
+in vec2 position;
+out vec4 colour;
+
+void main() {
+  float strength = parameters[0].x;
+  float warmth = parameters[0].y;
+  vec3 picture = texture(image, position).rgb;
+  vec3 washed = mix(picture, vec3(dot(picture, vec3(0.213, 0.715, 0.072))), strength);
+  colour = vec4(washed + vec3(warmth, 0.0, -warmth) * 0.1, 1.0);
+}
+```
+
+- `image` is the working image after the blur of the description, or the sampled picture when `blurPercent` is 0. It
+  has linear filtering and clamped edges. The fallback's blur is not applied.
+- `position` runs from 0 to 1 across `image`, and `(0, 0)` is the top-left corner of the picture. `gl_FragCoord` counts
+  the same way: its first row is the top.
+- `extent` holds the working width and height, then the width and height of the box in backing pixels.
+- `parameters` holds the sixteen numbers in the order of the description: the first is `parameters[0].x` and the
+  sixteenth is `parameters[3].w`. A parameter the theme leaves out has its default.
+- The element writes red, green and blue and keeps alpha at 1, whatever the pass writes to it. The result is opaque
+  and in the standard range.
+
+The element draws the effect when the stack names a registered effect, the description declares every parameter the
+theme passes, and the pass compiled and linked. Otherwise it draws the stack's fallback, exactly as if the stack held
+only those operations. A theme that passes a number the effect does not declare therefore gets the fallback. The
+element compiles a pass the first time a stack needs it, and again after a restored context. The conditions that show
+the fill colour come first and are unchanged.
+
+A glass surface whose stack names an effect draws the fallback, because its backdrop is the browser's
+`backdrop-filter`, which a WebGL program cannot join.
 
 ## Fonts and the time display
 
@@ -420,13 +501,17 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   the statistics overlay and its public getters.
 - `web/ambient_fill.test.mjs` (CTest `web_ambient_fill_test`) covers the working size and blur radius, the reading of
   a filter stack, the sampling and fading schedule, every fallback condition and a protected load between clear ones,
-  with a fake clock and a fake renderer.
+  with a fake clock and a fake renderer. It also covers every registration check of a video effect, the choice
+  between an effect and its fallback, and an effect registered after the theme.
 - `tools/site/scripts/ambient-fill.browser.test.mjs` draws the fill with real WebGL over both outputs under
   `default-src 'self'` and reads the composited pixels, in Chromium and WebKit in CI. `LUX_BROWSER` selects the engine.
   It runs the colour pass against `test/fixtures/video_filter_vectors.json`, and it draws the letterbox of every
   operation against `test/fixtures/video_filter_parity.json`, which the desktop presenters are held to as well
   (`AmbientFilterParityTest`). The box in that file equals the working image, so the vignette and the noise land on the
-  same pixels in both.
+  same pixels in both. For registered effects it reads the letterbox with the effect registered, unregistered,
+  registered with two passes, passed an undeclared parameter, with a pass that does not compile, registered late and
+  after a restored context, and it checks the orientation, the blur, the extent, the sixteen numbers and the opaque
+  result of the pass.
 - `web/presentation.test.mjs` (CTest `web_presentation_test`) drives `PresentationController` against a fake document,
   frame and video: mode selection, scroll lock and restore, the orientation lock for each value and for phones and
   other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  AMBIENT_FRAME_EVENT, AMBIENT_NOISE_TILE, AMBIENT_SETTLE_MS, AmbientFill, AmbientRenderer, AmbientSchedule,
-  ambientBlurRadius, ambientCrop, ambientExposed, ambientFilterStack, ambientNoiseTile, ambientWorkingSize,
+  AMBIENT_FRAME_EVENT, AMBIENT_MAX_EFFECT_PARAMETERS, AMBIENT_NOISE_TILE, AMBIENT_SETTLE_MS, AmbientFill,
+  AmbientRenderer, AmbientSchedule, VideoEffectRegistry,
+  ambientBlurRadius, ambientCrop, ambientEffectPlan, ambientExposed, ambientFilterStack, ambientNoiseTile,
+  ambientWorkingSize, checkVideoEffect,
 } from "./ambient_fill.mjs";
 
 const landscape = { width: 1920, height: 1080 };
@@ -59,14 +61,14 @@ test("a stack is one leading percentage blur and up to eight operations, and no 
     colourless: { operations: [{ op: "tint", amount: 1 }] },
     long: { operations: Array.from({ length: 9 }, () => ({ op: "opacity", amount: 1 })) },
   };
-  const none = { blur: 0, operations: [] };
+  const none = { blur: 0, operations: [], effect: null };
   assert.deepEqual(ambientFilterStack("", filters), none);
   assert.deepEqual(ambientFilterStack(undefined, undefined), none);
   assert.deepEqual(ambientFilterStack("empty", filters), none);
-  assert.deepEqual(ambientFilterStack("soft", filters), { blur: 8, operations: [] });
-  assert.deepEqual(ambientFilterStack("wide", filters), { blur: 25, operations: [] });
+  assert.deepEqual(ambientFilterStack("soft", filters), { blur: 8, operations: [], effect: null });
+  assert.deepEqual(ambientFilterStack("wide", filters), { blur: 25, operations: [], effect: null });
   assert.deepEqual(ambientFilterStack("dim", filters),
-    { blur: 8, operations: [{ kind: 0, amount: 0.5, tint: [0, 0, 0, 0] }] });
+    { blur: 8, operations: [{ kind: 0, amount: 0.5, tint: [0, 0, 0, 0] }], effect: null });
   assert.deepEqual(ambientFilterStack("ordered", filters).operations, [
     { kind: 5, amount: 0.5, tint: [0, 0, 0, 0] },
     { kind: 3, amount: 0.25, tint: [0, 128 / 255, 1, 1] },
@@ -211,7 +213,7 @@ class FakeQuery extends EventTarget {
   }
 }
 
-function makeHarness({ settings = {}, filters, supported = true, memory = 8 } = {}) {
+function makeHarness({ settings = {}, filters, supported = true, memory = 8, effects } = {}) {
   const video = new FakeElement();
   Object.assign(video, { videoWidth: 640, videoHeight: 480, readyState: 4, seeking: false, currentTime: 0, mediaKeys: null });
   const picture = new FakeElement();
@@ -224,7 +226,11 @@ function makeHarness({ settings = {}, filters, supported = true, memory = 8 } = 
   const queries = new Map();
   const frames = new Map();
   const renderer = {
-    supported, available: true, samples: [], composites: [], sampleResult: true,
+    supported, available: true, samples: [], composites: [], sampleResult: true, compiles: true, prepared: [],
+    effectReady(description) {
+      this.prepared.push(description.name);
+      return this.compiles;
+    },
     sample(slot, source, options) {
       this.samples.push({ slot, source, ...options });
       return this.sampleResult;
@@ -245,6 +251,7 @@ function makeHarness({ settings = {}, filters, supported = true, memory = 8 } = 
     playing: () => state.playing,
     droppedFrames: () => state.dropped,
     fit: () => state.fit,
+    ...(effects === undefined ? {} : { effects: () => effects }),
   }, {
     document,
     matchMedia: (query) => {
@@ -512,6 +519,188 @@ test("a theme stack sets the radius and the operations, and an unusable stack st
   const glass = makeHarness({ settings: { "ui.video.fill.filter": "glass" }, filters });
   glass.ambient.setRequested(true);
   assert.equal(shown(glass), false);
+});
+
+const wash = Object.freeze({
+  name: "com.example.effect.wash",
+  blurPercent: 10,
+  passes: [{ fragment: "#version 300 es\nvoid main() {}" }],
+  parameters: [{ name: "strength", default: 0.5 }, { name: "warmth" }],
+});
+
+function washFilters(parameters) {
+  return {
+    washed: {
+      effect: { name: wash.name, parameters },
+      operations: [{ op: "blur", radius_percent: 20 }, { op: "brightness", amount: 0.5 }],
+    },
+  };
+}
+
+test("a description is checked for its name, parameters, blur and single pass, in that order", () => {
+  assert.equal(checkVideoEffect(wash), "usable");
+  assert.equal(checkVideoEffect({ name: wash.name, passes: wash.passes }), "usable");
+  const names = [
+    undefined, "", "wash", "com.example", "Com.example.wash", "com.example.Wash", "c_om.example.wash", "com..wash",
+    "1com.example.wash", "com.example.wash\n", "a.b.c.d.e.f.g.h.i", `com.example.${"w".repeat(120)}`,
+  ];
+  for (const name of names) {
+    assert.equal(checkVideoEffect({ ...wash, name }), "name", String(name));
+  }
+  assert.equal(checkVideoEffect(null), "name");
+  assert.equal(checkVideoEffect("com.example.effect.wash"), "name");
+  assert.equal(checkVideoEffect({ ...wash, name: "a.b.c.d.e.f.g.h" }), "usable");
+  assert.equal(checkVideoEffect({ ...wash, name: "com.example.effect_2.wash_1" }), "usable");
+  const seventeen = Array.from({ length: AMBIENT_MAX_EFFECT_PARAMETERS + 1 }, (_, index) => ({ name: `p${index}` }));
+  assert.equal(checkVideoEffect({ ...wash, parameters: seventeen }), "parameters");
+  assert.equal(checkVideoEffect({ ...wash, parameters: seventeen.slice(1) }), "usable");
+  const parameterLists = [
+    {}, "strength", [null], ["strength"], [{}], [{ name: "Strength" }], [{ name: "1st" }], [{ name: "" }],
+    [{ name: "s".repeat(33) }], [{ name: "strength" }, { name: "strength" }],
+    [{ name: "strength", default: Number.NaN }], [{ name: "strength", default: "1" }],
+    [{ name: "strength", default: Number.POSITIVE_INFINITY }],
+  ];
+  for (const parameters of parameterLists) {
+    assert.equal(checkVideoEffect({ ...wash, parameters }), "parameters", JSON.stringify(parameters));
+  }
+  assert.equal(checkVideoEffect({ ...wash, parameters: [{ name: "s".repeat(32) }] }), "usable");
+  for (const blurPercent of [-1, 25.5, Number.NaN, "4", Number.POSITIVE_INFINITY]) {
+    assert.equal(checkVideoEffect({ ...wash, blurPercent }), "blur", String(blurPercent));
+  }
+  assert.equal(checkVideoEffect({ ...wash, blurPercent: 0 }), "usable");
+  assert.equal(checkVideoEffect({ ...wash, blurPercent: 25 }), "usable");
+  const passLists = [
+    undefined, [], [wash.passes[0], wash.passes[0]], [{}], [{ fragment: "" }], [{ fragment: 1 }], [null], wash.passes[0],
+  ];
+  for (const passes of passLists) {
+    assert.equal(checkVideoEffect({ ...wash, passes }), "passes", JSON.stringify(passes));
+  }
+  assert.equal(checkVideoEffect({ name: "wash", parameters: seventeen, blurPercent: 90, passes: [] }), "name");
+  assert.equal(checkVideoEffect({ ...wash, parameters: seventeen, blurPercent: 90, passes: [] }), "parameters");
+  assert.equal(checkVideoEffect({ ...wash, blurPercent: 90, passes: [] }), "blur");
+});
+
+test("a registry keeps the first usable description of a name and a copy that later edits cannot reach", () => {
+  const registry = new VideoEffectRegistry();
+  assert.equal(registry.find(wash.name), null);
+  assert.equal(registry.register({ ...wash, passes: [wash.passes[0], wash.passes[0]] }), "passes");
+  assert.equal(registry.find(wash.name), null);
+  const mutable = { ...wash, passes: [{ ...wash.passes[0] }], parameters: wash.parameters.map((entry) => ({ ...entry })) };
+  assert.equal(registry.register(mutable), "registered");
+  assert.equal(registry.register({ ...wash, blurPercent: 0 }), "duplicate");
+  mutable.blurPercent = 0;
+  mutable.passes[0].fragment = "changed";
+  mutable.parameters[0].default = 9;
+  mutable.parameters.push({ name: "late" });
+  const kept = registry.find(wash.name);
+  assert.deepEqual(kept, {
+    name: wash.name,
+    blurPercent: 10,
+    fragment: wash.passes[0].fragment,
+    parameters: [{ name: "strength", default: 0.5 }, { name: "warmth", default: 0 }],
+  });
+  assert.equal(Object.isFrozen(kept) && Object.isFrozen(kept.parameters) && Object.isFrozen(kept.parameters[0]), true);
+  const other = new VideoEffectRegistry();
+  assert.equal(other.find(wash.name), null);
+  assert.equal(other.register(wash), "registered");
+});
+
+test("a stack carries the effect a theme names beside its fallback", () => {
+  const stack = ambientFilterStack("washed", washFilters({ warmth: 0.25 }));
+  assert.deepEqual(stack, {
+    blur: 20,
+    operations: [{ kind: 0, amount: 0.5, tint: [0, 0, 0, 0] }],
+    effect: { name: wash.name, parameters: { warmth: 0.25 } },
+  });
+  const bare = { washed: { effect: { name: wash.name }, operations: [{ op: "opacity", amount: 1 }] } };
+  assert.deepEqual(ambientFilterStack("washed", bare).effect, { name: wash.name, parameters: {} });
+  for (const effect of [null, "wash", [], { parameters: {} }, { name: 4 }]) {
+    assert.equal(ambientFilterStack("washed", { washed: { effect, operations: [] } }).effect, null);
+  }
+  const glass = { washed: { effect: { name: wash.name }, operations: [{ op: "blur", radius_px: 24 }] } };
+  assert.equal(ambientFilterStack("washed", glass), null);
+});
+
+test("an effect is planned only when it is registered and declares every parameter the theme passes", () => {
+  const registry = new VideoEffectRegistry();
+  const plan = (parameters, effects = registry) =>
+    ambientEffectPlan(ambientFilterStack("washed", washFilters(parameters)), effects);
+  assert.equal(plan({ warmth: 0.25 }), null);
+  assert.equal(registry.register(wash), "registered");
+  const planned = plan({ warmth: 0.25 });
+  assert.equal(planned.effect, registry.find(wash.name));
+  assert.equal(planned.blur, 10);
+  assert.equal(planned.values.length, AMBIENT_MAX_EFFECT_PARAMETERS);
+  assert.deepEqual(planned.values.slice(0, 3), [0.5, 0.25, 0]);
+  assert.deepEqual(plan({}).values.slice(0, 2), [0.5, 0]);
+  assert.deepEqual(plan({ warmth: 1, strength: 2 }).values.slice(0, 2), [2, 1]);
+  assert.equal(plan({ strength: 1, hue: 0.5 }), null);
+  assert.equal(plan({ strength: "1" }), null);
+  assert.equal(plan({ strength: Number.NaN }), null);
+  assert.equal(plan({ warmth: 0.25 }, null), null);
+  assert.equal(plan({ warmth: 0.25 }, new VideoEffectRegistry()), null);
+  assert.equal(ambientEffectPlan(null, registry), null);
+  assert.equal(ambientEffectPlan(ambientFilterStack("", undefined), registry), null);
+  const glass = { washed: { effect: { name: wash.name }, operations: [{ op: "blur", radius_px: 24 }] } };
+  assert.equal(ambientEffectPlan(ambientFilterStack("washed", glass), registry), null);
+});
+
+test("a registered effect is sampled with its own blur and values, and anything else gets the fallback", () => {
+  const settings = { "ui.video.fill.filter": "washed" };
+  const fallback = [{ kind: 0, amount: 0.5, tint: [0, 0, 0, 0] }];
+  const registry = new VideoEffectRegistry();
+  assert.equal(registry.register(wash), "registered");
+  const drawn = makeHarness({ settings, filters: washFilters({ warmth: 0.25 }), effects: registry });
+  drawn.ambient.setRequested(true);
+  const [sample] = drawn.renderer.samples;
+  assert.ok(Math.abs(sample.radius.x - 14.4) < 1e-9);
+  assert.deepEqual(sample.operations, []);
+  assert.equal(sample.effect.description, registry.find(wash.name));
+  assert.deepEqual(sample.effect.values.slice(0, 2), [0.5, 0.25]);
+  assert.deepEqual(sample.effect.box, { width: 1280, height: 720 });
+  assert.equal(shown(drawn), true);
+
+  const expectFallback = (harness, label) => {
+    harness.ambient.setRequested(true);
+    const [fell] = harness.renderer.samples;
+    assert.ok(Math.abs(fell.radius.x - 28.8) < 1e-9, label);
+    assert.deepEqual(fell.operations, fallback, label);
+    assert.equal(fell.effect, null, label);
+    assert.equal(shown(harness), true, label);
+  };
+  expectFallback(makeHarness({ settings, filters: washFilters({}) }), "no registry");
+  expectFallback(makeHarness({ settings, filters: washFilters({}), effects: new VideoEffectRegistry() }), "unregistered");
+  expectFallback(makeHarness({ settings, filters: washFilters({ hue: 1 }), effects: registry }), "undeclared parameter");
+  const extra = new VideoEffectRegistry();
+  assert.equal(extra.register({ ...wash, passes: [wash.passes[0], wash.passes[0]] }), "passes");
+  expectFallback(makeHarness({ settings, filters: washFilters({}), effects: extra }), "an extra pass");
+  const broken = makeHarness({ settings, filters: washFilters({}), effects: registry });
+  broken.renderer.compiles = false;
+  expectFallback(broken, "a pass that does not compile");
+  assert.deepEqual(broken.renderer.prepared, [wash.name]);
+});
+
+test("an effect registered after the theme replaces the fallback of a paused picture", () => {
+  const registry = new VideoEffectRegistry();
+  const harness = makeHarness({
+    settings: { "ui.video.fill.filter": "washed" }, filters: washFilters({}), effects: registry,
+  });
+  const wait = () => {
+    for (let elapsed = 0; elapsed < AMBIENT_SETTLE_MS; elapsed += 50) harness.step(50);
+  };
+  harness.ambient.setRequested(true);
+  wait();
+  assert.equal(harness.renderer.samples.length, 1);
+  assert.equal(harness.renderer.samples[0].effect, null);
+  assert.equal(registry.register(wash), "registered");
+  harness.ambient.refresh();
+  assert.equal(harness.renderer.samples.length, 2);
+  assert.equal(harness.renderer.samples[1].effect.description.name, wash.name);
+  assert.equal(harness.renderer.composites.at(-1).overOpacity, 0);
+  wait();
+  assert.equal(harness.renderer.composites.at(-1).overOpacity, 1);
+  assert.equal(harness.renderer.samples.length, 2);
+  assert.equal(harness.frames.size, 0);
 });
 
 test("a new stack filters a paused video again and cross-fades to it", () => {

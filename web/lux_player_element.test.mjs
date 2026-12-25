@@ -101,6 +101,28 @@ test("the element exposes the ad timeline of the player", () => {
   assert.match(source, /  setAdTimeMapping\(mapping\) \{/);
 });
 
+test("the element keeps its own video effects and hands them to its ambient fill", async () => {
+  assert.match(source, /  #videoEffects = new VideoEffectRegistry\(\);/);
+  assert.match(source, /  registerVideoEffect\(effect\) \{\n    const check = this\.#videoEffects\.register\(effect\);/);
+  assert.match(source, /      effects: \(\) => this\.#videoEffects,/);
+  assert.doesNotMatch(source.replace(/  #videoEffects = new VideoEffectRegistry\(\);/, ""), /new VideoEffectRegistry/);
+  const declarations = readFileSync(new URL("./lux_player_element.d.mts", import.meta.url), "utf8");
+  assert.match(declarations, /  registerVideoEffect\(effect: LuxVideoEffect\): LuxVideoEffectCheck;/);
+  const checks = declarations.match(/export type LuxVideoEffectCheck = ([^;]+);/)[1].split(" | ").map((text) => JSON.parse(text));
+  const { VideoEffectRegistry } = await import("./ambient_fill.mjs");
+  const registry = new VideoEffectRegistry();
+  const pass = { fragment: "#version 300 es" };
+  const answers = [
+    registry.register({ name: "com.example.effect.wash", passes: [pass] }),
+    registry.register({ name: "wash", passes: [pass] }),
+    registry.register({ name: "com.example.effect.wash", passes: [pass], parameters: [{ name: "Strength" }] }),
+    registry.register({ name: "com.example.effect.wash", passes: [pass], blurPercent: 26 }),
+    registry.register({ name: "com.example.effect.wash", passes: [pass, pass] }),
+    registry.register({ name: "com.example.effect.wash", passes: [pass] }),
+  ];
+  assert.deepEqual(answers, checks);
+});
+
 test("the motion preference maps to the design token motion context", async () => {
   globalThis.HTMLElement ??= class {};
   const { motionContext } = await import("./lux_player_element.mjs");

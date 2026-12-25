@@ -5,6 +5,7 @@ export const AMBIENT_FADE_IN_MS = 200;
 export const AMBIENT_MAX_BLUR_PERCENT = 25;
 export const AMBIENT_MAX_OPERATIONS = 8;
 export const AMBIENT_NOISE_TILE = 64;
+export const AMBIENT_MAX_EFFECT_PARAMETERS = 16;
 export const AMBIENT_SETTLE_MS = 1000;
 export const AMBIENT_FRAME_EVENT = "luxframedrawn";
 export const AMBIENT_BACKDROP_EVENT = "luxbackdropchange";
@@ -40,6 +41,10 @@ const xyzToSrgb = Object.freeze([
   [705 / 12673, -2585 / 12673, 705 / 667],
 ]);
 const lowMemoryGib = 1;
+const effectNamePattern = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*){2,7}$/;
+const effectNameLength = 128;
+const effectParameterPattern = /^[a-z][a-z0-9_]{0,31}$/;
+const effectPassBudget = 1;
 const mediaQueries = Object.freeze({
   reducedMotion: "(prefers-reduced-motion: reduce)",
   reducedTransparency: "(prefers-reduced-transparency: reduce)",
@@ -94,10 +99,90 @@ function srgbTint(colour) {
   return [...srgb, colour.alpha].map((value) => Math.round(Math.min(Math.max(value, 0), 1) * 255) / 255);
 }
 
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function describeVideoEffect(effect) {
+  if (!isRecord(effect) || typeof effect.name !== "string" || effect.name.length > effectNameLength
+      || !effectNamePattern.test(effect.name)) {
+    return { check: "name" };
+  }
+  const listed = effect.parameters ?? [];
+  if (!Array.isArray(listed) || listed.length > AMBIENT_MAX_EFFECT_PARAMETERS) return { check: "parameters" };
+  const parameters = [];
+  for (const parameter of listed) {
+    const fallback = isRecord(parameter) ? parameter.default ?? 0 : Number.NaN;
+    if (!Number.isFinite(fallback) || typeof parameter.name !== "string"
+        || !effectParameterPattern.test(parameter.name)
+        || parameters.some(({ name }) => name === parameter.name)) {
+      return { check: "parameters" };
+    }
+    parameters.push(Object.freeze({ name: parameter.name, default: fallback }));
+  }
+  const blurPercent = effect.blurPercent ?? 0;
+  if (!Number.isFinite(blurPercent) || blurPercent < 0 || blurPercent > AMBIENT_MAX_BLUR_PERCENT) {
+    return { check: "blur" };
+  }
+  const { passes } = effect;
+  if (!Array.isArray(passes) || passes.length !== effectPassBudget
+      || !passes.every((pass) => isRecord(pass) && typeof pass.fragment === "string" && pass.fragment !== "")) {
+    return { check: "passes" };
+  }
+  return {
+    check: "usable",
+    description: Object.freeze({
+      name: effect.name, blurPercent, fragment: passes[0].fragment, parameters: Object.freeze(parameters),
+    }),
+  };
+}
+
+export function checkVideoEffect(effect) {
+  return describeVideoEffect(effect).check;
+}
+
+export class VideoEffectRegistry {
+  #effects = new Map();
+
+  register(effect) {
+    const { check, description } = describeVideoEffect(effect);
+    if (check !== "usable") return check;
+    if (this.#effects.has(description.name)) return "duplicate";
+    this.#effects.set(description.name, description);
+    return "registered";
+  }
+
+  find(name) {
+    return this.#effects.get(name) ?? null;
+  }
+}
+
+function stackEffect(entry) {
+  const effect = entry?.effect;
+  if (!isRecord(effect) || typeof effect.name !== "string") return null;
+  return { name: effect.name, parameters: isRecord(effect.parameters) ? { ...effect.parameters } : {} };
+}
+
+export function ambientEffectPlan(stack, registry) {
+  const requested = stack?.effect ?? null;
+  const description = requested === null ? null : registry?.find(requested.name) ?? null;
+  if (description === null) return null;
+  const declared = description.parameters.map(({ name }) => name);
+  const understood = Object.entries(requested.parameters)
+    .every(([name, value]) => declared.includes(name) && Number.isFinite(value));
+  if (!understood) return null;
+  const values = new Array(AMBIENT_MAX_EFFECT_PARAMETERS).fill(0);
+  description.parameters.forEach(({ name, default: fallback }, index) => {
+    values[index] = Object.hasOwn(requested.parameters, name) ? requested.parameters[name] : fallback;
+  });
+  return { effect: description, blur: description.blurPercent, values };
+}
+
 export function ambientFilterStack(name, filters) {
-  if (typeof name !== "string" || name === "") return { blur: 0, operations: [] };
-  const listed = filters !== null && typeof filters === "object" && Object.hasOwn(filters, name)
-    ? filters[name]?.operations : undefined;
+  if (typeof name !== "string" || name === "") return { blur: 0, operations: [], effect: null };
+  const entry = filters !== null && typeof filters === "object" && Object.hasOwn(filters, name)
+    ? filters[name] : undefined;
+  const listed = entry?.operations;
   if (!Array.isArray(listed)) return null;
   let blur = 0;
   const operations = [];
@@ -114,7 +199,7 @@ export function ambientFilterStack(name, filters) {
     if (tint === null) return null;
     operations.push({ kind, amount: Number.isFinite(operation.amount) ? operation.amount : 1, tint });
   }
-  return { blur, operations };
+  return { blur, operations, effect: stackEffect(entry) };
 }
 
 export function ambientNoiseTile() {
@@ -413,8 +498,13 @@ export class AmbientRenderer {
     return this.#gl !== null;
   }
 
-  sample(slot, source, { working, crop, radius, operations = [] }) {
+  effectReady(description) {
+    return this.available && this.#effect(description).program !== null;
+  }
+
+  sample(slot, source, { working, crop, radius, operations = [], effect = null }) {
     if (!this.available) return false;
+    if (effect !== null && !this.effectReady(effect.description)) return false;
     const gl = this.#gl;
     const resources = this.#resources;
     if (source === null) {
@@ -444,16 +534,18 @@ export class AmbientRenderer {
     const last = sizes.at(-1);
     const across = this.#scratch(last, "b");
     this.#draw(across, target.texture, { sigma: sigma.x, direction: [1 / last.width, 0] });
-    const size = operations.length > 0 ? working : last;
+    const final = effect !== null || operations.length > 0;
+    const size = final ? working : last;
     let held = resources.slots[slot];
     if (held === null || held.width !== size.width || held.height !== size.height) {
       this.#release(held);
       held = createTarget(gl, size.width, size.height);
       resources.slots[slot] = held;
     }
-    const blurred = operations.length > 0 ? this.#scratch(last, "c") : held;
+    const blurred = final ? this.#scratch(last, "c") : held;
     this.#draw(blurred, across.texture, { sigma: sigma.y, direction: [0, 1 / last.height] });
-    if (operations.length > 0) this.#filter(held, blurred.texture, operations);
+    if (effect !== null) this.#runEffect(held, blurred.texture, effect);
+    else if (operations.length > 0) this.#filter(held, blurred.texture, operations);
     return gl.getError() === gl.NO_ERROR;
   }
 
@@ -496,6 +588,7 @@ export class AmbientRenderer {
       this.#gl.deleteTexture(resources.noise);
       this.#gl.deleteProgram(resources.program);
       this.#gl.deleteProgram(resources.filterProgram);
+      resources.effects.forEach(({ program }) => this.#gl.deleteProgram(program));
     }
     this.#gl.getExtension("WEBGL_lose_context")?.loseContext();
     this.#gl = null;
@@ -523,6 +616,7 @@ export class AmbientRenderer {
       slots: new Array(slotCount).fill(null),
       scratch: new Map(),
       scratchFor: "",
+      effects: new Map(),
       uniforms: {
         crop: uniform("crop"), flipped: uniform("flipped"), direction: uniform("direction"),
         sigma: uniform("sigma"), opacity: uniform("opacity"),
@@ -578,6 +672,48 @@ export class AmbientRenderer {
     gl.uniform4fv(filterUniforms.tints, operations.flatMap(({ tint }) => tint));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.useProgram(program);
+  }
+
+  #effect(description) {
+    const gl = this.#gl;
+    const { effects } = this.#resources;
+    let entry = effects.get(description.name);
+    if (entry === undefined || entry.description !== description) {
+      if (entry !== undefined) gl.deleteProgram(entry.program);
+      const program = createProgram(gl, description.fragment);
+      const uniform = (name) => (program === null ? null : gl.getUniformLocation(program, name));
+      entry = {
+        description,
+        program,
+        uniforms: {
+          crop: uniform("crop"), flipped: uniform("flipped"), image: uniform("image"), extent: uniform("extent"),
+          parameters: uniform("parameters[0]"),
+        },
+      };
+      effects.set(description.name, entry);
+    }
+    return entry;
+  }
+
+  #runEffect(target, texture, { description, values, box }) {
+    const gl = this.#gl;
+    const { program, uniforms } = this.#effect(description);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, target.width, target.height);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.colorMask(true, true, true, false);
+    gl.useProgram(program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform4f(uniforms.crop, 0, 0, 1, 1);
+    gl.uniform1i(uniforms.flipped, 0);
+    gl.uniform1i(uniforms.image, 0);
+    gl.uniform4f(uniforms.extent, target.width, target.height, box.width, box.height);
+    gl.uniform4fv(uniforms.parameters, values);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.colorMask(true, true, true, true);
+    gl.useProgram(this.#resources.program);
   }
 
   #apply(texture, { crop = [0, 0, 1, 1], flipped = false, direction = [0, 0], sigma = 0, opacity = 1 }) {
@@ -636,7 +772,9 @@ export class AmbientFill {
   #box = null;
   #pressure = null;
   #pressured = false;
-  #config = { stack: { blur: 0, operations: [] }, style: "", reduced: false, lowMemory: false };
+  #config = {
+    stack: { blur: 0, operations: [], effect: null }, effect: null, style: "", reduced: false, lowMemory: false,
+  };
   #configAt = null;
   #mediaTime = null;
   #dropped = null;
@@ -645,11 +783,13 @@ export class AmbientFill {
   #listeners = [];
   #shown = false;
 
-  constructor({ surface, video, picture, setting, filters, playing, droppedFrames, fit }, environment = {}) {
+  constructor({
+    surface, video, picture, setting, filters, playing, droppedFrames, fit, effects = () => null,
+  }, environment = {}) {
     this.#surface = surface;
     this.#video = video;
     this.#picture = picture;
-    this.#host = { setting, filters, playing, droppedFrames, fit };
+    this.#host = { setting, filters, playing, droppedFrames, fit, effects };
     this.#environment = {
       document: globalThis.document,
       matchMedia: globalThis.matchMedia?.bind(globalThis),
@@ -807,15 +947,17 @@ export class AmbientFill {
   #configure(now) {
     if (this.#configAt !== null && now - this.#configAt < configIntervalMs) return;
     this.#configAt = now;
-    const { setting, filters } = this.#host;
+    const { setting, filters, effects } = this.#host;
     const profile = setting("perf.profile");
     const memory = this.#environment.deviceMemory();
     const name = setting("ui.video.fill.filter");
     const stack = ambientFilterStack(name, typeof name === "string" && name !== "" ? filters() : undefined);
-    const style = JSON.stringify(stack);
+    const effect = ambientEffectPlan(stack, effects());
+    const style = JSON.stringify([stack, effect === null ? null : [effect.effect.name, effect.blur, effect.values]]);
     if (style !== this.#config.style) this.#schedule.restyle();
     this.#config = {
       stack,
+      effect,
       style,
       reduced: setting("ui.motion.reduce") === "always",
       lowMemory: profile === "low_memory"
@@ -921,11 +1063,15 @@ export class AmbientFill {
   #present(plan, source, box) {
     if (plan.sample !== null) {
       const image = source?.image ?? null;
+      const { stack } = this.#config;
+      const effect = this.#config.effect !== null && this.#renderer.effectReady(this.#config.effect.effect)
+        ? this.#config.effect : null;
       const sampled = this.#renderer.sample(plan.sample, image, {
         working: plan.working,
         crop: ambientCrop(box, source ?? this.#dimensions),
-        radius: ambientBlurRadius(box, plan.working, this.#config.stack.blur),
-        operations: this.#config.stack.operations,
+        radius: ambientBlurRadius(box, plan.working, effect === null ? stack.blur : effect.blur),
+        operations: effect === null ? stack.operations : [],
+        effect: effect === null ? null : { description: effect.effect, values: effect.values, box },
       });
       if (!sampled) {
         this.#schedule.disable();

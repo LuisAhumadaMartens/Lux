@@ -73,6 +73,24 @@ export interface LuxPresentationResizeDetail {
   readonly height: number;
 }
 
+export interface LuxVideoEffectParameter {
+  readonly name: string;
+  readonly default?: number;
+}
+
+export interface LuxVideoEffectPass {
+  readonly fragment: string;
+}
+
+export interface LuxVideoEffect {
+  readonly name: string;
+  readonly blurPercent?: number;
+  readonly passes: readonly LuxVideoEffectPass[];
+  readonly parameters?: readonly LuxVideoEffectParameter[];
+}
+
+export type LuxVideoEffectCheck = "registered" | "name" | "parameters" | "blur" | "passes" | "duplicate";
+
 export declare const FORWARDED_EVENTS: readonly (keyof LuxPlayerEventMap)[];
 export declare const PLAYBACK_RATES: readonly number[];
 export declare const DEFAULT_LABELS: Readonly<LuxPlayerLabels>;
@@ -141,6 +159,7 @@ export declare class LuxPlayerElement extends HTMLElement {
   exitFullscreen(): Promise<void>;
   registerControl(control: LuxUiCustomControl): number | null;
   updateControl(name: string, changes?: LuxUiControlChanges): void;
+  registerVideoEffect(effect: LuxVideoEffect): LuxVideoEffectCheck;
   addEventListener(type: "uieffect", listener: (event: CustomEvent<LuxUiEffectDetail>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: "presentationresize", listener: (event: CustomEvent<LuxPresentationResizeDetail>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: "uierror", listener: (event: CustomEvent<{ readonly error: unknown }>) => void, options?: boolean | AddEventListenerOptions): void;

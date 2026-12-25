@@ -71,11 +71,13 @@ async function withPage(body) {
   }
 }
 
-async function start(page, { output, filter = "", filters }) {
-  return page.evaluate(async ({ output, filter, filters }) => {
+async function start(page, { output, filter = "", filters, effects = [] }) {
+  return page.evaluate(async ({ output, filter, filters, effects }) => {
     globalThis.violations = [];
     document.addEventListener("securitypolicyviolation", (event) => globalThis.violations.push(event.violatedDirective));
-    const { AmbientFill } = await import("/ambient_fill.mjs");
+    const { AmbientFill, VideoEffectRegistry } = await import("/ambient_fill.mjs");
+    const registry = new VideoEffectRegistry();
+    const checks = effects.map((effect) => registry.register(effect));
     const { CanvasPresenter } = await import("/canvas_presenter.mjs");
     const source = document.createElement("canvas");
     source.width = 160;
@@ -99,6 +101,7 @@ async function start(page, { output, filter = "", filters }) {
       playing: () => playing,
       droppedFrames: () => 0,
       fit: () => "contain",
+      effects: () => registry,
     }, { PressureObserver: undefined });
     let draw;
     if (output === "canvas") {
@@ -125,9 +128,14 @@ async function start(page, { output, filter = "", filters }) {
     }
     ambient.setRequested(true);
     draw();
-    globalThis.fixture = { ambient, video, draw };
+    const register = (effect) => {
+      const check = registry.register(effect);
+      ambient.refresh();
+      return check;
+    };
+    globalThis.fixture = { ambient, video, draw, checks, register };
     return "ready";
-  }, { output, filter, filters }).then(async (result) => {
+  }, { output, filter, filters, effects }).then(async (result) => {
     if (result === "ready" && output === "video") {
       await page.waitForFunction(() => globalThis.fixture.video.readyState >= 2);
     }
@@ -377,5 +385,214 @@ test("a new stack filters a paused picture again without a new frame", async () 
       }
       await page.waitForTimeout(50);
     }
+  });
+});
+
+const effectHeader = `#version 300 es
+precision highp float;
+uniform sampler2D image;
+uniform vec4 extent;
+uniform vec4 parameters[4];
+in vec2 position;
+out vec4 colour;
+`;
+const effectName = "cat.lux.test.effect";
+const paint = {
+  name: effectName,
+  passes: [{ fragment: `${effectHeader}void main() { colour = vec4(parameters[0].x, parameters[0].y, 0.25, 0.0); }` }],
+  parameters: [{ name: "red" }, { name: "green", default: 0.5 }],
+};
+const paintColour = [255, 128, 64];
+const effectFallback = [{ op: "brightness", amount: 0.5 }];
+
+function effectFilters(parameters, fallback = effectFallback) {
+  return { washed: { effect: { name: effectName, parameters }, operations: fallback } };
+}
+
+async function assertPaint(page, label) {
+  await eventually(page, sides, (samples) => {
+    samples.forEach((pixel, index) => near(pixel, paintColour, 8, `${label} ${sides[index]}`));
+  });
+}
+
+async function assertFallback(page, label) {
+  await eventually(page, sides, ([topLeft, topRight, bottomLeft, bottomRight]) => {
+    near(topLeft, [128, 0, 0], 24, `${label} top left`);
+    near(topRight, [128, 0, 0], 24, `${label} top right`);
+    near(bottomLeft, [0, 128, 0], 24, `${label} bottom left`);
+    near(bottomRight, [0, 128, 0], 24, `${label} bottom right`);
+  });
+}
+
+async function startEffect(page, { parameters = { red: 1 }, effects = [paint], fallback } = {}) {
+  const started = await start(page, {
+    output: "canvas", filter: "washed", filters: effectFilters(parameters, fallback), effects,
+  });
+  assert.equal(started, "ready");
+  return page.evaluate(() => globalThis.fixture.checks);
+}
+
+test("a registered effect draws its opaque pass with the theme's numbers and its own defaults", async () => {
+  await withPage(async (page) => {
+    assert.deepEqual(await startEffect(page), ["registered"]);
+    await assertPaint(page, "registered");
+    const [picture] = await pixels(page, [[160, 40]]);
+    near(picture, [255, 0, 0], 24, "picture");
+  });
+});
+
+test("a stack whose effect is not registered draws its fallback", async () => {
+  await withPage(async (page) => {
+    assert.deepEqual(await startEffect(page, { effects: [] }), []);
+    await assertFallback(page, "unregistered");
+  });
+});
+
+test("an effect that asks for a second pass is refused and its stack draws the fallback", async () => {
+  await withPage(async (page) => {
+    const twice = { ...paint, passes: [paint.passes[0], paint.passes[0]] };
+    assert.deepEqual(await startEffect(page, { effects: [twice] }), ["passes"]);
+    await assertFallback(page, "two passes");
+  });
+});
+
+test("a theme that passes a parameter the effect does not declare gets the fallback", async () => {
+  await withPage(async (page) => {
+    assert.deepEqual(await startEffect(page, { parameters: { red: 1, hue: 0.5 } }), ["registered"]);
+    await assertFallback(page, "undeclared parameter");
+  });
+});
+
+test("an effect whose pass does not compile draws the fallback", async () => {
+  await withPage(async (page) => {
+    const broken = { ...paint, passes: [{ fragment: `${effectHeader}void main() { colour = missing; }` }] };
+    assert.deepEqual(await startEffect(page, { effects: [broken] }), ["registered"]);
+    await assertFallback(page, "broken pass");
+  });
+});
+
+test("an effect registered after the theme replaces the fallback without a new frame", async () => {
+  await withPage(async (page) => {
+    assert.deepEqual(await startEffect(page, { effects: [] }), []);
+    await assertFallback(page, "before");
+    assert.equal(await page.evaluate((effect) => globalThis.fixture.register(effect), paint), "registered");
+    assert.equal(await page.evaluate((effect) => globalThis.fixture.register(effect), paint), "duplicate");
+    await assertPaint(page, "after");
+  });
+});
+
+test("the pass reads the picture from its top-left corner, after the effect's own blur only", async () => {
+  const middle = [[8, 80], [8, 100]];
+  const copy = { name: effectName, passes: [{ fragment: `${effectHeader}void main() { colour = texture(image, position); }` }] };
+  await withPage(async (page) => {
+    const fallback = [{ op: "blur", radius_percent: 20 }, { op: "brightness", amount: 0.5 }];
+    assert.deepEqual(await startEffect(page, { parameters: {}, effects: [copy], fallback }), ["registered"]);
+    await assertCopy(page, "copy");
+    await eventually(page, middle, ([above, below]) => {
+      near(above, [255, 0, 0], 40, "sharp above");
+      near(below, [0, 255, 0], 40, "sharp below");
+    });
+  });
+  await withPage(async (page) => {
+    const soft = { ...copy, blurPercent: 20 };
+    assert.deepEqual(await startEffect(page, { parameters: {}, effects: [soft] }), ["registered"]);
+    await eventually(page, middle, ([above, below]) => {
+      for (const [label, pixel] of [["above", above], ["below", below]]) {
+        assert.ok(pixel[0] > 40 && pixel[1] > 40 && pixel[2] < 24, `${label} ${pixel}`);
+      }
+      assert.ok(above[0] > below[0] && above[1] < below[1], `${above} ${below}`);
+    });
+  });
+  await withPage(async (page) => {
+    const ramp = {
+      name: effectName,
+      passes: [{ fragment: `${effectHeader}void main() { colour = vec4(position, gl_FragCoord.y / extent.y, 1.0); }` }],
+    };
+    assert.deepEqual(await startEffect(page, { parameters: {}, effects: [ramp] }), ["registered"]);
+    await eventually(page, sides, (samples) => {
+      samples.forEach((pixel, index) => {
+        const [x, y] = sides[index];
+        const down = Math.round(255 * y / 180);
+        near(pixel, [Math.round(255 * x / 320), down, down], 8, `ramp ${sides[index]}`);
+      });
+    });
+  });
+});
+
+test("the pass receives the working size, the box in backing pixels and sixteen numbers, and stays opaque", async () => {
+  await withPage(async (page) => {
+    const results = await page.evaluate(async ({ header, name }) => {
+      const { AmbientRenderer, VideoEffectRegistry, ambientEffectPlan } = await import("/ambient_fill.mjs");
+      const registry = new VideoEffectRegistry();
+      const names = Array.from({ length: 16 }, (_, index) => `p${index}`);
+      const register = (suffix, body) => registry.register({
+        name: `${name}.${suffix}`,
+        passes: [{ fragment: `${header}void main() { ${body} }` }],
+        parameters: names.map((parameter) => ({ name: parameter })),
+      });
+      const checks = [
+        register("extent", "colour = vec4(extent.xy / 255.0, extent.z / 2550.0, 0.0);"),
+        register("box", "colour = vec4(extent.w / 2550.0, 0.0, 0.0, 0.5);"),
+        register("first", "colour = vec4(parameters[0].xyz, 0.0);"),
+        register("last", "colour = vec4(parameters[3].yzw, 0.0);"),
+        register("middle", "colour = vec4(parameters[0].w, parameters[1].x, parameters[2].z, 0.0);"),
+      ];
+      const canvas = document.createElement("canvas");
+      const renderer = new AmbientRenderer(canvas);
+      const gl = canvas.getContext("webgl2");
+      const working = { width: 64, height: 36 };
+      const image = new ImageData(working.width, working.height);
+      const parameters = Object.fromEntries(names.map((parameter, index) => [parameter, (index + 1) / 20]));
+      const read = (suffix) => {
+        const plan = ambientEffectPlan(
+          { blur: 0, operations: [], effect: { name: `${name}.${suffix}`, parameters } }, registry);
+        const sampled = renderer.sample(0, image, {
+          working,
+          crop: { x: 0, y: 0, width: 1, height: 1 },
+          radius: { x: 0, y: 0 },
+          effect: { description: plan.effect, values: plan.values, box: { width: 1280, height: 720 } },
+        });
+        if (!sampled || !renderer.composite({ working, under: null, over: 0, overOpacity: 1 })) return null;
+        const pixel = new Uint8Array(4);
+        gl.readPixels(3, 5, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return [...pixel];
+      };
+      return { checks, pixels: ["extent", "box", "first", "last", "middle"].map(read) };
+    }, { header: effectHeader, name: effectName });
+    assert.deepEqual(results.checks, Array.from({ length: 5 }, () => "registered"));
+    const scaled = (...values) => [...values.map((value) => Math.round(value * 255)), 255];
+    const expected = [
+      [64, 36, 128, 255],
+      [72, 0, 0, 255],
+      scaled(1 / 20, 2 / 20, 3 / 20),
+      scaled(14 / 20, 15 / 20, 16 / 20),
+      scaled(4 / 20, 5 / 20, 11 / 20),
+    ];
+    results.pixels.forEach((pixel, index) => {
+      assert.ok(pixel, `case ${index}`);
+      near(pixel, expected[index], 2, `case ${index}`);
+      assert.equal(pixel[3], 255, `case ${index} alpha`);
+    });
+  });
+});
+
+test("an effect is compiled again for a restored context", async () => {
+  await withPage(async (page) => {
+    assert.deepEqual(await startEffect(page), ["registered"]);
+    await assertPaint(page, "before the loss");
+    const lost = await page.evaluate(async () => {
+      const { canvas } = globalThis.fixture.ambient;
+      const extension = canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
+      if (!extension) return false;
+      const restored = new Promise((resolveRestored) => {
+        canvas.addEventListener("webglcontextrestored", resolveRestored, { once: true });
+      });
+      canvas.addEventListener("webglcontextlost", () => setTimeout(() => extension.restoreContext(), 0), { once: true });
+      extension.loseContext();
+      await restored;
+      return true;
+    });
+    if (!lost) return;
+    await assertPaint(page, "after the restore");
   });
 });

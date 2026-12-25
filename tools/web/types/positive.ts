@@ -17,7 +17,7 @@ import type {
 import { SettingsModel, renderSettingsPanel } from "../../../web/settings_panel.mjs";
 import type { LuxSettingDescriptor } from "../../../web/settings_panel.mjs";
 import { defineLuxPlayer } from "../../../web/lux_player_element.mjs";
-import type { LuxPlayerElement } from "../../../web/lux_player_element.mjs";
+import type { LuxPlayerElement, LuxVideoEffect, LuxVideoEffectCheck } from "../../../web/lux_player_element.mjs";
 import { formatMessage, uiString } from "../../../web/ui_format.mjs";
 import { LuxUi, LuxUiEffect, LuxUiIntent, LuxUiSection, LuxUiSlot } from "../../../web/lux_ui.mjs";
 import type { LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName } from "../../../web/lux_ui.mjs";
@@ -214,6 +214,14 @@ void element.exitFullscreen();
 const elementControlId: number | null = element.registerControl({ name: "share", labelKey: "control.share" });
 void elementControlId;
 element.updateControl("share", { enabled: false });
+const videoEffect: LuxVideoEffect = {
+  name: "com.example.effect.wash",
+  blurPercent: 4,
+  passes: [{ fragment: "#version 300 es" }],
+  parameters: [{ name: "strength", default: 0.5 }, { name: "warmth" }],
+};
+const videoEffectCheck: LuxVideoEffectCheck = element.registerVideoEffect(videoEffect);
+void videoEffectCheck;
 element.addEventListener("presentationresize", (event) => {
   const size: number = event.detail.width + event.detail.height;
   void size;

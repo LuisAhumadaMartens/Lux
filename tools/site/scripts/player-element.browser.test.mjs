@@ -951,6 +951,75 @@ test("the video fill from the modes section paints the box behind the picture", 
   });
 });
 
+const videoEffect = {
+  name: "cat.lux.test.effect",
+  passes: [{
+    fragment: "#version 300 es\nprecision highp float;\nuniform vec4 parameters[4];\nout vec4 colour;\n"
+      + "void main() { colour = vec4(parameters[0].x, parameters[0].y, 0.25, 0.0); }",
+  }],
+  parameters: [{ name: "red" }, { name: "green", default: 0.5 }],
+};
+
+test("an effect registered on one element replaces the fallback of that element's ambient fill", async () => {
+  const settings = { ...defaults, "ui.video.fill.filter": "washed" };
+  const init = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 48;
+    window.streamForVideo = () => {
+      canvas.getContext("2d").fillRect(0, 0, 64, 48);
+      return canvas.captureStream(5);
+    };
+    Object.defineProperty(window, "PressureObserver", { value: undefined });
+  };
+  await withPlayer({}, { settings, state: playing, init, sections: { videoFillMode: "ambient" } }, async (page) => {
+    await fixture(page, ({ ui }) => {
+      ui.sections.theme_surfaces = {
+        filters: {
+          washed: {
+            effect: { name: "cat.lux.test.effect", parameters: { red: 1 } },
+            operations: [{ op: "tint", amount: 1, color: { space: "srgb", red: 0, green: 0, blue: 1, alpha: 1 } }],
+          },
+        },
+      };
+    });
+    await update(page, { modes: { chrome_visible: false } });
+    await playStream(page);
+    const letterbox = async () => {
+      const box = await page.locator("lux-player [part=ambient]").boundingBox();
+      assert.ok(box !== null && box.width > box.height, JSON.stringify(box));
+      const image = decodePng(await page.screenshot({ scale: "css", caret: "initial" }));
+      return image.pixel(Math.round(box.x + 6), Math.round(box.y + box.height / 3));
+    };
+    const settles = async (expected, label) => {
+      const deadline = Date.now() + 10_000;
+      for (;;) {
+        const pixel = await letterbox();
+        if (expected.every((value, channel) => Math.abs(pixel[channel] - value) <= 8)) return;
+        assert.ok(Date.now() < deadline, `${label}: ${pixel} against ${expected}`);
+        await page.waitForTimeout(50);
+      }
+    };
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=ambient]")?.hidden === false);
+    await settles([0, 0, 255], "fallback");
+    const checks = await fixture(page, ({ element }, effect) => {
+      const other = document.createElement("lux-player");
+      return [
+        element.registerVideoEffect({ ...effect, name: "effect" }),
+        element.registerVideoEffect({ ...effect, parameters: [{ name: "red" }, { name: "red" }] }),
+        element.registerVideoEffect({ ...effect, blurPercent: 26 }),
+        element.registerVideoEffect({ ...effect, passes: [effect.passes[0], effect.passes[0]] }),
+        other.registerVideoEffect(effect),
+        other.registerVideoEffect(effect),
+      ];
+    }, videoEffect);
+    assert.deepEqual(checks, ["name", "parameters", "blur", "passes", "registered", "duplicate"]);
+    await settles([0, 0, 255], "another element's effect");
+    assert.equal(await fixture(page, ({ element }, effect) => element.registerVideoEffect(effect), videoEffect), "registered");
+    await settles([255, 128, 64], "registered");
+  });
+});
+
 test("Tab goes to the machine only while the chrome is hidden", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await update(page, { modes: { chrome_visible: false } });
