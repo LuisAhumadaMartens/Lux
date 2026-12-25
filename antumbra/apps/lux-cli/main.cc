@@ -259,6 +259,31 @@ std::vector<std::string> SplitCategories(std::string_view categories) {
 
 using PlayerScenarioRunner = lux::cli::ScenarioRunner<umbra::player::Player>;
 
+#ifdef LUX_CLI_DESKTOP_UI
+class ThemeEvidence {
+ public:
+  explicit ThemeEvidence(EvidenceOutput& output) : output_(&output) {}
+
+  void Record(const lux::desktop_ui::DesktopWindow& window) {
+    if (!output_->IsOpen()) {
+      return;
+    }
+    const lux::desktop_ui::internal::ActiveTheme theme =
+        lux::desktop_ui::internal::DesktopWindowAccess::Theme(window);
+    std::string line = lux::cli::FormatThemeEvidence(theme.theme, theme.layout);
+    if (line == last_) {
+      return;
+    }
+    last_ = std::move(line);
+    output_->Append(last_);
+  }
+
+ private:
+  EvidenceOutput* output_;
+  std::string last_;
+};
+#endif
+
 class ScenarioSession {
  public:
   [[nodiscard]] bool Load(const std::optional<std::string>& path) {
@@ -305,17 +330,19 @@ int RunPlayback(umbra::player::Player& player, TaskQueue& queue,
                 const lux::cli::Options& options, PlayerScenarioRunner* scenario
 #ifdef LUX_CLI_DESKTOP_UI
                 ,
-                lux::desktop_ui::DesktopWindow* desktop_window
+                lux::desktop_ui::DesktopWindow* desktop_window,
+                ThemeEvidence& theme_evidence
 #endif
 ) {
 #ifdef LUX_CLI_DESKTOP_UI
   const bool windowed = !options.headless && desktop_window != nullptr;
-  const auto pump_window = [desktop_window] {
+  const auto pump_window = [desktop_window, &theme_evidence] {
     if (desktop_window != nullptr) {
       if (!desktop_window->PumpEvents()) {
         return false;
       }
       static_cast<void>(desktop_window->RenderFrame());
+      theme_evidence.Record(*desktop_window);
     }
     return true;
   };
@@ -355,6 +382,7 @@ int Run(const lux::cli::Options& options) {
   }
 #ifdef LUX_CLI_DESKTOP_UI
   std::unique_ptr<lux::desktop_ui::DesktopWindow> desktop_window;
+  ThemeEvidence theme_evidence(evidence);
 #endif
   umbra::player::PlayerOptions player_options;
   player_options.headless = options.headless;
@@ -427,9 +455,7 @@ int Run(const lux::cli::Options& options) {
       std::cerr << "could not create the desktop window\n";
       return 1;
     }
-    const lux::desktop_ui::internal::ActiveTheme theme =
-        lux::desktop_ui::internal::DesktopWindowAccess::Theme(*desktop_window);
-    evidence.Append(lux::cli::FormatThemeEvidence(theme.theme, theme.layout));
+    theme_evidence.Record(*desktop_window);
   }
 #endif
   lux::cli::ProgressRecorder progress;
@@ -459,7 +485,7 @@ int Run(const lux::cli::Options& options) {
   player->Load();
 #ifdef LUX_CLI_DESKTOP_UI
   const int exit_code = RunPlayback(*player, queue, options, scenario.Runner(),
-                                    desktop_window.get());
+                                    desktop_window.get(), theme_evidence);
 #else
   const int exit_code = RunPlayback(*player, queue, options, scenario.Runner());
 #endif

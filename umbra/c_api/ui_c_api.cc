@@ -856,18 +856,11 @@ bool SelectTheme(UiContext* context, ThemeRequest request, std::string& id,
   const theme::ThemeStore& store = *context->themes->store;
   const theme::Palette palette =
       ToPalette(context->gamut).value_or(theme::Palette::kSrgb);
-  theme::ThemeSelection selection = SelectionOf(request, palette);
-  id = store.Resolve(selection);
-  bool applied = OpenAndAttach(context, selection, diagnostics);
-  if (!applied && request.require_signature && context->theme_needs_signature) {
-    selection.id = {};
-    id = store.Resolve(selection);
-    applied = OpenAndAttach(context, selection, diagnostics);
-  }
-  if (applied) {
-    context->theme_needs_signature =
-        !request.require_signature && store.NeedsSignature(id);
-  }
+  const bool applied = theme::SelectUnderSignaturePolicy(
+      store, SelectionOf(request, palette), context->theme_needs_signature, id,
+      [context, &diagnostics](const theme::ThemeSelection& selection) {
+        return OpenAndAttach(context, selection, diagnostics);
+      });
   context->theme_request = std::move(request);
   if (applied && context->notify) {
     context->notify();

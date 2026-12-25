@@ -58,6 +58,24 @@ class ThemeStore {
       std::vector<Diagnostic>& diagnostics) const = 0;
 };
 
+template <typename Attach>
+bool SelectUnderSignaturePolicy(const ThemeStore& store,
+                                ThemeSelection selection,
+                                bool& draws_unverified, std::string& id,
+                                Attach attach) {
+  id = store.Resolve(selection);
+  bool applied = attach(selection);
+  if (!applied && selection.require_signature && draws_unverified) {
+    selection.id = {};
+    id = store.Resolve(selection);
+    applied = attach(selection);
+  }
+  if (applied) {
+    draws_unverified = !selection.require_signature && store.NeedsSignature(id);
+  }
+  return applied;
+}
+
 [[nodiscard]] std::unique_ptr<ThemeStore> MakeEmbeddedThemeStore(
     std::span<const EmbeddedTheme> built_in);
 

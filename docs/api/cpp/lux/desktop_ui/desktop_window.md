@@ -58,3 +58,86 @@ or disabled desktop ads. A later request can start after the break finishes.
 \fn void lux::desktop_ui::DesktopWindow::ResumeAd()
 Call this on the player's control sequence to resume the creative after an explicit pause, such as a click
 through to the advertiser.
+
+\fn ThemeReport lux::desktop_ui::DesktopWindow::RegisterTheme(const ThemeRegistration& registration)
+Adds a \c .lux bundle to the themes of this window and returns what happened. The window copies what it keeps, so the
+bundle and the digest may be released when the call returns. When the theme settings select the registered identifier,
+the window draws the bundle at once. Call this on the player's control sequence.
+
+A build without the runtime theme loader registers nothing and reports the rule \c theme.registry.unavailable.
+
+\fn ThemeReport lux::desktop_ui::DesktopWindow::LatestThemeReport()
+Applies a pending change of the theme settings and returns the report of the latest registration or selection,
+including the selection that the window made when it was created. Call this on the player's control sequence.
+
+\struct lux::desktop_ui::ThemeRegistration
+One theme bundle to register with a window.
+
+\var lux::desktop_ui::ThemeRegistration::bundle
+The bytes of the \c .lux bundle.
+
+\var lux::desktop_ui::ThemeRegistration::expected_digest
+The SHA-256 digest the bundle must have, as hexadecimal text, or empty to skip the check.
+
+\var lux::desktop_ui::ThemeRegistration::allow_downgrade
+Whether a version lower than the registered one may replace it.
+
+\var lux::desktop_ui::ThemeRegistration::allow_publisher_change
+Whether another publisher may replace a registered theme of the same identifier.
+
+\enum lux::desktop_ui::ThemeOperation
+What a theme report describes.
+
+\var lux::desktop_ui::ThemeOperation::kSelection
+The window selected a theme from the settings.
+
+\var lux::desktop_ui::ThemeOperation::kRegistration
+The app registered a bundle.
+
+\enum lux::desktop_ui::ThemeSeverity
+How serious a theme diagnostic is.
+
+\var lux::desktop_ui::ThemeSeverity::kWarning
+The theme is usable.
+
+\var lux::desktop_ui::ThemeSeverity::kError
+The operation that reports it failed or fell back.
+
+\struct lux::desktop_ui::ThemeDiagnostic
+One finding about a theme.
+
+\var lux::desktop_ui::ThemeDiagnostic::severity
+Whether the finding is a warning or an error.
+
+\var lux::desktop_ui::ThemeDiagnostic::rule
+The stable name of the rule, such as \c theme.contrast.error.
+
+\var lux::desktop_ui::ThemeDiagnostic::file
+The file of the theme the finding is in, or empty.
+
+\var lux::desktop_ui::ThemeDiagnostic::member
+The member of that file, as a JSON pointer, or empty.
+
+\var lux::desktop_ui::ThemeDiagnostic::message
+What is wrong, in English.
+
+\struct lux::desktop_ui::ThemeReport
+The outcome of the latest registration or selection of a window.
+
+\var lux::desktop_ui::ThemeReport::operation
+Whether this describes a selection or a registration.
+
+\var lux::desktop_ui::ThemeReport::registered
+Whether the window holds the bundle. Always false for a selection.
+
+\var lux::desktop_ui::ThemeReport::applied
+Whether the window now draws the theme named by \c id.
+
+\var lux::desktop_ui::ThemeReport::id
+The identifier of the bundle or of the selected theme.
+
+\var lux::desktop_ui::ThemeReport::version
+The version of a registered bundle, empty when it was not read and for a selection.
+
+\var lux::desktop_ui::ThemeReport::diagnostics
+Every finding of the operation.
