@@ -8,8 +8,11 @@
 #include "umbra/theme/feed.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
 
 namespace umbra::theme {
+
+[[nodiscard]] std::string ProjectFonts(const ThemeFonts& fonts);
 
 [[nodiscard]] std::string ProjectSection(const ResolvedTheme& theme,
                                          ThemeSection section);
@@ -18,7 +21,7 @@ namespace umbra::theme {
 
 [[nodiscard]] std::unique_ptr<ThemeFeed> MakeThemeFeed(
     std::unique_ptr<ThemeResolver> resolver, Selection selection,
-    std::vector<Diagnostic>& diagnostics);
+    std::vector<Diagnostic>& diagnostics, const ThemeFonts& fonts = {});
 
 }
 

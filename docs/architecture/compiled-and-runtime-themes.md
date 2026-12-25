@@ -21,7 +21,8 @@ Lux itself shows, including the demo player, the sample apps and the documentati
 only exception is a page or tool whose purpose is editing or previewing themes.
 
 Both ways use the same resolver: `lux-theme` runs it at build time and the runtime loader runs it on the device. A
-compiled theme therefore gives the same section bodies as the same theme loaded at run time.
+compiled theme therefore gives the same section bodies as the same theme loaded at run time, except that the
+[fonts section](ui-projection.md#theme_fonts) can encode a face differently.
 
 ## Compiling
 
@@ -29,7 +30,8 @@ compiled theme therefore gives the same section bodies as the same theme loaded 
 lux-theme compile [--strict] [--json] [-o <file>] <folder|bundle>
 ```
 
-`compile` runs the checks of `check`, resolves the theme and writes one `.luxc` file. It resolves every combination of
+`compile` runs the checks of `check`, rewrites the theme's fonts as `pack` does, resolves the theme and writes one
+`.luxc` file. It resolves every combination of
 the theme's option values in the sRGB, Display P3 and Rec. 2020 palettes and in every context: each scheme of the
 theme, both contrasts, each density of the contract, both motion settings and both dynamic ranges. Without `-o` the
 file is `<id>-<version>.luxc` in the current directory. Nothing is written when the theme is rejected. A theme with more
@@ -61,7 +63,8 @@ The file is read by the player that was built to embed it and is not a distribut
 number and the projection schema, and a player refuses another one. All numbers are unsigned 32-bit little-endian, and
 a text is its length followed by its bytes.
 
-1. The four bytes `LUXC`, the format number, the projection schema and the number of sections.
+1. The four bytes `LUXC`, the format number, the projection schema and the number of sections that the resolver
+   projects, which leaves out fonts.
 2. The theme identifier.
 3. The number of options, then for each option, in order of name, its name, its values and the position of its default.
 4. The schemes, then the densities, each a count and that many texts.
@@ -76,6 +79,8 @@ a text is its length followed by its bytes.
    sections. The reader builds the palette section itself from the selection, with the serialiser the projection uses.
    Variants are ordered by the values of the options, the last option changing fastest, and then by palette, scheme,
    contrast, density, motion and dynamic range.
+10. Only for a theme that ships fonts, the body of the [fonts section](ui-projection.md#theme_fonts) as one text of at
+    most 1 MiB. Fonts do not vary with the selection, so they are stored once.
 
 Contexts differ in a few tokens, so sharing fragments keeps the data small: the three official themes, with all their
 contexts, take about 240 KB, and about 10 KB after Brotli compression.

@@ -27,6 +27,7 @@
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
 #include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
@@ -79,7 +80,7 @@ Blob Header() {
   Blob blob{.data = std::string(kCompiledMagic)};
   blob.Number(kCompiledFormat)
       .Number(kProjectionSchema)
-      .Number(kThemeSectionCount)
+      .Number(kResolvedSectionCount)
       .Text("cat.example.blob");
   return blob;
 }
@@ -365,6 +366,63 @@ TEST_F(CompiledThemeTest, EveryTruncationAndAnyTrailingByteIsRejected) {
   EXPECT_FALSE(
       ReadCompiledTheme(Bytes(data.substr(0, data.size() - 1))).has_value());
   EXPECT_FALSE(ReadCompiledTheme(Bytes(data + '\0')).has_value());
+}
+
+ThemeFonts OneFamily() {
+  ThemeFonts fonts;
+  fonts.families.push_back(
+      ThemeFontFamily{.key = "text",
+                      .family = "Example Sans",
+                      .licence = "OFL-1.1",
+                      .faces = {ThemeFontFace{.file = "fonts/regular.woff2",
+                                              .weight_low = 400,
+                                              .weight_high = 700,
+                                              .italic = false,
+                                              .bytes = "face"}}});
+  return fonts;
+}
+
+TEST_F(CompiledThemeTest, AThemeWithoutFontsPublishesAnEmptyFontSection) {
+  const std::unique_ptr<ThemeFeed> feed = Open(Compiled(), {});
+  ASSERT_NE(feed, nullptr) << Describe(diagnostics_);
+  EXPECT_EQ(feed->Bodies().at(static_cast<size_t>(ThemeSection::kFonts)),
+            kNoFonts);
+}
+
+TEST_F(CompiledThemeTest, ACompiledThemeCarriesItsFontsAfterTheVariants) {
+  const std::unique_ptr<ThemeResolver> resolver = Resolver();
+  ASSERT_NE(resolver, nullptr);
+  const std::optional<std::string> data =
+      CompileTheme(*resolver, diagnostics_, OneFamily());
+  ASSERT_TRUE(data.has_value()) << Describe(diagnostics_);
+  const std::string plain = Compiled();
+  EXPECT_EQ(data->substr(0, plain.size()), plain);
+  const std::unique_ptr<ThemeFeed> feed = Open(*data, {});
+  ASSERT_NE(feed, nullptr) << Describe(diagnostics_);
+  const auto fonts = static_cast<size_t>(ThemeSection::kFonts);
+  EXPECT_EQ(feed->Bodies().at(fonts), ProjectFonts(OneFamily()));
+  Contexts light;
+  light.high_contrast = true;
+  ASSERT_TRUE(feed->Select(Palette::kRec2020, light, diagnostics_));
+  EXPECT_EQ(feed->Bodies().at(fonts), ProjectFonts(OneFamily()));
+
+  for (size_t length = plain.size() + 1; length < data->size(); ++length) {
+    EXPECT_FALSE(ReadCompiledTheme(Bytes(data->substr(0, length))).has_value())
+        << length;
+  }
+  EXPECT_FALSE(ReadCompiledTheme(Bytes(*data + '\0')).has_value());
+  EXPECT_FALSE(
+      ReadCompiledTheme(Bytes(plain + std::string(4, '\0'))).has_value());
+}
+
+TEST_F(CompiledThemeTest, FontsOverTheSectionLimitAreRefused) {
+  const std::unique_ptr<ThemeResolver> resolver = Resolver();
+  ASSERT_NE(resolver, nullptr);
+  ThemeFonts fonts = OneFamily();
+  fonts.families.front().faces.front().bytes.assign(kMaxCompiledBodyBytes, 'f');
+  EXPECT_FALSE(CompileTheme(*resolver, diagnostics_, fonts).has_value());
+  EXPECT_TRUE(HasRule(diagnostics_, "theme.compile.size"))
+      << Describe(diagnostics_);
 }
 
 TEST(CompiledThemeFormatTest, AWellFormedThemeIsRead) {
