@@ -38,9 +38,11 @@ at all, so a metric cannot silently drop out of the file.
 | Instructions executed by the HLS and DASH manifest parsers, the MP4 and transport stream demuxers and the WebVTT and TTML parsers | eight | `ci`, in the parser instruction job |
 | Size of the `lux-cli` executable on macOS | one | `device` |
 | Time from `load()` to the first presented frame of a VOD clip on the reference Mac, cold and warm | two | `device` |
+| Time from `load()` to the first presented frame of a live HLS stream on the reference Mac, cold and warm | two | `device` |
 | Dropped frames per minute, steady-state CPU and resident memory, and peak memory while playing the generated 1080p60 and 2160p30 profiles on the reference Mac | five | `device` |
 | Average time from `seeking` to `seeked` over ten seeks of the generated 1080p60 profile on the reference Mac | one | `device` |
 | Stalled time as a share of playing time while the generated 1080p60 profile streams over a shaped local link on the reference Mac | one | `device` |
+| GPU time that ambient fill adds to a 60 Hz frame in a 1080p and a 2160p box on the reference Mac | two | `device` |
 
 The limits of the WASM budgets are the checked-in values in `tools/wasm/size-budgets.json` and
 `tools/site/scripts/wasm-startup-report-budgets.json`. The validator fails when the two disagree, so there is one
@@ -52,8 +54,8 @@ The Wasm size command's regression test seeds growth in each module and loader f
 It checks that files exactly at their limits pass and that growth fails the command with diagnostics for raw size
 and both compressed sizes.
 
-Everything else is `pending`: time to first frame of a live stream, GPU use on the desktop, and the same device
-metrics on Android, Google TV, iOS, tvOS and Windows. Each pending budget states what is missing.
+Everything else is `pending`: GPU use on the desktop, and the device metrics on Android, Google TV, iOS, tvOS and
+Windows. Each pending budget states what is missing.
 
 ## Running the checks
 
@@ -75,7 +77,8 @@ python3 tools/perf/budgets.py check --gate device --results build/release/perf-v
 
 `collect benchmarks` runs each benchmark executable with five repetitions and records the median CPU time in
 nanoseconds, so a noisy repetition does not decide the result. `collect sizes` records the size of each named file in
-the build directory. `collect first-frame`, `collect playback-profile`, `collect seek-latency` and `collect rebuffer` run the release `lux-cli` (see below). `check` prints every budget whose
+the build directory. `collect first-frame`, `collect live-first-frame`, `collect playback-profile`,
+`collect seek-latency` and `collect rebuffer` run the release `lux-cli` (see below). `check` prints every budget whose
 measurement exceeds its limit and exits with 1; it exits with 2 when a file cannot be read.
 A measurement that is missing fails the check unless `--allow-missing` is given.
 
@@ -85,8 +88,8 @@ The Wasm CI job checks the compressed `@lux.cat/player` tarball returned by `npm
 installed SDK tests. [The Linux x64 main run](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50715052333)
 and [a second hosted build](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50730691125) produced identical
 5,114,385-byte tarballs. The budget allows up to 5,600,000 bytes for the whole package. It was raised from
-5,400,000 bytes for [compiled themes](web-build.md), whose data and reader are in both Wasm modules and their source
-maps.
+5,400,000 bytes for [compiled themes](web-build.md), and most of the package is the two source maps with the Lux
+sources that they carry.
 
 ```sh
 tarball="$(node tools/web/pack-sdk.mjs build build/web-sdk)"
@@ -153,6 +156,18 @@ loaded libraries. The page cache of macOS cannot be purged without administrator
 boot-time start. The VOD budgets use the checked-in `h264_high_bframes.mp4` clip, a 2 second H.264 stream, and the
 headless null video output, so they exclude the presenter and the window. Their limits are twice the baseline, like the
 microbenchmark limits, because the Mac is shared.
+
+A `live-first-frame:<cold|warm>` source measures the same interval for a live stream. `tools/perf/live_start.py` starts
+the local origin of the [live frame latency check](live-latency.md#tests): `ffmpeg` with `libx264` publishes a 320 by 192,
+30 frame-per-second H.264 and AAC stream in real time as two second HLS segments, seven to a playlist, and a loopback
+server delivers them. Collection starts once four segments exist. One origin serves all six launches, a scenario ends
+each launch one second after `playing`, and cold and warm are taken from the launches as above. The loopback link adds
+no network latency, so the budget covers the playlist and segment requests, probing, joining at the live position and
+decoder start-up, not the distance to an origin.
+
+The live baselines, 89 ms cold and 88 ms warm, are the medians of five collections made while the Mac's load average
+was between 31 and 44. The VOD clip, collected alternately with them, took 84 to 112 ms against its recorded 30 ms, so
+a quiet machine is expected to start both faster. Lower the live limits when a quiet baseline exists.
 
 The `average_initial_startup_time_s` value of `lux-cli --stats` is not used for these budgets. The player measures it
 from the `play()` request to the first time playback is running, and `lux-cli` calls `play()` once the metadata has
@@ -253,6 +268,24 @@ well above 500 permille: the player waits for its restart threshold on every sta
 the player buffers, restarts or reports stalls; it is not a quality score. The loopback link has no latency and no loss,
 and the clip is a single progressive file with no ladder to step down, so adaptive behaviour is not covered.
 The limit is twice the baseline.
+
+### Ambient fill GPU time
+
+A `gpu-time:<executable>:<benchmark>` source runs a Google Benchmark that reports the counter `added_gpu_ns` and records
+that counter, in nanoseconds. `ambient_gpu_benchmark`, built on macOS only, presents a letterboxed picture at
+60 frames per second through the Metal presenter, once with solid fill and once with ambient fill, and takes the GPU
+time of each command buffer from Metal. The counter is the 95th percentile with ambient fill less the median with solid
+fill, and the run also prints both medians. The benchmark fails if the fill was never drawn. The limit is the whole GPU
+budget of [ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
+10% of a 60 Hz frame or 1.7 ms, not a margin above the baseline, because the value rises with other GPU work on a shared
+Mac.
+
+```sh
+cmake --preset release
+cmake --build --preset release --target ambient_gpu_benchmark
+python3 tools/perf/budgets.py collect gpu-time --build-dir build/release --output build/release/gpu-time.json
+python3 tools/perf/budgets.py check --gate device --source gpu-time --results build/release/gpu-time.json
+```
 
 ## Changing a budget
 

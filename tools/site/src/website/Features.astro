@@ -1,0 +1,100 @@
+---
+import { repository, sitePath } from "../site.mjs";
+import Devices from "./Devices.astro";
+import { guidePath } from "./guides.mjs";
+import { localeRoot, translator } from "./languages.mjs";
+const { lang } = Astro.props;
+const root = localeRoot(lang);
+const t = translator(lang);
+---
+<section id="features" class="wrap">
+  <div class="device-group">
+    <h2>{t("One player. Every screen.")}</h2>
+    <Devices lang={lang}/>
+    <p class="platforms">{t("Layout previews · Native mobile and TV playback is in development.")} <a href={sitePath+"compatibility/"}>{t("Platform support")} ↗</a></p>
+  </div>
+
+  <div class="feature-row skins">
+    <div class="feature-copy">
+      <h2>{t("Player themes")}</h2>
+      <div class="switches" role="group" aria-label={t("Control style concept")}>
+        <label><input type="radio" name="skin" id="line" checked/>{t("Classic")}</label>
+        <label><input type="radio" name="skin" id="float"/>{t("Floating")}</label>
+        <label><input type="radio" name="skin" id="wide"/>{t("Cinema")}</label>
+      </div>
+      <a href={repository+"/issues/1692"}>{t("Theme roadmap")} ↗</a>
+    </div>
+    <div class="still" role="img" aria-label={t("Player control layout preview")}>
+      <svg viewBox="0 0 1200 675"><use href="#scene"/></svg>
+      <div class="skin-bar" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M5 3 21 12 5 21Z"/></svg>
+        <span>1:12</span><div class="rail"></div><span>3:18</span>
+        <svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="feature-row tracks">
+    <div class="feature-copy">
+      <h2>{t("Streaming and captions")}</h2>
+      <p>{t("Simulate a change in connection speed.")}</p>
+      <div class="switches" role="group" aria-label={t("Simulated connection")}>
+        <label><input type="radio" name="network" id="fast" checked/>{t("Fast")}</label>
+        <label><input type="radio" name="network" id="slow"/>{t("Slow")}</label>
+      </div>
+      <div class="switches" role="group" aria-label={t("Sample captions")}>
+        <label><input type="radio" name="track" id="en" checked={lang==="en"}/>English</label>
+        <label><input type="radio" name="track" id="es" checked={lang==="es"}/>Español</label>
+        <label><input type="radio" name="track" id="ca" checked={lang==="ca"}/>Català</label>
+        <label><input type="radio" name="track" id="off"/>{t("Off")}</label>
+      </div>
+      <a href={root+guidePath("text-and-captions")}>{t("Caption formats")} ↗</a>
+    </div>
+    <div class="still">
+      <svg viewBox="250 53 835 470" aria-hidden="true"><use href="#scene"/></svg>
+      <div class="quality"><span>1080p</span><span>360p</span></div>
+      <div class="cue"><span lang="en">We reached the lake just before sunset.</span><span lang="es">Llegamos al lago justo antes del atardecer.</span><span lang="ca">Vam arribar al llac just abans de la posta de sol.</span></div>
+    </div>
+  </div>
+
+  <div class="feature-row breaks">
+    <div class="feature-copy">
+      <h2>{t("Ad breaks")}</h2>
+      <button type="button" id="ad-toggle" aria-controls="story">{t("Simulate a 5s break")}</button>
+      <a href={root+guidePath("ads")}>{t("Ad integration status")} ↗</a>
+    </div>
+    <div id="story">
+      <div class="still">
+        <svg viewBox="0 0 1200 675" aria-hidden="true"><use href="#scene"/></svg>
+        <div class="spot" hidden>
+          <svg viewBox="0 0 120 100" aria-hidden="true"><path fill="#dcfafa" d="M0 92 48 9 70 46 88 22 120 92Z"/><path fill="#66cbbc" d="M24 50 48 9 70 46 48 33Z M70 46 88 22 95 39 88 35Z"/></svg>
+          <strong>Fieldnotes</strong><span>{t("The alpine issue")}</span>
+        </div>
+      </div>
+      <div class="timeline"><span id="marker" role="status">{t("Film · 1:12")}</span><progress max="198" value="72" aria-label={t("Preview timeline")}></progress><span>3:18</span></div>
+    </div>
+  </div>
+  <div class="feature-row protection">
+    <div class="feature-copy">
+      <h2>{t("Protected streams")}</h2>
+      <p>{t("Simulate a licence check before playback.")}</p>
+      <div class="switches" role="group" aria-label={t("Simulated licence check")}>
+        <label><input type="radio" name="licence" id="denied" checked/>{t("Denied")}</label>
+        <label><input type="radio" name="licence" id="granted"/>{t("Granted")}</label>
+      </div>
+      <a href={root+guidePath("drm")}>{t("DRM support")} ↗</a>
+    </div>
+    <div class="still">
+      <svg viewBox="540 58 605 340" aria-hidden="true"><use href="#scene"/></svg>
+      <div class="lock">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M13 22v-6a11 11 0 0 1 22 0v6" fill="none" stroke="currentColor" stroke-width="3.5"/>
+          <rect x="7" y="20" width="34" height="25" rx="6" fill="currentColor"/>
+          <path d="M24 30v6" stroke="#142141" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+        {t("Playback unavailable")}
+      </div>
+      <div class="quality">{t("Playback authorised")}</div>
+    </div>
+  </div>
+</section>
