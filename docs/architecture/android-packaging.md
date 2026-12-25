@@ -208,6 +208,7 @@ ABI's build directory and CI runs the checker on all of them.
 
 The `android-aar` job fails when `lux-core-release.aar` exceeds the `size-android-aar` limit in `perf/budgets.yaml`.
 [Performance budgets](performance-budgets.md#android-aar-size) records the baseline and the headroom.
+The job runs the Kotlin unit tests and the API check before this limit, so an oversized AAR does not hide their results.
 
 ## What is not here yet
 

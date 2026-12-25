@@ -23,6 +23,7 @@ struct DecoderScript {
   std::optional<size_t> fail_write_call;
   bool emit_output = true;
   bool reject_config_change = false;
+  bool hold_end_of_stream = false;
   absl::Status stop_status;
 };
 
