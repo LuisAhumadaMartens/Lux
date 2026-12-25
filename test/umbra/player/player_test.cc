@@ -2734,8 +2734,8 @@ TEST_F(DefaultDesktopPlayerE2ETest, PlaybackRatesReachTheHeadlessDesktopPort) {
 INSTANTIATE_TEST_SUITE_P(Formats, DefaultDesktopPlayerE2ETest,
                          ::testing::Values("progressive_faststart.mp4",
                                            "webm_vp8_vorbis.webm",
-                                           "h264_aac.ts", "packed_mp3.mp3",
-                                           "packed_aac.aac"));
+                                           "h264_aac.ts", "h264_aac_rebased.ts",
+                                           "packed_mp3.mp3", "packed_aac.aac"));
 #endif
 
 }
