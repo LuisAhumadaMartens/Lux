@@ -36,6 +36,7 @@
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
+#include "lux/desktop_ui/window_sizing.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
 #include "penumbra/desktop/video/presenter.h"
@@ -53,11 +54,14 @@
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player_ui/player_ui_adapter.h"
+#include "umbra/player_ui/theme_presentation.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
+#include "umbra/ui/sizing.h"
+#include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 
 #ifdef LUX_DESKTOP_ADS
@@ -209,17 +213,18 @@ class DesktopWindow::Impl final
         window_(std::make_shared<WindowLifetime>(WindowLifetime{
             .session = std::move(session), .window = std::move(window)})),
         adapter_(player),
+        aspect_(window_->window->get()),
         refresh_observer_(std::make_shared<RefreshObserver>(
             [this](const penumbra::desktop::RefreshDeadline& deadline) {
               OnRefreshDue(deadline);
             })) {
     umbra::ui::UiDriver::Options options;
     const bool rtl = SystemRightToLeft();
-    options.config = umbra::player_ui::UiConfigFromSettings(
-        player, umbra::ui::Layout::kDesktop, rtl);
     theme_request_ = ThemeRequestFrom(
         umbra::player::internal::SettingsAccess::Snapshot(player.settings()));
     OpenTheme();
+    options.config = umbra::player_ui::UiConfigFromSettings(
+        player, umbra::ui::Layout::kDesktop, rtl);
     options.config.theme_layout = theme_.layout;
     options.post_delayed_task = [this](std::function<void()> task,
                                        umbra::ui::Micros delay_us) {
@@ -234,6 +239,7 @@ class DesktopWindow::Impl final
           updated.theme_layout = theme_.layout;
           driver_->SetConfig(std::move(updated));
         });
+    ShareTheme();
   }
 
   Impl(const Impl&) = delete;
@@ -254,6 +260,10 @@ class DesktopWindow::Impl final
     }
     ui_.reset();
     presenter_ = nullptr;
+    if (const auto player = lifetime_.player.lock();
+        player != nullptr && control_ != nullptr) {
+      umbra::player::internal::SettingsAccess::ClearTheme(player_.settings());
+    }
   }
 
   bool Attach(std::shared_ptr<penumbra::Port> port,
@@ -263,6 +273,8 @@ class DesktopWindow::Impl final
     }
     port_ = std::move(port);
     control_ = &control;
+    ApplyThemeSettings();
+    ReloadConfig();
     return true;
   }
 
@@ -286,6 +298,11 @@ class DesktopWindow::Impl final
     ui_.reset();
     presenter_ = nullptr;
     link_driven_ = false;
+  }
+
+  void StartSizing(bool fullscreen) {
+    fullscreen_ = fullscreen;
+    ApplySizing();
   }
 
   bool PumpEvents() {
@@ -312,13 +329,19 @@ class DesktopWindow::Impl final
   }
 
   bool RenderFrame() {
-#ifdef LUX_DESKTOP_ADS
     const HostLifetime alive = lifetime_;
+#ifdef LUX_DESKTOP_ADS
     TickAd();
     if (alive.Expired()) {
       return false;
     }
 #endif
+    if (OnControlSequence()) {
+      ApplySizing();
+    }
+    if (alive.Expired()) {
+      return false;
+    }
     const std::optional<PreparedFrame> prepared = PrepareFrame();
     if (!prepared.has_value()) {
       return false;
@@ -335,7 +358,7 @@ class DesktopWindow::Impl final
                 std::function<void(std::string_view)> on_error,
                 std::function<void(const std::string&)> open_click_through) {
 #ifdef LUX_DESKTOP_ADS
-    if (ad_call_active_ || !OnAdControlSequence() || ad_session_) {
+    if (ad_call_active_ || !OnControlSequence() || ad_session_) {
       return false;
     }
     int width = 0;
@@ -376,7 +399,7 @@ class DesktopWindow::Impl final
 
   void ResumeAd() {
 #ifdef LUX_DESKTOP_ADS
-    if (!ad_call_active_ && OnAdControlSequence() && ad_session_) {
+    if (!ad_call_active_ && OnControlSequence() && ad_session_) {
       const AdCall call(*this);
       ad_session_->Resume();
     }
@@ -415,6 +438,13 @@ class DesktopWindow::Impl final
     std::uint64_t events = 0;
   };
 
+  [[nodiscard]] bool OnControlSequence() const {
+    const HostLifetime alive = lifetime_;
+    return !alive.Expired() &&
+           umbra::player::internal::RunsOnControlSequence(player_) &&
+           !alive.Expired();
+  }
+
 #ifdef LUX_DESKTOP_ADS
   class AdCall {
    public:
@@ -429,15 +459,8 @@ class DesktopWindow::Impl final
     std::shared_ptr<Impl> host_;
   };
 
-  bool OnAdControlSequence() const {
-    const HostLifetime alive = lifetime_;
-    return !alive.Expired() &&
-           umbra::player::internal::RunsOnControlSequence(player_) &&
-           !alive.Expired();
-  }
-
   void TickAd() {
-    if (ad_session_ && !ad_call_active_ && OnAdControlSequence()) {
+    if (ad_session_ && !ad_call_active_ && OnControlSequence()) {
       const HostLifetime alive = lifetime_;
       DrainHostEffects();
       if (alive.Expired() || !ad_session_) {
@@ -528,6 +551,21 @@ class DesktopWindow::Impl final
     return frame;
   }
 
+  void ApplySizing() {
+    const umbra::ui::UiState& state = driver_->State();
+    if (fullscreen_ || !std::holds_alternative<umbra::ui::presentation::Inline>(
+                           state.presentation)) {
+      aspect_.Release();
+      return;
+    }
+    const umbra::ui::SizingConfig& config = driver_->Config().size;
+    const umbra::ui::PreferredRatio preferred =
+        umbra::ui::PreferredAspectRatio(state, config);
+    aspect_.Keep({.mode = config.mode,
+                  .ratio = preferred.ratio,
+                  .latched = preferred.latched});
+  }
+
   static ThemeRequest ThemeRequestFrom(
       const umbra::settings::Snapshot& snapshot) {
     return ThemeRequest{
@@ -542,11 +580,31 @@ class DesktopWindow::Impl final
       LUX_LOG(kRender, kError)
           << "Cannot open a theme: " << opened.status().message();
       theme_ = {};
+      ApplyThemeSettings();
       return;
     }
     theme_ = *std::move(opened);
     for (const std::string& problem : theme_.problems) {
       LUX_LOG(kRender, kWarning) << "Theme: " << problem;
+    }
+    ApplyThemeSettings();
+  }
+
+  void ApplyThemeSettings() {
+    if (control_ == nullptr) {
+      return;
+    }
+    if (theme_.feed == nullptr) {
+      umbra::player::internal::SettingsAccess::ClearTheme(player_.settings());
+      return;
+    }
+    if (const absl::Status applied =
+            umbra::player::internal::SettingsAccess::ReplaceTheme(
+                player_.settings(), theme_.feed->Settings());
+        !applied.ok()) {
+      LUX_LOG(kRender, kWarning)
+          << "Cannot apply the settings of the theme: " << applied.message();
+      umbra::player::internal::SettingsAccess::ClearTheme(player_.settings());
     }
   }
 
@@ -560,6 +618,16 @@ class DesktopWindow::Impl final
       LUX_LOG(kRender, kWarning)
           << "Cannot apply the theme: " << applied.message();
     }
+    ShareTheme();
+  }
+
+  void ShareTheme() {
+    if (theme_.feed == nullptr) {
+      return;
+    }
+    umbra::player_ui::ShareThemePresentation(
+        player_, *theme_.feed,
+        ui_ != nullptr ? ui_->Contexts() : umbra::theme::Contexts{});
   }
 
   void RefreshTheme(const umbra::settings::Snapshot& snapshot) {
@@ -569,10 +637,15 @@ class DesktopWindow::Impl final
     }
     theme_request_ = std::move(request);
     OpenTheme();
-    umbra::ui::UiConfig config = driver_->Config();
+    ReloadConfig();
+    ApplyTheme();
+  }
+
+  void ReloadConfig() {
+    umbra::ui::UiConfig config = umbra::player_ui::UiConfigFromSettings(
+        player_, umbra::ui::Layout::kDesktop, driver_->Config().rtl);
     config.theme_layout = theme_.layout;
     driver_->SetConfig(std::move(config));
-    ApplyTheme();
   }
 
   void RefreshAppearance() {
@@ -583,7 +656,11 @@ class DesktopWindow::Impl final
     const bool system_reduced =
         preference == umbra::settings::UiMotionReduce::kPlatform &&
         system_motion_.Reduced(driver_->NowMicros());
+    const bool was_reduced = ui_->Contexts().reduced_motion;
     ui_->SetReducedMotion(ReducesMotion(preference, system_reduced));
+    if (ui_->Contexts().reduced_motion != was_reduced) {
+      ShareTheme();
+    }
     ReportSystemMotion(*driver_, preference, system_reduced);
   }
 
@@ -683,13 +760,14 @@ class DesktopWindow::Impl final
     }
     if (event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN ||
         event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) {
-      driver_->NotifyPresentation(event.type ==
-                                          SDL_EVENT_WINDOW_ENTER_FULLSCREEN
+      fullscreen_ = event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
+      driver_->NotifyPresentation(fullscreen_
                                       ? umbra::ui::PresentationMode::kFullscreen
                                       : umbra::ui::PresentationMode::kInline);
       if (alive.Expired()) {
         return false;
       }
+      ApplySizing();
       DrainHostEffects();
       return !alive.Expired();
     }
@@ -718,6 +796,7 @@ class DesktopWindow::Impl final
       return;
     }
     ui_ = std::move(*created);
+    ShareTheme();
     DesktopUi* const ui = ui_.get();
     ui_->SetAccessibilityBridge(CreatePlatformAccessibilityBridge(
         window_->window->get(), [ui](const AccessibilityRequest& request) {
@@ -765,8 +844,12 @@ class DesktopWindow::Impl final
             presentation->mode == umbra::ui::PresentationMode::kFullscreen;
         if (fullscreen) {
           RememberWindowedSize();
+          aspect_.Release();
         }
-        SDL_SetWindowFullscreen(window_->window->get(), fullscreen);
+        if (SDL_SetWindowFullscreen(window_->window->get(), fullscreen) &&
+            fullscreen) {
+          fullscreen_ = true;
+        }
         return;
       }
     }
@@ -823,6 +906,8 @@ class DesktopWindow::Impl final
   penumbra::desktop::DesktopWindowControl* control_ = nullptr;
   penumbra::desktop::WindowPresenter* presenter_ = nullptr;
   umbra::player_ui::PlayerUiAdapter adapter_;
+  WindowAspectKeeper aspect_;
+  bool fullscreen_ = false;
   std::unique_ptr<umbra::ui::UiDriver> driver_;
   ThemeRequest theme_request_;
   DesktopTheme theme_;
@@ -879,6 +964,7 @@ std::unique_ptr<DesktopWindow> DesktopWindow::CreateWithClock(
   if (control == nullptr || !impl->Attach(port, *control)) {
     return nullptr;
   }
+  impl->StartSizing(options.fullscreen);
   return std::unique_ptr<DesktopWindow>(new DesktopWindow(std::move(impl)));
 }
 

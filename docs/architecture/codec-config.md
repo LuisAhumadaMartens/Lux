@@ -100,6 +100,10 @@ description to the `CodecId` of the media types.
 | Theora | `theora` | Theora I specification |
 | Dolby Vision | `dvh1.PP.LL`, `dvhe`, `dav1`, `dvav`, `dva1` with a two-digit profile and level | Dolby Vision profiles and levels |
 
+A bare `vp9`, which WebM DASH manifests and web MIME types use, states no profile, level or bit depth. It is read
+as `vp09.00.10.08` (profile 0, level 1.0, 8-bit), so capability queries answer for that baseline and
+`FormatCodecString` returns the long form. The demuxer still reports the stream's own values from the media.
+
 Parsing is case-sensitive for the sample entry. The hex digits of `avc1` and `hvc1` are accepted in either case;
 the generated `avc1` digits are lowercase and the `hvc1` digits uppercase. VP9 and AV1 colour fields are
 generated with two digits and accepted with two or three, so a reserved code point above 99 still round-trips.

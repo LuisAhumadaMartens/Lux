@@ -4889,15 +4889,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       }
       period = first->get();
     }
-    const auto owner = std::ranges::find_if(
-        config_.presentation->periods,
-        [period](const auto& candidate) { return candidate.get() == period; });
     const int64_t period_number =
-        config_.presentation->protocol != manifest::Protocol::kDash ||
-                owner == config_.presentation->periods.end()
-            ? discontinuity_sequence
-            : static_cast<int64_t>(owner -
-                                   config_.presentation->periods.begin());
+        config_.presentation->protocol == manifest::Protocol::kDash
+            ? period->start.InMicroseconds()
+            : discontinuity_sequence;
     int64_t index = 0;
     for (const auto& set : period->switching_sets) {
       if (set->type != track->type()) {

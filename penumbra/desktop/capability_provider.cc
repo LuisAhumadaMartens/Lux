@@ -263,6 +263,13 @@ absl::StatusOr<bool> DesktopCapabilityProvider::CanChangeType(
       to.output_mode != OutputMode::kTexture) {
     return false;
   }
+  const auto* from_audio = std::get_if<AudioInfo>(&from.info.format);
+  const auto* to_audio = std::get_if<AudioInfo>(&to.info.format);
+  if (from_audio != nullptr && to_audio != nullptr &&
+      (from_audio->sample_rate != to_audio->sample_rate ||
+       from_audio->channel_count != to_audio->channel_count)) {
+    return false;
+  }
   CapabilityRequest request;
   request.stream = to.info;
   request.encryption_scheme = to.encryption_scheme;

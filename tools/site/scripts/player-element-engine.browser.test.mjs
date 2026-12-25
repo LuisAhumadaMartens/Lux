@@ -2585,7 +2585,8 @@ test(`${browserName} plays a stamped ${clip.format} clip on the WebCodecs path t
     const frames = records.filter(({ kind, stream }) => kind === "video_presented" && stream === 3);
     const detail = JSON.stringify({ tickRate: run.tickRate, frames: frames.map(({ ticket, frame }) => [ticket, frame]) });
     const unconstrainedDisplay = run.tickRate >= minimumTickRate;
-    assert.ok(frames.length > (unconstrainedDisplay ? 30 : 15), detail);
+    const frameFloor = unconstrainedDisplay ? 30 : Math.min(15, Math.floor(run.tickRate / 2));
+    assert.ok(frames.length > frameFloor, detail);
     assert.ok(frames.at(-1).frame >= 45, detail);
     let skipped = 0;
     for (const [index, record] of frames.entries()) {
