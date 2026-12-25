@@ -33,8 +33,15 @@ already stopped would leave playback waiting for samples that never come. The
 detail keeps the catalogue code that the failed status carries, for example
 `NetworkTimeout` (1001) from the data source. A status without a detail is
 `MediaCorrupt` (3001) when its canonical code is `DataLoss`, `InvalidArgument`
-or `FailedPrecondition`, as for a truncated file, and `SourceReadFailed` (1009)
-otherwise.
+or `FailedPrecondition`, as for a truncated file, `CodecUnsupported` (4001) when
+it is `Unimplemented`, as for a file with no track that Lux can read, and
+`SourceReadFailed` (1009) otherwise.
+
+The source router, which resolves the URL and detects its type before it picks a
+source, also keeps the detail that a failure carries. Bytes that match no known
+type are `SourceTypeUnsupported` (3002). A URL that cannot be resolved, because
+it is malformed or its scheme has no provider, fails as soon as the source is
+selected, whatever `preload` says, with the resolver's code.
 
 The desktop port registers `file`, `http` and `https` byte streams and exposes
 its HTTP transport to adaptive segment fetching. Headless playback uses the

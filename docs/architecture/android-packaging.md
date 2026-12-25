@@ -186,6 +186,25 @@ API 36 only. Each leg asserts the page size it expects before running any test, 
 When a leg fails, it uploads logcat, a screenshot, the emulator log and the test reports as
 `android-emulator-<leg>-reports`. A failed smoke test uploads `android-smoke-reports` in the same way.
 
+### Failures that are not the change's fault
+
+A failing test and a lost emulator are reported differently, and each known cause of a spurious failure has a
+guard:
+
+- **`adbd` restarts after boot.** Android sets `sys.boot_completed` and then restarts `adbd` while the framework
+  settles, which drops the `adb` connection for a moment. `emulator_tests.py wait-ready` therefore waits until the
+  device has been booted and reachable, with the same `adbd` process, for ten seconds.
+- **A lost emulator.** When `adb` reports that the device is gone, or `adbd` is not the process it was when the step
+  started, the runner waits for the device and runs the step once more, with an `Emulator lost` warning. A second
+  loss ends the step with status 3 and an `Emulator lost` error. A recorded test failure is never run again, and a
+  crashed app or native binary on a device that stayed connected is a test failure.
+- **Audio right after install.** `system_server` tells `audioserver` about a new package asynchronously, so on a
+  busy emulator the first `AudioTrack` of a freshly installed test package can be refused with `unknown uid`. Tests
+  that play audio call `awaitAudioOutput` before they assert anything.
+- **Frames dropped by a slow consumer.** A surface may drop the frames that its consumer has not taken. The video
+  harness releases the next frame after the `ImageReader` took the last one, or after 500 ms if it has not, so a busy
+  emulator slows the test down and a frame that never arrives still fails the image count.
+
 To check that a failing test is reported, run the workflow by hand with `failure_drill` set:
 
 ```sh

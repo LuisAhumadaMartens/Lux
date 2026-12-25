@@ -34,6 +34,7 @@
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window_access.h"
 #include "lux/desktop_ui/motion.h"
+#include "lux/desktop_ui/playback_pressure.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/window_sizing.h"
@@ -358,7 +359,13 @@ class DesktopWindow::Impl final
                 std::function<void(std::string_view)> on_error,
                 std::function<void(const std::string&)> open_click_through) {
 #ifdef LUX_DESKTOP_ADS
-    if (ad_call_active_ || !OnControlSequence() || ad_session_) {
+    if (ad_call_active_ || !OnControlSequence()) {
+      return false;
+    }
+    if (ad_session_ && ad_session_->Done()) {
+      ad_session_.reset();
+    }
+    if (ad_session_) {
       return false;
     }
     int width = 0;
@@ -410,6 +417,10 @@ class DesktopWindow::Impl final
   [[nodiscard]] std::uint64_t EventCount() const { return event_count_; }
 
   [[nodiscard]] umbra::ui::UiDriver& Driver() { return *driver_; }
+
+  void SetConditionsReader(PlaybackPressureReporter::ConditionsReader read) {
+    pressure_.SetConditionsReader(std::move(read));
+  }
 
   [[nodiscard]] const DesktopUi* Ui() const { return ui_.get(); }
 
@@ -662,6 +673,8 @@ class DesktopWindow::Impl final
       ShareTheme();
     }
     ReportSystemMotion(*driver_, preference, system_reduced);
+    pressure_.Report(*driver_,
+                     umbra::player::internal::ReadPlaybackPressure(player_));
   }
 
   void PresentFrame(std::int64_t lead_us) {
@@ -755,6 +768,9 @@ class DesktopWindow::Impl final
         return false;
       }
     }
+    if (event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) {
+      RestoreWindowedSize();
+    }
     if (event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN ||
         event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) {
       fullscreen_ = event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
@@ -840,6 +856,7 @@ class DesktopWindow::Impl final
         const bool fullscreen =
             presentation->mode == umbra::ui::PresentationMode::kFullscreen;
         if (fullscreen) {
+          RememberWindowedSize();
           aspect_.Release();
         }
         if (SDL_SetWindowFullscreen(window_->window->get(), fullscreen) &&
@@ -856,6 +873,42 @@ class DesktopWindow::Impl final
     }
   }
 
+  struct WindowedSize {
+    int width = 0;
+    int height = 0;
+  };
+
+  void RememberWindowedSize() {
+    SDL_Window* const window = window_->window->get();
+    const SDL_WindowFlags flags = SDL_GetWindowFlags(window);
+    if ((flags & SDL_WINDOW_FULLSCREEN) != 0) {
+      return;
+    }
+    WindowedSize size;
+    if ((flags & SDL_WINDOW_MAXIMIZED) != 0 ||
+        !SDL_GetWindowSize(window, &size.width, &size.height)) {
+      windowed_size_.reset();
+      return;
+    }
+    windowed_size_ = size;
+  }
+
+  void RestoreWindowedSize() {
+    const std::optional<WindowedSize> size =
+        std::exchange(windowed_size_, std::nullopt);
+    SDL_Window* const window = window_->window->get();
+    if (!size || (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0) {
+      return;
+    }
+    WindowedSize current;
+    if (SDL_GetWindowSize(window, &current.width, &current.height) &&
+        current.width == size->width && current.height == size->height) {
+      return;
+    }
+    static_cast<void>(SDL_RestoreWindow(window));
+    static_cast<void>(SDL_SetWindowSize(window, size->width, size->height));
+  }
+
   umbra::player::Player& player_;
   std::shared_ptr<int> alive_ = std::make_shared<int>(0);
   const HostLifetime lifetime_;
@@ -863,6 +916,7 @@ class DesktopWindow::Impl final
   std::shared_ptr<penumbra::Port> port_;
   penumbra::CaptionPreferences platform_preferences_;
   SystemMotionPreference system_motion_;
+  PlaybackPressureReporter pressure_;
   penumbra::desktop::DesktopWindowControl* control_ = nullptr;
   penumbra::desktop::WindowPresenter* presenter_ = nullptr;
   umbra::player_ui::PlayerUiAdapter adapter_;
@@ -886,6 +940,7 @@ class DesktopWindow::Impl final
   std::uint64_t event_count_ = 0;
   std::uint64_t refresh_count_ = 0;
   std::bitset<std::variant_size_v<umbra::ui::Effect>> unhandled_logged_;
+  std::optional<WindowedSize> windowed_size_;
 };
 
 std::unique_ptr<DesktopWindow> DesktopWindow::Create(
@@ -975,6 +1030,11 @@ const DesktopUi* internal::DesktopWindowAccess::Ui(
 umbra::ui::UiDriver& internal::DesktopWindowAccess::Driver(
     DesktopWindow& window) {
   return window.impl_->Driver();
+}
+
+void internal::DesktopWindowAccess::SetConditionsReader(
+    DesktopWindow& window, PlaybackPressureReporter::ConditionsReader read) {
+  window.impl_->SetConditionsReader(std::move(read));
 }
 
 std::unique_ptr<DesktopWindow> internal::DesktopWindowAccess::Create(

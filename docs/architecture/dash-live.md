@@ -18,7 +18,15 @@ corrected clock never runs ahead of the timing source and a segment is not
 requested before the source says it exists. The cost is that the clock lags by
 the return trip, plus up to one second for `http-head`, whose `Date` header has
 no fraction. Timing from the moment the request was sent would instead count
-connection setup and the outbound trip as server time. If the MPD has no timing entry, the configured
+connection setup and the outbound trip as server time.
+
+The value of an HTTP entry is a list of URLs separated by white space. Each is
+tried in turn, up to 16 HTTP sources from one MPD. A relative URL is resolved
+against the first MPD-level `BaseURL`, as dash.js and Shaka Player do, and
+without one against the URL the MPD was fetched from, after any redirect. After
+a refresh, the refreshed MPD and its own URL are used.
+
+If the MPD has no timing entry, the configured
 `dash.live.default_utc_timing_url` is requested as an HTTP xsdate source. An
 empty setting uses the local clock. If every advertised source fails, playback
 continues with the local clock so a timing outage does not stop the programme.

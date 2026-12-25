@@ -158,7 +158,9 @@ The Web MSE conformance workflow ([`web-conformance.yml`](../.github/workflows/w
 WebAssembly engine on macOS and plays the [MSE conformance streams](architecture/web-port.md#tests) in Chromium,
 Google Chrome, Microsoft Edge, Firefox, WebKit, and Safari. The macOS job also runs Safari on iPhone and iPad
 simulators, except when only the threaded parity failure drill is selected. The job logs browser versions and uploads
-Playwright traces or Safari WebDriver screenshots and player state when a stream fails. It runs on
+Playwright traces or Safari WebDriver screenshots and player state when a stream fails. When a Safari WebDriver session
+stops answering during a stream, the suite starts a new driver and session, logs a warning and plays that stream once
+more. A stream that fails while its session still answers is never repeated. It runs on
 pull requests and pushes to `main` that match the workflow's path filters, nightly at 03:41 UTC, and
 on manual dispatch. A Linux job downloads the engine and plays the same streams in Chrome on an
 Android emulator. On pull requests, the Android job also requires the `full-ci` label.
