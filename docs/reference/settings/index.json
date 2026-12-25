@@ -1274,6 +1274,36 @@
       "type": "enum",
       "url": "reference/settings/ui/#ui.progress.wake"
     },
+    "ui.size.aspect_ratio": {
+      "default": "16:9",
+      "themeable": "optional",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.size.aspect_ratio"
+    },
+    "ui.size.dynamic.follow_ads": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.size.dynamic.follow_ads"
+    },
+    "ui.size.dynamic.max_aspect_ratio": {
+      "default": "",
+      "themeable": "optional",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.size.dynamic.max_aspect_ratio"
+    },
+    "ui.size.dynamic.min_aspect_ratio": {
+      "default": "",
+      "themeable": "optional",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.size.dynamic.min_aspect_ratio"
+    },
+    "ui.size.mode": {
+      "default": "fixed",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.size.mode"
+    },
     "ui.spatial_navigation": {
       "default": "auto",
       "type": "enum",
@@ -1336,6 +1366,24 @@
       "default": 10000,
       "type": "duration",
       "url": "reference/settings/ui/#ui.tv.seek_step_ms"
+    },
+    "ui.video.fill.color": {
+      "default": "{player.video.backdrop}",
+      "themeable": "required",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.video.fill.color"
+    },
+    "ui.video.fill.filter": {
+      "default": "",
+      "themeable": "optional",
+      "type": "string",
+      "url": "reference/settings/ui/#ui.video.fill.filter"
+    },
+    "ui.video.fill.mode": {
+      "default": "solid",
+      "themeable": "required",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.video.fill.mode"
     },
     "ui.video.fit": {
       "default": "contain",

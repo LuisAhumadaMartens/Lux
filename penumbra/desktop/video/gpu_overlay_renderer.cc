@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_gpu.h>
+#include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_stdinc.h>
 
@@ -9,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <span>
 #include <utility>
@@ -17,6 +19,7 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
+#include "penumbra/desktop/video/ambient_fill.h"
 #include "penumbra/desktop/video/gpu_presenter.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/shader_blobs.h"
@@ -61,6 +64,17 @@ bool CoversWholeAtlas(const OverlayAtlasUpdate& update) {
          update.region.height == update.atlas_size.height;
 }
 
+std::array<float, 4> OutputEncoding(HdrOutput output, float sdr_white_level) {
+  if (output == HdrOutput::kHdr10) {
+    return {kHdr10LinearEncoding, static_cast<float>(kReferenceWhiteNits), 0.0F,
+            0.0F};
+  }
+  if (output == HdrOutput::kExtendedLinear) {
+    return {kExtendedLinearEncoding, sdr_white_level, 0.0F, 0.0F};
+  }
+  return {0.0F, 0.0F, 0.0F, 0.0F};
+}
+
 }
 
 GpuOverlayRenderer::GpuOverlayRenderer(std::shared_ptr<GpuContext> context)
@@ -71,6 +85,7 @@ GpuOverlayRenderer::~GpuOverlayRenderer() {
     SDL_WaitForGPUIdle(context_->device);
   }
   current_pipeline_ = nullptr;
+  backdrop_pipeline_ = nullptr;
   pipelines_.clear();
 }
 
@@ -151,8 +166,9 @@ absl::Status GpuOverlayRenderer::EnsureShadersAndSampler() {
 }
 
 absl::StatusOr<SDL_GPUGraphicsPipeline*> GpuOverlayRenderer::PipelineFor(
-    SDL_GPUTextureFormat format) {
-  const auto found = pipelines_.find(format);
+    SDL_GPUTextureFormat format, bool constant_opacity) {
+  const std::pair key{format, constant_opacity};
+  const auto found = pipelines_.find(key);
   if (found != pipelines_.end()) {
     return found->second.get();
   }
@@ -187,6 +203,16 @@ absl::StatusOr<SDL_GPUGraphicsPipeline*> GpuOverlayRenderer::PipelineFor(
   target.blend_state.dst_alpha_blendfactor =
       SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
   target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+  if (constant_opacity) {
+    target.blend_state.src_color_blendfactor =
+        SDL_GPU_BLENDFACTOR_CONSTANT_COLOR;
+    target.blend_state.dst_color_blendfactor =
+        SDL_GPU_BLENDFACTOR_ONE_MINUS_CONSTANT_COLOR;
+    target.blend_state.src_alpha_blendfactor =
+        SDL_GPU_BLENDFACTOR_CONSTANT_COLOR;
+    target.blend_state.dst_alpha_blendfactor =
+        SDL_GPU_BLENDFACTOR_ONE_MINUS_CONSTANT_COLOR;
+  }
   SDL_GPUGraphicsPipelineCreateInfo info{};
   info.vertex_shader = vertex_shader_.get();
   info.fragment_shader = fragment_shader_.get();
@@ -208,7 +234,7 @@ absl::StatusOr<SDL_GPUGraphicsPipeline*> GpuOverlayRenderer::PipelineFor(
   }
   context_->counters.pipelines.fetch_add(1);
   const auto inserted = pipelines_.emplace(
-      format,
+      key,
       PipelinePtr(pipeline, GpuObjectDeleter<SDL_GPUGraphicsPipeline,
                                              SDL_ReleaseGPUGraphicsPipeline>{
                                 .context = context_,
@@ -467,6 +493,111 @@ void GpuOverlayRenderer::RecordCopies(SDL_GPUCopyPass* copy,
   }
 }
 
+absl::Status GpuOverlayRenderer::EnsureBackdropQuad(
+    SDL_GPUCommandBuffer* commands) {
+  if (backdrop_quad_ != nullptr) {
+    return absl::OkStatus();
+  }
+  const std::array<OverlayVertex, kAmbientQuadVertexCount> vertices =
+      AmbientQuad();
+  SDL_GPUBufferCreateInfo info{};
+  info.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+  info.size = static_cast<Uint32>(sizeof(vertices));
+  SDL_GPUBuffer* buffer = SDL_CreateGPUBuffer(context_->device, &info);
+  if (buffer == nullptr) {
+    return SdlError("SDL_CreateGPUBuffer (backdrop)");
+  }
+  context_->counters.buffers.fetch_add(1);
+  BufferPtr quad(buffer, GpuObjectDeleter<SDL_GPUBuffer, SDL_ReleaseGPUBuffer>{
+                             .context = context_,
+                             .counter = &GpuResourceCounters::buffers});
+  absl::StatusOr<TransferPtr> transfer = CreateTransfer(sizeof(vertices));
+  if (!transfer.ok()) {
+    return transfer.status();
+  }
+  void* const mapped =
+      SDL_MapGPUTransferBuffer(context_->device, transfer->get(), false);
+  if (mapped == nullptr) {
+    return SdlError("SDL_MapGPUTransferBuffer (backdrop)");
+  }
+  std::memcpy(mapped, vertices.data(), sizeof(vertices));
+  SDL_UnmapGPUTransferBuffer(context_->device, transfer->get());
+  SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(commands);
+  if (copy == nullptr) {
+    return SdlError("SDL_BeginGPUCopyPass (backdrop)");
+  }
+  SDL_GPUTransferBufferLocation source{};
+  source.transfer_buffer = transfer->get();
+  SDL_GPUBufferRegion destination{};
+  destination.buffer = quad.get();
+  destination.size = info.size;
+  SDL_UploadToGPUBuffer(copy, &source, &destination, false);
+  SDL_EndGPUCopyPass(copy);
+  backdrop_quad_ = std::move(quad);
+  return absl::OkStatus();
+}
+
+absl::Status GpuOverlayRenderer::PrepareBackdrop(
+    SDL_GPUCommandBuffer* commands, SDL_GPUTextureFormat target_format) {
+  backdrop_pipeline_ = nullptr;
+  if (absl::Status status = EnsureShadersAndSampler(); !status.ok()) {
+    return status;
+  }
+  if (absl::Status status = EnsureBackdropQuad(commands); !status.ok()) {
+    return status;
+  }
+  const absl::StatusOr<SDL_GPUGraphicsPipeline*> pipeline =
+      PipelineFor(target_format, true);
+  if (!pipeline.ok()) {
+    return pipeline.status();
+  }
+  backdrop_pipeline_ = *pipeline;
+  return absl::OkStatus();
+}
+
+void GpuOverlayRenderer::DrawBackdrop(SDL_GPUCommandBuffer* commands,
+                                      SDL_GPURenderPass* pass,
+                                      SDL_GPUTexture* texture,
+                                      const PixelRect& box, float opacity,
+                                      PixelSize target, HdrOutput output,
+                                      float sdr_white_level) {
+  const PixelRect visible = IntersectPixelRects(
+      box, PixelRect{
+               .x = 0, .y = 0, .width = target.width, .height = target.height});
+  if (backdrop_pipeline_ == nullptr || texture == nullptr ||
+      visible.width <= 0 || visible.height <= 0 || opacity <= 0.0F) {
+    return;
+  }
+  SDL_BindGPUGraphicsPipeline(pass, backdrop_pipeline_);
+  const SDL_GPUViewport viewport{.x = static_cast<float>(box.x),
+                                 .y = static_cast<float>(box.y),
+                                 .w = static_cast<float>(box.width),
+                                 .h = static_cast<float>(box.height),
+                                 .min_depth = 0.0F,
+                                 .max_depth = 1.0F};
+  SDL_SetGPUViewport(pass, &viewport);
+  const SDL_Rect scissor{
+      .x = visible.x, .y = visible.y, .w = visible.width, .h = visible.height};
+  SDL_SetGPUScissor(pass, &scissor);
+  SDL_SetGPUBlendConstants(
+      pass, SDL_FColor{.r = opacity, .g = opacity, .b = opacity, .a = opacity});
+  SDL_GPUBufferBinding binding{};
+  binding.buffer = backdrop_quad_.get();
+  SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+  std::array<SDL_GPUTextureSamplerBinding, kFragmentSamplerCount> samplers{};
+  for (SDL_GPUTextureSamplerBinding& sampler : samplers) {
+    sampler.texture = texture;
+    sampler.sampler = sampler_.get();
+  }
+  SDL_BindGPUFragmentSamplers(pass, 0, samplers.data(), kFragmentSamplerCount);
+  const std::array<float, 4> uniform = {1.0F, 1.0F, 0.0F, 0.0F};
+  SDL_PushGPUVertexUniformData(commands, 0, uniform.data(), sizeof(uniform));
+  const std::array<float, 4> encoding = OutputEncoding(output, sdr_white_level);
+  SDL_PushGPUFragmentUniformData(commands, 0, encoding.data(),
+                                 sizeof(encoding));
+  SDL_DrawGPUPrimitives(pass, kAmbientQuadVertexCount, 1, 0, 0);
+}
+
 absl::Status GpuOverlayRenderer::Prepare(SDL_GPUCommandBuffer* commands,
                                          const OverlayFrame& frame,
                                          SDL_GPUTextureFormat target_format) {
@@ -494,7 +625,7 @@ absl::Status GpuOverlayRenderer::Prepare(SDL_GPUCommandBuffer* commands,
           "The overlay never supplied both atlases it draws from");
     }
     const absl::StatusOr<SDL_GPUGraphicsPipeline*> pipeline =
-        PipelineFor(target_format);
+        PipelineFor(target_format, false);
     if (!pipeline.ok()) {
       return pipeline.status();
     }
@@ -549,13 +680,7 @@ void GpuOverlayRenderer::Draw(SDL_GPUCommandBuffer* commands,
   SDL_BindGPUFragmentSamplers(pass, 0, samplers.data(), kFragmentSamplerCount);
   const std::array<float, 4> uniform = {viewport.w, viewport.h, 0.0F, 0.0F};
   SDL_PushGPUVertexUniformData(commands, 0, uniform.data(), sizeof(uniform));
-  std::array<float, 4> encoding = {0.0F, 0.0F, 0.0F, 0.0F};
-  if (output == HdrOutput::kHdr10) {
-    encoding = {kHdr10LinearEncoding, static_cast<float>(kReferenceWhiteNits),
-                0.0F, 0.0F};
-  } else if (output == HdrOutput::kExtendedLinear) {
-    encoding = {kExtendedLinearEncoding, sdr_white_level, 0.0F, 0.0F};
-  }
+  const std::array<float, 4> encoding = OutputEncoding(output, sdr_white_level);
   SDL_PushGPUFragmentUniformData(commands, 0, encoding.data(),
                                  sizeof(encoding));
   uint64_t bound_image = kNoOverlayImage;

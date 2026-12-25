@@ -7,10 +7,10 @@
 #include <string>
 #include <vector>
 
-#include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/strings.h"
+#include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -72,11 +72,16 @@ struct Layout {
   Size viewport;
   Rect band;
   Rect provider_reserved;
+  std::vector<Rect> surfaces;
+  std::vector<Rect> areas;
   std::vector<ControlLayout> controls;
   std::optional<Rect> time_box;
+  std::optional<Rect> secondary_time_box;
+  bool combined_time = true;
   std::optional<TextBlock> ad_position;
   std::optional<TextBlock> ad_countdown;
   float time_baseline = 0;
+  float secondary_time_baseline = 0;
   float time_font_size = 0;
   std::optional<ErrorLayout> error;
   std::optional<SpinnerLayout> spinner;
@@ -84,14 +89,14 @@ struct Layout {
 
   [[nodiscard]] const ControlLayout* Find(umbra::ui::ControlId id) const;
   [[nodiscard]] std::optional<umbra::ui::ControlId> HitTest(Point point) const;
-  [[nodiscard]] bool InBand(Point point) const { return band.Contains(point); }
+  [[nodiscard]] bool InBand(Point point) const;
   [[nodiscard]] bool IntersectsProviderReserved(const Rect& view) const;
 };
 
 struct LayoutInput {
   Size viewport;
   const umbra::ui::ViewModel* view_model = nullptr;
-  const design_tokens::Tokens* tokens = nullptr;
+  const Style* style = nullptr;
   const TextShaper* shaper = nullptr;
   const StringCatalogue* catalogue = nullptr;
 };
@@ -100,6 +105,14 @@ struct LayoutInput {
 
 [[nodiscard]] std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
                                                   const Layout& layout);
+
+enum class TimeSide { kPrimary, kSecondary };
+
+[[nodiscard]] std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
+                                   umbra::ui::TimeMode mode, TimeSide side,
+                                   bool combined, std::int64_t position_us,
+                                   const StringCatalogue& catalogue,
+                                   bool reserve);
 
 [[nodiscard]] double SliderFraction(const ControlLayout& control, float x);
 [[nodiscard]] std::string ClockText(const umbra::ui::SeekBarSection& seek_bar,

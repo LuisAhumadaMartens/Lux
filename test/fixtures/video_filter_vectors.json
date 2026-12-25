@@ -1,0 +1,566 @@
+{
+ "tolerance": 1.0,
+ "cases": [
+  {
+   "name": "brightness halves",
+   "stack": [
+    {
+     "op": "brightness",
+     "amount": 0.5
+    }
+   ],
+   "input": [
+    200,
+    100,
+    50,
+    255
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "expected": [
+    100.0,
+    50.0,
+    25.0,
+    255.0
+   ]
+  },
+  {
+   "name": "brightness clamps",
+   "stack": [
+    {
+     "op": "brightness",
+     "amount": 2
+    }
+   ],
+   "input": [
+    200,
+    100,
+    50,
+    255
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "expected": [
+    255,
+    200.0,
+    100.0,
+    255.0
+   ]
+  },
+  {
+   "name": "contrast spreads about mid grey",
+   "stack": [
+    {
+     "op": "contrast",
+     "amount": 1.5
+    }
+   ],
+   "input": [
+    200,
+    100,
+    50,
+    255
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "expected": [
+    236.25,
+    86.25,
+    11.25,
+    255.0
+   ]
+  },
+  {
+   "name": "zero contrast is mid grey",
+   "stack": [
+    {
+     "op": "contrast",
+     "amount": 0
+    }
+   ],
+   "input": [
+    200,
+    100,
+    50,
+    255
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "expected": [
+    127.5,
+    127.5,
+    127.5,
+    255.0
+   ]
+  },
+  {
+   "name": "zero saturation is luma",
+   "stack": [
+    {
+     "op": "saturate",
+     "amount": 0
+    }
+   ],
+   "input": [
+    200,
+    100,
+    50,
+    255
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "expected": [
+    117.7,
+    117.7,
+    117.7,
+    255.0
+   ]
+  },
+  {
+   "name": "saturate boosts and clamps",
+   "stack": [
+    {
+     "op": "saturate",
+     "amount": 3
+    }
+   ],
+   "input": [
+    200,
+    100,
+    50,
+    255
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "expected": [
+    255,
+    64.6,
+    0,
+    255.0
+   ]
+  },
+  {
+   "name": "tint blends by amount and colour alpha",
+   "stack": [
+    {
+     "op": "tint",
+     "amount": 0.5,
+     "color": [
+      0,
+      0,
+      255,
+      128
+     ]
+    }
+   ],
+   "input": [
+    200,
+    100,
+    50,
+    255
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "expected": [
+    149.8,
+    74.9,
+    101.45,
+    255
+   ]
+  },
+  {
+   "name": "opacity scales alpha only",
+   "stack": [
+    {
+     "op": "opacity",
+     "amount": 0.25
+    }
+   ],
+   "input": [
+    200,
+    100,
+    50,
+    255
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "expected": [
+    200.0,
+    100.0,
+    50.0,
+    63.75
+   ]
+  },
+  {
+   "name": "tint over a translucent pixel",
+   "stack": [
+    {
+     "op": "opacity",
+     "amount": 0.5
+    },
+    {
+     "op": "tint",
+     "amount": 0.5,
+     "color": [
+      255,
+      255,
+      255,
+      255
+     ]
+    }
+   ],
+   "input": [
+    0,
+    0,
+    0,
+    255
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "expected": [
+    170.0,
+    170.0,
+    170.0,
+    191.25
+   ]
+  },
+  {
+   "name": "vignette leaves the centre",
+   "stack": [
+    {
+     "op": "vignette",
+     "amount": 1
+    }
+   ],
+   "input": [
+    200,
+    100,
+    50,
+    255
+   ],
+   "position": [
+    50,
+    50
+   ],
+   "size": [
+    101,
+    101
+   ],
+   "expected": [
+    200.0,
+    100.0,
+    50.0,
+    255
+   ]
+  },
+  {
+   "name": "vignette darkens a corner",
+   "stack": [
+    {
+     "op": "vignette",
+     "amount": 0.5
+    }
+   ],
+   "input": [
+    200,
+    100,
+    50,
+    255
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    100,
+    100
+   ],
+   "expected": [
+    102.0,
+    51.0,
+    25.5,
+    255
+   ]
+  },
+  {
+   "name": "noise is additive and monochrome",
+   "stack": [
+    {
+     "op": "noise",
+     "amount": 0.2
+    }
+   ],
+   "input": [
+    128,
+    128,
+    128,
+    255
+   ],
+   "position": [
+    3,
+    5
+   ],
+   "size": [
+    256,
+    144
+   ],
+   "expected": [
+    171.8,
+    171.8,
+    171.8,
+    255.0
+   ]
+  },
+  {
+   "name": "noise repeats every 64 pixels",
+   "stack": [
+    {
+     "op": "noise",
+     "amount": 0.2
+    }
+   ],
+   "input": [
+    128,
+    128,
+    128,
+    255
+   ],
+   "position": [
+    67,
+    69
+   ],
+   "size": [
+    256,
+    144
+   ],
+   "expected": [
+    171.8,
+    171.8,
+    171.8,
+    255.0
+   ]
+  },
+  {
+   "name": "clamping between operations is kept",
+   "stack": [
+    {
+     "op": "brightness",
+     "amount": 2
+    },
+    {
+     "op": "brightness",
+     "amount": 0.5
+    }
+   ],
+   "input": [
+    200,
+    100,
+    50,
+    255
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "expected": [
+    127.5,
+    100.0,
+    50.0,
+    255.0
+   ]
+  },
+  {
+   "name": "saturate then brightness keeps the clamp",
+   "stack": [
+    {
+     "op": "saturate",
+     "amount": 3
+    },
+    {
+     "op": "brightness",
+     "amount": 0.5
+    }
+   ],
+   "input": [
+    255,
+    32,
+    32,
+    255
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "expected": [
+    127.5,
+    0,
+    0,
+    255.0
+   ]
+  },
+  {
+   "name": "tint after a vignette tints the darkened edge",
+   "stack": [
+    {
+     "op": "vignette",
+     "amount": 1
+    },
+    {
+     "op": "tint",
+     "amount": 0.5,
+     "color": [
+      0,
+      255,
+      0,
+      255
+     ]
+    }
+   ],
+   "input": [
+    200,
+    100,
+    50,
+    255
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    100,
+    100
+   ],
+   "expected": [
+    2.0,
+    128.5,
+    0.5,
+    255
+   ]
+  },
+  {
+   "name": "vignette after a tint darkens the tint",
+   "stack": [
+    {
+     "op": "tint",
+     "amount": 0.5,
+     "color": [
+      0,
+      255,
+      0,
+      255
+     ]
+    },
+    {
+     "op": "vignette",
+     "amount": 1
+    }
+   ],
+   "input": [
+    200,
+    100,
+    50,
+    255
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    100,
+    100
+   ],
+   "expected": [
+    2.0,
+    3.55,
+    0.5,
+    255
+   ]
+  },
+  {
+   "name": "an empty stack changes nothing",
+   "stack": [],
+   "input": [
+    200,
+    100,
+    50,
+    128
+   ],
+   "position": [
+    0,
+    0
+   ],
+   "size": [
+    1,
+    1
+   ],
+   "expected": [
+    200.0,
+    100.0,
+    50.0,
+    128.0
+   ]
+  }
+ ]
+}
