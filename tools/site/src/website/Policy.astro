@@ -1,0 +1,11 @@
+---
+import Shell from "./Shell.astro";
+import { policyPath } from "./policies.mjs";
+const { lang, policy } = Astro.props;
+const { slug, title, description, article } = policy;
+---
+<Shell title={title} description={description} page="policy" lang={lang} path={policyPath(slug)}>
+  <main id="main" class="wrap policy">
+    <article set:html={article}/>
+  </main>
+</Shell>

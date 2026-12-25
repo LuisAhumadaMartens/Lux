@@ -35,8 +35,8 @@ cached. A malformed request (negative bitrate, size or frame rate) is `kInvalidA
   `theora`, `av1`, `aac`, `vorbis`, `opus`, `ac3`, `eac3`, `flac` or `mp3`. `DecodeLimits::max_video_height` (`decode.video.max_height`)
   rejects taller video, with 0 meaning unlimited.
 
-The codec-string parser in `codec_string.cc` is minimal and internal. It is replaced by the shared parser when #81
-lands.
+The codec-string parser in `penumbra/reference_player/codec_string.cc` is minimal and internal, and the
+[Android capability query](android-capabilities.md) uses it too. It is replaced by the shared parser when #81 lands.
 
 ## Smoothness
 
