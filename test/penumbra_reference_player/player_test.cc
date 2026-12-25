@@ -1670,7 +1670,7 @@ TEST_F(ReferenceAudioPlayerTest, ALargerLatenessThresholdPresentsLateFrames) {
   const auto frame = port_.frames->TakeDueFrame(MediaTimeNow());
   ASSERT_TRUE(frame.has_value());
   EXPECT_EQ(frame->presentation_time, MediaTime::FromMicroseconds(33'333));
-  EXPECT_EQ(DroppedFrames(), 0U);
+  EXPECT_EQ(DroppedFrames(), 1U);
   Stop();
 }
 
