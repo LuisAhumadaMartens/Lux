@@ -21,8 +21,9 @@ A decoder matches a stream when all of the following hold:
 - it lists the stream's profile at the stream's level or higher, when the codec string carries them: AVC constraint
   flags pick the constrained profiles, a high-tier HEVC stream needs a high-tier decoder and AAC compares the audio
   object type;
-- `VideoCapabilities` accepts the size, after rounding up to the decoder's alignment, or the channel count is within
-  the audio decoder's limit;
+- for video, `VideoCapabilities` accepts the size after rounding up to the decoder's alignment;
+- for audio, the channel count is within the decoder's limit and the sample rate, when the stream gives one, falls in
+  a range that `AudioCapabilities` lists;
 - it does not require secure or tunnelled playback;
 - it is not software-only while `decode.allow_software_decoders` is false;
 - the [decoder blocklist](../reference/decoder-blocklist.md) does not exclude it on this device.
@@ -62,5 +63,14 @@ caller and not cached.
 ## Tests
 
 `penumbra_android_capability_test` runs the decisions against a fake probe on every desktop host.
-`LuxCapabilityProbeTest` runs in the Android emulator jobs and compares the answers with the platform APIs, simulates
-an output change and fails if the mean cached query, including the JNI call, takes 1 ms or more.
+The Android emulator jobs run two instrumented classes. `LuxCapabilityAgreementTest` compares answers with the platform
+APIs:
+
+- video, across codec profiles and levels, sizes, frame rates and both values of the software setting, against
+  `CodecCapabilities.isFormatSupported`, `areSizeAndRateSupported` and performance points;
+- audio, across codecs, channel counts and sample rates, against `isFormatSupported`;
+- HDR streams, display modes, HDR types and audio outputs against `Display` and `AudioManager`.
+
+Sizes are rounded up to the decoder's alignment on both sides. `LuxCapabilityProbeTest` checks the decoder list and the
+device identity, simulates an output change and fails if the mean cached query, including the JNI call, takes 1 ms or
+more. Both run on emulators only; agreement on reference devices is not yet measured.

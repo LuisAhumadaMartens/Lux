@@ -50,7 +50,7 @@ absl::StatusOr<std::vector<DecoderDescription>> ParseDecoderReport(
   for (const std::string_view line :
        absl::StrSplit(report, '\n', absl::SkipEmpty())) {
     const std::vector<std::string_view> fields = absl::StrSplit(line, '\t');
-    if (fields.size() != 5 || fields[0].empty() || fields[1].empty()) {
+    if (fields.size() != 6 || fields[0].empty() || fields[1].empty()) {
       return Malformed("decoder line");
     }
     int32_t flags = 0;
@@ -76,6 +76,17 @@ absl::StatusOr<std::vector<DecoderDescription>> ParseDecoderReport(
         return Malformed("profile level");
       }
       decoder.profile_levels.push_back(profile_level);
+    }
+    for (const std::string_view pair :
+         absl::StrSplit(fields[5], ',', absl::SkipEmpty())) {
+      const std::vector<std::string_view> parts = absl::StrSplit(pair, ':');
+      SampleRateRange range;
+      if (parts.size() != 2 || !absl::SimpleAtoi(parts[0], &range.minimum_hz) ||
+          !absl::SimpleAtoi(parts[1], &range.maximum_hz) ||
+          range.minimum_hz <= 0 || range.maximum_hz < range.minimum_hz) {
+        return Malformed("sample rate range");
+      }
+      decoder.sample_rates.push_back(range);
     }
     decoders.push_back(std::move(decoder));
   }

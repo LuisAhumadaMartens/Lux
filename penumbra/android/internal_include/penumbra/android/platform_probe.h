@@ -20,6 +20,14 @@ struct ProfileLevel {
                                    const ProfileLevel&) = default;
 };
 
+struct SampleRateRange {
+  int32_t minimum_hz = 0;
+  int32_t maximum_hz = 0;
+
+  friend constexpr bool operator==(const SampleRateRange&,
+                                   const SampleRateRange&) = default;
+};
+
 struct DecoderDescription {
   std::string name;
   std::string mime_type;
@@ -30,6 +38,7 @@ struct DecoderDescription {
   bool tunneled_only = false;
   int32_t maximum_input_channels = 0;
   std::vector<ProfileLevel> profile_levels;
+  std::vector<SampleRateRange> sample_rates;
 };
 
 struct VideoFormatQuery {

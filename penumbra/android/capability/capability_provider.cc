@@ -65,6 +65,28 @@ bool KnownContainer(std::string_view mime_type) {
          std::ranges::find(kContainerTypes, container) != kContainerTypes.end();
 }
 
+bool DecodesSampleRate(const DecoderDescription& decoder, int32_t rate) {
+  return rate <= 0 || decoder.sample_rates.empty() ||
+         std::ranges::any_of(
+             decoder.sample_rates, [rate](const SampleRateRange& range) {
+               return rate >= range.minimum_hz && rate <= range.maximum_hz;
+             });
+}
+
+bool DecodesAudio(const DecoderDescription& decoder,
+                  const reference_player::ParsedCodec& codec,
+                  const AudioInfo* audio) {
+  if (!DecoderListsCodec(decoder, codec)) {
+    return false;
+  }
+  if (audio == nullptr) {
+    return true;
+  }
+  return (decoder.maximum_input_channels <= 0 ||
+          audio->channel_count <= decoder.maximum_input_channels) &&
+         DecodesSampleRate(decoder, audio->sample_rate);
+}
+
 bool Servable(const CapabilityRequest& request) {
   return KnownContainer(request.mime_type) && request.key_system.empty() &&
          !request.encryption_scheme.has_value() &&
@@ -83,6 +105,10 @@ absl::Status Validate(const CapabilityRequest& request) {
     if (video->frame_rate.numerator() < 0) {
       return absl::InvalidArgumentError("frame rate must not be negative");
     }
+  }
+  if (const auto* audio = std::get_if<AudioInfo>(&request.stream.format);
+      audio != nullptr && audio->sample_rate < 0) {
+    return absl::InvalidArgumentError("sample rate must not be negative");
   }
   return absl::OkStatus();
 }
@@ -104,7 +130,7 @@ std::string CacheKey(const CapabilityRequest& request) {
                     video->frame_rate.numerator(), "/",
                     video->frame_rate.denominator());
   } else if (const auto* audio = std::get_if<AudioInfo>(&stream.format)) {
-    absl::StrAppend(&key, "|a", audio->channel_count);
+    absl::StrAppend(&key, "|a", audio->channel_count, "@", audio->sample_rate);
   } else {
     absl::StrAppend(&key, "|t");
   }
@@ -330,10 +356,8 @@ AndroidCapabilityProvider::MatchesLocked(
       continue;
     }
     if (!video) {
-      const auto* audio = std::get_if<AudioInfo>(&stream.format);
-      if (!DecoderListsCodec(decoder, *codec) ||
-          (audio != nullptr && decoder.maximum_input_channels > 0 &&
-           audio->channel_count > decoder.maximum_input_channels)) {
+      if (!DecodesAudio(decoder, *codec,
+                        std::get_if<AudioInfo>(&stream.format))) {
         continue;
       }
       matches.push_back({.decoder = &decoder, .smooth = true});
