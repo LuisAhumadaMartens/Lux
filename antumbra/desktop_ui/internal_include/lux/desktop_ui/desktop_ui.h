@@ -10,7 +10,6 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
-#include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/accessibility_bridge.h"
 #include "lux/desktop_ui/accessibility_publisher.h"
 #include "lux/desktop_ui/animation.h"
@@ -23,20 +22,24 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/strings.h"
+#include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
+#include "lux/desktop_ui/theme_animator.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/system_fonts.h"
 #include "umbra/player/text_track.h"
+#include "umbra/theme/contexts.h"
+#include "umbra/theme/feed.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/view_model.h"
 
 namespace lux::desktop_ui {
 
 struct DesktopUiOptions {
-  design_tokens::Context context;
-  design_tokens::Overrides overrides;
+  std::shared_ptr<umbra::theme::ThemeFeed> theme;
+  umbra::theme::Contexts contexts;
   Locale locale = Locale::kEnglish;
 };
 
@@ -56,10 +59,14 @@ class DesktopUi {
 
   [[nodiscard]] const Layout& GetLayout() const { return layout_; }
   [[nodiscard]] const DrawList& GetDrawList() const { return draw_list_; }
-  [[nodiscard]] const design_tokens::Tokens& Tokens() const { return tokens_; }
-  void SetTokens(const design_tokens::Context& context,
-                 const design_tokens::Overrides& overrides);
-  void SetMotion(design_tokens::Motion motion);
+  [[nodiscard]] const Style& CurrentStyle() const { return style_; }
+  [[nodiscard]] const std::string& ThemeId() const { return theme_id_; }
+  [[nodiscard]] const umbra::theme::Contexts& Contexts() const {
+    return options_.contexts;
+  }
+  absl::Status SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
+                        const umbra::theme::Contexts& contexts);
+  void SetReducedMotion(bool reduced);
   absl::Status SetInterfaceFont(std::vector<std::uint8_t> data);
   absl::Status SetSystemFont(std::vector<std::uint8_t> data);
   absl::Status SetSystemFontProvider(
@@ -90,6 +97,8 @@ class DesktopUi {
 
   [[nodiscard]] PresentationGeometry Geometry() const;
   bool ComposeFrame(const PresentationGeometry& geometry);
+  void ReportAnimatedSlots();
+  [[nodiscard]] float ChromeAlpha();
   absl::Status ApplyInterfaceFonts(
       std::shared_ptr<const std::vector<std::uint8_t>> inherited,
       std::shared_ptr<const std::vector<std::uint8_t>> system);
@@ -97,7 +106,12 @@ class DesktopUi {
   penumbra::desktop::WindowPresenter& presenter_;
   umbra::ui::UiDriver& driver_;
   DesktopUiOptions options_;
-  design_tokens::Tokens tokens_;
+  std::string theme_id_;
+  std::string icons_body_;
+  Style style_;
+  ThemeAnimator animator_;
+  std::uint16_t animated_slots_ = 0;
+  std::uint16_t reduced_animation_slots_ = 0;
   StringCatalogue catalogue_;
   std::shared_ptr<const std::vector<std::uint8_t>> inherited_font_;
   std::shared_ptr<const std::vector<std::uint8_t>> system_font_;

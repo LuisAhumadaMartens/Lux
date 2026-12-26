@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -10,16 +11,23 @@
 #include <vector>
 
 #include "absl/status/statusor.h"
+#include "absl/strings/escaping.h"
 #include "absl/strings/match.h"
+#include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "manifest_test_support.h"
 #include "theme_test_support.h"
 #include "umbra/base/json.h"
+#include "umbra/theme/bundle.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/feed.h"
+#include "umbra/theme/font_sanitiser.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/resolver.h"
+#include "umbra/theme/runtime_loader.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
 
 namespace umbra::theme {
 namespace {
@@ -149,6 +157,7 @@ TEST_F(ProjectionTest, NamesEverySectionAndPalette) {
   EXPECT_EQ(ThemeSectionName(ThemeSection::kIcons), "theme_icons");
   EXPECT_EQ(ThemeSectionName(ThemeSection::kAnimations), "theme_animations");
   EXPECT_EQ(ThemeSectionName(ThemeSection::kSurfaces), "theme_surfaces");
+  EXPECT_EQ(ThemeSectionName(ThemeSection::kFonts), "theme_fonts");
   EXPECT_EQ(PaletteIdentifier(Palette::kSrgb), "srgb");
   EXPECT_EQ(PaletteIdentifier(Palette::kDisplayP3), "display-p3");
   EXPECT_EQ(PaletteIdentifier(Palette::kRec2020), "rec2020");
@@ -233,6 +242,15 @@ TEST_F(ProjectionTest, ProjectsEveryTokenTypeToItsPlainForm) {
       NumberOf(tokens->Find("typography.font_weight.bold")->Find("value")),
       400);
   EXPECT_EQ(StringOf(tokens->Find("opacity.disabled")->Find("type")), "number");
+}
+
+TEST_F(ProjectionTest, ANumberTooLargeToRoundIsPublishedUnchanged) {
+  Selection selection;
+  selection.token_overrides["layer.controls"] = "1e300";
+  const Json document = Tokens(selection);
+  EXPECT_EQ(
+      NumberOf(document.Find("tokens")->Find("layer.controls")->Find("value")),
+      1e300);
 }
 
 TEST_F(ProjectionTest, ShadowLayersCarryTheirMappedColoursAndPixelDimensions) {
@@ -548,6 +566,91 @@ TEST_F(ProjectionTest, TheFeedPublishesAndSwitchesThePalette) {
   ASSERT_TRUE(
       feed->Select(Palette::kSrgb, feed->DefaultContexts(), diagnostics));
   EXPECT_EQ(feed->Bodies(), first);
+}
+
+ThemeFonts TwoFamilies() {
+  ThemeFonts fonts;
+  fonts.families.push_back(ThemeFontFamily{
+      .key = "text",
+      .family = "Example Sans",
+      .licence = "OFL-1.1",
+      .faces = {ThemeFontFace{.file = "fonts/regular.woff2",
+                              .weight_low = 400,
+                              .weight_high = 700,
+                              .italic = false,
+                              .bytes = std::string("\x00\x01\xfe\xff", 4)},
+                ThemeFontFace{.file = "fonts/italic.woff2",
+                              .weight_low = 400,
+                              .weight_high = 400,
+                              .italic = true,
+                              .bytes = "lux"}}});
+  fonts.families.push_back(
+      ThemeFontFamily{.key = "mono",
+                      .family = "Example \"Mono\"",
+                      .licence = "MIT",
+                      .faces = {ThemeFontFace{.file = "fonts/mono.ttf",
+                                              .weight_low = 500,
+                                              .weight_high = 500,
+                                              .italic = false,
+                                              .bytes = "m"}}});
+  return fonts;
+}
+
+TEST_F(ProjectionTest, ProjectsEveryFaceOfEveryFontWithItsBytesInBase64) {
+  EXPECT_EQ(ProjectFonts(TwoFamilies()),
+            R"({"fonts":{"mono":{"faces":[{"data":"bQ==","style":"normal",)"
+            R"("weight":[500,500]}],"family":"Example \"Mono\""},)"
+            R"("text":{"faces":[{"data":"AAH+/w==","style":"normal",)"
+            R"("weight":[400,700]},{"data":"bHV4","style":"italic",)"
+            R"("weight":[400,400]}],"family":"Example Sans"}}})");
+  EXPECT_EQ(ProjectFonts(ThemeFonts{}), kNoFonts);
+}
+
+TEST_F(ProjectionTest, TheFeedKeepsItsFontsThroughEverySelection) {
+  std::vector<Diagnostic> diagnostics;
+  std::unique_ptr<ThemeFeed> feed =
+      MakeThemeFeed(Create(), Selection{}, diagnostics, TwoFamilies());
+  ASSERT_NE(feed, nullptr) << Describe(diagnostics);
+  const auto fonts = static_cast<size_t>(ThemeSection::kFonts);
+  EXPECT_EQ(feed->Bodies().at(fonts), ProjectFonts(TwoFamilies()));
+  ASSERT_TRUE(
+      feed->Select(Palette::kDisplayP3, feed->DefaultContexts(), diagnostics));
+  EXPECT_EQ(feed->Bodies().at(fonts), ProjectFonts(TwoFamilies()));
+}
+
+class MarkingSanitiser final : public FontSanitiser {
+ public:
+  [[nodiscard]] FontOutcome Sanitise(std::string_view stored,
+                                     FontMode mode) const override {
+    static_cast<void>(mode);
+    return FontOutcome{.ok = true,
+                       .bytes = "clean:" + std::string(stored),
+                       .rule = {},
+                       .message = {}};
+  }
+};
+
+TEST_F(ProjectionTest, ARuntimeBundlePublishesOnlySanitisedFonts) {
+  std::vector<Diagnostic> diagnostics;
+  const std::optional<std::string> bundle = PackBundle(Files(), diagnostics);
+  ASSERT_TRUE(bundle.has_value()) << Describe(diagnostics);
+  const MarkingSanitiser sanitiser;
+  const std::unique_ptr<ThemeFeed> checked =
+      LoadThemeBundle(*bundle, contract_, Selection{}, diagnostics, &sanitiser);
+  ASSERT_NE(checked, nullptr) << Describe(diagnostics);
+  const auto fonts = static_cast<size_t>(ThemeSection::kFonts);
+  EXPECT_TRUE(absl::StrContains(
+      checked->Bodies().at(fonts),
+      absl::StrCat(R"("data":")", absl::Base64Escape("clean:x"), "\"")));
+
+  diagnostics.clear();
+  const std::unique_ptr<ThemeFeed> unchecked =
+      LoadThemeBundle(*bundle, contract_, Selection{}, diagnostics);
+  ASSERT_NE(unchecked, nullptr) << Describe(diagnostics);
+  EXPECT_EQ(unchecked->Bodies().at(fonts), kNoFonts);
+  EXPECT_TRUE(testing_support::HasRule(
+      diagnostics, "font_sanitiser_unavailable", Severity::kWarning))
+      << Describe(diagnostics);
 }
 
 TEST_F(ProjectionTest, TheFeedSelectsTheLayoutOfAClass) {

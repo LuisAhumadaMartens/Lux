@@ -46,7 +46,8 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
   the other is `fastSeek`.
 - **State:** `Sample()` returns a `PlayerSample`: whether a source is set, whether playback can start, paused,
   ended, seeking, the position, the duration and whether it is known or live, whether a live presentation is at its live edge, the seekable window, the buffered
-  ranges, volume, muted, rate, resample ratio and the catalogue code of the current error. `Tracks()` returns the
+  ranges, volume, muted, rate, resample ratio, the catalogue code of the current error and, when the player reports it, the picture's display size,
+  sample aspect ratio, rotation and period number. `Tracks()` returns the
   audio and quality options, the subtitle and caption options (identifier, label, language, kind and whether it
   is showing) and the current playback rate.
 - **Signals:** one observer receives a `PlayerSignal`. A signal carries no data. The driver reads the sample when
@@ -54,7 +55,35 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
 
 `PlayerUiAdapter` forwards each call to `Player` and each player event to the matching signal. A `play()` that is
 rejected as not allowed or not supported raises `kPlayRejected`; an aborted one raises nothing, because the pause
-that aborted it raises `kPause`. `Player` does not expose a resample ratio, so the adapter reports 1.
+that aborted it raises `kPause`. `Player` does not expose a resample ratio, so the adapter reports 1. The adapter fills
+the sample's picture from the player's internal accessor, and forwards the `resize` event as `kResize` so that the
+driver samples it when the size changes.
+
+### Picture geometry
+
+The picture geometry crosses Umbra's playback state machine, `Player` and the UI adapter, and it does not touch the
+public API.
+
+- **Seam.** `PlaybackStateMachine::Picture()` returns a `PictureInfo` with the display width and height and a period
+  number, or nothing before the first usable picture. `internal::PlayerAccess::Picture` reads it from the ad machine
+  while a creative plays and from the content machine otherwise, and `PlayerUiAdapter::Sample` converts it into a
+  `PictureGeometry`. The accessor is internal, so no installed header, `kApiVersion` or binding changes. A public
+  `videoWidth` and `videoHeight` stay possible later, built on the same state, and are recorded in
+  `pending-decisions.md`.
+- **Size.** The display size is `VideoInfo::display_width` by `display_height`, which already include the sample
+  aspect ratio. A URL player reports the size its engine gives. Each is the value of the picture the viewer sees, and
+  the machine fires `resize` when it changes, as HTML defines for `videoWidth` and `videoHeight`.
+- **Timing.** A stream's size comes from the configuration announced on a sample. The machine notes each change with
+  the sample's presentation time and applies it when the playback position reaches that time, so a rendition that is
+  buffered but not yet on screen changes nothing. A seek drops the changes not yet applied, and the size stays as it was until the next
+  announcement.
+- **Period.** The period number comes with the rendition provenance of each sample. For DASH it is the start, in
+  microseconds, of the period that owns the rendition, which a refresh of the manifest does not change. For HLS it
+  is the segment's discontinuity sequence. It is zero for URL playback and for a stream whose source reports no
+  provenance. A period change alone raises no `resize`; the driver reads it with the next sample, so a period whose
+  size does not change never moves the latch.
+- **Rotation.** The accessor carries none. A URL player's size is already rotated, and no demuxer reads a rotation
+  matrix yet, so the adapter reports zero.
 
 ## Signals to engine events
 
@@ -71,7 +100,7 @@ The driver turns a signal into engine events for the machine.
 | `kSeeking` | `Seeking` |
 | `kSeeked` | `Seeked{position}` |
 | `kTimeUpdate` | Changed ranges, then `TimeUpdate{position, anchor}` with the machine's clock as the anchor |
-| `kDurationChange`, `kVolumeChange` | Changed media events |
+| `kDurationChange`, `kVolumeChange`, `kResize` | Changed media events |
 | `kLiveEdgeChange` | Changed media events, which include `LiveEdgeChanged{at_live_edge}` for a live presentation |
 | `kRateChange` | Changed media events, then `SetMenu` when the speed selection moved |
 | `kProgress` | Changed ranges |
@@ -80,9 +109,12 @@ The driver turns a signal into engine events for the machine.
 | `kTracksChanged` | `SetMenu`, when the menu differs |
 | `kPlayRejected` | `PlayRejected` |
 
-The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live presentation), `VolumeChanged` and `RateChanged`.
-The **ranges** are `SeekableChanged` and `BufferedChanged`. The driver remembers what it last sent and sends an
-event only when the value differs, so a `timeupdate` with unchanged ranges reduces one input, not three.
+The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live
+presentation), `VolumeChanged`, `RateChanged` and `PictureChanged` (only once the sample carries a picture, and marked
+`new_period` when its period number differs from the last content period sent, or, in an ad break, from the last one
+sent; an ad's picture is sent again when a new break has cleared its latch). The **ranges** are `SeekableChanged` and
+`BufferedChanged`. The driver remembers what it last sent and sends an event only when the value differs, so a
+`timeupdate` with unchanged ranges reduces one input, not three.
 
 ### Attaching
 
@@ -200,7 +232,7 @@ All functions return a `lux_status`. In a build without the UI module every one 
 
 | Function | Purpose |
 | --- | --- |
-| `lux_ui_create(player, config, &ui)` | Attach. `config` gives the layout (`LUX_UI_LAYOUT_*`) and the direction. The other machine settings are read from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode` at this moment, and follow later changes to those settings. |
+| `lux_ui_create(player, config, &ui)` | Attach. `config` gives the layout (`LUX_UI_LAYOUT_*`), the direction and whether the renderer draws [theme layouts](#layout). The other machine settings are read from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode` at this moment, and follow later changes to those settings. |
 | `lux_ui_destroy(ui)` | Detach. The player keeps playing. |
 | `lux_ui_dispatch(ui, &intent)` | Reduce one intent. |
 | `lux_ui_dispatch_key(ui, key, size, &handled)` | Map a key name to an intent and reduce it. `handled` is 1 when the map knows the key. |
@@ -208,6 +240,8 @@ All functions return a `lux_status`. In a build without the UI module every one 
 | `lux_ui_report_gamut(ui, gamut)` | Report the widest colour gamut that the display and the renderer show. It selects the palette of the theme sections. |
 | `lux_ui_report_contexts(ui, &contexts)` | Report the scheme, contrast, density, motion and dynamic range the renderer shows. It selects the token overlays of the theme sections. |
 | `lux_ui_report_ad_event(ui, &event)` | Report one event of an ad provider that the host runs ([ADR-0077](../adr/0077-report-provider-ad-events-to-the-ui-over-the-c-abi.md)). |
+| `lux_theme_register(player, &registration, &registered)` | Register a theme bundle with the player ([ADR-0080](../adr/0080-register-run-time-themes-with-the-player-and-follow-the-theme-settings-live.md)). It needs a build with the runtime loader. |
+| `lux_theme_read_report(player, json, &size)` | Read the report of the player's latest theme registration or selection. |
 | `lux_ui_take_frame(ui, &frame)` | Take and pin the latest snapshot. |
 | `lux_ui_read_section(ui, section, json, &size)` | Read one section of the pinned snapshot. |
 | `lux_ui_poll_effect(ui, &effect, text, &size, &available)` | Take the oldest host effect. |
@@ -290,13 +324,13 @@ added later:
 
 ### Frames and sections
 
-`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[13]}`: the six view model sections, then the
+`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[14]}`: the six view model sections, then the
 five theme sections of [Theme sections](#theme-sections), then the `layout` (11) and `progress` (12) sections of the view
-model.
+model, then the size section (13) of [Size section](#size-section).
 
 - `section_versions[s]` is the version of section `s` (`LUX_UI_SECTION_*`) in the pinned snapshot.
 - Bit `s` of `changed_sections` is set when that version differs from the previous take. The first take sets the
-  six view model bits, the `layout` and `progress` bits, and the five theme bits once the UI has a theme.
+  six view model bits, the `layout`, `progress` and size bits, and the five theme bits.
 - A caller sets `struct_size` to the size of the structure it was built with, and the call writes only what fits: the
   header and at least the six view model versions, and the later versions when the caller has room for them. A
   renderer built before those sections therefore keeps working. It sees no later bit and no later version, and never
@@ -404,17 +438,32 @@ direction) and `video_fit` (`contain`, `cover` or `stretch`, the value of `ui.vi
 booleans. A true value means right to left. A renderer that draws the picture itself applies `video_fit`; the layout
 of captions and controls does not depend on it, because they sit in the player box and not in the cropped picture.
 `video_fit` is absent from sections written before the key existed, and a renderer then takes `contain`.
+`video_fill_mode` (`solid` or `ambient`) and `video_fill_color` are the values of `ui.video.fill.mode` and
+`ui.video.fill.color`, and they are absent from older sections too. The colour is the setting as written, a token
+reference such as `{player.video.backdrop}` or a colour in `#RRGGBB` or `#RRGGBBAA` form, so a renderer that draws the
+picture in the DOM resolves a token reference through its own style variables, as the web element does, while Umbra
+resolves the same value for the native presenters. A renderer without an ambient pass shows the solid colour for both
+modes.
 
 ### `layout`
 
-Section 11. `active` (false until a theme is attached, with an empty `name` and no regions), `name` (the layout in use),
+Section 11. `active` (false unless a theme is attached and `lux_ui_config::draws_theme_layout` is 1, with an empty
+`name` and no regions), `name` (the layout in use),
 `regions` (`{region, surface, rows}` in the order `top`, `centre`, `bottom`, `edge`; `surface` is `null` when the region
 has none) and `ad_band` (control names). Each row is a list of items `{item, grow}`. A `slot` item adds `slot` and
 `controls`, and a `progress` item adds `controls`. [UI](ui.md#theme-layouts) says how controls are placed.
 
+A theme layout reorders the `controls` section and the focus graph, so it applies only to a renderer that places its
+controls from this section. Such a renderer sets `draws_theme_layout`. A renderer that places controls by their `slot`
+leaves it at 0: the colours, tokens, icons, animations and surfaces of the theme still reach it, and the controls,
+their focus graph and this section are those of a UI without a layout.
+
 The layout class is the `layout` of `lux_ui_create`. The `ui.layout.<class>` setting names the layout, and an empty value
 selects the theme's default for the class. A theme that has no layout for the class, or a setting that names a layout
-that does not serve it, is refused when the theme attaches. A later change to such a value keeps the current layout.
+that does not serve it, is refused when the theme attaches to a UI that draws layouts. A later change to such a value
+keeps the current layout.
+`lux_ui_create` does not refuse the UI for this: for such a setting it takes the theme's default layout of the class, and
+for a theme with no layout of the class it publishes an inactive `layout` section.
 
 ### `progress`
 
@@ -434,12 +483,20 @@ well-formed sequence. A number that is not finite is written as `null`.
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) step 4 publishes the
 resolved theme beside the view model. The sections follow the six view model sections, in the order of
 `LUX_UI_SECTION_*`: `THEME_PALETTE` (6), `THEME_TOKENS` (7), `THEME_ICONS` (8), `THEME_ANIMATIONS` (9) and
-`THEME_SURFACES` (10). Fonts join them as a later number once the engine checks bundled faces, and that is an addition
-like these.
+`THEME_SURFACES` (10). `THEME_FONTS` (14) joined later, so it follows the `layout`, `progress` and `size` sections.
 
-A UI with no theme has version zero for each theme section, never sets a theme bit, and answers
-`lux_ui_read_section` for one with `LUX_STATUS_UNSUPPORTED` and a size of zero. The theme is attached by the code that
-creates the UI. The C ABI has no call that loads one yet, because registering a bundle is a later change.
+`lux_ui_create` opens the theme before it returns: the theme that `ui.theme.id` names, or the build's first theme when
+the setting is empty, with the entries of `ui.theme.options`
+([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md), "One resolver"). The
+build [compiled](compiled-and-runtime-themes.md) its embedded themes, so the call parses none of them. A build with
+`LUX_THEME_RUNTIME_LOADER` also accepts a theme registered with the player. The call fails with
+`LUX_STATUS_INVALID_ARGUMENT` when no theme of the player has that identifier, so a UI always has a theme and every
+theme section has a version of at least one. `LUX_THEMES` fixes the embedded set at build time ([embedding
+themes](theme-bundle.md#embedding-themes-in-the-build)).
+
+The call also installs the theme's [settings](theme-bundle.md#theme-layer-settings) in the player's theme layer, before
+it reads the UI settings, so the first frame already draws them. `lux_ui_destroy` removes the layer. A theme with a
+value that the settings store rejects leaves no theme layer and logs a warning, and the UI still attaches.
 
 ### Version negotiation
 
@@ -461,8 +518,9 @@ section changes. Setting the same theme or the same gamut again publishes nothin
 
 The renderer reports what it shows with `lux_ui_report_contexts`: a `lux_ui_contexts` of `scheme` (`LUX_UI_SCHEME_*`),
 `contrast`, `density` (`desktop`, `phone`, `tablet` or `tv`), `motion` and `dynamic_range`. Zero in every member means a
-dark, standard contrast, desktop, full motion, SDR renderer. The engine resolves the theme again with the matching
-overlays and publishes the sections that changed. A report made before a theme exists applies when the theme attaches.
+dark, standard contrast, desktop, full motion, SDR renderer. The engine takes the matching
+variant of a compiled theme, or resolves a runtime theme again with the overlays, and publishes the sections that
+changed. A report made before a theme exists applies when the theme attaches.
 
 - A renderer that has reported nothing gets the contexts of the attached theme, with the density of its layout class:
   `desktop`, `phone` for mobile, or `tv`.
@@ -484,6 +542,42 @@ icon or a decoration carries no colour of its own. A gamut reported before a
 theme exists applies when the theme attaches. The engine checks contrast in all three palettes when it registers a
 theme, so a theme that resolves in sRGB resolves in the others. If a palette cannot be resolved, the call returns
 `LUX_STATUS_UNSUPPORTED` and the previous palette stays.
+
+### Switching and registering themes
+
+[ADR-0080](../adr/0080-register-run-time-themes-with-the-player-and-follow-the-theme-settings-live.md) decides this
+part. A UI follows `ui.theme.id`, `ui.theme.options` and `ui.theme.signature`. When one of them changes, the UI opens
+the selected theme with the reported gamut and contexts and attaches it before the call that wrote the setting returns.
+The renderer's next frame carries the theme sections that changed together with the `layout` section, and the notify
+hook fires. A theme whose content equals the previous one publishes nothing. The pipeline is not touched, so playback
+continues.
+
+A selection that fails keeps the previous theme: an identifier that no theme has, a malformed option entry, a
+contrast error for the options and contexts in use, or no layout for a UI that draws layouts.
+
+`lux_theme_register` adds a `.lux` bundle to the themes of the player, with the rules of [the theme
+registry](compiled-and-runtime-themes.md#the-theme-registry). It exists in every build. One without
+`LUX_THEME_RUNTIME_LOADER` registers nothing: the call writes a report with the rule `theme.registry.unavailable` and
+returns `LUX_STATUS_UNSUPPORTED`. The themes belong to the player, so a bundle can be registered before the UI is
+created. A UI whose settings select the `id` of the bundle selects it at once, and the report says whether that
+succeeded. On the web, `LuxPlayer.registerTheme` passes the bytes of a bundle and returns the parsed report, and
+`LuxPlayer.getThemeReport` reads the latest one.
+
+`lux_theme_read_report` returns canonical JSON for the latest registration or selection of the player, including the
+selection that `lux_ui_create` makes:
+
+| Member | Meaning |
+| --- | --- |
+| `operation` | `registration` or `selection` |
+| `registered` | Registration only: whether the player holds the bundle |
+| `version` | Registration only: the version of the bundle, empty when it was not read |
+| `applied` | Whether this operation attached the theme named by `id` to the UI |
+| `id` | The identifier of the bundle or of the selected theme |
+| `diagnostics` | An array of objects with `severity` (`error` or `warning`), `rule`, `file`, `member` and `message` |
+
+With `ui.theme.signature` set to `required`, a registration is refused and a selection sees only the themes of the
+build. Setting it while the UI draws a registered theme returns the UI to the build's theme of that `id`, or to the
+build's default theme, without the entries of `ui.theme.options` when they do not apply to it.
 
 ### `theme_palette`
 
@@ -558,6 +652,41 @@ fills with `fallback`.
 the parameters of that operation as numbers, and `color` as a colour for `tint`. A stack that names a registered effect
 also has `effect`, which is `{name, parameters}`, and its `operations` are then the built-in fallback for a renderer that
 does not know the effect. The `ui.video.fill.filter` setting and the `filter` of a glass surface refer to these names.
+
+### `theme_fonts`
+
+`fonts` maps each key of the manifest's `fonts` section to `{family, faces}`, and is empty for a theme that ships no
+font. A face is `{data, style, weight}`: `data` is the whole font file in padded base64, `style` is `normal` or
+`italic`, and `weight` is the lowest and highest weight as two numbers. A `fontFamily` token refers to a font by its
+key. A key with no entry here falls to the next entry of the token's list, which is how a skipped font behaves.
+
+The bytes are the sanitiser's rewritten font, never the file that the theme shipped. `lux-theme compile` and
+`lux-theme pack` apply the [font rules](../guides/theme-fonts.md) and keep what they rewrite, in the format of the file,
+so an embedded theme can publish WOFF2. The runtime loader applies the rules again to a bundle and publishes what the
+sanitiser returns, which is TrueType or OpenType even for a WOFF2 file. A renderer reads the format from the bytes. A
+build without the sanitiser publishes no font from a runtime bundle and reports `font_sanitiser_unavailable`. The
+section does not change with the palette or the contexts, so its version stays the same while a theme is attached.
+
+## Size section
+
+The size section (`SIZE`, 13) publishes the preferred aspect ratio that [Preferred aspect ratio](ui.md#preferred-aspect-ratio)
+computes. It is a view model section, but its number follows the theme, `layout` and `progress` sections because a section number is never
+reused and a number is only ever appended. It is not one of the first `LUX_UI_VIEW_MODEL_SECTION_COUNT` entries, and a
+renderer that wants it passes a frame structure that holds all `LUX_UI_SECTION_COUNT` versions.
+
+The JSON is the output of `SizeSectionToJson`:
+
+| Member | Value |
+| --- | --- |
+| `version` | The section's version. It rises once for each change of the section's content. |
+| `active` | `true` while the presentation is inline. Full screen and picture-in-picture ignore the section, so a renderer does not apply the ratio while it is `false`. |
+| `mode` | `"fixed"` or `"dynamic"`, from `ui.size.mode`. |
+| `latched` | `true` once the ratio comes from the picture of the source. It is `false` in `fixed` mode and before the first picture in `dynamic` mode. |
+| `aspect_ratio` | `{"width": w, "height": h}`, two positive integers. |
+
+The version follows the section, so a renderer re-reads it when the bit is set. A new latch raises it once. A
+rendition switch that keeps the ratio within one per cent of the latched one does not change the section, and so does
+not raise the version.
 
 ## Caption frames
 
@@ -669,6 +798,8 @@ Animation, layout and the platform's accessibility objects stay with the rendere
   [Web binding for the UI projection](web-ui-binding.md), and `<lux-player>` renders its sections
   ([the element](web-player-element.md)). The caption layer that paints the [caption frames](#caption-frames) is
   described in [Web caption layer](web-caption-layer.md).
+- The web binding reads `SIZE` through `section("size")`, and the web player element
+  [applies it](web-player-element.md#preferred-aspect-ratio). The desktop window does not read it yet (#1891).
 - A provider written in C++ feeds the driver through `umbra::ads_ui::AdUiBridge`. A provider that the host runs, such as
   web IMA, reports its events with `lux_ui_report_ad_event`. Both use `umbra::ads_ui::AdUiTranslator`.
 - `UiDriver` reports no resample ratio from `Player`, so the playhead rate is the playback rate.

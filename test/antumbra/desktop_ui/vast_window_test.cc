@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -13,8 +14,10 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -98,6 +101,61 @@ std::string SizedPod(std::string_view origin) {
   return absl::StrCat(R"xml(<VAST version="4.3">)xml", ads, "</VAST>");
 }
 
+std::string WideThenSquarePod(std::string_view origin) {
+  return absl::Substitute(R"xml(
+<VAST version="4.3">
+<Ad id="wide" sequence="1"><InLine>
+  <Creatives><Creative><Linear skipoffset="50%">
+    <Duration>00:00:02</Duration>
+    <MediaFiles>
+      <MediaFile delivery="progressive" type="video/mp4" width="160" height="90" codec="avc1.4d401e">
+        $0progressive_faststart.mp4
+      </MediaFile>
+    </MediaFiles>
+  </Linear></Creative></Creatives>
+</InLine></Ad>
+<Ad id="square" sequence="2"><InLine>
+  <Creatives><Creative><Linear>
+    <Duration>00:00:01</Duration>
+    <MediaFiles>
+      <MediaFile delivery="progressive" type="video/mp4" width="64" height="64" codec="avc1.64000a">
+        $0colour_sdr_bt709.mp4
+      </MediaFile>
+    </MediaFiles>
+  </Linear></Creative></Creatives>
+</InLine></Ad>
+</VAST>)xml",
+                          origin);
+}
+
+std::string VmapBreak(std::string_view origin, std::string_view id,
+                      std::string_view offset, std::string_view source) {
+  return absl::Substitute(R"xml(
+<vmap:AdBreak timeOffset="$2" breakType="linear" breakId="$1">
+  <vmap:AdSource id="$1-source" allowMultipleAds="false">$3</vmap:AdSource>
+  <vmap:TrackingEvents>
+    <vmap:Tracking event="breakStart">$0breakstart</vmap:Tracking>
+    <vmap:Tracking event="breakEnd">$0breakend</vmap:Tracking>
+    <vmap:Tracking event="error">$0vmap-error-[ERRORCODE]</vmap:Tracking>
+  </vmap:TrackingEvents>
+</vmap:AdBreak>)xml",
+                          origin, id, offset, source);
+}
+
+std::string InlineBreak(std::string_view origin, std::string_view id,
+                        std::string_view offset) {
+  return VmapBreak(origin, id, offset,
+                   absl::StrCat("<vmap:VASTAdData>", Creative(origin),
+                                "</vmap:VASTAdData>"));
+}
+
+std::string Vmap(std::string_view breaks) {
+  return absl::StrCat(
+      R"xml(<vmap:VMAP xmlns:vmap="http://www.iab.net/videosuite/vmap" )xml"
+      R"xml(version="1.0">)xml",
+      breaks, "</vmap:VMAP>");
+}
+
 SDL_Event MouseButton(SDL_EventType type, float x, float y) {
   SDL_MouseButtonEvent button{};
   button.type = type;
@@ -132,43 +190,71 @@ SDL_Event Key(SDL_Keycode key) {
   return event;
 }
 
-bool Visible(const RoundedRectCommand& command, const Rect& area) {
-  return (command.fill.alpha > 0 ||
-          (command.border_width > 0 && command.border.alpha > 0)) &&
-         !command.rect.Intersected(area).Empty();
+std::optional<Rect> Drawn(const RoundedRectCommand& command) {
+  if (command.fill.alpha <= 0 &&
+      (command.border_width <= 0 || command.border.alpha <= 0)) {
+    return std::nullopt;
+  }
+  return command.rect;
 }
 
-bool Visible(const IconCommand& command, const Rect& area) {
-  return command.color.alpha > 0 && !command.rect.Intersected(area).Empty();
+std::optional<Rect> Drawn(const IconCommand& command) {
+  return command.color.alpha > 0 ? std::optional(command.rect) : std::nullopt;
 }
 
-bool Visible(const GlyphCommand& command, const Rect& area) {
-  const Rect glyph{command.origin.x, command.origin.y - command.font_size,
-                   command.font_size, command.font_size};
-  return command.color.alpha > 0 && !glyph.Intersected(area).Empty();
+std::optional<Rect> Drawn(const GlyphCommand& command) {
+  if (command.color.alpha <= 0) {
+    return std::nullopt;
+  }
+  return Rect{command.origin.x, command.origin.y - command.font_size,
+              command.font_size, command.font_size};
 }
 
-bool Visible(const ImageCommand& command, const Rect& area) {
-  return command.opacity > 0 && !command.rect.Intersected(area).Empty();
+std::optional<Rect> Drawn(const ImageCommand& command) {
+  return command.opacity > 0 ? std::optional(command.rect) : std::nullopt;
 }
 
-bool Visible([[maybe_unused]] const PushClipCommand& command,
-             [[maybe_unused]] const Rect& area) {
-  return false;
-}
-
-bool Visible([[maybe_unused]] const PopClipCommand& command,
-             [[maybe_unused]] const Rect& area) {
-  return false;
+Rect Under(const Affine& motion, const Rect& rect) {
+  const std::array<Point, 4> corners = {
+      motion.Apply(Point{rect.x, rect.y}),
+      motion.Apply(Point{rect.Right(), rect.y}),
+      motion.Apply(Point{rect.x, rect.Bottom()}),
+      motion.Apply(Point{rect.Right(), rect.Bottom()})};
+  const auto [left, right] = std::ranges::minmax(corners, {}, &Point::x);
+  const auto [top, bottom] = std::ranges::minmax(corners, {}, &Point::y);
+  return Rect{left.x, top.y, right.x - left.x, bottom.y - top.y};
 }
 
 std::ptrdiff_t CommandsOverTheAd(const DrawList& list, const Rect& ad_area) {
-  return std::ranges::count_if(
-      list.Commands(), [&ad_area](const DrawCommand& command) {
-        return std::visit(
-            [&ad_area](const auto& drawn) { return Visible(drawn, ad_area); },
-            command);
-      });
+  std::vector<std::pair<Affine, float>> motions{{Affine{}, 1.0F}};
+  std::vector<Rect> clips{ad_area};
+  std::ptrdiff_t over = 0;
+  for (const DrawCommand& command : list.Commands()) {
+    std::visit(
+        [&](const auto& drawn) {
+          using Kind = std::decay_t<decltype(drawn)>;
+          const auto [motion, opacity] = motions.back();
+          if constexpr (std::is_same_v<Kind, PushMotionCommand>) {
+            motions.emplace_back(motion.After(drawn.transform),
+                                 opacity * drawn.opacity);
+          } else if constexpr (std::is_same_v<Kind, PopMotionCommand>) {
+            motions.pop_back();
+          } else if constexpr (std::is_same_v<Kind, PushClipCommand>) {
+            clips.push_back(
+                clips.back().Intersected(Under(motion, drawn.rect)));
+          } else if constexpr (std::is_same_v<Kind, PopClipCommand>) {
+            clips.pop_back();
+          } else {
+            const std::optional<Rect> rect = Drawn(drawn);
+            if (opacity > 0 && rect.has_value() &&
+                !Under(motion, *rect).Intersected(clips.back()).Empty()) {
+              ++over;
+            }
+          }
+        },
+        command);
+  }
+  return over;
 }
 
 Rect CentreOf(const Rect& area) {
@@ -283,6 +369,33 @@ class VastWindowConformance : public testing::Test {
   }
 
   bool AdActive() { return Driver().TakeSnapshot()->modes.ad_active; }
+
+  std::string PreferredRatio() {
+    const auto ratio = Driver().TakeSnapshot()->size.ratio;
+    return absl::StrCat(ratio.width, ":", ratio.height);
+  }
+
+  static float LockedRatio() {
+    int count = 0;
+    const std::unique_ptr<SDL_Window*, void (*)(void*)> windows(
+        SDL_GetWindows(&count), &SDL_free);
+    float minimum = 0.0F;
+    float maximum = 0.0F;
+    EXPECT_EQ(count, 1);
+    if (count == 1) {
+      EXPECT_TRUE(SDL_GetWindowAspectRatio(*windows, &minimum, &maximum));
+    }
+    return maximum;
+  }
+
+  void SizeFromThePicture() {
+    ASSERT_FALSE(
+        player_->settings().Set("ui.size.mode", std::string("dynamic")));
+    ASSERT_TRUE(PumpUntil([this] {
+      return Driver().TakeSnapshot()->size.latched &&
+             PreferredRatio() == "16:9";
+    }));
+  }
 
   bool SkipAvailable() {
     return Driver().TakeSnapshot()->modes.ad_skip ==
@@ -441,6 +554,41 @@ class VastWindowConformance : public testing::Test {
     EXPECT_FALSE(player_->paused());
   }
 
+  bool PumpFor(std::chrono::milliseconds duration) {
+    const auto wait = std::chrono::steady_clock::now() + duration;
+    return PumpUntil(
+        [wait] { return std::chrono::steady_clock::now() >= wait; });
+  }
+
+  void LoadScheduleContent() {
+    content_ = absl::StrCat(origin_, "flash_beep_vp9_vorbis.webm");
+    player_->set_src(content_);
+    player_->Play([](const auto&) {});
+    ASSERT_TRUE(PumpUntil([this] {
+      return player_->current_time() >= 0.2 &&
+             std::isfinite(player_->duration());
+    }));
+  }
+
+  std::string BreakId() {
+    const auto active = player_->current_ad_break();
+    return active ? active->id : std::string();
+  }
+
+  std::vector<bool> MarkersPlayed() {
+    std::vector<bool> played;
+    for (const auto& marker : Driver().TakeSnapshot()->seek_bar.ad_markers) {
+      played.push_back(marker.played);
+    }
+    return played;
+  }
+
+  void SkipBreak() {
+    ASSERT_TRUE(PumpUntil([this] { return SkipAvailable(); }));
+    Driver().Dispatch(umbra::ui::Activate{.id = umbra::ui::ControlId::kSkipAd});
+    ASSERT_TRUE(PumpUntil([this] { return !AdActive(); }));
+  }
+
   cli::TaskQueue queue_;
   bool mask_the_ad_ = false;
   std::vector<std::string> opened_;
@@ -478,6 +626,21 @@ TEST_F(VastWindowConformance, CanaryOverlayOverTheAdIsDetected) {
   EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 1);
   masked = presented;
   masked.FillRoundedRect(CentreOf(ad_area), 0, Rgba{0, 0, 0, 0});
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 0);
+
+  const Rect below{ad_area.x, ad_area.Bottom(), ad_area.width, ad_area.height};
+  const Affine up = Affine::Translation(0, -ad_area.height);
+  masked = presented;
+  masked.PushMotion(up, 1);
+  masked.FillRoundedRect(below, 0, Rgba{1, 1, 1, 1});
+  masked.PopMotion();
+  EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 1);
+  masked = presented;
+  masked.PushClip(below);
+  masked.PushMotion(up, 1);
+  masked.FillRoundedRect(below, 0, Rgba{1, 1, 1, 1});
+  masked.PopMotion();
+  masked.PopClip();
   EXPECT_EQ(CommandsOverTheAd(masked, ad_area), 0);
 }
 
@@ -541,10 +704,21 @@ TEST_F(VastWindowConformance,
   ASSERT_TRUE(PumpUntil([this] { return !AdActive(); }));
   ASSERT_NO_FATAL_FAILURE(Click(umbra::ui::ControlId::kFullscreen));
   static_cast<void>(SDL_SyncWindow(window));
-  ASSERT_TRUE(PumpUntil([this, window, windowed_width] {
+  const bool restored = PumpUntil([this, window, windowed_width] {
     return LayoutFills(window) &&
            CurrentLayout().viewport.width == windowed_width;
-  }));
+  });
+  int width = 0;
+  int height = 0;
+  static_cast<void>(SDL_GetWindowSizeInPixels(window, &width, &height));
+  ASSERT_TRUE(restored) << "fullscreen "
+                        << ((SDL_GetWindowFlags(window) &
+                             SDL_WINDOW_FULLSCREEN) != 0)
+                        << ", window " << width << "x" << height
+                        << " pixels, viewport "
+                        << CurrentLayout().viewport.width << "x"
+                        << CurrentLayout().viewport.height
+                        << ", windowed width " << windowed_width;
   const double content = player_->current_time();
   EXPECT_TRUE(PumpUntil(
       [this, content] { return player_->current_time() > content + 0.1; }));
@@ -661,6 +835,32 @@ TEST_F(VastWindowConformance, PlaysEachCreativeOfAPodBeforeTheContent) {
   EXPECT_TRUE(errors_->empty());
   EXPECT_FALSE(player_->paused());
   EXPECT_FALSE(player_->current_ad_break().has_value());
+}
+
+TEST_F(VastWindowConformance, FollowAdsSizesForEachCreativeThenForTheContent) {
+  ASSERT_FALSE(player_->settings().Set("ui.size.dynamic.follow_ads", true));
+  ASSERT_NO_FATAL_FAILURE(SizeFromThePicture());
+  ASSERT_TRUE(Play(WideThenSquarePod(origin_)));
+  ASSERT_TRUE(
+      PumpUntil([this] { return AdActive() && PreferredRatio() == "1:1"; }));
+  EXPECT_FLOAT_EQ(LockedRatio(), 1.0F);
+  ASSERT_TRUE(
+      PumpUntil([this] { return !AdActive() && PreferredRatio() == "16:9"; }));
+  EXPECT_FLOAT_EQ(LockedRatio(), 16.0F / 9.0F);
+  EXPECT_TRUE(errors_->empty());
+}
+
+TEST_F(VastWindowConformance, CreativesKeepTheContentRatioWithoutFollowAds) {
+  ASSERT_NO_FATAL_FAILURE(SizeFromThePicture());
+  ASSERT_TRUE(Play(WideThenSquarePod(origin_)));
+  ASSERT_TRUE(PumpUntil([this] { return AdActive(); }));
+  std::set<std::string> ratios;
+  ASSERT_TRUE(PumpUntil([this, &ratios] {
+    ratios.insert(PreferredRatio());
+    return !AdActive();
+  }));
+  EXPECT_EQ(ratios, std::set<std::string>{"16:9"});
+  EXPECT_TRUE(errors_->empty());
 }
 
 TEST_F(VastWindowConformance, MouseOnLearnMoreOpensTheClickThroughAndPauses) {
@@ -924,6 +1124,138 @@ TEST_F(VastWindowConformance,
   ASSERT_NO_FATAL_FAILURE(
       CompleteCreative(Creative(origin_, "dash.mpd", "streaming",
                                 "application/dash+xml", "avc1.4d400b")));
+}
+
+TEST_F(VastWindowConformance, VmapPlaysThePreMidAndPostRollsAroundTheContent) {
+  ASSERT_NO_FATAL_FAILURE(LoadScheduleContent());
+  ASSERT_TRUE(Play(Vmap(absl::StrCat(InlineBreak(origin_, "post", "end"),
+                                     InlineBreak(origin_, "mid", "00:00:02"),
+                                     InlineBreak(origin_, "pre", "start")))));
+  const auto breaks = player_->ad_breaks();
+  ASSERT_EQ(breaks.size(), 3U);
+  EXPECT_EQ(breaks[0].id, "pre");
+  EXPECT_DOUBLE_EQ(breaks[1].content_start, 2.0);
+  EXPECT_TRUE(std::isinf(breaks[2].content_start));
+  EXPECT_FALSE(window_->PlayVast(Creative(origin_)));
+
+  ASSERT_TRUE(PumpUntil([this] { return AdActive(); }));
+  EXPECT_EQ(BreakId(), "pre");
+  EXPECT_EQ(MarkersPlayed(), (std::vector<bool>{false, false, false}));
+  const double start = player_->current_time();
+  ASSERT_TRUE(PumpUntil([this] { return !AdActive(); }));
+  EXPECT_NEAR(player_->current_time(), start, 0.2);
+
+  ASSERT_TRUE(PumpUntil([this] { return AdActive(); }));
+  EXPECT_EQ(BreakId(), "mid");
+  const double held = player_->current_time();
+  EXPECT_GE(held, 2.0);
+  EXPECT_LT(held, 2.5);
+  EXPECT_EQ(MarkersPlayed(), (std::vector<bool>{true, false, false}));
+  ASSERT_NO_FATAL_FAILURE(SkipBreak());
+  ASSERT_TRUE(
+      PumpUntil([this, held] { return player_->current_time() > held + 0.1; }));
+  EXPECT_FALSE(AdActive());
+
+  player_->set_current_time(10.5);
+  ASSERT_TRUE(PumpUntil([this] { return AdActive(); }))
+      << "DBG t=" << player_->current_time() << " ended=" << player_->ended()
+      << " paused=" << player_->paused() << " seeking=" << player_->seeking()
+      << " dur=" << player_->duration()
+      << " DBG ready=" << static_cast<int>(player_->ready_state())
+      << " markers=" << MarkersPlayed().size();
+  EXPECT_EQ(BreakId(), "post");
+  EXPECT_TRUE(player_->ended());
+  ASSERT_NO_FATAL_FAILURE(SkipBreak());
+  ASSERT_TRUE(PumpFor(std::chrono::milliseconds(300)));
+  EXPECT_FALSE(AdActive());
+  EXPECT_TRUE(player_->ended());
+  EXPECT_EQ(player_->src(), content_);
+  EXPECT_EQ(MarkersPlayed(), (std::vector<bool>{true, true, true}));
+  EXPECT_TRUE(errors_->empty());
+  EXPECT_TRUE(Play(Creative(origin_)));
+}
+
+TEST_F(VastWindowConformance, VmapForwardSeekPlaysTheLastCrossedBreak) {
+  ASSERT_NO_FATAL_FAILURE(LoadScheduleContent());
+  ASSERT_TRUE(
+      Play(Vmap(absl::StrCat(InlineBreak(origin_, "early", "00:00:03"),
+                             InlineBreak(origin_, "late", "00:00:04")))));
+  player_->set_current_time(5.0);
+  ASSERT_TRUE(PumpUntil([this] { return AdActive(); }));
+  EXPECT_EQ(BreakId(), "late");
+  EXPECT_GE(player_->current_time(), 5.0);
+  EXPECT_EQ(MarkersPlayed(), (std::vector<bool>{true, false}));
+  ASSERT_NO_FATAL_FAILURE(SkipBreak());
+  ASSERT_TRUE(PumpUntil([this] { return player_->current_time() > 5.3; }));
+  EXPECT_FALSE(AdActive());
+  EXPECT_TRUE(errors_->empty());
+}
+
+TEST_F(VastWindowConformance, VmapForwardSeekFollowsTheSkippedBreakSetting) {
+  ASSERT_NO_FATAL_FAILURE(LoadScheduleContent());
+  ASSERT_FALSE(player_->settings().Set("ads.seek.play_skipped_breaks",
+                                       std::string("none")));
+  ASSERT_TRUE(Play(Vmap(InlineBreak(origin_, "mid", "00:00:03"))));
+  player_->set_current_time(5.0);
+  ASSERT_TRUE(PumpUntil([this] { return player_->current_time() > 5.3; }));
+  EXPECT_FALSE(AdActive());
+  EXPECT_EQ(MarkersPlayed(), (std::vector<bool>{true}));
+  EXPECT_TRUE(Play(Creative(origin_)));
+}
+
+TEST_F(VastWindowConformance, VmapPreRollWaitsForPlay) {
+  ASSERT_NO_FATAL_FAILURE(LoadScheduleContent());
+  player_->Pause();
+  ASSERT_TRUE(Play(Vmap(InlineBreak(origin_, "pre", "start"))));
+  ASSERT_TRUE(PumpFor(std::chrono::milliseconds(300)));
+  EXPECT_FALSE(AdActive());
+  player_->Play([](const auto&) {});
+  ASSERT_TRUE(PumpUntil([this] { return AdActive(); }));
+  ASSERT_NO_FATAL_FAILURE(SkipBreak());
+  const double held = player_->current_time();
+  EXPECT_TRUE(
+      PumpUntil([this, held] { return player_->current_time() > held + 0.1; }));
+}
+
+TEST_F(VastWindowConformance, VmapAdTagBreakReportsAnErrorAndContentPlaysOn) {
+  ASSERT_NO_FATAL_FAILURE(LoadScheduleContent());
+  const std::string tag =
+      absl::StrCat("<vmap:AdTagURI templateType=\"vast4\">", origin_,
+                   "never-requested</vmap:AdTagURI>");
+  ASSERT_TRUE(Play(Vmap(VmapBreak(origin_, "tagged", "start", tag))));
+  EXPECT_EQ(*errors_, (std::vector<std::string>{"900"}));
+  const double held = player_->current_time();
+  EXPECT_TRUE(
+      PumpUntil([this, held] { return player_->current_time() > held + 0.3; }));
+  EXPECT_FALSE(AdActive());
+  EXPECT_FALSE(player_->current_ad_break().has_value());
+  EXPECT_EQ(MarkersPlayed(), (std::vector<bool>{true}));
+}
+
+TEST_F(VastWindowConformance, VmapScheduleEndsWithItsSource) {
+  ASSERT_NO_FATAL_FAILURE(LoadScheduleContent());
+  ASSERT_TRUE(Play(Vmap(InlineBreak(origin_, "mid", "00:00:02"))));
+  player_->set_src(content_);
+  player_->Play([](const auto&) {});
+  ASSERT_TRUE(PumpUntil([this] { return player_->current_time() > 2.5; }));
+  EXPECT_FALSE(AdActive());
+  EXPECT_TRUE(player_->ad_breaks().empty());
+  EXPECT_TRUE(MarkersPlayed().empty());
+  ASSERT_NO_FATAL_FAILURE(LoadScheduleContent());
+  ASSERT_TRUE(Play(Vmap(InlineBreak(origin_, "later", "00:00:08"))));
+  player_->set_src(content_);
+  EXPECT_TRUE(Play(Creative(origin_)));
+}
+
+TEST_F(VastWindowConformance, VmapWithoutAPlayableScheduleIsRejected) {
+  ASSERT_NO_FATAL_FAILURE(LoadScheduleContent());
+  EXPECT_FALSE(Play("<vmap:VMAP"));
+  EXPECT_FALSE(Play(Vmap("")));
+  EXPECT_FALSE(Play(Vmap(InlineBreak(origin_, "late", "00:10:00"))));
+  player_->set_src(content_);
+  EXPECT_FALSE(Play(Vmap(InlineBreak(origin_, "pre", "start"))));
+  EXPECT_TRUE(player_->ad_breaks().empty());
+  EXPECT_TRUE(errors_->empty());
 }
 
 }

@@ -55,8 +55,11 @@ class LuxCapabilityProbeTest {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             info.isSoftwareOnly
         } else {
+            val name = info.name.lowercase()
             listOf("omx.google.", "c2.android.", "c2.google.", "omx.ffmpeg.")
-                .any { info.name.lowercase().startsWith(it) }
+                .any { name.startsWith(it) } ||
+                (name.startsWith("omx.sec.") && name.contains(".sw.")) ||
+                name == "omx.qcom.video.decoder.hevcswvdec"
         }
 
     private fun platformSupportsSize(mime: String, width: Int, height: Int, software: Boolean): Boolean =
@@ -129,6 +132,7 @@ class LuxCapabilityProbeTest {
         withProvider { handle ->
             val first = CapabilityNative.query(handle, "mp4a.40.2".toByteArray(), 0, 0, 0, 2)
             val second = CapabilityNative.query(handle, "mp4a.40.2".toByteArray(), 0, 0, 0, 2)
+            assertNotEquals(-1, first)
             assertNotEquals(0, first and 1)
             assertEquals(first, second)
         }
@@ -139,6 +143,7 @@ class LuxCapabilityProbeTest {
         withProvider { handle ->
             val codec = "avc1.42E01E".toByteArray()
             val first = CapabilityNative.query(handle, codec, 320, 240, 30, 2)
+            assertNotEquals(-1, first)
             val started = System.nanoTime()
             repeat(TIMED_QUERIES) {
                 assertEquals(first, CapabilityNative.query(handle, codec, 320, 240, 30, 2))

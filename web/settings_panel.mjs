@@ -4,6 +4,7 @@ export const settingsStorageKey = "lux.settings";
 export const settingsPermalinkPrefix = "set.";
 
 const COLOUR = /^#[0-9a-fA-F]{6}$/;
+const FILL_COLOUR = /^(?:\{[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+\}|#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?)$/;
 const ASPECT_RATIO = /^(?:[1-9][0-9]{0,3}|10000):(?:[1-9][0-9]{0,3}|10000)$/;
 const INTEGER = /^[+-]?\d+$/;
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
@@ -92,6 +93,9 @@ export function validateSetting(descriptor, input) {
         if (!ASPECT_RATIO.test(input)) {
           return invalid(`${descriptor.key} requires two integers from 1 to 10000 separated by a colon.`);
         }
+      }
+      if (descriptor.format === "fill_colour" && !FILL_COLOUR.test(input)) {
+        return invalid(`${descriptor.key} must be a token reference such as {player.video.backdrop}, or a colour in #RRGGBB or #RRGGBBAA form.`);
       }
       if (descriptor.control === "colour") {
         if (!COLOUR.test(input)) {

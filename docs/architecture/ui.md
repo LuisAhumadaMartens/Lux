@@ -228,16 +228,62 @@ region, so a timer that was overtaken (a short stall that resolved, an auto-hide
 Tests use `Harness` (`test/umbra/ui/harness.h`), which applies `StartTimer` effects on a `FakeTickClock` and fires
 them in order as the clock advances. Nothing sleeps.
 
+## Preferred aspect ratio
+
+[ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)
+sizes the player from a preferred aspect ratio that a renderer applies when the host leaves one dimension free. The
+machine computes it and publishes it in the **size** section, which holds `active`, `mode`, `latched` and the
+`aspect_ratio` as two integers. The section's JSON is `SizeSectionToJson`, and the C ABI frame publishes it as `LUX_UI_SECTION_SIZE` (see [Size section](ui-projection.md#size-section)).
+
+The configuration comes from five settings: `ui.size.mode`, `ui.size.aspect_ratio`,
+`ui.size.dynamic.min_aspect_ratio`, `ui.size.dynamic.max_aspect_ratio` and `ui.size.dynamic.follow_ads`, carried
+in `UiConfig::size`. In `fixed` mode the preferred ratio is `ui.size.aspect_ratio` and the picture is never read.
+
+In `dynamic` mode the state keeps a **latch** for the content item and another for the current ad.
+The `PictureChanged` event carries the picture's display size, sample aspect ratio, rotation and a period number.
+The driver sends it when the sampled geometry changes, or when an ad break is waiting for a picture, and marks
+it `new_period` when the period number differs from the last one it sent.
+
+- The latch is empty until the first usable picture. Before then the preferred ratio is `ui.size.aspect_ratio`
+  and `latched` is false.
+- A picture in a rendition switch, which keeps the period number, never changes a latch that is set.
+- A new period replaces the latch only when its ratio differs by more than 1%, so renditions of one item that
+  differ by less are the same ratio and publish nothing.
+- `LoadStarted` and `SourceCleared` clear both latches. `AdBreakEnded` clears the ad latch.
+- `AdBreakStarted` is dispatched for each ad of a pod. It keeps the ad latch until the next picture, which
+  replaces it, so the ratio does not return to the content's between two ads.
+- A picture that arrives during an ad break updates the ad latch. The content latch is untouched, and the ad
+  latch affects the preferred ratio only when `ui.size.dynamic.follow_ads` is set.
+- A client-side ad plays in its own pipeline, which raises no player signal, so the desktop ad session calls
+  `UiDriver::RefreshPicture` as the ad progresses. A provider that draws the ad itself, such as IMA on the web,
+  reports no picture geometry, and the ratio stays the content's.
+- The driver sends the picture again on the first time update after an ad break, so a content picture that was
+  sampled during a preroll still sets the content latch.
+- The bounds clamp the latch when the ViewModel is built, so a change of bound applies at once. A minimum wider
+  than the maximum is ignored.
+- `active` is false in full screen and picture-in-picture, which ignore sizing. The ratio is unchanged.
+
+A new latch changes the section once, so its `version` is the renderer's cue for one transition of
+`motion.duration.medium`, or an immediate change under reduced motion.
+
+The player reports the picture through an internal accessor, described in [Picture
+geometry](ui-projection.md#picture-geometry). It reports the display size with the sample aspect ratio already applied,
+so the adapter sends a sample aspect ratio of 1:1, and no rotation, because no demuxer or URL player reports one yet. A
+rotation that a platform applies before it reports the size is already in the size. The [web
+element](web-player-element.md#preferred-aspect-ratio) applies the ratio; applying it in the desktop window is open
+under #1741.
+
 ## ViewModel and snapshots
 
-`ViewModel` has six sections for renderers, each with a `version` that increases whenever the section changes: **controls**,
+`ViewModel` has six core sections for renderers, each with a `version` that increases whenever the section changes: **controls**,
 **menu**, **seek bar** (with the playhead), **focus** (target, restore target and the edges in each direction),
 **announcements** and **modes** (the playback phase, the spinner, the error panel with its catalogue code, the
 chrome, ad mode with its phase, input owner, skip owner and state, countdown and pod position, presentation, the PiP state (`suspended`, `held`, `restore`,
 `captions_mirrored`), layout direction). It holds no display text.
 Labels, value text and announcements are string keys with typed arguments. A seventh, **layout**, carries the theme's
 regions, rows and items when the configuration names one; see [Theme layouts](#theme-layouts). An eighth,
-**animations**, publishes the slot starts and loops of the theme; see [Animation slots](#animation-slots).
+**animations**, publishes the slot starts and loops of the theme; see [Animation slots](#animation-slots). A ninth, **size**,
+carries the preferred aspect ratio; see [Preferred aspect ratio](#preferred-aspect-ratio).
 
 - A step builds the next ViewModel and compares it with the published one. Nothing is published when nothing
   changed. When something changed, the machine calls the renderer's frame-request hook once, and the renderer calls
@@ -553,7 +599,7 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 | Field | Key | Default |
 |-------|-------------|---------|
 | `auto_hide_ms` | `ui.controls.auto_hide_ms` | 3000 |
-| `seek_step_ms` | `ui.controls.seek_step_ms` | 5000 |
+| `seek_step_ms` | `ui.controls.seek_step_ms`, or `ui.tv.seek_step_ms` in the TV layout | 5000, or 10000 on TV |
 | `volume_step` | `ui.controls.volume_step` | 0.05 |
 | `spinner_delay_ms` | `ui.spinner.delay_ms` | 500 |
 | `hidden_controls` | `ui.controls.hidden` | none |
@@ -562,6 +608,11 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 | `pip_auto_enter` | `ui.pip.auto_enter` | off |
 | `pip_mirror_captions` | `ui.pip.mirror_captions` | on |
 | `ads_keyboard_shortcuts` | `ads.ui.keyboard_shortcuts_during_ads` | `media_keys_only` |
+
+In the TV layout `ui.tv.seek_step_ms` sets the step. A `ui.controls.seek_step_ms` set by the integrator or the user
+applies there too, unless `ui.tv.seek_step_ms` is also set. An Android build reports the platform `android` on a
+television as well as on a phone, so it ignores writes to `ui.tv.seek_step_ms`, which the schema limits to `google_tv`
+and `tvos`. Use `ui.controls.seek_step_ms` there.
 
 ## Tests
 

@@ -21,7 +21,7 @@ extern "C" {
 #define LUX_PLAY_ABORT 3
 
 #define LUX_UI_VIEW_MODEL_SECTION_COUNT 6U
-#define LUX_UI_SECTION_COUNT 13U
+#define LUX_UI_SECTION_COUNT 15U
 #define LUX_TIMED_METADATA_EMSG 0U
 #define LUX_TIMED_METADATA_ID3 1U
 #define LUX_AD_RESTRICTION_SEEK 0U
@@ -318,6 +318,7 @@ typedef struct lux_ui_config {
   uint32_t struct_size;
   uint32_t layout;
   uint32_t right_to_left;
+  uint32_t draws_theme_layout;
 } lux_ui_config;
 
 typedef struct lux_ui_contexts {
@@ -362,6 +363,15 @@ typedef struct lux_ui_effect {
   uint32_t presentation;
   uint32_t enabled;
 } lux_ui_effect;
+
+typedef struct lux_theme_registration {
+  uint32_t struct_size;
+  uint32_t flags;
+  const uint8_t* bundle;
+  size_t bundle_size;
+  const char* expected_digest;
+  size_t expected_digest_size;
+} lux_theme_registration;
 
 typedef struct lux_caption_frame {
   uint32_t struct_size;
@@ -583,6 +593,11 @@ lux_status lux_ui_register_control(lux_ui_handle ui, const char* name,
 lux_status lux_ui_update_control(lux_ui_handle ui, const char* name,
                                  size_t name_size, uint32_t visible,
                                  uint32_t enabled, uint32_t pressed);
+lux_status lux_theme_register(lux_handle player,
+                              const lux_theme_registration* registration,
+                              uint8_t* registered);
+lux_status lux_theme_read_report(lux_handle player, char* json,
+                                 size_t* json_size);
 lux_status lux_player_take_caption_frame(lux_handle player,
                                          lux_caption_frame* frame);
 lux_status lux_player_read_caption_frame(lux_handle player, char* json,

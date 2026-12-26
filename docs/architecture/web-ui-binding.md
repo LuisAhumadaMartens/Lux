@@ -64,12 +64,11 @@ calls `takeFrame()`, and when at least one section changed it raises one `frame`
 returned `{ changed, versions, now }`.
 
 - `changed` is the bit mask of `lux_ui_frame.changed_sections`. Bit `LuxUiSection.MODES` is set when the modes
-  section changed. The first frame sets the bits of the six view model sections and of the `layout` and `progress`
-  sections (`LuxUiViewSection`).
+  section changed. The first frame sets the bits of the six view model sections, of the `layout` and `progress`
+  sections (`LuxUiViewSection`) and of the size section (`LuxUiSizeSection.SIZE`).
 - `versions` holds one version for each section number and `now` the machine clock at the take, in microseconds. The
-  theme sections (`LuxUiThemeSection`) stay at version zero until a theme is attached, and `section()` does not read them
-  until the web renderer does. A binding built against fewer sections works unchanged: the C ABI writes only the
-  versions that fit.
+  theme sections (`LuxUiThemeSection`) stay at version zero until a theme is attached. A binding built against fewer
+  sections works unchanged: the C ABI writes only the versions that fit.
 - `takeFrame()` can also be called directly. It takes the snapshot, so a frame that the app took itself is
   not reported again by the scheduled one.
 - Options `requestFrame`, `cancelFrame` and `clock` replace `requestAnimationFrame`, `cancelAnimationFrame` and
@@ -79,9 +78,11 @@ returned `{ changed, versions, now }`.
 `reportContexts({ scheme, contrast, density, motion, dynamicRange })` passes the renderer's contexts to
 `lux_ui_report_contexts`. A member that is left out takes its zero value: dark, standard, desktop, full and SDR.
 
-`section(name)` returns the parsed section of the last taken frame, for the six view model names, `layout` and `progress`. The result is cached per version, so a section
+`section(name)` returns the parsed section of the last taken frame, for the six view model names, `layout`,
+`progress`, `size` and the theme section names, such as `theme_tokens`. The result is cached per version, so a section
 that did not change is not read or parsed again, and the same object comes back. Treat it as read-only. A read
-before the first `takeFrame` throws with status 1.
+before the first `takeFrame` throws with status 1. `section("size")` reads the preferred aspect ratio of the
+[size section](ui-projection.md#size-section).
 
 `now()` returns the machine's clock in microseconds without calling the module. The UI reads `lux_ui_get_time` once
 at creation and keeps the difference to `performance.now()`, as [UI projection](ui-projection.md#playhead) asks. A
@@ -89,12 +90,16 @@ renderer computes the playhead between frames from `section("seek_bar").playhead
 
 ## Types and the constant tables
 
-`web/lux_ui.d.mts` declares the eight sections, the frame, the effect detail, and the options. The sections are written
+`web/lux_ui.d.mts` declares those sections, the size section, the frame, the effect detail, and the options. The sections are written
 by hand from the section documents in [UI projection](ui-projection.md#section-documents).
 Menus use `modes.rtl`. Controls and sliders use `modes.control_bar_rtl`, which is absent from older sections
 whose control bars always ran left to right. `modes.video_fit` is absent from older sections too and means `contain`.
 The element sets `data-fit` on its root from it, and the stylesheet gives the `video`, the `canvas` and the poster
-`object-fit` of `contain`, `cover` or `fill` to match.
+`object-fit` of `contain`, `cover` or `fill` to match. The element also sets the custom property `--lux-video-fill`
+on its root from `modes.video_fill_color`: a token reference becomes the style variable of the token, so
+`{player.video.backdrop}` is `var(--lux-player-video-backdrop)`, a hex colour is used as written, and anything else
+leaves the property unset, which makes the root fall back to `--lux-player-video-backdrop`. The root paints it behind
+the surface, which is what shows where the picture does not cover the box.
 `web/lux_ui_schema.mjs` holds the same shapes as run-time schemas. It is a test helper and is not part of the SDK.
 
 `LuxUiIntent`, `LuxUiSection`, `LuxUiLayout`, `LuxUiPresentation`, `LuxUiDirection` and `LuxUiEffect` repeat the
@@ -105,7 +110,7 @@ The element sets `data-fit` on its root from it, and the stylesheet gives the `v
 | Suite | What it holds |
 | --- | --- |
 | `web_ui_test` (`web/lux_ui.test.mjs`) | The class against a fake module: creation, argument checks, intent bytes, effect order and text growth, keys, frames and their scheduling, section caching, the clock, both disposal orders, 200 create and dispose cycles, every golden fixture against the section schemas, and negative schema cases |
-| `web_bindings_wasm_test` (`web/bindings.wasm.test.mjs`) | The real wasm module under Node (`wasm-release` for the budget, `wasm-debug` with the scoping below): the first frame with six changed sections that all match their schema, effects and presentation, 1,000 scrub moves with no growth of the WASM heap and no JavaScript allocation beyond the engine's own 64-bit handle conversion, 500 create and dispose cycles, and disposing the player first |
+| `web_bindings_wasm_test` (`web/bindings.wasm.test.mjs`) | The real wasm module under Node (`wasm-release` for the budget, `wasm-debug` with the scoping below): the first frame with its six view model sections that all match their schema and the size section, effects and presentation, 1,000 scrub moves with no growth of the WASM heap and no JavaScript allocation beyond the engine's own 64-bit handle conversion, 500 create and dispose cycles, and disposing the player first |
 | `web_type_declarations_test` | A consumer of `LuxUi` that must compile and two misuses that must not |
 | `tools/site/scripts/ui-binding.browser.test.mjs` | Fullscreen from the effect listener inside a click and a key press, and scheduled frames in a browser |
 

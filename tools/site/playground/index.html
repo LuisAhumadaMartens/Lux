@@ -19,6 +19,7 @@
   }
   </script>
   <script type="module" src="./main.mjs"></script>
+  <script type="module" src="./theme-check-panel.mjs"></script>
 </head>
 <body>
   <header>
@@ -26,42 +27,56 @@
     <h1>Design token playground</h1>
   </header>
   <main>
-    <section aria-labelledby="preview-heading" class="preview">
-      <h2 id="preview-heading">Live preview</h2>
-      <lux-player id="preview" controls muted></lux-player>
-      <p id="preview-status" role="status">Loading the playback engine…</p>
-      <div class="actions">
-        <button id="play-preview" type="button" disabled>Play sample with captions</button>
-        <button id="show-error" type="button" disabled>Preview playback error</button>
-      </div>
-      <h2>sRGB contrast preview</h2>
-      <p>Ratios estimate contrast in this browser’s sRGB preview. Run <code>python3 tools/design/check_tokens.py</code>
-        on the exported tokens to check the minimum across all gamuts and token contexts.</p>
-      <table>
-        <thead><tr><th scope="col">Token pair</th><th scope="col">Ratio</th><th scope="col">Result</th></tr></thead>
-        <tbody id="contrast-pairs"></tbody>
-      </table>
-      <h2 id="export-heading">Export</h2>
-      <p id="export-status" role="status">Edit a token to export it.</p>
-      <label for="export-patch">Patch against the shipped tokens</label>
-      <textarea id="export-patch" readonly rows="8" spellcheck="false"></textarea>
-      <button type="button" id="copy-patch" disabled>Copy patch</button>
-      <div id="export-downloads" hidden>
-        <p>Download the patch or the changed token files:</p>
-        <ul id="export-files"></ul>
-      </div>
-    </section>
-    <section aria-labelledby="editor-heading" class="editor">
-      <h2 id="editor-heading">Token overrides</h2>
-      <label for="permalink">Share this preview</label>
-      <div class="share">
-        <input id="permalink" type="url" readonly>
-        <button type="button" id="copy-link">Copy link</button>
-      </div>
-      <p id="share-status" role="status"></p>
-      <button type="button" id="reset-tokens" disabled>Reset overrides</button>
-      <p id="editor-status" role="status">Loading tokens…</p>
-      <div id="editors"></div>
+    <div class="workbench">
+      <section aria-labelledby="preview-heading" class="preview">
+        <h2 id="preview-heading">Live preview</h2>
+        <lux-player id="preview" controls muted page-tokens></lux-player>
+        <p id="preview-status" role="status">Loading the playback engine…</p>
+        <div class="actions">
+          <button id="play-preview" type="button" disabled>Play sample with captions</button>
+          <button id="show-error" type="button" disabled>Preview playback error</button>
+        </div>
+        <h2>sRGB contrast preview</h2>
+        <p>Ratios estimate contrast in this browser’s sRGB preview. Run <code>python3 tools/design/check_tokens.py</code>
+          on the exported tokens to check the minimum across all gamuts and token contexts.</p>
+        <table>
+          <thead><tr><th scope="col">Token pair</th><th scope="col">Ratio</th><th scope="col">Result</th></tr></thead>
+          <tbody id="contrast-pairs"></tbody>
+        </table>
+        <h2 id="export-heading">Export</h2>
+        <p id="export-status" role="status">Edit a token to export it.</p>
+        <label for="export-patch">Patch against the shipped tokens</label>
+        <textarea id="export-patch" readonly rows="8" spellcheck="false"></textarea>
+        <button type="button" id="copy-patch" disabled>Copy patch</button>
+        <div id="export-downloads" hidden>
+          <p>Download the patch or the changed token files:</p>
+          <ul id="export-files"></ul>
+        </div>
+      </section>
+      <section aria-labelledby="editor-heading" class="editor">
+        <h2 id="editor-heading">Token overrides</h2>
+        <label for="permalink">Share this preview</label>
+        <div class="share">
+          <input id="permalink" type="url" readonly>
+          <button type="button" id="copy-link">Copy link</button>
+        </div>
+        <p id="share-status" role="status"></p>
+        <button type="button" id="reset-tokens" disabled>Reset overrides</button>
+        <p id="editor-status" role="status">Loading tokens…</p>
+        <div id="editors"></div>
+      </section>
+    </div>
+    <section aria-labelledby="theme-check-heading" class="theme-check">
+      <h2 id="theme-check-heading">Check a theme</h2>
+      <p>Runs the validator that <code>lux-theme check</code> and the player use. Font files are not sanitised in the
+        browser, so run <code>lux-theme check</code> before shipping a theme with its own fonts.</p>
+      <label for="theme-folder">Theme folder</label>
+      <input id="theme-folder" type="file" webkitdirectory disabled>
+      <label for="theme-bundle">Theme bundle</label>
+      <input id="theme-bundle" type="file" accept=".lux" disabled>
+      <label class="choice"><input id="theme-strict" type="checkbox" disabled> Check as an official theme</label>
+      <p id="theme-check-status" role="status">Loading the theme checker…</p>
+      <ul id="theme-check-results"></ul>
     </section>
   </main>
 </body>

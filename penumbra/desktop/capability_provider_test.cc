@@ -528,8 +528,7 @@ TEST(CapabilityProviderTest, SupportsH264ResolutionAndProfileChanges) {
   EXPECT_TRUE(*result);
 }
 
-TEST(CapabilityProviderTest,
-     AllowsAacRenditionChangesWithTheSameDecoderConfig) {
+TEST(CapabilityProviderTest, AllowsAacRenditionChanges) {
   const DesktopCapabilityProvider provider = MakeProvider();
   StreamConfig from;
   from.info = Audio(CodecId::kAac, "mp4a.40.2").stream;
@@ -545,13 +544,47 @@ TEST(CapabilityProviderTest,
   ASSERT_TRUE(result.ok()) << result.status();
   EXPECT_TRUE(*result);
   to.info.codec_config = SharedBytes::Copy(std::array<uint8_t, 2>{0x11, 0x90});
-  EXPECT_FALSE(*provider.CanChangeType(from, to));
+  EXPECT_TRUE(*provider.CanChangeType(from, to));
   to = from;
   to.info.aac_framing = AacFraming::kUnspecified;
+  EXPECT_TRUE(*provider.CanChangeType(from, to));
+}
+
+TEST(CapabilityProviderTest, RefusesAudioLayoutChangesThatNeedANewOutput) {
+  const DesktopCapabilityProvider provider = MakeProvider();
+  StreamConfig from;
+  from.info = Audio(CodecId::kAac, "mp4a.40.2").stream;
+  StreamConfig to = from;
+  std::get<AudioInfo>(to.info.format).sample_rate = 44100;
+  EXPECT_FALSE(*provider.CanChangeType(from, to));
+  to = from;
+  std::get<AudioInfo>(to.info.format).channel_count = 1;
   EXPECT_FALSE(*provider.CanChangeType(from, to));
 }
 
-TEST(CapabilityProviderTest, RejectsUnsupportedH264Changes) {
+TEST(CapabilityProviderTest, AllowsVideoRenditionAndCodecChanges) {
+  const DesktopCapabilityProvider provider = MakeProvider();
+  StreamConfig from;
+  from.info = Video(CodecId::kVp9, "vp09.00.10.08", 160, 90, 25).stream;
+  StreamConfig to = from;
+  to.info = Video(CodecId::kVp9, "vp09.00.21.08", 320, 180, 25).stream;
+  EXPECT_TRUE(*provider.CanChangeType(from, to));
+  to.info = Video(CodecId::kH264, "avc1.64001f", 1280, 720, 30).stream;
+  EXPECT_TRUE(*provider.CanChangeType(from, to));
+}
+
+TEST(CapabilityProviderTest, AllowsAnAudioCodecChangeButNotATypeChange) {
+  const DesktopCapabilityProvider provider = MakeProvider();
+  StreamConfig from;
+  from.info = Audio(CodecId::kAac, "mp4a.40.2").stream;
+  StreamConfig to = from;
+  to.info = Audio(CodecId::kOpus, "opus").stream;
+  EXPECT_TRUE(*provider.CanChangeType(from, to));
+  to.info = Video(CodecId::kVp9, "vp09.00.10.08", 160, 90, 25).stream;
+  EXPECT_FALSE(*provider.CanChangeType(from, to));
+}
+
+TEST(CapabilityProviderTest, RejectsUnsupportedChanges) {
   auto probe = FakeProbe::WithEveryTableDecoder();
   const DesktopCapabilityProvider provider = MakeProvider({}, probe);
   StreamConfig from;
@@ -630,9 +663,11 @@ TEST(CodecStringTest, ParsesAudioFamilies) {
   ExpectParsed("mp4a.A5", CodecId::kAc3, -1, -1, 0);
   ExpectParsed("mp4a.A6", CodecId::kEac3, -1, -1, 0);
   ExpectParsed("opus", CodecId::kOpus, -1, -1, 0);
+  ExpectParsed("Opus", CodecId::kOpus, -1, -1, 0);
   ExpectParsed("ac-3", CodecId::kAc3, -1, -1, 0);
   ExpectParsed("ec-3", CodecId::kEac3, -1, -1, 0);
   ExpectParsed("flac", CodecId::kFlac, -1, -1, 0);
+  ExpectParsed("fLaC", CodecId::kFlac, -1, -1, 0);
   ExpectParsed("mp3", CodecId::kMp3, -1, -1, 0);
 }
 

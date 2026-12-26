@@ -167,6 +167,13 @@ struct Announcement {
   friend bool operator==(const Announcement&, const Announcement&) = default;
 };
 
+struct Picture {
+  std::optional<AspectRatio> content;
+  std::optional<AspectRatio> ad;
+  bool ad_stale = false;
+  friend bool operator==(const Picture&, const Picture&) = default;
+};
+
 struct TimeChoice {
   TimeMode mode = TimeMode::kElapsedTotal;
   TimeMode configured = TimeMode::kElapsedTotal;
@@ -200,6 +207,7 @@ struct AnimationStart {
 
 struct UiState {
   Media media;
+  Picture picture;
   PlaybackRegion playback;
   ChromeRegion chrome;
   MenuRegion menu;

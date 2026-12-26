@@ -30,6 +30,8 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
+#include "penumbra/desktop/video/ambient_fill.h"
+#include "penumbra/desktop/video/ambient_filter.h"
 #include "penumbra/desktop/video/color_conversion.h"
 #include "penumbra/desktop/video/gpu_overlay_renderer.h"
 #include "penumbra/desktop/video/overlay_frame.h"
@@ -193,12 +195,23 @@ bool SupportsColourTarget(SDL_GPUDevice* device, SDL_GPUTextureFormat format) {
                                       SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
 }
 
+constexpr SDL_GPUTextureFormat kAmbientFormat =
+    SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+
+SDL_FColor ClearColourOf(const VideoColour& colour) {
+  constexpr float kMaxChannel = 255.0F;
+  return SDL_FColor{.r = static_cast<float>(colour.red) / kMaxChannel,
+                    .g = static_cast<float>(colour.green) / kMaxChannel,
+                    .b = static_cast<float>(colour.blue) / kMaxChannel,
+                    .a = static_cast<float>(colour.alpha) / kMaxChannel};
+}
+
 SDL_GPURenderPass* BeginClearedPass(SDL_GPUCommandBuffer* commands,
-                                    SDL_GPUTexture* texture, bool cycle) {
+                                    SDL_GPUTexture* texture, bool cycle,
+                                    const VideoColour& fill) {
   SDL_GPUColorTargetInfo color_target{};
   color_target.texture = texture;
-  color_target.clear_color =
-      SDL_FColor{.r = 0.0F, .g = 0.0F, .b = 0.0F, .a = 1.0F};
+  color_target.clear_color = ClearColourOf(fill);
   color_target.load_op = SDL_GPU_LOADOP_CLEAR;
   color_target.store_op = SDL_GPU_STOREOP_STORE;
   color_target.cycle = cycle;
@@ -206,9 +219,11 @@ SDL_GPURenderPass* BeginClearedPass(SDL_GPUCommandBuffer* commands,
 }
 
 void SubmitFailedPresentation(SDL_GPUCommandBuffer* commands,
-                              SDL_GPUTexture* swapchain) {
+                              SDL_GPUTexture* swapchain,
+                              const VideoColour& fill) {
   if (swapchain != nullptr) {
-    if (SDL_GPURenderPass* pass = BeginClearedPass(commands, swapchain, false);
+    if (SDL_GPURenderPass* pass =
+            BeginClearedPass(commands, swapchain, false, fill);
         pass != nullptr) {
       SDL_EndGPURenderPass(pass);
     }
@@ -309,7 +324,9 @@ absl::StatusOr<std::unique_ptr<GpuPresenter>> GpuPresenter::Create(
 
 GpuPresenter::GpuPresenter(std::shared_ptr<GpuContext> context,
                            const GpuPresenterOptions& options)
-    : context_(std::move(context)), options_(options) {}
+    : context_(std::move(context)),
+      options_(options),
+      ambient_(WithSystemAmbientConditions(options.ambient)) {}
 
 GpuPresenter::~GpuPresenter() {
   if (context_ != nullptr && context_->device != nullptr) {
@@ -317,6 +334,8 @@ GpuPresenter::~GpuPresenter() {
   }
   overlay_renderer_.reset();
   overlay_source_.reset();
+  backdrop_renderer_.reset();
+  ReleaseAmbient();
   current_.reset();
   planes_ = PlaneTextures{};
   offscreen_target_.reset();
@@ -326,6 +345,7 @@ GpuPresenter::~GpuPresenter() {
   fragment_shader_.reset();
   tone_map_shader_.reset();
   hdr10_encode_shader_.reset();
+  ambient_filter_shader_.reset();
   luma_sampler_.reset();
   chroma_sampler_.reset();
 }
@@ -417,6 +437,12 @@ absl::Status GpuPresenter::CreateShaders() {
   }
   absl::StatusOr<ShaderPtr> hdr10_encode =
       make(Hdr10EncodeFragmentShader(), SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 0);
+  absl::StatusOr<ShaderPtr> ambient_filter =
+      make(AmbientFilterFragmentShader(), SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
+  if (!ambient_filter.ok()) {
+    return ambient_filter.status();
+  }
+  ambient_filter_shader_ = *std::move(ambient_filter);
   if (!hdr10_encode.ok()) {
     return hdr10_encode.status();
   }
@@ -797,6 +823,9 @@ absl::StatusOr<SDL_GPUGraphicsPipeline*> GpuPresenter::PipelineFor(
     case FullscreenPass::kHdr10Encode:
       info.fragment_shader = hdr10_encode_shader_.get();
       break;
+    case FullscreenPass::kAmbientFilter:
+      info.fragment_shader = ambient_filter_shader_.get();
+      break;
   }
   info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
   info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
@@ -1021,11 +1050,280 @@ std::optional<ToneMapParams> GpuPresenter::ToneMappingFor(
   return ComputeToneMapParams(transfer, source, algorithm, kReferenceWhiteNits);
 }
 
+void GpuPresenter::ReleaseAmbient() {
+  for (TexturePtr& slot : ambient_slots_) {
+    slot.reset();
+  }
+  for (TexturePtr& scratch : ambient_scratch_) {
+    scratch.reset();
+  }
+  ambient_scratch_sizes_ = {};
+  ambient_size_ = PixelSize{};
+}
+
+absl::StatusOr<SDL_GPUTexture*> GpuPresenter::ScratchTexture(size_t index,
+                                                             PixelSize size) {
+  TexturePtr& scratch = ambient_scratch_.at(index);
+  if (scratch == nullptr || ambient_scratch_sizes_.at(index) != size) {
+    absl::StatusOr<TexturePtr> texture = CreateRenderTarget(
+        size, kAmbientFormat,
+        SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    if (!texture.ok()) {
+      return texture.status();
+    }
+    scratch = *std::move(texture);
+    ambient_scratch_sizes_.at(index) = size;
+  }
+  return scratch.get();
+}
+
+absl::Status GpuPresenter::RecordAmbientFilter(
+    SDL_GPUCommandBuffer* commands, SDL_GPUTexture* source,
+    SDL_GPUTexture* destination, std::span<const AmbientFilterPass> passes) {
+  if (passes.empty() || passes.size() >= kAmbientMaxFilterPasses) {
+    return absl::InternalError(
+        "The ambient filter plan has an unusable length");
+  }
+  const absl::StatusOr<SDL_GPUGraphicsPipeline*> pipeline =
+      PipelineFor(kAmbientFormat, FullscreenPass::kAmbientFilter);
+  if (!pipeline.ok()) {
+    return pipeline.status();
+  }
+  SDL_GPUTexture* input = source;
+  for (size_t index = 0; index < passes.size(); ++index) {
+    const AmbientFilterPass& step = passes[index];
+    SDL_GPUTexture* output = destination;
+    if (index + 1 < passes.size()) {
+      const absl::StatusOr<SDL_GPUTexture*> scratch =
+          ScratchTexture(index + 1, step.size);
+      if (!scratch.ok()) {
+        return scratch.status();
+      }
+      output = *scratch;
+    }
+    SDL_GPUColorTargetInfo target{};
+    target.texture = output;
+    target.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    target.store_op = SDL_GPU_STOREOP_STORE;
+    target.cycle = true;
+    SDL_GPURenderPass* pass =
+        SDL_BeginGPURenderPass(commands, &target, 1, nullptr);
+    if (pass == nullptr) {
+      return SdlError("SDL_BeginGPURenderPass (ambient filter)");
+    }
+    SDL_BindGPUGraphicsPipeline(pass, *pipeline);
+    const SDL_GPUTextureSamplerBinding binding{
+        .texture = input, .sampler = chroma_sampler_.get()};
+    SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+    SDL_PushGPUFragmentUniformData(commands, 0, &step.uniforms,
+                                   sizeof(step.uniforms));
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+    input = output;
+  }
+  return absl::OkStatus();
+}
+
+absl::StatusOr<RgbaImage> GpuPresenter::FilterImage(
+    const RgbaImage& input, std::span<const AmbientFilterPass> passes) {
+  const size_t byte_count = static_cast<size_t>(input.size.width) *
+                            static_cast<size_t>(input.size.height) *
+                            kRgbaBytesPerPixel;
+  if (input.size.width <= 0 || input.size.height <= 0 ||
+      input.pixels.size() != byte_count || passes.empty()) {
+    return absl::InvalidArgumentError("Filtering needs pixels and passes");
+  }
+  const absl::StatusOr<TexturePtr> source = CreateRenderTarget(
+      input.size, kAmbientFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+  const absl::StatusOr<TexturePtr> destination = CreateRenderTarget(
+      passes.back().size, kAmbientFormat,
+      SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+  const absl::StatusOr<TransferBufferPtr> upload =
+      CreateTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, byte_count);
+  if (!source.ok() || !destination.ok() || !upload.ok()) {
+    return absl::UnavailableError(
+        "The GPU device could not allocate the filter images");
+  }
+  void* const mapped =
+      SDL_MapGPUTransferBuffer(context_->device, upload->get(), false);
+  if (mapped == nullptr) {
+    return SdlError("SDL_MapGPUTransferBuffer (filter)");
+  }
+  std::ranges::copy(input.pixels, static_cast<uint8_t*>(mapped));
+  SDL_UnmapGPUTransferBuffer(context_->device, upload->get());
+  SDL_GPUCommandBuffer* commands =
+      SDL_AcquireGPUCommandBuffer(context_->device);
+  if (commands == nullptr) {
+    return SdlError("SDL_AcquireGPUCommandBuffer (filter)");
+  }
+  SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(commands);
+  if (copy == nullptr) {
+    SDL_CancelGPUCommandBuffer(commands);
+    return SdlError("SDL_BeginGPUCopyPass (filter)");
+  }
+  const SDL_GPUTextureTransferInfo from =
+      WholeTransfer(upload->get(), input.size);
+  const SDL_GPUTextureRegion to = WholeTexture(source->get(), input.size);
+  SDL_UploadToGPUTexture(copy, &from, &to, false);
+  SDL_EndGPUCopyPass(copy);
+  absl::Status recorded =
+      RecordAmbientFilter(commands, source->get(), destination->get(), passes);
+  absl::Status submitted = WaitForSubmitted(commands);
+  if (!recorded.ok()) {
+    return recorded;
+  }
+  if (!submitted.ok()) {
+    return submitted;
+  }
+  absl::StatusOr<std::vector<uint8_t>> pixels = DownloadTexture(
+      destination->get(), passes.back().size, kRgbaBytesPerPixel);
+  if (!pixels.ok()) {
+    return pixels.status();
+  }
+  return RgbaImage{.size = passes.back().size, .pixels = *std::move(pixels)};
+}
+
+absl::Status GpuPresenter::RecordAmbientSample(SDL_GPUCommandBuffer* commands,
+                                               const PresentRequest& request,
+                                               const AmbientDraw& ambient) {
+  const PixelSize working = ambient.plan.working;
+  if (!current_.has_value() || !ambient.plan.sample.has_value()) {
+    return absl::InternalError("There is no picture to sample");
+  }
+  const BoundFrame frame = *current_;
+  if (working != ambient_size_) {
+    ReleaseAmbient();
+    ambient_size_ = working;
+  }
+  TexturePtr& slot = ambient_slots_.at(*ambient.plan.sample);
+  if (slot == nullptr) {
+    absl::StatusOr<TexturePtr> texture = CreateRenderTarget(
+        working, kAmbientFormat,
+        SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    if (!texture.ok()) {
+      return texture.status();
+    }
+    slot = *std::move(texture);
+  }
+  const std::optional<ConversionParams> params = ComputeConversionParams(
+      frame.format, frame.color, frame.size.width, frame.size.height);
+  if (!params.has_value()) {
+    return absl::InternalError("The frame has no colour conversion");
+  }
+  std::optional<ToneMapParams> tone_map;
+  const HdrTransfer transfer = ClassifyTransfer(frame.color.transfer);
+  if (transfer != HdrTransfer::kSdr) {
+    tone_map = ComputeToneMapParams(
+        transfer, SourceRange(transfer, frame.hdr_static_metadata),
+        request.tone_mapping, kReferenceWhiteNits);
+  }
+  const absl::StatusOr<SDL_GPUGraphicsPipeline*> pipeline = PipelineFor(
+      kAmbientFormat, tone_map.has_value() ? FullscreenPass::kToneMap
+                                           : FullscreenPass::kConversion);
+  if (!pipeline.ok()) {
+    return pipeline.status();
+  }
+  const std::vector<AmbientFilterPass> filter = PlanAmbientFilter(
+      request.fill.filter, request.fill.colour, working,
+      PixelSize{.width = ambient.box.width, .height = ambient.box.height});
+  SDL_GPUTexture* sampled = slot.get();
+  if (!filter.empty()) {
+    const absl::StatusOr<SDL_GPUTexture*> scratch = ScratchTexture(0, working);
+    if (!scratch.ok()) {
+      return scratch.status();
+    }
+    sampled = *scratch;
+  }
+  SDL_GPURenderPass* pass =
+      BeginClearedPass(commands, sampled, true, request.fill.colour);
+  if (pass == nullptr) {
+    return SdlError("SDL_BeginGPURenderPass (ambient)");
+  }
+  const VideoPlacement placement = PlaceAmbientSample(
+      frame.size, request.sample_aspect_ratio,
+      PixelSize{.width = ambient.box.width, .height = ambient.box.height},
+      working);
+  if (placement.visible.width > 0 && placement.visible.height > 0) {
+    DrawVideo(pass, commands, frame, *params, tone_map, *pipeline, placement);
+  }
+  SDL_EndGPURenderPass(pass);
+  if (filter.empty()) {
+    return absl::OkStatus();
+  }
+  return RecordAmbientFilter(commands, sampled, slot.get(), filter);
+}
+
+GpuPresenter::AmbientDraw GpuPresenter::PrepareAmbient(
+    SDL_GPUCommandBuffer* commands, const TargetSurface& target,
+    const PresentRequest& request, bool has_overlay) {
+  AmbientBox found;
+  if (current_.has_value() && current_->source == request.source) {
+    found = FindAmbientBox(current_->size, request.sample_aspect_ratio,
+                           target.size, request.bounds, request.fit);
+  }
+  AmbientPresentation presentation;
+  presentation.requested = request.fill.mode == VideoFillMode::kAmbient;
+  presentation.source = request.source;
+  presentation.new_frame = request.frame != nullptr;
+  if (request.frame != nullptr) {
+    presentation.media_time = request.frame->presentation_time;
+  }
+  presentation.content_frame_rate = content_frame_rate_;
+  presentation.box = found.exposed;
+  presentation.filter = request.fill.filter;
+  presentation.colour = request.fill.colour;
+  AmbientDraw ambient{.plan = ambient_.Advance(presentation), .box = found.box};
+  if (!ambient.plan.over.has_value()) {
+    ReleaseAmbient();
+    return ambient;
+  }
+  absl::Status status;
+  if (ambient.plan.sample.has_value()) {
+    status = RecordAmbientSample(commands, request, ambient);
+  }
+  if (status.ok()) {
+    if (backdrop_renderer_ == nullptr) {
+      backdrop_renderer_ = std::make_unique<GpuOverlayRenderer>(context_);
+    }
+    const bool linear_scene = target.output == HdrOutput::kHdr10 &&
+                              (has_overlay || ambient.plan.Draws());
+    status = backdrop_renderer_->PrepareBackdrop(
+        commands, linear_scene ? kExtendedLinearFormat : target.format);
+  }
+  if (!status.ok()) {
+    ambient_.Disable();
+    ReleaseAmbient();
+    ambient.plan = AmbientPlan{};
+  }
+  return ambient;
+}
+
+void GpuPresenter::DrawAmbient(SDL_GPUCommandBuffer* commands,
+                               SDL_GPURenderPass* pass,
+                               const TargetSurface& target,
+                               const AmbientDraw& ambient) {
+  if (!ambient.plan.Draws()) {
+    return;
+  }
+  const auto draw = [&](size_t slot, float opacity) {
+    backdrop_renderer_->DrawBackdrop(
+        commands, pass, ambient_slots_.at(slot).get(), ambient.box, opacity,
+        target.size, target.output, target.sdr_white_level);
+  };
+  if (ambient.plan.under.has_value()) {
+    draw(*ambient.plan.under, 1.0F);
+  }
+  if (ambient.plan.over.has_value()) {
+    draw(*ambient.plan.over, ambient.plan.over_opacity);
+  }
+}
+
 absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
     SDL_GPUCommandBuffer* commands, const TargetSurface& target,
-    const PresentRequest& request, const OverlayFrame& overlay) {
-  const bool compose_hdr10 =
-      target.output == HdrOutput::kHdr10 && !overlay.batches.empty();
+    const PresentRequest& request, const OverlayFrame& overlay,
+    const AmbientDraw& ambient) {
+  const bool compose_hdr10 = target.output == HdrOutput::kHdr10 &&
+                             (!overlay.batches.empty() || ambient.plan.Draws());
   if (compose_hdr10) {
     if (absl::Status status = EnsureHdr10Scene(target.size); !status.ok()) {
       return status;
@@ -1036,10 +1334,11 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
 
   SDL_GPURenderPass* pass = BeginClearedPass(
       commands, compose_hdr10 ? hdr10_scene_.get() : target.texture,
-      compose_hdr10);
+      compose_hdr10, request.fill.colour);
   if (pass == nullptr) {
     return SdlError("SDL_BeginGPURenderPass");
   }
+  DrawAmbient(commands, pass, target, ambient);
   VideoPlacement placement;
   if (current_.has_value()) {
     const BoundFrame frame = *current_;
@@ -1167,6 +1466,7 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
     }
     if (request.frame->format == PixelFormat::kOpaque && current_.has_value()) {
       current_->hdr_static_metadata = request.hdr_static_metadata;
+      current_->source = request.source;
     }
   }
   if (absl::Status status = ApplyOutputComposition(OutputFor(request));
@@ -1194,6 +1494,7 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
     bound.size = planes_.size;
     bound.color = request.frame->color;
     bound.hdr_static_metadata = request.hdr_static_metadata;
+    bound.source = request.source;
     size_t index = 0;
     for (const PlaneResource& plane : planes_.planes) {
       bound.textures.at(index) = plane.texture.get();
@@ -1220,14 +1521,16 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
   const absl::StatusOr<OverlayFrame> overlay =
       BuildOverlayFrame(commands, *target);
   if (!overlay.ok()) {
-    SubmitFailedPresentation(commands, swapchain);
+    SubmitFailedPresentation(commands, swapchain, request.fill.colour);
     CountDrop(request);
     return overlay.status();
   }
+  const AmbientDraw ambient =
+      PrepareAmbient(commands, *target, request, !overlay->batches.empty());
   const absl::StatusOr<PixelRect> video_rect =
-      RecordVideoPass(commands, *target, request, *overlay);
+      RecordVideoPass(commands, *target, request, *overlay, ambient);
   if (!video_rect.ok()) {
-    SubmitFailedPresentation(commands, swapchain);
+    SubmitFailedPresentation(commands, swapchain, request.fill.colour);
     CountDrop(request);
     return video_rect.status();
   }
@@ -1239,14 +1542,34 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
   return absl::OkStatus();
 }
 
+absl::Status GpuPresenter::WaitForSubmitted(SDL_GPUCommandBuffer* commands) {
+  SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+  if (fence == nullptr) {
+    return SdlError("SDL_SubmitGPUCommandBufferAndAcquireFence");
+  }
+  context_->counters.fences.fetch_add(1);
+  const bool waited = SDL_WaitForGPUFences(context_->device, true, &fence, 1);
+  SDL_ReleaseGPUFence(context_->device, fence);
+  context_->counters.fences.fetch_sub(1);
+  if (!waited) {
+    return SdlError("SDL_WaitForGPUFences");
+  }
+  return absl::OkStatus();
+}
+
 absl::StatusOr<std::vector<uint8_t>> GpuPresenter::DownloadTarget(
     size_t bytes_per_pixel) {
   if (options_.window != nullptr || offscreen_target_ == nullptr) {
     return absl::FailedPreconditionError("Readback needs an offscreen target");
   }
-  const size_t byte_count = static_cast<size_t>(target_pixels_.width) *
-                            static_cast<size_t>(target_pixels_.height) *
-                            bytes_per_pixel;
+  return DownloadTexture(offscreen_target_.get(), target_pixels_,
+                         bytes_per_pixel);
+}
+
+absl::StatusOr<std::vector<uint8_t>> GpuPresenter::DownloadTexture(
+    SDL_GPUTexture* texture, PixelSize size, size_t bytes_per_pixel) {
+  const size_t byte_count = static_cast<size_t>(size.width) *
+                            static_cast<size_t>(size.height) * bytes_per_pixel;
   const absl::StatusOr<TransferBufferPtr> buffer =
       CreateTransferBuffer(SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, byte_count);
   if (!buffer.ok()) {
@@ -1262,22 +1585,13 @@ absl::StatusOr<std::vector<uint8_t>> GpuPresenter::DownloadTarget(
     SDL_CancelGPUCommandBuffer(commands);
     return SdlError("SDL_BeginGPUCopyPass (readback)");
   }
-  const SDL_GPUTextureRegion source =
-      WholeTexture(offscreen_target_.get(), target_pixels_);
+  const SDL_GPUTextureRegion source = WholeTexture(texture, size);
   const SDL_GPUTextureTransferInfo destination =
-      WholeTransfer(buffer->get(), target_pixels_);
+      WholeTransfer(buffer->get(), size);
   SDL_DownloadFromGPUTexture(copy, &source, &destination);
   SDL_EndGPUCopyPass(copy);
-  SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
-  if (fence == nullptr) {
-    return SdlError("SDL_SubmitGPUCommandBufferAndAcquireFence");
-  }
-  context_->counters.fences.fetch_add(1);
-  const bool waited = SDL_WaitForGPUFences(context_->device, true, &fence, 1);
-  SDL_ReleaseGPUFence(context_->device, fence);
-  context_->counters.fences.fetch_sub(1);
-  if (!waited) {
-    return SdlError("SDL_WaitForGPUFences");
+  if (absl::Status status = WaitForSubmitted(commands); !status.ok()) {
+    return status;
   }
   const void* const mapped =
       SDL_MapGPUTransferBuffer(context_->device, buffer->get(), false);

@@ -21,6 +21,7 @@ struct PlayerBridge {
 
 [[nodiscard]] lux_status AcquirePlayer(lux_handle player, PlayerBridge* bridge);
 [[nodiscard]] lux_status PumpPlayer(lux_handle player);
+void PumpPlayerTasks(lux_handle player);
 [[nodiscard]] lux_status AcquireTextTrack(
     lux_track_handle track, std::shared_ptr<player::TextTrack>* text_track);
 void ReleasePlayerUi(lux_handle player);

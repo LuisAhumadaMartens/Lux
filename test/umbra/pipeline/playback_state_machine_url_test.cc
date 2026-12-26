@@ -93,7 +93,7 @@ class UrlMachineTest : public ::testing::Test {
             .capabilities = capabilities_,
             .video_ceiling = std::nullopt,
             .allow_external_playback = false,
-            .setting_gaps = {}};
+            .load_gaps = {}};
   }
 
   void LoadUrl(std::string_view url = kUrl) {
@@ -823,6 +823,39 @@ TEST_F(UrlMachineTest, ARecreatedPlayerRestoresTheChosenAudioAndTextTracks) {
   EXPECT_TRUE(machine_->GetUrlMediaDescription()->text_tracks[0].selected);
 }
 
+TEST_F(UrlMachineTest, ARecreatedPlayerKeepsTextTurnedOff) {
+  auto media = Vod();
+  media.text_tracks[0].selected = true;
+  port_.UrlPlayers().Serve(std::string(kUrl), media);
+  ToPlaying();
+  Do([this] { EXPECT_TRUE(machine_->SelectTextTrack("")); });
+  Advance();
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::UnavailableError("lost"),
+                           .category = penumbra::PortErrorCategory::kNetwork,
+                           .recovery = penumbra::RecoveryHint::kRecreate})
+            .ok());
+  });
+  Advance();
+  EXPECT_EQ(port_.UrlPlayers().Created(), 2U);
+  ASSERT_TRUE(machine_->GetUrlMediaDescription().has_value());
+  EXPECT_FALSE(machine_->GetUrlMediaDescription()->text_tracks[0].selected);
+}
+
+TEST_F(UrlMachineTest, ATextChoiceMadeWithoutAPortPlayerAppliesToTheNext) {
+  ToPlaying();
+  std::weak_ptr<void> released;
+  Do([this, &released] { released = machine_->ReleaseOutput(); });
+  Do([this] { EXPECT_TRUE(machine_->SelectTextTrack("cc")); });
+  Do([this, &released] { machine_->AcquireOutput(released); });
+  Advance();
+  EXPECT_EQ(port_.UrlPlayers().Created(), 2U);
+  ASSERT_TRUE(machine_->GetUrlMediaDescription().has_value());
+  EXPECT_TRUE(machine_->GetUrlMediaDescription()->text_tracks[0].selected);
+}
+
 TEST_F(UrlMachineTest, APortWithoutAUrlPlayerFailsTheLoadVisibly) {
   penumbra::test::FakePort bare(control_);
   std::unique_ptr<PlaybackStateMachine> machine;
@@ -832,7 +865,7 @@ TEST_F(UrlMachineTest, APortWithoutAUrlPlayerFailsTheLoadVisibly) {
                       .capabilities = {},
                       .video_ceiling = std::nullopt,
                       .allow_external_playback = false,
-                      .setting_gaps = {}});
+                      .load_gaps = {}});
   });
   ASSERT_TRUE(machine->GetError().has_value());
   EXPECT_EQ(machine->GetError()->code, MediaErrorCode::kSrcNotSupported);
@@ -851,7 +884,7 @@ TEST_F(UrlMachineTest, TheCreationConfigCarriesTheSessionSettings) {
              penumbra::VideoCeiling{
                  .width = 1280, .height = 720, .frame_rate = {}, .bitrate = 0},
          .allow_external_playback = true,
-         .setting_gaps = {}});
+         .load_gaps = {}});
   });
   ASSERT_NE(Fake(), nullptr);
   EXPECT_TRUE(Fake()->Config().allow_external_playback);
@@ -864,10 +897,9 @@ TEST_F(UrlMachineTest, SettingGapsAreWarningsAfterLoadStart) {
   Create();
   Do([this] {
     PlaybackStateMachine::UrlSource source = Source();
-    source.setting_gaps.push_back(
-        CheckUrlPlayerSetting("buffer.forward_goal_ms")
-            .value_or(base::ErrorDetail{}));
-    source.setting_gaps.push_back(
+    source.load_gaps.push_back(CheckUrlPlayerSetting("buffer.forward_goal_ms")
+                                   .value_or(base::ErrorDetail{}));
+    source.load_gaps.push_back(
         CheckUrlPlayerSetting("abr.enabled").value_or(base::ErrorDetail{}));
     machine_->LoadUrl(std::move(source));
   });
@@ -877,6 +909,46 @@ TEST_F(UrlMachineTest, SettingGapsAreWarningsAfterLoadStart) {
   EXPECT_EQ(names[1], "warning");
   EXPECT_EQ(names[2], "warning");
   EXPECT_EQ(WarningCode(), base::ErrorCode::kUrlPlayerApiGap);
+}
+
+TEST_F(UrlMachineTest, AGapReportedBeforeLoadStartFollowsIt) {
+  Create();
+  Do([this] {
+    machine_->LoadUrl(Source());
+    machine_->ReportUrlGap(UrlPlayerGapDetail(UrlPlayerGap::kKeyStatusChange));
+  });
+  const Names names = Pull();
+  ASSERT_GE(names.size(), 2U);
+  EXPECT_EQ(names[0], "loadstart");
+  EXPECT_EQ(names[1], "warning");
+  EXPECT_EQ(std::ranges::count(names, "warning"), 1);
+  EXPECT_EQ(WarningContext("member"), "keystatuschange");
+}
+
+TEST_F(UrlMachineTest, AGapIsReportedOncePerLoad) {
+  ToReady();
+  const base::ErrorDetail gap = CheckUrlPlayerSetting("buffer.forward_goal_ms")
+                                    .value_or(base::ErrorDetail{});
+  const base::ErrorDetail other =
+      CheckUrlPlayerSetting("abr.enabled").value_or(base::ErrorDetail{});
+  Do([this, &gap, &other] {
+    machine_->ReportUrlGap(gap);
+    machine_->ReportUrlGap(gap);
+    machine_->ReportUrlGap(other);
+  });
+  EXPECT_EQ(std::ranges::count(Pull(), "warning"), 2);
+  LoadUrl();
+  Do([this, &gap] { machine_->ReportUrlGap(gap); });
+  EXPECT_EQ(std::ranges::count(Pull(), "warning"), 1);
+}
+
+TEST_F(UrlMachineTest, AGapReportedWithoutAUrlSourceIsDropped) {
+  Create();
+  Do([this] {
+    machine_->ReportUrlGap(UrlPlayerGapDetail(UrlPlayerGap::kDrmSessionUpdate));
+  });
+  LoadUrl();
+  EXPECT_EQ(std::ranges::count(Pull(), "warning"), 0);
 }
 
 TEST_F(UrlMachineTest, FailLoadReportsTheErrorAfterLoadStart) {

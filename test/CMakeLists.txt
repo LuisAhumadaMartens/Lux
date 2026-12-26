@@ -77,6 +77,10 @@ if(LUX_NODE_EXECUTABLE)
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/ui_format.test.mjs"
     LABELS unit)
+  lux_add_test(NAME web_theme_values_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/theme_values.test.mjs"
+    LABELS unit)
   lux_add_test(NAME web_player_element_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/lux_player_element.test.mjs"
@@ -84,6 +88,14 @@ if(LUX_NODE_EXECUTABLE)
   lux_add_test(NAME web_presentation_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/presentation.test.mjs"
+    LABELS unit)
+  lux_add_test(NAME web_ambient_fill_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/ambient_fill.test.mjs"
+    LABELS unit)
+  lux_add_test(NAME web_glass_surface_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/glass_surface.test.mjs"
     LABELS unit)
   lux_add_test(NAME web_swipe_gesture_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
@@ -129,6 +141,11 @@ endif()
 lux_add_test(NAME web_bindings_codegen_test
   COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/web/generate_bindings.py" --check
+  LABELS unit)
+
+lux_add_test(NAME kotlin_bindings_coverage_test
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/android/kotlin_coverage.py" --check
   LABELS unit)
 
 lux_add_test(NAME web_bindings_coverage_test
@@ -371,6 +388,9 @@ add_subdirectory(penumbra_android)
 add_subdirectory(penumbra_web)
 if(TARGET penumbra::android_capability)
   add_subdirectory(penumbra_android_capability)
+endif()
+if(TARGET penumbra::android_captions)
+  add_subdirectory(penumbra_android_captions)
 endif()
 
 add_subdirectory(umbra/base)

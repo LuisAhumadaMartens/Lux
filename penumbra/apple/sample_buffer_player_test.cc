@@ -655,8 +655,8 @@ TEST(SampleBufferPlayerFlowTest,
   fixture.Run();
   EncodedSample changed = fixture.video.samples[0];
   StreamInfo target = fixture.video.info;
-  target.codec = CodecId::kHevc;
-  target.codec_string = "hvc1.1.6.L93.B0";
+  target.codec = CodecId::kAv1;
+  target.codec_string = "av01.0.04M.08";
   changed.config_change = std::make_shared<StreamInfo>(target);
   EXPECT_EQ(fixture.player
                 ->WriteSamples(fixture.ticket_, kVideo,
@@ -1394,12 +1394,45 @@ class LiveFeeder {
   size_t next_ = 0;
 };
 
-class SampleBufferPlayerSystemTest
-    : public ::testing::TestWithParam<const char*> {};
+bool Finished(const std::vector<PlayerEvent>& events) {
+  return std::ranges::any_of(events, [](const PlayerEvent& event) {
+    const auto* state = std::get_if<StateChanged>(&event.detail);
+    return state != nullptr && state->state == PlayerState::kEndOfStream &&
+           !state->track_id.has_value();
+  });
+}
 
-TEST_P(SampleBufferPlayerSystemTest, PlaysTheClipToTheEndThroughTheRenderers) {
-  Clip clip = LoadClip(GetParam(), StreamType::kVideo);
-  clip.info.track_id = kVideo;
+void WaitForTheEnd(LiveFeeder& feeder, LiveReceiver& receiver) {
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(20);
+  bool done = false;
+  while (!done && std::chrono::steady_clock::now() < deadline) {
+    feeder.Pump();
+    {
+      const std::scoped_lock lock(receiver.mutex);
+      done = Finished(receiver.events);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  EXPECT_TRUE(done);
+}
+
+void ExpectNoPortError(LiveReceiver& receiver) {
+  const std::scoped_lock lock(receiver.mutex);
+  for (const PlayerEvent& event : receiver.events) {
+    EXPECT_FALSE(std::holds_alternative<PortError>(event.detail));
+  }
+}
+
+void ExpectPlayedThrough(Player& player, const Clip& clip) {
+  const auto snapshot = player.GetSnapshot();
+  ASSERT_TRUE(snapshot.ok());
+  EXPECT_GE(snapshot->media_time, LastEnd(clip));
+  EXPECT_EQ(snapshot->frames.decoded, clip.samples.size());
+  EXPECT_TRUE(player.Stop().ok());
+}
+
+void PlayToTheEndThroughTheRenderers(const Clip& clip) {
   auto session = CreateSystemSampleBufferSession(true, false);
   ASSERT_TRUE(session.ok()) << session.status();
   const auto runner = std::make_shared<RealRunner>();
@@ -1420,40 +1453,60 @@ TEST_P(SampleBufferPlayerSystemTest, PlaysTheClipToTheEndThroughTheRenderers) {
     ASSERT_TRUE(player->SetPlaybackRate(4.0).ok());
   });
   LiveFeeder feeder(*runner, *player, clip, receiver);
-  const MediaTime last = LastEnd(clip);
-  const auto finished = [](const std::vector<PlayerEvent>& events) {
-    return std::ranges::any_of(events, [](const PlayerEvent& event) {
-      const auto* state = std::get_if<StateChanged>(&event.detail);
-      return state != nullptr && state->state == PlayerState::kEndOfStream &&
-             !state->track_id.has_value();
-    });
-  };
-  const auto deadline =
-      std::chrono::steady_clock::now() + std::chrono::seconds(20);
-  bool done = false;
-  while (!done && std::chrono::steady_clock::now() < deadline) {
-    feeder.Pump();
-    {
-      const std::scoped_lock lock(receiver->mutex);
-      done = finished(receiver->events);
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-  }
-  EXPECT_TRUE(done);
-  {
-    const std::scoped_lock lock(receiver->mutex);
-    for (const PlayerEvent& event : receiver->events) {
-      EXPECT_FALSE(std::holds_alternative<PortError>(event.detail));
-    }
-  }
-  runner->RunAndWait([&] {
-    const auto snapshot = player->GetSnapshot();
-    ASSERT_TRUE(snapshot.ok());
-    EXPECT_GE(snapshot->media_time, last);
-    EXPECT_EQ(snapshot->frames.decoded, clip.samples.size());
-    EXPECT_TRUE(player->Stop().ok());
-  });
+  WaitForTheEnd(feeder, *receiver);
+  ExpectNoPortError(*receiver);
+  runner->RunAndWait([&] { ExpectPlayedThrough(*player, clip); });
 }
+
+Clip VideoClip(const std::string& name) {
+  Clip clip = LoadClip(name, StreamType::kVideo);
+  clip.info.track_id = kVideo;
+  for (EncodedSample& sample : clip.samples) {
+    sample.track_id = kVideo;
+  }
+  return clip;
+}
+
+int64_t Ticks(MediaTime time, const Rational& time_base) {
+  return time.InMicroseconds() * time_base.denominator() /
+         (time_base.numerator() * 1'000'000);
+}
+
+Clip Joined(const std::string& first, const std::string& second) {
+  Clip clip = VideoClip(first);
+  Clip next = VideoClip(second);
+  const MediaTime offset = LastEnd(clip);
+  for (EncodedSample& sample : next.samples) {
+    sample.pts.value += Ticks(offset, sample.pts.time_base);
+    sample.dts.value += Ticks(offset, sample.dts.time_base);
+  }
+  next.samples.front().config_change = std::make_shared<StreamInfo>(next.info);
+  clip.samples.insert(clip.samples.end(), next.samples.begin(),
+                      next.samples.end());
+  return clip;
+}
+
+class SampleBufferPlayerSystemTest
+    : public ::testing::TestWithParam<const char*> {};
+
+TEST_P(SampleBufferPlayerSystemTest, PlaysTheClipToTheEndThroughTheRenderers) {
+  PlayToTheEndThroughTheRenderers(VideoClip(GetParam()));
+}
+
+class SampleBufferPlayerCodecChangeTest
+    : public ::testing::TestWithParam<std::pair<std::string, std::string>> {};
+
+TEST_P(SampleBufferPlayerCodecChangeTest, PlaysAcrossTheChangeInPlace) {
+  PlayToTheEndThroughTheRenderers(Joined(GetParam().first, GetParam().second));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Codecs, SampleBufferPlayerCodecChangeTest,
+    ::testing::Values(
+        std::pair<std::string, std::string>{"h264_high_bframes.mp4",
+                                            "hevc_main10_bframes.mp4"},
+        std::pair<std::string, std::string>{"hevc_main_bframes.mp4",
+                                            "h264_high_bframes.mp4"}));
 
 class SessionSpy {
  public:

@@ -228,6 +228,9 @@ class ClassifyChangesTest(unittest.TestCase):
 
     def test_wasm_classifier_selects_viewport_test_inputs(self):
         for path in ("tools/site/scripts/player-element-engine.browser.test.mjs",
+                     "tools/site/scripts/player-element-theme.browser.test.mjs",
+                     "tools/site/scripts/glass-surface.browser.test.mjs",
+                     "tools/site/scripts/player-element-theme-a11y.browser.test.mjs",
                      "test/fixtures/web/hls_two_heights/master.m3u8"):
             with self.subTest(path=path), mock.patch.object(
                     classify_changes, "changed_files", return_value=[path]):

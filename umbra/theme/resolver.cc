@@ -23,12 +23,15 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/default_icons.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/manifest.h"
+#include "umbra/theme/options.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
 namespace {
@@ -293,6 +296,17 @@ class Loader {
   bool ok_ = true;
 };
 
+OptionDeclarations Declarations(const ThemeData& data) {
+  OptionDeclarations declared;
+  for (const auto& [name, option] : data.options) {
+    declared.emplace(
+        name,
+        DeclaredOption{.values = {option.values.begin(), option.values.end()},
+                       .default_value = option.default_value});
+  }
+  return declared;
+}
+
 std::string DescribeContexts(const Contexts& contexts) {
   return absl::StrCat("scheme=", contexts.scheme,
                       " contrast=", contexts.high_contrast ? "high" : "normal",
@@ -429,38 +443,9 @@ class Resolution {
   }
 
   void ReadOptions() {
-    std::map<std::string, std::string> given;
-    std::set<std::string> repeated;
-    for (const std::string& entry : selection_->options) {
-      const size_t split = entry.find('=');
-      if (split == std::string::npos || split == 0) {
-        Error(
-            "theme.option.entry", entry,
-            absl::StrCat("the option entry \"", entry, "\" is not name=value"));
-        continue;
-      }
-      const std::string name = entry.substr(0, split);
-      if (!given.emplace(name, entry.substr(split + 1)).second) {
-        repeated.insert(name);
-      }
-    }
-    for (const auto& [name, option] : data_->options) {
-      if (repeated.contains(name)) {
-        Error("theme.option.duplicate", name,
-              absl::StrCat("the option ", name, " is given more than once"));
-        continue;
-      }
-      const auto value = given.find(name);
-      if (value == given.end()) {
-        options_[name] = option.default_value;
-      } else if (option.values.contains(value->second)) {
-        options_[name] = value->second;
-      } else {
-        Error("theme.option.value", name,
-              absl::StrCat("\"", value->second,
-                           "\" is not a value of the option ", name));
-      }
-    }
+    ok_ = ChooseOptions(Declarations(*data_), selection_->options, options_,
+                        *diagnostics_) &&
+          ok_;
   }
 
   void CheckContexts() {
@@ -910,13 +895,17 @@ bool LoadDecorations(ThemeData& data, const base::JsonValue::Object& manifest,
   return accepted;
 }
 
+std::vector<std::string> DensitiesOf(const ThemeData& data) {
+  const auto found = data.contract.token_contexts.find("density");
+  if (found == data.contract.token_contexts.end()) {
+    return {};
+  }
+  return {found->second.begin(), found->second.end()};
+}
+
 std::vector<Contexts> EveryContext(const ThemeData& data) {
   std::vector<Contexts> all;
-  std::vector<std::string> densities;
-  if (const auto found = data.contract.token_contexts.find("density");
-      found != data.contract.token_contexts.end()) {
-    densities.assign(found->second.begin(), found->second.end());
-  }
+  const std::vector<std::string> densities = DensitiesOf(data);
   for (const std::string& scheme : data.schemes) {
     for (const bool high_contrast : {false, true}) {
       for (const std::string& density : densities) {
@@ -992,8 +981,16 @@ std::shared_ptr<const ResolvedTheme> ThemeResolver::Resolve(
 
 const LayoutSet& ThemeResolver::Layouts() const { return data_->layouts; }
 
+OptionDeclarations ThemeResolver::Options() const {
+  return Declarations(*data_);
+}
+
 const std::vector<std::string>& ThemeResolver::Schemes() const {
   return data_->schemes;
+}
+
+std::vector<std::string> ThemeResolver::Densities() const {
+  return DensitiesOf(*data_);
 }
 
 bool ThemeResolver::Select(const Selection& selection,

@@ -1,9 +1,17 @@
 package cat.lux.core
 
+import cat.lux.LuxUiAdEvent
+import cat.lux.LuxUiAdFlag
+import cat.lux.LuxUiContrast
+import cat.lux.LuxUiDensity
+import cat.lux.LuxUiDynamicRange
 import cat.lux.LuxUiEffect
+import cat.lux.LuxUiGamut
 import cat.lux.LuxUiIntent
 import cat.lux.LuxUiLayout
+import cat.lux.LuxUiMotion
 import cat.lux.LuxUiPresentation
+import cat.lux.LuxUiScheme
 import cat.lux.LuxUiSection
 import cat.lux.LuxUiSlot
 import cat.lux.LuxUiTriState
@@ -13,6 +21,27 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+public data class LuxUiContexts
+    @JvmOverloads
+    constructor(
+        val scheme: LuxUiScheme = LuxUiScheme.Dark,
+        val contrast: LuxUiContrast = LuxUiContrast.Standard,
+        val density: LuxUiDensity = LuxUiDensity.Phone,
+        val motion: LuxUiMotion = LuxUiMotion.Full,
+        val dynamicRange: LuxUiDynamicRange = LuxUiDynamicRange.Sdr,
+    )
+
+public data class LuxUiProviderAdEvent
+    @JvmOverloads
+    constructor(
+        val type: LuxUiAdEvent,
+        val flags: Set<LuxUiAdFlag> = emptySet(),
+        val podPosition: Int = 0,
+        val podSize: Int = 1,
+        val positionSeconds: Double = Double.NaN,
+        val skipOffsetSeconds: Double = Double.NaN,
+    )
 
 public data class LuxUiHostEffect(
     val kind: LuxUiEffect,
@@ -93,18 +122,58 @@ public class LuxUi internal constructor(
 
     @JvmOverloads
     public fun send(intent: LuxUiIntent, argument: Int = 0, value: Double = 0.0) {
+        val wasPlaying = !player.paused
         bindings.dispatch(live(), intent.value.toInt(), argument, value)
+        if (intent == LuxUiIntent.Pause || wasPlaying && player.paused) {
+            player.countPauseRequest()
+        }
         update()
     }
 
     public fun dispatchKey(key: String): Boolean {
+        val wasPlaying = !player.paused
         val handled = bindings.dispatchKey(live(), key.utf8())
+        if (handled && (key == PAUSE_KEY || wasPlaying && player.paused)) {
+            player.countPauseRequest()
+        }
         update()
         return handled
     }
 
     public fun notifyPresentation(presentation: LuxUiPresentation) {
         bindings.notifyPresentation(live(), presentation.value.toInt())
+        update()
+    }
+
+    public fun reportGamut(gamut: LuxUiGamut) {
+        bindings.reportGamut(live(), gamut.value.toInt())
+        update()
+    }
+
+    public fun reportContexts(contexts: LuxUiContexts) {
+        bindings.reportContexts(
+            live(),
+            contexts.scheme.value.toInt(),
+            contexts.contrast.value.toInt(),
+            contexts.density.value.toInt(),
+            contexts.motion.value.toInt(),
+            contexts.dynamicRange.value.toInt(),
+        )
+        update()
+    }
+
+    public fun reportAdEvent(event: LuxUiProviderAdEvent) {
+        require(event.podPosition >= 0) { "podPosition must not be negative" }
+        require(event.podSize >= 0) { "podSize must not be negative" }
+        bindings.reportAdEvent(
+            live(),
+            event.type.value.toInt(),
+            event.flags.fold(0) { bits, flag -> bits or flag.value.toInt() },
+            event.podPosition,
+            event.podSize,
+            event.positionSeconds,
+            event.skipOffsetSeconds,
+        )
         update()
     }
 
@@ -227,5 +296,6 @@ public class LuxUi internal constructor(
         private const val FRAME_LONG_COUNT = 8
         private const val EFFECT_LONG_COUNT = 4
         private const val NANOS_PER_MICRO = 1000L
+        private const val PAUSE_KEY = "MediaPause"
     }
 }

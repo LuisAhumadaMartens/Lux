@@ -66,12 +66,16 @@ class Link:
                 rate = value
         return rate
 
-    def carry(self, size):
+    def carry(self, size, ready_at=None):
         with self._lock:
-            start = max(self._clock(), self._free_at)
+            start = max(self._clock() if ready_at is None else ready_at,
+                        self._free_at)
             self._free_at = start + size * 8 / self.bits_per_second(self.elapsed())
             until = self._free_at
-        self._sleep(max(0.0, until - self._clock()))
+        delay = until - self._clock()
+        if delay > 0:
+            self._sleep(delay)
+        return until
 
 
 class Fault:
@@ -186,13 +190,15 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
             target=self._pace, args=(interval_seconds,))
         self._pacer.start()
 
-    def _pace(self, interval_seconds):
-        while not self.closing.wait(interval_seconds):
+    def _pace(self, interval_seconds, clock=time.monotonic):
+        due = clock() + interval_seconds
+        while not self.closing.wait(max(0.0, due - clock())):
             with self.condition:
                 if self.published >= self.total_parts():
                     return
                 self.published += 1
                 self.condition.notify_all()
+            due += interval_seconds
 
     def ended(self):
         return self.published >= self.total_parts()
@@ -479,7 +485,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if link is None:
             self.wfile.write(body)
             return
+        ready_at = None
         for offset in range(0, len(body), LINK_CHUNK_BYTES):
             chunk = body[offset:offset + LINK_CHUNK_BYTES]
-            link.carry(len(chunk))
+            ready_at = link.carry(len(chunk), ready_at)
             self.wfile.write(chunk)

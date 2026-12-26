@@ -46,6 +46,8 @@ class AudioRing final : public AudioSource {
 
   [[nodiscard]] AudioReadRecord LatestRead() const noexcept;
   [[nodiscard]] size_t BufferedFrames() const noexcept;
+  [[nodiscard]] size_t Channels() const noexcept { return channels_; }
+  [[nodiscard]] int32_t SampleRate() const noexcept { return sample_rate_; }
   [[nodiscard]] size_t CapacityFrames() const noexcept {
     return capacity_frames_;
   }
@@ -89,7 +91,7 @@ class AudioRing final : public AudioSource {
   size_t capacity_frames_;
   size_t fade_frames_;
   std::function<int64_t()> monotonic_micros_;
-  std::vector<float> samples_;
+  std::vector<std::atomic<float>> samples_;
   std::vector<Segment> segments_;
   AudioRecording recording_;
 

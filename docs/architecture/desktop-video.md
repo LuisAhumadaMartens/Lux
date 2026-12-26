@@ -157,6 +157,14 @@ the box, centred, so it can reach outside the box. The `visible` part is the pic
 is the picture, the scissor is the visible part clipped to the target, and the presenters report the visible part as
 `PresentRecord::video_rect` and `WindowPresenter::VideoRect`. The desktop UI lays captions out in that rectangle, so
 under `kCover` it is the box and a caption never leaves it.
+
+`PresentRequest::fill` (`VideoFill`, from `DisplaySettings::fill`) is what shows where the picture does not. The
+presenters clear the target to `fill.colour` at the start of the video pass, in the same pass that draws the picture,
+so the letterbox of `kContain` and the pillars of a narrow box show the colour and a frame that covers the box
+overwrites it. Both the SDL_GPU and the Metal presenter honour the alpha of the colour on an offscreen target.
+`kAmbient` draws [ambient fill](#ambient-fill) over that colour.
+Every presenter declares `PresenterCapabilities::frame_sampling`, which is `kEveryFrame` because each one composites
+the picture itself, and `DesktopVideoSink::GetFrameSampling` returns it.
 With a window, the pixel size comes from the swapchain texture, so HiDPI follows the window's pixel density.
 `GpuPresenter::HandleEvent` re-reads the density and the refresh rate on `SDL_EVENT_WINDOW_DISPLAY_CHANGED`,
 `SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED` and the pixel-size and scale events.
@@ -167,6 +175,51 @@ size in an atomic when the window, its backing scale or the swapchain changes, s
 control sequence without touching the GPU thread. A presenter without a target, and a headless sink that was not
 created with a display size, report zero by zero. `DesktopPortOptions::headless_display` is that size for a headless
 port and `lux-cli --display-size` sets it.
+
+## Ambient fill
+
+With `VideoFillMode::kAmbient`, both presenters draw a copy of the current picture that covers the output box, behind
+the picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
+"Fill"). The copy is sampled on the GPU with the video pipelines into a working image whose longer side is at most 256
+pixels (`AmbientWorkingSize`), tone-mapped to SDR, and scaled back up with linear filtering. The composite uses the
+overlay shaders, so on an HDR target it lands at SDR reference white and never above it. The pass is skipped when the
+picture covers the box. The Metal presenter adds up the GPU time of its completed presentations
+(`CompletedGpuTimeNs`), which the [ambient fill budget](performance-budgets.md#ambient-fill-gpu-time) measures.
+
+The theme's [filter stack](port-contract.md) is applied to the copy when it is sampled, never to the picture, so it
+costs nothing between samples. `PlanAmbientFilter` turns the stack into passes that both presenters run with one
+fragment shader, `ambient_filter.frag`:
+
+1. The blur's standard deviation is converted from box pixels to working pixels on each axis. While it is above four
+   texels, the image is halved with linear filtering. A horizontal and a vertical Gaussian pass then blur it, with
+   the edge texels repeated. A deviation below a quarter of a texel is not drawn.
+2. One colour pass at the working size runs the operations in list order, and lays a translucent result over the fill
+   colour, so that two samples cross-fade without the colour showing through twice.
+
+Every intermediate fits within the working image. A stack without a blur or an operation adds no pass. A new stack,
+or a new fill colour under a stack, samples the current picture again and cross-fades to it, also while paused.
+Glass surfaces are not drawn yet.
+
+`AmbientFill` decides what each presentation does, from the request, a clock and the system's conditions:
+
+- A new sample is taken at most every 100 ms and cross-fades from the last one over 100 ms. The first sample fades in
+  from the solid colour over 200 ms. A paused picture is not sampled again, and on the Metal display link the presenter
+  asks for single refreshes until the fade has finished.
+- Reduced motion, reduced transparency, increased contrast, low memory, power saving and a serious or critical
+  thermal state draw the solid colour on the next presentation and discard the cached images. The presenter reads them
+  from the system where it can. macOS reports all of them, Windows reports low memory and battery saver, and Linux
+  reports only an ACPI platform profile of `low-power`
+  ([playback pressure](desktop-ui.md#window-and-driver)).
+- Each `DesktopVideoSink` presents as its own `PresentRequest::source`. A new source discards everything, and nothing
+  is sampled before that source has presented a frame of its own, so the last picture of one load never fills the next.
+- The load is drawn solid from then on when a video frame is late while the pass runs, or when sampling fails. A frame
+  counts as late when the media time between two presented frames skips between one and four frames, or when the
+  Metal display-link presenter submits after its deadline. Variable frame rate content can trip the first rule, which
+  errs towards the solid colour.
+
+The player sends `kSolid` in place of `kAmbient` under reduced motion or the high-contrast context of the UI, when
+`ui.motion.reduce` is `always`, and under the low-memory profile. `ui.motion.reduce` set to `never` does not override
+the macOS reduced-motion preference for this decoration. The reference player sends `kSolid` for every protected load.
 
 ## Frame counts and timing hooks
 
@@ -232,7 +285,8 @@ lavapipe (`mesa-vulkan-drivers`, `libvulkan1`) because CI has no GPU.
 |--------|--------|
 | `penumbra_desktop_video_test` | Matrix, range and siting maths, plane layouts, display aspect ratio, letterboxing, the placement of a picture under each fit, pixel density. No GPU. |
 | `penumbra_desktop_tone_mapping_test` | PQ and HLG curves, the BT.2020 and BT.709 matrices, output selection, the BT.2390 EETF, the HDR10, extended-linear and sRGB encodings and the tone-mapping shader's parameters. No GPU. |
-| `penumbra_desktop_golden_test` (label `golden`) | Colour bars in BT.601 and BT.709, limited and full range, in I420, NV12 and P010, within +/-4 of the reference RGB. Detailed frames against an independent double-precision CPU reference (max error 4, mean error 1). Chroma siting, anamorphic display aspect ratio, letterboxing, bounds, a 4:3 and a 21:9 picture in a 16:9 box under each fit against an independent placement, the visible rectangle recorded for each fit, scaling filter, opaque surfaces, counters, observer records. A 200-step resize and pixel-density stress test with resource counters. PQ and HLG bars in P010 against `ToneMapToSdr` (within +/-3), `MaxCLL` darkening the tone map, and SDR frames keeping the SDR conversion. On an offscreen HDR10 target: PQ and HLG bars against `EncodeHdr10` (within +/-3 after the 10-bit values are scaled to 8 bits), `HdrOutputMode::kSdr` still tone-mapping, an SDR frame returning the target to SDR, and overlay colours at the reference white, with the same overlay unchanged on an SDR target. On an offscreen half-float target: PQ and HLG bars against `EncodeExtendedLinear` at SDR white levels of 1.0 and 2.5, with no headroom and with a headroom of 2 under the EETF and clipping (within 1% plus 0.005), highlights held under the headroom's peak while the reference white stays put, HDR10 preferred when both are offered, `HdrOutputMode::kSdr` still tone-mapping, overlay colours at the SDR white level, and the 8-bit readback clamping. On macOS the native Metal presenter renders the same PQ and HLG bars, uploaded and as imported CoreVideo buffers, against `ToneMapToSdr` and within +/-1 of the SDL_GPU presenter. |
+| `penumbra_desktop_ambient_fill_test` | The working-size formula, the sample placement, the fade and sampling schedule, each fallback condition, a protected load between clear ones and late frames, with a fake clock, and the filter pass plan. No GPU. |
+| `penumbra_desktop_golden_test` (label `golden`) | Colour bars in BT.601 and BT.709, limited and full range, in I420, NV12 and P010, within +/-4 of the reference RGB. Detailed frames against an independent double-precision CPU reference (max error 4, mean error 1). Chroma siting, anamorphic display aspect ratio, letterboxing, bounds, a 4:3 and a 21:9 picture in a 16:9 box under each fit against an independent placement, the visible rectangle recorded for each fit, scaling filter, opaque surfaces, counters, observer records. A 200-step resize and pixel-density stress test with resource counters. PQ and HLG bars in P010 against `ToneMapToSdr` (within +/-3), `MaxCLL` darkening the tone map, and SDR frames keeping the SDR conversion. On an offscreen HDR10 target: PQ and HLG bars against `EncodeHdr10` (within +/-3 after the 10-bit values are scaled to 8 bits), `HdrOutputMode::kSdr` still tone-mapping, an SDR frame returning the target to SDR, and overlay colours at the reference white, with the same overlay unchanged on an SDR target. On an offscreen half-float target: PQ and HLG bars against `EncodeExtendedLinear` at SDR white levels of 1.0 and 2.5, with no headroom and with a headroom of 2 under the EETF and clipping (within 1% plus 0.005), highlights held under the headroom's peak while the reference white stays put, HDR10 preferred when both are offered, `HdrOutputMode::kSdr` still tone-mapping, overlay colours at the SDR white level, and the 8-bit readback clamping. Ambient fill on every backend: the fade from the solid colour to the cropped picture, the cross-fade, a protected load, a condition and the release of its images, and on the HDR10 and half-float targets a fill no brighter than reference white. The ambient filter shader on every backend against each vector in `test/fixtures/video_filter_vectors.json`, a blurred edge, a translucent result over the fill colour, and a stack changed while paused. On macOS the native Metal presenter renders the same PQ and HLG bars, uploaded and as imported CoreVideo buffers, against `ToneMapToSdr` and within +/-1 of the SDL_GPU presenter. |
 | `shader_generator.unit`, `shader_outputs_match_sources` | The generator, and the drift check on `x64-linux`. |
 
 The GPU tests run through the same SDL_GPU code path on Metal (macOS) and on lavapipe (Linux, selected through SDL's

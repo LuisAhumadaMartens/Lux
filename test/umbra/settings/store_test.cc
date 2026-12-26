@@ -1,9 +1,11 @@
 #include "umbra/settings/store.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -28,16 +30,24 @@ using base::TaskPriority;
 using base::TestTaskEnvironment;
 
 std::vector<Store::ThemeSetting> ThemeWithRequired(
-    std::vector<Store::ThemeSetting> settings) {
-  const std::array<std::pair<const char*, const char*>, 6> required{
+    std::vector<Store::ThemeSetting> settings, bool with_fill = true) {
+  const std::array<std::pair<const char*, const char*>, 8> required{
       {{"ui.progress.rest", "buffered"},
        {"ui.progress.wake", "always"},
        {"ui.progress.knob", "always"},
        {"ui.progress.segments", "none"},
        {"ui.progress.preview", "time"},
-       {"ui.time.mode", "elapsed_total"}}};
+       {"ui.time.mode", "elapsed_total"},
+       {"ui.video.fill.mode", "solid"},
+       {"ui.video.fill.color", "{player.video.backdrop}"}}};
   for (const auto& [key, value] : required) {
-    settings.emplace_back(key, std::string(value));
+    const bool fill = std::string_view(key).starts_with("ui.video.fill.");
+    const bool present = std::ranges::any_of(
+        settings,
+        [key](const Store::ThemeSetting& entry) { return entry.first == key; });
+    if (!present && (with_fill || !fill)) {
+      settings.emplace_back(key, std::string(value));
+    }
   }
   return settings;
 }
@@ -157,6 +167,43 @@ TEST_F(StoreTest, ThemeLayerResolvesEachKeyInPrecedenceOrder) {
   EXPECT_EQ(store_.Get(desktop), "port");
 }
 
+constexpr std::string_view kThemeJson = R"({
+  "ui.controls.auto_hide_ms": 4500,
+  "ui.progress.knob": "never",
+  "ui.progress.preview": "none",
+  "ui.progress.rest": "line",
+  "ui.progress.segments": "chapters",
+  "ui.progress.wake": "hover",
+  "ui.surface.glass.enabled": true,
+  "ui.time.mode": "remaining",
+  "ui.time.toggle": ["remaining", "elapsed_total"],
+  "ui.video.fill.color": "#000000",
+  "ui.video.fill.mode": "solid"
+})";
+
+TEST_F(StoreTest, AThemeLayerIsReadFromJsonWithTypedValues) {
+  const absl::Status status = store_.ReplaceThemeJson(kThemeJson);
+  ASSERT_TRUE(status.ok()) << status;
+  EXPECT_EQ(store_.Get(kUiControlsAutoHideMs), absl::Milliseconds(4500));
+  EXPECT_EQ(store_.Get(kUiProgressRest), UiProgressRest::kLine);
+  EXPECT_TRUE(store_.Get(kUiSurfaceGlassEnabled));
+  EXPECT_EQ(store_.Get(kUiTimeToggle),
+            (std::vector<std::string>{"remaining", "elapsed_total"}));
+}
+
+TEST_F(StoreTest, AThemeLayerThatCannotBeReadChangesNothing) {
+  ASSERT_TRUE(store_.ReplaceThemeJson(kThemeJson).ok());
+  for (const std::string_view rejected :
+       {"[]", "{", R"({"ui.progress.rest": 1})",
+        R"({"ui.surface.glass.enabled": "true"})",
+        R"({"ui.controls.auto_hide_ms": "soon"})", R"({"ui.time.toggle": [1]})",
+        R"({"ui.absent": true})", R"({"ui.progress.rest": "line"})"}) {
+    EXPECT_TRUE(absl::IsInvalidArgument(store_.ReplaceThemeJson(rejected)))
+        << rejected;
+    EXPECT_EQ(store_.Get(kUiProgressRest), UiProgressRest::kLine) << rejected;
+  }
+}
+
 TEST_F(StoreTest, VideoFitFollowsTheThemeUntilAnIntegratorOrUserValueWins) {
   using Setting = Store::ThemeSetting;
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kContain);
@@ -201,6 +248,75 @@ TEST_F(StoreTest, AUserChoiceOfFitSurvivesAThemeSwitchAndALockBlocksIt) {
   EXPECT_TRUE(absl::IsInvalidArgument(
       store_.Set(Layer::kUser, kUiVideoFit, UiVideoFit::kContain)));
   EXPECT_EQ(store_.Get(kUiVideoFit), UiVideoFit::kCover);
+}
+
+TEST_F(StoreTest, AThemeMustSetTheFillModeAndTheFillColour) {
+  using Setting = Store::ThemeSetting;
+  const auto complete = ThemeWithRequired(
+      {Setting{"ui.video.fill.mode", std::string("solid")},
+       Setting{"ui.video.fill.color", std::string("#102030")}});
+  ASSERT_TRUE(store_.ReplaceTheme(complete).ok());
+  EXPECT_EQ(store_.Get(kUiVideoFillMode), UiVideoFillMode::kSolid);
+  EXPECT_EQ(store_.Get(kUiVideoFillColor), "#102030");
+
+  const auto without_colour = ThemeWithRequired(
+      {Setting{"ui.video.fill.mode", std::string("ambient")}}, false);
+  const absl::Status no_colour = store_.ReplaceTheme(without_colour);
+  EXPECT_TRUE(absl::IsInvalidArgument(no_colour));
+  EXPECT_NE(no_colour.message().find("ui.video.fill.color"),
+            std::string_view::npos);
+
+  const auto without_mode = ThemeWithRequired(
+      {Setting{"ui.video.fill.color", std::string("#405060")}}, false);
+  const absl::Status no_mode = store_.ReplaceTheme(without_mode);
+  EXPECT_TRUE(absl::IsInvalidArgument(no_mode));
+  EXPECT_NE(no_mode.message().find("ui.video.fill.mode"),
+            std::string_view::npos);
+
+  EXPECT_EQ(store_.Get(kUiVideoFillMode), UiVideoFillMode::kSolid);
+  EXPECT_EQ(store_.Get(kUiVideoFillColor), "#102030");
+}
+
+TEST_F(StoreTest, TheFillFilterIsOptionalAndEmptyByDefault) {
+  EXPECT_EQ(store_.Get(kUiVideoFillFilter), "");
+  const auto theme = ThemeWithRequired(
+      {Store::ThemeSetting{"ui.video.fill.filter", std::string("frost")}});
+  ASSERT_TRUE(store_.ReplaceTheme(theme).ok());
+  EXPECT_EQ(store_.Get(kUiVideoFillFilter), "frost");
+  ASSERT_TRUE(store_.ReplaceTheme(ThemeWithRequired({})).ok());
+  EXPECT_EQ(store_.Get(kUiVideoFillFilter), "");
+}
+
+TEST_F(StoreTest, TheFillDefaultsToSolidAndTheBackdropToken) {
+  EXPECT_EQ(store_.Get(kUiVideoFillMode), UiVideoFillMode::kSolid);
+  EXPECT_EQ(store_.Get(kUiVideoFillColor), "{player.video.backdrop}");
+}
+
+TEST_F(StoreTest, TheFillColourTakesATokenReferenceOrAHexColour) {
+  for (const char* valid : {"{player.video.backdrop}", "{color.surface.base}",
+                            "#000000", "#aBcDeF", "#11223344"}) {
+    EXPECT_TRUE(store_.Set(Layer::kIntegrator, kUiVideoFillColor, valid).ok())
+        << valid;
+  }
+  for (const char* invalid :
+       {"", "black", "#fff", "#12345", "#1234567", "#123456789", "#gg0000",
+        "{player}", "{}", "{Player.video}", "{player..video}",
+        "{player.video.}", "player.video.backdrop", "{player.video.backdrop"}) {
+    EXPECT_TRUE(absl::IsInvalidArgument(
+        store_.Set(Layer::kIntegrator, kUiVideoFillColor, invalid)))
+        << invalid;
+  }
+  EXPECT_EQ(store_.Get(kUiVideoFillColor), "#11223344");
+}
+
+TEST_F(StoreTest, AUserFillColourWinsOverTheTheme) {
+  const auto theme = ThemeWithRequired(
+      {Store::ThemeSetting{"ui.video.fill.mode", std::string("solid")},
+       Store::ThemeSetting{"ui.video.fill.color", std::string("#102030")}});
+  ASSERT_TRUE(store_.ReplaceTheme(theme).ok());
+  EXPECT_EQ(store_.Get(kUiVideoFillColor), "#102030");
+  ASSERT_TRUE(store_.Set(Layer::kUser, kUiVideoFillColor, "#abcdef").ok());
+  EXPECT_EQ(store_.Get(kUiVideoFillColor), "#abcdef");
 }
 
 TEST_F(StoreTest, RejectsNonThemeableSettingsWithoutChangingActiveTheme) {

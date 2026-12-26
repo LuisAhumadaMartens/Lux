@@ -396,7 +396,7 @@ test("the source is applied when the player is attached after the attribute", as
 
 test("a UI is created with the layout and direction of the surface and disposed on detach", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    assert.deepEqual(await fixture(page, ({ ui }) => ui.options), { layout: "desktop", rtl: false });
+    assert.deepEqual(await fixture(page, ({ ui }) => ui.options), { layout: "desktop", rtl: false, drawsThemeLayout: true });
     assert.equal(await fixture(page, ({ element, ui }) => element.ui === ui), true);
     await fixture(page, ({ element }) => { element.setAttribute("lang", "ar-XB"); });
     assert.equal(await fixture(page, () => globalThis.fixture.ui.options.rtl), true);
@@ -480,6 +480,64 @@ test("player events are re-dispatched and a control click sends its intent", asy
     assert.deepEqual(await fixture(page, ({ player }) => player.calls.filter(([name]) => name !== "src").map(([name]) => name)), []);
   });
 });
+
+test("the statistics button does not share the settings drawing", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const mask = (part) => page.locator(`lux-player [part~=${part}] .icon`)
+      .evaluate((node) => getComputedStyle(node).maskImage);
+    const statistics = await mask("stats-button");
+    assert.match(statistics, /stats\.svg/);
+    assert.notEqual(statistics, await mask("settings-button"));
+    const drawing = await page.evaluate(async () => {
+      const { iconUrl } = await import("/web/lux_player_element.mjs");
+      return (await fetch(iconUrl("stats"))).ok;
+    });
+    assert.ok(drawing);
+  });
+});
+
+for (const [language, mirror] of [["en", false], ["ar", true]]) {
+  test(`the ${language} volume slider shows its track filled to the set level`, async () => {
+    const attributes = `controls lang="${language}"`;
+    await withPlayer({ deviceScaleFactor: 1 }, { settings: defaults, attributes, sections: { volume: 0.25 } }, async (page) => {
+      await update(page, { modes: { control_bar_rtl: mirror } });
+      const slider = page.locator("lux-player input.volume");
+      const colours = async () => {
+        const shot = (await slider.screenshot()).toString("base64");
+        return page.evaluate(async (data) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${data}`;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext("2d");
+          context.drawImage(image, 0, 0);
+          const pixel = (x, y) => [...context.getImageData(Math.floor(x), Math.floor(y), 1, 1).data];
+          const at = (fraction) => pixel(image.width * fraction, image.height / 2);
+          const above = pixel(image.width / 2, 0);
+          return { start: at(0.05), middle: at(0.6), end: at(0.95), above };
+        }, shot);
+      };
+      const painted = async () => {
+        const { start, middle, end, above } = await colours();
+        return mirror ? { filled: end, empty: middle, far: start, above } : { filled: start, empty: middle, far: end, above };
+      };
+      const same = (first, second) => first.every((channel, index) => Math.abs(channel - second[index]) <= 4);
+      const low = await painted();
+      assert.equal(same(low.filled, low.empty), false, JSON.stringify(low));
+      assert.equal(same(low.far, low.empty), true, JSON.stringify(low));
+      assert.equal(same(low.empty, low.above), false, JSON.stringify(low));
+      await slider.evaluate((node) => {
+        node.value = "0.8";
+        node.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const high = await painted();
+      assert.equal(same(high.empty, high.filled), true, JSON.stringify(high));
+      assert.equal(same(high.far, high.filled), false, JSON.stringify(high));
+    });
+  });
+}
 
 test("controls come from the controls section and follow its state", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
@@ -930,6 +988,24 @@ test("the video fit from the modes section sets how the picture fills the player
     assert.deepEqual(await fitOf(), { attribute: "stretch", video: "fill", canvas: "fill" });
     await update(page, { modes: { video_fit: "contain" } });
     assert.deepEqual(await fitOf(), { attribute: "contain", video: "contain", canvas: "contain" });
+  });
+});
+
+test("the video fill from the modes section paints the box behind the picture", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const fillOf = () => page.evaluate(() => {
+      const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
+      return {
+        property: root.style.getPropertyValue("--lux-video-fill"),
+        background: getComputedStyle(root).backgroundColor,
+      };
+    });
+    await update(page, { modes: { video_fill_color: "#336699", video_fill_mode: "solid" } });
+    assert.deepEqual(await fillOf(), { property: "#336699", background: "rgb(51, 102, 153)" });
+    await update(page, { modes: { video_fill_color: "{player.video.backdrop}" } });
+    assert.equal((await fillOf()).property, "var(--lux-player-video-backdrop)");
+    await update(page, { modes: { video_fill_color: "not a colour" } });
+    assert.equal((await fillOf()).property, "");
   });
 });
 
@@ -2288,6 +2364,180 @@ test("an ad break in iPhone pseudo-fullscreen stays inside the safe area in port
     await page.waitForFunction(() => globalThis.refits.at(-1).fullscreen === false);
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), false);
     await page.evaluate(() => globalThis.fixture.session.destroy());
+  });
+});
+
+const hostBox = (page) => fixture(page, ({ element }) => (({ width, height }) => [Math.round(width), Math.round(height)])(element.getBoundingClientRect()));
+const hostRatio = (page) => fixture(page, ({ element }) => getComputedStyle(element).aspectRatio);
+const resize = (page, size) => page.evaluate((value) => globalThis.fixture.ui.update({ size: value }), size);
+const latched = (width, height) => ({ latched: true, aspect_ratio: { width, height } });
+const countTransitions = (page) => fixture(page, ({ element }) => (
+  globalThis.fixture.transitions = 0,
+  element.addEventListener("transitionrun", (event) => {
+    if (event.target === element && event.propertyName === "aspect-ratio") globalThis.fixture.transitions += 1;
+  }),
+  0
+));
+const transitions = (page) => page.evaluate(() => globalThis.fixture.transitions);
+const settled = (page, ratio) => page.waitForFunction(
+  (wanted) => getComputedStyle(globalThis.fixture.element).aspectRatio === wanted, ratio);
+const still = { reducedMotion: "reduce" };
+
+test("the host takes the preferred aspect ratio from the size section", async () => {
+  const sections = { size: { mode: "fixed", latched: false, aspect_ratio: { width: 4, height: 3 } } };
+  await withPlayer(still, { settings: defaults, state: playing, sections }, async (page) => {
+    assert.equal(await hostRatio(page), "4 / 3");
+    assert.deepEqual(await hostBox(page), [640, 480]);
+    for (const [ratio, height] of [[[16, 9], 360], [[1, 1], 640], [[64, 27], 270], [[9, 16], 1138]]) {
+      await resize(page, { mode: "dynamic", ...latched(...ratio) });
+      assert.equal(await hostRatio(page), `${ratio[0]} / ${ratio[1]}`);
+      assert.deepEqual(await hostBox(page), [640, height]);
+      const inner = await fixture(page, ({ element }) => [".root", ".surface"].map((selector) =>
+        Math.round(element.shadowRoot.querySelector(selector).getBoundingClientRect().height)));
+      assert.deepEqual(inner, [height, height]);
+    }
+  });
+});
+
+test("an explicit host size or aspect ratio always wins over the size section", async () => {
+  const sections = { size: latched(9, 16) };
+  await withPlayer(still, { settings: defaults, state: playing, sections }, async (page) => {
+    await fixture(page, ({ element }) => (element.style.width = '400px', element.style.height = '300px', 0));
+    assert.deepEqual(await hostBox(page), [400, 300]);
+    await resize(page, latched(1, 1));
+    assert.deepEqual(await hostBox(page), [400, 300]);
+    await fixture(page, ({ element }) => (element.style.width = '', element.style.height = '270px', 0));
+    assert.deepEqual(await hostBox(page), [270, 270]);
+    await fixture(page, ({ element }) => (element.style.height = '', element.style.width = '640px', element.style.aspectRatio = '', 0));
+    await page.addStyleTag({ content: "lux-player { aspect-ratio: 4 / 3; }" });
+    await resize(page, latched(9, 16));
+    assert.equal(await hostRatio(page), "4 / 3");
+    assert.deepEqual(await hostBox(page), [640, 480]);
+  });
+});
+
+test("a new ratio is one transition of the medium duration", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    assert.equal(await fixture(page, ({ element }) => element.getAnimations().length), 0);
+    await countTransitions(page);
+    await resize(page, { mode: "dynamic", ...latched(4, 3) });
+    assert.equal(await fixture(page, ({ element }) => getComputedStyle(element).transitionDuration), "0.2s");
+    assert.equal(await fixture(page, ({ element }) => getComputedStyle(element).transitionProperty), "aspect-ratio");
+    await settled(page, "4 / 3");
+    await resize(page, latched(4, 3));
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await transitions(page), 1);
+  });
+});
+
+test("reduced motion applies a new ratio immediately", async () => {
+  const cases = [
+    [{ reducedMotion: "reduce" }, "platform", 0],
+    [{ reducedMotion: "no-preference" }, "always", 0],
+    [{ reducedMotion: "reduce" }, "never", 1],
+  ];
+  for (const [options, preference, expected] of cases) {
+    const settings = { ...defaults, "ui.motion.reduce": preference };
+    await withPlayer(options, { settings, state: playing }, async (page) => {
+      if (preference === "never") {
+        await page.evaluate(() => document.documentElement.setAttribute("data-lux-motion", "full"));
+      }
+      await countTransitions(page);
+      await resize(page, latched(4, 3));
+      if (expected === 0) {
+        assert.deepEqual(await hostBox(page), [640, 480], preference);
+      }
+      await settled(page, "4 / 3");
+      assert.equal(await transitions(page), expected, preference);
+    });
+  }
+});
+
+test("full screen and picture-in-picture leave the host ratio alone", async () => {
+  await withPlayer({}, { settings: defaults, state: playing, sections: { size: latched(4, 3) } }, async (page) => {
+    await countTransitions(page);
+    await resize(page, { active: false, ...latched(1, 1) });
+    assert.equal(await hostRatio(page), "4 / 3");
+    assert.deepEqual(await hostBox(page), [640, 480]);
+    await resize(page, { active: true });
+    assert.equal(await hostRatio(page), "1 / 1");
+    assert.deepEqual(await hostBox(page), [640, 640]);
+    assert.equal(await transitions(page), 0);
+  });
+});
+
+test("a UI that starts inactive keeps the default shape until the section applies", async () => {
+  const sections = { size: { active: false, ...latched(1, 1) } };
+  await withPlayer({}, { settings: defaults, state: playing, sections }, async (page) => {
+    assert.equal(await hostRatio(page), "auto");
+    assert.deepEqual(await hostBox(page), [640, 360]);
+    await resize(page, { active: true });
+    assert.deepEqual(await hostBox(page), [640, 640]);
+  });
+});
+
+test("detaching the player restores the default shape", async () => {
+  await withPlayer({}, { settings: defaults, state: playing, sections: { size: latched(1, 1) } }, async (page) => {
+    assert.deepEqual(await hostBox(page), [640, 640]);
+    await fixture(page, ({ element }) => (element.player = null, 0));
+    assert.equal(await hostRatio(page), "auto");
+    assert.deepEqual(await hostBox(page), [640, 360]);
+  });
+});
+
+test("the mobile layout keeps its controls inside the preferred shape", async () => {
+  const sections = { layout: "mobile", size: latched(4, 3) };
+  await withPlayer({}, { settings: defaults, state: playing, sections }, async (page) => {
+    assert.deepEqual(await hostBox(page), [640, 480]);
+    const controls = await fixture(page, ({ element }) => (() => {
+      const host = element.getBoundingClientRect();
+      const box = element.shadowRoot.querySelector(".controls").getBoundingClientRect();
+      return { inside: box.top >= host.top && box.bottom <= host.bottom + 1, atBottom: Math.abs(box.bottom - host.bottom) <= 1 };
+    })());
+    assert.deepEqual(controls, { inside: true, atBottom: true });
+    await fixture(page, ({ element }) => (element.style.width = '320px', 0));
+    await resize(page, latched(32, 9));
+    await settled(page, "32 / 9");
+    await page.waitForFunction(() => globalThis.fixture.element.getBoundingClientRect().height > 100);
+    const narrow = await fixture(page, ({ element }) => (() => {
+      const host = element.getBoundingClientRect();
+      const bar = element.shadowRoot.querySelector(".controls").getBoundingClientRect();
+      return { grew: host.height > 320 * 9 / 32, inside: bar.bottom <= host.bottom + 1, exposed: Math.round(bar.top - host.top) };
+    })());
+    assert.deepEqual({ ...narrow, exposed: narrow.exposed >= 44 }, { grew: true, inside: true, exposed: true }, JSON.stringify(narrow));
+    await fixture(page, ({ element }) => (element.style.height = '100px', 0));
+    assert.deepEqual(await hostBox(page), [320, 100]);
+    const short = await fixture(page, ({ element }) => (() => {
+      const host = element.getBoundingClientRect();
+      const heights = [".surface", ".captions"].map((selector) =>
+        Math.round(element.shadowRoot.querySelector(selector).getBoundingClientRect().height));
+      return { exposed: Math.round(element.shadowRoot.querySelector(".controls").getBoundingClientRect().top - host.top), heights,
+        spills: document.elementFromPoint(host.left + 5, host.bottom + 5) === element };
+    })());
+    assert.deepEqual(short, { exposed: 44, heights: [100, 100], spills: false });
+  });
+});
+
+test("a short player at the narrowest ratio is never lower than four targets", async () => {
+  await withPlayer(still, { settings: defaults, state: playing, sections: { size: latched(32, 9) } }, async (page) => {
+    await settled(page, "32 / 9");
+    await page.waitForFunction(() => Math.round(globalThis.fixture.element.getBoundingClientRect().height) === 180);
+    await fixture(page, ({ element }) => (element.style.width = '320px', 0));
+    assert.deepEqual(await hostBox(page), [320, 176]);
+  });
+});
+
+test("a sized mobile player gives an ad break the whole 16:9 box", async () => {
+  const sections = { layout: "mobile", size: latched(16, 9) };
+  await withPlayer(still, { settings: defaults, state: playing, sections }, async (page) => {
+    await fixture(page, ({ element }) => (element.style.width = '400px', 0));
+    assert.deepEqual(await hostBox(page), [400, 225]);
+    await update(page, { modes: { ad: { ...adMode, active: true } } });
+    await page.locator("lux-player [part=root][data-ad]").waitFor({ state: "attached" });
+    const ad = await rects(page);
+    assert.ok(ad.container.bottom - ad.container.top >= 225, JSON.stringify(ad));
+    await update(page, { modes: { ad: { ...adMode, active: false } } });
+    assert.deepEqual(await hostBox(page), [400, 225]);
   });
 });
 

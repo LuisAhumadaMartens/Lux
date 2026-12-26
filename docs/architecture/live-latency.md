@@ -135,19 +135,34 @@ can be checked against what the controller actually uses.
 
 ## Tests
 
-The live acceptance workflow measures per-frame latency for desktop HLS, UDP, and RTMP over loopback. Run the HLS
-and UDP measurements locally after building `lux-cli`.
+The live acceptance workflow measures per-frame latency for desktop HLS, LL-HLS, LL-DASH, UDP, and RTMP over loopback.
+Run the HLS, LL-DASH and UDP measurements locally after building `lux-cli`.
 
 ```sh
 python3 tools/live_acceptance/live_frame_latency.py \
   build/debug/antumbra/apps/lux-cli/lux-cli /tmp/lux-live-frame-latency
 python3 tools/live_acceptance/live_frame_latency.py \
   build/debug/antumbra/apps/lux-cli/lux-cli /tmp/lux-udp-frame-latency --protocol udp
+python3 tools/live_acceptance/live_frame_latency.py \
+  build/debug/antumbra/apps/lux-cli/lux-cli /tmp/lux-ll-dash-frame-latency --protocol ll-dash
 ```
 
 The RTMP case runs on the hosted Linux runner with the pinned MediaMTX instance. FFmpeg publishes H.264 and
 AAC to its dedicated `live/frame-latency` path. The harness waits for the encoder to report output before opening
 that path in Lux and requires audio and video playback to continue without a stall after startup.
+
+The LL-HLS case also runs only on the hosted runner. FFmpeg publishes over RTMP to a second MediaMTX instance, which
+packages segments of at least 1 s with 200 ms parts and serves them over TLS, so that the transport can use HTTP/2.
+Lux plays with `live.low_latency.enabled` on and the rate band at 100%. The case fails if the reported target latency
+exceeds four seconds, two of the two-second segments the encoder produces, or if playback waits after it starts. This
+keeps a silent fall back to regular latency from passing as a low-latency measurement.
+
+The LL-DASH case needs no media server. FFmpeg writes two-second segments in 200 ms CMAF chunks, and the harness
+serves them over HTTP/1.1, sending each unfinished segment with chunked transfer encoding as FFmpeg writes it. The
+harness also serves the `UTCTiming` clock. Lux plays with `live.low_latency.enabled` on and the rate band at 100%. The
+case applies the LL-HLS limits on the target latency and on stalls, and it also fails unless at least five video segments
+were requested before FFmpeg had finished them, so whole-segment loading cannot pass as low latency. The requests are
+kept in `origin.jsonl`.
 
 The producer draws a frame ID in the existing complementary luma grid and records the host monotonic time
 immediately before sending the frame to FFmpeg. FFmpeg publishes a sliding HLS transport-stream playlist,
@@ -161,7 +176,7 @@ frame ages and their median and maximum in separate directories for each protoco
 The check requires at least 240 measured frames, intact evidence, increasing frame IDs and timestamps, and
 ages between zero and 20 seconds. That range detects clock and correlation errors. The HLS origin keeps up to
 seven two-second segments, and its measurement uses a 100% rate band. The UDP observation runs for 24 seconds to allow
-for stream probing, buffering, and playback recovery. All three measurements use a shared host clock and end
+for stream probing, buffering, and playback recovery. All the measurements use a shared host clock and end
 at the software sink. Catch-up tolerance and physical display timing use separate experiments.
 
 `LiveCatchUpTest` in `test/umbra/pipeline/playback_state_machine_test.cc` covers the wiring. The controller tests live in

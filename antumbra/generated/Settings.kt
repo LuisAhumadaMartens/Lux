@@ -230,6 +230,11 @@ public enum class UiProgressWake(override val value: String) : LuxSettingValue {
   Proximity("proximity"),
 }
 
+public enum class UiSizeMode(override val value: String) : LuxSettingValue {
+  Fixed("fixed"),
+  Dynamic("dynamic"),
+}
+
 public enum class UiThemeSignature(override val value: String) : LuxSettingValue {
   Optional("optional"),
   Required("required"),
@@ -328,6 +333,12 @@ public object LuxSettings {
   public val ADS_VAST_MAX_WRAPPER_DEPTH: LuxSettingKey<Long> = longSetting("ads.vast.max_wrapper_depth")
   @JvmField
   public val ADS_VAST_REQUEST_TIMEOUT_MS: LuxSettingKey<Long> = longSetting("ads.vast.request_timeout_ms")
+  @JvmField
+  public val AUDIO_FOCUS_ENABLED: LuxSettingKey<Boolean> = booleanSetting("audio.focus.enabled")
+  @JvmField
+  public val AUDIO_PAUSE_ON_ROUTE_LOSS: LuxSettingKey<Boolean> = booleanSetting("audio.pause_on_route_loss")
+  @JvmField
+  public val AUDIO_RESUME_AFTER_INTERRUPTION: LuxSettingKey<Boolean> = booleanSetting("audio.resume_after_interruption")
   @JvmField
   public val BUFFER_AUDIO_MAX_BYTES: LuxSettingKey<Long> = longSetting("buffer.audio_max_bytes")
   @JvmField
@@ -513,6 +524,8 @@ public object LuxSettings {
   @JvmField
   public val PERF_PROFILE: LuxSettingKey<PerfProfile> = enumSetting("perf.profile", PerfProfile.entries)
   @JvmField
+  public val PLAYBACK_BACKGROUND_ENABLED: LuxSettingKey<Boolean> = booleanSetting("playback.background.enabled")
+  @JvmField
   public val PLAYBACK_DISPLAY_RATE_MATCH: LuxSettingKey<PlaybackDisplayRateMatch> = enumSetting("playback.display.rate_match", PlaybackDisplayRateMatch.entries)
   @JvmField
   public val PLAYBACK_LIFECYCLE_PAUSE_ON_STOP: LuxSettingKey<Boolean> = booleanSetting("playback.lifecycle.pause_on_stop")
@@ -653,6 +666,16 @@ public object LuxSettings {
   @JvmField
   public val UI_PROGRESS_WAKE: LuxSettingKey<UiProgressWake> = enumSetting("ui.progress.wake", UiProgressWake.entries)
   @JvmField
+  public val UI_SIZE_ASPECT_RATIO: LuxSettingKey<String> = stringSetting("ui.size.aspect_ratio")
+  @JvmField
+  public val UI_SIZE_DYNAMIC_FOLLOW_ADS: LuxSettingKey<Boolean> = booleanSetting("ui.size.dynamic.follow_ads")
+  @JvmField
+  public val UI_SIZE_DYNAMIC_MAX_ASPECT_RATIO: LuxSettingKey<String> = stringSetting("ui.size.dynamic.max_aspect_ratio")
+  @JvmField
+  public val UI_SIZE_DYNAMIC_MIN_ASPECT_RATIO: LuxSettingKey<String> = stringSetting("ui.size.dynamic.min_aspect_ratio")
+  @JvmField
+  public val UI_SIZE_MODE: LuxSettingKey<UiSizeMode> = enumSetting("ui.size.mode", UiSizeMode.entries)
+  @JvmField
   public val UI_SPINNER_DELAY_MS: LuxSettingKey<Long> = longSetting("ui.spinner.delay_ms")
   @JvmField
   public val UI_SURFACE_GLASS_ENABLED: LuxSettingKey<Boolean> = booleanSetting("ui.surface.glass.enabled")
@@ -719,6 +742,9 @@ public object LuxSettings {
       ADS_VAST_MAX_RESPONSE_BYTES,
       ADS_VAST_MAX_WRAPPER_DEPTH,
       ADS_VAST_REQUEST_TIMEOUT_MS,
+      AUDIO_FOCUS_ENABLED,
+      AUDIO_PAUSE_ON_ROUTE_LOSS,
+      AUDIO_RESUME_AFTER_INTERRUPTION,
       BUFFER_AUDIO_MAX_BYTES,
       BUFFER_BACK_GOAL_MS,
       BUFFER_FORWARD_GOAL_MS,
@@ -811,6 +837,7 @@ public object LuxSettings {
       OBSERVABILITY_TRACE_CATEGORIES,
       PERF_LOW_MEMORY_MAX_VIDEO_HEIGHT,
       PERF_PROFILE,
+      PLAYBACK_BACKGROUND_ENABLED,
       PLAYBACK_DISPLAY_RATE_MATCH,
       PLAYBACK_LIFECYCLE_PAUSE_ON_STOP,
       PLAYBACK_PRESERVES_PITCH,
@@ -881,6 +908,11 @@ public object LuxSettings {
       UI_PROGRESS_REST,
       UI_PROGRESS_SEGMENTS,
       UI_PROGRESS_WAKE,
+      UI_SIZE_ASPECT_RATIO,
+      UI_SIZE_DYNAMIC_FOLLOW_ADS,
+      UI_SIZE_DYNAMIC_MAX_ASPECT_RATIO,
+      UI_SIZE_DYNAMIC_MIN_ASPECT_RATIO,
+      UI_SIZE_MODE,
       UI_SPINNER_DELAY_MS,
       UI_SURFACE_GLASS_ENABLED,
       UI_THEME_ID,

@@ -4,6 +4,15 @@
 `builtin-baseline` or a separately pinned upstream revision with the smallest change that Lux needs. Re-evaluate the
 overlays when updating the baseline.
 
+## `abseil`
+
+Copy of the vcpkg Abseil 20260107.1 recipe at the pinned `builtin-baseline` with one added patch.
+`describe-time-zones-without-streams.patch` builds the time zone description string without `std::ostringstream`.
+The method is virtual, so it is linked wherever Abseil time is used, and one stream brings the whole C++ locale
+library with it: about 30 KB of the compressed web module, which has a [size budget](../../docs/architecture/web-build.md).
+Lux's own code that reaches the web module avoids streams for the same reason. Drop the overlay when Abseil stops
+using a stream there.
+
 ## `sdl3`
 
 Copy of vcpkg's `sdl3` 3.4.18. The only change is that the `x11` feature also sets `SDL_X11_XRANDR=ON`. The stock
@@ -79,3 +88,11 @@ installs nothing, so the port carries its own `CMakeLists.txt` that compiles the
 library, leaves the Graphite tables out (which also drops the LZ4 dependency), and installs `ots::ots` with the two
 public headers. It links the baseline's `woff2` and `brotli` ports for WOFF2 decoding. Remove the overlay when a
 baseline bump brings an `ots` port.
+
+## `woff2`
+
+Copy of vcpkg's `woff2` 1.0.2 with two changes. `0003-bytewise-integer-access.patch` stops `port.h` from
+detecting the host byte order, so the library reads and writes integers one byte at a time. The upstream little-endian
+path stores through a `uint16_t` pointer at odd addresses, which is undefined behaviour and fails the undefined
+behaviour sanitiser. `0004-empty-byte-range.patch` skips the `memcpy` of an empty range, whose source may be a null
+pointer. Remove the overlay when a baseline bump brings a release with both fixes.

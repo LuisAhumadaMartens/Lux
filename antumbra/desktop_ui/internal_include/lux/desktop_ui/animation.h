@@ -3,13 +3,12 @@
 
 #include <cstdint>
 
-#include "lux/design_tokens/design_tokens.h"
+#include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/style.h"
 
 namespace lux::desktop_ui {
 
-[[nodiscard]] float EvaluateEasing(const design_tokens::CubicBezier& curve,
-                                   float progress);
+[[nodiscard]] float EvaluateEasing(const CubicBezier& curve, float progress);
 [[nodiscard]] float SpinnerPhase(std::int64_t now_us, std::int64_t period_us);
 
 class ChromeFade {
@@ -17,6 +16,13 @@ class ChromeFade {
   [[nodiscard]] float Advance(bool visible, std::int64_t now_us,
                               const Style& style);
   [[nodiscard]] bool Settled() const { return settled_; }
+  void Snap(bool visible) {
+    initialised_ = true;
+    target_ = visible;
+    value_ = visible ? 1.0F : 0.0F;
+    from_ = value_;
+    settled_ = true;
+  }
 
  private:
   bool initialised_ = false;

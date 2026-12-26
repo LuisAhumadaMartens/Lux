@@ -195,6 +195,8 @@ public enum class LuxUiSection(public val value: UInt) {
   ThemeSurfaces(10u),
   Layout(11u),
   Progress(12u),
+  Size(13u),
+  ThemeFonts(14u),
 }
 
 public enum class LuxUiGamut(public val value: UInt) {
@@ -269,6 +271,11 @@ public enum class LuxUiAdFlag(public val value: UInt) {
   Skippable(1u),
   ProviderRendersUi(2u),
   ProviderOwnsSkip(4u),
+}
+
+public enum class LuxThemeRegistrationFlag(public val value: UInt) {
+  AllowDowngrade(1u),
+  AllowPublisherChange(2u),
 }
 
 public enum class LuxUiEffect(public val value: UInt) {

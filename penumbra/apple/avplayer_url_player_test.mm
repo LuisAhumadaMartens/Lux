@@ -287,10 +287,16 @@ const std::vector<PortCase>& Cases() {
 class CollectingCallbacks final : public PlayerCallbacks {
  public:
   absl::Status OnEvent(PlayerEvent event) override {
+    const auto* changed = std::get_if<StateChanged>(&event.detail);
+    if (changed != nullptr && changed->state == PlayerState::kPresenting && on_presenting_) {
+      on_presenting_();
+    }
     const std::scoped_lock lock(mutex_);
     events_.push_back(std::move(event));
     return absl::OkStatus();
   }
+
+  void OnPresenting(std::function<void()> action) { on_presenting_ = std::move(action); }
 
   [[nodiscard]] std::vector<PlayerEvent> Events() const {
     const std::scoped_lock lock(mutex_);
@@ -308,6 +314,7 @@ class CollectingCallbacks final : public PlayerCallbacks {
   }
 
  private:
+  std::function<void()> on_presenting_;
   mutable std::mutex mutex_;
   std::vector<PlayerEvent> events_;
 };
@@ -365,8 +372,33 @@ class AvPlayerIntegrationTest : public ::testing::Test {
     environment_.RunUntilIdle();
   }
 
-  void LoadFixture() {
-    RunOnControl([this] { player_->set_src(server_->BaseUrl() + "/master.m3u8"); });
+  void LoadFixture(const std::string& playlist = "/master.m3u8") {
+    RunOnControl([this, &playlist] { player_->set_src(server_->BaseUrl() + playlist); });
+  }
+
+  [[nodiscard]] std::vector<std::string> TextLanguages() {
+    std::vector<std::string> languages;
+    RunOnControl([this, &languages] {
+      const media::TextTrackList& tracks = player_->text_tracks();
+      for (std::size_t index = 0; index < tracks.length(); ++index) {
+        languages.push_back(tracks.item(index)->language());
+      }
+    });
+    return languages;
+  }
+
+  [[nodiscard]] std::vector<media::TextTrackMode> SetTextMode(std::size_t changed,
+                                                              media::TextTrackMode mode) {
+    std::vector<media::TextTrackMode> modes;
+    RunOnControl([this, &modes, changed, mode] {
+      const media::TextTrackList& tracks = player_->text_tracks();
+      tracks.item(changed)->set_mode(mode);
+      player_->DispatchEvents();
+      for (std::size_t index = 0; index < tracks.length(); ++index) {
+        modes.push_back(tracks.item(index)->mode());
+      }
+    });
+    return modes;
   }
 
   void Play() {
@@ -428,6 +460,26 @@ TEST_F(AvPlayerIntegrationTest, PlaysHlsThroughLuxInHtmlEventOrder) {
   EXPECT_EQ(events_, expected);
 }
 
+TEST_F(AvPlayerIntegrationTest, ListsTheStreamsSubtitlesAsTextTracks) {
+  using media::EventType;
+  using media::TextTrackMode;
+
+  std::vector<umbra::base::ErrorCode> warnings;
+  RunOnControl([this, &warnings] {
+    subscriptions_[0] = RecordEvent<media::CanPlayEvent>(*player_, events_);
+    subscriptions_[1] = player_->AddEventListener<media::WarningEvent>(
+        [&warnings](const media::WarningEvent& event) { warnings.push_back(event.detail.code); });
+  });
+  LoadFixture("/master_subtitles.m3u8");
+  ASSERT_TRUE(WaitForEvent(EventType::kCanPlay));
+  ASSERT_EQ(TextLanguages(), (std::vector<std::string>{"en", "es"}));
+  EXPECT_EQ(SetTextMode(1, TextTrackMode::kShowing),
+            (std::vector<TextTrackMode>{TextTrackMode::kDisabled, TextTrackMode::kShowing}));
+  EXPECT_EQ(SetTextMode(1, TextTrackMode::kDisabled),
+            (std::vector<TextTrackMode>{TextTrackMode::kDisabled, TextTrackMode::kDisabled}));
+  EXPECT_TRUE(warnings.empty());
+}
+
 class AvPlayerUrlPlayerTest : public ::testing::Test {
  protected:
   void SetUp() override {
@@ -435,7 +487,7 @@ class AvPlayerUrlPlayerTest : public ::testing::Test {
     ASSERT_NE(server_, nullptr);
     callbacks_ = std::make_shared<CollectingCallbacks>();
     UrlPlayerConfig config;
-    config.url = server_->BaseUrl() + "/master.m3u8";
+    config.url = server_->BaseUrl() + Playlist();
     config.playback_rate = 0.0;
     auto created = provider_.CreateUrlPlayer(config, callbacks_);
     ASSERT_TRUE(created.ok()) << created.status();
@@ -448,6 +500,8 @@ class AvPlayerUrlPlayerTest : public ::testing::Test {
       EXPECT_TRUE(player_->Stop().ok());
     }
   }
+
+  [[nodiscard]] virtual std::string Playlist() const { return "/master.m3u8"; }
 
   std::unique_ptr<FixtureServer> server_;
   AvPlayerUrlPlayerProvider provider_;
@@ -469,6 +523,33 @@ TEST_F(AvPlayerUrlPlayerTest, TheDescriptionListsTheAlternateAudioWithOneSelecti
   EXPECT_FALSE(description->live);
 }
 
+class AvPlayerSubtitleTest : public AvPlayerUrlPlayerTest {
+ protected:
+  [[nodiscard]] std::string Playlist() const override { return "/master_subtitles.m3u8"; }
+
+  [[nodiscard]] std::vector<bool> Selected() const {
+    std::vector<bool> selected;
+    const auto description = player_->GetMediaDescription();
+    EXPECT_TRUE(description.ok()) << description.status();
+    if (description.ok()) {
+      for (const UrlTrack& track : description->text_tracks) {
+        selected.push_back(track.selected);
+      }
+    }
+    return selected;
+  }
+};
+
+TEST_F(AvPlayerSubtitleTest, SelectingAndClearingASubtitleTrackReachesThePlatform) {
+  const auto description = player_->GetMediaDescription();
+  ASSERT_TRUE(description.ok()) << description.status();
+  ASSERT_EQ(description->text_tracks.size(), 2U);
+  ASSERT_TRUE(player_->SelectTextTrack(description->text_tracks[1].id).ok());
+  EXPECT_TRUE(SpinUntil([this] { return Selected() == std::vector<bool>{false, true}; }));
+  ASSERT_TRUE(player_->SelectTextTrack("").ok());
+  EXPECT_TRUE(SpinUntil([this] { return Selected() == std::vector<bool>{false, false}; }));
+}
+
 TEST_F(AvPlayerUrlPlayerTest, MalformedOrUnknownTrackIdentifiersAreNotFound) {
   for (const char* id :
        {"audio-", "audio-2", "audio-x", "audio-0x", "text-0", "audio-9999999", "x"}) {
@@ -476,6 +557,22 @@ TEST_F(AvPlayerUrlPlayerTest, MalformedOrUnknownTrackIdentifiersAreNotFound) {
   }
   EXPECT_EQ(player_->SelectTextTrack("text-99").code(), absl::StatusCode::kNotFound);
   EXPECT_EQ(player_->SelectTextTrack("audio-0").code(), absl::StatusCode::kNotFound);
+}
+
+TEST_F(AvPlayerUrlPlayerTest, PresentingIsReportedOnlyOnceTheClockHasMoved) {
+  const auto held = player_->GetSnapshot();
+  ASSERT_TRUE(held.ok()) << held.status();
+  std::optional<MediaTime> at_presenting;
+  callbacks_->OnPresenting([this, &at_presenting] {
+    const auto snapshot = player_->GetSnapshot();
+    if (snapshot.ok()) {
+      at_presenting = snapshot->media_time;
+    }
+  });
+  ASSERT_TRUE(player_->SetPlaybackRate(1.0).ok());
+  ASSERT_TRUE(SpinUntil([this] { return callbacks_->Reached(PlayerState::kPresenting); }));
+  ASSERT_TRUE(at_presenting.has_value());
+  EXPECT_GT(*at_presenting, held->media_time);
 }
 
 TEST_F(AvPlayerUrlPlayerTest, BoundsDriveTheVideoLayer) {

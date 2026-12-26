@@ -13,12 +13,14 @@
 #include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "manifest_test_support.h"
+#include "penumbra/interface/port_types.h"
 #include "theme_test_support.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
 namespace {
@@ -210,6 +212,67 @@ const base::JsonValue& Setting(const ResolvedTheme& theme,
   const auto found = theme.settings.find(key);
   EXPECT_NE(found, theme.settings.end()) << key;
   return found == theme.settings.end() ? kMissing : found->second;
+}
+
+TEST_F(ResolverTest, PublishesEachFilterStackInListOrder) {
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  std::vector<Diagnostic> diagnostics;
+  const std::shared_ptr<const ResolvedTheme> theme =
+      resolver->Resolve(Defaults(), diagnostics);
+  ASSERT_NE(theme, nullptr) << Describe(diagnostics);
+  using Kind = penumbra::VideoFilterKind;
+
+  const PortFilterStack ambient =
+      ToVideoFilterStack(theme->filters.at("ambient"), theme->palette);
+  EXPECT_FALSE(ambient.blur_radius_px.has_value());
+  EXPECT_FLOAT_EQ(ambient.filter.blur_percent, 6.0F);
+  ASSERT_EQ(ambient.filter.operation_count, 3);
+  EXPECT_EQ(ambient.filter.operations[0].kind, Kind::kSaturate);
+  EXPECT_FLOAT_EQ(ambient.filter.operations[0].amount, 1.4F);
+  EXPECT_EQ(ambient.filter.operations[1].kind, Kind::kBrightness);
+  EXPECT_EQ(ambient.filter.operations[2].kind, Kind::kVignette);
+
+  const PortFilterStack frost =
+      ToVideoFilterStack(theme->filters.at("frost"), theme->palette);
+  EXPECT_EQ(frost.blur_radius_px, 24.0);
+  ASSERT_EQ(frost.filter.operation_count, 2);
+  EXPECT_EQ(frost.filter.operations[1].kind, Kind::kNoise);
+}
+
+TEST_F(ResolverTest, ReplacesARegisteredEffectWithItsFallback) {
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  std::vector<Diagnostic> diagnostics;
+  const std::shared_ptr<const ResolvedTheme> theme =
+      resolver->Resolve(Defaults(), diagnostics);
+  ASSERT_NE(theme, nullptr) << Describe(diagnostics);
+  const PortFilterStack stack =
+      ToVideoFilterStack(theme->filters.at("frost_refracted"), theme->palette);
+  EXPECT_EQ(stack.blur_radius_px, 24.0);
+  ASSERT_EQ(stack.filter.operation_count, 1);
+  EXPECT_EQ(stack.filter.operations[0].kind,
+            penumbra::VideoFilterKind::kSaturate);
+}
+
+TEST_F(ResolverTest, ResolvesATintThroughATokenInTheSelectedPalette) {
+  colours_["color.surface.overlay"] = Quote("#203040");
+  Edit(manifest_, "set", "/filters/ambient",
+       Parse(R"([{"op":"tint","color":"{color.surface.overlay}",)"
+             R"("amount":0.25}])"));
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  std::vector<Diagnostic> diagnostics;
+  const std::shared_ptr<const ResolvedTheme> theme =
+      resolver->Resolve(Defaults(), diagnostics);
+  ASSERT_NE(theme, nullptr) << Describe(diagnostics);
+  const penumbra::VideoFilterStack filter =
+      ToVideoFilterStack(theme->filters.at("ambient"), theme->palette).filter;
+  ASSERT_EQ(filter.operation_count, 1);
+  EXPECT_FLOAT_EQ(filter.operations[0].amount, 0.25F);
+  EXPECT_EQ(filter.operations[0].colour,
+            (penumbra::VideoColour{
+                .red = 0x20, .green = 0x30, .blue = 0x40, .alpha = 255}));
 }
 
 TEST_F(ResolverTest, PublishesTheThemeLayerSettingsWithTheNamedMembers) {

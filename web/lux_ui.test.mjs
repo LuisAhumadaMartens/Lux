@@ -16,6 +16,7 @@ import {
   LuxUiLayout,
   LuxUiPresentation,
   LuxUiSection,
+  LuxUiSizeSection,
   LuxUiSlot,
   LuxUiThemeSection,
   LuxUiTriState,
@@ -159,7 +160,7 @@ function createModule({ withUi = true } = {}) {
     const handle = this.nextUi++;
     this.uis.set(handle, {
       player,
-      config: { size: this.HEAPU32[config >>> 2], layout: this.HEAPU32[(config >>> 2) + 1], rtl: this.HEAPU32[(config >>> 2) + 2] }
+      config: { size: this.HEAPU32[config >>> 2], layout: this.HEAPU32[(config >>> 2) + 1], rtl: this.HEAPU32[(config >>> 2) + 2], drawsThemeLayout: this.HEAPU32[(config >>> 2) + 3] }
     });
     this.HEAPU64[output >>> 3] = handle;
     return 0;
@@ -236,6 +237,13 @@ function createModule({ withUi = true } = {}) {
       if (this.previousVersions === null || this.previousVersions[index] !== version) changed |= 1 << index;
     });
     this.previousVersions = luxUiSectionNames.map((name) => this.sections[name].version);
+    const sizeEnd = 16 + ((LuxUiSizeSection.SIZE + 1) * 8);
+    if (this.size !== undefined && this.HEAPU32[frame >>> 2] >= sizeEnd) {
+      this.HEAPU64[((frame + 16) >>> 3) + LuxUiSizeSection.SIZE] = BigInt(this.size.version);
+      if (this.previousSizeVersion !== this.size.version) changed |= 1 << LuxUiSizeSection.SIZE;
+      this.previousSizeVersion = this.size.version;
+      this.pinnedSize = JSON.stringify(this.size);
+    }
     this.HEAPU32[(frame >>> 2) + 1] = changed;
     this.HEAPU64[(frame + 8) >>> 3] = BigInt.asUintN(64, this.now);
     this.taken += 1;
@@ -244,6 +252,10 @@ function createModule({ withUi = true } = {}) {
   };
   module._lux_ui_read_section = function (ui, section, json, sizePointer) {
     if (!this.uis.has(ui)) return 2;
+    if (section === LuxUiSizeSection.SIZE && this.pinnedSize !== undefined) {
+      this.sectionReads = (this.sectionReads ?? 0) + 1;
+      return this.copyText(this.pinnedSize, json, sizePointer);
+    }
     const viewSection = Object.entries(LuxUiViewSection).find(([, id]) => id === section);
     if (viewSection !== undefined) {
       return this.copyText(JSON.stringify({ version: 1, name: viewSection[0] }), json, sizePointer);
@@ -372,7 +384,7 @@ test("the constant tables equal the C ABI", () => {
     assert.deepEqual({ ...table }, abiConstants(prefix), prefix);
   }
   const sections = abiConstants("LUX_UI_SECTION_");
-  assert.deepEqual({ ...LuxUiSection, ...LuxUiThemeSection, ...LuxUiViewSection }, sections);
+  assert.deepEqual({ ...LuxUiSection, ...LuxUiThemeSection, ...LuxUiViewSection, ...LuxUiSizeSection }, sections);
   assert.deepEqual(luxUiSectionNames.map((name) => sections[name.toUpperCase()]), [0, 1, 2, 3, 4, 5]);
 });
 
@@ -381,11 +393,31 @@ test("a renderer built against the view model sections keeps its frame size and 
   const modelSections = Object.keys(LuxUiSection).length;
   assert.equal(modelSections, luxUiSectionNames.length);
   assert.ok(Object.keys(sections).length > modelSections);
-  for (const name of Object.keys(LuxUiThemeSection)) {
+  for (const name of [...Object.keys(LuxUiThemeSection), ...Object.keys(LuxUiSizeSection)]) {
     assert.ok(sections[name] >= modelSections, name);
   }
   const context = setup();
   assert.equal(context.ui.takeFrame().versions.length, Object.keys(sections).length);
+  teardown(context);
+});
+
+test("the size section has its own version and parses once for it", () => {
+  const context = setup();
+  const size = { version: 1, active: true, mode: "dynamic", latched: false, aspect_ratio: { width: 16, height: 9 } };
+  context.module.size = size;
+  const bit = 1 << LuxUiSizeSection.SIZE;
+  const first = context.ui.takeFrame();
+  assert.equal(first.changed & bit, bit);
+  assert.equal(first.versions.length, Object.keys(abiConstants("LUX_UI_SECTION_")).length);
+  const parsed = context.ui.section("size");
+  assert.deepEqual(parsed, size);
+  assert.equal(context.ui.section(LuxUiSizeSection.SIZE), parsed);
+  assert.equal(context.module.sectionReads, 1);
+  assert.equal(context.ui.takeFrame().changed & bit, 0);
+  context.module.size = { ...size, version: 2, latched: true, aspect_ratio: { width: 4, height: 3 } };
+  assert.equal(context.ui.takeFrame().changed, bit);
+  assert.deepEqual(context.ui.section("size").aspect_ratio, { width: 4, height: 3 });
+  assert.equal(context.module.sectionReads, 2);
   teardown(context);
 });
 
@@ -408,7 +440,12 @@ test("the layout and progress sections are read by name or number", () => {
   context.ui.takeFrame();
   assert.equal(context.ui.section("layout").name, "LAYOUT");
   assert.equal(context.ui.section(LuxUiViewSection.PROGRESS).name, "PROGRESS");
-  assert.throws(() => context.ui.section(LuxUiThemeSection.THEME_TOKENS), TypeError);
+  assert.deepEqual(
+    Object.keys(LuxUiThemeSection).map((name) => name.toLowerCase()),
+    ["theme_palette", "theme_tokens", "theme_icons", "theme_animations", "theme_surfaces", "theme_fonts"]);
+  for (const name of Object.keys(LuxUiThemeSection)) {
+    assert.throws(() => context.ui.section(name.toLowerCase()), { status: 1 });
+  }
   teardown(context);
 });
 
@@ -483,11 +520,12 @@ test("creation passes the layout and direction and refuses a second UI", () => {
   const player = LuxPlayer.create(module);
   const ui = LuxUi.create(player, { layout: "tv", rtl: true, requestFrame: null });
   const [state] = module.uis.values();
-  assert.deepEqual(state.config, { size: 12, layout: LuxUiLayout.TV, rtl: 1 });
+  assert.deepEqual(state.config, { size: 16, layout: LuxUiLayout.TV, rtl: 1, drawsThemeLayout: 0 });
   assert.throws(() => LuxUi.create(player), (error) => error instanceof LuxBindingError && error.status === 1);
   ui.dispose();
-  const mobile = LuxUi.create(player, { layout: LuxUiLayout.MOBILE, requestFrame: null });
+  const mobile = LuxUi.create(player, { layout: LuxUiLayout.MOBILE, drawsThemeLayout: true, requestFrame: null });
   assert.equal([...module.uis.values()][0].config.layout, LuxUiLayout.MOBILE);
+  assert.equal([...module.uis.values()][0].config.drawsThemeLayout, 1);
   mobile.dispose();
   assert.throws(() => LuxUi.create(player, { layout: "wide" }), TypeError);
   assert.equal(module.uis.size, 0);
@@ -684,7 +722,7 @@ test("the first frame marks all six sections and carries the machine clock", () 
   const context = setup();
   const frame = context.ui.takeFrame();
   assert.equal(frame.changed, 0b111111);
-  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2]);
+  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2, 0, 0]);
   assert.equal(frame.now, 1000000);
   assert.ok(Object.isFrozen(frame));
   assert.equal(context.ui.takeFrame().changed, 0);
@@ -710,7 +748,7 @@ test("sections parse once per version and read the pinned snapshot", () => {
   assert.equal(ui.section("modes"), second);
   assert.equal(module.sectionReads, 2);
   assert.throws(() => ui.section("toolbar"), TypeError);
-  assert.throws(() => ui.section(6), TypeError);
+  assert.throws(() => ui.section(99), TypeError);
   teardown(context);
 });
 
@@ -967,3 +1005,39 @@ test("the menu schema accepts nested nodes with label arguments", () => {
   menu.root.children[0].children[0].kind = "radio";
   assert.equal(validateSection("menu", menu).length, 1);
 });
+
+for (const [name, start] of [
+  ["an intent", (ui) => ui.dispatch("TOGGLE_PLAY")],
+  ["a key", (ui) => ui.dispatchKey({ key: "k" })],
+]) {
+  test(`${name} that starts playback unlocks the element inside the call`, () => {
+    const module = createModule();
+    let paused = true;
+    module._lux_player_get_paused = function (handle, output) {
+      this.HEAPU8[output] = paused ? 1 : 0;
+      return 0;
+    };
+    for (const method of ["_lux_ui_dispatch", "_lux_ui_dispatch_key"]) {
+      const dispatch = module[method];
+      module[method] = function (...args) {
+        paused = false;
+        return dispatch.apply(this, args);
+      };
+    }
+    const calls = [];
+    const video = Object.assign(new EventTarget(), {
+      paused: true,
+      ended: false,
+      play: () => { calls.push("play"); },
+      pause: () => { calls.push("pause"); },
+    });
+    const player = LuxPlayer.create(module, { video });
+    const frames = manualFrames();
+    const ui = LuxUi.create(player, { layout: "desktop", requestFrame: frames.request, cancelFrame: frames.cancel });
+    start(ui);
+    assert.deepEqual(calls, ["play", "pause"]);
+    start(ui);
+    assert.deepEqual(calls, ["play", "pause"]);
+    player.dispose();
+  });
+}

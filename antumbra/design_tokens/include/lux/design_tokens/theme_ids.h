@@ -29,6 +29,7 @@ enum class TokenId : std::uint16_t {
   kColorControlHover,
   kColorControlPressed,
   kColorFocusRing,
+  kColorSurfaceBackdrop,
   kColorSurfaceBase,
   kColorSurfaceElevated,
   kColorSurfaceOverlay,
@@ -73,6 +74,7 @@ enum class TokenId : std::uint16_t {
   kPlayerFocusRing,
   kPlayerSeekbarPlayed,
   kPlayerSeekbarTrack,
+  kPlayerVideoBackdrop,
   kRadiusLarge,
   kRadiusMedium,
   kRadiusPill,
@@ -96,7 +98,7 @@ enum class TokenId : std::uint16_t {
   kTypographyLine_heightCompact,
 };
 
-inline constexpr std::array<TokenId, 73> kTokenIds = {{
+inline constexpr std::array<TokenId, 75> kTokenIds = {{
     TokenId::kColorAccentPlayed,
     TokenId::kColorBorderSubtle,
     TokenId::kColorControlBackground,
@@ -105,6 +107,7 @@ inline constexpr std::array<TokenId, 73> kTokenIds = {{
     TokenId::kColorControlHover,
     TokenId::kColorControlPressed,
     TokenId::kColorFocusRing,
+    TokenId::kColorSurfaceBackdrop,
     TokenId::kColorSurfaceBase,
     TokenId::kColorSurfaceElevated,
     TokenId::kColorSurfaceOverlay,
@@ -149,6 +152,7 @@ inline constexpr std::array<TokenId, 73> kTokenIds = {{
     TokenId::kPlayerFocusRing,
     TokenId::kPlayerSeekbarPlayed,
     TokenId::kPlayerSeekbarTrack,
+    TokenId::kPlayerVideoBackdrop,
     TokenId::kRadiusLarge,
     TokenId::kRadiusMedium,
     TokenId::kRadiusPill,
@@ -190,6 +194,8 @@ inline constexpr std::array<TokenId, 73> kTokenIds = {{
       return "color.control.pressed";
     case TokenId::kColorFocusRing:
       return "color.focus.ring";
+    case TokenId::kColorSurfaceBackdrop:
+      return "color.surface.backdrop";
     case TokenId::kColorSurfaceBase:
       return "color.surface.base";
     case TokenId::kColorSurfaceElevated:
@@ -278,6 +284,8 @@ inline constexpr std::array<TokenId, 73> kTokenIds = {{
       return "player.seekbar.played";
     case TokenId::kPlayerSeekbarTrack:
       return "player.seekbar.track";
+    case TokenId::kPlayerVideoBackdrop:
+      return "player.video.backdrop";
     case TokenId::kRadiusLarge:
       return "radius.large";
     case TokenId::kRadiusMedium:
@@ -334,6 +342,7 @@ inline constexpr std::array<TokenId, 73> kTokenIds = {{
     case TokenId::kColorControlHover:
     case TokenId::kColorControlPressed:
     case TokenId::kColorFocusRing:
+    case TokenId::kColorSurfaceBackdrop:
     case TokenId::kColorSurfaceBase:
     case TokenId::kColorSurfaceElevated:
     case TokenId::kColorSurfaceOverlay:
@@ -386,6 +395,7 @@ inline constexpr std::array<TokenId, 73> kTokenIds = {{
     case TokenId::kPlayerFocusRing:
     case TokenId::kPlayerSeekbarPlayed:
     case TokenId::kPlayerSeekbarTrack:
+    case TokenId::kPlayerVideoBackdrop:
       return TokenType::kColor;
     case TokenId::kRadiusLarge:
     case TokenId::kRadiusMedium:

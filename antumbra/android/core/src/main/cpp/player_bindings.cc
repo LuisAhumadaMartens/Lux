@@ -51,10 +51,7 @@ class Notifier {
       return;
     }
     env->CallVoidMethod(listener_, RunnableRunMethod());
-    if (env->ExceptionCheck()) {
-      env->ExceptionDescribe();
-      env->ExceptionClear();
-    }
+    ClearPendingException(env);
   }
 
  private:
@@ -660,6 +657,24 @@ bool RegisterPlayerBindings(JNIEnv* env) {
        reinterpret_cast<void*>(&SetKeyValue<lux_settings_set_app>)},
       {"settingsResetUser", "(J[B)V",
        reinterpret_cast<void*>(&SetString<lux_settings_reset_user>)},
+      {"clearVideoTrackSelection", "(J)Z",
+       reinterpret_cast<void*>(
+           &GetBool<lux_player_clear_video_track_selection>)},
+      {"endClientSideAdBreak", "(J)V",
+       reinterpret_cast<void*>(&Action<lux_player_end_client_side_ad_break>)},
+      {"getCurrentAdBreakTime", "(J)D",
+       reinterpret_cast<void*>(
+           &GetDouble<lux_player_get_current_ad_break_time>)},
+      {"canSkipAdBreak", "(J)Z",
+       reinterpret_cast<void*>(&GetBool<lux_player_can_skip_ad_break>)},
+      {"skipAdBreak", "(J)Z",
+       reinterpret_cast<void*>(&GetBool<lux_player_skip_ad_break>)},
+      {"setAdRestrictionsEnabled", "(JZ)V",
+       reinterpret_cast<void*>(
+           &SetBool<lux_player_set_ad_restrictions_enabled>)},
+      {"setTimedMetadataEnabled", "(JZ)V",
+       reinterpret_cast<void*>(
+           &SetBool<lux_player_set_timed_metadata_enabled>)},
   };
   const jint result = env->RegisterNatives(
       bindings, methods, static_cast<jint>(std::size(methods)));

@@ -110,6 +110,17 @@ offset. A mitre beyond the limit falls back to a bevel. Dashes follow the path l
 and last dash, and a zero-length dash with round caps draws a dot. A dash pattern that needs more than a million
 vertices fails with `kResourceExhausted`.
 
+Each stroked path or dash becomes one outline ring, plus one ring for each round or square cap. The ring runs forward
+along one offset side and back along the other. The outer side of a join follows the mitre tip, the chord or the arc.
+The inner side passes through the path vertex, so that the edges inside the stroke cancel and the winding number at
+every point equals the sum of the segment quadrilaterals and join wedges that cover it. The ring therefore fills their
+union without holes at any curvature. Where a join turns less than a right angle and both neighbouring segments are
+long enough for the offset sides to meet within their nearer half, the inner side takes that meeting point instead of
+the path vertex. This removes only area that both neighbouring quadrilaterals already cover.
+
+The scan keeps the active edges ordered from one sub-scanline to the next with an insertion sort. Edges that cross
+heavily would make that quadratic, so after eight moves for each edge it sorts the sub-scanline from scratch.
+
 Linear and radial gradients use `objectBoundingBox` or `userSpaceOnUse` units, any spread method and a focal point.
 Because the bitmap holds coverage only, a gradient contributes its stop opacity and not its colour; the renderer
 tints the coverage with the token colour. A gradient in bounding-box units on a shape with an empty bounding box
@@ -185,7 +196,7 @@ A sanitiser call takes the stored bytes and a mode. The checks run in this order
 The pack mode, used by `lux-theme`, does not reject hinting. It drops the three tables through OTS's table action, then
 removes the instructions of every simple and composite glyph, rewrites `glyf` and `loca` in the long format, and runs
 the result through OTS again, so the stored font is the sanitiser's own output. `lux-theme check` applies the pack
-rules to a folder and the run-time rules to a `.luxtheme` bundle, because a bundle is what a player registers. The
+rules to a folder and the run-time rules to a `.lux` bundle, because a bundle is what a player registers. The
 stored size of all faces together is limited by `theme.limit.fonts`, and the packer reports `theme.font.size` when a
 rewritten face grows past its limit.
 
@@ -272,6 +283,19 @@ passes of a loop and the back and forth of an alternating loop, is `theme.animat
 must reach 3:1 against `color.surface.base` in all three palettes, with its alpha composited over that surface, because a loop has no end state at rest
 (`theme.animation.contrast`).
 
+### Reference vectors
+
+Renderers play the resolved form with different animation engines, so `test/fixtures/theme_animation_vectors.json`
+states what that form means at fixed times. Its `animations` member is an animation section that covers every slot
+and every property, and `reduced.animations` holds the variants of the reduced motion context. A renderer decodes
+both with its own section reader.
+
+Each entry of `samples` names a context, a slot, a track by position, a target index for stagger, the time since the
+start in milliseconds and the direction. It gives the expected position within the animation and the value there:
+`numbers` for one or two numbers, `colour` as four channels, or `from`, `to` and `mix` for a morph or a clip.
+`tolerance` is the largest difference allowed. A renderer that cannot reproduce a value through its animation engine
+evaluates that track itself.
+
 ## Resolving a theme
 
 `ThemeResolver` in `umbra/theme/resolver.h` implements steps 3 and 4 of ADR-0069's "One resolver" for tokens.
@@ -310,6 +334,10 @@ final rounded values: both colours become extended encoded sRGB without clipping
 over its opaque backdrop and the foreground over the background, then relative luminance gives the ratio. A pair whose
 background is translucent and has no opaque backdrop is `theme.contrast.backdrop`.
 
+Both focus rings, `color.focus.ring` and the `player.focus.ring` that renderers draw around the focused control, are
+`graphic` pairs against `color.surface.base` and `color.surface.elevated`. A theme whose ring is lost against either
+surface is therefore rejected.
+
 | Role | Error below | Warning below |
 |------|-------------|---------------|
 | `text` | 4.5:1 | 7:1 |
@@ -338,8 +366,24 @@ background, and a failure rejects the selection like any other contrast error.
 manifest members `fit`, `sizing` and `aspectRatio` under the keys the contract names (`ui.video.fit`,
 `ui.size.mode` and `ui.size.aspect_ratio`), the entries of `settings`, and the `settings` overlay of the value each
 option has in the selection, which wins over the theme's own value. A member the theme leaves out has no entry, so
-the lower layers decide. `Store::ReplaceTheme` takes these entries when a theme is selected, and an integrator or
-user value outranks them key by key, as [settings](settings.md) describes.
+the lower layers decide. A `ThemeFeed` hands the entries over as JSON, from compiled data as well as from a resolver.
+`Store::ReplaceThemeJson` reads them by each setting's type and passes them to `Store::ReplaceTheme`, and an integrator
+or user value outranks them key by key, as [settings](settings.md) describes. The desktop window installs the layer
+when it opens a theme. The C ABI installs it when `lux_ui_create` attaches a UI, so the web, Apple and Android players
+follow the same settings, and `lux_ui_destroy` removes it.
+
+The fill keys `ui.video.fill.mode` and `ui.video.fill.color` are `required`, so `ReplaceTheme` rejects a theme that omits
+either, and `ui.video.fill.filter` is optional. The colour is a token reference or a literal colour. The component token
+`player.video.backdrop` is the reference the registry defaults to; it aliases the semantic token
+`color.surface.backdrop`, and the classic theme sets that to black, because no layer below the theme has a black of
+its own. Umbra resolves a reference against the tokens of the active selection and the palette in force, and
+hands the player an 8-bit sRGB colour for each colour token, so a palette change updates the fill at once. The C ABI and
+the desktop window share these colours, the theme's filter stacks and the request for reduced decoration with the
+player each time they select the theme or change its contexts.
+
+The shared colours, and the colours inside the shared filter stacks, always come from the theme's sRGB palette, whatever
+palette the renderer draws with. A compiled theme reads them from its sRGB variant, and a run-time theme resolves that
+palette as well, so both fill the video with the same colour.
 
 ## Projecting a theme
 
@@ -355,10 +399,10 @@ selection (`theme.token.alias` or `theme.colour.invalid`), so registration finds
 
 `umbra/theme/projection.h` serialises a `ResolvedTheme` into the five bodies of the theme sections of the
 [C ABI](ui-projection.md#theme-sections): `ProjectTheme` returns the palette, tokens, icons, animations and surfaces as
-canonical JSON, and `WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` is the abstract source that the UI handle of the
-C ABI holds. `MakeThemeFeed` builds the one that owns a `ThemeResolver`, selects the first palette and re-resolves the
-theme when the renderer reports another gamut. The abstract class lives in the header so that the C ABI links no
-resolver code until a build attaches a theme.
+canonical JSON, and `WrapSection` adds the leading `version` and `schema`. A `ThemeFeed` in `umbra/theme/feed.h` is the
+abstract source that the UI handle of the C ABI and the desktop renderer hold: it selects a palette and contexts, and a
+layout for a class. `MakeThemeFeed` builds the one that owns a `ThemeResolver`, and a compiled theme gives another that
+links no resolver code.
 
 ## Default icons
 
@@ -386,6 +430,12 @@ a theme twice, or disagrees with the `id` in a manifest. It also rejects a folde
 does not list. With `--tool` it runs `lux-theme check --strict` on every listed theme and fails on any error. A
 contrast warning does not fail the check.
 
+Each official theme also has a committed bundle, `themes/<name>.lux`, which is what `lux-theme pack --strict`
+writes for the folder, and a committed compiled theme, `themes/<name>.luxc`, which is what `lux-theme compile --strict`
+writes. `check_themes.py` fails when a listed theme has no such file or a file has no listed folder, and with `--tool`
+it packs and compiles every folder again and fails when the committed bytes differ, as the generated settings and
+tokens do. `python3 tools/design/check_themes.py --tool <lux-theme> --update` rewrites both after an edit to a theme.
+
 The first official theme is `themes/classic/`. It holds the look that Lux shipped before themes, with no visual
 change: the primitive, semantic and component tokens and their five contexts in `tokens/`, one icon file for each
 replaceable icon in `icons/`, a two-row layout for desktop and mobile and a TV variant, and the settings that the
@@ -407,6 +457,54 @@ font. `official_themes_test.cc` holds the rows and items of every layout.
 
 A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
 the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
+
+## Embedding themes in the build
+
+The CMake cache variable `LUX_THEMES` holds the theme folders a build embeds. Left unset it lists the folders of
+`themes/index.json` in order, so a release carries every official theme. The first folder is the build's default
+theme, which a UI selects when `ui.theme.id` is empty. Setting it to another list replaces the official themes. An
+empty list fails configuration when `LUX_BUILD_UI` is on, because a target with a renderer needs a theme.
+
+`lux_embed_themes` in `cmake/LuxThemes.cmake` turns the list into the static library `umbra::embedded_themes`. A player
+embeds [compiled themes](compiled-and-runtime-themes.md), not bundles. The build takes the committed `.luxc` file of an
+official folder as it is, so an ordinary build runs no tool. Any other folder is compiled at build time with
+`lux-theme compile`; a cross build passes a host copy as `LUX_THEME_TOOL`, and a configuration that has no tool fails
+with that advice. A folder with no `theme.json` or no `id`, or two folders with one `id`, fail configuration. The
+library holds one byte array for each theme and `EmbeddedThemes()` returns the identifiers and bytes in list order.
+
+`ThemeLibrary` in `umbra/theme/library.h` takes those entries with `AddEmbedded`, keeps their order and reports each as
+`PublisherState::kEmbedded`. `Open` reads the compiled theme, chooses the variant that the option entries and the
+palette name, and returns a `ThemeFeed`. Option entries are accepted and refused by the same rules as in the resolver.
+An empty identifier opens the default theme. An unknown identifier gives `theme.library.unknown`, a repeated or empty
+entry `theme.library.embedded`, data that cannot be read `theme.library.compiled`, and a refused selection returns its
+diagnostics. `lux_ui_create` opens the theme that `ui.theme.id` and `ui.theme.options` name, and fails with
+`LUX_STATUS_INVALID_ARGUMENT` when the build does not embed it.
+
+Bundles that an app registers at run time are held by the
+[theme registry](compiled-and-runtime-themes.md#the-theme-registry).
+
+## Release assets
+
+Publishing a GitHub release starts `.github/workflows/release-themes.yml`, which attaches these files to it:
+
+| Asset | Contents |
+|-------|----------|
+| `<id>-<version>.lux` | One for each theme of `themes/index.json`, named from the `id` and `version` of its manifest. |
+| `lux-theme-linux-x64.tar.gz`, `lux-theme-macos-arm64.tar.gz` | The host tool, the licence of Lux and the licence of each third-party library on its link line. |
+| `theme-assets.sha256` | The SHA-256 digest of every file above, in the format that `sha256sum --check` reads. |
+
+A bundle asset is the committed `themes/<folder>.lux`, byte for byte. Before anything is attached,
+`tools/design/theme_release.py` packs and compiles every folder again with `--strict`, compares the results with the
+committed bundle and compiled theme, runs `lux-theme check --strict` on every asset and fails if a file is missing or
+unexpected. The bundles are not signed; signing starts at Lux 1.0.
+
+The host tools are built from the tagged commit. The Linux one is built on Ubuntu 26.04 with the C++ and GCC runtime
+libraries linked in, so it needs the C library of that release or a compatible later one. There is no Windows host
+tool, because Lux has no Windows desktop port to build it from.
+
+A pull request or a push to `main` that changes the workflow or the script does a dry run, which builds and checks the
+assets and attaches nothing. A pull request builds the macOS tool only with the `full-ci` label. A maintainer can also
+start a dry run by hand on any branch or tag, and it leaves the files in the `theme-release` workflow artefact.
 
 ## Limits
 
@@ -464,8 +562,18 @@ fonts in memory, validate the `fonts` section, and run the real sanitiser on the
 tests (`umbra_theme_font_sanitiser_tests`). The manifest tests validate the three
 example manifests of the contract, each rule above, and the schema case corpus. The corpus tests read every case
 from a folder on disk, compare its diagnostics with the expected ones, and pack and unpack each valid case. The
-`lux-theme` tests run `check --json` on every case and compare the diagnostics the same way. The corpus tests also
+`lux-theme` tests run `check --json` on every case and compare the diagnostics the same way, and
+`web_theme_check_wasm_test` does so for the [theme checker of the playground](../apps/web-demo.md#theme-checker). The corpus tests also
 give every case that is not an official one to `ThemeResolver::Create`, which must accept exactly the cases without
 diagnostics. The colour tests compare the mapping with reference vectors, and the resolver tests cover every rule in
-the sections above. The `theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_font_fuzzer`, `theme_manifest_fuzzer`,
-`theme_resolver_fuzzer` and `theme_svg_fuzzer` targets are described in the [fuzz README](../../test/fuzz/README.md).
+the sections above. The `theme_bundle_fuzzer`, `theme_colour_fuzzer`, `theme_compiled_fuzzer`,
+`theme_font_fuzzer`, `theme_manifest_fuzzer`, `theme_resolver_fuzzer` and `theme_svg_fuzzer` targets are described in
+the [fuzz README](../../test/fuzz/README.md).
+
+The library tests in `umbra_theme_unittests` cover default selection, identifiers, rejected entries and corrupt data,
+and the compiled theme tests check every option value and palette against the resolver, the refusals and the format.
+`umbra_embedded_themes_unittests` links a library built from the classic theme and a copy of it with another
+identifier. It checks the order, that the second theme is selectable, that the embedded bytes are the committed compiled
+theme, and that the embedded theme and the committed bundle loaded with `LoadThemeBundle` give equal section bodies.
+The `lux_themes_selection.*` CTest cases run `test/build/themes/select_themes.cmake` for the default list, an explicit
+list and an empty list with and without a renderer.

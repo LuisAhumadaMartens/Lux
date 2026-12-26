@@ -43,6 +43,7 @@
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/memory_profile.h"
+#include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/playback_state.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
@@ -273,9 +274,12 @@ class MachineTest : public ::testing::Test {
     return starts;
   }
 
-  void Inject(uint32_t track, int64_t first_ms, std::string_view pattern,
-              std::shared_ptr<const SampleRendition> rendition = nullptr) {
-    Do([this, track, first_ms, pattern, rendition = std::move(rendition)] {
+  void Inject(
+      uint32_t track, int64_t first_ms, std::string_view pattern,
+      std::shared_ptr<const SampleRendition> rendition = nullptr,
+      std::shared_ptr<const penumbra::StreamInfo> configuration = nullptr) {
+    Do([this, track, first_ms, pattern, rendition = std::move(rendition),
+        configuration = std::move(configuration)] {
       std::vector<penumbra::EncodedSample> samples;
       for (size_t i = 0; i < pattern.size(); ++i) {
         penumbra::EncodedSample sample;
@@ -286,6 +290,9 @@ class MachineTest : public ::testing::Test {
         sample.duration = {.value = 100,
                            .time_base = penumbra::Rational::Of(1, 1000)};
         sample.key_frame = pattern[i] == 'K';
+        if (i == 0) {
+          sample.config_change = configuration;
+        }
         samples.push_back(std::move(sample));
       }
       if (rendition != nullptr) {
@@ -800,6 +807,29 @@ TEST_F(MachineTest, UnresolvedResourceFailsEvenWithPreloadNone) {
   EXPECT_EQ(machine_->GetError()->code, MediaErrorCode::kSrcNotSupported);
   EXPECT_EQ(machine_->GetNetworkState(), NetworkState::kNoSource);
   EXPECT_EQ(machine_->GetState(), S::kError);
+}
+
+TEST_F(MachineTest, ARejectedSourceFailsWithItsOwnDetailDespitePreloadNone) {
+  Create();
+  source_ = std::make_shared<test::SourceControl>();
+  source_->rejection = base::ErrorDetail{base::ErrorCode::kNetworkUrlInvalid,
+                                         base::ErrorCategory::kNetwork,
+                                         base::ErrorSeverity::kFatal,
+                                         false,
+                                         {},
+                                         nullptr};
+  Do([this] {
+    machine_->SetPreload(player::Preload::kNone);
+    machine_->Load(
+        [this] { return std::make_unique<test::FakeSampleSource>(source_); });
+  });
+  EXPECT_EQ(Pull(), (Names{"loadstart", "error"}));
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->code, MediaErrorCode::kSrcNotSupported);
+  EXPECT_EQ(machine_->GetError()->detail.code,
+            base::ErrorCode::kNetworkUrlInvalid);
+  EXPECT_EQ(machine_->GetNetworkState(), NetworkState::kNoSource);
+  EXPECT_FALSE(source_->opened);
 }
 
 TEST_F(MachineTest, PlayBeforeSelectionIsRejectedAfterLoadstartAndError) {
@@ -2488,12 +2518,12 @@ TEST_F(MachineTest, ARewoundSeekCompletesFromTheStoreWithoutAFetch) {
 TEST_F(MachineTest, ABufferedSeekRecordsRenditionsUnderTheNewTicket) {
   const auto recorder = std::make_shared<CollectingRecorder>();
   config_.evidence = recorder;
-  const auto low = std::make_shared<const SampleRendition>(
-      SampleRendition{.id = "low", .index = 0, .bitrate = 200'000});
-  const auto high = std::make_shared<const SampleRendition>(
-      SampleRendition{.id = "high", .index = 1, .bitrate = 800'000});
-  const auto audio = std::make_shared<const SampleRendition>(
-      SampleRendition{.id = "audio", .index = 0, .bitrate = 64'000});
+  const auto low = std::make_shared<const SampleRendition>(SampleRendition{
+      .id = "low", .index = 0, .bitrate = 200'000, .period = 0});
+  const auto high = std::make_shared<const SampleRendition>(SampleRendition{
+      .id = "high", .index = 1, .bitrate = 800'000, .period = 0});
+  const auto audio = std::make_shared<const SampleRendition>(SampleRendition{
+      .id = "audio", .index = 0, .bitrate = 64'000, .period = 0});
   Create();
   PreloadAuto();
   Load();
@@ -2551,6 +2581,83 @@ TEST_F(MachineTest, ABufferedSeekRecordsRenditionsUnderTheNewTicket) {
   expect_rendition(1, kVideoTrack, 300'000, *high);
   expect_rendition(2, kVideoTrack, 600'000, *low);
   expect_rendition(3, kAudioTrack, 100'000, *audio);
+}
+
+TEST_F(MachineTest, ThePictureChangesWhenPresentationReachesTheNewPeriod) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  const auto first = std::make_shared<const SampleRendition>(SampleRendition{
+      .id = "wide", .index = 0, .bitrate = 800'000, .period = 0});
+  const auto second = std::make_shared<const SampleRendition>(SampleRendition{
+      .id = "tall", .index = 0, .bitrate = 800'000, .period = 1});
+  penumbra::StreamInfo tall_info = VideoStream().info;
+  auto& tall = std::get<penumbra::VideoInfo>(tall_info.format);
+  tall.display_width = 360;
+  tall.display_height = 640;
+  const auto tall_configuration =
+      std::make_shared<const penumbra::StreamInfo>(tall_info);
+  Inject(kVideoTrack, 0, "KKK", first);
+  Inject(kAudioTrack, 0, "KKK", nullptr);
+  Inject(kVideoTrack, 300, "KKK", second, tall_configuration);
+  Inject(kAudioTrack, 300, "KKK", nullptr);
+  Feed(2);
+  PortState(PlayerState::kReady);
+  Pull();
+
+  const auto picture = [this] {
+    std::optional<pipeline::PictureInfo> current;
+    Do([this, &current] { current = machine_->Picture(); });
+    return current;
+  };
+  SetMediaTime(200);
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 640, .display_height = 360, .period = 0}));
+  EXPECT_EQ(std::ranges::count(Pull(), "resize"), 0);
+  SetMediaTime(300);
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 360, .display_height = 640, .period = 1}));
+  EXPECT_EQ(std::ranges::count(Pull(), "resize"), 1);
+  SetMediaTime(500);
+  static_cast<void>(picture());
+  EXPECT_EQ(std::ranges::count(Pull(), "resize"), 0);
+}
+
+TEST_F(MachineTest, ABufferedSeekRestoresThePictureOfTheReadAheadSamples) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  penumbra::StreamInfo tall_info = VideoStream().info;
+  auto& tall = std::get<penumbra::VideoInfo>(tall_info.format);
+  tall.display_width = 360;
+  tall.display_height = 640;
+  Inject(kVideoTrack, 0, "KKK", nullptr);
+  Inject(kAudioTrack, 0, "KKK", nullptr);
+  Inject(kVideoTrack, 300, "KKK", nullptr,
+         std::make_shared<const penumbra::StreamInfo>(tall_info));
+  Inject(kAudioTrack, 300, "KKK", nullptr);
+  Feed(2);
+  PortState(PlayerState::kReady);
+  Pull();
+
+  Seek(400);
+  EXPECT_TRUE(source_->seeks.empty());
+  std::optional<pipeline::PictureInfo> current;
+  Do([this, &current] { current = machine_->Picture(); });
+  EXPECT_EQ(current,
+            (pipeline::PictureInfo{
+                .display_width = 360, .display_height = 640, .period = 0}));
+
+  Seek(100);
+  EXPECT_TRUE(source_->seeks.empty());
+  Do([this, &current] { current = machine_->Picture(); });
+  EXPECT_EQ(current,
+            (pipeline::PictureInfo{
+                .display_width = 640, .display_height = 360, .period = 0}));
 }
 
 TEST_F(MachineTest, ASeekOutsideTheStoredRangeSeeksTheSourceWithOneTicket) {
@@ -3511,6 +3618,162 @@ INSTANTIATE_TEST_SUITE_P(
                       PortErrorMapping{penumbra::PortErrorCategory::kSource,
                                        absl::StatusCode::kInvalidArgument,
                                        base::ErrorCode::kManifestInvalid}));
+
+class RefusedChangeTest : public MachineTest {
+ protected:
+  void ToPlayingBeforeACodecChange() {
+    port_.SetDeferredEndReports(true);
+    Create();
+    Load();
+    source_->Hold();
+    Open();
+    DeliverQueued();
+    auto hevc = std::make_shared<penumbra::StreamInfo>(VideoStream().info);
+    hevc->codec = penumbra::CodecId::kHevc;
+    hevc->codec_string = "hvc1.2.4.L123.B0";
+    source_->pending_configuration[kVideoTrack] = std::move(hevc);
+    DeliverQueued();
+    Feed(1);
+    PortState(PlayerState::kReady);
+    StartPlayback();
+    PortState(PlayerState::kPresenting);
+    Pull();
+    ASSERT_EQ(WrittenMs(kVideoTrack, 0), (std::vector<int64_t>{0, 100, 200}));
+  }
+
+  void ToDrainingTheOldPort() {
+    ToPlayingBeforeACodecChange();
+    Grant(kVideoTrack);
+    ASSERT_EQ(port_.PlayersCreated(), 1);
+    ASSERT_TRUE(Fake()->InputEnded(kVideoTrack));
+  }
+
+  [[nodiscard]] penumbra::CodecId OpenedVideoCodec() {
+    return Fake()->Config().streams.front().info.codec;
+  }
+
+  void ExpectResumedWithTheNewCodecFrom(int64_t ms) {
+    ASSERT_EQ(port_.PlayersCreated(), 2);
+    ASSERT_FALSE(machine_->GetError().has_value());
+    EXPECT_EQ(OpenedVideoCodec(), penumbra::CodecId::kHevc);
+    Grant(kVideoTrack);
+    Grant(kAudioTrack);
+    ASSERT_FALSE(WrittenMs(kVideoTrack, 0).empty());
+    EXPECT_EQ(WrittenMs(kVideoTrack, 0).front(), ms);
+    EXPECT_EQ(WrittenMs(kAudioTrack, 0).front(), ms);
+    EXPECT_EQ(Fake()->Samples().front().config_change, nullptr);
+    EXPECT_EQ(port_.PlayersCreated(), 2);
+  }
+};
+
+TEST_F(RefusedChangeTest, ThePortDrainsBeforeItIsRecreatedForTheNewCodec) {
+  ToDrainingTheOldPort();
+  EXPECT_EQ(WrittenMs(kVideoTrack, 0), (std::vector<int64_t>{0, 100, 200}));
+  Grant(kAudioTrack);
+  EXPECT_EQ(WrittenMs(kAudioTrack, 0).back(), 500);
+  PortState(PlayerState::kEndOfStream, kVideoTrack);
+  ExpectResumedWithTheNewCodecFrom(300);
+}
+
+TEST_F(RefusedChangeTest, TheSamplesBeforeTheChangeReachTheOldPort) {
+  port_.SetDeferredEndReports(true);
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  DeliverQueued();
+  auto hevc = std::make_shared<penumbra::StreamInfo>(VideoStream().info);
+  hevc->codec = penumbra::CodecId::kHevc;
+  source_->pending_configuration[kVideoTrack] = std::move(hevc);
+  DeliverQueued();
+  Grant(kVideoTrack, 6);
+  EXPECT_EQ(WrittenMs(kVideoTrack, 0), (std::vector<int64_t>{0, 100, 200}));
+  EXPECT_FALSE(Fake()->InputEnded(kVideoTrack));
+  Grant(kVideoTrack, 6);
+  EXPECT_TRUE(Fake()->InputEnded(kVideoTrack));
+  EXPECT_EQ(port_.PlayersCreated(), 1);
+}
+
+TEST_F(RefusedChangeTest, AnAggregateEndOfStreamDoesNotEndPlayback) {
+  ToDrainingTheOldPort();
+  PortState(PlayerState::kEndOfStream);
+  const Names events = Pull();
+  EXPECT_EQ(std::ranges::count(events, "ended"), 0);
+  ExpectResumedWithTheNewCodecFrom(300);
+}
+
+TEST_F(RefusedChangeTest, AStarvedPortIsRecreatedWithoutItsEndReport) {
+  ToDrainingTheOldPort();
+  PortState(PlayerState::kStarved);
+  ExpectResumedWithTheNewCodecFrom(300);
+}
+
+TEST_F(RefusedChangeTest, SamplesThatArriveWhileDrainingAreKept) {
+  ToDrainingTheOldPort();
+  DeliverQueued();
+  PortState(PlayerState::kEndOfStream, kVideoTrack);
+  ASSERT_EQ(port_.PlayersCreated(), 2);
+  Grant(kVideoTrack, 6);
+  EXPECT_EQ(WrittenMs(kVideoTrack, 0),
+            (std::vector<int64_t>{300, 400, 500, 600, 700, 800}));
+}
+
+TEST_F(RefusedChangeTest, APortThatHoldsNoneOfTheTrackIsRecreatedAtOnce) {
+  ToPlayingBeforeACodecChange();
+  Seek(400);
+  Grant(kVideoTrack);
+  ExpectResumedWithTheNewCodecFrom(400);
+}
+
+TEST_F(RefusedChangeTest, ASeekAbandonsTheDrain) {
+  ToDrainingTheOldPort();
+  Seek(0);
+  PortState(PlayerState::kStarved);
+  const size_t before = Fake()->Samples().size();
+  Grant(kVideoTrack);
+  EXPECT_EQ(WrittenMs(kVideoTrack, before),
+            (std::vector<int64_t>{0, 100, 200}));
+  EXPECT_EQ(port_.PlayersCreated(), 1);
+  EXPECT_FALSE(machine_->GetError().has_value());
+}
+
+TEST_F(RefusedChangeTest, ALaterRecreationOpensWithTheNewCodec) {
+  ToDrainingTheOldPort();
+  PortState(PlayerState::kEndOfStream, kVideoTrack);
+  ASSERT_EQ(port_.PlayersCreated(), 2);
+  Grant(kVideoTrack);
+  SetMediaTime(1500);
+  Do([this] { ReportRecreate(Fake()); });
+  ASSERT_EQ(port_.PlayersCreated(), 3);
+  EXPECT_EQ(OpenedVideoCodec(), penumbra::CodecId::kHevc);
+}
+
+TEST_F(RefusedChangeTest, SeekingAcrossTheChangeIsNotAFault) {
+  ToPlayingBeforeACodecChange();
+  Pause();
+  for (int round = 0; round < 6; ++round) {
+    Seek(round % 2 == 0 ? 400 : 0);
+    Grant(kVideoTrack);
+    Grant(kVideoTrack);
+    ASSERT_FALSE(machine_->GetError().has_value()) << round;
+  }
+  EXPECT_GT(port_.PlayersCreated(), 3);
+}
+
+TEST_F(MachineTest, AFatalPortErrorNamesThePortMessage) {
+  ToReady();
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::InternalError("renderer failed"),
+                           .category = penumbra::PortErrorCategory::kOutput,
+                           .recovery = penumbra::RecoveryHint::kFatal})
+            .ok());
+  });
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->detail.context.at("port_message"),
+            "renderer failed");
+}
 
 TEST_F(MachineTest, PortErrorKeepsAnAttachedErrorDetail) {
   ToReady();
@@ -5269,6 +5532,38 @@ TEST_F(TrackSwitchTest,
   EXPECT_FALSE(machine_->GetError().has_value());
 }
 
+TEST_F(TrackSwitchTest, ARecalledPictureChangeIsForgotten) {
+  port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(200));
+  config_.buffer.forward_goal_ms = 3000;
+  Describe(6000);
+  source_->mark_access_points = true;
+  source_->keyframe_interval_ms = 2000;
+  Open();
+  Preroll();
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  const auto sized = [](int32_t width, int32_t height) {
+    penumbra::StreamInfo info = VideoStream().info;
+    auto& video = std::get<penumbra::VideoInfo>(info.format);
+    video.display_width = width;
+    video.display_height = height;
+    return std::make_shared<const penumbra::StreamInfo>(info);
+  };
+  source_->pending_configuration[kVideoTrack] = sized(360, 640);
+  ASSERT_TRUE(SelectVideo("v-high"));
+  Grant(kVideoTrack, 30);
+  source_->keyframe_interval_ms = 500;
+  source_->pending_configuration[kVideoTrack] = sized(1280, 720);
+  ASSERT_TRUE(SelectVideo("v-low"));
+  Grant(kVideoTrack, 30);
+  SetMediaTime(1600);
+  std::optional<pipeline::PictureInfo> current;
+  Do([this, &current] { current = machine_->Picture(); });
+  ASSERT_TRUE(current.has_value());
+  EXPECT_EQ(current->display_width, 1280);
+  EXPECT_EQ(current->display_height, 720);
+}
+
 TEST_F(TrackSwitchTest, ATruncatingPortNeverRecallsInsideTheGuard) {
   port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(300));
   ToPlayingSwitchable();
@@ -6163,6 +6458,55 @@ TEST_F(LiveCatchUpTest, ADriftBeyondTheMaximumSeeksToTheLivePosition) {
   EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(14));
   EXPECT_EQ(CatchUpRate(), 1.0);
   EXPECT_EQ(Count(Pull(), "seeking"), 1U);
+}
+
+class LiveEdgeRunTest : public LiveCatchUpTest {
+ protected:
+  void PlayForFiveMinutes(int64_t clock_per_mille) {
+    constexpr int64_t kStepMs = 250;
+    constexpr int64_t kSegmentMs = 2000;
+    constexpr int64_t kEdgeTickMs = 2040;
+    constexpr int64_t kWindowMs = 20000;
+    constexpr int64_t kRunMs = 300000;
+    ToLivePlayingAt(14000);
+    const auto samples_per_segment =
+        static_cast<size_t>(kSegmentMs / source_->sample_ms);
+    Feed(1, samples_per_segment + (samples_per_segment / 2));
+    double playhead_ms = 14000.0;
+    int64_t next_edge_tick_ms = kEdgeTickMs;
+    for (int64_t now_ms = kStepMs; now_ms <= kRunMs; now_ms += kStepMs) {
+      playhead_ms +=
+          static_cast<double>(kStepMs * clock_per_mille) * PortRate() / 1000.0;
+      SetMediaTime(std::llround(playhead_ms));
+      if (now_ms % kSegmentMs == 0) {
+        Feed(1, samples_per_segment);
+      }
+      if (now_ms >= next_edge_tick_ms) {
+        next_edge_tick_ms += kEdgeTickMs;
+        const int64_t edge_ms =
+            kWindowMs + ((now_ms / kSegmentMs) * kSegmentMs);
+        LiveTimeline timeline =
+            Window((edge_ms - kWindowMs) / 1000, edge_ms / 1000);
+        timeline.max_latency = penumbra::TimeDelta::FromSeconds(10);
+        PublishLive(timeline);
+      }
+      env_.FastForwardBy(absl::Milliseconds(kStepMs));
+      Pull();
+      if (!SeeksAfterJoin().empty()) {
+        return;
+      }
+    }
+  }
+};
+
+TEST_F(LiveEdgeRunTest, ARealTimePortClockPlaysForMinutesWithoutASeek) {
+  PlayForFiveMinutes(1000);
+  EXPECT_TRUE(SeeksAfterJoin().empty());
+}
+
+TEST_F(LiveEdgeRunTest, APortClockNinePercentSlowOutrunsTheCatchUpAndSeeks) {
+  PlayForFiveMinutes(910);
+  EXPECT_FALSE(SeeksAfterJoin().empty());
 }
 
 TEST_F(LiveCatchUpTest, ASeekToTheLiveEdgeIsNotRepeatedWithinTheCooldown) {

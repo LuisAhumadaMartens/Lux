@@ -41,6 +41,9 @@ with a delay only run inside C ABI calls.
   reference. Closing twice is harmless. Using a closed player throws `IllegalStateException` before any native
   call.
 - No JNI call creates local references in a loop; temporary references are deleted straight away.
+- An ad time mapping crosses as a global reference to an adapter object. The C ABI releases it through the table's
+  `release` function when the mapping is replaced or removed, or the player is destroyed. A call that the C ABI
+  refuses releases it at once.
 - `LuxNative.diagnostics()` returns the number of live native players and live global references, which the
   instrumented leak test compares before and after creating and closing 200 players. Leaked handles are
   reported, never used for cleanup.
@@ -55,6 +58,15 @@ with a delay only run inside C ABI calls.
 - The event queue is drained with `lux_player_poll_entry_with_detail` into two reusable primitive arrays, and
   Kotlin builds the generated `LuxEvent` classes from them. Unknown event types are skipped.
 
+## Tracks, cues, ad breaks and metadata
+
+A text track handle never crosses the boundary. Each call takes the position of the track, acquires the C handle
+and releases it before it returns, so no Java object can leak one.
+
+Styled cues cross as primitive arrays for the fixed fields of `lux_styled_cue` and `lux_styled_run`, and as one byte
+array with the strings in the order the C API defines. `LuxCueCodec` writes and reads that array, including the
+length of each class name in the byte order of the device.
+
 ## Errors
 
 A status other than `LUX_STATUS_OK` becomes `cat.lux.core.LuxException`, which carries the numeric status and the
@@ -64,6 +76,11 @@ thread). Playback errors arrive as `LuxErrorEvent`s and through `LuxPlayer.error
 `LuxPlayerError.code` is the media error code of HTML's `MediaError`: aborted, network, decode or source not
 supported. `detail` is the catalogue code, read from the `LUX-` number that starts the message, and `rawCode` is the
 number that the C API reports.
+
+The four media error codes and their names are listed in
+[`media_error_codes.txt`](../../test/fixtures/media_error_codes.txt). A C++ test compares the list with the player's
+`MediaErrorCode`, a JVM test compares it with `LuxMediaErrorCode`, and a compile-time check in the C API keeps the
+number it reports equal to the C++ one. A code that changes on one side only fails CI.
 
 `cat.lux.ErrorCode` is generated from `errors/catalogue.toml`, like the C header. The instrumented tests compare
 the native list of `LUX_ERROR_*` codes with the Kotlin enumeration, so a catalogue entry missing from either side
@@ -82,6 +99,5 @@ test-only and are not packaged into the AAR.
 
 ## Not bound yet
 
-Part of #182 is still open. The C ABI functions for audio and video tracks, text tracks and cues, ad breaks and
-restrictions, timed metadata, the UI's theme sections, colour gamut and ad event reports, and captions have no JNI
-binding. The `Surface` reaches the [Android port](android-port.md) through `LuxPlayer.setVideoSurface`.
+Part of #182 is still open. The host HTTP transport callbacks and the UI's theme sections have no JNI binding.
+The `Surface` reaches the [Android port](android-port.md) through `LuxPlayer.setVideoSurface`.

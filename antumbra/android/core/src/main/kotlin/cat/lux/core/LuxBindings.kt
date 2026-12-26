@@ -2,7 +2,7 @@ package cat.lux.core
 
 import android.view.Surface
 
-internal interface LuxBindings {
+internal interface LuxBindings : LuxMediaBindings {
     fun create(listener: Runnable, headless: Boolean): Long
     fun destroy(handle: Long)
     fun getSource(handle: Long): ByteArray
@@ -57,7 +57,7 @@ internal interface LuxBindings {
     fun settingsResetUser(handle: Long, key: ByteArray)
 }
 
-internal object NativeBindings : LuxBindings {
+internal object NativeBindings : LuxBindings, LuxMediaBindings by NativeMediaBindings {
     override fun create(listener: Runnable, headless: Boolean): Long = LuxNative.create(listener, headless)
 
     override fun destroy(handle: Long) = LuxNative.destroy(handle)

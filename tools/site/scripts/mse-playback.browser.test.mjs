@@ -6,7 +6,8 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 import {
-  browserTypes, checkDashSeekEvidence, chromium, createFixtureServer, fixtures, repositoryRoot, skip, skipWebBrowser,
+  browserTypes, checkDashSeekEvidence, chromium, createFixtureServer, firefox, fixtures, repositoryRoot, skip,
+  skipWebBrowser, webkit,
 }
   from "./mse-browser-fixture.mjs";
 
@@ -31,6 +32,14 @@ for (const [path, fixture] of Object.entries(fixtures)) {
       context.diagnostic(JSON.stringify(copies));
     });
   }
+}
+
+for (const browserType of [firefox, webkit]) {
+  test(`${browserType.name()} plays VP9 and Opus in WebM through MediaSource`, {
+    skip: skipWebBrowser(browserType), timeout: 60000,
+  }, async () => {
+    await playFixture("/clip.webm", fixtures["/clip.webm"], browserType);
+  });
 }
 
 const heldMarginSeconds = 0.5;
@@ -543,13 +552,13 @@ async function rejectFixture(path) {
   }
 }
 
-async function playFixture(path, fixture) {
+async function playFixture(path, fixture, browserType = chromium) {
   const { server, requests, origin } = await createFixtureServer();
   let browser;
   try {
-    browser = await chromium.launch({
+    browser = await browserType.launch({
       headless: true,
-      args: ["--autoplay-policy=no-user-gesture-required"],
+      args: browserType === chromium ? ["--autoplay-policy=no-user-gesture-required"] : [],
     });
     const page = await browser.newPage();
     const failures = [];
@@ -585,6 +594,15 @@ async function playFixture(path, fixture) {
           pendingCopies.push(bytes);
         }
         return bytes;
+      };
+      const decode = TextDecoder.prototype.decode;
+      TextDecoder.prototype.decode = function (input, ...rest) {
+        const text = pendingCopies.indexOf(input);
+        if (text !== -1) {
+          pendingCopies.splice(text, 1);
+          copies.heapCopies--;
+        }
+        return decode.call(this, input, ...rest);
       };
       const outputs = module.LuxMediaOutputs;
       const append = outputs.append;

@@ -216,7 +216,7 @@ Decoded events may therefore arrive on any thread, as the contract allows.
 - **Configuration change.** `StreamInfo` carried by `EncodedSample::config_change` is accepted in place when the codec is
   unchanged and the configuration is unchanged, or when it is H.264 or HEVC, whose new parameter sets are passed as
   `NEW_EXTRADATA` side data. A different codec, or a new AAC, Opus or FLAC configuration, makes the write return
-  `kUnimplemented`, and the chain recreates the decoder.
+  `kUnimplemented`, and the chain [drains and replaces the decoder](decoder-chain.md#configuration-changes).
 - **Errors.** A corrupt sample is a `PortError` with `kDataLoss`, category `kDecode` and hint `kTransient`, and the decoder
   goes on with the next sample. A frame that FFmpeg flags as corrupt is dropped and reported the same way. A pixel or
   sample format that the frame descriptors cannot hold is `kUnimplemented` with category `kCapability` and hint `kFatal`.
@@ -228,7 +228,8 @@ Decoded events may therefore arrive on any thread, as the contract allows.
 
 `StreamInfo::codec_config` holds the record that the container carries, and `FfmpegExtradata` turns it into what
 libavcodec expects. H.264, HEVC and AAC pass `avcC`, `hvcC` and `AudioSpecificConfig` unchanged. Annex B NAL units are converted to the declared length-prefixed form when codec configuration is present or retained by the decoder; otherwise they pass through as Annex B. ADTS AAC headers are removed before decode. Vorbis and Theora pass their validated Matroska Xiph-laced headers unchanged. Opus accepts an `OpusHead`or a `dOps` payload, which `umbra::codec::ParseDOps` validates and the port rewrites as an `OpusHead`. FLAC accepts a
-34-byte STREAMINFO or a `dfLa` payload, validated by `umbra::codec`. VP8, VP9, AC-3, E-AC-3 and MP3 need none. Annex B H.264 and
+34-byte STREAMINFO, a `dfLa` payload or the `fLaC` header that Matroska carries, validated by `umbra::codec`, and
+passes the STREAMINFO block on. VP8, VP9, AC-3, E-AC-3 and MP3 need none. Annex B H.264 and
 HEVC need no configuration at all.
 
 ### Frame formats

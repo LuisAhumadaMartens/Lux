@@ -257,19 +257,18 @@ absl::StatusOr<DecodingCapability> DesktopCapabilityProvider::Evaluate(
 
 absl::StatusOr<bool> DesktopCapabilityProvider::CanChangeType(
     const StreamConfig& from, const StreamConfig& to) const {
-  const bool h264_video = from.info.codec == CodecId::kH264 &&
-                          from.info.type() == StreamType::kVideo;
-  const bool aac_audio = from.info.codec == CodecId::kAac &&
-                         from.info.type() == StreamType::kAudio &&
-                         from.info.aac_framing == to.info.aac_framing &&
-                         !from.info.codec_config.empty() &&
-                         std::ranges::equal(from.info.codec_config.span(),
-                                            to.info.codec_config.span());
-  if ((!h264_video && !aac_audio) || from.info.track_id != to.info.track_id ||
-      from.info.codec != to.info.codec || from.info.type() != to.info.type() ||
+  if (from.info.track_id != to.info.track_id ||
+      from.info.type() != to.info.type() ||
       from.encryption_scheme != to.encryption_scheme ||
       from.output_mode != OutputMode::kTexture ||
       to.output_mode != OutputMode::kTexture) {
+    return false;
+  }
+  const auto* from_audio = std::get_if<AudioInfo>(&from.info.format);
+  const auto* to_audio = std::get_if<AudioInfo>(&to.info.format);
+  if (from_audio != nullptr && to_audio != nullptr &&
+      (from_audio->sample_rate != to_audio->sample_rate ||
+       from_audio->channel_count != to_audio->channel_count)) {
     return false;
   }
   CapabilityRequest request;

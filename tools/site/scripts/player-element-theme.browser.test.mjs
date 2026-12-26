@@ -1,0 +1,536 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { extname, resolve, sep } from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { decodePng } from "./png-pixels.mjs";
+
+const playwright = process.env.LUX_PLAYWRIGHT_PATH
+  ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
+  : await import("playwright");
+
+const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
+const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
+const skip = process.env.LUX_TEST_WASM_BINDINGS !== "1" && "needs the wasm-release module; set LUX_TEST_WASM_BINDINGS=1";
+
+const types = new Map([[".mjs", "text/javascript"], [".css", "text/css"], [".svg", "image/svg+xml"], [".wasm", "application/wasm"]]);
+const routes = [["/web/", resolve(repositoryRoot, "web")], ["/engine/", bindingsDirectory]];
+const designTokens = resolve(repositoryRoot, "antumbra/generated/design-tokens.css");
+const contentSecurityPolicy = "default-src 'self'; style-src 'self'; img-src 'self'; script-src 'self' 'wasm-unsafe-eval'";
+
+const INLINE = "cat.lux.theme.inline";
+const EDGE = "cat.lux.theme.edge";
+
+let browser;
+let server;
+let origin;
+
+function page(body) {
+  return `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>theme</title>${body}</head><body><lux-player controls></lux-player></body></html>`;
+}
+
+before(async () => {
+  if (skip) {
+    return;
+  }
+  server = createServer(async (request, response) => {
+    const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    if (path === "/" || path === "/strict") {
+      const headers = { "content-type": "text/html" };
+      if (path === "/strict") {
+        headers["content-security-policy"] = contentSecurityPolicy;
+      }
+      response.writeHead(200, headers).end(page("<link rel=\"icon\" href=\"/web/generated/icons/play.svg\">"));
+      return;
+    }
+    if (path === "/design-tokens.css") {
+      response.writeHead(200, { "content-type": "text/css" }).end(await readFile(designTokens));
+      return;
+    }
+    for (const [prefix, target] of routes) {
+      if (path.startsWith(prefix)) {
+        const file = resolve(target, path.slice(prefix.length));
+        if (!file.startsWith(target + sep)) {
+          break;
+        }
+        try {
+          const body = await readFile(file);
+          response.writeHead(200, { "content-type": types.get(extname(file)) ?? "application/octet-stream" }).end(body);
+          return;
+        } catch {
+          break;
+        }
+      }
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise((resolveListen, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolveListen);
+  });
+  origin = `http://127.0.0.1:${server.address().port}`;
+  browser = await playwright.chromium.launch();
+});
+
+after(async () => {
+  try {
+    await browser?.close();
+  } finally {
+    server?.close();
+  }
+});
+
+async function withPlayer(options, body) {
+  const { path = "/", settings = {}, context: contextOptions = {}, emulate = null, attributes = {} } = options;
+  const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 1000, height: 700 }, ...contextOptions });
+  try {
+    const tab = await context.newPage();
+    if (emulate !== null) {
+      const session = await context.newCDPSession(tab);
+      await session.send("Emulation.setEmulatedMedia", { features: emulate });
+    }
+    const problems = [];
+    tab.on("pageerror", (error) => problems.push(String(error)));
+    await tab.addInitScript(() => {
+      globalThis.violations = [];
+      document.addEventListener("securitypolicyviolation", (event) => {
+        globalThis.violations.push(`${event.violatedDirective} ${event.blockedURI}`);
+      });
+    });
+    await tab.goto(`${origin}${path}`);
+    await tab.evaluate(async ({ values, hostAttributes }) => {
+      const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
+      const { LuxPlayer } = await import("/web/lux.mjs");
+      const { default: create } = await import("/engine/lux_web_bindings.mjs");
+      const module = await create();
+      const element = document.querySelector("lux-player");
+      element.style.display = "block";
+      element.style.width = "800px";
+      element.style.height = "450px";
+      for (const [name, value] of Object.entries(hostAttributes)) {
+        element.setAttribute(name, value);
+      }
+      defineLuxPlayer();
+      const errors = [];
+      element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
+      const player = LuxPlayer.create(module, { video: element.videoElement });
+      for (const [key, value] of Object.entries(values)) {
+        player.setSetting(key, value);
+      }
+      element.player = player;
+      globalThis.fixture = { element, player, errors };
+    }, { values: settings, hostAttributes: attributes });
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".region") !== null);
+    await body(tab);
+    assert.deepEqual(await tab.evaluate(() => globalThis.fixture.errors), []);
+    assert.deepEqual(await tab.evaluate(() => globalThis.violations), []);
+    assert.deepEqual(problems, []);
+  } finally {
+    await context.close();
+  }
+}
+
+function layoutSnapshot(tab) {
+  return tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const controls = (node) => [...node.querySelectorAll("[data-control]")]
+      .filter((control) => !control.hidden)
+      .map((control) => control.dataset.control);
+    const describe = (item) => {
+      const grows = item.classList.contains("grow") ? "*" : "";
+      if (item.classList.contains("progress")) {
+        return `progress${grows}(${controls(item).join(" ")})`;
+      }
+      if (item.dataset.slot !== undefined) {
+        return `${item.dataset.slot}${grows}(${controls(item).join(" ")})`;
+      }
+      if (item.classList.contains("custom")) {
+        return "chrome";
+      }
+      if (item.dataset.control !== undefined) {
+        return item.dataset.control;
+      }
+      return `${item.getAttribute("part") ?? item.className.split(" ")[0]}${grows}`;
+    };
+    return Object.fromEntries([...shadow.querySelectorAll(".region")].map((region) => [
+      region.dataset.region,
+      [...region.querySelectorAll(":scope > .row")].map((row) => [...row.children].filter((item) => !item.hidden).map(describe)),
+    ]));
+  });
+}
+
+const layouts = [
+  {
+    name: "classic two_row",
+    settings: {},
+    expected: {
+      bottom: [
+        ["progress*(seek_bar)"],
+        ["leading(play_pause mute volume)", "time", "spacer*", "chrome", "trailing(settings fullscreen)"],
+      ],
+    },
+  },
+  {
+    name: "classic two_row_tv",
+    settings: { "ui.spatial_navigation": "on" },
+    expected: {
+      top: [["title"]],
+      bottom: [
+        ["progress*(seek_bar)"],
+        ["leading(play_pause)", "time", "spacer*", "chrome", "trailing(settings mute volume fullscreen)"],
+      ],
+    },
+  },
+  {
+    name: "inline",
+    settings: { "ui.theme.id": INLINE },
+    expected: {
+      bottom: [
+        ["leading(play_pause mute volume)", "time", "progress*(seek_bar)", "time time-secondary", "chrome",
+          "trailing(settings fullscreen)"],
+      ],
+    },
+  },
+  {
+    name: "edge",
+    settings: { "ui.theme.id": EDGE },
+    expected: {
+      bottom: [["leading(play_pause mute volume)", "spacer*", "time time-secondary", "chrome", "trailing(settings fullscreen)"]],
+      edge: [["progress*(seek_bar)"]],
+    },
+  },
+  {
+    name: "edge hybrid",
+    settings: { "ui.theme.id": EDGE, "ui.layout.mobile": "hybrid" },
+    context: { hasTouch: true, isMobile: true, viewport: { width: 900, height: 700 } },
+    expected: {
+      top: [["title", "spacer*", "top_trailing(settings volume)"]],
+      centre: [["centre(play_pause)"]],
+      bottom: [["leading()", "spacer*", "time time-secondary", "chrome", "trailing(mute fullscreen)"]],
+      edge: [["progress*(seek_bar)"]],
+    },
+  },
+];
+
+for (const layout of layouts) {
+  test(`draws the rows of the ${layout.name} layout`, { skip }, async () => {
+    await withPlayer(layout, async (tab) => {
+      assert.deepEqual(await layoutSnapshot(tab), layout.expected);
+    });
+  });
+}
+
+test("centres the centre region of the hybrid layout", { skip }, async () => {
+  await withPlayer(layouts.find((layout) => layout.name === "edge hybrid"), async (tab) => {
+    const offset = await tab.evaluate(() => {
+      const element = globalThis.fixture.element;
+      const bounds = element.getBoundingClientRect();
+      const button = element.shadowRoot.querySelector('[data-region="centre"] [data-control="play_pause"]')
+        .getBoundingClientRect();
+      return Math.abs((button.left + button.right) / 2 - (bounds.left + bounds.right) / 2);
+    });
+    assert.ok(offset < 1, `play is ${offset}px from the middle`);
+  });
+});
+
+function computedProperties(tab, names) {
+  return tab.evaluate((wanted) => {
+    const style = getComputedStyle(globalThis.fixture.element);
+    return wanted.map((name) => style.getPropertyValue(name).trim());
+  }, names);
+}
+
+test("gives the default theme the colours of the generated design tokens", { skip }, async () => {
+  const css = await readFile(designTokens, "utf8");
+  const declared = [...new Set([...css.matchAll(/(--lux-(?:color|player)-[a-z0-9-]+):/g)].map((match) => match[1]))];
+  await withPlayer({}, async (tab) => {
+    const compared = await tab.evaluate(async (names) => {
+      const element = globalThis.fixture.element;
+      const themed = getComputedStyle(element);
+      const published = names.map((name) => [name, themed.getPropertyValue(name).trim()])
+        .filter(([, value]) => value.startsWith("rgb("));
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = "/design-tokens.css";
+      const loaded = new Promise((resolveLoad) => link.addEventListener("load", resolveLoad));
+      document.head.append(link);
+      await loaded;
+      const probe = document.createElement("span");
+      document.body.append(probe);
+      const surface = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      const paint = (value) => {
+        probe.style.color = value;
+        surface.clearRect(0, 0, 1, 1);
+        surface.fillStyle = getComputedStyle(probe).color;
+        surface.fillRect(0, 0, 1, 1);
+        return [...surface.getImageData(0, 0, 1, 1).data];
+      };
+      return published.map(([name, value]) => ({ name, generated: paint(`var(${name})`), themed: paint(value) }));
+    }, declared);
+    assert.ok(compared.length > 20, `compared ${compared.length} colours`);
+    assert.ok(compared.some(({ name }) => name === "--lux-player-seekbar-played"));
+    assert.deepEqual(compared.filter(({ generated, themed }) =>
+      generated.some((channel, index) => Math.abs(channel - themed[index]) > 1)), []);
+  });
+});
+
+test("draws theme icons as SVG elements", { skip }, async () => {
+  await withPlayer({}, async (tab) => {
+    const icon = await tab.evaluate(() => {
+      const node = globalThis.fixture.element.shadowRoot.querySelector('[data-control="play_pause"] .icon');
+      return {
+        drawn: node.hasAttribute("data-drawn"),
+        namespace: node.firstElementChild?.namespaceURI,
+        paths: node.querySelectorAll("path").length,
+        width: node.firstElementChild?.getBoundingClientRect().width,
+      };
+    });
+    assert.equal(icon.drawn, true);
+    assert.equal(icon.namespace, "http://www.w3.org/2000/svg");
+    assert.ok(icon.paths > 0);
+    assert.ok(icon.width > 0);
+  });
+});
+
+test("draws a surface's decoration along the top of its region", { skip }, async () => {
+  const decorations = (tab) => tab.evaluate(() => [...globalThis.fixture.element.shadowRoot.querySelectorAll(".decoration")]
+    .map((node) => {
+      const region = node.parentElement.getBoundingClientRect();
+      const picture = node.firstElementChild.getBoundingClientRect();
+      return {
+        region: node.parentElement.dataset.region,
+        spans: Math.round(picture.width) === Math.round(region.width),
+        top: Math.round(picture.top - region.top),
+        height: Math.round(picture.height),
+      };
+    }));
+  await withPlayer({ settings: { "ui.theme.id": EDGE } }, async (tab) => {
+    assert.deepEqual(await decorations(tab), [{ region: "bottom", spans: true, top: 0, height: 4 }]);
+  });
+  await withPlayer({}, async (tab) => {
+    assert.deepEqual(await decorations(tab), []);
+  });
+});
+
+test("renders every official theme under a strict content security policy", { skip }, async () => {
+  for (const settings of [{}, { "ui.theme.id": INLINE }, { "ui.theme.id": EDGE }]) {
+    await withPlayer({ path: "/strict", settings }, async (tab) => {
+      assert.equal(await tab.evaluate(() => globalThis.fixture.element.shadowRoot.querySelector("style")), null);
+      assert.ok((await computedProperties(tab, ["--lux-color-accent-played"]))[0].startsWith("rgb("));
+    });
+  }
+});
+
+test("emits Display P3 colours only for a Display P3 screen", { skip }, async () => {
+  await withPlayer({ emulate: [{ name: "color-gamut", value: "p3" }] }, async (tab) => {
+    await tab.waitForFunction(() => getComputedStyle(globalThis.fixture.element)
+      .getPropertyValue("--lux-color-accent-played").trim().startsWith("color(display-p3 "));
+  });
+  await withPlayer({ emulate: [{ name: "color-gamut", value: "srgb" }] }, async (tab) => {
+    assert.ok((await computedProperties(tab, ["--lux-color-accent-played"]))[0].startsWith("rgb("));
+  });
+});
+
+test("lets a page style on the host outrank a theme token", { skip }, async () => {
+  await withPlayer({}, async (tab) => {
+    const accent = await tab.evaluate(() => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync("lux-player { --lux-player-seekbar-played: rgb(1, 2, 3); }");
+      document.adoptedStyleSheets = [sheet];
+      const element = globalThis.fixture.element;
+      const played = element.shadowRoot.querySelector(".played");
+      return {
+        token: getComputedStyle(element).getPropertyValue("--lux-player-seekbar-played").trim(),
+        painted: getComputedStyle(played).backgroundColor,
+      };
+    });
+    assert.deepEqual(accent, { token: "rgb(1, 2, 3)", painted: "rgb(1, 2, 3)" });
+  });
+});
+
+test("leaves the page's root tokens in charge with page-tokens", { skip }, async () => {
+  await withPlayer({ attributes: { "page-tokens": "" } }, async (tab) => {
+    const accent = await tab.evaluate(async () => {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = "/design-tokens.css";
+      const loaded = new Promise((resolveLoad) => link.addEventListener("load", resolveLoad));
+      document.head.append(link);
+      await loaded;
+      document.documentElement.style.setProperty("--lux-color-accent-played", "rgb(4, 5, 6)");
+      const element = globalThis.fixture.element;
+      const read = () => getComputedStyle(element).getPropertyValue("--lux-color-accent-played").trim();
+      const kept = read();
+      element.removeAttribute("page-tokens");
+      const themed = read();
+      return { kept, themed: themed === kept };
+    });
+    assert.deepEqual(accent, { kept: "rgb(4, 5, 6)", themed: false });
+  });
+});
+
+test("follows a scheme change on the host", { skip }, async () => {
+  await withPlayer({}, async (tab) => {
+    const [dark] = await computedProperties(tab, ["--lux-color-surface-base"]);
+    await tab.evaluate(() => globalThis.fixture.element.setAttribute("data-lux-scheme", "light"));
+    await tab.waitForFunction((before) => getComputedStyle(globalThis.fixture.element)
+      .getPropertyValue("--lux-color-surface-base").trim() !== before, dark);
+  });
+});
+
+test("goes back to the built-in structure when the player is removed", { skip }, async () => {
+  await withPlayer({ settings: { "ui.theme.id": EDGE } }, async (tab) => {
+    const state = await tab.evaluate(() => {
+      const element = globalThis.fixture.element;
+      element.player = null;
+      const shadow = element.shadowRoot;
+      return {
+        regions: shadow.querySelectorAll(".region").length,
+        bar: shadow.querySelectorAll(".controls > .bar").length,
+        accent: getComputedStyle(element).getPropertyValue("--lux-color-accent-played").trim(),
+      };
+    });
+    assert.deepEqual(state, { regions: 0, bar: 1, accent: "" });
+  });
+});
+
+const GLASS = { "ui.theme.id": EDGE, "ui.surface.glass.enabled": true };
+
+function dockState(tab) {
+  return tab.evaluate(() => {
+    const region = globalThis.fixture.element.shadowRoot.querySelector(".region[data-region=\"bottom\"]");
+    const layer = region.querySelector(":scope > .glass");
+    return {
+      glass: region.hasAttribute("data-glass"),
+      filter: layer === null ? null : getComputedStyle(layer).backdropFilter,
+      layers: layer === null ? [] : [...layer.children].map((child) => child.className),
+      background: getComputedStyle(region).backgroundColor,
+    };
+  });
+}
+
+async function assertSolidDock(tab, message) {
+  await tab.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector(".glass"));
+  const state = await dockState(tab);
+  assert.equal(state.glass, false, message);
+  assert.notEqual(state.background, "rgba(0, 0, 0, 0)", message);
+}
+
+async function assertGlassDock(tab, message) {
+  await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".glass") !== null);
+  assert.deepEqual(await dockState(tab), {
+    glass: true,
+    filter: "blur(24px) saturate(1.6)",
+    layers: ["glass-noise", "glass-tint"],
+    background: "rgba(0, 0, 0, 0)",
+  }, message);
+}
+
+async function stripeContrast(tab) {
+  const row = await tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const region = shadow.querySelector(".region[data-region=\"bottom\"]").getBoundingClientRect();
+    return { x: region.left + region.width / 4, y: region.top + 8, width: region.width / 2 };
+  });
+  const image = decodePng(await tab.screenshot({
+    scale: "css", caret: "initial", clip: { x: row.x, y: row.y, width: row.width, height: 1 },
+  }));
+  const reds = Array.from({ length: image.width }, (_, x) => image.pixel(x, 0)[0]);
+  return Math.max(...reds) - Math.min(...reds);
+}
+
+function stripeVideo(tab) {
+  return tab.evaluate(() => {
+    const canvas = globalThis.fixture.element.canvasElement;
+    canvas.hidden = false;
+    canvas.width = 800;
+    canvas.height = 450;
+    const painter = canvas.getContext("2d");
+    for (let x = 0; x < 800; x += 20) {
+      painter.fillStyle = "#fff";
+      painter.fillRect(x, 0, 10, 450);
+      painter.fillStyle = "#000";
+      painter.fillRect(x + 10, 0, 10, 450);
+    }
+  });
+}
+
+test("blurs the picture behind a glass surface", { skip }, async () => {
+  await withPlayer({ path: "/strict", settings: GLASS }, async (tab) => {
+    await assertGlassDock(tab, "edge");
+    await stripeVideo(tab);
+    await tab.evaluate(() => {
+      globalThis.fixture.element.shadowRoot.querySelector(".glass-tint").style.setProperty("background-color",
+        "transparent");
+    });
+    const blurred = await stripeContrast(tab);
+    await tab.evaluate(() => {
+      globalThis.fixture.element.shadowRoot.querySelector(".glass").style.setProperty("backdrop-filter", "none");
+    });
+    const sharp = await stripeContrast(tab);
+    assert.ok(sharp > 200, `stripes behind the dock: ${sharp}`);
+    assert.ok(blurred < sharp / 4, `the backdrop filter leaves ${blurred} of ${sharp}`);
+    await tab.evaluate(() => globalThis.fixture.element.setAttribute("data-lux-contrast", "high"));
+    await assertSolidDock(tab, "high contrast");
+    assert.equal(await stripeContrast(tab), 0);
+  });
+});
+
+test("draws no glass for a theme without a glass surface or with page tokens", { skip }, async () => {
+  const layers = (tab) => tab.evaluate(() => globalThis.fixture.element.shadowRoot.querySelectorAll(".glass").length);
+  await withPlayer({ settings: { "ui.surface.glass.enabled": true } }, async (tab) => {
+    assert.equal(await layers(tab), 0);
+  });
+  await withPlayer({ settings: GLASS, attributes: { "page-tokens": "" } }, async (tab) => {
+    assert.equal(await layers(tab), 0);
+  });
+});
+
+test("follows a change of the glass setting at the next update", { skip }, async () => {
+  await withPlayer({ settings: GLASS }, async (tab) => {
+    await assertGlassDock(tab, "before");
+    await tab.evaluate(() => {
+      globalThis.fixture.player.setSetting("ui.surface.glass.enabled", false);
+      globalThis.fixture.element.setAttribute("poster", "");
+    });
+    await assertSolidDock(tab, "turned off");
+  });
+});
+
+test("keeps glass solid while the setting or the low-memory profile asks", { skip }, async () => {
+  for (const settings of [{ "ui.surface.glass.enabled": false }, { "perf.profile": "low_memory" }]) {
+    await withPlayer({ settings: { ...GLASS, ...settings } }, async (tab) => {
+      await assertSolidDock(tab, JSON.stringify(settings));
+    });
+  }
+});
+
+test("switches glass to solid for reduced transparency and back", { skip }, async () => {
+  await withPlayer({ settings: GLASS }, async (tab) => {
+    const session = await tab.context().newCDPSession(tab);
+    const transparency = (value) => session.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-transparency", value }],
+    });
+    await assertGlassDock(tab, "before");
+    await transparency("reduce");
+    await assertSolidDock(tab, "reduced");
+    await transparency("no-preference");
+    await assertGlassDock(tab, "after");
+  });
+});
+
+test("is solid from the first protected event until the next load", { skip }, async () => {
+  await withPlayer({ settings: GLASS }, async (tab) => {
+    await assertGlassDock(tab, "clear");
+    const sequence = await tab.evaluate(() => {
+      const element = globalThis.fixture.element;
+      const glass = () => element.shadowRoot.querySelectorAll(".glass").length;
+      element.videoElement.dispatchEvent(new Event("encrypted"));
+      const protectedGlass = glass();
+      element.videoElement.dispatchEvent(new Event("emptied"));
+      return [protectedGlass, glass()];
+    });
+    assert.deepEqual(sequence, [0, 1]);
+  });
+});

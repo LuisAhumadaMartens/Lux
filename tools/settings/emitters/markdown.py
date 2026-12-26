@@ -168,6 +168,9 @@ class MarkdownEmitter(Emitter):
                                   f"{code(str(setting.maximum))}"))
         if setting.format == "rgb_hex":
             rows.append(("Format", "`#RRGGBB`"))
+        if setting.format == "fill_colour":
+            rows.append(("Format", "A token reference such as `{player.video.backdrop}`, "
+                                   "or a colour in `#RRGGBB` or `#RRGGBBAA` form"))
         if setting.format in ("aspect_ratio", "optional_aspect_ratio"):
             description = "Two integers from 1 to 10000 separated by a colon"
             if setting.format == "optional_aspect_ratio":

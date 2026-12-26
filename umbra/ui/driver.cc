@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -18,6 +19,7 @@
 #include "umbra/ui/input.h"
 #include "umbra/ui/keyboard_map.h"
 #include "umbra/ui/player_menu.h"
+#include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/ui_player.h"
 #include "umbra/ui/view_model.h"
@@ -136,11 +138,13 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
     case PlayerSignal::kTimeUpdate: {
       const PlayerSample sample = player_.Sample();
       SyncRanges(sample);
+      SyncPicture(sample);
       Dispatch(EngineEvent{TimeUpdate{.position_us = sample.position_us,
                                       .anchor_us = machine_.NowMicros()}});
       break;
     }
     case PlayerSignal::kDurationChange:
+    case PlayerSignal::kResize:
     case PlayerSignal::kLiveEdgeChange:
     case PlayerSignal::kVolumeChange:
       SyncMedia(player_.Sample());
@@ -326,8 +330,33 @@ void UiDriver::SyncMedia(const PlayerSample& sample) {
     Dispatch(EngineEvent{RateChanged{.rate = sample.rate,
                                      .resample_ratio = sample.resample_ratio}});
   }
+  SyncPicture(sample);
   SyncRanges(sample);
 }
+
+void UiDriver::SyncPicture(const PlayerSample& sample) {
+  const bool in_break = InAdBreak(machine_.State());
+  const bool left_break = sent_picture_in_break_ && !in_break;
+  const Picture& latched = machine_.State().picture;
+  const bool ad_latch_wanted = in_break && (!latched.ad || latched.ad_stale);
+  if (!sample.picture ||
+      (sent_.picture == sample.picture && !left_break && !ad_latch_wanted)) {
+    return;
+  }
+  const std::uint64_t period = sample.picture->period;
+  const bool new_period =
+      in_break ? !sent_.picture || sent_.picture->period != period
+               : sent_content_period_ != period;
+  if (!in_break) {
+    sent_content_period_ = period;
+  }
+  sent_.picture = sample.picture;
+  sent_picture_in_break_ = in_break;
+  Dispatch(EngineEvent{
+      PictureChanged{.geometry = *sample.picture, .new_period = new_period}});
+}
+
+void UiDriver::RefreshPicture() { SyncPicture(player_.Sample()); }
 
 void UiDriver::SyncRanges(const PlayerSample& sample) {
   if (!has_sent_) {

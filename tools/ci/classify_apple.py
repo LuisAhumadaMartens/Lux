@@ -13,6 +13,8 @@ APPLE_FILES = frozenset({
     "tools/settings/emitters/swift_settings.py",
 })
 APPLE_PREFIXES = (
+    "antumbra/apps/apple-sample/",
+    "test/fixtures/apple_sample/",
     "tools/apple/",
     "penumbra/apple/",
     "penumbra/http_stream/",
@@ -21,6 +23,7 @@ APPLE_PREFIXES = (
     "test/api_conformance/ad_timelines/",
     "test/api_conformance/traces/",
     "test/conformance_driver/",
+    "test/penumbra_conformance/",
     "test/umbra/player_ui/caption_golden/",
 )
 GENERATED_DIRECTORY = "antumbra/generated/"

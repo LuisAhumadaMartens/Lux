@@ -339,6 +339,7 @@ algorithms give.
 | Seek | `seeking`, the `readyState` drop above, and when data is back `timeupdate`, `seeked`, then the `readyState` rise above |
 | Fetch completed (the source ended every track) | `progress`, `suspend`, `networkState` becomes `IDLE` |
 | Metadata with a video stream | `durationchange`, `resize`, then `loadedmetadata`. Audio-only media fires no `resize` |
+| The displayed picture changes size | `resize`, when the playback position reaches the sample that announces a different display size, or when a URL player reports one |
 | Fetching, every 350 ms | `progress`, only if data arrived since the last one. The cadence stops when the fetch completes, fails or is aborted |
 | Fetching, no data for 3 s | `stalled`, once per stall. It needs an outstanding source request, or a source that has not opened yet |
 | Playing, every `timeupdate_interval_ms` | `timeupdate`, unless one is still queued. The interval is 15 to 250 ms, 250 by default |
@@ -361,25 +362,43 @@ the port. Retries, failover and rendition exclusion belong to the sources (#127)
 
 - A port error with `kTransient` is telemetry only. #50 will receive it. The one exception is a
   [refused start](#refused-starts).
-- A port error with `kRecreate`, or a failed port `Seek` or an unsupported in-band configuration change, enters the
-  ladder at step 4: the machine stops and releases the player, creates a new one with a larger ticket, and seeks to
+- A port error with `kRecreate` or a failed port `Seek` enters the ladder at step 4: the machine stops and releases the player, creates a new one with a larger ticket, and seeks to
   the last position. `readyState` drops, so `waiting` fires if the element was playing. After
   `Config::max_recreate_attempts` (default 2) recreations the error is fatal, as it is when the new player cannot
   be created. The count returns to zero only when the playhead is `Config::recreate_progress_ms` (default 1000) or
   more away from the position of the last recreation, and on `Load`. Reaching `kPresenting` does not refill it, so a
   fault that recurs at one position ends in one `error` instead of a loop
   ([seek generations](seek-generations.md)).
+- An in-band configuration change that the port refuses is not a fault (see [refused changes](#refused-changes)).
 - A fatal port error, source failure, or player creation failure sets `error`, closes the source, stops the player
   and fires `error`. A status that carries an `ErrorDetail` payload keeps it. Otherwise the machine builds a detail
   from the port error category: `kDecode` gives `kMediaCorrupt`, `kCapability` gives `kCodecUnsupported`, other
   categories give `kPlayerInternal`. A creation failure gives `kCodecUnsupported` (`kUnimplemented`,
-  `kInvalidArgument`) or `kDecoderInitializationFailed`.
+  `kInvalidArgument`) or `kDecoderInitializationFailed`. A detail built from a port status keeps the status code
+  as `port_status` and the redacted message as `port_message`.
 - Before metadata the `MediaError` code is always `MEDIA_ERR_SRC_NOT_SUPPORTED` (4) and `networkState` becomes
   `NETWORK_NO_SOURCE`, as HTML's media element failure steps say. After metadata the code is the catalogue's
   `media_error` for the detail, and `networkState` becomes `NETWORK_IDLE`.
 - Degraded source errors do not stop playback. They raise a `warning` event that carries the `ErrorDetail`, which
   is an Lux extension and not an HTML event. Recoverable errors are not application events. They are ignored
   here and will reach telemetry when #50 lands.
+
+### Refused changes
+
+A port answers `kUnimplemented` to a write whose configuration change it cannot apply, and accepts nothing from that
+write. A new player created from the opening description would be given the same change again, so the machine instead
+recreates the player with the refused configuration:
+
+1. It writes the samples that precede the change.
+2. It ends the track on the old player, which presents what it holds. Samples that arrive meanwhile are stored.
+3. When the port reports the end of that stream, or starves, the machine creates a player whose stream has the new
+   configuration and seeks it to the first sample that needs it. A player that has been given nothing of the track
+   since it was created or last sought is replaced at once. A seek, or a truncation of the track for a quality switch,
+   abandons the wait.
+
+These recreations do not count towards `Config::max_recreate_attempts`, unless the new player also refuses a change
+before it has accepted anything of the track. A `kUnimplemented` write without a configuration change is a fault and
+takes the ladder above.
 
 ### Refused starts
 

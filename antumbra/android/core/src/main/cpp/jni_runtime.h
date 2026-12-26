@@ -21,6 +21,8 @@ void ThrowStatus(JNIEnv* env, lux_status status);
 
 bool Check(JNIEnv* env, lux_status status);
 
+bool ClearPendingException(JNIEnv* env);
+
 jobject NewTrackedGlobalRef(JNIEnv* env, jobject object);
 
 void DeleteTrackedGlobalRef(JNIEnv* env, jobject object);
@@ -56,6 +58,14 @@ jbyteArray ReadSized(JNIEnv* env, Call call) {
 }
 
 bool RegisterPlayerBindings(JNIEnv* env);
+
+bool RegisterTrackBindings(JNIEnv* env);
+
+bool RegisterAdBindings(JNIEnv* env);
+
+bool RegisterAdTimeMappingBindings(JNIEnv* env);
+
+bool RegisterSignalBindings(JNIEnv* env);
 
 bool RegisterUiBindings(JNIEnv* env);
 

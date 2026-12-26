@@ -5,7 +5,7 @@ import { FrameRegistry } from "./webcodecs_decoder.mjs";
 
 function makeGl() {
   const allocations = { programs: [], textures: [] };
-  const calls = { clear: [], drawArrays: [], texImage2D: [], viewport: [] };
+  const calls = { clear: [], clearColor: [], drawArrays: [], texImage2D: [], viewport: [] };
   const gl = {
     CLAMP_TO_EDGE: 0x812f,
     COLOR_BUFFER_BIT: 0x4000,
@@ -28,7 +28,6 @@ function makeGl() {
     activeTexture() {},
     attachShader() {},
     bindTexture() {},
-    clearColor() {},
     compileShader() {},
     createProgram() {
       const program = {};
@@ -81,7 +80,10 @@ function makeHarness({ webgl = true } = {}) {
   const contexts = [];
   const context2d = {
     drawImage: (...args) => drawn2d.push(args),
-    fillRect: (...args) => filled2d.push(args),
+    clearRect() {},
+    fillRect(...args) {
+      filled2d.push([this.fillStyle, ...args]);
+    },
   };
   const canvas = new EventTarget();
   let box = { width: 320, height: 240 };
@@ -249,6 +251,82 @@ test("the 2D fallback places a picture for each fit and an unknown fit means con
   presenter.stop();
 });
 
+test("WebGL clears the letterbox to the fill colour with premultiplied alpha", () => {
+  const { calls, presenter, registry } = makeHarness();
+  const id = registry.add({});
+  assert.equal(presenter.start(), true);
+  assert.equal(presenter.draw(id, 4, 3), true);
+  assert.deepEqual(calls.clearColor.at(-1), [0, 0, 0, 1]);
+
+  presenter.setFill(0x336699ff);
+  assert.deepEqual(presenter.fill, { red: 0x33, green: 0x66, blue: 0x99, alpha: 255 });
+  assert.equal(presenter.draw(id, 4, 3), true);
+  assert.deepEqual(calls.clearColor.at(-1), [0x33 / 255, 0x66 / 255, 0x99 / 255, 1]);
+
+  presenter.setFill(0xff000080);
+  presenter.clear();
+  const [red, green, blue, alpha] = calls.clearColor.at(-1);
+  assert.ok(Math.abs(red - 128 / 255) < 1e-9);
+  assert.equal(green, 0);
+  assert.equal(blue, 0);
+  assert.equal(alpha, 1);
+  presenter.stop();
+});
+
+test("the 2D fallback fills the letterbox with the fill colour", () => {
+  const { filled2d, presenter, registry } = makeHarness({ webgl: false });
+  const id = registry.add({});
+  assert.equal(presenter.start(), true);
+  assert.equal(presenter.draw(id, 4, 3), true);
+  assert.equal(filled2d.at(-1)[0], "rgba(0, 0, 0, 1)");
+
+  presenter.setFill(0x112233ff);
+  assert.equal(presenter.draw(id, 4, 3), true);
+  assert.equal(filled2d.at(-1)[0], "rgba(17, 34, 51, 1)");
+  presenter.stop();
+});
+
+test("a backdrop canvas clears the letterbox to transparent and repaints as soon as the backdrop changes", () => {
+  const { calls, canvas, presenter, registry } = makeHarness();
+  const attributes = new Set();
+  canvas.hasAttribute = (name) => attributes.has(name);
+  const id = registry.add({});
+  assert.equal(presenter.start(), true);
+  presenter.setFill(0x336699ff);
+  assert.equal(presenter.draw(id, 4, 3), true);
+  const draws = calls.drawArrays.length;
+  const uploads = calls.texImage2D.length;
+  attributes.add("data-lux-backdrop");
+  canvas.dispatchEvent(new Event("luxbackdropchange"));
+  assert.deepEqual(calls.clearColor.at(-1), [0, 0, 0, 0]);
+  assert.equal(calls.drawArrays.length, draws + 1);
+  assert.equal(calls.texImage2D.length, uploads);
+  attributes.delete("data-lux-backdrop");
+  canvas.dispatchEvent(new Event("luxbackdropchange"));
+  assert.deepEqual(calls.clearColor.at(-1), [0x33 / 255, 0x66 / 255, 0x99 / 255, 1]);
+  presenter.clear();
+  canvas.dispatchEvent(new Event("luxbackdropchange"));
+  assert.equal(calls.drawArrays.length, draws + 2);
+  presenter.stop();
+});
+
+test("drawn frames are announced only while the canvas asks for them", () => {
+  const { canvas, presenter, registry } = makeHarness();
+  const attributes = new Set();
+  canvas.hasAttribute = (name) => attributes.has(name);
+  const announced = [];
+  canvas.addEventListener("luxframedrawn", (event) => announced.push(event.detail));
+  const frame = {};
+  const id = registry.add(frame);
+  assert.equal(presenter.start(), true);
+  assert.equal(presenter.draw(id, 4, 3), true);
+  assert.equal(announced.length, 0);
+  attributes.add("data-lux-frames");
+  assert.equal(presenter.draw(id, 4, 3), true);
+  assert.deepEqual(announced, [{ frame, displayWidth: 4, displayHeight: 3 }]);
+  presenter.stop();
+});
+
 test("the frame loop reports the median of the last eight intervals and cancels on stop", () => {
   const { pending, presenter, step, ticks } = makeHarness();
   assert.equal(presenter.start(), true);
@@ -285,7 +363,7 @@ test("the 2D fallback fits the frame to the resized backing store in device pixe
   assert.equal(presenter.draw(id, 4, 3), true);
   assert.deepEqual([canvas.width, canvas.height], [320, 180]);
   assert.deepEqual(drawn2d.at(-1), [frame, 40, 0, 240, 180]);
-  assert.deepEqual(filled2d.at(-1), [0, 0, 320, 180]);
+  assert.deepEqual(filled2d.at(-1).slice(1), [0, 0, 320, 180]);
 
   harness.setDevicePixelRatio(1);
   assert.deepEqual(presenter.displayBox(), { width: 160, height: 90 });
@@ -294,7 +372,7 @@ test("the 2D fallback fits the frame to the resized backing store in device pixe
   assert.deepEqual(drawn2d.at(-1), [frame, 20, 0, 120, 90]);
 
   presenter.clear();
-  assert.deepEqual(filled2d.at(-1), [0, 0, 160, 90]);
+  assert.deepEqual(filled2d.at(-1).slice(1), [0, 0, 160, 90]);
   assert.equal(drawn2d.length, 2);
   presenter.stop();
 });

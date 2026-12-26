@@ -14,6 +14,9 @@
 #include <vector>
 
 #include "absl/time/time.h"
+#include "penumbra/interface/crypto_provider.h"
+#include "penumbra/interface/port.h"
+#include "umbra/pipeline/picture_info.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
@@ -26,6 +29,7 @@
 #include "umbra/player/tracks.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
+#include "umbra/ui/sizing.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/ui_player.h"
 
@@ -57,6 +61,33 @@ ui::AdKeyboardShortcuts ToAdShortcuts(
   return ui::AdKeyboardShortcuts::kMediaKeysOnly;
 }
 
+ui::SizingConfig SizingFromSettings(const settings::Snapshot& snapshot) {
+  ui::SizingConfig size;
+  size.mode =
+      snapshot.Get(settings::kUiSizeMode) == settings::UiSizeMode::kDynamic
+          ? ui::SizeMode::kDynamic
+          : ui::SizeMode::kFixed;
+  size.aspect_ratio =
+      ui::ParseAspectRatio(snapshot.Get(settings::kUiSizeAspectRatio))
+          .value_or(ui::AspectRatio{});
+  size.min_aspect_ratio = ui::ParseAspectRatio(
+      snapshot.Get(settings::kUiSizeDynamicMinAspectRatio));
+  size.max_aspect_ratio = ui::ParseAspectRatio(
+      snapshot.Get(settings::kUiSizeDynamicMaxAspectRatio));
+  size.follow_ads = snapshot.Get(settings::kUiSizeDynamicFollowAds);
+  return size;
+}
+
+absl::Duration SeekStepFor(const settings::Snapshot& snapshot,
+                           ui::Layout layout) {
+  const bool television =
+      layout == ui::Layout::kTv &&
+      (snapshot.IsOverridden(settings::kUiTvSeekStepMs.Index()) ||
+       !snapshot.IsOverridden(settings::kUiControlsSeekStepMs.Index()));
+  return snapshot.Get(television ? settings::kUiTvSeekStepMs
+                                 : settings::kUiControlsSeekStepMs);
+}
+
 ui::VideoFit ToVideoFit(settings::UiVideoFit value) {
   switch (value) {
     case settings::UiVideoFit::kContain:
@@ -67,6 +98,12 @@ ui::VideoFit ToVideoFit(settings::UiVideoFit value) {
       return ui::VideoFit::kStretch;
   }
   return ui::VideoFit::kContain;
+}
+
+ui::VideoFillMode ToVideoFillMode(settings::UiVideoFillMode value) {
+  return value == settings::UiVideoFillMode::kAmbient
+             ? ui::VideoFillMode::kAmbient
+             : ui::VideoFillMode::kSolid;
 }
 
 ui::TimeMode ToTimeMode(settings::UiTimeMode value) {
@@ -200,7 +237,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.auto_hide_ms =
       absl::ToInt64Milliseconds(snapshot.Get(settings::kUiControlsAutoHideMs));
   config.seek_step_ms =
-      absl::ToInt64Milliseconds(snapshot.Get(settings::kUiControlsSeekStepMs));
+      absl::ToInt64Milliseconds(SeekStepFor(snapshot, layout));
   config.volume_step = snapshot.Get(settings::kUiControlsVolumeStep);
   config.spinner_delay_ms =
       absl::ToInt64Milliseconds(snapshot.Get(settings::kUiSpinnerDelayMs));
@@ -211,6 +248,9 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.hidden_controls = snapshot.Get(settings::kUiControlsHidden);
   config.control_order = snapshot.Get(settings::kUiControlsOrder);
   config.video_fit = ToVideoFit(snapshot.Get(settings::kUiVideoFit));
+  config.video_fill_mode =
+      ToVideoFillMode(snapshot.Get(settings::kUiVideoFillMode));
+  config.video_fill_color = snapshot.Get(settings::kUiVideoFillColor);
   config.progress_rest =
       ToProgressRest(snapshot.Get(settings::kUiProgressRest));
   config.progress_wake =
@@ -237,6 +277,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.ads_show_pod_position = snapshot.Get(settings::kAdsUiShowPodPosition);
   config.ads_keyboard_shortcuts =
       ToAdShortcuts(snapshot.Get(settings::kAdsUiKeyboardShortcutsDuringAds));
+  config.size = SizingFromSettings(snapshot);
   config.default_seek_mode = snapshot.Get(settings::kPlaybackSeekDefaultMode) ==
                                      settings::PlaybackSeekDefaultMode::kFast
                                  ? ui::DefaultSeekMode::kFast
@@ -288,6 +329,28 @@ player::Subscription WatchUiConfig(player::Player& player, ui::Layout layout,
       });
 }
 
+bool IsThemeSelectionSetting(std::string_view key) {
+  return key == "ui.theme.id" || key == "ui.theme.options" ||
+         key == "ui.theme.signature";
+}
+
+player::Subscription WatchThemeSelection(player::Player& player,
+                                         std::function<void()> changed) {
+  return player::internal::PlayerAccess::AddSettingsListener(
+      player, [changed = std::move(changed)](std::string_view key) {
+        if (IsThemeSelectionSetting(key)) {
+          changed();
+        }
+      });
+}
+
+std::shared_ptr<penumbra::CryptoProvider> ThemeCryptoProvider(
+    player::Player& player) {
+  const std::shared_ptr<penumbra::Port> port =
+      player::internal::PlayerAccess::GetPort(player);
+  return port == nullptr ? nullptr : port->GetCryptoProvider();
+}
+
 PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {
   Forward<player::LoadStartEvent>(ui::PlayerSignal::kLoadStart);
   Forward<player::EmptiedEvent>(ui::PlayerSignal::kEmptied);
@@ -303,6 +366,7 @@ PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {
   Forward<player::VolumeChangeEvent>(ui::PlayerSignal::kVolumeChange);
   Forward<player::RateChangeEvent>(ui::PlayerSignal::kRateChange);
   Forward<player::LiveEdgeChangeEvent>(ui::PlayerSignal::kLiveEdgeChange);
+  Forward<player::ResizeEvent>(ui::PlayerSignal::kResize);
   Forward<player::EndedEvent>(ui::PlayerSignal::kEnded);
   Forward<player::ErrorEvent>(ui::PlayerSignal::kError);
   Forward<player::AudioTrackAddEvent>(ui::PlayerSignal::kTracksChanged);
@@ -438,6 +502,16 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
   sample.rate = player_.playback_rate();
   if (const std::optional<player::MediaError> error = player_.error()) {
     sample.error = error->detail().code;
+  }
+  if (const std::optional<pipeline::PictureInfo> picture =
+          player::internal::PlayerAccess::Picture(player_)) {
+    sample.picture =
+        ui::PictureGeometry{.display_width = picture->display_width,
+                            .display_height = picture->display_height,
+                            .sar_width = 1,
+                            .sar_height = 1,
+                            .rotation_degrees = 0,
+                            .period = picture->period};
   }
   return sample;
 }

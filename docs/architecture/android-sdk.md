@@ -16,12 +16,16 @@ dispatcher, because they move to the player's looper themselves.
 |--------|------|---------|
 | `playbackState` | `StateFlow<LuxPlaybackState>` | Source, paused, ended, seeking, ready and network state, autoplay, loop, muted, volume, rate and error |
 | `timeline` | `StateFlow<LuxTimeline>` | Current time, duration, buffered and seekable ranges |
+| `tracks` | `StateFlow<LuxTrackList>` | The audio, video and text tracks |
 | `events` | `SharedFlow<LuxQueueEntry.Event>` | Media events in order, each with its detail text |
 
-Both state flows are refreshed after a change made through the player and before each event is published. They
-hold the latest state, so a collector of `events` that runs late can read a later one. Position follows the
-`timeupdate` cadence. `events` has no replay and drops nothing for a slow collector, whose entries wait in memory.
-As in HTML, a new source or `load()` discards the events that Lux has not yet delivered. After `close()` the state flows keep their last values.
+`playbackState` and `timeline` are refreshed after a change made through the player and before each event is
+published. `tracks` is read again after a new source, `load()`, a track selection, a change of a text track's mode
+or a track added through the player, and before a track event, `emptied` or `loadedmetadata` is published. The
+state flows hold the latest state, so a collector of `events` that runs late can read a later one. Position follows
+the `timeupdate` cadence. `events` has no replay and drops nothing for a slow collector, whose entries wait in
+memory. As in HTML, a new source or `load()` discards the events that Lux has not yet delivered. After `close()`
+the state flows keep their last values.
 
 Java callers, and Kotlin callers that do not use coroutines, set `LuxPlayer.listener` instead.
 
@@ -35,10 +39,40 @@ Errors have the shape that [the JNI bindings](android-jni.md) describe.
   `play()` result otherwise. `close()` cancels it. The request identifiers from 2^62 up belong to this call, and
   `play(requestId)` rejects them.
 
+## Tracks and cues
+
+Collect `tracks` to follow the track lists. `audioTracks`, `videoTracks` and `textTracks` return snapshots, so
+read them again after the matching track event.
+`selectAudioTrack`, `selectVideoTrack` and `clearVideoTrackSelection` return whether the request was accepted.
+
+A text track is addressed by its position in `textTracks`, which `addTextTrack` and `addTextTrackFromUrl` return.
+The positions change when a new source replaces the tracks. `setTextTrackMode`, `activeCues`, `cues`, `addCue`,
+`addBitmapCue` and `removeCue` take that position. A `LuxTextCue` or `LuxBitmapCue` without an `id` receives one,
+and `addCue` and `addBitmapCue` return `null` when the track rejects the cue. `cues` lists styled cues only.
+`addTextTrackFromUrl` throws with `LuxStatus.Unsupported` while the port has no HTTP transport.
+
+## Ad breaks, timed metadata and captions
+
+The `set…AdBreaks` calls, `reportClientSideAdBreak`, `endClientSideAdBreak`, `adBreaks`, `currentAdBreak`,
+`canSkipAdBreak` and `skipAdBreak` mirror the C API. `currentAdBreakTime` is `NaN` outside a break.
+
+`setAdTimeMapping` installs a `LuxAdTimeMapping` for a provider, such as server-side insertion, that alone knows how
+stream time relates to content time. `null` removes it. Lux calls the mapping on the thread of the player, during its
+own calls, and often: each method must answer at once and must not call back into the player. An exception from a
+method is logged and cleared. A time that could not be converted is `NaN`, so `contentTime` is `NaN` and
+`seekToContentTime` returns `false`. The identifier of a break may hold at most 256 bytes of UTF-8, and a longer one
+counts as no break.
+
+`adRestrictions` and `timedMetadata` are cold flows. Lux records these items only while at least one collector is
+active, and both flows complete when the player closes.
+
+`takeCaptionFrame()` returns the caption frame as JSON when it changed since the last call, and `null` otherwise.
+
 ## Lifecycle
 
 `LuxLifecycleObserver` is optional. Add it to a `LifecycleOwner` to pause at `onStop`, subject to
-`playback.lifecycle.pause_on_stop` (default true), and to close the player at `onDestroy`. A rotation destroys an
+`playback.lifecycle.pause_on_stop` (default true) and `playback.background.enabled` (default false), and to close
+the player at `onDestroy`. A rotation destroys an
 activity, so keep a player that must survive it in a `ViewModel` and leave the observer out. `LuxPlayer` is also
 `AutoCloseable`.
 
@@ -46,6 +80,11 @@ activity, so keep a player that must survive it in a `ViewModel` and leave the o
 
 `setVideoSurface` gives the player the `Surface` that it draws into, and `null` takes it away. It may be called
 before or after a source is set. The [Android port](android-port.md) says what the port does with it.
+
+## System media integration
+
+The media session, audio focus and picture-in-picture are in the optional `:session` module; see
+[Android system media integration](android-media-session.md).
 
 ## Settings
 
@@ -57,7 +96,7 @@ typed `LuxSettingKey` for every Android and Google TV key. Enumerated settings h
 
 `LuxUi(player, layout, rightToLeft)` attaches the [headless UI state machine](ui.md) to a player through the C ABI
 of the [UI projection](ui-projection.md). It is the Android counterpart of the web `LuxUi` class: a renderer, such as
-the Compose one that `:compose` will hold, draws what it publishes and sends intents back. It decides no behaviour.
+[the Compose one](android-compose.md), draws what it publishes and sends intents back. It decides no behaviour.
 
 | Member | Content |
 |--------|---------|
@@ -66,6 +105,8 @@ the Compose one that `:compose` will hold, draws what it publishes and sends int
 | `effects`, `listener` | Host effects, such as a fullscreen request or a custom control activation, in order |
 | `notifyPresentation(mode)` | The presentation mode that the platform reached |
 | `registerControl`, `updateControl` | Application controls |
+| `reportContexts`, `reportGamut` | The colour scheme, contrast, density, motion, dynamic range and gamut of the host, for the theme |
+| `reportAdEvent` | What a provider that the host runs observed, so that the machine enters and leaves ad mode |
 | `nowUs()` and `LuxUiSeekBar.positionUsAt(nowUs)` | The playhead between frames, on the machine's clock |
 
 A `LuxUi` follows the thread rule of its player. It takes a new frame after each of its own calls and each time the
@@ -75,7 +116,11 @@ one `LuxUi`. `close()` detaches it and the player keeps playing; closing the pla
 
 A `SharedFlow` does not replay, so set `listener` or collect `effects` before the first intent that can raise one.
 
-The theme sections, the colour gamut report and the ad events of a host-run provider are not bound yet.
+`reportAdEvent` takes the vocabulary of
+[ADR-0077](../adr/0077-report-provider-ad-events-to-the-ui-over-the-c-abi.md). `podPosition` starts at zero, and a
+time that is negative or `NaN` is unknown. The skip, pause and resume requests come back as effects.
+
+The theme sections of the view model are not decoded yet.
 
 [`LuxUiGoldenTest`](../../antumbra/android/core/src/test/kotlin/cat/lux/core/LuxUiGoldenTest.kt) decodes every
 [shared state-machine vector](../../test/umbra/ui/golden) and writes it back, so a member that the decoder drops or
@@ -101,6 +146,18 @@ The dump is built with the task classes of JetBrains' binary compatibility valid
 its plugin creates no tasks with the Kotlin support built into Android Gradle Plugin 9. The generated
 `cat.lux.settings` package is left out: the schema's alias and removal rules already govern settings keys, and each
 new setting would otherwise change the dump.
+
+## API coverage
+
+[Kotlin binding coverage](../api/kotlin/bindings-coverage.md) records how each public player declaration, event,
+type and C ABI function is reached from Kotlin, or why it is not. `tools/android/kotlin_coverage.py` generates it
+and checks it against the C++ headers, the JNI sources and the recorded public API. The `kotlin_bindings_coverage_test`
+CTest and the Android tooling tests fail when something new is neither bound nor excluded, when a named Kotlin member
+is missing, or when the report is out of date. After adding the binding or the exclusion, regenerate the report:
+
+```sh
+python3 tools/android/kotlin_coverage.py --output
+```
 
 ## Tests
 

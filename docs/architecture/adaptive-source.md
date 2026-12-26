@@ -20,11 +20,26 @@ budgets and keeps delivery ordered. Its default load policy uses the supplied
 buffer forward goal and audio/video byte limits; an embedder may supply a
 `LoadPolicy` that also accounts for current port budgets and buffered samples.
 When a DASH manifest declares no base URL, relative segment references use the
-manifest URL, including when recovery is enabled. Static DASH manifests resolve
-relative base URLs against the manifest URL before constructing segment indexes.
-Dynamic manifests retain their existing relative URL identities across refreshes
-and redirects. Resolving their base URLs and alternative-base recovery remain
-follow-up work.
+manifest URL, including when recovery is enabled. Static and dynamic manifests
+resolve relative base URLs against the URL the MPD was fetched from, after
+redirects. When the base URL is absolute, segment indexes keep the references
+relative to it and the fetcher resolves them for each request. A refresh that
+moves the base URL, for example through a redirect, therefore keeps the identity
+of every segment, and later requests use the new location.
+
+The same holds for byte ranges of the base URL itself, written as the reference
+`#`. The fetcher, the DASH index resolver and the side-loaded text loader resolve
+it to the current base URL without a fragment, so failover moves SegmentBase
+index and media requests and range-only SegmentList requests. The demuxer is
+given the resolved URL, which keeps container detection by file extension. An
+index resolved from a sidx or WebM Cues keeps the reference, so a cached index
+is not tied to the server that served it.
+
+Recovery names each DASH source after its `BaseURL` text as the MPD declares it,
+resolved through the hierarchy but not against the manifest URL. An excluded
+base URL stays excluded when a refresh moves it, and the stream stays on the
+base URL it failed over to. If a refresh declares different base URLs, the
+ladder forgets the old ones and uses the first new one.
 Static presentations report their declared duration. Dynamic presentations
 report an infinite duration.
 
@@ -144,15 +159,26 @@ For a dynamic presentation, the source publishes a [live timeline](live-timeline
 window changes, through `SampleSink::OnLiveTimelineChanged`. The playback state machine derives the seekable range
 from the latest one and clamps seeks against it, so a sliding window stays seekable and expired positions are no
 longer offered. Playlist timelines start at
-zero, but the timestamps inside live segments are arbitrary. The source measures the offset between the first demuxed
+zero, but the timestamps inside segments are arbitrary. The source measures the offset between the first demuxed
 sample and the start of its segment once, applies it to every selected stream, and so places samples on the playlist
-timeline that the seekable range describes. Static HLS keeps its container timestamps.
+timeline, which the seekable range of a live stream and the duration of a static one describe.
 
 The source holds one demuxer per selected stream. MPEG-TS segments use the TS
-demuxer, ISO-BMFF initialisation and media segments use the MP4 demuxer, and
-packed AAC, MP3, AC-3 and E-AC-3 segments use the packed-audio demuxers. The
-extension chooses the demuxer, case-insensitively, and the content is probed
-after any ID3 tags when the extension is unknown.
+demuxer, ISO-BMFF initialisation and media segments use the MP4 demuxer, WebM
+segments use the [Matroska demuxer](matroska-demuxer.md), and packed AAC, MP3,
+AC-3 and E-AC-3 segments use the packed-audio demuxers. An initialisation
+segment or a segment that starts with an EBML header selects the Matroska
+demuxer. Otherwise the extension chooses the demuxer, case-insensitively, and
+the content is probed after any ID3 tags when the extension is unknown.
+
+A DASH period or a track switch can change the container of a stream, for
+example from fMP4 to WebM. When a new initialisation segment is in the other
+container, the source replaces the demuxer and announces the new streams as a
+configuration change.
+
+A DASH `SegmentBase` index is a `sidx` box or, for WebM, a `Cues` element.
+[Segment fetching](segment-fetching.md#webm-indexes) describes what a WebM
+index needs.
 
 An HLS media playlist has no way to say that it carries only audio, so every
 variant and every standalone playlist is a video track. When the segments of
@@ -260,9 +286,20 @@ load policy sets its own window.
 
 Sample timestamps use the selected track's timeline mapping. The active period,
 which scopes automatic rendition selection, follows the video stream. Recovery
-alternatives and manual audio selection use the period that owns the stream in
-question, so an audio failure never picks an alternative from the period that
-video is still playing.
+alternatives use the period that owns the stream in question, so an audio
+failure never picks an alternative from the period that video is still playing.
+
+The published track list belongs to one period, and a stream can be in another:
+ahead of it while the other stream catches up, or behind it after a track
+restart returns it. A manual selection then looks the identifier up in the
+listed period first. The stream takes that track's counterpart in its own
+period, matched as at a period transition, and a restart or transition that
+reaches the listed period again uses the chosen track itself. A later period
+that lacks the chosen language or representation therefore plays its usual
+fallback. An identifier that the listed period does not have is looked up in the
+period that owns the stream. While a stream is away from the listed period, the
+selected track identifier and the `enabled` and `selected` flags keep naming the
+listed track that the stream left or that was chosen.
 
 The end-of-stream notification is withheld until no later period carries the
 stream. A dynamic presentation withholds it until a refresh supplies the next
@@ -321,34 +358,35 @@ An HLS stream may reset its media timestamps at `EXT-X-DISCONTINUITY`, and the
 two sides of the tag may use unrelated timestamp bases. The source keeps the
 discontinuity sequence of the first segment that it fetches, from either kind,
 as the anchor.
-Segments of the anchor sequence keep the container timestamps, and the first
-sample of the first such segment records its offset from the segment start (the
-skew, for example the 1.4 s that FFmpeg's MPEG-TS muxer adds). The first sample
-of the first segment of any other sequence is placed at the segment start plus
-that skew, using the DTS when it is present. The resulting shift is remembered
-for the sequence, so later segments of the same sequence, and segments fetched
-again after a seek, use it unchanged. Timed metadata and text samples use the
-shift but never establish it. DASH presentations are not rebased, because
-their period timeline mapping already does this.
+Every HLS presentation timeline starts at zero, whatever the first container timestamp is, as the duration and the
+segment lookup do. The first sample of the first segment of the anchor sequence is placed at the start of that
+segment, using the DTS when it is present, and the resulting shift also removes the fixed offset that a packager adds
+(the 1.4 s of FFmpeg's MPEG-TS muxer, for example). The first sample of the first segment of any other sequence is
+placed at the start of its segment in the same way. The shift is remembered for the sequence, so later segments of
+the same sequence, and segments fetched again after a seek, use it unchanged. Timed metadata and text samples use the
+shift but never establish it. Timed metadata that the demuxer delivers before the first sample of a segment whose shift
+is still unknown is held and delivered once that sample has established it. At most 64 items are held, and later ones
+are dropped. DASH presentations are not rebased, because their period timeline mapping already does this.
 
-The skew is measured on the timestamp that the container states, not on the
+The shift is measured on the timestamp that the container states, not on the
 one the demuxer delivers. The MP4 demuxer shifts every sample of a track by the
 track's edit list: an initial empty edit delays the track, and a start offset
 such as AAC priming moves it earlier (see [demuxers](demuxers.md#timestamps)).
 Those shifts are the packager's statement about how the tracks of a segment sit
 against each other, so they must survive the rebase. Measured on the delivered
 timestamp, a video track with a 21.354 ms empty edit that arrives first would
-record that delay as skew, and the shift would remove it from every track: the
+record that delay as part of the offset, and the shift would remove it from every track: the
 video would then play 21 ms early against its audio, and the same ladder
 packaged as MPEG-TS and as fMP4 would present a frame at different times. The
 source therefore asks the demuxer for the container timestamp of the sample
-(`Demuxer::ContainerTimestamp`, the delivered one by default) before it measures
-the skew or places the first sample after a discontinuity. A media
-playlist of type `VOD` keeps the container timestamps of its anchor sequence,
-but a multivariant playlist is dynamic until its media playlists are known, so
-the rule matters for VOD streams reached through one.
+(`Demuxer::ContainerTimestamp`, the delivered one by default) before it places
+the first sample of a sequence. An empty edit that every track of a segment
+carries is a different thing: it delays the whole segment and says nothing about
+the tracks' order, so it counts towards the offset that the shift removes
+(`Demuxer::SharedTrackDelay`). FFmpeg writes a stream's start offset into fMP4
+initialisation sections this way.
 
-The skew and the shifts are shared by the video and audio fetches. Whichever
+The shifts are shared by the video and audio fetches. Whichever
 kind first reaches a sequence establishes its shift, and the other kind applies
 the same one, so a packed-audio rendition, whose ID3 timestamps share the
 timeline of the video, keeps the offset that the new timestamp base gives it
@@ -384,8 +422,8 @@ Four tests join the TS fixture with a copy whose timestamps are an hour later
 (`h264_aac_rebased.ts`) across
 `EXT-X-DISCONTINUITY` and check that video decode times stay contiguous, that a
 later segment of the same sequence reuses the shift, that sequences after the
-anchor are each rebased, and that a playlist without the tag keeps the
-container timestamps. Two more tests serve a TS video with an alternate packed
+anchor are each rebased, and that a playlist without the tag does not rebase
+later segments. Two more tests serve a TS video with an alternate packed
 audio rendition: one seeks to 8 s and checks that the audio segment requested
 is the third and that both streams resume at 8 s, and one seeks past the end of
 a shorter audio rendition and checks that the audio ends, the video still
@@ -397,6 +435,9 @@ tag that is 20 ms later than its video segment. The video presentation times
 must stay on the 40 ms frame grid, every AAC frame must sit within one
 microsecond of the grid that its first frame and the 1024-sample frame duration
 define, and the audio of each segment must start exactly 20 ms after its video.
+Three tests serve WebM video segments built by the Matroska test builder: one checks every sample of a DASH
+presentation, and two change the container between periods, from fMP4 to WebM and back.
+Two more play and seek a single WebM file through its `Cues`, placed before and after the clusters.
 
 A rendition selection takes effect for the first segment requested after the
 request that is in flight when it is made, and a segment that has not yet been
@@ -421,8 +462,8 @@ the same two renditions as MPEG-TS (`test/umbra/demux/fixtures/generate_ts.sh`
 cuts each into four keyframe-aligned two-second files with the FFmpeg segment
 muxer): the media playlists have no `EXT-X-MAP`, no initialisation segment is
 requested, and the samples are compared with `ffprobe` goldens of the
-concatenated segments. A static HLS presentation keeps the container timestamps,
-so the timeline starts at the muxer's 1.4 s offset and stays contiguous across
+concatenated segments, less the muxer's 1.4 s offset: the timeline starts at
+zero and stays contiguous across
 every switch, and each switch still carries the configuration change that the
 transport stream demuxer derives from the in-band parameter sets. This is the
 Umbra half of the forced-switch acceptance criterion of issue 104. The desktop
@@ -490,6 +531,20 @@ selection of another rendition replaces the stream before that, and the stream t
 Samples that precede the first access point of a segment that does not start at one are not removed by the source. The
 sample store drops them when it splices (ADR-0053, invariant T1).
 
+### Returning to an earlier period
+
+In a presentation with several periods, a stream moves to the next period as soon as the current one has been fetched,
+so playback can still be in an earlier period when a track is switched. A window that starts before the stream's period
+moves that stream back: the source picks the track of the earlier period that matches the selected one, as it does at a
+period transition, gives it to the fetcher as a new handover and restarts it at `earliest`. The stream then advances
+through the later periods again and fetches them with the new selection. The other stream is left where it is.
+
+A period with no track of that kind, or a gap between periods, holds nothing to replace, so the restart begins at the
+next period that does.
+
+The selection itself is still resolved against the period that the stream had reached. A rendition that exists only in
+the earlier period, under an identifier the later period does not use, is refused.
+
 ### Limits
 
 The source refuses, so the selection applies to the next fetch, when:
@@ -499,8 +554,10 @@ The source refuses, so the selection applies to the next fetch, when:
 - The track is unknown, has no selected rendition, or the window is reversed or not finite.
 - An audio-only video-kind playlist supplies track 2, or restarting video would also reposition muxed audio.
   A declared muxed audio rendition can restart on its own when a retained audio access point lies in the window.
-- A DASH window starts before the period of the selected rendition or ends after it, so a window never crosses a
-  period boundary.
+- A DASH window starts before the first period, or after the end of the period it restarts in. A window that only
+  ends after that period is accepted and its `latest` is taken as the period end: buffered audio commonly passes the
+  end by part of an audio frame. A window that starts in an earlier period than the stream has reached is handled as
+  described under "Returning to an earlier period".
 - The presentation is dynamic and the window is not inside the available range: the DASH availability window at the
   wall clock, or the live window of an HLS playlist.
 
@@ -511,5 +568,7 @@ The source refuses, so the selection applies to the next fetch, when:
 one for DASH, HLS fMP4 and HLS MPEG-TS, and an audio track from English to Spanish, and compares the delivered
 samples with the `ffprobe` goldens. It checks the request log, including that the request in flight at the restart
 is cancelled and delivers nothing, that the other track keeps its requests and samples, that a second restart and a
-seek each supersede the earlier restart, that a live window outside the available range is refused, and that each
-refusal changes nothing.
+seek each supersede the earlier restart, that a window reaching past the period end is accepted and one that starts
+after it is refused, that a video track returns to an earlier period and then fetches the following one with the new
+rendition, that a restart in a gap begins at the next period, that a live window outside the available range is refused,
+and that each refusal changes nothing.

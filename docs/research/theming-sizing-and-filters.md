@@ -158,6 +158,47 @@ a full-resolution blur scales.
 The budget in ADR-0070 is therefore provisional, and no ambient fill ships on a platform before its row here has
 a number.
 
+### 2.4 Production measurements
+
+These numbers come from the shipped renderers, not from the spikes. Each is the GPU time that ambient fill adds to one
+60 Hz frame: the 95th percentile with ambient fill less the median with solid fill. A new sample is taken about every
+sixth frame, so the 95th percentile covers the frames that sample and composite.
+
+| Platform and renderer | Device and date | 1080p box | 2160p box |
+|---|---|---|---|
+| macOS desktop, Metal presenter | Apple M5 Max (32-core GPU), macOS 27.2, 2026-12-24 | 0.14 ms | 0.52 ms |
+| Web, WebGL 2 in Chromium 160 on ANGLE Metal | Apple M5 Max (32-core GPU), macOS 27.2, 2026-12-25 | 0.11 ms | 0.15 ms |
+
+`ambient_gpu_benchmark` plays a 12:5 NV12 picture in a 16:9 box at 60 frames per second for ten seconds with each fill
+and reads the GPU start and end times of every presented command buffer. The median frame took 0.10 ms with solid fill
+and 0.23 ms with ambient fill at 1080p, and 0.31 ms and 0.83 ms at 2160p. The medians repeated across five runs. The
+Mac was running other work, and its load moved the added time as high as 0.34 ms at 1080p and 0.98 ms at 2160p, still
+within the 1.7 ms budget. The two sizes are budgets in `perf/budgets.yaml`; see
+[performance budgets](../architecture/performance-budgets.md#ambient-fill-gpu-time).
+
+The measurement covers the pass as the presenter draws it today, into an offscreen target. It does not cover filter
+stacks or blur, which the desktop presenters do not draw yet, a glass backdrop, the system compositor or power. Measure
+again when the presenter starts to draw any of them.
+
+The web row comes from `node scripts/ambient-fill-cadence.mjs`, run in `tools/site`. It plays a 12:5 picture at
+60 frames per second through `web/ambient_fill.mjs` for ten seconds and puts a WebGL timer query around the
+upload, the blur and the composite. The figure is the middle of three runs of the 95th percentile of that time in
+each animation frame, with no filter. With a 25% blur it was 0.16 ms to 0.28 ms at 1080p and 0.16 ms to 0.18 ms at
+2160p, and the highest run of either case stayed within 0.3 ms. No run dropped a frame. The main thread spent a
+median of 0.2 ms to 0.4 ms and a 95th percentile of 1.2 ms to 1.7 ms in those calls in each frame, the upload
+included, on a Mac that was busy with other work.
+
+The web figure is narrower than the desktop one. It leaves out the browser compositor, which scales the canvas to
+the box, and it says nothing about WebKit, which has no timer query, or about Linux, Windows, phones or
+televisions.
+
+`ambient-fill.browser.test.mjs` separately plays 1080p60 with a 25% blur and checks that the page and the video
+keep the frame rate they have with solid fill. CI runs it in Chromium and WebKit. On a hosted `ubuntu-26.04`
+runner with four processors and no GPU, on 2026-12-25, three runs in each engine played the video at 60 frames per
+second with no drops, and the page at 60 in Chromium and 58.5 to 59 in WebKit. With software WebGL on a heavily
+loaded Mac the video also stayed at 60, but the page fell as low as 41, so the check needs an otherwise idle
+machine.
+
 ## 3. Theme delivery measurements
 
 | Question | Result | Source |

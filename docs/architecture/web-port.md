@@ -51,6 +51,10 @@ not HDR and the device does not require `ManagedMediaSource`. `output_modes` rep
 `preferred_output_mode` names the one that `engine.output_path` chooses for the stream on its own. A key system, an
 encryption scheme or a text stream is unsupported.
 
+Browsers disagree on the name of Opus in MP4. The media output asks about `opus` first. When the browser rejects it,
+as WebKit does, it asks about `Opus`, the name of the MP4 sample entry, and gives the source buffer whichever name was
+accepted.
+
 `CanChangeType` follows the current player. On MSE, it is true for an identical type, and otherwise needs
 `SourceBuffer.prototype.changeType` and support for the new type. On WebCodecs, it checks support for the new codec.
 
@@ -82,6 +86,10 @@ One `MediaSourceController` serves one engine player.
   the whole buffer. It sets the element time when every removal has settled, and not before, because a browser that
   seeks into media that is still buffered completes the seek against it and then loses that media to the removal.
   Completions of the old epoch are dropped, and so is the element time of a reset that a newer one replaced.
+- **Duration.** A timeline is applied while every queue is idle, after removing any media beyond a shorter duration.
+  Some browsers, Chrome 133 on Android among them, still start an asynchronous removal when the duration shortens,
+  including from unknown to a finite value. That update is not one the queue began, so each queue waits for it before it
+  runs anything else, and a pending `endOfStream` is sent when it finishes.
 - **Snapshots.** `loadedmetadata`, `playing`, `pause`, `waiting`, `seeking`, `seeked`, `ratechange`, `timeupdate`,
   `progress` and `ended`, and a 100 ms timer while the element advances, produce an element snapshot: the epoch, the
   `performance.now()` clock, the current time, the ready state, whether it is advancing, seeking or ended, the
@@ -102,7 +110,10 @@ One `MediaSourceController` serves one engine player.
   `kPresenting`, and Umbra pauses and rejects its own `play()` with `NotAllowedError`.
 - **End of stream.** `endOfStream` waits until no source buffer is updating.
 - **Errors.** An element error maps to decode (`MEDIA_ERR_DECODE`), unsupported (`MEDIA_ERR_SRC_NOT_SUPPORTED`) or
-  source closed. A `sourceclose` while buffers exist is a source-closed error.
+  source closed. A `sourceclose` while buffers exist is a source-closed error. Once the element holds
+  `MEDIA_ERR_DECODE`, neither that `sourceclose` nor a failed source buffer operation is reported: WebKit closes the
+  source before it fires the element's `error` event, and recreating the player at that point would discard the event.
+  The element's `error` event reports the failure.
 - **Close.** Closing removes every listener (including those on the document, the media query and the
   picture-in-picture window) and every `<source>` child, disconnects the resize observer, stops the timer, clears
   `src`, calls `load()` and revokes the object URL.

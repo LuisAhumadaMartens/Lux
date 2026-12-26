@@ -28,11 +28,11 @@ class TaskQueue {
 
   void Wait() {
     std::unique_lock lock(mutex_);
-    if (tasks_.empty()) {
-      condition_.wait(lock);
-      return;
+    Clock::time_point deadline = Clock::now() + kLongestWait;
+    if (!tasks_.empty()) {
+      deadline = std::min(deadline, tasks_.begin()->first);
     }
-    condition_.wait_until(lock, tasks_.begin()->first);
+    condition_.wait_until(lock, deadline);
   }
 
   void RunReady() {
@@ -52,6 +52,7 @@ class TaskQueue {
 
  private:
   using Clock = std::chrono::steady_clock;
+  static constexpr std::chrono::milliseconds kLongestWait{100};
   std::thread::id sequence_ = std::this_thread::get_id();
   std::mutex mutex_;
   std::condition_variable condition_;

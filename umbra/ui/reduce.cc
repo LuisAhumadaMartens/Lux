@@ -15,6 +15,7 @@
 #include "umbra/ui/animation.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
+#include "umbra/ui/sizing.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -1370,6 +1371,19 @@ void AnnounceChanges(const UiState& prev, UiState& next) {
   }
 }
 
+void ReducePicture(UiState& next, const Input& input) {
+  if (As<LoadStarted>(input) != nullptr ||
+      As<SourceCleared>(input) != nullptr) {
+    ClearPicture(next);
+  } else if (As<AdBreakStarted>(input) != nullptr) {
+    ExpireAdPicture(next);
+  } else if (As<AdBreakEnded>(input) != nullptr) {
+    ClearAdPicture(next);
+  } else if (const auto* changed = As<PictureChanged>(input)) {
+    LatchPicture(next, changed->geometry, changed->new_period);
+  }
+}
+
 void ReduceAnimationState(UiState& next, const Input& input, Fx& fx) {
   if (const auto* environment = As<AnimationEnvironmentChanged>(input)) {
     next.environment =
@@ -1456,6 +1470,7 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   next.media = ReduceMedia(previous.media, in, view, fx);
   next.playback = ReducePlayback(previous.playback, view, in, fx);
   next.ad = ReduceAd(previous.ad, in);
+  ReducePicture(next, in);
   next.scrub = ReduceScrub(previous.scrub, view, in, fx);
   next.menu =
       ReduceMenu(FollowMenuItems(previous.menu, previous, next), view, in, fx);

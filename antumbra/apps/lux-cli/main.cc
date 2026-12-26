@@ -17,8 +17,10 @@
 
 #ifdef LUX_CLI_DESKTOP_UI
 #include "lux/desktop_ui/desktop_window.h"
+#include "lux/desktop_ui/desktop_window_access.h"
 #endif
 
+#include "interrupt.h"
 #include "live_evidence.h"
 #include "lux/cli/args.h"
 #include "lux/cli/scenario.h"
@@ -87,11 +89,11 @@ class EvidenceOutput {
       return nullptr;
     }
     return [this](std::string_view line) {
-      file_ << line << '\n';
+      Write(line);
       if (!started_) {
         started_ = true;
         for (const std::string& pending : pending_) {
-          file_ << pending << '\n';
+          Write(pending);
         }
         pending_.clear();
       }
@@ -105,7 +107,7 @@ class EvidenceOutput {
       return;
     }
     if (started_) {
-      file_ << line << '\n';
+      Write(line);
     } else {
       pending_.push_back(std::move(line));
     }
@@ -115,7 +117,6 @@ class EvidenceOutput {
     if (!file_.is_open()) {
       return exit_code;
     }
-    file_.flush();
     if (Check()) {
       return exit_code;
     }
@@ -123,6 +124,8 @@ class EvidenceOutput {
   }
 
  private:
+  void Write(std::string_view line) { file_ << line << '\n' << std::flush; }
+
   [[nodiscard]] bool Check() const {
     if (file_) {
       return true;
@@ -323,10 +326,12 @@ int RunPlayback(umbra::player::Player& player, TaskQueue& queue,
 #endif
   if (scenario != nullptr) {
     return lux::cli::RunScenarioLoop(player, queue, *scenario, windowed,
-                                     pump_window, std::cerr);
+                                     pump_window, std::cerr,
+                                     lux::cli::Interrupted);
   }
   return lux::cli::RunPlaybackLoop(player, queue, options.start_seconds,
-                                   windowed, pump_window, std::cerr);
+                                   windowed, pump_window, std::cerr,
+                                   lux::cli::Interrupted);
 }
 
 int Run(const lux::cli::Options& options) {
@@ -336,6 +341,9 @@ int Run(const lux::cli::Options& options) {
     return 2;
   }
 #endif
+  if (options.headless) {
+    lux::cli::CatchInterrupts();
+  }
   TaskQueue queue;
   EvidenceOutput evidence;
   if (!evidence.Open(options.evidence_path)) {
@@ -420,6 +428,9 @@ int Run(const lux::cli::Options& options) {
       std::cerr << "could not create the desktop window\n";
       return 1;
     }
+    const lux::desktop_ui::internal::ActiveTheme theme =
+        lux::desktop_ui::internal::DesktopWindowAccess::Theme(*desktop_window);
+    evidence.Append(lux::cli::FormatThemeEvidence(theme.theme, theme.layout));
   }
 #endif
   lux::cli::ProgressRecorder progress;
@@ -507,7 +518,7 @@ int main(int argc, char** argv) noexcept {
       std::cerr << setting_error << '\n';
       return 2;
     }
-    return Run(parsed.options);
+    return lux::cli::ExitAfterInterrupt(Run(parsed.options));
   } catch (...) {
     std::cerr << "unexpected command-line failure\n";
     return 1;

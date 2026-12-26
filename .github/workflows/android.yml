@@ -192,7 +192,31 @@ jobs:
           for abi in $ABIS; do abis+=(--abi "$abi"); done
           python3 tools/android/check_elf_alignment.py \
             antumbra/android/core/build/outputs/aar/lux-core-release.aar \
-            "${abis[@]}" --library liblux.so --library libc++_shared.so
+            "${abis[@]}" --library liblux.so
+
+      - name: Check that the release library keeps its C++ runtime to itself
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          unpacked="$RUNNER_TEMP/release-libraries"
+          unzip -q antumbra/android/core/build/outputs/aar/lux-core-release.aar 'jni/*' -d "$unpacked"
+          if [[ -n "$(find "$unpacked" -name 'libc++_shared.so')" ]]; then
+            echo "::error::The release AAR must not carry libc++_shared.so"
+            exit 1
+          fi
+          for abi in $ABIS; do
+            library="$unpacked/jni/$abi/liblux.so"
+            exported="$("$tools/llvm-nm" --dynamic --defined-only --format=just-symbols "$library")"
+            if [[ "$exported" != JNI_OnLoad ]]; then
+              echo "::error::$abi liblux.so must export only JNI_OnLoad, not: ${exported//$'\n'/ }"
+              exit 1
+            fi
+            needed="$("$tools/llvm-readelf" --needed-libs "$library")"
+            if grep -F 'libc++' <<< "$needed"; then
+              echo "::error::$abi liblux.so must link the C++ runtime statically"
+              exit 1
+            fi
+          done
 
       - name: Check that a misaligned library is rejected
         run: |
@@ -208,20 +232,9 @@ jobs:
             exit 1
           fi
 
-      - name: Check the release AAR contents
-        run: |
-          set -euo pipefail
-          for module in core compose ima; do
-            test -s "antumbra/android/$module/build/outputs/aar/lux-$module-release.aar"
-          done
-          test -s antumbra/apps/android-sample/build/outputs/apk/release/android-sample-release.apk
-          ls -l antumbra/android/*/build/outputs/aar antumbra/apps/android-sample/build/outputs/apk/release
-          python3 tools/perf/budgets.py check-artifact-size size-android-aar \
-            antumbra/android/core/build/outputs/aar/lux-core-release.aar
-
       - name: Run the Kotlin SDK unit tests
         working-directory: antumbra/android
-        run: ./gradlew --no-daemon --stacktrace :core:testDebugUnitTest
+        run: ./gradlew --no-daemon --stacktrace :core:testDebugUnitTest :session:testDebugUnitTest
 
       - name: Check the public Kotlin API against the committed baseline
         working-directory: antumbra/android
@@ -239,6 +252,17 @@ jobs:
             exit 1
           fi
           git checkout -- "$baseline"
+
+      - name: Check the release AAR contents
+        run: |
+          set -euo pipefail
+          for module in core compose ima session; do
+            test -s "antumbra/android/$module/build/outputs/aar/lux-$module-release.aar"
+          done
+          test -s antumbra/apps/android-sample/build/outputs/apk/release/android-sample-release.apk
+          ls -l antumbra/android/*/build/outputs/aar antumbra/apps/android-sample/build/outputs/apk/release
+          python3 tools/perf/budgets.py check-artifact-size size-android-aar \
+            antumbra/android/core/build/outputs/aar/lux-core-release.aar
 
       - name: Upload the generated Kotlin API dump
         if: failure()
@@ -435,7 +459,9 @@ jobs:
         run: >-
           python3 ../../tools/android/retry_gradle.py
           ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64
-          :core:assembleDebugAndroidTest :penumbra-network-tests:assembleDebugAndroidTest
+          :core:assembleDebugAndroidTest :session:assembleDebugAndroidTest
+          :compose:assembleDebugAndroidTest
+          :penumbra-network-tests:assembleDebugAndroidTest
 
       - name: Stage the emulator inputs
         run: |
@@ -447,6 +473,8 @@ jobs:
           cp build/android-native/test/android/lux_android_canary_tests "$inputs/"
           cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" "$inputs/"
           cp antumbra/android/core/build/outputs/apk/androidTest/debug/lux-core-debug-androidTest.apk "$inputs/"
+          cp antumbra/android/session/build/outputs/apk/androidTest/debug/lux-session-debug-androidTest.apk "$inputs/"
+          cp antumbra/android/compose/build/outputs/apk/androidTest/debug/lux-compose-debug-androidTest.apk "$inputs/"
           cp test/penumbra_android/instrumented/build/outputs/apk/androidTest/debug/penumbra-network-tests-debug-androidTest.apk "$inputs/"
           ls -l "$inputs"
           echo "EMULATOR_INPUTS=$inputs" >> "$GITHUB_ENV"
@@ -544,7 +572,7 @@ jobs:
           mkdir -p reports
           adb start-server
           setsid nohup emulator -avd lux-test -no-window -no-snapshot -no-boot-anim -no-audio -memory 4096 -gpu swiftshader_indirect > reports/emulator.log 2>&1 &
-          timeout 600 bash -c "adb wait-for-device; until [[ \$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; do sleep 2; done"
+          python3 tools/android/emulator_tests.py wait-ready --timeout 600 --settle 10
           adb shell getprop ro.build.version.sdk
           adb shell getprop ro.product.cpu.abi
 
@@ -569,6 +597,23 @@ jobs:
             --apk inputs/lux-core-debug-androidTest.apk \
             --runner cat.lux.core.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/instrumented
+
+      - name: Run the media session instrumented tests
+        if: "!cancelled() && steps.page-size.outcome == 'success'"
+        run: |
+          python3 tools/android/emulator_tests.py instrumented \
+            --apk inputs/lux-session-debug-androidTest.apk \
+            --runner cat.lux.session.test/androidx.test.runner.AndroidJUnitRunner \
+            --report-directory reports/instrumented-session
+
+      - name: Run the Compose renderer tests
+        if: "!cancelled() && steps.page-size.outcome == 'success'"
+        run: |
+          adb shell wm dismiss-keyguard
+          python3 tools/android/emulator_tests.py instrumented \
+            --apk inputs/lux-compose-debug-androidTest.apk \
+            --runner cat.lux.compose.test/androidx.test.runner.AndroidJUnitRunner \
+            --report-directory reports/compose
 
       - name: Run the network transport tests
         if: "!cancelled() && steps.page-size.outcome == 'success'"

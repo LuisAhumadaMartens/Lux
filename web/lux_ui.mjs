@@ -16,10 +16,12 @@ export const LuxUiThemeSection = Object.freeze({
   THEME_TOKENS: 7,
   THEME_ICONS: 8,
   THEME_ANIMATIONS: 9,
-  THEME_SURFACES: 10
+  THEME_SURFACES: 10,
+  THEME_FONTS: 14
 });
 
 export const LuxUiViewSection = Object.freeze({ LAYOUT: 11, PROGRESS: 12 });
+export const LuxUiSizeSection = Object.freeze({ SIZE: 13 });
 
 export const LuxUiScheme = Object.freeze({ DARK: 0, LIGHT: 1 });
 
@@ -124,8 +126,10 @@ export const luxUiSectionNames = Object.freeze([
 
 const sectionIds = new Map([
   ...luxUiSectionNames.map((name, index) => [name, index]),
+  ...Object.entries(LuxUiThemeSection).map(([name, index]) => [name.toLowerCase(), index]),
   ["layout", LuxUiViewSection.LAYOUT],
-  ["progress", LuxUiViewSection.PROGRESS]
+  ["progress", LuxUiViewSection.PROGRESS],
+  ["size", LuxUiSizeSection.SIZE]
 ]);
 
 const contextFields = Object.freeze([
@@ -136,7 +140,7 @@ const contextFields = Object.freeze([
   ["dynamicRange", LuxUiDynamicRange]
 ]);
 
-const sectionCount = 13;
+const sectionCount = 15;
 const contextsSize = 4 + contextFields.length * 4;
 
 const statusInvalidArgument = 1;
@@ -144,7 +148,7 @@ const statusInvalidHandle = 2;
 const statusUnsupported = 3;
 const statusBufferTooSmall = 4;
 
-const configSize = 12;
+const configSize = 16;
 const intentSize = 24;
 const frameSize = 16 + sectionCount * 8;
 const effectSize = 24;
@@ -289,6 +293,7 @@ export class LuxUi extends EventTarget {
       module.HEAPU32[config >>> 2] = configSize;
       module.HEAPU32[(config >>> 2) + 1] = layout;
       module.HEAPU32[(config >>> 2) + 2] = options.rtl === true ? 1 : 0;
+      module.HEAPU32[(config >>> 2) + 3] = options.drawsThemeLayout === true ? 1 : 0;
       module.HEAPU32[handlePointer >>> 2] = 0;
       module.HEAPU32[(handlePointer >>> 2) + 1] = 0;
       check(module._lux_ui_create(player.handle, config, handlePointer), "UI creation");
@@ -409,7 +414,10 @@ export class LuxUi extends EventTarget {
     heap[base + 1] = resolved;
     heap[base + 2] = argument >>> 0;
     this.module.HEAPF64[(this.intentPointer + 16) >>> 3] = value;
-    this.finish(this.module._lux_ui_dispatch(this.handle, this.intentPointer), "UI dispatch");
+    const element = this.player.elementAwaitingPlay();
+    const status = this.module._lux_ui_dispatch(this.handle, this.intentPointer);
+    this.player.unlockElement(element);
+    this.finish(status, "UI dispatch");
   }
 
   dispatchKey(event) {
@@ -422,9 +430,11 @@ export class LuxUi extends EventTarget {
     this.reserveText(size + 1);
     this.module.stringToUTF8(name, this.textPointer, size + 1);
     this.module.HEAPU8[this.flagPointer] = 0;
+    const element = this.player.elementAwaitingPlay();
     const status = this.module._lux_ui_dispatch_key(
       this.handle, this.textPointer, size, this.flagPointer);
     const handled = this.module.HEAPU8[this.flagPointer] !== 0;
+    this.player.unlockElement(element);
     this.finish(status, "UI key dispatch");
     return handled;
   }

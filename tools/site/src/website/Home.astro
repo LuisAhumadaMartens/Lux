@@ -1,0 +1,67 @@
+---
+import { readFileSync } from "node:fs";
+import { repository, sitePath } from "../site.mjs";
+import Shell from "./Shell.astro";
+import Landscape from "./Landscape.astro";
+import Features from "./Features.astro";
+
+import { localeRoot, translator } from "./languages.mjs";
+const { lang } = Astro.props;
+const t = translator(lang);
+import { guideFile, guidePath } from "./guides.mjs";
+const root = localeRoot(lang);
+const assets = sitePath;
+const headline = process.env.LUX_HEADLINE === "lightweight" ? "Open-source lightweight" : "Open-source";
+const guides = [
+  ["Web", "web", "Build the web engine and SDK."],
+  ["Swift", "apple", "Build a local XCFramework. Apple playback is in development."],
+  ["C++", "cpp-cmake", "Build and install the desktop engine into a local prefix."],
+  ["CLI", "lux-cli", "Build the desktop player with its controls enabled."],
+].map(([label,slug,description])=>{
+  const source = readFileSync(guideFile(slug),"utf8");
+  const code = source.split("```sh\n")[1]?.split("\n```")[0];
+  if (!code) throw new Error("Missing build example in "+slug);
+  return {label,description:t(description),code,href:root+guidePath(slug)};
+});
+---
+<Shell title={t("Open-source video player")} description={t("An open-source media player with an HTMLMediaElement-shaped API. It plays HLS, DASH and media files on the web and desktop. Mobile and TV playback is in development.")} page="home" lang={lang} path="">
+  <main id="main">
+    <section class="intro wrap">
+      <h1 class:list={{long:headline.includes("lightweight")}}>{lang==="en" ? <>{headline} <em>video player</em></> : <><em>{lang==="es" ? "Reproductor de video" : "Reproductor de vídeo"}</em> {lang==="es" ? "de código abierto" : "de codi obert"}</>}</h1>
+      <div class="actions"><a class="primary" href="#start">{t("Get started")} <span aria-hidden="true">↓</span></a><a href={root+"demo/"}>{t("Open Lux demo")} ↗</a></div>
+    </section>
+    <section class="stage wrap" aria-label={t("Player")}>
+      <img class="perch" src={assets+"perch.svg"} alt=""/>
+      <div class="frame">
+        <div class="screen" id="screen">
+          <lux-player id="player" controls></lux-player>
+          <div id="poster">
+            <div id="art"><Landscape lang={lang}/></div>
+            <button id="centre" aria-label={t("Play preview")} disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 21 12 6 21Z"/></svg></button>
+          </div>
+        </div>
+        <p id="message" role="alert" hidden></p>
+      </div>
+    </section>
+    <Features lang={lang}/>
+    <section id="start" class="wrap">
+      <div class="copy">
+        <img src={assets+"walk.svg"} alt="" width="95"/>
+        <h2>{t("Quick start")}</h2>
+        <p>{t("Lux is in development. Start with the")} <a href={repository+"/blob/main/CONTRIBUTING.md"}>{t("build prerequisites")}</a> {t("and a local checkout.")}</p>
+        <a href={root+guidePath("web")}>{t("Browse documentation")} ↗</a>
+      </div>
+      <div class="guide">
+        <div class="options" role="group" aria-label={t("Choose a build target")}>
+          {guides.map(({label},i)=><button aria-pressed={i===0?"true":"false"}>{label}</button>)}
+          <button id="copy">{t("Copy")}</button>
+        </div>
+        {guides.map(({label,code,description,href},i)=><div class="example" hidden={i!==0}>
+          <pre tabindex="0"><code>{code}</code></pre>
+          <p>{description} <a href={href}>{lang==="en" ? label+" guide" : (lang==="es" ? "Guía de " : "Guia de ")+label} ↗</a></p>
+        </div>)}
+      </div>
+    </section>
+  </main>
+  <script type="module" src={assets+"demo/home.mjs"} is:inline></script>
+</Shell>

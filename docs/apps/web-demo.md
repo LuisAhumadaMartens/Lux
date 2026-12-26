@@ -27,6 +27,12 @@ The web demo is a static page that runs the Lux engine in the browser. It is pub
   defaults. A preset is stored as `?preset=<id>`, any other stream as `?src=<url>`, a subtitle file as
   `&sub=<url>`, and settings as `#set.<key>=<value>`, the format that the settings panel already reads. Opening a permalink selects the stream
   and applies the settings but does not start playback, because browsers refuse unattended playback.
+- **Theme switcher.** A list below the player offers every official theme in `themes/index.json`, by the name
+  in its `theme.json`; the demo build writes that list to `themes.json`. Choosing one sets `ui.theme.id`, and
+  the page rebuilds the player's controls so that the theme takes effect while the stream keeps playing. The
+  settings panel and a permalink can set `ui.theme.id` and `ui.theme.options` too. The first theme in the index
+  is the default, so choosing it removes `ui.theme.id` from the permalink. The themes themselves are compiled
+  into the engine, so a demo built without the engine still records the choice but cannot draw it.
 - **Statistics overlay.** The statistics button of the player shows the engine counters, the engine build, the
   output path that the capability probe selects for a reference H.264 and AAC stream, the output path that the
   loaded stream plays through (Media Source Extensions, or WebCodecs when the player's canvas is showing), and
@@ -84,8 +90,8 @@ belongs in the SDK.
 
 | Check | Where it runs | What it covers |
 | --- | --- | --- |
-| `tools/site/scripts/demo.test.mjs` | Pages workflow, `pnpm test` | Permalinks, address validation, preset schema, build output, import rule, preset probe |
-| `tools/site/scripts/demo.browser.test.mjs` | Pages workflow, and the WebAssembly CI job with the built engine | The page in headless Chromium on desktop, iPhone and Android phone profiles, with a fake player and, in CI, the real bindings |
+| `tools/site/scripts/demo.test.mjs` | Pages workflow, `pnpm test` | Permalinks, address validation, preset schema, build output, theme list, import rule, preset probe |
+| `tools/site/scripts/demo.browser.test.mjs` | Pages workflow, and the WebAssembly CI job with the built engine | The page in headless Chromium on desktop, iPhone and Android phone profiles, with a fake player and, in CI, the real bindings, including every official theme through the switcher during playback |
 | `tools/site/demo/check-presets.mjs` | Daily `demo-smoke.yml` schedule | Every preset answers a ranged cross-origin request with the expected kind of content |
 | `tools/site/demo/smoke.mjs` | Daily schedule and after every Pages deployment | The deployed page opens on all three profiles, fails when the engine is missing (`--require-engine`) and plays the open-codec WebM preset |
 
@@ -137,3 +143,25 @@ sRGB with one.
 
 The playground exports source patches. The runtime theme format is defined by
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md).
+
+### Theme checker
+
+**Check a theme** takes a theme folder or a `.lux` bundle and lists the diagnostics for it. The files stay in the
+browser. **Check as an official theme** has the effect of `lux-theme check --strict`.
+
+The checker is a separate WebAssembly module, `lux_theme_check`, built from `web/theme_check_entry.cc` and
+`umbra::theme`, so it shares its rules with `lux-theme check` and the player. It loads when the first theme is chosen
+and does not add to the player binary. One thing differs from the command: the browser build has no font sanitiser,
+so it reports `font_sanitiser_unavailable` for each declared font, leaves the font files unchecked and does not apply
+the byte limit on the fonts of an official theme.
+
+The `web_theme_check_wasm_test` test runs every case of the
+[theme corpus](../architecture/theme-bundle.md#conformance-corpus) through the module. The Pages workflow builds the
+module with the engine. A local build takes it from a WebAssembly build directory, and says that checking is not
+available when `--checker` is absent:
+
+```sh
+cmake --preset wasm-release
+cmake --build --preset wasm-release --target lux_theme_check
+node tools/site/playground/build.mjs --output <directory> --checker build/wasm-release/web
+```

@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -37,9 +39,11 @@
 #include "umbra/player/text_track.h"
 #include "umbra/settings/store.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/types.h"
@@ -49,9 +53,7 @@ extern "C" int RunCUiConsumer(lux_handle player);
 namespace {
 
 constexpr uint32_t kAllSections = (1U << LUX_UI_VIEW_MODEL_SECTION_COUNT) - 1U;
-constexpr uint32_t kFullFrameSections = kAllSections |
-                                        (1U << LUX_UI_SECTION_LAYOUT) |
-                                        (1U << LUX_UI_SECTION_PROGRESS);
+constexpr uint32_t kEverySection = (1U << LUX_UI_SECTION_COUNT) - 1U;
 constexpr uint32_t kViewModelFrameSize =
     static_cast<uint32_t>(offsetof(lux_ui_frame, section_versions) +
                           (LUX_UI_VIEW_MODEL_SECTION_COUNT * sizeof(uint64_t)));
@@ -65,17 +67,18 @@ uint64_t Version(const lux_ui_frame& frame, uint32_t section) {
   return versions[section];
 }
 
-penumbra::StreamConfig VideoStreamConfig() {
+penumbra::StreamConfig VideoStreamConfig(int32_t width = 640,
+                                         int32_t height = 360) {
   penumbra::StreamConfig stream;
   stream.info.track_id = 7;
   stream.info.codec = penumbra::CodecId::kH264;
   stream.info.codec_string = "avc1.64001f";
   stream.info.time_base = penumbra::Rational::Of(1, 1000);
   penumbra::VideoInfo video;
-  video.coded_width = 640;
-  video.coded_height = 360;
-  video.display_width = 640;
-  video.display_height = 360;
+  video.coded_width = width;
+  video.coded_height = height;
+  video.display_width = width;
+  video.display_height = height;
   stream.info.format = video;
   return stream;
 }
@@ -152,6 +155,18 @@ class CApiUiTest : public ::testing::Test {
     lux_ui_config config{};
     config.struct_size = sizeof(config);
     config.layout = layout;
+    lux_ui_handle ui = 0;
+    EXPECT_EQ(lux_ui_create(player_handle_, &config, &ui), LUX_STATUS_OK);
+    EXPECT_NE(ui, 0U);
+    return ui;
+  }
+
+  [[nodiscard]] lux_ui_handle CreateDrawingUi(
+      uint32_t layout = LUX_UI_LAYOUT_DESKTOP) const {
+    lux_ui_config config{};
+    config.struct_size = sizeof(config);
+    config.layout = layout;
+    config.draws_theme_layout = 1;
     lux_ui_handle ui = 0;
     EXPECT_EQ(lux_ui_create(player_handle_, &config, &ui), LUX_STATUS_OK);
     EXPECT_NE(ui, 0U);
@@ -254,7 +269,8 @@ TEST_F(CApiUiTest, CreateValidatesItsArguments) {
   EXPECT_EQ(ui, 0U);
   EXPECT_EQ(lux_ui_create(player_handle_, &config, nullptr),
             LUX_STATUS_INVALID_ARGUMENT);
-  config.struct_size = sizeof(config) - 1U;
+  config.struct_size = offsetof(lux_ui_config, right_to_left) +
+                       sizeof(config.right_to_left) - 1U;
   EXPECT_EQ(lux_ui_create(player_handle_, &config, &ui),
             LUX_STATUS_INVALID_ARGUMENT);
   config.struct_size = sizeof(config);
@@ -313,6 +329,29 @@ TEST_F(CApiUiTest, TheVideoFitFollowsTheSettingAtTheNextFrame) {
             LUX_STATUS_OK);
   Take(ui);
   EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("video_fit":"stretch")"));
+}
+
+TEST_F(CApiUiTest, TheVideoFillFollowsTheSettingsAtTheNextFrame) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  const std::string initial = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(initial, R"("video_fill_mode":"solid")"));
+  EXPECT_TRUE(Has(initial, R"("video_fill_color":"{player.video.backdrop}")"));
+
+  constexpr std::string_view kColourKey = "ui.video.fill.color";
+  constexpr std::string_view kColour = "#336699";
+  ASSERT_EQ(lux_settings_set(player_handle_, kColourKey.data(),
+                             kColourKey.size(), kColour.data(), kColour.size()),
+            LUX_STATUS_OK);
+  constexpr std::string_view kModeKey = "ui.video.fill.mode";
+  constexpr std::string_view kAmbient = "ambient";
+  ASSERT_EQ(lux_settings_set(player_handle_, kModeKey.data(), kModeKey.size(),
+                             kAmbient.data(), kAmbient.size()),
+            LUX_STATUS_OK);
+  Take(ui);
+  const std::string changed = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(changed, R"("video_fill_mode":"ambient")"));
+  EXPECT_TRUE(Has(changed, R"("video_fill_color":"#336699")"));
 }
 
 TEST_F(CApiUiTest, APlayerHasAtMostOneUi) {
@@ -416,12 +455,14 @@ TEST_F(CApiUiTest, TheFirstFrameReportsEverySection) {
   size_t size = 0;
   EXPECT_EQ(lux_ui_read_section(ui, LUX_UI_SECTION_MODES, nullptr, &size),
             LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_ui_read_section(ui, LUX_UI_SECTION_SIZE, nullptr, &size),
+            LUX_STATUS_INVALID_ARGUMENT);
   lux_ui_frame small{};
   small.struct_size = kViewModelFrameSize - 1U;
   EXPECT_EQ(lux_ui_take_frame(ui, &small), LUX_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(lux_ui_take_frame(ui, nullptr), LUX_STATUS_INVALID_ARGUMENT);
   const lux_ui_frame first = Take(ui);
-  EXPECT_EQ(first.changed_sections, kFullFrameSections);
+  EXPECT_EQ(first.changed_sections, kEverySection);
   for (uint32_t section = 0; section < LUX_UI_VIEW_MODEL_SECTION_COUNT;
        ++section) {
     const std::string text = Read(ui, section);
@@ -706,6 +747,152 @@ TEST_F(CApiUiTest, TheDefaultSeekModeSettingChoosesTheNextSeek) {
   ASSERT_EQ(lux_ui_dispatch(ui, &forward), LUX_STATUS_OK);
   SettlePlayback(ui);
   EXPECT_DOUBLE_EQ(CurrentTime(), 8.0);
+}
+
+void SetSetting(lux_handle player, std::string_view key,
+                std::string_view value) {
+  ASSERT_EQ(lux_settings_set(player, key.data(), key.size(), value.data(),
+                             value.size()),
+            LUX_STATUS_OK)
+      << key;
+}
+
+umbra::ui::PictureGeometry Picture(int32_t width, int32_t height,
+                                   uint64_t period) {
+  return umbra::ui::PictureGeometry{.display_width = width,
+                                    .display_height = height,
+                                    .sar_width = 1,
+                                    .sar_height = 1,
+                                    .rotation_degrees = 0,
+                                    .period = period};
+}
+
+TEST_F(CApiUiTest, TheSizeSectionReportsTheFixedRatioBeforeAnyPicture) {
+  const lux_ui_handle ui = CreateUi();
+  const lux_ui_frame first = Take(ui);
+  EXPECT_NE(first.changed_sections & Bit(LUX_UI_SECTION_SIZE), 0U);
+  EXPECT_EQ(
+      Read(ui, LUX_UI_SECTION_SIZE),
+      "{\"version\":" + std::to_string(Version(first, LUX_UI_SECTION_SIZE)) +
+          ",\"active\":true,\"mode\":\"fixed\",\"latched\":false,"
+          "\"aspect_ratio\":{\"width\":16,\"height\":9}}");
+  EXPECT_EQ(Take(ui).changed_sections, 0U);
+}
+
+TEST_F(CApiUiTest, TheSizeSectionFollowsTheSizeSettings) {
+  const lux_ui_handle ui = CreateUi();
+  const lux_ui_frame first = Take(ui);
+  SetSetting(player_handle_, "ui.size.aspect_ratio", "4:3");
+  const lux_ui_frame second = Take(ui);
+  EXPECT_EQ(second.changed_sections, Bit(LUX_UI_SECTION_SIZE));
+  EXPECT_GT(Version(second, LUX_UI_SECTION_SIZE),
+            Version(first, LUX_UI_SECTION_SIZE));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE),
+                  R"("aspect_ratio":{"width":4,"height":3})"));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE), R"("latched":false)"));
+  SetSetting(player_handle_, "ui.size.mode", "dynamic");
+  const lux_ui_frame third = Take(ui);
+  EXPECT_EQ(third.changed_sections, Bit(LUX_UI_SECTION_SIZE));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE), R"("mode":"dynamic")"));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE), R"("latched":false)"));
+}
+
+TEST_F(CApiUiTest, ADynamicSizeSectionLatchesTheRatioOfTheSourcePicture) {
+  SetSetting(player_handle_, "ui.size.mode", "dynamic");
+  const lux_ui_handle ui = CreateUi();
+  const lux_ui_frame before = Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE), R"("latched":false)"));
+  source_->description.streams = {VideoStreamConfig(1440, 1080)};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  SetSource();
+  source_->CompleteOpen();
+  SettlePlayback(ui);
+  const lux_ui_frame after = Take(ui);
+  EXPECT_GT(Version(after, LUX_UI_SECTION_SIZE),
+            Version(before, LUX_UI_SECTION_SIZE));
+  const std::string text = Read(ui, LUX_UI_SECTION_SIZE);
+  EXPECT_TRUE(Has(text, R"("latched":true)")) << text;
+  EXPECT_TRUE(Has(text, R"("aspect_ratio":{"width":4,"height":3})")) << text;
+}
+
+TEST_F(CApiUiTest, ASizeSectionOf1080pReportsSixteenByNine) {
+  SetSetting(player_handle_, "ui.size.mode", "dynamic");
+  SetSetting(player_handle_, "ui.size.aspect_ratio", "4:3");
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  source_->description.streams = {VideoStreamConfig(1920, 1080)};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  SetSource();
+  source_->CompleteOpen();
+  SettlePlayback(ui);
+  Take(ui);
+  const std::string text = Read(ui, LUX_UI_SECTION_SIZE);
+  EXPECT_TRUE(Has(text, R"("latched":true)")) << text;
+  EXPECT_TRUE(Has(text, R"("aspect_ratio":{"width":16,"height":9})")) << text;
+}
+
+TEST_F(CApiUiTest, TheSizeVersionRisesOncePerLatchAndNotForARenditionSwitch) {
+  SetSetting(player_handle_, "ui.size.mode", "dynamic");
+  const lux_ui_handle ui = CreateUi();
+  umbra::ui::UiDriver* driver = umbra::c_api::testing::FindUiDriver(ui);
+  ASSERT_NE(driver, nullptr);
+  Take(ui);
+  driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
+      .geometry = Picture(1600, 900, 1), .new_period = true}});
+  const lux_ui_frame latched = Take(ui);
+  EXPECT_EQ(latched.changed_sections, Bit(LUX_UI_SECTION_SIZE));
+  driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
+      .geometry = Picture(1604, 900, 1), .new_period = false}});
+  const lux_ui_frame switched = Take(ui);
+  EXPECT_EQ(switched.changed_sections, 0U);
+  EXPECT_EQ(Version(switched, LUX_UI_SECTION_SIZE),
+            Version(latched, LUX_UI_SECTION_SIZE));
+  driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
+      .geometry = Picture(1440, 1080, 2), .new_period = true}});
+  const lux_ui_frame next = Take(ui);
+  EXPECT_EQ(next.changed_sections, Bit(LUX_UI_SECTION_SIZE));
+  EXPECT_EQ(Version(next, LUX_UI_SECTION_SIZE),
+            Version(latched, LUX_UI_SECTION_SIZE) + 1U);
+}
+
+TEST_F(CApiUiTest, TheSizeSectionIsInactiveInFullScreen) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE), R"("active":true)"));
+  ASSERT_EQ(lux_ui_notify_presentation(ui, LUX_UI_PRESENTATION_FULLSCREEN),
+            LUX_STATUS_OK);
+  const lux_ui_frame frame = Take(ui);
+  EXPECT_NE(frame.changed_sections & Bit(LUX_UI_SECTION_SIZE), 0U);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE), R"("active":false)"));
+  ASSERT_EQ(lux_ui_notify_presentation(ui, LUX_UI_PRESENTATION_INLINE),
+            LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE), R"("active":true)"));
+}
+
+TEST_F(CApiUiTest, ARendererThatDoesNotCoverTheSizeSectionNeverSeesIt) {
+  const lux_ui_handle ui = CreateUi();
+  constexpr size_t kHeader = offsetof(lux_ui_frame, section_versions);
+  lux_ui_frame frame{};
+  frame.struct_size =
+      static_cast<uint32_t>(kHeader + (LUX_UI_SECTION_SIZE * sizeof(uint64_t)));
+  frame.section_versions[LUX_UI_SECTION_SIZE] = 0xDEADBEEF;
+  ASSERT_EQ(lux_ui_take_frame(ui, &frame), LUX_STATUS_OK);
+  EXPECT_EQ(frame.changed_sections >> LUX_UI_SECTION_SIZE, 0U);
+  EXPECT_EQ(frame.section_versions[LUX_UI_SECTION_SIZE], 0xDEADBEEF);
+}
+
+TEST_F(CApiUiTest, ASmallerFrameStillRefreshesTheSizeSection) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE),
+                  R"("aspect_ratio":{"width":16,"height":9})"));
+  SetSetting(player_handle_, "ui.size.aspect_ratio", "4:3");
+  lux_ui_frame frame{};
+  frame.struct_size = kViewModelFrameSize;
+  ASSERT_EQ(lux_ui_take_frame(ui, &frame), LUX_STATUS_OK);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE),
+                  R"("aspect_ratio":{"width":4,"height":3})"));
 }
 
 TEST_F(CApiUiTest, ADestroyedUiStopsListeningToSettings) {
@@ -1184,6 +1371,7 @@ class CApiUiThemeTest : public CApiUiTest {
       return std::string("\"") + hex + "\"";
     };
     return {{"color.surface.base", quote("#101010")},
+            {"color.surface.backdrop", quote("#336699")},
             {"color.surface.elevated", quote("#1c1c1c")},
             {"color.text.primary", quote("#ffffff")},
             {"color.text.secondary", quote("#d0d0d0")},
@@ -1199,7 +1387,9 @@ class CApiUiThemeTest : public CApiUiTest {
   }
 
   static std::unique_ptr<umbra::theme::ThemeFeed> MakeFeed(
-      std::string_view replaced = {}, std::string_view replacement = {}) {
+      std::string_view replaced = {}, std::string_view replacement = {},
+      const umbra::theme::ThemeFiles& extra = {},
+      const umbra::theme::ThemeFonts& fonts = {}) {
     const umbra::theme::Contract& contract = umbra::theme::EmbeddedContract();
     std::string manifest = umbra::theme::manifest_testing::ReadText(
         std::string(LUX_THEME_FIXTURES) + "/harbour.theme.json");
@@ -1220,13 +1410,16 @@ class CApiUiThemeTest : public CApiUiTest {
         }
       }
     }
+    for (const auto& [path, content] : extra) {
+      files[path] = content;
+    }
     std::vector<umbra::theme::Diagnostic> diagnostics;
     std::unique_ptr<umbra::theme::ThemeResolver> resolver =
         umbra::theme::ThemeResolver::Create(std::move(files), contract,
                                             diagnostics);
     EXPECT_NE(resolver, nullptr);
-    return umbra::theme::MakeThemeFeed(std::move(resolver),
-                                       umbra::theme::Selection{}, diagnostics);
+    return umbra::theme::MakeThemeFeed(
+        std::move(resolver), umbra::theme::Selection{}, diagnostics, fonts);
   }
 
   static void Attach(lux_ui_handle ui) {
@@ -1263,6 +1456,16 @@ class CApiUiThemeTest : public CApiUiTest {
                                    value.data(), value.size()),
               LUX_STATUS_OK)
         << key;
+  }
+
+  [[nodiscard]] std::string Setting(std::string_view key) const {
+    std::array<char, 128> value{};
+    std::size_t size = value.size();
+    EXPECT_EQ(lux_settings_get(player_handle_, key.data(), key.size(),
+                               value.data(), &size),
+              LUX_STATUS_OK)
+        << key;
+    return {value.data(), std::min(size, value.size())};
   }
 
   static lux_ui_contexts Contexts() {
@@ -1332,6 +1535,13 @@ class CApiUiThemeTest : public CApiUiTest {
     return spaces;
   }
 
+  void SetThemeId(const std::string& id) const {
+    constexpr std::string_view kKey = "ui.theme.id";
+    ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
+                               id.data(), id.size()),
+              LUX_STATUS_OK);
+  }
+
   static constexpr uint32_t kColourBits =
       (1U << LUX_UI_SECTION_THEME_PALETTE) |
       (1U << LUX_UI_SECTION_THEME_TOKENS) |
@@ -1346,7 +1556,7 @@ TEST_F(CApiUiThemeTest,
   const lux_ui_handle ui = CreateUi();
   Attach(ui);
   const lux_ui_frame frame = Take(ui);
-  EXPECT_EQ(frame.changed_sections, kFullFrameSections | kThemeBits);
+  EXPECT_EQ(frame.changed_sections, kEverySection | kThemeBits);
   const Json document = Parsed(Read(ui, LUX_UI_SECTION_THEME_TOKENS));
   const Json* tokens = document.Find("tokens");
   ASSERT_NE(tokens, nullptr);
@@ -1366,15 +1576,148 @@ TEST_F(CApiUiThemeTest,
   EXPECT_EQ(NumberOf(text->Find("alpha")), 1);
 }
 
+TEST_F(CApiUiThemeTest, TheBackdropTokenReachesThePlayerAsItsVideoFill) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  SetSource();
+  source_->CompleteOpen();
+  SettlePlayback(ui);
+  const penumbra::test::FakePlayer* port_player = ports_.back()->LatestPlayer();
+  ASSERT_NE(port_player, nullptr);
+  const penumbra::VideoFill fill = port_player->Config().display.fill;
+  EXPECT_EQ(fill.mode, penumbra::VideoFillMode::kAmbient);
+  EXPECT_EQ(fill.colour,
+            (penumbra::VideoColour{
+                .red = 0x33, .green = 0x66, .blue = 0x99, .alpha = 255}));
+}
+
+TEST_F(CApiUiThemeTest, ReportedContextsMoveTheBackdropTokenInTheVideoFill) {
+  const lux_ui_handle ui = CreateUi();
+  std::unique_ptr<umbra::theme::ThemeFeed> feed =
+      MakeFeed({}, {},
+               {{"tokens/contrast-high.tokens.json",
+                 R"({"color":{"surface":{"backdrop":)"
+                 R"({"$type":"color","$value":"#ff0000"}}}})"}});
+  ASSERT_NE(feed, nullptr);
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
+            LUX_STATUS_OK);
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  SetSource();
+  source_->CompleteOpen();
+  SettlePlayback(ui);
+  lux_ui_contexts contexts = Contexts();
+  contexts.contrast = LUX_UI_CONTRAST_HIGH;
+  ASSERT_EQ(lux_ui_report_contexts(ui, &contexts), LUX_STATUS_OK);
+  SettlePlayback(ui);
+  const penumbra::test::FakePlayer* port_player = ports_.back()->LatestPlayer();
+  ASSERT_NE(port_player, nullptr);
+  ASSERT_FALSE(port_player->DisplayUpdates().empty());
+  EXPECT_EQ(port_player->DisplayUpdates().back().fill.colour,
+            (penumbra::VideoColour{
+                .red = 0xff, .green = 0, .blue = 0, .alpha = 255}));
+}
+
+TEST_F(CApiUiThemeTest, ReportedHighContrastOrReducedMotionDrawsTheFillSolid) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  constexpr std::string_view kKey = "ui.video.fill.mode";
+  constexpr std::string_view kAmbient = "ambient";
+  ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
+                             kAmbient.data(), kAmbient.size()),
+            LUX_STATUS_OK);
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  SetSource();
+  source_->CompleteOpen();
+  SettlePlayback(ui);
+  const penumbra::test::FakePlayer* port_player = ports_.back()->LatestPlayer();
+  ASSERT_NE(port_player, nullptr);
+  const auto mode = [port_player] {
+    return port_player->DisplayUpdates().empty()
+               ? port_player->Config().display.fill.mode
+               : port_player->DisplayUpdates().back().fill.mode;
+  };
+  EXPECT_EQ(mode(), penumbra::VideoFillMode::kAmbient);
+
+  lux_ui_contexts contexts = Contexts();
+  contexts.contrast = LUX_UI_CONTRAST_HIGH;
+  ASSERT_EQ(lux_ui_report_contexts(ui, &contexts), LUX_STATUS_OK);
+  SettlePlayback(ui);
+  EXPECT_EQ(mode(), penumbra::VideoFillMode::kSolid);
+
+  contexts = Contexts();
+  contexts.motion = LUX_UI_MOTION_REDUCED;
+  ASSERT_EQ(lux_ui_report_contexts(ui, &contexts), LUX_STATUS_OK);
+  SettlePlayback(ui);
+  EXPECT_EQ(mode(), penumbra::VideoFillMode::kSolid);
+
+  contexts = Contexts();
+  ASSERT_EQ(lux_ui_report_contexts(ui, &contexts), LUX_STATUS_OK);
+  SettlePlayback(ui);
+  EXPECT_EQ(mode(), penumbra::VideoFillMode::kAmbient);
+}
+
+TEST_F(CApiUiThemeTest, AFillColourSetInTheSettingsNeedsNoToken) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  constexpr std::string_view kKey = "ui.video.fill.color";
+  constexpr std::string_view kColour = "#102030";
+  ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
+                             kColour.data(), kColour.size()),
+            LUX_STATUS_OK);
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  SetSource();
+  source_->CompleteOpen();
+  SettlePlayback(ui);
+  const penumbra::test::FakePlayer* port_player = ports_.back()->LatestPlayer();
+  ASSERT_NE(port_player, nullptr);
+  EXPECT_EQ(port_player->Config().display.fill.colour,
+            (penumbra::VideoColour{
+                .red = 0x10, .green = 0x20, .blue = 0x30, .alpha = 255}));
+}
+
+TEST_F(CApiUiThemeTest, AThemeStackReachesThePortOnlyWhenAmbientCanUseIt) {
+  const lux_ui_handle ui = CreateUi();
+  Attach(ui);
+  const auto set = [this](std::string_view key, std::string_view value) {
+    ASSERT_EQ(lux_settings_set(player_handle_, key.data(), key.size(),
+                               value.data(), value.size()),
+              LUX_STATUS_OK);
+  };
+  set("ui.video.fill.mode", "ambient");
+  set("ui.video.fill.filter", "ambient");
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  SetSource();
+  source_->CompleteOpen();
+  SettlePlayback(ui);
+  const penumbra::test::FakePlayer* port_player = ports_.back()->LatestPlayer();
+  ASSERT_NE(port_player, nullptr);
+  const penumbra::VideoFill fill = port_player->Config().display.fill;
+  EXPECT_EQ(fill.mode, penumbra::VideoFillMode::kAmbient);
+  EXPECT_FLOAT_EQ(fill.filter.blur_percent, 6.0F);
+  EXPECT_EQ(fill.filter.operation_count, 3);
+
+  set("ui.video.fill.filter", "frost");
+  SettlePlayback(ui);
+  ASSERT_FALSE(port_player->DisplayUpdates().empty());
+  EXPECT_EQ(port_player->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kSolid);
+}
+
 TEST_F(CApiUiThemeTest, TheDocumentsStartWithTheirVersionAndSchema) {
   const lux_ui_handle ui = CreateUi();
   Attach(ui);
   const lux_ui_frame frame = Take(ui);
   for (uint32_t section = LUX_UI_SECTION_THEME_PALETTE;
        section < LUX_UI_SECTION_LAYOUT; ++section) {
-    EXPECT_EQ(Version(frame, section), 1U) << section;
+    EXPECT_EQ(Version(frame, section), 2U) << section;
     const std::string text = Read(ui, section);
-    EXPECT_EQ(text.rfind("{\"version\":1,\"schema\":1,", 0), 0U) << text;
+    EXPECT_EQ(text.rfind("{\"version\":2,\"schema\":1,", 0), 0U) << text;
     EXPECT_EQ(text.find('\n'), std::string::npos);
     EXPECT_EQ(Parsed(text).Find("version") != nullptr, true);
   }
@@ -1517,6 +1860,7 @@ TEST_F(CApiUiThemeTest, ARendererBuiltForThreeThemeSectionsSeesNoLaterSection) {
                                         Bit(LUX_UI_SECTION_THEME_ICONS));
   EXPECT_EQ(Version(frame, LUX_UI_SECTION_THEME_ANIMATIONS), 0U);
   EXPECT_EQ(Version(frame, LUX_UI_SECTION_THEME_SURFACES), 0U);
+  EXPECT_EQ(Version(frame, LUX_UI_SECTION_THEME_FONTS), 0U);
 }
 
 TEST_F(CApiUiThemeTest, TheAnimationAndSurfaceSectionsCrossTheAbi) {
@@ -1529,6 +1873,43 @@ TEST_F(CApiUiThemeTest, TheAnimationAndSurfaceSectionsCrossTheAbi) {
   EXPECT_EQ(StringOf(surfaces.Find("surfaces")->Find("dock")->Find("filter")),
             "frost");
   EXPECT_NE(surfaces.Find("filters")->Find("frost"), nullptr);
+}
+
+TEST_F(CApiUiThemeTest, TheFontSectionCrossesTheAbiAndKeepsItsVersion) {
+  const lux_ui_handle ui = CreateUi();
+  umbra::theme::ThemeFonts fonts;
+  fonts.families.push_back(umbra::theme::ThemeFontFamily{
+      .key = "text",
+      .family = "Example Sans",
+      .licence = "OFL-1.1",
+      .faces = {umbra::theme::ThemeFontFace{.file = "fonts/regular.woff2",
+                                            .weight_low = 400,
+                                            .weight_high = 700,
+                                            .italic = false,
+                                            .bytes = "face"}}});
+  std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed({}, {}, {}, fonts);
+  ASSERT_NE(feed, nullptr);
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
+            LUX_STATUS_OK);
+  const lux_ui_frame first = Take(ui);
+  EXPECT_NE(first.changed_sections & Bit(LUX_UI_SECTION_THEME_FONTS), 0U);
+  const Json section = Parsed(Read(ui, LUX_UI_SECTION_THEME_FONTS));
+  EXPECT_EQ(NumberOf(section.Find("version")),
+            static_cast<double>(Version(first, LUX_UI_SECTION_THEME_FONTS)));
+  const Json* text = section.Find("fonts")->Find("text");
+  ASSERT_NE(text, nullptr);
+  EXPECT_EQ(StringOf(text->Find("family")), "Example Sans");
+  const auto* faces = std::get_if<Json::Array>(&text->Find("faces")->value);
+  ASSERT_NE(faces, nullptr);
+  ASSERT_EQ(faces->size(), 1U);
+  EXPECT_EQ(StringOf(faces->front().Find("data")), "ZmFjZQ==");
+
+  ASSERT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3), LUX_STATUS_OK);
+  const lux_ui_frame second = Take(ui);
+  EXPECT_NE(second.changed_sections & Bit(LUX_UI_SECTION_THEME_TOKENS), 0U);
+  EXPECT_EQ(second.changed_sections & Bit(LUX_UI_SECTION_THEME_FONTS), 0U);
+  EXPECT_EQ(Version(second, LUX_UI_SECTION_THEME_FONTS),
+            Version(first, LUX_UI_SECTION_THEME_FONTS));
 }
 
 TEST_F(CApiUiThemeTest, APinnedFrameKeepsItsPaletteWhileTheGamutChanges) {
@@ -1589,42 +1970,75 @@ TEST_F(CApiUiThemeTest, AnAttachedThemeWithTheSameContentPublishesNothingNew) {
   EXPECT_EQ(Take(ui).changed_sections, 0U);
 }
 
-TEST_F(CApiUiThemeTest, WithoutAThemeTheThemeSectionsAreUnavailable) {
+TEST_F(CApiUiThemeTest, ANewUiCarriesTheBuildsDefaultTheme) {
   const lux_ui_handle ui = CreateUi();
   const lux_ui_frame frame = Take(ui);
-  EXPECT_EQ(frame.changed_sections, kFullFrameSections);
+  EXPECT_EQ(frame.changed_sections, kEverySection);
   for (uint32_t section = LUX_UI_SECTION_THEME_PALETTE;
        section < LUX_UI_SECTION_LAYOUT; ++section) {
-    EXPECT_EQ(Version(frame, section), 0U);
-    size_t size = 7;
-    char byte = 0;
-    EXPECT_EQ(lux_ui_read_section(ui, section, &byte, &size),
-              LUX_STATUS_UNSUPPORTED)
-        << section;
-    EXPECT_EQ(size, 0U);
+    EXPECT_EQ(Version(frame, section), 1U) << section;
+    EXPECT_FALSE(Read(ui, section).empty()) << section;
   }
+  const Json palette = Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE));
+  EXPECT_EQ(StringOf(palette.Find("theme")), "cat.lux.theme.classic");
+  EXPECT_EQ(StringOf(palette.Find("palette")), "srgb");
   EXPECT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020), LUX_STATUS_OK);
-  EXPECT_EQ(Take(ui).changed_sections, 0U);
+  EXPECT_NE(Take(ui).changed_sections & (1U << LUX_UI_SECTION_THEME_PALETTE),
+            0U);
+  EXPECT_EQ(
+      StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("palette")),
+      "rec2020");
 }
 
-TEST_F(CApiUiThemeTest, AnUnusableFeedIsRefusedAndLeavesTheUiWithoutATheme) {
+TEST_F(CApiUiThemeTest, UiThemeIdNamingTheDefaultSelectsIt) {
+  SetThemeId("cat.lux.theme.classic");
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_EQ(
+      StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("theme")),
+      "cat.lux.theme.classic");
+}
+
+TEST_F(CApiUiThemeTest, UiThemeIdNamingNoEmbeddedThemeRefusesTheUi) {
+  SetThemeId("cat.lux.theme.missing");
+  lux_ui_config config{};
+  config.struct_size = sizeof(config);
+  lux_ui_handle ui = 9;
+  EXPECT_EQ(lux_ui_create(player_handle_, &config, &ui),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(ui, 0U);
+  SetThemeId("");
+  EXPECT_NE(CreateUi(), 0U);
+}
+
+TEST_F(CApiUiThemeTest, AnUnusableFeedIsRefusedAndKeepsTheBuildsDefaultTheme) {
   const lux_ui_handle ui = CreateUi();
   EXPECT_EQ(umbra::c_api::internal::AttachUiTheme(ui, nullptr),
             LUX_STATUS_UNSUPPORTED);
   EXPECT_EQ(umbra::c_api::internal::AttachUiTheme(0, MakeFeed()),
             LUX_STATUS_INVALID_HANDLE);
-  EXPECT_EQ(Take(ui).changed_sections, kFullFrameSections);
+  EXPECT_EQ(Take(ui).changed_sections, kEverySection);
+  EXPECT_EQ(
+      StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("theme")),
+      "cat.lux.theme.classic");
 }
 
-TEST_F(CApiUiThemeTest, WithoutAThemeTheLayoutSectionIsInactive) {
-  const lux_ui_handle ui = CreateUi();
+TEST_F(CApiUiThemeTest, ANewUiLaysOutTheBuildsDefaultTheme) {
+  const lux_ui_handle ui = CreateDrawingUi();
   Take(ui);
   const Json layout = Parsed(Read(ui, LUX_UI_SECTION_LAYOUT));
-  EXPECT_FALSE(std::get<bool>(layout.Find("active")->value));
-  EXPECT_TRUE(std::get<Json::Array>(layout.Find("regions")->value).empty());
+  EXPECT_TRUE(std::get<bool>(layout.Find("active")->value));
+  EXPECT_EQ(StringOf(layout.Find("name")), "two_row");
 }
 
-TEST_F(CApiUiThemeTest, TheProgressSectionFollowsItsSettingsWithoutATheme) {
+TEST_F(CApiUiThemeTest, ANewUiFallsBackFromALayoutTheThemeLacks) {
+  SetApp("ui.layout.desktop", "nowhere");
+  const lux_ui_handle ui = CreateDrawingUi();
+  Take(ui);
+  EXPECT_EQ(LayoutName(ui), "two_row");
+}
+
+TEST_F(CApiUiThemeTest, TheProgressSectionFollowsItsSettings) {
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
@@ -1636,8 +2050,148 @@ TEST_F(CApiUiThemeTest, TheProgressSectionFollowsItsSettingsWithoutATheme) {
             "line");
 }
 
+TEST_F(CApiUiThemeTest, AUiInstallsTheSettingsOfItsThemeAndRemovesThem) {
+  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
+  EXPECT_EQ(Setting("ui.progress.rest"), "buffered");
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_EQ(Setting("ui.time.mode"), "remaining");
+  EXPECT_EQ(Setting("ui.progress.rest"), "line");
+  EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
+            "line");
+  const umbra::ui::UiDriver* driver = umbra::c_api::testing::FindUiDriver(ui);
+  ASSERT_NE(driver, nullptr);
+  EXPECT_EQ(driver->Config().time_mode, umbra::ui::TimeMode::kRemaining);
+  EXPECT_EQ(driver->Config().progress_rest, umbra::ui::ProgressRest::kLine);
+  ASSERT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
+  EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
+  EXPECT_EQ(Setting("ui.progress.rest"), "buffered");
+}
+
+TEST_F(CApiUiThemeTest, TheThemeSettingsReachTheEngineBeforeTheCallReturns) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  SetSource();
+  source_->CompleteOpen();
+  const lux_ui_handle first = CreateUi();
+  SettlePlayback(first);
+  ASSERT_EQ(lux_ui_destroy(first), LUX_STATUS_OK);
+  const penumbra::test::FakePlayer* port_player = ports_.back()->LatestPlayer();
+  ASSERT_NE(port_player, nullptr);
+  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  const std::size_t before = port_player->DisplayUpdates().size();
+  const lux_ui_handle ui = CreateUi();
+  ASSERT_GT(port_player->DisplayUpdates().size(), before);
+  EXPECT_EQ(port_player->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kAmbient);
+  ASSERT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
+  EXPECT_EQ(port_player->DisplayUpdates().back().fill.mode,
+            penumbra::VideoFillMode::kSolid);
+}
+
+TEST_F(CApiUiThemeTest, IntegratorAndUserValuesOutrankTheThemeOfAUi) {
+  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  SetApp("ui.time.mode", "elapsed_total");
+  constexpr std::string_view kKey = "ui.progress.rest";
+  constexpr std::string_view kValue = "hidden";
+  ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
+                             kValue.data(), kValue.size()),
+            LUX_STATUS_OK);
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
+  EXPECT_EQ(Setting("ui.progress.rest"), "hidden");
+  EXPECT_EQ(Setting("ui.progress.knob"), "never");
+  EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
+            "hidden");
+}
+
+TEST_F(CApiUiThemeTest, AnAttachedThemeReplacesTheSettingsLayer) {
+  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed(
+      R"("ui.time.mode": "remaining",)", R"("ui.time.mode": "split_total",)");
+  ASSERT_NE(feed, nullptr);
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
+            LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_EQ(Setting("ui.time.mode"), "split_total");
+  const umbra::ui::UiDriver* driver = umbra::c_api::testing::FindUiDriver(ui);
+  ASSERT_NE(driver, nullptr);
+  EXPECT_EQ(driver->Config().time_mode, umbra::ui::TimeMode::kSplitTotal);
+}
+
+TEST_F(CApiUiThemeTest, AThemeWithARejectedSettingLeavesNoThemeLayer) {
+  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed(
+      R"("ui.time.mode": "remaining",)", R"("ui.time.mode": "sideways",)");
+  ASSERT_NE(feed, nullptr);
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
+            LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
+  EXPECT_EQ(Setting("ui.progress.rest"), "buffered");
+}
+
+TEST_F(CApiUiThemeTest, ARendererThatDrawsNoLayoutKeepsTheSlotArrangement) {
+  SetApp("ui.layout.tv", "nowhere");
+  const lux_ui_handle ui = CreateUi(LUX_UI_LAYOUT_TV);
+  Take(ui);
+  const std::string controls = Read(ui, LUX_UI_SECTION_CONTROLS);
+  const std::string focus = Read(ui, LUX_UI_SECTION_FOCUS);
+  EXPECT_FALSE(std::get<bool>(
+      Parsed(Read(ui, LUX_UI_SECTION_LAYOUT)).Find("active")->value));
+  EXPECT_FALSE(Read(ui, LUX_UI_SECTION_THEME_PALETTE).empty());
+  ASSERT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
+  SetApp("ui.layout.tv", "");
+  const lux_ui_handle drawing = CreateDrawingUi(LUX_UI_LAYOUT_TV);
+  Take(drawing);
+  EXPECT_NE(Read(drawing, LUX_UI_SECTION_CONTROLS), controls);
+  EXPECT_NE(Read(drawing, LUX_UI_SECTION_FOCUS), focus);
+}
+
+TEST_F(CApiUiThemeTest, AnAttachedThemeMovesNoControlOfARendererThatDrawsNone) {
+  const lux_ui_handle ui = CreateUi(LUX_UI_LAYOUT_TV);
+  Take(ui);
+  const std::string controls = Read(ui, LUX_UI_SECTION_CONTROLS);
+  SetApp("ui.layout.tv", "nowhere");
+  Attach(ui);
+  SetApp("ui.layout.tv", "edge");
+  Take(ui);
+  EXPECT_EQ(Read(ui, LUX_UI_SECTION_CONTROLS), controls);
+  EXPECT_FALSE(std::get<bool>(
+      Parsed(Read(ui, LUX_UI_SECTION_LAYOUT)).Find("active")->value));
+  const Json palette = Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE));
+  EXPECT_NE(StringOf(palette.Find("theme")), "cat.lux.theme.classic");
+}
+
+TEST_F(CApiUiThemeTest, AConfigurationThatEndsBeforeTheLayoutFlagDrawsNone) {
+  lux_ui_config config{};
+  config.struct_size = offsetof(lux_ui_config, draws_theme_layout);
+  config.draws_theme_layout = 7;
+  lux_ui_handle ui = 0;
+  ASSERT_EQ(lux_ui_create(player_handle_, &config, &ui), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_FALSE(std::get<bool>(
+      Parsed(Read(ui, LUX_UI_SECTION_LAYOUT)).Find("active")->value));
+}
+
+TEST_F(CApiUiThemeTest, AnUnknownLayoutFlagRefusesTheUi) {
+  lux_ui_config config{};
+  config.struct_size = sizeof(config);
+  config.draws_theme_layout = 2;
+  lux_ui_handle ui = 9;
+  EXPECT_EQ(lux_ui_create(player_handle_, &config, &ui),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(ui, 0U);
+}
+
 TEST_F(CApiUiThemeTest, AnAttachedThemeLaysOutTheClassOfTheUi) {
-  const lux_ui_handle desktop = CreateUi(LUX_UI_LAYOUT_DESKTOP);
+  const lux_ui_handle desktop = CreateDrawingUi(LUX_UI_LAYOUT_DESKTOP);
   Attach(desktop);
   Take(desktop);
   const Json layout = Parsed(Read(desktop, LUX_UI_SECTION_LAYOUT));
@@ -1648,7 +2202,7 @@ TEST_F(CApiUiThemeTest, AnAttachedThemeLaysOutTheClassOfTheUi) {
   EXPECT_FALSE(
       std::get<Json::Array>(regions.front().Find("rows")->value).empty());
   ASSERT_EQ(lux_ui_destroy(desktop), LUX_STATUS_OK);
-  const lux_ui_handle mobile = CreateUi(LUX_UI_LAYOUT_MOBILE);
+  const lux_ui_handle mobile = CreateDrawingUi(LUX_UI_LAYOUT_MOBILE);
   Attach(mobile);
   Take(mobile);
   EXPECT_EQ(LayoutName(mobile), "hybrid");
@@ -1656,7 +2210,7 @@ TEST_F(CApiUiThemeTest, AnAttachedThemeLaysOutTheClassOfTheUi) {
 }
 
 TEST_F(CApiUiThemeTest, TheLayoutSettingSwitchesTheLayoutLive) {
-  const lux_ui_handle ui = CreateUi(LUX_UI_LAYOUT_MOBILE);
+  const lux_ui_handle ui = CreateDrawingUi(LUX_UI_LAYOUT_MOBILE);
   Attach(ui);
   Take(ui);
   SetApp("ui.layout.mobile", "edge");
@@ -1673,10 +2227,10 @@ TEST_F(CApiUiThemeTest, TheLayoutSettingSwitchesTheLayoutLive) {
 
 TEST_F(CApiUiThemeTest, ALayoutThatDoesNotServeTheClassRefusesTheTheme) {
   SetApp("ui.layout.desktop", "hybrid");
-  const lux_ui_handle ui = CreateUi();
+  const lux_ui_handle ui = CreateDrawingUi();
   EXPECT_EQ(umbra::c_api::internal::AttachUiTheme(ui, MakeFeed()),
             LUX_STATUS_UNSUPPORTED);
-  EXPECT_EQ(Take(ui).changed_sections, kFullFrameSections);
+  EXPECT_EQ(Take(ui).changed_sections, kEverySection);
 }
 
 TEST_F(CApiUiThemeTest, ReportedContextsSelectTheOverlays) {

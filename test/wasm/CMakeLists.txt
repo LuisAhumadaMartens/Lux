@@ -41,6 +41,18 @@ lux_add_test(NAME web_bindings_wasm_test
   COMMAND "${LUX_NODE_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/web/bindings.wasm.test.mjs"
     "$<TARGET_FILE:lux_web_bindings>"
+    "$<BOOL:${LUX_THEME_RUNTIME_LOADER}>"
+  LABELS integration)
+lux_add_test(NAME web_theme_check_test
+  COMMAND "${LUX_NODE_EXECUTABLE}" --test
+    "${PROJECT_SOURCE_DIR}/web/theme_check.test.mjs"
+  LABELS unit)
+lux_add_test(NAME web_theme_check_wasm_test
+  COMMAND "${LUX_NODE_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/web/theme_check.wasm.test.mjs"
+    "$<TARGET_FILE:lux_theme_check>"
+    "${PROJECT_SOURCE_DIR}/design/contract/corpus"
+    "${PROJECT_SOURCE_DIR}/test/fuzz/theme_bundle_fuzzer/corpus"
   LABELS integration)
 lux_add_test(NAME web_ad_timeline_wasm_test
   COMMAND "${LUX_NODE_EXECUTABLE}"

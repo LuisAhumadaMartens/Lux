@@ -104,10 +104,17 @@ class FakeMediaSource extends EventTarget {
   addFailure = null;
   durationValue = NaN;
   durationWrites = [];
+  removesOnShorterDuration = false;
   liveRange = null;
   liveRangeCalls = [];
 
   set duration(value) {
+    if (this.removesOnShorterDuration && value < this.durationValue) {
+      for (const buffer of this.buffers) {
+        buffer.updating = true;
+        buffer.removing = true;
+      }
+    }
     this.durationValue = value;
     this.durationWrites.push(value);
   }
@@ -609,6 +616,34 @@ test("changeType is queued behind appends", async () => {
   assert.deepEqual(video.calls.at(-1), ["changeType", "video/mp4; codecs=\"hvc1.1.6.L93.B0\""]);
 });
 
+const lowerCaseOpus = "audio/mp4; codecs=\"opus\"";
+const sampleEntryOpus = "audio/mp4; codecs=\"Opus\"";
+
+for (const { label, accepted, used } of [
+  { label: "only the sample entry name", accepted: [sampleEntryOpus], used: sampleEntryOpus },
+  { label: "only the lower case name", accepted: [lowerCaseOpus], used: lowerCaseOpus },
+  { label: "both names", accepted: [lowerCaseOpus, sampleEntryOpus], used: lowerCaseOpus },
+]) {
+  test(`Opus is spelled as a browser with ${label} accepts it`, async () => {
+    const environment = makeEnvironment();
+    environment.api.MediaSource.isTypeSupported = (type) => accepted.includes(type);
+    assert.equal(environment.controller.isTypeSupported(lowerCaseOpus), true);
+    environment.controller.open({ ...specs, buffers: [{ trackId: 2, mimeType: lowerCaseOpus }] });
+    environment.sources[0].open();
+    const [audio] = environment.sources[0].buffers;
+    assert.equal(audio.type, used);
+    environment.controller.changeType(2, lowerCaseOpus);
+    await tick();
+    assert.deepEqual(audio.calls.at(-1), ["changeType", used]);
+  });
+}
+
+test("Opus stays unsupported when the browser accepts neither name", () => {
+  const environment = makeEnvironment();
+  assert.equal(environment.controller.isTypeSupported(lowerCaseOpus), false);
+  assert.equal(environment.controller.isTypeSupported(sampleEntryOpus), false);
+});
+
 test("a buffer that cannot be added reports an unsupported error", async () => {
   const environment = makeEnvironment();
   environment.controller.open(specs);
@@ -752,6 +787,34 @@ test("the media source closing under the player is an error", async () => {
   assert.equal(environment.events.find(([name]) => name === "error")[1], ElementErrorKind.sourceClosed);
 });
 
+test("a decode failure closing the source is left to the element's error event", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  environment.element.error = { code: 3, message: "damaged picture" };
+  source.dispatchEvent(new Event("sourceclose"));
+  await tick();
+  assert.deepEqual(environment.events.filter(([name]) => name === "error"), []);
+  environment.element.dispatchEvent(new Event("error"));
+  await tick();
+  assert.deepEqual(
+    environment.events.filter(([name]) => name === "error").map((entry) => entry[1]),
+    [ElementErrorKind.decode],
+  );
+});
+
+test("an append refused after a decode failure is left to the element's error event", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  environment.controller.append(1, 7, new Uint8Array([1]));
+  await tick();
+  environment.element.error = { code: 3, message: "damaged picture" };
+  source.buffers[0].dispatchEvent(new Event("error"));
+  source.buffers[0].finish();
+  await tick();
+  assert.deepEqual(environment.events.filter(([name]) => name === "operation"), []);
+  assert.deepEqual(environment.events.filter(([name]) => name === "error"), []);
+});
+
 test("managed media source disables remote playback and follows streaming state", () => {
   const environment = makeEnvironment({ managed: true, standard: false });
   const source = opened(environment);
@@ -889,6 +952,107 @@ test("a duration change waits for the buffers to go idle", async () => {
   source.buffers[0].finish();
   await tick();
   assert.deepEqual(source.durationWrites, [90]);
+});
+
+const openedWithDurationRemoval = async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.removesOnShorterDuration = true;
+  environment.controller.append(1, 1, new Uint8Array([1]));
+  environment.controller.append(2, 2, new Uint8Array([1]));
+  await tick();
+  for (const buffer of source.buffers) {
+    buffer.ranges = [[0, 2]];
+    buffer.finish();
+  }
+  await tick();
+  environment.events.length = 0;
+  environment.controller.setTimeline(2, null, null);
+  assert.deepEqual(source.durationWrites, [2]);
+  assert.deepEqual(source.buffers.map(({ updating }) => updating), [true, true]);
+  return { environment, source };
+};
+
+test("end of stream follows the removal a browser starts when the duration shortens", async () => {
+  const { environment, source } = await openedWithDurationRemoval();
+  const [video, audio] = source.buffers;
+  environment.controller.endOfStream();
+  await tick();
+  assert.equal(source.endCalls, 0);
+  video.finish();
+  await tick();
+  assert.equal(source.endCalls, 0);
+  audio.finish();
+  await tick();
+  assert.equal(source.endCalls, 1);
+  assert.equal(environment.events.some(([name]) => name === "error"), false);
+});
+
+test("an append issued during a duration removal waits for it", async () => {
+  const { environment, source } = await openedWithDurationRemoval();
+  const video = source.buffers[0];
+  const appends = () => video.calls.filter(([name]) => name === "append").length;
+  environment.controller.append(3, 1, new Uint8Array([2]));
+  await tick();
+  assert.equal(appends(), 1);
+  video.finish();
+  await tick();
+  assert.equal(appends(), 2);
+  video.finish();
+  await tick();
+  assert.deepEqual(
+    environment.events.filter(([name]) => name === "operation").map((event) => event.slice(1, 4)),
+    [[3, 1, OperationOutcome.done]],
+  );
+  assert.equal(environment.events.some(([name]) => name === "error"), false);
+});
+
+test("a reset during a duration removal empties the buffers after it", async () => {
+  const { environment, source } = await openedWithDurationRemoval();
+  environment.controller.reset(2, null);
+  await tick();
+  assert.equal(source.buffers[0].calls.filter(([name]) => name === "remove").length, 0);
+  await settleAll(source);
+  assert.deepEqual(source.buffers[0].calls.at(-1), ["remove", 0, Infinity]);
+  await settleAll(source);
+  assert.equal(environment.events.some(([name]) => name === "error"), false);
+});
+
+test("a failed duration removal is a decode error", async () => {
+  const { environment, source } = await openedWithDurationRemoval();
+  source.buffers[0].dispatchEvent(new Event("error"));
+  await settleAll(source);
+  assert.deepEqual(
+    environment.events.filter(([name]) => name === "error").map((event) => event[1]),
+    [ElementErrorKind.decode],
+  );
+});
+
+test("a failed duration removal after a decode failure is left to the element", async () => {
+  const { environment, source } = await openedWithDurationRemoval();
+  environment.element.error = { code: 3, message: "damaged picture" };
+  source.buffers[0].dispatchEvent(new Event("error"));
+  await settleAll(source);
+  assert.equal(environment.events.some(([name]) => name === "error"), false);
+});
+
+test("a duration removal started by a positioned reset can still fail", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.removesOnShorterDuration = true;
+  environment.controller.setTimeline(90, null, null);
+  environment.controller.reset(2, 1);
+  environment.controller.setTimeline(2, null, null);
+  await tick();
+  await settleAll(source);
+  assert.deepEqual(source.durationWrites, [90, 2]);
+  assert.deepEqual(source.buffers.map(({ updating }) => updating), [true, true]);
+  source.buffers[0].dispatchEvent(new Event("error"));
+  await settleAll(source);
+  assert.deepEqual(
+    environment.events.filter(([name]) => name === "error").map((event) => event[1]),
+    [ElementErrorKind.decode],
+  );
 });
 
 test("a shorter duration removes the media beyond it first", async () => {

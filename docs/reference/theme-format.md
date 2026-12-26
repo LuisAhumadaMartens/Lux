@@ -646,6 +646,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/tokens/semantic/color.control.hover` | `"color"` |
 | `/tokens/semantic/color.control.pressed` | `"color"` |
 | `/tokens/semantic/color.focus.ring` | `"color"` |
+| `/tokens/semantic/color.surface.backdrop` | `"color"` |
 | `/tokens/semantic/color.surface.base` | `"color"` |
 | `/tokens/semantic/color.surface.elevated` | `"color"` |
 | `/tokens/semantic/color.surface.overlay` | `"color"` |
@@ -711,6 +712,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/tokens/component/player.focus.ring` | `"color"` |
 | `/tokens/component/player.seekbar.played` | `"color"` |
 | `/tokens/component/player.seekbar.track` | `"color"` |
+| `/tokens/component/player.video.backdrop` | `"color"` |
 
 ### Contract entry `tokenMetadata`
 
@@ -732,6 +734,8 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/tokenMetadata/color.control.pressed/stability` | `"stable"` |
 | `/tokenMetadata/color.focus.ring/description` | `"Visible keyboard and D-pad focus indicator on base and elevated surfaces."` |
 | `/tokenMetadata/color.focus.ring/stability` | `"stable"` |
+| `/tokenMetadata/color.surface.backdrop/description` | `"Opaque backdrop behind the picture where the picture does not cover the player box."` |
+| `/tokenMetadata/color.surface.backdrop/stability` | `"stable"` |
 | `/tokenMetadata/color.surface.base/description` | `"Primary player surface."` |
 | `/tokenMetadata/color.surface.base/stability` | `"stable"` |
 | `/tokenMetadata/color.surface.elevated/description` | `"Raised control and panel surface."` |
@@ -840,6 +844,9 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/tokenMetadata/player.seekbar.track/description` | `"Unplayed seekbar track."` |
 | `/tokenMetadata/player.seekbar.track/stability` | `"stable"` |
 | `/tokenMetadata/player.seekbar.track/defaultAlias` | `"color.border.subtle"` |
+| `/tokenMetadata/player.video.backdrop/description` | `"Colour of the solid video fill, and the fallback of the ambient fill, behind the letterboxed picture."` |
+| `/tokenMetadata/player.video.backdrop/stability` | `"experimental"` |
+| `/tokenMetadata/player.video.backdrop/defaultAlias` | `"color.surface.backdrop"` |
 | `/tokenMetadata/radius.large/description` | `"Large panel corner radius."` |
 | `/tokenMetadata/radius.large/stability` | `"stable"` |
 | `/tokenMetadata/radius.medium/description` | `"Standard corner radius."` |
@@ -900,7 +907,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 
 | Entry | Value |
 | --- | --- |
-| `/contrastPairs` | `{"background": "color.surface.base", "foreground": "color.text.primary", "role": "text"}`, `{"background": "color.surface.elevated", "foreground": "color.text.primary", "role": "text"}`, `{"background": "color.surface.base", "foreground": "color.text.secondary", "role": "text"}`, `{"background": "color.surface.elevated", "foreground": "color.text.secondary", "role": "text"}`, `{"background": "color.control.background", "foreground": "color.control.foreground", "role": "text"}`, `{"background": "color.surface.base", "foreground": "color.focus.ring", "role": "graphic"}`, `{"background": "color.surface.elevated", "foreground": "color.focus.ring", "role": "graphic"}`, `{"background": "player.button.background", "foreground": "player.button.foreground", "role": "text"}`, `{"background": "player.button.background.hover", "foreground": "player.button.foreground.hover", "role": "text"}`, `{"background": "player.button.background.focus", "foreground": "player.button.foreground.focus", "role": "text"}`, `{"background": "player.button.background.pressed", "foreground": "player.button.foreground.pressed", "role": "text"}`, `{"background": "player.button.background.disabled", "foreground": "player.button.foreground.disabled", "role": "exempt"}` |
+| `/contrastPairs` | `{"background": "color.surface.base", "foreground": "color.text.primary", "role": "text"}`, `{"background": "color.surface.elevated", "foreground": "color.text.primary", "role": "text"}`, `{"background": "color.surface.base", "foreground": "color.text.secondary", "role": "text"}`, `{"background": "color.surface.elevated", "foreground": "color.text.secondary", "role": "text"}`, `{"background": "color.control.background", "foreground": "color.control.foreground", "role": "text"}`, `{"background": "color.surface.base", "foreground": "color.focus.ring", "role": "graphic"}`, `{"background": "color.surface.elevated", "foreground": "color.focus.ring", "role": "graphic"}`, `{"background": "color.surface.base", "foreground": "player.focus.ring", "role": "graphic"}`, `{"background": "color.surface.elevated", "foreground": "player.focus.ring", "role": "graphic"}`, `{"background": "player.button.background", "foreground": "player.button.foreground", "role": "text"}`, `{"background": "player.button.background.hover", "foreground": "player.button.foreground.hover", "role": "text"}`, `{"background": "player.button.background.focus", "foreground": "player.button.foreground.focus", "role": "text"}`, `{"background": "player.button.background.pressed", "foreground": "player.button.foreground.pressed", "role": "text"}`, `{"background": "player.button.background.disabled", "foreground": "player.button.foreground.disabled", "role": "exempt"}` |
 
 ### Contract entry `icons`
 

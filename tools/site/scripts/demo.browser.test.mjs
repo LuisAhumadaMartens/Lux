@@ -7,7 +7,7 @@ import { extname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { buildDemo, repositoryRoot } from "../demo/build.mjs";
+import { buildDemo, repositoryRoot, themeCatalogue } from "../demo/build.mjs";
 import { contextOptions } from "../demo/profiles.mjs";
 import { runSmoke } from "../demo/smoke.mjs";
 
@@ -19,6 +19,7 @@ if (!["chromium", "firefox", "webkit"].includes(browserName)) {
   throw new Error(`Unsupported browser: ${browserName}`);
 }
 const withWasm = process.env.LUX_TEST_WASM_BINDINGS === "1";
+const themes = themeCatalogue();
 const presetCount = JSON.parse(await readFile(new URL("../demo/presets.json", import.meta.url), "utf8")).length;
 
 const types = new Map([
@@ -58,6 +59,7 @@ class DemoPlayer extends FakeMediaPlayer {
 }
 
 const presets = await (await fetch("./presets.json")).json();
+const themes = await (await fetch("./themes.json")).json();
 const player = new DemoPlayer({
   "ui.controls.auto_hide_ms": 3000,
   "ui.controls.seek_step_ms": 5000,
@@ -72,6 +74,7 @@ globalThis.demo = await startDemo({
   history: globalThis.history,
   storage: globalThis.localStorage,
   presets,
+  themes,
   loadEngine: async () => ({ player, label: "single-threaded" }),
   probeOutputPath: async () => ({ path: "mse", reason: "mse_supports_rendition" }),
 });
@@ -340,6 +343,85 @@ test("a permalink reproduces the stream and the settings", async () => {
     const permalink = await page.locator("#permalink").inputValue();
     assert.equal(new URL(permalink).searchParams.get("src"), "https://media.example/a.mpd");
     assert.deepEqual([...new URLSearchParams(new URL(permalink).hash.slice(1))].sort(), [["set.abr.enabled", "false"], ["set.buffer.forward_goal_ms", "45000"]]);
+  });
+});
+
+const themeSettings = async (page) => (await calls(page))
+  .filter(([name, key]) => name === "setSetting" && key.startsWith("ui.theme."))
+  .map(([, key, value]) => [key, value]);
+
+test("the theme switcher sets the theme and keeps it in the permalink", async () => {
+  await withDemo("", {}, async ({ page }) => {
+    const select = page.getByLabel("Theme", { exact: true });
+    assert.deepEqual(await select.locator("option").allInnerTexts(), themes.map(({ name }) => name));
+    assert.equal(await select.inputValue(), themes[0].id);
+    await select.selectOption(themes[1].id);
+    await page.waitForFunction((id) => globalThis.location.hash.includes(id), themes[1].id);
+    await select.selectOption(themes[0].id);
+    await page.waitForFunction(() => !globalThis.location.hash.includes("ui.theme.id"));
+    assert.deepEqual(await themeSettings(page), [["ui.theme.id", themes[1].id], ["ui.theme.id", ""]]);
+  });
+});
+
+test("a permalink with a theme selects it in the switcher", async () => {
+  await withDemo(`#set.ui.theme.id=${themes[2].id}`, {}, async ({ page }) => {
+    assert.equal(await page.getByLabel("Theme", { exact: true }).inputValue(), themes[2].id);
+    assert.deepEqual(await themeSettings(page), [["ui.theme.id", themes[2].id]]);
+  });
+});
+
+test("changing the theme keeps a preset's output path from outliving the preset", async () => {
+  await withDemo("", {}, async ({ page }) => {
+    await page.locator('button[data-preset="av-markers"]').click();
+    await page.getByLabel("Theme", { exact: true }).selectOption(themes[1].id);
+    await page.waitForFunction((id) => globalThis.location.hash.includes(id), themes[1].id);
+    await page.locator('button[data-preset="flower-progressive"]').click();
+    const paths = (await calls(page)).filter(([name, key]) => name === "setSetting" && key === "engine.output_path");
+    assert.deepEqual(paths.map(([, , value]) => value), ["mse", "auto"]);
+  });
+});
+
+const themeRows = {
+  "cat.lux.theme.classic": { bottom: 2 },
+  "cat.lux.theme.inline": { bottom: 1 },
+  "cat.lux.theme.edge": { bottom: 1, edge: 1 },
+};
+
+const drawnRows = (page) => page.evaluate(() => Object.fromEntries(
+  [...document.querySelector("lux-player").shadowRoot.querySelectorAll(".region")]
+    .map((region) => [region.dataset.region, region.querySelectorAll(":scope > .row").length])));
+
+test("every official theme renders through the switcher while playback carries on", { skip: !withWasm }, async () => {
+  assert.deepEqual(Object.keys(themeRows), themes.map(({ id }) => id));
+  await withDemo("", { engine: "real", options: { viewport: { width: 1280, height: 800 } } }, async ({ page }) => {
+    await page.locator("#source-input").fill(`${origin}/media/clip.webm`);
+    await page.locator("button[type=submit]").click();
+    await page.waitForFunction(() => document.querySelector("lux-player").player.currentTime > 0);
+    await page.evaluate(() => {
+      const element = document.querySelector("lux-player");
+      globalThis.disturbances = [];
+      element.player.loop = true;
+      for (const type of ["emptied", "loadstart", "pause", "error"]) {
+        element.player.addEventListener(type, () => globalThis.disturbances.push(type));
+      }
+      element.addEventListener("uierror", (event) => globalThis.disturbances.push(String(event.detail.error)));
+    });
+    const select = page.getByLabel("Theme", { exact: true });
+    for (const id of [...themes.slice(1).map((theme) => theme.id), themes[0].id]) {
+      await select.selectOption(id);
+      await page.waitForFunction(({ expected }) => {
+        const regions = [...document.querySelector("lux-player").shadowRoot.querySelectorAll(".region")];
+        return JSON.stringify(Object.fromEntries(regions.map((region) => [
+          region.dataset.region, region.querySelectorAll(":scope > .row").length,
+        ]))) === expected;
+      }, { expected: JSON.stringify(themeRows[id]) });
+      assert.deepEqual(await drawnRows(page), themeRows[id], id);
+      await page.waitForFunction(() => [...document.querySelector("lux-player").shadowRoot.querySelectorAll(".row > .time")]
+        .some((node) => /\d:\d\d/.test(node.textContent) && node.getBoundingClientRect().width > 0));
+      const before = await page.evaluate(() => document.querySelector("lux-player").player.currentTime);
+      await page.waitForFunction((time) => document.querySelector("lux-player").player.currentTime !== time, before);
+    }
+    assert.deepEqual(await page.evaluate(() => globalThis.disturbances), []);
   });
 });
 

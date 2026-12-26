@@ -10,7 +10,7 @@ The same keys are available to tools as `index.json` in this directory.
 |-----------|----------|------------|
 | [abr](abr.md) | 13 | 0 |
 | [ads](ads.md) | 34 | 0 |
-| [audio](audio.md) | 10 | 0 |
+| [audio](audio.md) | 11 | 0 |
 | [buffer](buffer.md) | 6 | 0 |
 | [dash](dash.md) | 7 | 0 |
 | [decode](decode.md) | 16 | 0 |
@@ -22,7 +22,7 @@ The same keys are available to tools as `index.json` in this directory.
 | [network](network.md) | 34 | 0 |
 | [observability](observability.md) | 3 | 0 |
 | [perf](perf.md) | 2 | 0 |
-| [playback](playback.md) | 16 | 0 |
+| [playback](playback.md) | 17 | 0 |
 | [player](player.md) | 1 | 0 |
 | [qoe](qoe.md) | 2 | 0 |
 | [render](render.md) | 1 | 0 |
@@ -30,5 +30,5 @@ The same keys are available to tools as `index.json` in this directory.
 | [streaming](streaming.md) | 2 | 0 |
 | [text](text.md) | 27 | 0 |
 | [tracks](tracks.md) | 2 | 0 |
-| [ui](ui.md) | 39 | 0 |
+| [ui](ui.md) | 47 | 0 |
 | [video](video.md) | 2 | 0 |

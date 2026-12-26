@@ -23,6 +23,7 @@
 #include "harness.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/contract.h"
+#include "umbra/theme/folder.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/types.h"
@@ -39,14 +40,29 @@ std::string ReadFile(const std::string& path) {
   return buffer.str();
 }
 
-theme::LayoutSet Fixture(const std::string& name) {
+theme::LayoutSet LayoutsOf(const std::string& text) {
   absl::StatusOr<base::JsonValue> manifest = base::ParseJson(
-      ReadFile(absl::StrCat(LUX_THEME_FIXTURES, "/", name, ".theme.json")),
-      base::JsonLimits{.max_nesting = 64, .max_entries = 100000});
+      text, base::JsonLimits{.max_nesting = 64, .max_entries = 100000});
   EXPECT_TRUE(manifest.ok());
   const auto* root = std::get_if<base::JsonValue::Object>(&manifest->value);
   EXPECT_NE(root, nullptr);
   return theme::ReadLayouts(*root, theme::EmbeddedContract());
+}
+
+theme::LayoutSet Fixture(const std::string& name) {
+  return LayoutsOf(
+      ReadFile(absl::StrCat(LUX_THEME_FIXTURES, "/", name, ".theme.json")));
+}
+
+std::shared_ptr<const MenuNode> SampleMenu() {
+  MenuNode root;
+  root.children.push_back(MenuNode{.id = "captions",
+                                   .label_key = "menu.captions",
+                                   .kind = MenuItemKind::kToggle,
+                                   .selected = false,
+                                   .children = {},
+                                   .label_args = {}});
+  return std::make_shared<const MenuNode>(std::move(root));
 }
 
 struct Case {
@@ -596,6 +612,188 @@ TEST(ThemeLayoutView, SectionVersionsBumpOnlyWhenTheLayoutChanges) {
   const std::uint64_t version = harness.Snapshot()->layout.version;
   harness.Send(VolumeChanged{.volume = 0.5, .muted = true});
   EXPECT_EQ(harness.Snapshot()->layout.version, version);
+}
+
+struct OfficialTheme {
+  std::string folder;
+  theme::LayoutSet layouts;
+};
+
+std::vector<OfficialTheme> OfficialThemes() {
+  std::vector<OfficialTheme> themes;
+  const std::string root(LUX_OFFICIAL_THEMES);
+  const absl::StatusOr<base::JsonValue> index =
+      base::ParseJson(ReadFile(absl::StrCat(root, "/index.json")),
+                      base::JsonLimits{.max_nesting = 8, .max_entries = 1000});
+  EXPECT_TRUE(index.ok()) << index.status();
+  const base::JsonValue* listed = index.ok() ? index->Find("themes") : nullptr;
+  const auto* entries =
+      listed == nullptr ? nullptr
+                        : std::get_if<base::JsonValue::Array>(&listed->value);
+  if (entries == nullptr) {
+    return themes;
+  }
+  for (const base::JsonValue& entry : *entries) {
+    const base::JsonValue* path = entry.Find("path");
+    const auto* folder =
+        path == nullptr ? nullptr : std::get_if<std::string>(&path->value);
+    if (folder == nullptr) {
+      ADD_FAILURE() << "a theme in index.json has no path";
+      continue;
+    }
+    std::vector<theme::Diagnostic> diagnostics;
+    const std::optional<theme::ThemeFiles> files =
+        theme::ReadFolder(absl::StrCat(root, "/", *folder), diagnostics);
+    if (!files.has_value()) {
+      ADD_FAILURE() << "cannot read the theme folder " << *folder;
+      continue;
+    }
+    themes.push_back(OfficialTheme{
+        .folder = *folder, .layouts = LayoutsOf(files->at("theme.json"))});
+  }
+  return themes;
+}
+
+std::set<std::string> CatalogueKeys() {
+  std::set<std::string> keys;
+  const absl::StatusOr<base::JsonValue> catalogue = base::ParseJson(
+      ReadFile(LUX_UI_STRINGS),
+      base::JsonLimits{.max_nesting = 16, .max_entries = 100000});
+  EXPECT_TRUE(catalogue.ok()) << catalogue.status();
+  const base::JsonValue* messages =
+      catalogue.ok() ? catalogue->Find("messages") : nullptr;
+  const auto* list =
+      messages == nullptr
+          ? nullptr
+          : std::get_if<base::JsonValue::Array>(&messages->value);
+  if (list == nullptr) {
+    return keys;
+  }
+  for (const base::JsonValue& message : *list) {
+    const base::JsonValue* key = message.Find("key");
+    if (const auto* text =
+            key == nullptr ? nullptr : std::get_if<std::string>(&key->value)) {
+      keys.insert(*text);
+    }
+  }
+  return keys;
+}
+
+struct Situation {
+  std::string name;
+  std::vector<std::string> required;
+  void (*enter)(Harness&);
+};
+
+const std::vector<Situation>& Situations() {
+  static const std::vector<Situation> kSituations{
+      {"on_demand",
+       {"play_pause", "seek_bar", "mute", "settings", "fullscreen"},
+       [](Harness&) {}},
+      {"behind_the_live_edge",
+       {"play_pause", "seek_bar", "live", "settings", "fullscreen"},
+       [](Harness& harness) {
+         harness.Send(DurationChanged{.duration_us = 0, .live = true});
+         harness.Send(SeekableChanged{.start_us = 0, .end_us = 120'000'000});
+         harness.Send(LiveEdgeChanged{.at_live_edge = false});
+       }},
+      {"skippable_ad",
+       {"play_pause", "mute", "skip_ad", "ad_learn_more", "fullscreen"},
+       [](Harness& harness) {
+         harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi,
+                                     .skippable = true,
+                                     .click_through = true});
+         harness.Send(AdSkipAvailable{});
+       }},
+      {"provider_owned_ad",
+       {"play_pause", "mute", "fullscreen"},
+       [](Harness& harness) {
+         harness.Send(AdBreakStarted{.owner = AdInputOwner::kProvider,
+                                     .skippable = true,
+                                     .provider_owns_skip = true});
+       }}};
+  return kSituations;
+}
+
+std::set<ControlId> TabStops(Harness& harness, bool backward) {
+  std::set<ControlId> stops;
+  const std::size_t presses = harness.Snapshot()->controls.controls.size() + 1;
+  for (std::size_t press = 0; press < presses; ++press) {
+    harness.Send(FocusTraverse{.backward = backward});
+    if (const auto target = harness.Snapshot()->focus.target) {
+      stops.insert(*target);
+    }
+  }
+  return stops;
+}
+
+void ExpectOperableByKeyboardAndName(Harness& harness,
+                                     const Situation& situation,
+                                     const std::set<std::string>& catalogue,
+                                     std::string_view context) {
+  const auto snapshot = harness.Snapshot();
+  std::set<std::string> focusable_names;
+  for (const ControlView& control : snapshot->controls.controls) {
+    if (!control.focusable) {
+      continue;
+    }
+    focusable_names.insert(control.name);
+    EXPECT_TRUE(catalogue.contains(control.label_key))
+        << control.name << " is named '" << control.label_key
+        << "', which the strings catalogue lacks, in " << context;
+  }
+  for (const std::string& name : situation.required) {
+    EXPECT_TRUE(focusable_names.contains(name))
+        << name << " cannot take focus in " << context;
+  }
+  const std::vector<ControlId> focusable = FocusableInOrder(*snapshot);
+  const std::set<ControlId> expected(focusable.begin(), focusable.end());
+  EXPECT_EQ(TabStops(harness, false), expected) << "Tab in " << context;
+  EXPECT_EQ(TabStops(harness, true), expected) << "Shift+Tab in " << context;
+  ExpectDpadConnectsEveryControl(harness, context);
+}
+
+TEST(OfficialThemeFocus, EveryControlIsReachableAndNamedInEveryLayoutClass) {
+  const std::vector<OfficialTheme> themes = OfficialThemes();
+  ASSERT_FALSE(themes.empty());
+  const std::set<std::string> catalogue = CatalogueKeys();
+  ASSERT_FALSE(catalogue.empty());
+  const std::map<std::string, Layout> classes{{"desktop", Layout::kDesktop},
+                                              {"mobile", Layout::kMobile},
+                                              {"tv", Layout::kTv}};
+  EXPECT_EQ(theme::EmbeddedContract().layout_classes.size(), classes.size());
+  for (const OfficialTheme& theme : themes) {
+    for (const auto& [layout_class, layout] : classes) {
+      std::size_t served = 0;
+      for (const theme::ThemeLayout& candidate : theme.layouts.layouts) {
+        if (!candidate.Serves(layout_class)) {
+          continue;
+        }
+        ++served;
+        for (const bool rtl : {false, true}) {
+          for (const Situation& situation : Situations()) {
+            UiConfig config;
+            config.layout = layout;
+            config.rtl = rtl;
+            config.theme_layout =
+                std::make_shared<const theme::ThemeLayout>(candidate);
+            Harness harness(config);
+            harness.Send(SetMenu{.root = SampleMenu()});
+            harness.Prepare(true);
+            situation.enter(harness);
+            ASSERT_TRUE(harness.Snapshot()->layout.active);
+            ExpectOperableByKeyboardAndName(
+                harness, situation, catalogue,
+                absl::StrCat(theme.folder, "/", candidate.name, " ",
+                             layout_class, " ", situation.name,
+                             rtl ? " right to left" : ""));
+          }
+        }
+      }
+      EXPECT_GT(served, 0U)
+          << theme.folder << " has no " << layout_class << " layout";
+    }
+  }
 }
 
 }

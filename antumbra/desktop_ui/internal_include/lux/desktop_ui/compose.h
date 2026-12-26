@@ -10,7 +10,6 @@
 #include <string_view>
 #include <vector>
 
-#include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/geometry.h"
@@ -18,6 +17,7 @@
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
+#include "lux/desktop_ui/theme_animator.h"
 #include "penumbra/interface/port_types.h"
 #include "umbra/player/text_track.h"
 #include "umbra/ui/types.h"
@@ -39,7 +39,7 @@ struct CaptionLayoutOptions {
 struct FrameInput {
   const umbra::ui::ViewModel* view_model = nullptr;
   const Layout* layout = nullptr;
-  const design_tokens::Tokens* tokens = nullptr;
+  const Style* style = nullptr;
   const TextShaper* shaper = nullptr;
   const StringCatalogue* catalogue = nullptr;
   std::int64_t now_us = 0;
@@ -56,6 +56,7 @@ struct FrameInput {
   std::int64_t media_time_us = 0;
   penumbra::CaptionPreferences caption_preferences;
   CaptionLayoutOptions caption_layout;
+  const ThemeAnimator* animator = nullptr;
 };
 
 [[nodiscard]] DrawList Compose(const FrameInput& input);

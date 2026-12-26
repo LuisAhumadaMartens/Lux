@@ -114,7 +114,8 @@ keeps only the newest push pending, and a separate group for every scheduled or 
 pull request starts the Apple macOS jobs only when it carries `full-ci` or changes an Apple-specific path
 (`.github/workflows/apple.yml`, `tools/apple/`, `penumbra/apple/`, `antumbra/generated/apple/`,
 `antumbra/generated/*.swift`, `docs/api/swift/`, `docs/architecture/apple-packaging.md`,
-`test/api_conformance/ad_timelines/` or the Apple classifier and result checker in `tools/ci/`).
+`test/api_conformance/ad_timelines/`, `test/penumbra_conformance/` or the Apple classifier and result checker
+in `tools/ci/`).
 Changes to shared engine paths (`umbra/`, `cmake/`, `penumbra/interface/`, `CMakeLists.txt`,
 `CMakePresets.json` and `vcpkg.json`) do not start them without the label, and adding `full-ci` does.
 Apple packages reports `apple-ok` on each pull request head, including documentation-only changes.
@@ -157,7 +158,9 @@ The Web MSE conformance workflow ([`web-conformance.yml`](../.github/workflows/w
 WebAssembly engine on macOS and plays the [MSE conformance streams](architecture/web-port.md#tests) in Chromium,
 Google Chrome, Microsoft Edge, Firefox, WebKit, and Safari. The macOS job also runs Safari on iPhone and iPad
 simulators, except when only the threaded parity failure drill is selected. The job logs browser versions and uploads
-Playwright traces or Safari WebDriver screenshots and player state when a stream fails. It runs on
+Playwright traces or Safari WebDriver screenshots and player state when a stream fails. When a Safari WebDriver session
+stops answering during a stream, the suite starts a new driver and session, logs a warning and plays that stream once
+more. A stream that fails while its session still answers is never repeated. It runs on
 pull requests and pushes to `main` that match the workflow's path filters, nightly at 03:41 UTC, and
 on manual dispatch. A Linux job downloads the engine and plays the same streams in Chrome on an
 Android emulator. On pull requests, the Android job also requires the `full-ci` label.
@@ -198,6 +201,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 
 | **Check documentation prose** | Runs `typos` (`en-gb`) over every Markdown file and Vale with the Google style over changed Markdown; Vale's error-level rules block. See [CONTRIBUTING.md](../CONTRIBUTING.md#documentation-site). |
 | **Documentation site** | Calls [`.github/workflows/pages.yml`](../.github/workflows/pages.yml): builds the Starlight site with warnings as errors, assembles the Pages artefact and checks internal links and anchors with lychee. A separate job deploys on `main`. |
+| **Release themes** | In `release-themes.yml`, attaches the official theme bundles, the `lux-theme` host tools and their SHA-256 list to a published release. It does a dry run for changes to the workflow or `tools/design/theme_release.py`, with the macOS tool only under `full-ci`, and on manual dispatch. See [release assets](architecture/theme-bundle.md#release-assets). |
 | **WebAssembly** | On Linux only, changes to CMake, presets, settings schemas or web loader inputs configure, build and run the `wasm-debug`, `wasm-release` and `wasm-threaded` presets with pinned Emscripten and Node.js, then run the Chromium isolation-aware loader smoke test. |
 | **ci-ok** | Checks the result of every job in `ci.yml` against the event, label and changed paths. |
 
@@ -256,8 +260,9 @@ right after the first configure, so a later test failure does not discard a cold
 
 **Closed pull requests.** The [cancel workflow](../.github/workflows/cancel-closed-pr.yml) runs when a pull request
 is merged or closed. It checks out `tools/ci/cancel_runs.py` from the base commit and cancels every queued or running
-`pull_request` run for the head commit, so merged branches stop competing with `main` for runners. Its job
-never runs code from the pull request. The same script backs the scheduled duplicate check, which runs only on the
+`pull_request` run for the head commit that was created no later than the close, so merged branches stop competing
+with `main` for runners, while a late job leaves the runs of a reopened pull request alone. Its job never runs code from
+the pull request. The same script backs the scheduled duplicate check, which runs only on the
 schedule. These jobs are the only ones with `actions: write`, and `test_security_automation.py` lists them as trusted.
 
 **Other rules.** Default token permissions are `contents: read`, checkouts do not persist credentials, superseded
