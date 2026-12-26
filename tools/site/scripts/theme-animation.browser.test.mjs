@@ -636,10 +636,16 @@ test("plays only the reduced variant under reduced motion", { skip: skipEngine }
   });
 });
 
-test("shows the seek feedback the Edge theme animates, then removes it", { skip: skipEngine }, async () => {
+for (const end of ["the animation ends", "the theme changes"]) {
+  test(`removes the Edge theme's seek feedback when ${end}`, { skip: skipEngine }, async () => {
+    await checkSeekFeedback(end === "the theme changes");
+  });
+}
+
+async function checkSeekFeedback(switchTheme) {
   await withEdgePlayer({}, async (tab) => {
-    const shown = await tab.evaluate(async () => {
-      const { element } = globalThis.fixture;
+    const shown = await tab.evaluate(async (switchTheme) => {
+      const { element, player } = globalThis.fixture;
       const shadow = element.shadowRoot;
       const nextFrame = () => new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
       element.src = new URL("/media.mp4", location.href).href;
@@ -661,14 +667,22 @@ test("shows the seek feedback the Edge theme animates, then removes it", { skip:
         clips: feedback?.querySelectorAll("clipPath").length,
       };
       for (const animation of shadow.getAnimations().filter((found) => found.effect.getComputedTiming().iterations !== Infinity)) {
-        animation.finish();
+        if (switchTheme) {
+          animation.pause();
+          animation.currentTime = 0;
+        } else {
+          animation.finish();
+        }
+      }
+      if (switchTheme) {
+        player.setSetting("ui.theme.id", "cat.lux.theme.classic");
       }
       await nextFrame();
       return { during, after: shadow.querySelectorAll(".seek-feedback").length };
-    });
+    }, switchTheme);
     assert.deepEqual(shown, { during: { side: "back", pictures: 2, clips: 1 }, after: 0 });
   });
-});
+}
 
 test("draws the error icon even when its animation is skipped", { skip: skipEngine }, async () => {
   await withEdgePlayer({ reducedMotion: "reduce" }, async (tab) => {

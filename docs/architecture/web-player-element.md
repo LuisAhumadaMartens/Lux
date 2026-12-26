@@ -189,7 +189,8 @@ In a `path` track, `from` and `to` are the slot's first and last icons, so a rev
 both directions. For `volume` they are the icons the control changes between, and for `seek` both are the icon on show.
 
 The element skips the starts it did not show while it was disconnected, and stops a `controls.hide` animation as soon
-as the controls are visible again.
+as the controls are visible again. When the animation definitions change, the element stops the previous animations
+and applies the new definitions to subsequent starts and active loops.
 
 A transition never moves a hit target or a focus ring. For `translate`, `scale` and `rotate` on a region, the element
 moves what the region draws: its surface, its decoration and the icons, labels and tracks of its items. The surface is

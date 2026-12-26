@@ -2185,6 +2185,9 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.size === 0) {
       return;
     }
+    if (dirty.has("theme_animations")) {
+      this.#themeAnimator?.stop();
+    }
     const tabbingFromMenu = this.#parts.menu.inert;
     if (dirty.has("size")) {
       this.#applySize();
