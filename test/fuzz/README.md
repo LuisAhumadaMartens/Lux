@@ -363,8 +363,12 @@ Linux Clang build instead.
 
 | Trigger | Targets | Time for each target | Effect |
 |---------|---------|----------------------|--------|
-| Push to `main` that touches parser, fuzz or workflow paths, or a pull request that touches them and carries `full-ci` or changes the workflow file, `test/fuzz/`, `cmake/LuxFuzz.cmake` or the `tools/ci` fuzz scripts | Targets whose parser modules the change touches, and every target when the harness changes | 120 s | A crash, leak, timeout or out-of-memory fails the job and uploads the reproducer as an artefact |
+| Push to `main` that touches parser, fuzz or workflow paths, or a pull request that touches those paths and either carries `full-ci` or matches the gate paths below | Targets whose parser modules the change touches, and every target when the harness changes | 120 s | A crash, leak, timeout or out-of-memory fails the job and uploads the reproducer as an artefact |
 | Daily schedule, or manual dispatch | Every target, or the ones named in the dispatch input | 600 s, or the dispatch input | Merges new inputs into the cached corpus, prunes it, reports coverage for each parser module and opens an issue for each new finding |
+
+On pull requests without `full-ci`, the gate matches the workflow file, `test/fuzz/**`, `cmake/LuxFuzz.cmake`,
+`tools/ci/fuzz_*.py`, `tools/ci/fuzz_inventory.json`, `tools/ci/fuzz_seeded_paths.txt` and
+`tools/ci/run_fuzz_target.py`.
 
 The time for each target is an initial value to calibrate against the runner cost. The job summary lists the executions
 and corpus size of every target and a coverage table: for each parser module, how many of its files the run reached and
