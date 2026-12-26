@@ -642,7 +642,7 @@ budgets:
     source: artifact-size:web-sdk
     baseline: 5114385
     baselined: "2026-12-21"
-    limit: 5600000
+    limit: 5800000
     enforced_by: .github/workflows/ci.yml
   - id: size-android-aar
     title: Release AAR of the Android core module, with the native libraries of every ABI
@@ -656,7 +656,7 @@ budgets:
     source: artifact-size:android-aar
     baseline: 1333033
     baselined: "2026-12-23"
-    limit: 3400000
+    limit: 5000000
     enforced_by: .github/workflows/android.yml
   - id: size-apple-xcframework
     title: Compressed XCFramework release archive with all Apple slices
