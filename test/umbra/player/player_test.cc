@@ -1062,7 +1062,8 @@ pipeline::LiveTimeline LiveWindow(int64_t start_s, int64_t edge_s) {
           .min_rate = 0.97,
           .max_rate = 1.03,
           .edge_step = penumbra::TimeDelta::FromSeconds(2),
-          .segment_duration = penumbra::TimeDelta::FromSeconds(2)};
+          .segment_duration = penumbra::TimeDelta::FromSeconds(2),
+          .clock_position = std::nullopt};
 }
 
 void DescribeLive(pipeline::test::SourceControl& source) {

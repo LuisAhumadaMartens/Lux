@@ -1397,7 +1397,7 @@ std::optional<penumbra::TimeDelta> PlaybackStateMachine::TargetLatency() const {
   if (!opened_ || !live_.has_value()) {
     return std::nullopt;
   }
-  return live_->edge - LivePosition(*live_);
+  return LiveLatencyOrigin(*live_) - LivePosition(*live_);
 }
 
 absl::Status PlaybackStateMachine::Seek(penumbra::MediaTime position) {
@@ -2985,7 +2985,7 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
   ReportLiveBounds(live_);
   live_catchup_.following =
       live_.has_value() && !default_start_position_.has_value();
-  live_catchup_.edge_seen_at =
+  live_catchup_.origin_seen_at =
       config_.clock != nullptr ? config_.clock->NowTicks() : base::TimeTicks();
   std::optional<penumbra::MediaTime> join_position;
   if (live_.has_value() && description.start_position.has_value() &&
@@ -3100,12 +3100,13 @@ void PlaybackStateMachine::OnSourceLiveTimeline(
     return;
   }
   const std::optional<SeekableRange> before = GetSeekableRange();
-  const bool edge_moved = !live_.has_value() || !timeline.has_value() ||
-                          live_->edge != timeline->edge;
+  const bool origin_moved =
+      !live_.has_value() || !timeline.has_value() ||
+      LiveLatencyOrigin(*live_) != LiveLatencyOrigin(*timeline);
   live_ = timeline;
   ReportLiveBounds(live_);
-  if (edge_moved && config_.clock != nullptr) {
-    live_catchup_.edge_seen_at = config_.clock->NowTicks();
+  if (origin_moved && config_.clock != nullptr) {
+    live_catchup_.origin_seen_at = config_.clock->NowTicks();
   }
   if (!live_.has_value()) {
     live_join_unstarted_ = false;
@@ -3186,12 +3187,12 @@ void PlaybackStateMachine::ApplyLiveCatchUpRate(double rate) {
 
 std::int64_t PlaybackStateMachine::LiveLatencyMs(
     const LiveTimeline& timeline) const {
-  const absl::Duration since_edge =
-      std::clamp(config_.clock->NowTicks() - live_catchup_.edge_seen_at,
-                 absl::ZeroDuration(),
-                 absl::Microseconds(timeline.edge_step.InMicroseconds()));
-  return (pipeline::LiveLatency(timeline, position_).InMicroseconds() / 1000) +
-         absl::ToInt64Milliseconds(since_edge);
+  const penumbra::TimeDelta since_origin =
+      penumbra::TimeDelta::FromMicroseconds(absl::ToInt64Microseconds(
+          config_.clock->NowTicks() - live_catchup_.origin_seen_at));
+  return SmoothedLiveLatency(timeline, position_, since_origin)
+             .InMicroseconds() /
+         1000;
 }
 
 void PlaybackStateMachine::ReportTransportStatistics() {

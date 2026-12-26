@@ -1653,13 +1653,15 @@ Reads whether the playhead is at the live edge as zero or one.
 `LUX_EVENT_LIVEEDGECHANGE`.
 
 \fn lux_status lux_player_get_live_latency(lux_handle player, double* seconds, uint8_t* available)
-Reads the distance in seconds from the playhead to the live edge.
+Reads the distance in seconds from the playhead to the live edge. For a DASH stream whose segments can be fetched
+before they are complete, the distance is measured from the synchronised wall clock.
 
 Both outputs are required. `available` is 1 for a live presentation and 0 otherwise, and then `seconds` is 0. The call
 succeeds when no latency is available.
 
 \fn lux_status lux_player_get_target_latency(lux_handle player, double* seconds, uint8_t* available)
-Reads the distance in seconds from the live position to the live edge.
+Reads the distance in seconds from the live position to the live edge, or to the synchronised wall clock where
+`lux_player_get_live_latency` is measured from it.
 
 The outputs follow `lux_player_get_live_latency`. The value is read-only; the `live.target_latency_ms` setting changes
 it for the next load.
