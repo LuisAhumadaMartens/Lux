@@ -4,6 +4,7 @@ import { CaptionLayer } from "./caption_layer.mjs";
 import { CaptionMirror } from "./caption_mirror.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
 import { LuxUi, LuxUiEffect, LuxUiSizeSection, LuxUiThemeSection, LuxUiViewSection, luxUiSectionNames } from "./lux_ui.mjs";
+import { resolveSourceUrl } from "./media_output.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
 import { SwipeGesture } from "./swipe_gesture.mjs";
 import { themeIcon } from "./theme_icons.mjs";
@@ -1594,8 +1595,12 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#player === null) {
       return;
     }
-    const source = this.getAttribute("src");
-    if (source !== null && source !== "" && this.#player.src !== source) {
+    const attribute = this.getAttribute("src");
+    if (attribute === null || attribute === "") {
+      return;
+    }
+    const source = resolveSourceUrl(attribute, this.baseURI);
+    if (this.#player.src !== source) {
       this.#player.src = source;
     }
   }
