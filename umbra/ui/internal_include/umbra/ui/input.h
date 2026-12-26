@@ -152,6 +152,9 @@ struct PlayRejected {};
 struct PresentationChanged {
   PresentationMode mode = PresentationMode::kInline;
 };
+struct PictureInPictureAvailabilityChanged {
+  bool available = false;
+};
 struct AdBreakStarted {
   AdInputOwner owner = AdInputOwner::kUi;
   bool skippable = false;
@@ -202,7 +205,8 @@ using EngineEvent = std::variant<
     AdPlaybackPaused, AdPlaybackResumed, AdBufferingStarted, AdBufferingEnded,
     AdCountdownChanged, AdSkipAvailable, AdBreakEnded, LiveEdgeChanged,
     AdMarkersChanged, PictureChanged, CaptionsChanged, FrameLate,
-    AnimationEnvironmentChanged, SystemMotionChanged>;
+    AnimationEnvironmentChanged, SystemMotionChanged,
+    PictureInPictureAvailabilityChanged>;
 
 struct RegisterControl {
   std::string name;

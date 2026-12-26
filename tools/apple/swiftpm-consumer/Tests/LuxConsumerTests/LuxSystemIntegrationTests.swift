@@ -475,4 +475,25 @@ final class LuxPictureInPictureTests: XCTestCase {
         XCTAssertEqual(model.viewModel.modes.presentation, "inline")
         pictureInPicture.invalidate()
     }
+
+    func testOffersThePictureInPictureControlOnlyWhileAWindowExists() throws {
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let ui = try LuxUI(player: player)
+        let model = LuxUIModel(ui: ui)
+        let harness = harness()
+        let pictureInPicture = harness.pictureInPicture()
+        let offered = { model.viewModel.controls.items.first { $0.name == "pip" }?.visible }
+
+        player.drainEvents()
+        XCTAssertEqual(offered(), false)
+
+        model.connect(pictureInPicture)
+        player.drainEvents()
+        XCTAssertEqual(offered(), true)
+
+        pictureInPicture.invalidate()
+        player.drainEvents()
+        XCTAssertEqual(offered(), false)
+    }
 }

@@ -54,6 +54,11 @@ public final class LuxUIModel {
         drainEffects()
     }
 
+    public func reportPictureInPicture(_ available: Bool) {
+        try? ui.reportPictureInPicture(available)
+        drainEffects()
+    }
+
     public func nowMicroseconds() -> Int64 {
         (try? ui.nowMicroseconds) ?? 0
     }

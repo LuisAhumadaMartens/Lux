@@ -168,7 +168,7 @@ confirms it with `PresentationChanged`, because only the platform knows whether 
 
 | Input | Meaning |
 |-------|---------|
-| `EnterPip` | The user pressed the PiP button. Needs playback to be available and the machine not in PiP. |
+| `EnterPip` | A request to enter PiP. Needs playback to be available and the machine not in PiP. |
 | `ExitPip` | Leave PiP. In a held state it cancels the request instead. |
 | `TogglePip` | Exit when in PiP, cancel when held, otherwise enter. |
 | `CancelPip` | The user no longer wants a held request. |
@@ -208,8 +208,11 @@ PiP itself during a break, the machine records the fact and emits nothing.
 `pip_mirror_captions` (`ui.pip.mirror_captions`, default on). These fields stand in for the schema settings until
 the runtime wires them, as for the other `UiConfig` fields.
 
-The PiP button itself is a renderer control that sends `TogglePip`. A built-in control with capability detection
-belongs to the web renderer (#155).
+**The button.** `pip` is a built-in toggle control in the trailing slot. Capability detection belongs to the host,
+which reports the answer with `PictureInPictureAvailabilityChanged`. The control is visible only while the last report
+said available, `ui.pip.enabled` is on and no ad break is active, and it is enabled once playback is available.
+Activating it acts as `TogglePip`. A host that never reports availability, such as the desktop window, shows no
+button. The report describes the host rather than the media, so it outlives a change of source.
 
 ## Timers
 
@@ -530,8 +533,8 @@ Controls carry an APG role (`button` or `slider`), a label key, value text and s
   `control.go_live` ("Go to live") behind it, so the state never relies on colour alone. See
   [Live badge](#live-badge).
 - Settings is a menu button with `expanded`. Play and pause is one button whose label changes
-  (`control.play`, `control.pause`). Mute and fullscreen are toggle buttons with a fixed label and a `pressed`
-  state, so a control never changes both its label and its pressed state.
+  (`control.play`, `control.pause`). Mute, Picture in Picture and fullscreen are toggle buttons with a fixed label and
+  a `pressed` state, so a control never changes both its label and its pressed state.
 - Announcements cover discrete events only: `announce.play`, `announce.pause`, `announce.seeked{position_s}`,
   `announce.error{code}` (assertive), `announce.ad_started` and, for live media, `announce.live_edge` and
   `announce.behind_live_edge`.

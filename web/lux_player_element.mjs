@@ -102,7 +102,8 @@ const ICON_FILES = Object.freeze({
   "icon.stats": "stats.svg",
 });
 
-const MENU_LABEL_OVERRIDES = Object.freeze({
+const LABEL_OVERRIDES = Object.freeze({
+  "control.pip": "pictureInPicture",
   "menu.captions": "captions",
   "menu.captions.off": "captionsOff",
   "menu.speed": "speed",
@@ -110,7 +111,6 @@ const MENU_LABEL_OVERRIDES = Object.freeze({
 
 const CHROME_ICONS = Object.freeze({
   stats: "icon.stats",
-  pictureInPicture: "icon.pip",
 });
 
 const PRESENTATION_NAMES = Object.freeze({
@@ -896,6 +896,7 @@ export class LuxPlayerElement extends HTMLElement {
   #statsExtras = {};
   #labels = { ...DEFAULT_LABELS };
   #configuredLabels = new Set();
+  #reportedPictureInPicture = false;
   #statsOn = false;
   #announced = 0;
   #playheadFrame = null;
@@ -1305,6 +1306,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#labels = { ...DEFAULT_LABELS, ...(value ?? {}) };
     this.#render();
     if (this.#root !== null) {
+      this.#renderControls();
       this.#renderMenu();
     }
   }
@@ -1585,6 +1587,19 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #label(key, args = {}) {
+    const override = LABEL_OVERRIDES[key];
+    if (override !== undefined &&
+        (this.#configuredLabels.has(override) || this.#labels[override] !== DEFAULT_LABELS[override])) {
+      return this.#labels[override];
+    }
+    return this.#text(key, args);
+  }
+
+  #nodeLabel(node) {
+    return this.#label(node.label_key, node.label_args ?? {});
+  }
+
   #applyLanguage() {
     if (this.#root !== null) {
       this.#root.setAttribute("dir", uiDirection(this.#locale()));
@@ -1657,6 +1672,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#ui = ui;
+    this.#reportedPictureInPicture = false;
     this.#layout = layout;
     this.#uiRtl = rtl;
     this.#sections = {};
@@ -1904,10 +1920,7 @@ export class LuxPlayerElement extends HTMLElement {
     const statsButton = element("button", {
       part: "button stats-button", type: "button", "data-chrome": "stats", "aria-pressed": "false",
     }, [iconNode()]);
-    const pipButton = element("button", {
-      part: "button pip-button", type: "button", "data-chrome": "pip", "aria-pressed": "false", hidden: "",
-    }, [iconNode()]);
-    const custom = element("div", { class: "custom" }, [statsButton, pipButton]);
+    const custom = element("div", { class: "custom" }, [statsButton]);
 
     const buffered = element("div", { class: "buffers" });
     const played = element("div", { part: "seekbar-played", class: "played" });
@@ -1944,7 +1957,7 @@ export class LuxPlayerElement extends HTMLElement {
       [..."0123456789"].map((digit) => element("span", {}, [digit])));
     root.append(this.#timeProbe);
     this.#parts = {
-      video, canvas, poster, captions, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton, pipButton,
+      video, canvas, poster, captions, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton,
       rotateHint, buffered, played, markers, seek, seekbar, track, controls, menu, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, custom, spacer, topRegions, centreRegions,
     };
@@ -2006,7 +2019,6 @@ export class LuxPlayerElement extends HTMLElement {
       setting: (key) => this.#setting(key),
       highContrast: () => this.#contexts().contrast === "high",
     });
-    pipButton.addEventListener("click", () => this.#send("TOGGLE_PIP"));
     statsButton.addEventListener("click", () => {
       this.#statsOn = !this.#statsOn;
       this.#renderStats();
@@ -2282,7 +2294,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #updateControl(entry, item) {
     const node = entry.node;
-    const label = this.#text(item.label_key);
+    const label = this.#label(item.label_key);
     node.hidden = !item.visible || (item.name === "fullscreen" && this.#presentationController.fullscreenMode === null);
     node.setAttribute("data-control-id", String(item.control_id));
     const labelled = entry.input ?? node;
@@ -2565,18 +2577,10 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     container.inert = false;
-    const labelOf = (node) => {
-      const override = MENU_LABEL_OVERRIDES[node.label_key];
-      if (override !== undefined &&
-          (this.#configuredLabels.has(override) || this.#labels[override] !== DEFAULT_LABELS[override])) {
-        return this.#labels[override];
-      }
-      return this.#text(node.label_key, node.label_args ?? {});
-    };
     const entries = level.node.children.map((child) => ({
-      kind: child.kind, label: labelOf(child), selected: child.selected,
+      kind: child.kind, label: this.#nodeLabel(child), selected: child.selected,
     }));
-    const title = level.trail.length > 0 ? labelOf(level.trail[level.trail.length - 1]) : this.#text("control.settings");
+    const title = level.trail.length > 0 ? this.#nodeLabel(level.trail.at(-1)) : this.#text("control.settings");
     const key = JSON.stringify([this.#sections.menu.path, title, entries]);
     container.hidden = false;
     list.setAttribute("aria-label", title);
@@ -2711,6 +2715,18 @@ export class LuxPlayerElement extends HTMLElement {
       return Promise.reject(new DOMException("Fullscreen is not available", "NotSupportedError"));
     }
     return Promise.resolve(request.call(this, options));
+  }
+
+  #reportPictureInPicture(available) {
+    if (this.#ui === null || this.#reportedPictureInPicture === available) {
+      return;
+    }
+    this.#reportedPictureInPicture = available;
+    try {
+      this.#ui.reportPictureInPicture?.(available);
+    } catch (error) {
+      this.#reportUiError(error);
+    }
   }
 
   #reportPresentation(presentation) {
@@ -3060,10 +3076,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.setAttribute("aria-label", this.#labels.player);
     const presentation = this.#presentationController;
     presentation.refresh();
-    parts.pipButton.hidden = player === null || !presentation.pictureInPictureAvailable;
-    parts.pipButton.setAttribute("aria-label", this.#labels.pictureInPicture);
-    parts.pipButton.setAttribute("aria-pressed", String(presentation.pictureInPicture));
-    this.#setIcon(parts.pipButton.firstChild, CHROME_ICONS.pictureInPicture);
+    this.#reportPictureInPicture(player !== null && presentation.pictureInPictureAvailable);
     parts.statsButton.setAttribute("aria-label", this.#labels.stats);
     parts.statsButton.setAttribute("aria-pressed", String(this.#statsOn));
     this.#setIcon(parts.statsButton.firstChild, CHROME_ICONS.stats);

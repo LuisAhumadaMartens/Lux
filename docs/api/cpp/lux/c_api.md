@@ -144,9 +144,10 @@ build without the UI module exports the same functions, and each of them
 returns `LUX_STATUS_UNSUPPORTED`.
 
 A renderer sends input with `lux_ui_dispatch` and `lux_ui_dispatch_key`, and
-reports the platform's presentation mode with `lux_ui_notify_presentation`, the widest colour gamut it shows with
-`lux_ui_report_gamut` and its scheme, contrast, density, motion and dynamic range with `lux_ui_report_contexts`. A host
-whose ad provider it runs itself reports that provider's events with `lux_ui_report_ad_event`. An
+reports the platform's presentation mode with `lux_ui_notify_presentation`, whether it can enter picture-in-picture with
+`lux_ui_report_picture_in_picture`, the widest colour gamut it shows with `lux_ui_report_gamut` and its scheme,
+contrast, density, motion and dynamic range with `lux_ui_report_contexts`. A host whose ad provider it runs itself
+reports that provider's events with `lux_ui_report_ad_event`. An
 application adds its own controls with `lux_ui_register_control` and changes
 them with `lux_ui_update_control`.
 Output is pulled. `lux_ui_take_frame` pins the latest snapshot,
@@ -2090,6 +2091,18 @@ Returns `LUX_STATUS_INVALID_ARGUMENT` when `gamut` is not a `LUX_UI_GAMUT_*` val
 Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's
 owner thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
 
+\fn lux_status lux_ui_report_picture_in_picture(lux_ui_handle ui, uint32_t available)
+Reports whether the host can put the video into picture-in-picture.
+
+`available` is 1 or 0. The `pip` control is shown only while the last report was 1 and `ui.pip.enabled` is on, and it
+is hidden during an ad break. A UI starts with picture-in-picture unavailable, so a renderer that never reports it shows
+no button. The host answers the `LUX_UI_EFFECT_REQUEST_PRESENTATION` effect that the button raises and reports the
+resulting mode with `lux_ui_notify_presentation`. Report again when the answer changes, for example after a new source.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` when `available` is neither 0 nor 1. Returns `LUX_STATUS_INVALID_HANDLE` for an
+unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and `LUX_STATUS_UNSUPPORTED` in
+a build without the UI module.
+
 \fn lux_status lux_ui_report_ad_event(lux_ui_handle ui, const lux_ui_ad_event* event)
 Reports one event of the host's ad provider to the UI.
 
@@ -2148,7 +2161,7 @@ an ad break whatever its own visibility. `control_id` receives the identifier to
 `LUX_UI_INTENT_ACTIVATE_CUSTOM` and the focus intents. Identifiers start at 64 and follow the order of registration.
 
 Texts are UTF-8, and names are compared byte for byte. A name belongs to one control: it cannot be the name of
-another custom control or of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `settings`, `fullscreen`
+another custom control or of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `settings`, `pip`, `fullscreen`
 or `skip_ad`), whether or not that control is hidden by `ui.controls.hidden`. A UI holds at most 64 custom controls,
 so identifiers are 64 to 127. A control cannot be removed; hide it with `lux_ui_update_control`. Controls belong to
 the UI handle, and a UI created later starts with none.

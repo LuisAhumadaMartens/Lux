@@ -446,6 +446,18 @@ export class LuxUi extends EventTarget {
     this.finish(this.module._lux_ui_notify_presentation(this.handle, resolved), "UI presentation");
   }
 
+  reportPictureInPicture(available) {
+    this.ensureLive();
+    if (typeof available !== "boolean") {
+      throw new TypeError("Picture-in-picture availability must be a boolean");
+    }
+    const module = this.module;
+    if (typeof module._lux_ui_report_picture_in_picture !== "function") {
+      throw new LuxBindingError(statusUnsupported, "UI picture-in-picture report");
+    }
+    this.finish(module._lux_ui_report_picture_in_picture(this.handle, available ? 1 : 0), "UI picture-in-picture report");
+  }
+
   reportGamut(gamut) {
     this.ensureLive();
     const resolved = resolveName(LuxUiGamut, gamut, "gamut");

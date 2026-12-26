@@ -1813,6 +1813,37 @@ TEST_F(CApiUiThemeTest,
   EXPECT_EQ(Take(ui).changed_sections, 0U);
 }
 
+TEST_F(CApiUiThemeTest, ThePipControlFollowsTheHostReport) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  const auto pip_visible = [ui] {
+    const Json controls = Parsed(Read(ui, LUX_UI_SECTION_CONTROLS));
+    const Json* items = controls.Find("items");
+    const auto* list =
+        items == nullptr ? nullptr : std::get_if<Json::Array>(&items->value);
+    if (list != nullptr) {
+      for (const Json& item : *list) {
+        if (StringOf(item.Find("name")) == "pip") {
+          const Json* visible = item.Find("visible");
+          return visible != nullptr && std::get<bool>(visible->value);
+        }
+      }
+    }
+    ADD_FAILURE() << "no pip control";
+    return false;
+  };
+  EXPECT_FALSE(pip_visible());
+  ASSERT_EQ(lux_ui_report_picture_in_picture(ui, 1U), LUX_STATUS_OK);
+  EXPECT_NE(Take(ui).changed_sections & Bit(LUX_UI_SECTION_CONTROLS), 0U);
+  EXPECT_TRUE(pip_visible());
+  ASSERT_EQ(lux_ui_report_picture_in_picture(ui, 0U), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_FALSE(pip_visible());
+  EXPECT_EQ(lux_ui_report_picture_in_picture(ui, 2U),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_ui_report_picture_in_picture(0, 1U), LUX_STATUS_INVALID_HANDLE);
+}
+
 TEST_F(CApiUiThemeTest, AGamutReportedBeforeTheThemeAppliesWhenItAttaches) {
   const lux_ui_handle ui = CreateUi();
   ASSERT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3), LUX_STATUS_OK);

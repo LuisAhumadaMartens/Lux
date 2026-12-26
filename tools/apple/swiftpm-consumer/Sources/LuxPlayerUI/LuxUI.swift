@@ -361,6 +361,11 @@ public final class LuxUI {
         deliverFrame()
     }
 
+    public func reportPictureInPicture(_ available: Bool) throws {
+        try Self.check(lux_ui_report_picture_in_picture(handle, available ? 1 : 0))
+        deliverFrame()
+    }
+
     public func reportGamut(_ gamut: LuxUIGamut) throws {
         try Self.check(lux_ui_report_gamut(handle, gamut.rawValue))
         deliverFrame()
