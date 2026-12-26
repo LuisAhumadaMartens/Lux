@@ -3,13 +3,16 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_touch.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "lux/desktop_ui/compose.h"
@@ -101,7 +104,7 @@ void InputTranslator::Leave(std::vector<Input>& out) {
   }
 }
 
-void InputTranslator::OnMotion(Point point, const Layout& layout,
+void InputTranslator::OnMotion(Point point, bool touch, const Layout& layout,
                                bool chrome_visible, std::vector<Input>& out) {
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
@@ -109,7 +112,9 @@ void InputTranslator::OnMotion(Point point, const Layout& layout,
     Leave(out);
     return;
   }
-  out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
+  if (!touch) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
+  }
   interaction_.menu_row = std::nullopt;
   if (layout.menu.has_value() && layout.menu->panel.Contains(point)) {
     interaction_.menu_row = layout.menu->HitRow(point);
@@ -154,6 +159,7 @@ void InputTranslator::OnButtonDown(Point point, const Layout& layout,
   out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
   interaction_.pressed = std::nullopt;
   press_started_on_video_ = false;
+  chrome_visible_at_press_ = chrome_visible;
   if (OnMenuButton(point, layout, true, out)) {
     return;
   }
@@ -181,8 +187,38 @@ void InputTranslator::OnButtonDown(Point point, const Layout& layout,
   }
 }
 
-void InputTranslator::OnButtonUp(Point point, const Layout& layout,
-                                 bool chrome_visible, std::vector<Input>& out) {
+void InputTranslator::OnSurfaceRelease(
+    const SDL_MouseButtonEvent& button, Point point, const Layout& layout,
+    const std::optional<SurfaceClick>& previous,
+    std::span<const std::string> seek_devices, std::vector<Input>& out) {
+  const bool touch = button.which == SDL_TOUCH_MOUSEID;
+  const bool enabled =
+      std::ranges::find(seek_devices, "desktop") != seek_devices.end() ||
+      (touch && std::ranges::find(seek_devices, "touch") != seek_devices.end());
+  const SurfaceClick click{
+      .device = button.which,
+      .step = point.x < layout.viewport.width / 2.0F ? -1 : 1};
+  if (enabled && button.clicks >= 2 && previous == click) {
+    out.emplace_back(
+        umbra::ui::Intent{umbra::ui::SeekSteps{.steps = click.step}});
+  } else if (touch || enabled) {
+    if (enabled) {
+      surface_click_ = click;
+    }
+    if (chrome_visible_at_press_) {
+      out.emplace_back(umbra::ui::Intent{umbra::ui::ToggleControls{}});
+    }
+  } else {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::TogglePlay{}});
+  }
+}
+
+void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
+                                 const Layout& layout, bool chrome_visible,
+                                 std::span<const std::string> seek_devices,
+                                 std::vector<Input>& out) {
+  const Point point{button.x, button.y};
+  const auto previous = std::exchange(surface_click_, std::nullopt);
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
     drag_ = Drag::kNone;
@@ -202,7 +238,7 @@ void InputTranslator::OnButtonUp(Point point, const Layout& layout,
         umbra::ui::Intent{umbra::ui::Activate{.id = *interaction_.pressed}});
   } else if (press_started_on_video_ && !hit.has_value() &&
              !(chrome_visible && layout.InBand(point))) {
-    out.emplace_back(umbra::ui::Intent{umbra::ui::TogglePlay{}});
+    OnSurfaceRelease(button, point, layout, previous, seek_devices, out);
   }
   drag_ = Drag::kNone;
   interaction_.pressed = std::nullopt;
@@ -271,15 +307,15 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
   return dismiss;
 }
 
-std::vector<Input> InputTranslator::Translate(const SDL_Event& event,
-                                              const Layout& layout,
-                                              bool chrome_visible,
-                                              bool fullscreen) {
+std::vector<Input> InputTranslator::Translate(
+    const SDL_Event& event, const Layout& layout, bool chrome_visible,
+    bool fullscreen, std::span<const std::string> seek_devices) {
   std::vector<Input> out;
   switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION: {
       const auto& motion = EventAs<SDL_MouseMotionEvent>(event);
-      OnMotion(Point{motion.x, motion.y}, layout, chrome_visible, out);
+      OnMotion(Point{motion.x, motion.y}, motion.which == SDL_TOUCH_MOUSEID,
+               layout, chrome_visible, out);
       break;
     }
     case SDL_EVENT_MOUSE_BUTTON_DOWN: {
@@ -292,7 +328,7 @@ std::vector<Input> InputTranslator::Translate(const SDL_Event& event,
     case SDL_EVENT_MOUSE_BUTTON_UP: {
       const auto& button = EventAs<SDL_MouseButtonEvent>(event);
       if (button.button == SDL_BUTTON_LEFT) {
-        OnButtonUp(Point{button.x, button.y}, layout, chrome_visible, out);
+        OnButtonUp(button, layout, chrome_visible, seek_devices, out);
       }
       break;
     }
@@ -301,6 +337,7 @@ std::vector<Input> InputTranslator::Translate(const SDL_Event& event,
       break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
       interaction_.hover = std::nullopt;
+      surface_click_.reset();
       Leave(out);
       break;
     case SDL_EVENT_KEY_DOWN: {

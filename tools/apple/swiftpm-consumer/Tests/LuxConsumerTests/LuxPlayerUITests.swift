@@ -230,6 +230,36 @@ final class LuxUIModelTests: XCTestCase {
         XCTAssertFalse(model.sendKey("NoSuchKey"))
         withExtendedLifetime(player) {}
     }
+
+    #if os(iOS)
+    @MainActor
+    func testDoubleTapSeekUsesTheLiveDeviceListAndPictureHalf() throws {
+        let (player, _, model) = try makeModel()
+        XCTAssertEqual(model.doubleTapSeekIntent(fraction: 0.25, device: .phone), .seek(steps: -1))
+        XCTAssertEqual(model.doubleTapSeekIntent(fraction: 0.75, device: .tablet), .seek(steps: 1))
+
+        try player.setAppSetting("tablet", for: "ui.double_tap_seek.devices")
+        XCTAssertNil(model.doubleTapSeekIntent(fraction: 0.25, device: .phone))
+        XCTAssertEqual(model.doubleTapSeekIntent(fraction: 0.75, device: .tablet), .seek(steps: 1))
+        try player.setAppSetting("phone,desktop", for: "ui.double_tap_seek.devices")
+        XCTAssertEqual(model.doubleTapSeekIntent(fraction: 0.25, device: .phone), .seek(steps: -1))
+        XCTAssertNil(model.doubleTapSeekIntent(fraction: 0.75, device: .tablet))
+        try player.setAppSetting("", for: "ui.double_tap_seek.devices")
+        XCTAssertNil(model.doubleTapSeekIntent(fraction: 0.75, device: .phone))
+    }
+
+    @MainActor
+    func testDoubleTapSeekRespectsTheLegacySwitchAndMenu() throws {
+        let (player, _, model) = try makeModel()
+        try player.setSetting("false", for: "ui.double_tap_seek.enabled")
+        XCTAssertNil(model.doubleTapSeekIntent(fraction: 0.25, device: .phone))
+        try player.setSetting("true", for: "ui.double_tap_seek.enabled")
+        model.send(.openMenu)
+        XCTAssertNil(model.doubleTapSeekIntent(fraction: 0.25, device: .phone))
+        model.send(.menuBack)
+        XCTAssertEqual(model.doubleTapSeekIntent(fraction: 0.25, device: .phone), .seek(steps: -1))
+    }
+    #endif
 }
 
 final class LuxUIRenderingTests: XCTestCase {

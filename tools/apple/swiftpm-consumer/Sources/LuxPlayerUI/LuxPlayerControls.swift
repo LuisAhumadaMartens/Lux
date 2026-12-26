@@ -1,5 +1,8 @@
 import LuxConsumer
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 public struct LuxPlayerControls: View {
     private let model: LuxUIModel
@@ -484,14 +487,45 @@ struct LuxUITouchSurface: View {
     var body: some View {
         #if os(tvOS)
         EmptyView()
+        #elseif os(iOS)
+        GeometryReader { geometry in
+            surface
+                .gesture(SpatialTapGesture(count: 2).onEnded { tap in
+                    seek(x: tap.location.x, width: geometry.size.width)
+                })
+                .onTapGesture { model.send(.toggleControls) }
+                .accessibilityHidden(true)
+        }
         #else
-        Color.clear
-            .contentShape(Rectangle())
+        surface
             .onTapGesture { model.send(.toggleControls) }
             .accessibilityHidden(true)
             .ignoresSafeArea()
         #endif
     }
+
+    private var surface: some View {
+        Color.clear
+            .contentShape(Rectangle())
+    }
+
+    #if os(iOS)
+    private func seek(x: CGFloat, width: CGFloat) {
+        let modes = model.viewModel.modes
+        guard width > 0, !model.viewModel.menu.open, modes.error == nil, !modes.ad.active, let device,
+              let intent = model.doubleTapSeekIntent(fraction: Double(x / width), device: device)
+        else { return }
+        model.send(intent)
+    }
+
+    private var device: LuxUITouchDevice? {
+        switch UIDevice.current.userInterfaceIdiom {
+        case .phone: .phone
+        case .pad: .tablet
+        default: nil
+        }
+    }
+    #endif
 }
 
 struct LuxUIRemoteSurface: View {
