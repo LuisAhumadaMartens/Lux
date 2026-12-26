@@ -251,11 +251,12 @@ requires a candidate to remain unchanged for two seconds before switching.
 This keeps boundary jitter from changing the pattern on every refresh.
 
 `VideoFrameSelector` picks the newest due frame that is no more than the
-configured percentage of one frame interval late. Older frames beyond that
-threshold are counted as drops. The default threshold is 100 percent, matching
-`playback.sync.frame_drop_lateness_percent` in the settings schema. The caller
-removes the dropped prefix from its frame queue and keeps audio consumption
-independent of video selection. A late prefix is removed even when the next
+configured percentage of one frame interval late. Every frame queued before the
+selected one is removed without being shown, so each counts as a drop, whether
+or not it has passed the threshold. The default threshold is 100 percent,
+matching `playback.sync.frame_drop_lateness_percent` in the settings schema. The
+caller removes the dropped prefix from its frame queue and keeps audio
+consumption independent of video selection. A late prefix is removed even when the next
 frame is still early, so it is counted only once and does not occupy queue
 capacity. Late frames beyond the consumed prefix are counted when removed.
 The bounded reference-player queue also counts decoded frames rejected when
