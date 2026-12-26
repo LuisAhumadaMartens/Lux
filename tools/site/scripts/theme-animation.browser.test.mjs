@@ -419,6 +419,34 @@ test("repeats a loop, alternating when the form says so", async () => {
   });
 });
 
+test("rolls back a partial loop and retries when starting it fails", async () => {
+  const opacity = track("opacity", frames([0, 1]), { target: "items" });
+  const loop = definition([opacity], { loop: true });
+  await withStage({ item1: "box", item2: "box" }, async (tab) => {
+    const result = await tab.evaluate((motion) => {
+      const { animator, play: start } = globalThis.harness;
+      const second = document.querySelector("#item2");
+      second.animate = () => { throw new Error("animation setup failed"); };
+      let message;
+      try {
+        start("loading", motion, { loop: true });
+      } catch (error) {
+        message = error.message;
+      }
+      const failed = { running: animator.running, effects: document.getAnimations().length };
+      delete second.animate;
+      start("loading", motion, { loop: true });
+      return { message, failed, running: animator.running, effects: document.getAnimations().length };
+    }, loop);
+    assert.deepEqual(result, {
+      message: "animation setup failed",
+      failed: { running: [], effects: 0 },
+      running: ["loading"],
+      effects: 2,
+    });
+  });
+});
+
 test("animates twelve icons over a 1080p picture without missing frames", async () => {
   const layout = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`item${index}`, "line"]));
   const tracks = [

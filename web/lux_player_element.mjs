@@ -1569,8 +1569,9 @@ export class LuxPlayerElement extends HTMLElement {
 
   #markThemeMotion() {
     const animations = this.#sections.theme_animations?.animations ?? {};
-    this.#root.toggleAttribute("data-theme-show", Object.hasOwn(animations, "controls.show"));
-    this.#root.toggleAttribute("data-theme-hide", Object.hasOwn(animations, "controls.hide"));
+    const supported = typeof this.#root.animate === "function";
+    this.#root.toggleAttribute("data-theme-show", supported && Object.hasOwn(animations, "controls.show"));
+    this.#root.toggleAttribute("data-theme-hide", supported && Object.hasOwn(animations, "controls.hide"));
   }
 
   #syncErrorIcon() {
