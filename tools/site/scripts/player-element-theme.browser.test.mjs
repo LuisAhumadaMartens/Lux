@@ -447,6 +447,113 @@ test("goes back to the built-in structure when the player is removed", { skip },
   });
 });
 
+const CLASSIC = "cat.lux.theme.classic";
+
+function drawnTheme(tab) {
+  return tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const tokens = shadow.adoptedStyleSheets[1].cssRules[0].style;
+    return {
+      tokens: [...tokens].sort().map((name) => [name, tokens.getPropertyValue(name)]),
+      regions: [...shadow.querySelectorAll(".region")].map((region) => [region.dataset.region, region.style.backgroundColor]),
+      decorations: [...shadow.querySelectorAll(".decoration")].map((node) => node.parentElement.dataset.region),
+      icons: [...shadow.querySelectorAll(".controls [data-control]:not([hidden]) [data-icon]")]
+        .map((node) => [node.dataset.icon, node.innerHTML.replaceAll(/lux-icon-\d+-/g, "")]),
+    };
+  });
+}
+
+test("follows a live theme switch while idle without rebuilding the controls", { skip }, async () => {
+  const choose = (id, options = []) => ({ "ui.theme.id": id, "ui.theme.options": options });
+  const sequence = [
+    choose(CLASSIC), choose(INLINE), choose(EDGE), choose(CLASSIC), choose(EDGE), choose(INLINE), choose(CLASSIC),
+    choose(EDGE, ["accent=amber"]), choose(EDGE), choose(EDGE, ["accent=amber"]), choose(CLASSIC),
+  ];
+  const fresh = new Map();
+  for (const settings of sequence) {
+    const key = JSON.stringify(settings);
+    if (!fresh.has(key)) {
+      await withPlayer({ settings }, async (tab) => {
+        fresh.set(key, { layout: await layoutSnapshot(tab), drawn: await drawnTheme(tab) });
+      });
+    }
+  }
+  const newlyDrawn = (settings) => fresh.get(JSON.stringify(settings));
+  assert.notDeepEqual(newlyDrawn(choose(CLASSIC)).layout, newlyDrawn(choose(EDGE)).layout);
+  assert.notDeepEqual(newlyDrawn(choose(EDGE)).drawn.tokens, newlyDrawn(choose(EDGE, ["accent=amber"])).drawn.tokens);
+  await withPlayer({ settings: sequence[0] }, async (tab) => {
+    await tab.evaluate(() => {
+      const { element, player } = globalThis.fixture;
+      globalThis.kept = { ui: player.ui, play: element.shadowRoot.querySelector('[data-control="play_pause"]') };
+    });
+    for (const settings of sequence.slice(1)) {
+      await tab.evaluate((values) => {
+        for (const [key, value] of Object.entries(values)) {
+          globalThis.fixture.player.setSetting(key, value);
+        }
+      }, settings);
+      await tab.evaluate(() => new Promise((settled) => requestAnimationFrame(
+        () => requestAnimationFrame(() => settled()))));
+      assert.deepEqual({ layout: await layoutSnapshot(tab), drawn: await drawnTheme(tab) }, newlyDrawn(settings),
+        JSON.stringify(settings));
+    }
+    assert.deepEqual(await tab.evaluate(() => {
+      const { element, player } = globalThis.fixture;
+      return {
+        ui: player.ui === globalThis.kept.ui,
+        play: element.shadowRoot.querySelector('[data-control="play_pause"]') === globalThis.kept.play,
+      };
+    }), { ui: true, play: true });
+  });
+});
+
+test("applies 400 theme properties within the switch budget", { skip }, async (t) => {
+  const budget = process.env.LUX_THEME_SWITCH_STRICT === "1" ? 1 : 8;
+  await withPlayer({}, async (tab) => {
+    const measured = await tab.evaluate(async () => {
+      const { element, player } = globalThis.fixture;
+      const { LuxUiThemeSection } = await import("/web/lux_ui.mjs");
+      const shadow = element.shadowRoot;
+      const names = Array.from({ length: 400 }, (_, index) => `budget.colour_${index}`);
+      const themes = [0, 1].map((variant) => ({
+        tokens: Object.fromEntries(names.map((name, index) => [name, {
+          type: "color",
+          value: { space: "srgb", red: (index % 100) / 100, green: variant, blue: 0.5, alpha: 1 },
+        }])),
+      }));
+      const probes = Array.from({ length: 200 }, (_, index) => {
+        const probe = document.createElement("span");
+        probe.style.color = `var(--lux-budget-colour_${index})`;
+        shadow.append(probe);
+        return probe;
+      });
+      const ui = player.ui;
+      const section = ui.section.bind(ui);
+      let variant = 0;
+      ui.section = (name) => (name === "theme_tokens" ? themes[variant] : section(name));
+      const frame = { changed: 1 << LuxUiThemeSection.THEME_TOKENS };
+      const apply = () => {
+        variant = 1 - variant;
+        ui.dispatchEvent(new CustomEvent("frame", { detail: frame }));
+        return probes.map((probe) => getComputedStyle(probe).color);
+      };
+      apply();
+      const switches = 50;
+      const startedAt = performance.now();
+      for (let index = 0; index < switches; index += 1) {
+        apply();
+      }
+      const milliseconds = (performance.now() - startedAt) / switches;
+      const colours = [apply()[1], apply()[1]];
+      ui.section = section;
+      return { milliseconds, colours };
+    });
+    assert.notEqual(measured.colours[0], measured.colours[1]);
+    t.diagnostic(`${measured.milliseconds.toFixed(3)} ms a switch of 400 properties and 200 elements`);
+    assert.ok(measured.milliseconds <= budget, `${measured.milliseconds} ms is over ${budget} ms`);
+  });
+});
+
 const GLASS = { "ui.theme.id": EDGE, "ui.surface.glass.enabled": true };
 
 function dockState(tab) {
