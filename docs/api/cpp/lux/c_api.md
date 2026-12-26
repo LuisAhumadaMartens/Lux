@@ -860,7 +860,8 @@ The SHA-256 digest that the bundle must have, as 64 hexadecimal digits in either
 The bundle is hashed before it is parsed.
 
 \var lux_theme_registration::expected_digest_size
-The number of bytes at `expected_digest`, which is zero when that is null.
+The number of bytes at `expected_digest`, which is zero when that is null and not zero otherwise. An empty digest is
+refused, so that a digest the app lost does not turn the check off.
 
 \struct lux_ui_frame
 The result of taking a frame: the section versions of the pinned snapshot and the sections that changed.
@@ -2188,9 +2189,9 @@ the call returns and, if that selection succeeds, its next frame carries the cha
 
 Returns `LUX_STATUS_OK` when the bundle was examined, whether or not it was registered. Returns
 `LUX_STATUS_INVALID_ARGUMENT` for a null or short structure, an unknown flag, a null or empty bundle, a null digest with
-a non-zero count, or a null `registered`. Returns `LUX_STATUS_UNSUPPORTED` in a build without the runtime theme loader,
-after writing a report that carries the rule `theme.registry.unavailable`, and in a build without the UI module, which
-writes none. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or destroyed player and `LUX_STATUS_WRONG_THREAD` off the
+a non-zero count, a digest with a count of zero, or a null `registered`. Returns `LUX_STATUS_UNSUPPORTED` in a build
+without the runtime theme loader, after writing a report that carries the rule `theme.registry.unavailable`, and in a
+build without the UI module, which writes none. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or destroyed player and `LUX_STATUS_WRONG_THREAD` off the
 player's owner thread. Every return but `LUX_STATUS_OK` leaves `registered` at 0 when it is not null.
 
 \fn lux_status lux_theme_read_report(lux_handle player, char* json, size_t* json_size)

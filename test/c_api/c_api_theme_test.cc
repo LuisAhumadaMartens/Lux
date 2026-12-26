@@ -490,6 +490,10 @@ TEST_F(CApiThemeTest, RegisterValidatesItsArguments) {
   registration.expected_digest_size = 64;
   EXPECT_EQ(lux_theme_register(player_, &registration, &registered),
             LUX_STATUS_INVALID_ARGUMENT);
+  registration = Registration(bundle);
+  registration.expected_digest = "";
+  EXPECT_EQ(lux_theme_register(player_, &registration, &registered),
+            LUX_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(registered, 0);
   EXPECT_TRUE(ReportText().empty());
 }
