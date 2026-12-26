@@ -107,6 +107,13 @@ def is_gcc_input(path):
     return path.startswith(GCC_PREFIXES) or path.endswith(GCC_SUFFIXES)
 
 
+def is_desktop_pressure_input(path):
+    return path in {
+        "penumbra/desktop/internal_include/penumbra/desktop/video/ambient_fill.h",
+        "penumbra/desktop/video/ambient_conditions.cc",
+    } or path.startswith("test/desktop_pressure/")
+
+
 def changed_files():
     event = os.environ.get("EVENT", "")
     if event == "pull_request":
@@ -145,6 +152,7 @@ def main():
             sys.stdout.buffer.write(os.fsencode(path) + b"\0")
         return
     files = changed_files()
+    desktop_pressure = any(is_desktop_pressure_input(path) for path in files or [])
     if os.environ.get("EVENT") == "push":
         reason = "full run on main"
         cxx = tokens = reference = site = av_sync = wasm = shaders = parser_perf = gcc = True
@@ -200,7 +208,7 @@ def main():
         av_sync = any(is_av_sync_input(path) for path in files)
         shaders = any(is_shader_input(path) for path in files)
         parser_perf = any(is_parser_perf_input(path) for path in files)
-        gcc = any(is_gcc_input(path) for path in files)
+        gcc = desktop_pressure or any(is_gcc_input(path) for path in files)
         reason = (f"{len(code)} of {len(files)} changed files need the C++ matrix"
                   if cxx else f"all {len(files)} changed files are documentation")
         reason += ("; design-token outputs are checked" if tokens
@@ -218,6 +226,7 @@ def main():
     print(f"shaders={'true' if shaders else 'false'}")
     print(f"parser_perf={'true' if parser_perf else 'false'}")
     print(f"gcc={'true' if gcc else 'false'}")
+    print(f"desktop_pressure={'true' if desktop_pressure else 'false'}")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as stream:

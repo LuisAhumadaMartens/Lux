@@ -22,6 +22,64 @@ Initial window height in pixels. Must be positive.
 \var lux::desktop_ui::DesktopWindowOptions::fullscreen
 Whether the newly created window starts in fullscreen mode.
 
+\struct lux::desktop_ui::VideoEffectParameter
+One parameter that a registered video effect declares. It is experimental.
+
+\var lux::desktop_ui::VideoEffectParameter::name
+The name a theme uses for the parameter: a lower-case letter followed by up to 31 lower-case letters, digits or
+underscores.
+
+\var lux::desktop_ui::VideoEffectParameter::value
+The value the shader receives when a theme does not set the parameter; zero by default. It must be finite.
+
+\struct lux::desktop_ui::VideoEffect
+A native effect that a theme's filter stack can name with `{"op": "effect"}`, as ADR-0083 defines it. It is
+experimental. The effect is a fragment shader that draws the final pass of the ambient fill in place of the stack's
+built-in operations. The
+[desktop video page](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/desktop-video.md#registered-effects)
+describes what the shader receives.
+
+\var lux::desktop_ui::VideoEffect::name
+The name themes use, in reverse-DNS form with three to eight labels and at most 128 characters, such as
+`com.example.effect.refraction`.
+
+\var lux::desktop_ui::VideoEffect::parameters
+The parameters the shader reads, in the order of their slots; at most sixteen, with unique names. A stack that sets a
+parameter missing from this list draws its fallback.
+
+\var lux::desktop_ui::VideoEffect::blur
+Whether the shader reads the picture after the leading blur of the stack, which is the blur at the head of the effect's
+fallback; false by default.
+
+\var lux::desktop_ui::VideoEffect::passes
+How many final passes the effect needs; one by default. The renderer draws an effect in one pass only and refuses
+any other count.
+
+\var lux::desktop_ui::VideoEffect::spirv
+The fragment shader as SPIR-V with the entry point `main`, for the Vulkan backend. May be empty when `msl` is not.
+
+\var lux::desktop_ui::VideoEffect::msl
+The fragment shader as Metal Shading Language source with the entry point `main0`, for the Metal backends. May be
+empty when `spirv` is not. A backend whose code is missing draws the fallback.
+
+\enum lux::desktop_ui::VideoEffectStatus
+The outcome of DesktopWindow::RegisterVideoEffect(). It is experimental.
+
+\var lux::desktop_ui::VideoEffectStatus::kRegistered
+The effect is registered.
+
+\var lux::desktop_ui::VideoEffectStatus::kInvalidName
+The name is not a reverse-DNS name of the theme format.
+
+\var lux::desktop_ui::VideoEffectStatus::kInvalidParameters
+There are more than sixteen parameters, or one has a malformed or repeated name or a value that is not finite.
+
+\var lux::desktop_ui::VideoEffectStatus::kUnsupportedPasses
+The effect asks for a number of final passes other than one.
+
+\var lux::desktop_ui::VideoEffectStatus::kMissingShader
+Both shader fields are empty.
+
 \class lux::desktop_ui::DesktopWindow
 Owns the desktop window, platform event loop and UI wiring for one player. SDL and presenter types remain internal.
 
@@ -64,3 +122,10 @@ after the break or schedule finishes.
 \fn void lux::desktop_ui::DesktopWindow::ResumeAd()
 Call this on the player's control sequence to resume the creative after an explicit pause, such as a click
 through to the advertiser.
+
+\fn VideoEffectStatus lux::desktop_ui::DesktopWindow::RegisterVideoEffect(const VideoEffect& effect)
+Registers a native effect with this window's renderer, or replaces the effect registered under the same name. It is
+experimental. The window copies the shader code. The ambient fill draws the effect from its next sample, also while the
+picture is paused, for a stack that names it. The stack's built-in fallback draws instead when the call returns anything
+but VideoEffectStatus::kRegistered, when the stack sets a parameter the effect does not declare, and when the shader does
+not build on the presenter's backend. Call this on the player's control sequence. Other windows are not affected.
