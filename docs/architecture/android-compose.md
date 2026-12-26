@@ -70,9 +70,10 @@ colours and sizes. Icons and strings are the generated Android resources.
 ## Input
 
 Hardware keys, a TV remote and media keys reach the state machine under the key names of its
-[keyboard map](ui.md), so Android has no shortcut table of its own. The machine owns the focus target; the renderer
-draws a ring around it once a key has been used, and always in the TV layout. A tap on the picture shows or hides the
-controls. While touch exploration, such as TalkBack, is on, the controls are shown again whenever they hide.
+[keyboard map](ui.md), so Android has no shortcut table of its own. Fast-forward and rewind are `l` and `j`, so each
+press moves two seek steps. The machine owns the focus target; the renderer draws a ring around it once a key has been
+used, and always in the TV layout. A tap on the picture shows or hides the controls. While touch exploration, such as
+TalkBack, is on, the controls are shown again whenever they hide.
 
 The system back action closes an open menu. In the TV layout it also hides the controls while they show. Once they
 are hidden, the renderer leaves the action to the application.

@@ -136,7 +136,7 @@ class LuxPlayerTelevisionTest {
     @Test
     fun mediaKeysSeekAndTogglePlaybackStartingWithTheOverlayHidden() = withLoadedMedia {
         pressMediaKeyWithHiddenControls(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
-        awaitPosition(1.0)
+        awaitPosition(2.0)
         pressMediaKeyWithHiddenControls(KeyEvent.KEYCODE_MEDIA_REWIND)
         awaitPosition(0.0)
 
