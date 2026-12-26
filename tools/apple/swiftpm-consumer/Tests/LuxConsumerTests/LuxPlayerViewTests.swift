@@ -211,6 +211,48 @@ final class LuxPlayerStageTests: XCTestCase {
         withExtendedLifetime(player) {}
     }
 
+    @MainActor
+    private func pump(until condition: () -> Bool) {
+        for _ in 0..<500 where !condition() {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+    }
+
+    @MainActor
+    func testAModelSwappedInDuringFullscreenLearnsThePresentation() throws {
+        let (player, model, stage) = try makeStage()
+        let controller = LuxPlayerStageController(rootView: stage)
+        controller.presentFullscreen = { _, _, completion in completion() }
+        controller.configure(model: model, orientation: .unchanged)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        settle(controller.view)
+        model.send(.toggleFullscreen)
+        pump { model.viewModel.modes.presentation == "fullscreen" }
+        XCTAssertEqual(model.viewModel.modes.presentation, "fullscreen")
+        let presented = try XCTUnwrap(controller.fullscreen)
+        let (otherPlayer, other, _) = try makeStage()
+        controller.configure(model: other, orientation: .unchanged)
+        XCTAssertNil(model.presentationHost)
+        XCTAssertIdentical(other.presentationHost, controller)
+        pump {
+            other.viewModel.modes.presentation == "fullscreen" && model.viewModel.modes.presentation == "inline"
+        }
+        XCTAssertEqual(other.viewModel.modes.presentation, "fullscreen")
+        XCTAssertEqual(model.viewModel.modes.presentation, "inline")
+        XCTAssertIdentical(controller.fullscreen, presented)
+        other.send(.toggleFullscreen)
+        pump { controller.fullscreen == nil && other.viewModel.modes.presentation == "inline" }
+        XCTAssertNil(controller.fullscreen)
+        XCTAssertEqual(other.viewModel.modes.presentation, "inline")
+        XCTAssertIdentical(controller.stage.parent, controller)
+        controller.tearDown()
+        withExtendedLifetime(player) {}
+        withExtendedLifetime(otherPlayer) {}
+    }
+
     #if os(iOS)
     @MainActor
     func testOnlyAPhoneIsRotatedAndOnlyToAnOrientationTheAppAllows() {

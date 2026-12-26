@@ -13,6 +13,10 @@ final class LuxPlayerStageController<Content: View>: UIViewController, LuxPresen
     private var orientation = LuxFullscreenOrientation.landscape
     private var wantsFullscreen = false
     private var transitioning = false
+    var presentFullscreen: (UIViewController, UIViewController, @escaping () -> Void) -> Void = {
+        presenter, controller, completion in
+        presenter.present(controller, animated: true, completion: completion)
+    }
     private(set) var fullscreen: LuxFullscreenController?
 
     var isFullscreen: Bool { wantsFullscreen || fullscreen != nil }
@@ -37,12 +41,25 @@ final class LuxPlayerStageController<Content: View>: UIViewController, LuxPresen
     func configure(model: LuxUIModel, orientation: LuxFullscreenOrientation) {
         self.orientation = orientation
         guard model !== self.model || model.presentationHost !== self else { return }
-        if let previous = self.model, previous !== model, previous.presentationHost === self {
+        let previous = self.model
+        if let previous, previous !== model, previous.presentationHost === self {
             previous.presentationHost = nil
         }
         self.model = model
         model.presentationHost = self
-        wantsFullscreen = fullscreen != nil
+        if fullscreen != nil, previous !== model {
+            handOverFullscreen(from: previous, to: model)
+        }
+    }
+
+    private func handOverFullscreen(from previous: LuxUIModel?, to model: LuxUIModel) {
+        Task { @MainActor [weak self, weak previous] in
+            if let previous, previous.presentationHost == nil {
+                previous.notifyPresentation(.inline)
+            }
+            guard let self, self.model === model else { return }
+            self.reconcile()
+        }
     }
 
     func present(_ presentation: LuxUIPresentation) {
@@ -95,7 +112,7 @@ final class LuxPlayerStageController<Content: View>: UIViewController, LuxPresen
         transitioning = true
         controller.loadViewIfNeeded()
         adoptStage(into: controller)
-        present(controller, animated: true) {
+        presentFullscreen(self, controller) {
             self.transitioning = false
             guard self.fullscreen === controller else {
                 controller.presentingViewController?.dismiss(animated: false)

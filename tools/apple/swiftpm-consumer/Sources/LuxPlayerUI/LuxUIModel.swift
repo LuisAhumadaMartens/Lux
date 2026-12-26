@@ -103,7 +103,7 @@ public final class LuxUIModel {
         if let presentationHost {
             switch effect {
             case .requestPresentation(let presentation) where presentation != .pictureInPicture:
-                let inPictureInPicture = viewModel.modes.presentation == "picture_in_picture"
+                let inPictureInPicture = viewModel.modes.presentation == LuxUIModel.pictureInPicturePresentation
                 if inPictureInPicture, presentation == .inline, !presentationHost.isFullscreen {
                     break
                 }

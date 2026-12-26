@@ -73,12 +73,19 @@ already presented, is answered with `inline`.
   passes `portrait` or `unchanged`.
 - On iPad and Apple TV the orientation never changes. Fullscreen covers the window, so it follows Split View, Slide
   Over and Stage Manager resizing.
+- An app may give the view another `LuxUIModel` while it is fullscreen, for example for the next item of a playlist.
+  The player stays fullscreen, the new model is told so, and the model it replaces is told that it is inline again.
+- The layers live in their own hosting controller, which is what lets them move. UIKit traits such as the colour
+  scheme, the contrast setting and the text size still reach them, but SwiftUI environment values and environment
+  objects set around `LuxPlayerView` do not reach the ad slot. An app sets what its ad view reads inside the view
+  builder, where the modifiers travel with the view.
 
 The app supplies the model, and its `effectHandler` still handles everything else:
 
 ```swift
 LuxPlayerView(player: player, model: model, icons: icons) {
     AdContainer()
+        .environment(adSession)
 }
 ```
 

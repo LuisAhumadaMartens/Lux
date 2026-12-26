@@ -219,7 +219,9 @@ LuxPlayerView(player: player, model: controls, fullscreenOrientation: .landscape
 
 Playback, captions and the selected tracks carry over, because the same views move into and out of fullscreen. The
 model's `effectHandler` no longer receives the fullscreen and inline requests, but it still receives the others. iPhone
-turns to `fullscreenOrientation`, so the app has to support that orientation in its `Info.plist`. The
+turns to `fullscreenOrientation`, so the app has to support that orientation in its `Info.plist`. A view passed as
+the ad slot does not see the SwiftUI environment around `LuxPlayerView`, so apply the environment values and objects it
+reads inside the view builder. The
 [renderer page](../architecture/swiftui-renderer.md#player-view-and-fullscreen) describes the layers, Back and Picture
 in Picture.
 
