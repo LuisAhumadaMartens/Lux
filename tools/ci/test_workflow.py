@@ -129,6 +129,10 @@ class WorkflowTest(unittest.TestCase):
                 condition = f"{prefix}needs.changes.outputs.{flag} == 'true'"
                 conditions.update(dict.fromkeys(names, condition))
         conditions["wasm"] = f"github.event_name == 'pull_request' || ({conditions['wasm']})"
+        pressure = "needs.changes.outputs.desktop_pressure == 'true'"
+        self.assertEqual(jobs["changes"]["outputs"]["desktop_pressure"],
+                         "${{ steps.classify.outputs.desktop_pressure }}")
+        conditions["windows"] = f"({conditions['windows']}) ||\n{pressure}\n"
         for flag, names in REDUCED_PULL_REQUEST_JOBS.items():
             self.assertEqual(jobs["changes"]["outputs"][flag],
                              f"${{{{ steps.classify.outputs.{flag} }}}}")
@@ -733,15 +737,27 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("--x-no-default-features", commands[install])
         configure = commands.index("cmake --preset windows-debug")
         self.assertLess(install, configure)
+        full = "needs.changes.outputs.full_ci == 'true'"
+        self.assertEqual(steps[install]["if"], full)
         self.assertEqual(
-            [command for command in commands
-             if command.startswith(("cmake --build", "ctest"))],
+            [step["run"] for step in steps
+             if step.get("if") == full and step.get("run", "").startswith(
+                 ("cmake --build", "ctest"))],
             ["cmake --build --preset windows-debug",
              'ctest --preset windows-debug --output-junit '
              '"$RUNNER_TEMP/reports/junit/debug.xml"',
              "cmake --build --preset windows-release",
              'ctest --preset windows-release --output-junit '
              '"$RUNNER_TEMP/reports/junit/release.xml"'])
+        pressure = next(step for step in steps
+                        if step["name"] == "Build and test the desktop pressure reader")
+        self.assertEqual(pressure["if"], "needs.changes.outputs.full_ci == 'false'")
+        self.assertIn("--target desktop_pressure_reader_test", pressure["run"])
+        self.assertIn("ctest --preset windows-debug -R", pressure["run"])
+        linux_pressure = next(step for step in jobs["gcc-pull-request"]["steps"]
+                              if step["name"] == "Check the desktop pressure reader")
+        self.assertEqual(linux_pressure["if"], "needs.changes.outputs.desktop_pressure == 'true'")
+        self.assertIn("ctest --preset debug -R", linux_pressure["run"])
         self.assertFalse(any(step.get("uses", "").startswith("actions/cache/")
                              for step in steps))
 

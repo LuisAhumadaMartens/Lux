@@ -70,10 +70,19 @@ grows in height when the wrapped controls need more space. The mobile player lea
 playback surface at least as tall as a control button. Tap it to hide or show the controls. Long settings menus
 scroll within the player on both layouts. As focus moves, the menu scrolls to keep the highlighted entry in view.
 
-In a themed `mobile` or `tv` layout the progress bar keeps at least two targets of width and takes a row of its own
-when the other items leave less. The `centre` region is centred horizontally. On `mobile`, a layout with a `centre`
-region makes the player at least five targets high, so on a narrow phone it is taller than 16:9 and the picture has
-bars above and below it. The centre controls move up from the middle when the bottom region needs the space.
+A themed row that is too narrow for its items gives way in a fixed order, and no control is removed:
+
+1. The volume slider narrows, down to one target, and the time takes only the width of its text.
+2. The progress bar moves to a row of its own above the others. It is never narrower than three targets.
+3. The other items wrap onto further rows, in focus order.
+
+The `centre` region is centred horizontally and vertically. When the player is too short to keep it there with room
+for a line of captions between it and the other regions, its controls move to the start of the bottom row. When the
+regions are too tall for the player, their padding and gaps shrink. The `edge` seek bar sits just above the bottom of
+the player, so that its thumb is centred on the track and stays inside the player.
+
+The rows still overflow a phone player smaller than 384 by 216 pixels. At that size, a live `edge` stream also needs
+four rows, so captions cover its top row.
 
 ## Preferred aspect ratio
 
@@ -561,6 +570,14 @@ follows the page's own motion context, so a page that wants motion under a reduc
 `data-lux-motion="full"` on `:root`. The element reads the setting each time the machine's modes change, which
 includes every time the controls show or hide.
 
+The player frame is a `<dialog>` in every mode, so that pseudo-fullscreen can open it without moving the video. While
+the player is inline the frame carries `role="presentation"`, so assistive technology does not report the page's
+player as a dialog. In pseudo-fullscreen it is a modal dialog named by the player root, whose label comes from the
+shared catalogue, and both the name and `aria-modal` are removed on exit. ARIA in HTML does not list `presentation`
+among the roles a `<dialog>` may take, so axe reports `aria-allowed-role`, a best-practice finding of minor impact.
+The audit accepts that rule on that element alone: without the role the inline player would be announced as an unnamed
+dialog, and replacing the `<dialog>` would give up the browser's modality in pseudo-fullscreen.
+
 ## Interface strings
 
 `web/ui_format.mjs` formats the shared catalogue's ICU subset (`plural` and `select`, with `#`) with `Intl.PluralRules`.
@@ -599,9 +616,10 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `tools/site/scripts/player-element-theme.browser.test.mjs` runs the element on the real `wasm-release` module. It
   compares the rows of each official layout, the default theme's colours with the generated token stylesheet, a strict
   content security policy, a Display P3 screen, page overrides and `page-tokens`. It checks that the edge theme's
-  glass dock blurs the picture and turns solid for high contrast, reduced transparency and protected media. It also
-  switches an idle player between every ordered pair of official themes, compares each result with a newly loaded
-  player, and times a switch of 400 properties with 200 elements. The limit is 8 ms on a shared runner, and
+  glass dock blurs the picture and turns solid for high contrast, reduced transparency and protected media. It
+  checks that controls fit at desktop, phone and TV sizes and that the centre controls move as the player resizes.
+  It also switches an idle player between every ordered pair of official themes, compares each result with a newly
+  loaded player, and times a switch of 400 properties with 200 elements. The limit is 8 ms on a shared runner, and
   `LUX_THEME_SWITCH_STRICT=1` applies the budget of 1 ms on a reference machine.
 - The `switching themes during WebCodecs playback` case of
   `tools/site/scripts/player-element-engine.browser.test.mjs` switches three times while a stamped clip plays and
@@ -610,10 +628,13 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   with none dropped.
 - `tools/site/scripts/player-element-theme-a11y.browser.test.mjs` audits every official theme and every layout of each
   class on the real `wasm-release` module while it plays a stream with two audio and two subtitle tracks: desktop,
-  phones 360 and 412 CSS pixels wide, and TV. In the dark and light schemes axe finds no serious or critical
-  violation. Every control and settings entry has a name, is at least `target.minimum` wide and high for the density,
-  stays inside the player and is not covered. `Tab` reaches every enabled control and shows a focus outline, and on
-  TV the arrow keys reach every control. Live streams and ad breaks are not part of this audit.
+  phones 360 and 412 CSS pixels wide, and TV. In the dark and light schemes axe finds no violation of any impact
+  while playing, in the settings menu and its submenus, with the statistics shown, in and after pseudo-fullscreen and
+  after a load error. It accepts one finding, `aria-allowed-role` on the inline frame, as
+  [Accessibility](#accessibility) explains. Every control and settings entry has a name, is at least `target.minimum`
+  wide and high for the density, stays inside the player and is not covered. `Tab` reaches every enabled control and
+  shows a focus outline, and on TV the arrow keys reach every control. Live streams and ad breaks are not part of this
+  audit.
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
   time with and without cells.
 - `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,
