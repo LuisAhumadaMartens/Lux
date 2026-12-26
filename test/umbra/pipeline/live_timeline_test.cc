@@ -314,6 +314,39 @@ TEST(LiveTimelineTest, DashWithAnUnboundedOffsetPublishesTheClock) {
   EXPECT_GE(*timeline->clock_position, timeline->window_start);
 }
 
+TEST(LiveTimelineTest, DashPublishesTheClockBehindTheEdgeOfARegularTrack) {
+  constexpr std::string_view kXml =
+      "<MPD type='dynamic' availabilityStartTime='1970-01-01T00:00:00Z' "
+      "publishTime='1970-01-01T00:00:00Z' timeShiftBufferDepth='PT20S' "
+      "suggestedPresentationDelay='PT6S' minimumUpdatePeriod='PT2S'>"
+      "<Period start='PT0S'><AdaptationSet id='v' mimeType='video/mp4'>"
+      "<Representation id='r' bandwidth='100'><SegmentTemplate timescale='1' "
+      "startNumber='1' media='v-$Number$.m4s' duration='2' "
+      "availabilityTimeOffset='1.8'/></Representation></AdaptationSet>"
+      "<AdaptationSet id='a' mimeType='audio/mp4'>"
+      "<Representation id='s' bandwidth='10'><SegmentTemplate timescale='1' "
+      "startNumber='1' media='a-$Number$.m4s' duration='2'/>"
+      "</Representation></AdaptationSet></Period></MPD>";
+  manifest::DashParseOptions options;
+  options.low_latency = true;
+  auto parsed = manifest::ParseDashMpd(kXml, std::string_view(), options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const absl::Time now = At(100) + absl::Milliseconds(500);
+  const auto presentation = manifest::ExtendDashLiveIndexes(
+      std::make_shared<const manifest::Presentation>(*std::move(parsed)), now,
+      absl::ZeroDuration());
+  ASSERT_TRUE(presentation.ok()) << presentation.status();
+  const std::optional<LiveTimeline> timeline =
+      DashLiveTimeline(**presentation, now, {}, Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->edge, MediaTime::FromSeconds(100));
+  EXPECT_EQ(timeline->clock_position, MediaTime::FromMilliseconds(100'500));
+  EXPECT_EQ(LivePosition(*timeline), MediaTime::FromMilliseconds(94'500));
+  LiveTimeline close = *timeline;
+  close.target_latency = TimeDelta::FromMilliseconds(200);
+  EXPECT_EQ(LivePosition(close), MediaTime::FromSeconds(100));
+}
+
 TEST(LiveTimelineTest, DashAtRegularLatencyPublishesNoClock) {
   const absl::Time now = At(100) + absl::Milliseconds(500);
   const auto presentation = DashLive(now, {}, "1.8", false);
