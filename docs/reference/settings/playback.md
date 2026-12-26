@@ -2,7 +2,23 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-16 settings in the `playback` namespace. See the [settings reference index](README.md).
+17 settings in the `playback` namespace. See the [settings reference index](README.md).
+
+<a id="playback.background.enabled"></a>
+
+## `playback.background.enabled`
+
+Keeps playback running after the application leaves the foreground, for applications that host a playback service.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Android, Google TV |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
 
 <a id="playback.display.match_dynamic_range"></a>
 
@@ -46,7 +62,7 @@ Display refresh-rate matching, ADR-0030. The default is `seamless`. On tvOS, any
 
 ## `playback.lifecycle.pause_on_stop`
 
-Pauses playback when the lifecycle that the Kotlin SDK observes stops.
+Pauses playback when the lifecycle that the Kotlin SDK observes stops, unless `playback.background.enabled` is true.
 
 | Field | Value |
 |-------|-------|
