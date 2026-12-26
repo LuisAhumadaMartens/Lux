@@ -168,7 +168,7 @@ The desktop tests read the [animation reference vectors](theme-bundle.md#referen
 with every entry. They also put that section into the `edge` theme and, for every slot, draw it playing, skipped,
 giving way part of the way through and with reduced motion. A captions button registered by the test stands in for
 `captionsToggle`, because the default controls have none. They also publish loading, playing and buffering to a
-recording accessibility bridge, and check that the spoken tree and the announcements are the same with and without
+recording accessibility bridge, and check that the accessibility tree and announcements are the same with and without
 reduced motion.
 
 ## Shaders

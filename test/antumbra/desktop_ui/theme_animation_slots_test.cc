@@ -290,14 +290,16 @@ std::string Describe(const AccessibleNode& node) {
   return line;
 }
 
-struct ScreenReader {
+struct SpokenState {
   Spoken nodes;
-  Spoken announcements;
+  std::vector<AccessibleAnnouncement> announcements;
+  bool busy = false;
+  friend bool operator==(const SpokenState&, const SpokenState&) = default;
 };
 
 class ListeningBridge final : public AccessibilityBridge {
  public:
-  explicit ListeningBridge(std::shared_ptr<ScreenReader> reader)
+  explicit ListeningBridge(std::shared_ptr<SpokenState> reader)
       : reader_(std::move(reader)) {}
 
   void Apply(const AccessibilityTree& tree,
@@ -306,27 +308,22 @@ class ListeningBridge final : public AccessibilityBridge {
     for (const AccessibleNode& node : tree.nodes) {
       reader_->nodes.push_back(Describe(node));
     }
-    for (const AccessibleAnnouncement& announcement : update.announcements) {
-      reader_->announcements.push_back(
-          std::to_string(static_cast<int>(announcement.politeness)) + " " +
-          announcement.text);
-    }
+    const AccessibleNode* root = tree.Find(kAccessibleRootId);
+    reader_->busy = root != nullptr && root->busy;
+    reader_->announcements.insert(reader_->announcements.end(),
+                                  update.announcements.begin(),
+                                  update.announcements.end());
   }
 
  private:
-  std::shared_ptr<ScreenReader> reader_;
+  std::shared_ptr<SpokenState> reader_;
 };
 
-bool Busy(const Spoken& nodes) {
-  return !nodes.empty() && nodes.front().find(" busy") != std::string::npos;
-}
-
 struct Waits {
-  Spoken loading;
-  Spoken playing;
-  Spoken buffering;
-  Spoken resumed;
-  Spoken announcements;
+  SpokenState loading;
+  SpokenState playing;
+  SpokenState buffering;
+  SpokenState resumed;
   RgbaImage loading_frame;
 };
 
@@ -363,18 +360,25 @@ class DesktopUiSlotAnimationTest : public UiGpuTest {
     if (rig == nullptr) {
       return std::nullopt;
     }
-    const auto reader = std::make_shared<ScreenReader>();
+    const auto reader = std::make_shared<SpokenState>();
     rig->ui->SetAccessibilityBridge(std::make_unique<ListeningBridge>(reader));
-    const auto hear = [&rig, &reader] {
+    const auto capture = [&reader] {
+      return SpokenState{
+          .nodes = reader->nodes,
+          .announcements = std::exchange(reader->announcements, {}),
+          .busy = reader->busy};
+    };
+    const auto hear = [&rig, &capture] {
       static_cast<void>(rig->Render());
-      return reader->nodes;
+      return capture();
     };
     Waits waits;
     rig->harness.Send(umbra::ui::LoadStarted{});
     rig->harness.AdvanceMillis(kSpinnerDelayMillis);
-    waits.loading = hear();
+    static_cast<void>(rig->Render());
     rig->harness.AdvanceMillis(kLoadingLoopMillis);
     waits.loading_frame = rig->Render();
+    waits.loading = capture();
     rig->harness.Prepare(true);
     waits.playing = hear();
     rig->harness.Send(umbra::ui::Waiting{});
@@ -382,7 +386,6 @@ class DesktopUiSlotAnimationTest : public UiGpuTest {
     waits.buffering = hear();
     rig->harness.Send(umbra::ui::PlaybackStarted{});
     waits.resumed = hear();
-    waits.announcements = reader->announcements;
     return waits;
   }
 
@@ -484,17 +487,22 @@ TEST_P(DesktopUiSlotAnimationTest,
   }
   EXPECT_FALSE(Same(full->loading_frame, reduced->loading_frame));
 
-  EXPECT_TRUE(Busy(full->loading));
-  EXPECT_FALSE(Busy(full->playing));
-  EXPECT_TRUE(Busy(full->buffering));
-  EXPECT_FALSE(Busy(full->resumed));
-  EXPECT_FALSE(full->announcements.empty());
+  EXPECT_TRUE(full->loading.busy);
+  EXPECT_FALSE(full->playing.busy);
+  EXPECT_TRUE(full->buffering.busy);
+  EXPECT_FALSE(full->resumed.busy);
+  EXPECT_TRUE(full->loading.announcements.empty());
+  ASSERT_EQ(full->playing.announcements.size(), 1U);
+  EXPECT_EQ(full->playing.announcements.front().text, "Playing");
+  EXPECT_EQ(full->playing.announcements.front().politeness,
+            umbra::ui::Politeness::kPolite);
+  EXPECT_TRUE(full->buffering.announcements.empty());
+  EXPECT_TRUE(full->resumed.announcements.empty());
 
   EXPECT_EQ(reduced->loading, full->loading);
   EXPECT_EQ(reduced->playing, full->playing);
   EXPECT_EQ(reduced->buffering, full->buffering);
   EXPECT_EQ(reduced->resumed, full->resumed);
-  EXPECT_EQ(reduced->announcements, full->announcements);
 }
 
 INSTANTIATE_TEST_SUITE_P(

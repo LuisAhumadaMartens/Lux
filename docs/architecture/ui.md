@@ -481,8 +481,8 @@ is the bit set of the slots whose theme animation has a `reduced` variant. While
 for one of those slots carries `reduced`, which asks the renderer to play the variant. Any other start carries
 `at_end`, and any other loop `static_icon`. A change applies to the next slot start; a loop that is already running
 changes at once. The announcements and the spinner state are the same with and without reduced motion. Loading and
-buffering have no spoken phrase of their own: a screen reader learns of them from the busy state, on the desktop
-root element and on the web spinner.
+buffering have no spoken phrase of their own. The desktop accessibility tree records the busy state on its root
+element and the web spinner exposes it through `aria-busy`.
 
 The desktop window reports the macOS preference while the setting is `platform`. A renderer on the C ABI reports the
 preference of its platform in the `motion` member of `lux_ui_report_contexts`.
