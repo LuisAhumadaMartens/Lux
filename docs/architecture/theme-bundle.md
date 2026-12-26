@@ -283,6 +283,19 @@ passes of a loop and the back and forth of an alternating loop, is `theme.animat
 must reach 3:1 against `color.surface.base` in all three palettes, with its alpha composited over that surface, because a loop has no end state at rest
 (`theme.animation.contrast`).
 
+### Reference vectors
+
+Renderers play the resolved form with different animation engines, so `test/fixtures/theme_animation_vectors.json`
+states what that form means at fixed times. Its `animations` member is an animation section that covers every slot
+and every property, and `reduced.animations` holds the variants of the reduced motion context. A renderer decodes
+both with its own section reader.
+
+Each entry of `samples` names a context, a slot, a track by position, a target index for stagger, the time since the
+start in milliseconds and the direction. It gives the expected position within the animation and the value there:
+`numbers` for one or two numbers, `colour` as four channels, or `from`, `to` and `mix` for a morph or a clip.
+`tolerance` is the largest difference allowed. A renderer that cannot reproduce a value through its animation engine
+evaluates that track itself.
+
 ## Resolving a theme
 
 `ThemeResolver` in `umbra/theme/resolver.h` implements steps 3 and 4 of ADR-0069's "One resolver" for tokens.
@@ -367,6 +380,10 @@ its own. Umbra resolves a reference against the tokens of the active selection a
 hands the player an 8-bit sRGB colour for each colour token, so a palette change updates the fill at once. The C ABI and
 the desktop window share these colours, the theme's filter stacks and the request for reduced decoration with the
 player each time they select the theme or change its contexts.
+
+The shared colours, and the colours inside the shared filter stacks, always come from the theme's sRGB palette, whatever
+palette the renderer draws with. A compiled theme reads them from its sRGB variant, and a run-time theme resolves that
+palette as well, so both fill the video with the same colour.
 
 ## Projecting a theme
 

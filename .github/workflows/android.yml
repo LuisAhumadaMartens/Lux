@@ -256,7 +256,7 @@ jobs:
 
       - name: Run the Kotlin SDK unit tests
         working-directory: antumbra/android
-        run: ./gradlew --no-daemon --stacktrace :core:testDebugUnitTest
+        run: ./gradlew --no-daemon --stacktrace :core:testDebugUnitTest :session:testDebugUnitTest
 
       - name: Check the public Kotlin API against the committed baseline
         working-directory: antumbra/android
@@ -278,7 +278,7 @@ jobs:
       - name: Check the release AAR contents
         run: |
           set -euo pipefail
-          for module in core compose ima; do
+          for module in core compose ima session; do
             test -s "antumbra/android/$module/build/outputs/aar/lux-$module-release.aar"
           done
           test -s antumbra/apps/android-sample/build/outputs/apk/release/android-sample-release.apk
@@ -481,7 +481,8 @@ jobs:
         run: >-
           python3 ../../tools/android/retry_gradle.py
           ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64
-          :core:assembleDebugAndroidTest :compose:assembleDebugAndroidTest
+          :core:assembleDebugAndroidTest :session:assembleDebugAndroidTest
+          :compose:assembleDebugAndroidTest
           :penumbra-network-tests:assembleDebugAndroidTest
 
       - name: Stage the emulator inputs
@@ -494,6 +495,7 @@ jobs:
           cp build/android-native/test/android/lux_android_canary_tests "$inputs/"
           cp "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" "$inputs/"
           cp antumbra/android/core/build/outputs/apk/androidTest/debug/lux-core-debug-androidTest.apk "$inputs/"
+          cp antumbra/android/session/build/outputs/apk/androidTest/debug/lux-session-debug-androidTest.apk "$inputs/"
           cp antumbra/android/compose/build/outputs/apk/androidTest/debug/lux-compose-debug-androidTest.apk "$inputs/"
           cp test/penumbra_android/instrumented/build/outputs/apk/androidTest/debug/penumbra-network-tests-debug-androidTest.apk "$inputs/"
           ls -l "$inputs"
@@ -617,6 +619,14 @@ jobs:
             --apk inputs/lux-core-debug-androidTest.apk \
             --runner cat.lux.core.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/instrumented
+
+      - name: Run the media session instrumented tests
+        if: "!cancelled() && steps.page-size.outcome == 'success'"
+        run: |
+          python3 tools/android/emulator_tests.py instrumented \
+            --apk inputs/lux-session-debug-androidTest.apk \
+            --runner cat.lux.session.test/androidx.test.runner.AndroidJUnitRunner \
+            --report-directory reports/instrumented-session
 
       - name: Run the Compose renderer tests
         if: "!cancelled() && steps.page-size.outcome == 'success'"

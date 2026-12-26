@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { GLASS_STYLE } from "./glass_surface.mjs";
 
 const source = readFileSync(new URL("./lux_player_element.mjs", import.meta.url), "utf8");
-const style = source.match(/const STYLE = `([\s\S]*?)`;/)[1];
+const style = source.match(/const STYLE = `([\s\S]*?)`;/)[1].replace("${GLASS_STYLE}", () => GLASS_STYLE);
 const icons = JSON.parse(readFileSync(new URL("./generated/icons/tokens.json", import.meta.url), "utf8"));
 
 function declarations(css) {

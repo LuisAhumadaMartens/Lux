@@ -296,6 +296,16 @@ foreach(_format IN ITEMS hls dash)
   endif()
 endforeach()
 
+foreach(_format IN ITEMS hls dash)
+  add_test(NAME lux_cli_headless_${_format}_file
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cli_http_integration_test.py"
+      "$<TARGET_FILE:lux-cli>"
+      "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures" "${_format}-file")
+  set_tests_properties(lux_cli_headless_${_format}_file PROPERTIES
+    LABELS "cli_integration")
+endforeach()
+
 add_test(NAME lux_cli_headless_plain_dash_segment_base
   COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/cli_http_integration_test.py"

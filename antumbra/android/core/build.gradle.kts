@@ -129,6 +129,9 @@ tasks.withType<Test>().configureEach {
     val vectors = repositoryRoot.resolve("test/umbra/ui/golden")
     inputs.dir(vectors).withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("lux.ui.golden", vectors.absolutePath)
+    val mediaErrors = repositoryRoot.resolve("test/fixtures/media_error_codes.txt")
+    inputs.file(mediaErrors).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("lux.media.errors", mediaErrors.absolutePath)
 }
 
 val referenceSources = layout.buildDirectory.dir("generated/lux/reference")
