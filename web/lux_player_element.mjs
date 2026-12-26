@@ -309,15 +309,20 @@ video, canvas, .poster {
 .error {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  align-content: safe center;
   gap: var(--lux-spacing-small);
   padding: var(--lux-spacing-large);
+  overflow: auto;
+  overflow-wrap: anywhere;
   text-align: center;
-  background: var(--lux-color-surface-scrim);
+  color: var(--lux-color-text-primary);
+  background: var(--lux-color-surface-overlay);
   z-index: var(--lux-layer-controls);
+}
+:host(:not(:fullscreen)) .frame:not([data-fullscreen]) .error:not([hidden])
+  ~ :is(.controls, .region-host, .menu, .stats, .ad-band) {
+  display: none;
 }
 .error-title {
   font-size: var(--lux-typography-font_size-title);
