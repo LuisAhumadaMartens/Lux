@@ -565,10 +565,10 @@ class PlaybackStateMachine {
   bool data_since_stall_check_ = false;
   bool stalled_fired_ = false;
   double playback_rate_ = 1.0;
+  std::optional<penumbra::TimeDelta> enqueue_ahead_;
   bool preserves_pitch_ = true;
   penumbra::DisplaySettings display_settings_;
   penumbra::AudioSessionSettings audio_session_settings_;
-  std::optional<penumbra::TimeDelta> enqueue_ahead_;
   bool port_paused_ = false;
   SampleDecryptor decryptor_;
   SampleStore::SampleGate key_gate_;
