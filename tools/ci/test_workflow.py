@@ -243,9 +243,11 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn("permissions", job)
         checkout = job["steps"][0]
         self.assertEqual(checkout["with"]["fetch-depth"], "0")
-        step = job["steps"][-1]
-        self.assertEqual(step["run"], "python3 tools/ci/check_ai_attribution.py")
-        self.assertNotIn("env", step)
+        self.assertEqual([step["run"] for step in job["steps"][1:]],
+                         ["python3 tools/ci/check_ai_attribution.py",
+                          "python3 tools/ci/check_repository_casing.py"])
+        for step in job["steps"][1:]:
+            self.assertNotIn("env", step)
 
     def test_compatibility_matrix_validation_is_mandatory(self):
         job = self.workflow["jobs"]["compatibility"]
@@ -1237,7 +1239,8 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                                   ("web-conformance.yml", "browsers")})
     label_aware_workflows = frozenset({
         "ad-matrix.yml", "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
-        "fuzz-continuous.yml", "live-acceptance.yml", "release-themes.yml", "web-conformance.yml"})
+        "fuzz-continuous.yml", "live-acceptance.yml", "release-themes.yml", "vast-corpus.yml",
+        "web-conformance.yml"})
     per_commit_workflows = frozenset({"codeql.yml"})
     pull_request_only_workflows = frozenset({"cancel-closed-pr.yml"})
 
@@ -1950,6 +1953,12 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         self.assertIn("$RUNNER_TEMP/live-acceptance/ll-dash-frame-latency", dash["run"])
         self.assertIn("--protocol ll-dash", dash["run"])
         self.assertEqual(dash["if"],
+                         self.steps["Measure latency at the desktop HLS video sink"]["if"])
+        convergence = self.steps[
+            "Check that off-target live playback converges on the target latency"]
+        self.assertIn("tools/live_acceptance/live_convergence.py", convergence["run"])
+        self.assertIn("$RUNNER_TEMP/live-acceptance/convergence", convergence["run"])
+        self.assertEqual(convergence["if"],
                          self.steps["Measure latency at the desktop HLS video sink"]["if"])
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")

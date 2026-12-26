@@ -128,6 +128,7 @@ struct PresenterCapabilities {
   bool variable_refresh = false;
   bool hdr10_output = false;
   bool extended_linear_output = false;
+  OverlayGamut overlay_gamut = OverlayGamut::kSrgb;
   std::vector<PixelFormat> cpu_formats;
   FrameSampling frame_sampling = FrameSampling::kEveryFrame;
 };
