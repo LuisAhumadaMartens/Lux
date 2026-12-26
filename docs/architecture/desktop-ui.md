@@ -154,9 +154,12 @@ drawing, from the time the start carries, so a late frame skips ahead instead of
   animation draws the seek icon and its decorations over the video, a quarter of the width from the side it seeks
   towards.
 
-Three parts of the format have no effect on desktop yet. No time preview is drawn, so `preview` tracks do nothing. The
-atlas holds coverage only, so a `stop_color` track changes the stop's opacity and not its colour. The desktop window
-reports no late frames, low memory, power saving or thermal pressure, so animations do not give way on their own.
+Under [playback pressure](#window-and-driver), animations give way. A running transition shows its end state on the
+next frame, and a loading or buffering loop holds the theme's spinner icon without moving it. Both play again once the
+pressure clears.
+
+Two parts of the format have no effect on desktop yet. No time preview is drawn, so `preview` tracks do nothing. The
+atlas holds coverage only, so a `stop_color` track changes the stop's opacity and not its colour.
 
 `theme_animation_benchmark` measures one frame with twelve animating icons; see
 [performance budgets](performance-budgets.md#theme-animation).
