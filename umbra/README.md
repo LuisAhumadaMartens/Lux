@@ -7,5 +7,4 @@ and the headless UI state machine, all behind an HTMLMediaElement-shaped API.
 **Rule:** Umbra never includes a platform header. It talks to the outside world only through
 [Penumbra](../penumbra/).
 
-Planned modules are listed in the [architecture overview](../docs/architecture/overview.md#2-umbra--the-engine). Code arrives
-from milestone M0.
+See the [architecture overview](../docs/architecture/overview.md#2-umbra--the-engine) for Umbra's modules.
