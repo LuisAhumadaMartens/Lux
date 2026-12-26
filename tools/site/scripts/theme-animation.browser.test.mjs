@@ -575,6 +575,47 @@ function showControlsAgain(tab) {
   });
 }
 
+test("keeps the glass surface on the animated backdrop after a redraw", async () => {
+  await withStage({}, async (tab) => {
+    const drawn = await tab.evaluate(async () => {
+      const { GlassSurfaces } = await import("/web/glass_surface.mjs");
+      const { ThemeStage } = await import("/web/theme_stage.mjs");
+      const region = document.createElement("div");
+      document.querySelector("#stage").append(region);
+      let highContrast = false;
+      const glass = new GlassSurfaces({
+        video: document.createElement("video"),
+        setting: () => undefined,
+        highContrast: () => highContrast,
+      }, { supports: () => true, matchMedia: null });
+      const entry = {
+        node: region,
+        recipe: { blur: { amount: 1, unit: "px" }, functions: [], layers: [] },
+        fallback: "black",
+      };
+      glass.show([entry]);
+      const original = region.querySelector(".glass");
+      const stage = new ThemeStage({ document, region: () => region });
+      const [target] = stage.targets("controls.show", {}, "region.bottom", {
+        tracks: [{ target: "region.bottom", property: "translate" }],
+      });
+      const [backdrop] = target.drawn;
+      const moved = original.parentElement === backdrop;
+      highContrast = true;
+      glass.refresh();
+      const fellBack = backdrop.querySelector(".glass") === null;
+      highContrast = false;
+      glass.refresh();
+      const replacement = backdrop.querySelector(".glass");
+      target.restore();
+      const restored = replacement !== null && replacement.parentElement === region;
+      glass.show([]);
+      return { moved, fellBack, restored };
+    });
+    assert.deepEqual(drawn, { moved: true, fellBack: true, restored: true });
+  });
+});
+
 test("plays the Edge theme's controls animation without moving any hit target", { skip: skipEngine }, async () => {
   await withEdgePlayer({}, async (tab) => {
     const { rest, start, end } = await showControlsAgain(tab);
@@ -596,10 +637,16 @@ test("plays only the reduced variant under reduced motion", { skip: skipEngine }
   });
 });
 
-test("shows the seek feedback the Edge theme animates, then removes it", { skip: skipEngine }, async () => {
+for (const end of ["the animation ends", "the theme changes"]) {
+  test(`removes the Edge theme's seek feedback when ${end}`, { skip: skipEngine }, async () => {
+    await checkSeekFeedback(end === "the theme changes");
+  });
+}
+
+async function checkSeekFeedback(switchTheme) {
   await withEdgePlayer({}, async (tab) => {
-    const shown = await tab.evaluate(async () => {
-      const { element } = globalThis.fixture;
+    const shown = await tab.evaluate(async (switchTheme) => {
+      const { element, player } = globalThis.fixture;
       const shadow = element.shadowRoot;
       const nextFrame = () => new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
       element.src = new URL("/media.mp4", location.href).href;
@@ -621,16 +668,24 @@ test("shows the seek feedback the Edge theme animates, then removes it", { skip:
         clips: feedback?.querySelectorAll("clipPath").length,
       };
       for (const animation of shadow.getAnimations().filter((found) => found.effect.getComputedTiming().iterations !== Infinity)) {
-        animation.finish();
+        if (switchTheme) {
+          animation.pause();
+          animation.currentTime = 0;
+        } else {
+          animation.finish();
+        }
+      }
+      if (switchTheme) {
+        player.setSetting("ui.theme.id", "cat.lux.theme.classic");
       }
       await nextFrame();
       return { during, after: shadow.querySelectorAll(".seek-feedback").length };
-    });
+    }, switchTheme);
     assert.deepEqual(shown, { during: { side: "back", pictures: 2, clips: 1 }, after: 0 });
   });
-});
+}
 
-test("draws the error icon even when its animation is skipped", { skip: skipEngine }, async () => {
+test("centres the error icon even when its animation is skipped", { skip: skipEngine }, async () => {
   await withEdgePlayer({ reducedMotion: "reduce" }, async (tab) => {
     const shown = await tab.evaluate(async () => {
       const { element } = globalThis.fixture;
@@ -640,15 +695,21 @@ test("draws the error icon even when its animation is skipped", { skip: skipEngi
         await new Promise((resolveFrame) => requestAnimationFrame(resolveFrame));
       }
       const during = shadow.querySelectorAll(".error-icon svg").length;
+      const panel = shadow.querySelector(".error");
+      const iconBox = panel.querySelector(".error-icon")?.getBoundingClientRect();
+      const panelBox = panel.getBoundingClientRect();
+      const iconOffset = iconBox === undefined ? null
+        : iconBox.x + iconBox.width / 2 - (panelBox.x + panelBox.width / 2);
       element.removeAttribute("src");
       element.ui.dispatch("SHOW_CONTROLS");
       for (let frame = 0; frame < 30; frame += 1) {
         await new Promise((resolveFrame) => requestAnimationFrame(resolveFrame));
       }
-      return { during, hidden: shadow.querySelector('[part~="error"], .error').hidden,
-        after: shadow.querySelectorAll(".error-icon").length };
+      return { during, iconOffset, hidden: panel.hidden, after: shadow.querySelectorAll(".error-icon").length };
     });
     assert.equal(shown.during, 1);
+    assert.ok(shown.iconOffset !== null && Math.abs(shown.iconOffset) < 1,
+      `error icon is offset by ${shown.iconOffset}px`);
     assert.equal(shown.after, shown.hidden ? 0 : 1);
   });
 });

@@ -17,7 +17,12 @@ channel count differs from the output and that cannot be downmixed is an error. 
 first buffer's presentation time and advances by the converted frames, and `Reset` clears the timeline, the gain ramp
 and the boundary smoothing on a seek.
 
-The portable converter still stretches each buffer on its own, so it keeps a seam at every buffer boundary at rates other than 1.0; moving it to the streaming stretcher is future work.
+The portable converter stretches the whole stream in the same way as the desktop converter, through
+`AudioRateGain::ProcessStream` (see below). While it stretches, a block's `presentation_time` and `content_duration`
+give the span of media time the block covers, and `ConvertAudioBlock` hands that span to the reference player so the
+clock follows the content. `DrainAudio` plays out what the stretcher holds at end of stream and at a discontinuity in
+decoded timestamps, and resets the converter after a discontinuity. A block that was not stretched reports no span, and
+the reference player uses the decoded buffer's own.
 
 `PortableAudioConverterProvider` implements `ReferenceAudioConverterProvider` over one converter per track. A port
 inherits it to let the reference player play audio; a port that does not implement the provider has its audio dropped.
@@ -44,7 +49,7 @@ Volume, mute and out-of-range playback-rate changes apply a linear sample-frame
 gain ramp (`AudioRateGain`, shared with the portable converter). Playback-rate changes from 0.25 to 4.0 use WSOLA time stretching when
 pitch preservation is enabled.
 
-The desktop converter stretches the whole stream, not each decoded buffer.
+Both converters stretch the whole stream, not each decoded buffer.
 `AudioRateGain::ProcessStream` hands the converted audio to a
 `penumbra::TimeStretcher` (penumbra/reference_player/time_stretcher.*), which
 keeps the input it has not yet consumed and the tail of the last window between

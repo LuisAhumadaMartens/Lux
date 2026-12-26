@@ -99,5 +99,11 @@
       "id": "OpenExternal",
       "path": "M 12 4 L 20 4 L 20 12 L 17 9 L 11 15 L 9 13 L 15 7 Z M 4 6 L 10 6 L 10 8 L 6 8 L 6 18 L 16 18 L 16 14 L 18 14 L 18 20 L 4 20 Z"
     }
+  ],
+  "web_only": [
+    {
+      "name": "stats",
+      "path": "M 4 12 L 8 12 L 8 20 L 4 20 Z M 10 4 L 14 4 L 14 20 L 10 20 Z M 16 9 L 20 9 L 20 20 L 16 20 Z"
+    }
   ]
 }

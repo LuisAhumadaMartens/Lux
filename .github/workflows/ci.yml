@@ -490,10 +490,17 @@ jobs:
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
         run: node scripts/video-fill.browser.test.mjs
+      - name: Test glass surfaces in headless Chromium
+        if: env.WASM_CONFORMANCE == 'true'
+        working-directory: src/tools/site
+        run: node scripts/glass-surface.browser.test.mjs
       - name: Test the ambient fill in Chromium and WebKit
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
+        env:
+          LUX_AMBIENT_CADENCE: "1"
         run: |
+          command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
           status=0
           for browser in chromium webkit; do
             echo "::group::Ambient fill in $browser"
@@ -629,6 +636,8 @@ jobs:
           persist-credentials: false
       - name: Reject AI attribution in commits and the pull request text
         run: python3 tools/ci/check_ai_attribution.py
+      - name: Reject the old repository casing in added lines
+        run: python3 tools/ci/check_repository_casing.py
   conformance:
     name: Validate conformance manifest
     runs-on: ubuntu-26.04

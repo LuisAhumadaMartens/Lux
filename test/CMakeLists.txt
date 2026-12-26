@@ -97,6 +97,10 @@ if(LUX_NODE_EXECUTABLE)
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/ambient_fill.test.mjs"
     LABELS unit)
+  lux_add_test(NAME web_glass_surface_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/glass_surface.test.mjs"
+    LABELS unit)
   lux_add_test(NAME web_swipe_gesture_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/swipe_gesture.test.mjs"
@@ -146,6 +150,11 @@ lux_add_test(NAME web_bindings_codegen_test
 lux_add_test(NAME kotlin_bindings_coverage_test
   COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/android/kotlin_coverage.py" --check
+  LABELS unit)
+
+lux_add_test(NAME kotlin_reference_test
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/android/kotlin_reference.py" --check
   LABELS unit)
 
 lux_add_test(NAME web_bindings_coverage_test
