@@ -219,7 +219,7 @@ TEST_F(ProgressiveSourceTest, OpensVideoForAPortThatOnlyPunchesOut) {
       runner_->PostTask([source = source.get(), sink] { source->Open(sink); }));
   Run();
   ASSERT_TRUE(sink->description.has_value());
-  EXPECT_EQ(sink->description->output_mode, penumbra::OutputMode::kPunchOut);
+  EXPECT_FALSE(sink->description->output_mode.has_value());
   size_t videos = 0;
   for (const penumbra::StreamConfig& stream : sink->description->streams) {
     const bool video = stream.info.type() == penumbra::StreamType::kVideo;

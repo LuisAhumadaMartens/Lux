@@ -556,12 +556,6 @@ class ProgressiveSource::Impl final
     }
     SourceDescription description;
     description.streams = std::move(stream_configs_);
-    if (std::ranges::any_of(
-            description.streams, [](const penumbra::StreamConfig& config) {
-              return config.output_mode == penumbra::OutputMode::kPunchOut;
-            })) {
-      description.output_mode = penumbra::OutputMode::kPunchOut;
-    }
     description.audio_tracks = std::move(audio_tracks_);
     description.video_tracks = std::move(video_tracks_);
     if (seek_map_->Duration().is_finite()) {

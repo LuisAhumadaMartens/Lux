@@ -237,7 +237,15 @@ TEST_F(SourceRouterCapabilitiesTest,
     environment_.RunUntilIdle();
   }
   ASSERT_TRUE(sink_->description.has_value());
-  EXPECT_EQ(sink_->description->output_mode, penumbra::OutputMode::kPunchOut);
+  EXPECT_FALSE(sink_->description->output_mode.has_value());
+  size_t videos = 0;
+  for (const penumbra::StreamConfig& stream : sink_->description->streams) {
+    if (stream.info.type() == penumbra::StreamType::kVideo) {
+      ++videos;
+      EXPECT_EQ(stream.output_mode, penumbra::OutputMode::kPunchOut);
+    }
+  }
+  EXPECT_EQ(videos, 1U);
   ASSERT_TRUE(runner_->PostTask([this] { routed_->Close(); }));
   environment_.RunUntilIdle();
 }
