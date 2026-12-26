@@ -253,6 +253,14 @@ base::JsonValue IconNode(const SvgNode& node) {
       .Build();
 }
 
+base::JsonValue TextArray(std::span<const std::string> texts) {
+  base::JsonValue::Array values;
+  for (const std::string& text : texts) {
+    values.push_back(Text(text));
+  }
+  return base::JsonValue{.value = std::move(values)};
+}
+
 base::JsonValue NumberArray(std::span<const double> numbers) {
   base::JsonValue::Array items;
   for (const double number : numbers) {
@@ -363,6 +371,8 @@ base::JsonValue AnimationsBody(const ResolvedTheme& theme) {
   return ObjectBuilder()
       .Add("palette", Text(PaletteIdentifier(theme.palette)))
       .Add("animations", base::JsonValue{.value = std::move(animations)})
+      .Add("slots", TextArray(theme.animated_slots))
+      .Add("reduced_slots", TextArray(theme.reduced_animation_slots))
       .Build();
 }
 

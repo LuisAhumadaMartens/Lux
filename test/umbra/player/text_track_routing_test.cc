@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -1034,6 +1035,58 @@ TEST(TextTrackRoutingTest, RoutesWvttSampleToTimedCue) {
   EXPECT_DOUBLE_EQ(track.cues().front().start_time, 2.0);
   EXPECT_DOUBLE_EQ(track.cues().front().end_time, 3.0);
   EXPECT_EQ(track.cues().front().runs.front().text, "wvtt");
+}
+
+namespace {
+
+std::vector<uint8_t> WvttCueSample(
+    std::initializer_list<std::string_view> texts) {
+  std::vector<uint8_t> bytes;
+  for (const std::string_view text : texts) {
+    const std::vector<uint8_t> box = Box(
+        "vttc", Box("payl", std::vector<uint8_t>(text.begin(), text.end())));
+    bytes.insert(bytes.end(), box.begin(), box.end());
+  }
+  return bytes;
+}
+
+std::vector<std::string> CueTexts(const TextTrack& track) {
+  std::vector<std::string> texts;
+  for (const TextCue& cue : track.cues()) {
+    texts.push_back(cue.runs.front().text);
+  }
+  return texts;
+}
+
+}
+
+TEST(TextTrackRoutingTest, KeepsEveryCueOfAWvttSampleInBoxOrder) {
+  TextTrack track(TextTrackKind::kSubtitles, "wvtt", "en", 65536);
+  penumbra::StreamInfo stream;
+  stream.codec_string = "wvtt";
+  const penumbra::EncodedSample sample = TextSample(
+      WvttCueSample({"first", "second", "third", "fourth", "second"}));
+  const std::vector<std::string> expected = {"first", "second", "third",
+                                             "fourth", "second"};
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, sample));
+  EXPECT_EQ(CueTexts(track), expected);
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, sample));
+  EXPECT_EQ(CueTexts(track), expected);
+}
+
+TEST(TextTrackRoutingTest, KeepsEveryCueOfADashWvttSampleInBoxOrder) {
+  TextTrack track(TextTrackKind::kSubtitles, "wvtt", "en", 65536);
+  const std::vector<penumbra::EncodedSample> samples = {TextSample(
+      WvttCueSample({"first", "second", "third", "fourth", "second"}))};
+  const std::vector<std::string> expected = {"first", "second", "third",
+                                             "fourth", "second"};
+  DashTextTiming timing;
+  timing.timeline.media_origin = penumbra::MediaTime::FromSeconds(0.0);
+  timing.timeline.presentation_origin = penumbra::MediaTime::FromSeconds(0.0);
+  LoadDashWvttSamples(track, samples, timing);
+  EXPECT_EQ(CueTexts(track), expected);
+  LoadDashWvttSamples(track, samples, timing);
+  EXPECT_EQ(CueTexts(track), expected);
 }
 
 TEST(TextTrackRoutingTest, SharesActiveBitmapCuesWithoutCopyingPixels) {
