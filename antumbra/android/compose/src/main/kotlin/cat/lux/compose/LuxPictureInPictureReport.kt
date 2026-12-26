@@ -1,5 +1,7 @@
 package cat.lux.compose
 
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -14,13 +16,18 @@ internal fun LuxPictureInPictureReport(ui: LuxUi) {
     val activity = LocalActivity.current ?: return
     val provider = activity as? OnPictureInPictureModeChangedProvider ?: return
     DisposableEffect(ui, activity) {
+        val reports = Handler(Looper.getMainLooper())
         val listener =
             Consumer<PictureInPictureModeChangedInfo> { info ->
-                ui.reportPictureInPicture(info.isInPictureInPictureMode)
+                val active = info.isInPictureInPictureMode
+                reports.post { ui.reportPictureInPicture(active) }
             }
         provider.addOnPictureInPictureModeChangedListener(listener)
         ui.reportPictureInPicture(activity.isInPictureInPictureMode)
-        onDispose { provider.removeOnPictureInPictureModeChangedListener(listener) }
+        onDispose {
+            provider.removeOnPictureInPictureModeChangedListener(listener)
+            reports.removeCallbacksAndMessages(null)
+        }
     }
 }
 

@@ -38,6 +38,10 @@ or another `OnPictureInPictureModeChangedProvider`. With any other activity, and
 application calls `LuxUi.notifyPresentation` itself. [`lux-session`](android-media-session.md#picture-in-picture)
 enters the mode.
 
+The view queues activity callbacks on the main thread, so an activity that already forwards the mode can do so
+before or after calling `super`. Once the activity has reported the transition, the queued report leaves the
+current presentation in place, including any restored fullscreen state.
+
 ## What it draws
 
 - The seek bar with the buffered ranges and the ad markers, and the time or the distance from the live edge.

@@ -77,11 +77,26 @@ class LuxPlayerPictureInPictureTest {
 
     @Test
     fun leavingPictureInPictureAsksForFullScreenAgain() {
+        assertFullscreenReturns()
+    }
+
+    @Test
+    fun leavingPictureInPictureRestoresFullscreenWhenTheHostForwardsBeforeSuper() {
+        assertFullscreenReturns(forwardBeforeSuper = true)
+    }
+
+    @Test
+    fun leavingPictureInPictureRestoresFullscreenWhenTheHostForwardsAfterSuper() {
+        assertFullscreenReturns(forwardBeforeSuper = false)
+    }
+
+    private fun assertFullscreenReturns(forwardBeforeSuper: Boolean? = null) {
         show()
         compose.runOnUiThread { ui.notifyPresentation(LuxUiPresentation.Fullscreen) }
 
-        pictureInPicture(true)
-        pictureInPicture(false)
+        pictureInPicture(true, forwardBeforeSuper)
+        assertEquals(LuxUiPresentation.PictureInPicture, presentation())
+        pictureInPicture(false, forwardBeforeSuper)
 
         assertEquals(LuxUiPresentation.Fullscreen, presentation())
         compose.runOnIdle {
@@ -122,9 +137,16 @@ class LuxPlayerPictureInPictureTest {
         compose.waitForIdle()
     }
 
-    private fun pictureInPicture(active: Boolean) {
+    private fun pictureInPicture(active: Boolean, forwardBeforeSuper: Boolean? = null) {
         compose.runOnUiThread {
+            val mode = if (active) LuxUiPresentation.PictureInPicture else LuxUiPresentation.Inline
+            if (forwardBeforeSuper == true) {
+                ui.notifyPresentation(mode)
+            }
             compose.activity.onPictureInPictureModeChanged(active, compose.activity.resources.configuration)
+            if (forwardBeforeSuper == false) {
+                ui.notifyPresentation(mode)
+            }
         }
         compose.waitForIdle()
     }
