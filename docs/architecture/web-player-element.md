@@ -129,6 +129,10 @@ error panel, statistics and captions, the time, the buffered range and markers, 
 focus ring. The settings menu follows the scheme. In the dark scheme the properties are unset, so a page that overrides a
 token changes what is drawn over the video too. In the light scheme a page overrides the `--lux-on-media-*` property.
 
+A button has its own fill, so its label follows the selected scheme with that fill and does not read the
+`--lux-on-media-*` value of the secondary text colour. The live button shows that colour only at rest, while playback is
+behind the live edge. Hovered and pressed, it takes the button foreground of that state.
+
 ## Themes
 
 The machine resolves the theme, as [UI projection](ui-projection.md) describes, and the element draws the result. It
