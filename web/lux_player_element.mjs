@@ -144,6 +144,9 @@ const SCRUB_THRESHOLD_PX = 3;
 const ACTIVITY_INTERVAL_MS = 100;
 const SEEK_PAGE_STEPS = 6;
 
+const OVER_MEDIA_TYPES = new Set(["color", "shadow"]);
+const OVER_MEDIA = ".controls, .region-host, .captions, .spinner, .ad-band, .stats, .rotate-hint";
+
 const STYLE = `
 :host {
   display: block;
@@ -199,6 +202,7 @@ const STYLE = `
   padding: var(--lux-spacing-small) var(--lux-spacing-medium);
   border-radius: var(--lux-radius-medium);
   background: var(--lux-color-surface-scrim);
+  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
   text-align: center;
   z-index: var(--lux-layer-controls);
   pointer-events: none;
@@ -214,7 +218,7 @@ const STYLE = `
   touch-action: manipulation;
 }
 .root:focus-visible {
-  outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
+  outline: var(--lux-spacing-tight) solid var(--lux-on-media-player-focus-ring, var(--lux-player-focus-ring));
   outline-offset: calc(var(--lux-spacing-tight) * -1);
 }
 .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"] {
@@ -278,6 +282,7 @@ video, canvas, .poster {
   position: absolute;
   inset: 0;
   z-index: var(--lux-layer-captions);
+  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
   pointer-events: none;
 }
 .overlay {
@@ -296,7 +301,7 @@ video, canvas, .poster {
   width: var(--lux-spacing-extra_large);
   height: var(--lux-spacing-extra_large);
   margin: calc(var(--lux-spacing-large) * -1) 0 0 calc(var(--lux-spacing-large) * -1);
-  background: var(--lux-player-button-foreground);
+  background: var(--lux-on-media-player-button-foreground, var(--lux-player-button-foreground));
   mask: var(--lux-icon) center / contain no-repeat;
   z-index: var(--lux-layer-controls);
 }
@@ -335,6 +340,7 @@ video, canvas, .poster {
   flex-direction: column;
   gap: var(--lux-spacing-small);
   padding: var(--lux-spacing-medium);
+  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
   background: var(--lux-color-surface-scrim);
   opacity: 1;
   visibility: visible;
@@ -385,6 +391,9 @@ video, canvas, .poster {
 }
 .spacer {
   flex: 1;
+}
+.region-host {
+  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
 }
 .controls[data-themed] {
   gap: 0;
@@ -540,6 +549,7 @@ ${GLASS_STYLE}
   gap: var(--lux-spacing-medium);
   padding: var(--lux-spacing-small) var(--lux-spacing-medium);
   border-radius: var(--lux-radius-medium);
+  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
   background: var(--lux-color-surface-scrim);
   pointer-events: none;
 }
@@ -589,6 +599,9 @@ button:focus-visible, input:focus-visible {
   outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
   outline-offset: var(--lux-spacing-tight);
 }
+.controls :focus-visible, .ad-band :focus-visible, .error :focus-visible {
+  outline-color: var(--lux-on-media-player-focus-ring, var(--lux-player-focus-ring));
+}
 .icon {
   display: inline-block;
   width: var(--lux-spacing-large);
@@ -598,6 +611,8 @@ button:focus-visible, input:focus-visible {
 }
 button[data-control="live"] {
   padding: 0 var(--lux-spacing-medium);
+}
+button[data-control="live"]:not(:hover, :active) {
   color: var(--lux-color-text-secondary);
 }
 button[data-control="live"][data-live-edge="true"] {
@@ -609,7 +624,7 @@ button[data-control="live"][data-live-edge="true"] .icon {
 .time {
   min-width: calc(var(--lux-target-minimum) * 2);
   font-variant-numeric: tabular-nums;
-  color: var(--lux-color-text-secondary);
+  color: var(--lux-on-media-color-text-secondary, var(--lux-color-text-secondary));
 }
 .time .digit {
   display: inline-block;
@@ -639,7 +654,7 @@ button[data-control="live"][data-live-edge="true"] .icon {
   right: 0;
   height: var(--lux-spacing-small);
   border-radius: var(--lux-radius-pill);
-  background: var(--lux-player-seekbar-track);
+  background: var(--lux-on-media-player-seekbar-track, var(--lux-player-seekbar-track));
   overflow: hidden;
 }
 .buffered, .played, .marker {
@@ -648,7 +663,7 @@ button[data-control="live"][data-live-edge="true"] .icon {
   bottom: 0;
 }
 .buffered {
-  background: var(--lux-color-text-disabled);
+  background: var(--lux-on-media-color-text-secondary, var(--lux-color-text-secondary));
 }
 .played {
   inset-inline-start: 0;
@@ -656,14 +671,14 @@ button[data-control="live"][data-live-edge="true"] .icon {
 }
 .marker {
   width: var(--lux-spacing-tight);
-  background: var(--lux-color-text-primary);
+  background: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
 }
 .ad-marker {
   position: absolute;
   top: 0;
   bottom: 0;
   min-width: var(--lux-spacing-tight);
-  background: var(--lux-color-text-primary);
+  background: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
 }
 .ad-marker[data-played] {
   background: var(--lux-color-text-disabled);
@@ -785,12 +800,13 @@ input.volume {
   grid-template-columns: auto auto;
   gap: var(--lux-spacing-tight) var(--lux-spacing-medium);
   border-radius: var(--lux-radius-medium);
+  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
   background: var(--lux-color-surface-scrim);
   font-size: var(--lux-typography-font_size-caption);
   pointer-events: none;
 }
 .stats dt {
-  color: var(--lux-color-text-secondary);
+  color: var(--lux-on-media-color-text-secondary, var(--lux-color-text-secondary));
 }
 .stats dd {
   margin: 0;
@@ -825,6 +841,10 @@ function element(tag, properties = {}, children = []) {
 
 function iconNode() {
   return element("span", { class: "icon", "aria-hidden": "true" });
+}
+
+function onMediaName(name) {
+  return name.replace("--lux-", "--lux-on-media-");
 }
 
 function adoptedSheet(document, text) {
@@ -1415,7 +1435,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #adoptStyles() {
-    this.#themeSheet = adoptedSheet(this.ownerDocument, ":host {}");
+    this.#themeSheet = adoptedSheet(this.ownerDocument, `:host {}\n${OVER_MEDIA} {}`);
     this.#sizeSheet = adoptedSheet(this.ownerDocument, this.#sizeRule);
     this.shadowRoot.adoptedStyleSheets = [
       adoptedSheet(this.ownerDocument, STYLE), this.#themeSheet, this.#sizeSheet,
@@ -1423,13 +1443,21 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #applyThemeTokens() {
-    const style = this.#themeSheet.cssRules[0].style;
-    style.cssText = "";
+    const [host, overMedia] = [...this.#themeSheet.cssRules].map((rule) => rule.style);
+    host.cssText = "";
+    overMedia.cssText = "";
     if (this.hasAttribute("page-tokens")) {
       return;
     }
-    for (const [name, value] of tokenProperties(this.#sections.theme_tokens?.tokens)) {
-      style.setProperty(name, value);
+    const section = this.#sections.theme_tokens;
+    const overMediaTokens = Object.entries(section?.media ?? {}).filter(([, token]) => OVER_MEDIA_TYPES.has(token.type));
+    const media = new Map(tokenProperties(Object.fromEntries(overMediaTokens)));
+    for (const [name, value] of tokenProperties(section?.tokens)) {
+      host.setProperty(name, value);
+      host.setProperty(onMediaName(name), media.get(name) ?? "initial");
+      if (media.has(name)) {
+        overMedia.setProperty(name, `var(${onMediaName(name)})`);
+      }
     }
   }
 
@@ -1439,7 +1467,8 @@ export class LuxPlayerElement extends HTMLElement {
       this.#glass.show([]);
       return;
     }
-    const surfaces = this.#sections.theme_surfaces?.surfaces ?? {};
+    const section = this.#sections.theme_surfaces;
+    const surfaces = { ...section?.surfaces, ...section?.media };
     const pageTokens = this.hasAttribute("page-tokens");
     const glass = [];
     for (const { region, surface } of layout.regions) {
