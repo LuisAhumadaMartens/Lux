@@ -17,6 +17,11 @@
 namespace umbra::ui {
 namespace {
 
+constexpr std::array<std::string_view, kAnimationSlotCount> kSlotNames{
+    "controls.show", "controls.hide", "loading",        "buffering",
+    "playPause",     "volume",        "captionsToggle", "fullscreenToggle",
+    "seek",          "scrub",         "error"};
+
 struct Candidate {
   AnimationSlot slot = AnimationSlot::kControlsShow;
   AnimationDirection direction = AnimationDirection::kForwards;
@@ -186,11 +191,16 @@ bool MayStart(AnimationSlot slot, const UiState& next) {
 }
 
 std::string_view AnimationSlotName(AnimationSlot slot) {
-  constexpr std::array<std::string_view, kAnimationSlotCount> kNames{
-      "controls.show", "controls.hide", "loading",        "buffering",
-      "playPause",     "volume",        "captionsToggle", "fullscreenToggle",
-      "seek",          "scrub",         "error"};
-  return kNames.at(static_cast<std::size_t>(slot));
+  return kSlotNames.at(static_cast<std::size_t>(slot));
+}
+
+std::optional<AnimationSlot> AnimationSlotNamed(std::string_view name) {
+  for (std::size_t index = 0; index < kSlotNames.size(); ++index) {
+    if (kSlotNames.at(index) == name) {
+      return static_cast<AnimationSlot>(index);
+    }
+  }
+  return std::nullopt;
 }
 
 std::string_view AnimationDirectionName(AnimationDirection direction) {

@@ -533,6 +533,7 @@ OverlayTargetInfo GpuPresenter::OverlayTargetOf(
   OverlayTargetInfo info;
   info.pixels = target.size;
   info.pixel_density = pixel_density_;
+  info.gamut = OverlayGamutFor(display_gamut_, target.output);
   return info;
 }
 
@@ -582,6 +583,7 @@ PresenterCapabilities GpuPresenter::Capabilities() const {
   capabilities.cpu_formats = surfaces.cpu_formats;
   capabilities.hdr10_output = hdr_support_.hdr10_st2084;
   capabilities.extended_linear_output = hdr_support_.extended_linear;
+  capabilities.overlay_gamut = OverlayGamutFor(display_gamut_, active_output_);
   return capabilities;
 }
 
@@ -639,6 +641,7 @@ void GpuPresenter::RefreshHdrSupport() {
     sdr_white_level_ = white > 0.0F ? white : 1.0F;
     hdr_headroom_ = SDL_GetFloatProperty(
         properties, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 0.0F);
+    display_gamut_ = ReadWindowDisplayGamut(options_.window);
     return;
   }
   hdr_support_.hdr10_st2084 =
@@ -651,6 +654,7 @@ void GpuPresenter::RefreshHdrSupport() {
                          ? options_.offscreen_sdr_white_level
                          : 1.0F;
   hdr_headroom_ = options_.offscreen_hdr_headroom;
+  display_gamut_ = options_.offscreen_display_gamut;
 }
 
 HdrOutput GpuPresenter::OutputFor(const PresentRequest& request) const {

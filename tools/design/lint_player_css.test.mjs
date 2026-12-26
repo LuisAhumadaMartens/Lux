@@ -62,6 +62,26 @@ test("literal lengths fail", () => {
   }
 });
 
+function lintImported(declaration, placeholder) {
+  const directory = mkdtempSync(join(tmpdir(), "lux-player-css-"));
+  const file = join(directory, "element.mjs");
+  writeFileSync(join(directory, "part.mjs"), `export const PART_STYLE = \`.a {\n  ${declaration}\n}\`;\n`);
+  writeFileSync(file, `import { PART_STYLE } from "./part.mjs";\nconst STYLE = \`\n${placeholder}\n\`;\n`);
+  return spawnSync(process.execPath, [script, file], { encoding: "utf8" });
+}
+
+test("an imported style string is linted where it is interpolated", () => {
+  const passing = lintImported("opacity: 0.5;", "${PART_STYLE}");
+  assert.equal(passing.status, 0, passing.stderr);
+  assert.match(lintImported("color: #fff;", "${PART_STYLE}").stderr, /STYLE:\d+:\d+ /);
+});
+
+test("an interpolation that is not an imported style string fails", () => {
+  const result = lintImported("opacity: 0.5;", "${OTHER_STYLE}");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /not an imported style string/);
+});
+
 test("a source without a stylesheet fails", () => {
   const directory = mkdtempSync(join(tmpdir(), "lux-player-css-"));
   const file = join(directory, "element.mjs");

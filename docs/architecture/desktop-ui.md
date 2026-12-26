@@ -154,9 +154,12 @@ drawing, from the time the start carries, so a late frame skips ahead instead of
   animation draws the seek icon and its decorations over the video, a quarter of the width from the side it seeks
   towards.
 
-Three parts of the format have no effect on desktop yet. No time preview is drawn, so `preview` tracks do nothing. The
-atlas holds coverage only, so a `stop_color` track changes the stop's opacity and not its colour. The desktop window
-reports no late frames, low memory, power saving or thermal pressure, so animations do not give way on their own.
+Under [playback pressure](#window-and-driver), animations give way. A running transition shows its end state on the
+next frame, and a loading or buffering loop holds the theme's spinner icon without moving it. Both play again once the
+pressure clears.
+
+Two parts of the format have no effect on desktop yet. No time preview is drawn, so `preview` tracks do nothing. The
+atlas holds coverage only, so a `stop_color` track changes the stop's opacity and not its colour.
 
 `theme_animation_benchmark` measures one frame with twelve animating icons; see
 [performance budgets](performance-budgets.md#theme-animation).
@@ -173,8 +176,9 @@ check as the video shaders ([Shaders](desktop-video.md#shaders)). One pipeline d
 position, a texture coordinate, a colour, the shape (half size, radius, border width), a border colour, a local
 position and a kind. The kind selects a rounded box (a signed-distance rectangle with a one pixel anti-aliased edge and
 an inner border), a glyph (coverage from the glyph atlas) or an icon (coverage from the icon atlas). The output is
-premultiplied alpha, and the blend is `ONE`, `ONE_MINUS_SRC_ALPHA`. Colours are the tokens' sRGB values, written
-to the encoded `SDR` target like the video, with no conversion. Clip rectangles are scissor rectangles, so the draw
+premultiplied alpha, and the blend is `ONE`, `ONE_MINUS_SRC_ALPHA`. Colours are encoded sRGB values, written
+to the encoded `SDR` target like the video, with no conversion. A colour of a wider palette lies outside 0 to 1 in
+one or more channels ([palette and gamut](#palette-and-gamut)). Clip rectangles are scissor rectangles, so the draw
 list is split into one draw call per clip change.
 
 ## Layout
@@ -298,8 +302,29 @@ spacing, radii, type sizes, durations and easing from the style, and its icons f
 bodies that the other renderers receive (`umbra/theme/section_decode.h`). A compiled theme and a runtime theme are
 therefore drawn by the same code, and changing a theme changes the screenshot with no renderer change. The tests prove this with an override of `player.seekbar.played`.
 `OpenDesktopTheme` loads the embedded theme that `ui.theme.id` names and the desktop layout that `ui.layout.desktop`
-names, and falls back to the default of each, with a logged warning, when a name is unknown. Both GPU paths composite
-in sRGB, so the renderer resolves the sRGB palette.
+names, and falls back to the default of each, with a logged warning, when a name is unknown.
+
+### Palette and gamut
+
+[ADR-0082](../adr/0082-composite-the-desktop-overlay-in-extended-srgb-and-let-each-target-offer-its-gamut.md) decides
+how the renderer chooses among a theme's sRGB, Display P3 and Rec. 2020 palettes. Both GPU paths composite in encoded
+sRGB, and a target that stores values outside 0 to 1 can show more than sRGB.
+
+- **The offer.** A presenter puts the widest gamut it can show in `OverlayTargetInfo::gamut` each time it asks for an
+  overlay: the narrower of the display's gamut and what the target stores
+  ([what each target offers](desktop-presenters.md#overlay-gamut)).
+- **The switch.** `UiOverlayBuilder` hands the target's description to its before-build hook. `DesktopUi::FollowTarget`
+  compares the gamut with the last one, selects the matching palette on the theme feed, rebuilds the style and
+  composes the frame again before the overlay is built, so a frame is never drawn from two palettes. A palette the
+  feed refuses leaves the previous one in place.
+- **The colours.** `StyleOf` takes the palette and converts every colour with `umbra::theme::ToExtendedSrgb`. The sRGB
+  palette is returned unchanged, so an sRGB target draws what it always drew. In the Display P3 palette, a colour
+  outside sRGB keeps a negative or greater-than-one channel, and a colour inside sRGB differs from the sRGB palette
+  by less than 0.0001, the rounding of the palette.
+- **The fill.** The video fill is an 8-bit sRGB colour in the port contract, so `DesktopWindow` shares the theme with
+  the player again after a palette change and the fill stays within sRGB.
+
+`lux-cli --evidence` writes a `palette` line at the end of a windowed run that names the palette of the last frame.
 
 The picture behind the controls can be any colour, so everything drawn over the video takes its colours from the
 dark scheme, whichever scheme is selected: captions, the control bar and its buttons, the time, the ad band and the
