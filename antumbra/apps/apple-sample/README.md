@@ -60,8 +60,9 @@ The app reads these launch arguments. The conformance runs use them to open a st
 
 The app writes the report to `Documents/lux-result.json` each time it changes, with or without `-lux-report`. It
 holds `stream`, `state` (`loading`, `paused`, `playing`, `ended` or `failed`), `position` and `duration` in seconds,
-the `audio` and `captions` languages, whether a `video` track is selected and `error`. A launch with `-lux-setting` or `-lux-report` neither reads nor
-changes the stored settings.
+the `audio` and `captions` languages, whether a `video` track is selected and `error`. The `seeking` field is true
+while a seek is in progress. A launch with `-lux-setting` or `-lux-report` neither reads nor changes the stored
+settings.
 
 ```sh
 xcrun simctl launch booted cat.lux.sample -lux-autoplay -lux-stream apple-bipbop-advanced-hls

@@ -245,7 +245,8 @@ class ThemeMatrixTest : public UiGpuTest {
             ThemeRequest{.id = theme.id, .options = {}, .layout = {}});
         ASSERT_TRUE(opened.ok()) << opened.status();
         ASSERT_EQ(opened->id, theme.id);
-        EXPECT_TRUE(opened->problems.empty());
+        ASSERT_FALSE(opened->fell_back);
+        EXPECT_TRUE(opened->diagnostics.empty());
         const std::optional<RgbaImage> image =
             RenderFrame(opened->feed, frame, scheme, state);
         if (!image.has_value()) {
