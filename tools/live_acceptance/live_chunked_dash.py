@@ -58,6 +58,7 @@ def origin_date(value):
 
 class RecordingProxy(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = 10
 
     def __init__(self, *args, upstream, deliveries, **kwargs):
         self.upstream = upstream
@@ -85,6 +86,7 @@ class RecordingProxy(http.server.BaseHTTPRequestHandler):
             connection.request("GET" if send_body else "HEAD", path)
             response = connection.getresponse()
             self.send_response_only(response.status)
+            self.send_header("Connection", "close")
             date = origin_date(response.getheader("Date"))
             if date:
                 self.send_header("Date", date)
@@ -122,21 +124,27 @@ class RecordingProxy(http.server.BaseHTTPRequestHandler):
             connection.close()
 
 
+class RecordingServer(http.server.ThreadingHTTPServer):
+    daemon_threads = False
+
+
 @contextlib.contextmanager
 def recording_origin(directory, upstream=UPSTREAM):
     deliveries = []
     handler = functools.partial(RecordingProxy, upstream=upstream, deliveries=deliveries)
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-        thread = threading.Thread(target=server.serve_forever)
-        thread.start()
-        try:
-            yield f"http://127.0.0.1:{server.server_port}", deliveries
-        finally:
-            server.shutdown()
-            thread.join()
-            (directory / "origin.jsonl").write_text(
-                "".join(json.dumps(delivery) + "\n" for delivery in deliveries),
-                encoding="utf-8")
+    try:
+        with RecordingServer(("127.0.0.1", 0), handler) as server:
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                yield f"http://127.0.0.1:{server.server_port}", deliveries
+            finally:
+                server.shutdown()
+                thread.join()
+    finally:
+        (directory / "origin.jsonl").write_text(
+            "".join(json.dumps(delivery) + "\n" for delivery in deliveries),
+            encoding="utf-8")
 
 
 def segment_number(path, prefix=VIDEO_PREFIX):

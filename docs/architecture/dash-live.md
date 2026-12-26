@@ -151,7 +151,8 @@ of a CMAF chunk are queued before the request completes. The end of the segment
 marks the end of the demuxer input.
 
 The live acceptance workflow checks this end to end on the desktop: against
-livesim2 with 500 ms chunks, the first frame of a segment is shown before the
+livesim2 with 500 ms chunks, the first presented frame reaches the desktop
+player's presentation sink before the
 request for that segment ends, as
 [the testing guide](../testing.md#live-acceptance) describes.
 

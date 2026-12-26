@@ -1,5 +1,6 @@
 import http.client
 import http.server
+import json
 import pathlib
 import tempfile
 import threading
@@ -170,6 +171,7 @@ class RecordingOriginTest(unittest.TestCase):
             with urllib.request.urlopen(request, timeout=4) as response:
                 self.assertEqual(response.reason, "OK")
                 self.assertEqual(response.headers["Content-Type"], "video/mp4")
+                self.assertEqual(response.headers["Connection"], "close")
                 self.assertIsNone(response.headers["X-Fixture"])
                 first = response.read(4)
                 received_ns = clock_ns()
@@ -182,13 +184,15 @@ class RecordingOriginTest(unittest.TestCase):
         [(path, headers)] = self.upstream.requests
         self.assertEqual(path, f"{VIDEO}7.m4s")
         self.assertIsNone(headers["Range"])
-        get, head = deliveries
+        by_method = {delivery["method"]: delivery for delivery in deliveries}
+        get, head = by_method["GET"], by_method["HEAD"]
         self.assertEqual((get["path"], get["status"], get["bytes"]), (f"{VIDEO}7.m4s", 200, 8))
         self.assertLessEqual(get["first_byte_ns"], received_ns)
         self.assertLessEqual(received_ns, get["last_piece_ns"])
         self.assertLessEqual(get["last_piece_ns"], get["end_ns"])
         self.assertEqual((head["method"], head["bytes"]), ("HEAD", 0))
-        self.assertTrue((self.directory / "origin.jsonl").exists())
+        trace = (self.directory / "origin.jsonl").read_text(encoding="utf-8")
+        self.assertEqual([json.loads(line) for line in trace.splitlines()], deliveries)
 
     def test_unknown_resource_never_reaches_livesim2(self):
         upstream = f"127.0.0.1:{self.upstream.server_port}"

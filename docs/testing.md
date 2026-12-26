@@ -170,9 +170,9 @@ of a response on as it arrives and timestamps the first and last pieces on the h
 `ato_1.5/chunkdur_0.5/ltgt_1000/testpic_2s` for 20 s. The first chunk of each 2 s segment is available after
 500 ms. The 1 s latency target places its first frame between that chunk and the final piece. Playback starts with
 500 ms of buffered media. Livesim2 and the player use the same host clock, which avoids rounding UTC to whole
-seconds in the manifest. The check takes the first `video_presented` record of each video segment.
-At least three segments must show their first frame during payload delivery, before the
-proxy sends the final piece. Only complete transfers count. A frame must have been decoded by the time it is shown.
+seconds in the manifest. The check takes the first `video_presented` record of each video segment at the headless
+desktop player's presentation sink. At least three segments must deliver a frame to that sink during payload
+delivery, before the proxy sends the final piece. Only complete transfers count.
 On failure the check reports the time between the first frame and the final piece in a GitHub Actions annotation.
 
 ## Sanitizers
