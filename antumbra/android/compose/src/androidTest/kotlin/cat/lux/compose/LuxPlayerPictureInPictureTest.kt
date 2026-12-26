@@ -90,6 +90,25 @@ class LuxPlayerPictureInPictureTest {
         assertFullscreenReturns(forwardBeforeSuper = false)
     }
 
+    @Test
+    fun consecutiveCallbacksDoNotRepeatTheHostsFullscreenRestoration() {
+        show()
+        compose.runOnUiThread {
+            ui.notifyPresentation(LuxUiPresentation.Fullscreen)
+            dispatchPictureInPicture(true, forwardBeforeSuper = false)
+            dispatchPictureInPicture(false, forwardBeforeSuper = false)
+        }
+        compose.waitForIdle()
+
+        assertEquals(LuxUiPresentation.Fullscreen, presentation())
+        compose.runOnIdle {
+            assertEquals(
+                listOf(LuxUiEffect.SetCaptionMirroring, LuxUiEffect.SetCaptionMirroring, LuxUiEffect.RequestPresentation),
+                effects.map { it.kind },
+            )
+        }
+    }
+
     private fun assertFullscreenReturns(forwardBeforeSuper: Boolean? = null) {
         show()
         compose.runOnUiThread { ui.notifyPresentation(LuxUiPresentation.Fullscreen) }
@@ -138,17 +157,19 @@ class LuxPlayerPictureInPictureTest {
     }
 
     private fun pictureInPicture(active: Boolean, forwardBeforeSuper: Boolean? = null) {
-        compose.runOnUiThread {
-            val mode = if (active) LuxUiPresentation.PictureInPicture else LuxUiPresentation.Inline
-            if (forwardBeforeSuper == true) {
-                ui.notifyPresentation(mode)
-            }
-            compose.activity.onPictureInPictureModeChanged(active, compose.activity.resources.configuration)
-            if (forwardBeforeSuper == false) {
-                ui.notifyPresentation(mode)
-            }
-        }
+        compose.runOnUiThread { dispatchPictureInPicture(active, forwardBeforeSuper) }
         compose.waitForIdle()
+    }
+
+    private fun dispatchPictureInPicture(active: Boolean, forwardBeforeSuper: Boolean?) {
+        val mode = if (active) LuxUiPresentation.PictureInPicture else LuxUiPresentation.Inline
+        if (forwardBeforeSuper == true) {
+            ui.notifyPresentation(mode)
+        }
+        compose.activity.onPictureInPictureModeChanged(active, compose.activity.resources.configuration)
+        if (forwardBeforeSuper == false) {
+            ui.notifyPresentation(mode)
+        }
     }
 
     private fun presentation(): LuxUiPresentation = compose.runOnIdle { ui.modes.value.presentation }

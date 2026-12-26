@@ -17,16 +17,19 @@ internal fun LuxPictureInPictureReport(ui: LuxUi) {
     val provider = activity as? OnPictureInPictureModeChangedProvider ?: return
     DisposableEffect(ui, activity) {
         val reports = Handler(Looper.getMainLooper())
+        var active = activity.isInPictureInPictureMode
+        val report = Runnable { ui.reportPictureInPicture(active) }
         val listener =
             Consumer<PictureInPictureModeChangedInfo> { info ->
-                val active = info.isInPictureInPictureMode
-                reports.post { ui.reportPictureInPicture(active) }
+                active = info.isInPictureInPictureMode
+                reports.removeCallbacks(report)
+                reports.post(report)
             }
         provider.addOnPictureInPictureModeChangedListener(listener)
-        ui.reportPictureInPicture(activity.isInPictureInPictureMode)
+        report.run()
         onDispose {
             provider.removeOnPictureInPictureModeChangedListener(listener)
-            reports.removeCallbacksAndMessages(null)
+            reports.removeCallbacks(report)
         }
     }
 }
