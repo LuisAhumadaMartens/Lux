@@ -64,7 +64,8 @@ inline Style ThemeStyle(const umbra::theme::Selection& selection = {}) {
   const std::shared_ptr<const umbra::theme::ResolvedTheme> resolved =
       ClassicResolver().Resolve(selection, diagnostics);
   EXPECT_NE(resolved, nullptr);
-  return resolved == nullptr ? Style{} : StyleOf(resolved->tokens);
+  return resolved == nullptr ? Style{}
+                             : StyleOf(resolved->tokens, selection.palette);
 }
 
 inline std::shared_ptr<const umbra::theme::ThemeLayout> ExampleLayout(
