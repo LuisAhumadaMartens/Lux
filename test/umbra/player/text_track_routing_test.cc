@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -11,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/strings/escaping.h"
 #include "fake_subtitle_charset_converter.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/encoded_sample.h"
@@ -1036,6 +1038,58 @@ TEST(TextTrackRoutingTest, RoutesWvttSampleToTimedCue) {
   EXPECT_EQ(track.cues().front().runs.front().text, "wvtt");
 }
 
+namespace {
+
+std::vector<uint8_t> WvttCueSample(
+    std::initializer_list<std::string_view> texts) {
+  std::vector<uint8_t> bytes;
+  for (const std::string_view text : texts) {
+    const std::vector<uint8_t> box = Box(
+        "vttc", Box("payl", std::vector<uint8_t>(text.begin(), text.end())));
+    bytes.insert(bytes.end(), box.begin(), box.end());
+  }
+  return bytes;
+}
+
+std::vector<std::string> CueTexts(const TextTrack& track) {
+  std::vector<std::string> texts;
+  for (const TextCue& cue : track.cues()) {
+    texts.push_back(cue.runs.front().text);
+  }
+  return texts;
+}
+
+}
+
+TEST(TextTrackRoutingTest, KeepsEveryCueOfAWvttSampleInBoxOrder) {
+  TextTrack track(TextTrackKind::kSubtitles, "wvtt", "en", 65536);
+  penumbra::StreamInfo stream;
+  stream.codec_string = "wvtt";
+  const penumbra::EncodedSample sample = TextSample(
+      WvttCueSample({"first", "second", "third", "fourth", "second"}));
+  const std::vector<std::string> expected = {"first", "second", "third",
+                                             "fourth", "second"};
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, sample));
+  EXPECT_EQ(CueTexts(track), expected);
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, sample));
+  EXPECT_EQ(CueTexts(track), expected);
+}
+
+TEST(TextTrackRoutingTest, KeepsEveryCueOfADashWvttSampleInBoxOrder) {
+  TextTrack track(TextTrackKind::kSubtitles, "wvtt", "en", 65536);
+  const std::vector<penumbra::EncodedSample> samples = {TextSample(
+      WvttCueSample({"first", "second", "third", "fourth", "second"}))};
+  const std::vector<std::string> expected = {"first", "second", "third",
+                                             "fourth", "second"};
+  DashTextTiming timing;
+  timing.timeline.media_origin = penumbra::MediaTime::FromSeconds(0.0);
+  timing.timeline.presentation_origin = penumbra::MediaTime::FromSeconds(0.0);
+  LoadDashWvttSamples(track, samples, timing);
+  EXPECT_EQ(CueTexts(track), expected);
+  LoadDashWvttSamples(track, samples, timing);
+  EXPECT_EQ(CueTexts(track), expected);
+}
+
 TEST(TextTrackRoutingTest, SharesActiveBitmapCuesWithoutCopyingPixels) {
   TextTrack track(TextTrackKind::kSubtitles, "bitmaps", "en", 4096);
   for (const uint64_t id : {1U, 2U}) {
@@ -1193,6 +1247,76 @@ TEST(TextTrackRoutingTest, RoutesDashStppEmbeddedImagesWithCompositionTiming) {
   EXPECT_EQ(track.bitmap_cues().front().height, 1U);
   EXPECT_DOUBLE_EQ(track.bitmap_cues().front().start_time, 102.0);
   EXPECT_DOUBLE_EQ(track.bitmap_cues().front().end_time, 104.0);
+}
+
+namespace {
+
+constexpr std::string_view kOnePixelPng =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/"
+    "iZk9HQAAAABJRU5ErkJggg==";
+constexpr std::string_view kSixteenPixelPng =
+    "iVBORw0KGgoAAAANSUhEUgAAABAAAAAEAQMAAAC9ei2vAAAABlBMVEUKFB7I0tyCjXXdAAAACk"
+    "lEQVR42mMIDWVcxcC01fiXDwAAAApJREFUejVzgzYAE6EDXD/oTCgAAAAASUVORK5CYII=";
+
+std::vector<uint8_t> ImageProfileSample() {
+  const std::string document =
+      "<tt xmlns='http://www.w3.org/ns/ttml' "
+      "xmlns:smpte='http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt'>"
+      "<body>"
+      "<div begin='10s' end='11s' "
+      "smpte:backgroundImage='urn:mpeg:14496-30:subs:2'/>"
+      "<div begin='11s' end='12s' "
+      "smpte:backgroundImage='urn:mpeg:14496-30:subs:1'/>"
+      "<div begin='12s' end='13s' "
+      "smpte:backgroundImage='urn:mpeg:14496-30:subs:3'/>"
+      "<div><p begin='10s' end='11s'>caption</p></div></body></tt>";
+  std::vector<uint8_t> bytes(document.begin(), document.end());
+  for (const std::string_view encoded : {kOnePixelPng, kSixteenPixelPng}) {
+    std::string image;
+    EXPECT_TRUE(absl::Base64Unescape(encoded, &image));
+    bytes.insert(bytes.end(), image.begin(), image.end());
+  }
+  return bytes;
+}
+
+void ExpectImageProfileCues(const TextTrack& track, double first_start) {
+  ASSERT_EQ(track.cues().size(), 1U);
+  EXPECT_EQ(track.cues().front().runs.front().text, "caption");
+  const std::vector<BitmapCue> bitmaps = track.bitmap_cues();
+  ASSERT_EQ(bitmaps.size(), 2U);
+  EXPECT_EQ(bitmaps.front().width, 16U);
+  EXPECT_DOUBLE_EQ(bitmaps.front().start_time, first_start);
+  EXPECT_EQ(bitmaps.back().width, 1U);
+  EXPECT_DOUBLE_EQ(bitmaps.back().start_time, first_start + 1.0);
+}
+
+}
+
+TEST(TextTrackRoutingTest, DrawsTheImagesCarriedAsStppSubsamples) {
+  TextTrack track(TextTrackKind::kSubtitles, "stpp", "en", 65536);
+  penumbra::StreamInfo stream;
+  stream.track_id = 1;
+  stream.codec_string = "stpp";
+  stream.format = penumbra::TextInfo{};
+  penumbra::EncodedSample sample = TextSample(ImageProfileSample());
+  sample.pts = penumbra::Timestamp{.value = 0,
+                                   .time_base = penumbra::kMicrosecondTimeBase};
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, sample, 0.0, nullptr));
+  ExpectImageProfileCues(track, 10.0);
+}
+
+TEST(TextTrackRoutingTest, DrawsTheImagesCarriedAsDashStppSubsamples) {
+  TextTrack track(TextTrackKind::kSubtitles, "stpp", "en", 65536);
+  penumbra::EncodedSample sample = TextSample(ImageProfileSample());
+  sample.pts = penumbra::Timestamp{.value = 10'000'000,
+                                   .time_base = penumbra::kMicrosecondTimeBase};
+  sample.duration = penumbra::Timestamp{
+      .value = 4'000'000, .time_base = penumbra::kMicrosecondTimeBase};
+  DashTextTiming timing;
+  timing.timeline.media_origin = penumbra::MediaTime::FromSeconds(10.0);
+  timing.timeline.presentation_origin = penumbra::MediaTime::FromSeconds(100.0);
+  ASSERT_TRUE(LoadDashStppSample(track, sample, sample.pts, timing));
+  ExpectImageProfileCues(track, 100.0);
 }
 
 TEST(TextTrackRoutingTest, ARepeatedDashStppCueAppearsOnce) {

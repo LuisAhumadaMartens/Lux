@@ -62,7 +62,13 @@ class IconGoldenTest(unittest.TestCase):
         web = json.loads((ROOT / generate.WEB / 'tokens.json').read_text())
         android = json.loads((ROOT / generate.ANDROID.parent / 'icon_tokens.json').read_text())
         apple = json.loads((ROOT / generate.APPLE.parent / 'icon_tokens.json').read_text())
-        self.assertEqual(len(web), sum(1 + len(icon.get('aliases', [])) for icon in icons))
+        web_only = generate.load_web_only(ROOT)
+        self.assertEqual(len(web), sum(1 + len(icon.get('aliases', [])) for icon in icons) + len(web_only))
+        for icon in web_only:
+            svg = ET.parse(ROOT / generate.WEB / (icon['name'] + '.svg')).getroot()
+            self.assertEqual(svg[0].attrib['d'], icon['path'])
+            self.assertEqual(web['icon.' + icon['name']], icon['name'] + '.svg')
+        self.assertNotIn('stats', [icon['name'] for icon in icons])
         for icon in icons:
             name = icon['name']
             svg = ET.parse(ROOT / generate.WEB / (name + '.svg')).getroot()
@@ -174,6 +180,23 @@ class IconGoldenTest(unittest.TestCase):
                     covered = any(inside(shape, px, py) for shape in shapes[index])
                     expected = 0 if covered else 255
                 self.assertEqual(pixels[y * (width + 1) + x + 1], expected, (x, y))
+
+    def test_web_only_icons_cannot_take_a_shared_token(self):
+        square = 'M 0 0 L 4 0 L 4 4 L 0 4 Z'
+        shared = [{'name': 'dot', 'id': 'Dot', 'path': square, 'aliases': ['point']}]
+        for entry in (
+            {'name': 'dot', 'path': square},
+            {'name': 'point', 'path': square},
+            {'name': 'Bars', 'path': square},
+            {'name': 'bars', 'path': square, 'id': 'Bars'},
+            {'name': 'bars', 'path': 'M 0 0 L 4 0'},
+        ):
+            with self.subTest(entry=entry), tempfile.TemporaryDirectory() as directory:
+                root = pathlib.Path(directory)
+                (root / generate.SOURCE).parent.mkdir(parents=True)
+                (root / generate.SOURCE).write_text(json.dumps({'icons': shared, 'web_only': [entry]}))
+                with self.assertRaises(ValueError):
+                    generate.load_web_only(root)
 
     def test_invalid_paths_are_rejected(self):
         for path in (

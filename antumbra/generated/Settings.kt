@@ -334,6 +334,12 @@ public object LuxSettings {
   @JvmField
   public val ADS_VAST_REQUEST_TIMEOUT_MS: LuxSettingKey<Long> = longSetting("ads.vast.request_timeout_ms")
   @JvmField
+  public val AUDIO_FOCUS_ENABLED: LuxSettingKey<Boolean> = booleanSetting("audio.focus.enabled")
+  @JvmField
+  public val AUDIO_PAUSE_ON_ROUTE_LOSS: LuxSettingKey<Boolean> = booleanSetting("audio.pause_on_route_loss")
+  @JvmField
+  public val AUDIO_RESUME_AFTER_INTERRUPTION: LuxSettingKey<Boolean> = booleanSetting("audio.resume_after_interruption")
+  @JvmField
   public val BUFFER_AUDIO_MAX_BYTES: LuxSettingKey<Long> = longSetting("buffer.audio_max_bytes")
   @JvmField
   public val BUFFER_BACK_GOAL_MS: LuxSettingKey<Long> = longSetting("buffer.back_goal_ms")
@@ -517,6 +523,8 @@ public object LuxSettings {
   public val PERF_LOW_MEMORY_MAX_VIDEO_HEIGHT: LuxSettingKey<Long> = longSetting("perf.low_memory.max_video_height")
   @JvmField
   public val PERF_PROFILE: LuxSettingKey<PerfProfile> = enumSetting("perf.profile", PerfProfile.entries)
+  @JvmField
+  public val PLAYBACK_BACKGROUND_ENABLED: LuxSettingKey<Boolean> = booleanSetting("playback.background.enabled")
   @JvmField
   public val PLAYBACK_DISPLAY_RATE_MATCH: LuxSettingKey<PlaybackDisplayRateMatch> = enumSetting("playback.display.rate_match", PlaybackDisplayRateMatch.entries)
   @JvmField
@@ -736,6 +744,9 @@ public object LuxSettings {
       ADS_VAST_MAX_RESPONSE_BYTES,
       ADS_VAST_MAX_WRAPPER_DEPTH,
       ADS_VAST_REQUEST_TIMEOUT_MS,
+      AUDIO_FOCUS_ENABLED,
+      AUDIO_PAUSE_ON_ROUTE_LOSS,
+      AUDIO_RESUME_AFTER_INTERRUPTION,
       BUFFER_AUDIO_MAX_BYTES,
       BUFFER_BACK_GOAL_MS,
       BUFFER_FORWARD_GOAL_MS,
@@ -828,6 +839,7 @@ public object LuxSettings {
       OBSERVABILITY_TRACE_CATEGORIES,
       PERF_LOW_MEMORY_MAX_VIDEO_HEIGHT,
       PERF_PROFILE,
+      PLAYBACK_BACKGROUND_ENABLED,
       PLAYBACK_DISPLAY_RATE_MATCH,
       PLAYBACK_LIFECYCLE_PAUSE_ON_STOP,
       PLAYBACK_PRESERVES_PITCH,

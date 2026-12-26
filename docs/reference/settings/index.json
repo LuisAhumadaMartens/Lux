@@ -243,6 +243,11 @@
       "type": "enum",
       "url": "reference/settings/audio/#audio.downmix.mode"
     },
+    "audio.focus.enabled": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/audio/#audio.focus.enabled"
+    },
     "audio.output.channels": {
       "default": 0,
       "type": "integer",
@@ -867,6 +872,11 @@
       "default": "auto",
       "type": "enum",
       "url": "reference/settings/perf/#perf.profile"
+    },
+    "playback.background.enabled": {
+      "default": false,
+      "type": "boolean",
+      "url": "reference/settings/playback/#playback.background.enabled"
     },
     "playback.display.match_dynamic_range": {
       "default": true,
