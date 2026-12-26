@@ -1,6 +1,7 @@
 package cat.lux.core
 
 import android.os.Looper
+import android.view.Surface
 import cat.lux.ErrorCode
 import cat.lux.LuxAudioTrackKind
 import cat.lux.LuxBitmapCueFlag
@@ -210,6 +211,8 @@ public class LuxPlayer internal constructor(
             bindings.getStatistics(live(), longs, doubles)
             return LuxStatistics(longs, doubles)
         }
+
+    public fun setVideoSurface(surface: Surface?): Unit = bindings.setVideoSurface(live(), surface)
 
     public fun load() {
         bindings.load(live())

@@ -131,14 +131,14 @@ target_compile_options(penumbra_apple_caption PRIVATE
 
 add_library(penumbra_apple_port STATIC
   apple_port.cc
-  default_port.cc
-  http_byte_stream_provider.cc)
+  default_port.cc)
 add_library(penumbra::apple_port ALIAS penumbra_apple_port)
 target_include_directories(penumbra_apple_port PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
 target_link_libraries(penumbra_apple_port
   PUBLIC penumbra::interface penumbra::apple_player penumbra::apple_capability
   penumbra::apple_caption penumbra::apple_http penumbra::apple_url_player
+  penumbra::http_stream
   absl::status absl::statusor absl::time
   PRIVATE absl::strings "-framework CoreFoundation")
 lux_target_options(penumbra_apple_port)

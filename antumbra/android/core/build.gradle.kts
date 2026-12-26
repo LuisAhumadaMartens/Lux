@@ -37,7 +37,7 @@ android {
                     "-DCMAKE_TOOLCHAIN_FILE=${repositoryRoot.resolve("cmake/toolchains/android-vcpkg.cmake").invariantSeparatorsPath}",
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
                     "-DCMAKE_CXX_SCAN_FOR_MODULES=OFF",
-                    "-DLUX_PORT=none",
+                    "-DLUX_PORT=android",
                     "-DLUX_BUILD_TESTS=OFF",
                     "-DLUX_BUILD_UI=ON",
                     "-DLUX_BUILD_ADS=OFF",
@@ -90,6 +90,12 @@ android {
     sourceSets.named("main") {
         kotlin.directories.add("build/generated/lux/kotlin")
         kotlin.directories.add(repositoryRoot.resolve("penumbra/android/java").path)
+        kotlin.directories.add(repositoryRoot.resolve("penumbra/android/src/main/kotlin").path)
+    }
+
+    sourceSets.named("androidTest") {
+        kotlin.directories.add(rootDir.resolve("test-support").path)
+        assets.directories.add(repositoryRoot.resolve("test/fixtures/decode").path)
     }
 
     publishing {

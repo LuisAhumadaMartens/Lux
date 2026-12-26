@@ -152,6 +152,11 @@ The error that stopped playback, or `null`.
 
 A snapshot of the playback statistics.
 
+## `core.LuxPlayer.setVideoSurface`
+
+Gives the player the `Surface` that it draws into, and `null` takes it away. It may be called before or after a source
+is set.
+
 ## `core.LuxPlayer.load`
 
 Loads the source again from the start, as `load()`. It discards events that were not delivered yet and cancels a

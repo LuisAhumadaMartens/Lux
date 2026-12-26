@@ -30,11 +30,17 @@
         "root": "penumbra/reference_player",
         "rule": "The reference player is shared by every port built from components (ADR-0016). It uses the Penumbra interface, Abseil and itself, and includes no Umbra, platform or port header.",
         "allow": ["cxx-standard-library", "c-standard-library", "abseil", "penumbra-interface", "penumbra-reference-player"]
+      },
+      {
+        "name": "penumbra HTTP byte stream",
+        "root": "penumbra/http_stream",
+        "rule": "The HTTP byte stream is shared by the ports whose platform supplies an HTTP transport. It uses the Penumbra interface, Abseil and itself, and includes no Umbra, platform or port header.",
+        "allow": ["cxx-standard-library", "c-standard-library", "abseil", "penumbra-interface", "penumbra-http-stream"]
       }
     ],
     "ports": {
       "root": "penumbra",
-      "shared": ["interface", "protocol", "reference_player", "subtitle_charset"],
+      "shared": ["interface", "protocol", "reference_player", "subtitle_charset", "http_stream"],
       "rule": "Ports depend on the Penumbra interface and their platform, never on each other (architecture overview, section 1, rule 2)."
     },
     "entries": [
@@ -101,6 +107,11 @@
         "id": "penumbra-reference-player",
         "patterns": ["penumbra/reference_player/*"],
         "rationale": "The reference player's own headers, including its generated blocklist table (ADR-0016, ADR-0029)."
+      },
+      {
+        "id": "penumbra-http-stream",
+        "patterns": ["penumbra/http_stream/*"],
+        "rationale": "The shared HTTP byte stream component's own headers (ADR-0026)."
       }
     ]
   },
@@ -158,9 +169,9 @@
       {
         "name": "lux android jni",
         "targets": ["lux_android_jni"],
-        "rule": "The Android native library links Umbra's public C API directly and no port, platform library or other Umbra target.",
+        "rule": "The Android native library links Umbra's public C API, the Android port that Umbra's default player uses and libandroid for the application's window, and no other platform library or Umbra target (ADR-0076).",
         "direct_only": true,
-        "allow": ["umbra-c-api-target"]
+        "allow": ["umbra-c-api-target", "android-port-target", "android-native-window-library"]
       }
     ],
     "denied": [
@@ -245,6 +256,16 @@
         "names": ["umbra::c_api"],
         "traverse": false,
         "rationale": "The Android JNI library is the Antumbra binding of Umbra's public C API; the C API target encapsulates the Umbra modules behind it."
+      },
+      {
+        "id": "android-port-target",
+        "names": ["penumbra::android_port", "penumbra_android_port"],
+        "rationale": "The JNI library selects the Android port and hands it the Java VM (ADR-0076)."
+      },
+      {
+        "id": "android-native-window-library",
+        "names": ["android"],
+        "rationale": "The JNI library turns a Java Surface into the ANativeWindow that the C ABI takes (ADR-0044, ADR-0076)."
       }
     ]
   }

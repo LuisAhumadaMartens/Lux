@@ -1,5 +1,6 @@
 package cat.lux.core
 
+import android.view.Surface
 import cat.lux.LuxEventType
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
@@ -90,6 +91,10 @@ internal class FakeBindings(
         calls.add("setSource")
         dropEvents()
         this.source = source.text()
+    }
+
+    override fun setVideoSurface(handle: Long, surface: Surface?) {
+        calls.add(if (surface == null) "setVideoSurface:none" else "setVideoSurface")
     }
 
     override fun load(handle: Long) {

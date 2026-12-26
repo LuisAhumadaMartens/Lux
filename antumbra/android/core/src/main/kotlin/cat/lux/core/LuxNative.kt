@@ -1,5 +1,7 @@
 package cat.lux.core
 
+import android.view.Surface
+
 internal object LuxNative {
     init {
         System.loadLibrary("lux")
@@ -13,6 +15,7 @@ internal object LuxNative {
 
     @JvmStatic external fun create(listener: Runnable, headless: Boolean): Long
     @JvmStatic external fun destroy(handle: Long)
+    @JvmStatic external fun setVideoSurface(handle: Long, surface: Surface?)
 
     @JvmStatic external fun getSource(handle: Long): ByteArray
     @JvmStatic external fun setSource(handle: Long, source: ByteArray)

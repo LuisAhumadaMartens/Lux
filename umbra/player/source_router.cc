@@ -321,7 +321,10 @@ class RoutedSource final : public pipeline::SampleSource {
             resolved_.options);
       }
       auto created = pipeline::ElementaryStreamSource::Create(
-          resolved_.elementary_stream, std::move(request), runner_, redactor_);
+          resolved_.elementary_stream, std::move(request), runner_, redactor_,
+          {.pause_threshold_bytes =
+               pipeline::kDefaultElementaryPauseThresholdBytes,
+           .capabilities = capabilities_});
       if (!created.ok()) {
         Fail(created.status());
         return;

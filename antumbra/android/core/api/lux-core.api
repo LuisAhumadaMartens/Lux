@@ -1497,6 +1497,7 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public final fun setSource (Ljava/lang/String;)V
 	public final fun setStitchedAdBreaks (Ljava/util/List;)Z
 	public final fun setTextTrackMode (ILcat/lux/LuxTextTrackMode;)V
+	public final fun setVideoSurface (Landroid/view/Surface;)V
 	public final fun setVolume (D)V
 	public final fun skipAdBreak ()Z
 	public final fun takeCaptionFrame ()Lcat/lux/core/LuxCaptionFrame;

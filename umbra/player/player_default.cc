@@ -38,7 +38,7 @@ namespace umbra::player {
 namespace {
 
 #if !defined(LUX_DEFAULT_DESKTOP_PORT) && !defined(LUX_DEFAULT_APPLE_PORT) && \
-    !defined(LUX_DEFAULT_WEB_PORT)
+    !defined(LUX_DEFAULT_ANDROID_PORT) && !defined(LUX_DEFAULT_WEB_PORT)
 class UnavailableFactory final : public penumbra::PlayerFactory {
  public:
   [[nodiscard]] absl::StatusOr<penumbra::PortLimits> GetLimits()
@@ -212,7 +212,7 @@ std::unique_ptr<Player> CreateDefaultPlayer(PlayerOptions options,
     return nullptr;
   }
 #if defined(LUX_DEFAULT_DESKTOP_PORT) || defined(LUX_DEFAULT_APPLE_PORT) || \
-    defined(LUX_DEFAULT_WEB_PORT)
+    defined(LUX_DEFAULT_ANDROID_PORT) || defined(LUX_DEFAULT_WEB_PORT)
   auto created = penumbra::CreateDefaultPort(
       options.headless, options.ca_bundle_path,
       penumbra::DisplayBox{.width = options.headless_display_width,

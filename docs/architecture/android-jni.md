@@ -99,7 +99,5 @@ test-only and are not packaged into the AAR.
 
 ## Not bound yet
 
-Part of #182 is still open. The host HTTP transport callbacks, the UI's theme sections and the `Surface` lifetime
-(`ANativeWindow_fromSurface`) have no JNI binding. The `Surface` work waits for the Android Penumbra port, because the
-build uses `LUX_PORT=none`. For the same reason the C API refuses to create a player with a host HTTP transport, so a
-binding for it could not be tested yet.
+Part of #182 is still open. The host HTTP transport callbacks and the UI's theme sections have no JNI binding.
+The `Surface` reaches the [Android port](android-port.md) through `LuxPlayer.setVideoSurface`.

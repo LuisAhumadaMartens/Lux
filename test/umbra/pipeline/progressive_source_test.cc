@@ -26,6 +26,7 @@
 #include "gtest/gtest.h"
 #include "mkv_builder.h"
 #include "mp4_builder.h"
+#include "output_mode_capabilities.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
@@ -204,6 +205,30 @@ class ProgressiveSourceTest : public ::testing::Test {
   std::shared_ptr<const base::UrlRedactor> redactor_;
   std::shared_ptr<source::test::FakeDataSource> source_data_;
 };
+
+TEST_F(ProgressiveSourceTest, OpensVideoForAPortThatOnlyPunchesOut) {
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      Fixture("progressive_faststart.mp4"), true, true, runner_);
+  auto created = ProgressiveSource::Create(
+      source_data_, runner_, redactor_, {}, {}, nullptr, nullptr,
+      std::make_shared<test::OutputModeCapabilities>(test::kPunchOutOnly));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = source.get(), sink] { source->Open(sink); }));
+  Run();
+  ASSERT_TRUE(sink->description.has_value());
+  EXPECT_EQ(sink->description->output_mode, penumbra::OutputMode::kPunchOut);
+  size_t videos = 0;
+  for (const penumbra::StreamConfig& stream : sink->description->streams) {
+    const bool video = stream.info.type() == penumbra::StreamType::kVideo;
+    videos += video ? 1U : 0U;
+    EXPECT_EQ(stream.output_mode, video ? penumbra::OutputMode::kPunchOut
+                                        : penumbra::OutputMode::kTexture);
+  }
+  EXPECT_EQ(videos, 1U);
+}
 
 TEST_F(ProgressiveSourceTest, PlaysProgressiveMp4ToEndOfStream) {
   PlayFixture("progressive_faststart.mp4", true);

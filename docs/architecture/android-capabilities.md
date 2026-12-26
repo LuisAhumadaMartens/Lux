@@ -2,7 +2,7 @@
 
 `AndroidCapabilityProvider` (`penumbra/android`) answers the port's `CapabilityProvider` interface on Android and
 Google TV, so the [adaptive bitrate filter](abr-filter.md) never selects a rendition the device cannot decode or
-show smoothly. No Android port creates it yet; the decoders (#185, #186) will.
+show smoothly. The [Android port](android-port.md) creates it.
 
 ## Parts
 

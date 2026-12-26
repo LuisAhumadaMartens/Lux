@@ -192,7 +192,6 @@ C_API_EXCLUSIONS = {
     "lux_http_request_respond": HTTP_EXCLUSION,
     "lux_player_poll_entry": "Superseded by lux_player_poll_entry_with_detail, which the bindings call.",
     "lux_player_poll_event": "Superseded by lux_player_poll_entry_with_detail, which the bindings call.",
-    "lux_player_set_video_output": "Excluded until the Android Penumbra port can take a Surface (#185).",
 }
 
 

@@ -18,6 +18,7 @@ APPLE_PREFIXES = (
     "test/fixtures/apple_sample/",
     "tools/apple/",
     "penumbra/apple/",
+    "penumbra/http_stream/",
     "antumbra/generated/apple/",
     "docs/api/swift/",
     "test/api_conformance/ad_timelines/",

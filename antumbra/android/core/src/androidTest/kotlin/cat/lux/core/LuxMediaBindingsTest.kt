@@ -1,5 +1,6 @@
 package cat.lux.core
 
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cat.lux.LuxAssCuePlacement
@@ -8,6 +9,7 @@ import cat.lux.LuxStyledCueFlag
 import cat.lux.LuxStyledRunFlag
 import cat.lux.LuxTextTrackKind
 import cat.lux.LuxTextTrackMode
+import cat.lux.testing.LuxMediaServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -25,12 +27,14 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class LuxMediaBindingsTest {
+    private fun <T> onMain(block: () -> T): T {
+        var outcome: Result<T>? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { outcome = runCatching(block) }
+        return outcome!!.getOrThrow()
+    }
+
     private fun withPlayer(block: (LuxPlayer) -> Unit) {
-        var outcome: Result<Unit>? = null
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            outcome = runCatching { LuxPlayer().use(block) }
-        }
-        outcome!!.getOrThrow()
+        onMain { LuxPlayer().use(block) }
     }
 
     private fun expectStatus(status: LuxStatus, block: () -> Unit) {
@@ -115,10 +119,20 @@ class LuxMediaBindingsTest {
     }
 
     @Test
-    fun aTextTrackFromAUrlNeedsAPortTransport() {
-        withPlayer { player ->
-            expectStatus(LuxStatus.Unsupported) {
-                player.addTextTrackFromUrl(LuxTextTrackKind.Subtitles, "https://example.test/a.vtt")
+    fun aTextTrackFromAUrlIsFetchedThroughThePort() {
+        val subtitles = "WEBVTT\n\n00:00.000 --> 00:05.000\nHello\n".toByteArray()
+        LuxMediaServer(mapOf("/subtitles.vtt" to subtitles)).use { server ->
+            val player = onMain { LuxPlayer() }
+            try {
+                val url = server.url("/subtitles.vtt")
+                val index = onMain { player.addTextTrackFromUrl(LuxTextTrackKind.Subtitles, url) }
+                val deadline = SystemClock.elapsedRealtime() + TIMEOUT_MILLIS
+                while (onMain { player.cues(index).isEmpty() } && SystemClock.elapsedRealtime() < deadline) {
+                    SystemClock.sleep(POLL_MILLIS)
+                }
+                assertEquals("Hello", onMain { player.cues(index).single().runs.single().text })
+            } finally {
+                onMain { player.close() }
             }
         }
     }
@@ -258,5 +272,7 @@ class LuxMediaBindingsTest {
     private companion object {
         private const val PUMP_WAIT_MILLIS = 200L
         private const val MAPPED_PLAYERS = 50
+        private const val TIMEOUT_MILLIS = 10_000L
+        private const val POLL_MILLIS = 50L
     }
 }
