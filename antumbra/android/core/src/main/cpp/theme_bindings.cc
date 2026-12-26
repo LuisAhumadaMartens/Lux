@@ -1,8 +1,8 @@
 #include <jni.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <iterator>
 #include <string>
 
 #include "jni_runtime.h"
@@ -13,8 +13,8 @@ namespace antumbra::android {
 
 namespace {
 
-void ThemeRegister(JNIEnv* env, jclass, jlong player, jbyteArray bundle,
-                   jbyteArray digest, jint flags) {
+void ThemeRegister(JNIEnv* env, [[maybe_unused]] jclass owner, jlong player,
+                   jbyteArray bundle, jbyteArray digest, jint flags) {
   std::string bundle_bytes;
   std::string digest_text;
   if (!CopyBytes(env, bundle, &bundle_bytes) ||
@@ -37,7 +37,8 @@ void ThemeRegister(JNIEnv* env, jclass, jlong player, jbyteArray bundle,
   }
 }
 
-jbyteArray ThemeReadReport(JNIEnv* env, jclass, jlong player) {
+jbyteArray ThemeReadReport(JNIEnv* env, [[maybe_unused]] jclass owner,
+                           jlong player) {
   std::size_t size = 0;
   if (lux_theme_read_report(static_cast<lux_handle>(player), nullptr, &size) ==
       LUX_STATUS_UNSUPPORTED) {
@@ -56,12 +57,16 @@ bool RegisterThemeBindings(JNIEnv* env) {
   if (bindings == nullptr) {
     return false;
   }
-  const JNINativeMethod methods[] = {
-      {"register", "(J[B[BI)V", reinterpret_cast<void*>(&ThemeRegister)},
-      {"readReport", "(J)[B", reinterpret_cast<void*>(&ThemeReadReport)},
+  const std::array methods = {
+      JNINativeMethod{.name = "register",
+                      .signature = "(J[B[BI)V",
+                      .fnPtr = reinterpret_cast<void*>(&ThemeRegister)},
+      JNINativeMethod{.name = "readReport",
+                      .signature = "(J)[B",
+                      .fnPtr = reinterpret_cast<void*>(&ThemeReadReport)},
   };
-  const jint result = env->RegisterNatives(
-      bindings, methods, static_cast<jint>(std::size(methods)));
+  const jint result = env->RegisterNatives(bindings, methods.data(),
+                                           static_cast<jint>(methods.size()));
   env->DeleteLocalRef(bindings);
   return result == JNI_OK;
 }

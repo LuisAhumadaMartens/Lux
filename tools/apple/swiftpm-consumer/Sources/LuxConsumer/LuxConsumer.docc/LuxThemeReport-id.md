@@ -1,3 +1,3 @@
 # ``LuxConsumer/LuxThemeReport/id``
 
-The identifier of the theme, or an empty string when the bundle could not be read.
+The identifier of the theme. It can be empty for a registration that was refused.

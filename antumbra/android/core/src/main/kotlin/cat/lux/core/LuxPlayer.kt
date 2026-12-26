@@ -316,8 +316,9 @@ public class LuxPlayer internal constructor(
             flags = flags or LuxThemeRegistrationFlag.AllowPublisherChange.value
         }
         bindings.registerTheme(live(), bundle, digest?.utf8(), flags.toInt())
+        val report = themeReport
         ui?.update()
-        return themeReport ?: throw LuxException(LuxStatus.Unsupported.value)
+        return report ?: throw LuxException(LuxStatus.Unsupported.value)
     }
 
     public val themeReport: LuxThemeReport?

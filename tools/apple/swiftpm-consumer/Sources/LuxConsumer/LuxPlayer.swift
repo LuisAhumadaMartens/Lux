@@ -637,7 +637,6 @@ public final class LuxPlayer {
         }
     }
 
-    @discardableResult
     public func registerTheme(
         _ bundle: Data,
         digest: String? = nil,

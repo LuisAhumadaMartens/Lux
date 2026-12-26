@@ -214,15 +214,21 @@ Removes a setting from the user layer, so the layer below it applies again.
 
 ## `core.LuxPlayer.registerTheme`
 
-Adds a `.lux` theme bundle to the themes of this player and returns the report of the registration. `digest` is the
-expected SHA-256 digest of the bundle, as 64 hexadecimal digits. `allowDowngrade` replaces a registered theme of a
-higher version, and `allowPublisherChange` replaces a theme of the build. A refused bundle is a report whose
-`registered` is `false`, not an exception. Throws `LuxException` with `LuxStatus.Unsupported` when the library has no
-theme registration and writes no report.
+Registers the bytes of a `.lux` theme bundle with the player, beside the themes that the build embeds, and returns the
+report of the registration. A refused bundle is not an error: read `registered` in the report, and `diagnostics` for the
+reasons. Set `ui.theme.id` to select a registered theme. Pass `digest`, 64 hexadecimal digits, to refuse a bundle with
+another SHA-256 digest, and leave it null to accept any bundle. An empty `digest` or an empty `bundle` throws
+`LuxException` with `LuxStatus.InvalidArgument`. `allowDowngrade` lets the bundle replace a registered theme of a
+higher version, and `allowPublisherChange` lets it replace a theme of the build under the same identifier. A build
+without the runtime theme loader, which includes the released library, registers nothing and reports the rule
+`theme.registry.unavailable`. The call throws `LuxException` with `LuxStatus.Unsupported` when the library has no
+theme registration at all.
 
 ## `core.LuxPlayer.themeReport`
 
-Report of the latest theme registration or selection of this player, or `null` when there is none.
+The report of the player's latest theme registration or selection, or null before the first one. A selection happens
+when the UI of the player is created and whenever `ui.theme.id`, `ui.theme.options` or `ui.theme.signature` changes
+while the player has a UI. The report is updated before the call that changed the setting returns.
 
 ## `core.LuxPlayer.audioTracks`
 
@@ -558,6 +564,83 @@ Key in the settings schema.
 ## `core.LuxSettingKey.toString`
 
 Returns the key name.
+
+## `core.LuxThemeSeverity`
+
+How serious a theme diagnostic is.
+
+## `core.LuxThemeSeverity.Warning`
+
+The operation went on and the theme has something to correct.
+
+## `core.LuxThemeSeverity.Error`
+
+The reason an operation was refused.
+
+## `core.LuxThemeOperation`
+
+The kind of theme operation that a report describes.
+
+## `core.LuxThemeOperation.Registration`
+
+A call to `LuxPlayer.registerTheme`.
+
+## `core.LuxThemeOperation.Selection`
+
+The UI of the player choosing its theme, when it is created or when a theme setting changes.
+
+## `core.LuxThemeDiagnostic`
+
+One finding about a theme, from its registration or its selection.
+
+## `core.LuxThemeDiagnostic.severity`
+
+Whether the finding is a warning or an error.
+
+## `core.LuxThemeDiagnostic.rule`
+
+The stable name of the rule that the theme broke, such as `theme.registry.digest`.
+
+## `core.LuxThemeDiagnostic.file`
+
+The file of the bundle that the finding is about, or an empty string.
+
+## `core.LuxThemeDiagnostic.member`
+
+The member of that file that the finding is about, or an empty string.
+
+## `core.LuxThemeDiagnostic.message`
+
+An explanation in English for the developer, which is not meant to be shown to the viewer or parsed.
+
+## `core.LuxThemeReport`
+
+The outcome of the latest theme registration or selection of a player.
+
+## `core.LuxThemeReport.operation`
+
+Whether the report describes a registration or a selection.
+
+## `core.LuxThemeReport.registered`
+
+Whether the player now holds the bundle. It is null for a selection.
+
+## `core.LuxThemeReport.version`
+
+The version of the bundle, which can be empty for a registration that was refused. It is null for a selection.
+
+## `core.LuxThemeReport.applied`
+
+Whether this operation attached the theme to the UI of the player. A selection that fails keeps the theme that was
+drawn before.
+
+## `core.LuxThemeReport.id`
+
+The identifier of the theme. It can be empty for a registration that was refused.
+
+## `core.LuxThemeReport.diagnostics`
+
+The warnings and errors of the operation, which are the reasons when it was refused.
 
 ## `core.LuxPlaybackState`
 
@@ -2101,79 +2184,3 @@ What fills the bars around the picture.
 ## `core.LuxUiModes.videoFillColor`
 
 Colour of a solid fill, possibly empty.
-
-## `core.LuxThemeSeverity`
-
-How serious a theme diagnostic is.
-
-## `core.LuxThemeSeverity.Warning`
-
-A problem that does not refuse the theme.
-
-## `core.LuxThemeSeverity.Error`
-
-A problem that refuses the theme.
-
-## `core.LuxThemeOperation`
-
-The operation that a theme report describes.
-
-## `core.LuxThemeOperation.Registration`
-
-`LuxPlayer.registerTheme` added a bundle or refused it.
-
-## `core.LuxThemeOperation.Selection`
-
-A UI selected a theme from the theme settings or refused it.
-
-## `core.LuxThemeDiagnostic`
-
-One finding about a theme.
-
-## `core.LuxThemeDiagnostic.severity`
-
-Whether the finding is a warning or an error.
-
-## `core.LuxThemeDiagnostic.rule`
-
-Identifier of the rule that found it, such as `theme.registry.publisher`.
-
-## `core.LuxThemeDiagnostic.file`
-
-File of the bundle that the finding concerns.
-
-## `core.LuxThemeDiagnostic.member`
-
-Member within that file that the finding concerns.
-
-## `core.LuxThemeDiagnostic.message`
-
-Description of the finding in English.
-
-## `core.LuxThemeReport`
-
-Outcome of a theme registration or selection.
-
-## `core.LuxThemeReport.operation`
-
-Whether the report describes a registration or a selection.
-
-## `core.LuxThemeReport.registered`
-
-Whether the player holds the bundle, or `null` for a selection.
-
-## `core.LuxThemeReport.version`
-
-Version of the registered bundle, empty when it was not read, or `null` for a selection.
-
-## `core.LuxThemeReport.applied`
-
-Whether this operation attached the theme named by `id` to the UI.
-
-## `core.LuxThemeReport.id`
-
-Identifier of the bundle or of the selected theme.
-
-## `core.LuxThemeReport.diagnostics`
-
-Findings of the operation.

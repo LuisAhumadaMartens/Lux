@@ -54,6 +54,19 @@ final class LuxThemeTests: XCTestCase {
     }
 
     @MainActor
+    func testAnEmptyDigestIsRefusedBeforeTheBundleIsExamined() throws {
+        let player = try LuxPlayer()
+
+        XCTAssertThrowsError(try player.registerTheme(Data([1, 2, 3]), digest: "")) { error in
+            XCTAssertEqual(error as? LuxError, .invalidArgument)
+        }
+        XCTAssertNil(try player.themeReport)
+
+        let report = try player.registerTheme(Data([1, 2, 3]), digest: String(repeating: "a", count: 64))
+        XCTAssertEqual(report.registered, false)
+    }
+
+    @MainActor
     func testAClosedPlayerRegistersNothing() throws {
         let player = try LuxPlayer()
         try player.close()

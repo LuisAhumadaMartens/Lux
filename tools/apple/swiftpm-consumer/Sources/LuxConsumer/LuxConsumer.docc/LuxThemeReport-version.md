@@ -1,3 +1,3 @@
 # ``LuxConsumer/LuxThemeReport/version``
 
-The version of the bundle, empty when the bundle could not be read. It is `nil` for a selection.
+The version of the bundle, which can be empty for a registration that was refused. It is `nil` for a selection.
