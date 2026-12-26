@@ -169,7 +169,7 @@ class PlaybackStateMachine {
   void SetSyncSettings(const penumbra::SyncSettings& sync);
   void SetDisplaySettings(const penumbra::DisplaySettings& display);
   void SetAudioSessionSettings(const penumbra::AudioSessionSettings& settings);
-  void SetEnqueueAhead(TimeDelta enqueue_ahead);
+  void SetEnqueueAhead(penumbra::TimeDelta enqueue_ahead);
   void SetSampleDecryptor(SampleDecryptor decryptor);
   void SetSampleKeyGate(SampleStore::SampleGate gate);
   void OnDecryptionKeysChanged();
@@ -568,7 +568,7 @@ class PlaybackStateMachine {
   bool preserves_pitch_ = true;
   penumbra::DisplaySettings display_settings_;
   penumbra::AudioSessionSettings audio_session_settings_;
-  std::optional<TimeDelta> enqueue_ahead_;
+  std::optional<penumbra::TimeDelta> enqueue_ahead_;
   bool port_paused_ = false;
   SampleDecryptor decryptor_;
   SampleStore::SampleGate key_gate_;

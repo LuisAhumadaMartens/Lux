@@ -266,7 +266,7 @@ TEST_F(PlayerTest, TheEnqueueAheadSettingAppliesAtTheNextLoad) {
   Open();
   ASSERT_NE(Fake(), nullptr);
   EXPECT_EQ(Fake()->Config().enqueue_ahead,
-            std::optional(TimeDelta::FromMilliseconds(500)));
+            std::optional(penumbra::TimeDelta::FromMilliseconds(500)));
 
   Do([&] {
     ASSERT_FALSE(player_->settings()
@@ -274,13 +274,13 @@ TEST_F(PlayerTest, TheEnqueueAheadSettingAppliesAtTheNextLoad) {
                      .has_value());
   });
   EXPECT_EQ(Fake()->Config().enqueue_ahead,
-            std::optional(TimeDelta::FromMilliseconds(500)));
+            std::optional(penumbra::TimeDelta::FromMilliseconds(500)));
 
   SetSrc("https://example.test/b.mp4");
   Open();
   ASSERT_NE(Fake(), nullptr);
   EXPECT_EQ(Fake()->Config().enqueue_ahead,
-            std::optional(TimeDelta::FromMilliseconds(2000)));
+            std::optional(penumbra::TimeDelta::FromMilliseconds(2000)));
 }
 
 TEST_F(PlayerTest, HdrDisplaySettingsApplyAtTheNextLoad) {

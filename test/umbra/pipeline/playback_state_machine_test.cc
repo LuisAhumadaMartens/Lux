@@ -1505,11 +1505,13 @@ TEST_F(MachineTest, ThePlayerIsCreatedWithTheAudioSessionSettings) {
 
 TEST_F(MachineTest, ThePlayerIsCreatedWithTheEnqueueAhead) {
   Create();
-  Do([this] { machine_->SetEnqueueAhead(TimeDelta::FromMilliseconds(1500)); });
+  Do([this] {
+    machine_->SetEnqueueAhead(penumbra::TimeDelta::FromMilliseconds(1500));
+  });
   Load();
   Open();
   EXPECT_EQ(Fake()->Config().enqueue_ahead,
-            std::optional(TimeDelta::FromMilliseconds(1500)));
+            std::optional(penumbra::TimeDelta::FromMilliseconds(1500)));
 }
 
 TEST_F(MachineTest, AnUnsetEnqueueAheadLeavesThePortDefault) {

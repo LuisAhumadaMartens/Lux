@@ -879,7 +879,7 @@ void PlaybackStateMachine::SetAudioSessionSettings(
   }
 }
 
-void PlaybackStateMachine::SetEnqueueAhead(TimeDelta enqueue_ahead) {
+void PlaybackStateMachine::SetEnqueueAhead(penumbra::TimeDelta enqueue_ahead) {
   assert(sequence_.CalledOnValidSequence());
   enqueue_ahead_ = enqueue_ahead;
 }

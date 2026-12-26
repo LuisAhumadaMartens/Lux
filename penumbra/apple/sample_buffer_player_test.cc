@@ -1,6 +1,9 @@
 #include "penumbra/apple/sample_buffer_player.h"
 
+#include <CoreFoundation/CFArray.h>
 #include <CoreFoundation/CFBase.h>
+#include <CoreFoundation/CFDictionary.h>
+#include <CoreFoundation/CFNumber.h>
 #include <CoreMedia/CMSampleBuffer.h>
 
 #include <algorithm>
@@ -924,8 +927,7 @@ TEST(SampleBufferPlayerSeekTest,
 uint32_t SeekSeed() { return 7; }
 
 bool IsHidden(CMSampleBufferRef buffer) {
-  CFArrayRef attachments =
-      CMSampleBufferGetSampleAttachmentsArray(buffer, false);
+  CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(buffer, 0U);
   if (attachments == nullptr || CFArrayGetCount(attachments) == 0) {
     return false;
   }
@@ -1142,6 +1144,16 @@ void SeekAndExpectNothingStale(Fixture& fixture, MediaTime position) {
   ASSERT_EQ(fixture.session->now, position);
 }
 
+void ExpectHiddenBefore(const Fixture& fixture, size_t first,
+                        MediaTime position) {
+  const std::vector<SampleBuffer>& enqueued = fixture.session->video.enqueued;
+  for (size_t i = 0; i < enqueued.size(); ++i) {
+    EXPECT_EQ(IsHidden(enqueued[i].get()),
+              StartOf(fixture.video.samples[first + i]) < position)
+        << "sample " << first + i;
+  }
+}
+
 void SeekAndRefill(Fixture& fixture, size_t target, size_t count) {
   const std::vector<EncodedSample>& samples = fixture.video.samples;
   const MediaTime position =
@@ -1154,11 +1166,7 @@ void SeekAndRefill(Fixture& fixture, size_t target, size_t count) {
   ASSERT_TRUE(fixture.Write(kVideo, target, count).ok());
   ASSERT_EQ(fixture.session->video.enqueued.size(),
             std::min(count, samples.size() - target));
-  for (size_t i = 0; i < fixture.session->video.enqueued.size(); ++i) {
-    EXPECT_EQ(IsHidden(fixture.session->video.enqueued[i].get()),
-              StartOf(samples[target + i]) < position)
-        << "sample " << target + i;
-  }
+  ExpectHiddenBefore(fixture, target, position);
 }
 
 TEST(SampleBufferPlayerStressTest,
