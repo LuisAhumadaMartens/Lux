@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { decodePng } from "./png-pixels.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
@@ -443,5 +444,145 @@ test("goes back to the built-in structure when the player is removed", { skip },
       };
     });
     assert.deepEqual(state, { regions: 0, bar: 1, accent: "" });
+  });
+});
+
+const GLASS = { "ui.theme.id": EDGE, "ui.surface.glass.enabled": true };
+
+function dockState(tab) {
+  return tab.evaluate(() => {
+    const region = globalThis.fixture.element.shadowRoot.querySelector(".region[data-region=\"bottom\"]");
+    const layer = region.querySelector(":scope > .glass");
+    return {
+      glass: region.hasAttribute("data-glass"),
+      filter: layer === null ? null : getComputedStyle(layer).backdropFilter,
+      layers: layer === null ? [] : [...layer.children].map((child) => child.className),
+      background: getComputedStyle(region).backgroundColor,
+    };
+  });
+}
+
+async function assertSolidDock(tab, message) {
+  await tab.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector(".glass"));
+  const state = await dockState(tab);
+  assert.equal(state.glass, false, message);
+  assert.notEqual(state.background, "rgba(0, 0, 0, 0)", message);
+}
+
+async function assertGlassDock(tab, message) {
+  await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".glass") !== null);
+  assert.deepEqual(await dockState(tab), {
+    glass: true,
+    filter: "blur(24px) saturate(1.6)",
+    layers: ["glass-noise", "glass-tint"],
+    background: "rgba(0, 0, 0, 0)",
+  }, message);
+}
+
+async function stripeContrast(tab) {
+  const row = await tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const region = shadow.querySelector(".region[data-region=\"bottom\"]").getBoundingClientRect();
+    return { x: region.left + region.width / 4, y: region.top + 8, width: region.width / 2 };
+  });
+  const image = decodePng(await tab.screenshot({
+    scale: "css", caret: "initial", clip: { x: row.x, y: row.y, width: row.width, height: 1 },
+  }));
+  const reds = Array.from({ length: image.width }, (_, x) => image.pixel(x, 0)[0]);
+  return Math.max(...reds) - Math.min(...reds);
+}
+
+function stripeVideo(tab) {
+  return tab.evaluate(() => {
+    const canvas = globalThis.fixture.element.canvasElement;
+    canvas.hidden = false;
+    canvas.width = 800;
+    canvas.height = 450;
+    const painter = canvas.getContext("2d");
+    for (let x = 0; x < 800; x += 20) {
+      painter.fillStyle = "#fff";
+      painter.fillRect(x, 0, 10, 450);
+      painter.fillStyle = "#000";
+      painter.fillRect(x + 10, 0, 10, 450);
+    }
+  });
+}
+
+test("blurs the picture behind a glass surface", { skip }, async () => {
+  await withPlayer({ path: "/strict", settings: GLASS }, async (tab) => {
+    await assertGlassDock(tab, "edge");
+    await stripeVideo(tab);
+    await tab.evaluate(() => {
+      globalThis.fixture.element.shadowRoot.querySelector(".glass-tint").style.setProperty("background-color",
+        "transparent");
+    });
+    const blurred = await stripeContrast(tab);
+    await tab.evaluate(() => {
+      globalThis.fixture.element.shadowRoot.querySelector(".glass").style.setProperty("backdrop-filter", "none");
+    });
+    const sharp = await stripeContrast(tab);
+    assert.ok(sharp > 200, `stripes behind the dock: ${sharp}`);
+    assert.ok(blurred < sharp / 4, `the backdrop filter leaves ${blurred} of ${sharp}`);
+    await tab.evaluate(() => globalThis.fixture.element.setAttribute("data-lux-contrast", "high"));
+    await assertSolidDock(tab, "high contrast");
+    assert.equal(await stripeContrast(tab), 0);
+  });
+});
+
+test("draws no glass for a theme without a glass surface or with page tokens", { skip }, async () => {
+  const layers = (tab) => tab.evaluate(() => globalThis.fixture.element.shadowRoot.querySelectorAll(".glass").length);
+  await withPlayer({ settings: { "ui.surface.glass.enabled": true } }, async (tab) => {
+    assert.equal(await layers(tab), 0);
+  });
+  await withPlayer({ settings: GLASS, attributes: { "page-tokens": "" } }, async (tab) => {
+    assert.equal(await layers(tab), 0);
+  });
+});
+
+test("follows a change of the glass setting at the next update", { skip }, async () => {
+  await withPlayer({ settings: GLASS }, async (tab) => {
+    await assertGlassDock(tab, "before");
+    await tab.evaluate(() => {
+      globalThis.fixture.player.setSetting("ui.surface.glass.enabled", false);
+      globalThis.fixture.element.setAttribute("poster", "");
+    });
+    await assertSolidDock(tab, "turned off");
+  });
+});
+
+test("keeps glass solid while the setting or the low-memory profile asks", { skip }, async () => {
+  for (const settings of [{ "ui.surface.glass.enabled": false }, { "perf.profile": "low_memory" }]) {
+    await withPlayer({ settings: { ...GLASS, ...settings } }, async (tab) => {
+      await assertSolidDock(tab, JSON.stringify(settings));
+    });
+  }
+});
+
+test("switches glass to solid for reduced transparency and back", { skip }, async () => {
+  await withPlayer({ settings: GLASS }, async (tab) => {
+    const session = await tab.context().newCDPSession(tab);
+    const transparency = (value) => session.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-transparency", value }],
+    });
+    await assertGlassDock(tab, "before");
+    await transparency("reduce");
+    await assertSolidDock(tab, "reduced");
+    await transparency("no-preference");
+    await assertGlassDock(tab, "after");
+  });
+});
+
+test("is solid from the first protected event until the next load", { skip }, async () => {
+  await withPlayer({ settings: GLASS }, async (tab) => {
+    await assertGlassDock(tab, "clear");
+    const sequence = await tab.evaluate(() => {
+      const element = globalThis.fixture.element;
+      const glass = () => element.shadowRoot.querySelectorAll(".glass").length;
+      element.videoElement.dispatchEvent(new Event("encrypted"));
+      const protectedGlass = glass();
+      element.videoElement.dispatchEvent(new Event("emptied"));
+      return [protectedGlass, glass()];
+    });
+    assert.deepEqual(sequence, [0, 1]);
   });
 });

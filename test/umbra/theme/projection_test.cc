@@ -441,6 +441,33 @@ TEST_F(ProjectionTest, AnimationColoursAreInTheSelectedPalette) {
   }
 }
 
+TEST_F(ProjectionTest, TheSlotListsAreTheSameInBothMotionContexts) {
+  Selection reduced;
+  reduced.contexts.reduced_motion = true;
+  const Json full = Section(Selection{}, ThemeSection::kAnimations);
+  const Json calm = Section(reduced, ThemeSection::kAnimations);
+  for (const Json* document : {&full, &calm}) {
+    std::vector<std::string> slots;
+    for (const Json& slot : ArrayOf(document->Find("slots"))) {
+      slots.push_back(StringOf(&slot));
+    }
+    std::vector<std::string> expected;
+    for (const auto& [slot, animation] : Resolve(Selection{})->animations) {
+      expected.push_back(slot);
+    }
+    EXPECT_EQ(slots, expected);
+    std::vector<std::string> variants;
+    for (const Json& slot : ArrayOf(document->Find("reduced_slots"))) {
+      variants.push_back(StringOf(&slot));
+    }
+    std::vector<std::string> reduced_expected;
+    for (const auto& [slot, animation] : Resolve(reduced)->animations) {
+      reduced_expected.push_back(slot);
+    }
+    EXPECT_EQ(variants, reduced_expected);
+  }
+}
+
 TEST_F(ProjectionTest, ReducedMotionPublishesOnlyTheReducedForms) {
   Selection selection;
   selection.contexts.reduced_motion = true;

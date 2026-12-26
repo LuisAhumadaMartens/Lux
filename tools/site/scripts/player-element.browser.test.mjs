@@ -481,6 +481,64 @@ test("player events are re-dispatched and a control click sends its intent", asy
   });
 });
 
+test("the statistics button does not share the settings drawing", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const mask = (part) => page.locator(`lux-player [part~=${part}] .icon`)
+      .evaluate((node) => getComputedStyle(node).maskImage);
+    const statistics = await mask("stats-button");
+    assert.match(statistics, /stats\.svg/);
+    assert.notEqual(statistics, await mask("settings-button"));
+    const drawing = await page.evaluate(async () => {
+      const { iconUrl } = await import("/web/lux_player_element.mjs");
+      return (await fetch(iconUrl("stats"))).ok;
+    });
+    assert.ok(drawing);
+  });
+});
+
+for (const [language, mirror] of [["en", false], ["ar", true]]) {
+  test(`the ${language} volume slider shows its track filled to the set level`, async () => {
+    const attributes = `controls lang="${language}"`;
+    await withPlayer({ deviceScaleFactor: 1 }, { settings: defaults, attributes, sections: { volume: 0.25 } }, async (page) => {
+      await update(page, { modes: { control_bar_rtl: mirror } });
+      const slider = page.locator("lux-player input.volume");
+      const colours = async () => {
+        const shot = (await slider.screenshot()).toString("base64");
+        return page.evaluate(async (data) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${data}`;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext("2d");
+          context.drawImage(image, 0, 0);
+          const pixel = (x, y) => [...context.getImageData(Math.floor(x), Math.floor(y), 1, 1).data];
+          const at = (fraction) => pixel(image.width * fraction, image.height / 2);
+          const above = pixel(image.width / 2, 0);
+          return { start: at(0.05), middle: at(0.6), end: at(0.95), above };
+        }, shot);
+      };
+      const painted = async () => {
+        const { start, middle, end, above } = await colours();
+        return mirror ? { filled: end, empty: middle, far: start, above } : { filled: start, empty: middle, far: end, above };
+      };
+      const same = (first, second) => first.every((channel, index) => Math.abs(channel - second[index]) <= 4);
+      const low = await painted();
+      assert.equal(same(low.filled, low.empty), false, JSON.stringify(low));
+      assert.equal(same(low.far, low.empty), true, JSON.stringify(low));
+      assert.equal(same(low.empty, low.above), false, JSON.stringify(low));
+      await slider.evaluate((node) => {
+        node.value = "0.8";
+        node.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const high = await painted();
+      assert.equal(same(high.empty, high.filled), true, JSON.stringify(high));
+      assert.equal(same(high.far, high.filled), false, JSON.stringify(high));
+    });
+  });
+}
+
 test("controls come from the controls section and follow its state", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const names = () => page.evaluate(() => [...globalThis.fixture.element.shadowRoot.querySelectorAll(".leading > *, .trailing > *")]
@@ -2556,6 +2614,56 @@ test("on the tv layout an unfocused page hands focus to the ad and ArrowUp asks 
     assert.deepEqual(await keys(page), []);
   });
 });
+
+for (const [colorScheme, contrast] of [["light", "no-preference"], ["dark", "no-preference"], ["light", "more"], ["dark", "more"]]) {
+  test(`the off-edge live label is readable on its button fill in the ${colorScheme} scheme with ${contrast} contrast`, async (context) => {
+    if (contrast === "more" && browserName !== "chromium") {
+      context.skip("only Chromium emulates a contrast preference");
+      return;
+    }
+    const sections = { live: true, atLiveEdge: false, position: 95_000_000, duration: 100_000_000 };
+    await withPlayer({ colorScheme, contrast }, { settings: defaults, state: { duration: Number.POSITIVE_INFINITY }, sections }, async (page) => {
+      const badge = page.getByRole("button", { name: "Go to live" });
+      const measure = () => badge.evaluate((node) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const painter = canvas.getContext("2d", { willReadFrequently: true });
+        const stacked = (colours) => {
+          painter.clearRect(0, 0, 1, 1);
+          for (const colour of colours) {
+            painter.fillStyle = colour;
+            painter.fillRect(0, 0, 1, 1);
+          }
+          return Array.from(painter.getImageData(0, 0, 1, 1).data.slice(0, 3), (channel) => channel / 255);
+        };
+        const luminance = (rgb) => {
+          const [red, green, blue] = rgb.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+          return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+        };
+        const root = node.getRootNode();
+        const scrim = getComputedStyle(root.querySelector("[part=controls]")).backgroundColor;
+        const { color, backgroundColor } = getComputedStyle(node);
+        return Math.min(...["#000000", "#ffffff"].map((picture) => {
+          const under = [picture, scrim, backgroundColor];
+          const [first, second] = [stacked([...under, color]), stacked(under)].map(luminance);
+          return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+        }));
+      });
+      const drawn = { resting: await measure() };
+      await badge.hover();
+      drawn.hovered = await measure();
+      await page.mouse.down();
+      drawn.pressed = await measure();
+      await page.mouse.up();
+      await page.mouse.move(0, 0);
+      await badge.focus();
+      drawn.focused = await measure();
+      const unreadable = Object.entries(drawn).filter(([, ratio]) => ratio < 4.5)
+        .map(([state, ratio]) => `${state} ${ratio.toFixed(2)}:1`);
+      assert.deepEqual(unreadable, []);
+    });
+  });
+}
 
 for (const [colorScheme, contrast] of [["light", "no-preference"], ["dark", "no-preference"], ["light", "more"], ["dark", "more"]]) {
   test(`what the element draws over the video is readable in the ${colorScheme} scheme with ${contrast} contrast`, async (context) => {

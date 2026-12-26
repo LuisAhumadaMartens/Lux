@@ -182,6 +182,14 @@ foreach(_case IN ITEMS mp4 ts webm mkv)
     LABELS "cli_integration")
 endforeach()
 
+foreach(_fixture IN ITEMS opus.ogg vorbis.ogg vp8.avi)
+  add_test(NAME lux_cli_headless_fallback_${_fixture}
+    COMMAND $<TARGET_FILE:lux-cli> --headless
+      "${PROJECT_SOURCE_DIR}/test/fixtures/fallback_demux/${_fixture}")
+  set_tests_properties(lux_cli_headless_fallback_${_fixture} PROPERTIES
+    LABELS "cli_integration")
+endforeach()
+
 add_test(NAME lux_cli_headless_display_size
   COMMAND $<TARGET_FILE:lux-cli> --headless --display-size 640x360
     "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/progressive_faststart.mp4")
