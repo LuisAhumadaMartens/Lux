@@ -290,6 +290,16 @@ TEST_P(DesktopUiGoldenTest, PositionedCaptionsFollowThePresentedVideoRect) {
   ASSERT_EQ(letterboxed.size(), 2U);
   EXPECT_NEAR(letterboxed[1].x, 0.0F, 0.5F);
   EXPECT_NEAR(letterboxed[1].y, (testing::kLogicalHeight - 120) / 2.0F, 0.5F);
+
+  const std::size_t with_ass = rig->ui->GetDrawList().Commands().size();
+  ASSERT_FALSE(player->settings().Set("text.ass.enabled", false));
+  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached);
+  rig->ui->Frame(0);
+  EXPECT_LT(rig->ui->GetDrawList().Commands().size(), with_ass);
+  ASSERT_FALSE(player->settings().Set("text.ass.enabled", true));
+  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached);
+  rig->ui->Frame(0);
+  EXPECT_EQ(rig->ui->GetDrawList().Commands().size(), with_ass);
 }
 
 TEST_P(DesktopUiGoldenTest, CaptionFramePollsPlatformAndPlayerSettings) {

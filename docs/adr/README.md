@@ -88,5 +88,6 @@ Settled decisions. Open questions live in
 | [0080](0080-register-run-time-themes-with-the-player-and-follow-the-theme-settings-live.md) | Register run-time themes with the player and follow the theme settings live | Accepted |
 | [0081](0081-empty-the-buffers-of-a-seek-ahead-only-after-the-element-announces-the-seek.md) | Empty the buffers of a seek ahead only after the element announces the seek | Accepted |
 | [0082](0082-composite-the-desktop-overlay-in-extended-srgb-and-let-each-target-offer-its-gamut.md) | Composite the desktop overlay in extended sRGB and let each target offer its gamut | Accepted on merge |
+| [0083](0083-register-native-video-effects-per-renderer-and-draw-them-as-the-final-pass.md) | Register native video effects per renderer and draw them as the final pass | Accepted |
 
 New ADRs start from [0000-template.md](0000-template.md).

@@ -37,6 +37,7 @@
 #include "lux/desktop_ui/playback_pressure.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
+#include "lux/desktop_ui/video_effects.h"
 #include "lux/desktop_ui/window_sizing.h"
 #include "lux/desktop_ui/window_theme_store.h"
 #include "penumbra/desktop/desktop_port.h"
@@ -191,6 +192,11 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
       continue;
     }
     auto active = track->active_cues();
+    if (!settings.Get(umbra::settings::kTextAssEnabled)) {
+      std::erase_if(active, [](const umbra::player::TextCue& cue) {
+        return cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
+      });
+    }
     cues.insert(cues.end(), std::make_move_iterator(active.begin()),
                 std::make_move_iterator(active.end()));
     languages.resize(cues.size(), track->language());
@@ -298,6 +304,7 @@ class DesktopWindow::Impl final
                    penumbra::desktop::RefreshDrive::kDisplayLink;
     requested_continuous_ = false;
     drawn_ = std::nullopt;
+    presenter.SetAmbientEffects(video_effects_.Effects());
     InitialiseUi();
     if (link_driven_) {
       presenter.SetObserver(refresh_observer_);
@@ -415,6 +422,15 @@ class DesktopWindow::Impl final
       ad_session_->Resize(width, height);
     }
 #endif
+  }
+
+  VideoEffectStatus RegisterVideoEffect(const VideoEffect& effect) {
+    const VideoEffectStatus status = video_effects_.Register(effect);
+    if (status == VideoEffectStatus::kRegistered && presenter_ != nullptr) {
+      presenter_->SetAmbientEffects(video_effects_.Effects());
+      presenter_->RequestRefresh(penumbra::desktop::RefreshDemand::kSingle);
+    }
+    return status;
   }
 
   void ResumeAd() {
@@ -1070,6 +1086,7 @@ class DesktopWindow::Impl final
   PlaybackPressureReporter pressure_;
   penumbra::desktop::DesktopWindowControl* control_ = nullptr;
   penumbra::desktop::WindowPresenter* presenter_ = nullptr;
+  VideoEffectRegistry video_effects_;
   umbra::player_ui::PlayerUiAdapter adapter_;
   WindowAspectKeeper aspect_;
   bool fullscreen_ = false;
@@ -1165,6 +1182,11 @@ ThemeReport DesktopWindow::RegisterTheme(
 ThemeReport DesktopWindow::LatestThemeReport() {
   const std::shared_ptr<Impl> impl = impl_;
   return impl->LatestThemeReport();
+}
+
+VideoEffectStatus DesktopWindow::RegisterVideoEffect(
+    const VideoEffect& effect) {
+  return impl_->RegisterVideoEffect(effect);
 }
 
 bool internal::DesktopWindowAccess::PlayVast(

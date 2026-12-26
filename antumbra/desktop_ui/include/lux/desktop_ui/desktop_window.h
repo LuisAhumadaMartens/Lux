@@ -56,6 +56,28 @@ struct ThemeReport {
   std::vector<ThemeDiagnostic> diagnostics;
 };
 
+struct VideoEffectParameter {
+  std::string name;
+  float value = 0.0F;
+};
+
+struct VideoEffect {
+  std::string name;
+  std::vector<VideoEffectParameter> parameters;
+  bool blur = false;
+  std::uint32_t passes = 1;
+  std::span<const std::uint8_t> spirv;
+  std::span<const std::uint8_t> msl;
+};
+
+enum class VideoEffectStatus : std::uint8_t {
+  kRegistered,
+  kInvalidName,
+  kInvalidParameters,
+  kUnsupportedPasses,
+  kMissingShader,
+};
+
 class DesktopWindow {
  public:
   [[nodiscard]] static std::unique_ptr<DesktopWindow> Create(
@@ -74,6 +96,8 @@ class DesktopWindow {
   [[nodiscard]] ThemeReport RegisterTheme(
       const ThemeRegistration& registration);
   [[nodiscard]] ThemeReport LatestThemeReport();
+  [[nodiscard]] VideoEffectStatus RegisterVideoEffect(
+      const VideoEffect& effect);
 
  private:
   friend class internal::DesktopWindowAccess;

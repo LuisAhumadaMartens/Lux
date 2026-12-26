@@ -167,7 +167,9 @@ atlas holds coverage only, so a `stop_color` track changes the stop's opacity an
 The desktop tests read the [animation reference vectors](theme-bundle.md#reference-vectors) and compare the sampler
 with every entry. They also put that section into the `edge` theme and, for every slot, draw it playing, skipped,
 giving way part of the way through and with reduced motion. A captions button registered by the test stands in for
-`captionsToggle`, because the default controls have none.
+`captionsToggle`, because the default controls have none. They also publish loading, playing and buffering to a
+recording accessibility bridge, and check that the accessibility tree and announcements are the same with and without
+reduced motion.
 
 ## Shaders
 
@@ -402,6 +404,9 @@ right phase for a player that was already loading or playing when the window was
 - **Host effects.** After each input and each frame the window drains `PeekHostEffect` and `PopHostEffect`.
   `RequestPresentation` calls `SDL_SetWindowFullscreen`. Every other host effect, and a request for picture in picture,
   is logged once per kind at debug level until something handles it.
+- **Video effects.** `DesktopWindow::RegisterVideoEffect` checks an effect, keeps a copy of its shader code and gives
+  the window's effects to the presenter, and again to each presenter that attaches later
+  ([registered effects](desktop-video.md#registered-effects)). The interface is `experimental`.
 - **Live settings.** The window installs `WatchUiConfig` when it is created and passes each new `UiConfig` to
   `UiDriver::SetConfig`, so a change to a `ui.*` or `ads.ui.*` key or to `playback.seek.default_mode` reaches the
   running window ([live configuration](ui-projection.md#live-configuration)). On every frame the window also reads
