@@ -243,6 +243,11 @@
       "type": "enum",
       "url": "reference/settings/audio/#audio.downmix.mode"
     },
+    "audio.focus.enabled": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/audio/#audio.focus.enabled"
+    },
     "audio.output.channels": {
       "default": 0,
       "type": "integer",
@@ -362,6 +367,11 @@
       "default": "",
       "type": "string",
       "url": "reference/settings/decode/#decode.addon_url"
+    },
+    "decode.allow_software_decoders": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/decode/#decode.allow_software_decoders"
     },
     "decode.av1.apply_film_grain": {
       "default": true,
@@ -863,6 +873,11 @@
       "type": "enum",
       "url": "reference/settings/perf/#perf.profile"
     },
+    "playback.background.enabled": {
+      "default": false,
+      "type": "boolean",
+      "url": "reference/settings/playback/#playback.background.enabled"
+    },
     "playback.display.match_dynamic_range": {
       "default": true,
       "type": "boolean",
@@ -872,6 +887,11 @@
       "default": "seamless",
       "type": "enum",
       "url": "reference/settings/playback/#playback.display.rate_match"
+    },
+    "playback.enqueue_ahead_ms": {
+      "default": 500,
+      "type": "integer",
+      "url": "reference/settings/playback/#playback.enqueue_ahead_ms"
     },
     "playback.lifecycle.pause_on_stop": {
       "default": true,
@@ -1169,6 +1189,13 @@
       "default": 0.05,
       "type": "double",
       "url": "reference/settings/ui/#ui.controls.volume_step"
+    },
+    "ui.double_tap_seek.devices": {
+      "default": [
+        "touch"
+      ],
+      "type": "string_list",
+      "url": "reference/settings/ui/#ui.double_tap_seek.devices"
     },
     "ui.double_tap_seek.enabled": {
       "default": true,

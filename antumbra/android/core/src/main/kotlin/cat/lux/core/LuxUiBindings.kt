@@ -6,6 +6,25 @@ internal object LuxUiNative {
     @JvmStatic external fun dispatch(ui: Long, kind: Int, argument: Int, value: Double)
     @JvmStatic external fun dispatchKey(ui: Long, key: ByteArray): Boolean
     @JvmStatic external fun notifyPresentation(ui: Long, presentation: Int)
+    @JvmStatic external fun reportPresentationAvailable(ui: Long, presentation: Int, available: Boolean)
+    @JvmStatic external fun reportGamut(ui: Long, gamut: Int)
+    @JvmStatic external fun reportContexts(
+        ui: Long,
+        scheme: Int,
+        contrast: Int,
+        density: Int,
+        motion: Int,
+        dynamicRange: Int,
+    )
+    @JvmStatic external fun reportAdEvent(
+        ui: Long,
+        type: Int,
+        flags: Int,
+        podPosition: Int,
+        podSize: Int,
+        positionSeconds: Double,
+        skipOffsetSeconds: Double,
+    )
     @JvmStatic external fun takeFrame(ui: Long, longs: LongArray)
     @JvmStatic external fun readSection(ui: Long, section: Int): ByteArray
     @JvmStatic external fun pollEffect(ui: Long, longs: LongArray): ByteArray?
@@ -26,6 +45,18 @@ internal interface LuxUiBindings {
     fun dispatch(ui: Long, kind: Int, argument: Int, value: Double)
     fun dispatchKey(ui: Long, key: ByteArray): Boolean
     fun notifyPresentation(ui: Long, presentation: Int)
+    fun reportPresentationAvailable(ui: Long, presentation: Int, available: Boolean)
+    fun reportGamut(ui: Long, gamut: Int)
+    fun reportContexts(ui: Long, scheme: Int, contrast: Int, density: Int, motion: Int, dynamicRange: Int)
+    fun reportAdEvent(
+        ui: Long,
+        type: Int,
+        flags: Int,
+        podPosition: Int,
+        podSize: Int,
+        positionSeconds: Double,
+        skipOffsetSeconds: Double,
+    )
     fun takeFrame(ui: Long, longs: LongArray)
     fun readSection(ui: Long, section: Int): ByteArray
     fun pollEffect(ui: Long, longs: LongArray): ByteArray?
@@ -46,6 +77,24 @@ internal object NativeUiBindings : LuxUiBindings {
     override fun dispatchKey(ui: Long, key: ByteArray): Boolean = LuxUiNative.dispatchKey(ui, key)
 
     override fun notifyPresentation(ui: Long, presentation: Int) = LuxUiNative.notifyPresentation(ui, presentation)
+
+    override fun reportPresentationAvailable(ui: Long, presentation: Int, available: Boolean) =
+        LuxUiNative.reportPresentationAvailable(ui, presentation, available)
+
+    override fun reportGamut(ui: Long, gamut: Int) = LuxUiNative.reportGamut(ui, gamut)
+
+    override fun reportContexts(ui: Long, scheme: Int, contrast: Int, density: Int, motion: Int, dynamicRange: Int) =
+        LuxUiNative.reportContexts(ui, scheme, contrast, density, motion, dynamicRange)
+
+    override fun reportAdEvent(
+        ui: Long,
+        type: Int,
+        flags: Int,
+        podPosition: Int,
+        podSize: Int,
+        positionSeconds: Double,
+        skipOffsetSeconds: Double,
+    ) = LuxUiNative.reportAdEvent(ui, type, flags, podPosition, podSize, positionSeconds, skipOffsetSeconds)
 
     override fun takeFrame(ui: Long, longs: LongArray) = LuxUiNative.takeFrame(ui, longs)
 

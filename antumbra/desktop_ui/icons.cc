@@ -83,25 +83,28 @@ int IconPixelsPerUnit(float density) {
   return kIconSupersample * scale;
 }
 
-IconCoverageAtlas::IconCoverageAtlas(int pixels_per_unit)
-    : pixels_per_unit_(pixels_per_unit),
+IconCoverageAtlas::IconCoverageAtlas(int pixels_per_unit, int spare_cells)
+    : spare_cells_(spare_cells),
+      pixels_per_unit_(pixels_per_unit),
       glyph_(kIconGridUnits * pixels_per_unit),
       cell_(glyph_ + (2 * kIconCellPadding)),
       width_(kIconCellsPerRow * cell_),
-      height_(static_cast<int>((kIconCount + kIconCellsPerRow - 1) /
-                               kIconCellsPerRow) *
-              cell_),
+      height_(
+          static_cast<int>((kIconCount + static_cast<std::size_t>(spare_cells) +
+                            kIconCellsPerRow - 1) /
+                           kIconCellsPerRow) *
+          cell_),
       pixels_(
           static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_),
           0) {}
 
 absl::StatusOr<IconCoverageAtlas> IconCoverageAtlas::Create(
-    const IconSet& icons, int pixels_per_unit) {
-  if (pixels_per_unit <= 0 ||
+    const IconSet& icons, int pixels_per_unit, int spare_cells) {
+  if (spare_cells < 0 || pixels_per_unit <= 0 ||
       pixels_per_unit > umbra::theme::kMaxRasterDimension / kIconGridUnits) {
     return absl::InvalidArgumentError("icon atlas scale is out of range");
   }
-  IconCoverageAtlas atlas(pixels_per_unit);
+  IconCoverageAtlas atlas(pixels_per_unit, spare_cells);
   for (const NameEntry& entry : kNames) {
     const auto found = icons.find(std::string(entry.name));
     if (found == icons.end()) {
@@ -117,16 +120,15 @@ absl::StatusOr<IconCoverageAtlas> IconCoverageAtlas::Create(
   return atlas;
 }
 
-IconAtlasRegion IconCoverageAtlas::CellRegion(IconId icon) const {
-  const int index = static_cast<int>(icon);
-  return IconAtlasRegion{.x = (index % kIconCellsPerRow) * cell_,
-                         .y = (index / kIconCellsPerRow) * cell_,
+IconAtlasRegion IconCoverageAtlas::RegionAt(std::size_t index) const {
+  const int at = static_cast<int>(index);
+  return IconAtlasRegion{.x = (at % kIconCellsPerRow) * cell_,
+                         .y = (at / kIconCellsPerRow) * cell_,
                          .width = cell_,
                          .height = cell_};
 }
 
-IconAtlasCell IconCoverageAtlas::Cell(IconId icon) const {
-  const IconAtlasRegion region = CellRegion(icon);
+IconAtlasCell IconCoverageAtlas::CellOf(const IconAtlasRegion& region) const {
   const auto width = static_cast<float>(width_);
   const auto height = static_cast<float>(height_);
   return IconAtlasCell{
@@ -134,6 +136,22 @@ IconAtlasCell IconCoverageAtlas::Cell(IconId icon) const {
       .v0 = static_cast<float>(region.y) / height,
       .u1 = static_cast<float>(region.x + region.width) / width,
       .v1 = static_cast<float>(region.y + region.height) / height};
+}
+
+IconAtlasRegion IconCoverageAtlas::CellRegion(IconId icon) const {
+  return RegionAt(static_cast<std::size_t>(icon));
+}
+
+IconAtlasCell IconCoverageAtlas::Cell(IconId icon) const {
+  return CellOf(CellRegion(icon));
+}
+
+IconAtlasRegion IconCoverageAtlas::SpareRegion(std::size_t index) const {
+  return RegionAt(kIconCount + index);
+}
+
+IconAtlasCell IconCoverageAtlas::SpareCell(std::size_t index) const {
+  return CellOf(SpareRegion(index));
 }
 
 float IconCoverageAtlas::CellScale() const {
@@ -145,12 +163,24 @@ absl::Status IconCoverageAtlas::Redraw(IconId icon,
   if (static_cast<std::size_t>(icon) >= kIconCount) {
     return absl::InvalidArgumentError("unknown icon");
   }
+  return Draw(CellRegion(icon), source);
+}
+
+absl::Status IconCoverageAtlas::RedrawSpare(
+    std::size_t index, const umbra::theme::SvgIcon& source) {
+  if (index >= SpareCells()) {
+    return absl::OutOfRangeError("no spare icon cell is left");
+  }
+  return Draw(SpareRegion(index), source);
+}
+
+absl::Status IconCoverageAtlas::Draw(const IconAtlasRegion& region,
+                                     const umbra::theme::SvgIcon& source) {
   absl::StatusOr<umbra::theme::CoverageBitmap> bitmap =
       umbra::theme::RasteriseIcon(source, glyph_, glyph_);
   if (!bitmap.ok()) {
     return bitmap.status();
   }
-  const IconAtlasRegion region = CellRegion(icon);
   const auto stride = static_cast<std::size_t>(width_);
   const std::span<std::uint8_t> atlas(pixels_);
   const std::span<const std::uint8_t> glyph_pixels(bitmap->pixels);

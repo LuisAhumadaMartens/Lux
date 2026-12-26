@@ -91,7 +91,7 @@ virtual bool RestartTrack(penumbra::SeekTicket ticket, uint32_t track_id, const 
 
 | | Contract |
 |-|----------|
-| Refusal | Returns false and changes nothing when the source cannot restart one track (a progressive source), the ticket is not its current one, the track is unknown or the window is not finite or is reversed. The default implementation refuses |
+| Refusal | Returns false and changes nothing when the source cannot restart one track (a progressive source that cannot seek), the ticket is not its current one, the track is unknown or the window is not finite or is reversed. The default implementation refuses |
 | Abandon | After a true return, no sample of the track that was fetched for the earlier position is delivered, and the request outstanding for the track is void. In-flight fetches of that stream are cancelled or their results discarded |
 | Position | The source resumes with the rendition that is currently selected. When every sample of the stream is an access point, it starts with the unit (segment or sample) that contains `earliest`. Otherwise it starts at the first access point it can address at or after `earliest`, and no later than the unit that contains `latest` |
 | First sample | The first sample delivered after a restart is an access point and carries `config_change` with the complete configuration of the stream, whether or not it differs from what was delivered before |
@@ -114,6 +114,34 @@ with sparse video access points when `mark_access_points` is set. `RestartContra
 and the adaptive source must pass the same statements. The source router wraps the adaptive source that every
 manifest load uses, and it forwards `RestartTrack` like the selection calls: a wrapper that kept the default would
 refuse every restart, so a manual choice would apply to the next fetch only (`SourceRouterTest.ForwardsTrackRestartsToTheAdaptiveSource`).
+
+## Progressive sources
+
+A progressive file interleaves its tracks, so the progressive source cannot fetch one of them alone. The selected
+stream is delivered under the pipeline track number of the first stream of its kind, which keeps the port's track
+numbers fixed. `RestartTrack` moves the demuxer back and reads the file again, drops what the other tracks already
+received, and delivers the newly selected stream from there.
+
+The restarted stream can begin before `earliest`: the demuxer resumes at an access point of the whole file, and no
+later than shortly before the other tracks. The splice rule drops what precedes the cut. A second video stream starts
+at its own next access point.
+
+What the other tracks already received is recognised by decode time. A container can time a sample slightly differently
+when reading starts elsewhere (Matroska rounds to its tick and evens audio out from the first block read), so anything
+within 1 ms of the last forwarded time counts as received.
+
+A stream that differs from the first one only in its language keeps that stream's configuration, so the port is not
+asked to change anything.
+
+A source that cannot seek, or has no seek index, cannot read the file again. The selection then takes effect from the
+data still to be read, and it is refused when the port could not change to the new configuration in place.
+
+## A port that cannot change in place
+
+Some ports cannot reconfigure a running decoder for the newly selected track, for example from AAC to AC-3. The port
+then answers the write with `kUnimplemented`. If the track was selected by hand and the refused sample announces a
+different configuration, the state machine adopts that configuration, empties the sample store, creates a new player
+and seeks the source to the playhead. Replaying the store would hand the new player samples of the old stream.
 
 ## Store: the splice
 
@@ -200,6 +228,10 @@ The state machine keeps no switch state of its own: `SampleStore::Replacing` is 
 | Replacing | A seek | `Rewind` refuses, so the store is cleared and the source seeks | Steady |
 | Any | `AppendReplacement` fails | A fatal player error: the source broke the restart contract | — |
 
+A selection that has not joined leaves samples of the old stream in the store, for example after playback ended. Until
+a replacement joins or the store is emptied, a seek does not rewind the store: it asks the source again, unless
+`SampleSource::CanRefetch` answers that the source cannot.
+
 Fill rule: a replacing track is requested whenever no request is outstanding for it, whatever its buffered end and
 its end mark say, because the old run's level says nothing about the replacement. The byte budget still applies.
 
@@ -284,8 +316,8 @@ Everything runs on the control sequence. The store and the planner hold no refer
 | MSE port truncation | Done for the player and the driver (#979), with `MsePlayerTruncationTest` and `web/media_source_driver.test.mjs`. The browser tests can now use the state machine's restarts |
 | Evidence tests for switch latency and continuity | Open (#980) |
 
-A manual selection now restarts its track on every source that accepts `RestartTrack`: the adaptive source does, and a
-progressive source refuses, so its selection still applies to the next fetch.
+A manual selection now restarts its track on every source that accepts `RestartTrack`: the adaptive source does, and so
+does a progressive source that can seek.
 
 ## Not covered
 

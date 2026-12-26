@@ -1,6 +1,8 @@
 :root {
   color-scheme: light dark;
   font: 1rem/1.5 system-ui, sans-serif;
+  background: Canvas;
+  color: CanvasText;
 }
 
 body {
@@ -69,6 +71,11 @@ input[type="color"] {
   padding: 0;
 }
 
+input[type="file"] {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
 .share input {
   flex: 1;
   min-width: 10rem;
@@ -122,6 +129,10 @@ td {
   border-bottom: 1px solid GrayText;
   padding: 0.3rem;
   overflow-wrap: anywhere;
+}
+
+td:nth-child(2) {
+  white-space: nowrap;
 }
 
 td:last-child {

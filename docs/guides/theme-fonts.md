@@ -4,8 +4,8 @@ A theme can bundle the fonts for the player's interface text. This guide covers 
 how to declare a face and the rules a face must pass. The contract behind it is
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md), "Fonts".
 
-**Status:** `lux-theme` checks, subsets and packs theme fonts as described here. No player draws a bundled font yet:
-the renderers use their own or the inherited font.
+**Status:** `lux-theme` checks, subsets and packs theme fonts as described here. The web player draws the fonts of a
+theme built into it. The native renderers do not draw a bundled font yet: they use their own or the inherited font.
 
 ## The font order
 
@@ -119,6 +119,12 @@ still carries it, `lux-theme` reports `theme.font.reserved_name`: rename the fon
 With `--strict`, the packed faces must total at most 128 KiB (`theme.limit.fonts.official`). Official themes are held
 to that budget.
 
+## Built-in themes
+
+`lux-theme compile`, which the build runs for a theme folder in `LUX_THEMES`, applies the same rules and rewrites each
+face as `pack` does. A face that breaks a rule rejects the theme. The compiled theme carries the rewritten faces, and
+the player hands them to the renderer in the [theme fonts section](../architecture/ui-projection.md#theme_fonts).
+
 ## Timecodes
 
 Timecodes use tabular figures, so that the display does not change width as it counts, and a theme cannot turn this
@@ -130,3 +136,6 @@ each digit a cell as wide as the widest one.
 The WebAssembly build leaves out the sanitiser (`LUX_THEME_FONTS` is off) until the size it adds is measured. A build
 without it registers no font from a bundle loaded at run time: it reports `font_sanitiser_unavailable` and uses the
 inherited font. Fonts built into the app with the theme are not affected.
+
+The [web player element](../architecture/web-player-element.md#bundled-theme-fonts) gives each face to the browser as
+a `FontFace` built from memory, which needs no `font-src` in the page's content security policy.

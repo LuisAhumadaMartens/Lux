@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -437,6 +438,82 @@ TEST(MatroskaDemuxerTest, ReadsBlockGroupsWithDurationAndReferences) {
   EXPECT_FALSE(video[1].key_frame);
   EXPECT_EQ(video[1].duration.value, 40);
   EXPECT_FALSE(video[2].key_frame);
+}
+
+Bytes TextBytes(std::string_view text) { return {text.begin(), text.end()}; }
+
+std::string SampleText(const penumbra::EncodedSample& sample) {
+  return {sample.data.span().begin(), sample.data.span().end()};
+}
+
+Bytes BlockMore(std::optional<uint64_t> id, std::string_view additional) {
+  Bytes payload;
+  if (id.has_value()) {
+    payload = UintElement(kIdBlockAddId, *id);
+  }
+  const Bytes data = Element(kIdBlockAdditional, TextBytes(additional));
+  payload.insert(payload.end(), data.begin(), data.end());
+  return Element(kIdBlockMore, payload);
+}
+
+MkvBlockSpec CueBlock(int16_t ticks, std::string_view text,
+                      std::optional<Bytes> additions) {
+  MkvBlockSpec block;
+  block.track = kAudio;
+  block.relative_ticks = ticks;
+  block.frames = {TextBytes(text)};
+  block.group = true;
+  block.duration = 500;
+  block.additions = std::move(additions);
+  return block;
+}
+
+std::vector<std::string> CueSamples(std::string_view codec_id,
+                                    std::vector<MkvBlockSpec> blocks) {
+  MkvFileSpec spec;
+  MkvTrackSpec text = VideoTrack(kAudio);
+  text.default_duration_ns.reset();
+  text.codec_id = codec_id;
+  text.track_type = kTrackTypeSubtitle;
+  spec.tracks = {VideoTrack(), text};
+  MkvClusterSpec cluster;
+  cluster.blocks = {VideoBlock(0, 0, true)};
+  cluster.blocks.insert(cluster.blocks.end(), blocks.begin(), blocks.end());
+  spec.clusters = {cluster};
+  Session session;
+  EXPECT_TRUE(Feed(session, BuildMkv(spec).bytes, 7).ok());
+  std::vector<std::string> samples;
+  for (const penumbra::EncodedSample& sample :
+       session.output.SamplesOf(kAudio)) {
+    EXPECT_EQ(sample.duration.value, 500);
+    samples.push_back(SampleText(sample));
+  }
+  return samples;
+}
+
+TEST(MatroskaDemuxerTest, DeliversWebMWebVttBlocksUnchanged) {
+  const std::vector<std::string> samples = CueSamples(
+      "D_WEBVTT/SUBTITLES",
+      {CueBlock(100, "one\nalign:start\n<i>Hello</i>", std::nullopt)});
+
+  ASSERT_EQ(samples.size(), 1U);
+  EXPECT_EQ(samples.front(), "one\nalign:start\n<i>Hello</i>");
+}
+
+TEST(MatroskaDemuxerTest, PutsMatroskaWebVttAdditionsBeforeTheCueText) {
+  const std::vector<std::string> samples = CueSamples(
+      "S_TEXT/WEBVTT",
+      {CueBlock(100, "both", BlockMore(1, "align:start\nfirst\nNOTE x\n")),
+       CueBlock(200, "identifier", BlockMore(std::nullopt, "\nsecond")),
+       CueBlock(300, "settings", BlockMore(1, "line:0\r\n\r\n")),
+       CueBlock(400, "none", std::nullopt),
+       CueBlock(500, "other", BlockMore(2, "line:0\nignored")),
+       CueBlock(600, "broken", Bytes{0xA6, 0xFF, 0x00})});
+
+  EXPECT_EQ(samples,
+            (std::vector<std::string>{
+                "first\nalign:start\nboth", "second\n\nidentifier",
+                "\nline:0\nsettings", "\n\nnone", "\n\nother", "\n\nbroken"}));
 }
 
 TEST(MatroskaDemuxerTest, DiscardPaddingTrimsTheEndOfOpus) {

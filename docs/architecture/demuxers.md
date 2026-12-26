@@ -31,7 +31,7 @@ class Demuxer {
 |--------|----------|
 | `NextOffset()` | The offset of the first byte the demuxer does not hold yet. The next `Append` must start exactly there, or it fails with `kFailedPrecondition`. After a seek request it is the requested offset. |
 | `Append` | Takes ownership of a chunk of any size, down to one byte. A sample that lies inside one chunk reaches the output as a `SharedBytes` slice of it without a copy; a sample that spans chunks is assembled with one copy. |
-| `EndOfInput()` | The source has no byte at `NextOffset()` and beyond. A demuxer that needs more bytes then fails with `DataLoss` (the file is truncated). A seek request clears it. |
+| `EndOfInput()` | The source has no byte at `NextOffset()` and beyond. A demuxer that needs more bytes then fails with `DataLoss` (the file is truncated). A seek request clears it. The progressive source [plays a short file](player.md) up to that point. |
 | `Step()` | One bounded unit of work. Returns a `StepResult` or an error `absl::Status` and, after an error, keeps returning it until `Seek` or `Reset`. |
 | `Seek` | Takes a `SeekPoint` from the `SeekMap`, repositions the parser and returns the byte offset the data source must continue at. The first sample of every track after it has `discontinuity` set. |
 | `Reset(offset)` | Drops all buffered state except the track description and continues at `offset` of a new resource. HLS and DASH use it to feed one segment after another to the same demuxer. |
@@ -42,7 +42,9 @@ seek state, including any range probes it still needs to make.
 The progressive source lists every audio and video stream of the file in `audioTracks` and `videoTracks`, in the
 order the demuxer announces them, with the stream's track number as the identifier. It plays the first audio and
 the first video stream, which are the enabled and the selected track, and drops the samples of the others.
-Selecting another track is refused.
+Selecting another track reads the file again for that stream, as [track switching](track-switching.md#progressive-sources)
+describes. A selection is refused when the port cannot decode the stream, or cannot change to it in place and the
+source cannot be read again.
 
 ### Step results
 
@@ -198,8 +200,12 @@ CMAF segments arrive as `styp`, optional `sidx`, `moof` and `mdat`, without `moo
 - **`sidx`** builds the seek map. The anchor is the end of the box plus `first_offset`, and each reference adds its
   size and duration. References to another `sidx` (hierarchical indexes) are entries too, and the nested index
   replaces them when it is parsed. Only the first reference id that matches a track is used. The map duration is
-  the end of the last reference. Without a `sidx`, a fragmented file with an empty `moov` reports a map that is not
-  seekable, and the HLS and DASH layers seek by segment.
+  the end of the last reference.
+- **No `sidx`:** a fragmented file read from a seekable source indexes its own fragments. The map starts with one
+  point at the end of `moov` for time zero, and each `moof` adds a point as it is parsed, if it states its decode
+  time and its reference track starts on a sync sample. A seek past the indexed part starts at the last point and
+  reads forward. The points carry no verified access time, so a fast seek behaves as an accurate one. The HLS and
+  DASH layers read segments from a source that cannot seek, get a map with no points, and seek by segment.
 - **`emsg`** and **`prft`** are described above and reach the output as timed metadata and a producer reference.
 
 ### Timestamps
@@ -223,7 +229,8 @@ The demuxer normalises timestamps at the source, with integer arithmetic in the 
   (the `tfdt` plus the composition offset, for a fragment). The default returns the timestamp unchanged, and the
   MP4 demuxer subtracts the track's shift (`delay - media_time`). The adaptive source uses it to measure the
   offset of an HLS segment from its playlist time without absorbing the delay that a track's empty edit
-  gives it ([adaptive source](adaptive-source.md)).
+  gives it ([adaptive source](adaptive-source.md)). `Demuxer::SharedTrackDelay` is the smallest empty-edit delay of
+  all tracks, zero by default, which the adaptive source counts towards that offset.
 - **Disabling.** `demux.mp4.edit_lists.enabled` (boolean, default `true`, applied at the next load) is the
   escape hatch of the [settings schema](settings.md). `Mp4DemuxerOptions::edit_lists_enabled` carries it; with it
   off, nothing is shifted or trimmed. The settings store is wired to the option where the demuxer is created, with
@@ -235,8 +242,8 @@ For a progressive file `SeekPointFor(t)` finds, in the reference track (the firs
 the last sync sample whose `pts` is at or before `t`, and returns its time rounded up to a microsecond so that the
 point converts back to the same sample. The byte offset is the smallest offset any track needs. `Seek` repositions
 every track at the sync sample at or before the time, so audio starts slightly earlier than video and the pipeline
-drops what it does not need. For a fragmented file the point is a fragment start from the `sidx`, and `Seek`
-returns that offset.
+drops what it does not need. For a fragmented file the point is a fragment start from the `sidx` or from the
+fragments already read, and `Seek` returns that offset.
 
 ## ADTS, MPEG audio and ID3
 

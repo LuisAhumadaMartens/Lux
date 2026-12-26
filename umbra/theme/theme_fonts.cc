@@ -1,7 +1,6 @@
 #include "umbra/theme/theme_fonts.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -65,7 +64,7 @@ std::optional<CodepointRange> ParseRange(std::string_view text) {
     return std::nullopt;
   }
   text.remove_prefix(2);
-  const size_t dash = text.find('-');
+  const auto dash = text.find('-');
   const std::optional<uint32_t> first = ParseHexBound(text.substr(0, dash));
   const std::optional<uint32_t> last =
       dash == std::string_view::npos ? first
@@ -198,6 +197,27 @@ std::vector<CodepointRange> DefaultSubsetRanges() {
   return {CodepointRange{.first = 0x0000, .last = 0x007F},
           CodepointRange{.first = 0x0080, .last = 0x00FF},
           CodepointRange{.first = 0x2000, .last = 0x206F}};
+}
+
+ThemeFonts StoredThemeFonts(const ThemeFiles& files) {
+  ThemeFonts result;
+  for (const DeclaredFamily& declared : ReadDeclaredFonts(files)) {
+    ThemeFontFamily family{.key = declared.key,
+                           .family = declared.family,
+                           .licence = declared.licence,
+                           .faces = {}};
+    for (const DeclaredFace& face : declared.faces) {
+      if (const auto stored = files.find(face.file); stored != files.end()) {
+        family.faces.push_back(ThemeFontFace{.file = face.file,
+                                             .weight_low = face.weight_low,
+                                             .weight_high = face.weight_high,
+                                             .italic = face.italic,
+                                             .bytes = stored->second});
+      }
+    }
+    result.families.push_back(std::move(family));
+  }
+  return result;
 }
 
 ThemeFonts LoadThemeFonts(const ThemeFiles& files,

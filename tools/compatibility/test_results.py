@@ -96,6 +96,15 @@ class ResultFormatTest(unittest.TestCase):
         with self.assertRaisesRegex(results.ResultError, "versions"):
             results.validate(bad, self.platforms)
 
+    def test_history_written_under_another_repository_casing_is_accepted(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        old = make_result()
+        old["run"]["url"] = old["run"]["url"].replace("/Lux/", "/lux/")
+        self.assertNotEqual(old["run"]["url"], run_record()["url"])
+        dashboard.write_json(directory / "old.json", [old])
+        loaded = results.load_results(directory, self.platforms)
+        self.assertEqual(loaded[0]["run"], run_record())
+
     def test_duplicate_results_in_a_directory_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             for name in ("one.json", "two.json"):

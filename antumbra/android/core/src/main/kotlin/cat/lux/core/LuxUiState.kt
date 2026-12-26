@@ -76,6 +76,11 @@ public enum class LuxUiVideoFit(internal val wireName: String) {
     Stretch("stretch"),
 }
 
+public enum class LuxUiVideoFillMode(internal val wireName: String) {
+    Solid("solid"),
+    Ambient("ambient"),
+}
+
 public data class LuxUiText(val key: String, val args: Map<String, Any>)
 
 public data class LuxUiRange(val minimum: Double, val maximum: Double, val now: Double)
@@ -210,4 +215,6 @@ public data class LuxUiModes(
     val rightToLeft: Boolean,
     val controlBarRightToLeft: Boolean,
     val videoFit: LuxUiVideoFit,
+    val videoFillMode: LuxUiVideoFillMode = LuxUiVideoFillMode.Solid,
+    val videoFillColor: String = "",
 )

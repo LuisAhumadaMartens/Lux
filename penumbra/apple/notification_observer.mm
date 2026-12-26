@@ -51,7 +51,8 @@ std::unique_ptr<NotificationObserver> NotificationObserver::Create(
 
 std::unique_ptr<NotificationObserver> NotificationObserver::CreateForOutputChanges(
     std::function<void()> callback) {
-  NSMutableArray<NSNotificationName>* const names = [NSMutableArray array];
+  NSMutableArray<NSNotificationName>* const names =
+      [NSMutableArray arrayWithObject:AVPlayerEligibleForHDRPlaybackDidChangeNotification];
 #if TARGET_OS_IOS || TARGET_OS_TV
   [names addObject:AVAudioSessionRouteChangeNotification];
   [names addObject:UIScreenModeDidChangeNotification];

@@ -1,0 +1,51 @@
+---
+import Shell from "./Shell.astro";
+import { translator } from "./languages.mjs";
+import { sitePath } from "../site.mjs";
+
+const { lang } = Astro.props;
+const t = translator(lang);
+const files = sitePath + "brand/";
+const sets = [["lux","Logo"],["wordmark","Wordmark"],["symbol","Symbol"]];
+const cats = [["perch","02","Perch"],["sphinx","13","Sphinx"],["walk","26A","Walk"]];
+---
+<Shell title={t("Brand assets")} description={t("Download the Lux logo, wordmark, cat illustrations and GitHub banners.")} page="branding" lang={lang} path="brand/">
+  <main class="wrap" id="main">
+    <div class="row">
+      <h1>{t("Brand assets")}</h1>
+      <a class="download" download href={files+"lux-brand.zip"}>{t("Download ZIP")} ↓</a>
+    </div>
+    <div class="banner">
+      <img class="dark" src={files+"banner-dark.svg"} alt={t("Lux with three blue cats")}/>
+      <img class="day" src={files+"banner-light.svg"} alt={t("Lux with three blue cats")}/>
+    </div>
+    <div class="row links">
+      <strong>{t("GitHub banner")}</strong>
+      <a download href={files+"banner-light.svg"}>{t("Light")} ↓</a>
+      <a download href={files+"banner-dark.svg"}>{t("Dark")} ↓</a>
+    </div>
+    <div class="grid">
+      {sets.map(([id,name])=><section>
+        <div class="sample">
+          <img class="dark" src={files+id+"-on-dark.svg"} alt={t(name)}/>
+          <img class="day" src={files+id+"-on-light.svg"} alt={t(name)}/>
+        </div>
+        <h2>{t(name)}</h2>
+        <div class="links">
+          <a download href={files+id+"-on-light.svg"}>{t("On light")}</a>
+          <a download href={files+id+"-on-dark.svg"}>{t("On dark")}</a>
+          <a download href={files+id+"-adaptive.svg"}>{t("Auto")}</a>
+        </div>
+      </section>)}
+      {cats.map(([id,number,name])=><section>
+        <div class="sample cat"><img src={files+"cat-"+id+".svg"} alt={t(name)}/></div>
+        <div class="links"><h2>{number} · {t(name)}</h2><a download href={files+"cat-"+id+".svg"}>SVG ↓</a></div>
+      </section>)}
+    </div>
+    <div class="row links">
+      <a href="https://github.com/LuisAhumadaMartens">Luis Ahumada Martens</a>
+      <a download href={files+"favicon.svg"}>Favicon ↓</a>
+      <a download href={files+"README.md"}>README ↓</a>
+    </div>
+  </main>
+</Shell>

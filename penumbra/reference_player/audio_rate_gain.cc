@@ -5,7 +5,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -16,125 +15,6 @@
 
 namespace penumbra {
 namespace {
-
-int32_t BestWsolaCandidate(const std::vector<float>& input,
-                           const std::vector<float>& output,
-                           int32_t output_frames, int32_t overlap,
-                           int32_t channel_count, int32_t expected,
-                           int32_t search, int32_t maximum_candidate) {
-  const int32_t first_candidate =
-      std::clamp(expected - search, 0, maximum_candidate);
-  const int32_t last_candidate =
-      std::clamp(expected + search, first_candidate, maximum_candidate);
-  int32_t best_candidate = first_candidate;
-  double best_score = -std::numeric_limits<double>::infinity();
-  for (int32_t candidate = first_candidate; candidate <= last_candidate;
-       ++candidate) {
-    double score = 0.0;
-    for (int32_t frame = 0; frame < overlap; ++frame) {
-      const size_t output_base =
-          static_cast<size_t>(output_frames - overlap + frame) *
-          static_cast<size_t>(channel_count);
-      const size_t input_base = static_cast<size_t>(candidate + frame) *
-                                static_cast<size_t>(channel_count);
-      for (int32_t channel = 0; channel < channel_count; ++channel) {
-        const auto channel_index = static_cast<size_t>(channel);
-        score += static_cast<double>(output.at(output_base + channel_index)) *
-                 input.at(input_base + channel_index);
-      }
-    }
-    if (score > best_score) {
-      best_score = score;
-      best_candidate = candidate;
-    }
-  }
-  return best_candidate;
-}
-
-void CrossfadeWsola(std::vector<float>& input, std::vector<float>& output,
-                    int32_t output_frames, int32_t crossfade,
-                    int32_t channel_count, int32_t candidate, int32_t overlap) {
-  for (int32_t frame = 0; frame < crossfade; ++frame) {
-    const float incoming_weight =
-        static_cast<float>(frame + 1) / static_cast<float>(overlap + 1);
-    const float outgoing_weight = 1.0F - incoming_weight;
-    const size_t output_base =
-        static_cast<size_t>(output_frames - overlap + frame) *
-        static_cast<size_t>(channel_count);
-    const size_t input_base = static_cast<size_t>(candidate + frame) *
-                              static_cast<size_t>(channel_count);
-    for (int32_t channel = 0; channel < channel_count; ++channel) {
-      const auto channel_index = static_cast<size_t>(channel);
-      output.at(output_base + channel_index) =
-          (output.at(output_base + channel_index) * outgoing_weight) +
-          (input.at(input_base + channel_index) * incoming_weight);
-    }
-  }
-}
-
-void AppendWsolaFrames(const std::vector<float>& input,
-                       std::vector<float>& output, int32_t append,
-                       int32_t candidate, int32_t overlap,
-                       int32_t channel_count) {
-  const int32_t input_start = candidate + overlap;
-  for (int32_t frame = 0; frame < append; ++frame) {
-    const size_t input_base = static_cast<size_t>(input_start + frame) *
-                              static_cast<size_t>(channel_count);
-    output.insert(
-        output.end(), input.begin() + static_cast<ptrdiff_t>(input_base),
-        input.begin() + static_cast<ptrdiff_t>(input_base + channel_count));
-  }
-}
-
-void ApplyWsola(std::vector<float>& samples, int32_t& frame_count,
-                int32_t channel_count, int32_t sample_rate, double rate) {
-  if (rate == 1.0 || frame_count < 64) {
-    return;
-  }
-  const int32_t window =
-      std::min(frame_count, std::max(64, (sample_rate / 50) & ~int32_t{1}));
-  const int32_t overlap = window / 2;
-  const int32_t hop = window - overlap;
-  const auto target_frames = static_cast<int32_t>(
-      std::llround(static_cast<double>(frame_count) / rate));
-  if (target_frames <= 0) {
-    samples.clear();
-    frame_count = 0;
-    return;
-  }
-  const int32_t search = std::max(1, sample_rate / 200);
-  std::vector<float> stretched;
-  stretched.reserve(static_cast<size_t>(target_frames) *
-                    static_cast<size_t>(channel_count));
-  const int32_t initial = std::min(window, target_frames);
-  stretched.insert(
-      stretched.end(), samples.begin(),
-      samples.begin() + static_cast<ptrdiff_t>(initial) * channel_count);
-  int32_t output_frames = initial;
-  while (output_frames < target_frames) {
-    const auto expected = static_cast<int32_t>(
-        std::llround(static_cast<double>(output_frames - overlap) * rate));
-    const int32_t maximum_candidate = frame_count - window;
-    const int32_t best_candidate =
-        BestWsolaCandidate(samples, stretched, output_frames, overlap,
-                           channel_count, expected, search, maximum_candidate);
-    const int32_t crossfade =
-        std::min(overlap, target_frames - (output_frames - overlap));
-    CrossfadeWsola(samples, stretched, output_frames, crossfade, channel_count,
-                   best_candidate, overlap);
-    const int32_t append = std::min(hop, target_frames - output_frames);
-    AppendWsolaFrames(samples, stretched, append, best_candidate, overlap,
-                      channel_count);
-    output_frames += append;
-    if (append == 0) {
-      break;
-    }
-  }
-  stretched.resize(static_cast<size_t>(target_frames) *
-                   static_cast<size_t>(channel_count));
-  samples = std::move(stretched);
-  frame_count = target_frames;
-}
 
 void ApplyResampling(std::vector<float>& samples, int32_t& frame_count,
                      int32_t channel_count, double rate) {
@@ -244,30 +124,6 @@ void AudioRateGain::Reset() {
 
 bool AudioRateGain::HoldsAudio() const {
   return stretcher_ != nullptr && stretcher_->Active();
-}
-
-void AudioRateGain::Process(std::vector<float>& samples, int32_t& frame_count,
-                            int32_t channel_count, int32_t sample_rate) {
-  ApplyRate(samples, frame_count, channel_count, sample_rate);
-  ApplyGain(samples, frame_count, channel_count);
-}
-
-void AudioRateGain::ApplyRate(std::vector<float>& samples, int32_t& frame_count,
-                              int32_t channel_count,
-                              int32_t sample_rate) const {
-  if (time_stretch_ratio_ < config_.minimum_audible_rate ||
-      time_stretch_ratio_ > config_.maximum_audible_rate) {
-    return;
-  }
-  if (config_.preserves_pitch) {
-    ApplyWsola(samples, frame_count, channel_count, sample_rate,
-               time_stretch_ratio_);
-    ApplyResampling(samples, frame_count, channel_count,
-                    display_resample_ratio_);
-  } else {
-    ApplyResampling(samples, frame_count, channel_count,
-                    time_stretch_ratio_ * display_resample_ratio_);
-  }
 }
 
 AudioCoverage AudioRateGain::ProcessStream(

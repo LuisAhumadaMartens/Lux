@@ -49,6 +49,13 @@ class Outline {
   [[nodiscard]] const absl::Status& Result() const { return status_; }
   Rings Take() { return std::move(rings_); }
 
+  bool Fits(size_t pending) {
+    if (vertices_ + pending > kMaxRasterVertices) {
+      status_ = TooComplex();
+    }
+    return status_.ok();
+  }
+
   void Emit(Ring ring) {
     if (!status_.ok() || ring.size() < 3) {
       return;
@@ -60,30 +67,39 @@ class Outline {
     if (area < 0) {
       std::ranges::reverse(ring);
     }
-    vertices_ += ring.size();
-    if (vertices_ > kMaxRasterVertices) {
-      status_ = absl::ResourceExhaustedError("stroke geometry is too complex");
+    if (!Fits(ring.size())) {
       return;
     }
+    vertices_ += ring.size();
     rings_.push_back(std::move(ring));
   }
 
  private:
+  static absl::Status TooComplex() {
+    return absl::ResourceExhaustedError("stroke geometry is too complex");
+  }
+
   Rings rings_;
   size_t vertices_ = 0;
   absl::Status status_;
 };
 
-void AppendArc(Ring& ring, Vec2 centre, double radius, double from,
-               double sweep) {
+int ArcSteps(double radius, double sweep) {
   const double ratio = std::min(kRasterFlatness / radius, 1.0);
   const double step = std::max(2 * std::acos(1 - ratio), kMinArcStep);
-  const int count =
-      std::max(1, static_cast<int>(std::ceil(std::abs(sweep) / step)));
+  return std::max(1, static_cast<int>(std::ceil(std::abs(sweep) / step)));
+}
+
+Vec2 OnCircle(Vec2 centre, double radius, double angle) {
+  return {.x = centre.x + (radius * std::cos(angle)),
+          .y = centre.y + (radius * std::sin(angle))};
+}
+
+void AppendArc(Ring& ring, Vec2 centre, double radius, double from,
+               double sweep) {
+  const int count = ArcSteps(radius, sweep);
   for (int i = 0; i <= count; ++i) {
-    const double angle = from + (sweep * i / count);
-    ring.push_back({.x = centre.x + (radius * std::cos(angle)),
-                    .y = centre.y + (radius * std::sin(angle))});
+    ring.push_back(OnCircle(centre, radius, from + (sweep * i / count)));
   }
 }
 
@@ -99,28 +115,36 @@ class Stroker {
     }
     const size_t count = line.points.size();
     const size_t segments = line.closed ? count : count - 1;
+    const Vec2 first = Left(Direction(line.points[0], line.points[1])) * half_;
+    Band band{.left = {line.points[0] + first},
+              .right = {line.points[0] - first}};
     for (size_t i = 0; i < segments; ++i) {
-      Segment(line.points[i], line.points[(i + 1) % count]);
-    }
-    if (line.closed) {
-      for (size_t i = 0; i < count; ++i) {
-        Join(line.points[(i + count - 1) % count], line.points[i],
-             line.points[(i + 1) % count]);
+      const Vec2 a = line.points[i];
+      const Vec2 b = line.points[(i + 1) % count];
+      const Vec2 n = Left(Direction(a, b)) * half_;
+      band.left.push_back(b + n);
+      band.right.push_back(b - n);
+      if (line.closed || i + 1 < segments) {
+        Join(a, b, line.points[(i + 2) % count], i + 1 == count, band);
       }
-      return;
+      if (!outline_->Fits(band.left.size() + band.right.size())) {
+        return;
+      }
     }
-    for (size_t i = 1; i + 1 < count; ++i) {
-      Join(line.points[i - 1], line.points[i], line.points[i + 1]);
+    Ring ring = std::move(band.left);
+    ring.insert(ring.end(), band.right.rbegin(), band.right.rend());
+    outline_->Emit(std::move(ring));
+    if (!line.closed) {
+      Cap(line.points[1], line.points[0]);
+      Cap(line.points[count - 2], line.points[count - 1]);
     }
-    Cap(line.points[1], line.points[0]);
-    Cap(line.points[count - 2], line.points[count - 1]);
   }
 
  private:
-  void Segment(Vec2 a, Vec2 b) {
-    const Vec2 n = Left(Direction(a, b)) * half_;
-    outline_->Emit({a + n, b + n, b - n, a - n});
-  }
+  struct Band {
+    Ring left;
+    Ring right;
+  };
 
   void Single(Vec2 at) {
     if (style_->cap == StrokeCap::kRound) {
@@ -149,7 +173,7 @@ class Stroker {
     }
   }
 
-  void Join(Vec2 before, Vec2 at, Vec2 after) {
+  void Join(Vec2 before, Vec2 at, Vec2 after, bool closing, Band& band) {
     const Vec2 d0 = Direction(before, at);
     const Vec2 d1 = Direction(at, after);
     const double cross = Cross(d0, d1);
@@ -158,29 +182,43 @@ class Stroker {
       return;
     }
     const double side = cross > 0 ? -1.0 : 1.0;
-    const Vec2 a = at + Left(d0) * (half_ * side);
-    const Vec2 b = at + Left(d1) * (half_ * side);
-    if (style_->join == StrokeJoin::kRound) {
-      Ring ring{at};
-      const double from = std::atan2(a.y - at.y, a.x - at.x);
-      double sweep = std::atan2(Cross(a - at, b - at), Dot(a - at, b - at));
-      if (std::abs(cross) < kParallel) {
-        sweep = -kPi * side;
+    Ring& outer = side > 0 ? band.left : band.right;
+    Ring& inner = side > 0 ? band.right : band.left;
+    const double room = std::min(Length(at - before), Length(after - at)) / 2;
+    if (dot > 0 && half_ * std::abs(cross) < room) {
+      inner.back() = at - (Left(d0) + Left(d1)) * (half_ * side / (1 + dot));
+      if (closing) {
+        inner.front() = inner.back();
       }
-      AppendArc(ring, at, half_, from, sweep);
-      outline_->Emit(std::move(ring));
+    } else {
+      inner.push_back(at);
+      inner.push_back(at - Left(d1) * (half_ * side));
+    }
+    OuterJoin(at, d0, d1, side, outer);
+    outer.push_back(at + Left(d1) * (half_ * side));
+  }
+
+  void OuterJoin(Vec2 at, Vec2 d0, Vec2 d1, double side, Ring& outer) const {
+    if (style_->join == StrokeJoin::kRound) {
+      const Vec2 a = Left(d0) * (half_ * side);
+      const Vec2 b = Left(d1) * (half_ * side);
+      const double sweep = std::abs(Cross(d0, d1)) < kParallel
+                               ? -kPi * side
+                               : std::atan2(Cross(a, b), Dot(a, b));
+      const double from = std::atan2(a.y, a.x);
+      const int count = ArcSteps(half_, sweep);
+      for (int i = 1; i < count; ++i) {
+        outer.push_back(OnCircle(at, half_, from + (sweep * i / count)));
+      }
       return;
     }
     if (style_->join == StrokeJoin::kMiter) {
       const double cosine = (1 + Dot(Left(d0), Left(d1))) / 2;
       if (cosine > 0 && 1 / std::sqrt(cosine) <= style_->miter_limit) {
-        const Vec2 tip =
-            at + (Left(d0) + Left(d1)) * (half_ * side / (2 * cosine));
-        outline_->Emit({at, a, tip, b});
-        return;
+        outer.push_back(at +
+                        (Left(d0) + Left(d1)) * (half_ * side / (2 * cosine)));
       }
     }
-    outline_->Emit({at, a, b});
   }
 
   const StrokeStyle* style_;

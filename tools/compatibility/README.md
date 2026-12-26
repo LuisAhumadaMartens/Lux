@@ -29,6 +29,13 @@ python3 -m unittest discover -s tools/compatibility -p 'test_*.py'
 `release-testing.json` includes tier 1 and tier 2 platform floors and one candidate per supported capability cell,
 with the evidence URL and label carried into each record for downstream release tooling.
 
+## Ad evidence
+
+The **Web ad matrix** workflow uploads one report per browser as the `ad-matrix-results` artefact, and the debug test
+jobs of CI write `desktop-window-<platform>.json` to their `reports-*` artefacts. Copy the reports of a reviewed hosted
+run to `tools/compatibility/ad-results/`, one file per browser configuration, as they were issued. A browser or window
+is linked under **Ads** only for the rows whose scenarios all passed.
+
 ## Web playback evidence
 
 Download the JSON artefacts for the reviewed attempt of the web conformance workflow. Copy the selected browser
@@ -79,8 +86,7 @@ Download the `reports-linux-gcc` and `reports-macos-xcode` artefacts for the rev
 
 The beacon and fetch checks cover the whole run, so a scenario is `passed` only when every case passed and those checks
 held. The Desktop column under **Ads** links each platform that passed. It needs the same scenarios as the web rows, without
-`remote` and `omid`. The desktop window cannot schedule a VMAP playlist, so `breaks` is `not-run` and **Client-side VAST
-4 / VMAP** gets no desktop link until it can.
+`remote` and `omid`. The `breaks` scenario covers the VMAP playlists that the desktop window schedules.
 
 ## Conformance results
 

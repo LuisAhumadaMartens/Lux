@@ -213,10 +213,17 @@ class IndexResolver {
   IndexResolver& operator=(const IndexResolver&) = delete;
   virtual ~IndexResolver() = default;
 
+  [[nodiscard]] virtual bool NeedsInitSection(
+      const penumbra::SharedBytes& bytes) const {
+    static_cast<void>(bytes);
+    return false;
+  }
+
   [[nodiscard]] virtual absl::StatusOr<
       std::shared_ptr<const manifest::SegmentIndex>>
   ParseIndex(const manifest::IndexLocation& location, const std::string& url,
-             const penumbra::SharedBytes& bytes) = 0;
+             const penumbra::SharedBytes& bytes,
+             const penumbra::SharedBytes& init_bytes) = 0;
 };
 
 }

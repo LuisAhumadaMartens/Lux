@@ -5,12 +5,15 @@
 #include <functional>
 #include <memory>
 #include <ostream>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/desktop/video/ambient_fill.h"
+#include "penumbra/desktop/video/ambient_filter.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -31,7 +34,13 @@ struct OffscreenOptions {
   PixelSize logical_size{.width = 640, .height = 360};
   float pixel_density = 1.0F;
   ScalingFilter scaling_filter = ScalingFilter::kLinear;
+  OverlayGamut display_gamut = OverlayGamut::kSrgb;
   AmbientFillOptions ambient = {};
+};
+
+struct ExtendedPixels {
+  PixelSize size;
+  std::vector<float> rgba;
 };
 
 class OffscreenPresenter {
@@ -42,8 +51,13 @@ class OffscreenPresenter {
   virtual absl::Status ResizeOffscreen(PixelSize logical_size,
                                        float pixel_density) = 0;
   virtual absl::StatusOr<RgbaImage> ReadbackTarget() = 0;
+  virtual absl::StatusOr<ExtendedPixels> ReadbackExtendedTarget() {
+    return absl::UnimplementedError("The target holds no extended range");
+  }
   virtual absl::StatusOr<std::shared_ptr<const GpuSurfaceHandle>>
   CreateTestSurface(const DecodedVideoFrame& frame) = 0;
+  virtual absl::StatusOr<RgbaImage> FilterImage(
+      const RgbaImage& input, std::span<const AmbientFilterPass> passes) = 0;
   [[nodiscard]] virtual PixelSize TargetPixels() const = 0;
   [[nodiscard]] virtual std::function<int64_t()> LiveObjects() const = 0;
 };

@@ -124,6 +124,7 @@ class FlvDemuxer final : public Demuxer {
   void RecordPoint(int64_t time_ms, uint64_t tag_offset, bool key_frame);
 
   [[nodiscard]] int64_t Unwrap(uint32_t raw_timestamp);
+  [[nodiscard]] int64_t IndexShiftMs() const;
   [[nodiscard]] absl::Status TryAnnounce(bool force);
   void Announce();
   void BuildSeekPoints();
@@ -149,6 +150,7 @@ class FlvDemuxer final : public Demuxer {
   size_t emitted_ = 0;
   std::vector<penumbra::EncodedSample> pending_;
 
+  std::optional<int64_t> origin_ms_;
   std::optional<int64_t> cursor_ms_;
   uint32_t last_raw_ = 0;
 

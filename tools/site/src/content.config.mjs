@@ -2,7 +2,7 @@ import { docsSchema, i18nSchema } from '@astrojs/starlight/schema';
 import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
 import { pathToFileURL } from 'node:url';
-import { docsRoot, excludedDocsDirectories, excludedDocsFiles, pageId, pageTitle } from './docs.mjs';
+import { docsRoot, excludedDocsDirectories, excludedDocsFiles, pageId, pageTitle, websiteDirectories } from './docs.mjs';
 import { siteLanguage } from './site.mjs';
 
 const repositoryDocs = glob({
@@ -11,6 +11,7 @@ const repositoryDocs = glob({
     '**/*.md',
     ...excludedDocsDirectories.map((directory) => `!${directory}/**`),
     ...excludedDocsFiles.map((file) => `!${file}`),
+    ...websiteDirectories.map((directory) => `!${directory}/**`),
   ],
   generateId: ({ entry }) => pageId(entry),
 });

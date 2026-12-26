@@ -545,8 +545,13 @@ class AvPlayerUrlPlayer::Impl : public std::enable_shared_from_this<Impl> {
 
   bool PlayableLocked() const { return item_.playbackLikelyToKeepUp || item_.playbackBufferFull; }
 
+  void HoldClockLocked() { held_position_ = ToMediaTime(player_.currentTime); }
+
   void MoveToLocked(Phase phase, PlayerState state, std::vector<PlayerEvent>& events) {
     phase_ = phase;
+    if (phase == Phase::kReady) {
+      HoldClockLocked();
+    }
     Push(events, StateChanged{.state = state, .track_id = std::nullopt});
   }
 
@@ -565,6 +570,7 @@ class AvPlayerUrlPlayer::Impl : public std::enable_shared_from_this<Impl> {
     }
     if (!rate_applied_) {
       rate_applied_ = true;
+      HoldClockLocked();
       player_.rate = static_cast<float>(requested_rate_);
       return true;
     }
@@ -572,7 +578,8 @@ class AvPlayerUrlPlayer::Impl : public std::enable_shared_from_this<Impl> {
       EndLocked(events);
       return false;
     }
-    if (control != AVPlayerTimeControlStatusPlaying) {
+    if (control != AVPlayerTimeControlStatusPlaying ||
+        ToMediaTime(player_.currentTime) == held_position_) {
       return false;
     }
     MoveToLocked(Phase::kPresenting, PlayerState::kPresenting, events);
@@ -665,6 +672,7 @@ class AvPlayerUrlPlayer::Impl : public std::enable_shared_from_this<Impl> {
   bool described_ = false;
   bool ever_ready_ = false;
   bool rate_applied_ = false;
+  MediaTime held_position_ = MediaTime::Unknown();
   bool seeking_ = false;
   MediaTime seek_target_ = MediaTime::Unknown();
   uint64_t seek_generation_ = 0;

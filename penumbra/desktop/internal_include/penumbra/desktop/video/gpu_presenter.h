@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -19,11 +20,13 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/desktop/video/ambient_fill.h"
+#include "penumbra/desktop/video/ambient_filter.h"
 #include "penumbra/desktop/video/color_conversion.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/plane_layout.h"
 #include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/presenter.h"
+#include "penumbra/desktop/video/shader_blobs.h"
 #include "penumbra/desktop/video/tone_mapping.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -107,6 +110,7 @@ struct GpuPresenterOptions {
   bool offscreen_extended_linear = false;
   float offscreen_sdr_white_level = 1.0F;
   float offscreen_hdr_headroom = 0.0F;
+  OverlayGamut offscreen_display_gamut = OverlayGamut::kSrgb;
   AmbientFillOptions ambient = {};
 };
 
@@ -131,6 +135,7 @@ class GpuPresenter final : public WindowPresenter {
   void SetDisplayRateMatch(DisplayRateMatch mode) override;
   void RequestRefresh(RefreshDemand demand) override;
   void SetOverlaySource(std::shared_ptr<OverlaySource> source) override;
+  void SetAmbientEffects(const AmbientEffects& effects) override;
   void SetWindowLifetime(std::shared_ptr<void> lifetime) override;
   [[nodiscard]] RefreshRate CurrentRefreshRate() const override;
   [[nodiscard]] PresenterStats Stats() const override;
@@ -143,6 +148,8 @@ class GpuPresenter final : public WindowPresenter {
   absl::StatusOr<LinearRgbaImage> ReadbackLinearTarget();
   absl::StatusOr<std::shared_ptr<const GpuSurfaceHandle>> CreateTestSurface(
       const DecodedVideoFrame& frame);
+  absl::StatusOr<RgbaImage> FilterImage(
+      const RgbaImage& input, std::span<const AmbientFilterPass> passes);
 
   [[nodiscard]] std::shared_ptr<GpuContext> Context() const { return context_; }
   [[nodiscard]] PixelSize TargetPixels() const override {
@@ -213,11 +220,21 @@ class GpuPresenter final : public WindowPresenter {
     float hdr_headroom = 0.0F;
   };
 
-  enum class FullscreenPass { kConversion, kToneMap, kHdr10Encode };
+  enum class FullscreenPass {
+    kConversion,
+    kToneMap,
+    kHdr10Encode,
+    kAmbientFilter
+  };
 
   struct AmbientDraw {
     AmbientPlan plan;
     PixelRect box;
+  };
+
+  struct EffectPipeline {
+    ShaderPtr shader;
+    PipelinePtr pipeline;
   };
 
   GpuPresenter(std::shared_ptr<GpuContext> context,
@@ -225,6 +242,11 @@ class GpuPresenter final : public WindowPresenter {
 
   absl::Status Initialize();
   absl::Status CreateShaders();
+  absl::StatusOr<ShaderPtr> MakeShader(const ShaderBinaries& binaries,
+                                       SDL_GPUShaderStage stage,
+                                       Uint32 samplers, Uint32 uniform_buffers);
+  absl::StatusOr<PipelinePtr> MakePipeline(SDL_GPUTextureFormat format,
+                                           SDL_GPUShader* fragment);
   absl::Status CreateSamplers();
   absl::StatusOr<SDL_GPUGraphicsPipeline*> PipelineFor(
       SDL_GPUTextureFormat format, FullscreenPass pass);
@@ -254,6 +276,17 @@ class GpuPresenter final : public WindowPresenter {
   void DrawAmbient(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
                    const TargetSurface& target, const AmbientDraw& ambient);
   void ReleaseAmbient();
+  absl::StatusOr<SDL_GPUTexture*> ScratchTexture(size_t index, PixelSize size);
+  [[nodiscard]] SDL_GPUGraphicsPipeline* EffectPipelineFor(
+      const std::shared_ptr<const AmbientEffect>& effect);
+  absl::Status RecordAmbientFilter(SDL_GPUCommandBuffer* commands,
+                                   SDL_GPUTexture* source,
+                                   SDL_GPUTexture* destination,
+                                   std::span<const AmbientFilterPass> passes);
+  absl::Status WaitForSubmitted(SDL_GPUCommandBuffer* commands);
+  absl::StatusOr<std::vector<uint8_t>> DownloadTexture(SDL_GPUTexture* texture,
+                                                       PixelSize size,
+                                                       size_t bytes_per_pixel);
   absl::Status EnsureHdr10Scene(PixelSize size);
   absl::Status RecordHdr10Encode(SDL_GPUCommandBuffer* commands,
                                  const TargetSurface& target);
@@ -285,6 +318,10 @@ class GpuPresenter final : public WindowPresenter {
   ShaderPtr fragment_shader_;
   ShaderPtr tone_map_shader_;
   ShaderPtr hdr10_encode_shader_;
+  ShaderPtr ambient_filter_shader_;
+  AmbientEffects ambient_effects_;
+  std::map<std::shared_ptr<const AmbientEffect>, EffectPipeline>
+      effect_pipelines_;
   SamplerPtr luma_sampler_;
   SamplerPtr chroma_sampler_;
   std::map<std::pair<SDL_GPUTextureFormat, FullscreenPass>, PipelinePtr>
@@ -302,6 +339,7 @@ class GpuPresenter final : public WindowPresenter {
   HdrOutput active_output_ = HdrOutput::kSdr;
   float sdr_white_level_ = 1.0F;
   float hdr_headroom_ = 0.0F;
+  OverlayGamut display_gamut_ = OverlayGamut::kSrgb;
   PixelSize target_pixels_;
   PublishedPixelSize published_target_;
   float pixel_density_ = 1.0F;
@@ -316,6 +354,8 @@ class GpuPresenter final : public WindowPresenter {
   AmbientFill ambient_;
   std::array<TexturePtr, kAmbientSlotCount> ambient_slots_;
   PixelSize ambient_size_;
+  std::array<TexturePtr, kAmbientMaxFilterPasses> ambient_scratch_;
+  std::array<PixelSize, kAmbientMaxFilterPasses> ambient_scratch_sizes_{};
   std::unique_ptr<GpuOverlayRenderer> backdrop_renderer_;
   uint64_t refresh_sequence_ = 0;
 };

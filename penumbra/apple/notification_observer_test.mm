@@ -1,5 +1,6 @@
 #include "penumbra/apple/notification_observer.h"
 
+#import <AVFoundation/AVFoundation.h>
 #import <Foundation/Foundation.h>
 
 #include <atomic>
@@ -32,9 +33,16 @@ TEST(NotificationObserverTest, DestructionStopsTheCallback) {
   EXPECT_EQ(count.load(), 1);
 }
 
-TEST(NotificationObserverTest, SystemObserverCanBeCreatedAndDestroyed) {
-  auto observer = NotificationObserver::CreateForOutputChanges([] {});
-  EXPECT_NE(observer, nullptr);
+TEST(NotificationObserverTest, SystemObserverReportsAChangeOfHdrEligibility) {
+  NSNotificationCenter* const center = [NSNotificationCenter defaultCenter];
+  std::atomic<int> count = 0;
+  auto observer = NotificationObserver::CreateForOutputChanges([&count] { count.fetch_add(1); });
+  ASSERT_NE(observer, nullptr);
+  [center postNotificationName:AVPlayerEligibleForHDRPlaybackDidChangeNotification object:nil];
+  EXPECT_EQ(count.load(), 1);
+  observer.reset();
+  [center postNotificationName:AVPlayerEligibleForHDRPlaybackDidChangeNotification object:nil];
+  EXPECT_EQ(count.load(), 1);
 }
 
 }

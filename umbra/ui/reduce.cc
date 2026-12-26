@@ -111,6 +111,8 @@ std::optional<Input> ActivateControl(const ControlView& control) {
       return Input{Intent{ToggleFullscreen{}}};
     case ControlId::kSettings:
       return Input{Intent{OpenMenu{}}};
+    case ControlId::kPictureInPicture:
+      return Input{Intent{TogglePip{}}};
     case ControlId::kSkipAd:
       return Input{Intent{SkipAd{}}};
     case ControlId::kLive:
@@ -124,14 +126,6 @@ std::optional<Input> ActivateControl(const ControlView& control) {
       break;
   }
   return Input{Intent{ActivateCustom{.id = control.id}}};
-}
-
-std::optional<Input> ResolveActivate(const View& view, ControlId id) {
-  const ControlView* control = FindControl(*view.controls, id);
-  if (control == nullptr || !control->visible || !control->enabled) {
-    return std::nullopt;
-  }
-  return ActivateControl(*control);
 }
 
 std::optional<Input> ResolveFocused(const UiConfig& config, ControlId target,
@@ -231,6 +225,17 @@ std::optional<Input> NormalizePip(const UiState& prev, const UiConfig& config,
   return held != nullptr && held->automatic
              ? std::optional<Input>(Input{intent})
              : std::nullopt;
+}
+
+std::optional<Input> ResolveActivate(const View& view, ControlId id) {
+  const ControlView* control = FindControl(*view.controls, id);
+  if (control == nullptr || !control->visible || !control->enabled) {
+    return std::nullopt;
+  }
+  if (id == ControlId::kPictureInPicture) {
+    return NormalizePip(*view.prev, *view.config, Intent{TogglePip{}});
+  }
+  return ActivateControl(*control);
 }
 
 std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
@@ -552,9 +557,9 @@ void ReduceMediaIntent(Media& media, const View& view, const Input& input,
   }
 }
 
-Media ResetMedia(const Media& previous, Micros now_us) {
+Media ResetMedia(const Media& previous, bool paused, Micros now_us) {
   Media media;
-  media.paused = previous.paused;
+  media.paused = paused;
   media.volume = previous.volume;
   media.muted = previous.muted;
   media.rate = previous.rate;
@@ -606,9 +611,10 @@ void ReduceDuration(Media& media, const DurationChanged& changed) {
 }
 
 void ReduceMediaEvent(Media& media, const View& view, const Input& input) {
-  if (As<LoadStarted>(input) != nullptr ||
-      As<SourceCleared>(input) != nullptr) {
-    media = ResetMedia(media, view.now_us);
+  if (const auto* load = As<LoadStarted>(input)) {
+    media = ResetMedia(media, load->paused, view.now_us);
+  } else if (const auto* cleared = As<SourceCleared>(input)) {
+    media = ResetMedia(media, cleared->paused, view.now_us);
   } else if (As<PlaybackStarted>(input) != nullptr) {
     media.paused = false;
   } else if (As<PlaybackPaused>(input) != nullptr ||
@@ -1371,12 +1377,25 @@ void AnnounceChanges(const UiState& prev, UiState& next) {
   }
 }
 
+void ReducePresentationAvailability(UiState& next, const Input& input) {
+  const auto* changed = As<PresentationAvailabilityChanged>(input);
+  if (changed == nullptr) {
+    return;
+  }
+  if (changed->mode == PresentationMode::kFullscreen) {
+    next.fullscreen_available = changed->available;
+  } else if (changed->mode == PresentationMode::kPictureInPicture) {
+    next.pip_available = changed->available;
+  }
+}
+
 void ReducePicture(UiState& next, const Input& input) {
   if (As<LoadStarted>(input) != nullptr ||
       As<SourceCleared>(input) != nullptr) {
     ClearPicture(next);
-  } else if (As<AdBreakStarted>(input) != nullptr ||
-             As<AdBreakEnded>(input) != nullptr) {
+  } else if (As<AdBreakStarted>(input) != nullptr) {
+    ExpireAdPicture(next);
+  } else if (As<AdBreakEnded>(input) != nullptr) {
     ClearAdPicture(next);
   } else if (const auto* changed = As<PictureChanged>(input)) {
     LatchPicture(next, changed->geometry, changed->new_period);
@@ -1470,6 +1489,7 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   next.playback = ReducePlayback(previous.playback, view, in, fx);
   next.ad = ReduceAd(previous.ad, in);
   ReducePicture(next, in);
+  ReducePresentationAvailability(next, in);
   next.scrub = ReduceScrub(previous.scrub, view, in, fx);
   next.menu =
       ReduceMenu(FollowMenuItems(previous.menu, previous, next), view, in, fx);

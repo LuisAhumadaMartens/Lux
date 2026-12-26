@@ -35,3 +35,15 @@ x264=(-c:v libx264 -preset veryfast -threads 1 -profile:v baseline -g 5 -bf 0 -x
   -encryption_key 000102030405060708090a0b0c0d0e0f \
   -encryption_kid 101112131415161718191a1b1c1d1e1f \
   "$out/encrypted_cenc.mp4"
+
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "$audio_src" \
+  -c:a vorbis -strict -2 -b:a 64k "${bitexact[@]}" "$out/vorbis.ogg"
+
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "$video_src" \
+  -c:v libvpx -g 5 -threads 1 "${bitexact[@]}" "$out/vp8.avi"
+
+"$ffmpeg" "${quiet[@]}" \
+  -f lavfi -i "color=black:size=16x16:rate=100:duration=11,format=yuv420p" \
+  -f lavfi -i "sine=frequency=440:sample_rate=8000:duration=11" \
+  -c:v mpeg4 -g 100 -bf 0 -c:a libmp3lame -b:a 8k "${bitexact[@]}" \
+  "$out/mpeg4_1100_frames_mp3.avi"

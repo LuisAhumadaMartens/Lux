@@ -119,6 +119,16 @@ TEST(ParseValueTest, RejectsMalformedAndNonFiniteText) {
   reject(all_types::kTestCapacityBytes.Index(), "4097");
 }
 
+TEST(ParseValueTest, FormatsDoublesWithSeventeenSignificantDigits) {
+  EXPECT_EQ(FormatValue(Value(0.0)), "0");
+  EXPECT_EQ(FormatValue(Value(1.5)), "1.5");
+  EXPECT_EQ(FormatValue(Value(-2.0)), "-2");
+  EXPECT_EQ(FormatValue(Value(0.1)), "0.10000000000000001");
+  EXPECT_EQ(FormatValue(Value(1e-7)), "9.9999999999999995e-08");
+  EXPECT_EQ(FormatValue(Value(-1.2345678901234567e+300)),
+            "-1.2345678901234567e+300");
+}
+
 TEST(ParseValueTest, FormattedValuesParseBackToTheSameValue) {
   const Registry registry = GetRegistry();
   for (const SettingInfo& info : registry.settings) {

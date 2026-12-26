@@ -1,5 +1,8 @@
 import LuxConsumer
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 public struct LuxPlayerControls: View {
     private let model: LuxUIModel
@@ -40,21 +43,17 @@ public struct LuxPlayerControls: View {
         let modes = model.viewModel.modes
         let remote = ownedRemote
         ZStack {
-            if !modes.chromeVisible, !model.viewModel.menu.open, modes.error == nil {
+            if !modes.ad.active {
+                LuxUITouchSurface(model: model)
+            }
+            if !modes.chromeVisible, !modes.ad.active, !model.viewModel.menu.open, modes.error == nil {
                 LuxUIRemoteSurface(remote: remote)
             }
             if modes.chromeVisible {
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
                     LuxUIControlBar(model: model, icons: icons, theme: theme.onScrim, remote: remote, focus: $focused)
-                        .onGeometryChange(for: CGFloat.self) { proxy in
-                            proxy.size.height
-                        } action: { height in
-                            model.controlBarHeight = height
-                        }
-                        .onDisappear {
-                            model.controlBarHeight = 0
-                        }
+                        .modifier(LuxUIControlBarHeight(model: model))
                 }
             }
             if modes.spinner {
@@ -150,6 +149,30 @@ struct LuxUIControlBar: View {
         ForEach(controls) { control in
             LuxUIControlView(control: control, model: model, icons: icons, theme: theme, remote: remote, focus: focus)
         }
+    }
+}
+
+struct LuxUIControlBarHeight: ViewModifier {
+    let model: LuxUIModel
+
+    @State private var measured: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { height in
+                measured = height
+                model.controlBarHeight = height
+            }
+            .onAppear {
+                if measured > 0 {
+                    model.controlBarHeight = measured
+                }
+            }
+            .onDisappear {
+                model.controlBarHeight = 0
+            }
     }
 }
 
@@ -457,6 +480,78 @@ struct LuxUISliderRemote: ViewModifier {
     }
     #endif
 }
+
+struct LuxUITouchSurface: View {
+    let model: LuxUIModel
+    #if os(iOS)
+    @State private var previousTap: LuxUISurfaceTap?
+    #endif
+
+    var body: some View {
+        #if os(tvOS)
+        EmptyView()
+        #elseif os(iOS)
+        GeometryReader { geometry in
+            surface
+                .gesture(SpatialTapGesture().onEnded { tap in
+                    handleTap(at: tap.location, width: geometry.size.width)
+                })
+                .accessibilityHidden(true)
+        }
+        .ignoresSafeArea()
+        #else
+        surface
+            .onTapGesture { model.send(.toggleControls) }
+            .accessibilityHidden(true)
+            .ignoresSafeArea()
+        #endif
+    }
+
+    private var surface: some View {
+        Color.clear
+            .contentShape(Rectangle())
+    }
+
+    #if os(iOS)
+    private func handleTap(at point: CGPoint, width: CGFloat) {
+        let previous = previousTap
+        previousTap = nil
+        if width > 0, let device,
+           let intent = model.doubleTapSeekIntent(fraction: Double(point.x / width), device: device) {
+            let tap = LuxUISurfaceTap(point: point, width: width, time: .now)
+            if let previous, tap.matches(previous) {
+                model.send(intent)
+                return
+            }
+            previousTap = tap
+        }
+        model.send(.toggleControls)
+    }
+
+    private var device: LuxUITouchDevice? {
+        switch UIDevice.current.userInterfaceIdiom {
+        case .phone: .phone
+        case .pad: .tablet
+        default: nil
+        }
+    }
+    #endif
+}
+
+#if os(iOS)
+struct LuxUISurfaceTap {
+    let point: CGPoint
+    let width: CGFloat
+    let time: ContinuousClock.Instant
+
+    func matches(_ previous: Self) -> Bool {
+        width == previous.width
+            && (point.x < width / 2) == (previous.point.x < previous.width / 2)
+            && previous.time.duration(to: time) <= .milliseconds(300)
+            && hypot(point.x - previous.point.x, point.y - previous.point.y) <= 48
+    }
+}
+#endif
 
 struct LuxUIRemoteSurface: View {
     let remote: LuxRemoteController

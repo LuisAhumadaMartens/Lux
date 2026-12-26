@@ -2,7 +2,23 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-16 settings in the `playback` namespace. See the [settings reference index](README.md).
+18 settings in the `playback` namespace. See the [settings reference index](README.md).
+
+<a id="playback.background.enabled"></a>
+
+## `playback.background.enabled`
+
+Keeps playback running after the application leaves the foreground, for applications that host a playback service.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Android, Google TV |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
 
 <a id="playback.display.match_dynamic_range"></a>
 
@@ -42,11 +58,29 @@ Display refresh-rate matching, ADR-0030. The default is `seamless`. On tvOS, any
 | `seamless` | Only switches that do not blank the screen are made. |
 | `always` | Mode switches that blank the screen are also allowed. |
 
+<a id="playback.enqueue_ahead_ms"></a>
+
+## `playback.enqueue_ahead_ms`
+
+Media time queued ahead of the render clock on ports that hand compressed samples to a platform renderer.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `500` |
+| Range | `100` to `5000` |
+| Unit | `ms` |
+| Platforms | macOS, iOS, iPadOS, tvOS |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
 <a id="playback.lifecycle.pause_on_stop"></a>
 
 ## `playback.lifecycle.pause_on_stop`
 
-Pauses playback when the lifecycle that the Kotlin SDK observes stops.
+Pauses playback when the lifecycle that the Kotlin SDK observes stops, unless `playback.background.enabled` is true.
 
 | Field | Value |
 |-------|-------|

@@ -1,5 +1,6 @@
 #include "umbra/source/buffered_reader.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -279,6 +280,55 @@ TEST_F(BufferedReaderTest, NonSeekableSourceReadsForwardAndRejectsRewinds) {
   EXPECT_EQ(ToVector(*ahead), Slice(content_, 100000, 100));
   const auto back = ReadAndWait(0, 100);
   EXPECT_EQ(back.status().code(), absl::StatusCode::kOutOfRange);
+}
+
+TEST_F(BufferedReaderTest, NonSeekableSourceSkipsForwardInChunks) {
+  Make(900000, false, true);
+  ASSERT_TRUE(ReadAndWait(0, 100).ok());
+  const auto ahead = ReadAndWait(700000, 100);
+  ASSERT_TRUE(ahead.ok());
+  EXPECT_EQ(ToVector(*ahead), Slice(content_, 700000, 100));
+  EXPECT_TRUE(std::ranges::all_of(
+      source_->Log(), [](const auto& read) { return read.size <= 16384U; }));
+  EXPECT_LE(reader_->BufferedBytes(), kMinReadAheadBytes + 16384U);
+}
+
+TEST_F(BufferedReaderTest, AHeldSkipCanBeReadAgain) {
+  Make(300000, false, false);
+  Run([&] { reader_->HoldForRewind(kRewindHoldBytes); });
+  ASSERT_TRUE(ReadAndWait(0, 100).ok());
+  const auto tail = ReadAndWait(290000, 10000);
+  ASSERT_TRUE(tail.ok());
+  EXPECT_EQ(ToVector(*tail), Slice(content_, 290000, 10000));
+  for (size_t offset = 100; offset < content_.size(); offset += 25000) {
+    const size_t size = std::min<size_t>(25000, content_.size() - offset);
+    const auto back = ReadAndWait(offset, size);
+    ASSERT_TRUE(back.ok()) << offset;
+    EXPECT_EQ(ToVector(*back), Slice(content_, offset, size)) << offset;
+  }
+  EXPECT_LE(reader_->BufferedBytes(), kMinReadAheadBytes);
+  EXPECT_EQ(ReadAndWait(0, 100).status().code(), absl::StatusCode::kOutOfRange);
+}
+
+TEST_F(BufferedReaderTest, AHoldEndsWhenItsBoundIsPassed) {
+  Make(900000, false, true);
+  Run([&] { reader_->HoldForRewind(200000); });
+  ASSERT_TRUE(ReadAndWait(0, 100).ok());
+  const auto ahead = ReadAndWait(700000, 100);
+  ASSERT_TRUE(ahead.ok());
+  EXPECT_EQ(ToVector(*ahead), Slice(content_, 700000, 100));
+  EXPECT_LE(reader_->BufferedBytes(), kMinReadAheadBytes + 16384U);
+  EXPECT_EQ(ReadAndWait(0, 100).status().code(), absl::StatusCode::kOutOfRange);
+}
+
+TEST_F(BufferedReaderTest, ASeekableSourceIgnoresAHold) {
+  Make(900000, true, true);
+  Run([&] { reader_->HoldForRewind(kRewindHoldBytes); });
+  ASSERT_TRUE(ReadAndWait(0, 100).ok());
+  ASSERT_TRUE(ReadAndWait(700000, 100).ok());
+  EXPECT_LE(reader_->BufferedBytes(), kMinReadAheadBytes + 16384U);
+  EXPECT_TRUE(std::ranges::any_of(
+      source_->Log(), [](const auto& read) { return read.offset == 700000U; }));
 }
 
 TEST_F(BufferedReaderTest, PropagatesAFailureOnce) {

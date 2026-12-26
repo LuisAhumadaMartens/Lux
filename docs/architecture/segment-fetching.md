@@ -30,7 +30,7 @@ was cancelled finds no request and is dropped.
 | State | Meaning |
 |-------|---------|
 | `kIdle` | Nothing queued: the buffer goal is reached, or the stream ended, or no track is selected |
-| `kLoadingIndex` | A deferred index (HLS media playlist, DASH `sidx`) is being fetched |
+| `kLoadingIndex` | A deferred index (HLS media playlist, DASH `sidx` or WebM `Cues`) is being fetched |
 | `kLoadingInit` | The oldest undelivered item is an initialisation segment |
 | `kLoadingMedia` | The oldest undelivered item is a media segment |
 | `kWaitingForAvailability` | A dynamic presentation has no segment past the frontier yet |
@@ -320,7 +320,8 @@ previously selected renditions.
 
 `umbra/pipeline/dash_index_resolver.h` exposes `CreateDashIndexResolver()`. It accepts DASH SegmentBase
 locations, not HLS playlists. The supplied bytes must be the complete requested range (or the complete resource when
-there is no range); a non-exact range must contain complete top-level boxes and exactly one `sidx`. Exact ranges
+there is no range). The index is either an ISO-BMFF `sidx` box or a WebM `Cues` element. For `sidx`, a non-exact range
+must contain complete top-level boxes and exactly one `sidx`. Exact ranges
 must contain only that box. Media byte offsets are relative to the actual end of the `sidx`. Period start and
 SegmentBase presentation-time offset are retained by the MPD parser and applied using their respective timescales.
 Hierarchical references, multiple indexes, unbounded boxes and sub-microsecond segments are rejected. Initialisation
@@ -331,6 +332,24 @@ initialisation and index ranges share a resource, the fetcher requests their uni
 the gap is at most 64 KiB and no larger than the sum of their lengths. It passes only the index bytes to the resolver.
 Larger gaps and other cases use separate requests to bound unnecessary transfers. A SegmentBase without an index
 range fetches the complete resource.
+
+### WebM indexes
+
+`Cues` positions are relative to the Segment, and the index does not say where the Segment starts, how long its ticks
+are or when it ends. A WebM representation therefore needs an index range and an `Initialization` range that starts at
+offset zero of the media resource. When the resolver reports through `IndexResolver::NeedsInitSection` that the index
+response needs the initialisation, and the two ranges were not requested together (typically because the `Cues` follow
+the clusters), the fetcher requests the initialisation range next and resolves the index from both responses. Either
+way the initialisation bytes go into the initialisation cache, so delivering the initialisation segment afterwards
+makes no further request.
+
+The resolver reads the Segment data offset and size from the Segment header, and `TimestampScale` and `Duration` from
+`Info`. Each distinct cued cluster starts one media segment, which runs to the next cued cluster, so clusters without a
+cue of their own stay in the preceding segment. A cue that repeats the cluster or the time of the one before it is
+merged into it. The last segment ends at the `Cues` element when that follows the clusters, and otherwise at the end of
+the Segment. Its duration ends at `Duration`. Cues that are empty, out of order or past the end of the Segment are
+rejected, as is an initialisation without a `Duration`. A file with an unknown Segment size is supported only when its
+`Cues` follow the clusters, and a WebM `SegmentBase` without an index range is unsupported.
 
 For a dynamic HLS presentation, `AdaptiveSource` refreshes each selected media playlist. The refresher parses and
 validates the response away from the control sequence, preserves the selected track identity, and publishes the

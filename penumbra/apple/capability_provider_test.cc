@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -329,6 +330,32 @@ TEST(AppleCapabilityProviderTest, AnswersAreCachedUntilInvalidated) {
   EXPECT_TRUE(Query(provider, request).supported);
   provider.Invalidate();
   EXPECT_FALSE(Query(provider, request).supported);
+  EXPECT_EQ(probe->session_probes, 2);
+}
+
+class InvalidatingProbe final : public FakeProbe {
+ public:
+  DecodeSessionKind ProbeDecodeSession(
+      const StreamInfo& stream) const override {
+    const DecodeSessionKind kind = FakeProbe::ProbeDecodeSession(stream);
+    if (on_probe) {
+      std::exchange(on_probe, {})();
+    }
+    return kind;
+  }
+
+  mutable std::function<void()> on_probe;
+};
+
+TEST(AppleCapabilityProviderTest,
+     AChangeDuringAProbeNeitherBlocksNorLeavesItsAnswerCached) {
+  auto probe = std::make_shared<InvalidatingProbe>();
+  AppleCapabilityProvider provider(probe);
+  probe->on_probe = [&provider] { provider.Invalidate(); };
+  const CapabilityRequest request = Video(CodecId::kH264, "avc1.640028");
+  EXPECT_TRUE(Query(provider, request).supported);
+  EXPECT_TRUE(Query(provider, request).supported);
+  EXPECT_TRUE(Query(provider, request).supported);
   EXPECT_EQ(probe->session_probes, 2);
 }
 

@@ -404,7 +404,7 @@ start to completion, so time to first byte is excluded.
   [8.15.0 changes (Secure Transport removed)](https://curl.se/ch/8.15.0.html),
   [SSL certificate verification (Apple SecTrust)](https://curl.se/docs/sslcerts.html),
   [install options (`--with-apple-sectrust`, since 8.17.0)](https://curl.se/docs/install.html),
-  [HTTP/3](https://curl.se/docs/http3.html) and
+  [HTTP/3](https://github.com/curl/curl/blob/master/docs/HTTP3.md) and
   [`Curl_retry_request`](https://github.com/curl/curl/blob/master/lib/transfer.c).
 - vcpkg at `9a5dfef5d1a0438a7d24856a85bd60f309d355e9`: curl
   [manifest](https://github.com/microsoft/vcpkg/blob/9a5dfef5d1a0438a7d24856a85bd60f309d355e9/ports/curl/vcpkg.json)

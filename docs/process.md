@@ -114,7 +114,8 @@ keeps only the newest push pending, and a separate group for every scheduled or 
 pull request starts the Apple macOS jobs only when it carries `full-ci` or changes an Apple-specific path
 (`.github/workflows/apple.yml`, `tools/apple/`, `penumbra/apple/`, `antumbra/generated/apple/`,
 `antumbra/generated/*.swift`, `docs/api/swift/`, `docs/architecture/apple-packaging.md`,
-`test/api_conformance/ad_timelines/` or the Apple classifier and result checker in `tools/ci/`).
+`test/api_conformance/ad_timelines/`, `test/penumbra_conformance/` or the Apple classifier and result checker
+in `tools/ci/`).
 Changes to shared engine paths (`umbra/`, `cmake/`, `penumbra/interface/`, `CMakeLists.txt`,
 `CMakePresets.json` and `vcpkg.json`) do not start them without the label, and adding `full-ci` does.
 Apple packages reports `apple-ok` on each pull request head, including documentation-only changes.
@@ -157,11 +158,13 @@ The Web MSE conformance workflow ([`web-conformance.yml`](../.github/workflows/w
 WebAssembly engine on macOS and plays the [MSE conformance streams](architecture/web-port.md#tests) in Chromium,
 Google Chrome, Microsoft Edge, Firefox, WebKit, and Safari. The macOS job also runs Safari on iPhone and iPad
 simulators, except when only the threaded parity failure drill is selected. The job logs browser versions and uploads
-Playwright traces or Safari WebDriver screenshots and player state when a stream fails. It runs on
-pushes to `main` that match the workflow's path filters, nightly at 03:41 UTC, and on manual dispatch. On a pull
-request that matches the path filters, the macOS job runs only with the `full-ci` label or when the pull request
-changes the workflow file, `test/fixtures/web/`, `tools/compatibility/parity.py` or the conformance and WebDriver
-scripts under `tools/site/scripts/`. A Linux job downloads the engine and plays the same streams in Chrome on an
+Playwright traces or Safari WebDriver screenshots and player state when a stream fails. When a Safari WebDriver session
+stops answering during a stream, the suite starts a new driver and session, logs a warning and plays that stream once
+more. A stream that fails while its session still answers is never repeated. It runs on pushes to `main` that match the
+workflow's path filters, nightly at 03:41 UTC, and on manual dispatch. On a pull request that matches the path filters,
+the macOS job runs only with the `full-ci` label or when the pull request changes the workflow file,
+`test/fixtures/web/`, `tools/compatibility/parity.py` or the conformance and WebDriver scripts under
+`tools/site/scripts/`. A Linux job downloads the engine and plays the same streams in Chrome on an
 Android emulator. On pull requests, the Android job also requires the `full-ci` label.
 
 The Web ad matrix workflow ([`ad-matrix.yml`](../.github/workflows/ad-matrix.yml)) builds the WebAssembly engine on
@@ -190,7 +193,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 | **Check C++ lint and feature policy** | Builds `debug` with pinned Linux Clang, runs clang-tidy over every owned translation unit with `WarningsAsErrors: '*'`, and enforces the ADR-0013 feature policy. |
 | **Build the C++ API reference** | Installs the pinned Doxygen 1.18.0 (checksum-verified download), proves with fixtures that undocumented and stale symbols fail, builds the reference from the installed headers and the `docs/api/cpp/` sidecars with every warning fatal, and uploads the HTML as the `cpp-api-reference` artefact. See [C++ API reference](../CONTRIBUTING.md#c-api-reference). |
 | **Check compiled shaders** | When a change touches the desktop HLSL sources or their generated outputs, `tools/shaders/` or the `sdl3-shadercross` port, configures `debug` on Linux, runs `shader_outputs_match_sources` alone and uploads the `shaders-regenerated` artefact. It runs with or without `full-ci`. |
-| **Check AI attribution** | On pull requests, fails when a commit has an assistant author or committer identity, a `Co-Authored-By` trailer naming one, or an attribution footer, or when the pull request title or description carries a footer such as "Generated with Claude Code" or a robot emoji ([`tools/ci/check_ai_attribution.py`](../tools/ci/check_ai_attribution.py)). It reads the pull request text from the event, so after editing a description add a label or push a commit to re-run it. Always contributes to `ci-ok`. |
+| **Check AI attribution** | On pull requests, fails when a commit has an assistant author or committer identity, a `Co-Authored-By` trailer naming one, or an attribution footer, or when the pull request title or description carries a footer such as "Generated with Claude Code" or a robot emoji ([`tools/ci/check_ai_attribution.py`](../tools/ci/check_ai_attribution.py)). It reads the pull request text from the event, so after editing a description add a label or push a commit to re-run it. The same job rejects an added line that spells the repository `LuisAhumadaMartens/Lux` with a lower-case `l` ([`tools/ci/check_repository_casing.py`](../tools/ci/check_repository_casing.py)); lines already on the base branch are not read. Always contributes to `ci-ok`. |
 | **Validate settings** | Runs the stdlib-only TOML validator, base-revision compatibility checks, validator unit tests and deterministic parser fuzz smoke; always contributes to `ci-ok`. See [`settings/README.md`](../settings/README.md#validation). |
 | **Validate compatibility matrix** | Validates the matrix data, tier rules and evidence for supported cells, runs generator regression tests and checks the generated documentation and release-testing input for drift. See [`tools/compatibility/`](../tools/compatibility/). |
 | **Validate conformance manifest** | Validates the conformance manifest with the stdlib-only checker, rejects a stale attribution page, runs the parser and fetcher unit tests (local HTTP fixture, PyYAML parity required) and generates and verifies the synthetic clips offline; always contributes to `ci-ok`. See [`test/conformance/README.md`](../test/conformance/README.md#continuous-integration). |
@@ -266,8 +269,9 @@ right after the first configure, so a later test failure does not discard a cold
 
 **Closed pull requests.** The [cancel workflow](../.github/workflows/cancel-closed-pr.yml) runs when a pull request
 is merged or closed. It checks out `tools/ci/cancel_runs.py` from the base commit and cancels every queued or running
-`pull_request` run for the head commit, so merged branches stop competing with `main` for runners. Its job
-never runs code from the pull request. The same script backs the scheduled duplicate check, which runs only on the
+`pull_request` run for the head commit that was created no later than the close, so merged branches stop competing
+with `main` for runners, while a late job leaves the runs of a reopened pull request alone. Its job never runs code from
+the pull request. The same script backs the scheduled duplicate check, which runs only on the
 schedule. These jobs are the only ones with `actions: write`, and `test_security_automation.py` lists them as trusted.
 
 **Other rules.** Default token permissions are `contents: read`, checkouts do not persist credentials, superseded

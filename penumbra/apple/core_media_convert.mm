@@ -250,6 +250,8 @@ absl::StatusOr<AudioRecord> AudioRecordFor(CodecId codec) {
   switch (codec) {
     case CodecId::kAac:
       return AudioRecord{.format_id = kAudioFormatMPEG4AAC, .frames_per_packet = 1024};
+    case CodecId::kMp3:
+      return AudioRecord{.format_id = kAudioFormatMPEGLayer3, .frames_per_packet = 1152};
     case CodecId::kAc3:
       return AudioRecord{.format_id = kAudioFormatAC3, .frames_per_packet = 1536};
     case CodecId::kEac3:
@@ -258,6 +260,14 @@ absl::StatusOr<AudioRecord> AudioRecordFor(CodecId codec) {
       return absl::UnimplementedError(absl::StrCat(
           "The sample-buffer audio path has no format description for ", CodecName(codec)));
   }
+}
+
+constexpr int32_t kLowestMpeg1SampleRate = 32000;
+
+UInt32 FramesPerPacket(const AudioRecord& record, int32_t sample_rate) {
+  const bool halved =
+      record.format_id == kAudioFormatMPEGLayer3 && sample_rate < kLowestMpeg1SampleRate;
+  return halved ? record.frames_per_packet / 2 : record.frames_per_packet;
 }
 
 AudioChannelLayoutTag ChannelLayoutTagFor(int32_t channels) {
@@ -507,7 +517,7 @@ absl::StatusOr<AudioFormatDescription> CreateAudioFormatDescription(const Stream
       .mFormatID = record->format_id,
       .mFormatFlags = 0,
       .mBytesPerPacket = 0,
-      .mFramesPerPacket = record->frames_per_packet,
+      .mFramesPerPacket = FramesPerPacket(*record, audio->sample_rate),
       .mBytesPerFrame = 0,
       .mChannelsPerFrame = static_cast<UInt32>(audio->channel_count),
       .mBitsPerChannel = 0,

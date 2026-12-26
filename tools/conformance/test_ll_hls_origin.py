@@ -95,6 +95,53 @@ class LinkTest(unittest.TestCase):
         self.assertAlmostEqual(clock.now - started, 0.01)
 
 
+class LateEvent:
+    def __init__(self, origin, overshoots):
+        self.origin = origin
+        self.overshoots = list(overshoots)
+        self.now = 0.0
+        self.published_at = []
+
+    def time(self):
+        return self.now
+
+    def wait(self, timeout):
+        while len(self.published_at) < self.origin.published:
+            self.published_at.append(self.now)
+        if not self.overshoots:
+            return True
+        self.now += timeout + self.overshoots.pop(0)
+        return False
+
+    def set(self):
+        self.overshoots.clear()
+
+
+class PacerTest(unittest.TestCase):
+    def published_at(self, overshoots):
+        with make_origin() as origin:
+            event = LateEvent(origin, overshoots)
+            origin.closing = event
+            origin._pace(0.5, event.time)
+        return event.published_at
+
+    def assert_times(self, actual, expected):
+        self.assertEqual(len(actual), len(expected))
+        for at, due in zip(actual, expected):
+            self.assertAlmostEqual(at, due)
+
+    def test_publishes_a_part_every_interval(self):
+        self.assert_times(self.published_at([0.0] * 4), [0.5, 1.0, 1.5, 2.0])
+
+    def test_late_wakeups_do_not_delay_later_parts(self):
+        self.assert_times(self.published_at([0.07] * 4),
+                          [0.57, 1.07, 1.57, 2.07])
+
+    def test_catches_up_on_every_part_a_long_stall_made_due(self):
+        self.assert_times(self.published_at([1.2, 0.0, 0.0, 0.0]),
+                          [1.7, 1.7, 1.7, 2.0])
+
+
 class PlaylistTest(unittest.TestCase):
     def test_lists_published_parts_and_a_preload_hint(self):
         with make_origin() as origin:

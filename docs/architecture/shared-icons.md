@@ -24,6 +24,10 @@ The [Apple packaging workflow](apple-packaging.md) builds a separate icon bundle
 Apple UI renderers are future work and do not yet consume these assets. Android resource compilation remains
 separate from those renderers. The source paths are Lux-owned; no third-party icon licence is required.
 
+The `web_only` list in the same file holds drawings for controls that only the web element has, such as its
+statistics button. They reach `web/generated/icons/` and its token map, not the other platforms, the icon sheet or the
+set a theme can replace.
+
 `python3 tools/icons/generate.py --check` detects missing, changed and unexpected generated files. The icon tests
 compare platform paths and token maps to the source, compare the icon sheet against
 the reviewed golden image. `tools/icons/check_literals.py` checks renderer code for literal vector paths outside

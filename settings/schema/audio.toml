@@ -126,21 +126,33 @@ key = "audio.resume_after_interruption"
 type = "boolean"
 default = true
 unit = ""
-platforms = ["ios", "ipados", "tvos"]
+platforms = ["android", "google_tv", "ios", "ipados", "tvos"]
 audience = "end_user"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Resumes playback when an audio session interruption ends and the system passes `shouldResume`. Playback that the user paused during the interruption stays paused. The default is true."
+description = "Resumes playback when an interruption ends: an Apple audio session interruption for which the system passes `shouldResume`, or a transient loss of Android audio focus. Playback that the user paused during the interruption stays paused. The default is true."
 
 [[settings]]
 key = "audio.pause_on_route_loss"
 type = "boolean"
 default = true
 unit = ""
-platforms = ["ios", "ipados", "tvos"]
+platforms = ["android", "google_tv", "ios", "ipados", "tvos"]
 audience = "end_user"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
 description = "Pauses playback when the audio route loses its previous output device, for example when headphones are unplugged. The default is true."
+
+[[settings]]
+key = "audio.focus.enabled"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["android", "google_tv"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Requests Android audio focus while audible media plays, pauses when another application takes it and lets the system duck for short sounds. When false, the host application owns audio focus."

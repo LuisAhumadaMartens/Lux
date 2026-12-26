@@ -106,6 +106,28 @@
       }
     },
     {
+      "name": "apple-ios-simulator-tests",
+      "inherits": "apple-ios-simulator-arm64",
+      "cacheVariables": {
+        "LUX_BUILD_TESTS": true,
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_MACOSX_BUNDLE": false,
+        "CMAKE_CROSSCOMPILING_EMULATOR": "xcrun;simctl;spawn;booted",
+        "CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+      }
+    },
+    {
+      "name": "apple-tvos-simulator-tests",
+      "inherits": "apple-tvos-simulator-arm64",
+      "cacheVariables": {
+        "LUX_BUILD_TESTS": true,
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_MACOSX_BUNDLE": false,
+        "CMAKE_CROSSCOMPILING_EMULATOR": "xcrun;simctl;spawn;booted",
+        "CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+      }
+    },
+    {
       "name": "apple-xcframework",
       "displayName": "Apple XCFramework",
       "inherits": "desktop",
@@ -278,6 +300,16 @@
     { "name": "wasm-release", "configurePreset": "wasm-release" },
     { "name": "wasm-threaded", "configurePreset": "wasm-threaded" },
     {
+      "name": "apple-ios-simulator-tests",
+      "configurePreset": "apple-ios-simulator-tests",
+      "targets": ["penumbra_apple_tests"]
+    },
+    {
+      "name": "apple-tvos-simulator-tests",
+      "configurePreset": "apple-tvos-simulator-tests",
+      "targets": ["penumbra_apple_tests"]
+    },
+    {
       "name": "apple-ios-arm64",
       "configurePreset": "apple-ios-arm64",
       "targets": ["umbra_c_api"]
@@ -377,6 +409,20 @@
       "configurePreset": "apple-xcframework",
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error" }
+    },
+    {
+      "name": "apple-ios-simulator-tests",
+      "configurePreset": "apple-ios-simulator-tests",
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error", "jobs": 3, "timeout": 300 },
+      "filter": { "include": { "name": "^penumbra_apple" } }
+    },
+    {
+      "name": "apple-tvos-simulator-tests",
+      "configurePreset": "apple-tvos-simulator-tests",
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error", "jobs": 3, "timeout": 300 },
+      "filter": { "include": { "name": "^penumbra_apple" } }
     }
   ],
   "workflowPresets": [

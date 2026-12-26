@@ -55,6 +55,11 @@ function createResources(gl) {
 
 export const videoFits = Object.freeze(["contain", "cover", "stretch"]);
 
+const FRAME_EVENT = "luxframedrawn";
+const FRAMES_ATTRIBUTE = "data-lux-frames";
+const BACKDROP_ATTRIBUTE = "data-lux-backdrop";
+const BACKDROP_EVENT = "luxbackdropchange";
+
 function place(width, height, displayWidth, displayHeight, mode) {
   if (mode === "stretch") return { x: 0, y: 0, width, height };
   const choose = mode === "cover" ? Math.max : Math.min;
@@ -100,6 +105,7 @@ export class CanvasPresenter {
   #lastTimestamp = null;
   #intervals = [];
   #fit = "contain";
+  #placed = null;
   #fill = Object.freeze({ red: 0, green: 0, blue: 0, alpha: 255 });
 
   constructor({
@@ -122,7 +128,7 @@ export class CanvasPresenter {
 
   start() {
     if (this.#running || !this.#requestFrame || !this.#cancelFrame) return false;
-    this.#gl = this.#canvas.getContext("webgl2", { alpha: false });
+    this.#gl = this.#canvas.getContext("webgl2", { alpha: true });
     if (this.#gl) {
       if (!this.#gl.isContextLost()) {
         this.#resources = createResources(this.#gl);
@@ -130,8 +136,9 @@ export class CanvasPresenter {
       }
       this.#canvas.addEventListener("webglcontextlost", this.#loseContext);
       this.#canvas.addEventListener("webglcontextrestored", this.#restoreContext);
+      this.#canvas.addEventListener(BACKDROP_EVENT, this.#repaint);
     } else {
-      this.#context2d = this.#canvas.getContext("2d", { alpha: false });
+      this.#context2d = this.#canvas.getContext("2d", { alpha: true });
       if (!this.#context2d) return false;
     }
     if (this.#video) {
@@ -164,6 +171,7 @@ export class CanvasPresenter {
     if (this.#gl) {
       this.#canvas.removeEventListener("webglcontextlost", this.#loseContext);
       this.#canvas.removeEventListener("webglcontextrestored", this.#restoreContext);
+      this.#canvas.removeEventListener(BACKDROP_EVENT, this.#repaint);
       if (this.#resources) {
         this.#gl.deleteTexture(this.#resources.texture);
         this.#gl.deleteProgram(this.#resources.program);
@@ -172,6 +180,7 @@ export class CanvasPresenter {
     this.#resources = null;
     this.#context2d = null;
     this.#gl = null;
+    this.#placed = null;
     if (this.#previousVisibility !== null) {
       this.#canvas.hidden = this.#previousVisibility.canvas;
       this.#video.hidden = this.#previousVisibility.video;
@@ -227,14 +236,16 @@ export class CanvasPresenter {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
         if (gl.getError() !== gl.NO_ERROR) return false;
         const fitted = place(bufferWidth, bufferHeight, displayWidth, displayHeight, this.#fit);
-        this.clear();
-        gl.viewport(fitted.x, bufferHeight - fitted.y - fitted.height, fitted.width, fitted.height);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-        return gl.getError() === gl.NO_ERROR;
+        this.#placed = [fitted.x, bufferHeight - fitted.y - fitted.height, fitted.width, fitted.height];
+        this.#paint();
+        if (gl.getError() !== gl.NO_ERROR) return false;
+        this.#announce(frame, displayWidth, displayHeight);
+        return true;
       }
       const fitted = place(width, height, displayWidth, displayHeight, this.#fit);
-      this.clear();
+      this.#erase();
       this.#context2d.drawImage(frame, fitted.x, fitted.y, fitted.width, fitted.height);
+      this.#announce(frame, displayWidth, displayHeight);
       return true;
     } catch {
       return false;
@@ -243,19 +254,40 @@ export class CanvasPresenter {
 
   clear() {
     if (!this.#running) return;
+    this.#placed = null;
+    this.#erase();
+  }
+
+  #paint() {
+    this.#erase();
+    this.#gl.viewport(...this.#placed);
+    this.#gl.drawArrays(this.#gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  #erase() {
+    const backdrop = this.#canvas.hasAttribute?.(BACKDROP_ATTRIBUTE) === true;
+    const { red, green, blue, alpha } = this.#fill;
     if (this.#gl) {
       if (!this.#gl.isContextLost()) {
-        const { red, green, blue, alpha } = this.#fill;
-        const opacity = alpha / 255;
-        this.#gl.clearColor(red / 255 * opacity, green / 255 * opacity, blue / 255 * opacity, opacity);
+        const opacity = backdrop ? 0 : alpha / 255;
+        this.#gl.clearColor(red / 255 * opacity, green / 255 * opacity, blue / 255 * opacity, backdrop ? 0 : 1);
         this.#gl.clear(this.#gl.COLOR_BUFFER_BIT);
       }
-    } else {
-      const { red, green, blue, alpha } = this.#fill;
-      this.#context2d.fillStyle = `rgba(${red}, ${green}, ${blue}, ${alpha / 255})`;
-      this.#context2d.clearRect(0, 0, this.#canvas.width, this.#canvas.height);
+      return;
+    }
+    this.#context2d.clearRect(0, 0, this.#canvas.width, this.#canvas.height);
+    if (backdrop) return;
+    if (alpha < 255) {
+      this.#context2d.fillStyle = "rgb(0, 0, 0)";
       this.#context2d.fillRect(0, 0, this.#canvas.width, this.#canvas.height);
     }
+    this.#context2d.fillStyle = `rgba(${red}, ${green}, ${blue}, ${alpha / 255})`;
+    this.#context2d.fillRect(0, 0, this.#canvas.width, this.#canvas.height);
+  }
+
+  #announce(frame, displayWidth, displayHeight) {
+    if (this.#canvas.hasAttribute?.(FRAMES_ATTRIBUTE) !== true) return;
+    this.#canvas.dispatchEvent(new CustomEvent(FRAME_EVENT, { detail: { frame, displayWidth, displayHeight } }));
   }
 
   #syncBackingStore() {
@@ -276,9 +308,17 @@ export class CanvasPresenter {
     this.#onTick(timestamp, median(this.#intervals));
   };
 
+  #repaint = () => {
+    if (!this.#running || !this.#placed || !this.#resources || this.#gl.isContextLost()) return;
+    this.#gl.useProgram(this.#resources.program);
+    this.#gl.bindTexture(this.#gl.TEXTURE_2D, this.#resources.texture);
+    this.#paint();
+  };
+
   #loseContext = (event) => {
     event.preventDefault();
     this.#resources = null;
+    this.#placed = null;
   };
 
   #restoreContext = () => {

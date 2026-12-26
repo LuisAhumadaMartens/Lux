@@ -217,6 +217,68 @@ TEST_F(AudioRingTest, ClearDiscardsBufferedAudioAndStartsANewSegment) {
   EXPECT_EQ(ring.LatestRead().media_time, MediaTime::FromSeconds(9));
 }
 
+TEST_F(AudioRingTest, AFlushOrdersAFinishedReadBeforeTheReuseOfItsSlots) {
+  constexpr size_t kCapacity = 256;
+  AudioRing ring = MakeRing(kCapacity);
+  ASSERT_EQ(ring.Push(Ramp(kCapacity), MediaTime::Zero(), kPerFrame),
+            kCapacity);
+  std::atomic<bool> read{false};
+  std::thread reader([&] {
+    ReadFrames(ring, kCapacity);
+    read.store(true, std::memory_order_relaxed);
+  });
+  while (!read.load(std::memory_order_relaxed)) {
+    std::this_thread::yield();
+  }
+  ring.Clear();
+  EXPECT_EQ(ring.Push(Ramp(kCapacity, 1000.0F), MediaTime::Zero(), kPerFrame),
+            kCapacity);
+  reader.join();
+  EXPECT_EQ(ReadFrames(ring, kCapacity), Ramp(kCapacity, 1000.0F));
+}
+
+TEST_F(AudioRingTest, AFlushDuringAReadNeverHandsOverReusedSlots) {
+  constexpr size_t kBlockFrames = 256;
+  constexpr size_t kBlockSamples = kBlockFrames * kChannels;
+  constexpr int kFlushes = 2000;
+  AudioRing ring = MakeRing(kBlockFrames);
+  std::atomic<bool> done{false};
+  std::atomic<bool> failed{false};
+  std::thread reader([&] {
+    std::vector<float> samples(kBlockSamples);
+    std::vector<uint8_t> bytes(kBlockSamples * sizeof(float));
+    float last = 0.0F;
+    while (!done.load(std::memory_order_relaxed)) {
+      const size_t read = ring.Read(bytes);
+      std::memcpy(samples.data(), bytes.data(), read);
+      for (size_t index = 0; index < read / sizeof(float); ++index) {
+        const bool follows =
+            index == 0 ? samples[index] > last : samples[index] == last + 1.0F;
+        if (!follows) {
+          failed = true;
+        }
+        last = samples[index];
+      }
+      if (read == 0) {
+        std::this_thread::yield();
+      }
+    }
+  });
+  while (ring.ReadCalls() == 0) {
+    std::this_thread::yield();
+  }
+  float next = 1.0F;
+  for (int flush = 0; flush < kFlushes; ++flush) {
+    ring.Clear();
+    EXPECT_EQ(ring.Push(Ramp(kBlockFrames, next), MediaTime::Zero(), kPerFrame),
+              kBlockFrames);
+    next += static_cast<float>(kBlockSamples);
+  }
+  done = true;
+  reader.join();
+  EXPECT_FALSE(failed.load());
+}
+
 TEST_F(AudioRingTest, DropsAndCountsAudioThatDoesNotFit) {
   AudioRing ring = MakeRing(100);
   EXPECT_EQ(ring.Push(Ramp(80), MediaTime::Zero(), 20.0), 80U);

@@ -31,6 +31,10 @@
   <main>
     <section class="stage" aria-label="Player">
       <lux-player id="player" controls></lux-player>
+      <p class="theme-picker">
+        <label for="theme-select">Theme</label>
+        <select id="theme-select"></select>
+      </p>
       <p id="engine-status" role="status" data-state="loading">Loading the playback engine…</p>
       <p id="message" role="alert" hidden></p>
     </section>

@@ -5,9 +5,9 @@ import os
 
 UNIX = [
     {"id": triplet, "triplet": triplet, "host": "arm64-osx", "runner": "macos-26",
-     "features": ""}
-    for triplet in ("arm64-ios-lux", "arm64-ios-simulator-lux", "arm64-tvos-lux",
-                    "arm64-tvos-simulator-lux")
+     "features": features}
+    for triplet, features in (("arm64-ios-lux", ""), ("arm64-ios-simulator-lux", "tests"),
+                              ("arm64-tvos-lux", ""), ("arm64-tvos-simulator-lux", "tests"))
 ] + [
     {"id": "x64-linux", "triplet": "x64-linux", "host": "x64-linux",
      "runner": "ubuntu-26.04", "features": "desktop tests"},

@@ -41,6 +41,22 @@ lux-player {
   background: var(--lux-color-neutral-950);
 }
 
+.theme-picker {
+  display: flex;
+  align-items: center;
+  gap: var(--lux-spacing-small);
+}
+
+.theme-picker select {
+  min-height: var(--lux-target-minimum);
+  padding: 0 var(--lux-spacing-small);
+  border: 1px solid var(--lux-color-border-subtle);
+  border-radius: var(--lux-radius-medium);
+  background: var(--lux-color-surface-elevated);
+  color: inherit;
+  font: inherit;
+}
+
 .row {
   display: flex;
   flex-wrap: wrap;

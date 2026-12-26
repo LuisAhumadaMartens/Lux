@@ -130,6 +130,61 @@ TEST(RecoveryLadderTest, RefreshDoesNotReplaceCloneWithPrimaryTrack) {
   EXPECT_EQ(target.tracks.back(), clone);
 }
 
+TEST(RecoveryLadderTest, ChangedSourcesReplaceTheRememberedBaseUrls) {
+  class RecordingTarget final : public RecoveryTarget {
+   public:
+    absl::Status SelectTrack([[maybe_unused]] StreamKind kind,
+                             StreamSelection selection,
+                             [[maybe_unused]] SwitchMode mode) override {
+      base_urls.push_back(std::move(selection.base_url));
+      return absl::OkStatus();
+    }
+    void Retry([[maybe_unused]] StreamKind kind) override {}
+    void Resync([[maybe_unused]] StreamKind kind) override {}
+    void ClearTrack([[maybe_unused]] StreamKind kind) override {}
+    std::vector<std::string> base_urls;
+  };
+
+  RecoveryFixture fixture;
+  const auto track = HostTrack("v1", "a");
+  fixture.redundancy->sources["v1"] = {
+      Source("a/", track, "https://one.test/a/"),
+      Source("b/", track, "https://one.test/b/")};
+  fixture.Create(RecoveryConfig{});
+  RecordingTarget target;
+  fixture.Run([&] {
+    fixture.ladder->SetTarget(&target);
+    StreamSelection selection;
+    selection.track = track;
+    selection.base_url = "https://one.test/a/";
+    ASSERT_TRUE(fixture.ladder
+                    ->SelectTrack(StreamKind::kVideo, selection,
+                                  SwitchMode::kAfterInFlight)
+                    .ok());
+    fixture.redundancy->sources["v1"] = {
+        Source("a/", track, "https://two.test/a/"),
+        Source("b/", track, "https://two.test/b/")};
+    fixture.ladder->OnSourcesChanged();
+    EXPECT_EQ(fixture.ladder->CurrentPathway(StreamKind::kVideo), "a/");
+    ASSERT_TRUE(fixture.ladder->OnPlaylistFailover(StreamKind::kVideo));
+
+    fixture.redundancy->sources["v1"] = {
+        Source("c/", track, "https://three.test/c/"),
+        Source("d/", track, "https://three.test/d/")};
+    fixture.ladder->OnSourcesChanged();
+    EXPECT_EQ(fixture.ladder->CurrentPathway(StreamKind::kVideo), "c/");
+
+    fixture.redundancy->sources["v1"] = {};
+    fixture.ladder->OnSourcesChanged();
+    EXPECT_EQ(fixture.ladder->CurrentPathway(StreamKind::kVideo), "c/");
+    ASSERT_TRUE(fixture.ladder->OnPlaylistFailover(StreamKind::kVideo));
+    fixture.ladder->SetTarget(fixture.target.get());
+  });
+  EXPECT_THAT(target.base_urls,
+              ElementsAre("https://one.test/a/", "https://two.test/b/",
+                          "https://three.test/d/"));
+}
+
 TEST(RecoveryLadderTest, FailoverAndRefreshKeepThePeriodEnd) {
   class RecordingTarget final : public RecoveryTarget {
    public:

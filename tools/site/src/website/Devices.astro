@@ -1,0 +1,74 @@
+---
+import { translator } from "./languages.mjs";
+const { lang } = Astro.props;
+const t = translator(lang);
+---
+<div class="showroom">
+  <svg class="set" viewBox="0 0 820 505" role="img" aria-label={t("Television showing Blue hour full screen with large playback controls")}>
+      <path d="M117 444 56 496h33l75-52m538 0 62 52h-33l-75-52" fill="#11192b" stroke="#596477" stroke-width="2"/>
+      <rect x="3" y="3" width="814" height="466" rx="8" fill="#080c17" stroke="#74819d" stroke-width="2"/>
+      <svg x="10" y="10" width="800" height="450" viewBox="0 0 1200 675" overflow="hidden"><use href="#scene"/></svg>
+      <defs>
+        <linearGradient id="fade" x2="0%" y2="100%"><stop stop-color="#020618" stop-opacity="0"/><stop offset="1" stop-color="#020618" stop-opacity=".97"/></linearGradient>
+      </defs>
+      <path fill="url(#fade)" d="M10 254H810V460H10Z"/>
+      <g fill="white">
+        <text x="47" y="347" font-size="40" font-weight="650" letter-spacing="-1.4">{t("Blue Hour")}</text>
+        <rect x="49" y="372" width="510" height="5" rx="2.5" opacity=".35"/>
+        <rect x="49" y="372" width="185" height="5" rx="2.5" fill="#56baff"/><circle cx="234" cy="374" r="7"/>
+        <path d="M50 398l21 13-21 13Z"/><text x="87" y="417" font-size="15">01:12　 /　03:18</text>
+        <g transform="translate(-212 0)"><g fill="none" stroke="white" stroke-width="2"><rect x="686" y="401" width="30" height="20" rx="4"/><circle cx="757" cy="411" r="10"/><circle cx="757" cy="411" r="3"/></g>
+        <text x="691" y="415" font-size="12" font-weight="600">CC</text></g>
+      </g>
+    </svg>
+  <svg class="journal" viewBox="0 0 760 464" role="img" aria-label={t("Laptop with the film embedded in a travel journal article")}>
+      <defs>
+        <linearGradient id="aluminium"><stop stop-color="#737f93"/><stop offset=".06" stop-color="#dbe2eb"/><stop offset=".5" stop-color="#8593a5"/><stop offset=".94" stop-color="#dbe2eb"/><stop offset="1" stop-color="#687282"/></linearGradient>
+      </defs>
+      <rect x="43" y="2" width="674" height="445" rx="19" stroke="#7d899e" stroke-width="3" fill="#090e19"/>
+      <rect x="55" y="16" width="650" height="420" rx="6" fill="#faf9f5"/>
+      <path d="M55 39h650M83 85h594" stroke="#ced3d8"/>
+      <g fill="#a8afb9"><circle cx="68" cy="28" r="3"/><circle cx="79" cy="28" r="3"/><circle cx="90" cy="28" r="3"/></g>
+      <rect x="261" y="22" height="12" width="238" rx="4" fill="#e7e9ec"/>
+      <text x="380" y="31" text-anchor="middle" font-size="8" fill="#535b67">fieldnotes.example</text>
+      <g fill="#162935">
+        <text x="85" y="70" font-family="Georgia,serif" font-size="22" font-style="italic" font-weight="bold">Fieldnotes</text>
+        <text x="674" y="67" text-anchor="end" font-size="10" letter-spacing="1.2">{t("Stories　　 Films　　 About")}</text>
+        <text x="380" y="136" font-family="Georgia,serif" font-size="34" text-anchor="middle">{t("A lake at blue hour")}</text>
+        <text x="380" y="161" text-anchor="middle" font-family="Georgia,serif" font-size="13">{t("We reached the water just as the sun slipped behind the ridge.")}</text>
+      </g>
+      <svg x="180" y="193" width="400" height="225" viewBox="0 0 1200 675" overflow="hidden"><use href="#scene"/></svg>
+      <circle cx="380" cy="306" r="22" fill="#061431" fill-opacity=".58" stroke="#fff" stroke-opacity=".6"/>
+      <path d="M374 296l16 10-16 10Z" fill="white"/>
+      <rect x="192" y="402" width="376" height="3" fill="#fff" opacity=".4"/><rect x="192" y="402" width="137" height="3" fill="#56baff"/>
+      <path fill="url(#aluminium)" d="M2 440H758v7q-8 14-42 14H44q-34 0-42-14Z"/>
+      <path fill="#4a5567" d="M320 440h120l-7 7H327Z"/>
+    </svg>
+  <svg class="watch" viewBox="0 0 282 564" role="img" aria-label={t("Phone showing a video watch page with a channel and suggested films")}>
+      <rect x="3" y="3" width="276" height="558" rx="38" fill="#060a10" stroke="#8691a7" stroke-width="3"/>
+      <rect x="10" y="10" width="262" height="544" rx="32" fill="#14161d"/>
+      <rect x="103" y="17" width="76" height="18" rx="9" fill="black"/>
+      <g fill="#fafbff">
+        <text x="32" y="32" font-size="11" font-weight="600">9:41</text>
+        <path d="M217 31v-4h3v4zm5 0v-7h3v7zm5 0v-10h3v10z"/><rect x="235" y="23" width="15" height="8" rx="2"/>
+        <svg x="10" y="48" width="262" height="147.375" viewBox="0 0 1200 675" overflow="hidden"><use href="#scene"/></svg>
+        <path d="M10 195H272" stroke="#44556a" stroke-width="3"/><path d="M10 195H105" stroke="#52adff" stroke-width="3"/><circle cx="105" cy="195" r="4" fill="#52adff"/>
+        <text x="24" y="224" font-size="17" font-weight="650">{t("Blue hour in the Alps")}</text>
+        <text x="24" y="242" font-size="10" fill="#a5b0be">{t("Field films　·　03:18")}</text>
+        <circle cx="39" cy="272" r="15" fill="#3953af"/><path d="M27 278l9-13 6 8 4-5 6 10Z"/>
+        <text x="63" y="276" font-size="13" font-weight="600">Fieldnotes</text>
+        <rect x="189" y="260" width="67" height="25" rx="12.5"/><text x="222" y="276" text-anchor="middle" fill="#121926" font-size="11" font-weight="600">{t("Follow")}</text>
+        <path d="M24 301H258" stroke="#303945"/>
+        <text x="24" y="328" font-size="14" font-weight="600">{t("Up next")}</text>
+        {["Along the ridge","The last light","A path through pines"].map((name,i)=>
+          <g transform={`translate(24 ${342+i*65})`}>
+            <svg width="92" height="52" viewBox={["110 92 600 340","560 101 600 340","0 299 640 360"][i]} overflow="hidden"><use href="#scene"/></svg>
+            <rect width="92" height="52" fill={["#1c97ad","#ff7b33","#301576"][i]} opacity=".27"/>
+            <text x="102" y="20" font-size="11" font-weight="600">{t(name)}</text>
+            <text x="102" y="38" font-size="10" fill="#a5b0be">Fieldnotes</text>
+          </g>
+        )}
+        <rect x="94" y="540" width="94" height="4" rx="2"/>
+      </g>
+    </svg>
+</div>

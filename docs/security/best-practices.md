@@ -63,7 +63,7 @@ Evidence links use the `main` branch of
 | `build_floss_tools` | Met | The Linux desktop and WebAssembly builds need only GCC or Clang, CMake, Ninja and Emscripten, all of which are FLOSS. The Apple slices need Xcode, which the criterion does not require for the other platforms. |
 | `test` | Met | GoogleTest suites run through CTest, and [the testing guide](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/testing.md) documents how to run them. `repo/docs/testing.md`, `repo/CONTRIBUTING.md`. |
 | `test_invocation` | Met | `ctest --preset debug`. |
-| `test_most` | Unmet | Coverage is not measured yet. [#1496](https://github.com/LuisAhumadaMartens/Lux/issues/1496) publishes C++ and web coverage to Codecov. |
+| `test_most` | Met | CI measures C++ coverage on Linux and coverage of the web modules, and publishes both to Codecov. The [run of 22 December 2026](https://github.com/LuisAhumadaMartens/Lux/actions/runs/51088749357) covered 80.4% of C++ branches and 90.7% of C++ lines. The web suites that run on Node alone covered 90.5% of branches and 81.6% of lines. `repo/docs/testing.md`. |
 | `test_continuous_integration` | Met | Every pull request runs the test suites in `ci.yml`, and `ci-ok` must pass before a merge. `repo/.github/workflows/ci.yml`. |
 | `test_policy` | Met | CONTRIBUTING.md requires unit tests for every change, conformance or golden tests for media behaviour and fuzz targets for parsers. `repo/CONTRIBUTING.md`, `repo/docs/testing.md`. |
 | `tests_are_added` | Met | Recent feature pull requests add tests with their code, for example [#1493](https://github.com/LuisAhumadaMartens/Lux/pull/1493) and [#1494](https://github.com/LuisAhumadaMartens/Lux/pull/1494). |
@@ -109,10 +109,11 @@ Evidence links use the `main` branch of
 ## Entering the answers
 
 The entries marked **Maintainer** need the maintainer's own statement of knowledge, so they stay "?" on the site
-until the maintainer confirms them. The MUST criterion `release_notes` depends on the 1.0.0 release. The SHOULD and
-SUGGESTED criteria `test_most` and `version_tags` each have an open follow-up.
+until the maintainer confirms them. The MUST criterion `release_notes` depends on the 1.0.0 release. The SUGGESTED
+criterion `version_tags` has an open follow-up.
 
 As of 21 December 2026, the public registration is 96% complete and still lists `crypto_call` as Unmet. The badge
-owner can update that answer using the evidence from [#1506](https://github.com/LuisAhumadaMartens/Lux/issues/1506).
-The badge owner also needs to set the registered repository URL to GitHub's canonical
-`https://github.com/LuisAhumadaMartens/Lux` and verify that the next Scorecard workflow run finds the badge.
+owner can update that answer using the evidence from [#1506](https://github.com/LuisAhumadaMartens/Lux/issues/1506),
+and should enter the `test_most` answer from this page, which changed on 25 December 2026. The badge owner also needs
+to set the registered repository URL to GitHub's canonical `https://github.com/LuisAhumadaMartens/Lux` and verify that
+the next Scorecard workflow run finds the badge.

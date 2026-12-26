@@ -3,6 +3,7 @@ add_library(penumbra_reference_player STATIC
   audio_continuity.cc
   audio_rate_gain.cc
   audio_ring.cc
+  codec_string.cc
   decoder_blocklist.cc
   decoder_chain.cc
   decoder_selection.cc
@@ -29,5 +30,8 @@ target_link_libraries(penumbra_reference_player PUBLIC
   absl::time
   PRIVATE absl::int128)
 lux_target_options(penumbra_reference_player)
+if(EMSCRIPTEN)
+  lux_disable_exceptions(penumbra_reference_player)
+endif()
 install(TARGETS penumbra_reference_player EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")

@@ -11,12 +11,14 @@
 #include <variant>
 #include <vector>
 
+#include "absl/status/statusor.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/reference_player/audio_channel_mixer.h"
+#include "penumbra/reference_player/audio_converter_provider.h"
 
 namespace penumbra {
 namespace {
@@ -135,7 +137,75 @@ PortableConvertedAudio ConvertTone(double rate, bool preserves_pitch) {
   if (!converted.ok()) {
     return {};
   }
+  const PortableConvertedAudio drained = converter->Drain();
+  converted->samples.insert(converted->samples.end(), drained.samples.begin(),
+                            drained.samples.end());
+  converted->frame_count += drained.frame_count;
   return std::move(*converted);
+}
+
+constexpr size_t kDecoderFrames = 1024;
+constexpr size_t kStreamFrames = kDecoderFrames * 48;
+
+MediaTime TimeOfFrame(size_t frame) {
+  return MediaTime::FromMicroseconds(static_cast<int64_t>(
+      std::llround(static_cast<double>(frame) * 1e6 / 48000.0)));
+}
+
+struct Streamed {
+  std::vector<float> samples;
+  std::vector<PortableConvertedAudio> blocks;
+};
+
+void Append(Streamed& run, PortableConvertedAudio block) {
+  run.samples.insert(run.samples.end(), block.samples.begin(),
+                     block.samples.end());
+  run.blocks.push_back(std::move(block));
+}
+
+Streamed ConvertStream(PortableAudioConverter& converter, size_t chunk_frames) {
+  const std::vector<float> tone = Tone(kStreamFrames, 48000, 440.0);
+  Streamed run;
+  for (size_t frame = 0; frame < kStreamFrames; frame += chunk_frames) {
+    const size_t count = std::min(chunk_frames, kStreamFrames - frame);
+    const std::vector<float> chunk(
+        tone.begin() + static_cast<std::ptrdiff_t>(frame),
+        tone.begin() + static_cast<std::ptrdiff_t>(frame + count));
+    const Planar planar{{chunk, chunk}};
+    auto converted = converter.Convert(planar.Buffer(48000, TimeOfFrame(frame)),
+                                       kStereoMask);
+    if (!converted.ok()) {
+      return {};
+    }
+    Append(run, std::move(*converted));
+  }
+  Append(run, converter.Drain());
+  return run;
+}
+
+Streamed StreamAt(double rate, size_t chunk_frames) {
+  auto converter = MakeConverter(Config(2, PortableDownmixMode::kAuto, 0));
+  if (converter == nullptr || !converter->SetTimeStretchRatio(rate).ok()) {
+    return {};
+  }
+  return ConvertStream(*converter, chunk_frames);
+}
+
+double QuietestWindow(const std::vector<float>& samples) {
+  constexpr size_t kSettle = 2000;
+  constexpr size_t kWindow = 218;
+  const size_t frames = samples.size() / 2U;
+  double quietest = 1.0;
+  for (size_t start = kSettle; start + kWindow + kSettle < frames;
+       start += kWindow / 2) {
+    double energy = 0.0;
+    for (size_t frame = start; frame < start + kWindow; ++frame) {
+      const double sample = samples[frame * 2U];
+      energy += sample * sample;
+    }
+    quietest = std::min(quietest, std::sqrt(energy / kWindow));
+  }
+  return quietest;
 }
 
 std::array<float, 2> DownmixOneChannel(size_t channel, uint64_t mask,
@@ -415,9 +485,9 @@ TEST(PortableAudioConverterTest, ResetDropsPendingBoundarySmoothing) {
   auto converter = MakeConverter(Config(2, PortableDownmixMode::kAuto, 0));
   ASSERT_NE(converter, nullptr);
   const Planar high{
-      {std::vector<float>(256, 0.8F), std::vector<float>(256, 0.8F)}};
+      {std::vector<float>(4096, 0.8F), std::vector<float>(4096, 0.8F)}};
   const Planar low{
-      {std::vector<float>(256, -0.8F), std::vector<float>(256, -0.8F)}};
+      {std::vector<float>(4096, -0.8F), std::vector<float>(4096, -0.8F)}};
   ASSERT_TRUE(
       converter->Convert(high.Buffer(48000, MediaTime::Zero()), kStereoMask)
           .ok());
@@ -426,6 +496,7 @@ TEST(PortableAudioConverterTest, ResetDropsPendingBoundarySmoothing) {
   auto converted =
       converter->Convert(low.Buffer(48000, MediaTime::Zero()), kStereoMask);
   ASSERT_TRUE(converted.ok());
+  ASSERT_FALSE(converted->samples.empty());
   EXPECT_NEAR(converted->samples[0], -0.8F, 1e-5);
 }
 
@@ -512,6 +583,15 @@ StreamConfig AudioStream(uint32_t track_id, int32_t channels, uint64_t mask) {
   return stream;
 }
 
+absl::StatusOr<ConvertedAudioBlock> ConvertBlock(
+    PortableAudioConverterProvider& provider, size_t first_frame) {
+  const std::vector<float> chunk = Tone(kDecoderFrames, 48000, 1000.0);
+  const Planar planar{{chunk, chunk}};
+  return provider.ConvertAudioBlock(
+      AudioStream(1, 2, kStereoMask),
+      planar.Buffer(48000, TimeOfFrame(first_frame)));
+}
+
 TEST(PortableAudioConverterProviderTest, ConvertsPlanarFloatForAStream) {
   PortableAudioConverterProvider provider;
   const Planar planar{{{0.2F, 0.4F}, {0.6F, 0.8F}}};
@@ -556,7 +636,12 @@ TEST(PortableAudioConverterProviderTest, StretchesAtTheSelectedRate) {
   auto converted = provider.ConvertAudio(
       AudioStream(1, 2, kStereoMask), planar.Buffer(48000, MediaTime::Zero()));
   ASSERT_TRUE(converted.ok());
-  EXPECT_NEAR(static_cast<double>(converted->size()) / 2.0, 24000.0, 240.0);
+  auto drained = provider.DrainAudio(AudioStream(1, 2, kStereoMask),
+                                     AudioDrainMode::kEndOfStream);
+  ASSERT_TRUE(drained.ok());
+  EXPECT_NEAR(
+      static_cast<double>(converted->size() + drained->samples.size()) / 2.0,
+      24240.0, 2.0);
 }
 
 TEST(PortableAudioConverterProviderTest, ZeroRateKeepsTheCurrentRate) {
@@ -610,6 +695,157 @@ TEST(PortableAudioConverterProviderTest, ResetRestartsEveryConverter) {
                                      planar.Buffer(48000, MediaTime::Zero()));
   ASSERT_TRUE(after.ok());
   EXPECT_FLOAT_EQ(after->front(), 0.5F);
+}
+
+TEST(PortableAudioConverterTest, StretchedOutputDoesNotDependOnDecoderBuffers) {
+  for (const double rate : {0.5, 1.5, 2.0}) {
+    const Streamed small = StreamAt(rate, kDecoderFrames);
+    const Streamed whole = StreamAt(rate, kStreamFrames);
+    ASSERT_FALSE(whole.samples.empty()) << rate;
+    EXPECT_EQ(small.samples, whole.samples) << rate;
+  }
+}
+
+TEST(PortableAudioConverterTest, StretchingKeepsTheLevelAcrossBuffers) {
+  const double unstretched =
+      QuietestWindow(StreamAt(1.0, kDecoderFrames).samples);
+  ASSERT_GT(unstretched, 0.25);
+  for (const double rate : {0.5, 1.5, 2.0}) {
+    const Streamed run = StreamAt(rate, kDecoderFrames);
+    ASSERT_FALSE(run.samples.empty()) << rate;
+    EXPECT_GT(QuietestWindow(run.samples), unstretched * 0.9) << rate;
+  }
+}
+
+TEST(PortableAudioConverterTest, StretchedBlocksCoverTheMediaTimeline) {
+  for (const double rate : {0.5, 1.5, 2.0}) {
+    const Streamed run = StreamAt(rate, kDecoderFrames);
+    MediaTime expected = MediaTime::Zero();
+    for (const PortableConvertedAudio& block : run.blocks) {
+      if (block.samples.empty()) {
+        continue;
+      }
+      EXPECT_NEAR(static_cast<double>(
+                      (block.presentation_time - expected).InMicroseconds()),
+                  0.0, 2.0)
+          << rate;
+      expected = block.presentation_time + block.content_duration;
+    }
+    EXPECT_NEAR(
+        static_cast<double>(expected.InMicroseconds()),
+        static_cast<double>(TimeOfFrame(kStreamFrames).InMicroseconds()), 2.0)
+        << rate;
+  }
+}
+
+TEST(PortableAudioConverterTest, ReturningToNormalRatePlaysWhatIsHeld) {
+  auto converter = MakeConverter(Config(2, PortableDownmixMode::kAuto, 0));
+  ASSERT_NE(converter, nullptr);
+  ASSERT_TRUE(converter->SetTimeStretchRatio(1.5).ok());
+  const std::vector<float> chunk = Tone(kDecoderFrames, 48000, 1000.0);
+  const Planar planar{{chunk, chunk}};
+  auto held =
+      converter->Convert(planar.Buffer(48000, MediaTime::Zero()), kStereoMask);
+  ASSERT_TRUE(held.ok());
+  ASSERT_TRUE(converter->SetTimeStretchRatio(1.0).ok());
+  auto handed_over = converter->Convert(
+      planar.Buffer(48000, TimeOfFrame(kDecoderFrames)), kStereoMask);
+  ASSERT_TRUE(handed_over.ok());
+  EXPECT_GT(handed_over->frame_count, static_cast<int32_t>(kDecoderFrames));
+  EXPECT_NEAR(
+      static_cast<double>(
+          (handed_over->presentation_time + handed_over->content_duration)
+              .InMicroseconds()),
+      static_cast<double>(TimeOfFrame(2 * kDecoderFrames).InMicroseconds()),
+      2.0);
+  EXPECT_EQ(converter->Drain().frame_count, 0);
+}
+
+TEST(PortableAudioConverterTest, NormalRateHoldsNothingToDrain) {
+  auto converter = MakeConverter(Config(2));
+  ASSERT_NE(converter, nullptr);
+  EXPECT_EQ(converter->Drain().frame_count, 0);
+  const std::vector<float> chunk = Tone(kDecoderFrames, 48000, 1000.0);
+  const Planar planar{{chunk, chunk}};
+  auto converted =
+      converter->Convert(planar.Buffer(48000, MediaTime::Zero()), kStereoMask);
+  ASSERT_TRUE(converted.ok());
+  EXPECT_EQ(converted->content_duration, TimeDelta::Zero());
+  const PortableConvertedAudio drained = converter->Drain();
+  EXPECT_EQ(drained.frame_count, 0);
+  EXPECT_TRUE(drained.samples.empty());
+}
+
+TEST(PortableAudioConverterProviderTest, ReportsNoSpanAtNormalRate) {
+  PortableAudioConverterProvider provider;
+  auto block = ConvertBlock(provider, 0);
+  ASSERT_TRUE(block.ok()) << block.status();
+  EXPECT_EQ(block->samples.size(), kDecoderFrames * 2U);
+  EXPECT_TRUE(block->content_start.is_unknown());
+  EXPECT_EQ(block->content_duration, TimeDelta::Zero());
+}
+
+TEST(PortableAudioConverterProviderTest, DrainsTheStretcherAtEndOfStream) {
+  PortableAudioConverterProvider provider;
+  ASSERT_TRUE(provider.SetAudioRate(2.0).ok());
+  TimeDelta covered = TimeDelta::Zero();
+  for (size_t index = 0; index < 8; ++index) {
+    auto block = ConvertBlock(provider, index * kDecoderFrames);
+    ASSERT_TRUE(block.ok()) << block.status();
+    covered = covered + block->content_duration;
+  }
+  auto drained = provider.DrainAudio(AudioStream(1, 2, kStereoMask),
+                                     AudioDrainMode::kEndOfStream);
+  ASSERT_TRUE(drained.ok()) << drained.status();
+  EXPECT_FALSE(drained->samples.empty());
+  covered = covered + drained->content_duration;
+  EXPECT_NEAR(
+      static_cast<double>(covered.InMicroseconds()),
+      static_cast<double>(TimeOfFrame(8 * kDecoderFrames).InMicroseconds()),
+      8.0);
+}
+
+TEST(PortableAudioConverterProviderTest, ADiscontinuityStartsANewSpan) {
+  PortableAudioConverterProvider provider;
+  ASSERT_TRUE(provider.SetAudioRate(1.5).ok());
+  auto first = ConvertBlock(provider, 0);
+  ASSERT_TRUE(first.ok()) << first.status();
+  ASSERT_FALSE(first->samples.empty());
+  EXPECT_EQ(first->content_start, MediaTime::Zero());
+  auto drained = provider.DrainAudio(AudioStream(1, 2, kStereoMask),
+                                     AudioDrainMode::kDiscontinuity);
+  ASSERT_TRUE(drained.ok()) << drained.status();
+  EXPECT_FALSE(drained->samples.empty());
+  EXPECT_EQ(drained->content_start,
+            MediaTime::Zero() + first->content_duration);
+  constexpr size_t kLater = 480000;
+  auto block = ConvertBlock(provider, kLater);
+  for (size_t index = 1; block.ok() && block->samples.empty(); ++index) {
+    ASSERT_LT(index, 8U);
+    block = ConvertBlock(provider, kLater + (index * kDecoderFrames));
+  }
+  ASSERT_TRUE(block.ok()) << block.status();
+  EXPECT_EQ(block->content_start, TimeOfFrame(kLater));
+}
+
+TEST(PortableAudioConverterProviderTest, ResetDropsHeldAudio) {
+  PortableAudioConverterProvider provider;
+  ASSERT_TRUE(provider.SetAudioRate(0.5).ok());
+  ASSERT_TRUE(ConvertBlock(provider, 0).ok());
+  provider.ResetAudioConverters();
+  auto drained = provider.DrainAudio(AudioStream(1, 2, kStereoMask),
+                                     AudioDrainMode::kEndOfStream);
+  ASSERT_TRUE(drained.ok()) << drained.status();
+  EXPECT_TRUE(drained->samples.empty());
+}
+
+TEST(PortableAudioConverterProviderTest, DrainingAnUnknownTrackIsEmpty) {
+  PortableAudioConverterProvider provider;
+  auto drained = provider.DrainAudio(AudioStream(1, 2, kStereoMask),
+                                     AudioDrainMode::kEndOfStream);
+  ASSERT_TRUE(drained.ok()) << drained.status();
+  EXPECT_TRUE(drained->samples.empty());
+  EXPECT_TRUE(drained->content_start.is_unknown());
 }
 
 }

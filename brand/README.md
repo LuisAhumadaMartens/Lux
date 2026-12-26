@@ -67,6 +67,25 @@ node tools/site/scripts/generate-brand-icons.mjs --output build/brand-icons
 - **Web** uses the outlined mark favicon, the `apple-touch-icon.png` and the progressive web app manifest in `web/`.
   The documentation build writes the same files to the site root.
 
+## Preview the icons
+
+```sh
+node tools/site/scripts/preview-brand-icons.mjs --output build/brand-previews
+```
+
+The command writes `android-launcher.png`, which masks the generated Android layers to the
+round and squircle launcher shapes at 256 and 48 pixels. The themed rows use two example
+palettes, since a device takes its colours from the wallpaper. They show the shipped
+monochrome layer, where the play triangle merges into the cat, beside a proposal that leaves
+the triangle cut out.
+
+On macOS with Xcode, the command also asks Icon Composer's `ictool` to render the Apple icon
+twice, as committed and with Liquid Glass switched on for every layer. `apple-ios.png` and
+`apple-macos.png` show six appearances, and `apple-sizes.png` shows the default appearance from
+512 to 16 pixels. The committed icon keeps the regular look until the maintainer chooses.
+
+## Verify the cleaned vectors
+
 To verify the cleaned facets against supplied vectors, pass their directory as
 `--original-dir`. Chromium renders each pair at 1024 and 64 pixels and compares the PNG output.
 The originals already had stroke-free white triangles on prism, deep, and flat.

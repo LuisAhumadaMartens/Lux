@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-15 settings in the `decode` namespace. See the [settings reference index](README.md).
+16 settings in the `decode` namespace. See the [settings reference index](README.md).
 
 <a id="decode.addon_enabled"></a>
 
@@ -31,6 +31,22 @@ Integrator-hosted URL for a compatible FFmpeg WASM add-on. The empty default con
 | Type | `string` |
 | Default | `""` |
 | Platforms | Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="decode.allow_software_decoders"></a>
+
+## `decode.allow_software_decoders`
+
+Whether the Android capability query accepts software video and audio decoders. With false, a stream that only a software decoder plays is reported as unsupported. Read into `DecodePolicy::allow_software_decoders`.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Android, Google TV |
 | Mutability | Next load |
 | Audience | Integrator |
 | Stability | Experimental |

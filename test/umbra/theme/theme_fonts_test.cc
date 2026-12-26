@@ -87,6 +87,20 @@ TEST(ThemeFontsTest, AFailingFontIsDroppedWithAWarningAndTheThemeLoads) {
   EXPECT_FALSE(fonts.Keys().contains("mono"));
 }
 
+TEST(ThemeFontsTest, AnEmbeddedThemeKeepsItsFontsAsStored) {
+  ThemeFiles files = Files();
+  files.erase("fonts/mono.otf");
+  const ThemeFonts fonts = StoredThemeFonts(files);
+  ASSERT_EQ(fonts.families.size(), 2U);
+  EXPECT_EQ(fonts.families[0].key, "text");
+  ASSERT_EQ(fonts.families[0].faces.size(), 2U);
+  EXPECT_EQ(fonts.families[0].faces[0].bytes, "regular");
+  EXPECT_EQ(fonts.families[0].faces[1].bytes, "bold");
+  EXPECT_TRUE(fonts.families[0].faces[1].italic);
+  EXPECT_EQ(fonts.families[1].key, "mono");
+  EXPECT_TRUE(fonts.families[1].faces.empty());
+}
+
 TEST(ThemeFontsTest, ABuildWithoutTheSanitiserSkipsEveryRuntimeFont) {
   std::vector<Diagnostic> diagnostics;
   const ThemeFonts fonts = LoadThemeFonts(Files(), nullptr, diagnostics);

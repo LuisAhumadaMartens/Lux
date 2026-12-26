@@ -36,6 +36,12 @@ public data class LuxTextTrack(
     val mode: LuxTextTrackMode,
 )
 
+public data class LuxTrackList(
+    val audio: List<LuxAudioTrack>,
+    val video: List<LuxVideoTrack>,
+    val text: List<LuxTextTrack>,
+)
+
 public data class LuxActiveCue(val id: Long, val startTime: Double, val endTime: Double, val text: String)
 
 public data class LuxTextRun(

@@ -132,14 +132,14 @@ std::optional<penumbra::MediaTime> ProgressiveSeekMap::VerifiedAccessPointFor(
 
 std::optional<SeekPoint> IndexedSeekMap::SeekPointFor(
     penumbra::MediaTime target) const {
-  if (points_.empty()) {
+  if (points_->empty()) {
     return std::nullopt;
   }
   const auto found = std::ranges::upper_bound(
-      points_, target, std::less<>(),
+      *points_, target, std::less<>(),
       [](const IndexedSeekPoint& entry) { return entry.point.time; });
-  if (found == points_.begin()) {
-    return points_.front().point;
+  if (found == points_->begin()) {
+    return points_->front().point;
   }
   return (found - 1)->point;
 }
@@ -150,10 +150,10 @@ std::optional<penumbra::MediaTime> IndexedSeekMap::VerifiedAccessPointFor(
     return std::nullopt;
   }
   const auto upper = std::ranges::upper_bound(
-      points_, target, std::less<>(),
+      *points_, target, std::less<>(),
       [](const IndexedSeekPoint& entry) { return entry.point.time; });
   std::optional<penumbra::MediaTime> before;
-  for (auto it = upper; it != points_.begin();) {
+  for (auto it = upper; it != points_->begin();) {
     --it;
     if (it->access_time.has_value() && *it->access_time <= target) {
       before = it->access_time;
@@ -162,8 +162,8 @@ std::optional<penumbra::MediaTime> IndexedSeekMap::VerifiedAccessPointFor(
   }
   std::optional<penumbra::MediaTime> after;
   if (nearest) {
-    for (auto it = upper == points_.begin() ? upper : upper - 1;
-         it != points_.end(); ++it) {
+    for (auto it = upper == points_->begin() ? upper : upper - 1;
+         it != points_->end(); ++it) {
       if (it->access_time.has_value() && *it->access_time >= target) {
         after = it->access_time;
         break;

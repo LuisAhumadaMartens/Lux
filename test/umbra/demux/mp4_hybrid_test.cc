@@ -137,6 +137,17 @@ TEST(Mp4HybridTest, TheMovieExtendsHeaderStatesTheDuration) {
             penumbra::TimeDelta::FromMicroseconds(12'000'000));
 }
 
+TEST(Mp4HybridTest, ASeekPastTheMovieBoxStartsAtAnIndexedFragment) {
+  Session session(HybridSpec(1));
+  ASSERT_TRUE(session.Run().status.ok());
+  ASSERT_NE(session.output.seek_map, nullptr);
+  session.SeekTo(9000);
+  const std::vector<int64_t> times = session.Times(kVideoId);
+  ASSERT_FALSE(times.empty());
+  EXPECT_EQ(times.front(), 8000);
+  EXPECT_EQ(times.back(), 11500);
+}
+
 void ExpectSeeksIntoTheMovieBox(const FragmentedSpec& spec) {
   Session session(spec);
   ASSERT_TRUE(session.Run().status.ok());

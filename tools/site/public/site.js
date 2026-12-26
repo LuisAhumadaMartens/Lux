@@ -1,0 +1,88 @@
+"use strict";
+
+(() => {
+  const accent = new URLSearchParams(location.search).get("accent");
+  if (accent === "solid" || accent === "all") document.documentElement.dataset.accent = accent;
+  let strings;
+  window.luxText = value => {
+    if (document.body?.dataset?.ui) strings ??= JSON.parse(document.body.dataset.ui);
+    return strings?.[value] ?? value;
+  };
+  const key = "lux-proposal-light";
+  function apply(light) {
+    document.documentElement.classList.toggle("light",light);
+    const toggle = document.getElementById("scheme");
+    if (toggle) {
+      const action = window.luxText(light ? "Switch to dark mode" : "Switch to light mode");
+      toggle.setAttribute("aria-label",action);
+      toggle.title = action;
+    }
+  }
+  function sync() {
+    let light = matchMedia("(prefers-color-scheme: light)").matches;
+    try { light = JSON.parse(localStorage.getItem(key)) ?? light; } catch {}
+    apply(light);
+  }
+  sync();
+  window.addEventListener("pageshow",sync);
+  window.addEventListener("storage",sync);
+  matchMedia("(prefers-color-scheme: light)").addEventListener?.("change",sync);
+
+  function setup() {
+    sync();
+    document.getElementById("scheme").onclick = () => {
+      const next = !document.documentElement.classList.contains("light");
+      apply(next);
+      try { localStorage.setItem(key,JSON.stringify(next)); } catch {}
+    };
+
+    const languages = document.querySelector("#languages");
+    if (languages) languages.onclick = event => {
+      const link = event.target.closest("a");
+      if (!link) return;
+      if (link.hasAttribute("aria-current") && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        languages.hidePopover();
+        return;
+      }
+      link.search = location.search;
+      if (!document.body.classList.contains("docs")) link.hash = location.hash;
+      languages.hidePopover();
+    };
+    enableLight();
+  }
+
+  function enableLight() {
+    const sky = document.querySelector(".sky");
+    if (!sky) return;
+    const motion = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+    let pending = false;
+    const clear = () => sky.classList.remove("lit");
+    const move = event => {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(() => {
+        pending = false;
+        const rect = sky.getBoundingClientRect();
+        const y = event.clientY - rect.top;
+        if (y < 0 || y > rect.height || !motion.matches) return clear();
+        sky.style.setProperty("--x",event.clientX-rect.left+"px");
+        sky.style.setProperty("--y",y+"px");
+        sky.classList.add("lit");
+      });
+    };
+    function listen() {
+      if (motion.matches) window.addEventListener("pointermove",move);
+      else {
+        window.removeEventListener("pointermove",move);
+        clear();
+      }
+    }
+    document.documentElement.addEventListener("pointerleave",clear);
+    motion.addEventListener("change",listen);
+    listen();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded",setup);
+  else setup();
+})();

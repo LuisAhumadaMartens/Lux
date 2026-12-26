@@ -53,6 +53,16 @@ export class SourceBufferQueue {
     });
   }
 
+  followUpdate() {
+    if (!this.sourceBuffer.updating) {
+      return null;
+    }
+    this.#pending++;
+    const result = this.update(() => {}).finally(() => this.#pending--);
+    this.tail = result.catch(() => {});
+    return result;
+  }
+
   get idle() {
     return this.#pending === 0 && !this.sourceBuffer.updating;
   }

@@ -78,8 +78,16 @@ captions as requested only when the user's setting is Always On. The Automatic a
 settings express no preference, because the platform leaves the decision to the content. Changes to
 the setting reach the player through the port's caption preferences observer. When a port reports
 no preference, the viewer must explicitly enable captions for automatic selection. The web port
-currently reports no system caption preference, because browsers expose none. The Android port does
-not supply one yet.
+currently reports no system caption preference, because browsers expose none.
+
+On Android and Google TV, `AndroidCaptionPreferenceProvider` (`penumbra/android`) reads
+`CaptioningManager` through the Kotlin class `cat.lux.port.LuxCaptionProbe`. While the system caption
+switch is on, it reports captions as requested, with the font scale, typeface, text, background and
+window colours and edge type of the user's caption style. An outline edge maps to a uniform edge, and
+a typeface that matches none of Android's caption families is left unset. While the switch is off it
+reports no preference at all, so the caption style never replaces the theme's for a viewer who has not
+asked for captions. The provider listens for changes and sends each observer a complete snapshot. No
+Android port creates it yet, so an Android player does not follow the preference until one does.
 
 Subtitle renditions that the manifest declares are candidates for the same default. These are HLS
 `SUBTITLES` renditions (forced when `FORCED=YES`) and DASH text adaptation sets (forced when they carry the

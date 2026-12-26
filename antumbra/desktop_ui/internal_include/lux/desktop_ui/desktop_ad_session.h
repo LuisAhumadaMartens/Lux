@@ -16,6 +16,7 @@
 #include "umbra/ads/provider.h"
 #include "umbra/ads/vast_tracking.h"
 #include "umbra/ads_ui/ad_ui_bridge.h"
+#include "umbra/player/events.h"
 #include "umbra/player/linear_ad_playback.h"
 #include "umbra/ui/driver.h"
 
@@ -59,6 +60,14 @@ class DesktopAdSession final : private umbra::ads::ContentController,
       penumbra::MediaTime now) override;
   umbra::ads::ProviderMediaProgress PollMedia(penumbra::MediaTime now);
   void BeginContent() override;
+  bool PlayNow(umbra::ads::VastDocument parsed, std::string_view response);
+  bool ScheduleBreaks(std::string_view response);
+  [[nodiscard]] umbra::ads::VastParserOptions ParserLimits() const;
+  [[nodiscard]] bool ScheduleCurrent() const;
+  void FollowContent();
+  void PublishMarkers();
+  void TrackBreak(std::string_view url);
+  [[nodiscard]] umbra::ads::TrackingMacroContext CurrentMacros() const;
   [[nodiscard]] umbra::ads::ContentSnapshot Snapshot() const override;
   void PauseContent() override;
   void SeekContent(penumbra::MediaTime position) override;
@@ -84,6 +93,13 @@ class DesktopAdSession final : private umbra::ads::ContentController,
   umbra::ads::AdManager manager_;
   std::function<void(std::string_view)> on_error_;
   std::string error_;
+  std::string break_error_;
+  std::vector<std::string> scheduled_ids_;
+  std::vector<umbra::ui::AdTimelineMarker> markers_;
+  umbra::player::Subscription seek_listener_;
+  penumbra::MediaTime content_position_ = penumbra::MediaTime::Zero();
+  bool content_started_ = false;
+  bool content_sought_ = false;
   penumbra::TimeDelta last_position_ = penumbra::TimeDelta::Unknown();
   bool owns_playback_ = false;
   bool start_tracked_ = false;

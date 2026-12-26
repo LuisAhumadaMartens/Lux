@@ -23,10 +23,22 @@ inline void ReportErrorDetail(const umbra::base::ErrorDetail& detail,
   }
 }
 
-template <typename Player, typename Queue, typename PumpWindow>
+struct NeverInterrupted {
+  [[nodiscard]] bool operator()() const { return false; }
+};
+
+template <typename Interrupted, typename PumpWindow>
+[[nodiscard]] bool KeepRunning(Interrupted& interrupted, bool windowed,
+                               PumpWindow& pump_window) {
+  return !interrupted() && (!windowed || pump_window());
+}
+
+template <typename Player, typename Queue, typename PumpWindow,
+          typename Interrupted = NeverInterrupted>
 int RunPlaybackLoop(Player& player, Queue& queue,
                     const std::optional<double>& start_seconds, bool windowed,
-                    PumpWindow pump_window, std::ostream& errors) {
+                    PumpWindow pump_window, std::ostream& errors,
+                    Interrupted interrupted = {}) {
   bool started = false;
   const auto completion = [&]() -> std::optional<int> {
     if (const auto error = player.error()) {
@@ -48,11 +60,11 @@ int RunPlaybackLoop(Player& player, Queue& queue,
     if (const auto result = completion()) {
       return *result;
     }
-    const bool window_open = !windowed || pump_window();
+    const bool keep_running = KeepRunning(interrupted, windowed, pump_window);
     if (const auto result = completion()) {
       return *result;
     }
-    if (!window_open) {
+    if (!keep_running) {
       return 0;
     }
     if (!started &&

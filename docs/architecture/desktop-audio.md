@@ -102,8 +102,19 @@ another value, as ADR-0030 says. `AudioSinkOptions::buffer_frames` exists for te
 
 ## Headless operation and capture
 
-`AudioSinkOptions::driver` sets `SDL_HINT_AUDIO_DRIVER` before the subsystem starts. SDL's `dummy` driver consumes
-audio in real time and discards it; the `disk` driver writes raw `float32` frames to the file named by
+A headless port does not open an SDL device by default. Its `PacedAudioSink` renders 20 ms periods through the same
+`AudioRenderer` as the device sink, discards them and reports one period of output latency. Each period has an
+absolute deadline, counted in frames from the start on the monotonic clock, so a late wake-up is made up on the next
+period and does not slow the audio clock. After a stall longer than 200 ms the schedule restarts from the current time
+and does not read the missed audio in a burst.
+
+SDL's `dummy` driver is not used for this: it sleeps for a whole number of milliseconds after each buffer and adds its
+own work to every period, so it runs a few per cent slower than real time. A live stream then falls behind faster than
+the catch-up rate can recover, and the player seeks to the live position about once a minute.
+
+When `SDL_AUDIO_DRIVER` names any driver other than `dummy`, a headless port uses the SDL device sink with that driver.
+`AudioSinkOptions::driver` sets `SDL_HINT_AUDIO_DRIVER` before the subsystem starts. SDL's `dummy` driver discards
+audio; the `disk` driver writes raw `float32` frames to the file named by
 `SDL_HINT_AUDIO_DISK_OUTPUT_FILE`, at the device's pace scaled by `SDL_HINT_AUDIO_DISK_TIMESCALE`. #93 uses the disk
 driver to capture a run for its sync measurement. Neither driver needs a device, so the tests run on CI.
 
@@ -127,6 +138,7 @@ A native CoreAudio or PipeWire sink is only a measured contingency (#93) and is 
 |--------|--------|
 | `penumbra_desktop_audio_test`, `AudioRendererTest` | Format validation, fade-in, `S16` conversion, underruns that do not advance media time, pause that stops reading the source and resumes contiguously, ramped volume and mute, flush against a callback in flight (from another thread). |
 | `penumbra_desktop_audio_allocation_test` | **No allocation** while a second thread renders and the control thread changes every control: the test replaces the global `operator new` and counts allocations made by the render thread. The sanitizers define their own `operator new`, so this target is built only with `LUX_SANITIZER=none`. |
+| `penumbra_desktop_audio_test`, `PacedAudioSinkTest` | On a fake clock: five minutes of late wake-ups without accumulated drift, a period that is not a whole number of frames, a short stall made up, a long stall that restarts the schedule, the reported latency and argument errors. |
 | `DeviceModelTest` | The position estimate against a fake device that pulls one period per callback and plays it one period later: within one device buffer period (480 frames) at every step of 200 callbacks, monotonic, held across an underrun, never past the delivered frames. No clock, no SDL. |
 | `DesktopAudioSinkTest` | Argument errors, latency reported and logged at open, a capture through SDL's `disk` driver with a counter signal (no gap or repeat), position against the frames the device consumed, pause and resume through the capture, flush (no pre-seek sample after the first post-seek sample), volume and mute, the `dummy` driver, removal of the active device (reopen, and the `kCapability` error when no replacement opens) and format changes. The removal and format events are injected with `SDL_PushEvent`. |
 

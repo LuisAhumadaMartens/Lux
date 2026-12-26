@@ -168,7 +168,7 @@ confirms it with `PresentationChanged`, because only the platform knows whether 
 
 | Input | Meaning |
 |-------|---------|
-| `EnterPip` | The user pressed the PiP button. Needs playback to be available and the machine not in PiP. |
+| `EnterPip` | A request to enter PiP. Needs playback to be available and the machine not in PiP. |
 | `ExitPip` | Leave PiP. In a held state it cancels the request instead. |
 | `TogglePip` | Exit when in PiP, cancel when held, otherwise enter. |
 | `CancelPip` | The user no longer wants a held request. |
@@ -208,8 +208,16 @@ PiP itself during a break, the machine records the fact and emits nothing.
 `pip_mirror_captions` (`ui.pip.mirror_captions`, default on). These fields stand in for the schema settings until
 the runtime wires them, as for the other `UiConfig` fields.
 
-The PiP button itself is a renderer control that sends `TogglePip`. A built-in control with capability detection
-belongs to the web renderer (#155).
+**The button.** `pip` is a built-in toggle control in the trailing slot. Capability detection belongs to the host,
+which reports the answer for each mode with `PresentationAvailabilityChanged`. The control is visible only while the
+last report for picture-in-picture said available, `ui.pip.enabled` is on and no ad break is active, and it is enabled
+once playback is available. Activating it acts as `TogglePip`. A host that never reports availability, such as the
+desktop window, shows no button. The report describes the host and not the media, so it outlives a change of source.
+
+**Fullscreen availability.** The same event carries the answer for fullscreen, which starts available. While the host
+says it is unavailable the `fullscreen` control is hidden, unless the platform is in fullscreen, where the control
+stays so that the viewer can leave. The report for inline is ignored. Availability decides what the built-in controls
+offer: an intent that a host or a key dispatches still raises `RequestPresentation`, and the host answers it.
 
 ## Timers
 
@@ -233,7 +241,7 @@ them in order as the clock advances. Nothing sleeps.
 [ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)
 sizes the player from a preferred aspect ratio that a renderer applies when the host leaves one dimension free. The
 machine computes it and publishes it in the **size** section, which holds `active`, `mode`, `latched` and the
-`aspect_ratio` as two integers. The section's JSON is `SizeSectionToJson`; it is not yet part of the C ABI frame.
+`aspect_ratio` as two integers. The section's JSON is `SizeSectionToJson`, and the C ABI frame publishes it as `LUX_UI_SECTION_SIZE` (see [Size section](ui-projection.md#size-section)).
 
 The configuration comes from five settings: `ui.size.mode`, `ui.size.aspect_ratio`,
 `ui.size.dynamic.min_aspect_ratio`, `ui.size.dynamic.max_aspect_ratio` and `ui.size.dynamic.follow_ads`, carried
@@ -241,17 +249,22 @@ in `UiConfig::size`. In `fixed` mode the preferred ratio is `ui.size.aspect_rati
 
 In `dynamic` mode the state keeps a **latch** for the content item and another for the current ad.
 The `PictureChanged` event carries the picture's display size, sample aspect ratio, rotation and a period number.
-The driver sends it when the sampled geometry changes, and marks it `new_period` when the period number differs
-from the last one it sent.
+The driver sends it when the sampled geometry changes, or when an ad break is waiting for a picture, and marks
+it `new_period` when the period number differs from the last one it sent.
 
 - The latch is empty until the first usable picture. Before then the preferred ratio is `ui.size.aspect_ratio`
   and `latched` is false.
 - A picture in a rendition switch, which keeps the period number, never changes a latch that is set.
 - A new period replaces the latch only when its ratio differs by more than 1%, so renditions of one item that
   differ by less are the same ratio and publish nothing.
-- `LoadStarted` and `SourceCleared` clear both latches. An `AdBreakStarted` or `AdBreakEnded` clears the ad latch.
+- `LoadStarted` and `SourceCleared` clear both latches. `AdBreakEnded` clears the ad latch.
+- `AdBreakStarted` is dispatched for each ad of a pod. It keeps the ad latch until the next picture, which
+  replaces it, so the ratio does not return to the content's between two ads.
 - A picture that arrives during an ad break updates the ad latch. The content latch is untouched, and the ad
   latch affects the preferred ratio only when `ui.size.dynamic.follow_ads` is set.
+- A client-side ad plays in its own pipeline, which raises no player signal, so the desktop ad session calls
+  `UiDriver::RefreshPicture` as the ad progresses. A provider that draws the ad itself, such as IMA on the web,
+  reports no picture geometry, and the ratio stays the content's.
 - The driver sends the picture again on the first time update after an ad break, so a content picture that was
   sampled during a preroll still sets the content latch.
 - The bounds clamp the latch when the ViewModel is built, so a change of bound applies at once. A minimum wider
@@ -261,11 +274,12 @@ from the last one it sent.
 A new latch changes the section once, so its `version` is the renderer's cue for one transition of
 `motion.duration.medium`, or an immediate change under reduced motion.
 
-The player reports the picture through an internal accessor, described in
-[Picture geometry](ui-projection.md#picture-geometry). It reports the display size with the sample aspect ratio
-already applied, so the adapter sends a sample aspect ratio of 1:1, and no rotation, because no demuxer or URL player
-reports one yet. A rotation that a platform applies before it reports the size is already in the size. Applying the
-ratio in the web element and the desktop window, and adding the section to the C ABI frame, are open under #1741.
+The player reports the picture through an internal accessor, described in [Picture
+geometry](ui-projection.md#picture-geometry). It reports the display size with the sample aspect ratio already applied,
+so the adapter sends a sample aspect ratio of 1:1, and no rotation, because no demuxer or URL player reports one yet. A
+rotation that a platform applies before it reports the size is already in the size. The [web
+element](web-player-element.md#preferred-aspect-ratio) applies the ratio; applying it in the desktop window is open
+under #1741.
 
 ## ViewModel and snapshots
 
@@ -355,9 +369,29 @@ Renderers normalise physical input into intents. The keyboard map is data in `ke
 | `Escape` | `Back` | Closes the menu (one level at a time), then hides the chrome, then `BackToApp` |
 | `Tab`, `Shift+Tab` | `FocusTraverse` | Shows the chrome and moves focus through the controls |
 
-Touch toggles the chrome with `ToggleControls`, and
-double-tap seeking waits for its setting (#53). Pointer activity is `PointerActivity`, and `PointerEntered` and
-`PointerLeft` pin the chrome while the pointer is over the controls.
+Touch toggles the chrome with `ToggleControls`. The integrator setting `ui.double_tap_seek.devices` selects
+which devices recognise two presses on the same half of the video surface as `SeekSteps`. The left half
+seeks back one step and the right half seeks forward one step. The default `touch` covers touchscreen
+laptops as well as phones and tablets. An empty list disables seeking. Menus, controls and ad playback
+keep ownership of their input. When double-click seeking is enabled for a mouse, a standalone click
+on the video surface toggles the controls.
+
+With `lux-cli`, pass a comma-separated list such as `--set ui.double_tap_seek.devices=touch,desktop`.
+`--list-settings` displays list defaults as JSON arrays.
+
+- The web uses pointer capabilities and the existing spatial navigation mode. With a coarse primary pointer,
+  a screen shorter than 600 CSS pixels on its shortest edge is classified as a phone and a larger one as a
+  tablet. The TV layout selects `tv`. A touchscreen laptop with a fine primary pointer is a desktop, and
+  its touch events also match `touch`.
+- The SDL desktop renderer recognises touch through SDL's touch-generated mouse events. SDL releases that
+  mouse button both when a finger lifts and when the system cancels the touch, so the renderer acts on the
+  release only once `SDL_EVENT_FINGER_UP` follows. A cancelled touch activates nothing, seeks nothing and
+  cancels a scrub. An integrator can opt in to mouse double-clicks with `desktop`.
+- iPhone and iPad use the native phone and tablet idioms. The existing `ui.double_tap_seek.enabled` setting
+  can disable their gesture. The Siri Remote has no tap location on the video surface.
+
+Pointer activity is `PointerActivity`, and `PointerEntered` and `PointerLeft` pin the chrome while the pointer
+is over the controls.
 
 During an ad break, renderers wrap keyboard-derived intents as `KeyboardInput`. The live
 `ads.ui.keyboard_shortcuts_during_ads` setting defaults to `media_keys_only`: `none` suppresses every shortcut
@@ -440,7 +474,8 @@ and is not yet one of the sections the C ABI projects.
 
 `UiConfig::animated_slots` is a bit set of the slots the active theme assigns an animation to (ADR-0069, "Animation").
 The bit for a slot is `AnimationSlotBit(slot)`. It is empty by default, so a theme with no animations publishes no slot
-starts and no loops. The theme layer fills it from the resolved theme; the player never names a preset.
+starts and no loops. The theme layer fills it from the resolved theme; the player never names a preset. The C ABI fills
+it, and `reduced_animation_slots`, from the `slots` and `reduced_slots` of the attached theme.
 
 When a reduction changes what a slot reflects, the machine appends an `AnimationStart` to `UiState::animations`. A start
 holds a sequence number, the slot, the direction, whether horizontal offsets are mirrored, the UI clock time, the control
@@ -473,19 +508,19 @@ uses the system preference the renderer last reported with `SystemMotionChanged`
 is the bit set of the slots whose theme animation has a `reduced` variant. While motion is reduced, a start or loop
 for one of those slots carries `reduced`, which asks the renderer to play the variant. Any other start carries
 `at_end`, and any other loop `static_icon`. A change applies to the next slot start; a loop that is already running
-changes at once. The announcements and the spinner state are the same with and without reduced motion.
+changes at once. The announcements and the spinner state are the same with and without reduced motion. Loading and
+buffering have no spoken phrase of their own. The desktop accessibility tree records the busy state on its root
+element and the web spinner exposes it through `aria-busy`.
 
-The desktop window reports the macOS preference while the setting is `platform`. The C ABI projects neither the
-animation section nor a way to report the system preference yet, so a player that uses it honours `always` and
-`never` only.
+The desktop window reports the macOS preference while the setting is `platform`. A renderer on the C ABI reports the
+preference of its platform in the `motion` member of `lux_ui_report_contexts`.
 
 The section's `give_way` flag is set under low memory, power saving or thermal pressure
 (`AnimationEnvironmentChanged`), and for two seconds after each `FrameLate`. While it is set, every start carries
 `at_end`, which asks the renderer to jump to the end state, and every loop carries `static_icon`, which asks for the
 static icon.
 
-The animation section is not yet one of the sections the C ABI projects; the projection belongs to the theming
-programme's C ABI issue.
+The C ABI publishes the starts and loops as the [`animation` section](ui-projection.md#animation).
 
 ### Right-to-left controls
 
@@ -525,8 +560,8 @@ Controls carry an APG role (`button` or `slider`), a label key, value text and s
   `control.go_live` ("Go to live") behind it, so the state never relies on colour alone. See
   [Live badge](#live-badge).
 - Settings is a menu button with `expanded`. Play and pause is one button whose label changes
-  (`control.play`, `control.pause`). Mute and fullscreen are toggle buttons with a fixed label and a `pressed`
-  state, so a control never changes both its label and its pressed state.
+  (`control.play`, `control.pause`). Mute, Picture in Picture and fullscreen are toggle buttons with a fixed label and
+  a `pressed` state, so a control never changes both its label and its pressed state.
 - Announcements cover discrete events only: `announce.play`, `announce.pause`, `announce.seeked{position_s}`,
   `announce.error{code}` (assertive), `announce.ad_started` and, for live media, `announce.live_edge` and
   `announce.behind_live_edge`.
@@ -593,7 +628,7 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 | Field | Key | Default |
 |-------|-------------|---------|
 | `auto_hide_ms` | `ui.controls.auto_hide_ms` | 3000 |
-| `seek_step_ms` | `ui.controls.seek_step_ms` | 5000 |
+| `seek_step_ms` | `ui.controls.seek_step_ms`, or `ui.tv.seek_step_ms` in the TV layout | 5000, or 10000 on TV |
 | `volume_step` | `ui.controls.volume_step` | 0.05 |
 | `spinner_delay_ms` | `ui.spinner.delay_ms` | 500 |
 | `hidden_controls` | `ui.controls.hidden` | none |
@@ -602,6 +637,11 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 | `pip_auto_enter` | `ui.pip.auto_enter` | off |
 | `pip_mirror_captions` | `ui.pip.mirror_captions` | on |
 | `ads_keyboard_shortcuts` | `ads.ui.keyboard_shortcuts_during_ads` | `media_keys_only` |
+
+In the TV layout `ui.tv.seek_step_ms` sets the step. A `ui.controls.seek_step_ms` set by the integrator or the user
+applies there too, unless `ui.tv.seek_step_ms` is also set. An Android build reports the platform `android` on a
+television as well as on a phone, so it ignores writes to `ui.tv.seek_step_ms`, which the schema limits to `google_tv`
+and `tvos`. Use `ui.controls.seek_step_ms` there.
 
 ## Tests
 

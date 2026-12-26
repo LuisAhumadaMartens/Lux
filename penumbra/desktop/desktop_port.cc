@@ -1,5 +1,8 @@
 #include "penumbra/desktop/desktop_port.h"
 
+#include <SDL3/SDL_hints.h>
+#include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
 #include <algorithm>
@@ -30,6 +33,7 @@
 #include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "penumbra/desktop/audio/audio_sink.h"
+#include "penumbra/desktop/audio/paced_audio_sink.h"
 #include "penumbra/desktop/audio_converter.h"
 #include "penumbra/desktop/audio_preferences.h"
 #include "penumbra/desktop/av_sync_capture.h"
@@ -415,6 +419,12 @@ class CapturingAudioSink final : public AudioSink {
   std::thread worker_;
   bool started_ = false;
 };
+
+bool UsesPacedHeadlessAudio() {
+  const char* driver = SDL_GetHint(SDL_HINT_AUDIO_DRIVER);
+  return driver == nullptr || std::string_view(driver).empty() ||
+         std::string_view(driver) == "dummy";
+}
 
 class HttpByteStreamCallbacks final : public HttpTransportCallbacks {
  public:
@@ -1137,6 +1147,15 @@ class DesktopPort final : public Port,
       if (options_.av_sync_capture != nullptr) {
         return std::unique_ptr<AudioSink>(
             std::make_unique<CapturingAudioSink>(options_.av_sync_capture));
+      }
+      if (UsesPacedHeadlessAudio()) {
+        PacedAudioSinkOptions paced_options;
+        paced_options.log = log_sink_;
+        paced_options.wait = [](std::chrono::nanoseconds duration) {
+          SDL_DelayNS(static_cast<Uint64>(duration.count()));
+        };
+        return std::unique_ptr<AudioSink>(
+            std::make_unique<PacedAudioSink>(std::move(paced_options)));
       }
       sink_options.driver = "dummy";
     }

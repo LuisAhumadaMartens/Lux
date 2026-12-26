@@ -16,6 +16,7 @@
 #include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "manifest_test_support.h"
+#include "penumbra/interface/port_types.h"
 #include "theme_test_support.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/compiler.h"
@@ -27,6 +28,7 @@
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
 #include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
@@ -79,7 +81,7 @@ Blob Header() {
   Blob blob{.data = std::string(kCompiledMagic)};
   blob.Number(kCompiledFormat)
       .Number(kProjectionSchema)
-      .Number(kThemeSectionCount)
+      .Number(kResolvedSectionCount)
       .Text("cat.example.blob");
   return blob;
 }
@@ -100,11 +102,22 @@ Blob& Body(Blob& blob) {
   return blob.Number(1).Number(1).Number(0);
 }
 
-Blob& Axes(Blob& blob) {
-  return blob.Number(1).Text("dark").Number(1).Text("desktop");
+Blob& Settings(Blob& blob, std::uint32_t combinations) {
+  blob.Number(combinations);
+  for (std::uint32_t index = 0; index < combinations; ++index) {
+    blob.Text("{}");
+  }
+  return blob;
 }
 
-Blob& Tables(Blob& blob) { return Body(Axes(blob).Number(0).Number(0)); }
+Blob& Axes(Blob& blob, std::uint32_t combinations = 1) {
+  return Settings(blob.Number(1).Text("dark").Number(1).Text("desktop"),
+                  combinations);
+}
+
+Blob& Tables(Blob& blob, std::uint32_t combinations = 1) {
+  return Body(Axes(blob, combinations).Number(0).Number(0));
+}
 
 Blob& LayoutWithItem(Blob& blob, std::uint32_t kind, std::uint32_t grow) {
   blob.Number(1).Text("bar").Number(1).Text("desktop").Number(0).Text("");
@@ -127,9 +140,11 @@ class CompiledThemeTest : public testing::Test {
         ReadText(absl::StrCat(LUX_THEME_FIXTURES, "/harbour.theme.json")));
   }
 
+  std::map<std::string, std::string> authored_ = PassingColours();
+
   [[nodiscard]] std::unique_ptr<ThemeResolver> Resolver() {
     std::unique_ptr<ThemeResolver> resolver = ThemeResolver::Create(
-        FilesFor(Serialise(manifest_), EmbeddedContract(), PassingColours()),
+        FilesFor(Serialise(manifest_), EmbeddedContract(), authored_),
         EmbeddedContract(), diagnostics_);
     EXPECT_NE(resolver, nullptr) << Describe(diagnostics_);
     return resolver;
@@ -190,6 +205,8 @@ TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {
       EXPECT_EQ(feed->Bodies(), ProjectTheme(*expected))
           << absl::StrCat(entries.front(), " ", entries.back(), " ",
                           PaletteIdentifier(palette));
+      EXPECT_EQ(feed->Settings(), ProjectThemeSettings(*expected))
+          << absl::StrCat(entries.front(), " ", entries.back());
     }
 
     Selection srgb;
@@ -218,6 +235,35 @@ TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {
     ASSERT_FALSE(filters.empty());
     EXPECT_EQ(wide->AmbientFilters(), filters) << entries.front();
   }
+}
+
+TEST_F(CompiledThemeTest, AnAmbientEffectSurvivesCompilation) {
+  Edit(manifest_, "set", "/filters/ambient",
+       Parse(R"([{"op":"effect","name":"cat.lux.effect.glow",)"
+             R"("parameters":{"spread":2,"amount":0.5},)"
+             R"("fallback":[{"op":"blur","radius_percent":6},)"
+             R"({"op":"saturate","amount":1.4}]}])"));
+  const std::string data = Compiled();
+  const std::unique_ptr<ThemeFeed> feed = Open(data, {});
+  ASSERT_NE(feed, nullptr) << Describe(diagnostics_);
+  const auto ambient = feed->AmbientFilters().find("ambient");
+  ASSERT_NE(ambient, feed->AmbientFilters().end());
+  EXPECT_FLOAT_EQ(ambient->second.blur_percent, 6.0F);
+  EXPECT_EQ(ambient->second.operation_count, 1);
+  EXPECT_EQ(ambient->second.effect,
+            (penumbra::VideoFilterEffect{
+                .name = "cat.lux.effect.glow",
+                .parameters = {{.name = "amount", .value = 0.5F},
+                               {.name = "spread", .value = 2.0F}}}));
+
+  const std::unique_ptr<ThemeResolver> resolver = Resolver();
+  ASSERT_NE(resolver, nullptr);
+  const std::shared_ptr<const ResolvedTheme> resolved =
+      resolver->Resolve(Selection{}, diagnostics_);
+  ASSERT_NE(resolved, nullptr) << Describe(diagnostics_);
+  EXPECT_EQ(ToVideoFilterStack(resolved->filters.at("ambient"), Palette::kSrgb)
+                .filter,
+            ambient->second);
 }
 
 TEST_F(CompiledThemeTest, EveryContextMatchesTheResolver) {
@@ -303,6 +349,42 @@ TEST_F(CompiledThemeTest, ChangingThePaletteKeepsTheChosenOptions) {
   EXPECT_EQ(feed->Bodies(), expected->Bodies());
 }
 
+TEST_F(CompiledThemeTest, BothFeedsKeepTheSrgbPaletteUnderAWiderOne) {
+  authored_["color.focus.ring"] =
+      R"({"colorSpace":"display-p3","components":[0.2,1,0.2]})";
+  Edit(manifest_, "set", "/filters/wash",
+       Parse(R"([{"op":"tint","color":"{color.focus.ring}","amount":0.5}])"));
+  Selection selection;
+  selection.palette = Palette::kDisplayP3;
+  const std::shared_ptr<const ResolvedTheme> wide =
+      Resolver()->Resolve(selection, diagnostics_);
+  ASSERT_NE(wide, nullptr) << Describe(diagnostics_);
+  const Rgba authored = wide->tokens.at("color.focus.ring").colours.front();
+  ASSERT_LT(ToExtendedSrgb(authored, Palette::kDisplayP3).red, 0.0);
+
+  const std::unique_ptr<ThemeFeed> compiled =
+      Open(Compiled(), {}, selection.palette);
+  const std::unique_ptr<ThemeFeed> runtime =
+      MakeThemeFeed(Resolver(), selection, diagnostics_);
+  ASSERT_NE(compiled, nullptr) << Describe(diagnostics_);
+  ASSERT_NE(runtime, nullptr) << Describe(diagnostics_);
+  ASSERT_TRUE(compiled->AmbientFilters().contains("wash"));
+
+  for (const Palette palette :
+       {Palette::kDisplayP3, Palette::kRec2020, Palette::kSrgb}) {
+    ASSERT_TRUE(
+        compiled->Select(palette, compiled->DefaultContexts(), diagnostics_));
+    ASSERT_TRUE(
+        runtime->Select(palette, runtime->DefaultContexts(), diagnostics_));
+    EXPECT_EQ(runtime->Bodies(), compiled->Bodies())
+        << PaletteIdentifier(palette);
+    EXPECT_EQ(runtime->SrgbColours(), compiled->SrgbColours())
+        << PaletteIdentifier(palette);
+    EXPECT_EQ(runtime->AmbientFilters(), compiled->AmbientFilters())
+        << PaletteIdentifier(palette);
+  }
+}
+
 TEST_F(CompiledThemeTest, OptionEntriesAreRefusedAsTheResolverRefusesThem) {
   const std::string data = Compiled();
   const std::array<std::pair<std::vector<std::string>, std::string>, 3> cases =
@@ -367,11 +449,68 @@ TEST_F(CompiledThemeTest, EveryTruncationAndAnyTrailingByteIsRejected) {
   EXPECT_FALSE(ReadCompiledTheme(Bytes(data + '\0')).has_value());
 }
 
+ThemeFonts OneFamily() {
+  ThemeFonts fonts;
+  fonts.families.push_back(
+      ThemeFontFamily{.key = "text",
+                      .family = "Example Sans",
+                      .licence = "OFL-1.1",
+                      .faces = {ThemeFontFace{.file = "fonts/regular.woff2",
+                                              .weight_low = 400,
+                                              .weight_high = 700,
+                                              .italic = false,
+                                              .bytes = "face"}}});
+  return fonts;
+}
+
+TEST_F(CompiledThemeTest, AThemeWithoutFontsPublishesAnEmptyFontSection) {
+  const std::unique_ptr<ThemeFeed> feed = Open(Compiled(), {});
+  ASSERT_NE(feed, nullptr) << Describe(diagnostics_);
+  EXPECT_EQ(feed->Bodies().at(static_cast<size_t>(ThemeSection::kFonts)),
+            kNoFonts);
+}
+
+TEST_F(CompiledThemeTest, ACompiledThemeCarriesItsFontsAfterTheVariants) {
+  const std::unique_ptr<ThemeResolver> resolver = Resolver();
+  ASSERT_NE(resolver, nullptr);
+  const std::optional<std::string> data =
+      CompileTheme(*resolver, diagnostics_, OneFamily());
+  ASSERT_TRUE(data.has_value()) << Describe(diagnostics_);
+  const std::string plain = Compiled();
+  EXPECT_EQ(data->substr(0, plain.size()), plain);
+  const std::unique_ptr<ThemeFeed> feed = Open(*data, {});
+  ASSERT_NE(feed, nullptr) << Describe(diagnostics_);
+  const auto fonts = static_cast<size_t>(ThemeSection::kFonts);
+  EXPECT_EQ(feed->Bodies().at(fonts), ProjectFonts(OneFamily()));
+  Contexts light;
+  light.high_contrast = true;
+  ASSERT_TRUE(feed->Select(Palette::kRec2020, light, diagnostics_));
+  EXPECT_EQ(feed->Bodies().at(fonts), ProjectFonts(OneFamily()));
+
+  for (size_t length = plain.size() + 1; length < data->size(); ++length) {
+    EXPECT_FALSE(ReadCompiledTheme(Bytes(data->substr(0, length))).has_value())
+        << length;
+  }
+  EXPECT_FALSE(ReadCompiledTheme(Bytes(*data + '\0')).has_value());
+  EXPECT_FALSE(
+      ReadCompiledTheme(Bytes(plain + std::string(4, '\0'))).has_value());
+}
+
+TEST_F(CompiledThemeTest, FontsOverTheSectionLimitAreRefused) {
+  const std::unique_ptr<ThemeResolver> resolver = Resolver();
+  ASSERT_NE(resolver, nullptr);
+  ThemeFonts fonts = OneFamily();
+  fonts.families.front().faces.front().bytes.assign(kMaxCompiledBodyBytes, 'f');
+  EXPECT_FALSE(CompileTheme(*resolver, diagnostics_, fonts).has_value());
+  EXPECT_TRUE(HasRule(diagnostics_, "theme.compile.size"))
+      << Describe(diagnostics_);
+}
+
 TEST(CompiledThemeFormatTest, AWellFormedThemeIsRead) {
   Blob blob = Header();
   blob.Number(1);
   Option(blob, "tone", {"a", "b"}, 1);
-  Tables(blob);
+  Tables(blob, 2);
   Variants(blob, 48, 0);
   const std::optional<CompiledTheme> theme =
       ReadCompiledTheme(Bytes(blob.data));
@@ -428,6 +567,17 @@ TEST(CompiledThemeFormatTest, ABodyMayNotNameAnAbsentPartOrGrowUnbounded) {
   EXPECT_FALSE(read("", {0, 0, 0, 0, 0, 0, 0, 0, 0}, {0}));
 }
 
+TEST(CompiledThemeFormatTest, SettingsNeedOneEntryForEachCombination) {
+  for (const std::uint32_t entries : {0U, 1U, 3U}) {
+    Blob blob = Header();
+    blob.Number(1);
+    Option(blob, "tone", {"a", "b"}, 0);
+    Tables(blob, entries);
+    Variants(blob, 48, 0);
+    EXPECT_FALSE(ReadCompiledTheme(Bytes(blob.data)).has_value()) << entries;
+  }
+}
+
 TEST(CompiledThemeFormatTest, AnAxisNeedsBetweenOneAndEightValues) {
   const auto read = [](std::uint32_t schemes) {
     Blob blob = Header();
@@ -435,7 +585,7 @@ TEST(CompiledThemeFormatTest, AnAxisNeedsBetweenOneAndEightValues) {
     for (std::uint32_t index = 0; index < schemes; ++index) {
       blob.Text("dark");
     }
-    Body(blob.Number(1).Text("desktop").Number(0).Number(0));
+    Body(Settings(blob.Number(1).Text("desktop"), 1).Number(0).Number(0));
     Variants(blob, 24 * schemes, 0);
     return ReadCompiledTheme(Bytes(blob.data)).has_value();
   };
@@ -479,7 +629,7 @@ TEST(CompiledThemeFormatTest, InconsistentTablesAreRefused) {
   Blob initial_out_of_range = Header();
   initial_out_of_range.Number(1);
   Option(initial_out_of_range, "tone", {"a", "b"}, 2);
-  Tables(initial_out_of_range);
+  Tables(initial_out_of_range, 2);
   Variants(initial_out_of_range, 48, 0);
 
   Blob unsorted = Header();

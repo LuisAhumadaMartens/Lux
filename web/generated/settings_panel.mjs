@@ -3638,7 +3638,7 @@ export const settingsPanelDescriptors = [
     "unit": "kb",
     "format": "",
     "values": [],
-    "description": "Maximum in-memory text cue payload retained per player.",
+    "description": "In-memory cue payload budget for each text track. When lowered, current and future cues remain until they have played.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
@@ -4282,6 +4282,49 @@ export const settingsPanelDescriptors = [
     "format": "",
     "values": [],
     "description": "Keyboard volume step as a fraction of full scale. The default of 0.05 follows #97.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "ui.double_tap_seek.devices",
+    "group": "ui",
+    "kind": "string_list",
+    "control": "list",
+    "default": [
+      "touch"
+    ],
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "touch",
+        "description": "Touch input on any device, including a touchscreen desktop."
+      },
+      {
+        "value": "phone",
+        "description": "A phone."
+      },
+      {
+        "value": "tablet",
+        "description": "A tablet."
+      },
+      {
+        "value": "desktop",
+        "description": "A desktop or laptop."
+      },
+      {
+        "value": "tv",
+        "description": "A television with positional input."
+      }
+    ],
+    "description": "Enable a one-step seek on a double tap or click on either half of the video surface for the selected device classes. An empty list disables the gesture.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

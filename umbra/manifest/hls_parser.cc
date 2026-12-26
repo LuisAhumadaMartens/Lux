@@ -38,6 +38,7 @@
 #include "umbra/manifest/segment_index.h"
 #include "umbra/manifest/validate.h"
 #include "umbra/observability/log.h"
+#include "umbra/source/url.h"
 
 namespace umbra::manifest {
 namespace {
@@ -461,6 +462,9 @@ class HlsParser {
     if (has_hls_metadata_) {
       result_.hls = std::move(hls_);
     }
+    if (names_local_file_) {
+      return InvalidManifest("a network playlist cannot name a local file");
+    }
     const auto built = BuildPresentation(result_);
     if (!built.ok()) {
       return built.status();
@@ -589,6 +593,12 @@ class HlsParser {
         return HandleUnknown(line);
     }
     return absl::OkStatus();
+  }
+
+  std::string ResolveChild(std::string_view reference) const {
+    names_local_file_ |=
+        source::NamesLocalFileFromNetwork(options_.base_uri, reference);
+    return Resolve(options_.base_uri, reference);
   }
 
   absl::StatusOr<AttributeMap> ParseAttributes(std::string_view line,
@@ -735,7 +745,7 @@ class HlsParser {
     }
     iframe_variants_.push_back(
         PlaylistVariant{.attributes = *parsed,
-                        .uri = Resolve(options_.base_uri, *expanded),
+                        .uri = ResolveChild(*expanded),
                         .ignored = HasRequiredUnknown(*parsed),
                         .line = line_number_});
     return absl::OkStatus();
@@ -769,7 +779,7 @@ class HlsParser {
         return Failure(line_number_, "EXT-X-SESSION-DATA",
                        expanded.status().message());
       }
-      data.uri = Resolve(options_.base_uri, *expanded);
+      data.uri = ResolveChild(*expanded);
     }
     hls_.session_data.push_back(std::move(data));
     has_hls_metadata_ = true;
@@ -814,7 +824,7 @@ class HlsParser {
     if (!expanded.ok()) {
       return Failure(line_number_, tag, expanded.status().message());
     }
-    key.uri = Resolve(options_.base_uri, *expanded);
+    key.uri = ResolveChild(*expanded);
     key.key_format = Get(attributes, "KEYFORMAT").value_or("identity");
     key.key_format_versions =
         Get(attributes, "KEYFORMATVERSIONS").value_or("1");
@@ -902,7 +912,7 @@ class HlsParser {
                      expanded.status().message());
     }
     hls_.content_steering =
-        HlsContentSteering{.server_uri = Resolve(options_.base_uri, *expanded),
+        HlsContentSteering{.server_uri = ResolveChild(*expanded),
                            .pathway_id = Get(*parsed, "PATHWAY-ID")};
     has_hls_metadata_ = true;
     return absl::OkStatus();
@@ -1051,7 +1061,7 @@ class HlsParser {
       return Failure(line_number_, "EXT-X-MAP", expanded.status().message());
     }
     InitSection section;
-    section.uri = Resolve(options_.base_uri, *expanded);
+    section.uri = ResolveChild(*expanded);
     section.key_index = active_key_index_;
     const auto range = Get(*parsed, "BYTERANGE");
     if (range) {
@@ -1240,7 +1250,7 @@ class HlsParser {
       }
       return std::nullopt;
     }
-    return Resolve(options_.base_uri, *expanded);
+    return ResolveChild(*expanded);
   }
 
   static std::vector<std::string_view> InterstitialTokens(
@@ -1643,7 +1653,7 @@ class HlsParser {
       return Failure(line_number_, "EXT-X-PART", "invalid URI or DURATION");
     }
     HlsPart part;
-    part.uri = Resolve(options_.base_uri, *expanded);
+    part.uri = ResolveChild(*expanded);
     part.duration = penumbra::TimeDelta::FromMicroseconds(
         MicrosecondsFromSeconds(*seconds));
     part.independent = IsYes(*parsed, "INDEPENDENT");
@@ -1720,7 +1730,7 @@ class HlsParser {
     }
     HlsPreloadHint hint;
     hint.type = *type;
-    hint.uri = Resolve(options_.base_uri, *expanded);
+    hint.uri = ResolveChild(*expanded);
     absl::Status range_status =
         ReadOptionalInteger(*parsed, "BYTERANGE-START", hint.byte_range_start,
                             "EXT-X-PRELOAD-HINT");
@@ -1765,7 +1775,7 @@ class HlsParser {
                      expanded.status().message());
     }
     HlsRenditionReport report;
-    report.uri = Resolve(options_.base_uri, *expanded);
+    report.uri = ResolveChild(*expanded);
     absl::Status msn_status = ReadOptionalInteger(
         *parsed, "LAST-MSN", report.last_msn, "EXT-X-RENDITION-REPORT");
     if (!msn_status.ok()) {
@@ -1900,7 +1910,7 @@ class HlsParser {
         MicrosecondsFromSeconds(*pending_duration_);
     segment.start = penumbra::MediaTime::FromMicroseconds(cursor_us_);
     segment.duration = penumbra::TimeDelta::FromMicroseconds(duration_us);
-    segment.uri = Resolve(options_.base_uri, *expanded);
+    segment.uri = ResolveChild(*expanded);
     segment.byte_range = pending_range_;
     segment.discontinuity_sequence = current_discontinuity_;
     segment.gap = pending_gap_;
@@ -1938,7 +1948,7 @@ class HlsParser {
     if (!expanded.ok()) {
       return Failure(line_number_, "URI", expanded.status().message());
     }
-    pending_variant_->uri = Resolve(options_.base_uri, *expanded);
+    pending_variant_->uri = ResolveChild(*expanded);
     variants_.push_back(std::move(*pending_variant_));
     pending_variant_.reset();
     return absl::OkStatus();
@@ -2262,7 +2272,7 @@ class HlsParser {
       if (expanded.ok()) {
         IndexLocation location;
         location.source = IndexLocation::Source::kHlsMediaPlaylist;
-        location.uri = Resolve(options_.base_uri, *expanded);
+        location.uri = ResolveChild(*expanded);
         track.segments = SegmentIndexProvider::Deferred(std::move(location));
       }
     } else if (kind != RenditionType::kAudio) {
@@ -2673,6 +2683,7 @@ class HlsParser {
 
   std::string_view input_;
   HlsParserOptions options_;
+  mutable bool names_local_file_ = false;
   std::shared_ptr<const SegmentIndex> media_index_;
   std::map<std::string, std::string, std::less<>> variables_;
   Presentation result_;

@@ -2,7 +2,8 @@ add_library(umbra_settings STATIC
   setting_parser.cc
   setting_value.cc
   settings_registry.cc
-  store.cc)
+  store.cc
+  theme_layer.cc)
 add_library(umbra::settings ALIAS umbra_settings)
 set_target_properties(umbra_settings PROPERTIES EXPORT_NAME "umbra::settings")
 target_include_directories(umbra_settings PUBLIC

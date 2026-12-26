@@ -1,7 +1,6 @@
 #include "lux/desktop_ui/interface_fonts.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <ios>

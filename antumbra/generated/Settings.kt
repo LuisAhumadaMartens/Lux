@@ -334,6 +334,12 @@ public object LuxSettings {
   @JvmField
   public val ADS_VAST_REQUEST_TIMEOUT_MS: LuxSettingKey<Long> = longSetting("ads.vast.request_timeout_ms")
   @JvmField
+  public val AUDIO_FOCUS_ENABLED: LuxSettingKey<Boolean> = booleanSetting("audio.focus.enabled")
+  @JvmField
+  public val AUDIO_PAUSE_ON_ROUTE_LOSS: LuxSettingKey<Boolean> = booleanSetting("audio.pause_on_route_loss")
+  @JvmField
+  public val AUDIO_RESUME_AFTER_INTERRUPTION: LuxSettingKey<Boolean> = booleanSetting("audio.resume_after_interruption")
+  @JvmField
   public val BUFFER_AUDIO_MAX_BYTES: LuxSettingKey<Long> = longSetting("buffer.audio_max_bytes")
   @JvmField
   public val BUFFER_BACK_GOAL_MS: LuxSettingKey<Long> = longSetting("buffer.back_goal_ms")
@@ -359,6 +365,8 @@ public object LuxSettings {
   public val DASH_LL_USE_SERVICE_DESCRIPTION: LuxSettingKey<Boolean> = booleanSetting("dash.ll.use_service_description")
   @JvmField
   public val DASH_MPD_MAX_BYTES: LuxSettingKey<Long> = longSetting("dash.mpd.max_bytes")
+  @JvmField
+  public val DECODE_ALLOW_SOFTWARE_DECODERS: LuxSettingKey<Boolean> = booleanSetting("decode.allow_software_decoders")
   @JvmField
   public val DECODE_BLOCKLIST_EXTRA_DECODERS: LuxSettingKey<List<String>> = stringListSetting("decode.blocklist.extra_decoders")
   @JvmField
@@ -516,6 +524,8 @@ public object LuxSettings {
   @JvmField
   public val PERF_PROFILE: LuxSettingKey<PerfProfile> = enumSetting("perf.profile", PerfProfile.entries)
   @JvmField
+  public val PLAYBACK_BACKGROUND_ENABLED: LuxSettingKey<Boolean> = booleanSetting("playback.background.enabled")
+  @JvmField
   public val PLAYBACK_DISPLAY_RATE_MATCH: LuxSettingKey<PlaybackDisplayRateMatch> = enumSetting("playback.display.rate_match", PlaybackDisplayRateMatch.entries)
   @JvmField
   public val PLAYBACK_LIFECYCLE_PAUSE_ON_STOP: LuxSettingKey<Boolean> = booleanSetting("playback.lifecycle.pause_on_stop")
@@ -628,6 +638,8 @@ public object LuxSettings {
   @JvmField
   public val UI_CONTROLS_VOLUME_STEP: LuxSettingKey<Double> = doubleSetting("ui.controls.volume_step")
   @JvmField
+  public val UI_DOUBLE_TAP_SEEK_DEVICES: LuxSettingKey<List<String>> = stringListSetting("ui.double_tap_seek.devices")
+  @JvmField
   public val UI_DOUBLE_TAP_SEEK_ENABLED: LuxSettingKey<Boolean> = booleanSetting("ui.double_tap_seek.enabled")
   @JvmField
   public val UI_LAYOUT_DESKTOP: LuxSettingKey<String> = stringSetting("ui.layout.desktop")
@@ -732,6 +744,9 @@ public object LuxSettings {
       ADS_VAST_MAX_RESPONSE_BYTES,
       ADS_VAST_MAX_WRAPPER_DEPTH,
       ADS_VAST_REQUEST_TIMEOUT_MS,
+      AUDIO_FOCUS_ENABLED,
+      AUDIO_PAUSE_ON_ROUTE_LOSS,
+      AUDIO_RESUME_AFTER_INTERRUPTION,
       BUFFER_AUDIO_MAX_BYTES,
       BUFFER_BACK_GOAL_MS,
       BUFFER_FORWARD_GOAL_MS,
@@ -745,6 +760,7 @@ public object LuxSettings {
       DASH_LL_RESYNC_ENABLED,
       DASH_LL_USE_SERVICE_DESCRIPTION,
       DASH_MPD_MAX_BYTES,
+      DECODE_ALLOW_SOFTWARE_DECODERS,
       DECODE_BLOCKLIST_EXTRA_DECODERS,
       DECODE_BLOCKLIST_IGNORED_ENTRIES,
       DECODE_DROPPED_FRAMES_MAX_PERCENT,
@@ -823,6 +839,7 @@ public object LuxSettings {
       OBSERVABILITY_TRACE_CATEGORIES,
       PERF_LOW_MEMORY_MAX_VIDEO_HEIGHT,
       PERF_PROFILE,
+      PLAYBACK_BACKGROUND_ENABLED,
       PLAYBACK_DISPLAY_RATE_MATCH,
       PLAYBACK_LIFECYCLE_PAUSE_ON_STOP,
       PLAYBACK_PRESERVES_PITCH,
@@ -879,6 +896,7 @@ public object LuxSettings {
       UI_CONTROLS_RTL_LAYOUT,
       UI_CONTROLS_SEEK_STEP_MS,
       UI_CONTROLS_VOLUME_STEP,
+      UI_DOUBLE_TAP_SEEK_DEVICES,
       UI_DOUBLE_TAP_SEEK_ENABLED,
       UI_LAYOUT_DESKTOP,
       UI_LAYOUT_MOBILE,

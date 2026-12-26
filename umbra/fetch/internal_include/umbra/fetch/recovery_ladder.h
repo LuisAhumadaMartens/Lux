@@ -182,6 +182,7 @@ class RecoveryLadder final
       bool dynamic,
       std::optional<penumbra::MediaTime> period_end = std::nullopt,
       bool period_closed = false);
+  void OnSourcesChanged();
   void ClearTrack(StreamKind kind);
   void OnSeek();
   bool OnPlaylistFailover(StreamKind kind);

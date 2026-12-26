@@ -67,6 +67,8 @@ inline constexpr std::string_view kAlwaysKeptFeature = "tnum";
                                         const FontSanitiser* sanitiser,
                                         std::vector<Diagnostic>& diagnostics);
 
+[[nodiscard]] ThemeFonts StoredThemeFonts(const ThemeFiles& files);
+
 bool RewriteThemeFonts(ThemeFiles& files, const FontSanitiser& sanitiser,
                        FontMode mode, const Woff2Encoder& encoder,
                        const FontSubsetter& subsetter,

@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -79,6 +80,38 @@ absl::StatusOr<std::vector<penumbra::SharedBytes>> SliceFrames(
     frames.push_back(penumbra::SharedBytes::Adopt(std::move(assembled)));
   }
   return frames;
+}
+
+constexpr uint64_t kWebVttBlockAddId = 1;
+
+std::string_view TakeLine(std::string_view& lines) {
+  const size_t end = lines.find_first_of("\r\n");
+  const std::string_view line = lines.substr(0, end);
+  if (end == std::string_view::npos) {
+    lines = {};
+  } else {
+    lines.remove_prefix(end + (lines.substr(end).starts_with("\r\n") ? 2 : 1));
+  }
+  return line;
+}
+
+penumbra::SharedBytes WebVttCueBlock(EbmlBytes additions, EbmlBytes text) {
+  std::string_view lines;
+  if (const std::optional<EbmlBytes> additional =
+          FindBlockAdditional(additions, kWebVttBlockAddId)) {
+    lines = std::string_view(reinterpret_cast<const char*>(additional->data()),
+                             additional->size());
+  }
+  const std::string_view settings = TakeLine(lines);
+  const std::string_view identifier = TakeLine(lines);
+  std::vector<uint8_t> block;
+  block.reserve(identifier.size() + settings.size() + text.size() + 2);
+  block.insert(block.end(), identifier.begin(), identifier.end());
+  block.push_back('\n');
+  block.insert(block.end(), settings.begin(), settings.end());
+  block.push_back('\n');
+  block.insert(block.end(), text.begin(), text.end());
+  return penumbra::SharedBytes::Adopt(std::move(block));
 }
 
 struct Trim {
@@ -170,6 +203,7 @@ absl::Status MatroskaDemuxer::OnBlockGroup(const penumbra::SharedBytes& element,
   input.has_reference = group.has_reference;
   input.duration = group.duration;
   input.discard_padding_ns = group.discard_padding_ns;
+  input.additions = group.additions;
   return EmitBlock(input);
 }
 
@@ -240,7 +274,11 @@ absl::Status MatroskaDemuxer::EmitFrames(Track& track,
       plan.padding_negative = input.discard_padding_ns.value_or(0) < 0;
       plan.key_frame = !track.video || (input.from_group ? !input.has_reference
                                                          : block.key_frame);
-      EmitSample(track, frames[index], plan);
+      EmitSample(track,
+                 config.webvtt_block_additions
+                     ? WebVttCueBlock(input.additions, frames[index].span())
+                     : frames[index],
+                 plan);
     }
     if (duration_ns.has_value()) {
       if (*duration_ns < 0 || *duration_ns > kMaxTimelineTicks - offset_ns) {

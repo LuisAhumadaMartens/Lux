@@ -10,6 +10,7 @@ RESULTS = {"passed", "skipped"}
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--executable", required=True)
+    parser.add_argument("--emulator", action="append", default=[])
     parser.add_argument("--output", required=True)
     parser.add_argument("--port", action="append", required=True)
     parser.add_argument("--skipped", action="append", default=[])
@@ -17,7 +18,8 @@ def main():
     args = parser.parse_args()
     output = pathlib.Path(args.output)
     output.unlink(missing_ok=True)
-    run = subprocess.run([args.executable, f"--conformance_report={output}"])
+    command = [*args.emulator, args.executable]
+    run = subprocess.run([*command, f"--conformance_report={output}"])
     if run.returncode:
         return run.returncode
     report = json.loads(output.read_text(encoding="utf-8"))
@@ -58,7 +60,7 @@ def main():
             return 1
     for path in (str(output.parent), ""):
         failure = subprocess.run(
-            [args.executable, "--gtest_filter=ConformanceReportTest.*",
+            [*command, "--gtest_filter=ConformanceReportTest.*",
              f"--conformance_report={path}"],
             capture_output=True, text=True)
         if failure.returncode == 0 or "Could not write conformance report" not in (

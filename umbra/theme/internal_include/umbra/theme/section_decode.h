@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "absl/status/statusor.h"
+#include "umbra/theme/animation.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/svg_icon.h"
 
@@ -21,6 +22,14 @@ using IconMap = std::map<std::string, SvgIcon>;
     std::string_view body);
 
 [[nodiscard]] absl::StatusOr<IconMap> DecodeIconsSection(std::string_view body);
+
+[[nodiscard]] absl::StatusOr<IconMap> DecodeDecorationsSection(
+    std::string_view body);
+
+using AnimationMap = std::map<std::string, ResolvedAnimation>;
+
+[[nodiscard]] absl::StatusOr<AnimationMap> DecodeAnimationsSection(
+    std::string_view body);
 
 }
 

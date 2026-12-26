@@ -1,0 +1,12 @@
+{
+  "options": {
+    "accent": {
+      "description": "The colour of the played part of the scrubber.",
+      "values": ["teal", "amber"],
+      "default": "teal",
+      "tokens": {
+        "amber": ["tokens/accent-amber.tokens.json"]
+      }
+    }
+  }
+}

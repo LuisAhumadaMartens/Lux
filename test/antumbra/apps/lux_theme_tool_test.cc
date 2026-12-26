@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "absl/strings/escaping.h"
+#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "corpus_support.h"
 #include "font_test_support.h"
@@ -238,6 +239,51 @@ TEST_F(ThemeToolTest,
   EXPECT_EQ(stored.substr(0, 4), "wOF2");
   EXPECT_NE(stored, files.at("fonts/example-sans-variable.woff2"));
   EXPECT_EQ(Run({"check", output}).status, kExitOk);
+}
+
+TEST_F(ThemeToolTest, CompileKeepsTheRewrittenFontsInTheCompiledTheme) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] =
+      Woff2(FontSpec{.glyphs = 3,
+                     .hinting_tables = true,
+                     .glyph_instructions = true,
+                     .composite_instructions = true});
+  const std::string output = (root_ / "font.luxc").string();
+  const Outcome compiled =
+      Run({"compile", Folder("fontcompile", files).string(), "-o", output});
+  ASSERT_EQ(compiled.status, kExitOk) << compiled.err;
+  const std::string data = ReadBytes(output);
+  const std::optional<theme::CompiledTheme> read = theme::ReadCompiledTheme(
+      {reinterpret_cast<const std::uint8_t*>(data.data()), data.size()});
+  ASSERT_TRUE(read.has_value());
+  EXPECT_TRUE(absl::StrContains(read->fonts, R"("family":"Example Sans")"))
+      << read->fonts;
+  EXPECT_TRUE(absl::StrContains(read->fonts, R"("weight":[400,700])"));
+
+  const std::string bundle = (root_ / "font.lux").string();
+  ASSERT_EQ(
+      Run({"pack", (root_ / "fontcompile").string(), "-o", bundle}).status,
+      kExitOk);
+  std::vector<theme::Diagnostic> diagnostics;
+  const auto packed = theme::UnpackBundle(ReadBytes(bundle), diagnostics);
+  ASSERT_TRUE(packed.has_value());
+  const std::string& stored = packed->at("fonts/example-sans-variable.woff2");
+  EXPECT_NE(stored, files.at("fonts/example-sans-variable.woff2"));
+  EXPECT_TRUE(absl::StrContains(
+      read->fonts,
+      absl::StrCat(R"("data":")", absl::Base64Escape(stored), "\"")));
+}
+
+TEST_F(ThemeToolTest, CompileRefusesAFontTheSanitiserRefuses) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] = "not a font";
+  const std::string output = (root_ / "bad.luxc").string();
+  const Outcome outcome =
+      Run({"compile", Folder("badcompile", files).string(), "-o", output});
+  EXPECT_EQ(outcome.status, kExitRejected);
+  EXPECT_NE(outcome.err.find("theme.font.format"), std::string::npos)
+      << outcome.err;
+  EXPECT_FALSE(std::filesystem::exists(output));
 }
 
 std::string SubsetFace(const SubsetFontSpec& spec) {

@@ -15,7 +15,6 @@ SEGMENTS = tuple(f"abr_ts_baseline_160x90_{index}.ts" for index in range(4))
 SEGMENT_SECONDS = 2
 PROGRESSIVE = "progressive_faststart.mp4"
 NETWORK_ERROR_EXIT = 12
-DECODE_ERROR_EXIT = 13
 SOURCE_NOT_SUPPORTED_EXIT = 14
 RUN_TIMEOUT_SECONDS = 90
 FAST_RETRY = (
@@ -328,9 +327,9 @@ SCENARIOS = {scenario.name: scenario for scenario in (
              {MOVIE: [truncate()]}, {MOVIE: 2}, source=PROGRESSIVE),
     recovers("progressive-short-content-length", write_progressive,
              {MOVIE: [short_length()]}, {MOVIE: 2}, source=PROGRESSIVE),
-    fails("progressive-permanent-short-content-length", write_progressive,
-          {MOVIE: [short_length()] * PERMANENT}, DECODE_ERROR_EXIT,
-          "LUX-3001", source=PROGRESSIVE),
+    recovers("progressive-permanent-short-content-length", write_progressive,
+             {MOVIE: [short_length()] * PERMANENT}, {MOVIE: 2},
+             source=PROGRESSIVE),
     Scenario("hls-segment-stalled", write_hls, {SEGMENT_ONE: [stall()]},
              SHORT_TIMEOUTS, least={SEGMENT_ONE: 2}),
     Scenario("hls-segment-stalled-midway", write_hls,

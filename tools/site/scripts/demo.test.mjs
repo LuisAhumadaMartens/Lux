@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 
-import { buildDemo, collectSdkFiles, demoFiles, demoMedia, engineFiles, importSpecifiers, repositoryRoot } from "../demo/build.mjs";
+import { buildDemo, collectSdkFiles, demoFiles, demoMedia, engineFiles, importSpecifiers, repositoryRoot, themeCatalogue } from "../demo/build.mjs";
 import { checkPreset, checkPresets, probeAddress } from "../demo/check-presets.mjs";
 import { contextOptions, profiles } from "../demo/profiles.mjs";
 import { findPreset, presetKinds, presetOutputPaths, validatePresets } from "../demo/presets.mjs";
@@ -306,6 +306,13 @@ test("collectSdkFiles refuses an import that leaves web/", () => {
   }
 });
 
+test("the theme switcher offers every official theme in index order", () => {
+  const index = JSON.parse(readFileSync(join(repositoryRoot, "themes/index.json"), "utf8"));
+  const catalogue = themeCatalogue();
+  assert.deepEqual(catalogue.map(({ id }) => id), index.themes.map(({ id }) => id));
+  assert.ok(catalogue.every(({ name }) => typeof name === "string" && name !== ""));
+});
+
 test("the build copies every module a new SDK import reaches", () => {
   const root = fixtureRoot({
     ...fixtureEntries,
@@ -324,7 +331,13 @@ test("the build copies every module a new SDK import reaches", () => {
       mkdirSync(join(root, source, ".."), { recursive: true });
       writeFileSync(join(root, source), "media");
     }
+    mkdirSync(join(root, "themes/plain"), { recursive: true });
+    writeFileSync(join(root, "themes/index.json"), JSON.stringify({ themes: [{ id: "example.plain", path: "plain" }] }));
+    writeFileSync(join(root, "themes/plain/theme.json"), JSON.stringify({ name: "Plain" }));
     buildDemo({ output: join(output, "demo"), root });
+    assert.deepEqual(JSON.parse(readFileSync(join(output, "demo/themes.json"), "utf8")), [
+      { id: "example.plain", name: "Plain" },
+    ]);
     assert.ok(existsSync(join(output, "demo/lux/fresh.mjs")));
     assert.ok(!existsSync(join(output, "demo/lux/unrelated.mjs")));
   } finally {

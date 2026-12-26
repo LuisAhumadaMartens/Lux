@@ -16,10 +16,12 @@ export const LuxUiThemeSection = Object.freeze({
   THEME_TOKENS: 7,
   THEME_ICONS: 8,
   THEME_ANIMATIONS: 9,
-  THEME_SURFACES: 10
+  THEME_SURFACES: 10,
+  THEME_FONTS: 14
 });
 
-export const LuxUiViewSection = Object.freeze({ LAYOUT: 11, PROGRESS: 12 });
+export const LuxUiViewSection = Object.freeze({ LAYOUT: 11, PROGRESS: 12, ANIMATION: 15 });
+export const LuxUiSizeSection = Object.freeze({ SIZE: 13 });
 
 export const LuxUiScheme = Object.freeze({ DARK: 0, LIGHT: 1 });
 
@@ -124,8 +126,11 @@ export const luxUiSectionNames = Object.freeze([
 
 const sectionIds = new Map([
   ...luxUiSectionNames.map((name, index) => [name, index]),
+  ...Object.entries(LuxUiThemeSection).map(([name, index]) => [name.toLowerCase(), index]),
   ["layout", LuxUiViewSection.LAYOUT],
-  ["progress", LuxUiViewSection.PROGRESS]
+  ["progress", LuxUiViewSection.PROGRESS],
+  ["animation", LuxUiViewSection.ANIMATION],
+  ["size", LuxUiSizeSection.SIZE]
 ]);
 
 const contextFields = Object.freeze([
@@ -136,7 +141,7 @@ const contextFields = Object.freeze([
   ["dynamicRange", LuxUiDynamicRange]
 ]);
 
-const sectionCount = 13;
+const sectionCount = 16;
 const contextsSize = 4 + contextFields.length * 4;
 
 const statusInvalidArgument = 1;
@@ -410,7 +415,10 @@ export class LuxUi extends EventTarget {
     heap[base + 1] = resolved;
     heap[base + 2] = argument >>> 0;
     this.module.HEAPF64[(this.intentPointer + 16) >>> 3] = value;
-    this.finish(this.module._lux_ui_dispatch(this.handle, this.intentPointer), "UI dispatch");
+    const element = this.player.elementAwaitingPlay();
+    const status = this.module._lux_ui_dispatch(this.handle, this.intentPointer);
+    this.player.unlockElement(element);
+    this.finish(status, "UI dispatch");
   }
 
   dispatchKey(event) {
@@ -423,9 +431,11 @@ export class LuxUi extends EventTarget {
     this.reserveText(size + 1);
     this.module.stringToUTF8(name, this.textPointer, size + 1);
     this.module.HEAPU8[this.flagPointer] = 0;
+    const element = this.player.elementAwaitingPlay();
     const status = this.module._lux_ui_dispatch_key(
       this.handle, this.textPointer, size, this.flagPointer);
     const handled = this.module.HEAPU8[this.flagPointer] !== 0;
+    this.player.unlockElement(element);
     this.finish(status, "UI key dispatch");
     return handled;
   }
@@ -434,6 +444,19 @@ export class LuxUi extends EventTarget {
     this.ensureLive();
     const resolved = resolveName(LuxUiPresentation, mode, "presentation mode");
     this.finish(this.module._lux_ui_notify_presentation(this.handle, resolved), "UI presentation");
+  }
+
+  reportPresentationAvailable(mode, available) {
+    this.ensureLive();
+    const resolved = resolveName(LuxUiPresentation, mode, "presentation mode");
+    if (typeof available !== "boolean") {
+      throw new TypeError("Presentation availability must be a boolean");
+    }
+    const module = this.module;
+    if (typeof module._lux_ui_report_presentation_available !== "function") {
+      throw new LuxBindingError(statusUnsupported, "UI presentation availability");
+    }
+    this.finish(module._lux_ui_report_presentation_available(this.handle, resolved, available ? 1 : 0), "UI presentation availability");
   }
 
   reportGamut(gamut) {

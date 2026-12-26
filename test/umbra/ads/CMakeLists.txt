@@ -23,6 +23,16 @@ gtest_discover_tests(umbra_ads_unittests
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+if(NOT CMAKE_CROSSCOMPILING)
+  add_executable(umbra_ads_vast_model_dump vast_model_dump.cc)
+  target_link_libraries(umbra_ads_vast_model_dump PRIVATE umbra::ads umbra::base)
+  target_include_directories(umbra_ads_vast_model_dump PRIVATE
+    "${PROJECT_SOURCE_DIR}"
+    "${PROJECT_SOURCE_DIR}/umbra/ads/internal_include"
+    "${PROJECT_SOURCE_DIR}/umbra/base/internal_include")
+  lux_target_options(umbra_ads_vast_model_dump)
+endif()
+
 if(LUX_PORT STREQUAL "desktop")
   find_package(CURL CONFIG REQUIRED)
   find_package(OpenSSL REQUIRED)

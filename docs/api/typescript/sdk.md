@@ -863,6 +863,74 @@ Failure reported by a binding call.
 
 Status returned by the underlying binding.
 
+## `LuxThemeDiagnostic`
+
+One finding from validating, registering or selecting a theme.
+
+## `LuxThemeDiagnostic.severity`
+
+Whether the finding refused the theme (`error`) or only advises (`warning`).
+
+## `LuxThemeDiagnostic.rule`
+
+Stable name of the rule that produced the finding, such as `theme.registry.digest`.
+
+## `LuxThemeDiagnostic.file`
+
+File of the bundle that the finding concerns, or an empty string.
+
+## `LuxThemeDiagnostic.member`
+
+Member of that file that the finding concerns, or an empty string.
+
+## `LuxThemeDiagnostic.message`
+
+Explanation of the finding in English, for developers.
+
+## `LuxThemeReport`
+
+Outcome of the player's latest theme registration or selection.
+
+## `LuxThemeReport.operation`
+
+Whether the report describes a registration or a selection.
+
+## `LuxThemeReport.registered`
+
+Whether the player now holds the bundle. Present for a registration.
+
+## `LuxThemeReport.version`
+
+Version of the bundle, or an empty string when the bundle could not be read. Present for a registration.
+
+## `LuxThemeReport.applied`
+
+Whether this operation attached the theme to the player's UI. A selection that fails keeps the theme that was drawn before, and a refused registration reports false even when an earlier bundle of the same identifier is still drawn.
+
+## `LuxThemeReport.id`
+
+Identifier of the theme that was registered or selected, or an empty string when the bundle could not be read.
+
+## `LuxThemeReport.diagnostics`
+
+Findings of the operation, in the order in which they were found.
+
+## `LuxThemeRegistrationOptions`
+
+Choices for `LuxPlayer.registerTheme`.
+
+## `LuxThemeRegistrationOptions.digest`
+
+SHA-256 digest that the bundle must have, as 64 hexadecimal digits. A bundle with another digest is refused.
+
+## `LuxThemeRegistrationOptions.allowDowngrade`
+
+Lets the bundle replace a registered theme of a higher version.
+
+## `LuxThemeRegistrationOptions.allowPublisherChange`
+
+Lets the bundle replace a theme of the build under the same identifier. Bundles are not signed yet, so one registered bundle may replace another without this choice.
+
 ## `LuxMediaError`
 
 Media failure with an HTML media error code and optional Lux diagnostics.
@@ -970,7 +1038,8 @@ Removes a previously registered listener for the selected event name.
 
 ## `LuxPlayer.src`
 
-URL of the current media resource. Assign a URL to select a new resource.
+URL of the current media resource. Assign a URL to select a new resource. A relative URL is resolved against the
+document base URL, as `<video>` does, and reading the property returns the absolute URL.
 
 ## `LuxPlayer.currentTime`
 
@@ -1006,11 +1075,13 @@ Whether the playhead is at the live edge. False when the presentation is not liv
 
 ## `LuxPlayer.liveLatency`
 
-Distance in seconds from the playhead to the live edge. `NaN` when the presentation is not live.
+Distance in seconds from the playhead to the live edge. For a DASH stream whose segments can be fetched before they
+are complete, the distance is measured from the synchronised wall clock. `NaN` when the presentation is not live.
 
 ## `LuxPlayer.targetLatency`
 
-Distance in seconds from the live position to the live edge. `NaN` when the presentation is not live. Read-only; the
+Distance in seconds from the live position to the live edge, or to the synchronised wall clock where `liveLatency` is
+measured from it. `NaN` when the presentation is not live. Read-only; the
 `live.target_latency_ms` setting changes it for the next load.
 
 ## `LuxPlayer.contentTime`
@@ -1369,6 +1440,14 @@ Sets the app-layer value of a setting. The key determines the required type of t
 ## `LuxPlayer.resetUserSetting`
 
 Clears the user-layer value of a setting, so that the latest app value, the port default or the compiled default applies again.
+
+## `LuxPlayer.registerTheme`
+
+Registers a theme bundle with the player, beside the themes that the build embeds, and returns the report of the registration. The bundle is the bytes of a `.lux` file. `registered` in the report says whether the player now holds the bundle, and `diagnostics` gives the reasons when it does not. The `ui.theme.id` setting selects a registered theme by its identifier. A build without the runtime theme loader, which includes the published package, registers nothing and reports the rule `theme.registry.unavailable`. Throws a `LuxBindingError` with the unsupported status when the module has no theme registration at all.
+
+## `LuxPlayer.getThemeReport`
+
+Returns the report of the player's latest theme registration or selection, or null before the first one and in a module without theme reports. A selection happens when the player's UI is created and whenever `ui.theme.id`, `ui.theme.options` or `ui.theme.signature` changes while the player has a UI.
 
 ## `LuxSettingValues`
 

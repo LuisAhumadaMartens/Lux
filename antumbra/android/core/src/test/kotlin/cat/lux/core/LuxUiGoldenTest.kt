@@ -176,6 +176,8 @@ class LuxUiGoldenTest {
             "rtl" to section.rightToLeft,
             "control_bar_rtl" to section.controlBarRightToLeft,
             "video_fit" to section.videoFit.wireName,
+            "video_fill_mode" to section.videoFillMode.wireName,
+            "video_fill_color" to section.videoFillColor,
         )
 
     private fun wire(ad: LuxUiAd): Map<String, Any?> =

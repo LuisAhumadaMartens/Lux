@@ -26,14 +26,17 @@ enum class ThemeSection : std::uint8_t {
   kTokens,
   kIcons,
   kAnimations,
-  kSurfaces
+  kSurfaces,
+  kFonts
 };
 
-inline constexpr size_t kThemeSectionCount = 5;
+inline constexpr size_t kThemeSectionCount = 6;
+inline constexpr size_t kResolvedSectionCount = 5;
+inline constexpr std::string_view kNoFonts = R"({"fonts":{}})";
 
 inline constexpr std::array<ThemeSection, kThemeSectionCount> kThemeSections = {
-    ThemeSection::kPalette, ThemeSection::kTokens, ThemeSection::kIcons,
-    ThemeSection::kAnimations, ThemeSection::kSurfaces};
+    ThemeSection::kPalette,    ThemeSection::kTokens,   ThemeSection::kIcons,
+    ThemeSection::kAnimations, ThemeSection::kSurfaces, ThemeSection::kFonts};
 
 using SectionBodies = std::array<std::string, kThemeSectionCount>;
 using ThemeColours = std::map<std::string, Rgba, std::less<>>;
@@ -78,6 +81,8 @@ class ThemeFeed {
   [[nodiscard]] virtual const Contexts& DefaultContexts() const = 0;
 
   [[nodiscard]] virtual const SectionBodies& Bodies() const = 0;
+
+  [[nodiscard]] virtual std::string_view Settings() const = 0;
 
   [[nodiscard]] virtual const ThemeColours& SrgbColours() const = 0;
 

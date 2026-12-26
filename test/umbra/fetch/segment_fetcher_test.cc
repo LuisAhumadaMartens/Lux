@@ -3402,6 +3402,127 @@ TEST(SegmentFetcherTest, MismatchedIndexFormatDoesNotCarryCmcd) {
   }
 }
 
+constexpr std::int64_t kFarIndexOffset = 200000;
+const std::string kSplitUrl = "https://cdn.test/video.webm";
+
+penumbra::test::HttpScript RangeScript(std::uint8_t value, size_t size,
+                                       int status = 206) {
+  penumbra::test::HttpScript script;
+  script.status = status;
+  script.chunks.push_back({.data = penumbra::SharedBytes::Adopt(
+                               std::vector<std::uint8_t>(size, value)),
+                           .arrival_time = absl::ZeroDuration()});
+  return script;
+}
+
+manifest::IndexLocation SplitIndexLocation() {
+  manifest::IndexLocation location;
+  location.source = manifest::IndexLocation::Source::kDashSegmentIndexBox;
+  location.uri = kSplitUrl;
+  location.byte_range =
+      manifest::ByteRange{.offset = kFarIndexOffset, .length = 4};
+  location.init_section = manifest::InitSection{
+      .uri = kSplitUrl,
+      .byte_range = manifest::ByteRange{.offset = 0, .length = 8},
+      .key_index = std::nullopt};
+  return location;
+}
+
+std::shared_ptr<const manifest::Track> SplitIndexTrack() {
+  manifest::Track track = *MakeDeferredTrack("v1", kSplitUrl);
+  track.segments =
+      manifest::SegmentIndexProvider::Deferred(SplitIndexLocation());
+  return manifest::Freeze(std::move(track));
+}
+
+void SelectSplitIndex(Fixture& fixture) {
+  manifest::ExplicitSegmentIndexParameters parameters;
+  parameters.init_sections.push_back(*SplitIndexLocation().init_section);
+  manifest::Segment segment;
+  segment.sequence_number = 0;
+  segment.start = Seconds(0);
+  segment.duration = penumbra::TimeDelta::FromSeconds(4);
+  segment.uri = "https://cdn.test/segment.webm";
+  segment.init_index = 0;
+  parameters.segments.push_back(segment);
+  auto index = manifest::ExplicitSegmentIndex::Create(std::move(parameters));
+  ASSERT_TRUE(index.ok()) << index.status();
+  fixture.resolver->index = *index;
+  fixture.resolver->needs_init = true;
+  ASSERT_TRUE(fixture.transport->SetScript(RangeScript(7, 4)).ok());
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo, SplitIndexTrack());
+}
+
+void Step(Fixture& fixture, penumbra::test::HttpScript next) {
+  ASSERT_TRUE(fixture.transport->SetScript(std::move(next)).ok());
+  fixture.transport->Pump();
+  fixture.env.RunUntilIdle();
+}
+
+TEST(SegmentFetcherTest, FetchesAFarInitializationBeforeResolvingTheIndex) {
+  Fixture fixture;
+  SelectSplitIndex(fixture);
+  auto requests = fixture.transport->Requests();
+  ASSERT_THAT(requests, SizeIs(1));
+  EXPECT_EQ(requests[0].range->offset, kFarIndexOffset);
+  Step(fixture, RangeScript(3, 8));
+  EXPECT_TRUE(fixture.resolver->urls.empty());
+  requests = fixture.transport->Requests();
+  ASSERT_THAT(requests, SizeIs(2));
+  EXPECT_EQ(requests[1].url, kSplitUrl);
+  EXPECT_EQ(requests[1].request_class, penumbra::RequestClass::kManifest);
+  ASSERT_TRUE(requests[1].range.has_value());
+  EXPECT_EQ(requests[1].range->offset, 0);
+  EXPECT_EQ(requests[1].range->length, 8);
+  Step(fixture, BodyScript());
+  ASSERT_THAT(fixture.resolver->urls, ElementsAre(kSplitUrl));
+  ASSERT_EQ(fixture.resolver->bodies[0].size(), 4U);
+  EXPECT_EQ(fixture.resolver->bodies[0].span()[0], 7);
+  ASSERT_EQ(fixture.resolver->init_bodies[0].size(), 8U);
+  EXPECT_EQ(fixture.resolver->init_bodies[0].span()[0], 3);
+  fixture.Settle();
+  EXPECT_TRUE(fixture.sink->errors.empty());
+  ASSERT_EQ(fixture.sink->init_bytes.size(), 1U);
+  EXPECT_EQ(fixture.sink->init_bytes[0].size(), 8U);
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(0));
+  EXPECT_TRUE(std::ranges::none_of(
+      fixture.transport->Requests(), [](const auto& request) {
+        return request.request_class == penumbra::RequestClass::kInit;
+      }));
+}
+
+TEST(SegmentFetcherTest, FailsTheStreamWhenTheIndexInitializationFails) {
+  Fixture fixture;
+  SelectSplitIndex(fixture);
+  Step(fixture, RangeScript(3, 8, 404));
+  Step(fixture, BodyScript());
+  EXPECT_TRUE(fixture.resolver->urls.empty());
+  ASSERT_THAT(fixture.sink->errors, SizeIs(1));
+  EXPECT_EQ(fixture.sink->errors.front().code(), absl::StatusCode::kNotFound);
+}
+
+TEST(SegmentFetcherTest, ReplacingATrackCancelsItsPendingInitialization) {
+  Fixture fixture;
+  SelectSplitIndex(fixture);
+  Step(fixture, RangeScript(3, 8));
+  ASSERT_THAT(fixture.transport->Requests(), SizeIs(2));
+  const auto replacement = MakeTrack(
+      "v1", StreamKind::kVideo,
+      MakeIndex(IndexOptions().Base("https://new.test").Count(1).NoInit()));
+  ASSERT_TRUE(fixture.transport->SetScript(BodyScript()).ok());
+  fixture.Run([&] {
+    EXPECT_TRUE(
+        fixture.fetcher->UpdateTrack(StreamKind::kVideo, replacement, false)
+            .ok());
+  });
+  fixture.Settle();
+  EXPECT_TRUE(fixture.transport->CancelledRequests()[1]);
+  EXPECT_TRUE(fixture.resolver->urls.empty());
+  EXPECT_TRUE(fixture.sink->errors.empty());
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(0));
+}
+
 TEST(SegmentFetcherTest, CombinesDashRangesAndKeepsIndependentSlicesAlive) {
   struct Case {
     manifest::ByteRange index;
@@ -3495,6 +3616,7 @@ TEST(SegmentFetcherTest, CombinesDashRangesAndKeepsIndependentSlicesAlive) {
     fixture.env.RunUntilIdle();
     ASSERT_EQ(fixture.resolver->bodies.size(), 1U);
     EXPECT_EQ(fixture.resolver->ranges[0], location.byte_range);
+    EXPECT_EQ(fixture.resolver->init_bodies[0].size(), test.init.length);
     const auto index_bytes = fixture.resolver->bodies[0];
     ASSERT_EQ(index_bytes.size(), test.index.length);
     for (size_t i = 0; i < index_bytes.size(); ++i) {
@@ -3918,6 +4040,34 @@ TEST(SegmentFetcherTest, RelativeSegmentUrlsResolveAgainstTheBaseUrl) {
   });
   EXPECT_THAT(fixture.Log(),
               ElementsAre("media https://cdn.test/final/media/seg0.m4s"));
+}
+
+TEST(SegmentFetcherTest,
+     ASegmentNamingItsBaseUrlReportsTheUrlItWasFetchedFrom) {
+  Fixture fixture;
+  fixture.Create();
+  manifest::ExplicitSegmentIndexParameters parameters;
+  manifest::Segment segment;
+  segment.start = Seconds(0);
+  segment.duration = penumbra::TimeDelta::FromSeconds(4);
+  segment.uri = std::string(manifest::kBaseUrlReference);
+  parameters.segments.push_back(segment);
+  auto index = manifest::ExplicitSegmentIndex::Create(std::move(parameters));
+  ASSERT_TRUE(index.ok());
+  fixture.Run([&] {
+    StreamSelection selection;
+    selection.track = MakeTrack("a1", StreamKind::kVideo, *index);
+    selection.base_url = "https://cdn.test/audio.aac?token=1";
+    EXPECT_TRUE(fixture.fetcher
+                    ->SelectTrack(StreamKind::kVideo, std::move(selection),
+                                  SwitchMode::kAfterInFlight)
+                    .ok());
+  });
+  EXPECT_THAT(fixture.Log(),
+              ElementsAre("media https://cdn.test/audio.aac?token=1"));
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->media_uris,
+              ElementsAre("https://cdn.test/audio.aac?token=1"));
 }
 
 struct SegmentSpan {

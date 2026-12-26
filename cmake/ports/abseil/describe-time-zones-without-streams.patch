@@ -1,0 +1,28 @@
+diff --git a/absl/time/internal/cctz/src/time_zone_info.cc b/absl/time/internal/cctz/src/time_zone_info.cc
+index f8484c9..cbbd942 100644
+--- a/absl/time/internal/cctz/src/time_zone_info.cc
++++ b/absl/time/internal/cctz/src/time_zone_info.cc
+@@ -42,7 +42,6 @@
+ #include <fstream>
+ #include <functional>
+ #include <memory>
+-#include <sstream>
+ #include <string>
+ #include <utility>
+ #include <vector>
+@@ -996,11 +995,10 @@ time_zone::civil_lookup TimeZoneInfo::MakeTime(const civil_second& cs) const {
+ std::string TimeZoneInfo::Version() const { return version_; }
+ 
+ std::string TimeZoneInfo::Description() const {
+-  std::ostringstream oss;
+-  oss << "#trans=" << transitions_.size();
+-  oss << " #types=" << transition_types_.size();
+-  oss << " spec='" << future_spec_ << "'";
+-  return oss.str();
++  std::string description = "#trans=" + std::to_string(transitions_.size());
++  description += " #types=" + std::to_string(transition_types_.size());
++  description += " spec='" + future_spec_ + "'";
++  return description;
+ }
+ 
+ bool TimeZoneInfo::NextTransition(const time_point<seconds>& tp,

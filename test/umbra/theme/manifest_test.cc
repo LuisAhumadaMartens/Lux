@@ -107,7 +107,7 @@ TEST(ContractTest, EmbeddedContractParses) {
   EXPECT_EQ(contract->semantic_tokens.size(),
             EmbeddedContract().semantic_tokens.size());
   EXPECT_FALSE(contract->semantic_tokens.empty());
-  EXPECT_EQ(contract->placeable_controls.size(), 6U);
+  EXPECT_EQ(contract->placeable_controls.size(), 7U);
   EXPECT_TRUE(contract->unplaceable_controls.contains("seek_bar"));
   EXPECT_EQ(contract->filter_operations.size(), 8U);
 }
@@ -749,6 +749,20 @@ TEST(FilterTest, AmbientFillNeedsAnExistingPercentageStack) {
                   {{"set", "/options/dock/settings/bare/ui.video.fill.filter",
                     R"("frost")"}}),
               "theme.filter.ambient"));
+}
+
+TEST(FilterTest, HarboursGlassStacksPassForGlassAndFailForAmbientFill) {
+  EXPECT_FALSE(HasErrors(ValidateEdited("harbour", {})));
+  for (const std::string_view stack : {"frost", "frost_refracted"}) {
+    SCOPED_TRACE(stack);
+    const std::string quoted = '"' + std::string(stack) + '"';
+    EXPECT_FALSE(HasErrors(
+        ValidateEdited("harbour", {{"set", "/surfaces/dock/filter", quoted}})));
+    EXPECT_TRUE(HasRule(
+        ValidateEdited("harbour",
+                       {{"set", "/settings/ui.video.fill.filter", quoted}}),
+        "theme.filter.ambient"));
+  }
 }
 
 TEST(FilterTest, StackNamesAndCountAreLimited) {

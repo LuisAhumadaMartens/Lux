@@ -1,5 +1,8 @@
 #include "umbra/player/can_play_type.h"
 
+#include <string>
+#include <vector>
+
 #include "absl/status/statusor.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/player.h"
@@ -27,6 +30,24 @@ class RefusingCapabilities final : public penumbra::CapabilityProvider {
       [[maybe_unused]] const penumbra::StreamConfig& to) const override {
     return false;
   }
+};
+
+class RecordingCapabilities final : public penumbra::CapabilityProvider {
+ public:
+  [[nodiscard]] absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
+      const penumbra::CapabilityRequest& request) const override {
+    codec_strings.push_back(request.stream.codec_string);
+    penumbra::DecodingCapability capability;
+    capability.supported = true;
+    return capability;
+  }
+  [[nodiscard]] absl::StatusOr<bool> CanChangeType(
+      [[maybe_unused]] const penumbra::StreamConfig& from,
+      [[maybe_unused]] const penumbra::StreamConfig& to) const override {
+    return false;
+  }
+
+  mutable std::vector<std::string> codec_strings;
 };
 
 class CanPlayTypeTest : public PlayerFixture {
@@ -107,6 +128,27 @@ TEST_F(CanPlayTypeTest, WebmAndMatroskaLegacyCodecsAreRecognised) {
             CanPlayTypeResult::kProbably);
   EXPECT_EQ(Ask("video/x-matroska; codecs=\"theora, vorbis\""),
             CanPlayTypeResult::kProbably);
+}
+
+TEST_F(CanPlayTypeTest, BareVp9IsQueriedAsTheBaselineProfile) {
+  const RecordingCapabilities capabilities;
+  for (const char* type :
+       {"video/webm; codecs=\"vp9\"", "video/webm; codecs=vp9",
+        "video/mp4; codecs=\"vp9\"", "video/x-matroska; codecs=\"vp9\""}) {
+    EXPECT_EQ(internal::AnswerCanPlayType(type, &capabilities),
+              CanPlayTypeResult::kProbably)
+        << type;
+  }
+  EXPECT_EQ(capabilities.codec_strings,
+            std::vector<std::string>(4, "vp09.00.10.08"));
+}
+
+TEST_F(CanPlayTypeTest, BareVp9FollowsTheContainerAndCapabilityRules) {
+  EXPECT_EQ(Ask("video/webm; codecs=\"vp9, opus\""),
+            CanPlayTypeResult::kProbably);
+  EXPECT_EQ(Ask("audio/webm; codecs=\"vp9\""), CanPlayTypeResult::kNone);
+  EXPECT_EQ(AskWithoutCapabilities("video/webm; codecs=\"vp9\""),
+            CanPlayTypeResult::kMaybe);
 }
 
 TEST_F(CanPlayTypeTest, RegisteredMatroskaTypesMatchLegacyAliases) {

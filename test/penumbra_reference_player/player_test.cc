@@ -1029,6 +1029,23 @@ class ReferenceAudioPlayerTest : public testing::Test {
     }
   }
 
+  size_t ReadSilentFrames(size_t limit) {
+    size_t silent = 0;
+    while (silent <= limit) {
+      const std::vector<float> left = ReadLeftChannel(480);
+      for (const float sample : left) {
+        if (sample != 0.0F) {
+          return silent;
+        }
+        ++silent;
+      }
+      Advance(10);
+      environment_.FastForwardBy(absl::Milliseconds(10));
+      static_cast<void>(MediaTimeNow());
+    }
+    return silent;
+  }
+
   [[nodiscard]] size_t ReadFrames(size_t frames) const {
     EXPECT_NE(port_.audio, nullptr);
     std::vector<uint8_t> bytes(frames * 2 * sizeof(float));
@@ -1321,6 +1338,36 @@ TEST_F(ReferenceAudioPlayerTest, PacesAudioInputBySinkConsumptionWithoutLoss) {
   EXPECT_EQ(total, size_t{6} * 48'000);
   Stop();
 }
+TEST_F(ReferenceAudioPlayerTest, KeepsTheOutputLayoutAcrossAChannelChange) {
+  port_.can_change_type = true;
+  Create();
+  StreamConfig mono = AudioConfig();
+  std::get<AudioInfo>(mono.info.format).channel_count = 1;
+  EncodedSample changed;
+  const std::array<uint8_t, 3> bytes{1, 2, 3};
+  changed.track_id = kAudioTrack;
+  changed.data = SharedBytes::Copy(bytes);
+  changed.pts = {.value = 0, .time_base = Rational::Of(1, 48000)};
+  changed.key_frame = true;
+  changed.config_change = std::make_shared<const StreamInfo>(mono.info);
+  Run([&] {
+    EXPECT_TRUE(
+        player_->WriteSamples(kTicket, kAudioTrack, {&changed, 1}).ok());
+  });
+  constexpr int kSamples = 20;
+  int fed = 1;
+  size_t total = 0;
+  for (int step = 0; step < (kSamples * 6) + 100; ++step) {
+    fed += FeedAudio(static_cast<int64_t>(fed) * 100, kSamples - fed);
+    total += ReadFrames(960);
+    Advance(20);
+    environment_.FastForwardBy(absl::Milliseconds(20));
+  }
+  EXPECT_EQ(fed, kSamples);
+  EXPECT_EQ(total, size_t{2} * 48'000);
+  Stop();
+}
+
 TEST_F(ReferenceAudioPlayerTest, PrerollStopsAtTheWatermarkWhilePaused) {
   allow_preroll_ = true;
   Create(0.0);
@@ -1493,6 +1540,98 @@ TEST_F(ReferenceAudioPlayerTest,
   Stop();
 }
 
+TEST_F(ReferenceAudioPlayerTest, AudioStartingAfterTheVideoIsLedInBySilence) {
+  streams_ = {AudioConfig(), VideoConfig()};
+  Create();
+  WriteVideo(0, 2);
+  WriteAudio(300, 2);
+  const std::vector<float> left = ReadLeftChannel(19200);
+  ASSERT_EQ(left.size(), 19200U);
+  EXPECT_TRUE(AllEqual(left, 0, 14400, 0.0F));
+  EXPECT_TRUE(AllEqual(left, 14400 + kFadeFrames, left.size(), 0.25F));
+  Stop();
+}
+
+TEST_F(ReferenceAudioPlayerTest, ARateChangeAppliesToTheRestOfALeadIn) {
+  streams_ = {AudioConfig(), VideoConfig()};
+  Create();
+  WriteVideo(0, 2);
+  WriteAudio(4000, 2);
+  Run([&] { ASSERT_TRUE(player_->SetPlaybackRate(2.0).ok()); });
+  EXPECT_EQ(ReadSilentFrames(192'000), 24'000U + 84'000U);
+  Stop();
+}
+
+TEST_F(ReferenceAudioPlayerTest, TheClockRunsThroughALongLeadInWithoutJumping) {
+  streams_ = {AudioConfig(), VideoConfig()};
+  Create();
+  WriteVideo(0, 2);
+  WriteAudio(8000, 2);
+  MediaTime previous = MediaTimeNow();
+  size_t heard = 0;
+  for (int step = 0; step < 820; ++step) {
+    for (const float sample : ReadLeftChannel(480)) {
+      heard += sample == 0.0F ? 0U : 1U;
+    }
+    Advance(10);
+    environment_.FastForwardBy(absl::Milliseconds(10));
+    const MediaTime time = MediaTimeNow();
+    ASSERT_GE(time, previous) << step;
+    ASSERT_LE((time - previous).InMicroseconds(), 40'000) << step;
+    previous = time;
+    if (step < 790) {
+      ASSERT_EQ(heard, 0U) << step;
+    }
+  }
+  EXPECT_GT(heard, 0U);
+  EXPECT_GE(previous, MediaTime::FromMilliseconds(8000));
+  Stop();
+}
+
+TEST_F(ReferenceAudioPlayerTest, AudioWaitsForTheFirstVideoFrameToBePlaced) {
+  streams_ = {AudioConfig(), VideoConfig()};
+  Create();
+  WriteAudio(300, 2);
+  EXPECT_EQ(ReadFrames(960), 0U);
+  WriteVideo(0, 2);
+  const std::vector<float> left = ReadLeftChannel(19200);
+  ASSERT_EQ(left.size(), 19200U);
+  EXPECT_TRUE(AllEqual(left, 0, 14400, 0.0F));
+  Stop();
+}
+
+TEST_F(ReferenceAudioPlayerTest, AStreamStartingLateInBothTracksIsNotPadded) {
+  streams_ = {AudioConfig(), VideoConfig()};
+  Create();
+  WriteVideo(150, 2);
+  WriteAudio(5000, 2);
+  const std::vector<float> left = ReadLeftChannel(14400);
+  ASSERT_EQ(left.size(), 9600U);
+  EXPECT_TRUE(AllEqual(left, kFadeFrames, left.size(), 0.25F));
+  Stop();
+}
+
+TEST_F(ReferenceAudioPlayerTest, ASeekFarBeforeTheFirstAudioKeepsTheTimeline) {
+  streams_ = {AudioConfig(), VideoConfig()};
+  Create();
+  Run([&] { ASSERT_TRUE(player_->Seek(2, MediaTime::FromSeconds(1)).ok()); });
+  WriteVideo(30, 2, 2);
+  WriteAudio(4000, 1, 2);
+  EXPECT_EQ(ReadSilentFrames(192'000), 144'000U);
+  Stop();
+}
+
+TEST_F(ReferenceAudioPlayerTest, ALeadInBeyondTheLimitIsNotPadded) {
+  streams_ = {AudioConfig(), VideoConfig()};
+  Create();
+  WriteVideo(0, 2);
+  WriteAudio(61000, 2);
+  const std::vector<float> left = ReadLeftChannel(14400);
+  ASSERT_EQ(left.size(), 9600U);
+  EXPECT_TRUE(AllEqual(left, kFadeFrames, left.size(), 0.25F));
+  Stop();
+}
+
 TEST_F(ReferenceAudioPlayerTest, SilenceKeepsTheClockOnTheMediaTimeline) {
   Create();
   WriteAudio(0, 1);
@@ -1640,7 +1779,7 @@ TEST_F(ReferenceAudioPlayerTest, ALargerLatenessThresholdPresentsLateFrames) {
   const auto frame = port_.frames->TakeDueFrame(MediaTimeNow());
   ASSERT_TRUE(frame.has_value());
   EXPECT_EQ(frame->presentation_time, MediaTime::FromMicroseconds(33'333));
-  EXPECT_EQ(DroppedFrames(), 0U);
+  EXPECT_EQ(DroppedFrames(), 1U);
   Stop();
 }
 

@@ -69,8 +69,22 @@ test('rejects subtrees without an index page, duplicates and collisions', () => 
   );
   const demo = parseSubtree(`demo=${join(work, 'demo')}`);
   assert.throws(() => assemble({ site, output: join(work, 'c'), subtrees: [demo, demo] }), /more than once/);
-  page(join(site, 'demo'), 'docs page');
-  assert.throws(() => assemble({ site, output: join(work, 'd'), subtrees: [demo] }), /collides/);
+  page(join(work, 'playground'), 'playground');
+  page(join(site, 'playground'), 'docs page');
+  const playground = parseSubtree(`playground=${join(work, 'playground')}`);
+  assert.throws(() => assemble({ site, output: join(work, 'd'), subtrees: [playground] }), /collides/);
+});
+
+test('keeps the site page of a shared subtree and adds the rest of its files', () => {
+  const site = join(work, 'site');
+  page(join(site, 'demo'), 'site demo page');
+  writeFileSync(join(site, 'demo', 'boot.mjs'), 'site boot');
+  page(join(work, 'demo'), 'standalone demo page');
+  writeFileSync(join(work, 'demo', 'main.mjs'), 'demo module');
+  const { artefact } = assemble({ site, output: join(work, 'out'), subtrees: [parseSubtree(`demo=${join(work, 'demo')}`)] });
+  assert.equal(readFileSync(join(artefact, 'demo', 'index.html'), 'utf8'), 'site demo page');
+  assert.equal(readFileSync(join(artefact, 'demo', 'boot.mjs'), 'utf8'), 'site boot');
+  assert.equal(readFileSync(join(artefact, 'demo', 'main.mjs'), 'utf8'), 'demo module');
 });
 
 test('refuses a missing site and a non-empty output', () => {

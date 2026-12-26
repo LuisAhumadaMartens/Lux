@@ -67,7 +67,7 @@ float ChromeFade::Advance(bool visible, std::int64_t now_us,
                               static_cast<float>(style.fade_us),
                           0.0F, 1.0F);
   }
-  settled_ = progress >= 1;
+  settled_ = progress >= 1 || from_ == goal;
   value_ = from_ + ((goal - from_) * EvaluateEasing(style.easing, progress));
   if (settled_) {
     value_ = goal;

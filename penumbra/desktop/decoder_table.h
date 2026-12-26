@@ -5,9 +5,9 @@
 #include <span>
 #include <string_view>
 
-#include "penumbra/desktop/codec_string.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/reference_player/codec_string.h"
 
 namespace penumbra::desktop {
 
@@ -20,7 +20,7 @@ struct DecoderEntry {
   std::string_view settings_name;
   std::string_view decoder_name;
   int64_t smooth_luma_samples_per_second;
-  bool (*accepts)(const ParsedCodec& parsed);
+  bool (*accepts)(const reference_player::ParsedCodec& parsed);
 };
 
 std::span<const DecoderEntry> SoftwareDecoderTable();

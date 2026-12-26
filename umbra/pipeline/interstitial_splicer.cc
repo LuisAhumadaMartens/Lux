@@ -23,6 +23,7 @@
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/stream_provider.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/producer_clock.h"
@@ -322,6 +323,8 @@ class InterstitialSplicer::Impl : public std::enable_shared_from_this<Impl> {
   void AssetSamples(BreakData* spliced, std::size_t index,
                     penumbra::SeekTicket ticket, std::uint32_t track_id,
                     std::vector<penumbra::EncodedSample> samples);
+  void AssetError(BreakData& spliced, std::size_t index,
+                  const base::ErrorDetail& detail);
   void AssetEnd(BreakData* spliced, std::size_t index,
                 penumbra::SeekTicket ticket, std::uint32_t track_id);
   static void ResetBreakForSeek(BreakData& spliced);
@@ -1250,8 +1253,7 @@ void InterstitialSplicer::Impl::OpenAsset(BreakData& spliced,
                  generation](const base::ErrorDetail& detail) {
     if (const std::shared_ptr<Impl> self = weak.lock();
         self != nullptr && generation == self->generation_) {
-      self->FailAsset(*owner, index, Describe(detail));
-      self->Pump();
+      self->AssetError(*owner, index, detail);
     }
   };
   hooks.limits =
@@ -1390,6 +1392,17 @@ void InterstitialSplicer::Impl::AssetSamples(
   }
   CheckAssetReady(*spliced, index);
   Pump();
+}
+
+void InterstitialSplicer::Impl::AssetError(BreakData& spliced,
+                                           std::size_t index,
+                                           const base::ErrorDetail& detail) {
+  if (detail.severity != base::ErrorSeverity::kDegraded) {
+    FailAsset(spliced, index, Describe(detail));
+    Pump();
+  } else if (upper_ != nullptr) {
+    upper_->OnSourceError(detail);
+  }
 }
 
 void InterstitialSplicer::Impl::AssetEnd(BreakData* spliced, std::size_t index,

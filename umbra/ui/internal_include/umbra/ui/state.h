@@ -170,6 +170,7 @@ struct Announcement {
 struct Picture {
   std::optional<AspectRatio> content;
   std::optional<AspectRatio> ad;
+  bool ad_stale = false;
   friend bool operator==(const Picture&, const Picture&) = default;
 };
 
@@ -222,6 +223,8 @@ struct UiState {
   std::shared_ptr<const MenuNode> menu_root;
   std::vector<Announcement> announcements;
   bool captions = false;
+  bool fullscreen_available = true;
+  bool pip_available = false;
   AnimationEnvironment environment;
   bool system_reduced_motion = false;
   std::uint64_t late_frame_timer = 0;

@@ -17,6 +17,12 @@ media data. The demuxer's seek map supplies duration and seek points. Samples
 are delivered to the playback state machine with their demuxed track ids, and
 end of stream is reported after queued samples have been consumed.
 
+A container need not state its duration: fragmented MP4 without `mehd` or
+`sidx` and live-muxed WebM do not. The duration is then unknown until the input
+ends, when `ProgressiveSource` reports the furthest point any sample reached,
+which fires `durationchange`. A source that can seek gains a seekable range at
+the same moment.
+
 A failure of a read or of the demuxer ends a `ProgressiveSource`: it closes its
 reader and its data source and retries nothing. It therefore always reports the
 failure as fatal, through `OnOpenFailed` before the source has opened and
@@ -27,10 +33,25 @@ already stopped would leave playback waiting for samples that never come. The
 detail keeps the catalogue code that the failed status carries, for example
 `NetworkTimeout` (1001) from the data source. A status without a detail is
 `MediaCorrupt` (3001) when its canonical code is `DataLoss`, `InvalidArgument`
-or `FailedPrecondition`, as for a truncated file, and `SourceReadFailed` (1009)
-otherwise.
+or `FailedPrecondition`, as for damaged bytes, `CodecUnsupported` (4001) when
+it is `Unimplemented`, as for a file with no track that Lux can read, and
+`SourceReadFailed` (1009) otherwise.
+
+A short file, one that ends part way through a box, element or frame, such as an interrupted download, is not fatal
+once a complete sample has been read from it. The source raises one `MediaCorrupt` error with severity `kDegraded`,
+which the application receives as a `warning` event, then ends every track after the complete samples and states the
+end of the last one as the duration. A seek past that point ends at once. The failure stays fatal when no sample is
+complete, when the bytes that are damaged come before the end of the input, and when the input stops short of the size
+that the data source reports, which is a broken transfer and not a short file. Packed audio opens only once it has
+read enough frames to estimate a duration, so a short file with fewer frames than that still fails.
+
+The source router, which resolves the URL and detects its type before it picks a
+source, also keeps the detail that a failure carries. Bytes that match no known
+type are `SourceTypeUnsupported` (3002). A URL that cannot be resolved, because
+it is malformed or its scheme has no provider, fails as soon as the source is
+selected, whatever `preload` says, with the resolver's code.
 
 The desktop port registers `file`, `http` and `https` byte streams and exposes
 its HTTP transport to adaptive segment fetching. Headless playback uses the
-same source and decode path as windowed playback, with null video and dummy
+same source and decode path as windowed playback, with null video and discarded
 audio output.

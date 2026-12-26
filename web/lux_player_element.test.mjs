@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { GLASS_STYLE } from "./glass_surface.mjs";
 
 const source = readFileSync(new URL("./lux_player_element.mjs", import.meta.url), "utf8");
-const style = source.match(/const STYLE = `([\s\S]*?)`;/)[1];
+const style = source.match(/const STYLE = `([\s\S]*?)`;/)[1].replace("${GLASS_STYLE}", () => GLASS_STYLE);
 const icons = JSON.parse(readFileSync(new URL("./generated/icons/tokens.json", import.meta.url), "utf8"));
 
 function declarations(css) {
@@ -32,7 +33,7 @@ test("every colour and size reaches the stylesheet through a token", () => {
   const names = new Set([...style.matchAll(/var\((--lux-[a-z0-9_-]+)/g)].map((match) => match[1]));
   const tokens = readFileSync(new URL("../antumbra/generated/design-tokens.css", import.meta.url), "utf8");
   for (const name of names) {
-    if (name === "--lux-icon" || name === "--lux-ad-controls-inset" || name === "--lux-ad-reserved" || name === "--lux-video-fill") {
+    if (name === "--lux-icon" || name === "--lux-ad-controls-inset" || name === "--lux-ad-reserved" || name === "--lux-video-fill" || name === "--lux-volume-level") {
       continue;
     }
     assert.ok(tokens.includes(`${name}:`), `${name} is not a generated token`);
@@ -99,6 +100,22 @@ test("the element exposes the ad timeline of the player", () => {
   assert.match(source, /  skipAdBreak\(\) \{/);
   assert.match(source, /  setAdRestrictionListener\(listener\) \{/);
   assert.match(source, /  setAdTimeMapping\(mapping\) \{/);
+});
+
+test("the element keeps registered video effects to itself and filters again when one arrives", () => {
+  const method = source.match(/  registerVideoEffect\(effect\) \{([\s\S]*?)\n  \}\n/)[1];
+  assert.match(method, /ambientEffectRegistration\(effect\)/);
+  assert.match(method, /this\.#videoEffects\.set\(entry\.name, entry\)/);
+  assert.match(method, /this\.#ambient\?\.refresh\(\)/);
+  assert.match(method, /return status;/);
+  assert.match(source, /\n  #videoEffects = new Map\(\);\n/);
+  assert.match(source, /effects: \(\) => this\.#videoEffects,/);
+  assert.doesNotMatch(source, /\n(const|let) [a-zA-Z]*[eE]ffects = new Map\(\)/);
+  const typings = readFileSync(new URL("./lux_player_element.d.mts", import.meta.url), "utf8");
+  assert.match(typings, /  registerVideoEffect\(effect: LuxVideoEffect\): LuxVideoEffectStatus;/);
+  for (const status of ["registered", "invalid_name", "invalid_parameters", "unsupported_passes", "missing_shader"]) {
+    assert.ok(typings.includes(`"${status}"`), status);
+  }
 });
 
 test("the motion preference maps to the design token motion context", async () => {

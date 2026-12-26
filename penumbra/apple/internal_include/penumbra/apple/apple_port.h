@@ -27,12 +27,15 @@ using SampleBufferSessionFactory =
     std::function<absl::StatusOr<std::unique_ptr<SampleBufferSession>>(
         bool has_video, bool has_audio)>;
 using ApplePortLog = std::function<void(LogLevel, std::string_view)>;
+using OutputChangeObserverFactory =
+    std::function<std::shared_ptr<void>(std::function<void()> changed)>;
 
 struct ApplePortOptions {
   SampleBufferSessionFactory session_factory;
   AudioSessionFactory audio_session_factory;
   std::shared_ptr<HttpTransport> transport;
   std::shared_ptr<const PlatformProbe> probe;
+  OutputChangeObserverFactory output_change_observer_factory;
   std::shared_ptr<CaptionDisplaySource> caption_display;
   std::shared_ptr<UrlPlayerProvider> url_player_provider;
   SampleBufferPlayerOptions player_options;

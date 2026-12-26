@@ -2,6 +2,8 @@ package cat.lux.core
 
 import cat.lux.ErrorCode
 import cat.lux.LuxEventType
+import cat.lux.LuxTextTrackKind
+import cat.lux.LuxTextTrackMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -126,6 +128,58 @@ class LuxPlayerFlowTest {
             assertTrue(player.isClosed)
             assertEquals(1, bindings.destroyed)
         }
+
+    @Test
+    fun theTracksAreCurrentWhenATrackEventArrives() =
+        runTest {
+            val seen = mutableListOf<List<String>>()
+            backgroundScope.launch(eager()) {
+                player.events.collect { seen.add(player.tracks.value.audio.map { it.id }) }
+            }
+            bindings.media.audio = listOf(audioTrackNamed("a1"))
+            bindings.emit(LuxEventType.AudioTrackAdd)
+
+            player.drain()
+
+            assertEquals(listOf(listOf("a1")), seen)
+        }
+
+    @Test
+    fun otherEventsDoNotReadTheTracksAgain() {
+        bindings.media.audio = listOf(audioTrackNamed("a1"))
+        bindings.emit(LuxEventType.TimeUpdate)
+
+        player.drain()
+
+        assertTrue(player.tracks.value.audio.isEmpty())
+    }
+
+    @Test
+    fun aNewSourceDropsTheOldTracksAtOnce() {
+        bindings.media.audio = listOf(audioTrackNamed("a1"))
+        bindings.emit(LuxEventType.LoadedMetadata)
+        player.drain()
+        assertEquals(1, player.tracks.value.audio.size)
+
+        bindings.media.audio = emptyList()
+        player.source = "https://example.test/b.mp4"
+
+        assertTrue(player.tracks.value.audio.isEmpty())
+    }
+
+    @Test
+    fun textTrackCallsShowInTheTracksAtOnce() {
+        val index = player.addTextTrack(LuxTextTrackKind.Captions, "Fran\u00e7ais", "fr")
+
+        assertEquals("fr", player.tracks.value.text.single().language)
+        assertEquals(LuxTextTrackMode.Disabled, player.tracks.value.text.single().mode)
+
+        player.setTextTrackMode(index, LuxTextTrackMode.Showing)
+
+        assertEquals(LuxTextTrackMode.Showing, player.tracks.value.text.single().mode)
+    }
+
+    private fun audioTrackNamed(id: String) = FakeAudioTrack(intArrayOf(0, 1, id.length, 0, 0), id)
 
     @Test
     fun theLastStateSurvivesClose() {

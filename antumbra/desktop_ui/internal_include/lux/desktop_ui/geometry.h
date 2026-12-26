@@ -76,6 +76,32 @@ struct Rgba {
   friend bool operator==(const Rgba&, const Rgba&) = default;
 };
 
+struct Affine {
+  float a = 1;
+  float b = 0;
+  float c = 0;
+  float d = 1;
+  float e = 0;
+  float f = 0;
+
+  [[nodiscard]] static Affine Translation(float x, float y) {
+    return Affine{.a = 1, .b = 0, .c = 0, .d = 1, .e = x, .f = y};
+  }
+  [[nodiscard]] Point Apply(Point point) const {
+    return Point{(a * point.x) + (c * point.y) + e,
+                 (b * point.x) + (d * point.y) + f};
+  }
+  [[nodiscard]] Affine After(const Affine& first) const {
+    return Affine{.a = (a * first.a) + (c * first.b),
+                  .b = (b * first.a) + (d * first.b),
+                  .c = (a * first.c) + (c * first.d),
+                  .d = (b * first.c) + (d * first.d),
+                  .e = (a * first.e) + (c * first.f) + e,
+                  .f = (b * first.e) + (d * first.f) + f};
+  }
+  friend bool operator==(const Affine&, const Affine&) = default;
+};
+
 [[nodiscard]] inline Rgba Scaled(const Rgba& color, float alpha_factor) {
   return Rgba{color.red, color.green, color.blue, color.alpha * alpha_factor};
 }

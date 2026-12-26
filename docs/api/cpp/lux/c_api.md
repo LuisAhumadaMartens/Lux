@@ -144,9 +144,10 @@ build without the UI module exports the same functions, and each of them
 returns `LUX_STATUS_UNSUPPORTED`.
 
 A renderer sends input with `lux_ui_dispatch` and `lux_ui_dispatch_key`, and
-reports the platform's presentation mode with `lux_ui_notify_presentation`, the widest colour gamut it shows with
-`lux_ui_report_gamut` and its scheme, contrast, density, motion and dynamic range with `lux_ui_report_contexts`. A host
-whose ad provider it runs itself reports that provider's events with `lux_ui_report_ad_event`. An
+reports the platform's presentation mode with `lux_ui_notify_presentation`, which modes it can enter with
+`lux_ui_report_presentation_available`, the widest colour gamut it shows with `lux_ui_report_gamut` and its scheme,
+contrast, density, motion and dynamic range with `lux_ui_report_contexts`. A host whose ad provider it runs itself
+reports that provider's events with `lux_ui_report_ad_event`. An
 application adds its own controls with `lux_ui_register_control` and changes
 them with `lux_ui_update_control`.
 Output is pulled. `lux_ui_take_frame` pins the latest snapshot,
@@ -837,6 +838,32 @@ The position in the creative, read for `LUX_UI_AD_EVENT_PROGRESS`. A negative or
 The position from which the creative can be skipped, read for `LUX_UI_AD_EVENT_AD_START`. A negative or non-finite value
 means that it cannot be skipped.
 
+\struct lux_theme_registration
+One theme bundle to register with a player, and what the app allows it to replace.
+
+\typedef lux_theme_registration
+The theme registration structure.
+
+\var lux_theme_registration::struct_size
+The size in bytes of the structure, covering at least `expected_digest_size`.
+
+\var lux_theme_registration::flags
+A combination of `LUX_THEME_REGISTRATION_*` values, or zero.
+
+\var lux_theme_registration::bundle
+The bytes of a `.lux` theme bundle. The call copies what it keeps, so the buffer can be released when it returns.
+
+\var lux_theme_registration::bundle_size
+The number of bytes at `bundle`, which is not zero.
+
+\var lux_theme_registration::expected_digest
+The SHA-256 digest that the bundle must have, as 64 hexadecimal digits in either case, or null to accept any bundle.
+The bundle is hashed before it is parsed.
+
+\var lux_theme_registration::expected_digest_size
+The number of bytes at `expected_digest`, which is zero when that is null and not zero otherwise. An empty digest is
+refused, so that a digest the app lost does not turn the check off.
+
 \struct lux_ui_frame
 The result of taking a frame: the section versions of the pinned snapshot and the sections that changed.
 
@@ -1129,7 +1156,7 @@ The URL player cannot play the source type.
 
 \def LUX_UI_VIEW_MODEL_SECTION_COUNT
 The number of view model sections, which are the first entries of `lux_ui_frame::section_versions`. The sections that
-the theme adds follow them.
+the theme adds follow them, then the layout, progress and size sections.
 
 \def LUX_UI_SECTION_COUNT
 The number of UI sections, which is the length of `lux_ui_frame::section_versions`. A renderer built against an earlier
@@ -1194,11 +1221,25 @@ motion context, with every colour in the selected palette.
 \def LUX_UI_SECTION_THEME_SURFACES
 Select the theme surfaces section: every surface and filter stack of the theme, with every colour in the selected palette.
 
+\def LUX_UI_SECTION_THEME_FONTS
+Select the theme fonts section: the family name and faces of every font the theme ships, with the bytes of each face in
+base64. It is numbered after `LUX_UI_SECTION_PROGRESS`, because a section number is only ever appended. It does not
+change with the palette or the contexts.
+
 \def LUX_UI_SECTION_LAYOUT
 The `layout` section of the view model: the regions, rows and items of the theme layout in use.
 
 \def LUX_UI_SECTION_PROGRESS
 The `progress` section of the view model: the track, time display and idle state.
+
+\def LUX_UI_SECTION_SIZE
+Select the size section: whether the preferred aspect ratio applies, the sizing mode, whether the ratio is latched from the
+picture, and the ratio as two integers. It follows the progress section so that the numbers of the earlier sections stay
+as they were.
+
+\def LUX_UI_SECTION_ANIMATION
+The `animation` section of the view model: the slot animations that have started and the loops that are running. The
+tracks of each slot are in the theme animations section.
 
 \def LUX_UI_GAMUT_SRGB
 The renderer shows sRGB only.
@@ -1274,6 +1315,13 @@ The provider draws its own ad controls, so the UI draws only the ad band.
 
 \def LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP
 The provider draws its own Skip control.
+
+\def LUX_THEME_REGISTRATION_ALLOW_DOWNGRADE
+The bundle may replace a registered bundle of the same identifier that has a higher version.
+
+\def LUX_THEME_REGISTRATION_ALLOW_PUBLISHER_CHANGE
+The bundle may replace a theme that the build embeds. Bundles are not signed yet, so one registered bundle may replace
+another of the same identifier without this flag.
 
 \def LUX_UI_PRESENTATION_INLINE
 Inline presentation mode.
@@ -1606,13 +1654,15 @@ Reads whether the playhead is at the live edge as zero or one.
 `LUX_EVENT_LIVEEDGECHANGE`.
 
 \fn lux_status lux_player_get_live_latency(lux_handle player, double* seconds, uint8_t* available)
-Reads the distance in seconds from the playhead to the live edge.
+Reads the distance in seconds from the playhead to the live edge. For a DASH stream whose segments can be fetched
+before they are complete, the distance is measured from the synchronised wall clock.
 
 Both outputs are required. `available` is 1 for a live presentation and 0 otherwise, and then `seconds` is 0. The call
 succeeds when no latency is available.
 
 \fn lux_status lux_player_get_target_latency(lux_handle player, double* seconds, uint8_t* available)
-Reads the distance in seconds from the live position to the live edge.
+Reads the distance in seconds from the live position to the live edge, or to the synchronised wall clock where
+`lux_player_get_live_latency` is measured from it.
 
 The outputs follow `lux_player_get_live_latency`. The value is read-only; the `live.target_latency_ms` setting changes
 it for the next load.
@@ -1929,6 +1979,10 @@ from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default
 `ui.theme.id` names among the themes embedded in the build, or with the build's first theme when the setting is empty,
 resolved with the entries of `ui.theme.options`. `ui` receives the handle, and is set to zero when the call fails.
 
+The call installs the theme's settings in the player's theme layer, so `lux_settings_get` returns them until the UI is
+destroyed. A value that the application or the user set still wins. A theme with a setting value that the player rejects
+leaves no theme layer, and the call still succeeds.
+
 Returns `LUX_STATUS_INVALID_HANDLE` when `player` does not identify a live player, and `LUX_STATUS_WRONG_THREAD` off
 the player's owner thread. Returns `LUX_STATUS_INVALID_ARGUMENT` when `config` or `ui` is null, when `struct_size` does
 not cover `right_to_left`, when `layout` is not a `LUX_UI_LAYOUT_*` value, when `right_to_left` is neither 0 nor 1, when
@@ -1938,7 +1992,8 @@ resolved with `ui.theme.options`. Returns `LUX_STATUS_UNSUPPORTED` in a build wi
 \fn lux_status lux_ui_destroy(lux_ui_handle ui)
 Detaches the UI from its player and invalidates its handle.
 
-The player keeps playing, and can be given a new UI. Host effects that were not polled are discarded.
+The player keeps playing, and can be given a new UI. Host effects that were not polled are discarded, and the settings
+of the theme are removed from the player's theme layer.
 `lux_player_destroy` releases a UI that is still attached, so a renderer need not call this function first.
 
 Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's
@@ -2008,7 +2063,7 @@ nothing and returns `LUX_STATUS_BUFFER_TOO_SMALL`. Retry with a buffer of that s
 the next `lux_ui_take_frame`. On success `*json_size` is the number of bytes copied, and the JSON is not
 zero-terminated. The first member of the object is `version`, the same number as the section's entry in
 `lux_ui_frame::section_versions`. The theme sections follow it with `schema`, the number of the section's document
-format.
+format. The size section holds `active`, `mode`, `latched` and `aspect_ratio`, which is `{width, height}`.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` when `section` is not a `LUX_UI_SECTION_*` value, when `json_size` is null, when
 `json` is null and the capacity is not zero, or when no frame has been taken yet. Returns `LUX_STATUS_INVALID_HANDLE`
@@ -2019,7 +2074,8 @@ for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's
 Reports what the renderer shows.
 
 The theme sections resolve again with the overlays of the reported contexts, so take a frame after the call. A report
-made while the UI has no theme applies when the theme attaches.
+made while the UI has no theme applies when the theme attaches. The `motion` member is the preference of the platform:
+later slot starts and running loops of the animation section follow it unless `ui.motion.reduce` overrides it.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or short structure or a value outside its set. Returns
 `LUX_STATUS_UNSUPPORTED` when the attached theme cannot be resolved for the contexts, which keeps the previous ones.
@@ -2037,6 +2093,26 @@ Returns `LUX_STATUS_INVALID_ARGUMENT` when `gamut` is not a `LUX_UI_GAMUT_*` val
 `LUX_STATUS_UNSUPPORTED` when the theme cannot be resolved in the palette, in which case the previous palette stays.
 Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's
 owner thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
+
+\fn lux_status lux_ui_report_presentation_available(lux_ui_handle ui, uint32_t presentation, uint32_t available)
+Reports whether the host can put the video into one presentation mode.
+
+`presentation` is `LUX_UI_PRESENTATION_FULLSCREEN` or `LUX_UI_PRESENTATION_PICTURE_IN_PICTURE`, and `available` is 1
+or 0. Where `lux_ui_notify_presentation` says which mode the platform is in, this call says which modes it can enter.
+Each mode keeps its own answer, and the answer describes the host and not the media, so it outlives a change of source.
+Report again when the answer changes.
+
+A UI starts with fullscreen available and picture-in-picture unavailable. The `fullscreen` control is hidden while
+fullscreen is unavailable, unless the platform is in fullscreen, where the control stays so that the viewer can leave.
+The `pip` control is shown only while picture-in-picture is available and `ui.pip.enabled` is on, and it is hidden
+during an ad break, so a renderer that never reports it shows no button. The report decides what the built-in controls
+offer and nothing else: an intent the host dispatches itself still raises `LUX_UI_EFFECT_REQUEST_PRESENTATION`, which
+the host answers and then confirms with `lux_ui_notify_presentation`.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` when `presentation` is `LUX_UI_PRESENTATION_INLINE`, which is always available,
+or not a `LUX_UI_PRESENTATION_*` value, and when `available` is neither 0 nor 1. Returns `LUX_STATUS_INVALID_HANDLE` for an
+unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and `LUX_STATUS_UNSUPPORTED` in
+a build without the UI module.
 
 \fn lux_status lux_ui_report_ad_event(lux_ui_handle ui, const lux_ui_ad_event* event)
 Reports one event of the host's ad provider to the UI.
@@ -2096,7 +2172,7 @@ an ad break whatever its own visibility. `control_id` receives the identifier to
 `LUX_UI_INTENT_ACTIVATE_CUSTOM` and the focus intents. Identifiers start at 64 and follow the order of registration.
 
 Texts are UTF-8, and names are compared byte for byte. A name belongs to one control: it cannot be the name of
-another custom control or of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `settings`, `fullscreen`
+another custom control or of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `settings`, `pip`, `fullscreen`
 or `skip_ad`), whether or not that control is hidden by `ui.controls.hidden`. A UI holds at most 64 custom controls,
 so identifiers are 64 to 127. A control cannot be removed; hide it with `lux_ui_update_control`. Controls belong to
 the UI handle, and a UI created later starts with none.
@@ -2119,6 +2195,44 @@ Returns `LUX_STATUS_INVALID_ARGUMENT` when no control has that name, when `name`
 a field is not a `LUX_UI_TRISTATE_*` value. Such a call changes nothing. Returns `LUX_STATUS_INVALID_HANDLE` for an
 unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and `LUX_STATUS_UNSUPPORTED`
 in a build without the UI module.
+
+\fn lux_status lux_theme_register(lux_handle player, const lux_theme_registration* registration, uint8_t* registered)
+Registers a theme bundle with the player, beside the themes that the build embeds.
+
+The bundle is validated and its default options are resolved in every context combination before the player holds it.
+A player holds one bundle for each identifier: a bundle replaces a registered one when its version is not lower, and
+needs a `LUX_THEME_REGISTRATION_*` flag to replace a higher version or a theme of the build. With `ui.theme.signature`
+set to `required` every bundle is refused, because signatures are not verified yet.
+
+`registered` receives 1 when the player now holds the bundle and 0 when it was refused, which changes nothing.
+`lux_theme_read_report` gives the reasons. The setting `ui.theme.id` selects a registered theme by its identifier,
+before or after `lux_ui_create`. When the player's UI already selects that identifier, the UI selects the bundle before
+the call returns and, if that selection succeeds, its next frame carries the changed theme sections. The `applied` and
+`diagnostics` members of the report say whether it did.
+
+Returns `LUX_STATUS_OK` when the bundle was examined, whether or not it was registered. Returns
+`LUX_STATUS_INVALID_ARGUMENT` for a null or short structure, an unknown flag, a null or empty bundle, a null digest with
+a non-zero count, a digest with a count of zero, or a null `registered`. Returns `LUX_STATUS_UNSUPPORTED` in a build
+without the runtime theme loader, after writing a report that carries the rule `theme.registry.unavailable`, and in a
+build without the UI module, which writes none. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or destroyed player and `LUX_STATUS_WRONG_THREAD` off the
+player's owner thread. Every return but `LUX_STATUS_OK` leaves `registered` at 0 when it is not null.
+
+\fn lux_status lux_theme_read_report(lux_handle player, char* json, size_t* json_size)
+Reads the report of the player's latest theme registration or selection as JSON.
+
+A selection happens in `lux_ui_create` and whenever `ui.theme.id`, `ui.theme.options` or `ui.theme.signature` changes
+while the player has a UI. The report is an object with `operation` (`registration` or `selection`), `applied` (whether
+this operation attached the theme to the UI), `id` and `diagnostics`, an array of objects with `severity`, `rule`,
+`file`, `member` and `message`. A registration adds `registered` and `version`. A selection that fails keeps the
+previous theme. A bundle that is refused for its version or its publisher still gives its `id` and `version`, and a
+bundle that is refused before its manifest is read gives neither.
+
+`json_size` holds the capacity on entry and receives the number of bytes of the report, which is zero before the first
+registration or selection. The text is not null-terminated. Returns `LUX_STATUS_BUFFER_TOO_SMALL` when the capacity is
+too small, which leaves the buffer untouched, and `LUX_STATUS_INVALID_ARGUMENT` when `json_size` is null or `json` is
+null with a non-zero capacity. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or destroyed player,
+`LUX_STATUS_WRONG_THREAD` off the player's owner thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module,
+which also sets `*json_size` to zero.
 
 \fn lux_status lux_player_take_caption_frame(lux_handle player, lux_caption_frame* frame)
 Reads the showing caption cues and the resolved caption preferences, pins the result and reports its version.

@@ -15,6 +15,7 @@ lux_generate_shader_blobs("${_shader_blobs_source}"
   yuv_to_rgb.frag:YuvToRgbFragmentShader
   yuv_tone_map.frag:YuvToneMapFragmentShader
   hdr10_encode.frag:Hdr10EncodeFragmentShader
+  ambient_filter.frag:AmbientFilterFragmentShader
   ui.vert:UiVertexShader
   ui.frag:UiFragmentShader)
 
@@ -24,8 +25,10 @@ add_library(penumbra_desktop STATIC
   desktop.cc
   video/presentation_timing.cc
   audio/audio_renderer.cc
+  audio/paced_audio_sink.cc
   stderr_log_sink.cc
   video/ambient_fill.cc
+  video/ambient_filter.cc
   video/color_conversion.cc
   video/headless_video_sink.cc
   video/overlay_frame.cc
@@ -69,7 +72,6 @@ install(TARGETS penumbra_desktop EXPORT LuxTargets
 
 add_library(penumbra_desktop_capability STATIC
   capability_provider.cc
-  codec_string.cc
   decoder_table.cc
   software_decoder_probe.cc)
 add_library(penumbra::desktop_capability ALIAS penumbra_desktop_capability)
@@ -80,7 +82,8 @@ target_include_directories(penumbra_desktop_capability SYSTEM PUBLIC
 target_link_directories(penumbra_desktop_capability PUBLIC
   "$<BUILD_INTERFACE:${FFMPEG_LIBRARY_DIRS}>")
 target_link_libraries(penumbra_desktop_capability
-  PUBLIC penumbra::interface ${FFMPEG_LIBRARIES} PkgConfig::DAV1D)
+  PUBLIC penumbra::interface penumbra::reference_player ${FFMPEG_LIBRARIES}
+    PkgConfig::DAV1D)
 lux_target_options(penumbra_desktop_capability)
 install(TARGETS penumbra_desktop_capability EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
@@ -406,6 +409,18 @@ if(LUX_BUILD_TESTS)
     umbra::demux GTest::gmock GTest::gtest_main)
   lux_target_options(ffmpeg_decoder_test)
   gtest_discover_tests(ffmpeg_decoder_test TEST_PREFIX "ffmpeg_decoder_test.")
+
+  add_executable(ffmpeg_decoder_memory_test ffmpeg_decoder_memory_test.cc)
+  target_include_directories(ffmpeg_decoder_memory_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/test/umbra/codec")
+  target_compile_definitions(ffmpeg_decoder_memory_test PRIVATE
+    "LUX_DECODER_REGRESSION_DIR=\"${PROJECT_SOURCE_DIR}/test/fuzz/ffmpeg_decoder_fuzzer/regressions\"")
+  target_link_libraries(ffmpeg_decoder_memory_test PRIVATE
+    penumbra_desktop_decode_testing absl::strings
+    GTest::gmock GTest::gtest_main)
+  lux_target_options(ffmpeg_decoder_memory_test)
+  gtest_discover_tests(ffmpeg_decoder_memory_test
+    TEST_PREFIX "ffmpeg_decoder_memory_test.")
 
   add_executable(ffmpeg_decoder_conformance_test
     ffmpeg_decoder_conformance_test.cc)

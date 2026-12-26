@@ -1,9 +1,11 @@
 #include "umbra/observability/log.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -18,15 +20,57 @@
 namespace umbra::observability {
 namespace {
 
+struct Output {
+  std::shared_ptr<Sink> sink;
+  LogFilter filter;
+};
+
 struct Config {
+  base::Lock output_lock;
+  std::vector<const Output*> outputs ABSL_GUARDED_BY(output_lock);
   base::Lock lock;
   std::shared_ptr<Sink> sink ABSL_GUARDED_BY(lock);
   std::shared_ptr<const base::UrlRedactor> redactor ABSL_GUARDED_BY(lock);
+  LogFilter process_filter ABSL_GUARDED_BY(lock);
 };
 
 Config& GetConfig() {
   static Config config;
   return config;
+}
+
+bool& Delivering() {
+  thread_local bool delivering = false;
+  return delivering;
+}
+
+void ApplyGate(Config& config) ABSL_EXCLUSIVE_LOCKS_REQUIRED(config.output_lock)
+    ABSL_EXCLUSIVE_LOCKS_REQUIRED(config.lock) {
+  LogFilter gate = config.process_filter;
+  if (!config.sink && !config.outputs.empty()) {
+    gate = {.level = Level::kError, .categories = 0};
+    for (const Output* output : config.outputs) {
+      gate.level = std::min(gate.level, output->filter.level);
+      gate.categories |= output->filter.categories;
+    }
+  }
+  internal::LogState().store(
+      internal::PackLogState(gate.level, gate.categories),
+      std::memory_order_relaxed);
+}
+
+void DeliverToOutput(Config& config, const LogRecord& record) {
+  const base::AutoLock lock(config.output_lock);
+  for (const Output* attached : std::views::reverse(config.outputs)) {
+    const Output& output = *attached;
+    if (record.level >= output.filter.level &&
+        (output.filter.categories & CategoryBit(record.category)) != 0) {
+      Delivering() = true;
+      output.sink->Write(record);
+      Delivering() = false;
+      return;
+    }
+  }
 }
 
 std::uint32_t CurrentThread() {
@@ -77,6 +121,9 @@ bool EveryMs(std::atomic<std::int64_t>& last_ms, std::int64_t interval_ms) {
 void Emit(Category category, Level level, const std::string& message,
           std::vector<LogField> fields) {
   static std::atomic<std::uint64_t> next_sequence{0};
+  if (Delivering()) {
+    return;
+  }
   Config& config = GetConfig();
   std::shared_ptr<Sink> sink;
   std::shared_ptr<const base::UrlRedactor> redactor;
@@ -86,7 +133,10 @@ void Emit(Category category, Level level, const std::string& message,
     redactor = config.redactor;
   }
   if (!sink) {
-    return;
+    const base::AutoLock lock(config.output_lock);
+    if (config.outputs.empty()) {
+      return;
+    }
   }
   static const base::UrlRedactor kDefaultRedactor;
   const base::UrlRedactor& active = redactor ? *redactor : kDefaultRedactor;
@@ -108,25 +158,29 @@ void Emit(Category category, Level level, const std::string& message,
                            : std::string("invalid_field_name");
     record.fields.push_back({std::move(name), std::move(value)});
   }
-  sink->Write(record);
+  if (sink) {
+    sink->Write(record);
+    return;
+  }
+  DeliverToOutput(config, record);
 }
 
 }
 
 void SetLogLevel(Level level) {
-  const std::uint32_t current =
-      internal::LogState().load(std::memory_order_relaxed);
-  internal::LogState().store(
-      internal::PackLogState(level, current & kAllCategories),
-      std::memory_order_relaxed);
+  Config& config = GetConfig();
+  const base::AutoLock output_lock(config.output_lock);
+  const base::AutoLock lock(config.lock);
+  config.process_filter.level = level;
+  ApplyGate(config);
 }
 
 void SetLogCategoryMask(std::uint32_t mask) {
-  const std::uint32_t current =
-      internal::LogState().load(std::memory_order_relaxed);
-  internal::LogState().store(
-      internal::PackLogState(static_cast<Level>(current >> 16), mask),
-      std::memory_order_relaxed);
+  Config& config = GetConfig();
+  const base::AutoLock output_lock(config.output_lock);
+  const base::AutoLock lock(config.lock);
+  config.process_filter.categories = mask & kAllCategories;
+  ApplyGate(config);
 }
 
 Level GetLogLevel() {
@@ -140,14 +194,46 @@ std::uint32_t GetLogCategoryMask() {
 
 void SetSink(std::shared_ptr<Sink> sink) {
   Config& config = GetConfig();
+  const base::AutoLock output_lock(config.output_lock);
   const base::AutoLock lock(config.lock);
   config.sink = std::move(sink);
+  ApplyGate(config);
 }
 
 void SetRedactor(std::shared_ptr<const base::UrlRedactor> redactor) {
   Config& config = GetConfig();
   const base::AutoLock lock(config.lock);
   config.redactor = std::move(redactor);
+}
+
+struct ScopedLogOutput::Attachment {
+  Output output;
+};
+
+ScopedLogOutput::ScopedLogOutput(std::shared_ptr<Sink> output, LogFilter filter)
+    : attachment_(std::make_unique<Attachment>(
+          Attachment{{.sink = std::move(output), .filter = filter}})) {
+  Config& config = GetConfig();
+  const base::AutoLock output_lock(config.output_lock);
+  const base::AutoLock lock(config.lock);
+  config.outputs.push_back(&attachment_->output);
+  ApplyGate(config);
+}
+
+ScopedLogOutput::~ScopedLogOutput() {
+  Config& config = GetConfig();
+  const base::AutoLock output_lock(config.output_lock);
+  const base::AutoLock lock(config.lock);
+  config.outputs.erase(std::ranges::find(config.outputs, &attachment_->output));
+  ApplyGate(config);
+}
+
+void ScopedLogOutput::SetFilter(LogFilter filter) {
+  Config& config = GetConfig();
+  const base::AutoLock output_lock(config.output_lock);
+  const base::AutoLock lock(config.lock);
+  attachment_->output.filter = filter;
+  ApplyGate(config);
 }
 
 }

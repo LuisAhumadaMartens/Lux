@@ -340,20 +340,22 @@ void FlvDemuxer::HandleScript(const penumbra::SharedBytes& payload) {
 
 int64_t FlvDemuxer::Unwrap(uint32_t raw_timestamp) {
   if (!cursor_ms_.has_value()) {
+    origin_ms_ = raw_timestamp;
     cursor_ms_ = raw_timestamp;
     last_raw_ = raw_timestamp;
-    return *cursor_ms_;
+    return 0;
   }
+  const int64_t origin = origin_ms_.value_or(0);
   const auto delta = static_cast<int32_t>(raw_timestamp - last_raw_);
   last_raw_ = raw_timestamp;
   if (delta < -kTimelineResetMs) {
     for (Track& track : tracks_) {
       track.discontinuity = true;
     }
-    return *cursor_ms_;
+    return *cursor_ms_ - origin;
   }
   *cursor_ms_ += delta;
-  return *cursor_ms_;
+  return *cursor_ms_ - origin;
 }
 
 absl::Status FlvDemuxer::HandleAudio(uint32_t raw_timestamp,
@@ -749,6 +751,9 @@ absl::Status FlvDemuxer::TryAnnounce(bool force) {
     return unsupported ? codec::Unsupported("FLV stream codecs")
                        : codec::Corrupt("FLV has no playable stream");
   }
+  if (!force && !origin_ms_.has_value()) {
+    return absl::OkStatus();
+  }
   ++tags_since_config_;
   if (!ready && !force && tags_since_config_ < kForcedAnnounceTags) {
     return absl::OkStatus();
@@ -780,6 +785,20 @@ void FlvDemuxer::Announce() {
   }
 }
 
+int64_t FlvDemuxer::IndexShiftMs() const {
+  if (!metadata_.has_value() || !origin_ms_.has_value()) {
+    return 0;
+  }
+  const auto first =
+      std::ranges::find_if(metadata_->keyframes,
+                           [](const auto& entry) { return entry.time_ms > 0; });
+  if (first == metadata_->keyframes.end() ||
+      first->time_ms * 2 <= *origin_ms_) {
+    return 0;
+  }
+  return *origin_ms_;
+}
+
 void FlvDemuxer::BuildSeekPoints() {
   indexed_ = false;
   if (!seekable_) {
@@ -789,6 +808,7 @@ void FlvDemuxer::BuildSeekPoints() {
   const SeekPoint start = {.time = penumbra::MediaTime::Zero(),
                            .byte_offset = first_tag_offset_};
   if (metadata_.has_value()) {
+    const int64_t shift = IndexShiftMs();
     std::vector<SeekPoint> index;
     for (const FlvKeyframeEntry& entry : metadata_->keyframes) {
       if (entry.file_position < first_tag_offset_) {
@@ -797,9 +817,10 @@ void FlvDemuxer::BuildSeekPoints() {
       if (source_size_.has_value() && entry.file_position >= *source_size_) {
         break;
       }
-      index.push_back(SeekPoint{
-          .time = penumbra::MediaTime::FromMicroseconds(entry.time_ms * 1000),
-          .byte_offset = entry.file_position});
+      index.push_back(
+          SeekPoint{.time = penumbra::MediaTime::FromMicroseconds(
+                        std::max<int64_t>(entry.time_ms - shift, 0) * 1000),
+                    .byte_offset = entry.file_position});
     }
     if (!index.empty()) {
       if (index.front().byte_offset > first_tag_offset_) {
@@ -900,7 +921,8 @@ FlvDemuxer::StepOutcome FlvDemuxer::StepTailTag() {
   }
   const uint32_t raw = (static_cast<uint32_t>(head[7]) << 24U) |
                        ReadU24(head_bytes.subspan(4, 3));
-  FinishTail(static_cast<int64_t>(raw));
+  const auto origin = static_cast<uint32_t>(origin_ms_.value_or(0));
+  FinishTail(static_cast<int32_t>(raw - origin));
   return std::optional<StepResult>();
 }
 
@@ -926,7 +948,8 @@ absl::StatusOr<uint64_t> FlvDemuxer::Seek(const SeekPoint& point) {
     track.discontinuity = true;
   }
   tracks_.at(kVideoIndex).wait_for_key = true;
-  const int64_t milliseconds = point.time.InMicroseconds() / 1000;
+  const int64_t milliseconds =
+      (point.time.InMicroseconds() / 1000) + origin_ms_.value_or(0);
   cursor_ms_ = milliseconds;
   last_raw_ = static_cast<uint32_t>(milliseconds);
   return point.byte_offset;
@@ -944,6 +967,7 @@ void FlvDemuxer::Reset(uint64_t offset) {
   tags_since_config_ = 0;
   emitted_ = 0;
   pending_.clear();
+  origin_ms_.reset();
   cursor_ms_.reset();
   points_.clear();
   indexed_ = false;

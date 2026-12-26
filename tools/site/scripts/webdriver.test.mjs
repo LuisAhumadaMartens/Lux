@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 
 import {
-  WebDriverError, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript, waitForWebDriver,
+  ReplaceableSession, WebDriverError, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript, waitForWebDriver,
 } from "./webdriver.mjs";
 
 const requests = [];
@@ -53,6 +53,9 @@ before(async () => {
         new Function(body.script)(...body.args, resolveOutcome);
       });
       reply(200, outcome);
+      return;
+    }
+    if (request.url === "/session/abc/url" && behaviour === "silent") {
       return;
     }
     if (request.url === "/session/abc/url" && behaviour === "missing") {
@@ -353,4 +356,92 @@ test("ending a session deletes it", async () => {
   const { session } = await open();
   await session.end();
   assert.deepEqual(requests.at(-1), { method: "DELETE", path: "/session/abc", body: undefined });
+});
+
+function replaceable(options) {
+  requests.length = 0;
+  behaviour = undefined;
+  const opened = [];
+  const lost = [];
+  const sessions = new ReplaceableSession(async () => {
+    behaviour = undefined;
+    const driver = fakeDriver();
+    const session = await WebDriverSession.create(endpoint, { browserName: "safari" });
+    opened.push({ session, driver });
+    return { session, driver };
+  }, { onLost: (attempt, error) => lost.push([attempt, error.message]), ...options });
+  return { sessions, opened, lost };
+}
+
+const ended = () => requests.filter(({ method }) => method === "DELETE").length;
+
+test("a replaceable session opens once and keeps its session for later tasks", async () => {
+  const { sessions, opened } = replaceable();
+  const first = await sessions.run(async (session) => session);
+  const second = await sessions.run(async (session) => session);
+  assert.equal(first, second);
+  assert.equal(opened.length, 1);
+  await sessions.close();
+  await sessions.close();
+  assert.equal(ended(), 1);
+  assert.deepEqual(opened[0].driver.signals, [undefined]);
+});
+
+test("a failure on a session that still responds is not repeated", async () => {
+  const { sessions, opened, lost } = replaceable();
+  let runs = 0;
+  await assert.rejects(sessions.run(async () => {
+    runs += 1;
+    throw new Error("assertion failed");
+  }), /assertion failed/);
+  assert.equal(runs, 1);
+  assert.equal(opened.length, 1);
+  assert.deepEqual(lost, []);
+  assert.equal(ended(), 0);
+});
+
+for (const [state, name] of [["missing", "has lost its window"], ["silent", "stops answering"]]) {
+  test(`a task whose session ${name} is repeated once in a new one`, { timeout: 5000 }, async () => {
+    const { sessions, opened, lost } = replaceable({ timeout: 100 });
+    let runs = 0;
+    const value = await sessions.run(async () => {
+      runs += 1;
+      if (runs === 1) {
+        behaviour = state;
+        throw new Error("driver lost");
+      }
+      return "played";
+    });
+    assert.equal(value, "played");
+    assert.equal(opened.length, 2);
+    assert.deepEqual(lost, [[1, "driver lost"]]);
+    assert.deepEqual(opened.map(({ driver }) => driver.signals.length), [1, 0]);
+  });
+}
+
+test("a session lost twice fails its task and the next task gets a new one", async () => {
+  const { sessions, opened, lost } = replaceable();
+  await assert.rejects(sessions.run(async () => {
+    behaviour = "missing";
+    throw new Error("lost again");
+  }), /lost again/);
+  assert.equal(opened.length, 2);
+  assert.equal(lost.length, 1);
+  assert.deepEqual(opened.map(({ driver }) => driver.signals.length), [1, 1]);
+  assert.equal(await sessions.run(async () => "played"), "played");
+  assert.equal(opened.length, 3);
+});
+
+test("a session that could not be opened is tried again by the next task", async () => {
+  let attempts = 0;
+  const sessions = new ReplaceableSession(async () => {
+    attempts += 1;
+    if (attempts === 1) {
+      throw new Error("no driver");
+    }
+    return { session: {} };
+  });
+  await assert.rejects(sessions.run(async () => "played"), /no driver/);
+  assert.equal(await sessions.run(async () => "played"), "played");
+  assert.equal(attempts, 2);
 });

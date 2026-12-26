@@ -49,6 +49,7 @@ emulation-prevention bytes (`00 00 03`) before reading bits.
 | `ParseOpusHead`, `ParseDOps`, `SerializeDOps` | Ogg `OpusHead` (little endian) or the `dOps` payload (big endian) | `OpusConfig`: channels, pre-skip, input rate, gain and channel mapping |
 | `ParseDac3`, `ParseDec3` and serializers | `dac3` and `dec3` payloads | stream, bitstream and channel information; independent and dependent substreams; the Dolby Digital Plus JOC flag |
 | `ParseFlacStreamInfo`, `ParseDfLa` | `STREAMINFO` or the `dfLa` full box payload | sample rate, channels, bit depth, block and frame sizes, total samples |
+| `FindFlacStreamInfo` | a bare `STREAMINFO`, a `dfLa` payload or a native `fLaC` header | the 34-byte `STREAMINFO` block inside it |
 
 Colour fields are recorded as ITU-T H.273 code points in the `ColorSpace` of `VideoInfo`. H.264 and HEVC
 VUI, the AV1 sequence header and VP9 `vpcC` supply the bitstream description. A VUI or colour description that is
@@ -78,6 +79,13 @@ length that overruns the data and a stream without a start code are errors. `Avc
 `HevcConfigFromAnnexB` build `avcC` and `hvcC` configuration from the in-band parameter sets of an MPEG-TS
 stream, dropping duplicates.
 
+### Picture guard
+
+`H264SpsCodedPictureSize` and `HevcSpsCodedPictureSize` read only the coded size of a sequence parameter set, and
+`GuardNalUnits`, `GuardParameterSets` and `CheckAv1PictureLimit` use them to refuse a stream whose pictures are
+larger than a decoder may allocate. They are stricter than the parsers above on purpose and are described with the
+decoders they protect, under [picture guard](ffmpeg-decoders.md#picture-guard). `picture_guard_fuzzer` covers them.
+
 ## Codec strings
 
 `FormatCodecString` and `ParseCodecString` convert between `CodecDescription` and the strings below.
@@ -99,6 +107,10 @@ description to the `CodecId` of the media types.
 | Vorbis | `vorbis` | RFC 5334 |
 | Theora | `theora` | Theora I specification |
 | Dolby Vision | `dvh1.PP.LL`, `dvhe`, `dav1`, `dvav`, `dva1` with a two-digit profile and level | Dolby Vision profiles and levels |
+
+A bare `vp9`, which WebM DASH manifests and web MIME types use, states no profile, level or bit depth. It is read
+as `vp09.00.10.08` (profile 0, level 1.0, 8-bit), so capability queries answer for that baseline and
+`FormatCodecString` returns the long form. The demuxer still reports the stream's own values from the media.
 
 Parsing is case-sensitive for the sample entry. The hex digits of `avc1` and `hvc1` are accepted in either case;
 the generated `avc1` digits are lowercase and the `hvc1` digits uppercase. VP9 and AV1 colour fields are

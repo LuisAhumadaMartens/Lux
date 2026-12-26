@@ -44,6 +44,8 @@ struct DashAvailabilityWindow {
   penumbra::MediaTime start;
   penumbra::MediaTime end;
   penumbra::MediaTime available_end;
+  penumbra::MediaTime clock;
+  bool available_early = false;
 };
 
 struct DashRefreshPlan {
@@ -107,6 +109,10 @@ class DashMpdRefresher {
 ExtendDashLiveIndexes(std::shared_ptr<const Presentation> presentation,
                       absl::Time utc_now,
                       absl::Duration utc_offset = absl::ZeroDuration());
+
+[[nodiscard]] std::optional<absl::Duration> NextDashEarlyAvailability(
+    const Presentation& presentation, absl::Time utc_now,
+    absl::Duration utc_offset = absl::ZeroDuration());
 
 [[nodiscard]] std::optional<penumbra::MediaTime> DashResyncPoint(
     const DashTrackExtension& extension, penumbra::MediaTime segment_start,

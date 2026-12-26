@@ -17,6 +17,7 @@
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
+#include "lux/desktop_ui/theme_animator.h"
 #include "penumbra/interface/port_types.h"
 #include "umbra/player/text_track.h"
 #include "umbra/ui/types.h"
@@ -55,6 +56,7 @@ struct FrameInput {
   std::int64_t media_time_us = 0;
   penumbra::CaptionPreferences caption_preferences;
   CaptionLayoutOptions caption_layout;
+  const ThemeAnimator* animator = nullptr;
 };
 
 [[nodiscard]] DrawList Compose(const FrameInput& input);

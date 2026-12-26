@@ -48,6 +48,7 @@ struct WebVttOptions {
   size_t max_cues = 100000;
   size_t max_nesting_depth = 64;
   bool enable_style_blocks = true;
+  bool parse_cue_text = true;
 };
 
 class WebVttParser {
@@ -64,6 +65,9 @@ class WebVttParser {
                                                     double start_time,
                                                     double end_time,
                                                     WebVttOptions options = {});
+  [[nodiscard]] static WebVttResult ParseMatroskaBlock(
+      std::string_view header, std::string_view block, double start_time,
+      double end_time, WebVttOptions options = {});
 
  private:
   class Impl;

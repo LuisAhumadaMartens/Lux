@@ -55,9 +55,12 @@
 #include "umbra/drm/license_exchange.h"
 #include "umbra/drm/managed_clear_key.h"
 #include "umbra/fetch/backoff.h"
+#include "umbra/observability/category.h"
 #include "umbra/observability/evidence_format.h"
 #include "umbra/observability/evidence_log.h"
+#include "umbra/observability/log.h"
 #include "umbra/observability/metrics.h"
+#include "umbra/observability/port_sink.h"
 #include "umbra/observability/statistics_model.h"
 #include "umbra/observability/trace.h"
 #include "umbra/pipeline/buffer_manager.h"
@@ -70,6 +73,7 @@
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/url_player_emulation.h"
+#include "umbra/pipeline/url_player_emulation_table.h"
 #include "umbra/player/ad_breaks.h"
 #include "umbra/player/can_play_type.h"
 #include "umbra/player/caption_fonts.h"
@@ -85,6 +89,7 @@
 #include "umbra/player/settings_access.h"
 #include "umbra/player/source_router.h"
 #include "umbra/player/statistics.h"
+#include "umbra/player/text_limits.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
 #include "umbra/player/time_ranges.h"
@@ -755,6 +760,31 @@ class Settings::Impl {
     return absl::OkStatus();
   }
 
+  absl::Status ReplaceTheme(std::string_view json) {
+    const settings::Snapshot before = store_.TakeSnapshot();
+    absl::Status status = store_.ReplaceThemeJson(json);
+    if (status.ok()) {
+      NotifyChangesSince(before);
+    }
+    return status;
+  }
+
+  void ClearTheme() {
+    const settings::Snapshot before = store_.TakeSnapshot();
+    store_.ClearTheme();
+    NotifyChangesSince(before);
+  }
+
+  void NotifyChangesSince(const settings::Snapshot& before) {
+    const settings::Snapshot after = store_.TakeSnapshot();
+    const auto& schema = store_.Schema().settings;
+    for (std::size_t index = 0; index < schema.size(); ++index) {
+      if (before.GetValue(index) != after.GetValue(index)) {
+        NotifyChange(schema[index].name);
+      }
+    }
+  }
+
   std::optional<base::ErrorDetail> ResetUser(std::string_view key) {
     return FinishChange(key, store_.Reset(settings::Layer::kUser, key));
   }
@@ -873,6 +903,14 @@ LogLevel ParseLogLevel(std::string_view name) {
   return LogLevel::kInfo;
 }
 
+observability::Level ToEngineLevel(LogLevel level) {
+  static_assert(static_cast<int>(LogLevel::kVerbose) ==
+                static_cast<int>(observability::Level::kVerbose));
+  static_assert(static_cast<int>(LogLevel::kError) ==
+                static_cast<int>(observability::Level::kError));
+  return static_cast<observability::Level>(level);
+}
+
 LogLevel ReadLogLevel(const Settings& settings) {
   const auto value = settings.Get("observability.log.level");
   if (!value.has_value() || !std::holds_alternative<std::string>(*value)) {
@@ -926,6 +964,15 @@ absl::Status internal::SettingsAccess::SetAppFromString(
                                        value);
 }
 
+absl::Status internal::SettingsAccess::ReplaceTheme(Settings& settings,
+                                                    std::string_view json) {
+  return settings.impl_->ReplaceTheme(json);
+}
+
+void internal::SettingsAccess::ClearTheme(Settings& settings) {
+  settings.impl_->ClearTheme();
+}
+
 settings::Snapshot internal::SettingsAccess::Snapshot(
     const Settings& settings) {
   return settings.impl_->Store().TakeSnapshot();
@@ -964,6 +1011,7 @@ class Player::Impl {
               config.on_frames_dropped = [this](std::uint64_t count) {
                 ReportMetric(observability::FramesDropped{count});
               };
+              config.on_late_video = [this] { ++late_video_reports_; };
               config.on_metric =
                   [this](const observability::MetricsEvent& event) {
                     ReportMetric(event);
@@ -980,7 +1028,7 @@ class Player::Impl {
         log_level_(ReadLogLevel(settings_)),
         log_category_mask_(ReadCategoryMask(settings_,
                                             "observability.log.categories",
-                                            (std::uint32_t{1} << 14) - 1)),
+                                            observability::kAllCategories)),
         trace_category_mask_(
             ReadCategoryMask(settings_, "observability.trace.categories", 0)),
         cue_budget_kb_(options.text_cue_memory_budget_kb),
@@ -994,39 +1042,33 @@ class Player::Impl {
         mask != 0) {
       observability::SetTraceCategoryMask(mask);
     }
+    if (port_ != nullptr) {
+      log_output_.emplace(
+          std::make_shared<observability::PortSink>(port_, control_),
+          EngineLogFilter());
+    }
     ScheduleEvidenceDrain(absl::ZeroDuration());
-    settings_.SetChangeHandler([this, alive = std::weak_ptr<int>(alive_)](
-                                   std::string_view key,
-                                   const SettingValue& value) {
-      if (key == "network.tls.post_quantum") {
-        const absl::Status status = ConfigureTlsPostQuantumMode(value);
-        if (!status.ok() && control_ != nullptr) {
-          const std::string message = absl::StrCat(status.message());
+    settings_.SetChangeHandler(
+        [this, alive = std::weak_ptr<int>(alive_)](std::string_view key,
+                                                   const SettingValue& value) {
+          if (key == "network.tls.post_quantum") {
+            ApplyTlsPostQuantumSetting(alive, value);
+            return;
+          }
+          if (control_ == nullptr) {
+            NotifySettingsListeners(key);
+            return;
+          }
           static_cast<void>(control_->PostTask(
-              [this, alive, message] {
+              [this, alive, owned_key = std::string(key), value] {
                 if (!alive.expired()) {
-                  Log(TraceCategory::kNet, LogLevel::kError,
-                      absl::StrCat("cannot configure TLS post-quantum mode: ",
-                                   message));
+                  ReportUnhonouredLiveSetting(owned_key);
+                  ApplySetting(owned_key, value);
+                  NotifySettingsListeners(owned_key);
                 }
               },
               absl::ZeroDuration()));
-        }
-        return;
-      }
-      if (control_ == nullptr) {
-        NotifySettingsListeners(key);
-        return;
-      }
-      static_cast<void>(control_->PostTask(
-          [this, alive, owned_key = std::string(key), value] {
-            if (!alive.expired()) {
-              ApplySetting(owned_key, value);
-              NotifySettingsListeners(owned_key);
-            }
-          },
-          absl::ZeroDuration()));
-    });
+        });
     text_track_events_ =
         tracks_.AddEventListener([this](TextTrackListEventType type) {
           switch (type) {
@@ -1111,6 +1153,8 @@ class Player::Impl {
          .fit = ToVideoFit(settings.Get(settings::kUiVideoFit)),
          .fill = ReadVideoFill(settings)});
     machine_.SetAudioSessionSettings(ReadAudioSessionSettings(settings));
+    machine_.SetEnqueueAhead(penumbra::TimeDelta::FromMilliseconds(
+        settings.Get(settings::kPlaybackEnqueueAheadMs)));
     ConfigureDecryption(settings);
     if (!src_set_) {
       ReportPlaybackPath(std::nullopt);
@@ -1263,7 +1307,7 @@ class Player::Impl {
     source.url = src_;
     source.capabilities = capabilities;
     source.allow_external_playback = false;
-    source.setting_gaps = UnhonouredSettingGaps();
+    source.load_gaps = UrlLoadGaps(snapshot);
     machine_.LoadUrl(std::move(source));
     return true;
   }
@@ -1313,7 +1357,8 @@ class Player::Impl {
     return PlaybackPathReason::kDefault;
   }
 
-  std::vector<base::ErrorDetail> UnhonouredSettingGaps() const {
+  std::vector<base::ErrorDetail> UrlLoadGaps(
+      const settings::Snapshot& settings) const {
     std::vector<base::ErrorDetail> gaps;
     const settings::Store& store = settings_.impl_->Store();
     for (const std::size_t index : store.OverriddenIndices()) {
@@ -1322,7 +1367,34 @@ class Player::Impl {
         gaps.push_back(*std::move(gap));
       }
     }
+    if (settings.Get(settings::kDrmClearkeyKeys).empty() &&
+        !drm::ResolveLicenseExchangeConfig(settings, drm::kClearKeySystem)
+             .server_url.empty()) {
+      gaps.push_back(pipeline::UrlPlayerGapDetail(
+          pipeline::UrlPlayerGap::kKeyStatusChange));
+      gaps.push_back(pipeline::UrlPlayerGapDetail(
+          pipeline::UrlPlayerGap::kDrmSessionUpdate));
+    }
     return gaps;
+  }
+
+  void ReportUnhonouredLiveSetting(std::string_view key) {
+    if (!machine_.IsUrlPlayback()) {
+      return;
+    }
+    const settings::Store& store = settings_.impl_->Store();
+    const auto found = settings::FindSetting(store.Schema(), key);
+    if (!found.has_value() || store.Schema().settings[found->index].apply !=
+                                  settings::ApplyMode::kLive) {
+      return;
+    }
+    const std::vector<std::size_t> overridden = store.OverriddenIndices();
+    if (std::ranges::find(overridden, found->index) == overridden.end()) {
+      return;
+    }
+    if (auto gap = pipeline::CheckUrlPlayerSetting(key)) {
+      machine_.ReportUrlGap(*std::move(gap));
+    }
   }
 
   std::unique_ptr<pipeline::SampleSource> ResolveSource(
@@ -1378,19 +1450,58 @@ class Player::Impl {
     return internal::AnswerCanPlayType(type, capabilities_.get());
   }
 
+  [[nodiscard]] std::size_t CueMemoryBudgetBytes(
+      const settings::Snapshot& snapshot) const {
+    const std::int64_t configured =
+        snapshot.Get(settings::kTextCueMemoryBudgetKb);
+    const bool use_option =
+        !snapshot.IsOverridden(settings::kTextCueMemoryBudgetKb.Index()) &&
+        cue_budget_kb_ != PlayerOptions{}.text_cue_memory_budget_kb;
+    return static_cast<std::size_t>(use_option ? cue_budget_kb_ : configured) *
+           1024;
+  }
+
+  [[nodiscard]] std::size_t CueMemoryBudgetBytes() const {
+    return CueMemoryBudgetBytes(internal::SettingsAccess::Snapshot(settings_));
+  }
+
+  void RefreshTextLimits(const settings::Snapshot& snapshot) const {
+    text_limits_->cue_memory_budget_bytes.store(CueMemoryBudgetBytes(snapshot));
+    text_limits_->webvtt_max_cue_text_bytes.store(static_cast<std::size_t>(
+        snapshot.Get(settings::kTextWebvttMaxCueTextBytes)));
+  }
+
+  [[nodiscard]] internal::TextParseOptions TextParse() const {
+    const settings::Snapshot snapshot =
+        internal::SettingsAccess::Snapshot(settings_);
+    RefreshTextLimits(snapshot);
+    return {.webvtt_style_blocks =
+                snapshot.Get(settings::kTextWebvttEnableStyleBlocks),
+            .ttml_max_document_bytes = static_cast<std::size_t>(
+                snapshot.Get(settings::kTextTtmlMaxDocumentBytes)),
+            .live_limits = text_limits_};
+  }
+
+  void ApplyCueMemoryBudget() {
+    const std::size_t budget = CueMemoryBudgetBytes();
+    text_limits_->cue_memory_budget_bytes.store(budget);
+    for (std::size_t index = 0; index < tracks_.length(); ++index) {
+      if (const std::shared_ptr<TextTrack> track = tracks_.item(index)) {
+        internal::TextTrackBudget::Set(*track, budget);
+      }
+    }
+  }
+
   internal::TextTrackRoutingOptions TextTrackOptions() const {
     internal::TextTrackRoutingOptions options;
     options.caption_fonts = caption_fonts_;
+    options.parse = TextParse();
     options.cue_memory_budget_bytes =
-        static_cast<size_t>(cue_budget_kb_) * 1024;
+        text_limits_->cue_memory_budget_bytes.load();
     const auto max_bytes = settings_.Get("text.sideload.max_bytes");
     const auto fallback_encoding = settings_.Get("text.srt.fallback_encoding");
     const auto auto_detect = settings_.Get("text.charset.auto_detect");
     const auto auto_discover = settings_.Get("text.sideload.auto_discover");
-    const auto style_blocks = settings_.Get("text.webvtt.enable_style_blocks");
-    if (style_blocks.has_value()) {
-      options.webvtt_style_blocks = std::get<bool>(*style_blocks);
-    }
     if (max_bytes.has_value()) {
       options.max_payload_bytes =
           static_cast<size_t>(std::get<std::int64_t>(*max_bytes));
@@ -2243,9 +2354,8 @@ class Player::Impl {
 
   std::shared_ptr<TextTrack> AddTextTrack(TextTrackKind kind, std::string label,
                                           std::string language) {
-    auto track =
-        std::make_shared<TextTrack>(kind, std::move(label), std::move(language),
-                                    static_cast<size_t>(cue_budget_kb_) * 1024);
+    auto track = std::make_shared<TextTrack>(
+        kind, std::move(label), std::move(language), CueMemoryBudgetBytes());
     tracks_.Add(track);
     return track;
   }
@@ -2276,21 +2386,18 @@ class Player::Impl {
     const std::string fallback_encoding =
         std::get<std::string>(*fallback_setting);
     const bool auto_detect = std::get<bool>(*auto_detect_setting);
-    const std::optional<SettingValue> style_blocks_setting =
-        settings_.Get("text.webvtt.enable_style_blocks");
-    const bool style_blocks = !style_blocks_setting.has_value() ||
-                              std::get<bool>(*style_blocks_setting);
+    const internal::TextParseOptions parse = TextParse();
     const std::weak_ptr<int> alive = alive_;
     load_text_track_(
         std::move(url), max_bytes,
-        [this, alive, track, fallback_encoding, auto_detect, style_blocks,
+        [this, alive, track, fallback_encoding, auto_detect, parse,
          converter =
              charset_converter_](absl::StatusOr<std::string> result) mutable {
           if (alive.expired()) {
             return;
           }
           static_cast<void>(control_->PostTask(
-              [this, alive, track, fallback_encoding, auto_detect, style_blocks,
+              [this, alive, track, fallback_encoding, auto_detect, parse,
                converter = std::move(converter),
                result = std::move(result)]() mutable {
                 if (alive.expired()) {
@@ -2300,7 +2407,7 @@ class Player::Impl {
                 if (!result.ok() ||
                     !internal::LoadTextTrackPayload(
                         *track, *result, fallback_encoding, auto_detect, 0.0,
-                        &warnings, style_blocks, std::move(converter))) {
+                        &warnings, parse, std::move(converter))) {
                   tracks_.Remove(track->id());
                   return;
                 }
@@ -2569,6 +2676,8 @@ class Player::Impl {
           break;
         case base::ErrorCode::kCodecUnsupported:
         case base::ErrorCode::kSourceTypeUnsupported:
+        case base::ErrorCode::kNetworkSchemeUnsupported:
+        case base::ErrorCode::kNetworkUrlInvalid:
           code = 403;
           break;
         default:
@@ -2734,6 +2843,11 @@ class Player::Impl {
 
   std::shared_ptr<penumbra::Port> GetPort() const { return port_; }
 
+  internal::PlaybackPressure ReadPlaybackPressure() const {
+    return {.memory_constrained = machine_.IsMemoryConstrained(),
+            .late_video_reports = late_video_reports_};
+  }
+
   VideoOutputResult SetVideoOutput(void* native_window) {
     if (port_ == nullptr) {
       return VideoOutputResult::kUnsupported;
@@ -2750,6 +2864,15 @@ class Player::Impl {
     return VideoOutputResult::kRejected;
   }
 
+  [[nodiscard]] observability::LogFilter EngineLogFilter() const {
+    return {.level = ToEngineLevel(log_level_.load(std::memory_order_relaxed)),
+            .categories = log_category_mask_.load(std::memory_order_relaxed)};
+  }
+  void UpdateLogOutput() {
+    if (log_output_.has_value()) {
+      log_output_->SetFilter(EngineLogFilter());
+    }
+  }
   void DetachVideoOutput() {
     if (video_output_attached_) {
       static_cast<void>(SetVideoOutput(nullptr));
@@ -2929,7 +3052,36 @@ class Player::Impl {
     return false;
   }
 
+  void ApplyTlsPostQuantumSetting(const std::weak_ptr<int>& alive,
+                                  const SettingValue& value) {
+    const absl::Status status = ConfigureTlsPostQuantumMode(value);
+    if (control_ == nullptr) {
+      return;
+    }
+    static_cast<void>(control_->PostTask(
+        [this, alive, status] {
+          if (alive.expired()) {
+            return;
+          }
+          ReportUnhonouredLiveSetting("network.tls.post_quantum");
+          if (!status.ok()) {
+            Log(TraceCategory::kNet, LogLevel::kError,
+                absl::StrCat("cannot configure TLS post-quantum mode: ",
+                             status.message()));
+          }
+        },
+        absl::ZeroDuration()));
+  }
+
   void ApplySetting(std::string_view key, const SettingValue& value) {
+    if (key == "text.cue_memory_budget_kb") {
+      ApplyCueMemoryBudget();
+      return;
+    }
+    if (key == "text.webvtt.max_cue_text_bytes") {
+      RefreshTextLimits(internal::SettingsAccess::Snapshot(settings_));
+      return;
+    }
     if (key == "text.enabled" || key == "text.auto_select" ||
         key == "text.cea608.default_channel" ||
         key == "text.cea708.prefer_over_608") {
@@ -2940,6 +3092,7 @@ class Player::Impl {
         std::holds_alternative<std::string>(value)) {
       log_level_.store(ParseLogLevel(std::get<std::string>(value)),
                        std::memory_order_relaxed);
+      UpdateLogOutput();
       return;
     }
     if ((key == "observability.log.categories" ||
@@ -2953,11 +3106,12 @@ class Player::Impl {
         }
       }
       if (key == "observability.log.categories") {
-        log_category_mask_.store(
+        const std::uint32_t admitted =
             mask == 0 && std::get<std::vector<std::string>>(value).empty()
-                ? (std::uint32_t{1} << 14) - 1
-                : mask,
-            std::memory_order_relaxed);
+                ? observability::kAllCategories
+                : mask;
+        log_category_mask_.store(admitted, std::memory_order_relaxed);
+        UpdateLogOutput();
       } else {
         trace_category_mask_.store(mask, std::memory_order_relaxed);
         observability::SetTraceCategoryMask(mask);
@@ -3097,8 +3251,7 @@ class Player::Impl {
     if (video_selection_changed) {
       QueueTrackEvent(pipeline::MediaEventType::kVideoTracksChange);
     }
-    url_text_tracks_.Sync(machine_.UrlTextTracks(),
-                          static_cast<size_t>(cue_budget_kb_) * 1024);
+    url_text_tracks_.Sync(machine_.UrlTextTracks(), CueMemoryBudgetBytes());
   }
 
   void UpdateQoeEnabled() {
@@ -3110,6 +3263,7 @@ class Player::Impl {
   std::shared_ptr<penumbra::PlayerFactory> factory_;
   std::shared_ptr<penumbra::CapabilityProvider> capabilities_;
   std::shared_ptr<penumbra::Port> port_;
+  std::optional<observability::ScopedLogOutput> log_output_;
   bool video_output_attached_ = false;
   std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter_;
   internal::SourceResolver resolve_source_;
@@ -3124,6 +3278,7 @@ class Player::Impl {
   std::uint64_t decryption_generation_ = 0;
   std::unique_ptr<EvidenceStream> evidence_;
   TextTrackList tracks_;
+  std::uint64_t late_video_reports_ = 0;
   pipeline::PlaybackStateMachine machine_;
   internal::UrlTextTracks url_text_tracks_{
       tracks_,
@@ -3135,6 +3290,8 @@ class Player::Impl {
   std::atomic<std::uint32_t> log_category_mask_;
   std::atomic<std::uint32_t> trace_category_mask_;
   int cue_budget_kb_;
+  std::shared_ptr<internal::TextLiveLimits> text_limits_ =
+      std::make_shared<internal::TextLiveLimits>();
   LogSink log_sink_;
   TraceSink trace_sink_;
   std::shared_ptr<int> alive_ = std::make_shared<int>(0);
@@ -3233,6 +3390,10 @@ bool PlayerAccess::RunsOnControlSequence(Player& player) {
   return player.impl_->RunsOnControlSequence();
 }
 
+PlaybackPressure PlayerAccess::ReadPlaybackPressure(Player& player) {
+  return player.impl_->ReadPlaybackPressure();
+}
+
 Subscription PlayerAccess::AddSettingsListener(
     Player& player, std::function<void(std::string_view)> listener) {
   return player.impl_->AddSettingsListener(std::move(listener));
@@ -3288,6 +3449,10 @@ penumbra::MediaTime PresentationTime(Player& player) {
 
 bool RunsOnControlSequence(Player& player) {
   return PlayerAccess::RunsOnControlSequence(player);
+}
+
+PlaybackPressure ReadPlaybackPressure(Player& player) {
+  return PlayerAccess::ReadPlaybackPressure(player);
 }
 
 bool PostControlTask(Player& player, std::function<void()> task,

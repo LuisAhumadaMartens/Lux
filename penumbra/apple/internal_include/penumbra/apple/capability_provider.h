@@ -1,6 +1,7 @@
 #ifndef PENUMBRA_APPLE_CAPABILITY_PROVIDER_H_
 #define PENUMBRA_APPLE_CAPABILITY_PROVIDER_H_
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -58,9 +59,12 @@ class AppleCapabilityProvider : public CapabilityProvider {
       const CapabilityRequest& request) const;
   [[nodiscard]] absl::StatusOr<DecodingCapability> EvaluateVideo(
       const CapabilityRequest& request) const;
+  void DropStaleAnswers() const;
 
   std::shared_ptr<const PlatformProbe> probe_;
+  std::atomic<uint64_t> invalidations_ = 0;
   mutable std::mutex mutex_;
+  mutable uint64_t dropped_invalidations_ = 0;
   mutable std::unordered_map<std::string, DecodingCapability> cache_;
   mutable std::optional<OutputCapabilities> output_;
 };

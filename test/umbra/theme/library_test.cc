@@ -31,7 +31,7 @@ class ThemeLibraryTest : public testing::Test {
   ThemeLibraryTest() : compiled_(ReadCompiled()) {}
 
   [[nodiscard]] std::vector<EmbeddedTheme> Embedded(
-      const std::string& first, const std::string& second) const {
+      std::string_view first, std::string_view second) const {
     std::vector<EmbeddedTheme> themes;
     themes.push_back(EmbeddedTheme{.id = first, .compiled = compiled_});
     if (!second.empty()) {

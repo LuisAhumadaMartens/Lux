@@ -19,6 +19,7 @@
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/caption_fonts.h"
+#include "umbra/player/text_limits.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/timed_metadata.h"
 #include "umbra/settings/store.h"
@@ -35,6 +36,10 @@ namespace umbra::source {
 class SourceResolver;
 }
 
+namespace umbra::pipeline {
+class FallbackSlot;
+}
+
 namespace umbra::player::internal {
 
 class CeaCaptionSelection;
@@ -45,11 +50,17 @@ struct TextTrackRoutingOptions {
   std::string fallback_encoding;
   bool auto_detect_encoding = false;
   std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter;
-  bool webvtt_style_blocks = true;
+  TextParseOptions parse;
   bool auto_discover_siblings = false;
   std::shared_ptr<CaptionFontResources> caption_fonts;
   std::shared_ptr<CeaCaptionSelection> cea_selection;
   std::function<void(TimedMetadata)> timed_metadata;
+
+  [[nodiscard]] size_t CueMemoryBudgetBytes() const {
+    return parse.live_limits == nullptr
+               ? cue_memory_budget_bytes
+               : parse.live_limits->cue_memory_budget_bytes.load();
+  }
 };
 
 using TextPayloadCallback = std::function<void(absl::StatusOr<std::string>)>;
@@ -69,7 +80,8 @@ SourceResolverCallback CreateSourceResolver(
     TextTrackUrlLoader text_track_loader = {},
     std::shared_ptr<const penumbra::CapabilityProvider> capabilities = {},
     std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator = {},
-    std::shared_ptr<penumbra::CryptoProvider> crypto = {});
+    std::shared_ptr<penumbra::CryptoProvider> crypto = {},
+    std::shared_ptr<pipeline::FallbackSlot> fallback = {});
 TextTrackUrlLoader CreateTextTrackUrlLoader(
     std::shared_ptr<const source::SourceResolver> resolver,
     std::shared_ptr<base::SequencedTaskRunner> runner,

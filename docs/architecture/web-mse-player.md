@@ -40,6 +40,18 @@ element waiting at zero with nothing buffered there. At startup, while no track 
 moves it to the start of the data once every track covers that point, whatever the distance. After a seek or during
 playback, only the small-gap rule applies.
 
+## Starting inside the user's gesture
+
+Safari, iOS and Firefox let a media element start only when `play()` has been called on it during a user gesture, and
+remember that permission for the element. The port calls `play()` when Umbra's rate first becomes positive, which needs
+`HAVE_FUTURE_DATA`. A click that arrives earlier, on a slow network or before anything is preloaded, would therefore
+start the element from a later task and the browser would refuse it.
+
+`LuxPlayer.play()`, `LuxUi.dispatch()` and `LuxUi.dispatchKey()` cover this. When one of them takes the player from
+paused to playing and the port has not started the element inside the same call, they call `play()` and then `pause()`
+on it straight away. The element keeps the permission and stays paused, so Umbra still decides when playback begins.
+An ended element is left alone, because `play()` would move it back to the start.
+
 ## Starvation and holes
 
 While the clock runs (a positive rate), the port reports `kStarved` when the element stops advancing because its ready
@@ -60,7 +72,9 @@ which Chromium reports within about three seconds of the playhead reaching the e
 On seek, the driver drains its queues, moves the element and clears the source buffers before stamping its
 snapshots with the new epoch. It assigns the requested position first when the position is seekable and no track
 has buffered media within half a second of it, and after the removals otherwise
-([ADR-0058](../adr/0058-seek-the-element-before-clearing-buffers-that-do-not-hold-the-destination.md)). Until a snapshot from that epoch is within `gap_tolerance` of the requested position or reaches
+([ADR-0058](../adr/0058-seek-the-element-before-clearing-buffers-that-do-not-hold-the-destination.md)). After an early
+assignment it starts the removals only when the element dispatches `seeking`
+([ADR-0081](../adr/0081-empty-the-buffers-of-a-seek-ahead-only-after-the-element-announces-the-seek.md)). Until a snapshot from that epoch is within `gap_tolerance` of the requested position or reaches
 a position the player set itself, the player reports the requested position and uses snapshots only for frame
 counters. For a target beyond a known duration, the player also accepts an `ended` snapshot near that duration.
 A flush keeps the element's position and accepts snapshots from its new epoch immediately.

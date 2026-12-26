@@ -1,6 +1,5 @@
 #include "penumbra/android/codec_input.h"
 
-#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>

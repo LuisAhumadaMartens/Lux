@@ -147,6 +147,7 @@ class FakePlayer final : public Player {
   void SetDeferredEndReports(bool deferred) {
     deferred_end_reports_ = deferred;
   }
+  void SetRejectsCodecChange(bool rejects) { rejects_codec_change_ = rejects; }
   const std::vector<Truncation>& Truncations() const { return truncations_; }
   bool InputEnded(uint32_t track_id) const {
     const auto found = ended_.find(track_id);
@@ -228,6 +229,7 @@ class FakePlayer final : public Player {
   size_t flush_calls_ = 0;
   std::optional<TimeDelta> truncation_guard_;
   bool deferred_end_reports_ = false;
+  bool rejects_codec_change_ = false;
   std::vector<Truncation> truncations_;
   bool stopped_ = false;
   bool aggregate_ended_ = false;
@@ -362,6 +364,7 @@ class FakePort : public Port {
   void SetTruncationGuard(std::optional<TimeDelta> guard) {
     truncation_guard_ = guard;
   }
+  void SetRejectsCodecChange(bool rejects) { rejects_codec_change_ = rejects; }
   void SetMayRefuseStart(bool may_refuse_start) {
     may_refuse_start_ = may_refuse_start;
   }
@@ -450,6 +453,7 @@ class FakePort : public Port {
   AudioPreferences audio_preferences_;
   BufferBudgets buffer_budgets_;
   DeviceMemorySignals device_memory_;
+  bool rejects_codec_change_ = false;
   std::optional<TimeDelta> truncation_guard_;
   bool may_refuse_start_ = false;
   PlaybackRateSupport playback_rates_;

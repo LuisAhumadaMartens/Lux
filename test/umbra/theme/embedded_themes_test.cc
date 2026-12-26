@@ -1,6 +1,5 @@
 #include "umbra/theme/embedded_themes.h"
 
-#include <cstddef>
 #include <fstream>
 #include <ios>
 #include <iterator>

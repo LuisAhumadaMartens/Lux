@@ -1,4 +1,4 @@
-import { closeSync, cpSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { closeSync, cpSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -19,6 +19,9 @@ export const demoFiles = Object.freeze([
 
 export const demoMedia = Object.freeze([
   { source: "test/umbra/demux/fixtures/webm_vp8_vorbis.webm", name: "vp8-vorbis.webm" },
+  ...["hero.webm", "index.m3u8", "init.mp4", "segment_0.m4s"].map((file) => (
+    { source: `tools/site/demo/media/hero/${file}`, name: `hero/${file}` }
+  )),
 ]);
 
 export function importSpecifiers(source, { includeAssets = false } = {}) {
@@ -100,6 +103,11 @@ export function collectSdkFiles(root = repositoryRoot) {
   return [...files].sort();
 }
 
+export function themeCatalogue(root = repositoryRoot) {
+  const read = (...parts) => JSON.parse(readFileSync(join(root, "themes", ...parts), "utf8"));
+  return read("index.json").themes.map(({ id, path }) => ({ id, name: read(path, "theme.json").name }));
+}
+
 export const engineFiles = Object.freeze(["lux_web_bindings.mjs", "lux_web_bindings.wasm"]);
 
 export function buildDemo({ output, engine = null, root = repositoryRoot }) {
@@ -112,8 +120,10 @@ export function buildDemo({ output, engine = null, root = repositoryRoot }) {
     cpSync(join(root, "tools/site/demo", file), join(destination, file));
   }
   cpSync(join(root, "antumbra/generated/design-tokens.css"), join(destination, "design-tokens.css"));
+  writeFileSync(join(destination, "themes.json"), `${JSON.stringify(themeCatalogue(root))}\n`);
   mkdirSync(join(destination, "media"), { recursive: true });
   for (const { source, name } of demoMedia) {
+    mkdirSync(dirname(join(destination, "media", name)), { recursive: true });
     cpSync(join(root, source), join(destination, "media", name));
   }
   const sdk = join(destination, "lux");

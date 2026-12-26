@@ -20,6 +20,10 @@ aac=(-c:a aac -b:a 64k)
   "${x264[@]}" "${aac[@]}" "${bitexact[@]}" "$out/progressive_moov_end.mp4"
 
 "$ffmpeg" "${quiet[@]}" -f lavfi -i "$video_src" -f lavfi -i "$audio_src" \
+  "${x264[@]}" "${aac[@]}" "${bitexact[@]}" -output_ts_offset 3600 \
+  -flvflags add_keyframe_index "$out/h264_aac_rebased.flv"
+
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "$video_src" -f lavfi -i "$audio_src" \
   "${x264[@]}" "${aac[@]}" "${bitexact[@]}" -movflags +faststart \
   "$out/progressive_faststart.mp4"
 
@@ -30,6 +34,24 @@ aac=(-c:a aac -b:a 64k)
 
 "$ffmpeg" "${quiet[@]}" -f lavfi -i "$audio_src" "${aac[@]}" "${bitexact[@]}" \
   -movflags +faststart "$out/audio_priming.m4a"
+
+for container in mp4 mkv; do
+  "$ffmpeg" "${quiet[@]}" \
+    -f lavfi -i "testsrc=size=64x64:rate=10:duration=1,format=yuv420p" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=1" \
+    "${x264[@]}" -c:a flac -strict -2 "${bitexact[@]}" \
+    "$out/progressive_flac.$container"
+done
+
+"$ffmpeg" "${quiet[@]}" \
+  -f lavfi -i "testsrc=size=160x90:rate=25:duration=4,format=yuv420p" \
+  -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=4" \
+  -f lavfi -i "sine=frequency=880:sample_rate=48000:duration=4" \
+  -f lavfi -i "sine=frequency=660:sample_rate=44100:duration=4" \
+  -map 0:v -map 1:a -map 2:a -map 3:a "${x264[@]}" \
+  -c:a:0 libopus -c:a:1 libopus -c:a:2 aac -b:a 48k "${bitexact[@]}" \
+  -metadata:s:a:0 language=eng -metadata:s:a:1 language=spa \
+  -metadata:s:a:2 language=fra "$out/three_audio.mkv"
 
 "$ffmpeg" "${quiet[@]}" \
   -f lavfi -i "testsrc=size=64x64:rate=10:duration=1,format=yuv420p" \

@@ -107,6 +107,15 @@ bool Check(JNIEnv* env, lux_status status) {
   return false;
 }
 
+bool ClearPendingException(JNIEnv* env) {
+  if (env->ExceptionCheck() == JNI_FALSE) {
+    return false;
+  }
+  env->ExceptionDescribe();
+  env->ExceptionClear();
+  return true;
+}
+
 jobject NewTrackedGlobalRef(JNIEnv* env, jobject object) {
   jobject reference = env->NewGlobalRef(object);
   if (reference != nullptr) {

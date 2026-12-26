@@ -269,7 +269,7 @@ test("WebGL clears the letterbox to the fill colour with premultiplied alpha", (
   assert.ok(Math.abs(red - 128 / 255) < 1e-9);
   assert.equal(green, 0);
   assert.equal(blue, 0);
-  assert.ok(Math.abs(alpha - 128 / 255) < 1e-9);
+  assert.equal(alpha, 1);
   presenter.stop();
 });
 
@@ -283,6 +283,47 @@ test("the 2D fallback fills the letterbox with the fill colour", () => {
   presenter.setFill(0x112233ff);
   assert.equal(presenter.draw(id, 4, 3), true);
   assert.equal(filled2d.at(-1)[0], "rgba(17, 34, 51, 1)");
+  presenter.stop();
+});
+
+test("a backdrop canvas clears the letterbox to transparent and repaints as soon as the backdrop changes", () => {
+  const { calls, canvas, presenter, registry } = makeHarness();
+  const attributes = new Set();
+  canvas.hasAttribute = (name) => attributes.has(name);
+  const id = registry.add({});
+  assert.equal(presenter.start(), true);
+  presenter.setFill(0x336699ff);
+  assert.equal(presenter.draw(id, 4, 3), true);
+  const draws = calls.drawArrays.length;
+  const uploads = calls.texImage2D.length;
+  attributes.add("data-lux-backdrop");
+  canvas.dispatchEvent(new Event("luxbackdropchange"));
+  assert.deepEqual(calls.clearColor.at(-1), [0, 0, 0, 0]);
+  assert.equal(calls.drawArrays.length, draws + 1);
+  assert.equal(calls.texImage2D.length, uploads);
+  attributes.delete("data-lux-backdrop");
+  canvas.dispatchEvent(new Event("luxbackdropchange"));
+  assert.deepEqual(calls.clearColor.at(-1), [0x33 / 255, 0x66 / 255, 0x99 / 255, 1]);
+  presenter.clear();
+  canvas.dispatchEvent(new Event("luxbackdropchange"));
+  assert.equal(calls.drawArrays.length, draws + 2);
+  presenter.stop();
+});
+
+test("drawn frames are announced only while the canvas asks for them", () => {
+  const { canvas, presenter, registry } = makeHarness();
+  const attributes = new Set();
+  canvas.hasAttribute = (name) => attributes.has(name);
+  const announced = [];
+  canvas.addEventListener("luxframedrawn", (event) => announced.push(event.detail));
+  const frame = {};
+  const id = registry.add(frame);
+  assert.equal(presenter.start(), true);
+  assert.equal(presenter.draw(id, 4, 3), true);
+  assert.equal(announced.length, 0);
+  attributes.add("data-lux-frames");
+  assert.equal(presenter.draw(id, 4, 3), true);
+  assert.deepEqual(announced, [{ frame, displayWidth: 4, displayHeight: 3 }]);
   presenter.stop();
 });
 

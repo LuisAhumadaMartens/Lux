@@ -198,6 +198,13 @@ absl::Status FakePlayer::WriteSamples(SeekTicket ticket, uint32_t track_id,
       return status;
     }
   }
+  if (rejects_codec_change_ &&
+      std::ranges::any_of(samples, [stream](const EncodedSample& sample) {
+        return sample.config_change != nullptr &&
+               sample.config_change->codec != stream->info.codec;
+      })) {
+    return absl::UnimplementedError("the port cannot change codec");
+  }
   status = ConsumeGrant(track_id, samples.size());
   if (!status.ok()) {
     return status;
@@ -1343,6 +1350,7 @@ absl::StatusOr<std::unique_ptr<Player>> FakePort::CreatePlayer(
       std::move(config), std::move(callbacks), budget_, faults_, modelled_);
   player->SetTruncationGuard(truncation_guard_);
   player->SetDeferredEndReports(deferred_end_reports_);
+  player->SetRejectsCodecChange(rejects_codec_change_);
   if (!budget_->first_seek_failures.empty()) {
     player->FailNextSeek(budget_->first_seek_failures.front());
     budget_->first_seek_failures.erase(budget_->first_seek_failures.begin());

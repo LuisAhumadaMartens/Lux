@@ -1,5 +1,5 @@
 add_executable(penumbra_android_test
-  android_http_transport_test.cc fake_http_stack.cc)
+  android_http_transport_test.cc callback_registry_test.cc fake_http_stack.cc)
 target_link_libraries(penumbra_android_test PRIVATE
   penumbra_android_http GTest::gtest_main)
 lux_target_options(penumbra_android_test)

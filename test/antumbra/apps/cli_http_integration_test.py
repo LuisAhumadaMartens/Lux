@@ -1,5 +1,6 @@
 import functools
 import http.server
+import json
 import os
 import pathlib
 import shutil
@@ -383,6 +384,7 @@ PACED_CLIPS = {
     "audio-only": ("abr_audio_en.m4a", 8.021, True),
 }
 PACED_FORWARD_GOAL_MS = 1000
+TIMELINE_TOLERANCE_SECONDS = 0.2
 FAST_CLIP = ("video_120fps.mp4", 2.0, 240)
 
 
@@ -443,11 +445,32 @@ def clip_drops_test(executable, fixtures):
     return 0
 
 
+def check_timeline_starts_at_zero(evidence, duration):
+    records = [json.loads(line) for line in evidence.read_text(encoding="utf-8").splitlines()]
+    frames = [
+        record["pts_us"] / 1_000_000
+        for record in records
+        if record.get("kind") == "video_presented"
+    ]
+    if not frames:
+        return "No video frame was presented"
+    if (
+        abs(frames[0]) > TIMELINE_TOLERANCE_SECONDS
+        or frames[-1] > duration + TIMELINE_TOLERANCE_SECONDS
+    ):
+        return (
+            f"Frames were presented from {frames[0]:.3f} s to {frames[-1]:.3f} s "
+            f"of a {duration:.2f} s presentation"
+        )
+    return None
+
+
 def hls_paced_test(executable, fixtures, kind):
     with tempfile.TemporaryDirectory(prefix="cli-hls-paced-", dir=".") as directory:
         root = pathlib.Path(directory)
-        if kind == "ts":
-            shutil.copyfile(fixtures / "h264_aac.ts", root / "segment.ts")
+        if kind in ("ts", "ts-late"):
+            source = "h264_aac.ts" if kind == "ts" else "h264_aac_rebased.ts"
+            shutil.copyfile(fixtures / source, root / "segment.ts")
             duration = 2.02
             playlist = (
                 "#EXTM3U\n#EXT-X-TARGETDURATION:3\n"
@@ -473,9 +496,10 @@ def hls_paced_test(executable, fixtures, kind):
         server_thread.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/index.m3u8"
+            evidence = root / "evidence.jsonl"
             started = time.monotonic()
             result = subprocess.run(
-                [executable, "--headless", "--stats", url],
+                [executable, "--headless", "--stats", "--evidence", str(evidence), url],
                 capture_output=True,
                 check=False,
                 timeout=60,
@@ -487,7 +511,7 @@ def hls_paced_test(executable, fixtures, kind):
             server_thread.join()
         problem = check_paced_playback(
             result.returncode, result.stdout, result.stderr, elapsed, duration
-        )
+        ) or check_timeline_starts_at_zero(evidence, duration)
         if problem is not None:
             sys.stderr.write(problem + "\n")
             return 1
@@ -640,30 +664,35 @@ def dash_split_paced_test(executable, fixtures):
         return 0
 
 
+def write_adaptive_fixture(fixtures, root, kind):
+    if kind == "hls":
+        shutil.copyfile(fixtures / "h264_aac.ts", root / "segment.ts")
+        manifest = (
+            "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+            "#EXTINF:4,\nsegment.ts\n#EXT-X-ENDLIST\n"
+        )
+        expected = {"/manifest", "/segment.ts"}
+    else:
+        init, media = split_at_moof((fixtures / "fragmented_sidx.mp4").read_bytes())
+        (root / "init.mp4").write_bytes(init)
+        (root / "segment.m4s").write_bytes(media)
+        manifest = (
+            "<MPD type='static' mediaPresentationDuration='PT4S'>"
+            "<Period id='p' duration='PT4S'><AdaptationSet id='v' "
+            "mimeType='video/mp4'><Representation id='r' bandwidth='1000'>"
+            "<SegmentList duration='4'><Initialization sourceURL='init.mp4'/>"
+            "<SegmentURL media='segment.m4s'/></SegmentList>"
+            "</Representation></AdaptationSet></Period></MPD>"
+        )
+        expected = {"/manifest", "/init.mp4", "/segment.m4s"}
+    (root / "manifest").write_text(manifest, encoding="utf-8")
+    return expected
+
+
 def adaptive_plain_test(executable, fixtures, kind, windowed=False):
     with tempfile.TemporaryDirectory(prefix="cli-adaptive-", dir=".") as directory:
         root = pathlib.Path(directory)
-        if kind == "hls":
-            shutil.copyfile(fixtures / "h264_aac.ts", root / "segment.ts")
-            manifest = (
-                "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
-                "#EXTINF:4,\nsegment.ts\n#EXT-X-ENDLIST\n"
-            )
-            expected = {"/manifest", "/segment.ts"}
-        else:
-            init, media = split_at_moof((fixtures / "fragmented_sidx.mp4").read_bytes())
-            (root / "init.mp4").write_bytes(init)
-            (root / "segment.m4s").write_bytes(media)
-            manifest = (
-                "<MPD type='static' mediaPresentationDuration='PT4S'>"
-                "<Period id='p' duration='PT4S'><AdaptationSet id='v' "
-                "mimeType='video/mp4'><Representation id='r' bandwidth='1000'>"
-                "<SegmentList duration='4'><Initialization sourceURL='init.mp4'/>"
-                "<SegmentURL media='segment.m4s'/></SegmentList>"
-                "</Representation></AdaptationSet></Period></MPD>"
-            )
-            expected = {"/manifest", "/init.mp4", "/segment.m4s"}
-        (root / "manifest").write_text(manifest, encoding="utf-8")
+        expected = write_adaptive_fixture(fixtures, root, kind)
         handler = functools.partial(RangeHandler, directory=directory)
         server = LoopbackServer(("127.0.0.1", 0), handler)
         server.daemon_threads = False
@@ -684,6 +713,14 @@ def adaptive_plain_test(executable, fixtures, kind, windowed=False):
             sys.stderr.write(f"Missing adaptive requests: {server.request_paths}\n")
             return 1
         return 0
+
+
+def adaptive_file_test(executable, fixtures, kind):
+    with tempfile.TemporaryDirectory(prefix="cli-adaptive-file-", dir=".") as directory:
+        root = pathlib.Path(directory)
+        write_adaptive_fixture(fixtures, root, kind)
+        manifest = root / "manifest"
+        return play(executable, (str(manifest), manifest.resolve().as_uri()))
 
 
 def check_media_requests(server, names):
@@ -713,8 +750,8 @@ def main():
         return hls_master_test(executable, fixtures)
     if mode == "hls-master-invalid":
         return hls_master_invalid_test(executable, fixtures)
-    if mode in ("hls-paced-ts", "hls-paced-fmp4"):
-        return hls_paced_test(executable, fixtures, mode.split("-")[2])
+    if mode in ("hls-paced-ts", "hls-paced-ts-late", "hls-paced-fmp4"):
+        return hls_paced_test(executable, fixtures, mode.removeprefix("hls-paced-"))
     if mode.startswith("clip-paced-") and mode[len("clip-paced-"):] in PACED_CLIPS:
         return clip_paced_test(executable, fixtures, mode[len("clip-paced-"):])
     if mode == "clip-drops":
@@ -725,6 +762,8 @@ def main():
         return plain_manifest_test(
             executable, fixtures, "cli_plain_dash.mpd", "fragmented_sidx.mp4"
         )
+    if mode in ("hls-file", "dash-file"):
+        return adaptive_file_test(executable, fixtures, mode.split("-")[0])
     if mode in ("hls-plain", "dash-plain"):
         return adaptive_plain_test(executable, fixtures, mode.split("-")[0])
     if mode in ("hls-plain-windowed", "dash-plain-windowed"):

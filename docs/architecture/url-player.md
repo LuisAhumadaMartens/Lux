@@ -88,6 +88,10 @@ The states map as follows:
 | later `MediaChanged` | `durationchange`, `resize`, `progress` and track events, for whichever part changed |
 | `PortError` with `kFatal` | `error`, with the catalogue error of the [mapping](port-contract.md#url-player) |
 
+The Apple port reports `kPresenting` once `AVPlayer`'s time has moved from where it was held, not as soon as
+`timeControlStatus` says that it is playing: the status can change well before the clock does, and `kPresenting`
+promises an [advancing clock](port-contract.md#presentation-states).
+
 ## Text tracks
 
 `Player::text_tracks` lists the in-stream text tracks of the `UrlMediaDescription` beside the tracks the application
@@ -119,6 +123,14 @@ A member the path cannot honour fails visibly. The call returns its failure valu
 - **By value.** A playback rate outside the declared range, and a setting that steers Umbra's own pipeline (`abr.*`,
   `buffer.*`, `network.*` and the others the emulation page lists) when it is explicitly set.
 
+A setting gap is reported when a source loads. A setting that applies live and is set during a session is reported at
+once; one that applies on the next load waits for that load, which may take the pipeline path. Each setting is reported
+once per load.
+
+The platform player never fires `keystatuschange` or `drmsessionupdate`. A listener does not show that an app expects
+them, because the C ABI listens to every event. The warnings therefore follow the configuration that would produce the
+events on the pipeline path: a ClearKey licence server with no local keys. Both arrive after `loadstart`.
+
 `umbra::pipeline::CheckUrlPlayerGap`, `CheckUrlPlayerRate` and `CheckUrlPlayerSetting` answer from the generated table
 and the declared capabilities, so a gap is never decided by the platform's name.
 
@@ -139,7 +151,8 @@ clock, end of stream and error recovery take the same code as on the pipeline pa
 signal, so the machine reports `HAVE_ENOUGH_DATA` there and never `HAVE_FUTURE_DATA`. A recoverable port error creates
 a new URL player that starts at the playhead. The machine raises the gaps of `SelectVideoTrack`, `SelectAudioTrack`,
 `SelectTextTrack`, `preservesPitch` and `playbackRate`; a rate outside the declared range that arrives through the
-default rate is clamped to the range with the same warning.
+default rate is clamped to the range with the same warning. `Player` raises the setting and DRM event gaps through
+`PlaybackStateMachine::ReportUrlGap`.
 
 `umbra::player::Player` makes the choice when a source loads. It reads the port's `UrlPlayerCapabilities` and the
 `playback.path` setting and classifies the source from the `source.type_hint` setting, falling back to the URL

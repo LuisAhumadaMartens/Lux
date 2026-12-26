@@ -21,7 +21,9 @@ class HlsIndexResolver final : public fetch::IndexResolver {
  public:
   absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> ParseIndex(
       const manifest::IndexLocation& location, const std::string& url,
-      const penumbra::SharedBytes& bytes) override {
+      const penumbra::SharedBytes& bytes,
+      const penumbra::SharedBytes& init_bytes) override {
+    static_cast<void>(init_bytes);
     if (location.source != manifest::IndexLocation::Source::kHlsMediaPlaylist) {
       return absl::UnimplementedError("index location is not an HLS playlist");
     }

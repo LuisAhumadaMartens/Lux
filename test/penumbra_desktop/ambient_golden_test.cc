@@ -12,6 +12,7 @@
 #include "penumbra/desktop/video/ambient_fill.h"
 #include "penumbra/desktop/video/color_conversion.h"
 #include "penumbra/desktop/video/gpu_presenter.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/decoded_frame.h"
@@ -160,6 +161,33 @@ TEST_P(AmbientGoldenTest, TheLetterboxFadesFromSolidToTheCroppedPicture) {
   ExpectNear(At(70, kBoxHeight - kLetterboxRow), 0, 255, 255, "cyan below");
   ExpectNear(At(250, kLetterboxRow), 255, 0, 0, "red above");
   ExpectNear(At(60, kPictureRow), 255, 255, 0, "the picture is on top");
+}
+
+TEST_P(AmbientGoldenTest, AnExtendedRangeTargetShowsTheSameFill) {
+  constexpr double kTolerance = 3.0 / 255.0;
+  OffscreenOptions options;
+  options.logical_size = testing::Size(kBoxWidth, kBoxHeight);
+  options.display_gamut = OverlayGamut::kDisplayP3;
+  options.ambient.conditions = [this] { return conditions_; };
+  options.ambient.clock_ns = [this] { return now_ns_; };
+  presenter_ = CreateOffscreenPresenter(GetParam(), options);
+  if (presenter_ == nullptr ||
+      presenter_->Get().Capabilities().overlay_gamut == OverlayGamut::kSrgb) {
+    GTEST_SKIP() << "No extended-range target";
+  }
+  const TestFrame white = MakeGreyFrame(kWhiteCode, 0);
+  Settle(white, 1);
+  const absl::StatusOr<testing::ExtendedPixels> image =
+      presenter_->ReadbackExtendedTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  const size_t offset = ((static_cast<size_t>(kLetterboxRow) *
+                          static_cast<size_t>(image->size.width)) +
+                         static_cast<size_t>(kColumn)) *
+                        4;
+  for (size_t channel = 0; channel < 3; ++channel) {
+    EXPECT_NEAR(image->rgba.at(offset + channel), 1.0, kTolerance)
+        << "channel " << channel;
+  }
 }
 
 TEST_P(AmbientGoldenTest, ANewSampleCrossFadesFromTheLastOne) {

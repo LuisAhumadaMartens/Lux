@@ -22,6 +22,11 @@ add_library(umbra_pipeline STATIC
   stream_configuration.cc
   track_switch.cc
   url_player_emulation.cc)
+if(CMAKE_SYSTEM_NAME MATCHES "^(Emscripten|Android|iOS|tvOS)$")
+  target_sources(umbra_pipeline PRIVATE fallback_source_none.cc)
+else()
+  target_sources(umbra_pipeline PRIVATE fallback_source.cc)
+endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
   set_property(SOURCE adaptive_source.cc APPEND PROPERTY
     COMPILE_OPTIONS "$<$<CONFIG:Release>:-Os>")

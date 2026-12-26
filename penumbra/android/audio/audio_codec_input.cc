@@ -23,7 +23,6 @@ constexpr std::string_view kOpusHeadMagic = "OpusHead";
 constexpr std::string_view kFlacMarker = "fLaC";
 constexpr std::array<uint8_t, 4> kLastStreamInfoHeader = {
     0x80, 0x00, 0x00, static_cast<uint8_t>(umbra::codec::kFlacStreamInfoSize)};
-constexpr size_t kDfLaStreamInfoOffset = 8;
 constexpr uint64_t kOpusClockRate = 48'000;
 constexpr uint64_t kNanosecondsPerSecond = 1'000'000'000;
 constexpr uint64_t kOpusSeekPreRollNanoseconds = 80'000'000;
@@ -88,23 +87,14 @@ absl::StatusOr<std::vector<std::vector<uint8_t>>> OpusData(
 
 absl::StatusOr<std::vector<std::vector<uint8_t>>> FlacData(
     std::span<const uint8_t> config) {
-  std::span<const uint8_t> stream_info = config;
-  if (config.size() == umbra::codec::kFlacStreamInfoSize) {
-    if (const auto parsed = umbra::codec::ParseFlacStreamInfo(config);
-        !parsed.ok()) {
-      return parsed.status();
-    }
-  } else {
-    if (const auto parsed = umbra::codec::ParseDfLa(config); !parsed.ok()) {
-      return parsed.status();
-    }
-    stream_info = config.subspan(kDfLaStreamInfoOffset,
-                                 umbra::codec::kFlacStreamInfoSize);
+  const auto stream_info = umbra::codec::FindFlacStreamInfo(config);
+  if (!stream_info.ok()) {
+    return stream_info.status();
   }
   std::vector<uint8_t> data(kFlacMarker.begin(), kFlacMarker.end());
   data.insert(data.end(), kLastStreamInfoHeader.begin(),
               kLastStreamInfoHeader.end());
-  data.insert(data.end(), stream_info.begin(), stream_info.end());
+  data.insert(data.end(), stream_info->begin(), stream_info->end());
   return std::vector<std::vector<uint8_t>>{std::move(data)};
 }
 

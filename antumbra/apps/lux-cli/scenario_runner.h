@@ -138,6 +138,9 @@ class ScenarioRunner {
         return SelectAudio(player, step);
       case ScenarioAction::kSelectQuality:
         return SelectQuality(player, step);
+      case ScenarioAction::kTheme:
+        return !player.settings().Set("ui.theme.id", step.theme).has_value() ||
+               Refuse(step, "the player refused the theme");
     }
     return false;
   }
@@ -181,10 +184,12 @@ class ScenarioRunner {
   bool quit_ = false;
 };
 
-template <typename Player, typename Queue, typename PumpWindow>
+template <typename Player, typename Queue, typename PumpWindow,
+          typename Interrupted = NeverInterrupted>
 int RunScenarioLoop(Player& player, Queue& queue,
                     ScenarioRunner<Player>& runner, bool windowed,
-                    PumpWindow pump_window, std::ostream& errors) {
+                    PumpWindow pump_window, std::ostream& errors,
+                    Interrupted interrupted = {}) {
   const auto playback_error = [&]() -> std::optional<int> {
     if (const auto error = player.error()) {
       errors << error->message() << '\n';
@@ -213,7 +218,7 @@ int RunScenarioLoop(Player& player, Queue& queue,
       runner.ReportUnfinished();
       return kScenarioFailureExitCode;
     }
-    if (windowed && !pump_window()) {
+    if (!KeepRunning(interrupted, windowed, pump_window)) {
       return 0;
     }
     if (!windowed) {

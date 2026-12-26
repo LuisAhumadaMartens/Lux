@@ -1,0 +1,15 @@
+{
+  "sizing": "dynamic",
+  "filters": {
+    "soft": [
+      { "op": "blur", "radius_percent": 8 },
+      { "op": "brightness", "amount": 0.6 }
+    ]
+  },
+  "settings": {
+    "ui.size.dynamic.min_aspect_ratio": "4:3",
+    "ui.size.dynamic.max_aspect_ratio": "21:9",
+    "ui.video.fill.mode": "ambient",
+    "ui.video.fill.filter": "soft"
+  }
+}

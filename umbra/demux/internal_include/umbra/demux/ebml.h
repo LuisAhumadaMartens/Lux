@@ -131,6 +131,10 @@ inline constexpr uint32_t kIdBlock = 0xA1;
 inline constexpr uint32_t kIdBlockDuration = 0x9B;
 inline constexpr uint32_t kIdReferenceBlock = 0xFB;
 inline constexpr uint32_t kIdDiscardPadding = 0x75A2;
+inline constexpr uint32_t kIdBlockAdditions = 0x75A1;
+inline constexpr uint32_t kIdBlockMore = 0xA6;
+inline constexpr uint32_t kIdBlockAddId = 0xEE;
+inline constexpr uint32_t kIdBlockAdditional = 0xA5;
 
 inline constexpr uint32_t kIdCuePoint = 0xBB;
 inline constexpr uint32_t kIdCueTime = 0xB3;

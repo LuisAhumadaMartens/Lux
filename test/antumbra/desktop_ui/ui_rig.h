@@ -15,6 +15,7 @@
 #include "lux/desktop_ui/desktop_ui.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/video/color_conversion.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/sdl_session.h"
 #include "penumbra/desktop/video/video_geometry.h"
@@ -28,10 +29,19 @@ namespace lux::desktop_ui::testing {
 inline constexpr std::int32_t kLogicalWidth = 480;
 inline constexpr std::int32_t kLogicalHeight = 300;
 
+inline umbra::ui::UiConfig DefaultThemeConfig() {
+  umbra::ui::UiConfig config;
+  config.progress_wake = umbra::ui::ProgressWake::kHover;
+  config.progress_knob = umbra::ui::ProgressKnob::kAwake;
+  return config;
+}
+
 struct RigOptions {
   float density = 1.0F;
+  penumbra::desktop::OverlayGamut display_gamut =
+      penumbra::desktop::OverlayGamut::kSrgb;
   DesktopUiOptions ui;
-  umbra::ui::UiConfig config;
+  umbra::ui::UiConfig config = DefaultThemeConfig();
 };
 
 inline penumbra::desktop::testing::TestFrame MakeBackdrop() {
@@ -95,7 +105,7 @@ class UiGpuTest : public ::testing::TestWithParam<
   }
 
   static std::unique_ptr<penumbra::desktop::testing::OffscreenPresenter>
-  CreatePresenter(penumbra::desktop::testing::OffscreenOptions options) {
+  CreatePresenter(const penumbra::desktop::testing::OffscreenOptions& options) {
     auto presenter = penumbra::desktop::testing::CreateOffscreenPresenter(
         GetParam(), options);
     if (presenter == nullptr) {
@@ -111,6 +121,7 @@ class UiGpuTest : public ::testing::TestWithParam<
     presenter_options.logical_size = penumbra::desktop::PixelSize{
         .width = kLogicalWidth, .height = kLogicalHeight};
     presenter_options.pixel_density = options.density;
+    presenter_options.display_gamut = options.display_gamut;
     umbra::ui::UiConfig config = options.config;
     if (config.theme_layout == nullptr) {
       config.theme_layout = DefaultTheme().layout;

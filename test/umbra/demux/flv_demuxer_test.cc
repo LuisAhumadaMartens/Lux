@@ -244,7 +244,133 @@ TEST(FlvDemuxerTest, SkipsVideoUntilTheFirstKeyFrame) {
   Harness harness(file);
   harness.Start(file.size(), true);
   ASSERT_TRUE(harness.Run(64).ok());
-  EXPECT_EQ(DtsOf(harness.output, 1), (std::vector<int64_t>{80, 120}));
+  EXPECT_EQ(DtsOf(harness.output, 1), (std::vector<int64_t>{0, 40}));
+}
+
+Bytes VideoFileStartingAt(uint32_t start, size_t frames,
+                          const std::vector<Bytes>& preamble) {
+  std::vector<Bytes> parts = {Header(true, false)};
+  parts.insert(parts.end(), preamble.begin(), preamble.end());
+  parts.reserve(parts.size() + frames + 1);
+  parts.push_back(AvcSequence(0, AvcConfigRecord()));
+  for (size_t index = 0; index < frames; ++index) {
+    parts.push_back(AvcFrame(start + static_cast<uint32_t>(index * 40),
+                             index % 3 == 0, 0, Nal(12)));
+  }
+  return Concat(parts);
+}
+
+std::vector<int64_t> FortyMillisecondSteps(int64_t from, size_t count) {
+  std::vector<int64_t> values;
+  values.reserve(count);
+  for (size_t index = 0; index < count; ++index) {
+    values.push_back(from + static_cast<int64_t>(index * 40));
+  }
+  return values;
+}
+
+TEST(FlvDemuxerTest, CountsALateStartingFileFromZero) {
+  const Bytes file = VideoFileStartingAt(100000, 10, {});
+  Harness harness(file);
+  harness.Start(file.size(), true);
+  ASSERT_TRUE(harness.Run(64).ok());
+  EXPECT_EQ(DtsOf(harness.output, 1), FortyMillisecondSteps(0, 10));
+  EXPECT_EQ(PtsOf(harness.output, 1), FortyMillisecondSteps(0, 10));
+  ASSERT_NE(harness.output.seek_map, nullptr);
+  EXPECT_EQ(harness.output.seek_map->Duration().InMicroseconds(), 360000);
+
+  const auto point = harness.output.seek_map->SeekPointFor(
+      penumbra::MediaTime::FromMicroseconds(200000));
+  ASSERT_TRUE(point.has_value());
+  EXPECT_EQ(point->time.InMicroseconds(), 120000);
+  const size_t before = harness.output.samples.size();
+  ASSERT_TRUE(harness.Parser().Seek(*point).ok());
+  ASSERT_TRUE(harness.Run(64).ok());
+  const std::vector<penumbra::EncodedSample> after(
+      harness.output.samples.begin() + static_cast<std::ptrdiff_t>(before),
+      harness.output.samples.end());
+  ASSERT_EQ(after.size(), 7U);
+  EXPECT_EQ(after.front().dts.value, 120);
+  EXPECT_EQ(after.back().dts.value, 360);
+}
+
+TEST(FlvDemuxerTest, ProbesTheDurationOfALateStartingFileAcrossTheWrap) {
+  const Bytes file = VideoFileStartingAt(0xffffff60U, 10, {});
+  Harness harness(file);
+  harness.Start(file.size(), true);
+  ASSERT_TRUE(harness.Run(64).ok());
+  EXPECT_EQ(DtsOf(harness.output, 1), FortyMillisecondSteps(0, 10));
+  ASSERT_NE(harness.output.seek_map, nullptr);
+  EXPECT_EQ(harness.output.seek_map->Duration().InMicroseconds(), 360000);
+}
+
+TEST(FlvDemuxerTest, CountsAStreamThatCannotSeekFromItsFirstFrame) {
+  const Bytes file = VideoFileStartingAt(7200000, 4, {});
+  Harness harness(file);
+  harness.Start(std::nullopt, false);
+  ASSERT_TRUE(harness.Run(64).ok());
+  EXPECT_EQ(harness.output.stream_announcements, 1U);
+  EXPECT_EQ(DtsOf(harness.output, 1), FortyMillisecondSteps(0, 4));
+}
+
+TEST(FlvDemuxerTest, ResetTakesANewOrigin) {
+  const Bytes file = VideoFileStartingAt(100000, 3, {});
+  Harness harness(file);
+  harness.Start(std::nullopt, false);
+  ASSERT_TRUE(harness.Run(64).ok());
+  harness.Parser().Reset(0);
+  const size_t before = harness.output.samples.size();
+  ASSERT_TRUE(harness.Run(64).ok());
+  ASSERT_GT(harness.output.samples.size(), before);
+  EXPECT_EQ(harness.output.samples[before].dts.value, 0);
+}
+
+TEST(FlvDemuxerTest, CountsAKeyframeIndexFromZeroWhateverItsOrigin) {
+  const std::vector<std::vector<double>> conventions = {
+      {100.0, 100.12}, {0.0, 0.12}, {0.0, 100.0, 100.12}};
+  for (const std::vector<double>& times : conventions) {
+    SCOPED_TRACE(times.back());
+    const auto script = [&times](uint64_t first, uint64_t second) {
+      std::vector<double> positions = {static_cast<double>(first),
+                                       static_cast<double>(second)};
+      if (times.size() == 3) {
+        positions.insert(positions.begin(), 13);
+      }
+      return ScriptTag(
+          0,
+          OnMetaData(AmfEcmaArray(
+              {{"duration", AmfNumber(0.24)},
+               {"keyframes",
+                AmfObject({{"times", AmfStrictArray(times)},
+                           {"filepositions", AmfStrictArray(positions)}})}})));
+    };
+    const uint64_t first_key = Header(true, false).size() +
+                               script(0, 0).size() +
+                               AvcSequence(0, AvcConfigRecord()).size();
+    const uint64_t second_key =
+        first_key + (3 * AvcFrame(0, true, 0, Nal(12)).size());
+    const Bytes file =
+        VideoFileStartingAt(100000, 6, {script(first_key, second_key)});
+    Harness harness(file);
+    harness.Start(file.size(), true);
+    ASSERT_TRUE(harness.Run(50).ok());
+    ASSERT_NE(harness.output.seek_map, nullptr);
+    EXPECT_EQ(harness.output.seek_map->Duration().InMicroseconds(), 240000);
+    const auto point = harness.output.seek_map->SeekPointFor(
+        penumbra::MediaTime::FromMicroseconds(130000));
+    ASSERT_TRUE(point.has_value());
+    EXPECT_EQ(point->time.InMicroseconds(), 120000);
+    EXPECT_EQ(point->byte_offset, second_key);
+    const size_t before = harness.output.samples.size();
+    ASSERT_TRUE(harness.Parser().Seek(*point).ok());
+    ASSERT_TRUE(harness.Run(50).ok());
+    const std::vector<penumbra::EncodedSample> after(
+        harness.output.samples.begin() + static_cast<std::ptrdiff_t>(before),
+        harness.output.samples.end());
+    ASSERT_EQ(after.size(), 3U);
+    EXPECT_EQ(after.front().dts.value, 120);
+    EXPECT_EQ(after.back().dts.value, 200);
+  }
 }
 
 TEST(FlvDemuxerTest, UnwrapsThirtyTwoBitTimestamps) {
@@ -260,11 +386,11 @@ TEST(FlvDemuxerTest, UnwrapsThirtyTwoBitTimestamps) {
   ASSERT_TRUE(harness.Run(64).ok());
   const std::vector<int64_t> dts = DtsOf(harness.output, 2);
   ASSERT_EQ(dts.size(), 6U);
-  EXPECT_EQ(dts.front(), 0xfffffff0LL);
+  EXPECT_EQ(dts.front(), 0);
   for (size_t index = 1; index < dts.size(); ++index) {
     EXPECT_EQ(dts[index] - dts[index - 1], 21);
   }
-  EXPECT_GT(dts.back(), 0x100000000LL);
+  EXPECT_EQ(dts.back(), 105);
 }
 
 TEST(FlvDemuxerTest, FlagsATimelineResetAsADiscontinuity) {
@@ -284,8 +410,8 @@ TEST(FlvDemuxerTest, FlagsATimelineResetAsADiscontinuity) {
   EXPECT_FALSE(samples[1].discontinuity);
   EXPECT_TRUE(samples[2].discontinuity);
   EXPECT_FALSE(samples[3].discontinuity);
-  EXPECT_EQ(samples[2].dts.value, 500021);
-  EXPECT_EQ(samples[3].dts.value, 500042);
+  EXPECT_EQ(samples[2].dts.value, 21);
+  EXPECT_EQ(samples[3].dts.value, 42);
 }
 
 TEST(FlvDemuxerTest, ASourceThatCannotSeekIsLive) {

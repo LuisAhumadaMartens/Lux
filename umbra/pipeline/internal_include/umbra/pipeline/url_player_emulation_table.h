@@ -334,12 +334,14 @@ inline constexpr std::array<UrlPlayerGapRow, 8> kUrlPlayerGaps{{
      .feature = UrlPlayerFeature::kNone},
 }};
 
-inline constexpr std::array<std::string_view, 12> kUrlPlayerUnhonouredSettings{{
+inline constexpr std::array<std::string_view, 14> kUrlPlayerUnhonouredSettings{{
     "abr.",
     "buffer.",
     "dash.",
     "decode.",
     "demux.",
+    "drm.clearkey.keys",
+    "drm.servers.org_w3_clearkey",
     "hls.",
     "live.",
     "network.",

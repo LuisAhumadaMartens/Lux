@@ -44,6 +44,20 @@ def load(root):
     return icons
 
 
+def load_web_only(root):
+    document = json.loads((root / SOURCE).read_text())
+    icons = document.get('web_only', [])
+    taken = {name for icon in document['icons'] for name in [icon['name'], *icon.get('aliases', [])]}
+    for icon in icons:
+        if set(icon) != {'name', 'path'}:
+            raise ValueError('unknown web icon fields')
+        if not NAME.fullmatch(icon['name']) or icon['name'] in taken:
+            raise ValueError('invalid or duplicate token')
+        taken.add(icon['name'])
+        contours(icon['path'])
+    return icons
+
+
 def orientation(a, b, c):
     return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
@@ -136,7 +150,7 @@ def contours(path):
     return result
 
 
-def outputs(icons):
+def outputs(icons, web_only=()):
     files = {}
     entries = ',\n'.join('  k' + icon['id'] for icon in icons)
     files[HEADERS / 'icon_ids.h'] = ('#ifndef LUX_DESKTOP_UI_GENERATED_ICON_IDS_H_\n#define LUX_DESKTOP_UI_GENERATED_ICON_IDS_H_\n\n#include <cstddef>\n#include <cstdint>\n\nnamespace lux::desktop_ui {\n\nenum class IconId : std::uint8_t {\n' + entries + '\n};\n\ninline constexpr std::size_t kIconCount = ' + str(len(icons)) + ';\n\n}\n\n#endif\n').encode()
@@ -156,7 +170,11 @@ def outputs(icons):
         files[asset / 'Contents.json'] = (json.dumps({'images': [{'filename': name + '.svg', 'idiom': 'universal'}], 'info': {'author': 'xcode', 'version': 1}, 'properties': {'preserves-vector-representation': True, 'template-rendering-intent': 'template'}}, separators=(',', ':')) + '\n').encode()
         sheet.append(f'<g transform="translate({(index % 6) * 100} {(index // 6) * 70})"><path transform="translate(38 2)" d="{path}"/><text x="50" y="46" text-anchor="middle" font-size="8">{name}</text></g>')
     files[WEB / 'sheet.svg'] = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 ' + str(((len(icons) + 5) // 6) * 70) + '">' + ''.join(sheet) + '</svg>\n').encode()
-    files[WEB / 'tokens.json'] = (json.dumps({f'icon.{name}': f'{icon["name"]}.svg' for icon in icons for name in [icon['name'], *icon.get('aliases', [])]}, indent=2) + '\n').encode()
+    web_tokens = {f'icon.{name}': f'{icon["name"]}.svg' for icon in icons for name in [icon['name'], *icon.get('aliases', [])]}
+    for icon in web_only:
+        files[WEB / (icon['name'] + '.svg')] = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{icon["path"]}"/></svg>\n'.encode()
+        web_tokens['icon.' + icon['name']] = icon['name'] + '.svg'
+    files[WEB / 'tokens.json'] = (json.dumps(web_tokens, indent=2) + '\n').encode()
     platform_tokens = (json.dumps({f'icon.{name}': f'icon_{icon["name"]}' for icon in icons for name in [icon['name'], *icon.get('aliases', [])]}, indent=2) + '\n').encode()
     android_lookup = [(name, icon['name']) for icon in icons for name in [icon['name'], *icon.get('aliases', [])]]
     names = ''.join(f'    <item>icon.{name}</item>\n' for name, _ in android_lookup)
@@ -176,7 +194,7 @@ def main(argv=None):
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args(argv)
     try:
-        files = outputs(load(ROOT))
+        files = outputs(load(ROOT), load_web_only(ROOT))
     except (ValueError, KeyError, TypeError) as error:
         print(error, file=sys.stderr)
         return 1

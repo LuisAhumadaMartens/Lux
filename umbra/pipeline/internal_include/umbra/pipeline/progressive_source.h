@@ -9,11 +9,13 @@
 
 #include "absl/status/statusor.h"
 #include "penumbra/interface/encoded_sample.h"
+#include "penumbra/interface/player.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/demux/demuxer.h"
+#include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/source/buffered_reader.h"
 #include "umbra/source/data_source.h"
@@ -41,12 +43,15 @@ class ProgressiveSource final : public SampleSource {
       source::SniffHints hints = {},
       source::BufferedReaderOptions reader_options = {},
       std::shared_ptr<ProgressiveTextObserver> text_observer = nullptr,
-      std::shared_ptr<source::BufferedReader> reader = nullptr);
+      std::shared_ptr<source::BufferedReader> reader = nullptr,
+      std::shared_ptr<const penumbra::CapabilityProvider> capabilities =
+          nullptr);
 
   ~ProgressiveSource() override;
   ProgressiveSource(const ProgressiveSource&) = delete;
   ProgressiveSource& operator=(const ProgressiveSource&) = delete;
 
+  void SetOpenRejectionHandler(OpenRejectionHandler handler);
   void Open(std::shared_ptr<SampleSink> sink) override;
   void RequestSamples(penumbra::SeekTicket ticket, uint32_t track_id,
                       size_t max_samples) override;
@@ -61,6 +66,10 @@ class ProgressiveSource final : public SampleSource {
             penumbra::MediaTime decode_position) override;
   [[nodiscard]] bool SelectAudioTrack(std::string_view id) override;
   [[nodiscard]] bool SelectVideoTrack(std::string_view id) override;
+  [[nodiscard]] bool CanRefetch() const override;
+  [[nodiscard]] bool RestartTrack(penumbra::SeekTicket ticket,
+                                  uint32_t track_id,
+                                  const TrackRestart& window) override;
   [[nodiscard]] std::string SelectedAudioTrackId() const override;
   [[nodiscard]] std::string SelectedVideoTrackId() const override;
   void Close() override;

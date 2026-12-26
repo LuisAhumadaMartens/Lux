@@ -35,7 +35,8 @@ TEST(HlsIndexResolverTest, BuildsAnIndexResolvedAgainstThePlaylistUrl) {
            "#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-PLAYLIST-TYPE:VOD\n"
            "#EXT-X-MAP:URI=\"init.mp4\"\n"
            "#EXTINF:4.000,\nseg0.m4s\n#EXTINF:2.500,\n/other/seg1.m4s\n"
-           "#EXT-X-ENDLIST\n"));
+           "#EXT-X-ENDLIST\n"),
+      penumbra::SharedBytes());
   ASSERT_TRUE(index.ok()) << index.status();
   ASSERT_EQ((*index)->size(), 2U);
   const manifest::Segment first = (*index)->At(0);
@@ -59,7 +60,8 @@ TEST(HlsIndexResolverTest, KeepsDiscontinuitySequencesInOneIndex) {
       Text("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n"
            "#EXT-X-DISCONTINUITY-SEQUENCE:3\n"
            "#EXTINF:2.0,\na.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:2.0,\nb.ts\n"
-           "#EXT-X-ENDLIST\n"));
+           "#EXT-X-ENDLIST\n"),
+      penumbra::SharedBytes());
   ASSERT_TRUE(index.ok()) << index.status();
   ASSERT_EQ((*index)->size(), 2U);
   EXPECT_EQ((*index)->At(0).discontinuity_sequence, 3);
@@ -71,7 +73,8 @@ TEST(HlsIndexResolverTest, IndexesAPlaylistWithoutEndList) {
   const auto index = resolver->ParseIndex(
       HlsLocation(), PlaylistUrl(),
       Text("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n"
-           "#EXTINF:2.0,\na.ts\n#EXTINF:2.0,\nb.ts\n"));
+           "#EXTINF:2.0,\na.ts\n#EXTINF:2.0,\nb.ts\n"),
+      penumbra::SharedBytes());
   ASSERT_TRUE(index.ok()) << index.status();
   EXPECT_EQ((*index)->size(), 2U);
 }
@@ -80,7 +83,8 @@ TEST(HlsIndexResolverTest, RejectsAMultivariantPlaylist) {
   auto resolver = CreateHlsIndexResolver();
   const auto index = resolver->ParseIndex(
       HlsLocation(), PlaylistUrl(),
-      Text("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nlow.m3u8\n"));
+      Text("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nlow.m3u8\n"),
+      penumbra::SharedBytes());
   EXPECT_FALSE(index.ok());
 }
 
@@ -88,13 +92,17 @@ TEST(HlsIndexResolverTest, RejectsInvalidPlaylistsAndLocations) {
   auto resolver = CreateHlsIndexResolver();
   EXPECT_FALSE(resolver
                    ->ParseIndex(HlsLocation(), PlaylistUrl(),
-                                Text("#EXTM3U\n#EXTINF:2.0,\n"))
+                                Text("#EXTM3U\n#EXTINF:2.0,\n"),
+                                penumbra::SharedBytes())
                    .ok());
-  EXPECT_FALSE(
-      resolver->ParseIndex(HlsLocation(), PlaylistUrl(), Text("")).ok());
+  EXPECT_FALSE(resolver
+                   ->ParseIndex(HlsLocation(), PlaylistUrl(), Text(""),
+                                penumbra::SharedBytes())
+                   .ok());
   EXPECT_EQ(
       resolver
-          ->ParseIndex(HlsLocation(), "", Text("#EXTM3U\n#EXTINF:2.0,\na.ts\n"))
+          ->ParseIndex(HlsLocation(), "", Text("#EXTM3U\n#EXTINF:2.0,\na.ts\n"),
+                       penumbra::SharedBytes())
           .status()
           .code(),
       absl::StatusCode::kInvalidArgument);
@@ -102,7 +110,8 @@ TEST(HlsIndexResolverTest, RejectsInvalidPlaylistsAndLocations) {
   dash.source = manifest::IndexLocation::Source::kDashSegmentBase;
   EXPECT_EQ(resolver
                 ->ParseIndex(dash, PlaylistUrl(),
-                             Text("#EXTM3U\n#EXTINF:2.0,\na.ts\n"))
+                             Text("#EXTM3U\n#EXTINF:2.0,\na.ts\n"),
+                             penumbra::SharedBytes())
                 .status()
                 .code(),
             absl::StatusCode::kUnimplemented);

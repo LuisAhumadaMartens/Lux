@@ -125,6 +125,32 @@ bool ReadAxis(Reader& reader, std::vector<std::string_view>& values) {
   return true;
 }
 
+bool ReadSettings(Reader& reader, size_t combinations,
+                  std::vector<std::string_view>& settings) {
+  if (reader.Count(4) != combinations) {
+    return false;
+  }
+  settings.reserve(combinations);
+  for (size_t index = 0; index < combinations; ++index) {
+    settings.push_back(reader.Text());
+  }
+  return true;
+}
+
+size_t CombinationIndex(const CompiledTheme& theme,
+                        const std::map<std::string, std::string>& chosen) {
+  size_t index = 0;
+  for (const auto& [name, option] : theme.options) {
+    const auto value = chosen.find(name);
+    const std::string& wanted =
+        value == chosen.end() ? option.default_value : value->second;
+    const auto found = std::ranges::find(option.values, wanted);
+    index = (index * option.values.size()) +
+            static_cast<size_t>(found - option.values.begin());
+  }
+  return index;
+}
+
 bool ReadOption(Reader& reader, OptionDeclarations& options,
                 size_t& combinations) {
   const std::string name(reader.Text());
@@ -283,6 +309,26 @@ ResolvedFilterOperation ReadFilterOperation(
   return operation;
 }
 
+void ReadFilterEffect(const base::JsonValue* effect,
+                      ResolvedFilterStack& stack) {
+  const std::string* name =
+      effect != nullptr ? AsString(effect->Find("name")) : nullptr;
+  if (name == nullptr) {
+    return;
+  }
+  stack.effect = *name;
+  const base::JsonValue::Object* parameters =
+      AsObject(effect->Find("parameters"));
+  if (parameters == nullptr) {
+    return;
+  }
+  for (const base::JsonMember& parameter : *parameters) {
+    if (const std::optional<double> number = AsNumber(&parameter.value)) {
+      stack.effect_parameters.emplace(parameter.key, *number);
+    }
+  }
+}
+
 ThemeAmbientFilters ReadAmbientFilters(std::string_view surfaces_body) {
   ThemeAmbientFilters result;
   const absl::StatusOr<base::JsonValue> parsed = base::ParseJson(
@@ -305,6 +351,7 @@ ThemeAmbientFilters ReadAmbientFilters(std::string_view surfaces_body) {
         stack.operations.push_back(ReadFilterOperation(*members));
       }
     }
+    ReadFilterEffect(filter.value.Find("effect"), stack);
     const PortFilterStack port = ToVideoFilterStack(stack);
     if (!port.blur_radius_px.has_value()) {
       result.emplace(filter.key, port.filter);
@@ -318,7 +365,9 @@ class CompiledFeed final : public ThemeFeed {
   CompiledFeed(CompiledTheme theme, std::map<std::string, std::string> chosen)
       : theme_(std::move(theme)),
         chosen_(std::move(chosen)),
-        layouts_(std::move(theme_.layouts)) {}
+        layouts_(std::move(theme_.layouts)) {
+    bodies_.at(static_cast<size_t>(ThemeSection::kFonts)) = theme_.fonts;
+  }
 
   bool Select(Palette palette, const Contexts& contexts,
               std::vector<Diagnostic>& diagnostics) override {
@@ -369,6 +418,10 @@ class CompiledFeed final : public ThemeFeed {
 
   [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
 
+  [[nodiscard]] std::string_view Settings() const override {
+    return theme_.settings.at(CombinationIndex(theme_, chosen_));
+  }
+
   [[nodiscard]] const ThemeColours& SrgbColours() const override {
     return colours_;
   }
@@ -415,7 +468,7 @@ std::optional<CompiledTheme> ReadCompiledTheme(
   if (reader.Bytes(kCompiledMagic.size()) != kCompiledMagic ||
       reader.Number() != kCompiledFormat ||
       reader.Number() != static_cast<std::uint32_t>(kProjectionSchema) ||
-      reader.Number() != kThemeSectionCount) {
+      reader.Number() != kResolvedSectionCount) {
     return std::nullopt;
   }
   CompiledTheme theme;
@@ -428,6 +481,7 @@ std::optional<CompiledTheme> ReadCompiledTheme(
     }
   }
   if (!ReadAxis(reader, theme.schemes) || !ReadAxis(reader, theme.densities) ||
+      !ReadSettings(reader, combinations, theme.settings) ||
       !ReadLayoutSet(reader, theme.layouts)) {
     return std::nullopt;
   }
@@ -451,6 +505,12 @@ std::optional<CompiledTheme> ReadCompiledTheme(
       if (body >= theme.bodies.size()) {
         return std::nullopt;
       }
+    }
+  }
+  if (!reader.Done()) {
+    theme.fonts = reader.Text();
+    if (theme.fonts.empty() || theme.fonts.size() > kMaxCompiledBodyBytes) {
+      return std::nullopt;
     }
   }
   if (!reader.Ok() || !reader.Done()) {
@@ -477,15 +537,7 @@ std::optional<size_t> CompiledVariantIndex(
   if (scheme == theme.schemes.end()) {
     scheme = theme.schemes.begin();
   }
-  size_t index = 0;
-  for (const auto& [name, option] : theme.options) {
-    const auto value = chosen.find(name);
-    const std::string& wanted =
-        value == chosen.end() ? option.default_value : value->second;
-    const auto found = std::ranges::find(option.values, wanted);
-    index = (index * option.values.size()) +
-            static_cast<size_t>(found - option.values.begin());
-  }
+  size_t index = CombinationIndex(theme, chosen);
   const auto digit = [&index](size_t base, size_t value) {
     index = (index * base) + value;
   };

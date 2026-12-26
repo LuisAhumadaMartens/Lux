@@ -479,6 +479,20 @@ TEST(FfmpegFallbackOpenTest, ReportsAnOggOpusStream) {
   StopAndJoin(*opened.demuxer);
 }
 
+TEST(FfmpegFallbackOpenTest, NamesTheVorbisAndVp8Codecs) {
+  auto vorbis = Open(std::make_shared<MemorySource>(Fixture("vorbis.ogg")));
+  ASSERT_NE(vorbis.demuxer, nullptr);
+  ASSERT_THAT(vorbis.info.streams, SizeIs(1));
+  EXPECT_EQ(vorbis.info.streams.front().codec, CodecId::kVorbis);
+  StopAndJoin(*vorbis.demuxer);
+
+  auto vp8 = Open(std::make_shared<MemorySource>(Fixture("vp8.avi")));
+  ASSERT_NE(vp8.demuxer, nullptr);
+  ASSERT_THAT(vp8.info.streams, SizeIs(1));
+  EXPECT_EQ(vp8.info.streams.front().codec, CodecId::kVp8);
+  StopAndJoin(*vp8.demuxer);
+}
+
 TEST(FfmpegFallbackOpenTest, ReportsAnFlvWithItsCodecConfiguration) {
   auto opened = Open(std::make_shared<MemorySource>(Fixture("h264_aac.flv")));
   ASSERT_NE(opened.demuxer, nullptr);
@@ -593,6 +607,38 @@ TEST(FfmpegFallbackFlowTest, ChecksGrantArguments) {
   const Event event = opened.recorder->Next();
   EXPECT_EQ(event.kind, Event::Kind::kSamples);
   EXPECT_EQ(event.ticket, 5U);
+  StopAndJoin(*opened.demuxer);
+}
+
+TEST(FfmpegFallbackFlowTest, ATrackNobodyRequestsDoesNotStopTheOthers) {
+  auto opened = Open(
+      std::make_shared<MemorySource>(Fixture("mpeg4_1100_frames_mp3.avi")));
+  ASSERT_NE(opened.demuxer, nullptr);
+  const StreamInfo* audio = Find(opened.info, StreamType::kAudio);
+  ASSERT_NE(audio, nullptr);
+  Drained drained;
+  while (DrainTurn(opened, 1, 8, audio->track_id, drained)) {
+  }
+  ASSERT_TRUE(drained.error.ok()) << drained.error;
+  EXPECT_TRUE(drained.ended[audio->track_id]);
+  EXPECT_THAT(drained.samples[audio->track_id], SizeIs(Ge(150U)));
+  StopAndJoin(*opened.demuxer);
+}
+
+TEST(FfmpegFallbackFlowTest, ARequestedTrackLeftTooFarBehindFails) {
+  auto opened = Open(
+      std::make_shared<MemorySource>(Fixture("mpeg4_1100_frames_mp3.avi")));
+  ASSERT_NE(opened.demuxer, nullptr);
+  const StreamInfo* video = Find(opened.info, StreamType::kVideo);
+  const StreamInfo* audio = Find(opened.info, StreamType::kAudio);
+  ASSERT_NE(video, nullptr);
+  ASSERT_NE(audio, nullptr);
+  Drained drained;
+  ASSERT_TRUE(DrainTurn(opened, 1, 1, video->track_id, drained));
+  while (DrainTurn(opened, 1, 8, audio->track_id, drained)) {
+  }
+  EXPECT_EQ(drained.error.code(), absl::StatusCode::kResourceExhausted)
+      << drained.error;
   StopAndJoin(*opened.demuxer);
 }
 

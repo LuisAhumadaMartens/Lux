@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { reservedSubtrees, sitePath, siteUrl } from '../src/site.mjs';
+import { reservedSubtrees, sharedSubtrees, sitePath, siteUrl } from '../src/site.mjs';
 
 export function parseSubtree(argument) {
   const separator = argument.indexOf('=');
@@ -36,11 +36,12 @@ export function assemble({ site, output, subtrees = [], base = sitePath }) {
       throw new Error(`Subtree "${route}" needs a directory with an index.html, not ${source}`);
     }
     const destination = join(artefact, ...route.split('/'));
-    if (existsSync(destination)) {
+    const shared = sharedSubtrees.includes(route);
+    if (existsSync(destination) && !shared) {
       throw new Error(`Subtree "${route}" collides with ${destination} from the documentation build`);
     }
     mkdirSync(destination, { recursive: true });
-    cpSync(source, destination, { recursive: true });
+    cpSync(source, destination, { recursive: true, force: !shared });
   }
   return { root: resolve(output), artefact };
 }

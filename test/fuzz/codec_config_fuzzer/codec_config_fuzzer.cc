@@ -253,7 +253,13 @@ void FuzzFlacStreamInfo(Bytes data) {
   CheckFlac(umbra::codec::ParseFlacStreamInfo(data));
 }
 
-void FuzzDfLa(Bytes data) { CheckFlac(umbra::codec::ParseDfLa(data)); }
+void FuzzDfLa(Bytes data) {
+  CheckFlac(umbra::codec::ParseDfLa(data));
+  const auto block = umbra::codec::FindFlacStreamInfo(data);
+  if (block.ok()) {
+    CheckFlac(umbra::codec::ParseFlacStreamInfo(*block));
+  }
+}
 
 bool Contains(Bytes outer, Bytes inner) {
   const auto outer_begin = reinterpret_cast<std::uintptr_t>(outer.data());

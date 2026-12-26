@@ -29,6 +29,7 @@ constexpr std::size_t kHevcMaxFields = 4 + kHevcConstraintBytes;
 constexpr std::uint32_t kHevcMaxProfile = 31;
 constexpr std::uint32_t kMaxAudioObjectType = 95;
 constexpr std::uint8_t kMpeg4AudioOti = 0x40;
+constexpr std::uint8_t kUnstatedVp9Level = 10;
 
 using Fields = std::vector<std::string_view>;
 
@@ -459,6 +460,11 @@ absl::StatusOr<CodecDescription> ParseCodecString(std::string_view text) {
   }
   if (entry == "ec-3") {
     return WithoutFields(fields, Eac3Codec{});
+  }
+  if (entry == "vp9") {
+    Vp9Codec vp9;
+    vp9.level = kUnstatedVp9Level;
+    return WithoutFields(fields, vp9);
   }
   if (entry == "vp8") {
     return WithoutFields(fields, Vp8Codec{});

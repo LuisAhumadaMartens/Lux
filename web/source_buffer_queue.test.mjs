@@ -174,3 +174,23 @@ test("can pass quota failures through without evicting", async () => {
   await assert.rejects(queue.append(new Uint8Array([1])), { name: "QuotaExceededError" });
   assert.deepEqual(buffer.calls.map((call) => call[0]), ["append"]);
 });
+
+test("following an update the queue did not start holds later operations", async () => {
+  const buffer = new FakeSourceBuffer();
+  const queue = makeQueue(buffer);
+  assert.equal(queue.followUpdate(), null);
+  buffer.updating = true;
+  const followed = queue.followUpdate();
+  const bytes = new Uint8Array([1]);
+  const appended = queue.append(bytes);
+  await tick();
+  assert.equal(queue.idle, false);
+  assert.deepEqual(buffer.calls, []);
+  buffer.finish();
+  await followed;
+  await tick();
+  assert.deepEqual(buffer.calls, [["append", bytes]]);
+  buffer.finish();
+  await appended;
+  assert.equal(queue.idle, true);
+});

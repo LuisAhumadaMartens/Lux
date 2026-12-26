@@ -32,6 +32,11 @@ export function checkBudget(variant, sizes, budget) {
   return failures;
 }
 
+export function exceptionWrappers(symbolMap) {
+  return Array.from(symbolMap.matchAll(/^\d+:(invoke_[a-z]+|__cxa_find_matching_catch_\d+|__resumeException)$/gm),
+    ([, name]) => name);
+}
+
 export function largestFunctions(metrics, symbolMap, limit = 30) {
   const indices = new Map(Array.from(metrics.matchAll(/^(\d+):(.+)$/gm),
     ([, index, label]) => [label, Number(index)]));
@@ -93,6 +98,11 @@ export function report(buildRoot, outputDir, budgets, wasmOpt, baselineRoot) {
     results[variant] = { sizes, functions };
     if (baselineRoot) Object.assign(results[variant], { baseline, delta });
     failures.push(...checkBudget(variant, sizes, budgets[variant]));
+    const wrappers = exceptionWrappers(symbolMap);
+    if (wrappers.length) {
+      failures.push(`${variant} links JavaScript exception handling (${wrappers.length} wrapper functions, ` +
+        `for example ${wrappers[0]}): apply lux_disable_exceptions to every library that the web bindings link`);
+    }
     for (const [artifact, size] of Object.entries(sizes)) {
       const deltas = baselineRoot
         ? ` ${Object.values(delta[artifact]).map((value) => value >= 0 ? `+${value}` : `${value}`).join(" | ")} |`

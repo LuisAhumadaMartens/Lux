@@ -121,15 +121,27 @@ void LatchPicture(UiState& state, const PictureGeometry& geometry,
   if (!ratio) {
     return;
   }
+  const bool in_break = InAdBreak(state);
   std::optional<AspectRatio>& slot =
-      InAdBreak(state) ? state.picture.ad : state.picture.content;
-  if (!slot || (new_period && !SameAspectRatio(*slot, *ratio))) {
+      in_break ? state.picture.ad : state.picture.content;
+  const bool replace = in_break && state.picture.ad_stale;
+  if (!slot || ((replace || new_period) && !SameAspectRatio(*slot, *ratio))) {
     slot = ratio;
+  }
+  if (in_break) {
+    state.picture.ad_stale = false;
   }
 }
 
 void ClearPicture(UiState& state) { state.picture = Picture{}; }
 
-void ClearAdPicture(UiState& state) { state.picture.ad.reset(); }
+void ExpireAdPicture(UiState& state) {
+  state.picture.ad_stale = state.picture.ad.has_value();
+}
+
+void ClearAdPicture(UiState& state) {
+  state.picture.ad.reset();
+  state.picture.ad_stale = false;
+}
 
 }

@@ -20,6 +20,7 @@ makes sense and the `MediaError` it maps to. The codes you meet most often are t
 | `LUX-1003` | NetworkRequestFailed | A request failed after every retry; the context holds the redacted URL, status and attempts |
 | `LUX-1006` | SourceNotFound | The address answers 404 or 410, or the file does not exist |
 | `LUX-1009` | SourceReadFailed | Reading failed, including a TLS rejection of a certificate you have not trusted; try `--ca-bundle` |
+| `LUX-3002` | SourceTypeUnsupported | The bytes match no container or manifest Lux reads; `source.type_hint` names the type when detection cannot |
 | `LUX-2001` | ManifestInvalid | The playlist or manifest does not parse; `hls.parser.strict` makes HLS parsing stricter |
 | `LUX-3001` | MediaCorrupt | The media is truncated or damaged |
 | `LUX-4001` | CodecUnsupported | No decoder on this device handles the codec |

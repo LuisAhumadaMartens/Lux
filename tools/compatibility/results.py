@@ -208,6 +208,19 @@ def result_identity(result):
             json.dumps(result["environment"], sort_keys=True))
 
 
+def recase_run_url(result):
+    run = result.get("run") if isinstance(result, dict) else None
+    if not isinstance(run, dict) or set(run) != {"id", "attempt", "url"} or not isinstance(run["url"], str):
+        return result
+    try:
+        expected = run_record(str(run["id"]), str(run["attempt"]))
+    except ResultError:
+        return result
+    if run["url"].lower() == expected["url"].lower():
+        result["run"] = expected
+    return result
+
+
 def load_results(root, platforms):
     results = []
     seen = set()
@@ -216,7 +229,7 @@ def load_results(root, platforms):
         batch = document if isinstance(document, list) else [document]
         for result in batch:
             try:
-                validate(result, platforms)
+                validate(recase_run_url(result), platforms)
             except ResultError as error:
                 raise ResultError(f"{path}: {error}") from error
             identity = result_identity(result)

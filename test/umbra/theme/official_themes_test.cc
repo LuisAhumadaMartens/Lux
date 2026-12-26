@@ -16,10 +16,12 @@
 
 #include "absl/status/statusor.h"
 #include "absl/strings/match.h"
+#include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "theme_test_support.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/folder.h"
 #include "umbra/theme/layout.h"
@@ -212,6 +214,39 @@ TEST(OfficialThemesTest, ABrokenPairFailsInEveryContextAndEveryPalette) {
            {"sRGB", "Display P3", "Rec. 2020"}) {
         EXPECT_TRUE(HasErrorFor(diagnostics, palette))
             << theme.folder << ", " << palette << "\n"
+            << Describe(diagnostics);
+      }
+    }
+  }
+}
+
+TEST(OfficialThemesTest, AFocusRingLostAgainstASurfaceFailsInEveryContext) {
+  for (const OfficialTheme& theme : LoadOfficialThemes()) {
+    const std::unique_ptr<ThemeResolver> resolver = CreateResolver(theme);
+    ASSERT_NE(resolver, nullptr);
+    for (const Contexts& context : EveryContext(theme)) {
+      for (const std::string_view surface :
+           {"color.surface.base", "color.surface.elevated"}) {
+        std::vector<Diagnostic> diagnostics;
+        const std::shared_ptr<const ResolvedTheme> resolved = resolver->Resolve(
+            Selection{
+                .contexts = context,
+                .options = {},
+                .token_overrides = {{"player.focus.ring",
+                                     absl::StrCat("\"{", surface, "}\"")}},
+                .palette = Palette::kSrgb},
+            diagnostics);
+        EXPECT_EQ(resolved, nullptr)
+            << theme.folder << ", " << surface << ", scheme " << context.scheme;
+        EXPECT_TRUE(std::ranges::any_of(
+            diagnostics,
+            [&](const Diagnostic& diagnostic) {
+              return diagnostic.rule == "theme.contrast.error" &&
+                     absl::StrContains(
+                         diagnostic.message,
+                         absl::StrCat("player.focus.ring on ", surface));
+            }))
+            << theme.folder << ", " << surface << "\n"
             << Describe(diagnostics);
       }
     }

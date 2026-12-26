@@ -17,7 +17,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -28,6 +30,7 @@ private const val FRAMES = 60
 private const val FRAME_US = 33_333L
 private const val TIMEOUT_MS = 60_000L
 private const val SETTLE_MS = 500L
+private const val SLOW_CONSUMER_MS = 100L
 
 private class Clip(
     val units: Array<ByteArray>,
@@ -36,7 +39,9 @@ private class Clip(
     val config: ByteArray,
 )
 
-private class Screen : AutoCloseable {
+private class Screen(private val delayMs: Long = 0) : AutoCloseable {
+    private val lock = Any()
+    private var consumed: () -> Unit = {}
     private val thread = HandlerThread("lux-video-screen").apply { start() }
     private val reader = ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.YUV_420_888, 4)
     val images = AtomicInteger()
@@ -45,10 +50,18 @@ private class Screen : AutoCloseable {
     init {
         reader.setOnImageAvailableListener(
             { source ->
-                source.acquireNextImage()?.use { images.incrementAndGet() }
+                SystemClock.sleep(delayMs)
+                source.acquireNextImage()?.use {
+                    images.incrementAndGet()
+                    synchronized(lock) { consumed() }
+                }
             },
             Handler(thread.looper),
         )
+    }
+
+    fun onConsumed(callback: () -> Unit) {
+        synchronized(lock) { consumed = callback }
     }
 
     override fun close() {
@@ -67,22 +80,22 @@ class LuxVideoDecoderTest {
                 val session = create(decoderName(), first.surface, clip)
                 assertNotEquals(0L, session)
                 try {
+                    first.onConsumed { nativeConsumed(session) }
+                    second.onConsumed { nativeConsumed(session) }
                     playToTheEnd(session)
-                    await("frames on the first surface") { first.images.get() >= FRAMES / 2 }
+                    awaitImages("on the first surface", session, first, FRAMES / 2)
 
                     val beforeRestart = first.images.get()
                     assertTrue(nativeRestart(session))
                     playToTheEnd(session)
-                    await("frames after a flush") {
-                        first.images.get() >= beforeRestart + FRAMES / 2
-                    }
+                    awaitImages("after a flush", session, first, beforeRestart + FRAMES / 2)
 
                     assertTrue(nativeSetSurface(session, second.surface))
                     SystemClock.sleep(SETTLE_MS)
                     val leftBehind = first.images.get()
                     assertTrue(nativeRestart(session))
                     playToTheEnd(session)
-                    await("frames on the second surface") { second.images.get() >= FRAMES / 2 }
+                    awaitImages("on the second surface", session, second, FRAMES / 2)
                     assertEquals(leftBehind, first.images.get())
 
                     assertTrue(nativeSetSurface(session, null))
@@ -93,8 +106,26 @@ class LuxVideoDecoderTest {
                     SystemClock.sleep(SETTLE_MS)
                     assertEquals(detached, second.images.get())
                 } finally {
+                    first.onConsumed {}
+                    second.onConsumed {}
                     nativeDestroy(session)
                 }
+            }
+        }
+    }
+
+    @Test
+    fun releasesNoFrameBeforeASlowConsumerTookTheLastOne() {
+        val clip = encode()
+        Screen(SLOW_CONSUMER_MS).use { screen ->
+            val session = create(decoderName(), screen.surface, clip)
+            try {
+                screen.onConsumed { nativeConsumed(session) }
+                playToTheEnd(session)
+                awaitImages("on a slow surface", session, screen, FRAMES * 9 / 10)
+            } finally {
+                screen.onConsumed {}
+                nativeDestroy(session)
             }
         }
     }
@@ -115,7 +146,11 @@ class LuxVideoDecoderTest {
     @Test
     fun refusesADecoderThatDoesNotExist() {
         Screen().use { screen ->
-            assertEquals(0L, create("c2.lux.missing", screen.surface, encode()))
+            val refusal = assertThrows(IllegalStateException::class.java) {
+                create("c2.lux.missing", screen.surface, encode())
+            }
+            val reason = refusal.message.orEmpty()
+            assertTrue(reason, reason.startsWith("cannot create the video decoder: "))
         }
     }
 
@@ -131,17 +166,28 @@ class LuxVideoDecoderTest {
     )
 
     private fun playToTheEnd(session: Long) {
-        await("the end of the stream") {
+        await({ "the end of the stream, ${nativeDecoded(session)} frames decoded" }) {
             assertEquals("", nativeError(session))
             nativeFinished(session)
         }
         assertEquals(FRAMES, nativeDecoded(session))
     }
 
-    private fun await(what: String, done: () -> Boolean) {
+    private fun awaitImages(where: String, session: Long, screen: Screen, wanted: Int) {
+        await(
+            {
+                "frames $where: ${screen.images.get()} of $wanted arrived, " +
+                    "${nativeDecoded(session)} decoded, error '${nativeError(session)}'"
+            },
+        ) { screen.images.get() >= wanted }
+    }
+
+    private fun await(what: () -> String, done: () -> Boolean) {
         val deadline = SystemClock.elapsedRealtime() + TIMEOUT_MS
         while (!done()) {
-            assertTrue("timed out waiting for $what", SystemClock.elapsedRealtime() < deadline)
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                fail("timed out waiting for ${what()}")
+            }
             SystemClock.sleep(10)
         }
     }
@@ -249,6 +295,8 @@ class LuxVideoDecoderTest {
     private external fun nativeSetSurface(session: Long, surface: Surface?): Boolean
 
     private external fun nativeRestart(session: Long): Boolean
+
+    private external fun nativeConsumed(session: Long)
 
     private external fun nativeDecoded(session: Long): Int
 

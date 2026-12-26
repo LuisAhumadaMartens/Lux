@@ -12,6 +12,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/task_runner.h"
 
 namespace penumbra::apple {
@@ -30,6 +31,9 @@ struct SampleBufferPlayerDependencies {
   SampleBufferPlayerOptions options;
   AudioSessionFactory audio_session;
 };
+
+[[nodiscard]] bool SampleBufferPlayerChangesInPlace(const StreamInfo& from,
+                                                    const StreamInfo& to);
 
 [[nodiscard]] absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
     const PlayerConfig& config, std::shared_ptr<PlayerCallbacks> callbacks,

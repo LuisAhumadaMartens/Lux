@@ -12,7 +12,21 @@ each refreshed immutable presentation to the active streams.
 order. It supports `direct`, `http-xsdate`, `http-iso`, `http-head` and
 `http-ntp`. HTTP requests use the injected transport and runner; GET bodies are
 limited to 4096 bytes. The result is a duration added to the injected local
-wall clock. If the MPD has no timing entry, the configured
+wall clock. It is the server time minus the local time at which the response
+headers arrived. The server cannot have stamped its answer after that, so the
+corrected clock never runs ahead of the timing source and a segment is not
+requested before the source says it exists. The cost is that the clock lags by
+the return trip, plus up to one second for `http-head`, whose `Date` header has
+no fraction. Timing from the moment the request was sent would instead count
+connection setup and the outbound trip as server time.
+
+The value of an HTTP entry is a list of URLs separated by white space. Each is
+tried in turn, up to 16 HTTP sources from one MPD. A relative URL is resolved
+against the first MPD-level `BaseURL`, as dash.js and Shaka Player do, and
+without one against the URL the MPD was fetched from, after any redirect. After
+a refresh, the refreshed MPD and its own URL are used.
+
+If the MPD has no timing entry, the configured
 `dash.live.default_utc_timing_url` is requested as an HTTP xsdate source. An
 empty setting uses the local clock. If every advertised source fails, playback
 continues with the local clock so a timing outage does not stop the programme.
@@ -21,11 +35,15 @@ continues with the local clock so a timing outage does not stop the programme.
 
 `DashAvailableWindow` maps corrected UTC through `availabilityStartTime` to
 presentation time. A segment is available when its end is no later than the
-corrected time plus its inherited `availabilityTimeOffset`. The common edge is
-bounded by every resolved track, and `timeShiftBufferDepth` bounds the start of
-the window. The segment index is generated only through MPD `publishTime` plus
-the declared availability offset, so a future template segment is not queued
-before a later refresh advertises it.
+corrected time plus its inherited `availabilityTimeOffset`. Within a period,
+the common edge is bounded by every resolved track. The presentation's edge is
+that of the newest period with available media, so a finished period that the
+MPD still lists does not hold the edge at its own end. A period with nothing
+available yet, or one that has not started when an earlier period has an edge,
+does not move it. `timeShiftBufferDepth` bounds the start of the window. The
+segment index is generated only through MPD `publishTime` plus the declared
+availability offset, so a future template segment is not queued before a later
+refresh advertises it.
 
 A dynamic `SegmentTemplate` that uses `@duration` without a `SegmentTimeline`
 describes a series that the clock extends, so `publishTime` is only a lower
@@ -67,7 +85,39 @@ update would replace a pending refresh; the next tick retries. An MPD with
 plays past the segments known at the start, and the published edge never passes
 the end of the last segment in the index.
 
+The tick normally runs once per segment duration, counted from the load. A track
+with a positive `availabilityTimeOffset` would then learn of each segment up to
+one segment duration late, often after it is complete. For such a track the
+source also wakes 50 ms after the next segment becomes available, as
+`NextDashEarlyAvailability` computes it, so the request reaches a segment that is
+still being written. Tracks without an offset keep the once-per-segment tick.
+
+The early wake also publishes the live timeline, so the published edge and the
+end of `seekable` follow the segment that has just become requestable.
+
+### The edge and the clock
+
+The edge answers what may be requested, so it counts `availabilityTimeOffset`.
+It does not answer how far behind the encoder playback is: with an offset the
+edge leads the synchronised clock by up to the offset. For a track with a
+positive or unbounded offset, `DashAvailableWindow` therefore also reports the
+position of the corrected clock on the presentation timeline, which is the
+corrected time minus `availabilityStartTime`, and the source publishes it as the
+clock position of the [live timeline](live-timeline.md#the-value). The live
+position and the latency are then measured from the clock position, as
+[ADR-0084](../adr/0084-measure-dash-latency-from-the-clock-when-segments-are-available-early.md) decides, and the edge keeps bounding requests and `seekable`.
+
+| Stream | Edge | Latency and live position measured from |
+|---|---|---|
+| No offset, or `dash.ll.enabled` false | End of the last complete segment | The edge |
+| Positive or unbounded offset | End of the last segment that may be requested | The clock position |
+
+The clock position is published whether the time came from `UTCTiming` or from
+the device clock, because the edge comes from the same clock.
+
 `DashLiveStartPosition` uses `dash.live.start_delay_ms` when it is non-negative.
+That delay is a distance behind the edge, so with an offset it starts playback
+up to the offset closer to the clock than the same value given as a target.
 Otherwise the source starts at the live position of the
 [live timeline](live-timeline.md), which also reads `ServiceDescription` and
 `live.target_latency_ms`. Without a timeline it falls back to
@@ -192,8 +242,8 @@ same producer clock.
 The playback state machine keeps the latest reference in a `ProducerClock`. For
 a live presentation, `ProducerLatency(now)` returns the wall-clock time now
 minus the producer wall-clock time of the current position. This is the latency
-as the producer sees it and does not depend on the edge that the manifest
-declares. The caller supplies a synchronised wall clock; the clock itself is not
+as the producer sees it and does not depend on the edge or the
+`availabilityStartTime` that the manifest declares. The caller supplies a synchronised wall clock; the clock itself is not
 read here. A new load clears the reference. The latency controller does not
 consume this value yet.
 
@@ -234,3 +284,7 @@ Cues in `wvtt` and `stpp` samples are placed by the period start and
 `presentationTimeOffset`, the same mapping as audio and video. A plain WebVTT
 or TTML segment starts where its media segment starts. A cue repeated in a
 later segment is stored once.
+
+Every `vttc` box of a `wvtt` sample becomes its own cue, in box order. This
+holds for DASH and fragmented MP4 alike. Boxes with the same text stay separate
+cues, and reading a sample again, after a seek for instance, adds no duplicate.
