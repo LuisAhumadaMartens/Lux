@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -22,6 +23,7 @@
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/sdl_session.h"
 #include "penumbra/desktop/video/video_geometry.h"
+#include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
@@ -104,6 +106,8 @@ class WindowedMetal {
   }
 
   MetalPresenter& Presenter() { return *presenter_; }
+
+  [[nodiscard]] SDL_Window* Window() const { return window_->get(); }
 
   [[nodiscard]] bool Throttled() const {
     constexpr SDL_WindowFlags kHidden =
@@ -503,6 +507,16 @@ TEST_F(MetalWindowTest, PresentedTimesAdvanceInMultiplesOfTheRefreshInterval) {
   EXPECT_LE(stats.shown_refreshes + stats.discarded_refreshes, submitted);
   EXPECT_LE(submitted - counters.delivered - counters.discarded,
             PresentFeedbackQueue::kDefaultCapacity);
+}
+
+TEST_F(MetalWindowTest, OffersTheOverlayTheGamutOfTheWindowsDisplay) {
+  const OverlayGamut display = ReadWindowDisplayGamut(windowed_->Window());
+  EXPECT_NE(display, OverlayGamut::kRec2020);
+  const OverlayGamut offered =
+      windowed_->Presenter().Capabilities().overlay_gamut;
+  EXPECT_TRUE(offered == display || offered == OverlayGamut::kSrgb);
+  RecordProperty("display_gamut", std::string(OverlayGamutName(display)));
+  RecordProperty("overlay_gamut", std::string(OverlayGamutName(offered)));
 }
 
 TEST_F(MetalWindowTest, ADisplayWithoutAMatchingRateSaysWhy) {

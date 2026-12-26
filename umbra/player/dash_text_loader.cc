@@ -24,7 +24,6 @@
 #include "umbra/manifest/segment_index.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
-#include "umbra/source/url.h"
 
 namespace umbra::player::internal {
 namespace {
@@ -65,11 +64,11 @@ std::optional<std::string> Resolve(std::string_view manifest_url,
   if (manifest_url.empty()) {
     return uri;
   }
-  const auto url = source::ResolveReference(manifest_url, uri);
+  auto url = manifest::ResolveSegmentReference(manifest_url, uri);
   if (!url.ok()) {
     return std::nullopt;
   }
-  return url->ToString();
+  return *std::move(url);
 }
 
 int Attempts(const std::map<std::int64_t, int>& failures, std::int64_t key) {

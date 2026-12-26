@@ -6,6 +6,7 @@ androidx-test-ext = "1.3.0"
 junit = "4.13.2"
 coroutines = "1.10.2"
 lifecycle = "2.10.0"
+media3 = "1.11.2"
 abi-validator = "0.18.1"
 asm = "9.8"
 kotlin-metadata = "2.2.21"
@@ -19,9 +20,11 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 androidx-lifecycle-common = { module = "androidx.lifecycle:lifecycle-common", version.ref = "lifecycle" }
 androidx-lifecycle-runtime = { module = "androidx.lifecycle:lifecycle-runtime", version.ref = "lifecycle" }
+androidx-media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
 asm-tree = { module = "org.ow2.asm:asm-tree", version.ref = "asm" }
 kotlin-metadata-jvm = { module = "org.jetbrains.kotlin:kotlin-metadata-jvm", version.ref = "kotlin-metadata" }
+androidx-test-core = { module = "androidx.test:core", version.ref = "androidx-test-runner" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidx-test-ext" }
 junit = { module = "junit:junit", version.ref = "junit" }

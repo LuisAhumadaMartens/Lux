@@ -59,16 +59,24 @@ export function selectMediaSourceClass(api, preference) {
   return order.find((candidate) => candidate !== null) ?? null;
 }
 
+function spellingsOf(mimeType) {
+  const sampleEntry = mimeType.replace('audio/mp4; codecs="opus"', 'audio/mp4; codecs="Opus"');
+  return sampleEntry === mimeType ? [mimeType] : [mimeType, sampleEntry];
+}
+
+function acceptedSpelling(constructor, mimeType) {
+  return spellingsOf(mimeType).find((spelling) => {
+    try {
+      return constructor.isTypeSupported(spelling) === true;
+    } catch {
+      return false;
+    }
+  });
+}
+
 export function mediaSourceSupports(api, preference, mimeType) {
   const selected = selectMediaSourceClass(api, preference);
-  if (selected === null) {
-    return false;
-  }
-  try {
-    return selected.constructor.isTypeSupported(mimeType) === true;
-  } catch {
-    return false;
-  }
+  return selected !== null && acceptedSpelling(selected.constructor, mimeType) !== undefined;
 }
 
 export function sourceBufferSupportsChangeType(api) {
@@ -494,7 +502,7 @@ export class MediaSourceController {
     }
     try {
       for (const { trackId, mimeType } of buffers) {
-        const buffer = this.#mediaSource.addSourceBuffer(mimeType);
+        const buffer = this.#mediaSource.addSourceBuffer(this.#spelled(mimeType));
         buffer.mode = "segments";
         buffer.timestampOffset = this.#timestampOffset;
         const track = { queue: this.#createQueue(buffer), mimeType, trim: null };
@@ -526,6 +534,10 @@ export class MediaSourceController {
     this.#emitSnapshot();
   }
 
+  #spelled(mimeType) {
+    return acceptedSpelling(this.#mediaSource.constructor, mimeType) ?? mimeType;
+  }
+
   #createQueue(buffer) {
     return new SourceBufferQueue(buffer, {
       currentTime: () => this.#element.currentTime,
@@ -542,7 +554,7 @@ export class MediaSourceController {
 
   #queueTypeChange(track, mimeType) {
     const epoch = this.#epoch;
-    track.queue.changeType(mimeType).then(
+    track.queue.changeType(this.#spelled(mimeType)).then(
       () => {
         track.mimeType = mimeType;
         this.#settle();

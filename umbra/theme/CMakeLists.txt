@@ -23,6 +23,7 @@ configure_file(default_icons_json.cc.in
 
 add_library(umbra_theme_runtime STATIC
   animation_easing.cc
+  colour.cc
   compiled.cc
   diagnostics.cc
   embedded_store.cc
@@ -84,7 +85,6 @@ add_library(umbra_theme STATIC
   animation_resolve.cc
   bundle.cc
   check.cc
-  colour.cc
   compiler.cc
   contract.cc
   contrast.cc

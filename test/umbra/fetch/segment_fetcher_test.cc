@@ -4042,6 +4042,34 @@ TEST(SegmentFetcherTest, RelativeSegmentUrlsResolveAgainstTheBaseUrl) {
               ElementsAre("media https://cdn.test/final/media/seg0.m4s"));
 }
 
+TEST(SegmentFetcherTest,
+     ASegmentNamingItsBaseUrlReportsTheUrlItWasFetchedFrom) {
+  Fixture fixture;
+  fixture.Create();
+  manifest::ExplicitSegmentIndexParameters parameters;
+  manifest::Segment segment;
+  segment.start = Seconds(0);
+  segment.duration = penumbra::TimeDelta::FromSeconds(4);
+  segment.uri = std::string(manifest::kBaseUrlReference);
+  parameters.segments.push_back(segment);
+  auto index = manifest::ExplicitSegmentIndex::Create(std::move(parameters));
+  ASSERT_TRUE(index.ok());
+  fixture.Run([&] {
+    StreamSelection selection;
+    selection.track = MakeTrack("a1", StreamKind::kVideo, *index);
+    selection.base_url = "https://cdn.test/audio.aac?token=1";
+    EXPECT_TRUE(fixture.fetcher
+                    ->SelectTrack(StreamKind::kVideo, std::move(selection),
+                                  SwitchMode::kAfterInFlight)
+                    .ok());
+  });
+  EXPECT_THAT(fixture.Log(),
+              ElementsAre("media https://cdn.test/audio.aac?token=1"));
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->media_uris,
+              ElementsAre("https://cdn.test/audio.aac?token=1"));
+}
+
 struct SegmentSpan {
   std::int64_t start_seconds;
   std::int64_t duration_seconds;
