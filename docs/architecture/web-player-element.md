@@ -125,13 +125,16 @@ What the element draws over the video stays readable in the light scheme. In tha
 [`design-tokens.css`](../../antumbra/generated/design-tokens.css) sets `--lux-on-media-*` properties to the dark
 scheme's values, and the element reads each of them before the token itself, for example
 `var(--lux-on-media-color-text-primary, var(--lux-color-text-primary))`. They cover the text of the control bar, ad band,
-error panel, statistics and captions, the time, the buffered range and markers, the seek bar track, the spinner and the
+statistics and captions, the time, the buffered range and markers, the seek bar track, the spinner and the
 focus ring. The settings menu follows the scheme. In the dark scheme the properties are unset, so a page that overrides a
 token changes what is drawn over the video too. In the light scheme a page overrides the `--lux-on-media-*` property.
 
 A button has its own fill, so its label follows the selected scheme with that fill and does not read the
 `--lux-on-media-*` value of the secondary text colour. The live button shows that colour only at rest, while playback is
 behind the live edge. Hovered and pressed, it takes the button foreground of that state.
+
+The playback error panel uses the selected scheme's primary text and opaque overlay surface.
+In inline playback, the panel hides the control rows, menus, and statistics while it displays an error.
 
 ## Themes
 

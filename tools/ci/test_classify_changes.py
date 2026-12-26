@@ -62,7 +62,8 @@ class ClassifyChangesTest(unittest.TestCase):
 
     def output(self):
         return "".join(line + "\n" for line in self.raw_output().splitlines()
-                       if not line.startswith(("site=", "wasm=", "parser_perf=", "gcc=")))
+                       if not line.startswith(("site=", "wasm=", "parser_perf=", "gcc=",
+                                               "desktop_pressure=")))
 
     def decisions(self):
         return dict(line.split("=") for line in self.raw_output().splitlines())
@@ -86,8 +87,22 @@ class ClassifyChangesTest(unittest.TestCase):
         self.compare(self.commit(), "push")
         self.assertEqual(self.decisions(), dict.fromkeys(
             ("cxx", "wasm", "tokens", "cpp_reference", "site", "av_sync", "shaders",
-             "parser_perf", "gcc"), "true"))
+             "parser_perf", "gcc"), "true") | {"desktop_pressure": "false"})
         self.assertEqual(classify_changes.changed_markdown(), ["README.md"])
+
+    def test_desktop_pressure_changes_select_the_reader_checks(self):
+        for path, expected in (
+                ("penumbra/desktop/video/ambient_conditions.cc", "true"),
+                ("penumbra/desktop/internal_include/penumbra/desktop/video/ambient_fill.h", "true"),
+                ("test/desktop_pressure/CMakeLists.txt", "true"),
+                ("test/desktop_pressure/ambient_conditions_test.cc", "true"),
+                ("penumbra/desktop/video/ambient_conditions_mac.mm", "false"),
+                ("docs/architecture/desktop-ui.md", "false")):
+            with self.subTest(path=path), mock.patch.object(
+                    classify_changes, "changed_files", return_value=[path]):
+                decisions = self.decisions()
+                self.assertEqual(decisions["desktop_pressure"], expected)
+                self.assertEqual(decisions["gcc"], expected)
 
     def test_literal_unicode_and_newline_documentation_paths(self):
         names = [
