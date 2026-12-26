@@ -1384,10 +1384,12 @@ test("the captions layer paints cues only while a text track is showing and keep
       Object.assign(overlay.style, { position: "absolute", inset: "0" });
       const empty = document.createElement("div");
       Object.assign(empty.style, { position: "absolute", inset: "0", backgroundColor: "rgb(255 0 0 / 0)" });
-      const badge = document.createElement("span");
-      Object.assign(badge.style, { position: "absolute", border: "1px solid currentColor", width: "36px", left: `${cue.right - frame.left - 4}px`,
+      const button = document.createElement("button");
+      button.textContent = "i";
+      Object.assign(button.style, { position: "absolute", appearance: "none", background: "none", border: "0",
+        padding: "0", textAlign: "center", width: "36px", left: `${cue.right - frame.left - 4}px`,
         top: `${cue.top - frame.top}px`, height: `${cue.height}px` });
-      overlay.append(empty, badge);
+      overlay.append(empty, button);
       element.append(overlay);
       return { x: cue.x, y: cue.y };
     });

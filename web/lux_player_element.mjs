@@ -2096,7 +2096,8 @@ export class LuxPlayerElement extends HTMLElement {
       const css = view.getComputedStyle(node);
       if (css.display === "none" || css.opacity === "0") return;
       const replaced = node.matches("img,svg,video,canvas,iframe,object,embed,input,select,textarea,meter,progress");
-      if (replaced || paintsSurface(css)) {
+      const control = node.matches("button,a[href],summary,[role=button],[role=link]");
+      if (replaced || control || paintsSurface(css)) {
         publish(node);
       } else if (css.visibility === "visible") {
         for (const child of node.childNodes) {
