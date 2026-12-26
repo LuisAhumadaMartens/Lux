@@ -179,6 +179,40 @@ seven two-second segments, and its measurement uses a 100% rate band. The UDP ob
 for stream probing, buffering, and playback recovery. All the measurements use a shared host clock and end
 at the software sink. Catch-up tolerance and physical display timing use separate experiments.
 
+### Convergence from off target
+
+`live_convergence.py` checks the controller against the frame stamps instead of the latency that Lux reports. It starts
+desktop playback behind the target, or too close to the edge, plays for two minutes with the default rate band, and
+needs no media server.
+
+```sh
+python3 tools/live_acceptance/live_convergence.py \
+  build/debug/antumbra/apps/lux-cli/lux-cli /tmp/lux-live-convergence
+```
+
+| Scenario | Origin | Target | Start | Set by |
+|----------|--------|--------|-------|--------|
+| `hls-behind` | HLS | 4 s | 5 s | `hls.live.start_offset_ms` |
+| `hls-ahead` | HLS | 5 s | 3 s | `hls.live.start_offset_ms` |
+| `ll-dash-behind` | LL-DASH | 3 s | 4.2 s | `dash.live.start_delay_ms` |
+| `ll-dash-ahead` | LL-DASH | 4 s | 2 s | `dash.live.start_delay_ms` |
+
+A scenario passes when all of these hold:
+
+- playback never waits or seeks after it starts, and the target does not grow;
+- every clock rate stays between 97% and 103%, and every correction goes towards the target;
+- playback returns to normal speed and stays there for at least 10 s before the end;
+- the median frame latency moves at least 300 ms towards the target from its value in the first second of playback;
+- the median frame latency of the last two 5 s windows differs by at most 100 ms.
+
+Pass `--scenario` to run one of them. Each writes the two medians and the time to the last correction to
+`convergence.json` in the directory that holds its frame stamps and evidence log.
+
+The frame latency is not the distance that the controller holds at the target. HLS adds the time to encode and publish
+a segment. In LL-DASH the published edge counts `availabilityTimeOffset`, so it leads the newest encoded frame and the
+frame latency settles below the target, as [issue 2221](https://github.com/LuisAhumadaMartens/lux/issues/2221) records.
+The check therefore measures movement and stability, not the absolute value.
+
 `LiveCatchUpTest` in `test/umbra/pipeline/playback_state_machine_test.cc` covers the wiring. The controller tests live in
 `test/umbra/pipeline/live_latency_controller_test.cc`.
 

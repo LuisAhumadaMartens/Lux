@@ -20,7 +20,7 @@ export declare const LuxUiThemeSection: Readonly<{
   THEME_FONTS: 14;
 }>;
 
-export declare const LuxUiViewSection: Readonly<{ LAYOUT: 11; PROGRESS: 12 }>;
+export declare const LuxUiViewSection: Readonly<{ LAYOUT: 11; PROGRESS: 12; ANIMATION: 15 }>;
 export declare const LuxUiSizeSection: Readonly<{ SIZE: 13 }>;
 
 export declare const LuxUiScheme: Readonly<{ DARK: 0; LIGHT: 1 }>;
@@ -154,7 +154,7 @@ export type LuxUiPresentationKind = LuxUiPresentationName | (typeof LuxUiPresent
 export type LuxUiSectionName =
   | "controls" | "menu" | "seek_bar" | "focus" | "announcements" | "modes" | "layout" | "progress"
   | "theme_palette" | "theme_tokens" | "theme_icons" | "theme_animations" | "theme_surfaces"
-  | "theme_fonts";
+  | "theme_fonts" | "animation";
 export type LuxUiSectionIndex =
   | (typeof LuxUiSection)[keyof typeof LuxUiSection]
   | (typeof LuxUiThemeSection)[keyof typeof LuxUiThemeSection]
@@ -350,6 +350,36 @@ export interface LuxUiProgressSection {
   readonly time_toggle: boolean;
 }
 
+export type LuxUiAnimationSlot =
+  | "controls.show" | "controls.hide" | "loading" | "buffering" | "playPause" | "volume"
+  | "captionsToggle" | "fullscreenToggle" | "seek" | "scrub" | "error";
+
+export interface LuxUiAnimationStart {
+  readonly sequence: number;
+  readonly slot: LuxUiAnimationSlot;
+  readonly direction: "forwards" | "backwards";
+  readonly mirrored: boolean;
+  readonly at_end: boolean;
+  readonly reduced: boolean;
+  readonly at_us: number;
+  readonly control: string | null;
+  readonly from: string;
+  readonly to: string;
+}
+
+export interface LuxUiAnimationLoop {
+  readonly slot: LuxUiAnimationSlot;
+  readonly static_icon: boolean;
+  readonly reduced: boolean;
+}
+
+export interface LuxUiAnimationSection {
+  readonly version: number;
+  readonly give_way: boolean;
+  readonly starts: readonly LuxUiAnimationStart[];
+  readonly loops: readonly LuxUiAnimationLoop[];
+}
+
 export interface LuxUiThemeDocument {
   readonly version: number;
   readonly schema: number;
@@ -426,6 +456,7 @@ export interface LuxUiThemeFontsSection {
 }
 
 export interface LuxUiSections {
+  readonly animation: LuxUiAnimationSection;
   readonly theme_palette: LuxUiThemePaletteSection;
   readonly theme_tokens: LuxUiThemeTokensSection;
   readonly theme_icons: LuxUiThemeIconsSection;

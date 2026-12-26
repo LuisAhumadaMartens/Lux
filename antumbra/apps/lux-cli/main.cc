@@ -461,6 +461,11 @@ int Run(const lux::cli::Options& options) {
 #ifdef LUX_CLI_DESKTOP_UI
   const int exit_code = RunPlayback(*player, queue, options, scenario.Runner(),
                                     desktop_window.get());
+  if (desktop_window != nullptr) {
+    evidence.Append(lux::cli::FormatPaletteEvidence(
+        lux::desktop_ui::internal::DesktopWindowAccess::Theme(*desktop_window)
+            .palette));
+  }
 #else
   const int exit_code = RunPlayback(*player, queue, options, scenario.Runner());
 #endif
