@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **39**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **40**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -46,9 +46,12 @@ Reject a mismatch with `kInvalidArgument`; never guess a compatible layout. A so
 stable binary ABI: core and ports rebuild together with one toolchain. An out-of-tree installed port contract
 requires a separately reviewed packaging/ABI decision.
 
-Version 39 (#204, ADR-0067) adds `PlayerConfig::enqueue_ahead`, the value of `playback.enqueue_ahead_ms`: the media
+Version 40 (#204, ADR-0067) adds `PlayerConfig::enqueue_ahead`, the value of `playback.enqueue_ahead_ms`: the media
 time a port that hands compressed samples to a platform renderer queues ahead of the render clock. The field is unset
-by default, which leaves the port's own default, and a port that schedules decoded frames itself ignores it.
+by default, which leaves the port's own default. A port that uses it accepts every value from 100 ms to 5 s, the range
+of the key, and refuses a value it cannot honour with `kInvalidArgument`, so a value the settings store accepts never
+fails a load. A port that schedules decoded frames itself ignores the field. The conformance kit creates a player at
+both ends of the range.
 
 ## Common call contract
 

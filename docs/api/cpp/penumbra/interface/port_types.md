@@ -634,8 +634,9 @@ the sink starts. Later changes arrive through `Player::SetDisplaySettings`.
 
 \var std::optional<TimeDelta> penumbra::PlayerConfig::enqueue_ahead
 Media time to queue ahead of the render clock, from `playback.enqueue_ahead_ms`. A port that hands compressed
-samples to a platform renderer asks for samples until it holds this much; unset leaves the port's own default. A
-port that decodes and schedules frames itself ignores it.
+samples to a platform renderer asks for samples until it holds this much; unset leaves the port's own default. Such a
+port accepts every value from 100 ms to 5 s, the range of the key, and refuses one it cannot honour with
+`kInvalidArgument`. A port that decodes and schedules frames itself ignores the field.
 
 \var AudioSessionSettings penumbra::PlayerConfig::audio_session
 Resolved audio session settings when the player is created. Later changes to the two live fields arrive through
