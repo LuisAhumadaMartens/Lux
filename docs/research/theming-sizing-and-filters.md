@@ -206,6 +206,7 @@ machine.
 | Size of one complete look today | 53.6 kB of JSON for the token sources, contexts and 18 icons; 6.4 kB compressed with gzip | `design/tokens` and `design/icons` at 602afdd6 |
 | Parsing a 64 kB theme document | 0.10 ms in Chromium, 0.04 ms in WebKit | `page.mjs`, mean of 200 parses |
 | Switching a theme on the web | 0.6 ms in Chromium, 0.8 ms to 1.0 ms in WebKit | `page.mjs`: one constructed style sheet replaced with 400 custom properties, then style recomputed for 200 elements; mean of 50 switches |
+| Activating an embedded theme on desktop, with its icon atlas at four pixels per unit | 1.1 ms to 1.4 ms of processor time for `classic`, `inline` and `edge`, within the 4 ms budget | `theme_activation_benchmark`, release build on an Apple M5 Max, 2026-12-25 |
 | Applying a theme under a strict content security policy | Works in both engines | `run.mjs` serves the page with `style-src 'self'` and `img-src 'self'` |
 
 The policy run shows which mechanisms a web renderer may use. A constructed style sheet adopted by the shadow
@@ -214,8 +215,10 @@ image from a `data:` address are all blocked. Icons built as SVG elements throug
 runtime theme on the web therefore needs no change to the page's policy if the renderer uses only the first and
 last mechanisms.
 
-Not measured: validating and resolving a theme in C++, drawing a theme's icons into the desktop atlas, and the code size of the resolver in the WebAssembly build. These need the implementation, and
-ADR-0069 gives each a budget to check.
+Not measured: validating and resolving a theme from its folder in C++, activation on a constrained device under the
+low-memory profile, and the code size of the resolver in the WebAssembly build. ADR-0069 gives the last two a budget to
+check. [Performance budgets](../architecture/performance-budgets.md#embedded-theme-activation) says what the activation
+figure covers.
 
 ## 4. Draft theme manifest
 

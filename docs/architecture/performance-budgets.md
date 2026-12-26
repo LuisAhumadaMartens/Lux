@@ -36,6 +36,8 @@ at all, so a metric cannot silently drop out of the file.
 | WASM compile time and time to first frame on the desktop, mobile and TV browser profiles | four | `report`; the pull request report compares each change with its base |
 | Microbenchmarks for HLS and DASH parsing, demuxing, WebVTT and TTML, ABR, settings and ClearKey decryption | twelve | `device` |
 | Building the default icon atlas and redrawing a 24-curve icon part | two | `device` |
+| Activating each embedded theme with its icon atlas on the reference Mac | three | `device` |
+| Instructions executed to open each embedded theme and rasterise its icons | three | `ci`, in the parser instruction job |
 | Instructions executed by the HLS and DASH manifest parsers, the MP4 and transport stream demuxers and the WebVTT and TTML parsers | eight | `ci`, in the parser instruction job |
 | Size of the `lux-cli` executable on macOS | one | `device` |
 | Time from `load()` to the first presented frame of a VOD clip on the reference Mac, cold and warm | two | `device` |
@@ -71,8 +73,8 @@ Collect the measurements for the `device` gate from a release build, then compar
 
 ```sh
 cmake --preset release
-cmake --build --preset release --target hls_parser_benchmark dash_mpd_parser_benchmark demux_benchmark \
-  text_parser_benchmark abr_policy_benchmark settings_lookup_benchmark clear_key_decryption_benchmark \
+cmake --build --preset release --target theme_activation_benchmark hls_parser_benchmark dash_mpd_parser_benchmark \
+  demux_benchmark text_parser_benchmark abr_policy_benchmark settings_lookup_benchmark clear_key_decryption_benchmark \
   ambient_gpu_benchmark playback_gpu_benchmark icon_atlas_benchmark theme_animation_benchmark lux-cli
 python3 tools/perf/budgets.py collect all --build-dir build/release --output build/release/perf-values.json
 python3 tools/perf/budgets.py check --gate device --results build/release/perf-values.json
@@ -148,6 +150,28 @@ python3 tools/perf/budgets.py check-artifact-size size-android-aar \
   antumbra/android/core/build/outputs/aar/lux-core-release.aar
 ```
 
+### Embedded theme activation
+
+The limit comes from
+[ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): activating an embedded
+theme takes at most 4 ms on the desktop, including the icon atlas. `theme_activation_benchmark` covers the processor
+work of a first activation on a display at twice the standard density, for each of `classic`, `inline` and `edge`: it
+reads the embedded themes, opens the compiled one, selects the desktop layout, resolves the style, decodes the
+animations for both motion preferences and draws the atlas, with its animation cells, at four pixels per unit. It does
+not include the upload of the atlas to the GPU. On 2026-12-25, with a load average above 300 on the reference Mac, the
+median processor time was between 1.1 and 1.4 ms.
+
+The benchmark repeats the steps of `DesktopUi::SetTheme`, which needs a window presenter, so work added to theme
+activation has to be added to the benchmark too.
+
+ADR-0069 also allows one 60 Hz frame under the low-memory profile. That profile does no less work during activation,
+so the desktop figure is well inside the frame, but it has not been measured on a constrained device.
+
+A time cannot be gated on a shared runner, so `embedded_theme_benchmark` gates the portable part of the same work by
+instruction count. It opens each embedded theme, decodes its animations and rasterises every one of its icons at the
+atlas size, without the desktop port. It is part of the [parser instruction job](#parser-instruction-counts), which
+therefore also runs when a theme changes.
+
 ### Icon atlas
 
 The two limits come from the desktop budgets of
@@ -162,7 +186,8 @@ microseconds. With a load average near 40 the redraw at eight pixels per unit ex
 The atlas budget covers the rasterising share of activation. `ActivateDefaultTheme` also resolves the `classic`
 theme from its folder files through `ThemeResolver`, as a theme loaded at run time would. It measured between 4.1 and
 5.9 ms from run to run, mostly spent creating the resolver. That can exceed 4 ms, and no budget gates it: an embedded
-theme is meant to arrive already resolved.
+theme is meant to arrive already resolved, and the [embedded theme activation](#embedded-theme-activation) budgets
+cover that path.
 
 ### Theme animation
 
@@ -216,9 +241,9 @@ iteration appear in both runs and cancel out. The run fails if the benchmark did
 number of iterations. Callgrind follows child processes, because on Linux a Google Benchmark executable restarts itself
 to turn off address space layout randomisation, and the work would otherwise happen outside Valgrind.
 
-The CI job **Gate parser instruction counts** builds the four parser benchmarks with GCC 15 in the `release` preset
-with `LUX_PORT=none`. It runs for a pull request that changes the engine, the port interface or protocol helpers, the
-parser benchmarks, a settings or error schema, the build configuration or the budget tools, without the `full-ci` label,
+The CI job **Gate parser instruction counts** builds the four parser benchmarks and `embedded_theme_benchmark` with
+GCC 15 in the `release` preset with `LUX_PORT=none`. It runs for a pull request that changes the engine, the port interface or protocol helpers, the
+parser benchmarks, a theme or the theme tests, a settings or error schema, the build configuration or the budget tools, without the `full-ci` label,
 and on every push to `main`. It fails when a count exceeds its limit or is missing, and publishes the counts in the
 `parser-instructions` artefact.
 
@@ -234,7 +259,7 @@ comparable with the checked-in baselines.
 ```sh
 cmake --preset release -DLUX_PORT=none
 cmake --build --preset release --target hls_parser_benchmark dash_mpd_parser_benchmark demux_benchmark \
-  text_parser_benchmark
+  text_parser_benchmark embedded_theme_benchmark
 python3 tools/perf/budgets.py collect instructions --build-dir build/release --output build/release/instructions.json
 python3 tools/perf/budgets.py check --gate ci --source callgrind --results build/release/instructions.json
 ```
