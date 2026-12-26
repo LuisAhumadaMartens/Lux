@@ -746,7 +746,7 @@ export class MediaSourceController {
   #completeSeek() {
     const target = this.#pendingSeek;
     const element = this.#element;
-    if (target === null || element.readyState < 1 || element.seeking) return;
+    if (this.#reset !== null || target === null || element.readyState < 1 || element.seeking) return;
     const position = element.currentTime;
     const clampedToEnd = element.ended === true && position < target &&
       position >= element.duration - bufferedMarginSeconds;

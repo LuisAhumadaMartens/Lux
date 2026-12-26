@@ -1518,6 +1518,33 @@ test("a seek ahead that the element ends early and plays on from is not assigned
   assert.equal(stamped[0].seeking, false);
 });
 
+test("a seek that falls back during buffer removal is retried after reset", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  const [video] = source.buffers;
+  video.ranges = [[60, 72]];
+  const assignments = seekingElement(environment, { announces: false });
+  environment.controller.reset(2, 5);
+  await tick();
+  environment.element.dispatchEvent(new Event("seeking"));
+  await tick();
+  assert.equal(removals(video), 1);
+
+  environment.element.readyState = 4;
+  environment.element.seeking = false;
+  environment.element.dispatchEvent(new Event("seeked"));
+  assignments.advance(69);
+  environment.element.dispatchEvent(new Event("timeupdate"));
+  video.ranges = [];
+  await settleAll(source);
+
+  const [snapshot] = elementEvents(environment).filter(({ epoch }) => epoch === 2);
+  assert.equal(snapshot.currentTime, 69);
+  assert.equal(snapshot.seekPending, true);
+  assert.deepEqual(assignments, [5, 5]);
+});
+
 test("reset empties the buffers first when one track still holds the destination", async () => {
   const environment = makeEnvironment();
   const source = opened(environment);
