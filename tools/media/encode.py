@@ -60,15 +60,18 @@ def parse_probe(path, data):
     if transfer not in TRANSFERS and video.get("color_primaries") == "bt2020":
         raise MediaError(f"{path} has BT.2020 colours without a PQ or HLG transfer, "
                          "as log footage does; grade it to HDR or SDR first")
-    if transfer not in TRANSFERS:
-        profile = tuple(video.get(tag) for tag in ("color_primaries", "color_transfer",
-                                                   "color_space", "color_range"))
-        if profile != (*COLOURS["sdr"], "tv"):
+    source_range = TRANSFERS.get(transfer, "sdr")
+    profile = tuple(video.get(tag) for tag in ("color_primaries", "color_transfer",
+                                               "color_space", "color_range"))
+    if profile != (*COLOURS[source_range], "tv"):
+        if source_range == "sdr":
             raise MediaError(f"{path} needs an SDR master tagged as limited-range BT.709 "
                              "for primaries, transfer and matrix")
+        raise MediaError(f"{path} needs an HDR master tagged as limited-range BT.2020 "
+                         "with a non-constant-luminance matrix and PQ or HLG transfer")
     return ladder.Master(
         path=str(path), width=width, height=height, fps=fps, seconds=seconds,
-        range=TRANSFERS.get(transfer, "sdr"), dolby_vision=dolby_vision,
+        range=source_range, dolby_vision=dolby_vision,
         audio=any(s.get("codec_type") == "audio" for s in data["streams"]))
 
 

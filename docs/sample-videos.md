@@ -42,6 +42,8 @@ Each master is ProRes 422 HQ in 10 bits.
 
 Film in the phone's HDR mode (HLG, with Dolby Vision 8.4 on an iPhone), not in a log profile. The builder rejects a
 BT.2020 master that has no PQ or HLG transfer, because it cannot know how to grade it.
+For HDR, supply a limited-range master tagged with BT.2020 primaries, a BT.2020 non-constant-luminance matrix, and
+either PQ or HLG transfer.
 For SDR, supply a limited-range master tagged with BT.709 primaries, transfer, and matrix. Convert footage in other
 SDR profiles to this profile before building.
 

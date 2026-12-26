@@ -37,7 +37,9 @@ class ProbeTest(unittest.TestCase):
         side = [{"side_data_type": "DOVI configuration record", "dv_profile": 8,
                  "dv_bl_signal_compatibility_id": 4},
                 {"side_data_type": "Display Matrix", "rotation": -90}]
-        master = encode.parse_probe("m.mov", probe_data(color_transfer="arib-std-b67",
+        master = encode.parse_probe("m.mov", probe_data(color_primaries="bt2020",
+                                                        color_transfer="arib-std-b67",
+                                                        color_space="bt2020nc", color_range="tv",
                                                         side_data_list=side))
         self.assertEqual((master.width, master.height, master.range), (2160, 3840, "hlg"))
         self.assertTrue(master.dolby_vision and master.audio)
@@ -64,6 +66,17 @@ class ProbeTest(unittest.TestCase):
             with self.subTest(change=change):
                 with self.assertRaisesRegex(encode.MediaError, "limited-range BT.709"):
                     encode.parse_probe("m.mov", probe_data(**(tags | change)))
+
+    def test_requires_limited_range_bt2020_hdr(self):
+        for transfer, source_range in (("smpte2084", "pq"), ("arib-std-b67", "hlg")):
+            tags = dict(color_primaries="bt2020", color_transfer=transfer,
+                        color_space="bt2020nc", color_range="tv")
+            self.assertEqual(encode.parse_probe("m.mov", probe_data(**tags)).range, source_range)
+            for change in (dict(color_primaries="smpte432"), dict(color_space="bt2020c"),
+                           dict(color_range="pc"), dict(color_range=None)):
+                with self.subTest(transfer=transfer, change=change):
+                    with self.assertRaisesRegex(encode.MediaError, "limited-range BT.2020"):
+                        encode.parse_probe("m.mov", probe_data(**(tags | change)))
 
 
 class CommandTest(unittest.TestCase):
@@ -139,7 +152,7 @@ class BuildTest(unittest.TestCase):
                 ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
                  "testsrc2=size=128x72:rate=60:duration=2.5", "-f", "lavfi", "-i",
                  "sine=sample_rate=48000:duration=2.5", "-c:v", "prores_ks", "-vf",
-                 "setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc",
+                 "setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc:range=tv",
                  "-c:a", "pcm_s16le", "-metadata", "location=+37.8199-122.4783/",
                  str(master)], check=True)
             arguments = ["build", "--clip", "golden-gate", "--master", str(master), "--out",

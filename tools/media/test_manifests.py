@@ -108,7 +108,8 @@ class ManifestTest(unittest.TestCase):
         names = {"d": "urn:mpeg:dash:schema:mpd:2011"}
         root = ElementTree.fromstring(text)
         sets = root.findall("d:Period/d:AdaptationSet", names)
-        self.assertEqual([item.get("id") for item in sets], ["hevc-pq", "av1-sdr", "audio"])
+        self.assertEqual([item.get("id") for item in sets], ["1", "2", "3"])
+        self.assertEqual([item.get("contentType") for item in sets], ["video", "video", "audio"])
         self.assertNotIn("EssentialProperty", text)
         transfer = [item.get("value") for item in sets[0].findall("d:SupplementalProperty", names)]
         self.assertEqual(transfer, ["9", "16", "9"])
@@ -129,7 +130,7 @@ class ManifestTest(unittest.TestCase):
         text = manifests.dash_mpd([slower, faster, aligned], [])
         names = {"d": "urn:mpeg:dash:schema:mpd:2011"}
         sets = ElementTree.fromstring(text).findall("d:Period/d:AdaptationSet", names)
-        self.assertEqual([item.get("id") for item in sets], ["hevc-pq", "hevc-pq-2"])
+        self.assertEqual([item.get("id") for item in sets], ["1", "2"])
         expected_groups = [((slower, aligned), "180180"), ((faster,), "180000")]
         for item, (expected, ticks) in zip(sets, expected_groups):
             self.assertEqual(item.get("segmentAlignment"), "true")
