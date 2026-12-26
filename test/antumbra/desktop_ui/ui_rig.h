@@ -15,6 +15,7 @@
 #include "lux/desktop_ui/desktop_ui.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/video/color_conversion.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/sdl_session.h"
 #include "penumbra/desktop/video/video_geometry.h"
@@ -37,6 +38,8 @@ inline umbra::ui::UiConfig DefaultThemeConfig() {
 
 struct RigOptions {
   float density = 1.0F;
+  penumbra::desktop::OverlayGamut display_gamut =
+      penumbra::desktop::OverlayGamut::kSrgb;
   DesktopUiOptions ui;
   umbra::ui::UiConfig config = DefaultThemeConfig();
 };
@@ -118,6 +121,7 @@ class UiGpuTest : public ::testing::TestWithParam<
     presenter_options.logical_size = penumbra::desktop::PixelSize{
         .width = kLogicalWidth, .height = kLogicalHeight};
     presenter_options.pixel_density = options.density;
+    presenter_options.display_gamut = options.display_gamut;
     umbra::ui::UiConfig config = options.config;
     if (config.theme_layout == nullptr) {
       config.theme_layout = DefaultTheme().layout;

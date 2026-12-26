@@ -11,6 +11,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "umbra/ads/vast_macros.h"
@@ -129,6 +130,28 @@ TEST(VastParserTest, ParsesInlineMediaTrackingVerificationAndExtensions) {
   ASSERT_EQ(ad.extensions_xml.size(), 1);
   EXPECT_EQ(ad.extensions_xml[0],
             "<Extension type=\"sample\"><Value>raw</Value></Extension>");
+}
+
+TEST(VastParserTest, KeepsEveryUniversalAdIdOfEveryCreative) {
+  auto result = ParseVast(
+      "<VAST version=\"4.2\"><Ad id=\"a\"><InLine><Creatives><Creative>"
+      "<UniversalAdId idRegistry=\"first\">one</UniversalAdId>"
+      "<UniversalAdId idRegistry=\"second\">two</UniversalAdId>"
+      "<UniversalAdId idValue=\"three\"/></Creative><Creative>"
+      "<UniversalAdId idRegistry=\"third\">four</UniversalAdId>"
+      "</Creative></Creatives></InLine></Ad></VAST>");
+
+  ASSERT_TRUE(result.ok()) << result.status();
+  ASSERT_EQ(result->ads.size(), 1);
+  std::vector<std::pair<std::string, std::string>> ids;
+  for (const VastUniversalAdId& id : result->ads.front().universal_ad_ids) {
+    ids.emplace_back(id.id, id.registry);
+  }
+  EXPECT_EQ(ids, (std::vector<std::pair<std::string, std::string>>{
+                     {"one", "first"},
+                     {"two", "second"},
+                     {"three", "unknown"},
+                     {"four", "third"}}));
 }
 
 TEST(VastParserTest, IabAndImaStyleFixtureMatchesModelAndTracking) {

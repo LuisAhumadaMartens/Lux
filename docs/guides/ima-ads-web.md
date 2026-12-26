@@ -4,8 +4,8 @@
 IMA requests the ad tag, plays the ads in its own element, fires its own tracking beacons and reports back with events.
 `LuxImaAds` wraps that SDK, keeps the content playhead and the break hand-over in step with it, and turns IMA's events
 into the vocabulary of Umbra's `ProviderLifecycle` ([ADR-0043](../adr/0043-normalise-ads-in-one-ad-manager-with-capability-negotiating-providers.md)).
-This module is part of [#173](https://github.com/LuisAhumadaMartens/lux/issues/173) and
-[#174](https://github.com/LuisAhumadaMartens/lux/issues/174). `attachImaAds` creates the provider for a player once the
+This module is part of [#173](https://github.com/LuisAhumadaMartens/Lux/issues/173) and
+[#174](https://github.com/LuisAhumadaMartens/Lux/issues/174). `attachImaAds` creates the provider for a player once the
 engine has committed to MSE, and `bridgeImaAds` keeps the player's client-side break model in step with it.
 
 ## Attaching to a player
@@ -357,7 +357,7 @@ LUX_TEST_WASM_BINDINGS=1 LUX_BROWSER=chromium node --test scripts/ad-matrix.brow
 
 The iPhone profile is emulation, not evidence about an iPhone. With `ads.ima.custom_playback.enabled` on, IMA raises
 `Illegal constructor` inside its own script there and the content element keeps playing during the break, so that path
-has no passing evidence yet ([#174](https://github.com/LuisAhumadaMartens/lux/issues/174)).
+has no passing evidence yet ([#174](https://github.com/LuisAhumadaMartens/Lux/issues/174)).
 
 Chrome and Edge send a click to IMA's frame past an overlay that paints nothing, so for an invisible overlay the
 layering probe, not the click, is what fails the run.
@@ -377,7 +377,7 @@ the MSE source after IMA has used the content element matters only with `ads.ima
 not covered. The matrix samples hit tests and reads the access mode in Playwright builds, Chrome and Edge against
 fixture tags, and the run against Google's live sample tag only skips one pre-roll. The sample-tag clicks in mobile
 emulation and the check that the access mode reaches a live request URL need hosted browser runs against IMA itself
-([#175](https://github.com/LuisAhumadaMartens/lux/issues/175)).
+([#175](https://github.com/LuisAhumadaMartens/Lux/issues/175)).
 
 Both iPhone custom-playback modes need a physical device, because emulation has neither Safari's element behaviour nor
 its safe areas. Run this checklist for an iPhone in Safari with `ads.ima.custom_playback.enabled` off and then on:
