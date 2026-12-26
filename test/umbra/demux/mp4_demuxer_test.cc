@@ -299,9 +299,8 @@ TEST_P(Mp4DemuxerRotationTest, ReportsTheRotationOfTheTrackMatrix) {
   const auto& info =
       std::get<penumbra::VideoInfo>(parsed.output.streams.front().format);
   EXPECT_EQ(info.rotation, GetParam().rotation);
-  TrackSpec upright = AvcTrack(kVideoId, 1);
   ProgressiveSpec upright_spec;
-  upright_spec.tracks = {upright};
+  upright_spec.tracks = {AvcTrack(kVideoId, 1)};
   const Parsed reference(BuildProgressive(upright_spec), 17);
   ASSERT_EQ(reference.output.streams.size(), 1U);
   const auto& unrotated =

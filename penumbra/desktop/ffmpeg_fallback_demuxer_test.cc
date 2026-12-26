@@ -19,7 +19,6 @@
 #include <string_view>
 #include <thread>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "absl/status/status.h"
@@ -563,30 +562,28 @@ std::vector<uint8_t> WithTrackMatrix(std::vector<uint8_t> bytes,
   return bytes;
 }
 
+void ExpectRotation(const std::array<int32_t, 4>& terms,
+                    VideoRotation rotation) {
+  SCOPED_TRACE(VideoRotationDegrees(rotation));
+  auto opened = Open(std::make_shared<MemorySource>(
+      WithTrackMatrix(Fixture("mpeg4_part2.mp4"), terms)));
+  ASSERT_NE(opened.demuxer, nullptr);
+  const StreamInfo* video = Find(opened.info, StreamType::kVideo);
+  ASSERT_NE(video, nullptr);
+  const auto& info = std::get<VideoInfo>(video->format);
+  EXPECT_EQ(info.rotation, rotation);
+  EXPECT_EQ(info.display_width, 96);
+  EXPECT_EQ(info.display_height, 64);
+  StopAndJoin(*opened.demuxer);
+}
+
 TEST(FfmpegFallbackOpenTest, ReportsTheRotationOfTheDisplayMatrix) {
   constexpr int32_t kOne = 0x00010000;
-  struct Case {
-    std::array<int32_t, 4> terms;
-    VideoRotation rotation;
-  };
-  for (const Case& test :
-       {Case{.terms = {kOne, 0, 0, kOne}, .rotation = VideoRotation::kNone},
-        Case{.terms = {0, kOne, -kOne, 0}, .rotation = VideoRotation::k90},
-        Case{.terms = {-kOne, 0, 0, -kOne}, .rotation = VideoRotation::k180},
-        Case{.terms = {0, -kOne, kOne, 0}, .rotation = VideoRotation::k270},
-        Case{.terms = {-kOne, 0, 0, kOne}, .rotation = VideoRotation::kNone}}) {
-    SCOPED_TRACE(VideoRotationDegrees(test.rotation));
-    auto opened = Open(std::make_shared<MemorySource>(
-        WithTrackMatrix(Fixture("mpeg4_part2.mp4"), test.terms)));
-    ASSERT_NE(opened.demuxer, nullptr);
-    const StreamInfo* video = Find(opened.info, StreamType::kVideo);
-    ASSERT_NE(video, nullptr);
-    const auto& info = std::get<VideoInfo>(video->format);
-    EXPECT_EQ(info.rotation, test.rotation);
-    EXPECT_EQ(info.display_width, 96);
-    EXPECT_EQ(info.display_height, 64);
-    StopAndJoin(*opened.demuxer);
-  }
+  ExpectRotation({kOne, 0, 0, kOne}, VideoRotation::kNone);
+  ExpectRotation({0, kOne, -kOne, 0}, VideoRotation::k90);
+  ExpectRotation({-kOne, 0, 0, -kOne}, VideoRotation::k180);
+  ExpectRotation({0, -kOne, kOne, 0}, VideoRotation::k270);
+  ExpectRotation({-kOne, 0, 0, kOne}, VideoRotation::kNone);
 }
 
 TEST(FfmpegFallbackOpenTest, RejectsBytesThatAreNotAContainer) {
