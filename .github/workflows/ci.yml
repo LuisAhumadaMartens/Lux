@@ -1518,6 +1518,8 @@ jobs:
           fi
       - name: Play FFmpeg multicast MPEG-TS
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.id != 'linux-clang'
+        env:
+          LUX_RUN_FFMPEG_MULTICAST: "1"
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             sudo ip route add 239.255.42.0/24 dev lo src 127.0.0.1

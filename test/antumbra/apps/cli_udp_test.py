@@ -1,4 +1,5 @@
 import json
+import os
 import pathlib
 import shutil
 import socket
@@ -339,6 +340,9 @@ def routed_address(destination):
 
 
 def play_ffmpeg_multicast(executable, source):
+    if os.environ.get("LUX_RUN_FFMPEG_MULTICAST") != "1":
+        print("skipped: LUX_RUN_FFMPEG_MULTICAST is disabled")
+        return SKIPPED
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
         print("skipped: ffmpeg is not on the path")
@@ -348,17 +352,18 @@ def play_ffmpeg_multicast(executable, source):
         port = free_port()
         log = root / "multicast.jsonl"
         interface = routed_address((MULTICAST_GROUP, port))
+        ffmpeg_log = root / "ffmpeg.log"
         sending = FfmpegSender(
             ffmpeg, source, f"udp://{MULTICAST_GROUP}:{port}?pkt_size=1316&ttl=0",
-            root / "ffmpeg.log")
+            ffmpeg_log)
         try:
             output = play(executable,
                           f"udp://@{MULTICAST_GROUP}:{port}?interface={interface}",
                           sending.send, log, played_past_the_clip)
         finally:
             sending.close()
-        errors = (root / "ffmpeg.log").read_text(errors="replace")
-        output = f"{output}\nffmpeg: {errors}"
+        if ffmpeg_log.exists():
+            output = f"{output}\nffmpeg: {ffmpeg_log.read_text(errors='replace')}"
         check("ffmpeg multicast", log, output)
         played = played_us(read_records(log))
         if played < FFMPEG_PLAYED_US:
