@@ -77,6 +77,9 @@ assignment it starts the removals only when the element dispatches `seeking`
 ([ADR-0081](../adr/0081-empty-the-buffers-of-a-seek-ahead-only-after-the-element-announces-the-seek.md)). Until a snapshot from that epoch is within `gap_tolerance` of the requested position or reaches
 a position the player set itself, the player reports the requested position and uses snapshots only for frame
 counters. For a target beyond a known duration, the player also accepts an `ended` snapshot near that duration.
+The requested position stays in force while the element is still seeking or has no metadata, even when it already
+reports that position, because it can still fall back from it. A snapshot that fell back is ignored. After the element
+has reported the target while seeking, a later position past it is accepted, since playback may have moved on.
 A flush keeps the element's position and accepts snapshots from its new epoch immediately.
 
 The player reports `kReady` once every track has settled a media append (or has no more input), the element is not

@@ -99,8 +99,8 @@ export function createMediaOutputs(module, api = globalThis) {
     isTypeSupported(id, mimeType) {
       return mediaSourceSupports(api, output(id).mediaSource, mimeType);
     },
-    supportsChangeType() {
-      return sourceBufferSupportsChangeType(api);
+    supportsChangeType(id) {
+      return sourceBufferSupportsChangeType(api, output(id).mediaSource);
     },
     preferredOutputPath(id) {
       return output(id).preferredOutputPath;

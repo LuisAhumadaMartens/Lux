@@ -43,6 +43,7 @@ const minimumRate = 0.0625;
 const maximumRate = 16;
 const infinitePosition = Number.POSITIVE_INFINITY;
 const bufferedMarginSeconds = 0.5;
+const maximumSeekRetries = 4;
 const mediaSourcePreferences = new Set(["auto", "always", "never"]);
 
 export function selectMediaSourceClass(api, preference) {
@@ -79,8 +80,10 @@ export function mediaSourceSupports(api, preference, mimeType) {
   return selected !== null && acceptedSpelling(selected.constructor, mimeType) !== undefined;
 }
 
-export function sourceBufferSupportsChangeType(api) {
-  return typeof api.SourceBuffer?.prototype?.changeType === "function";
+export function sourceBufferSupportsChangeType(api, preference) {
+  const managed = selectMediaSourceClass(api, preference)?.managed;
+  const buffer = managed ? api.ManagedSourceBuffer ?? api.SourceBuffer : api.SourceBuffer;
+  return typeof buffer?.prototype?.changeType === "function";
 }
 
 function rangesOf(buffer) {
@@ -125,6 +128,7 @@ export class MediaSourceController {
   #epoch = 0;
   #reset = null;
   #pendingSeek = null;
+  #seekRetries = 0;
   #seekAnnounced = null;
   #timestampOffset = 0;
   #timer = null;
@@ -174,7 +178,7 @@ export class MediaSourceController {
   }
 
   supportsChangeType() {
-    return sourceBufferSupportsChangeType(this.#api);
+    return sourceBufferSupportsChangeType(this.#api, this.#options.mediaSource);
   }
 
   open({ epoch, buffers, timestampOffset }) {
@@ -699,6 +703,7 @@ export class MediaSourceController {
       if (reset.position != null && !moved) {
         this.#element.currentTime = reset.position;
         this.#pendingSeek = reset.position;
+        this.#seekRetries = 0;
       }
     } catch (error) {
       if (this.#isCurrentReset(reset)) {
@@ -734,10 +739,15 @@ export class MediaSourceController {
   #retrySeek() {
     const target = this.#pendingSeek;
     const element = this.#element;
-    if (this.#closed || target === null || element.seeking) return;
-    if (this.#seekableAt(target)) {
-      this.setCurrentTime(target);
+    if (this.#closed || target === null || element.seeking || element.currentTime === target) return;
+    if (!this.#seekableAt(target)) return;
+    if (this.#seekRetries === maximumSeekRetries) {
+      this.#pendingSeek = null;
+      return;
     }
+    this.#seekRetries++;
+    element.currentTime = target;
+    this.#scheduleSnapshot();
   }
 
   #settleTimeline() {
@@ -887,8 +897,8 @@ export class MediaSourceController {
     const readyState = Math.min(4, Math.max(0, element.readyState | 0));
     const seeking = element.seeking === true;
     const ended = element.ended === true;
-    if (this.#pendingSeek !== null &&
-        Math.abs(element.currentTime - this.#pendingSeek) < 0.000001) {
+    if (this.#pendingSeek !== null && readyState >= 1 && !seeking &&
+        Math.abs(element.currentTime - this.#pendingSeek) <= bufferedMarginSeconds) {
       this.#pendingSeek = null;
     }
     const advancing = !element.paused && !seeking && !ended

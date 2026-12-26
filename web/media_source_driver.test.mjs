@@ -1248,6 +1248,79 @@ test("a seek the element clamped is assigned again when it reports seeked", asyn
   assert.equal(position, 5);
 });
 
+test("an iPhone reports changeType on ManagedSourceBuffer, its only source buffer", () => {
+  const environment = makeEnvironment({ managed: true, standard: false });
+  delete environment.api.SourceBuffer;
+  assert.equal(environment.controller.supportsChangeType(), false);
+  environment.api.ManagedSourceBuffer = class { changeType() {} };
+  assert.equal(environment.controller.supportsChangeType(), true);
+  environment.api.ManagedSourceBuffer = class {};
+  assert.equal(environment.controller.supportsChangeType(), false);
+});
+
+test("a managed source without its own buffer class falls back to SourceBuffer", () => {
+  const environment = makeEnvironment({ managed: true, standard: false });
+  assert.equal(environment.controller.supportsChangeType(), true);
+});
+
+const startPositionElement = (environment) => {
+  const element = environment.element;
+  const assignments = [];
+  let current = 0;
+  Object.defineProperty(element, "seekable", {
+    get: () => ({
+      length: element.readyState >= 1 ? 1 : 0,
+      start: () => 0,
+      end: () => 100,
+    }),
+  });
+  Object.defineProperty(element, "currentTime", {
+    get: () => current,
+    set: (value) => {
+      current = value;
+      assignments.push(value);
+      element.seeking = element.readyState >= 1;
+    },
+  });
+  const fire = (name, state) => {
+    Object.assign(element, state);
+    if (state.position !== undefined) current = state.position;
+    element.dispatchEvent(new Event(name));
+  };
+  return { assignments, fire };
+};
+
+test("a start position the element drops after loading metadata is assigned again", async () => {
+  const environment = makeEnvironment({ managed: true, standard: false });
+  const source = opened(environment);
+  const element = environment.element;
+  const { assignments, fire } = startPositionElement(environment);
+  environment.controller.reset(2, 50);
+  await tick();
+  assert.deepEqual(assignments, [50]);
+  fire("loadedmetadata", { readyState: 1, seeking: true });
+  fire("seeking", {});
+  fire("seeked", { seeking: false, position: 0 });
+  assert.deepEqual(assignments, [50, 50]);
+  assert.equal(element.seeking, true);
+  fire("seeked", { seeking: false });
+  await settleAll(source);
+  fire("seeked", { position: 0 });
+  assert.deepEqual(assignments, [50, 50]);
+});
+
+test("a start position the element never takes is retried a bounded number of times", async () => {
+  const environment = makeEnvironment({ managed: true, standard: false });
+  opened(environment);
+  const { assignments, fire } = startPositionElement(environment);
+  environment.controller.reset(2, 50);
+  await tick();
+  for (let attempt = 0; attempt < 8; attempt++) {
+    fire("seeked", { readyState: 1, seeking: false, position: 0 });
+  }
+  assert.deepEqual(assignments, [50, 50, 50, 50, 50]);
+});
+
 const seekingElement = (environment, {
   position = 69, seekable = [[0, 100]], starts = true, announces = true,
 } = {}) => {

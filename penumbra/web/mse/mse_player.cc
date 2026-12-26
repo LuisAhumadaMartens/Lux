@@ -503,16 +503,30 @@ class Core final : public MediaSourceClient,
 
   bool AdmitPosition(const ElementSnapshot& snapshot) {
     const MediaTime position = snapshot.current_time;
+    const bool settled =
+        !snapshot.seeking &&
+        snapshot.ready_state != ElementReadyState::kHaveNothing;
     const bool clamped_to_end =
         snapshot.ended && duration_.is_finite() && seek_target_ > duration_ &&
         position >= duration_ - options_.gap_tolerance &&
         position <= duration_ + options_.gap_tolerance;
-    if (seek_target_.is_finite() && position != nudged_to_ && !clamped_to_end &&
-        (position < seek_target_ - options_.gap_tolerance ||
-         position > seek_target_ + options_.gap_tolerance)) {
+    if (!seek_target_.is_finite()) {
+      return true;
+    }
+    const bool near_target =
+        position >= seek_target_ - options_.gap_tolerance &&
+        position <= seek_target_ + options_.gap_tolerance;
+    const bool played_past =
+        seek_reached_ && settled && position > seek_target_;
+    if (position != nudged_to_ && !clamped_to_end && !near_target &&
+        !played_past) {
       return false;
     }
-    seek_target_ = MediaTime::Unknown();
+    if (settled) {
+      seek_target_ = MediaTime::Unknown();
+    } else {
+      seek_reached_ = seek_reached_ || near_target;
+    }
     return true;
   }
 
@@ -1040,6 +1054,7 @@ class Core final : public MediaSourceClient,
     ticket_ = ticket;
     initial_generation_ = false;
     seek_target_ = MediaTime::Unknown();
+    seek_reached_ = false;
     anchor_media_ = position;
     anchor_at_ = now_();
     anchor_running_ = false;
@@ -1125,6 +1140,7 @@ class Core final : public MediaSourceClient,
   std::optional<ElementSnapshot> snapshot_;
   MediaTime duration_ = MediaTime::Unknown();
   MediaTime seek_target_ = MediaTime::Unknown();
+  bool seek_reached_ = false;
   bool initial_generation_ = true;
   Presentation presentation_ = Presentation::kPending;
   MediaTime anchor_media_ = MediaTime::Zero();

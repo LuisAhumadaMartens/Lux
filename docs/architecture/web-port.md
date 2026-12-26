@@ -59,7 +59,9 @@ as WebKit does, it asks about `Opus`, the name of the MP4 sample entry, and give
 accepted.
 
 `CanChangeType` follows the current player. On MSE, it is true for an identical type, and otherwise needs
-`SourceBuffer.prototype.changeType` and support for the new type. On WebCodecs, it checks support for the new codec.
+`changeType` on the source buffer class and support for the new type. The class is `SourceBuffer` with `MediaSource`,
+and `ManagedSourceBuffer` with `ManagedMediaSource`; an iPhone has only the latter. On WebCodecs, it checks support for
+the new codec.
 
 ## Media source selection
 
@@ -88,7 +90,10 @@ One `MediaSourceController` serves one engine player.
 - **Reset.** A seek or flush aborts an updating buffer, disposes the queue, creates a new one, and queues a removal of
   the whole buffer. It sets the element time when every removal has settled, and not before, because a browser that
   seeks into media that is still buffered completes the seek against it and then loses that media to the removal.
-  Completions of the old epoch are dropped, and so is the element time of a reset that a newer one replaced.
+  Completions of the old epoch are dropped, and so is the element time of a reset that a newer one replaced. A
+  position set after the removals stays pending until the element has metadata, is not seeking and stands within half
+  a second of it. Until then a `seeked` event or a settled operation assigns it again, at most four times. iPhone
+  Safari needs this: it reports a position set before metadata as its own, then starts from zero.
 - **Duration.** A timeline is applied while every queue is idle, after removing any media beyond a shorter duration.
   Some browsers, Chrome 133 on Android among them, still start an asynchronous removal when the duration shortens,
   including from unknown to a finite value. That update is not one the queue began, so each queue waits for it before it
@@ -244,6 +249,9 @@ posts.
   recorded through two seeks and judged by the evidence checker, and `WEBGL_lose_context` loses and restores the
   canvas context while drawing stops and resumes without a reload. In each run with video, the open frames of the
   `FrameOutput` are sampled at every animation frame and never exceed 12.
+- `mse-playback.safari.test.mjs` also plays a DASH stream whose two renditions have different H.264 levels
+  (`test/fixtures/web/dash_levels`, regenerated with its `generate.sh`). It enlarges the element so that the higher
+  rendition is wanted, seeks, and checks that playback continues at that rendition without a new source buffer.
 - `node tools/site/scripts/mse-playback.browser.test.mjs` plays a VP9 and Opus WebM file and an AV1 MP4 file through
   the WebAssembly engine and a real `<video>` in headless Chromium, seeks, and waits for the end. A stamped clip is
   also recorded with the [browser evidence producer](playback-evidence.md#the-browser-producer) through two seeks and
