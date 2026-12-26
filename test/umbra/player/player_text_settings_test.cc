@@ -5,8 +5,8 @@
 #include "gtest/gtest.h"
 #include "player_fixture.h"
 #include "umbra/player/player.h"
+#include "umbra/player/source_router.h"
 #include "umbra/player/text_track.h"
-#include "umbra/player/text_track_routing.h"
 
 namespace umbra::player {
 namespace {
