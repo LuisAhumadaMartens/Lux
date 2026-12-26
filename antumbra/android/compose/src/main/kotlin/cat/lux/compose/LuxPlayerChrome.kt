@@ -86,7 +86,11 @@ public fun LuxPlayerChrome(
     tokens: Tokens? = null,
 ) {
     val modes = state.modes.value
-    val style = remember(tokens, modes.layout) { LuxStyle(tokens ?: luxTokens(modes.layout)) }
+    val themeTokens = if (tokens == null) state.themeTokens.value else null
+    val style =
+        remember(tokens, themeTokens, modes.layout) {
+            LuxStyle(tokens ?: luxTokens(modes.layout), themeTokens)
+        }
     val resources = LocalResources.current
     val configuration = LocalConfiguration.current
     val strings = remember(resources, configuration) { LuxStrings(resources) }

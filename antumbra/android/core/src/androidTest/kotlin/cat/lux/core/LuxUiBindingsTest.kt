@@ -50,6 +50,25 @@ class LuxUiBindingsTest {
     }
 
     @Test
+    fun theResolvedThemeTokensCrossTheBoundary() {
+        onMain {
+            LuxPlayer(headless = true).use { player ->
+                LuxUi(player).use { ui ->
+                    val tokens = requireNotNull(ui.themeTokens.value)
+                    assertEquals(LuxUiGamut.Srgb, tokens.colors.getValue("color.surface.scrim").space)
+                    assertTrue(tokens.numbers.getValue("target.minimum") >= MINIMUM_TARGET)
+
+                    ui.reportGamut(LuxUiGamut.DisplayP3)
+
+                    val wide = requireNotNull(ui.themeTokens.value)
+                    assertEquals(LuxUiGamut.DisplayP3, wide.colors.getValue("color.surface.scrim").space)
+                    assertTrue(wide.version > tokens.version)
+                }
+            }
+        }
+    }
+
+    @Test
     fun customControlsAndHostEffectsCrossTheBoundary() {
         onMain {
             LuxPlayer(headless = true).use { player ->
@@ -140,5 +159,9 @@ class LuxUiBindingsTest {
             second.close()
             assertArrayEquals(before, LuxNative.diagnostics())
         }
+    }
+
+    private companion object {
+        const val MINIMUM_TARGET = 44.0
     }
 }

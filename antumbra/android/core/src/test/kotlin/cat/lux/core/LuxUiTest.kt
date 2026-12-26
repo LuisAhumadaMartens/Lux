@@ -20,9 +20,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+private const val THEME_TOKENS_CHANGED = 1 shl 7
 
 private class FakeEffect(val longs: LongArray, val text: String)
 
@@ -34,6 +37,8 @@ private class FakeUiBindings : LuxUiBindings {
     var phase = "idle"
     var videoFillMode = "solid"
     var videoFillColor = ""
+    var themePalette = "srgb"
+    var themeVersion = 1
     var time = 5_000_000L
     var destroyed = 0
     var failingSection = -1
@@ -133,6 +138,15 @@ private class FakeUiBindings : LuxUiBindings {
                     """"window_us":[0,9000000],"buffered_us":[],"ad_markers":[],"scrub":null}"""
             3 -> """{"version":1,"target":null,"restore":"play_pause","edges":[]}"""
             4 -> """{"version":1,"queue":[]}"""
+            7 ->
+                """{"version":$themeVersion,"schema":1,"palette":"$themePalette","tokens":{""" +
+                    """"color.surface.scrim":{"type":"color","value":""" +
+                    """{"space":"$themePalette","red":0.1,"green":0.2,"blue":0.3,"alpha":0.5}},""" +
+                    """"elevation.panel":{"type":"shadow","value":[]},""" +
+                    """"motion.duration.short":{"type":"duration","value":120},""" +
+                    """"target.minimum":{"type":"dimension","value":48},""" +
+                    """"typography.font_family.ui":{"type":"fontFamily","value":["system"]},""" +
+                    """"typography.font_weight.bold":{"type":"fontWeight","value":700}}}"""
             else ->
                 """{"version":1,"phase":"$phase","spinner":false,"error":null,"chrome_visible":true,""" +
                     """"ad":{"active":false,"owner":"ui","skip":"not_skippable","phase":"loading",""" +
@@ -189,6 +203,40 @@ class LuxUiTest {
         assertEquals("play_pause", ui.focus.value.restore)
         assertTrue(ui.modes.value.rightToLeft)
         assertTrue(ui.modes.value.controlBarRightToLeft)
+    }
+
+    @Test
+    fun themeTokensDecodeByNameAndFollowThePalette() {
+        bindings.changed = bindings.changed or THEME_TOKENS_CHANGED
+        val ui = ui()
+
+        val first = requireNotNull(ui.themeTokens.value)
+        assertEquals(1L, first.version)
+        assertEquals(setOf("color.surface.scrim"), first.colors.keys)
+        val scrim = first.colors.getValue("color.surface.scrim")
+        assertEquals(LuxUiGamut.Srgb, scrim.space)
+        assertEquals(listOf(0.1, 0.2, 0.3, 0.5), listOf(scrim.red, scrim.green, scrim.blue, scrim.alpha))
+        assertEquals(
+            mapOf("motion.duration.short" to 120.0, "target.minimum" to 48.0, "typography.font_weight.bold" to 700.0),
+            first.numbers,
+        )
+
+        bindings.themePalette = "display-p3"
+        bindings.themeVersion = 2
+        bindings.changed = THEME_TOKENS_CHANGED
+        ui.reportGamut(LuxUiGamut.DisplayP3)
+
+        val second = requireNotNull(ui.themeTokens.value)
+        assertEquals(2L, second.version)
+        assertEquals(LuxUiGamut.DisplayP3, second.colors.getValue("color.surface.scrim").space)
+    }
+
+    @Test
+    fun aFrameWithoutThemeTokensReadsNone() {
+        val ui = ui()
+
+        assertNull(ui.themeTokens.value)
+        assertFalse(LuxUiSection.ThemeTokens.value.toInt() in bindings.reads)
     }
 
     @Test

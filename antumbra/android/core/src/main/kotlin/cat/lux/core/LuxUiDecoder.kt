@@ -1,5 +1,6 @@
 package cat.lux.core
 
+import cat.lux.LuxUiGamut
 import cat.lux.LuxUiLayout
 import cat.lux.LuxUiPresentation
 import cat.lux.LuxUiSlot
@@ -152,6 +153,37 @@ internal object LuxUiDecoder {
             style = marker.named("style", LuxUiMarkerStyle.entries) { it.wireName },
             played = marker.flag("played"),
         )
+
+    fun themeTokens(json: Any?): LuxUiThemeTokens {
+        val section = json.members()
+        val colors = LinkedHashMap<String, LuxUiThemeColor>()
+        val numbers = LinkedHashMap<String, Double>()
+        for ((name, entry) in section.getValue("tokens").members()) {
+            val token = entry.members()
+            when (token.text("type")) {
+                "color" -> colors[name] = themeColor(token.getValue("value").members())
+                "dimension", "duration", "number", "fontWeight" -> numbers[name] = token.number("value")
+            }
+        }
+        return LuxUiThemeTokens(section.long("version"), colors, numbers)
+    }
+
+    private fun themeColor(color: Map<String, Any?>): LuxUiThemeColor =
+        LuxUiThemeColor(
+            space = gamut(color.text("space")),
+            red = color.number("red"),
+            green = color.number("green"),
+            blue = color.number("blue"),
+            alpha = color.number("alpha"),
+        )
+
+    private fun gamut(name: String): LuxUiGamut =
+        when (name) {
+            "srgb" -> LuxUiGamut.Srgb
+            "display-p3" -> LuxUiGamut.DisplayP3
+            "rec2020" -> LuxUiGamut.Rec2020
+            else -> throw IllegalArgumentException("Unknown colour space $name")
+        }
 
     private fun ad(ad: Map<String, Any?>): LuxUiAd =
         LuxUiAd(

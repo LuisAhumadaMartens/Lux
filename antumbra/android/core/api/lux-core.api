@@ -1811,6 +1811,7 @@ public final class cat/lux/core/LuxUi : java/lang/AutoCloseable {
 	public final fun getMenu ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getModes ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getSeekBar ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getThemeTokens ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun isClosed ()Z
 	public final fun notifyPresentation (Lcat/lux/LuxUiPresentation;)V
 	public final fun nowUs ()J
@@ -2362,6 +2363,22 @@ public final class cat/lux/core/LuxUiSpan {
 	public final fun getStartUs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class cat/lux/core/LuxUiThemeColor {
+	public fun <init> (Lcat/lux/LuxUiGamut;DDDD)V
+	public final fun getAlpha ()D
+	public final fun getBlue ()D
+	public final fun getGreen ()D
+	public final fun getRed ()D
+	public final fun getSpace ()Lcat/lux/LuxUiGamut;
+}
+
+public final class cat/lux/core/LuxUiThemeTokens {
+	public fun <init> (JLjava/util/Map;Ljava/util/Map;)V
+	public final fun getColors ()Ljava/util/Map;
+	public final fun getNumbers ()Ljava/util/Map;
+	public final fun getVersion ()J
 }
 
 public final class cat/lux/core/LuxUiText {

@@ -31,6 +31,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import cat.lux.LuxUiGamut
 import cat.lux.LuxUiIntent
 import cat.lux.LuxUiLayout
 import cat.lux.core.LuxUiControls
@@ -39,9 +40,12 @@ import cat.lux.core.LuxUiError
 import cat.lux.core.LuxUiMenu
 import cat.lux.core.LuxUiMenuNode
 import cat.lux.core.LuxUiMenuNodeKind
+import cat.lux.core.LuxUiThemeColor
+import cat.lux.core.LuxUiThemeTokens
 import cat.lux.designtokens.ColorSpace
 import cat.lux.designtokens.Overrides
 import cat.lux.designtokens.Rgb
+import cat.lux.designtokens.ThemeTokenId
 import cat.lux.designtokens.Tokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -311,6 +315,46 @@ class LuxPlayerChromeTest {
         assertEquals(1f, sample.red, 0.02f)
         assertEquals(0f, sample.green, 0.02f)
         assertEquals(1f, sample.blue, 0.02f)
+    }
+
+    @Test
+    fun aThemeThatArrivesResizesTheControls() {
+        val fixture = LuxChromeFixture()
+        show(fixture)
+
+        compose.runOnIdle {
+            fixture.themeTokens.value =
+                LuxUiThemeTokens(1, emptyMap(), mapOf(ThemeTokenId.TargetMinimum.id to 64.0))
+        }
+
+        compose.onNodeWithTag("play_pause").assertWidthIsEqualTo(64.dp).assertHeightIsEqualTo(64.dp)
+    }
+
+    @Test
+    fun theApplicationsTokensTakePriorityOverTheTheme() {
+        val fixture = LuxChromeFixture()
+        fixture.themeTokens.value = LuxUiThemeTokens(1, emptyMap(), mapOf(ThemeTokenId.TargetMinimum.id to 64.0))
+        val overrides = Overrides().apply { lux_token_target_sminimum = 72.0 }
+        show(fixture, tokens = luxTokens(LuxUiLayout.Mobile, overrides))
+
+        compose.onNodeWithTag("play_pause").assertWidthIsEqualTo(72.dp).assertHeightIsEqualTo(72.dp)
+    }
+
+    @Test
+    fun aThemeColourRepaintsTheControls() {
+        assumeFalse("Automated test devices do not render frames", Build.PRODUCT.contains("atd"))
+        val green = LuxUiThemeColor(LuxUiGamut.Srgb, 0.0, 1.0, 0.0, 1.0)
+        val fixture = LuxChromeFixture()
+        fixture.themeTokens.value =
+            LuxUiThemeTokens(1, mapOf(ThemeTokenId.PlayerButtonBackground.id to green), emptyMap())
+        show(fixture)
+
+        val pixels = compose.onNodeWithTag("play_pause").captureToImage().toPixelMap()
+        val sample = pixels[pixels.width / 2, 2]
+
+        assertEquals(0f, sample.red, 0.02f)
+        assertEquals(1f, sample.green, 0.02f)
+        assertEquals(0f, sample.blue, 0.02f)
     }
 
     @Test

@@ -96,6 +96,7 @@ of the [UI projection](ui-projection.md). It is the Android counterpart of the w
 | Member | Content |
 |--------|---------|
 | `controls`, `menu`, `seekBar`, `focus`, `announcements`, `modes` | One `StateFlow` for each section of the view model |
+| `themeTokens` | The colour and number [tokens of the resolved theme](ui-projection.md#theme-sections), keyed by token name; `null` until the engine publishes them |
 | `send(intent, argument, value)`, `dispatchKey(name)` | Input, with the generated `LuxUiIntent` kinds and the shared keyboard map |
 | `effects`, `listener` | Host effects, such as a fullscreen request or a custom control activation, in order |
 | `notifyPresentation(mode)` | The presentation mode that the platform reached |
@@ -115,7 +116,8 @@ A `SharedFlow` does not replay, so set `listener` or collect `effects` before th
 [ADR-0077](../adr/0077-report-provider-ad-events-to-the-ui-over-the-c-abi.md). `podPosition` starts at zero, and a
 time that is negative or `NaN` is unknown. The skip, pause and resume requests come back as effects.
 
-The theme sections of the view model are not decoded yet.
+Of the theme sections, only the tokens are decoded. Token types other than colours, dimensions, durations, numbers and
+font weights are left out, and so are the palette, icon, animation, surface and font sections.
 
 [`LuxUiGoldenTest`](../../antumbra/android/core/src/test/kotlin/cat/lux/core/LuxUiGoldenTest.kt) decodes every
 [shared state-machine vector](../../test/umbra/ui/golden) and writes it back, so a member that the decoder drops or
