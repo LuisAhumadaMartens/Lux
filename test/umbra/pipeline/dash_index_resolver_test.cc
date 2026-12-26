@@ -5,6 +5,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -475,6 +476,23 @@ void ExpectWebmSegments(const WebmFile& file, std::uint64_t last_end) {
     EXPECT_EQ(segment.byte_range->length,
               static_cast<std::int64_t>(end - offset));
   }
+}
+
+TEST(DashIndexResolverTest, KeepsAWebmIndexRelativeToItsBaseUrl) {
+  WebmFile file = BuildWebm(WebmSpec(true));
+  file.location.uri = std::string(manifest::kBaseUrlReference);
+  for (const std::string_view source : {"#", "video.webm"}) {
+    SCOPED_TRACE(source);
+    file.location.init_section->uri = std::string(source);
+    const auto index = Resolve(file.location, file.cues, file.init);
+    ASSERT_TRUE(index.ok()) << index.status();
+    ASSERT_EQ((*index)->size(), 3U);
+    for (std::size_t position = 0; position < (*index)->size(); ++position) {
+      EXPECT_EQ((*index)->At(position).uri, manifest::kBaseUrlReference);
+    }
+  }
+  file.location.init_section->uri = "other.webm";
+  EXPECT_FALSE(Resolve(file.location, file.cues, file.init).ok());
 }
 
 TEST(DashIndexResolverTest, AsksForTheInitializationOfAWebmIndexOnly) {

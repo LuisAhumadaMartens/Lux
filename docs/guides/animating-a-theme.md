@@ -1,10 +1,10 @@
 # Animating a theme
 
-`lux-theme check` validates animations and `lux-theme import-lottie` converts Lottie files.
-The [web element](../architecture/web-player-element.md#theme-animations) and
-[desktop player](../architecture/desktop-ui.md#theme-animations) play resolved animations. Support for the
-[Apple](https://github.com/LuisAhumadaMartens/lux/issues/1767) and
-[Android](https://github.com/LuisAhumadaMartens/lux/issues/1768) players is tracked separately.
+**Status:** `lux-theme check` validates animations, the resolver in `umbra::theme` resolves them and
+`lux-theme import-lottie` converts them from Lottie files. The [web element](../architecture/web-player-element.md#theme-animations)
+and the [desktop player](../architecture/desktop-ui.md#theme-animations) play them and document which slots they
+animate. Playback is tracked for [Apple](https://github.com/LuisAhumadaMartens/Lux/issues/1767) and
+[Android](https://github.com/LuisAhumadaMartens/Lux/issues/1768).
 
 A Lux theme animates through data in `theme.json`. You describe keyframes over vector properties, and the player
 plays them. There is no script, no expression and no ready-made effect: Lux gives you slots and primitives, and

@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const playwrightModule = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
   : await import("playwright");
-export const { chromium, webkit } = playwrightModule;
+export const { chromium, firefox, webkit } = playwrightModule;
 
 export const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const bindingsDirectory = resolve(

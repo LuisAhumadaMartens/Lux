@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 
@@ -319,6 +320,56 @@ TEST(ToneMappingTest, SrgbDecodingFollowsBothSegments) {
   EXPECT_NEAR(SrgbToLinear(0.04), 0.04 / 12.92, 1e-12);
   EXPECT_NEAR(SrgbToLinear(0.5), 0.21404, 1e-5);
   EXPECT_DOUBLE_EQ(SrgbToLinear(2.0), 1.0);
+}
+
+TEST(UiColourTest, ExtendedSrgbDecodesBeyondTheUnitRange) {
+  EXPECT_DOUBLE_EQ(ExtendedSrgbToLinear(0.0), 0.0);
+  EXPECT_DOUBLE_EQ(ExtendedSrgbToLinear(0.5), SrgbToLinear(0.5));
+  EXPECT_DOUBLE_EQ(ExtendedSrgbToLinear(0.04), SrgbToLinear(0.04));
+  EXPECT_DOUBLE_EQ(ExtendedSrgbToLinear(-0.5), -SrgbToLinear(0.5));
+  EXPECT_DOUBLE_EQ(ExtendedSrgbToLinear(-0.04), -SrgbToLinear(0.04));
+  EXPECT_NEAR(ExtendedSrgbToLinear(1.0931), 1.2249, 1e-3);
+  EXPECT_NEAR(ExtendedSrgbToLinear(-0.2266), -0.0420, 1e-4);
+}
+
+TEST(UiColourTest, AWideColourKeepsItsNegativeChannelsInExtendedLinear) {
+  const LinearRgb red =
+      UiColorToExtendedLinear({1.0931, -0.2266, -0.1504}, 2.0);
+  EXPECT_NEAR(red.at(0), 2.0 * 1.2249, 2e-3);
+  EXPECT_NEAR(red.at(1), 2.0 * -0.0420, 2e-4);
+  EXPECT_NEAR(red.at(2), 2.0 * -0.0197, 2e-4);
+}
+
+TEST(UiColourTest, ADisplayP3PrimaryFitsTheHdr10Container) {
+  const LinearRgb red = UiColorToHdr10({1.0931, -0.2266, -0.1504});
+  const LinearRgb srgb_red = UiColorToHdr10({1.0, 0.0, 0.0});
+  EXPECT_GT(red.at(0), srgb_red.at(0));
+  EXPECT_LT(red.at(1), srgb_red.at(1));
+  EXPECT_NEAR(red.at(0), NitsToPq(0.7538 * kReferenceWhiteNits), 1e-3);
+  EXPECT_NEAR(red.at(1), NitsToPq(0.0457 * kReferenceWhiteNits), 2e-3);
+}
+
+TEST(OverlayGamutTest, AnSdrTargetHoldsOnlySrgb) {
+  for (const OverlayGamut display :
+       {OverlayGamut::kSrgb, OverlayGamut::kDisplayP3,
+        OverlayGamut::kRec2020}) {
+    EXPECT_EQ(OverlayGamutFor(display, HdrOutput::kSdr), OverlayGamut::kSrgb);
+    EXPECT_EQ(OverlayGamutFor(display, HdrOutput::kToneMapped),
+              OverlayGamut::kSrgb);
+    EXPECT_EQ(OverlayGamutFor(display, HdrOutput::kHdr10), display);
+    EXPECT_EQ(OverlayGamutFor(display, HdrOutput::kExtendedLinear), display);
+  }
+}
+
+TEST(OverlayGamutTest, TheNarrowerOfTwoGamutsWins) {
+  EXPECT_EQ(
+      NarrowerOverlayGamut(OverlayGamut::kRec2020, OverlayGamut::kDisplayP3),
+      OverlayGamut::kDisplayP3);
+  EXPECT_EQ(NarrowerOverlayGamut(OverlayGamut::kSrgb, OverlayGamut::kRec2020),
+            OverlayGamut::kSrgb);
+  EXPECT_EQ(OverlayGamutName(OverlayGamut::kSrgb), "srgb");
+  EXPECT_EQ(OverlayGamutName(OverlayGamut::kDisplayP3), "display-p3");
+  EXPECT_EQ(OverlayGamutName(OverlayGamut::kRec2020), "rec2020");
 }
 
 TEST(ToneMappingTest, Bt709ToBt2020KeepsWhiteAndWidensNothing) {

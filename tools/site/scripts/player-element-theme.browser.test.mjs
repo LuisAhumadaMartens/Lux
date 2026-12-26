@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { decodePng } from "./png-pixels.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
@@ -391,5 +392,252 @@ test("goes back to the built-in structure when the player is removed", { skip },
       };
     });
     assert.deepEqual(state, { regions: 0, bar: 1, accent: "" });
+  });
+});
+
+const CLASSIC = "cat.lux.theme.classic";
+
+function drawnTheme(tab) {
+  return tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const tokens = shadow.adoptedStyleSheets[1].cssRules[0].style;
+    return {
+      tokens: [...tokens].sort().map((name) => [name, tokens.getPropertyValue(name)]),
+      regions: [...shadow.querySelectorAll(".region")].map((region) => [region.dataset.region, region.style.backgroundColor]),
+      decorations: [...shadow.querySelectorAll(".decoration")].map((node) => node.parentElement.dataset.region),
+      icons: [...shadow.querySelectorAll(".controls [data-control]:not([hidden]) [data-icon]")]
+        .map((node) => [node.dataset.icon, node.innerHTML.replaceAll(/lux-icon-\d+-/g, "")]),
+    };
+  });
+}
+
+test("follows a live theme switch while idle without rebuilding the controls", { skip }, async () => {
+  const choose = (id, options = []) => ({ "ui.theme.id": id, "ui.theme.options": options });
+  const sequence = [
+    choose(CLASSIC), choose(INLINE), choose(EDGE), choose(CLASSIC), choose(EDGE), choose(INLINE), choose(CLASSIC),
+    choose(EDGE, ["accent=amber"]), choose(EDGE), choose(EDGE, ["accent=amber"]), choose(CLASSIC),
+  ];
+  const fresh = new Map();
+  for (const settings of sequence) {
+    const key = JSON.stringify(settings);
+    if (!fresh.has(key)) {
+      await withPlayer({ settings }, async (tab) => {
+        fresh.set(key, { layout: await layoutSnapshot(tab), drawn: await drawnTheme(tab) });
+      });
+    }
+  }
+  const newlyDrawn = (settings) => fresh.get(JSON.stringify(settings));
+  assert.notDeepEqual(newlyDrawn(choose(CLASSIC)).layout, newlyDrawn(choose(EDGE)).layout);
+  assert.notDeepEqual(newlyDrawn(choose(EDGE)).drawn.tokens, newlyDrawn(choose(EDGE, ["accent=amber"])).drawn.tokens);
+  await withPlayer({ settings: sequence[0] }, async (tab) => {
+    await tab.evaluate(() => {
+      const { element, player } = globalThis.fixture;
+      globalThis.kept = { ui: player.ui, play: element.shadowRoot.querySelector('[data-control="play_pause"]') };
+    });
+    for (const settings of sequence.slice(1)) {
+      await tab.evaluate((values) => {
+        for (const [key, value] of Object.entries(values)) {
+          globalThis.fixture.player.setSetting(key, value);
+        }
+      }, settings);
+      await tab.evaluate(() => new Promise((settled) => requestAnimationFrame(
+        () => requestAnimationFrame(() => settled()))));
+      assert.deepEqual({ layout: await layoutSnapshot(tab), drawn: await drawnTheme(tab) }, newlyDrawn(settings),
+        JSON.stringify(settings));
+    }
+    assert.deepEqual(await tab.evaluate(() => {
+      const { element, player } = globalThis.fixture;
+      return {
+        ui: player.ui === globalThis.kept.ui,
+        play: element.shadowRoot.querySelector('[data-control="play_pause"]') === globalThis.kept.play,
+      };
+    }), { ui: true, play: true });
+  });
+});
+
+test("applies 400 theme properties within the switch budget", { skip }, async (t) => {
+  const budget = process.env.LUX_THEME_SWITCH_STRICT === "1" ? 1 : 8;
+  await withPlayer({}, async (tab) => {
+    const measured = await tab.evaluate(async () => {
+      const { element, player } = globalThis.fixture;
+      const { LuxUiThemeSection } = await import("/web/lux_ui.mjs");
+      const shadow = element.shadowRoot;
+      const names = Array.from({ length: 400 }, (_, index) => `budget.colour_${index}`);
+      const themes = [0, 1].map((variant) => ({
+        tokens: Object.fromEntries(names.map((name, index) => [name, {
+          type: "color",
+          value: { space: "srgb", red: (index % 100) / 100, green: variant, blue: 0.5, alpha: 1 },
+        }])),
+      }));
+      const probes = Array.from({ length: 200 }, (_, index) => {
+        const probe = document.createElement("span");
+        probe.style.color = `var(--lux-budget-colour_${index})`;
+        shadow.append(probe);
+        return probe;
+      });
+      const ui = player.ui;
+      const section = ui.section.bind(ui);
+      let variant = 0;
+      ui.section = (name) => (name === "theme_tokens" ? themes[variant] : section(name));
+      const frame = { changed: 1 << LuxUiThemeSection.THEME_TOKENS };
+      const apply = () => {
+        variant = 1 - variant;
+        ui.dispatchEvent(new CustomEvent("frame", { detail: frame }));
+        return probes.map((probe) => getComputedStyle(probe).color);
+      };
+      apply();
+      const switches = 50;
+      const startedAt = performance.now();
+      for (let index = 0; index < switches; index += 1) {
+        apply();
+      }
+      const milliseconds = (performance.now() - startedAt) / switches;
+      const colours = [apply()[1], apply()[1]];
+      ui.section = section;
+      return { milliseconds, colours };
+    });
+    assert.notEqual(measured.colours[0], measured.colours[1]);
+    t.diagnostic(`${measured.milliseconds.toFixed(3)} ms a switch of 400 properties and 200 elements`);
+    assert.ok(measured.milliseconds <= budget, `${measured.milliseconds} ms is over ${budget} ms`);
+  });
+});
+
+const GLASS = { "ui.theme.id": EDGE, "ui.surface.glass.enabled": true };
+
+function dockState(tab) {
+  return tab.evaluate(() => {
+    const region = globalThis.fixture.element.shadowRoot.querySelector(".region[data-region=\"bottom\"]");
+    const layer = region.querySelector(":scope > .glass");
+    return {
+      glass: region.hasAttribute("data-glass"),
+      filter: layer === null ? null : getComputedStyle(layer).backdropFilter,
+      layers: layer === null ? [] : [...layer.children].map((child) => child.className),
+      background: getComputedStyle(region).backgroundColor,
+    };
+  });
+}
+
+async function assertSolidDock(tab, message) {
+  await tab.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector(".glass"));
+  const state = await dockState(tab);
+  assert.equal(state.glass, false, message);
+  assert.notEqual(state.background, "rgba(0, 0, 0, 0)", message);
+}
+
+async function assertGlassDock(tab, message) {
+  await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".glass") !== null);
+  assert.deepEqual(await dockState(tab), {
+    glass: true,
+    filter: "blur(24px) saturate(1.6)",
+    layers: ["glass-noise", "glass-tint"],
+    background: "rgba(0, 0, 0, 0)",
+  }, message);
+}
+
+async function stripeContrast(tab) {
+  const row = await tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const region = shadow.querySelector(".region[data-region=\"bottom\"]").getBoundingClientRect();
+    return { x: region.left + region.width / 4, y: region.top + 8, width: region.width / 2 };
+  });
+  const image = decodePng(await tab.screenshot({
+    scale: "css", caret: "initial", clip: { x: row.x, y: row.y, width: row.width, height: 1 },
+  }));
+  const reds = Array.from({ length: image.width }, (_, x) => image.pixel(x, 0)[0]);
+  return Math.max(...reds) - Math.min(...reds);
+}
+
+function stripeVideo(tab) {
+  return tab.evaluate(() => {
+    const canvas = globalThis.fixture.element.canvasElement;
+    canvas.hidden = false;
+    canvas.width = 800;
+    canvas.height = 450;
+    const painter = canvas.getContext("2d");
+    for (let x = 0; x < 800; x += 20) {
+      painter.fillStyle = "#fff";
+      painter.fillRect(x, 0, 10, 450);
+      painter.fillStyle = "#000";
+      painter.fillRect(x + 10, 0, 10, 450);
+    }
+  });
+}
+
+test("blurs the picture behind a glass surface", { skip }, async () => {
+  await withPlayer({ path: "/strict", settings: GLASS }, async (tab) => {
+    await assertGlassDock(tab, "edge");
+    await stripeVideo(tab);
+    await tab.evaluate(() => {
+      globalThis.fixture.element.shadowRoot.querySelector(".glass-tint").style.setProperty("background-color",
+        "transparent");
+    });
+    const blurred = await stripeContrast(tab);
+    await tab.evaluate(() => {
+      globalThis.fixture.element.shadowRoot.querySelector(".glass").style.setProperty("backdrop-filter", "none");
+    });
+    const sharp = await stripeContrast(tab);
+    assert.ok(sharp > 200, `stripes behind the dock: ${sharp}`);
+    assert.ok(blurred < sharp / 4, `the backdrop filter leaves ${blurred} of ${sharp}`);
+    await tab.evaluate(() => globalThis.fixture.element.setAttribute("data-lux-contrast", "high"));
+    await assertSolidDock(tab, "high contrast");
+    assert.equal(await stripeContrast(tab), 0);
+  });
+});
+
+test("draws no glass for a theme without a glass surface or with page tokens", { skip }, async () => {
+  const layers = (tab) => tab.evaluate(() => globalThis.fixture.element.shadowRoot.querySelectorAll(".glass").length);
+  await withPlayer({ settings: { "ui.surface.glass.enabled": true } }, async (tab) => {
+    assert.equal(await layers(tab), 0);
+  });
+  await withPlayer({ settings: GLASS, attributes: { "page-tokens": "" } }, async (tab) => {
+    assert.equal(await layers(tab), 0);
+  });
+});
+
+test("follows a change of the glass setting at the next update", { skip }, async () => {
+  await withPlayer({ settings: GLASS }, async (tab) => {
+    await assertGlassDock(tab, "before");
+    await tab.evaluate(() => {
+      globalThis.fixture.player.setSetting("ui.surface.glass.enabled", false);
+      globalThis.fixture.element.setAttribute("poster", "");
+    });
+    await assertSolidDock(tab, "turned off");
+  });
+});
+
+test("keeps glass solid while the setting or the low-memory profile asks", { skip }, async () => {
+  for (const settings of [{ "ui.surface.glass.enabled": false }, { "perf.profile": "low_memory" }]) {
+    await withPlayer({ settings: { ...GLASS, ...settings } }, async (tab) => {
+      await assertSolidDock(tab, JSON.stringify(settings));
+    });
+  }
+});
+
+test("switches glass to solid for reduced transparency and back", { skip }, async () => {
+  await withPlayer({ settings: GLASS }, async (tab) => {
+    const session = await tab.context().newCDPSession(tab);
+    const transparency = (value) => session.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-transparency", value }],
+    });
+    await assertGlassDock(tab, "before");
+    await transparency("reduce");
+    await assertSolidDock(tab, "reduced");
+    await transparency("no-preference");
+    await assertGlassDock(tab, "after");
+  });
+});
+
+test("is solid from the first protected event until the next load", { skip }, async () => {
+  await withPlayer({ settings: GLASS }, async (tab) => {
+    await assertGlassDock(tab, "clear");
+    const sequence = await tab.evaluate(() => {
+      const element = globalThis.fixture.element;
+      const glass = () => element.shadowRoot.querySelectorAll(".glass").length;
+      element.videoElement.dispatchEvent(new Event("encrypted"));
+      const protectedGlass = glass();
+      element.videoElement.dispatchEvent(new Event("emptied"));
+      return [protectedGlass, glass()];
+    });
+    assert.deepEqual(sequence, [0, 1]);
   });
 });

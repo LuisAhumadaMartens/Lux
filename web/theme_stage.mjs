@@ -155,6 +155,10 @@ export class ThemeStage {
       restore: () => {
         backdrop.users -= 1;
         if (backdrop.users === 0) {
+          const glass = backdrop.node.querySelector(":scope > .glass");
+          if (glass !== null) {
+            region.prepend(glass);
+          }
           backdrop.node.remove();
           region.removeAttribute("data-backdrop");
           this.#backdrops.delete(region);
@@ -167,7 +171,10 @@ export class ThemeStage {
     let backdrop = this.#backdrops.get(region);
     if (backdrop === undefined) {
       backdrop = { node: this.#element("region-backdrop"), users: 0 };
-      backdrop.node.style.setProperty("background-color", region.style.getPropertyValue("background-color"));
+      const glass = region.querySelector(":scope > .glass");
+      if (glass !== null) {
+        backdrop.node.append(glass);
+      }
       region.setAttribute("data-backdrop", "");
       region.prepend(backdrop.node);
       this.#backdrops.set(region, backdrop);
