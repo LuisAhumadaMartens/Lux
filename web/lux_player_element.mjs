@@ -2483,7 +2483,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const focused = this.#root.getRootNode().activeElement;
-    this.#themeLayout.fit(this.#root, this.#parts.controls, this.#visibleHeight());
+    this.#themeLayout.fit(this.#root, this.#parts.controls, () => this.#visibleHeight());
     if (focused !== null && focused !== undefined && focused.isConnected && focused !== this.#root.getRootNode().activeElement) {
       focused.focus({ preventScroll: true });
     }

@@ -27,8 +27,11 @@
 #include "penumbra/interface/stream_info.h"
 #include "test_util.h"
 
-#if defined(__APPLE__) || defined(__linux__)
+#ifdef __APPLE__
 #include <sys/resource.h>
+#endif
+#ifdef __linux__
+#include <string>
 #endif
 
 extern "C" {
@@ -57,18 +60,25 @@ constexpr int64_t kPeakGrowthLimit = 64 * kMebibyte;
 constexpr size_t kCanaryBytes = size_t{256} << 20;
 constexpr uint32_t kHugeMacroblocksMinus1 = 1014;
 
-#ifdef __APPLE__
-constexpr int64_t kPeakResidentUnit = 1;
-#endif
-#ifdef __linux__
-constexpr int64_t kPeakResidentUnit = 1024;
-#endif
-
 std::optional<int64_t> PeakResidentBytes() {
-#if defined(__APPLE__) || defined(__linux__)
+#ifdef __APPLE__
   rusage usage{};
   if (getrusage(RUSAGE_SELF, &usage) == 0) {
-    return int64_t{usage.ru_maxrss} * kPeakResidentUnit;
+    return int64_t{usage.ru_maxrss};
+  }
+#elif defined(__linux__)
+  constexpr int64_t kBytesPerKibibyte = 1024;
+  std::ifstream status("/proc/self/status");
+  for (std::string key; status >> key;) {
+    if (key == "VmHWM:") {
+      int64_t peak_kib = 0;
+      std::string unit;
+      if (status >> peak_kib >> unit && unit == "kB") {
+        return peak_kib * kBytesPerKibibyte;
+      }
+      break;
+    }
+    std::getline(status, key);
   }
 #endif
   return std::nullopt;
@@ -382,9 +392,13 @@ TEST(DecoderMemoryTest, RefusesProfilesWhoseSpsLayoutFfmpegReadsDifferently) {
 
 TEST(DecoderMemoryTest, SeesAnAllocationOfTheSizeTheGuardPrevents) {
   const std::optional<int64_t> before = PeakResidentBytes();
+#if defined(__APPLE__) || defined(__linux__)
+  ASSERT_TRUE(before.has_value());
+#else
   if (!before.has_value()) {
     GTEST_SKIP() << "peak memory is not measured on this platform";
   }
+#endif
   std::vector<uint8_t> canary(kCanaryBytes, 1);
   size_t sum = 0;
   for (size_t offset = 0; offset < canary.size(); offset += 4096) {
