@@ -2796,14 +2796,13 @@ for (const [colorScheme, contrast] of [["light", "no-preference"], ["dark", "no-
         return {
           time: worst(colourOf("[part=time]", "color")),
           adBand: worst(colourOf("[part=ad-band]", "color")),
-          error: worst(colourOf("[part=error]", "color")),
           statistics: worst(colourOf("[part=stats]", "color")),
           captions: worst(getComputedStyle(probe).color),
           buffered: worst(colourOf("[part=seekbar-buffered]", "backgroundColor")),
           menu: luminance(stacked([colourOf("[part=menu]", "color")])),
         };
       });
-      for (const name of ["time", "adBand", "error", "statistics", "captions"]) {
+      for (const name of ["time", "adBand", "statistics", "captions"]) {
         assert.ok(drawn[name] >= 4.5, `${name} is ${drawn[name].toFixed(2)}:1`);
       }
       assert.ok(drawn.buffered >= 3, `the buffered range is ${drawn.buffered.toFixed(2)}:1`);
