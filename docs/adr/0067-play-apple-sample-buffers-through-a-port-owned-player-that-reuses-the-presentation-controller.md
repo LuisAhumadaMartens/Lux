@@ -182,7 +182,7 @@ decoder chain supports. The path is not part of this change.
 
 ## References
 
-- [Apple: AVSampleBufferRenderSynchronizer](https://developer.apple.com/documentation/avfoundation/avsamplebufferrendersynchronizer)
+- [Apple: sample buffer render synchroniser](https://developer.apple.com/documentation/avfoundation/avsamplebufferrendersynchronizer)
 - [Apple: AVSampleBufferVideoRenderer](https://developer.apple.com/documentation/avfoundation/avsamplebuffervideorenderer)
 - [ADR-0016](0016-penumbra-port-contract.md), [ADR-0024](0024-media-clock-and-av-sync.md),
   [ADR-0045](0045-render-apple-playback-from-sample-buffers-with-an-avplayer-capability-in-m7.md),

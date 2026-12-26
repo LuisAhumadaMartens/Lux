@@ -1278,6 +1278,20 @@ TEST(SampleBufferPlayerAudioTest, AudioBeforeTheSeekTargetIsNotEnqueued) {
   EXPECT_TRUE(fixture.session->audio.enqueued.empty());
 }
 
+TEST(SampleBufferPlayerAudioTest, SeekUsesTheEncodedAudioDuration) {
+  Fixture fixture(true);
+  ASSERT_FALSE(fixture.audio.samples.empty());
+  auto& sample = fixture.audio.samples.front();
+  sample.pts = {.value = 0, .time_base = Rational::Of(1, 1000)};
+  sample.duration = {.value = 1, .time_base = Rational::Of(1, 1000)};
+  fixture.Seek(MediaTime::FromMilliseconds(2));
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_GT(fixture.GrantMax(kAudio), 0U);
+  ASSERT_TRUE(fixture.Write(kAudio, 0, 1).ok());
+  EXPECT_TRUE(fixture.session->audio.enqueued.empty());
+}
+
 TEST(SampleBufferPlayerAudioTest, ABusyAudioRendererHoldsItsSamples) {
   Fixture fixture(true);
   fixture.session->audio.capacity = 1;

@@ -56,7 +56,7 @@ bool MarkIfLate(CMSampleBufferRef buffer, MediaTime now) {
     return false;
   }
   const MediaTime end = PresentationEndOf(buffer);
-  if (end.is_unknown() || end > now) {
+  if (!end.is_finite() || end > now) {
     return false;
   }
   if (HasFlag(buffer, kCMSampleAttachmentKey_DoNotDisplay)) {

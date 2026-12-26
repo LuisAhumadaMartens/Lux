@@ -168,10 +168,17 @@ absl::StatusOr<Staged> Convert(const Track& track, const EncodedSample& sample,
   if (!buffer.ok()) {
     return buffer.status();
   }
-  const MediaTime end = PresentationEndOf(buffer->get());
-  return Staged{.buffer = *std::move(buffer),
-                .start = *start,
-                .end = end.is_unknown() ? *start : end};
+  MediaTime end = *start;
+  if (track.type == StreamType::kVideo) {
+    const MediaTime presentation_end = PresentationEndOf(buffer->get());
+    if (presentation_end.is_finite() && presentation_end > *start) {
+      end = presentation_end;
+    }
+  } else if (const TimeDelta duration = DurationOf(sample);
+             duration.is_finite()) {
+    end = *start + duration;
+  }
+  return Staged{.buffer = *std::move(buffer), .start = *start, .end = end};
 }
 
 absl::StatusOr<PreparedWrite> PrepareWrite(
