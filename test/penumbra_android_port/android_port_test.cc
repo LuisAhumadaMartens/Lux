@@ -346,6 +346,30 @@ TEST_F(AndroidPortTest, AnswersThatVideoIsPunchedOut) {
   EXPECT_EQ(answer->preferred_output_mode, OutputMode::kPunchOut);
 }
 
+TEST_F(AndroidPortTest, RefusesADecodableCodecThatItCannotPlay) {
+  DecoderDescription vorbis;
+  vorbis.name = "c2.android.vorbis.decoder";
+  vorbis.mime_type = "audio/vorbis";
+  vorbis.maximum_input_channels = 8;
+  probe_->decoders.push_back(vorbis);
+  Create();
+  AudioInfo audio;
+  audio.sample_rate = 48000;
+  audio.channel_count = 2;
+  CapabilityRequest request;
+  request.mime_type = "audio/webm";
+  request.stream.codec = CodecId::kVorbis;
+  request.stream.format = audio;
+  const auto by_codec = port_->QueryDecoding(request);
+  ASSERT_TRUE(by_codec.ok()) << by_codec.status();
+  EXPECT_FALSE(by_codec->supported);
+  request.stream.codec = CodecId::kUnknown;
+  request.stream.codec_string = "vorbis";
+  const auto by_codec_string = port_->QueryDecoding(request);
+  ASSERT_TRUE(by_codec_string.ok()) << by_codec_string.status();
+  EXPECT_FALSE(by_codec_string->supported);
+}
+
 TEST_F(AndroidPortTest, NeedsAControlRunnerBeforeAPlayer) {
   AndroidPortDependencies dependencies;
   Provide(dependencies);

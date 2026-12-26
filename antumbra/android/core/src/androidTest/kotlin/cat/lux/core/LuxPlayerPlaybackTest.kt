@@ -47,34 +47,37 @@ class LuxPlayerPlaybackTest {
     fun playsAnMp4OverHttpIntoASurfaceToTheEnd() {
         val frames = AtomicInteger()
         val thread = HandlerThread("lux-frames").apply { start() }
-        val reader = ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.PRIVATE, IMAGES)
-        reader.setOnImageAvailableListener(
-            { source ->
-                source.acquireLatestImage()?.use { frames.incrementAndGet() }
-            },
-            Handler(thread.looper),
-        )
-        LuxMediaServer(mapOf("/video.mp4" to asset("h264_high_bframes.mp4"))).use { server ->
-            val player = onMain { LuxPlayer() }
-            try {
-                onMain {
-                    player.setVideoSurface(reader.surface)
-                    player.source = server.url("/video.mp4")
-                    player.play()
+        try {
+            ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.PRIVATE, IMAGES).use { reader ->
+                reader.setOnImageAvailableListener(
+                    { source ->
+                        source.acquireLatestImage()?.use { frames.incrementAndGet() }
+                    },
+                    Handler(thread.looper),
+                )
+                LuxMediaServer(mapOf("/video.mp4" to asset("h264_high_bframes.mp4"))).use { server ->
+                    val player = onMain { LuxPlayer() }
+                    try {
+                        onMain {
+                            player.setVideoSurface(reader.surface)
+                            player.source = server.url("/video.mp4")
+                            player.play()
+                        }
+                        awaitOnMain(player, "the end of the video") { it.ended }
+                        onMain {
+                            assertNull(player.error)
+                            assertEquals(VIDEO_SECONDS, player.duration, TOLERANCE_SECONDS)
+                            assertEquals(VIDEO_SECONDS, player.currentTime, TOLERANCE_SECONDS)
+                            player.setVideoSurface(null)
+                        }
+                        assertTrue("No frame reached the surface", frames.get() > 0)
+                    } finally {
+                        onMain { player.close() }
+                    }
                 }
-                awaitOnMain(player, "the end of the video") { it.ended }
-                onMain {
-                    assertNull(player.error)
-                    assertEquals(VIDEO_SECONDS, player.duration, TOLERANCE_SECONDS)
-                    assertEquals(VIDEO_SECONDS, player.currentTime, TOLERANCE_SECONDS)
-                    player.setVideoSurface(null)
-                }
-                assertTrue("No frame reached the surface", frames.get() > 0)
-            } finally {
-                onMain { player.close() }
-                reader.close()
-                thread.quitSafely()
             }
+        } finally {
+            thread.quitSafely()
         }
     }
 

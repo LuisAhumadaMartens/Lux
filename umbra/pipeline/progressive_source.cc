@@ -441,13 +441,15 @@ class ProgressiveSource::Impl final
     if (capabilities_ == nullptr) {
       return false;
     }
-    const auto answer = capabilities_->CanChangeType(
-        {.info = *current->second,
-         .encryption_scheme = std::nullopt,
-         .output_mode = penumbra::OutputMode::kTexture},
-        {.info = *candidate->second,
-         .encryption_scheme = std::nullopt,
-         .output_mode = penumbra::OutputMode::kTexture});
+    const penumbra::OutputMode output_mode =
+        SampleOutputMode(capabilities_.get(), *current->second);
+    const auto answer =
+        capabilities_->CanChangeType({.info = *current->second,
+                                      .encryption_scheme = std::nullopt,
+                                      .output_mode = output_mode},
+                                     {.info = *candidate->second,
+                                      .encryption_scheme = std::nullopt,
+                                      .output_mode = output_mode});
     return answer.ok() && *answer;
   }
 
