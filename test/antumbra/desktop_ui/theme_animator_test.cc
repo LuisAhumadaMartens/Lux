@@ -18,6 +18,7 @@
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/vector_pose.h"
 #include "umbra/theme/animation.h"
+#include "umbra/theme/colour.h"
 #include "umbra/theme/raster.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/ui/state.h"
@@ -476,6 +477,42 @@ TEST(ThemeAnimatorTest, AFillTrackOnTheWholeIconLeavesItsStrokeAlone) {
   ASSERT_EQ(motion->layers.size(), 2U);
   EXPECT_EQ(motion->layers[0].colour, (Rgba{1, 0, 0, 1}));
   EXPECT_FALSE(motion->layers[1].colour.has_value());
+}
+
+TEST(ThemeAnimatorTest, AnimatedColoursAreReadInTheThemesPalette) {
+  const umbra::theme::Rgba red{.red = 1, .green = 0, .blue = 0, .alpha = 1};
+  const umbra::theme::Rgba expected =
+      umbra::theme::ToExtendedSrgb(red, umbra::theme::Palette::kDisplayP3);
+  const Rgba shown{
+      static_cast<float>(expected.red), static_cast<float>(expected.green),
+      static_cast<float>(expected.blue), static_cast<float>(expected.alpha)};
+  ASSERT_GT(shown.red, 1.0F);
+  ResolvedTrack fill;
+  fill.target = "icon";
+  fill.property = AnimationProperty::kFill;
+  fill.keyframes = {Frame(0, 0), Frame(1, 0)};
+  fill.keyframes[0].colour = red;
+  fill.keyframes[1].colour = red;
+  auto theme = Sources();
+  theme->palette = umbra::theme::Palette::kDisplayP3;
+  theme->animations["error"] = Animation(100, {fill});
+
+  theme->icons.insert_or_assign("error", Icon(kBar));
+  ThemeAnimator whole;
+  whole.SetTheme(theme);
+  whole.Update(Started(1, AnimationSlot::kError), kStart);
+  const std::optional<IconMotion> one = whole.Error(kStart + Ms(50));
+  ASSERT_TRUE(one.has_value());
+  EXPECT_EQ(one->pose.colour, shown);
+
+  theme->icons.insert_or_assign("error", Icon(std::string(kBar) + kLine));
+  ThemeAnimator shapes;
+  shapes.SetTheme(theme);
+  shapes.Update(Started(1, AnimationSlot::kError), kStart);
+  const std::optional<IconMotion> two = shapes.Error(kStart + Ms(50));
+  ASSERT_TRUE(two.has_value());
+  ASSERT_EQ(two->layers.size(), 2U);
+  EXPECT_EQ(two->layers[0].colour, shown);
 }
 
 TEST(ThemeAnimatorTest, ALoopRunsFromWhenItFirstAppeared) {
