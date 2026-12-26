@@ -543,15 +543,12 @@ void Scene::Render(std::int64_t frame_index, unsigned threads,
   };
 
   const int workers = static_cast<int>(std::clamp(threads, 1U, 64U));
-  std::vector<std::thread> pool;
+  std::vector<std::jthread> pool;
   pool.reserve(static_cast<std::size_t>(workers - 1));
   for (int worker = 1; worker < workers; ++worker) {
     pool.emplace_back(render_rows, worker, workers);
   }
   render_rows(0, workers);
-  for (std::thread& thread : pool) {
-    thread.join();
-  }
 }
 
 }

@@ -1,3 +1,4 @@
+import dataclasses
 import unittest
 import xml.etree.ElementTree as ElementTree
 from fractions import Fraction
@@ -116,6 +117,27 @@ class ManifestTest(unittest.TestCase):
         template = representation.find("d:SegmentTemplate", names)
         self.assertEqual(template.get("media"), "video/hevc-pq-2160p60/seg_$Number%05d$.m4s")
         self.assertEqual(root.get("mediaPresentationDuration"), "PT4.504S")
+
+    def test_dash_groups_mixed_frame_rates_by_segment_timeline(self):
+        slower = track()
+        high_rate = track("hevc-pq-2160p120")
+        faster = dataclasses.replace(
+            high_rate, fps=Fraction(120),
+            playlist=dataclasses.replace(high_rate.playlist, durations=(2.0, 2.0, 0.5)))
+        aligned = dataclasses.replace(
+            track("hevc-pq-1080p120"), width=1920, height=1080, fps=Fraction(120000, 1001))
+        text = manifests.dash_mpd([slower, faster, aligned], [])
+        names = {"d": "urn:mpeg:dash:schema:mpd:2011"}
+        sets = ElementTree.fromstring(text).findall("d:Period/d:AdaptationSet", names)
+        self.assertEqual([item.get("id") for item in sets], ["hevc-pq", "hevc-pq-2"])
+        expected_groups = [((slower, aligned), "180180"), ((faster,), "180000")]
+        for item, (expected, ticks) in zip(sets, expected_groups):
+            self.assertEqual(item.get("segmentAlignment"), "true")
+            representations = item.findall("d:Representation", names)
+            self.assertEqual([rep.get("id") for rep in representations], [rep.name for rep in expected])
+            for rep in representations:
+                first_segment = rep.find("d:SegmentTemplate/d:SegmentTimeline/d:S", names)
+                self.assertEqual(first_segment.get("d"), ticks)
 
     def test_needs_video(self):
         with self.assertRaises(ValueError):

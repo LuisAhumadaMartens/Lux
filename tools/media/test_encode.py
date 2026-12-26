@@ -54,6 +54,17 @@ class ProbeTest(unittest.TestCase):
         with self.assertRaisesRegex(encode.MediaError, "other than 8.4"):
             encode.parse_probe("m.mov", probe_data(side_data_list=side))
 
+    def test_requires_limited_range_bt709_sdr(self):
+        tags = dict(color_primaries="bt709", color_transfer="bt709", color_space="bt709",
+                    color_range="tv")
+        self.assertEqual(encode.parse_probe("m.mov", probe_data(**tags)).range, "sdr")
+        for change in (dict(color_primaries="smpte170m"), dict(color_transfer="smpte170m"),
+                       dict(color_space="smpte170m"), dict(color_range="pc"),
+                       dict(color_space=None)):
+            with self.subTest(change=change):
+                with self.assertRaisesRegex(encode.MediaError, "limited-range BT.709"):
+                    encode.parse_probe("m.mov", probe_data(**(tags | change)))
+
 
 class CommandTest(unittest.TestCase):
     def command(self, item, audio=True, dolby_vision=False):
@@ -153,6 +164,25 @@ class BuildTest(unittest.TestCase):
                 self.assertEqual(encode.main(arguments), 0)
             self.assertNotIn("encoding", again.getvalue())
             self.assertEqual((clip / summary["files"][0]).stat().st_mtime_ns, before)
+
+            video_playlist = next(clip / name for name, _ in summary["objects"]
+                                  if name.startswith("video/") and name.endswith("/index.m3u8"))
+            media = encode.manifests.parse_playlist(video_playlist.read_text("utf-8"))
+            for name in (media.init, media.segments[0]):
+                with self.subTest(missing=name):
+                    missing = video_playlist.parent / name
+                    missing.unlink()
+                    with contextlib.redirect_stdout(io.StringIO()) as retry:
+                        self.assertEqual(encode.main(arguments), 0)
+                    self.assertIn(f"encoding {video_playlist.relative_to(clip)}", retry.getvalue())
+                    self.assertGreater(missing.stat().st_size, 0)
+                    self.assertEqual((clip / summary["files"][0]).stat().st_mtime_ns, before)
+
+            reference = next(clip / name for name in summary["files"]
+                             if name.startswith("files/reference-"))
+            with self.assertRaisesRegex(encode.MediaError, "dropped the Dolby Vision metadata"):
+                encode.complete_output(reference, rendition(colour_range="hlg", kind="reference",
+                                                            dolby_vision=True), "ffprobe")
 
 
 if __name__ == "__main__":

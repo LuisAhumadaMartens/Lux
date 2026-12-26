@@ -42,6 +42,8 @@ Each master is ProRes 422 HQ in 10 bits.
 
 Film in the phone's HDR mode (HLG, with Dolby Vision 8.4 on an iPhone), not in a log profile. The builder rejects a
 BT.2020 master that has no PQ or HLG transfer, because it cannot know how to grade it.
+For SDR, supply a limited-range master tagged with BT.709 primaries, transfer, and matrix. Convert footage in other
+SDR profiles to this profile before building.
 
 ## Plan, then build
 
@@ -53,8 +55,9 @@ python3 tools/media/encode.py plan --clip alpine-lake --master lake-120.mov --ma
 python3 tools/media/encode.py build --clip alpine-lake --master lake-120.mov --master lake-240.mov --out media
 ```
 
-A build skips every rendition whose command, master and lookup table have not changed, so an interrupted build can be
-run again.
+A build reuses a complete rendition when its command, master, and lookup table match. For fragmented output, the media
+playlist, its initialisation file and every referenced segment must be present. Rerun the same build to restore missing
+files after an interruption.
 `--speed draft` encodes quickly and badly, for checking the layout.
 
 ## The ladder
@@ -109,6 +112,7 @@ media/
 
 HLS and DASH share one set of CMAF segments of two seconds. Start a player on `master.m3u8` or `manifest.mpd`: the
 faster renditions are in separate playlists, so a device that cannot decode them is not offered them by default.
+DASH puts video renditions in the same adaptation set only when their segment timelines match.
 
 ## The bucket
 

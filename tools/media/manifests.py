@@ -228,21 +228,25 @@ def dash_mpd(videos, audios):
     ]
     groups = {}
     for video in videos:
-        groups.setdefault((video.codec, video.range), []).append(video)
-    for (codec, colour_range), tracks in groups.items():
+        segments = tuple(tuple(run) for run in timeline(video.playlist.durations, VIDEO_TIMESCALE))
+        aligned = groups.setdefault((video.codec, video.range), {})
+        aligned.setdefault(segments, []).append(video)
+    for (codec, colour_range), aligned in groups.items():
         primaries, transfer, matrix = CICP[colour_range]
-        lines.append(
-            f'    <AdaptationSet id="{codec}-{colour_range}" contentType="video" '
-            'mimeType="video/mp4" segmentAlignment="true" startWithSAP="1">')
-        for scheme, value in (("ColourPrimaries", primaries),
-                              ("TransferCharacteristics", transfer),
-                              ("MatrixCoefficients", matrix)):
+        for index, tracks in enumerate(aligned.values()):
+            suffix = f"-{index + 1}" if index else ""
             lines.append(
-                f'      <SupplementalProperty schemeIdUri="urn:mpeg:mpegB:cicp:{scheme}" '
-                f'value="{value}"/>')
-        for track in tracks:
-            lines += representation(track, VIDEO_TIMESCALE)
-        lines.append("    </AdaptationSet>")
+                f'    <AdaptationSet id="{codec}-{colour_range}{suffix}" contentType="video" '
+                'mimeType="video/mp4" segmentAlignment="true" startWithSAP="1">')
+            for scheme, value in (("ColourPrimaries", primaries),
+                                  ("TransferCharacteristics", transfer),
+                                  ("MatrixCoefficients", matrix)):
+                lines.append(
+                    f'      <SupplementalProperty schemeIdUri="urn:mpeg:mpegB:cicp:{scheme}" '
+                    f'value="{value}"/>')
+            for track in tracks:
+                lines += representation(track, VIDEO_TIMESCALE)
+            lines.append("    </AdaptationSet>")
     if audios:
         lines.append('    <AdaptationSet id="audio" contentType="audio" mimeType="audio/mp4" '
                      'segmentAlignment="true" startWithSAP="1">')

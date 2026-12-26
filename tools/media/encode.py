@@ -60,6 +60,12 @@ def parse_probe(path, data):
     if transfer not in TRANSFERS and video.get("color_primaries") == "bt2020":
         raise MediaError(f"{path} has BT.2020 colours without a PQ or HLG transfer, "
                          "as log footage does; grade it to HDR or SDR first")
+    if transfer not in TRANSFERS:
+        profile = tuple(video.get(tag) for tag in ("color_primaries", "color_transfer",
+                                                   "color_space", "color_range"))
+        if profile != (*COLOURS["sdr"], "tv"):
+            raise MediaError(f"{path} needs an SDR master tagged as limited-range BT.709 "
+                             "for primaries, transfer and matrix")
     return ladder.Master(
         path=str(path), width=width, height=height, fps=fps, seconds=seconds,
         range=TRANSFERS.get(transfer, "sdr"), dolby_vision=dolby_vision,
@@ -179,7 +185,21 @@ def write_luts(work, renditions, masters):
                                                       encoding="utf-8")
 
 
-def encode(ffmpeg, rendition, master, speed, clip_directory, work):
+def complete_output(output, rendition, ffprobe):
+    if not output.is_file() or output.stat().st_size == 0:
+        return False
+    if rendition.kind in ("video", "audio"):
+        playlist = manifests.parse_playlist(output.read_text("utf-8"))
+        for name in (playlist.init, *playlist.segments):
+            path = output.parent / name
+            if not path.is_file() or path.stat().st_size == 0:
+                return False
+    elif rendition.dolby_vision and not probe(ffprobe, output).dolby_vision:
+        raise MediaError(f"the encoder dropped the Dolby Vision metadata of {rendition.name}")
+    return True
+
+
+def encode(ffmpeg, ffprobe, rendition, master, speed, clip_directory, work):
     folder, name = location(rendition)
     directory = clip_directory / folder
     directory.mkdir(parents=True, exist_ok=True)
@@ -192,13 +212,19 @@ def encode(ffmpeg, rendition, master, speed, clip_directory, work):
     stamp = json.dumps([invocation, source.st_size, source.st_mtime_ns, digest])
     stamp_file = work / f"{rendition.kind}-{rendition.name}.json"
     output = directory / name
-    if output.is_file() and stamp_file.is_file() and stamp_file.read_text("utf-8") == stamp:
-        return
+    if stamp_file.is_file() and stamp_file.read_text("utf-8") == stamp:
+        try:
+            if complete_output(output, rendition, ffprobe):
+                return
+        except (MediaError, OSError, ValueError, IndexError):
+            pass
     stamp_file.unlink(missing_ok=True)
     print(f"encoding {folder}/{name}", flush=True)
     environment = dict(os.environ, SVT_LOG="1")
     if subprocess.run(invocation, cwd=directory, env=environment, check=False).returncode:
         raise MediaError(f"ffmpeg failed for {rendition.name}")
+    if not complete_output(output, rendition, ffprobe):
+        raise MediaError(f"ffmpeg produced incomplete output for {rendition.name}")
     stamp_file.write_text(stamp, encoding="utf-8")
 
 
@@ -297,7 +323,7 @@ def build(args):
     clip_directory.mkdir(parents=True, exist_ok=True)
     write_luts(work, renditions, masters)
     for rendition in renditions:
-        encode(args.ffmpeg, rendition, masters[rendition.master], args.speed,
+        encode(args.ffmpeg, args.ffprobe, rendition, masters[rendition.master], args.speed,
                clip_directory, work)
     clip = package(clip_directory, renditions, entry, masters[0].seconds)
     stored = write_index(root)
