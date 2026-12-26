@@ -43,7 +43,7 @@ struct DecodedSurface {
 
 struct SurfaceSet {
   std::map<std::string, DecodedSurface, std::less<>> surfaces;
-  std::map<std::string, PortFilterStack, std::less<>> filters;
+  std::map<std::string, ResolvedFilterStack, std::less<>> filters;
 };
 
 [[nodiscard]] absl::StatusOr<SurfaceSet> DecodeSurfacesSection(

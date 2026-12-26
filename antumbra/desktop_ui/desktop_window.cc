@@ -59,6 +59,8 @@
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
+#include "umbra/theme/colour.h"
+#include "umbra/theme/feed.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/sizing.h"
@@ -299,6 +301,9 @@ class DesktopWindow::Impl final
 
   void PresenterReleased() noexcept override {
     ++ui_generation_;
+    if (ui_ != nullptr) {
+      palette_ = ui_->ThemePalette();
+    }
     ui_.reset();
     presenter_ = nullptr;
     link_driven_ = false;
@@ -430,7 +435,9 @@ class DesktopWindow::Impl final
   [[nodiscard]] internal::ActiveTheme Theme() const {
     return {.theme = theme_.id,
             .layout =
-                theme_.layout == nullptr ? std::string() : theme_.layout->name};
+                theme_.layout == nullptr ? std::string() : theme_.layout->name,
+            .palette = std::string(umbra::theme::PaletteIdentifier(
+                ui_ != nullptr ? ui_->ThemePalette() : palette_))};
   }
 
   [[nodiscard]] const DrawList* DrawCommands() const {
@@ -636,6 +643,9 @@ class DesktopWindow::Impl final
   }
 
   void ShareTheme() {
+    if (ui_ != nullptr) {
+      palette_ = ui_->ThemePalette();
+    }
     if (theme_.feed == nullptr) {
       return;
     }
@@ -672,7 +682,8 @@ class DesktopWindow::Impl final
         system_motion_.Reduced(driver_->NowMicros());
     const bool was_reduced = ui_->Contexts().reduced_motion;
     ui_->SetReducedMotion(ReducesMotion(preference, system_reduced));
-    if (ui_->Contexts().reduced_motion != was_reduced) {
+    if (ui_->Contexts().reduced_motion != was_reduced ||
+        ui_->ThemePalette() != palette_) {
       ShareTheme();
     }
     ReportSystemMotion(*driver_, preference, system_reduced);
@@ -932,6 +943,7 @@ class DesktopWindow::Impl final
   std::unique_ptr<umbra::ui::UiDriver> driver_;
   ThemeRequest theme_request_;
   DesktopTheme theme_;
+  umbra::theme::Palette palette_ = umbra::theme::Palette::kSrgb;
 #ifdef LUX_DESKTOP_ADS
   std::shared_ptr<umbra::ads::BeaconDispatcher> ad_beacons_;
   std::unique_ptr<DesktopAdSession> ad_session_;

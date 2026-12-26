@@ -457,7 +457,7 @@ absl::StatusOr<SurfaceSet> DecodeSurfacesSection(std::string_view body) {
       }
       stack.operations.push_back(ReadFilterOperation(*members));
     }
-    set.filters.emplace(filter.key, ToVideoFilterStack(stack));
+    set.filters.emplace(filter.key, std::move(stack));
   }
   for (const base::JsonMember& member : *surfaces) {
     const std::string* kind = AsString(member.value.Find("kind"));

@@ -24,6 +24,7 @@
 #include "umbra/theme/options.h"
 #include "umbra/theme/section_decode.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
 
@@ -290,8 +291,9 @@ ThemeAmbientFilters ReadAmbientFilters(std::string_view surfaces_body) {
     return result;
   }
   for (const auto& [name, stack] : decoded->filters) {
-    if (!stack.blur_radius_px.has_value()) {
-      result.emplace(name, stack.filter);
+    const PortFilterStack port = ToVideoFilterStack(stack);
+    if (!port.blur_radius_px.has_value()) {
+      result.emplace(name, port.filter);
     }
   }
   return result;

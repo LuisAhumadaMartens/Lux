@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -194,6 +195,11 @@ class TemplateSegmentIndex final : public SegmentIndex {
   std::int64_t discontinuity_sequence_ = 0;
   std::optional<OpenTemplateSeries> open_series_;
 };
+
+inline constexpr std::string_view kBaseUrlReference = "#";
+
+absl::StatusOr<std::string> ResolveSegmentReference(std::string_view base_url,
+                                                    std::string_view reference);
 
 struct IndexLocation {
   enum class Source : std::uint8_t {

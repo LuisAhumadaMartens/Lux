@@ -19,6 +19,7 @@
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/section_decode.h"
 #include "umbra/theme/token_value.h"
+#include "umbra/theme/video_filter.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -30,7 +31,8 @@ constexpr std::int64_t kSpinnerDurations = 3;
 
 class Reader {
  public:
-  explicit Reader(const umbra::theme::TokenMap& tokens) : tokens_(&tokens) {}
+  Reader(const umbra::theme::TokenMap& tokens, umbra::theme::Palette palette)
+      : tokens_(&tokens), palette_(palette) {}
 
   [[nodiscard]] float Pixels(TokenId id) const {
     const umbra::theme::ResolvedToken* token = Find(id);
@@ -58,7 +60,8 @@ class Reader {
     if (token == nullptr || token->colours.empty()) {
       return {};
     }
-    const umbra::theme::Rgba& colour = token->colours.front();
+    const umbra::theme::Rgba colour =
+        umbra::theme::ToExtendedSrgb(token->colours.front(), palette_);
     return Rgba{
         static_cast<float>(colour.red), static_cast<float>(colour.green),
         static_cast<float>(colour.blue), static_cast<float>(colour.alpha)};
@@ -98,6 +101,7 @@ class Reader {
   }
 
   const umbra::theme::TokenMap* tokens_;
+  umbra::theme::Palette palette_;
 };
 
 }
@@ -105,30 +109,34 @@ class Reader {
 namespace {
 
 Rgba ColourOr(const std::optional<umbra::theme::Rgba>& colour,
-              const Rgba& otherwise) {
+              const Rgba& otherwise, umbra::theme::Palette palette) {
   if (!colour.has_value()) {
     return otherwise;
   }
+  const umbra::theme::Rgba converted =
+      umbra::theme::ToExtendedSrgb(*colour, palette);
   return Rgba{
-      static_cast<float>(colour->red), static_cast<float>(colour->green),
-      static_cast<float>(colour->blue), static_cast<float>(colour->alpha)};
+      static_cast<float>(converted.red), static_cast<float>(converted.green),
+      static_cast<float>(converted.blue), static_cast<float>(converted.alpha)};
 }
 
 std::map<std::string, SurfaceStyle, std::less<>> SurfaceStylesOf(
-    const umbra::theme::SurfaceSet& set, const Style& style) {
+    const umbra::theme::SurfaceSet& set, const Style& style,
+    umbra::theme::Palette palette) {
   std::map<std::string, SurfaceStyle, std::less<>> surfaces;
   for (const auto& [name, surface] : set.surfaces) {
     SurfaceStyle painted;
     painted.kind = surface.kind;
-    painted.colour = ColourOr(surface.colour, style.scrim);
-    painted.tint = ColourOr(surface.tint, Rgba{});
-    painted.fallback = ColourOr(surface.fallback, painted.colour);
+    painted.colour = ColourOr(surface.colour, style.scrim, palette);
+    painted.tint = ColourOr(surface.tint, Rgba{}, palette);
+    painted.fallback = ColourOr(surface.fallback, painted.colour, palette);
     const auto filter = set.filters.find(surface.filter);
     if (filter != set.filters.end()) {
-      painted.filter = filter->second.filter;
-      if (filter->second.blur_radius_px.has_value()) {
-        painted.blur_radius =
-            static_cast<float>(*filter->second.blur_radius_px);
+      const umbra::theme::PortFilterStack port =
+          umbra::theme::ToVideoFilterStack(filter->second, palette);
+      painted.filter = port.filter;
+      if (port.blur_radius_px.has_value()) {
+        painted.blur_radius = static_cast<float>(*port.blur_radius_px);
       }
     }
     surfaces.emplace(name, painted);
@@ -138,8 +146,9 @@ std::map<std::string, SurfaceStyle, std::less<>> SurfaceStylesOf(
 
 }
 
-Style StyleOf(const umbra::theme::TokenMap& tokens) {
-  const Reader read(tokens);
+Style StyleOf(const umbra::theme::TokenMap& tokens,
+              umbra::theme::Palette palette) {
+  const Reader read(tokens, palette);
   Style style;
   style.tight = read.Pixels(TokenId::kSpacingTight);
   style.small = read.Pixels(TokenId::kSpacingSmall);
@@ -187,7 +196,8 @@ Style StyleOf(const umbra::theme::TokenMap& tokens) {
   return style;
 }
 
-absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed) {
+absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed,
+                              umbra::theme::Palette palette) {
   const absl::StatusOr<umbra::theme::TokenMap> tokens =
       umbra::theme::DecodeTokensSection(feed.Bodies().at(
           static_cast<std::size_t>(umbra::theme::ThemeSection::kTokens)));
@@ -200,8 +210,8 @@ absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed) {
   if (!surfaces.ok()) {
     return surfaces.status();
   }
-  Style style = StyleOf(*tokens);
-  style.surfaces = SurfaceStylesOf(*surfaces, style);
+  Style style = StyleOf(*tokens, palette);
+  style.surfaces = SurfaceStylesOf(*surfaces, style, palette);
   return style;
 }
 

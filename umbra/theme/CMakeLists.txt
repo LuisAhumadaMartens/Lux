@@ -23,6 +23,7 @@ configure_file(default_icons_json.cc.in
 
 add_library(umbra_theme_runtime STATIC
   animation_easing.cc
+  colour.cc
   compiled.cc
   diagnostics.cc
   embedded_store.cc
@@ -32,7 +33,8 @@ add_library(umbra_theme_runtime STATIC
   options.cc
   section_decode.cc
   token_value.cc
-  video_filter.cc)
+  video_filter.cc
+  video_filter_resolve.cc)
 add_library(umbra::theme_runtime ALIAS umbra_theme_runtime)
 set_target_properties(umbra_theme_runtime PROPERTIES
   EXPORT_NAME "umbra::theme_runtime")
@@ -84,7 +86,6 @@ add_library(umbra_theme STATIC
   animation_resolve.cc
   bundle.cc
   check.cc
-  colour.cc
   compiler.cc
   contract.cc
   contrast.cc
@@ -108,7 +109,6 @@ add_library(umbra_theme STATIC
   runtime_store.cc
   semantic_version.cc
   surface_resolve.cc
-  video_filter_resolve.cc
   svg_writer.cc
   theme_files.cc
   theme_fonts.cc)

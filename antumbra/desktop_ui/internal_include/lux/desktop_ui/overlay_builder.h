@@ -41,7 +41,10 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
       std::shared_ptr<const FontFace> primary,
       std::shared_ptr<const FontFace> system,
       std::shared_ptr<const SystemFallback> fallback = nullptr);
-  void SetBeforeBuild(std::function<void()> before_build) {
+  using BeforeBuild =
+      std::function<void(const penumbra::desktop::OverlayTargetInfo&)>;
+
+  void SetBeforeBuild(BeforeBuild before_build) {
     before_build_ = std::move(before_build);
   }
 
@@ -125,7 +128,7 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   std::vector<Motion> motions_;
   std::size_t spare_used_ = 0;
   bool short_of_cells_ = false;
-  std::function<void()> before_build_;
+  BeforeBuild before_build_;
   std::vector<penumbra::desktop::OverlayVertex> vertices_;
   std::vector<penumbra::desktop::OverlayBatch> batches_;
   std::vector<penumbra::desktop::OverlayGlass> glass_;

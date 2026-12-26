@@ -63,8 +63,11 @@ TEST(SectionDecodeTest, ReadsSurfacesAndTheirFilterStacks) {
   EXPECT_TRUE(set->surfaces.at("dock").tint.has_value());
   EXPECT_TRUE(set->surfaces.at("dock").fallback.has_value());
   EXPECT_EQ(set->surfaces.at("bare").kind, SurfaceKind::kNone);
-  EXPECT_EQ(set->filters.at("frost").blur_radius_px, 24);
-  EXPECT_EQ(set->filters.at("frost").filter.operation_count, 1U);
+  ASSERT_EQ(set->filters.at("frost").operations.size(), 2U);
+  EXPECT_EQ(set->filters.at("frost").operations.at(0).op, "blur");
+  EXPECT_EQ(
+      set->filters.at("frost").operations.at(0).parameters.at("radius_px"), 24);
+  EXPECT_EQ(set->filters.at("frost").operations.at(1).op, "saturate");
 }
 
 TEST(SectionDecodeTest, RejectsMalformedSurfaces) {

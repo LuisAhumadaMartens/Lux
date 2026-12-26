@@ -27,6 +27,14 @@ relative to it and the fetcher resolves them for each request. A refresh that
 moves the base URL, for example through a redirect, therefore keeps the identity
 of every segment, and later requests use the new location.
 
+The same holds for byte ranges of the base URL itself, written as the reference
+`#`. The fetcher, the DASH index resolver and the side-loaded text loader resolve
+it to the current base URL without a fragment, so failover moves SegmentBase
+index and media requests and range-only SegmentList requests. The demuxer is
+given the resolved URL, which keeps container detection by file extension. An
+index resolved from a sidx or WebM Cues keeps the reference, so a cached index
+is not tied to the server that served it.
+
 Recovery names each DASH source after its `BaseURL` text as the MPD declares it,
 resolved through the hierarchy but not against the manifest URL. An excluded
 base URL stays excluded when a refresh moves it, and the stream stays on the

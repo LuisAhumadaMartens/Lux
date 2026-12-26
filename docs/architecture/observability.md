@@ -67,8 +67,19 @@ values of credential, header and DRM or license fields never appear. See
 [Status, detail and diagnostic privacy](errors.md). `RedactText` also hides the value of a `Name: value` header
 line or `name=value` pair whose name is a credential or a configured token name.
 
-Penumbra installs the output. `PortSink` formats a record as one line, `[net] message key=value`, and passes
-it to a `penumbra::LogSink` with the matching severity; a rejection is counted, never retried. The desktop port
+Each `Player` that has a port attaches a `ScopedLogOutput` for it, so records reach the port through
+`Port::Log`, already redacted, until the player is destroyed. The output carries that player's
+`observability.log.level` and `observability.log.categories`, and follows them when they change. A record is
+written once, to the newest output whose level and categories admit it: engine records do not say which player
+raised them, so with several players one player's warning may reach another player's port. While outputs are
+attached the macros admit whatever any output admits; `SetLogLevel` and `SetLogCategoryMask` apply when none is
+attached or a sink is installed with `SetSink`, which takes precedence over every output. A record logged by an
+output while it is writing one is dropped.
+
+`PortSink` formats a record as one line, `[net] message key=value`, and passes
+it to a `penumbra::LogSink` with the matching severity; a rejection is counted, never retried. A port must not
+be called from inside one of its own callbacks, so a record logged there is posted to the control sequence.
+It is discarded and counted as rejected if the player is destroyed first. The desktop port
 provides `penumbra::desktop::StderrLogSink`, which writes `I [net] message` lines to `std::cerr`. The `os_log`,
 logcat and `console` sinks belong to the Apple, Android and web ports; they implement the same
 `penumbra::LogSink` and need no change to this library. Lux uses neither spdlog nor Abseil logging.
