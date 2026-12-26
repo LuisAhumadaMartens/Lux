@@ -152,6 +152,11 @@ lux_add_test(NAME kotlin_bindings_coverage_test
     "${PROJECT_SOURCE_DIR}/tools/android/kotlin_coverage.py" --check
   LABELS unit)
 
+lux_add_test(NAME kotlin_reference_test
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/android/kotlin_reference.py" --check
+  LABELS unit)
+
 lux_add_test(NAME web_bindings_coverage_test
   COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/web/js_coverage.py" --check
