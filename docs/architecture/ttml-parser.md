@@ -320,10 +320,10 @@ externally supplied PNG and confirms that its alternative text stays out of the 
 `image-overlap` vector checks an embedded PNG and an external PNG in overlapping regions, including the interval
 when both are visible and the boundaries set by the shorter region timing.
 The W3C `aspectRatio3`, `aspectRatio4` and `aspectRatio6` vectors, and the IMSC 1.1 `displayAspectRatio003` and
-`displayAspectRatio004` vectors, check images that fill a root container given in pixels, with and without an
-aspect ratio parameter. Their PNG files are under `test/umbra/text/png`, and the two IMSC 1.1 vectors reuse the
+`displayAspectRatio004` vectors, check images that fill a root container with pixel dimensions. The vectors cover
+both the presence and absence of an aspect ratio parameter. Their PNG files are under `test/umbra/text/png`, and the two IMSC 1.1 vectors reuse the
 `aspectRatio3` and `aspectRatio4` pictures, which are the same files upstream.
 The upstream sources are the
 [W3C IMSC1 altText vector](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml/altText),
-the [W3C IMSC1 aspectRatio vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml/aspectRatio)
+the [W3C IMSC1 aspectRatio vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml/aspectRatio),
 and the [W3C IMSC 1.1 displayAspectRatio vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1_1/ttml/displayAspectRatio).
