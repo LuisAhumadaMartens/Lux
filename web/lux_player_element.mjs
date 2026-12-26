@@ -219,7 +219,7 @@ const STYLE = `
   touch-action: manipulation;
 }
 .root:focus-visible {
-  outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
+  outline: var(--lux-spacing-tight) solid var(--lux-on-media-player-focus-ring, var(--lux-player-focus-ring));
   outline-offset: calc(var(--lux-spacing-tight) * -1);
 }
 .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"] {
@@ -411,6 +411,7 @@ video, canvas, .poster {
   right: 0;
   z-index: var(--lux-layer-controls);
   padding: var(--lux-spacing-medium);
+  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
   pointer-events: none;
   opacity: 1;
   visibility: visible;
@@ -488,7 +489,7 @@ ${GLASS_STYLE}
 .spinner[data-drawn] {
   background: transparent;
   mask: none;
-  color: var(--lux-player-button-foreground);
+  color: var(--lux-on-media-player-button-foreground, var(--lux-player-button-foreground));
 }
 .icon svg, .spinner svg {
   display: block;
@@ -517,6 +518,15 @@ ${GLASS_STYLE}
 .region:not([data-glass]) > .region-backdrop {
   background-color: var(--region-surface-colour);
 }
+.region[data-panel] {
+  --lux-on-media-color-text-primary: initial;
+  --lux-on-media-color-text-secondary: initial;
+  --lux-on-media-player-button-foreground: initial;
+  --lux-on-media-player-captions-text: initial;
+  --lux-on-media-player-focus-ring: initial;
+  --lux-on-media-player-seekbar-track: initial;
+  color: var(--lux-color-text-primary);
+}
 .seek-feedback {
   position: absolute;
   top: 50%;
@@ -524,7 +534,7 @@ ${GLASS_STYLE}
   width: var(--lux-spacing-extra_large);
   height: var(--lux-spacing-extra_large);
   margin: calc(var(--lux-spacing-large) * -1) 0 0 calc(var(--lux-spacing-large) * -1);
-  color: var(--lux-player-button-foreground);
+  color: var(--lux-on-media-player-button-foreground, var(--lux-player-button-foreground));
   z-index: var(--lux-layer-controls);
   pointer-events: none;
 }
@@ -640,7 +650,7 @@ button:focus-visible, input:focus-visible {
   outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
   outline-offset: var(--lux-spacing-tight);
 }
-.controls :focus-visible, .ad-band :focus-visible, .error :focus-visible {
+.controls :focus-visible, .ad-band :focus-visible {
   outline-color: var(--lux-on-media-player-focus-ring, var(--lux-player-focus-ring));
 }
 .icon {
@@ -745,10 +755,10 @@ input[type="range"]::-moz-range-track {
   width: calc(var(--lux-target-minimum) * 2);
 }
 input.volume {
-  background: linear-gradient(to right, var(--lux-player-seekbar-played) var(--lux-volume-level, 0%), var(--lux-player-seekbar-track) var(--lux-volume-level, 0%)) center / 100% var(--lux-spacing-small) no-repeat;
+  background: linear-gradient(to right, var(--lux-player-seekbar-played) var(--lux-volume-level, 0%), var(--lux-on-media-player-seekbar-track, var(--lux-player-seekbar-track)) var(--lux-volume-level, 0%)) center / 100% var(--lux-spacing-small) no-repeat;
 }
 :is(.controls, .region-host)[dir="rtl"] input.volume {
-  background-image: linear-gradient(to left, var(--lux-player-seekbar-played) var(--lux-volume-level, 0%), var(--lux-player-seekbar-track) var(--lux-volume-level, 0%));
+  background-image: linear-gradient(to left, var(--lux-player-seekbar-played) var(--lux-volume-level, 0%), var(--lux-on-media-player-seekbar-track, var(--lux-player-seekbar-track)) var(--lux-volume-level, 0%));
 }
 .root[data-layout="mobile"] :is(.bar:not(.row), .leading, .trailing),
 .root[data-layout="tv"] .bar:not(.row) {
@@ -1574,6 +1584,7 @@ export class LuxPlayerElement extends HTMLElement {
         node.style.setProperty("background-color", colour);
         node.style.setProperty("--region-surface-colour", colour);
       }
+      node.toggleAttribute("data-panel", colour !== null && !pageTokens && surfaces[surface].kind !== "scrim");
       const recipe = surface === null || pageTokens
         ? null : glassRecipe(surfaces[surface], this.#sections.theme_surfaces?.filters);
       if (recipe !== null) {

@@ -2847,6 +2847,10 @@ for (const [colorScheme, contrast] of [["light", "no-preference"], ["dark", "no-
           const [first, second] = [stacked([picture, scrim, colour]), stacked([picture, scrim])].map(luminance);
           return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
         }));
+        const between = (first, second) => {
+          const [one, other] = [first, second].map((colour) => luminance(stacked([colour])));
+          return (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05);
+        };
         const probe = document.createElement("span");
         probe.style.color = "var(--lux-on-media-player-captions-text, var(--lux-player-captions-text))";
         shadow.querySelector("[part=captions]").append(probe);
@@ -2854,13 +2858,14 @@ for (const [colorScheme, contrast] of [["light", "no-preference"], ["dark", "no-
         return {
           time: worst(colourOf("[part=time]", "color")),
           adBand: worst(colourOf("[part=ad-band]", "color")),
+          error: between(colourOf("[part=error]", "color"), colourOf("[part=error]", "backgroundColor")),
           statistics: worst(colourOf("[part=stats]", "color")),
           captions: worst(getComputedStyle(probe).color),
           buffered: worst(colourOf("[part=seekbar-buffered]", "backgroundColor")),
           menu: luminance(stacked([colourOf("[part=menu]", "color")])),
         };
       });
-      for (const name of ["time", "adBand", "statistics", "captions"]) {
+      for (const name of ["time", "adBand", "error", "statistics", "captions"]) {
         assert.ok(drawn[name] >= 4.5, `${name} is ${drawn[name].toFixed(2)}:1`);
       }
       assert.ok(drawn.buffered >= 3, `the buffered range is ${drawn.buffered.toFixed(2)}:1`);
