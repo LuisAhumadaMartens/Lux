@@ -58,7 +58,7 @@ file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/actual")
 add_executable(desktop_ui_golden_test
   attachment_font_test.cc gpu_test.cc caption_golden_test.cc dash_stpp_window_test.cc
   presenter_window_test.cc theme_animation_slots_test.cc theme_animation_test.cc
-  window_test.cc
+  theme_golden_test.cc window_test.cc
   "${PROJECT_SOURCE_DIR}/test/penumbra_desktop/offscreen_presenter.cc")
 target_include_directories(desktop_ui_golden_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -67,6 +67,7 @@ target_include_directories(desktop_ui_golden_test PRIVATE
   "${PROJECT_SOURCE_DIR}/test/penumbra_desktop")
 target_compile_definitions(desktop_ui_golden_test PRIVATE
   LUX_UI_THEME_DIR="${PROJECT_SOURCE_DIR}/themes"
+  LUX_UI_THEME_STATE="${PROJECT_SOURCE_DIR}/test/fixtures/themes/golden_state.json"
   LUX_UI_ANIMATION_VECTORS="${PROJECT_SOURCE_DIR}/test/fixtures/theme_animation_vectors.json"
   LUX_UI_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
   LUX_UI_LAYOUT_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tools/design/fixtures"
@@ -113,6 +114,14 @@ if(LUX_BUILD_ADS)
     LABELS conformance
     PROPERTIES ${_gpu_environment} SKIP_RETURN_CODE 77 TIMEOUT 600 RESOURCE_LOCK lux_display_link_window)
 endif()
+
+add_custom_target(update_theme_goldens
+  COMMAND "${CMAKE_COMMAND}" -E env LUX_UI_GOLDEN_UPDATE=1
+    "$<TARGET_FILE:desktop_ui_golden_test>"
+    "--gtest_filter=Presenters/ThemeMatrixTest.Frames*/SdlGpu"
+  DEPENDS desktop_ui_golden_test
+  USES_TERMINAL
+  VERBATIM)
 
 add_test(NAME desktop_ui_literal_lint
   COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/ui/check_literals.py")

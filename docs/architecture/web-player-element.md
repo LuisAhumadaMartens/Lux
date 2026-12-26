@@ -130,6 +130,18 @@ Each frame the UI reports which sections changed. The element reads only those a
 
 It also reads the theme sections that the next part describes, and the `layout` and `progress` sections.
 
+What the element draws over the video stays readable in the light scheme. In that scheme
+[`design-tokens.css`](../../antumbra/generated/design-tokens.css) sets `--lux-on-media-*` properties to the dark
+scheme's values, and the element reads each of them before the token itself, for example
+`var(--lux-on-media-color-text-primary, var(--lux-color-text-primary))`. They cover the text of the control bar, ad band,
+statistics and captions, the time, the buffered range and markers, the seek bar track, the spinner and the
+focus ring. The settings menu follows the scheme. In the dark scheme the properties are unset, so a page that overrides a
+token changes what is drawn over the video too. In the light scheme a page overrides the `--lux-on-media-*` property.
+
+A button has its own fill, so its label follows the selected scheme with that fill and does not read the
+`--lux-on-media-*` value of the secondary text colour. The live button shows that colour only at rest, while playback is
+behind the live edge. Hovered and pressed, it takes the button foreground of that state.
+
 The playback error panel uses the selected scheme's primary text and opaque overlay surface.
 In inline playback, the panel hides the control rows, menus, and statistics while it displays an error.
 
@@ -152,6 +164,9 @@ Custom properties that a page sets on the `lux-player` element outrank the theme
 `:host`. A value the player only inherits, such as one set on `:root`, does not. The `page-tokens` attribute removes
 the theme's properties, so a page that restyles from `:root` with the token stylesheet keeps doing that. Layouts and
 icons still come from the theme.
+
+In the light scheme a theme's own values for the colours listed above are dark, and the `--lux-on-media-*` properties of
+`design-tokens.css` outrank them over the video. A page that shows a theme therefore links that style sheet too.
 
 The element reports the context the theme is resolved for when the UI is created and when it changes. Colour scheme,
 contrast and motion follow the media queries, and the `data-lux-scheme`, `data-lux-theme`, `data-lux-contrast` and

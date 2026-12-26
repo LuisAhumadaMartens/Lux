@@ -42,19 +42,22 @@ struct RigOptions {
       penumbra::desktop::OverlayGamut::kSrgb;
   DesktopUiOptions ui;
   umbra::ui::UiConfig config = DefaultThemeConfig();
+  std::int32_t width = kLogicalWidth;
+  std::int32_t height = kLogicalHeight;
 };
 
-inline penumbra::desktop::testing::TestFrame MakeBackdrop() {
+inline penumbra::desktop::testing::TestFrame MakeBackdrop(std::int32_t width,
+                                                          std::int32_t height) {
   using penumbra::PixelFormat;
   penumbra::ColorSpace color;
   color.matrix = 1;
-  penumbra::desktop::testing::TestFrame frame(PixelFormat::kI420, kLogicalWidth,
-                                              kLogicalHeight, color);
-  for (std::int32_t y = 0; y < kLogicalHeight; ++y) {
-    for (std::int32_t x = 0; x < kLogicalWidth; ++x) {
+  penumbra::desktop::testing::TestFrame frame(PixelFormat::kI420, width, height,
+                                              color);
+  for (std::int32_t y = 0; y < height; ++y) {
+    for (std::int32_t x = 0; x < width; ++x) {
       frame.SetLuma(x, y,
-                    static_cast<std::uint16_t>(40 + (x * 60 / kLogicalWidth) +
-                                               (y * 40 / kLogicalHeight)));
+                    static_cast<std::uint16_t>(40 + (x * 60 / width) +
+                                               (y * 40 / height)));
     }
   }
   for (std::int32_t y = 0; y < frame.Layout().chroma_height; ++y) {
@@ -119,14 +122,15 @@ class UiGpuTest : public ::testing::TestWithParam<
   static std::unique_ptr<Rig> MakeRig(const RigOptions& options) {
     penumbra::desktop::testing::OffscreenOptions presenter_options;
     presenter_options.logical_size = penumbra::desktop::PixelSize{
-        .width = kLogicalWidth, .height = kLogicalHeight};
+        .width = options.width, .height = options.height};
     presenter_options.pixel_density = options.density;
     presenter_options.display_gamut = options.display_gamut;
     umbra::ui::UiConfig config = options.config;
     if (config.theme_layout == nullptr) {
       config.theme_layout = DefaultTheme().layout;
     }
-    auto rig = std::make_unique<Rig>(MakeBackdrop(), config);
+    auto rig = std::make_unique<Rig>(
+        MakeBackdrop(options.width, options.height), config);
     rig->presenter = CreatePresenter(presenter_options);
     if (rig->presenter == nullptr) {
       return nullptr;
