@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
@@ -70,9 +71,33 @@ struct OverlayFrame {
   std::span<const uint64_t> released_images;
 };
 
+enum class OverlayGamut : uint8_t {
+  kSrgb,
+  kDisplayP3,
+  kRec2020,
+};
+
+[[nodiscard]] constexpr OverlayGamut NarrowerOverlayGamut(OverlayGamut first,
+                                                          OverlayGamut second) {
+  return first < second ? first : second;
+}
+
+[[nodiscard]] constexpr std::string_view OverlayGamutName(OverlayGamut gamut) {
+  switch (gamut) {
+    case OverlayGamut::kSrgb:
+      return "srgb";
+    case OverlayGamut::kDisplayP3:
+      return "display-p3";
+    case OverlayGamut::kRec2020:
+      return "rec2020";
+  }
+  return "unknown";
+}
+
 struct OverlayTargetInfo {
   PixelSize pixels;
   float pixel_density = 1.0F;
+  OverlayGamut gamut = OverlayGamut::kSrgb;
 };
 
 class OverlaySource {
