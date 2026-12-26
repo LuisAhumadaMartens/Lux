@@ -1232,16 +1232,76 @@ TEST(StringsTest, WindowDirectionFollowsThePreferredLanguage) {
   EXPECT_FALSE(IsRightToLeftLanguage(""));
 }
 
-TEST_F(LayoutTest, NarrowWindowsDropTheVolumeSliderThenTheClock) {
-  const Layout wide = Compute(testing::Playing, Size{480, 270});
-  EXPECT_NE(wide.Find(umbra::ui::ControlId::kVolume), nullptr);
-  ASSERT_TRUE(wide.time_box.has_value());
-  const Layout narrow = Compute(testing::Playing, Size{320, 200});
-  EXPECT_EQ(narrow.Find(umbra::ui::ControlId::kVolume), nullptr);
-  EXPECT_NE(narrow.Find(umbra::ui::ControlId::kPlayPause), nullptr);
-  for (const ControlLayout& control : narrow.controls) {
-    EXPECT_LE(control.hit.Right(), 320.0F);
+void PlayingWithMenu(umbra::ui::Harness& harness) {
+  testing::Playing(harness);
+  harness.Send(umbra::ui::SetMenu{.root = umbra::ui::BuildPlayerMenu({}, "")});
+}
+
+TEST_F(LayoutTest, ANarrowWindowShortensTheVolumeSliderBeforeAnythingMoves) {
+  const Layout wide = Compute(testing::Playing, Size{960, 540});
+  const Layout narrow = Compute(testing::Playing, Size{400, 270});
+  const ControlLayout* volume = narrow.Find(umbra::ui::ControlId::kVolume);
+  const ControlLayout* play = narrow.Find(umbra::ui::ControlId::kPlayPause);
+  ASSERT_NE(volume, nullptr);
+  ASSERT_NE(play, nullptr);
+  EXPECT_LT(volume->hit.width,
+            wide.Find(umbra::ui::ControlId::kVolume)->hit.width);
+  EXPECT_GE(volume->hit.width, style_.target);
+  EXPECT_TRUE(narrow.time_box.has_value());
+  EXPECT_FLOAT_EQ(narrow.band.height, wide.band.height);
+}
+
+TEST_F(LayoutTest, ANarrowerWindowDropsTheClockBeforeAnyControl) {
+  const Layout narrow = Compute(PlayingWithMenu, Size{320, 200});
+  EXPECT_FALSE(narrow.time_box.has_value());
+  const ControlLayout* play = narrow.Find(umbra::ui::ControlId::kPlayPause);
+  ASSERT_NE(play, nullptr);
+  for (const auto id :
+       {umbra::ui::ControlId::kMute, umbra::ui::ControlId::kVolume,
+        umbra::ui::ControlId::kSettings, umbra::ui::ControlId::kFullscreen}) {
+    const ControlLayout* control = narrow.Find(id);
+    ASSERT_NE(control, nullptr);
+    EXPECT_FLOAT_EQ(control->hit.y, play->hit.y);
+    EXPECT_LE(control->hit.Right(), 320.0F);
   }
+}
+
+TEST_F(LayoutTest, ControlsThatDoNotFitOneRowWrapInTheirOrder) {
+  const Layout wide = Compute(PlayingWithMenu, Size{320, 270});
+  const Layout narrow = Compute(PlayingWithMenu, Size{200, 270});
+  ASSERT_EQ(narrow.controls.size(), wide.controls.size());
+  EXPECT_GT(narrow.band.height, wide.band.height);
+  const ControlLayout* play = narrow.Find(umbra::ui::ControlId::kPlayPause);
+  const ControlLayout* fullscreen =
+      narrow.Find(umbra::ui::ControlId::kFullscreen);
+  ASSERT_NE(play, nullptr);
+  ASSERT_NE(fullscreen, nullptr);
+  EXPECT_GT(fullscreen->hit.y, play->hit.y);
+  EXPECT_FLOAT_EQ(fullscreen->hit.Right(), 200.0F - style_.medium);
+  for (const ControlLayout& control : narrow.controls) {
+    EXPECT_GE(control.hit.x, 0.0F);
+    EXPECT_LE(control.hit.Right(), 200.0F);
+    EXPECT_TRUE(narrow.band.Intersected(control.hit).height > 0);
+  }
+}
+
+TEST_F(LayoutTest, ASingleRowLayoutMovesProgressUpBeforeDroppingTheClocks) {
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  time_mode_ = umbra::ui::TimeMode::kSplitRemaining;
+  const Layout layout = Compute(PlayingWithMenu, Size{400, 270});
+  const ControlLayout* seek = layout.Find(umbra::ui::ControlId::kSeekBar);
+  const ControlLayout* play = layout.Find(umbra::ui::ControlId::kPlayPause);
+  const ControlLayout* fullscreen =
+      layout.Find(umbra::ui::ControlId::kFullscreen);
+  ASSERT_NE(seek, nullptr);
+  ASSERT_NE(play, nullptr);
+  ASSERT_NE(fullscreen, nullptr);
+  EXPECT_FLOAT_EQ(seek->hit.Bottom(), play->hit.y);
+  EXPECT_FLOAT_EQ(seek->hit.x, style_.medium);
+  EXPECT_FLOAT_EQ(seek->hit.Right(), 400.0F - style_.medium);
+  EXPECT_FLOAT_EQ(fullscreen->hit.y, play->hit.y);
+  EXPECT_TRUE(layout.time_box.has_value());
+  EXPECT_TRUE(layout.secondary_time_box.has_value());
 }
 
 TEST_F(LayoutTest, TokenModesChangeTheMetricsWithoutRendererChanges) {
