@@ -599,6 +599,8 @@ button:focus-visible, input:focus-visible {
 }
 button[data-control="live"] {
   padding: 0 var(--lux-spacing-medium);
+}
+button[data-control="live"]:not(:hover, :active) {
   color: var(--lux-color-text-secondary);
 }
 button[data-control="live"][data-live-edge="true"] {
