@@ -879,6 +879,11 @@ void PlaybackStateMachine::SetAudioSessionSettings(
   }
 }
 
+void PlaybackStateMachine::SetEnqueueAhead(penumbra::TimeDelta enqueue_ahead) {
+  assert(sequence_.CalledOnValidSequence());
+  enqueue_ahead_ = enqueue_ahead;
+}
+
 void PlaybackStateMachine::SetSampleDecryptor(SampleDecryptor decryptor) {
   assert(sequence_.CalledOnValidSequence());
   decryptor_ = std::move(decryptor);
@@ -2116,6 +2121,7 @@ absl::Status PlaybackStateMachine::CreatePort() {
   config.sync = sync_settings_;
   config.display = display_settings_;
   config.audio_session = audio_session_settings_;
+  config.enqueue_ahead = enqueue_ahead_;
   config.timeline = CurrentTimeline();
   config.evidence = config_.evidence;
   ++port_generation_;
