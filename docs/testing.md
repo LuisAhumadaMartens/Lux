@@ -166,13 +166,14 @@ side of a step. The recovery checks add 100 ms, because livesim2 audio segments 
 
 [`live_chunked_dash.py`](../tools/live_acceptance/live_chunked_dash.py) checks that Lux decodes a chunked LL-DASH
 segment before the segment has finished arriving. It puts a recording proxy in front of livesim2 that passes each piece
-of a response on as it arrives and logs when every request starts, receives its first byte and ends. Lux plays
-`ato_1.5/chunkdur_0.5/ltgt_1500/testpic_2s` for 20 s, so a 2 s segment may be requested 1.5 s before it is complete,
-arrives in 500 ms chunks and is meant to be shown 1.5 s behind the clock. The check takes the first `video_presented`
-record of each video segment and the end of that segment's request, both on the host monotonic clock, and passes when
-at least three segments showed their first frame before their request ended. A frame cannot be shown before it is
-decoded, so this also shows that decoding started on a chunk. On failure it lists, for each segment, how long before
-the end of the request the first frame appeared, and on GitHub Actions it reports the reason as an annotation.
+of a response on as it arrives and timestamps the first and last pieces on the host monotonic clock. Lux plays
+`ato_1.5/chunkdur_0.5/ltgt_1000/testpic_2s` for 20 s. The first chunk of each 2 s segment is available after
+500 ms. The 1 s latency target places its first frame between that chunk and the final piece. Playback starts with
+500 ms of buffered media. Livesim2 and the player use the same host clock, which avoids rounding UTC to whole
+seconds in the manifest. The check takes the first `video_presented` record of each video segment.
+At least three segments must show their first frame during payload delivery, before the
+proxy sends the final piece. Only complete transfers count. A frame must have been decoded by the time it is shown.
+On failure the check reports the time between the first frame and the final piece in a GitHub Actions annotation.
 
 ## Sanitizers
 

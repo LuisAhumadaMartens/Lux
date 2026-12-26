@@ -1,3 +1,4 @@
+import http.client
 import http.server
 import pathlib
 import tempfile
@@ -9,14 +10,16 @@ from unittest.mock import patch
 from live_acceptance import CheckFailed
 from live_chunked_dash import (CLOCK_PATH, FIXTURE_PATH, MANIFEST_PATH, SEGMENT_US,
                                check_early_presentation, first_presented, fixture_resource,
-                               main, origin_date, recording_origin, segment_ends, segment_number)
+                               main, origin_date, recording_origin, segment_number, segment_windows)
+from live_frame_latency import clock_ns
 
 VIDEO = FIXTURE_PATH + "V300/"
 
 
-def delivery(path, end_ns, status=200, method="GET"):
-    return {"path": path, "method": method, "status": status, "start_ns": end_ns - 10,
-            "first_byte_ns": end_ns - 5, "end_ns": end_ns, "bytes": 100}
+def delivery(path, last_piece_ns, status=200, method="GET"):
+    return {"path": path, "method": method, "status": status, "start_ns": 0,
+            "first_byte_ns": last_piece_ns // 2, "last_piece_ns": last_piece_ns,
+            "end_ns": last_piece_ns + 10, "bytes": 100}
 
 
 def presented(pts_us, time_ns):
@@ -37,9 +40,9 @@ class SegmentNumberTest(unittest.TestCase):
             self.assertIsNone(segment_number(path), path)
 
     def test_keeps_the_first_successful_get_of_each_segment(self):
-        ends = segment_ends([delivery(f"{VIDEO}3.m4s", 5, status=425), segment(3, 20),
-                             segment(3, 40), delivery(f"{VIDEO}4.m4s", 60, method="HEAD")])
-        self.assertEqual(ends, {3: 20})
+        windows = segment_windows([delivery(f"{VIDEO}3.m4s", 5, status=425), segment(3, 20),
+                                   segment(3, 40), delivery(f"{VIDEO}4.m4s", 60, method="HEAD")])
+        self.assertEqual(windows, {3: (10, 20)})
 
 
 class FirstPresentedTest(unittest.TestCase):
@@ -67,6 +70,12 @@ class EarlyPresentationTest(unittest.TestCase):
         with self.assertRaisesRegex(CheckFailed, "fall in segments 50 to 50"):
             check_early_presentation([segment(10, 1)], [presented(50 * SEGMENT_US, 0)])
 
+    def test_frames_outside_payload_delivery_do_not_count(self):
+        for when in (49, 100, 105):
+            with self.subTest(when=when), self.assertRaisesRegex(CheckFailed, "only 0 of 1"):
+                check_early_presentation([segment(10, 100)], [presented(10 * SEGMENT_US, when)],
+                                         minimum=1)
+
     def test_no_segment_or_no_frame_fails(self):
         with self.assertRaisesRegex(CheckFailed, "no video segment"):
             check_early_presentation([], [presented(0, 0)])
@@ -88,6 +97,18 @@ class SlowSegments(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.requests.append((self.path, self.headers))
+        if self.path.endswith(("/8.m4s", "/9.m4s")):
+            self.send_response(200)
+            if self.path.endswith("/8.m4s"):
+                self.send_header("Content-Length", "8")
+                body = b"moof"
+            else:
+                self.send_header("Transfer-Encoding", "chunked")
+                body = b"4\r\nmoof\r\n"
+            self.end_headers()
+            self.wfile.write(body)
+            self.close_connection = True
+            return
         if self.path.endswith("425.m4s"):
             self.send_response(425)
             self.send_header("Content-Length", "0")
@@ -151,6 +172,7 @@ class RecordingOriginTest(unittest.TestCase):
                 self.assertEqual(response.headers["Content-Type"], "video/mp4")
                 self.assertIsNone(response.headers["X-Fixture"])
                 first = response.read(4)
+                received_ns = clock_ns()
                 self.upstream.release_tail.set()
                 rest = response.read()
             request = urllib.request.Request(f"{base}{CLOCK_PATH}", method="HEAD")
@@ -162,7 +184,9 @@ class RecordingOriginTest(unittest.TestCase):
         self.assertIsNone(headers["Range"])
         get, head = deliveries
         self.assertEqual((get["path"], get["status"], get["bytes"]), (f"{VIDEO}7.m4s", 200, 8))
-        self.assertLessEqual(get["first_byte_ns"], get["end_ns"])
+        self.assertLessEqual(get["first_byte_ns"], received_ns)
+        self.assertLessEqual(received_ns, get["last_piece_ns"])
+        self.assertLessEqual(get["last_piece_ns"], get["end_ns"])
         self.assertEqual((head["method"], head["bytes"]), ("HEAD", 0))
         self.assertTrue((self.directory / "origin.jsonl").exists())
 
@@ -174,6 +198,17 @@ class RecordingOriginTest(unittest.TestCase):
         self.assertEqual(raised.exception.code, 404)
         raised.exception.close()
         self.assertEqual(self.upstream.requests, [])
+        self.assertEqual(deliveries, [])
+
+    def test_truncated_upstream_bodies_never_complete(self):
+        upstream = f"127.0.0.1:{self.upstream.server_port}"
+        with recording_origin(self.directory, upstream) as (base, deliveries):
+            for number in (8, 9):
+                with self.subTest(number=number):
+                    with urllib.request.urlopen(f"{base}{VIDEO}{number}.m4s", timeout=4) as response:
+                        with self.assertRaises(http.client.IncompleteRead) as raised:
+                            response.read()
+                        self.assertEqual(raised.exception.partial, b"moof")
         self.assertEqual(deliveries, [])
 
     def test_passes_an_early_request_status_through(self):

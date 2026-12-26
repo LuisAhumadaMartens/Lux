@@ -16,7 +16,7 @@ from live_frame_latency import clock_ns
 
 UPSTREAM = "127.0.0.1:8888"
 SEGMENT_US = 2_000_000
-TARGET_MS = 1500
+TARGET_MS = 1000
 FIXTURE_PATH = (
     f"/livesim2/tsbd_30/utc_direct-head/ato_1.5/chunkdur_0.5/ltgt_{TARGET_MS}/"
     "testpic_2s/"
@@ -95,22 +95,28 @@ class RecordingProxy(http.server.BaseHTTPRequestHandler):
                 self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
             first_byte_ns = None
+            last_piece_ns = None
             size = 0
             while has_body:
                 piece = response.read1(PIECE_BYTES)
                 if not piece:
+                    if response.length:
+                        self.close_connection = True
+                        return
                     self.wfile.write(b"0\r\n\r\n")
                     break
+                last_piece_ns = clock_ns()
                 if first_byte_ns is None:
-                    first_byte_ns = clock_ns()
+                    first_byte_ns = last_piece_ns
                 size += len(piece)
                 self.wfile.write(f"{len(piece):x}\r\n".encode() + piece + b"\r\n")
                 self.wfile.flush()
             self.deliveries.append({
                 "path": path, "method": self.command,
                 "status": response.status, "start_ns": start_ns,
-                "first_byte_ns": first_byte_ns, "end_ns": clock_ns(), "bytes": size})
-        except (BrokenPipeError, ConnectionResetError, OSError):
+                "first_byte_ns": first_byte_ns, "last_piece_ns": last_piece_ns,
+                "end_ns": clock_ns(), "bytes": size})
+        except (http.client.HTTPException, OSError):
             self.close_connection = True
         finally:
             connection.close()
@@ -141,14 +147,15 @@ def segment_number(path, prefix=VIDEO_PREFIX):
     return int(number) if number.isdecimal() else None
 
 
-def segment_ends(deliveries, prefix=VIDEO_PREFIX):
-    ends = {}
+def segment_windows(deliveries, prefix=VIDEO_PREFIX):
+    windows = {}
     for delivery in deliveries:
         number = segment_number(delivery["path"], prefix)
         if number is None or delivery["method"] != "GET" or delivery["status"] != 200:
             continue
-        ends.setdefault(number, delivery["end_ns"])
-    return ends
+        if delivery["first_byte_ns"] is not None:
+            windows.setdefault(number, (delivery["first_byte_ns"], delivery["last_piece_ns"]))
+    return windows
 
 
 def first_presented(records, segment_us=SEGMENT_US):
@@ -165,19 +172,19 @@ def first_presented(records, segment_us=SEGMENT_US):
 
 def check_early_presentation(deliveries, records, segment_us=SEGMENT_US,
                              minimum=MIN_EARLY_SEGMENTS):
-    ends = segment_ends(deliveries)
-    require(ends, "no video segment was delivered")
+    windows = segment_windows(deliveries)
+    require(windows, "no video segment was delivered")
     shown = first_presented(records, segment_us)
     require(shown, "no video frame was presented")
-    both = sorted(set(ends) & set(shown))
+    both = sorted(set(windows) & set(shown))
     require(both, f"presented frames fall in segments {min(shown)} to {max(shown)}, but the "
-                  f"requested segments are {min(ends)} to {max(ends)}")
-    margins = {number: (ends[number] - shown[number]) / 1e6 for number in both}
-    early = [number for number in both if margins[number] > 0]
+                  f"requested segments are {min(windows)} to {max(windows)}")
+    margins = {number: (windows[number][1] - shown[number]) / 1e6 for number in both}
+    early = [number for number in both if windows[number][0] <= shown[number] < windows[number][1]]
     summary = ", ".join(f"{number}: {margins[number]:.0f} ms" for number in both[:8])
     require(len(early) >= minimum,
-            f"only {len(early)} of {len(both)} segments showed their first frame before the "
-            f"request ended (needed {minimum}); time from first frame to request end: {summary}")
+            f"only {len(early)} of {len(both)} segments showed their first frame during "
+            f"payload delivery (needed {minimum}); time from first frame to final piece: {summary}")
     return early
 
 
@@ -187,7 +194,8 @@ def run(lux_cli, directory, upstream=UPSTREAM):
         case = Case(
             name="dash-chunked-early-frames", url=f"{base}{MANIFEST_PATH}", timeout_s=60,
             steps=[{"do": "play"}, {"after": {"ms": PLAY_MS}, "do": "quit"}],
-            settings={"decode.prefer_hardware": "never",
+            settings={"decode.prefer_hardware": "never", "buffer.start_threshold_ms": "500",
+                      "live.clock_sync.source": "device",
                       "live.low_latency.enabled": "true"},
             check=lambda result, _records: expect_exit(result, 0))
         outcome = run_case(lux_cli, case, directory)
