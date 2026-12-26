@@ -986,6 +986,7 @@ public final class cat/lux/LuxUiScheme : java/lang/Enum {
 }
 
 public final class cat/lux/LuxUiSection : java/lang/Enum {
+	public static final field Animation Lcat/lux/LuxUiSection;
 	public static final field Announcements Lcat/lux/LuxUiSection;
 	public static final field Controls Lcat/lux/LuxUiSection;
 	public static final field Focus Lcat/lux/LuxUiSection;

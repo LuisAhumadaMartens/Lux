@@ -93,11 +93,11 @@ The conformance tests in the same target play the remote streams of the manifest
 These need work in the SDK, not in the app.
 
 - Picture in Picture, Now Playing and the AirPlay route picker are not reachable from the Swift SDK
-  ([#212](https://github.com/LuisAhumadaMartens/lux/issues/212)), so the app has no switch for them and the UI tests
+  ([#212](https://github.com/LuisAhumadaMartens/Lux/issues/212)), so the app has no switch for them and the UI tests
   do not cover Picture in Picture.
 - A caption track can be selected, but the SwiftUI layer does not draw its cues yet
-  ([#210](https://github.com/LuisAhumadaMartens/lux/issues/210)).
-- There is no IMA product ([#214](https://github.com/LuisAhumadaMartens/lux/issues/214)), so the app has no
+  ([#210](https://github.com/LuisAhumadaMartens/Lux/issues/210)).
+- There is no IMA product ([#214](https://github.com/LuisAhumadaMartens/Lux/issues/214)), so the app has no
   advertising tags.
-- There is no release pipeline ([#273](https://github.com/LuisAhumadaMartens/lux/issues/273)). Apple CI keeps the
+- There is no release pipeline ([#273](https://github.com/LuisAhumadaMartens/Lux/issues/273)). Apple CI keeps the
   simulator builds as workflow artefacts.

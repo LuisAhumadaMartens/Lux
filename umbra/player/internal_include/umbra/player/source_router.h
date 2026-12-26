@@ -35,6 +35,10 @@ namespace umbra::source {
 class SourceResolver;
 }
 
+namespace umbra::pipeline {
+class FallbackSlot;
+}
+
 namespace umbra::player::internal {
 
 class CeaCaptionSelection;
@@ -69,7 +73,8 @@ SourceResolverCallback CreateSourceResolver(
     TextTrackUrlLoader text_track_loader = {},
     std::shared_ptr<const penumbra::CapabilityProvider> capabilities = {},
     std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator = {},
-    std::shared_ptr<penumbra::CryptoProvider> crypto = {});
+    std::shared_ptr<penumbra::CryptoProvider> crypto = {},
+    std::shared_ptr<pipeline::FallbackSlot> fallback = {});
 TextTrackUrlLoader CreateTextTrackUrlLoader(
     std::shared_ptr<const source::SourceResolver> resolver,
     std::shared_ptr<base::SequencedTaskRunner> runner,
