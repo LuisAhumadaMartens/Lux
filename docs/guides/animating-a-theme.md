@@ -2,10 +2,10 @@
 
 **Status:** `lux-theme check` validates animations, the resolver in `umbra::theme` resolves them and
 `lux-theme import-lottie` converts them from Lottie files. No player draws them yet, so a theme with animations looks
-the same as one without. Playback is tracked for the [web](https://github.com/LuisAhumadaMartens/lux/issues/1765),
-[desktop](https://github.com/LuisAhumadaMartens/lux/issues/1766),
-[Apple](https://github.com/LuisAhumadaMartens/lux/issues/1767) and
-[Android](https://github.com/LuisAhumadaMartens/lux/issues/1768) players. What this guide says a player does is what
+the same as one without. Playback is tracked for the [web](https://github.com/LuisAhumadaMartens/Lux/issues/1765),
+[desktop](https://github.com/LuisAhumadaMartens/Lux/issues/1766),
+[Apple](https://github.com/LuisAhumadaMartens/Lux/issues/1767) and
+[Android](https://github.com/LuisAhumadaMartens/Lux/issues/1768) players. What this guide says a player does is what
 those renderers have to do.
 
 A Lux theme animates through data in `theme.json`. You describe keyframes over vector properties, and the player
