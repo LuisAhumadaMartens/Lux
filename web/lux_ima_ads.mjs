@@ -449,7 +449,11 @@ export class LuxImaAds extends EventTarget {
     if (this.#ownsSlot) {
       this.#slot.release();
     } else {
-      this.#loader.contentComplete();
+      try {
+        this.#loader.contentComplete();
+      } catch {
+        this.#slot.release();
+      }
     }
     this.#loader = null;
     this.#displayContainer = null;

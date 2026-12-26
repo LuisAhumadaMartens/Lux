@@ -647,6 +647,21 @@ test("providers that share an SDK slot build one display container and one loade
   assert.equal(api.containers[0].destroyed, 1);
 });
 
+test("a failed loader reset releases the shared SDK objects", () => {
+  const api = createApi();
+  const sdkSlot = {};
+  const first = slotProvider(api, sdkSlot);
+  api.loaders[0].contentComplete = () => { throw new Error("reset failed"); };
+  first.destroy();
+  assert.equal(first.adsLoader, null);
+  assert.equal(api.loaders[0].destroyed, 1);
+  assert.equal(api.containers[0].destroyed, 1);
+  const second = slotProvider(api, sdkSlot);
+  assert.equal(second.adsLoader, api.loaders[1]);
+  second.destroy();
+  sdkSlot.release();
+});
+
 test("a late answer to an earlier provider's request never reaches the next provider", async () => {
   const api = createApi();
   const sdkSlot = {};
