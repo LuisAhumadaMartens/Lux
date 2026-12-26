@@ -48,6 +48,8 @@ class ProbeTest(unittest.TestCase):
             encode.parse_probe("m.mov", {"streams": []})
         with self.assertRaisesRegex(encode.MediaError, "frame rate"):
             encode.parse_probe("m.mov", probe_data(r_frame_rate="0/1"))
+        with self.assertRaisesRegex(encode.MediaError, "log footage"):
+            encode.parse_probe("m.mov", probe_data(color_primaries="bt2020"))
         side = [{"side_data_type": "DOVI configuration record", "dv_profile": 5}]
         with self.assertRaisesRegex(encode.MediaError, "other than 8.4"):
             encode.parse_probe("m.mov", probe_data(side_data_list=side))

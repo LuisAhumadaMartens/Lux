@@ -56,9 +56,13 @@ def parse_probe(path, data):
     seconds = float(data.get("format", {}).get("duration", 0))
     if fps <= 0 or seconds <= 0:
         raise MediaError(f"{path} has no frame rate or duration")
+    transfer = video.get("color_transfer")
+    if transfer not in TRANSFERS and video.get("color_primaries") == "bt2020":
+        raise MediaError(f"{path} has BT.2020 colours without a PQ or HLG transfer, "
+                         "as log footage does; grade it to HDR or SDR first")
     return ladder.Master(
         path=str(path), width=width, height=height, fps=fps, seconds=seconds,
-        range=TRANSFERS.get(video.get("color_transfer"), "sdr"), dolby_vision=dolby_vision,
+        range=TRANSFERS.get(transfer, "sdr"), dolby_vision=dolby_vision,
         audio=any(s.get("codec_type") == "audio" for s in data["streams"]))
 
 

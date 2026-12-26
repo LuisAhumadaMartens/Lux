@@ -38,6 +38,11 @@ python3 tools/media/encode.py render --renderer build/release/test/media/lux_ren
 
 Each master is ProRes 422 HQ in 10 bits.
 
+## Filmed masters
+
+Film in the phone's HDR mode (HLG, with Dolby Vision 8.4 on an iPhone), not in a log profile. The builder rejects a
+BT.2020 master that has no PQ or HLG transfer, because it cannot know how to grade it.
+
 ## Plan, then build
 
 `plan` prints the renditions and their estimated total size without encoding anything. Give `--master` more than once to
