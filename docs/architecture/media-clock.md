@@ -193,6 +193,26 @@ applies its plan before pushing to the ring:
 Differences below ten milliseconds are ignored and absorbed by the clock's own
 correction.
 
+### Audio that starts after the video
+
+Some files begin with video alone: the first audio sample is seconds later than
+the first frame. A sink that received that sample at once would pull the clock
+forward to it, and every frame before it would be dropped as late.
+
+In a stream with video, the reference player therefore holds each audio track
+until the first decoded frame says where the picture starts. That start, or the
+seek target when it is later, is compared with the first staged audio buffer. If
+the audio is more than ten milliseconds behind it, the player leads the audio in
+with silence that carries the missing media times, so the clock runs through the
+lead-in as it does through a gap. This meets the ADR-0024 rule that media time
+advances before the first audio sample without a jump at the handover.
+
+The silence is produced as the ring drains and at most half a second of it is
+queued, so a rate change takes effect during the lead-in. A lead-in longer than
+60 seconds is taken for a timestamp fault and is not filled: the buffer is
+written as it arrives and the clock resynchronises. A stream whose video and
+audio both start late is not padded, and nor is an audio-only stream.
+
 ## Synchronisation settings
 
 `PlayerConfig::sync` carries the resolved `playback.sync.audio_offset_ms` and
