@@ -354,11 +354,7 @@ class Core final : public std::enable_shared_from_this<Core> {
     if (const absl::Status status = CheckTransition(ticket); !status.ok()) {
       return status;
     }
-    MediaTime position = session_->Now();
-    if (!position.is_finite()) {
-      position = position_;
-    }
-    Reset(ticket, position);
+    Reset(ticket, Clock());
     return absl::OkStatus();
   }
 
@@ -452,10 +448,7 @@ class Core final : public std::enable_shared_from_this<Core> {
       return absl::FailedPreconditionError("the player is stopped");
     }
     PlaybackSnapshot snapshot;
-    snapshot.media_time = session_->Now();
-    if (!snapshot.media_time.is_finite()) {
-      snapshot.media_time = position_;
-    }
+    snapshot.media_time = Clock();
     if (feed_ != nullptr) {
       const SampleBufferVideoFeedStats& stats = feed_->Stats();
       snapshot.frames.decoded = stats.enqueued - base_.enqueued;
@@ -642,7 +635,16 @@ class Core final : public std::enable_shared_from_this<Core> {
 
   [[nodiscard]] MediaTime Clock() const {
     const MediaTime now = session_->Now();
-    return now.is_finite() ? now : position_;
+    if (!now.is_finite()) {
+      return position_;
+    }
+    const auto master = controller_.MasterTrack();
+    for (const Track& track : tracks_) {
+      if (track.Id() == master && track.horizon.is_finite()) {
+        return std::min(now, std::max(position_, track.horizon));
+      }
+    }
+    return position_;
   }
 
   [[nodiscard]] size_t GrantSize(const Track& track, TimeDelta buffered) const {
@@ -723,7 +725,7 @@ class Core final : public std::enable_shared_from_this<Core> {
       ApplyClock(false);
       return;
     }
-    MediaTime now = Clock();
+    const MediaTime now = Clock();
     if (feed_ != nullptr) {
       if (const absl::Status status = feed_->Pump(now);
           !status.ok() &&
@@ -743,11 +745,11 @@ class Core final : public std::enable_shared_from_this<Core> {
         return;
       }
     }
-    now = Clock();
+    position_ = Clock();
     std::vector<StreamOutputLevel> levels;
     levels.reserve(tracks_.size());
     for (Track& track : tracks_) {
-      levels.push_back(LevelOf(track, now));
+      levels.push_back(LevelOf(track, position_));
     }
     const PresentationDecision decision = controller_.Update(levels);
     for (const StateChanged& event : decision.events) {

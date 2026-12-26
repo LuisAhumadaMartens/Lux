@@ -106,6 +106,10 @@ runs only on the control sequence, and a platform callback only posts a task to 
 | Resumption | The session reports when a held or flushed video renderer can take data again, and the player updates even when it is paused. A `Stop` removes the observer. |
 | Counters | Enqueued samples are decoded, `DoNotDisplay` samples are dropped, and delta frames before the first key frame are corrupted. |
 
+A delayed tick can let the synchroniser run beyond the samples it has received. If that happens, the player reports
+and holds the position at the end of the last sample accepted for the clock master. New samples can then satisfy
+preroll while the renderer is paused.
+
 `enqueue_ahead` is the media time queued ahead of the clock. Umbra passes `playback.enqueue_ahead_ms` (500 ms by
 default, 100 to 5000 ms) in `PlayerConfig::enqueue_ahead`, and the value applies from the next load. A direct user of
 the port who leaves that field unset gets `SampleBufferPlayerOptions::enqueue_ahead`, which also holds the audio preroll
