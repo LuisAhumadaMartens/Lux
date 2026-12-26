@@ -5,16 +5,23 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <memory>
 #include <optional>
+#include <sstream>
+#include <string_view>
+#include <variant>
 #include <vector>
 
 #include "penumbra/desktop/video/ambient_fill.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/port_types.h"
+#include "umbra/base/json.h"
 
 namespace penumbra::desktop {
 namespace {
+
+using umbra::base::JsonValue;
 
 constexpr VideoColour kBackdrop{
     .red = 255, .green = 0, .blue = 51, .alpha = 255};
@@ -65,6 +72,80 @@ size_t Count(const std::vector<AmbientFilterPass>& passes,
       std::ranges::count_if(passes, [stage](const AmbientFilterPass& pass) {
         return StageOf(pass) == stage;
       }));
+}
+
+const JsonValue::Array& Items(const JsonValue& value) {
+  static const JsonValue::Array kMissing;
+  const auto* array = std::get_if<JsonValue::Array>(&value.value);
+  EXPECT_NE(array, nullptr);
+  return array == nullptr ? kMissing : *array;
+}
+
+const JsonValue& Field(const JsonValue& value, std::string_view key) {
+  static const JsonValue kMissing;
+  const JsonValue* found = value.Find(key);
+  EXPECT_NE(found, nullptr) << key;
+  return found == nullptr ? kMissing : *found;
+}
+
+double Number(const JsonValue& value) {
+  const auto* number = std::get_if<umbra::base::JsonNumber>(&value.value);
+  EXPECT_NE(number, nullptr);
+  return number == nullptr ? 0.0 : number->AsDouble().value_or(0.0);
+}
+
+PixelSize SizeOf(const JsonValue& value) {
+  const JsonValue::Array& sides = Items(value);
+  return Size(static_cast<int32_t>(Number(sides.at(0))),
+              static_cast<int32_t>(Number(sides.at(1))));
+}
+
+JsonValue Vectors() {
+  const std::ifstream file(LUX_AMBIENT_VECTORS);
+  std::stringstream text;
+  text << file.rdbuf();
+  auto parsed = umbra::base::ParseJson(text.str(), umbra::base::JsonLimits{});
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  return parsed.ok() ? *parsed : JsonValue{};
+}
+
+TEST(AmbientFilterTest, TheWorkingSizeMatchesEverySharedVector) {
+  const JsonValue vectors = Vectors();
+  const JsonValue::Array& cases = Items(Field(vectors, "working_size"));
+  ASSERT_FALSE(cases.empty());
+  for (const JsonValue& item : cases) {
+    const PixelSize box = SizeOf(Field(item, "box"));
+    EXPECT_EQ(AmbientWorkingSize(box), SizeOf(Field(item, "working")))
+        << box.width << "x" << box.height;
+  }
+}
+
+TEST(AmbientFilterTest, TheBlurPlanMatchesEverySharedVector) {
+  const JsonValue vectors = Vectors();
+  const JsonValue::Array& cases = Items(Field(vectors, "blur"));
+  ASSERT_FALSE(cases.empty());
+  for (const JsonValue& item : cases) {
+    const PixelSize box = SizeOf(Field(item, "box"));
+    const auto percent = static_cast<float>(Number(Field(item, "percent")));
+    SCOPED_TRACE(::testing::Message()
+                 << box.width << "x" << box.height << " at " << percent << "%");
+    const JsonValue::Array& levels = Items(Field(item, "levels"));
+    const JsonValue::Array& sigma = Items(Field(item, "sigma"));
+    const std::vector<AmbientFilterPass> passes = PlanAmbientFilter(
+        Blur(percent), kBackdrop, AmbientWorkingSize(box), box);
+    ASSERT_EQ(passes.size(), levels.size() + 2);
+    for (size_t level = 1; level < levels.size(); ++level) {
+      EXPECT_EQ(StageOf(passes.at(level - 1)), AmbientFilterStage::kResample);
+      EXPECT_EQ(passes.at(level - 1).size, SizeOf(levels.at(level)));
+    }
+    for (size_t axis = 0; axis < 2; ++axis) {
+      const AmbientFilterPass& pass = passes.at(levels.size() - 1 + axis);
+      EXPECT_EQ(StageOf(pass), AmbientFilterStage::kBlur);
+      EXPECT_EQ(pass.size, SizeOf(levels.back()));
+      EXPECT_NEAR(pass.uniforms.stage_values.at(1),
+                  static_cast<float>(Number(sigma.at(axis))), 1e-5F);
+    }
+  }
 }
 
 TEST(AmbientFilterTest, AnEmptyStackNeedsNoPass) {

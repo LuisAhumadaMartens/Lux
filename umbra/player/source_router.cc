@@ -1073,7 +1073,7 @@ class RoutedSource final : public pipeline::SampleSource {
       config.cmcd = cmcd_;
       config.cmcd_session_id = cmcd_session_id_;
       config.max_mpd_bytes = max_mpd_bytes_;
-      config.settings = load_settings_;
+      UseLoadSettings(config);
       config.capabilities = capabilities_;
       config.bandwidth_estimator = bandwidth_estimator_;
       config.text_observer = shared_from_this();
@@ -1367,6 +1367,16 @@ class RoutedSource final : public pipeline::SampleSource {
               self->DeliverTextSegment(*track, payload, timing);
             }
           }});
+    }
+
+    void UseLoadSettings(pipeline::AdaptiveSourceConfig& config) const {
+      config.settings = load_settings_;
+      if (load_settings_.has_value()) {
+        config.dash_start_delay_ms =
+            load_settings_->Get(settings::kDashLiveStartDelayMs);
+        config.dash_default_utc_timing_url =
+            load_settings_->Get(settings::kDashLiveDefaultUtcTimingUrl);
+      }
     }
 
     void ObserveDashPresentation(pipeline::AdaptiveSourceConfig& config) {

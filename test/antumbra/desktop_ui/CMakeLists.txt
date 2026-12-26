@@ -4,9 +4,8 @@ find_package(Freetype REQUIRED)
 add_executable(desktop_ui_unit_test accessibility_publisher_test.cc
   accessibility_tree_test.cc accessibility_update_test.cc font_memory_test.cc
   interface_fonts_test.cc playback_pressure_test.cc system_fallback_test.cc
-  theme_animation_vectors_test.cc
-  theme_animator_test.cc unit_test.cc video_effects_test.cc
-  window_sizing_test.cc)
+  theme_animation_vectors_test.cc theme_animator_test.cc theme_audit_test.cc
+  unit_test.cc video_effects_test.cc window_sizing_test.cc)
 target_compile_definitions(desktop_ui_unit_test PRIVATE
   LUX_UI_CAPTION_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/captions"
   LUX_UI_LAYOUT_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tools/design/fixtures"
@@ -72,7 +71,8 @@ target_compile_definitions(desktop_ui_golden_test PRIVATE
   LUX_UI_LAYOUT_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tools/design/fixtures"
   LUX_UI_CAPTION_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/captions"
   LUX_UI_FONT_COLLECTION="${PROJECT_SOURCE_DIR}/test/fuzz/caption_font_fuzzer/corpus/mixed_collection"
-  LUX_UI_ACTUAL_DIR="${CMAKE_CURRENT_BINARY_DIR}/actual")
+  LUX_UI_ACTUAL_DIR="${CMAKE_CURRENT_BINARY_DIR}/actual"
+  LUX_UI_ANIMATION_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/fixtures/theme_animation")
 target_link_libraries(desktop_ui_golden_test PRIVATE
   lux::desktop_ui umbra::caption_preferences umbra::observability
   umbra::pipeline umbra::settings umbra::text
