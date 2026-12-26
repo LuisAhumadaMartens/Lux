@@ -66,7 +66,8 @@ std::optional<int64_t> PeakResidentBytes() {
   if (getrusage(RUSAGE_SELF, &usage) == 0) {
     return int64_t{usage.ru_maxrss};
   }
-#elif defined(__linux__)
+#endif
+#ifdef __linux__
   constexpr int64_t kBytesPerKibibyte = 1024;
   std::ifstream status("/proc/self/status");
   for (std::string key; status >> key;) {
