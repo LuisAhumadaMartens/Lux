@@ -6528,6 +6528,9 @@ absl::StatusOr<std::unique_ptr<AdaptiveSource>> AdaptiveSource::Create(
         snapshot.Get(settings::kNetworkHttpReadTimeoutMs);
     config.max_mpd_bytes =
         static_cast<std::size_t>(snapshot.Get(settings::kDashMpdMaxBytes));
+    config.dash_start_delay_ms = snapshot.Get(settings::kDashLiveStartDelayMs);
+    config.dash_default_utc_timing_url =
+        snapshot.Get(settings::kDashLiveDefaultUtcTimingUrl);
     config.recovery.failover_enabled =
         snapshot.Get(settings::kStreamingFailoverEnabled);
     config.recovery.content_steering_enabled =
