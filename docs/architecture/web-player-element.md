@@ -75,6 +75,36 @@ when the other items leave less. The `centre` region is centred horizontally. On
 region makes the player at least five targets high, so on a narrow phone it is taller than 16:9 and the picture has
 bars above and below it. The centre controls move up from the middle when the bottom region needs the space.
 
+## Preferred aspect ratio
+
+The element applies the `size` section of the UI, which carries the ratio that
+[Preferred aspect ratio](ui.md#preferred-aspect-ratio) computes: `ui.size.aspect_ratio` in `fixed` mode, and in
+`dynamic` mode the same value until the first picture and the picture's ratio, within the two bounds, afterwards.
+
+It writes `aspect-ratio` into a `:host` rule of its Shadow DOM, never into the `style` attribute, so every page rule
+for `<lux-player>` wins:
+
+- A page `aspect-ratio` replaces the preferred one.
+- A page that gives both `width` and `height` gets that box, because CSS ignores a ratio there.
+- A page that gives one of them gets the other from the ratio. A height alone therefore sets the width, instead of the
+  player filling its container.
+
+Before the UI exists the player is 16:9. Once a ratio applies, the element drops that built-in box from its root, so
+the ratio is kept on the host alone. While the height comes from the ratio, the player still grows to its contents: it
+is never lower than four minimum targets, and on `mobile` and `tv` never lower than its wrapped controls. For that
+growth the host clips with `clip-path` and layout containment while a ratio applies, not with paint containment, under
+which WebKit drops the content minimum. Inside the host, the frame is a flex column at least as high as the host and the
+root stretches in it, because Firefox does not carry a content minimum up through percentage heights.
+
+A new ratio is one transition of `motion.duration.medium`. It applies at once the first time, on the way back from
+fullscreen or picture-in-picture, and under reduced motion: `ui.motion.reduce` of `always`, or `platform` with
+`prefers-reduced-motion`. With `never`, the duration still follows the page's motion context, as
+[Accessibility](#accessibility) describes.
+
+While the section is not `active`, in fullscreen and picture-in-picture, the element ignores it and keeps the last
+ratio, so the page does not reflow behind the player. A browser sizes a fullscreen element to the screen whatever its
+ratio is.
+
 ## What the element draws
 
 Each frame the UI reports which sections changed. The element reads only those and updates the matching DOM.
@@ -82,6 +112,7 @@ Each frame the UI reports which sections changed. The element reads only those a
 | Section | What it draws |
 | --- | --- |
 | `controls` | One node per control, keyed by name and placed by the theme's layout, or without one in its slot (`progress`, `leading`, `trailing`). A button gets its label from `label_key`, its icon from `icon_token`, `aria-pressed` from `pressed`, and `aria-haspopup` and `aria-expanded` from `expanded`. A slider gets its range, value and `aria-valuetext`. A control that is not visible is hidden, and one that is not enabled is disabled. A custom control shows its label when the icon token is not in the shared set. |
+| `size` | The `aspect-ratio` of the host, as [Preferred aspect ratio](#preferred-aspect-ratio) describes. |
 | `menu` | The open level of the settings menu with `menuitem`, `menuitemradio` and `menuitemcheckbox` rows. A submenu level has a back button above it. The highlighted row has DOM focus. Labels with unknown keys fall back to the key, so a stream's own text shows as given through `menu.literal`. |
 | `seek_bar` | Buffered ranges, cue markers, the played fraction and the time text, from the playhead. While the playhead's rate is not zero, the element repaints from `requestAnimationFrame` using the machine clock and does not read a section; it stops when the rate is zero or the controls are hidden. A scrub shows the scrub position. |
 | `focus` | DOM focus follows `focus.target` when the section changes. On the TV layout, focus stays on Statistics or Picture-in-Picture while toolbar navigation is active. |
@@ -101,7 +132,7 @@ written as text, so a page can use `style-src 'self'`. A page that runs the Wasm
 | --- | --- |
 | `theme_tokens` | One `--lux-*` custom property per token, in a constructed style sheet adopted by the shadow root, under `:host`. |
 | `theme_icons` | SVG elements built from the drawing. Only listed element and attribute names are copied, and token paints become `var(--lux-…)` references. An icon the theme does not draw keeps the shared image. |
-| `theme_surfaces` | The background of each region that names a surface. A glass surface is painted with its fallback colour. A decoration that the surface names is stretched along the top of the region, at the height of its view box. |
+| `theme_surfaces` | The background of each region that names a surface. A glass surface is drawn as [Glass surfaces](#glass-surfaces) describes. A decoration that the surface names is stretched along the top of the region, at the height of its view box. |
 | `layout` | A `.region` per region and a flex row per row, with one growing item. Controls go into the slots the layout lists them in. |
 | `progress` | The time mode. A layout with both time items splits the two clocks. |
 
@@ -168,6 +199,43 @@ The fill colour shows instead, from the next presentation and with every sample 
 
 A failed sample, such as a cross-origin picture, keeps the load solid. So does a dropped frame while the copy runs.
 Frames dropped within a second of the start, a seek or a change of page visibility are not counted.
+
+## Glass surfaces
+
+A region whose surface is `glass` blurs and colours what is behind it, which on the player is the picture
+([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
+"Filters"). `web/glass_surface.mjs` owns it. The layer is the first child of the region, behind its controls and its
+decoration, and needs no WebGL, script for each frame or copy of the picture.
+
+- `blur`, `brightness`, `contrast`, `saturate` and `opacity` are written as one `backdrop-filter`, in list order. A
+  percentage blur is a share of the shorter side of the region and follows its size.
+- `tint`, `vignette` and `noise` are layers over the filtered backdrop, in list order, followed by the `tint` of the
+  surface. A stack with one of the five functions after a layer cannot keep its order in CSS, so the region takes the
+  fallback colour.
+- Noise is the tile of the [port contract](port-contract.md#filter-stacks), drawn into a canvas. CSS can only composite
+  it over the backdrop, so each pixel is made lighter or darker by `2 |2n - 1|` times the amount as coverage. That adds
+  exactly `k (2n - 1)` at mid grey and is off by at most the amount elsewhere.
+- A stack with a registered effect draws its built-in fallback. A stack that the theme does not define, or one with an
+  unknown operation, takes the fallback colour.
+
+`ui.surface.glass.enabled` is `false` by default. The web player does not yet apply the `settings` block of a theme, so
+until it does ([#1764](https://github.com/LuisAhumadaMartens/lux/issues/1764)) an app turns glass on itself.
+
+The fallback colour shows instead when any of these holds:
+
+- the media is protected: the video has media keys or has reported `encrypted` or `webkitneedkey` since it was last
+  emptied;
+- `ui.surface.glass.enabled` is `false`;
+- the profile is `low_memory`, or it is `auto` and the device reports 1 GiB of memory or less;
+- the browser asks for reduced transparency, more contrast or forced colours, or the `contrast` context is `high`;
+- the browser has no `backdrop-filter`.
+
+Media queries, the contrast attribute and the video's events switch at once. A change of setting applies at the
+element's next update, such as the next player event. `page-tokens` leaves glass off, because the page
+then owns the surface colours.
+
+The browser takes the backdrop from the nearest ancestor that is composited as one picture. While the controls fade in
+or out, their opacity makes them that ancestor, so the blur appears when the fade ends.
 
 ## Fonts and the time display
 
@@ -427,6 +495,11 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   operation against `test/fixtures/video_filter_parity.json`, which the desktop presenters are held to as well
   (`AmbientFilterParityTest`). The box in that file equals the working image, so the vignette and the noise land on the
   same pixels in both.
+- `web/glass_surface.test.mjs` (CTest `web_glass_surface_test`) covers the reading of a glass stack, the blur radius,
+  the noise layer and every reason to be solid, with a fake document.
+- `tools/site/scripts/glass-surface.browser.test.mjs` draws every case of `test/fixtures/video_filter_parity.json` as
+  glass in Chromium and reads the pixels, so glass and the desktop presenters are held to the same values. `opacity`
+  is the exception: on glass it lets the unfiltered backdrop through.
 - `web/presentation.test.mjs` (CTest `web_presentation_test`) drives `PresentationController` against a fake document,
   frame and video: mode selection, scroll lock and restore, the orientation lock for each value and for phones and
   other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.
@@ -434,6 +507,10 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   gamut choice, the clock texts, the growing item of a row and the elements an icon may contain.
 - `tools/site/scripts/player-element-theme.browser.test.mjs` runs the element on the real `wasm-release` module. It
   compares the rows of each official layout, the default theme's colours with the generated token stylesheet, a strict
+<<<<<<< HEAD
+  content security policy, a Display P3 screen, page overrides and `page-tokens`. It also checks that the glass dock of
+  the edge theme blurs the picture and turns solid for high contrast, reduced transparency and protected media.
+=======
   content security policy, a Display P3 screen, page overrides and `page-tokens`.
 - `tools/site/scripts/player-element-theme-a11y.browser.test.mjs` audits every official theme and every layout of each
   class on the real `wasm-release` module while it plays a stream with two audio and two subtitle tracks: desktop,
@@ -441,6 +518,7 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   violation. Every control and settings entry has a name, is at least `target.minimum` wide and high for the density,
   stays inside the player and is not covered. `Tab` reaches every enabled control and shows a focus outline, and on
   TV the arrow keys reach every control. Live streams and ad breaks are not part of this audit.
+>>>>>>> origin/main
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
   time with and without cells.
 - `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,

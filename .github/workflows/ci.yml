@@ -107,7 +107,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -490,10 +490,17 @@ jobs:
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
         run: node scripts/video-fill.browser.test.mjs
+      - name: Test glass surfaces in headless Chromium
+        if: env.WASM_CONFORMANCE == 'true'
+        working-directory: src/tools/site
+        run: node scripts/glass-surface.browser.test.mjs
       - name: Test the ambient fill in Chromium and WebKit
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
+        env:
+          LUX_AMBIENT_CADENCE: "1"
         run: |
+          command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
           status=0
           for browser in chromium webkit; do
             echo "::group::Ambient fill in $browser"

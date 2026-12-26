@@ -1,8 +1,9 @@
 import { AmbientFill } from "./ambient_fill.mjs";
+import { GLASS_STYLE, GlassSurfaces, glassRecipe } from "./glass_surface.mjs";
 import { CaptionLayer } from "./caption_layer.mjs";
 import { CaptionMirror } from "./caption_mirror.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
-import { LuxUi, LuxUiEffect, LuxUiThemeSection, LuxUiViewSection, luxUiSectionNames } from "./lux_ui.mjs";
+import { LuxUi, LuxUiEffect, LuxUiSizeSection, LuxUiThemeSection, LuxUiViewSection, luxUiSectionNames } from "./lux_ui.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
 import { SwipeGesture } from "./swipe_gesture.mjs";
 import { themeIcon } from "./theme_icons.mjs";
@@ -57,6 +58,7 @@ const SETTING_DEFAULTS = Object.freeze({
 
 const SWIPE_CLICK_GUARD_MS = 50;
 
+const SIZE_TRANSITION = "aspect-ratio var(--lux-motion-duration-medium) var(--lux-motion-easing-standard)";
 const SECTION_INDICES = Object.freeze([
   ...luxUiSectionNames.map((name, index) => [name, index]),
   ["theme_palette", LuxUiThemeSection.THEME_PALETTE],
@@ -65,6 +67,7 @@ const SECTION_INDICES = Object.freeze([
   ["theme_surfaces", LuxUiThemeSection.THEME_SURFACES],
   ["layout", LuxUiViewSection.LAYOUT],
   ["progress", LuxUiViewSection.PROGRESS],
+  ["size", LuxUiSizeSection.SIZE],
 ]);
 
 const MOTION_CONTEXTS = Object.freeze({ always: "reduced", never: "full" });
@@ -221,6 +224,29 @@ const STYLE = `
   content: "";
   grid-area: 1 / 1;
   aspect-ratio: 16 / 9;
+}
+.frame[data-sized]:not([data-fullscreen]) {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-height: 100%;
+  border-radius: inherit;
+}
+.frame[data-sized]:not([data-fullscreen]) > .root {
+  flex: 1 0 auto;
+  height: auto;
+  border-radius: inherit;
+}
+.frame[data-sized]:not([data-fullscreen]) > .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"] {
+  position: static;
+  grid-template-rows: 1fr;
+}
+.root[data-sized] {
+  aspect-ratio: auto;
+}
+.root[data-sized]:not([data-ad]):is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"]::before {
+  aspect-ratio: auto;
+  height: calc(var(--lux-target-minimum) * 4);
 }
 .root {
   background: var(--lux-video-fill, var(--lux-player-video-backdrop));
@@ -416,6 +442,7 @@ video, canvas, .poster {
 .region[data-decorated]:is([data-region="bottom"], [data-region="edge"]) {
   position: relative;
 }
+${GLASS_STYLE}
 .decoration {
   position: absolute;
   top: 0;
@@ -836,7 +863,12 @@ export class LuxPlayerElement extends HTMLElement {
   #uiRtl = false;
   #layout = "desktop";
   #sections = {};
+  #sizeSheet = null;
+  #sizeRule = "";
+  #sizeRatio = null;
+  #sizeSuspended = false;
   #ambient = null;
+  #glass = null;
   #root = null;
   #parts = {};
   #controlNodes = new Map();
@@ -872,7 +904,10 @@ export class LuxPlayerElement extends HTMLElement {
   #drawnIcons = new WeakMap();
   #secondaryTimeText = null;
   #environmentWatch = null;
-  #environmentListener = () => this.#reportEnvironment();
+  #environmentListener = () => {
+    this.#reportEnvironment();
+    this.#glass?.refresh();
+  };
   #frameListener = (event) => this.#applyFrame(event.detail);
   #effectListener = (event) => this.#onEffect(event.detail);
   #tick = () => {
@@ -898,6 +933,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#reportEnvironment();
     }
     this.#presentationController.refresh();
+    this.#glass?.resume();
     this.#applyLanguage();
     this.#syncPlayheadLoop();
     this.#render();
@@ -917,6 +953,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncCaptions();
     this.#setCaptionMirroring(false);
     this.#ambient?.setRequested(false);
+    this.#glass?.suspend();
   }
 
   attributeChangedCallback(name, previous, value) {
@@ -1361,7 +1398,10 @@ export class LuxPlayerElement extends HTMLElement {
 
   #adoptStyles() {
     this.#themeSheet = adoptedSheet(this.ownerDocument, ":host {}");
-    this.shadowRoot.adoptedStyleSheets = [adoptedSheet(this.ownerDocument, STYLE), this.#themeSheet];
+    this.#sizeSheet = adoptedSheet(this.ownerDocument, this.#sizeRule);
+    this.shadowRoot.adoptedStyleSheets = [
+      adoptedSheet(this.ownerDocument, STYLE), this.#themeSheet, this.#sizeSheet,
+    ];
   }
 
   #applyThemeTokens() {
@@ -1378,10 +1418,12 @@ export class LuxPlayerElement extends HTMLElement {
   #applySurfaces() {
     const layout = this.#sections.layout;
     if (!this.#themeLayout.active || layout === undefined) {
+      this.#glass.show([]);
       return;
     }
     const surfaces = this.#sections.theme_surfaces?.surfaces ?? {};
     const pageTokens = this.hasAttribute("page-tokens");
+    const glass = [];
     for (const { region, surface } of layout.regions) {
       const node = this.#themeLayout.region(region);
       if (node === null) {
@@ -1397,7 +1439,13 @@ export class LuxPlayerElement extends HTMLElement {
       } else {
         node.style.setProperty("background-color", colour);
       }
+      const recipe = surface === null || pageTokens
+        ? null : glassRecipe(surfaces[surface], this.#sections.theme_surfaces?.filters);
+      if (recipe !== null) {
+        glass.push({ node, recipe, fallback: colour });
+      }
     }
+    this.#glass.show(glass);
   }
 
   #decorateRegion(region, name) {
@@ -1466,19 +1514,23 @@ export class LuxPlayerElement extends HTMLElement {
     watch.observer?.disconnect();
   }
 
+  #contexts() {
+    const root = this.ownerDocument.documentElement;
+    return themeContexts({
+      attribute: (name) => this.getAttribute(name) ?? root.getAttribute(name),
+      matches: (query) => globalThis.matchMedia?.(query).matches === true,
+      motion: motionContext(this.#setting("ui.motion.reduce")),
+    });
+  }
+
   #reportEnvironment() {
     const ui = this.#ui;
     if (ui === null) {
       return;
     }
     const matches = (query) => globalThis.matchMedia?.(query).matches === true;
-    const root = this.ownerDocument.documentElement;
     try {
-      ui.reportContexts?.(themeContexts({
-        attribute: (name) => this.getAttribute(name) ?? root.getAttribute(name),
-        matches,
-        motion: motionContext(this.#setting("ui.motion.reduce")),
-      }));
+      ui.reportContexts?.(this.#contexts());
       ui.reportGamut?.(preferredGamut(matches, (property, value) => globalThis.CSS?.supports(property, value) === true));
     } catch (error) {
       this.#reportUiError(error);
@@ -1750,12 +1802,14 @@ export class LuxPlayerElement extends HTMLElement {
       this.#sections = {};
     }
     this.#sections = {};
+    this.#clearSize();
     for (const entry of this.#controlNodes.values()) {
       entry.node.remove();
     }
     this.#controlNodes.clear();
     this.#applyThemeLayout();
     this.#applyThemeTokens();
+    this.#applySurfaces();
     this.#redrawIcons();
     this.#menuKey = "";
     this.#menuHighlight = -1;
@@ -1925,6 +1979,11 @@ export class LuxPlayerElement extends HTMLElement {
       droppedFrames: () => this.#droppedFrames(),
       fit: () => this.#root.getAttribute("data-fit") ?? "contain",
     });
+    this.#glass = new GlassSurfaces({
+      video,
+      setting: (key) => this.#setting(key),
+      highContrast: () => this.#contexts().contrast === "high",
+    });
     pipButton.addEventListener("click", () => this.#send("TOGGLE_PIP"));
     statsButton.addEventListener("click", () => {
       this.#statsOn = !this.#statsOn;
@@ -1938,6 +1997,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onPlayerEvent(type, event) {
+    this.#glass.refresh();
     if (type === "error" && this.#player?.faulted === true) {
       this.#fault = event.detail.error;
       this.#render();
@@ -1992,6 +2052,9 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const tabbingFromMenu = this.#parts.menu.inert;
+    if (dirty.has("size")) {
+      this.#applySize();
+    }
     if (dirty.has("theme_tokens")) {
       this.#applyThemeTokens();
     }
@@ -2037,6 +2100,43 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#renderStats();
     this.#syncPlayheadLoop();
+    this.#glass.refresh();
+  }
+
+  #applySize() {
+    const size = this.#sections.size;
+    if (!size.active) {
+      this.#sizeSuspended = true;
+      return;
+    }
+    const ratio = `${size.aspect_ratio.width} / ${size.aspect_ratio.height}`;
+    const animate = this.#sizeRatio !== null && !this.#sizeSuspended && !this.#reducesMotion();
+    this.#sizeSuspended = false;
+    if (ratio === this.#sizeRatio) {
+      return;
+    }
+    this.#sizeRatio = ratio;
+    this.#sizeRule = `:host { aspect-ratio: ${ratio}; transition: ${animate ? SIZE_TRANSITION : "none"}; contain: layout style; clip-path: inset(0); }`;
+    this.#sizeSheet.replaceSync(this.#sizeRule);
+    this.#frame.setAttribute("data-sized", "");
+    this.#root.setAttribute("data-sized", "");
+  }
+
+  #clearSize() {
+    this.#sizeRatio = null;
+    this.#sizeSuspended = false;
+    this.#sizeRule = "";
+    this.#sizeSheet.replaceSync("");
+    this.#frame.removeAttribute("data-sized");
+    this.#root.removeAttribute("data-sized");
+  }
+
+  #reducesMotion() {
+    const context = motionContext(this.#setting("ui.motion.reduce"));
+    if (context !== null) {
+      return context === "reduced";
+    }
+    return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
   }
 
   #renderModes() {
@@ -2992,6 +3092,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#renderChrome();
     this.#renderModes();
     this.#renderStats();
+    this.#glass.refresh();
   }
 
   #applyMotion() {

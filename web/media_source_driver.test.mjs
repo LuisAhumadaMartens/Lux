@@ -616,6 +616,34 @@ test("changeType is queued behind appends", async () => {
   assert.deepEqual(video.calls.at(-1), ["changeType", "video/mp4; codecs=\"hvc1.1.6.L93.B0\""]);
 });
 
+const lowerCaseOpus = "audio/mp4; codecs=\"opus\"";
+const sampleEntryOpus = "audio/mp4; codecs=\"Opus\"";
+
+for (const { label, accepted, used } of [
+  { label: "only the sample entry name", accepted: [sampleEntryOpus], used: sampleEntryOpus },
+  { label: "only the lower case name", accepted: [lowerCaseOpus], used: lowerCaseOpus },
+  { label: "both names", accepted: [lowerCaseOpus, sampleEntryOpus], used: lowerCaseOpus },
+]) {
+  test(`Opus is spelled as a browser with ${label} accepts it`, async () => {
+    const environment = makeEnvironment();
+    environment.api.MediaSource.isTypeSupported = (type) => accepted.includes(type);
+    assert.equal(environment.controller.isTypeSupported(lowerCaseOpus), true);
+    environment.controller.open({ ...specs, buffers: [{ trackId: 2, mimeType: lowerCaseOpus }] });
+    environment.sources[0].open();
+    const [audio] = environment.sources[0].buffers;
+    assert.equal(audio.type, used);
+    environment.controller.changeType(2, lowerCaseOpus);
+    await tick();
+    assert.deepEqual(audio.calls.at(-1), ["changeType", used]);
+  });
+}
+
+test("Opus stays unsupported when the browser accepts neither name", () => {
+  const environment = makeEnvironment();
+  assert.equal(environment.controller.isTypeSupported(lowerCaseOpus), false);
+  assert.equal(environment.controller.isTypeSupported(sampleEntryOpus), false);
+});
+
 test("a buffer that cannot be added reports an unsupported error", async () => {
   const environment = makeEnvironment();
   environment.controller.open(specs);
