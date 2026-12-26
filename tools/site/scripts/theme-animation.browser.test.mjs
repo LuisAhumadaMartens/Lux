@@ -574,6 +574,47 @@ function showControlsAgain(tab) {
   });
 }
 
+test("keeps the glass surface on the animated backdrop after a redraw", async () => {
+  await withStage({}, async (tab) => {
+    const drawn = await tab.evaluate(async () => {
+      const { GlassSurfaces } = await import("/web/glass_surface.mjs");
+      const { ThemeStage } = await import("/web/theme_stage.mjs");
+      const region = document.createElement("div");
+      document.querySelector("#stage").append(region);
+      let highContrast = false;
+      const glass = new GlassSurfaces({
+        video: document.createElement("video"),
+        setting: () => undefined,
+        highContrast: () => highContrast,
+      }, { supports: () => true, matchMedia: null });
+      const entry = {
+        node: region,
+        recipe: { blur: { amount: 1, unit: "px" }, functions: [], layers: [] },
+        fallback: "black",
+      };
+      glass.show([entry]);
+      const original = region.querySelector(".glass");
+      const stage = new ThemeStage({ document, region: () => region });
+      const [target] = stage.targets("controls.show", {}, "region.bottom", {
+        tracks: [{ target: "region.bottom", property: "translate" }],
+      });
+      const [backdrop] = target.drawn;
+      const moved = original.parentElement === backdrop;
+      highContrast = true;
+      glass.refresh();
+      const fellBack = backdrop.querySelector(".glass") === null;
+      highContrast = false;
+      glass.refresh();
+      const replacement = backdrop.querySelector(".glass");
+      target.restore();
+      const restored = replacement !== null && replacement.parentElement === region;
+      glass.show([]);
+      return { moved, fellBack, restored };
+    });
+    assert.deepEqual(drawn, { moved: true, fellBack: true, restored: true });
+  });
+});
+
 test("plays the Edge theme's controls animation without moving any hit target", { skip: skipEngine }, async () => {
   await withEdgePlayer({}, async (tab) => {
     const { rest, start, end } = await showControlsAgain(tab);

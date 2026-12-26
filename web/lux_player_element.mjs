@@ -515,7 +515,11 @@ ${GLASS_STYLE}
   position: absolute;
   inset: 0;
   z-index: -1;
+  border-radius: inherit;
   pointer-events: none;
+}
+.region:not([data-glass]) > .region-backdrop {
+  background-color: var(--region-surface-colour);
 }
 .seek-feedback {
   position: absolute;
@@ -1514,8 +1518,10 @@ export class LuxPlayerElement extends HTMLElement {
       }
       if (colour === null) {
         node.style.removeProperty("background-color");
+        node.style.removeProperty("--region-surface-colour");
       } else {
         node.style.setProperty("background-color", colour);
+        node.style.setProperty("--region-surface-colour", colour);
       }
       const recipe = surface === null || pageTokens
         ? null : glassRecipe(surfaces[surface], this.#sections.theme_surfaces?.filters);
@@ -2234,10 +2240,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#renderStats();
     this.#syncPlayheadLoop();
+    this.#glass.refresh();
     if (["animation", "theme_animations", "theme_icons", "layout", "controls", "modes"].some((name) => dirty.has(name))) {
       this.#applyAnimations();
     }
-    this.#glass.refresh();
   }
 
   #applySize() {
