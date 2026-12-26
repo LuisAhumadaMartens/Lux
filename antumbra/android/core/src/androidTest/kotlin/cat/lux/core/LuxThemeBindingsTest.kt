@@ -62,4 +62,18 @@ class LuxThemeBindingsTest {
             }
         }
     }
+
+    @Test
+    fun anEmptyDigestIsRefusedBeforeTheBundleIsExamined() {
+        onMain {
+            LuxPlayer(headless = true).use { player ->
+                val empty = assertThrows(LuxException::class.java) { player.registerTheme(byteArrayOf(1, 2, 3), "") }
+                assertEquals(LuxStatus.InvalidArgument, empty.status)
+                assertNull(player.themeReport)
+
+                val report = player.registerTheme(byteArrayOf(1, 2, 3), "a".repeat(64))
+                assertEquals(false, report.registered)
+            }
+        }
+    }
 }
