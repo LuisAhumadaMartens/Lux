@@ -21,6 +21,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "committed_theme.h"
 #include "driver_harness.h"
 #include "fake_system_fonts.h"
 #include "harness.h"
@@ -1505,6 +1506,66 @@ class ComposeTest : public LayoutTest {
     return Compose(input);
   }
 
+  DrawList RunSurfaces(const SurfaceStyle& surface, float chrome_alpha = 1) {
+    layout_ = Compute(testing::Playing, Size{480, 270});
+    EXPECT_FALSE(layout_.surfaces.empty());
+    for (const SurfaceArea& area : layout_.surfaces) {
+      style_.surfaces[area.surface] = surface;
+    }
+    FrameInput input;
+    input.view_model = snapshot_.get();
+    input.layout = &layout_;
+    input.style = &style_;
+    input.shaper = &Shaper();
+    input.catalogue = &catalogue_;
+    input.chrome_alpha = chrome_alpha;
+    input.glass_surfaces = glass_surfaces_;
+    return Compose(input);
+  }
+
+  static SurfaceStyle Surface(umbra::theme::SurfaceKind kind,
+                              const Rgba& colour) {
+    SurfaceStyle surface;
+    surface.kind = kind;
+    surface.colour = colour;
+    return surface;
+  }
+
+  static SurfaceStyle Glass() {
+    SurfaceStyle surface;
+    surface.kind = umbra::theme::SurfaceKind::kGlass;
+    surface.tint = Rgba{1, 0, 0, 0.25F};
+    surface.fallback = Rgba{0, 1, 0, 1};
+    surface.blur_radius = 24.0F;
+    surface.filter.operations.at(0) = penumbra::VideoFilterOperation{
+        .kind = penumbra::VideoFilterKind::kSaturate,
+        .amount = 1.5F,
+        .colour = {}};
+    surface.filter.operation_count = 1;
+    return surface;
+  }
+
+  static std::vector<GlassCommand> GlassOf(const DrawList& list) {
+    std::vector<GlassCommand> glass;
+    for (const DrawCommand& command : list.Commands()) {
+      if (const auto* found = std::get_if<GlassCommand>(&command)) {
+        glass.push_back(*found);
+      }
+    }
+    return glass;
+  }
+
+  static std::size_t Fills(const DrawList& list, const Rgba& colour) {
+    std::size_t count = 0;
+    for (const DrawCommand& command : list.Commands()) {
+      const auto* box = std::get_if<RoundedRectCommand>(&command);
+      if (box != nullptr && box->fill == colour) {
+        ++count;
+      }
+    }
+    return count;
+  }
+
   DrawList Captions(const std::vector<umbra::player::TextCue>& cues,
                     std::int64_t media_time_us) {
     return RunCaptions(cues, media_time_us, Size{480, 270});
@@ -1558,8 +1619,72 @@ class ComposeTest : public LayoutTest {
   }
 
   const ThemeAnimator* animator_ = nullptr;
+  bool glass_surfaces_ = false;
   Layout layout_;
 };
+
+TEST_F(ComposeTest, DrawsAGlassSurfaceAsGlassWhereGlassIsOn) {
+  glass_surfaces_ = true;
+  const DrawList list = RunSurfaces(Glass());
+  const std::vector<GlassCommand> glass = GlassOf(list);
+  ASSERT_EQ(glass.size(), layout_.surfaces.size());
+  EXPECT_EQ(glass.front().rect, layout_.surfaces.front().area);
+  EXPECT_EQ(glass.front().filter, Glass().filter);
+  EXPECT_EQ(glass.front().blur_radius, 24.0F);
+  EXPECT_EQ(glass.front().tint, Glass().tint);
+  EXPECT_EQ(glass.front().fallback, Glass().fallback);
+  EXPECT_FLOAT_EQ(glass.front().opacity, 1.0F);
+  EXPECT_EQ(Fills(list, Glass().fallback), 0U);
+}
+
+TEST_F(ComposeTest, PaintsTheFallbackForAGlassSurfaceWhereGlassIsOff) {
+  const DrawList list = RunSurfaces(Glass());
+  EXPECT_TRUE(GlassOf(list).empty());
+  EXPECT_EQ(Fills(list, Glass().fallback), layout_.surfaces.size());
+}
+
+TEST_F(ComposeTest, DrawsNoGlassOnceTheControlsAreHidden) {
+  glass_surfaces_ = true;
+  EXPECT_TRUE(GlassOf(RunSurfaces(Glass(), 0)).empty());
+}
+
+TEST_F(ComposeTest, PaintsSolidAndScrimSurfacesInTheirOwnColour) {
+  const Rgba colour{0, 0, 1, 1};
+  for (const umbra::theme::SurfaceKind kind :
+       {umbra::theme::SurfaceKind::kSolid, umbra::theme::SurfaceKind::kScrim}) {
+    const DrawList list = RunSurfaces(Surface(kind, colour));
+    EXPECT_EQ(Fills(list, colour), layout_.surfaces.size());
+  }
+}
+
+TEST_F(ComposeTest, PaintsNothingForASurfaceOfKindNone) {
+  const std::size_t painted =
+      RunSurfaces(Surface(umbra::theme::SurfaceKind::kSolid, Rgba{0, 0, 1, 1}))
+          .Commands()
+          .size();
+  EXPECT_EQ(RunSurfaces(SurfaceStyle{}).Commands().size(),
+            painted - layout_.surfaces.size());
+}
+
+TEST(SurfaceStyleTest, ReadsTheGlassDockOfAnOfficialTheme) {
+  const std::optional<DesktopTheme> theme = testing::CommittedTheme("edge");
+  ASSERT_TRUE(theme.has_value());
+  const absl::StatusOr<Style> style = StyleOf(*theme->feed);
+  ASSERT_TRUE(style.ok()) << style.status();
+  const auto dock = style->surfaces.find("dock");
+  ASSERT_NE(dock, style->surfaces.end());
+  EXPECT_EQ(dock->second.kind, umbra::theme::SurfaceKind::kGlass);
+  EXPECT_EQ(dock->second.blur_radius, 24.0F);
+  ASSERT_EQ(dock->second.filter.operation_count, 2U);
+  EXPECT_EQ(dock->second.filter.operations.at(0).kind,
+            penumbra::VideoFilterKind::kSaturate);
+  EXPECT_EQ(dock->second.filter.operations.at(1).kind,
+            penumbra::VideoFilterKind::kNoise);
+  EXPECT_GT(dock->second.fallback.alpha, 0.0F);
+  const auto bare = style->surfaces.find("bare");
+  ASSERT_NE(bare, style->surfaces.end());
+  EXPECT_EQ(bare->second.kind, umbra::theme::SurfaceKind::kNone);
+}
 
 umbra::player::TextCue CaptionCue(std::string text) {
   umbra::player::TextCue cue;
@@ -4898,6 +5023,52 @@ TEST_F(OverlayBuilderTest, ScalesGeometryByThePixelDensity) {
   EXPECT_FLOAT_EQ(frame->vertices.front().half_width, 50.0F);
   EXPECT_FLOAT_EQ(frame->vertices.front().half_height, 20.0F);
   EXPECT_FLOAT_EQ(frame->vertices.front().radius, 8.0F);
+}
+
+GlassCommand GlassAt(const Rect& rect, float opacity) {
+  GlassCommand glass;
+  glass.rect = rect;
+  glass.opacity = opacity;
+  return glass;
+}
+
+TEST_F(OverlayBuilderTest, PlacesGlassInTargetPixels) {
+  auto builder = MakeBuilder();
+  GlassCommand surface = GlassAt(Rect{10.0F, 20.0F, 40.0F, 10.0F}, 0.5F);
+  surface.blur_radius = 5.0F;
+  surface.tint = Rgba{1, 0, 0, 0.25F};
+  surface.fallback = Rgba{0, 1, 0, 1};
+  DrawList list;
+  list.DrawGlass(surface);
+  list.DrawGlass(GlassAt(Rect{300.0F, 0.0F, 10.0F, 10.0F}, 1.0F));
+  builder->SetDrawList(list);
+  const auto frame = builder->BuildOverlay(Target(2.0F));
+  ASSERT_TRUE(frame.ok());
+  ASSERT_EQ(frame->glass.size(), 1U);
+  const penumbra::desktop::OverlayGlass& glass = frame->glass.front();
+  EXPECT_EQ(glass.box, (penumbra::desktop::PixelRect{20, 40, 80, 20}));
+  EXPECT_FLOAT_EQ(glass.filter.blur_percent, 50.0F);
+  EXPECT_FLOAT_EQ(glass.tint.at(3), 0.25F);
+  EXPECT_FLOAT_EQ(glass.fallback.at(1), 1.0F);
+  EXPECT_FLOAT_EQ(glass.opacity, 0.5F);
+  EXPECT_TRUE(
+      penumbra::desktop::ValidateOverlayFrame(*frame, Target(2.0F)).ok());
+}
+
+TEST_F(OverlayBuilderTest, MovesAndFadesGlassWithItsRegion) {
+  auto builder = MakeBuilder();
+  DrawList list;
+  list.PushMotion(Affine{.a = 1, .b = 0, .c = 0, .d = 1, .e = 5, .f = 10},
+                  0.5F);
+  list.DrawGlass(GlassAt(Rect{10.0F, 10.0F, 40.0F, 20.0F}, 0.5F));
+  list.PopMotion();
+  builder->SetDrawList(list);
+  const auto frame = builder->BuildOverlay(Target(2.0F));
+  ASSERT_TRUE(frame.ok());
+  ASSERT_EQ(frame->glass.size(), 1U);
+  EXPECT_EQ(frame->glass.front().box,
+            (penumbra::desktop::PixelRect{30, 40, 80, 40}));
+  EXPECT_FLOAT_EQ(frame->glass.front().opacity, 0.25F);
 }
 
 TEST_F(OverlayBuilderTest, SplitsBatchesAtClipsAndDropsEmptyOnes) {

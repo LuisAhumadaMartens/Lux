@@ -107,6 +107,7 @@ class AmbientFill {
   explicit AmbientFill(AmbientFillOptions options = {});
 
   [[nodiscard]] AmbientPlan Advance(const AmbientPresentation& presentation);
+  [[nodiscard]] AmbientConditions Conditions() const;
   void Disable();
 
  private:

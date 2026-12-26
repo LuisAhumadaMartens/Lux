@@ -792,6 +792,47 @@ TEST_F(DesktopWindowLifetimeTest, TheThemeSettingsReachTheNextFrame) {
       nullptr);
 }
 
+TEST_F(DesktopWindowLifetimeTest, TheGlassDockIsSolidOnALowMemoryMachine) {
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  penumbra::desktop::AmbientConditions machine;
+  internal::DesktopWindowAccess::SetConditionsReader(
+      *window_, [&machine] { return machine; });
+  ASSERT_FALSE(player_->settings().Set("ui.theme.id",
+                                       std::string("cat.lux.theme.edge")));
+  const auto glass_surfaces = [this] {
+    for (int frame = 0; frame < 4; ++frame) {
+      clock_.Advance(absl::Microseconds(kMachineConditionsRefreshUs));
+      RunPendingTasks();
+      static_cast<void>(window_->RenderFrame());
+    }
+    const DrawList* commands =
+        internal::DesktopWindowAccess::DrawCommands(*window_);
+    if (commands == nullptr) {
+      return std::ptrdiff_t{-1};
+    }
+
+    return std::ranges::count_if(
+        commands->Commands(), [](const DrawCommand& command) {
+          return std::holds_alternative<GlassCommand>(command);
+        });
+  };
+  EXPECT_EQ(glass_surfaces(), 1);
+
+  ASSERT_FALSE(player_->settings().Set("ui.surface.glass.enabled", false));
+  EXPECT_EQ(glass_surfaces(), 0);
+
+  ASSERT_FALSE(player_->settings().Set("ui.surface.glass.enabled", true));
+  EXPECT_EQ(glass_surfaces(), 1);
+
+  machine.low_memory = true;
+  EXPECT_EQ(glass_surfaces(), 0);
+  machine.low_memory = false;
+  EXPECT_EQ(glass_surfaces(), 1);
+}
+
 TEST_F(DesktopWindowLifetimeTest,
        ThePlayerTakesTheThemeSettingsWhileTheWindowShowsTheTheme) {
   auto sink = CreateSink();

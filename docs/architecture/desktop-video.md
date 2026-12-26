@@ -200,7 +200,6 @@ fragment shader, `ambient_filter.frag`:
 
 Every intermediate fits within the working image. A stack without a blur or an operation adds no pass. A new stack,
 or a new fill colour under a stack, samples the current picture again and cross-fades to it, also while paused.
-Glass surfaces are not drawn yet.
 
 `AmbientFill` decides what each presentation does, from the request, a clock and the system's conditions:
 
@@ -222,6 +221,28 @@ Glass surfaces are not drawn yet.
 The player sends `kSolid` in place of `kAmbient` under reduced motion or the high-contrast context of the UI, when
 `ui.motion.reduce` is `always`, and under the low-memory profile. `ui.motion.reduce` set to `never` does not override
 the macOS reduced-motion preference for this decoration. The reference player sends `kSolid` for every protected load.
+
+## Glass surfaces
+
+A theme surface of kind `glass` reaches the presenters as an `OverlayGlass` in the `OverlayFrame`, at most
+`kMaxOverlayGlass` of them: a box in target pixels, a [filter stack](port-contract.md#filter-stacks), a tint, the
+solid fallback colour and the opacity of the controls. Both presenters draw them after the picture and the ambient
+fill and before the overlay.
+
+For each surface the presenter composes what lies under the box (the fill colour, the ambient copy where one is drawn
+and the picture) into a working image of at most 256 pixels on its longer side, then runs the passes of
+`PlanAmbientFilter` over it. It does so on every presentation, so the glass follows the picture, and each surface
+keeps its own images. An `opacity` operation is not a pass: it lets the unfiltered picture through the filtered one.
+The tint is drawn over the result. The backdrop holds no captions or controls.
+
+A surface takes its fallback colour, and its images are released, on the first presentation where any of these holds:
+
+- the system asks for reduced transparency or increased contrast, or reports low memory;
+- there is no picture of the presenting source to sample;
+- sampling fails.
+
+A surface that is no longer in the frame releases its images too. The
+[desktop UI](desktop-ui.md) sends no glass at all, and paints the fallback itself, while glass is off.
 
 ## Frame counts and timing hooks
 
@@ -288,7 +309,7 @@ lavapipe (`mesa-vulkan-drivers`, `libvulkan1`) because CI has no GPU.
 | `penumbra_desktop_video_test` | Matrix, range and siting maths, plane layouts, display aspect ratio, letterboxing, the placement of a picture under each fit, pixel density. No GPU. |
 | `penumbra_desktop_tone_mapping_test` | PQ and HLG curves, the BT.2020 and BT.709 matrices, output selection, the BT.2390 EETF, the HDR10, extended-linear and sRGB encodings and the tone-mapping shader's parameters. No GPU. |
 | `penumbra_desktop_ambient_fill_test` | The working-size formula, the sample placement, the fade and sampling schedule, each fallback condition, a protected load between clear ones and late frames, with a fake clock, and the filter pass plan. No GPU. |
-| `penumbra_desktop_golden_test` (label `golden`) | Colour bars in BT.601 and BT.709, limited and full range, in I420, NV12 and P010, within +/-4 of the reference RGB. Detailed frames against an independent double-precision CPU reference (max error 4, mean error 1). Chroma siting, anamorphic display aspect ratio, letterboxing, bounds, a 4:3 and a 21:9 picture in a 16:9 box under each fit against an independent placement, the visible rectangle recorded for each fit, scaling filter, opaque surfaces, counters, observer records. A 200-step resize and pixel-density stress test with resource counters. PQ and HLG bars in P010 against `ToneMapToSdr` (within +/-3), `MaxCLL` darkening the tone map, and SDR frames keeping the SDR conversion. On an offscreen HDR10 target: PQ and HLG bars against `EncodeHdr10` (within +/-3 after the 10-bit values are scaled to 8 bits), `HdrOutputMode::kSdr` still tone-mapping, an SDR frame returning the target to SDR, and overlay colours at the reference white, with the same overlay unchanged on an SDR target. On an offscreen half-float target: PQ and HLG bars against `EncodeExtendedLinear` at SDR white levels of 1.0 and 2.5, with no headroom and with a headroom of 2 under the EETF and clipping (within 1% plus 0.005), highlights held under the headroom's peak while the reference white stays put, HDR10 preferred when both are offered, `HdrOutputMode::kSdr` still tone-mapping, overlay colours at the SDR white level, and the 8-bit readback clamping. Ambient fill on every backend: the fade from the solid colour to the cropped picture, the cross-fade, a protected load, a condition and the release of its images, and on the HDR10 and half-float targets a fill no brighter than reference white. The ambient filter shader on every backend against each vector in `test/fixtures/video_filter_vectors.json`, a blurred edge, a translucent result over the fill colour, and a stack changed while paused. On macOS the native Metal presenter renders the same PQ and HLG bars, uploaded and as imported CoreVideo buffers, against `ToneMapToSdr` and within +/-1 of the SDL_GPU presenter. |
+| `penumbra_desktop_golden_test` (label `golden`) | Glass surfaces on every backend: the filtered picture and fill behind the box only, a blur across an edge, the tint, opacity, the control fade, the fallback under each condition, and released images. Colour bars in BT.601 and BT.709, limited and full range, in I420, NV12 and P010, within +/-4 of the reference RGB. Detailed frames against an independent double-precision CPU reference (max error 4, mean error 1). Chroma siting, anamorphic display aspect ratio, letterboxing, bounds, a 4:3 and a 21:9 picture in a 16:9 box under each fit against an independent placement, the visible rectangle recorded for each fit, scaling filter, opaque surfaces, counters, observer records. A 200-step resize and pixel-density stress test with resource counters. PQ and HLG bars in P010 against `ToneMapToSdr` (within +/-3), `MaxCLL` darkening the tone map, and SDR frames keeping the SDR conversion. On an offscreen HDR10 target: PQ and HLG bars against `EncodeHdr10` (within +/-3 after the 10-bit values are scaled to 8 bits), `HdrOutputMode::kSdr` still tone-mapping, an SDR frame returning the target to SDR, and overlay colours at the reference white, with the same overlay unchanged on an SDR target. On an offscreen half-float target: PQ and HLG bars against `EncodeExtendedLinear` at SDR white levels of 1.0 and 2.5, with no headroom and with a headroom of 2 under the EETF and clipping (within 1% plus 0.005), highlights held under the headroom's peak while the reference white stays put, HDR10 preferred when both are offered, `HdrOutputMode::kSdr` still tone-mapping, overlay colours at the SDR white level, and the 8-bit readback clamping. Ambient fill on every backend: the fade from the solid colour to the cropped picture, the cross-fade, a protected load, a condition and the release of its images, and on the HDR10 and half-float targets a fill no brighter than reference white. The ambient filter shader on every backend against each vector in `test/fixtures/video_filter_vectors.json`, a blurred edge, a translucent result over the fill colour, and a stack changed while paused. On macOS the native Metal presenter renders the same PQ and HLG bars, uploaded and as imported CoreVideo buffers, against `ToneMapToSdr` and within +/-1 of the SDL_GPU presenter. |
 | `shader_generator.unit`, `shader_outputs_match_sources` | The generator, and the drift check on `x64-linux`. |
 
 The GPU tests run through the same SDL_GPU code path on Metal (macOS) and on lavapipe (Linux, selected through SDL's

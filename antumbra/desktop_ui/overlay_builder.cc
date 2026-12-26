@@ -27,6 +27,7 @@
 #include "lux/desktop_ui/text_shaper.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
+#include "penumbra/interface/port_types.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/text_track.h"
 #include "umbra/theme/svg_icon.h"
@@ -388,6 +389,57 @@ void UiOverlayBuilder::AppendImage(const ImageCommand& image, float density) {
   AppendQuad(quad, prototype);
 }
 
+void UiOverlayBuilder::AppendGlass(const GlassCommand& glass,
+                                   const OverlayTargetInfo& target) {
+  const float density = target.pixel_density;
+  const auto pixel = [density](float value) {
+    return static_cast<int>(std::lround(value * density));
+  };
+  const Rect rect = Moved(glass.rect, density);
+  const float motion = motions_.empty() ? 1.0F : motions_.back().opacity;
+  const int left = std::max(pixel(rect.x), 0);
+  const int top = std::max(pixel(rect.y), 0);
+  const int right = std::min(pixel(rect.Right()), target.pixels.width);
+  const int bottom = std::min(pixel(rect.Bottom()), target.pixels.height);
+  if (right <= left || bottom <= top ||
+      glass_.size() >= penumbra::desktop::kMaxOverlayGlass) {
+    return;
+  }
+  const auto channels = [](const Rgba& colour) {
+    return std::array<float, 4>{colour.red, colour.green, colour.blue,
+                                std::clamp(colour.alpha, 0.0F, 1.0F)};
+  };
+  penumbra::VideoFilterStack filter = glass.filter;
+  if (glass.blur_radius.has_value()) {
+    constexpr float kPercent = 100.0F;
+    filter.blur_percent =
+        std::max(0.0F, *glass.blur_radius) * density * kPercent /
+        static_cast<float>(std::min(right - left, bottom - top));
+  }
+  glass_.push_back(penumbra::desktop::OverlayGlass{
+      .box = PixelRect{.x = left,
+                       .y = top,
+                       .width = right - left,
+                       .height = bottom - top},
+      .filter = filter,
+      .tint = channels(glass.tint),
+      .fallback = channels(glass.fallback),
+      .opacity = std::clamp(glass.opacity * motion, 0.0F, 1.0F)});
+}
+
+void UiOverlayBuilder::ApplyUnbatched(const DrawCommand& command,
+                                      const OverlayTargetInfo& target) {
+  if (const auto* glass = std::get_if<GlassCommand>(&command)) {
+    AppendGlass(*glass, target);
+  } else if (const auto* motion = std::get_if<PushMotionCommand>(&command)) {
+    PushMotion(*motion, target.pixel_density);
+  } else if (std::holds_alternative<PopMotionCommand>(command)) {
+    if (!motions_.empty()) {
+      motions_.pop_back();
+    }
+  }
+}
+
 void UiOverlayBuilder::CollectImageUpdates() {
   image_updates_.clear();
   image_pixels_.clear();
@@ -510,6 +562,7 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
                              bool allow_failure) {
   vertices_.clear();
   batches_.clear();
+  glass_.clear();
   batch_start_ = 0;
   batch_image_ = 0;
   for (auto& [pointer, resident] : images_) {
@@ -554,12 +607,8 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
       if (!clips.empty()) {
         clips.pop_back();
       }
-    } else if (const auto* motion = std::get_if<PushMotionCommand>(&command)) {
-      PushMotion(*motion, density);
-    } else if (std::holds_alternative<PopMotionCommand>(command)) {
-      if (!motions_.empty()) {
-        motions_.pop_back();
-      }
+    } else {
+      ApplyUnbatched(command, target);
     }
   }
   CloseBatch(current());
@@ -652,7 +701,8 @@ absl::StatusOr<OverlayFrame> UiOverlayBuilder::BuildOverlay(
                       .batches = batches_,
                       .atlas_updates = updates_,
                       .image_updates = image_updates_,
-                      .released_images = released_images_};
+                      .released_images = released_images_,
+                      .glass = glass_};
 }
 
 }

@@ -170,6 +170,7 @@ gtest_discover_tests(penumbra_desktop_ambient_fill_test
 add_executable(penumbra_desktop_golden_test
   ambient_filter_golden_test.cc
   ambient_golden_test.cc
+  glass_golden_test.cc
   gpu_presenter_conformance_test.cc
   offscreen_presenter.cc
   presenter_conformance.cc
