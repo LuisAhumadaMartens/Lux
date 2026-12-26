@@ -527,7 +527,7 @@ test("keeps the script morph to a fraction of a millisecond a frame", async () =
   });
 });
 
-async function withEdgePlayer(options, body) {
+async function withEdgePlayer(options, body, decorationToken = null) {
   const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 1000, height: 700 }, ...options });
   try {
     const tab = await context.newPage();
@@ -540,7 +540,7 @@ async function withEdgePlayer(options, body) {
       });
     });
     await tab.goto(`${origin}/player`);
-    await tab.evaluate(async () => {
+    await tab.evaluate(async (token) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
       const { default: create } = await import("/engine/lux_web_bindings.mjs");
@@ -549,11 +549,32 @@ async function withEdgePlayer(options, body) {
       defineLuxPlayer();
       const errors = [];
       element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
+      if (token !== null) {
+        const createUi = element.uiFactory;
+        element.uiFactory = (target, uiOptions) => {
+          const ui = createUi(target, uiOptions);
+          const read = ui.section.bind(ui);
+          ui.section = (name) => {
+            const section = read(name);
+            if (name !== "theme_icons") {
+              return section;
+            }
+            const icons = structuredClone(section);
+            for (const drawing of Object.values(icons.decorations)) {
+              for (const node of drawing.nodes.filter((found) => found.commands?.length > 0)) {
+                node.attributes = { ...node.attributes, "data-token": token };
+              }
+            }
+            return icons;
+          };
+          return ui;
+        };
+      }
       const player = LuxPlayer.create(module, { video: element.videoElement });
       player.setSetting("ui.theme.id", "cat.lux.theme.edge");
       element.player = player;
       globalThis.fixture = { element, player, errors };
-    });
+    }, decorationToken);
     await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector('.region[data-region="edge"]') !== null);
     await body(tab);
     assert.deepEqual(await tab.evaluate(() => globalThis.fixture.errors), []);
@@ -602,6 +623,35 @@ function showControlsAgain(tab) {
     };
   });
 }
+
+async function seekDecorationPaint(colorScheme) {
+  let paint;
+  await withEdgePlayer({ colorScheme }, async (tab) => {
+    paint = await tab.evaluate(async () => {
+      const { element } = globalThis.fixture;
+      const shadow = element.shadowRoot;
+      const nextFrame = () => new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
+      element.src = new URL("/media.mp4", location.href).href;
+      const ready = () => element.ui.section("seek_bar").duration_known && element.ui.section("modes").phase !== "loading";
+      for (let frame = 0; frame < 600 && !ready(); frame += 1) {
+        await nextFrame();
+      }
+      element.ui.dispatch("SEEK_STEPS", { argument: -1 });
+      await nextFrame();
+      const drawn = shadow.querySelector(".seek-feedback .decoration-layer path");
+      const menu = shadow.querySelector("[part=menu]");
+      return { fill: getComputedStyle(drawn).fill, menu: getComputedStyle(menu).color };
+    });
+  }, "player.button.foreground");
+  return paint;
+}
+
+test("paints a seek decoration's token in the dark scheme when the page is light", { skip: skipEngine }, async () => {
+  const dark = await seekDecorationPaint("dark");
+  const light = await seekDecorationPaint("light");
+  assert.notEqual(light.menu, dark.menu);
+  assert.equal(light.fill, dark.fill);
+});
 
 test("keeps the glass surface on the animated backdrop after a redraw", async () => {
   await withStage({}, async (tab) => {

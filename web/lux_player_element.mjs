@@ -155,7 +155,7 @@ const ACTIVITY_INTERVAL_MS = 100;
 const SEEK_PAGE_STEPS = 6;
 
 const OVER_MEDIA_TYPES = new Set(["color", "shadow"]);
-const OVER_MEDIA = ".controls, .region-host, .captions, .spinner, .ad-band, .stats, .rotate-hint";
+const OVER_MEDIA = ".controls, .region-host, .captions, .spinner, .ad-band, .stats, .rotate-hint, .seek-feedback";
 
 const STYLE = `
 :host {
