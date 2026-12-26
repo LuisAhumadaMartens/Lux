@@ -400,9 +400,9 @@ page font and tells the element when to do so, in two ways:
 - The probe has a discrete transition on `font-family` that lasts one millisecond. Its `transitionrun` event reports
   every change of the inherited list, including one that leaves the first font alone and changes a later one, or
   that swaps a font for another with the same metrics.
-- The `ResizeObserver` of the time probe also watches this probe. A browser without discrete transitions
-  (`transition-behavior: allow-discrete`) ignores the transition, and there the element follows only a change that
-  alters the width or height of the probe's text.
+- In browsers without discrete transitions (`transition-behavior: allow-discrete`), the element checks the host's
+  computed font every 250 milliseconds while connected and applying bundled fonts. It rewrites the tokens only when
+  the host's font list changes.
 
 The faces are in `document.fonts` only while the element is connected and has a player. A face the browser cannot
 read is removed and its text falls to the next font. With `page-tokens` the element writes no token and applies no

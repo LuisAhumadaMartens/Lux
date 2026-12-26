@@ -93,7 +93,7 @@ after(async () => {
 
 async function withPlayer(options, body) {
   const { path = "/", settings = {}, context: contextOptions = {}, emulate = null, attributes = {},
-    size = { width: 800, height: 450 }, playback = null, font = null } = options;
+    size = { width: 800, height: 450 }, playback = null, font = null, discreteFontTransition = true } = options;
   const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 1000, height: 700 }, ...contextOptions });
   try {
     const tab = await context.newPage();
@@ -103,6 +103,12 @@ async function withPlayer(options, body) {
     }
     const problems = [];
     tab.on("pageerror", (error) => problems.push(String(error)));
+    if (!discreteFontTransition) {
+      await tab.addInitScript(() => {
+        const supports = CSS.supports.bind(CSS);
+        CSS.supports = (...args) => args[0] === "transition-behavior" ? false : supports(...args);
+      });
+    }
     await tab.addInitScript(() => {
       globalThis.violations = [];
       document.addEventListener("securitypolicyviolation", (event) => {
@@ -558,23 +564,35 @@ test("follows the page font and releases its bundled font with the element", { s
   });
 });
 
+async function assertSameSizeFontChange(tab) {
+  const ending = (family) => tab.waitForFunction(
+    (suffix) => getComputedStyle(globalThis.fixture.element.shadowRoot.querySelector(".time")).fontFamily.endsWith(suffix),
+    `, serif, "${family}", system-ui`);
+  const probeSize = (family) => tab.evaluate((value) => {
+    const element = globalThis.fixture.element;
+    element.style.fontFamily = `serif, "${value}"`;
+    const box = element.shadowRoot.querySelector(".inherited-probe").getBoundingClientRect();
+    return [box.width, box.height];
+  }, family);
+  const first = await probeSize("Lux Absent First");
+  await ending("Lux Absent First");
+  const second = await probeSize("Lux Absent Second");
+  assert.deepEqual(second, first);
+  await ending("Lux Absent Second");
+}
+
 test("follows a page font change that keeps the size of the probe", { skip }, async () => {
   const font = (await readFile(fontFile)).toString("base64");
-  await withPlayer({ font }, async (tab) => {
-    const ending = (family) => tab.waitForFunction(
-      (suffix) => getComputedStyle(globalThis.fixture.element.shadowRoot.querySelector(".time")).fontFamily.endsWith(suffix),
-      `, serif, "${family}", system-ui`);
-    const probeSize = (family) => tab.evaluate((value) => {
-      const element = globalThis.fixture.element;
-      element.style.fontFamily = `serif, "${value}"`;
-      const box = element.shadowRoot.querySelector(".inherited-probe").getBoundingClientRect();
-      return [box.width, box.height];
-    }, family);
-    const first = await probeSize("Lux Absent First");
-    await ending("Lux Absent First");
-    const second = await probeSize("Lux Absent Second");
-    assert.deepEqual(second, first);
-    await ending("Lux Absent Second");
+  await withPlayer({ font }, assertSameSizeFontChange);
+});
+
+test("follows a same-size page font change without discrete transitions", { skip }, async () => {
+  const font = (await readFile(fontFile)).toString("base64");
+  await withPlayer({ font, discreteFontTransition: false }, async (tab) => {
+    await tab.evaluate(() => {
+      globalThis.fixture.element.shadowRoot.querySelector(".inherited-probe").style.transition = "none";
+    });
+    await assertSameSizeFontChange(tab);
   });
 });
 

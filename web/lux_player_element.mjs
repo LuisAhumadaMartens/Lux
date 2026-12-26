@@ -61,6 +61,7 @@ const SETTING_DEFAULTS = Object.freeze({
 });
 
 const SWIPE_CLICK_GUARD_MS = 50;
+const INHERITED_FONT_CHECK_INTERVAL_MS = 250;
 
 const SIZE_TRANSITION = "aspect-ratio var(--lux-motion-duration-medium) var(--lux-motion-easing-standard)";
 const SECTION_INDICES = Object.freeze([
@@ -1016,7 +1017,8 @@ export class LuxPlayerElement extends HTMLElement {
   #themeLayout = null;
   #themeSheet = null;
   #themeFonts = new ThemeFonts();
-  #inheritedProbe = null;
+  #inheritedFont = "";
+  #stopInheritedFontWatch = null;
   #themeStage = null;
   #themeAnimator = null;
   #drawnIcons = new WeakMap();
@@ -1065,20 +1067,15 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncPlayheadLoop();
     this.#render();
     this.#remeasureTimeCells();
-    this.#timeObserver = new ResizeObserver((entries) => {
-      if (this.#themeFonts.families.size > 0 && entries.some((entry) => entry.target === this.#inheritedProbe)) {
-        this.#applyThemeTokens();
-      }
-      this.#remeasureTimeCells();
-    });
+    this.#timeObserver = new ResizeObserver(() => this.#remeasureTimeCells());
     this.#timeObserver.observe(this.#timeProbe);
-    this.#timeObserver.observe(this.#inheritedProbe);
   }
 
   disconnectedCallback() {
     this.#connected = false;
     this.#timeObserver?.disconnect();
     this.#timeObserver = null;
+    this.#syncInheritedFontWatch();
     this.#themeFonts.suspend();
     this.#unwatchEnvironment();
     this.#themeAnimator?.stop();
@@ -1562,12 +1559,32 @@ export class LuxPlayerElement extends HTMLElement {
     const families = this.#themeFonts.families;
     const themed = !this.hasAttribute("page-tokens");
     this.#root.toggleAttribute("data-lux-fonts", themed && families.size > 0);
+    this.#syncInheritedFontWatch();
     if (!themed) {
       return;
     }
-    const inherited = families.size > 0 && this.isConnected ? getComputedStyle(this).fontFamily : "";
-    for (const [name, value] of tokenProperties(this.#sections.theme_tokens?.tokens, { families, inherited })) {
+    this.#inheritedFont = families.size > 0 && this.isConnected
+      ? this.ownerDocument.defaultView?.getComputedStyle(this).fontFamily ?? "" : "";
+    const fontOptions = { families, inherited: this.#inheritedFont };
+    for (const [name, value] of tokenProperties(this.#sections.theme_tokens?.tokens, fontOptions)) {
       style.setProperty(name, value);
+    }
+  }
+
+  #syncInheritedFontWatch() {
+    const view = this.ownerDocument.defaultView;
+    const needed = this.#connected && this.#root.hasAttribute("data-lux-fonts")
+      && view !== null && !view.CSS.supports("transition-behavior", "allow-discrete");
+    if (!needed) {
+      this.#stopInheritedFontWatch?.();
+      this.#stopInheritedFontWatch = null;
+    } else if (this.#stopInheritedFontWatch === null) {
+      const interval = view.setInterval(() => {
+        if (view.getComputedStyle(this).fontFamily !== this.#inheritedFont) {
+          this.#applyThemeTokens();
+        }
+      }, INHERITED_FONT_CHECK_INTERVAL_MS);
+      this.#stopInheritedFontWatch = () => view.clearInterval(interval);
     }
   }
 
@@ -2137,13 +2154,13 @@ export class LuxPlayerElement extends HTMLElement {
     this.#frame = frame;
     this.#timeProbe = element("span", { class: "time-probe", "aria-hidden": "true" },
       [..."0123456789"].map((digit) => element("span", {}, [digit])));
-    this.#inheritedProbe = element("span", { class: "inherited-probe", "aria-hidden": "true" }, ["mmmmmmmmlli0123456789"]);
-    this.#inheritedProbe.addEventListener("transitionrun", (event) => {
-      if (event.propertyName === "font-family" && this.#themeFonts.families.size > 0) {
+    const inheritedProbe = element("span", { class: "inherited-probe", "aria-hidden": "true" }, ["mmmmmmmmlli0123456789"]);
+    inheritedProbe.addEventListener("transitionrun", (event) => {
+      if (event.propertyName === "font-family" && this.#root.hasAttribute("data-lux-fonts")) {
         this.#applyThemeTokens();
       }
     });
-    root.append(this.#timeProbe, this.#inheritedProbe);
+    root.append(this.#timeProbe, inheritedProbe);
     this.#parts = {
       video, canvas, poster, captions, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton, pipButton,
       rotateHint, buffered, played, markers, seek, seekbar, track, controls, menu, menuList, politeLive,
