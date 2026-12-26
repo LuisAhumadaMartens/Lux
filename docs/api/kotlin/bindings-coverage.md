@@ -224,7 +224,7 @@ Track events carry the track identifier and DRM session events the session as JS
 
 ## C ABI functions
 
-The JNI sources call 111 C ABI functions. These are not called.
+The JNI sources call 113 C ABI functions. These are not called.
 
 | C ABI function | Reason |
 |---|---|
@@ -234,5 +234,3 @@ The JNI sources call 111 C ABI functions. These are not called.
 | `lux_http_request_respond` | Excluded until Android networking supplies the HTTP transport (#189). |
 | `lux_player_poll_entry` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
 | `lux_player_poll_event` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
-| `lux_theme_read_report` | Excluded until the Kotlin theme wrappers of #1764 bind it. |
-| `lux_theme_register` | Excluded until the Kotlin theme wrappers of #1764 bind it. |

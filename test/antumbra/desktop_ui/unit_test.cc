@@ -64,6 +64,7 @@
 #include "umbra/text/caption_preferences.h"
 #include "umbra/text/ttml_parser.h"
 #include "umbra/theme/animation.h"
+#include "umbra/theme/colour.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/svg_icon.h"
@@ -829,6 +830,32 @@ TEST(AnimationTest, EasingStartsAtZeroEndsAtOneAndIsMonotonic) {
     EXPECT_GE(value, previous);
     previous = value;
   }
+}
+
+TEST(StyleTest, AWidePaletteIsReadAsExtendedSrgb) {
+  umbra::theme::Selection selection;
+  selection.token_overrides["player.seekbar.played"] =
+      R"({"colorSpace":"display-p3","components":[1,0.5,0]})";
+  const Style srgb = testing::ThemeStyle(selection);
+  for (const float channel :
+       {srgb.played.red, srgb.played.green, srgb.played.blue}) {
+    EXPECT_GE(channel, 0.0F);
+    EXPECT_LE(channel, 1.0F);
+  }
+  selection.palette = umbra::theme::Palette::kDisplayP3;
+  const Style wide = testing::ThemeStyle(selection);
+  const umbra::theme::Rgba expected = umbra::theme::ToExtendedSrgb(
+      umbra::theme::Rgba{.red = 1, .green = 0.5, .blue = 0, .alpha = 1},
+      umbra::theme::Palette::kDisplayP3);
+  EXPECT_NEAR(wide.played.red, expected.red, 1e-4);
+  EXPECT_NEAR(wide.played.green, expected.green, 1e-4);
+  EXPECT_NEAR(wide.played.blue, expected.blue, 1e-4);
+  EXPECT_GT(wide.played.red, 1.0F);
+  EXPECT_LT(wide.played.blue, 0.0F);
+  EXPECT_NEAR(wide.text_primary.red, srgb.text_primary.red, 1e-4);
+  EXPECT_NEAR(wide.text_primary.green, srgb.text_primary.green, 1e-4);
+  EXPECT_NEAR(wide.text_primary.blue, srgb.text_primary.blue, 1e-4);
+  EXPECT_FLOAT_EQ(wide.target, srgb.target);
 }
 
 TEST(AnimationTest, ChromeFadeRunsForTheMotionDuration) {
@@ -4183,7 +4210,8 @@ TEST(DesktopThemeTest, TheDefaultThemeServesTheDesktopClass) {
   EXPECT_EQ(theme->id, "cat.lux.theme.classic");
   ASSERT_NE(theme->layout, nullptr);
   EXPECT_EQ(theme->layout->name, "two_row");
-  EXPECT_TRUE(theme->problems.empty());
+  EXPECT_TRUE(theme->diagnostics.empty());
+  EXPECT_FALSE(theme->fell_back);
 }
 
 TEST(DesktopThemeTest, AnUnknownThemeOrLayoutFallsBackAndSaysWhy) {
@@ -4193,7 +4221,8 @@ TEST(DesktopThemeTest, AnUnknownThemeOrLayoutFallsBackAndSaysWhy) {
   EXPECT_EQ(theme->id, "cat.lux.theme.classic");
   ASSERT_NE(theme->layout, nullptr);
   EXPECT_EQ(theme->layout->name, "two_row");
-  EXPECT_EQ(theme->problems.size(), 2U);
+  EXPECT_EQ(theme->diagnostics.size(), 2U);
+  EXPECT_TRUE(theme->fell_back);
 }
 
 TEST(TimeTextTest, EachModeChoosesWhatTheTwoItemsShow) {
@@ -5215,13 +5244,20 @@ TEST_F(OverlayBuilderTest, IgnoresBitmapsThatDoNotMatchTheirSize) {
 TEST_F(OverlayBuilderTest, CallsTheHookBeforeEachBuild) {
   auto builder = MakeBuilder();
   int calls = 0;
-  builder->SetBeforeBuild([&calls, &builder] {
-    ++calls;
-    builder->SetDrawList(TextList('H', 16.0F));
-  });
-  const auto frame = builder->BuildOverlay(Target());
+  penumbra::desktop::OverlayGamut seen = penumbra::desktop::OverlayGamut::kSrgb;
+  builder->SetBeforeBuild(
+      [&calls, &seen,
+       &builder](const penumbra::desktop::OverlayTargetInfo& target) {
+        ++calls;
+        seen = target.gamut;
+        builder->SetDrawList(TextList('H', 16.0F));
+      });
+  penumbra::desktop::OverlayTargetInfo wide = Target();
+  wide.gamut = penumbra::desktop::OverlayGamut::kDisplayP3;
+  const auto frame = builder->BuildOverlay(wide);
   ASSERT_TRUE(frame.ok());
   EXPECT_EQ(calls, 1);
+  EXPECT_EQ(seen, penumbra::desktop::OverlayGamut::kDisplayP3);
   EXPECT_EQ(frame->vertices.size(), 6U);
   builder->SetBeforeBuild({});
 }

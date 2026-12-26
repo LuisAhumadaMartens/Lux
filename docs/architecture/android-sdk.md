@@ -129,6 +129,13 @@ refresh, effects and lifetime against fake bindings, and
 [`LuxUiBindingsTest`](../../antumbra/android/core/src/androidTest/kotlin/cat/lux/core/LuxUiBindingsTest.kt) runs
 against the native library on an emulator.
 
+## Themes
+
+A UI draws the theme that `ui.theme.id` and `ui.theme.options` select, and follows them while it lives.
+`LuxPlayer.registerTheme` adds a `.lux` bundle to the themes of a player and `LuxPlayer.themeReport` says why a
+registration or a selection was refused ([UI projection](ui-projection.md#switching-and-registering-themes)). The
+Compose renderer does not draw theme values yet.
+
 ## API compatibility
 
 The module compiles in Kotlin's explicit API mode. Its public API is recorded in
@@ -158,6 +165,32 @@ is missing, or when the report is out of date. After adding the binding or the e
 ```sh
 python3 tools/android/kotlin_coverage.py --output
 ```
+
+## API reference
+
+[ADR-0022](../adr/0022-documentation-site-and-api-reference.md) keeps the descriptions out of the sources.
+[`docs/api/kotlin/sdk.md`](../api/kotlin/sdk.md) holds one entry for each public declaration that is written by hand.
+The declarations in `antumbra/generated` take their text from the settings schema, the error catalogue, the ABI
+schema and the [C API reference sidecar](../api/cpp/lux/c_api.md). `tools/android/kotlin_reference.py` adds the text
+as KDoc to a copy of the sources under `core/build`, which Dokka reads with undocumented declarations and warnings
+treated as failures. The `cat.lux.port` package is the platform port and is left out.
+
+The `kotlin_reference_test` CTest fails, without an Android toolchain, when a public declaration has no description,
+when an entry names no declaration or appears twice, and when an entry repeats a generated description. After adding
+a public declaration, add its entry:
+
+```sh
+python3 tools/android/kotlin_reference.py --check
+```
+
+With an Android toolchain, build the pages into `core/build/dokka/html`:
+
+```sh
+cd antumbra/android
+./gradlew :core:dokkaGeneratePublicationHtml
+```
+
+The Android workflow builds them and uploads the `kotlin-api-reference` artefact. They are not on the site yet.
 
 ## Tests
 

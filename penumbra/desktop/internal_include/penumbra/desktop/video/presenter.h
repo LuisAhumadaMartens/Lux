@@ -11,6 +11,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "penumbra/desktop/video/ambient_filter.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/video_geometry.h"
@@ -128,6 +129,7 @@ struct PresenterCapabilities {
   bool variable_refresh = false;
   bool hdr10_output = false;
   bool extended_linear_output = false;
+  OverlayGamut overlay_gamut = OverlayGamut::kSrgb;
   std::vector<PixelFormat> cpu_formats;
   FrameSampling frame_sampling = FrameSampling::kEveryFrame;
 };
@@ -208,6 +210,9 @@ class Presenter {
   [[nodiscard]] virtual bool CanPresent() const { return true; }
   [[nodiscard]] virtual PixelSize TargetPixels() const { return PixelSize{}; }
   virtual void SetOverlaySource(std::shared_ptr<OverlaySource> source) = 0;
+  virtual void SetAmbientEffects(const AmbientEffects& effects) {
+    static_cast<void>(effects);
+  }
   [[nodiscard]] virtual RefreshRate CurrentRefreshRate() const = 0;
   [[nodiscard]] virtual PresenterStats Stats() const = 0;
   [[nodiscard]] virtual PresenterCapabilities Capabilities() const = 0;

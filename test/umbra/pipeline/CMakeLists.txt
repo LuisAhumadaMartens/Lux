@@ -36,6 +36,9 @@ add_executable(umbra_pipeline_unittests
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/ts_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/source/fake_data_source.cc")
+if(NOT CMAKE_SYSTEM_NAME MATCHES "^(Emscripten|Android|iOS|tvOS)$")
+  target_sources(umbra_pipeline_unittests PRIVATE fallback_source_test.cc)
+endif()
 target_include_directories(umbra_pipeline_unittests PRIVATE
   "${PROJECT_SOURCE_DIR}/test/umbra/demux"
   "${PROJECT_SOURCE_DIR}/test/umbra/source")
