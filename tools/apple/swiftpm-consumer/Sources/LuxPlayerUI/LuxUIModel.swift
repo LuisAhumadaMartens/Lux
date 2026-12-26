@@ -84,7 +84,7 @@ public final class LuxUIModel {
             case .modes:
                 updated.modes = (try? decoder.decode(LuxUIModes.self, from: data)) ?? updated.modes
             case .themePalette, .themeTokens, .themeIcons, .themeAnimations,
-                .themeSurfaces, .layout, .progress, .size, .themeFonts:
+                .themeSurfaces, .layout, .progress, .size, .themeFonts, .animation:
                 break
             }
         }
@@ -114,7 +114,7 @@ public final class LuxUIModel {
         if let presentationHost {
             switch effect {
             case .requestPresentation(let presentation) where presentation != .pictureInPicture:
-                let inPictureInPicture = viewModel.modes.presentation == "picture_in_picture"
+                let inPictureInPicture = viewModel.modes.presentation == LuxUIModel.pictureInPicturePresentation
                 if inPictureInPicture, presentation == .inline, !presentationHost.isFullscreen {
                     break
                 }

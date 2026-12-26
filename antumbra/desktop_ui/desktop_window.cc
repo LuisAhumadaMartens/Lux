@@ -37,6 +37,7 @@
 #include "lux/desktop_ui/playback_pressure.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
+#include "lux/desktop_ui/video_effects.h"
 #include "lux/desktop_ui/window_sizing.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
@@ -59,6 +60,8 @@
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
+#include "umbra/theme/colour.h"
+#include "umbra/theme/feed.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/sizing.h"
@@ -186,6 +189,11 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
       continue;
     }
     auto active = track->active_cues();
+    if (!settings.Get(umbra::settings::kTextAssEnabled)) {
+      std::erase_if(active, [](const umbra::player::TextCue& cue) {
+        return cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
+      });
+    }
     cues.insert(cues.end(), std::make_move_iterator(active.begin()),
                 std::make_move_iterator(active.end()));
     languages.resize(cues.size(), track->language());
@@ -291,6 +299,7 @@ class DesktopWindow::Impl final
                    penumbra::desktop::RefreshDrive::kDisplayLink;
     requested_continuous_ = false;
     drawn_ = std::nullopt;
+    presenter.SetAmbientEffects(video_effects_.Effects());
     InitialiseUi();
     if (link_driven_) {
       presenter.SetObserver(refresh_observer_);
@@ -299,6 +308,9 @@ class DesktopWindow::Impl final
 
   void PresenterReleased() noexcept override {
     ++ui_generation_;
+    if (ui_ != nullptr) {
+      palette_ = ui_->ThemePalette();
+    }
     ui_.reset();
     presenter_ = nullptr;
     link_driven_ = false;
@@ -407,6 +419,15 @@ class DesktopWindow::Impl final
 #endif
   }
 
+  VideoEffectStatus RegisterVideoEffect(const VideoEffect& effect) {
+    const VideoEffectStatus status = video_effects_.Register(effect);
+    if (status == VideoEffectStatus::kRegistered && presenter_ != nullptr) {
+      presenter_->SetAmbientEffects(video_effects_.Effects());
+      presenter_->RequestRefresh(penumbra::desktop::RefreshDemand::kSingle);
+    }
+    return status;
+  }
+
   void ResumeAd() {
 #ifdef LUX_DESKTOP_ADS
     if (!ad_call_active_ && OnControlSequence() && ad_session_) {
@@ -430,7 +451,9 @@ class DesktopWindow::Impl final
   [[nodiscard]] internal::ActiveTheme Theme() const {
     return {.theme = theme_.id,
             .layout =
-                theme_.layout == nullptr ? std::string() : theme_.layout->name};
+                theme_.layout == nullptr ? std::string() : theme_.layout->name,
+            .palette = std::string(umbra::theme::PaletteIdentifier(
+                ui_ != nullptr ? ui_->ThemePalette() : palette_))};
   }
 
   [[nodiscard]] const DrawList* DrawCommands() const {
@@ -636,6 +659,9 @@ class DesktopWindow::Impl final
   }
 
   void ShareTheme() {
+    if (ui_ != nullptr) {
+      palette_ = ui_->ThemePalette();
+    }
     if (theme_.feed == nullptr) {
       return;
     }
@@ -672,7 +698,8 @@ class DesktopWindow::Impl final
         system_motion_.Reduced(driver_->NowMicros());
     const bool was_reduced = ui_->Contexts().reduced_motion;
     ui_->SetReducedMotion(ReducesMotion(preference, system_reduced));
-    if (ui_->Contexts().reduced_motion != was_reduced) {
+    if (ui_->Contexts().reduced_motion != was_reduced ||
+        ui_->ThemePalette() != palette_) {
       ShareTheme();
     }
     ReportSystemMotion(*driver_, preference, system_reduced);
@@ -922,12 +949,14 @@ class DesktopWindow::Impl final
   PlaybackPressureReporter pressure_;
   penumbra::desktop::DesktopWindowControl* control_ = nullptr;
   penumbra::desktop::WindowPresenter* presenter_ = nullptr;
+  VideoEffectRegistry video_effects_;
   umbra::player_ui::PlayerUiAdapter adapter_;
   WindowAspectKeeper aspect_;
   bool fullscreen_ = false;
   std::unique_ptr<umbra::ui::UiDriver> driver_;
   ThemeRequest theme_request_;
   DesktopTheme theme_;
+  umbra::theme::Palette palette_ = umbra::theme::Palette::kSrgb;
 #ifdef LUX_DESKTOP_ADS
   std::shared_ptr<umbra::ads::BeaconDispatcher> ad_beacons_;
   std::unique_ptr<DesktopAdSession> ad_session_;
@@ -1003,6 +1032,11 @@ bool DesktopWindow::PlayVast(std::string_view response,
 }
 
 void DesktopWindow::ResumeAd() { impl_->ResumeAd(); }
+
+VideoEffectStatus DesktopWindow::RegisterVideoEffect(
+    const VideoEffect& effect) {
+  return impl_->RegisterVideoEffect(effect);
+}
 
 bool internal::DesktopWindowAccess::PlayVast(
     DesktopWindow& window, std::string_view response,

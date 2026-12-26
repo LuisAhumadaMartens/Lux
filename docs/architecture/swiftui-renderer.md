@@ -78,12 +78,19 @@ already presented, is answered with `inline`.
   passes `portrait` or `unchanged`.
 - On iPad and Apple TV the orientation never changes. Fullscreen covers the window, so it follows Split View, Slide
   Over and Stage Manager resizing.
+- An app may give the view another `LuxUIModel` while it is fullscreen, for example for the next item of a playlist.
+  The player stays fullscreen, the new model is told so, and the model it replaces is told that it is inline again.
+- The layers live in their own hosting controller, which is what lets them move. UIKit traits such as the colour
+  scheme, the contrast setting and the text size still reach them, but SwiftUI environment values and environment
+  objects set around `LuxPlayerView` do not reach the ad slot. An app sets what its ad view reads inside the view
+  builder, where the modifiers travel with the view.
 
 The app supplies the model, and its `effectHandler` still handles everything else:
 
 ```swift
 LuxPlayerView(player: player, model: model, icons: icons) {
     AdContainer()
+        .environment(adSession)
 }
 ```
 
@@ -156,6 +163,12 @@ row in both directions. It checks that directional input skips unavailable contr
 enabled controls at the edges of the row, and crosses the volume control repeatedly. A second test verifies that three
 presses of Back close Settings, hide the controls, and return to the host. The Apple workflow publishes both cases in `Remote.xcresult` and
 `remote-junit.xml`.
+
+The Apple sample app's `LuxSample` scheme exercises the remote with a loopback HLS stream on the latest
+Apple TV simulator. It selects Spanish audio and English captions through Settings, then checks that
+playback advances with both tracks selected. A separate case seeks forward and back while paused and
+checks that each preview closes and that focus stays on the seek bar. The sample app test results are
+in `Sample.xcresult`.
 
 To repeat the UI test after packaging the tvOS simulator slice, run the following from the repository root.
 

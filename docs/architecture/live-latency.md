@@ -135,8 +135,8 @@ can be checked against what the controller actually uses.
 
 ## Tests
 
-The live acceptance workflow measures per-frame latency for desktop HLS, LL-HLS, LL-DASH, UDP, and RTMP over loopback.
-Run the HLS, LL-DASH and UDP measurements locally after building `lux-cli`.
+The live acceptance workflow measures per-frame latency for desktop HLS, LL-HLS, LL-DASH, UDP, RTP, RTMP, SRT and
+RTSP over loopback. Run the HLS, LL-DASH, UDP and RTP measurements locally after building `lux-cli`.
 
 ```sh
 python3 tools/live_acceptance/live_frame_latency.py \
@@ -144,12 +144,21 @@ python3 tools/live_acceptance/live_frame_latency.py \
 python3 tools/live_acceptance/live_frame_latency.py \
   build/debug/antumbra/apps/lux-cli/lux-cli /tmp/lux-udp-frame-latency --protocol udp
 python3 tools/live_acceptance/live_frame_latency.py \
+  build/debug/antumbra/apps/lux-cli/lux-cli /tmp/lux-rtp-frame-latency --protocol rtp
+python3 tools/live_acceptance/live_frame_latency.py \
   build/debug/antumbra/apps/lux-cli/lux-cli /tmp/lux-ll-dash-frame-latency --protocol ll-dash
 ```
 
 The RTMP case runs on the hosted Linux runner with the pinned MediaMTX instance. FFmpeg publishes H.264 and
 AAC to its dedicated `live/frame-latency` path. The harness waits for the encoder to report output before opening
-that path in Lux and requires audio and video playback to continue without a stall after startup.
+that path in Lux and requires audio and video playback to continue without a stall after startup. The SRT and RTSP
+cases publish the same stream to that path and play it back from MediaMTX over the protocol under test, with the same
+checks. FFmpeg reports its first frame before MediaMTX has the stream, so these two cases open Lux only after MediaMTX
+describes the path over RTSP. MediaMTX offers RTSP only over TCP, so Lux's automatic transport selection falls back from UDP after the server
+refuses it.
+
+The UDP and RTP cases need no media server. FFmpeg sends an MPEG transport stream straight to the port Lux listens on,
+as bare datagrams for UDP and in RTP packets for RTP.
 
 The LL-HLS case also runs only on the hosted runner. FFmpeg publishes over RTMP to a second MediaMTX instance, which
 packages segments of at least 1 s with 200 ms parts and serves them over TLS, so that the transport can use HTTP/2.
@@ -166,7 +175,7 @@ kept in `origin.jsonl`.
 
 The producer draws a frame ID in the existing complementary luma grid and records the host monotonic time
 immediately before sending the frame to FFmpeg. FFmpeg publishes a sliding HLS transport-stream playlist,
-a continuous MPEG transport stream over UDP, or an FLV stream over RTMP. Lux reads the stamp from the frame
+a continuous MPEG transport stream over UDP or RTP, or an FLV stream over RTMP. Lux reads the stamp from the frame
 taken by the headless video sink. The harness joins the two logs by frame ID and subtracts the source time
 from the sink observation time.
 The measurement includes encoding, transport, decoding, and queuing. HLS transport includes the time to publish
@@ -178,6 +187,40 @@ ages between zero and 20 seconds. That range detects clock and correlation error
 seven two-second segments, and its measurement uses a 100% rate band. The UDP observation runs for 24 seconds to allow
 for stream probing, buffering, and playback recovery. All the measurements use a shared host clock and end
 at the software sink. Catch-up tolerance and physical display timing use separate experiments.
+
+### Convergence from off target
+
+`live_convergence.py` checks the controller against the frame stamps instead of the latency that Lux reports. It starts
+desktop playback behind the target, or too close to the edge, plays for two minutes with the default rate band, and
+needs no media server.
+
+```sh
+python3 tools/live_acceptance/live_convergence.py \
+  build/debug/antumbra/apps/lux-cli/lux-cli /tmp/lux-live-convergence
+```
+
+| Scenario | Origin | Target | Start | Set by |
+|----------|--------|--------|-------|--------|
+| `hls-behind` | HLS | 4 s | 5 s | `hls.live.start_offset_ms` |
+| `hls-ahead` | HLS | 5 s | 3 s | `hls.live.start_offset_ms` |
+| `ll-dash-behind` | LL-DASH | 3 s | 4.2 s | `dash.live.start_delay_ms` |
+| `ll-dash-ahead` | LL-DASH | 4 s | 2 s | `dash.live.start_delay_ms` |
+
+A scenario passes when all of these hold:
+
+- playback never waits or seeks after it starts, and the target does not grow;
+- every clock rate stays between 97% and 103%, and every correction goes towards the target;
+- playback returns to normal speed and stays there for at least 10 s before the end;
+- the median frame latency moves at least 300 ms towards the target from its value in the first second of playback;
+- the median frame latency of the last two 5 s windows differs by at most 100 ms.
+
+Pass `--scenario` to run one of them. Each writes the two medians and the time to the last correction to
+`convergence.json` in the directory that holds its frame stamps and evidence log.
+
+The frame latency is not the distance that the controller holds at the target. HLS adds the time to encode and publish
+a segment. In LL-DASH the published edge counts `availabilityTimeOffset`, so it leads the newest encoded frame and the
+frame latency settles below the target, as [issue 2221](https://github.com/LuisAhumadaMartens/lux/issues/2221) records.
+The check therefore measures movement and stability, not the absolute value.
 
 `LiveCatchUpTest` in `test/umbra/pipeline/playback_state_machine_test.cc` covers the wiring. The controller tests live in
 `test/umbra/pipeline/live_latency_controller_test.cc`.
