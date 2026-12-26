@@ -43,7 +43,8 @@ platform headers. It is built when
 ## Draw list
 
 The draw list is backend-neutral. Its primitives are rounded rectangles with an optional border, coverage icons, glyphs
-and push and pop of a clip rectangle. Coordinates are logical pixels; the overlay builder multiplies by the window's pixel
+push and pop of a clip rectangle, and push and pop of a motion (a transform and an opacity for what is drawn between
+them). An icon command may carry a reshaped drawing. Coordinates are logical pixels; the overlay builder multiplies by the window's pixel
 density. `DrawList::Describe()` prints it as text, which the tests use for determinism.
 
 Images are in ADR-0030's list of primitives but M1 draws none, so there is no image command yet.
@@ -122,6 +123,52 @@ stays in use. The fragment shader reads the coverage directly. `IconFromToken` m
 strings to atlas cells and falls back to a dot. The source paths, generated platform assets and
 verification are described in [shared icons](shared-icons.md).
 
+## Theme animations
+
+The renderer plays the transitions and loops that the active theme resolves for each animation slot of
+[ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md). The ViewModel decides what
+starts, in which direction and whether it jumps to its end. The renderer only evaluates the tracks for the frame it is
+drawing, from the time the start carries, so a late frame skips ahead instead of slowing the animation down.
+
+- **Slots.** `DesktopUi::SetTheme` decodes the theme's animations, icons and decorations and writes `animated_slots` and
+  `reduced_animation_slots` into the driver's configuration, so the driver publishes starts only for slots the theme
+  animates. A change of the system motion preference selects the theme again.
+- **State.** `ThemeAnimator` keeps the running transitions and the loop. A start with `at_end` set, or the `give_way`
+  flag, drops the transition, so the same frame shows the end state. So does a start issued for one motion preference
+  that arrives after the renderer has installed the tracks of the other.
+- **Moving a whole target.** Opacity, translation, scale and rotation of a region, the items, an icon, the knob or the
+  track are applied to the finished vertices. Nothing is rasterised again, and layout boxes, hit targets and focus
+  rings do not move.
+- **Reshaping a drawing.** Morphs, trims, dash offsets, clips, gradient stops and the motion of one part of an icon
+  change the drawing. `PoseShape` builds the posed SVG and the overlay builder rasterises it into one of 16 spare cells
+  of the icon atlas. When a frame needs more, an icon whose layers do not all fit is drawn at rest and a decoration
+  that does not fit is left out.
+- **Colour.** A `fill` or `stroke` track recolours only that paint. A drawing with several colours is split into layers
+  that keep its paint order.
+- **Sources.** The reserved `from` and `to` sources are the icons the start names, exchanged when it plays backwards. A
+  start that names none takes the slot's own icons.
+- **Ads.** No seek feedback is drawn during an ad, and controls that are moving are clipped to the ad band.
+- **Controls.** A theme that animates `controls.show` or `controls.hide` replaces the built-in fade for that direction.
+  A region the animation does not target appears at once.
+- **Spinner and seek.** A `loading` or `buffering` loop draws the theme's spinner icon in place of the dots. A `seek`
+  animation draws the seek icon and its decorations over the video, a quarter of the width from the side it seeks
+  towards.
+
+Under [playback pressure](#window-and-driver), animations give way. A running transition shows its end state on the
+next frame, and a loading or buffering loop holds the theme's spinner icon without moving it. Both play again once the
+pressure clears.
+
+Two parts of the format have no effect on desktop yet. No time preview is drawn, so `preview` tracks do nothing. The
+atlas holds coverage only, so a `stop_color` track changes the stop's opacity and not its colour.
+
+`theme_animation_benchmark` measures one frame with twelve animating icons; see
+[performance budgets](performance-budgets.md#theme-animation).
+
+The desktop tests read the [animation reference vectors](theme-bundle.md#reference-vectors) and compare the sampler
+with every entry. They also put that section into the `edge` theme and, for every slot, draw it playing, skipped,
+giving way part of the way through and with reduced motion. A captions button registered by the test stands in for
+`captionsToggle`, because the default controls have none.
+
 ## Shaders
 
 `penumbra/desktop/video/shaders/ui.vert.hlsl` and `ui.frag.hlsl` go through the same SDL_shadercross pipeline and drift
@@ -129,8 +176,9 @@ check as the video shaders ([Shaders](desktop-video.md#shaders)). One pipeline d
 position, a texture coordinate, a colour, the shape (half size, radius, border width), a border colour, a local
 position and a kind. The kind selects a rounded box (a signed-distance rectangle with a one pixel anti-aliased edge and
 an inner border), a glyph (coverage from the glyph atlas) or an icon (coverage from the icon atlas). The output is
-premultiplied alpha, and the blend is `ONE`, `ONE_MINUS_SRC_ALPHA`. Colours are the tokens' sRGB values, written
-to the encoded `SDR` target like the video, with no conversion. Clip rectangles are scissor rectangles, so the draw
+premultiplied alpha, and the blend is `ONE`, `ONE_MINUS_SRC_ALPHA`. Colours are encoded sRGB values, written
+to the encoded `SDR` target like the video, with no conversion. A colour of a wider palette lies outside 0 to 1 in
+one or more channels ([palette and gamut](#palette-and-gamut)). Clip rectangles are scissor rectangles, so the draw
 list is split into one draw call per clip change.
 
 ## Layout
@@ -170,8 +218,17 @@ every theme layout:
   The integrator can set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right.
 - The play, pause, seek, skip-ad and speaker icons retain their orientation in both modes. Each clock keeps its
   digits in reading order.
-- The volume slider is three targets wide. The clock reserves the width of its widest text. When one side of a row
-  does not fit, the layout drops the volume slider first, then the clock, then controls from the end of that side.
+- The volume slider is three targets wide. The clock reserves the width of its widest text. A control is never
+  removed to make room, because keyboard focus and assistive technology can still reach it. When a row does not fit,
+  the layout first narrows the volume slider, down to one target. A row that holds the progress item and buttons then
+  gives the progress item its own row above them. Next the clock is dropped, and the controls that still do not fit
+  wrap onto further rows in their focus order. The space above and below the band shrinks before a row leaves the
+  window.
+- The official themes are audited in `theme_audit_test.cc`: every desktop layout, on demand, live and in an ad break,
+  in each catalogue locale and in windows from 1920 by 1080 down to 320 by 180 and 360 by 640. Keyboard traversal
+  reaches every control, each is drawn inside the window at `target.minimum` or larger, has its catalogue string as
+  its accessible name and shows the focus ring. Every settings entry can be reached, and the dark-scheme ring stands
+  out at least 3:1 from the bar over a black picture. Smaller windows are not covered.
 - The error panel is centred in the area above the band. Its icon and text are aligned to the start edge, which is the
   right edge in the mirrored pseudo-locale. The title and message wrap at spaces so that every line, and therefore
   the trailing error code, stays inside the panel at narrow viewports. A single word wider than the panel breaks at a
@@ -242,8 +299,29 @@ spacing, radii, type sizes, durations and easing from the style, and its icons f
 bodies that the other renderers receive (`umbra/theme/section_decode.h`). A compiled theme and a runtime theme are
 therefore drawn by the same code, and changing a theme changes the screenshot with no renderer change. The tests prove this with an override of `player.seekbar.played`.
 `OpenDesktopTheme` loads the embedded theme that `ui.theme.id` names and the desktop layout that `ui.layout.desktop`
-names, and falls back to the default of each, with a logged warning, when a name is unknown. Both GPU paths composite
-in sRGB, so the renderer resolves the sRGB palette.
+names, and falls back to the default of each, with a logged warning, when a name is unknown.
+
+### Palette and gamut
+
+[ADR-0082](../adr/0082-composite-the-desktop-overlay-in-extended-srgb-and-let-each-target-offer-its-gamut.md) decides
+how the renderer chooses among a theme's sRGB, Display P3 and Rec. 2020 palettes. Both GPU paths composite in encoded
+sRGB, and a target that stores values outside 0 to 1 can show more than sRGB.
+
+- **The offer.** A presenter puts the widest gamut it can show in `OverlayTargetInfo::gamut` each time it asks for an
+  overlay: the narrower of the display's gamut and what the target stores
+  ([what each target offers](desktop-presenters.md#overlay-gamut)).
+- **The switch.** `UiOverlayBuilder` hands the target's description to its before-build hook. `DesktopUi::FollowTarget`
+  compares the gamut with the last one, selects the matching palette on the theme feed, rebuilds the style and
+  composes the frame again before the overlay is built, so a frame is never drawn from two palettes. A palette the
+  feed refuses leaves the previous one in place.
+- **The colours.** `StyleOf` takes the palette and converts every colour with `umbra::theme::ToExtendedSrgb`. The sRGB
+  palette is returned unchanged, so an sRGB target draws what it always drew. In the Display P3 palette, a colour
+  outside sRGB keeps a negative or greater-than-one channel, and a colour inside sRGB differs from the sRGB palette
+  by less than 0.0001, the rounding of the palette.
+- **The fill.** The video fill is an 8-bit sRGB colour in the port contract, so `DesktopWindow` shares the theme with
+  the player again after a palette change and the fill stays within sRGB.
+
+`lux-cli --evidence` writes a `palette` line at the end of a windowed run that names the palette of the last frame.
 
 `DesktopWindow` also installs the theme's settings as the player's
 [theme layer](theme-bundle.md#theme-layer-settings) whenever it opens a theme, so integrator and user values still
@@ -443,8 +521,8 @@ to right. Non-desktop outputs are catalogue data only; their runtime formatting 
 
 | Target | Covers |
 |--------|--------|
-| `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), the publisher (one update per change, each announcement once, requests resolved against the published tree), on macOS the NSAccessibility elements (roles, values, frames, actions as requests, removal and teardown), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, the clock and volume dropping, mirrored controls and slider coordinates, token density), the rows of each example theme layout, the time modes, theme and layout fallbacks, the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism and the extrapolated playhead at 144 Hz. No GPU |
-| `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; the two-row television, inline, edge and hybrid layouts; a token override; reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
+| `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), the publisher (one update per change, each announcement once, requests resolved against the published tree), on macOS the NSAccessibility elements (roles, values, frames, actions as requests, removal and teardown), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, narrowing and wrapping in small windows, mirrored controls and slider coordinates, token density), the accessibility audit of every official theme, the rows of each example theme layout, the time modes, theme and layout fallbacks, the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism the extrapolated playhead at 144 Hz and theme animation timing, state, posing and the reference vectors. No GPU |
+| `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; the two-row television, inline, edge and hybrid layouts; a token override; reduced motion; `edge` theme animations at fixed times, each also checked to end where a skipped one does and loaded from the committed compiled theme whatever `LUX_THEMES` embeds; every animation slot playing, skipped, giving way and with reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
 | `desktop_ui_literal_lint`, `desktop_ui_literal_lint.unit` | The literal-value lint and its tests |
 | `conformance.desktop_vast_playback` | The built-in VAST provider in a real window, with creatives and beacons from a loopback server. See [Ad scenarios](#ad-scenarios) |
 

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 import {
-  browserTypes, checkDashSeekEvidence, chromium, createFixtureServer, fixtures, repositoryRoot, skip, skipWebBrowser,
+  browserTypes, checkDashSeekEvidence, chromium, createFixtureServer, firefox, fixtures, repositoryRoot, skip,
+  skipWebBrowser, webkit,
 }
   from "./mse-browser-fixture.mjs";
 
@@ -31,6 +32,14 @@ for (const [path, fixture] of Object.entries(fixtures)) {
       context.diagnostic(JSON.stringify(copies));
     });
   }
+}
+
+for (const browserType of [firefox, webkit]) {
+  test(`${browserType.name()} plays VP9 and Opus in WebM through MediaSource`, {
+    skip: skipWebBrowser(browserType), timeout: 60000,
+  }, async () => {
+    await playFixture("/clip.webm", fixtures["/clip.webm"], browserType);
+  });
 }
 
 const heldMarginSeconds = 0.5;
@@ -543,13 +552,13 @@ async function rejectFixture(path) {
   }
 }
 
-async function playFixture(path, fixture) {
+async function playFixture(path, fixture, browserType = chromium) {
   const { server, requests, origin } = await createFixtureServer();
   let browser;
   try {
-    browser = await chromium.launch({
+    browser = await browserType.launch({
       headless: true,
-      args: ["--autoplay-policy=no-user-gesture-required"],
+      args: browserType === chromium ? ["--autoplay-policy=no-user-gesture-required"] : [],
     });
     const page = await browser.newPage();
     const failures = [];
@@ -775,6 +784,91 @@ test("the engine is told the element's size and the height of the decoded video"
     }, undefined, { timeout: 20000 });
     assert.deepEqual(failures, []);
     await page.evaluate(() => window.probe.player.dispose());
+  } finally {
+    if (browser !== undefined) {
+      await browser.close();
+    }
+    server.closeAllConnections();
+    await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
+  }
+});
+
+async function addElementModules(files) {
+  for (const directory of ["web", "web/generated"]) {
+    for (const name of await readdir(resolve(repositoryRoot, directory))) {
+      if (name.endsWith(".mjs") && !name.endsWith(".test.mjs")) {
+        const path = directory === "web" ? `/${name}` : `/generated/${name}`;
+        files.set(path, { body: await readFile(resolve(repositoryRoot, directory, name)), type: "text/javascript" });
+      }
+    }
+  }
+  files.set("/media/clip.webm", files.get("/clip.webm"));
+}
+
+test("a relative src plays by upgrade, by attribute and by property", { skip }, async () => {
+  const { server, origin, requests } = await createFixtureServer({ addFiles: addElementModules });
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, args: ["--autoplay-policy=no-user-gesture-required"] });
+    const page = await browser.newPage();
+    const failures = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+    await page.goto(`${origin}/`);
+    const result = await page.evaluate(async () => {
+      const { LuxPlayer } = await import("/lux.mjs");
+      const { defineLuxPlayer } = await import("/lux_player_element.mjs");
+      const { default: createModule } = await import("/lux_web_bindings.mjs");
+      const module = await createModule();
+      const base = document.createElement("base");
+      base.href = "/media/";
+      document.head.append(base);
+      document.body.innerHTML = '<lux-player src="clip.webm?upgrade" muted></lux-player>';
+      defineLuxPlayer();
+      const element = document.querySelector("lux-player");
+      const player = LuxPlayer.create(module, { video: element.videoElement });
+      let loads = 0;
+      const errors = [];
+      player.addEventListener("loadstart", () => loads++);
+      player.addEventListener("error", (event) => errors.push(event.detail.error?.message ?? ""));
+      const loaded = async (select) => {
+        const metadata = new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error(`no metadata for ${player.src}: ${errors.join()}`)), 20000);
+          player.addEventListener("loadedmetadata", () => {
+            clearTimeout(timer);
+            resolve();
+          }, { once: true });
+        });
+        select();
+        await metadata;
+        return player.src;
+      };
+      const sources = [
+        await loaded(() => element.attachPlayer(player)),
+        await loaded(() => element.setAttribute("src", "./clip.webm?attribute")),
+        await loaded(() => {
+          player.src = "/media/clip.webm?property";
+          player.load();
+        }),
+      ];
+      element.setAttribute("src", "clip.webm?reattach");
+      await loaded(() => {});
+      const before = loads;
+      element.detachPlayer();
+      element.attachPlayer(player);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const reloads = loads - before;
+      player.dispose();
+      return { sources, errors, reloads };
+    });
+    assert.deepEqual(result, {
+      sources: ["upgrade", "attribute", "property"].map((route) => `${origin}/media/clip.webm?${route}`),
+      errors: [],
+      reloads: 0,
+    });
+    for (const route of ["upgrade", "attribute", "property", "reattach"]) {
+      assert.ok(requests.some((request) => request.url === `/media/clip.webm?${route}`), route);
+    }
+    assert.deepEqual(failures, []);
   } finally {
     if (browser !== undefined) {
       await browser.close();

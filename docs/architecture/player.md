@@ -33,9 +33,17 @@ already stopped would leave playback waiting for samples that never come. The
 detail keeps the catalogue code that the failed status carries, for example
 `NetworkTimeout` (1001) from the data source. A status without a detail is
 `MediaCorrupt` (3001) when its canonical code is `DataLoss`, `InvalidArgument`
-or `FailedPrecondition`, as for a truncated file, `CodecUnsupported` (4001) when
+or `FailedPrecondition`, as for damaged bytes, `CodecUnsupported` (4001) when
 it is `Unimplemented`, as for a file with no track that Lux can read, and
 `SourceReadFailed` (1009) otherwise.
+
+A short file, one that ends part way through a box, element or frame, such as an interrupted download, is not fatal
+once a complete sample has been read from it. The source raises one `MediaCorrupt` error with severity `kDegraded`,
+which the application receives as a `warning` event, then ends every track after the complete samples and states the
+end of the last one as the duration. A seek past that point ends at once. The failure stays fatal when no sample is
+complete, when the bytes that are damaged come before the end of the input, and when the input stops short of the size
+that the data source reports, which is a broken transfer and not a short file. Packed audio opens only once it has
+read enough frames to estimate a duration, so a short file with fewer frames than that still fails.
 
 The source router, which resolves the URL and detects its type before it picks a
 source, also keeps the detail that a failure carries. Bytes that match no known

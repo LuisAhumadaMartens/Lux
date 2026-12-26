@@ -253,6 +253,14 @@ base::JsonValue IconNode(const SvgNode& node) {
       .Build();
 }
 
+base::JsonValue TextArray(std::span<const std::string> texts) {
+  base::JsonValue::Array values;
+  for (const std::string& text : texts) {
+    values.push_back(Text(text));
+  }
+  return base::JsonValue{.value = std::move(values)};
+}
+
 base::JsonValue NumberArray(std::span<const double> numbers) {
   base::JsonValue::Array items;
   for (const double number : numbers) {
@@ -363,6 +371,8 @@ base::JsonValue AnimationsBody(const ResolvedTheme& theme) {
   return ObjectBuilder()
       .Add("palette", Text(PaletteIdentifier(theme.palette)))
       .Add("animations", base::JsonValue{.value = std::move(animations)})
+      .Add("slots", TextArray(theme.animated_slots))
+      .Add("reduced_slots", TextArray(theme.reduced_animation_slots))
       .Build();
 }
 
@@ -462,8 +472,7 @@ ThemeColours SrgbColoursOf(const ResolvedTheme& theme) {
   ThemeColours colours;
   for (const auto& [name, token] : theme.tokens) {
     if (token.type == "color" && !token.colours.empty()) {
-      colours.emplace(name,
-                      ToExtendedSrgb(token.colours.front(), theme.palette));
+      colours.emplace(name, token.colours.front());
     }
   }
   return colours;
@@ -472,7 +481,7 @@ ThemeColours SrgbColoursOf(const ResolvedTheme& theme) {
 ThemeAmbientFilters AmbientFiltersOf(const ResolvedTheme& theme) {
   ThemeAmbientFilters filters;
   for (const auto& [name, resolved] : theme.filters) {
-    const PortFilterStack stack = ToVideoFilterStack(resolved, theme.palette);
+    const PortFilterStack stack = ToVideoFilterStack(resolved, Palette::kSrgb);
     if (!stack.blur_radius_px.has_value()) {
       filters.emplace(name, stack.filter);
     }
@@ -500,6 +509,17 @@ class ResolverFeed final : public ThemeFeed {
         std::ranges::find(schemes, contexts.scheme) == schemes.end()) {
       next.contexts.scheme = schemes.front();
     }
+    std::shared_ptr<const ResolvedTheme> standard;
+    if (next.palette != Palette::kSrgb) {
+      Selection reference = next;
+      reference.palette = Palette::kSrgb;
+      std::vector<Diagnostic> refused;
+      standard = resolver_->Resolve(reference, refused);
+      if (standard == nullptr) {
+        diagnostics.insert(diagnostics.end(), refused.begin(), refused.end());
+        return false;
+      }
+    }
     if (!resolver_->Select(next, diagnostics)) {
       return false;
     }
@@ -508,8 +528,9 @@ class ResolverFeed final : public ThemeFeed {
     bodies_ = ProjectTheme(*current);
     bodies_.at(static_cast<size_t>(ThemeSection::kFonts)) = fonts_;
     settings_ = ProjectThemeSettings(*current);
-    colours_ = SrgbColoursOf(*current);
-    filters_ = AmbientFiltersOf(*current);
+    const ResolvedTheme& srgb = standard == nullptr ? *current : *standard;
+    colours_ = SrgbColoursOf(srgb);
+    filters_ = AmbientFiltersOf(srgb);
     return true;
   }
 

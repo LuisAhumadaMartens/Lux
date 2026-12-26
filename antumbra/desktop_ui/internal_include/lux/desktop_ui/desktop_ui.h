@@ -25,10 +25,13 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
+#include "lux/desktop_ui/theme_animator.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/system_fonts.h"
 #include "umbra/player/text_track.h"
+#include "umbra/theme/colour.h"
 #include "umbra/theme/contexts.h"
 #include "umbra/theme/feed.h"
 #include "umbra/ui/driver.h"
@@ -63,6 +66,7 @@ class DesktopUi {
   [[nodiscard]] const umbra::theme::Contexts& Contexts() const {
     return options_.contexts;
   }
+  [[nodiscard]] umbra::theme::Palette ThemePalette() const { return palette_; }
   absl::Status SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
                         const umbra::theme::Contexts& contexts);
   void SetReducedMotion(bool reduced);
@@ -95,7 +99,11 @@ class DesktopUi {
             umbra::ui::UiDriver& driver, const DesktopUiOptions& options);
 
   [[nodiscard]] PresentationGeometry Geometry() const;
+  void FollowTarget(const penumbra::desktop::OverlayTargetInfo& target);
+  bool FollowGamut(penumbra::desktop::OverlayGamut gamut);
   bool ComposeFrame(const PresentationGeometry& geometry);
+  void ReportAnimatedSlots();
+  [[nodiscard]] float ChromeAlpha();
   absl::Status ApplyInterfaceFonts(
       std::shared_ptr<const std::vector<std::uint8_t>> inherited,
       std::shared_ptr<const std::vector<std::uint8_t>> system);
@@ -104,8 +112,14 @@ class DesktopUi {
   umbra::ui::UiDriver& driver_;
   DesktopUiOptions options_;
   std::string theme_id_;
+  umbra::theme::Palette palette_ = umbra::theme::Palette::kSrgb;
+  penumbra::desktop::OverlayGamut gamut_ =
+      penumbra::desktop::OverlayGamut::kSrgb;
   std::string icons_body_;
   Style style_;
+  ThemeAnimator animator_;
+  std::uint16_t animated_slots_ = 0;
+  std::uint16_t reduced_animation_slots_ = 0;
   StringCatalogue catalogue_;
   std::shared_ptr<const std::vector<std::uint8_t>> inherited_font_;
   std::shared_ptr<const std::vector<std::uint8_t>> system_font_;

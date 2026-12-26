@@ -41,6 +41,7 @@ struct MkvBlockInput {
   bool has_reference = false;
   std::optional<uint64_t> duration;
   std::optional<int64_t> discard_padding_ns;
+  EbmlBytes additions;
 };
 
 struct MkvFramePlan {

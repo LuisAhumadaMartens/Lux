@@ -237,6 +237,13 @@ function createModule({ withUi = true } = {}) {
       if (this.previousVersions === null || this.previousVersions[index] !== version) changed |= 1 << index;
     });
     this.previousVersions = luxUiSectionNames.map((name) => this.sections[name].version);
+    const sizeEnd = 16 + ((LuxUiSizeSection.SIZE + 1) * 8);
+    if (this.size !== undefined && this.HEAPU32[frame >>> 2] >= sizeEnd) {
+      this.HEAPU64[((frame + 16) >>> 3) + LuxUiSizeSection.SIZE] = BigInt(this.size.version);
+      if (this.previousSizeVersion !== this.size.version) changed |= 1 << LuxUiSizeSection.SIZE;
+      this.previousSizeVersion = this.size.version;
+      this.pinnedSize = JSON.stringify(this.size);
+    }
     this.HEAPU32[(frame >>> 2) + 1] = changed;
     this.HEAPU64[(frame + 8) >>> 3] = BigInt.asUintN(64, this.now);
     this.taken += 1;
@@ -245,6 +252,10 @@ function createModule({ withUi = true } = {}) {
   };
   module._lux_ui_read_section = function (ui, section, json, sizePointer) {
     if (!this.uis.has(ui)) return 2;
+    if (section === LuxUiSizeSection.SIZE && this.pinnedSize !== undefined) {
+      this.sectionReads = (this.sectionReads ?? 0) + 1;
+      return this.copyText(this.pinnedSize, json, sizePointer);
+    }
     const viewSection = Object.entries(LuxUiViewSection).find(([, id]) => id === section);
     if (viewSection !== undefined) {
       return this.copyText(JSON.stringify({ version: 1, name: viewSection[0] }), json, sizePointer);
@@ -390,6 +401,26 @@ test("a renderer built against the view model sections keeps its frame size and 
   teardown(context);
 });
 
+test("the size section has its own version and parses once for it", () => {
+  const context = setup();
+  const size = { version: 1, active: true, mode: "dynamic", latched: false, aspect_ratio: { width: 16, height: 9 } };
+  context.module.size = size;
+  const bit = 1 << LuxUiSizeSection.SIZE;
+  const first = context.ui.takeFrame();
+  assert.equal(first.changed & bit, bit);
+  assert.equal(first.versions.length, Object.keys(abiConstants("LUX_UI_SECTION_")).length);
+  const parsed = context.ui.section("size");
+  assert.deepEqual(parsed, size);
+  assert.equal(context.ui.section(LuxUiSizeSection.SIZE), parsed);
+  assert.equal(context.module.sectionReads, 1);
+  assert.equal(context.ui.takeFrame().changed & bit, 0);
+  context.module.size = { ...size, version: 2, latched: true, aspect_ratio: { width: 4, height: 3 } };
+  assert.equal(context.ui.takeFrame().changed, bit);
+  assert.deepEqual(context.ui.section("size").aspect_ratio, { width: 4, height: 3 });
+  assert.equal(context.module.sectionReads, 2);
+  teardown(context);
+});
+
 test("the widest gamut is reported by name or number", () => {
   const context = setup();
   const { module, ui } = context;
@@ -402,13 +433,16 @@ test("the widest gamut is reported by name or number", () => {
   teardown(context);
 });
 
-test("the layout and progress sections are read by name or number", () => {
+test("the layout, progress and animation sections are read by name or number", () => {
   const sections = abiConstants("LUX_UI_SECTION_");
-  assert.deepEqual({ ...LuxUiViewSection }, { LAYOUT: sections.LAYOUT, PROGRESS: sections.PROGRESS });
+  assert.deepEqual({ ...LuxUiViewSection }, {
+    LAYOUT: sections.LAYOUT, PROGRESS: sections.PROGRESS, ANIMATION: sections.ANIMATION
+  });
   const context = setup();
   context.ui.takeFrame();
   assert.equal(context.ui.section("layout").name, "LAYOUT");
   assert.equal(context.ui.section(LuxUiViewSection.PROGRESS).name, "PROGRESS");
+  assert.equal(context.ui.section("animation").name, "ANIMATION");
   assert.deepEqual(
     Object.keys(LuxUiThemeSection).map((name) => name.toLowerCase()),
     ["theme_palette", "theme_tokens", "theme_icons", "theme_animations", "theme_surfaces", "theme_fonts"]);
@@ -691,7 +725,7 @@ test("the first frame marks all six sections and carries the machine clock", () 
   const context = setup();
   const frame = context.ui.takeFrame();
   assert.equal(frame.changed, 0b111111);
-  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2, 0, 0]);
+  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2, 0, 0, 3]);
   assert.equal(frame.now, 1000000);
   assert.ok(Object.isFrozen(frame));
   assert.equal(context.ui.takeFrame().changed, 0);

@@ -823,6 +823,41 @@ test("a click and the shared keys play, pause and seek through the machine, and 
   }
 });
 
+test(`${browserName} offers Play after the source changes during playback`, { skip: skipDesktop }, async (context) => {
+  const clip = h264Clips.find(({ source }) => source === hlsFmp4Source);
+  const { page, failures, close } = await openEngine({}, clip.source);
+  let passed = false;
+  try {
+    if (!(await mediaSourceSupports(page, clip))) {
+      passed = true;
+      context.skip(`MediaSource does not support ${clip.mseType}`);
+      return;
+    }
+    await ready(page);
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.3, undefined, { timeout: 30000 });
+
+    await fixture(page, ({ element, player }, source) => {
+      player.addEventListener("loadedmetadata", () => { element.dataset.reloaded = "true"; }, { once: true });
+      element.setAttribute("src", new URL(`${source}?second`, location.href).href);
+    }, hlsFmp4Source);
+    await page.waitForFunction(() => globalThis.fixture.element.dataset.reloaded === "true", undefined, { timeout: 30000 });
+    assert.equal(await fixture(page, ({ player }) => player.paused), true);
+    await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=root]").dataset.phase === "paused");
+
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    assert.equal(await fixture(page, ({ player }) => player.paused), false);
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=root]").dataset.phase === "playing");
+    assert.deepEqual(failures, []);
+    passed = true;
+  } finally {
+    await close(!passed);
+  }
+});
+
 test("the shared menu selects captions and speed, and c restores the selected track", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({}, "/hls/master.m3u8");
   try {
@@ -1286,6 +1321,43 @@ test(`${browserName} keeps the theme order of listed controls and moves keyboard
     await page.keyboard.press("ArrowDown");
     await settings.and(focus).waitFor({ timeout: 3000 });
     assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
+test(`${browserName} grows a TV player sized by its ratio to hold its wrapped controls`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" },
+    "/hls/master.m3u8", undefined, { width: 500 });
+  try {
+    await page.evaluate(() => { document.documentElement.dataset.luxDensity = "tv"; });
+    await ready(page);
+    for (const width of [500, 360]) {
+      await fixture(page, ({ element }, pixels) => { element.style.width = `${pixels}px`; }, width);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const sizes = await fixture(page, ({ element }) => {
+        const root = element.shadowRoot.querySelector("[part=root]");
+        const host = element.getBoundingClientRect();
+        const controls = [...root.querySelectorAll("[part=controls] :is(button, input, [part=time])")]
+          .map((control) => control.getBoundingClientRect())
+          .filter((bounds) => bounds.width > 0 && bounds.height > 0);
+        return {
+          layout: root.dataset.layout,
+          sized: root.hasAttribute("data-sized"),
+          host: host.height,
+          root: root.getBoundingClientRect().height,
+          ratio: host.width * 9 / 16,
+          hostBottom: host.bottom,
+          controlsBottom: Math.max(...controls.map((bounds) => bounds.bottom)),
+        };
+      });
+      const context = `${width}px: ${JSON.stringify(sizes)}`;
+      assert.deepEqual([sizes.layout, sizes.sized], ["tv", true], context);
+      assert.ok(sizes.host > sizes.ratio, `The controls do not exceed the ratio box at ${context}`);
+      assert.equal(sizes.host, sizes.root, context);
+      assert.ok(sizes.controlsBottom <= sizes.hostBottom, `The host clips its controls at ${context}`);
+    }
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -2021,6 +2093,26 @@ test("automatic quality stays within the display box and rises when the element 
   }
 });
 
+test(`${browserName} sizes the element from the picture in dynamic mode`, { skip: skipDesktop }, async () => {
+  const { context, page, failures } = await openEngine({
+    "ui.size.mode": "dynamic",
+    "ui.size.aspect_ratio": "1:1",
+    "ui.size.dynamic.max_aspect_ratio": "4:3",
+  }, "/mse/hls-fmp4.m3u8");
+  try {
+    await ready(page);
+    await startPlayback(page, 1);
+    await page.waitForFunction(() => getComputedStyle(globalThis.fixture.element).aspectRatio === "4 / 3");
+    await page.waitForFunction(() => Math.round(globalThis.fixture.element.getBoundingClientRect().height) === 480);
+    assert.deepEqual(await fixture(page, ({ element }) => [element.videoElement.videoWidth * 3 > element.videoElement.videoHeight * 4,
+      Math.round(element.videoElement.getBoundingClientRect().height)]), [true, 480]);
+    assert.deepEqual(await fixture(page, ({ player }) => [player.error, ...globalThis.fixture.errors]), [null]);
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
 test("Chrome on Android locks landscape and keeps the controls visible in element fullscreen", {
   skip: skip || (!android && "Android Chrome player element test"),
 }, async () => {
@@ -2667,6 +2759,124 @@ test(`${browserName} plays a stamped ${clip.format} clip on the WebCodecs path t
   }
 });
 }
+
+const liveSwitches = [
+  { id: "cat.lux.theme.inline", after: 0.4, rows: { bottom: 1 } },
+  { id: "cat.lux.theme.edge", after: 0.9, rows: { bottom: 1, edge: 1 } },
+  { id: "cat.lux.theme.classic", after: 1.4, rows: { bottom: 2 } },
+];
+
+test("switching themes during WebCodecs playback keeps every frame coming and leaves the pipeline alone", {
+  skip: skipChromium,
+}, async (t) => {
+  const strict = process.env.LUX_THEME_SWITCH_STRICT === "1";
+  const { context, page, failures } = await openWebCodecs("/stamped.mp4");
+  try {
+    await waitForPlayButton(page);
+    await page.waitForFunction(() => globalThis.drawnFrames >= 1);
+    await page.evaluate(async () => {
+      const { createEvidenceRecorder } = await import("/web/evidence.mjs");
+      const { element, player } = globalThis.fixture;
+      const recorder = createEvidenceRecorder(player, { readStamp: () => null });
+      globalThis.recorder = recorder;
+      globalThis.recorded = null;
+      globalThis.repaints = 0;
+      globalThis.frameTap = (frame) => {
+        if (frame.timestamp === globalThis.recorded) {
+          globalThis.repaints += 1;
+        } else {
+          globalThis.recorded = frame.timestamp;
+          recorder.recordDrawnFrame(frame);
+        }
+      };
+      element.setAttribute("src", new URL("/stamped.mp4?switching", location.href).href);
+    });
+    await page.waitForFunction(() => globalThis.recorded === 0);
+    await waitForPlayButton(page);
+    const run = await page.evaluate(async (switches) => {
+      const { element, player, errors } = globalThis.fixture;
+      const until = (reached, label) => new Promise((resolve, reject) => {
+        const startedAt = performance.now();
+        const poll = () => {
+          if (reached()) {
+            resolve();
+          } else if (performance.now() - startedAt > 20000) {
+            reject(new Error(`timed out waiting for ${label}`));
+          } else {
+            requestAnimationFrame(poll);
+          }
+        };
+        poll();
+      });
+      const drawnRows = () => JSON.stringify(Object.fromEntries([...element.shadowRoot.querySelectorAll(".region")]
+        .map((region) => [region.dataset.region, region.querySelectorAll(":scope > .row").length])));
+      const events = [];
+      for (const type of ["emptied", "loadstart", "waiting", "stalled", "pause", "seeking", "ratechange", "error"]) {
+        player.addEventListener(type, () => events.push(type));
+      }
+      const ui = player.ui;
+      const ticksAtStart = globalThis.animationFrames;
+      const startedAt = performance.now();
+      element.shadowRoot.querySelector("[data-control=play_pause]").click();
+      await until(() => !player.paused, "playback");
+      events.length = 0;
+      const switched = [];
+      for (const { id, after, rows } of switches) {
+        await until(() => player.currentTime >= after, `${after} seconds`);
+        player.setSetting("ui.theme.id", id);
+        await until(() => drawnRows() === JSON.stringify(rows), id);
+        switched.push({ id, ended: player.ended });
+      }
+      const during = [...events];
+      await until(() => player.ended, "the end");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const lines = globalThis.recorder.lines();
+      globalThis.recorder.stop();
+      return {
+        lines, during, switched, errors, repaints: globalThis.repaints, sameUi: player.ui === ui,
+        dropped: Number(player.getStatistics().droppedFrames),
+        tickRate: (globalThis.animationFrames - ticksAtStart) * 1000 / (performance.now() - startedAt),
+      };
+    }, liveSwitches);
+    assert.deepEqual(failures, []);
+    assert.deepEqual(run.errors, []);
+    assert.deepEqual(run.during, []);
+    assert.deepEqual(run.switched, liveSwitches.map(({ id }) => ({ id, ended: false })));
+    assert.equal(run.sameUi, true);
+    assert.ok(run.repaints <= liveSwitches.length, `${run.repaints} repaints of the frame on screen`);
+    const output = await judgeEvidence(run.lines, {
+      schema: 1,
+      require: strict ? ["C0", "C1", "C2", "C12"] : ["C0", "C12"],
+      ends: true,
+      video: {
+        frame_rate: [25, 1],
+        frames: 50,
+        key_frame_interval: 25,
+        streams: { 3: { first_pts_us: 0, rendition: 0 } },
+      },
+    });
+    t.diagnostic(output);
+    const records = run.lines.slice(1).map((line) => JSON.parse(line));
+    assert.deepEqual(records.filter(({ kind }) => kind === "seek"), []);
+    const frames = records.filter(({ kind, stream }) => kind === "video_presented" && stream === 3)
+      .map(({ frame }) => frame);
+    const detail = JSON.stringify({ tickRate: run.tickRate, dropped: run.dropped, frames });
+    assert.ok(frames.every((frame, index) => index === 0 || frame > frames[index - 1]), detail);
+    assert.ok(frames.at(-1) >= 45, detail);
+    const skipped = 50 - frames.length;
+    if (strict) {
+      assert.deepEqual({ skipped, dropped: run.dropped }, { skipped: 0, dropped: 0 }, detail);
+    } else if (run.tickRate >= minimumTickRate) {
+      assert.ok(skipped <= maximumSkippedFrames, detail);
+    }
+    t.diagnostic(`${frames.length} of 50 frames drawn, ${run.dropped} dropped, ${run.repaints} repainted, `
+      + `${run.tickRate.toFixed(1)} Hz`);
+  } catch (error) {
+    throw await annotateWithDiagnostics(page, error);
+  } finally {
+    await context.close();
+  }
+});
 
 test("a lost and restored WebGL context resumes drawing on the WebCodecs path without a reload", {
   skip: skipChromium,

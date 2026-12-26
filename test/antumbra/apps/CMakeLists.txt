@@ -182,6 +182,14 @@ foreach(_case IN ITEMS mp4 ts webm mkv)
     LABELS "cli_integration")
 endforeach()
 
+foreach(_fixture IN ITEMS opus.ogg vorbis.ogg vp8.avi)
+  add_test(NAME lux_cli_headless_fallback_${_fixture}
+    COMMAND $<TARGET_FILE:lux-cli> --headless
+      "${PROJECT_SOURCE_DIR}/test/fixtures/fallback_demux/${_fixture}")
+  set_tests_properties(lux_cli_headless_fallback_${_fixture} PROPERTIES
+    LABELS "cli_integration")
+endforeach()
+
 add_test(NAME lux_cli_headless_display_size
   COMMAND $<TARGET_FILE:lux-cli> --headless --display-size 640x360
     "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/progressive_faststart.mp4")
@@ -294,6 +302,16 @@ foreach(_format IN ITEMS hls dash)
       SKIP_RETURN_CODE 77
       TIMEOUT 75)
   endif()
+endforeach()
+
+foreach(_format IN ITEMS hls dash)
+  add_test(NAME lux_cli_headless_${_format}_file
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cli_http_integration_test.py"
+      "$<TARGET_FILE:lux-cli>"
+      "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures" "${_format}-file")
+  set_tests_properties(lux_cli_headless_${_format}_file PROPERTIES
+    LABELS "cli_integration")
 endforeach()
 
 add_test(NAME lux_cli_headless_plain_dash_segment_base

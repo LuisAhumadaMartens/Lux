@@ -24,6 +24,7 @@
 #include "penumbra/interface/subtitle_charset.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/demux/webvtt_codec.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/observability/log.h"
@@ -33,6 +34,7 @@
 #include "umbra/player/webvtt_parser.h"
 #include "umbra/text/cea_decoder.h"
 #include "umbra/text/ttml_parser.h"
+#include "umbra/text/ttml_sample.h"
 
 namespace umbra::player::internal {
 namespace {
@@ -859,9 +861,11 @@ bool AddStppCue(TextTrack& track, Cue cue,
 }
 
 bool LoadStppCues(TextTrack& track, std::string_view bytes,
-                  const text::TtmlParserOptions& options, double start = 0,
+                  text::TtmlParserOptions options, double start = 0,
                   double presentation_start = 0) {
-  auto parsed = text::ParseTtml(bytes, options);
+  text::TtmlSample sample = text::SplitTtmlSample(bytes, options.max_cues);
+  options.images = std::move(sample.images);
+  auto parsed = text::ParseTtml(sample.document, options);
   if (!parsed.ok()) {
     return false;
   }
@@ -908,10 +912,37 @@ bool LoadDashStppSample(TextTrack& track, const penumbra::EncodedSample& sample,
                       span->start / 1e6);
 }
 
+namespace {
+
+bool AddKeyedCues(TextTrack& track, std::vector<TextCue> cues) {
+  for (TextCue& cue : cues) {
+    if (!TextTrackCueIdAllocator::AddKeyedSample(track, std::move(cue))) {
+      return false;
+    }
+  }
+  return !cues.empty();
+}
+
+bool LoadMatroskaWebVttSample(TextTrack& track,
+                              const penumbra::StreamInfo& stream,
+                              std::string_view block, double start, double end,
+                              bool style_blocks) {
+  const std::string_view header(
+      reinterpret_cast<const char*>(stream.codec_config.data()),
+      stream.codec_config.size());
+  WebVttOptions options;
+  options.enable_style_blocks = style_blocks;
+  options.parse_cue_text = stream.codec_string != demux::kWebVttMetadataCodec;
+  WebVttResult parsed =
+      WebVttParser::ParseMatroskaBlock(header, block, start, end, options);
+  return AddKeyedCues(track, std::move(parsed.cues));
+}
+
+}
+
 void LoadDashWvttSamples(TextTrack& track,
                          std::span<const penumbra::EncodedSample> samples,
                          DashTextTiming timing) {
-  std::vector<TextCue> cues;
   for (const penumbra::EncodedSample& sample : samples) {
     const std::optional<DashSampleSpan> span = PlaceDashSample(sample, timing);
     if (!span.has_value()) {
@@ -921,17 +952,18 @@ void LoadDashWvttSamples(TextTrack& track,
         reinterpret_cast<const char*>(sample.data.data()), sample.data.size());
     WebVttResult parsed = WebVttParser::ParseWvttSample(
         bytes, span->start / 1e6, (span->start + span->length) / 1e6);
-    std::ranges::move(parsed.cues, std::back_inserter(cues));
-  }
-  if (!cues.empty()) {
-    AddSegmentCues(track, std::move(cues), track.cues(), &TextTrack::AddCue);
+    for (TextCue& cue : parsed.cues) {
+      static_cast<void>(
+          TextTrackCueIdAllocator::AddKeyedSample(track, std::move(cue)));
+    }
   }
 }
 
 bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,
                          const penumbra::EncodedSample& sample,
                          double segment_start_seconds,
-                         TextTrackWarnings* warnings) {
+                         TextTrackWarnings* warnings,
+                         bool webvtt_style_blocks) {
   if (stream.codec_string == "stpp" && !sample.pts.is_known()) {
     return false;
   }
@@ -954,13 +986,11 @@ bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,
   const double end = start + (duration_micros / 1e6);
   if (stream.codec_string == "wvtt") {
     WebVttResult parsed = WebVttParser::ParseWvttSample(bytes, start, end);
-    const bool has_cues = !parsed.cues.empty();
-    for (TextCue& cue : parsed.cues) {
-      if (!track.AddCue(std::move(cue))) {
-        return false;
-      }
-    }
-    return has_cues;
+    return AddKeyedCues(track, std::move(parsed.cues));
+  }
+  if (demux::IsWebVttCodec(stream.codec_string)) {
+    return LoadMatroskaWebVttSample(track, stream, bytes, start, end,
+                                    webvtt_style_blocks);
   }
   if (stream.codec_string == "tx3g") {
     if (bytes.size() < 2) {
@@ -1004,6 +1034,26 @@ bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,
   run.text = std::string(bytes);
   cue.runs.push_back(std::move(run));
   return track.AddCue(std::move(cue));
+}
+
+TextTrackMetadata MetadataForContainerTextTrack(
+    const penumbra::StreamInfo& stream) {
+  TextTrackMetadata metadata;
+  metadata.label =
+      stream.codec_string.empty() ? "Subtitles" : stream.codec_string;
+  metadata.language = stream.language;
+  if (!demux::IsWebVttCodec(stream.codec_string)) {
+    return metadata;
+  }
+  metadata.label = demux::kWebVttCodec;
+  if (stream.codec_string == demux::kWebVttCaptionsCodec) {
+    metadata.kind = TextTrackKind::kCaptions;
+  } else if (stream.codec_string == demux::kWebVttDescriptionsCodec) {
+    metadata.kind = TextTrackKind::kDescriptions;
+  } else if (stream.codec_string == demux::kWebVttMetadataCodec) {
+    metadata.kind = TextTrackKind::kMetadata;
+  }
+  return metadata;
 }
 
 TextTrackMetadata MetadataForManifestTextTrack(

@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/strings/escaping.h"
 #include "caption_conformance_fixture.h"
 #include "fake_system_fonts.h"
 #include "golden_expect.h"
@@ -450,6 +451,41 @@ TEST_P(CaptionGoldenTest, ImscImageFromMp4) {
     ASSERT_TRUE(decoded.text_cues.empty());
     auto track = NewTrack(TextTrackKind::kSubtitles);
     for (auto& cue : decoded.bitmap_cues) {
+      ASSERT_TRUE(track->AddBitmapCue(std::move(cue)));
+    }
+    ImscImageGolden(*track, std::string("-") + name);
+  }
+}
+
+TEST_P(CaptionGoldenTest, ImscImageFromMp4Subsamples) {
+  std::string document = Fixture("imsc_image.ttml");
+  constexpr std::string_view kEmbeddedReference = "\"#stripes\"";
+  const std::size_t reference = document.find(kEmbeddedReference);
+  ASSERT_NE(reference, std::string::npos);
+  document.replace(reference, kEmbeddedReference.size(),
+                   "\"urn:mpeg:14496-30:subs:1\"");
+  constexpr std::string_view kImageOpen = "encoding=\"Base64\">";
+  const std::size_t encoded = document.find(kImageOpen) + kImageOpen.size();
+  std::string image;
+  ASSERT_TRUE(absl::Base64Unescape(
+      std::string_view(document).substr(
+          encoded, document.find("</smpte:image>") - encoded),
+      &image));
+  const std::size_t metadata = document.find("<metadata>");
+  constexpr std::string_view kMetadataClose = "</metadata>";
+  document.erase(metadata, document.find(kMetadataClose) +
+                               kMetadataClose.size() - metadata);
+  const std::string sample = document + image;
+  for (const auto& [container, name] :
+       {std::pair{Container::kProgressiveMp4, "mp4"},
+        std::pair{Container::kFragmentedMp4, "fmp4"}}) {
+    SCOPED_TRACE(name);
+    auto tracks =
+        umbra::player::internal::test::DecodeMp4Imsc(container, sample);
+    ASSERT_EQ(tracks.size(), 1U);
+    ASSERT_TRUE(tracks.contains("stpp"));
+    auto track = NewTrack(TextTrackKind::kSubtitles);
+    for (auto& cue : tracks.at("stpp").bitmap_cues) {
       ASSERT_TRUE(track->AddBitmapCue(std::move(cue)));
     }
     ImscImageGolden(*track, std::string("-") + name);

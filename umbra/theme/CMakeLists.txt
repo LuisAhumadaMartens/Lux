@@ -22,6 +22,8 @@ configure_file(default_icons_json.cc.in
   "${CMAKE_CURRENT_BINARY_DIR}/default_icons_json.cc" @ONLY)
 
 add_library(umbra_theme_runtime STATIC
+  animation_easing.cc
+  colour.cc
   compiled.cc
   diagnostics.cc
   embedded_store.cc
@@ -80,11 +82,9 @@ install(TARGETS umbra_theme_icons EXPORT LuxTargets
 
 add_library(umbra_theme STATIC
   "${CMAKE_CURRENT_BINARY_DIR}/contract_json.cc"
-  animation_easing.cc
   animation_resolve.cc
   bundle.cc
   check.cc
-  colour.cc
   compiler.cc
   contract.cc
   contrast.cc

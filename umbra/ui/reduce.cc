@@ -552,9 +552,9 @@ void ReduceMediaIntent(Media& media, const View& view, const Input& input,
   }
 }
 
-Media ResetMedia(const Media& previous, Micros now_us) {
+Media ResetMedia(const Media& previous, bool paused, Micros now_us) {
   Media media;
-  media.paused = previous.paused;
+  media.paused = paused;
   media.volume = previous.volume;
   media.muted = previous.muted;
   media.rate = previous.rate;
@@ -606,9 +606,10 @@ void ReduceDuration(Media& media, const DurationChanged& changed) {
 }
 
 void ReduceMediaEvent(Media& media, const View& view, const Input& input) {
-  if (As<LoadStarted>(input) != nullptr ||
-      As<SourceCleared>(input) != nullptr) {
-    media = ResetMedia(media, view.now_us);
+  if (const auto* load = As<LoadStarted>(input)) {
+    media = ResetMedia(media, load->paused, view.now_us);
+  } else if (const auto* cleared = As<SourceCleared>(input)) {
+    media = ResetMedia(media, cleared->paused, view.now_us);
   } else if (As<PlaybackStarted>(input) != nullptr) {
     media.paused = false;
   } else if (As<PlaybackPaused>(input) != nullptr ||
@@ -1375,8 +1376,9 @@ void ReducePicture(UiState& next, const Input& input) {
   if (As<LoadStarted>(input) != nullptr ||
       As<SourceCleared>(input) != nullptr) {
     ClearPicture(next);
-  } else if (As<AdBreakStarted>(input) != nullptr ||
-             As<AdBreakEnded>(input) != nullptr) {
+  } else if (As<AdBreakStarted>(input) != nullptr) {
+    ExpireAdPicture(next);
+  } else if (As<AdBreakEnded>(input) != nullptr) {
     ClearAdPicture(next);
   } else if (const auto* changed = As<PictureChanged>(input)) {
     LatchPicture(next, changed->geometry, changed->new_period);
