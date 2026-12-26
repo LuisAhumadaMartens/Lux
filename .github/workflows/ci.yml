@@ -1520,7 +1520,7 @@ jobs:
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.id != 'linux-clang'
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo ip route add 239.255.42.0/24 dev lo
+            sudo ip route add 239.255.42.0/24 dev lo src 127.0.0.1
           else
             sudo route -n add -net 239.255.42.0/24 -interface lo0
           fi
