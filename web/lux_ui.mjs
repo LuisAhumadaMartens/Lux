@@ -20,7 +20,7 @@ export const LuxUiThemeSection = Object.freeze({
   THEME_FONTS: 14
 });
 
-export const LuxUiViewSection = Object.freeze({ LAYOUT: 11, PROGRESS: 12 });
+export const LuxUiViewSection = Object.freeze({ LAYOUT: 11, PROGRESS: 12, ANIMATION: 15 });
 export const LuxUiSizeSection = Object.freeze({ SIZE: 13 });
 
 export const LuxUiScheme = Object.freeze({ DARK: 0, LIGHT: 1 });
@@ -129,6 +129,7 @@ const sectionIds = new Map([
   ...Object.entries(LuxUiThemeSection).map(([name, index]) => [name.toLowerCase(), index]),
   ["layout", LuxUiViewSection.LAYOUT],
   ["progress", LuxUiViewSection.PROGRESS],
+  ["animation", LuxUiViewSection.ANIMATION],
   ["size", LuxUiSizeSection.SIZE]
 ]);
 
@@ -140,7 +141,7 @@ const contextFields = Object.freeze([
   ["dynamicRange", LuxUiDynamicRange]
 ]);
 
-const sectionCount = 15;
+const sectionCount = 16;
 const contextsSize = 4 + contextFields.length * 4;
 
 const statusInvalidArgument = 1;

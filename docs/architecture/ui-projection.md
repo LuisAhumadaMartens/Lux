@@ -91,8 +91,8 @@ The driver turns a signal into engine events for the machine.
 
 | Signal | Engine events, in order |
 | --- | --- |
-| `kLoadStart` | `LoadStarted`, then every media event below from a fresh sample, then the menu. The manual quality choice and the last shown caption track are cleared. |
-| `kEmptied` | `SourceCleared`, then the menu. The manual quality choice and the last shown caption track are cleared. |
+| `kLoadStart` | `LoadStarted{paused}`, then every media event below from a fresh sample, then the menu. The manual quality choice and the last shown caption track are cleared. |
+| `kEmptied` | `SourceCleared{paused}`, then the menu. The manual quality choice and the last shown caption track are cleared. |
 | `kCanPlay` | Changed media events, then `CanPlay` |
 | `kPlaying` | `PlaybackStarted` |
 | `kPause` | `PlaybackPaused` |
@@ -109,6 +109,10 @@ The driver turns a signal into engine events for the machine.
 | `kTracksChanged` | `SetMenu`, when the menu differs |
 | `kPlayRejected` | `PlayRejected` |
 
+`LoadStarted` and `SourceCleared` carry the player's `paused` attribute. The media load algorithm pauses a playing
+element without firing `pause`, so this is the only signal that moves the play button back to Play on a source change. A
+`play()` made before these signals arrive is kept, because the sample already reads as not paused.
+
 The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live
 presentation), `VolumeChanged`, `RateChanged` and `PictureChanged` (only once the sample carries a picture, and marked
 `new_period` when its period number differs from the last content period sent, or, in an ad break, from the last one
@@ -122,7 +126,7 @@ A driver can be created over a player in any state. It reads one sample and disp
 when a source is set; the media events and ranges; the menu; then `PlaybackFailed` when there is an error, or
 otherwise `CanPlay` when playback can start, `PlaybackStarted` when it can start and is not paused, `Seeking` or
 `Seeked{position}`, and `PlaybackEnded` when ended. A player that is not paused but cannot play yet shows as
-loading until its `playing` event arrives.
+loading until its `canplay` or `playing` event arrives.
 
 ## Effects
 
@@ -326,20 +330,21 @@ added later:
 
 ### Frames and sections
 
-`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[14]}`: the six view model sections, then the
+`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[16]}`: the six view model sections, then the
 five theme sections of [Theme sections](#theme-sections), then the `layout` (11) and `progress` (12) sections of the view
-model, then the size section (13) of [Size section](#size-section).
+model, then the size section (13) of [Size section](#size-section), the theme fonts section (14) and the `animation`
+section (15) of the view model.
 
 - `section_versions[s]` is the version of section `s` (`LUX_UI_SECTION_*`) in the pinned snapshot.
 - Bit `s` of `changed_sections` is set when that version differs from the previous take. The first take sets the
-  six view model bits, the `layout`, `progress` and size bits, and the five theme bits.
+  six view model bits, the `layout`, `progress`, size and `animation` bits, and the five theme bits.
 - A caller sets `struct_size` to the size of the structure it was built with, and the call writes only what fits: the
   header and at least the six view model versions, and the later versions when the caller has room for them. A
   renderer built before those sections therefore keeps working. It sees no later bit and no later version, and never
   asks for a later section.
 - `now_us` is the machine's clock at the take.
 - Taking a frame marks its announcements as delivered. The machine removes them at the next input, so each
-  announcement appears in exactly one changed announcements section.
+  announcement appears in exactly one changed announcements section. Animation starts are delivered the same way.
 - `lux_ui_read_section` returns `LUX_STATUS_INVALID_ARGUMENT` before the first take. It follows the size protocol
   of the rest of the ABI: the caller passes the capacity in `*size`, with a null buffer only when the capacity is 0.
   When the capacity is too small the call writes the needed size and returns `LUX_STATUS_BUFFER_TOO_SMALL`. The
@@ -474,6 +479,18 @@ Section 12. It is published with or without a theme: `visible`, `awake`, `rest` 
 `chapters`), `preview` (`none`, `time` or `thumbnail`), `idle` (`hidden` or `progress`), `time_mode` and `time_toggle`.
 [UI](ui.md#progress-track-time-display-and-idle-state) defines each one.
 
+### `animation`
+
+Section 15. It holds what to animate now, and [`theme_animations`](#theme_animations) holds how. `give_way` asks the
+renderer to stop animating while the device is under pressure. `starts` lists `{sequence, slot, direction, mirrored,
+at_end, reduced, at_us, control, from, to}` and `loops` lists `{slot, static_icon, reduced}`.
+[UI](ui.md#animation-slots) says when each one is published.
+
+A renderer plays a start once, so it ignores a `sequence` that it has seen. With `at_end` it jumps to the end state, and
+with `static_icon` it shows the icon without its loop. With `reduced` it plays the animation of the slot from
+`theme_animations`, which holds the reduced forms once the renderer has reported reduced motion. A UI whose theme fills
+no slot publishes no start and no loop.
+
 ### Text safety
 
 Track labels and identifiers come from manifests and containers. The serialiser escapes quotation marks, backslashes
@@ -522,7 +539,9 @@ The renderer reports what it shows with `lux_ui_report_contexts`: a `lux_ui_cont
 `contrast`, `density` (`desktop`, `phone`, `tablet` or `tv`), `motion` and `dynamic_range`. Zero in every member means a
 dark, standard contrast, desktop, full motion, SDR renderer. The engine takes the matching
 variant of a compiled theme, or resolves a runtime theme again with the overlays, and publishes the sections that
-changed. A report made before a theme exists applies when the theme attaches.
+changed. A report made before a theme exists applies when the theme attaches. The reported motion also decides how later
+slot starts and running loops of the [`animation`](#animation) section play, so a renderer reports again when the
+preference of the platform changes.
 
 - A renderer that has reported nothing gets the contexts of the attached theme, with the density of its layout class:
   `desktop`, `phone` for mobile, or `tv`.
@@ -625,7 +644,9 @@ decoration, and a `path` or `clip` keyframe can.
 
 `palette` repeats the palette of the snapshot, and `animations` maps the name of each animation slot that the theme fills
 to `{loop, alternate, duration_ms, delay_ms, tracks}`. The animations are those of the active motion context: with reduced
-motion, a slot that the theme gives no reduced form is absent. A track is
+motion, a slot that the theme gives no reduced form is absent. `slots` lists every slot that the theme fills and
+`reduced_slots` those with a reduced form; both are the same in either motion context. The engine schedules the
+[`animation`](#animation) section from them. A track is
 `{target, property, origin, stop, stagger_ms, keyframes}`, where `origin` is `[x, y]` as fractions of the target and
 `stop` is the index of a gradient stop. A keyframe is `{offset, value, easing}`, with `offset` from 0 to 1. The `value`
 depends on the property.

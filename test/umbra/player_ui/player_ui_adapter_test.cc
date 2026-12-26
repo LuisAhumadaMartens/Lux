@@ -1830,6 +1830,17 @@ TEST_F(PlayerUiDriverTest, ADriverAttachedMidPlaybackReproducesThePlayer) {
   EXPECT_EQ(snapshot->menu.root->children.size(), 3U);
 }
 
+TEST_F(PlayerUiDriverTest, ASourceChangeMidPlaybackLeavesThePlayButtonPaused) {
+  Drive();
+  ToPlaying();
+  Dispatch();
+  ASSERT_EQ(Phase(), ui::PlaybackPhase::kPlaying);
+  Load();
+  Dispatch();
+  EXPECT_EQ(Phase(), ui::PlaybackPhase::kLoading);
+  EXPECT_TRUE(driver_->State().media.paused);
+}
+
 TEST_F(PlayerUiDriverTest, AFailedLoadShowsTheErrorPanel) {
   Drive();
   Load();

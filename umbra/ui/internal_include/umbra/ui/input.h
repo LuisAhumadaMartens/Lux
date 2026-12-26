@@ -104,8 +104,12 @@ struct KeyboardInput {
   Intent intent;
 };
 
-struct LoadStarted {};
-struct SourceCleared {};
+struct LoadStarted {
+  bool paused = true;
+};
+struct SourceCleared {
+  bool paused = true;
+};
 struct CanPlay {};
 struct PlaybackStarted {};
 struct PlaybackPaused {};
