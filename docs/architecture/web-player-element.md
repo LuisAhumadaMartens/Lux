@@ -381,13 +381,28 @@ display then keeps its width from `0:00` to `9:59` and from `10:00` to `59:59`.
 `web/theme_fonts.mjs` turns the [`theme_fonts` section](ui-projection.md#theme_fonts) into one `FontFace` for each
 face, built from the bytes in memory, so no request is made and a policy of `default-src 'none'` needs no `font-src`.
 The bytes are the sanitiser's output, and the element hands them to the browser unchanged. Each element names its
-families `lux-theme-font-…`, so that a theme's font cannot collide with a font of the page or of another player.
+families `lux-theme-font-…`, so that a theme's font cannot collide with a font of the page or of another player. The
+name holds a random part that each loaded copy of the module draws once, then a count of that copy's registrations
+and the position of the family. Two copies of the SDK in one document, or an element that a document adopts from an
+inline frame with its own copy, therefore never share a name. When a document adopts the element, the element builds
+its faces again with that document's `FontFace` and registers them in that document's `document.fonts`.
 
 A `fontFamily` token is written as the bundled families it names, the host element's computed `font-family` for
 `inherit`, and `system-ui` for `system`. A key with no accepted font is left out, so it can never select an installed
 font of the same name. While a font is bundled, the controls, title, menu, statistics, error, ad band, spinner and
 rotate hint take `--lux-typography-font_family-ui`. Captions, the `overlay` slot and the ad container keep the page
-font. A second hidden probe in the page font tells the element when that font changes.
+font.
+
+CSS cannot write `inherit` inside a list of families, so the element copies the host's computed `font-family` into
+the token and has to copy it again whenever the page changes it. A second hidden probe in the shadow root keeps the
+page font and tells the element when to do so, in two ways:
+
+- The probe has a discrete transition on `font-family` that lasts one millisecond. Its `transitionrun` event reports
+  every change of the inherited list, including one that leaves the first font alone and changes a later one, or
+  that swaps a font for another with the same metrics.
+- The `ResizeObserver` of the time probe also watches this probe. A browser without discrete transitions
+  (`transition-behavior: allow-discrete`) ignores the transition, and there the element follows only a change that
+  alters the width or height of the probe's text.
 
 The faces are in `document.fonts` only while the element is connected and has a player. A face the browser cannot
 read is removed and its text falls to the next font. With `page-tokens` the element writes no token and applies no
@@ -681,7 +696,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   loaded player, and times a switch of 400 properties with 200 elements. The limit is 8 ms on a shared runner, and
   `LUX_THEME_SWITCH_STRICT=1` applies the budget of 1 ms on a reference machine. For bundled fonts it
   replaces the `theme_fonts` section with a real font and checks, under `default-src 'none'`, that Chromium draws
-  the time with it.
+  the time with it. It changes a later family of the page font, which leaves the probe's size alone, and moves the
+  element into an inline frame's document and back.
 - The `switching themes during WebCodecs playback` case of
   `tools/site/scripts/player-element-engine.browser.test.mjs` switches three times while a stamped clip plays and
   gives the [evidence log](playback-evidence.md) to the checker: no seek, no restart of the source, no waiting or
@@ -697,7 +713,7 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   shows a focus outline, and on TV the arrow keys reach every control. Live streams and ad breaks are not part of this
   audit.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled
-  font faces.
+  font faces, and the different names that two copies of the module give.
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
   time with and without cells.
 - `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,

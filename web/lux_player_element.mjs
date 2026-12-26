@@ -673,6 +673,9 @@ button[data-control="live"][data-live-edge="true"] .icon {
   white-space: pre;
   font-variant-numeric: tabular-nums;
 }
+.inherited-probe {
+  transition: font-family 1ms step-start allow-discrete;
+}
 .root[data-lux-fonts] :is(.region-host, .controls, .menu, .stats, .error, .ad-band, .rotate-hint, .spinner, .time-probe) {
   font-family: var(--lux-typography-font_family-ui);
 }
@@ -2135,6 +2138,11 @@ export class LuxPlayerElement extends HTMLElement {
     this.#timeProbe = element("span", { class: "time-probe", "aria-hidden": "true" },
       [..."0123456789"].map((digit) => element("span", {}, [digit])));
     this.#inheritedProbe = element("span", { class: "inherited-probe", "aria-hidden": "true" }, ["mmmmmmmmlli0123456789"]);
+    this.#inheritedProbe.addEventListener("transitionrun", (event) => {
+      if (event.propertyName === "font-family" && this.#themeFonts.families.size > 0) {
+        this.#applyThemeTokens();
+      }
+    });
     root.append(this.#timeProbe, this.#inheritedProbe);
     this.#parts = {
       video, canvas, poster, captions, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton, pipButton,

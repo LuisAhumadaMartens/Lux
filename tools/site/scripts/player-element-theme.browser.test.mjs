@@ -516,7 +516,7 @@ test("draws interface text in a bundled font under a policy with no font-src", {
   await withPlayer({ path: "/fontless", font }, async (tab) => {
     const state = await fontState(tab);
     assert.deepEqual(state.faces, ["loaded"]);
-    assert.match(state.time, /^"?lux-theme-font-\d+-0"?, /);
+    assert.match(state.time, /^"?lux-theme-font-[0-9a-z]+-\d+-0"?, /);
     assert.ok(state.time.endsWith(`, ${state.host}, system-ui`), state.time);
     assert.equal(state.menu, state.time);
     assert.equal(state.captions, state.host);
@@ -555,6 +555,55 @@ test("follows the page font and releases its bundled font with the element", { s
       return seen;
     });
     assert.deepEqual(counts, [1, 0, 1, 0]);
+  });
+});
+
+test("follows a page font change that keeps the size of the probe", { skip }, async () => {
+  const font = (await readFile(fontFile)).toString("base64");
+  await withPlayer({ font }, async (tab) => {
+    const ending = (family) => tab.waitForFunction(
+      (suffix) => getComputedStyle(globalThis.fixture.element.shadowRoot.querySelector(".time")).fontFamily.endsWith(suffix),
+      `, serif, "${family}", system-ui`);
+    const probeSize = (family) => tab.evaluate((value) => {
+      const element = globalThis.fixture.element;
+      element.style.fontFamily = `serif, "${value}"`;
+      const box = element.shadowRoot.querySelector(".inherited-probe").getBoundingClientRect();
+      return [box.width, box.height];
+    }, family);
+    const first = await probeSize("Lux Absent First");
+    await ending("Lux Absent First");
+    const second = await probeSize("Lux Absent Second");
+    assert.deepEqual(second, first);
+    await ending("Lux Absent Second");
+  });
+});
+
+test("moves its bundled font into the document that adopts the element", { skip }, async () => {
+  const font = (await readFile(fontFile)).toString("base64");
+  await withPlayer({ font }, async (tab) => {
+    const seen = await tab.evaluate(async () => {
+      const element = globalThis.fixture.element;
+      const count = (target) => [...target.fonts].filter((face) => face.family.includes("lux-theme-font-")).length;
+      const counts = () => [count(document), count(frame.contentDocument)];
+      const family = () => element.ownerDocument.defaultView
+        .getComputedStyle(element.shadowRoot.querySelector(".time")).fontFamily;
+      const parent = element.parentNode;
+      const frame = document.createElement("iframe");
+      parent.append(frame);
+      const steps = [[...counts(), family()]];
+      frame.contentDocument.body.append(element);
+      await frame.contentDocument.fonts.ready;
+      steps.push([...counts(), family()]);
+      parent.append(element);
+      await document.fonts.ready;
+      steps.push([...counts(), family()]);
+      frame.remove();
+      return steps;
+    });
+    assert.deepEqual(seen.map(([outer, inner]) => [outer, inner]), [[1, 0], [0, 1], [1, 0]]);
+    const names = seen.map(([, , family]) => /^"?(lux-theme-font-[0-9a-z]+-\d+-0)"?, /.exec(family)?.[1]);
+    assert.equal(new Set(names).size, 3, JSON.stringify(seen));
+    assert.ok(!names.includes(undefined), JSON.stringify(seen));
   });
 });
 

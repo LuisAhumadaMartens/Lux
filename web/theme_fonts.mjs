@@ -1,4 +1,5 @@
 const STYLES = new Set(["normal", "italic"]);
+const instance = Array.from(globalThis.crypto.getRandomValues(new Uint32Array(2)), (part) => part.toString(36)).join("");
 let registrations = 0;
 
 function decodedBytes(data) {
@@ -39,7 +40,7 @@ export class ThemeFonts {
     this.#set = document.fonts;
     registrations += 1;
     for (const [index, [key, family]] of Object.entries(fonts ?? {}).entries()) {
-      const name = `lux-theme-font-${registrations}-${index}`;
+      const name = `lux-theme-font-${instance}-${registrations}-${index}`;
       for (const face of family.faces ?? []) {
         const bytes = decodedBytes(face.data);
         if (bytes !== null) {

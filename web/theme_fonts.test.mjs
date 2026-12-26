@@ -37,7 +37,7 @@ test("registers the sanitised bytes of every face under a private family name", 
   assert.deepEqual(title.descriptors, { style: "normal", weight: "normal" });
   assert.equal(regular.family, italic.family);
   assert.notEqual(regular.family, title.family);
-  assert.match(regular.family, /^lux-theme-font-\d+-0$/);
+  assert.match(regular.family, /^lux-theme-font-[0-9a-z]+-\d+-0$/);
   assert.deepEqual([...themeFonts.families], [["hebrew", regular.family], ["title", title.family]]);
   assert.deepEqual([...document.fonts], [regular, italic, title]);
 });
@@ -52,6 +52,22 @@ test("gives two players different family names", () => {
   assert.notEqual(first.families.get("ui"), second.families.get("ui"));
   first.clear();
   assert.equal(document.fonts.size, 1);
+});
+
+test("gives two copies of the module different family names in one document", async () => {
+  const document = fakeDocument();
+  const fonts = { ui: { family: "Shared", faces: [{ data }] } };
+  const names = [];
+  for (const copy of ["first", "second"]) {
+    const { ThemeFonts: Copy } = await import(`./theme_fonts.mjs?copy=${copy}`);
+    const themeFonts = new Copy();
+    themeFonts.load(document, fonts);
+    names.push(themeFonts.families.get("ui"));
+  }
+  assert.equal(document.fonts.size, 2);
+  assert.match(names[0], /^lux-theme-font-[0-9a-z]+-1-0$/);
+  assert.match(names[1], /^lux-theme-font-[0-9a-z]+-1-0$/);
+  assert.notEqual(names[0], names[1]);
 });
 
 test("skips a face without usable bytes and names no family for it", () => {
