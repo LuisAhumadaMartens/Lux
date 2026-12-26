@@ -140,10 +140,7 @@ absl::Status DesktopVideoSink::RunFrame(MediaTime media_time) {
   const std::optional<DecodedVideoFrame> due =
       frames_->TakeDueFrame(media_time);
   PresentRequest request;
-  request.sample_aspect_ratio = sample_aspect_ratio_;
-  request.rotation = rotation_;
   request.bounds = bounds_;
-  request.hdr_static_metadata = hdr_static_metadata_;
   request.hdr_output = hdr_output_;
   request.tone_mapping = tone_mapping_;
   request.fit = fit_;
@@ -162,6 +159,9 @@ absl::Status DesktopVideoSink::RunFrame(MediaTime media_time) {
   }
   paths_->Record(prepared->path);
   request.frame = &prepared->frame;
+  request.sample_aspect_ratio = sample_aspect_ratio_;
+  request.rotation = rotation_;
+  request.hdr_static_metadata = hdr_static_metadata_;
   const uint64_t dropped_before = presenter_->Stats().dropped_frames;
   const absl::Status presented = presenter_->Present(request);
   if (!presented.ok() || presenter_->Stats().dropped_frames > dropped_before) {

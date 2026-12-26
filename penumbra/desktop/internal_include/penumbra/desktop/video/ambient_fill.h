@@ -13,6 +13,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace penumbra::desktop {
 
@@ -85,6 +86,7 @@ struct AmbientPresentation {
   MediaTime media_time = MediaTime::Unknown();
   Rational content_frame_rate;
   PixelSize box;
+  VideoRotation rotation = VideoRotation::kNone;
   VideoFilterStack filter = {};
   VideoColour colour = {};
 };
@@ -119,6 +121,7 @@ class AmbientFill {
   bool disabled_ = false;
   bool stale_ = false;
   PixelSize working_;
+  VideoRotation rotation_ = VideoRotation::kNone;
   std::optional<size_t> older_;
   std::optional<size_t> newest_;
   int64_t sampled_ns_ = 0;

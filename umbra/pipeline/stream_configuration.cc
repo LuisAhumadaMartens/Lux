@@ -1,6 +1,7 @@
 #include "umbra/pipeline/stream_configuration.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <variant>
 
 #include "penumbra/interface/stream_info.h"
@@ -23,6 +24,15 @@ bool SameAudioInfo(const penumbra::AudioInfo& a, const penumbra::AudioInfo& b) {
          a.channel_mask == b.channel_mask && a.sample_format == b.sample_format;
 }
 
+}
+
+std::int32_t VideoTrackHeight(const penumbra::VideoInfo& format) {
+  const std::int32_t height = penumbra::UprightHeight(format);
+  if (height > 0) {
+    return height;
+  }
+  return penumbra::SwapsAxes(format.rotation) ? format.coded_width
+                                              : format.coded_height;
 }
 
 bool SameStreamConfiguration(const penumbra::StreamInfo& a,

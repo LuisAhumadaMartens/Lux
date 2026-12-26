@@ -18,6 +18,7 @@
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
 #include "test_frames.h"
 
@@ -163,27 +164,53 @@ TEST_P(AmbientGoldenTest, TheLetterboxFadesFromSolidToTheCroppedPicture) {
   ExpectNear(At(60, kPictureRow), 255, 255, 0, "the picture is on top");
 }
 
-TEST_P(AmbientGoldenTest, ARotatedPictureFillsThePillarboxWithItsUprightCrop) {
+TEST_P(AmbientGoldenTest, ThePictureAndAmbientCropTurnWithTheAcceptedFrame) {
   const TestFrame frame =
       testing::MakeColourBarFrame(PixelFormat::kI420, kFrameWidth, kFrameHeight,
                                   Bt709(), MatrixStandard::kBt709);
-  const auto present = [this](const TestFrame* next) {
-    PresentRequest request;
-    request.frame = next == nullptr ? nullptr : &next->Frame();
-    request.rotation = VideoRotation::k90;
-    request.fill = {.mode = VideoFillMode::kAmbient, .colour = kFill};
-    request.source = 1;
-    ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  request.rotation = VideoRotation::k90;
+  request.fill = {.mode = VideoFillMode::kAmbient, .colour = kFill};
+  request.source = 1;
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  const auto expect_rotated = [this] {
+    ExpectNear(At(20, kLetterboxRow), 0, 255, 0, "green beside the top");
+    ExpectNear(At(300, kBoxHeight - kLetterboxRow), 255, 0, 255,
+               "magenta beside the bottom");
+    ExpectNear(At(160, 30), 255, 255, 0, "yellow in the picture");
   };
-  present(&frame);
+  request.frame = nullptr;
+  request.rotation = VideoRotation::kNone;
+  request.sample_aspect_ratio = Rational::Of(2, 1);
   Advance(kAmbientFadeInNs);
-  present(nullptr);
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  expect_rotated();
+
+  DecodedVideoFrame refused;
+  refused.format = PixelFormat::kOpaque;
+  refused.width = kFrameWidth;
+  refused.height = kFrameHeight;
+  request.frame = &refused;
+  ASSERT_FALSE(presenter_->Get().Present(request).ok());
+  request.frame = nullptr;
+  request.fill.mode = VideoFillMode::kSolid;
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  request.fill.mode = VideoFillMode::kAmbient;
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
   Advance(kAmbientFadeInNs);
-  present(nullptr);
-  ExpectNear(At(20, kLetterboxRow), 0, 255, 0, "green beside the top");
-  ExpectNear(At(300, kBoxHeight - kLetterboxRow), 255, 0, 255,
-             "magenta beside the bottom");
-  ExpectNear(At(160, 30), 255, 255, 0, "the picture is on top");
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  expect_rotated();
+
+  request.frame = &frame.Frame();
+  request.sample_aspect_ratio = Rational::Of(1, 1);
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  ExpectSolid("the previous orientation is discarded");
+  request.frame = nullptr;
+  Advance(kAmbientFadeInNs);
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  ExpectNear(At(70, kLetterboxRow), 0, 255, 255, "cyan above the new picture");
+  ExpectNear(At(60, kPictureRow), 255, 255, 0, "yellow in the new picture");
 }
 
 TEST_P(AmbientGoldenTest, AnExtendedRangeTargetShowsTheSameFill) {

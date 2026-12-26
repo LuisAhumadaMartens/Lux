@@ -33,6 +33,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/sample_source.h"
+#include "umbra/pipeline/stream_configuration.h"
 #include "umbra/player/tracks.h"
 #include "umbra/source/buffered_reader.h"
 #include "umbra/source/data_source.h"
@@ -438,9 +439,7 @@ class FallbackSource final : public SampleSource {
              .label = {},
              .language = std::move(language),
              .selected = true,
-             .height = penumbra::UprightHeight(*format) > 0
-                           ? penumbra::UprightHeight(*format)
-                           : format->coded_height,
+             .height = VideoTrackHeight(*format),
              .bitrate_bps = 0,
              .codec = stream.codec_string});
       } else {

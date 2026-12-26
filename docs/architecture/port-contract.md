@@ -252,7 +252,8 @@ request as a `VideoRotation`: none, or 90, 180 or 270 degrees clockwise.
 - **The sink turns the picture.** It places the upright shape, which has the display width and height exchanged for
   90 and 270 degrees, and draws the frame turned clockwise: the top edge of the frame lies on the right after 90
   degrees, at the bottom after 180 and on the left after 270. The rotation arrives with the rest of the `VideoInfo`
-  ([display settings](#display-settings)), so a change of rotation takes effect at the sample that carries it.
+  ([display settings](#display-settings)), so a change of rotation takes effect at the sample that carries it. A sink that
+  repeats a retained frame keeps its rotation until it replaces that frame.
 - **Umbra reports the upright size.** `UprightWidth` and `UprightHeight` give it. The playback state machine uses
   them for the picture size that the user interface lays out and that `resize` announces, and for the height of a
   video track.

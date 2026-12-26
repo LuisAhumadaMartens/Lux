@@ -168,9 +168,11 @@ overwrites it. Both the SDL_GPU and the Metal presenter honour the alpha of the 
 
 ### Rotation
 
-`PresentRequest::rotation` is the `VideoRotation` of the stream, which `DesktopVideoSink` copies from
-`VideoSink::SetVideoInfo` into every request ([video rotation](port-contract.md#video-rotation)). Frames arrive as
-decoded, and both presenters turn them when they draw, in two steps:
+`DesktopVideoSink` copies the [stream rotation](port-contract.md#video-rotation) from `VideoSink::SetVideoInfo`
+to `PresentRequest::rotation` when it supplies a frame. Both presenters keep the rotation, sample aspect ratio,
+and HDR metadata with the bound planes. If a replacement is delayed or refused, the retained picture keeps its
+geometry on each refresh. When a replacement changes the rotation, the ambient fill discards samples taken in the
+previous orientation.
 
 - `OrientPicture` gives the upright shape of the frame: for 90 and 270 degrees the width and height are exchanged
   and the sample aspect ratio is inverted. Every placement takes that shape: `PlaceVideoInTarget`, the reported

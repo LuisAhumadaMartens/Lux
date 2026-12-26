@@ -114,20 +114,23 @@ TEST(DesktopVideoSinkContract, TheStreamHdrMetadataReachesThePresenter) {
   EXPECT_EQ(fixture.presenter->LastHdrStaticMetadata(), HdrStaticMetadata{});
 }
 
-TEST(DesktopVideoSinkContract, TheStreamRotationReachesEveryPresentRequest) {
+TEST(DesktopVideoSinkContract, TheStreamRotationAccompaniesPreparedFrames) {
   Fixture fixture;
   ASSERT_TRUE(fixture.sink.Start(fixture.source).ok());
-  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(10)).ok());
-  EXPECT_EQ(fixture.presenter->LastRotation(), VideoRotation::kNone);
   VideoInfo info;
   info.rotation = VideoRotation::k270;
   fixture.sink.SetVideoInfo(info);
-  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(20)).ok());
-  EXPECT_EQ(fixture.presenter->LastRotation(), VideoRotation::k270);
-  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(30)).ok());
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(5)).ok());
+  EXPECT_EQ(fixture.presenter->LastRotation(), VideoRotation::kNone);
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(10)).ok());
   EXPECT_EQ(fixture.presenter->LastRotation(), VideoRotation::k270);
   fixture.sink.SetVideoInfo(VideoInfo{});
-  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(40)).ok());
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(20)).ok());
+  EXPECT_EQ(fixture.presenter->LastRotation(), VideoRotation::kNone);
+  fixture.sink.SetVideoInfo(info);
+  fixture.source->ReturnFramesWithoutSurfaces();
+  EXPECT_EQ(fixture.sink.RunFrame(MediaTime::FromMilliseconds(30)).code(),
+            absl::StatusCode::kInvalidArgument);
   EXPECT_EQ(fixture.presenter->LastRotation(), VideoRotation::kNone);
 }
 

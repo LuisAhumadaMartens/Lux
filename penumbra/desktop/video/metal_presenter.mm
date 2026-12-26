@@ -240,6 +240,10 @@ struct BoundFrame {
   PixelFormat format = PixelFormat::kUnknown;
   PixelSize size;
   ColorSpace color;
+  Rational sample_aspect_ratio = Rational::Of(1, 1);
+  VideoRotation rotation = VideoRotation::kNone;
+  HdrStaticMetadata hdr_static_metadata;
+  uint64_t source = 0;
   TexturePlanes textures;
   std::shared_ptr<const void> keep_alive;
 };
@@ -871,9 +875,6 @@ class MetalPresenter::Impl {
   PixelFormat pool_format_ = PixelFormat::kUnknown;
   PixelSize pool_size_;
   std::optional<BoundFrame> current_;
-  uint64_t current_source_ = 0;
-  Rational sample_aspect_ratio_ = Rational::Of(1, 1);
-  VideoRotation rotation_ = VideoRotation::kNone;
   std::optional<PixelRect> bounds_;
   VideoFit fit_ = VideoFit::kContain;
   RefreshRate refresh_rate_;
@@ -1951,14 +1952,14 @@ absl::Status MetalPresenter::Impl::EncodeAmbientSample(id<MTLCommandBuffer> comm
   }
   const std::optional<ConversionParams> params =
       ComputeConversionParams(current_->format, current_->color, current_->size.width,
-                              current_->size.height, request.rotation);
+                              current_->size.height, current_->rotation);
   if (!params.has_value()) {
     return absl::InternalError("The frame has no colour conversion");
   }
   std::optional<ToneMapParams> tone_map;
   const HdrTransfer transfer = ClassifyTransfer(current_->color.transfer);
   if (transfer != HdrTransfer::kSdr) {
-    tone_map = ComputeToneMapParams(transfer, SourceRange(transfer, request.hdr_static_metadata),
+    tone_map = ComputeToneMapParams(transfer, SourceRange(transfer, current_->hdr_static_metadata),
                                     request.tone_mapping, kReferenceWhiteNits);
   }
   MTLRenderPassDescriptor* const pass = [MTLRenderPassDescriptor renderPassDescriptor];
@@ -1970,7 +1971,7 @@ absl::Status MetalPresenter::Impl::EncodeAmbientSample(id<MTLCommandBuffer> comm
     return absl::UnavailableError("The Metal queue returned no ambient encoder");
   }
   const PictureShape shape =
-      OrientPicture(current_->size, request.sample_aspect_ratio, request.rotation);
+      OrientPicture(current_->size, current_->sample_aspect_ratio, current_->rotation);
   const VideoPlacement placement = PlaceAmbientSample(
       shape.size, shape.sample_aspect_ratio,
       PixelSize{.width = ambient.box.width, .height = ambient.box.height}, working);
@@ -1986,14 +1987,15 @@ absl::Status MetalPresenter::Impl::EncodeAmbientSample(id<MTLCommandBuffer> comm
 
 MetalPresenter::Impl::AmbientDraw MetalPresenter::Impl::PrepareAmbient(
     id<MTLCommandBuffer> commands, const PresentRequest& request) {
+  AmbientPresentation presentation;
   AmbientBox found;
-  if (current_.has_value() && current_source_ == request.source) {
+  if (current_.has_value() && current_->source == request.source) {
     const PictureShape shape =
-        OrientPicture(current_->size, request.sample_aspect_ratio, request.rotation);
+        OrientPicture(current_->size, current_->sample_aspect_ratio, current_->rotation);
     found = FindAmbientBox(shape.size, shape.sample_aspect_ratio, target_pixels_, request.bounds,
                            request.fit);
+    presentation.rotation = current_->rotation;
   }
-  AmbientPresentation presentation;
   presentation.requested = request.fill.mode == VideoFillMode::kAmbient;
   presentation.source = request.source;
   presentation.new_frame = request.frame != nullptr;
@@ -2058,18 +2060,19 @@ PixelRect MetalPresenter::Impl::EncodeVideoPass(id<MTLCommandBuffer> commands,
   VideoPlacement placement;
   if (current_.has_value()) {
     const PictureShape shape =
-        OrientPicture(current_->size, request.sample_aspect_ratio, request.rotation);
+        OrientPicture(current_->size, current_->sample_aspect_ratio, current_->rotation);
     placement = PlaceVideoInTarget(shape.size, target_pixels_, shape.sample_aspect_ratio,
                                    request.bounds, request.fit);
     const std::optional<ConversionParams> params =
         ComputeConversionParams(current_->format, current_->color, current_->size.width,
-                                current_->size.height, request.rotation);
+                                current_->size.height, current_->rotation);
     const HdrTransfer transfer = ClassifyTransfer(current_->color.transfer);
     std::optional<ToneMapParams> tone_map;
     if (ChooseHdrOutput(transfer, DisplayHdrSupport{}, request.hdr_output) ==
         HdrOutput::kToneMapped) {
-      tone_map = ComputeToneMapParams(transfer, SourceRange(transfer, request.hdr_static_metadata),
-                                      request.tone_mapping, kReferenceWhiteNits);
+      tone_map =
+          ComputeToneMapParams(transfer, SourceRange(transfer, current_->hdr_static_metadata),
+                               request.tone_mapping, kReferenceWhiteNits);
     }
     if (params.has_value() && placement.visible.width > 0 && placement.visible.height > 0) {
       DrawVideo(encoder, *current_, *params, tone_map, placement, target_pixels_);
@@ -2208,8 +2211,6 @@ absl::Status MetalPresenter::Impl::Present(const PresentRequest& request) {
       return absl::FailedPreconditionError(
           "No refresh is due: a display-link presenter presents from OnRefreshDue");
     }
-    sample_aspect_ratio_ = request.sample_aspect_ratio;
-    rotation_ = request.rotation;
     bounds_ = request.bounds;
     fit_ = request.fit;
     const absl::StatusOr<bool> usable = SyncPresentTarget();
@@ -2236,7 +2237,10 @@ absl::Status MetalPresenter::Impl::Present(const PresentRequest& request) {
         CountDrop(request);
         return status;
       }
-      current_source_ = request.source;
+      current_->rotation = request.rotation;
+      current_->sample_aspect_ratio = request.sample_aspect_ratio;
+      current_->hdr_static_metadata = request.hdr_static_metadata;
+      current_->source = request.source;
     }
     const absl::StatusOr<OverlayFrame> overlay = BuildOverlay();
     if (!overlay.ok()) {
@@ -2407,7 +2411,8 @@ PixelRect MetalPresenter::Impl::VideoRect() const {
   if (!current_.has_value()) {
     return PixelRect{.x = 0, .y = 0, .width = 0, .height = 0};
   }
-  const PictureShape shape = OrientPicture(current_->size, sample_aspect_ratio_, rotation_);
+  const PictureShape shape =
+      OrientPicture(current_->size, current_->sample_aspect_ratio, current_->rotation);
   return IntersectPixelRects(
       PlaceVideoInTarget(shape.size, target_pixels_, shape.sample_aspect_ratio, bounds_, fit_)
           .visible,

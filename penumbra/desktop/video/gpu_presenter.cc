@@ -1069,8 +1069,8 @@ PixelRect GpuPresenter::VideoRect() const {
   if (!current_.has_value()) {
     return PixelRect{.x = 0, .y = 0, .width = 0, .height = 0};
   }
-  const PictureShape shape =
-      OrientPicture(current_->size, sample_aspect_ratio_, rotation_);
+  const PictureShape shape = OrientPicture(
+      current_->size, current_->sample_aspect_ratio, current_->rotation);
   return IntersectPixelRects(
       PlaceVideoInTarget(shape.size, target_pixels_, shape.sample_aspect_ratio,
                          bounds_, fit_)
@@ -1276,7 +1276,7 @@ absl::Status GpuPresenter::RecordAmbientSample(SDL_GPUCommandBuffer* commands,
   }
   const std::optional<ConversionParams> params =
       ComputeConversionParams(frame.format, frame.color, frame.size.width,
-                              frame.size.height, request.rotation);
+                              frame.size.height, frame.rotation);
   if (!params.has_value()) {
     return absl::InternalError("The frame has no colour conversion");
   }
@@ -1316,7 +1316,7 @@ absl::Status GpuPresenter::RecordAmbientSample(SDL_GPUCommandBuffer* commands,
     return SdlError("SDL_BeginGPURenderPass (ambient)");
   }
   const PictureShape shape =
-      OrientPicture(frame.size, request.sample_aspect_ratio, request.rotation);
+      OrientPicture(frame.size, frame.sample_aspect_ratio, frame.rotation);
   const VideoPlacement placement = PlaceAmbientSample(
       shape.size, shape.sample_aspect_ratio,
       PixelSize{.width = ambient.box.width, .height = ambient.box.height},
@@ -1334,14 +1334,15 @@ absl::Status GpuPresenter::RecordAmbientSample(SDL_GPUCommandBuffer* commands,
 GpuPresenter::AmbientDraw GpuPresenter::PrepareAmbient(
     SDL_GPUCommandBuffer* commands, const TargetSurface& target,
     const PresentRequest& request, bool has_overlay) {
+  AmbientPresentation presentation;
   AmbientBox found;
   if (current_.has_value() && current_->source == request.source) {
     const PictureShape shape = OrientPicture(
-        current_->size, request.sample_aspect_ratio, request.rotation);
+        current_->size, current_->sample_aspect_ratio, current_->rotation);
     found = FindAmbientBox(shape.size, shape.sample_aspect_ratio, target.size,
                            request.bounds, request.fit);
+    presentation.rotation = current_->rotation;
   }
-  AmbientPresentation presentation;
   presentation.requested = request.fill.mode == VideoFillMode::kAmbient;
   presentation.source = request.source;
   presentation.new_frame = request.frame != nullptr;
@@ -1422,8 +1423,8 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
   VideoPlacement placement;
   if (current_.has_value()) {
     const BoundFrame frame = *current_;
-    const PictureShape shape = OrientPicture(
-        frame.size, request.sample_aspect_ratio, request.rotation);
+    const PictureShape shape =
+        OrientPicture(frame.size, frame.sample_aspect_ratio, frame.rotation);
     placement =
         PlaceVideoInTarget(shape.size, target.size, shape.sample_aspect_ratio,
                            request.bounds, request.fit);
@@ -1434,7 +1435,7 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
                                      .height = target.size.height});
     const std::optional<ConversionParams> params =
         ComputeConversionParams(frame.format, frame.color, frame.size.width,
-                                frame.size.height, request.rotation);
+                                frame.size.height, frame.rotation);
     const std::optional<ToneMapParams> tone_map =
         ToneMappingFor(target, frame, request.tone_mapping, compose_hdr10);
     const absl::StatusOr<SDL_GPUGraphicsPipeline*> pipeline =
@@ -1539,8 +1540,6 @@ void GpuPresenter::RecordPresented(const PresentRequest& request,
 }
 
 absl::Status GpuPresenter::Present(const PresentRequest& request) {
-  sample_aspect_ratio_ = request.sample_aspect_ratio;
-  rotation_ = request.rotation;
   bounds_ = request.bounds;
   fit_ = request.fit;
   if (request.frame != nullptr) {
@@ -1549,6 +1548,8 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
       return status;
     }
     if (request.frame->format == PixelFormat::kOpaque && current_.has_value()) {
+      current_->rotation = request.rotation;
+      current_->sample_aspect_ratio = request.sample_aspect_ratio;
       current_->hdr_static_metadata = request.hdr_static_metadata;
       current_->source = request.source;
     }
@@ -1573,10 +1574,20 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
       CountDrop(request);
       return status;
     }
+  }
+  const absl::StatusOr<TargetSurface> target = AcquireTarget(commands);
+  if (!target.ok()) {
+    SDL_CancelGPUCommandBuffer(commands);
+    CountDrop(request);
+    return target.status();
+  }
+  if (upload) {
     BoundFrame bound;
     bound.format = request.frame->format;
     bound.size = planes_.size;
     bound.color = request.frame->color;
+    bound.rotation = request.rotation;
+    bound.sample_aspect_ratio = request.sample_aspect_ratio;
     bound.hdr_static_metadata = request.hdr_static_metadata;
     bound.source = request.source;
     size_t index = 0;
@@ -1585,12 +1596,6 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
       ++index;
     }
     current_ = std::move(bound);
-  }
-  const absl::StatusOr<TargetSurface> target = AcquireTarget(commands);
-  if (!target.ok()) {
-    SDL_CancelGPUCommandBuffer(commands);
-    CountDrop(request);
-    return target.status();
   }
   const int64_t acquire_ticks = NowTicks();
   if (target->texture == nullptr) {

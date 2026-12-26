@@ -330,6 +330,49 @@ TEST(Mp4FragmentMuxerTest, ARotatedTrackMatrixKeepsThePictureInView) {
               ElementsAre(0, kMinusOne, 0, kOne, 0, 0, 0, kWidth, kUnit));
 }
 
+TEST(Mp4FragmentMuxerTest, ChecksEachAxisAgainstItsTrackHeaderField) {
+  const auto factory = CreateMp4FragmentMuxerFactory();
+  const auto create = [&](VideoRotation rotation, int32_t width,
+                          int32_t height) {
+    StreamInfo stream = VideoStream();
+    auto& video = std::get<VideoInfo>(stream.format);
+    video.rotation = rotation;
+    video.display_width = width;
+    video.display_height = height;
+    return factory->Create(
+        {.stream = stream, .decode_bias = TimeDelta::Zero()});
+  };
+  const auto boundary = create(VideoRotation::k180, 32767, 32767);
+  ASSERT_TRUE(boundary.ok()) << boundary.status();
+  const auto init = (*boundary)->InitializationSegment();
+  ASSERT_TRUE(init.ok()) << init.status();
+  const auto matrix = TrackMatrix(init->span());
+  EXPECT_EQ(matrix[6], 0x7FFF0000U);
+  EXPECT_EQ(matrix[7], 0x7FFF0000U);
+
+  constexpr auto kInvalid = absl::StatusCode::kInvalidArgument;
+  EXPECT_EQ(create(VideoRotation::k180, 32768, 1).status().code(), kInvalid);
+  EXPECT_EQ(create(VideoRotation::k180, 1, 32768).status().code(), kInvalid);
+  EXPECT_EQ(create(VideoRotation::k90, 1, 32768).status().code(), kInvalid);
+  EXPECT_EQ(create(VideoRotation::k270, 32768, 1).status().code(), kInvalid);
+  EXPECT_TRUE(create(VideoRotation::k90, 65535, 32767).ok());
+  EXPECT_TRUE(create(VideoRotation::k270, 32767, 65535).ok());
+  EXPECT_TRUE(create(VideoRotation::kNone, 65535, 65535).ok());
+  EXPECT_EQ(create(VideoRotation::kNone, 65536, 1).status().code(), kInvalid);
+  EXPECT_EQ(create(VideoRotation::kNone, 1, 65536).status().code(), kInvalid);
+
+  StreamInfo stream = VideoStream();
+  auto& video = std::get<VideoInfo>(stream.format);
+  video.rotation = VideoRotation::k270;
+  video.display_width = 0;
+  video.coded_width = 32768;
+  EXPECT_EQ(
+      factory->Create({.stream = stream, .decode_bias = TimeDelta::Zero()})
+          .status()
+          .code(),
+      kInvalid);
+}
+
 TEST(Mp4FragmentMuxerTest, LengthPrefixedSamplesPassThroughUnchanged) {
   const StreamInfo stream =
       VideoStream(CodecId::kH264, NalUnitFraming::kLengthPrefixed);
