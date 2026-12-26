@@ -1,4 +1,4 @@
-import { AmbientFill } from "./ambient_fill.mjs";
+import { AmbientFill, ambientEffectRegistration } from "./ambient_fill.mjs";
 import { GLASS_STYLE, GlassSurfaces, glassRecipe } from "./glass_surface.mjs";
 import { CaptionLayer } from "./caption_layer.mjs";
 import { CaptionMirror } from "./caption_mirror.mjs";
@@ -911,6 +911,7 @@ export class LuxPlayerElement extends HTMLElement {
   #sizeRatio = null;
   #sizeSuspended = false;
   #ambient = null;
+  #videoEffects = new Map();
   #glass = null;
   #root = null;
   #parts = {};
@@ -1086,6 +1087,15 @@ export class LuxPlayerElement extends HTMLElement {
     const id = this.#ui?.registerControl(control) ?? null;
     this.#customControls.set(name, { control: { ...control }, changes: {} });
     return id;
+  }
+
+  registerVideoEffect(effect) {
+    const { status, entry } = ambientEffectRegistration(effect);
+    if (entry !== null) {
+      this.#videoEffects.set(entry.name, entry);
+      this.#ambient?.refresh();
+    }
+    return status;
   }
 
   updateControl(name, changes = {}) {
@@ -2028,6 +2038,7 @@ export class LuxPlayerElement extends HTMLElement {
       picture: canvas,
       setting: (key) => this.#setting(key),
       filters: () => this.#themeFilters(),
+      effects: () => this.#videoEffects,
       playing: () => this.#sections.modes?.phase === "playing",
       droppedFrames: () => this.#droppedFrames(),
       fit: () => this.#root.getAttribute("data-fit") ?? "contain",
