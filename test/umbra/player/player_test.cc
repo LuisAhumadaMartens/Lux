@@ -287,8 +287,7 @@ TEST_F(PlayerTest, TheEnqueueAheadSettingAppliesAtTheNextLoad) {
   ASSERT_NE(Fake(), nullptr);
   const auto next_load = penumbra::TimeDelta::FromMilliseconds(
       kEnqueueAheadSettingApplies ? 2000 : 500);
-  EXPECT_EQ(Fake()->Config().enqueue_ahead,
-            std::optional(next_load));
+  EXPECT_EQ(Fake()->Config().enqueue_ahead, std::optional(next_load));
 }
 
 TEST_F(PlayerTest, HdrDisplaySettingsApplyAtTheNextLoad) {
