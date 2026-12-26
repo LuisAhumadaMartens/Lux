@@ -378,7 +378,7 @@ function drawnColours(tab) {
       const style = getComputedStyle(node);
       return properties.map((property) => style[property]).join(" | ");
     };
-    const hosts = shadow.querySelectorAll(".controls, .region-host, .captions, .error, .spinner, .ad-band, .stats, .rotate-hint");
+    const hosts = shadow.querySelectorAll(".controls, .region-host, .captions, .spinner, .ad-band, .stats, .rotate-hint");
     const over = [...hosts].flatMap((host) => [host, ...host.querySelectorAll("*")]);
     const tokens = getComputedStyle(shadow.querySelector(".captions"));
     return {

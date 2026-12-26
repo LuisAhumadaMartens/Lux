@@ -4,6 +4,7 @@ import { CaptionLayer } from "./caption_layer.mjs";
 import { CaptionMirror } from "./caption_mirror.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
 import { LuxUi, LuxUiEffect, LuxUiSizeSection, LuxUiThemeSection, LuxUiViewSection, luxUiSectionNames } from "./lux_ui.mjs";
+import { resolveSourceUrl } from "./media_output.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
 import { SwipeGesture } from "./swipe_gesture.mjs";
 import { themeIcon } from "./theme_icons.mjs";
@@ -144,7 +145,7 @@ const ACTIVITY_INTERVAL_MS = 100;
 const SEEK_PAGE_STEPS = 6;
 
 const OVER_MEDIA_TYPES = new Set(["color", "shadow"]);
-const OVER_MEDIA = ".controls, .region-host, .captions, .error, .spinner, .ad-band, .stats, .rotate-hint";
+const OVER_MEDIA = ".controls, .region-host, .captions, .spinner, .ad-band, .stats, .rotate-hint";
 
 const STYLE = `
 :host {
@@ -310,16 +311,20 @@ video, canvas, .poster {
 .error {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  align-content: safe center;
   gap: var(--lux-spacing-small);
   padding: var(--lux-spacing-large);
-  color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
+  overflow: auto;
+  overflow-wrap: anywhere;
   text-align: center;
-  background: var(--lux-color-surface-scrim);
+  color: var(--lux-color-text-primary);
+  background: var(--lux-color-surface-overlay);
   z-index: var(--lux-layer-controls);
+}
+:host(:not(:fullscreen)) .frame:not([data-fullscreen]) .error:not([hidden])
+  ~ :is(.controls, .region-host, .menu, .stats, .ad-band) {
+  display: none;
 }
 .error-title {
   font-size: var(--lux-typography-font_size-title);
@@ -1619,8 +1624,12 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#player === null) {
       return;
     }
-    const source = this.getAttribute("src");
-    if (source !== null && source !== "" && this.#player.src !== source) {
+    const attribute = this.getAttribute("src");
+    if (attribute === null || attribute === "") {
+      return;
+    }
+    const source = resolveSourceUrl(attribute, this.baseURI);
+    if (this.#player.src !== source) {
       this.#player.src = source;
     }
   }
