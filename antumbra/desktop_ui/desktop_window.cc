@@ -188,6 +188,11 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
       continue;
     }
     auto active = track->active_cues();
+    if (!settings.Get(umbra::settings::kTextAssEnabled)) {
+      std::erase_if(active, [](const umbra::player::TextCue& cue) {
+        return cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
+      });
+    }
     cues.insert(cues.end(), std::make_move_iterator(active.begin()),
                 std::make_move_iterator(active.end()));
     languages.resize(cues.size(), track->language());

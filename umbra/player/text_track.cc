@@ -125,6 +125,26 @@ class TextTrack::Impl {
 
   bool AddCue(TextTrack& track, StoredTextCue cue);
 
+  bool EvictPlayedCue() {
+    const auto old = std::ranges::find_if(text, [this](const TextCue& item) {
+      return item.end_time <= playhead;
+    });
+    if (old != text.end()) {
+      bytes -= TextCueBytes(*old);
+      text.erase(old);
+      return true;
+    }
+    const auto old_bitmap = std::ranges::find_if(
+        bitmaps,
+        [this](const BitmapPtr& item) { return item->end_time <= playhead; });
+    if (old_bitmap == bitmaps.end()) {
+      return false;
+    }
+    bytes -= BitmapCueBytes(**old_bitmap);
+    bitmaps.erase(old_bitmap);
+    return true;
+  }
+
   TextTrackKind kind;
   std::string label;
   std::string language;
@@ -187,6 +207,16 @@ void TextTrack::set_mode(TextTrackMode mode) {
   for (const auto& list_observer : list_observers) {
     if (const auto notify = list_observer.lock()) {
       (*notify)();
+    }
+  }
+}
+
+void internal::TextTrackBudget::Set(TextTrack& track,
+                                    std::size_t memory_budget_bytes) {
+  track.impl_->budget_bytes = memory_budget_bytes;
+  while (track.impl_->bytes > memory_budget_bytes) {
+    if (!track.impl_->EvictPlayedCue()) {
+      break;
     }
   }
 }
@@ -321,23 +351,10 @@ bool TextTrack::Impl::AddCue(TextTrack& track, StoredTextCue cue) {
   if (cue_bytes > budget_bytes) {
     return false;
   }
-  while (cue_bytes > budget_bytes - bytes) {
-    auto old = std::ranges::find_if(text, [this](const TextCue& item) {
-      return item.end_time <= playhead;
-    });
-    if (old != text.end()) {
-      bytes -= TextCueBytes(*old);
-      text.erase(old);
-      continue;
-    }
-    auto old_bitmap = std::ranges::find_if(
-        bitmaps,
-        [this](const BitmapPtr& item) { return item->end_time <= playhead; });
-    if (old_bitmap == bitmaps.end()) {
+  while (bytes + cue_bytes > budget_bytes) {
+    if (!EvictPlayedCue()) {
       return false;
     }
-    bytes -= BitmapCueBytes(**old_bitmap);
-    bitmaps.erase(old_bitmap);
   }
   bytes += cue_bytes;
   text.push_back(std::move(cue));
@@ -522,24 +539,9 @@ bool TextTrack::AddBitmapCue(BitmapCue cue) {
     return false;
   }
   while (impl_->bytes + bytes > impl_->budget_bytes) {
-    auto old_text = std::find_if(impl_->text.begin(), impl_->text.end(),
-                                 [this](const TextCue& item) {
-                                   return item.end_time <= impl_->playhead;
-                                 });
-    if (old_text != impl_->text.end()) {
-      impl_->bytes -= TextCueBytes(*old_text);
-      impl_->text.erase(old_text);
-      continue;
-    }
-    auto old = std::find_if(impl_->bitmaps.begin(), impl_->bitmaps.end(),
-                            [this](const BitmapPtr& item) {
-                              return item->end_time <= impl_->playhead;
-                            });
-    if (old == impl_->bitmaps.end()) {
+    if (!impl_->EvictPlayedCue()) {
       return false;
     }
-    impl_->bytes -= BitmapCueBytes(**old);
-    impl_->bitmaps.erase(old);
   }
   impl_->bytes += bytes;
   impl_->bitmaps.push_back(std::make_shared<const BitmapCue>(std::move(cue)));
