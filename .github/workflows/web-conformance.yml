@@ -124,6 +124,7 @@ jobs:
           python3 tools/ci/pr_touches.py \
             '.github/workflows/web-conformance.yml' \
             'test/fixtures/web/**' \
+            'tools/apple/simulator_ci.py' \
             'tools/compatibility/parity.py' \
             'tools/site/scripts/browser-evidence.mjs' \
             'tools/site/scripts/mse-conformance.mjs' \
@@ -136,7 +137,7 @@ jobs:
   browsers:
     name: Desktop browser playback
     needs: gate
-    if: "!cancelled() && (github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && (contains(github.event.pull_request.labels.*.name, 'full-ci') || needs.gate.outputs.run == 'true')))"
+    if: "!cancelled() && (github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && (contains(github.event.pull_request.labels.*.name, 'full-ci') || needs.gate.outputs.run != 'false')))"
     runs-on: macos-26
     timeout-minutes: 90
     outputs:

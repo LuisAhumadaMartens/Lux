@@ -87,7 +87,7 @@ jobs:
   live:
     name: Live origins
     needs: gate
-    if: "!cancelled() && (github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && (contains(github.event.pull_request.labels.*.name, 'full-ci') || needs.gate.outputs.run == 'true')))"
+    if: "!cancelled() && (github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && (contains(github.event.pull_request.labels.*.name, 'full-ci') || needs.gate.outputs.run != 'false')))"
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     env:

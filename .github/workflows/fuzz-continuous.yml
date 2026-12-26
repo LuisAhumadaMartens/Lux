@@ -85,7 +85,7 @@ jobs:
 
   fuzz:
     needs: gate
-    if: "!cancelled() && (github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && (contains(github.event.pull_request.labels.*.name, 'full-ci') || needs.gate.outputs.run == 'true')))"
+    if: "!cancelled() && (github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && (contains(github.event.pull_request.labels.*.name, 'full-ci') || needs.gate.outputs.run != 'false')))"
     name: Linux x64 libFuzzer ${{ github.event_name == 'schedule' && 'batch' || github.event_name == 'workflow_dispatch' && 'batch' || 'code-change' }} run
     runs-on: ubuntu-26.04
     timeout-minutes: 300

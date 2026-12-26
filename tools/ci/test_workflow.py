@@ -21,7 +21,7 @@ FULL_CI_LABEL = "contains(github.event.pull_request.labels.*.name, 'full-ci')"
 HEAVY_GATE_CONDITION = f"github.event_name == 'pull_request' && ({LABEL_FILTER}) && !{FULL_CI_LABEL}"
 HEAVY_JOB_CONDITION = (
     f"!cancelled() && (github.event_name != 'pull_request' || (({LABEL_FILTER}) && "
-    f"({FULL_CI_LABEL} || needs.gate.outputs.run == 'true')))")
+    f"({FULL_CI_LABEL} || needs.gate.outputs.run != 'false')))")
 HEAVY_PULL_REQUEST_JOBS = {
     "ad-matrix.yml": "matrix",
     "fuzz-continuous.yml": "fuzz",
@@ -36,7 +36,7 @@ HEAVY_DEDICATED_PATHS = {
                             "tools/ci/fuzz_seeded_paths.txt", "tools/ci/run_fuzz_target.py"],
     "live-acceptance.yml": [".github/workflows/live-acceptance.yml", "tools/live_acceptance/**"],
     "web-conformance.yml": [".github/workflows/web-conformance.yml", "test/fixtures/web/**",
-                            "tools/compatibility/parity.py", "tools/site/scripts/browser-evidence.mjs",
+                            "tools/apple/simulator_ci.py", "tools/compatibility/parity.py", "tools/site/scripts/browser-evidence.mjs",
                             "tools/site/scripts/mse-conformance.mjs",
                             "tools/site/scripts/mse-playback.safari.test.mjs",
                             "tools/site/scripts/player-element-engine.browser.test.mjs",
