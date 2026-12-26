@@ -1,14 +1,15 @@
 import argparse
 import contextlib
+import email.utils
 import functools
 import http.client
 import http.server
 import json
 import os
 import pathlib
+import re
 import sys
 import threading
-import urllib.parse
 
 from live_acceptance import Case, CheckFailed, expect_exit, read_evidence, require, run_case
 from live_frame_latency import clock_ns
@@ -16,16 +17,43 @@ from live_frame_latency import clock_ns
 UPSTREAM = "127.0.0.1:8888"
 SEGMENT_US = 2_000_000
 TARGET_MS = 1500
-MANIFEST_PATH = (
+FIXTURE_PATH = (
     f"/livesim2/tsbd_30/utc_direct-head/ato_1.5/chunkdur_0.5/ltgt_{TARGET_MS}/"
-    "testpic_2s/Manifest.mpd"
+    "testpic_2s/"
 )
+MANIFEST_PATH = FIXTURE_PATH + "Manifest.mpd"
+CLOCK_PATH = "/static/time.txt"
 VIDEO_PREFIX = "/V300/"
 PLAY_MS = 20000
 MIN_EARLY_SEGMENTS = 3
 PIECE_BYTES = 64 * 1024
-FORWARDED_HEADERS = ("Range", "If-None-Match", "If-Modified-Since")
-HOP_HEADERS = ("connection", "keep-alive", "transfer-encoding")
+
+
+def fixture_resource(path):
+    if path == MANIFEST_PATH:
+        return MANIFEST_PATH, "application/dash+xml"
+    if path == CLOCK_PATH:
+        return CLOCK_PATH, "text/plain"
+    for representation, media_type in (("A48", "audio/mp4"), ("V300", "video/mp4")):
+        prefix = f"{FIXTURE_PATH}{representation}/"
+        if path == prefix + "init.mp4":
+            return prefix + "init.mp4", media_type
+        if path.startswith(prefix):
+            match = re.fullmatch(r"(0|[1-9][0-9]{0,18})\.m4s", path[len(prefix):])
+            if match:
+                return f"{prefix}{int(match[1])}.m4s", media_type
+    return None
+
+
+def origin_date(value):
+    if value is None or len(value) != 29:
+        return None
+    try:
+        canonical = email.utils.format_datetime(email.utils.parsedate_to_datetime(value),
+                                                usegmt=True)
+    except (ValueError, OverflowError):
+        return None
+    return canonical if canonical == value else None
 
 
 class RecordingProxy(http.server.BaseHTTPRequestHandler):
@@ -46,24 +74,29 @@ class RecordingProxy(http.server.BaseHTTPRequestHandler):
         self.forward(send_body=False)
 
     def forward(self, send_body):
+        resource = fixture_resource(self.path)
+        if resource is None:
+            self.send_error(404)
+            return
+        path, media_type = resource
         start_ns = clock_ns()
         connection = http.client.HTTPConnection(self.upstream, timeout=10)
         try:
-            headers = {name: self.headers[name] for name in FORWARDED_HEADERS
-                       if self.headers[name] is not None}
-            connection.request(self.command, self.path, headers=headers)
+            connection.request("GET" if send_body else "HEAD", path)
             response = connection.getresponse()
-            self.send_response_only(response.status, response.reason)
-            for name, value in response.getheaders():
-                skipped = HOP_HEADERS + (("content-length",) if send_body else ())
-                if name.lower() not in skipped:
-                    self.send_header(name, value)
-            if send_body:
+            self.send_response_only(response.status)
+            date = origin_date(response.getheader("Date"))
+            if date:
+                self.send_header("Date", date)
+            if response.status == 200:
+                self.send_header("Content-Type", media_type)
+            has_body = send_body and response.status >= 200 and response.status not in (204, 304)
+            if has_body:
                 self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
             first_byte_ns = None
             size = 0
-            while send_body:
+            while has_body:
                 piece = response.read1(PIECE_BYTES)
                 if not piece:
                     self.wfile.write(b"0\r\n\r\n")
@@ -74,7 +107,7 @@ class RecordingProxy(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(f"{len(piece):x}\r\n".encode() + piece + b"\r\n")
                 self.wfile.flush()
             self.deliveries.append({
-                "path": urllib.parse.urlsplit(self.path).path, "method": self.command,
+                "path": path, "method": self.command,
                 "status": response.status, "start_ns": start_ns,
                 "first_byte_ns": first_byte_ns, "end_ns": clock_ns(), "bytes": size})
         except (BrokenPipeError, ConnectionResetError, OSError):

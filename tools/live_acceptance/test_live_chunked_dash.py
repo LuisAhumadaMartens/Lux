@@ -2,17 +2,16 @@ import http.server
 import pathlib
 import tempfile
 import threading
-import time
 import unittest
 import urllib.request
 from unittest.mock import patch
 
 from live_acceptance import CheckFailed
-from live_chunked_dash import (MANIFEST_PATH, SEGMENT_US, check_early_presentation,
-                               first_presented, main, recording_origin, segment_ends,
-                               segment_number)
+from live_chunked_dash import (CLOCK_PATH, FIXTURE_PATH, MANIFEST_PATH, SEGMENT_US,
+                               check_early_presentation, first_presented, fixture_resource,
+                               main, origin_date, recording_origin, segment_ends, segment_number)
 
-VIDEO = "/livesim2/tsbd_30/testpic_2s/V300/"
+VIDEO = FIXTURE_PATH + "V300/"
 
 
 def delivery(path, end_ns, status=200, method="GET"):
@@ -88,28 +87,55 @@ class SlowSegments(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        self.server.requests.append((self.path, self.headers))
         if self.path.endswith("425.m4s"):
             self.send_response(425)
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        self.send_response(200)
-        self.send_header("Content-Type", "video/mp4")
+        self.send_response_only(200, "Fixture response")
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("X-Fixture", "upstream only")
         self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
-        for piece in (b"moof", b"mdat"):
-            self.wfile.write(f"{len(piece):x}\r\n".encode() + piece + b"\r\n")
-            self.wfile.flush()
-            time.sleep(0.2)
-        self.wfile.write(b"0\r\n\r\n")
+        self.wfile.write(b"4\r\nmoof\r\n")
+        self.wfile.flush()
+        if self.server.release_tail.wait(timeout=5):
+            self.wfile.write(b"4\r\nmdat\r\n0\r\n\r\n")
+
+
+class FixtureResourceTest(unittest.TestCase):
+    def test_paths_from_the_pinned_manifest(self):
+        self.assertEqual(fixture_resource(MANIFEST_PATH), (MANIFEST_PATH, "application/dash+xml"))
+        self.assertEqual(fixture_resource(CLOCK_PATH), (CLOCK_PATH, "text/plain"))
+        for track, media_type in (("A48", "audio/mp4"), ("V300", "video/mp4")):
+            for resource in ("init.mp4", "0.m4s", "899159541.m4s"):
+                path = f"{FIXTURE_PATH}{track}/{resource}"
+                self.assertEqual(fixture_resource(path), (path, media_type))
+
+    def test_unrecognised_targets_are_outside_the_fixture(self):
+        for path in ("/", MANIFEST_PATH + "?other", VIDEO + "07.m4s", VIDEO + "extra/7.m4s",
+                     FIXTURE_PATH + "other/init.mp4", VIDEO + "9" * 20 + ".m4s"):
+            self.assertIsNone(fixture_resource(path), path)
+
+    def test_date_requires_a_single_canonical_http_date(self):
+        date = "Sat, 26 Dec 2026 21:00:00 GMT"
+        self.assertEqual(origin_date(date), date)
+        for value in (None, "unknown", date + ", " + date, date.replace("Dec", "XYZ"),
+                      date.replace("GMT", "UTC")):
+            self.assertIsNone(origin_date(value))
 
 
 class RecordingOriginTest(unittest.TestCase):
     def setUp(self):
         self.upstream = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SlowSegments)
+        self.upstream.requests = []
+        self.upstream.release_tail = threading.Event()
         self.thread = threading.Thread(target=self.upstream.serve_forever)
         self.thread.start()
-        self.directory = pathlib.Path(tempfile.mkdtemp())
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = pathlib.Path(directory.name)
 
     def tearDown(self):
         self.upstream.shutdown()
@@ -119,21 +145,36 @@ class RecordingOriginTest(unittest.TestCase):
     def test_forwards_each_piece_as_it_arrives_and_records_the_request(self):
         upstream = f"127.0.0.1:{self.upstream.server_port}"
         with recording_origin(self.directory, upstream) as (base, deliveries):
-            with urllib.request.urlopen(f"{base}{VIDEO}7.m4s") as response:
-                started = time.monotonic()
+            request = urllib.request.Request(f"{base}{VIDEO}7.m4s", headers={"Range": "bytes=0-3"})
+            with urllib.request.urlopen(request, timeout=4) as response:
+                self.assertEqual(response.reason, "OK")
+                self.assertEqual(response.headers["Content-Type"], "video/mp4")
+                self.assertIsNone(response.headers["X-Fixture"])
                 first = response.read(4)
-                first_s = time.monotonic() - started
+                self.upstream.release_tail.set()
                 rest = response.read()
-            request = urllib.request.Request(f"{base}{MANIFEST_PATH}", method="HEAD")
+            request = urllib.request.Request(f"{base}{CLOCK_PATH}", method="HEAD")
             with urllib.request.urlopen(request) as response:
                 self.assertEqual(response.headers["Date"], "Sat, 26 Dec 2026 21:00:00 GMT")
         self.assertEqual(first + rest, b"moofmdat")
-        self.assertLess(first_s, 0.15)
+        [(path, headers)] = self.upstream.requests
+        self.assertEqual(path, f"{VIDEO}7.m4s")
+        self.assertIsNone(headers["Range"])
         get, head = deliveries
         self.assertEqual((get["path"], get["status"], get["bytes"]), (f"{VIDEO}7.m4s", 200, 8))
-        self.assertGreaterEqual(get["end_ns"] - get["first_byte_ns"], 150_000_000)
+        self.assertLessEqual(get["first_byte_ns"], get["end_ns"])
         self.assertEqual((head["method"], head["bytes"]), ("HEAD", 0))
         self.assertTrue((self.directory / "origin.jsonl").exists())
+
+    def test_unknown_resource_never_reaches_livesim2(self):
+        upstream = f"127.0.0.1:{self.upstream.server_port}"
+        with recording_origin(self.directory, upstream) as (base, deliveries):
+            with self.assertRaises(urllib.error.HTTPError) as raised:
+                urllib.request.urlopen(f"{base}/other.mpd")
+        self.assertEqual(raised.exception.code, 404)
+        raised.exception.close()
+        self.assertEqual(self.upstream.requests, [])
+        self.assertEqual(deliveries, [])
 
     def test_passes_an_early_request_status_through(self):
         upstream = f"127.0.0.1:{self.upstream.server_port}"
@@ -141,6 +182,7 @@ class RecordingOriginTest(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError) as raised:
                 urllib.request.urlopen(f"{base}{VIDEO}425.m4s")
         self.assertEqual(raised.exception.code, 425)
+        raised.exception.close()
         self.assertEqual(deliveries[0]["status"], 425)
 
 
