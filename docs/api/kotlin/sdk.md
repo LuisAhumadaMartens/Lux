@@ -91,6 +91,11 @@ How much to load before playback is asked for, as `preload`.
 
 Whether playback is paused, as `paused`.
 
+## `core.LuxPlayer.pauseRequestCount`
+
+Counts pause requests, source assignments and reloads. The media session uses this count to avoid
+resuming playback when a newer request supersedes a pause caused by transient audio focus loss.
+
 ## `core.LuxPlayer.ended`
 
 Whether playback has reached the end, as `ended`.
