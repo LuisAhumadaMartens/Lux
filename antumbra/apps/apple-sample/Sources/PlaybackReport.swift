@@ -9,6 +9,7 @@ struct PlaybackReport: Codable, Equatable {
     var stream: String
     var state = State.loading
     var position = 0.0
+    var seeking = false
     var duration = 0.0
     var audio = ""
     var captions = ""
@@ -16,6 +17,7 @@ struct PlaybackReport: Codable, Equatable {
 
     @MainActor
     mutating func read(_ player: LuxPlayer) {
+        seeking = (try? player.isSeeking) ?? seeking
         position = (try? player.currentTime) ?? position
         let length = (try? player.duration) ?? 0
         duration = length.isFinite ? length : 0
