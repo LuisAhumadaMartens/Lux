@@ -1834,6 +1834,9 @@ test("pseudo-fullscreen covers the viewport in the top layer, keeps the controls
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), true);
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").matches(":modal")), true);
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").getAttribute("role")), "dialog");
+    const label = await fixture(page, ({ element }) => element.shadowRoot.querySelector('[part="root"]').getAttribute("aria-label"));
+    assert.ok(label);
+    assert.equal(await page.getByRole("dialog", { name: label, exact: true }).count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "hidden");
     assert.deepEqual(await frameBox(page), { x: 0, y: 0, ...(await viewportSize(page)) });
     const resize = (await page.evaluate(() => globalThis.resizes))[0];
@@ -1849,6 +1852,7 @@ test("pseudo-fullscreen covers the viewport in the top layer, keeps the controls
     assert.equal((await page.evaluate(() => globalThis.resizes))[1].width, 640);
     assert.deepEqual(await reported(page), ["FULLSCREEN", "INLINE"]);
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").getAttribute("role")), "presentation");
+    assert.equal(await page.getByRole("dialog").count(), 0);
   });
 });
 
