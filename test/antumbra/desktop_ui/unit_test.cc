@@ -848,6 +848,35 @@ TEST(InputTranslatorTest, SeeksOnlyForAnEnabledDoubleClickOnTheVideo) {
   check({}, SDL_TOUCH_MOUSEID, 30.0F, 30.0F, 0);
 }
 
+TEST(InputTranslatorTest, SeeksForEveryPairInARunOfTaps) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  const std::vector<std::string> devices{"touch"};
+  InputTranslator translator;
+  SDL_Event event{};
+  event.button.button = SDL_BUTTON_LEFT;
+  event.button.which = SDL_TOUCH_MOUSEID;
+  event.button.x = 480.0F;
+  event.button.y = 30.0F;
+  std::vector<bool> sought;
+  for (std::uint8_t count = 1; count <= 4; ++count) {
+    event.button.clicks = count;
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    static_cast<void>(
+        translator.Translate(event, layout, true, false, devices));
+    event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    const auto released =
+        translator.Translate(event, layout, true, false, devices);
+    sought.push_back(
+        std::ranges::any_of(released, [](const umbra::ui::Input& input) {
+          const auto* intent = std::get_if<umbra::ui::Intent>(&input);
+          return intent != nullptr &&
+                 std::holds_alternative<umbra::ui::SeekSteps>(*intent);
+        }));
+  }
+  EXPECT_EQ(sought, (std::vector<bool>{false, true, false, true}));
+}
+
 TEST(InputTranslatorTest, TouchMotionDoesNotRevealControlsBeforeThePress) {
   Layout layout;
   layout.viewport = Size{640.0F, 360.0F};

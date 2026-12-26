@@ -198,11 +198,11 @@ void InputTranslator::OnSurfaceRelease(
   const SurfaceClick click{
       .device = button.which,
       .step = point.x < layout.viewport.width / 2.0F ? -1 : 1};
-  if (enabled && button.clicks == 2 && previous == click) {
+  if (enabled && button.clicks >= 2 && previous == click) {
     out.emplace_back(
         umbra::ui::Intent{umbra::ui::SeekSteps{.steps = click.step}});
   } else if (touch || enabled) {
-    if (enabled && button.clicks == 1) {
+    if (enabled) {
       surface_click_ = click;
     }
     if (chrome_visible_at_press_) {
