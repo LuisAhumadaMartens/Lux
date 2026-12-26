@@ -179,6 +179,13 @@ captions.
 The element has no timer. The auto-hide, the spinner delay and the value-text sampling are timers inside the
 machine, and the element only draws what the next frame says.
 
+### Switching themes
+
+Setting `ui.theme.id` or `ui.theme.options` on the player is a live change. The next frame marks the theme sections
+and the layout that differ, and the element applies them to the controls it already has. It does not create a new UI,
+so focus and custom controls stay, and playback is not touched. A live switch draws what a new element would draw
+with the same settings.
+
 ## Ambient fill
 
 With `ui.video.fill.mode` set to `ambient`, the element draws a copy of the picture that covers the box, behind the
@@ -526,8 +533,16 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   gamut choice, the clock texts, the growing item of a row and the elements an icon may contain.
 - `tools/site/scripts/player-element-theme.browser.test.mjs` runs the element on the real `wasm-release` module. It
   compares the rows of each official layout, the default theme's colours with the generated token stylesheet, a strict
-  content security policy, a Display P3 screen, page overrides and `page-tokens`. It also checks that the glass dock of
-  the edge theme blurs the picture and turns solid for high contrast, reduced transparency and protected media.
+  content security policy, a Display P3 screen, page overrides and `page-tokens`. It checks that the edge theme's
+  glass dock blurs the picture and turns solid for high contrast, reduced transparency and protected media. It also
+  switches an idle player between every ordered pair of official themes, compares each result with a newly loaded
+  player, and times a switch of 400 properties with 200 elements. The limit is 8 ms on a shared runner, and
+  `LUX_THEME_SWITCH_STRICT=1` applies the budget of 1 ms on a reference machine.
+- The `switching themes during WebCodecs playback` case of
+  `tools/site/scripts/player-element-engine.browser.test.mjs` switches three times while a stamped clip plays and
+  gives the [evidence log](playback-evidence.md) to the checker: no seek, no restart of the source, no waiting or
+  stall, and `currentTime` never goes back. `LUX_THEME_SWITCH_STRICT=1` also requires all 50 frames once and in order
+  with none dropped.
 - `tools/site/scripts/player-element-theme-a11y.browser.test.mjs` audits every official theme and every layout of each
   class on the real `wasm-release` module while it plays a stream with two audio and two subtitle tracks: desktop,
   phones 360 and 412 CSS pixels wide, and TV. In the dark and light schemes axe finds no serious or critical
