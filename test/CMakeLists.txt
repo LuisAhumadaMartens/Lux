@@ -326,6 +326,9 @@ set_tests_properties(
   PROPERTIES LABELS cxx_probe)
 
 add_subdirectory(build/layering)
+if(NOT CMAKE_CROSSCOMPILING)
+  add_subdirectory(media)
+endif()
 add_subdirectory(penumbra_android_audio)
 add_subdirectory(penumbra_android_video)
 add_subdirectory(penumbra_conformance)
