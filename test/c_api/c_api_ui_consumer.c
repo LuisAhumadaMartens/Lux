@@ -8,8 +8,10 @@
 
 _Static_assert(LUX_UI_VIEW_MODEL_SECTION_COUNT == LUX_UI_SECTION_MODES + 1,
                "one slot per view model section");
-_Static_assert(LUX_UI_SECTION_COUNT == LUX_UI_SECTION_THEME_FONTS + 1,
+_Static_assert(LUX_UI_SECTION_COUNT == LUX_UI_SECTION_ANIMATION + 1,
                "one slot per section");
+_Static_assert(LUX_UI_SECTION_ANIMATION == LUX_UI_SECTION_THEME_FONTS + 1,
+               "the animation section follows the theme fonts section");
 _Static_assert(LUX_UI_SECTION_SIZE == LUX_UI_SECTION_PROGRESS + 1,
                "the size section follows the progress section");
 _Static_assert(sizeof(lux_ui_intent) == 24, "intent layout");
