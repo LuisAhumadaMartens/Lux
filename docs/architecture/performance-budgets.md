@@ -91,9 +91,12 @@ A measurement that is missing fails the check unless `--allow-missing` is given.
 The Wasm CI job checks the compressed `@lux.cat/player` tarball returned by `npm pack` before it runs the
 installed SDK tests. [The Linux x64 main run](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50715052333)
 and [a second hosted build](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50730691125) produced identical
-5,114,385-byte tarballs. The budget allows up to 5,600,000 bytes for the whole package. It was raised from
-5,400,000 bytes for [compiled themes](web-build.md), and most of the package is the two source maps with the Lux
-sources that they carry.
+5,114,385-byte tarballs. The budget allows up to 5,800,000 bytes for the whole package. It was raised from
+5,400,000 bytes for [compiled themes](web-build.md), then to 5,800,000 bytes as a stop-gap when `main` reached
+5,597,714 bytes. Most of the package is the two source maps with the Lux sources that they carry, so it grows with
+the source rather than with what a page downloads.
+[#2318](https://github.com/LuisAhumadaMartens/Lux/issues/2318) drops the embedded sources from the maps and sets the
+limit from the new measurement.
 
 ```sh
 tarball="$(node tools/web/pack-sdk.mjs build build/web-sdk)"
@@ -135,13 +138,17 @@ python3 tools/perf/budgets.py check --gate ci --source install-size --results li
 
 The Android packages workflow checks `lux-core-release.aar`, which holds the native libraries of every ABI. The
 Compose and IMA modules are not budgeted while they hold no code. The baseline of 1,333,033 bytes comes from a main
-build at `01a4ff32`. The limit of 3,400,000 bytes is set higher than usual because the JNI bindings
+build at `01a4ff32`. The original limit of 3,400,000 bytes was set higher than usual because the JNI bindings
 ([#182](https://github.com/LuisAhumadaMartens/Lux/issues/182)) link the player core into the library: builds of that
 work measured between 2,744,653 and 2,794,062 bytes. Once it is on `main`, the baseline should move to the new size.
 The bindings for tracks, cues, ad breaks and timed metadata keep more of the core alive. With the release libraries
 [built for size](android-packaging.md#build-settings) they measured
 [3,197,224 bytes](https://github.com/LuisAhumadaMartens/Lux/actions/runs/51512394442), against 3,543,249 bytes
 without.
+The limit is now temporarily 5,000,000 bytes: `main` measured 3,484,010 bytes once the JNI bindings, the compiled
+themes and the Android UI bindings landed, and the Android Penumbra port
+([#2055](https://github.com/LuisAhumadaMartens/Lux/pull/2055)) measured 4,881,789 bytes.
+[#2120](https://github.com/LuisAhumadaMartens/Lux/issues/2120) tracks bringing the library back under 3,400,000 bytes.
 
 ```sh
 python3 tools/perf/budgets.py check-artifact-size size-android-aar \
