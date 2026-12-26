@@ -15,8 +15,9 @@ static void PrintThemeReport(lux_handle player) {
   }
   report = malloc(size);
   if (report != NULL &&
-      lux_theme_read_report(player, report, &size) == LUX_STATUS_OK) {
-    printf("%.*s\n", (int)size, report);
+      lux_theme_read_report(player, report, &size) == LUX_STATUS_OK &&
+      fwrite(report, 1, size, stdout) == size) {
+    putchar('\n');
   }
   free(report);
 }

@@ -8,8 +8,8 @@ sRGB](https://github.com/LuisAhumadaMartens/Lux/issues/1758). Drawing your whole
 [tvOS](https://github.com/LuisAhumadaMartens/Lux/issues/1761),
 [Android](https://github.com/LuisAhumadaMartens/Lux/issues/1762) and
 [Google TV](https://github.com/LuisAhumadaMartens/Lux/issues/1763). A build with the runtime loader can
-[register a bundle while it runs](#register-a-bundle-while-the-player-runs) through the C, web, Swift and Kotlin APIs.
-The desktop player cannot yet; [#1764](https://github.com/LuisAhumadaMartens/Lux/issues/1764) tracks that.
+[register a bundle while it runs](#register-a-bundle-while-the-player-runs) through the C, web, Swift and Kotlin APIs
+or the [desktop window API](../architecture/desktop-ui.md#switching-and-registering-themes).
 
 A Lux theme is a folder of data: a manifest, design tokens and SVG icons. It holds no code, style sheets or markup, so
 one theme describes the look on every platform. This guide turns a copy of the classic theme into a theme called Dusk,
@@ -471,8 +471,9 @@ static void PrintThemeReport(lux_handle player) {
   }
   report = malloc(size);
   if (report != NULL &&
-      lux_theme_read_report(player, report, &size) == LUX_STATUS_OK) {
-    printf("%.*s\n", (int)size, report);
+      lux_theme_read_report(player, report, &size) == LUX_STATUS_OK &&
+      fwrite(report, 1, size, stdout) == size) {
+    putchar('\n');
   }
   free(report);
 }
