@@ -100,7 +100,9 @@ class ClassifyChangesTest(unittest.TestCase):
                 ("docs/architecture/desktop-ui.md", "false")):
             with self.subTest(path=path), mock.patch.object(
                     classify_changes, "changed_files", return_value=[path]):
-                self.assertEqual(self.decisions()["desktop_pressure"], expected)
+                decisions = self.decisions()
+                self.assertEqual(decisions["desktop_pressure"], expected)
+                self.assertEqual(decisions["gcc"], expected)
 
     def test_literal_unicode_and_newline_documentation_paths(self):
         names = [
