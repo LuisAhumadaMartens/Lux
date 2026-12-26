@@ -338,6 +338,14 @@ change of `ui.theme.id`, `ui.theme.options` or `ui.theme.signature` takes effect
 not touched, so playback continues. A change of `ui.layout.desktop` alone selects another layout of the drawn theme,
 and an unknown name selects its default layout.
 
+`applied` in the report says whether the operation attached what it asked for, as it does in the C ABI. It does not
+say what the window draws. A registration that is refused, such as a lower version of the drawn theme without the
+downgrade flag, and a selection that fails, such as a malformed option for the drawn theme, report `applied` false
+with the `id` of the theme that the window still draws in its earlier state.
+
+A theme that is switched in is resolved in the palette that the target is using, so a switch on a Display P3 target
+stays in Display P3 ([palette and gamut](#palette-and-gamut)).
+
 The window differs from the C ABI in three ways:
 
 - A window cannot refuse to exist, so at creation an unknown or unusable theme falls back to the default theme, with

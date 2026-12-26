@@ -68,7 +68,8 @@ through to the advertiser.
 \fn ThemeReport lux::desktop_ui::DesktopWindow::RegisterTheme(const ThemeRegistration& registration)
 Adds a \c .lux bundle to the themes of this window and returns what happened. The window copies what it keeps, so the
 bundle and the digest may be released when the call returns. When the theme settings select the registered identifier,
-the window draws the bundle at once. Call this on the player's control sequence.
+the window draws the bundle at once. A refused bundle changes nothing, also when the window draws an earlier bundle of
+the same identifier. Call this on the player's control sequence.
 
 A build without the runtime theme loader registers nothing and reports the rule \c theme.registry.unavailable.
 
@@ -137,13 +138,22 @@ Whether this describes a selection or a registration.
 Whether the window holds the bundle. Always false for a selection.
 
 \var lux::desktop_ui::ThemeReport::applied
-Whether the window now draws the theme named by \c id.
+Whether this operation attached what it asked for to the window: the registered bundle, or the theme named by \c id
+with the options of the settings. It says what the operation did, not what the window draws. A refused registration, a
+registration whose identifier the settings do not select and a failed selection all report false and leave the drawn
+theme alone, so the window can still draw an earlier bundle of the same identifier, or the same theme with its earlier
+options. The selection made at creation reports false when the window fell back to the default theme or left the
+options out.
 
 \var lux::desktop_ui::ThemeReport::id
-The identifier of the bundle or of the selected theme.
+The identifier of the bundle or of the selected theme, empty for a bundle whose manifest was not read. When \c applied
+is false, the window does not have to draw this theme: after the selection made at creation it draws the theme it fell
+back to, and after any later operation it draws what it drew before.
 
 \var lux::desktop_ui::ThemeReport::version
-The version of a registered bundle, empty when it was not read and for a selection.
+The version of the bundle of a registration, empty when it was not read and for a selection. A bundle that is refused
+for its version or its publisher still gives its identifier and version. A bundle that is refused earlier, for example
+on a digest mismatch or a contrast error, gives neither.
 
 \var lux::desktop_ui::ThemeReport::diagnostics
 Every finding of the operation.

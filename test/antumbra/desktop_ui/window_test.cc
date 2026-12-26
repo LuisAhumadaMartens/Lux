@@ -1422,6 +1422,25 @@ TEST_F(DesktopWindowThemeTest, AFailedSelectionKeepsTheDrawnTheme) {
   EXPECT_EQ(DrawnTheme(), kEdgeTheme);
 }
 
+TEST_F(DesktopWindowThemeTest, ARefusedOptionOfTheDrawnThemeIsNotApplied) {
+  Prepare();
+  Choose("ui.theme.id", kEdgeTheme);
+  ASSERT_TRUE(Report().applied);
+  ASSERT_EQ(DrawnTheme(), kEdgeTheme);
+
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set("ui.theme.options",
+                                         std::vector<std::string>{"invalid"}));
+  });
+  const ThemeReport report = Report();
+
+  EXPECT_EQ(report.operation, ThemeOperation::kSelection);
+  EXPECT_FALSE(report.applied);
+  EXPECT_EQ(report.id, kEdgeTheme);
+  EXPECT_FALSE(report.diagnostics.empty());
+  EXPECT_EQ(DrawnTheme(), kEdgeTheme);
+}
+
 TEST_F(DesktopWindowThemeTest, ABuildWithoutTheLoaderRefusesToRegister) {
   Do([this] {
     internal::DesktopWindowAccess::InstallThemeStore(
@@ -1484,7 +1503,15 @@ TEST_F(DesktopWindowThemeTest, ALowerVersionNeedsAnExplicitDowngrade) {
 
   const ThemeReport refused = Register(Packed(DuskFiles("1.0.0")));
   EXPECT_FALSE(refused.registered);
+  EXPECT_FALSE(refused.applied);
+  EXPECT_EQ(refused.id, kDuskTheme);
+  EXPECT_EQ(refused.version, "1.0.0");
   EXPECT_TRUE(Names(refused, "theme.registry.version"));
+  EXPECT_EQ(DrawnTheme(), kDuskTheme);
+  const ThemeReport latest = Report();
+  EXPECT_EQ(latest.operation, ThemeOperation::kRegistration);
+  EXPECT_FALSE(latest.applied);
+  EXPECT_EQ(latest.id, kDuskTheme);
 
   const ThemeReport accepted = Register(Packed(DuskFiles("1.0.0")), {}, true);
   EXPECT_TRUE(accepted.registered);
