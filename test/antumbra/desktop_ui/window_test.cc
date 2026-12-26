@@ -44,6 +44,7 @@
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
 #include "penumbra/desktop/video/ambient_fill.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter_selection.h"
 #include "penumbra/desktop/video/sdl_session.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -1700,6 +1701,27 @@ TEST_F(DesktopWindowDisplayLinkTest, AStillWindowDrawsOnceAndThenSleeps) {
   EXPECT_LE(Refreshes() - settled, Events() - events);
   EXPECT_LE(static_cast<std::uint64_t>(frames_->calls - taken),
             Events() - events);
+}
+
+TEST_F(DesktopWindowDisplayLinkTest, DrawsThePaletteOfTheGamutItIsOffered) {
+  if (!StartLinkDriven()) {
+    GTEST_SKIP() << "No display-link presenter";
+  }
+  if (!Loop(kLinkWaitNs, [this] { return Refreshes() > 0; })) {
+    GTEST_SKIP() << "The display link does not fire here";
+  }
+  static_cast<void>(SettleUntilStill());
+  const auto* control = penumbra::desktop::GetDesktopWindowControl(*port_);
+  ASSERT_NE(control, nullptr);
+  const auto statistics = control->GetPresenterStatistics();
+  ASSERT_TRUE(statistics.has_value());
+  const penumbra::desktop::OverlayGamut offered =
+      statistics->capabilities.overlay_gamut;
+  EXPECT_TRUE(offered == penumbra::desktop::OverlayGamut::kSrgb ||
+              offered ==
+                  penumbra::desktop::ReadWindowDisplayGamut(OnlyWindow()));
+  EXPECT_EQ(internal::DesktopWindowAccess::Theme(*window_).palette,
+            penumbra::desktop::OverlayGamutName(offered));
 }
 
 TEST_F(DesktopWindowDisplayLinkTest, AnEventAsksForOneMoreRefresh) {

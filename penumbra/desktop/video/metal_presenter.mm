@@ -74,6 +74,11 @@ namespace {
 
 constexpr MTLPixelFormat kOffscreenFormat = MTLPixelFormatRGBA8Unorm;
 constexpr MTLPixelFormat kWindowFormat = MTLPixelFormatBGRA8Unorm;
+constexpr MTLPixelFormat kExtendedFormat = MTLPixelFormatBGR10_XR;
+constexpr uint32_t kExtendedChannelBits = 10;
+constexpr uint32_t kExtendedChannelMask = (1U << kExtendedChannelBits) - 1U;
+constexpr float kExtendedZero = 384.0F;
+constexpr float kExtendedScale = 510.0F;
 constexpr NSUInteger kWindowDrawableCount = 3;
 constexpr size_t kMinimumVertexBytes = 65536;
 constexpr size_t kOverlayVertexFloats = 19;
@@ -737,6 +742,8 @@ class MetalPresenter::Impl {
 
   absl::Status ResizeOffscreen(PixelSize logical_size, float pixel_density);
   absl::StatusOr<RgbaImage> ReadbackTarget();
+  absl::StatusOr<ExtendedRgbaImage> ReadbackExtendedTarget();
+  absl::StatusOr<RgbaImage> ReadbackTargetBytes();
   absl::StatusOr<std::shared_ptr<const GpuSurfaceHandle>> CreateTestSurface(
       const DecodedVideoFrame& frame);
   absl::StatusOr<RgbaImage> FilterImage(const RgbaImage& input,
@@ -767,6 +774,7 @@ class MetalPresenter::Impl {
   void NoteLinkInterval(int64_t target_ns);
   void ApplyRateMatch();
   void RefreshWindowState();
+  void RefreshOverlayGamut();
   void SetTargetPixels(PixelSize size) {
     target_pixels_ = size;
     published_target_.Store(size);
@@ -832,6 +840,7 @@ class MetalPresenter::Impl {
   SDL_MetalView metal_view_ = nullptr;
   CAMetalLayer* layer_ = nil;
   MTLPixelFormat target_format_ = kOffscreenFormat;
+  OverlayGamut overlay_gamut_ = OverlayGamut::kSrgb;
   std::unique_ptr<MetalOverlay> overlay_;
   std::unique_ptr<MetalOverlay> backdrop_;
   AmbientFill ambient_;
@@ -952,7 +961,16 @@ absl::Status MetalPresenter::Impl::Initialize() {
   if (queue_ == nil) {
     return absl::UnavailableError("The Metal device has no command queue");
   }
+  const bool wide_offscreen =
+      options_.window == nullptr && options_.offscreen_display_gamut != OverlayGamut::kSrgb;
+  const bool extended_target = [device_ supportsFamily:MTLGPUFamilyApple2];
+  if (wide_offscreen && !extended_target) {
+    return absl::UnavailableError("The Metal device has no extended-range target");
+  }
   target_format_ = options_.window == nullptr ? kOffscreenFormat : kWindowFormat;
+  if (extended_target && (options_.window != nullptr || wide_offscreen)) {
+    target_format_ = kExtendedFormat;
+  }
   absl::StatusOr<std::shared_ptr<LibraryRef>> vertex =
       CompileLibrary(FullscreenTriangleVertexShader());
   if (!vertex.ok()) {
@@ -995,8 +1013,19 @@ absl::Status MetalPresenter::Impl::Initialize() {
              !status.ok()) {
     return status;
   }
+  RefreshOverlayGamut();
   RefreshRateMatchPlan();
   return absl::OkStatus();
+}
+
+void MetalPresenter::Impl::RefreshOverlayGamut() {
+  if (target_format_ != kExtendedFormat) {
+    overlay_gamut_ = OverlayGamut::kSrgb;
+    return;
+  }
+  const OverlayGamut display = options_.window == nullptr ? options_.offscreen_display_gamut
+                                                          : ReadCocoaWindowGamut(options_.window);
+  overlay_gamut_ = NarrowerOverlayGamut(display, OverlayGamut::kDisplayP3);
 }
 
 absl::StatusOr<std::shared_ptr<LibraryRef>> MetalPresenter::Impl::CompileLibrary(
@@ -1096,6 +1125,7 @@ PresenterCapabilities MetalPresenter::Impl::Capabilities() const {
   capabilities.rate_match_effective = rate_match_effective_;
   capabilities.variable_refresh = link_ != nil && screen_variable_;
   capabilities.cpu_formats = surfaces.cpu_formats;
+  capabilities.overlay_gamut = overlay_gamut_;
   return capabilities;
 }
 
@@ -1188,7 +1218,7 @@ absl::StatusOr<std::shared_ptr<TextureRef>> MetalPresenter::Impl::MakePlaneTextu
 
 absl::StatusOr<std::shared_ptr<TextureRef>> MetalPresenter::Impl::MakeRenderTarget(PixelSize size) {
   MTLTextureDescriptor* const descriptor =
-      [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:kOffscreenFormat
+      [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:target_format_
                                                          width:static_cast<NSUInteger>(size.width)
                                                         height:static_cast<NSUInteger>(size.height)
                                                      mipmapped:NO];
@@ -1238,7 +1268,8 @@ absl::Status MetalPresenter::Impl::CreateWindowTarget() {
   layer.displaySyncEnabled = YES;
   layer.maximumDrawableCount = kWindowDrawableCount;
   layer.opaque = YES;
-  CGColorSpaceRef colour_space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGColorSpaceRef colour_space = CGColorSpaceCreateWithName(
+      target_format_ == kExtendedFormat ? kCGColorSpaceExtendedSRGB : kCGColorSpaceSRGB);
   layer.colorspace = colour_space;
   CGColorSpaceRelease(colour_space);
   layer_ = layer;
@@ -1360,6 +1391,7 @@ void MetalPresenter::Impl::RefreshWindowState() {
       observer_->OnRefreshRateChanged(refresh_rate_);
     }
   }
+  RefreshOverlayGamut();
   RefreshRateMatchPlan();
 }
 
@@ -1525,6 +1557,7 @@ absl::StatusOr<OverlayFrame> MetalPresenter::Impl::BuildOverlay() {
   OverlayTargetInfo info;
   info.pixels = target_pixels_;
   info.pixel_density = pixel_density_;
+  info.gamut = overlay_gamut_;
   absl::StatusOr<OverlayFrame> frame = overlay_source_->BuildOverlay(info);
   if (!frame.ok()) {
     return frame.status();
@@ -2241,10 +2274,39 @@ absl::Status MetalPresenter::Impl::Present(const PresentRequest& request) {
   }
 }
 
-absl::StatusOr<RgbaImage> MetalPresenter::Impl::ReadbackTarget() {
-  if (target_ == nullptr) {
-    return absl::FailedPreconditionError("Readback needs an offscreen target");
+absl::StatusOr<ExtendedRgbaImage> MetalPresenter::Impl::ReadbackExtendedTarget() {
+  if (target_ == nullptr || target_format_ != kExtendedFormat) {
+    return absl::FailedPreconditionError(
+        "Extended readback needs an offscreen extended-range target");
   }
+  const absl::StatusOr<RgbaImage> packed = ReadbackTargetBytes();
+  if (!packed.ok()) {
+    return packed.status();
+  }
+  ExtendedRgbaImage image;
+  image.size = packed->size;
+  image.pixels.reserve(packed->pixels.size());
+  for (size_t offset = 0; offset + kRgbaBytesPerPixel <= packed->pixels.size();
+       offset += kRgbaBytesPerPixel) {
+    uint32_t word = 0;
+    std::memcpy(&word, &packed->pixels.at(offset), sizeof(word));
+    const auto channel = [word](uint32_t index) {
+      const uint32_t raw = (word >> (index * kExtendedChannelBits)) & kExtendedChannelMask;
+      return (static_cast<float>(raw) - kExtendedZero) / kExtendedScale;
+    };
+    image.pixels.insert(image.pixels.end(), {channel(2), channel(1), channel(0), 1.0F});
+  }
+  return image;
+}
+
+absl::StatusOr<RgbaImage> MetalPresenter::Impl::ReadbackTarget() {
+  if (target_ == nullptr || target_format_ != kOffscreenFormat) {
+    return absl::FailedPreconditionError("Readback needs an offscreen 8-bit target");
+  }
+  return ReadbackTargetBytes();
+}
+
+absl::StatusOr<RgbaImage> MetalPresenter::Impl::ReadbackTargetBytes() {
   @autoreleasepool {
     const size_t row_bytes = static_cast<size_t>(target_pixels_.width) * kRgbaBytesPerPixel;
     const size_t byte_count = row_bytes * static_cast<size_t>(target_pixels_.height);
@@ -2404,6 +2466,10 @@ absl::Status MetalPresenter::ResizeOffscreen(PixelSize logical_size, float pixel
 
 absl::StatusOr<RgbaImage> MetalPresenter::ReadbackTarget() { return impl_->ReadbackTarget(); }
 
+absl::StatusOr<ExtendedRgbaImage> MetalPresenter::ReadbackExtendedTarget() {
+  return impl_->ReadbackExtendedTarget();
+}
+
 absl::StatusOr<std::shared_ptr<const GpuSurfaceHandle>> MetalPresenter::CreateTestSurface(
     const DecodedVideoFrame& frame) {
   return impl_->CreateTestSurface(frame);
@@ -2436,6 +2502,17 @@ int64_t MetalPresenter::FailedCommandBuffers() const { return impl_->FailedComma
 
 PresentFeedbackCounters MetalPresenter::FeedbackCounters() const {
   return impl_->FeedbackCounters();
+}
+
+OverlayGamut ReadCocoaWindowGamut(SDL_Window* window) {
+  @autoreleasepool {
+    auto* const native = (__bridge NSWindow*)SDL_GetPointerProperty(
+        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+    NSScreen* const screen = native.screen;
+    return screen != nil && [screen canRepresentDisplayGamut:NSDisplayGamutP3]
+               ? OverlayGamut::kDisplayP3
+               : OverlayGamut::kSrgb;
+  }
 }
 
 bool IsCocoaWindowVisible(SDL_Window* window) {

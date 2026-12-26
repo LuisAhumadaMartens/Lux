@@ -1,0 +1,85 @@
+name: IAB VAST corpus
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - .github/workflows/vast-corpus.yml
+      - test/umbra/ads/CMakeLists.txt
+      - test/umbra/ads/fixtures/iab_vast/**
+      - test/umbra/ads/vast_model_dump.cc
+      - tools/conformance/vast_corpus.py
+      - umbra/ads/**
+      - umbra/base/internal_include/umbra/base/json.h
+      - umbra/base/json.cc
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/vast-corpus.yml
+      - test/umbra/ads/CMakeLists.txt
+      - test/umbra/ads/fixtures/iab_vast/**
+      - test/umbra/ads/vast_model_dump.cc
+      - tools/conformance/vast_corpus.py
+      - umbra/ads/**
+      - umbra/base/internal_include/umbra/base/json.h
+      - umbra/base/json.cc
+  schedule:
+    - cron: "41 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vast-corpus-${{ github.event.pull_request.number && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  corpus:
+    name: Parse the IAB VAST 4.x samples
+    if: github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      CC: gcc-15
+      CXX: g++-15
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
+      VCPKG_DISABLE_METRICS: "1"
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - name: Check out Lux
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: src
+          persist-credentials: false
+      - name: Verify the vcpkg baseline
+        run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
+      - name: Check out vcpkg at the baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/vcpkg
+          ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
+          path: vcpkg
+          persist-credentials: false
+      - name: Bootstrap vcpkg
+        run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - name: Restore the vcpkg binary cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-${{ hashFiles('src/vcpkg.json', 'src/cmake/triplets/**') }}
+          restore-keys: |
+            vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
+      - name: Configure the engine without a port
+        run: cmake --preset release -DLUX_PORT=none
+      - name: Build the model dump
+        run: cmake --build --preset release --target umbra_ads_vast_model_dump
+      - name: Fetch the samples at the pinned commit
+        run: python3 tools/conformance/vast_corpus.py fetch --samples "$RUNNER_TEMP/iab-vast"
+      - name: Compare the parsed models
+        run: |
+          python3 tools/conformance/vast_corpus.py check --samples "$RUNNER_TEMP/iab-vast" \
+            --dump build/release/test/umbra/ads/umbra_ads_vast_model_dump

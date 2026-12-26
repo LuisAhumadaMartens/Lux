@@ -110,6 +110,7 @@ struct GpuPresenterOptions {
   bool offscreen_extended_linear = false;
   float offscreen_sdr_white_level = 1.0F;
   float offscreen_hdr_headroom = 0.0F;
+  OverlayGamut offscreen_display_gamut = OverlayGamut::kSrgb;
   AmbientFillOptions ambient = {};
 };
 
@@ -338,6 +339,7 @@ class GpuPresenter final : public WindowPresenter {
   HdrOutput active_output_ = HdrOutput::kSdr;
   float sdr_white_level_ = 1.0F;
   float hdr_headroom_ = 0.0F;
+  OverlayGamut display_gamut_ = OverlayGamut::kSrgb;
   PixelSize target_pixels_;
   PublishedPixelSize published_target_;
   float pixel_density_ = 1.0F;

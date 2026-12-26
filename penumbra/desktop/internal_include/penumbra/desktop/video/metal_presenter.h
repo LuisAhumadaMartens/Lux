@@ -53,7 +53,13 @@ struct MetalPresenterOptions {
   float offscreen_pixel_density = 1.0F;
   ScalingFilter scaling_filter = ScalingFilter::kLinear;
   DisplayRateMatch display_rate_match = DisplayRateMatch::kSeamless;
+  OverlayGamut offscreen_display_gamut = OverlayGamut::kSrgb;
   AmbientFillOptions ambient = {};
+};
+
+struct ExtendedRgbaImage {
+  PixelSize size;
+  std::vector<float> pixels;
 };
 
 class MetalPresenter final : public WindowPresenter {
@@ -85,6 +91,7 @@ class MetalPresenter final : public WindowPresenter {
 
   absl::Status ResizeOffscreen(PixelSize logical_size, float pixel_density);
   absl::StatusOr<RgbaImage> ReadbackTarget();
+  absl::StatusOr<ExtendedRgbaImage> ReadbackExtendedTarget();
   absl::StatusOr<std::shared_ptr<const GpuSurfaceHandle>> CreateTestSurface(
       const DecodedVideoFrame& frame);
   absl::StatusOr<RgbaImage> FilterImage(
@@ -109,6 +116,8 @@ class MetalPresenter final : public WindowPresenter {
 [[nodiscard]] absl::Status CheckMetalAvailable();
 
 [[nodiscard]] bool IsCocoaWindowVisible(SDL_Window* window);
+
+[[nodiscard]] OverlayGamut ReadCocoaWindowGamut(SDL_Window* window);
 
 }
 

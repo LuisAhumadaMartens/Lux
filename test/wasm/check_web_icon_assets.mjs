@@ -7,9 +7,9 @@ const moduleUrl = pathToFileURL(await realpath(modulePath));
 const { iconUrl } = await import(moduleUrl);
 const iconsDir = new URL("./icons/", moduleUrl);
 const tokens = JSON.parse(await readFile(new URL("tokens.json", iconsDir), "utf8"));
-const { icons } = JSON.parse(await readFile(source, "utf8"));
+const { icons, web_only: webOnly } = JSON.parse(await readFile(source, "utf8"));
 const expected = {};
-for (const { name, aliases = [], path } of icons) {
+for (const { name, aliases = [], path } of [...icons, ...webOnly]) {
   const filename = `${name}.svg`;
   for (const key of [name, ...aliases]) {
     const token = `icon.${key}`;

@@ -56,6 +56,11 @@ function positive(value) {
   return Number.isFinite(value) && value > 0;
 }
 
+export function ambientLowMemory(profile, memoryGib) {
+  return profile === "low_memory"
+    || ((profile === undefined || profile === "auto") && positive(memoryGib) && memoryGib <= lowMemoryGib);
+}
+
 export function ambientWorkingSize(box) {
   const width = Math.floor(box.width);
   const height = Math.floor(box.height);
@@ -457,12 +462,12 @@ function createNoise(gl) {
   return texture;
 }
 
-function blurPlan(working, radius) {
+export function ambientBlurPlan(working, radius) {
   const sizes = [{ width: working.width, height: working.height }];
   let sigma = { x: radius.x, y: radius.y };
   while (Math.max(sigma.x, sigma.y) > maxBlurSigma) {
     const last = sizes.at(-1);
-    const next = { width: Math.ceil(last.width / 2), height: Math.ceil(last.height / 2) };
+    const next = { width: Math.max(1, Math.floor(last.width / 2)), height: Math.max(1, Math.floor(last.height / 2)) };
     if (next.width === last.width && next.height === last.height) break;
     sigma = { x: sigma.x * next.width / last.width, y: sigma.y * next.height / last.height };
     sizes.push(next);
@@ -516,7 +521,7 @@ export class AmbientRenderer {
     }
     const compiled = effect === null ? null : this.#effectProgram(effect.entry);
     const final = compiled !== null || operations.length > 0;
-    const { sizes, sigma } = blurPlan(working, compiled !== null && !effect.entry.blur ? { x: 0, y: 0 } : radius);
+    const { sizes, sigma } = ambientBlurPlan(working, compiled !== null && !effect.entry.blur ? { x: 0, y: 0 } : radius);
     this.#retireScratch(working);
     gl.useProgram(resources.program);
     gl.disable(gl.BLEND);
@@ -944,8 +949,7 @@ export class AmbientFill {
       style,
       effect,
       reduced: setting("ui.motion.reduce") === "always",
-      lowMemory: profile === "low_memory"
-        || ((profile === undefined || profile === "auto") && positive(memory) && memory <= lowMemoryGib),
+      lowMemory: ambientLowMemory(profile, memory),
     };
   }
 
