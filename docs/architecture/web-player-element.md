@@ -121,6 +121,9 @@ Each frame the UI reports which sections changed. The element reads only those a
 
 It also reads the theme sections that the next part describes, and the `layout` and `progress` sections.
 
+The playback error panel uses the selected scheme's primary text and opaque overlay surface.
+In inline playback, the panel hides the control rows, menus, and statistics while it displays an error.
+
 ## Themes
 
 The machine resolves the theme, as [UI projection](ui-projection.md) describes, and the element draws the result. It
