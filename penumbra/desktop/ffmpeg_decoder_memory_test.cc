@@ -393,13 +393,13 @@ TEST(DecoderMemoryTest, RefusesProfilesWhoseSpsLayoutFfmpegReadsDifferently) {
 
 TEST(DecoderMemoryTest, SeesAnAllocationOfTheSizeTheGuardPrevents) {
   const std::optional<int64_t> before = PeakResidentBytes();
-#if defined(__APPLE__) || defined(__linux__)
-  ASSERT_TRUE(before.has_value());
-#else
   if (!before.has_value()) {
+#if defined(__APPLE__) || defined(__linux__)
+    FAIL() << "could not measure peak resident memory";
+#else
     GTEST_SKIP() << "peak memory is not measured on this platform";
-  }
 #endif
+  }
   std::vector<uint8_t> canary(kCanaryBytes, 1);
   size_t sum = 0;
   for (size_t offset = 0; offset < canary.size(); offset += 4096) {
