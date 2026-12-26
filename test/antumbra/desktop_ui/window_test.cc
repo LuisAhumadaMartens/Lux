@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -43,6 +44,7 @@
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/desktop_window_control.h"
 #include "penumbra/desktop/video/ambient_fill.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter_selection.h"
 #include "penumbra/desktop/video/sdl_session.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -352,6 +354,36 @@ TEST_F(DesktopWindowLifetimeTest, DetachKeepsLiveSinkWindowAndIgnoresOldSink) {
   static_cast<void>(window_->RenderFrame());
   EXPECT_TRUE(new_sink->Stop().ok());
   EXPECT_FALSE(window_->RenderFrame());
+}
+
+TEST_F(DesktopWindowLifetimeTest, RegistersVideoEffectsAroundThePresenter) {
+  constexpr std::array<std::uint8_t, 4> kCode = {1, 2, 3, 4};
+  VideoEffect effect{.name = "cat.lux.effect.sample",
+                     .parameters = {{.name = "strength", .value = 0.5F}},
+                     .blur = false,
+                     .passes = 1,
+                     .spirv = kCode,
+                     .msl = kCode};
+  EXPECT_EQ(window_->RegisterVideoEffect(effect),
+            VideoEffectStatus::kRegistered);
+  VideoEffect two_passes = effect;
+  two_passes.name = "cat.lux.effect.heavy";
+  two_passes.passes = 2;
+  EXPECT_EQ(window_->RegisterVideoEffect(two_passes),
+            VideoEffectStatus::kUnsupportedPasses);
+
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  effect.blur = true;
+  EXPECT_EQ(window_->RegisterVideoEffect(effect),
+            VideoEffectStatus::kRegistered);
+  effect.name = "not a name";
+  EXPECT_EQ(window_->RegisterVideoEffect(effect),
+            VideoEffectStatus::kInvalidName);
+  static_cast<void>(window_->RenderFrame());
+  ASSERT_TRUE(sink->Stop().ok());
 }
 
 TEST_F(DesktopWindowLifetimeTest, SinkReleaseNotifiesAndDetachRetainsWindow) {
@@ -1669,6 +1701,27 @@ TEST_F(DesktopWindowDisplayLinkTest, AStillWindowDrawsOnceAndThenSleeps) {
   EXPECT_LE(Refreshes() - settled, Events() - events);
   EXPECT_LE(static_cast<std::uint64_t>(frames_->calls - taken),
             Events() - events);
+}
+
+TEST_F(DesktopWindowDisplayLinkTest, DrawsThePaletteOfTheGamutItIsOffered) {
+  if (!StartLinkDriven()) {
+    GTEST_SKIP() << "No display-link presenter";
+  }
+  if (!Loop(kLinkWaitNs, [this] { return Refreshes() > 0; })) {
+    GTEST_SKIP() << "The display link does not fire here";
+  }
+  static_cast<void>(SettleUntilStill());
+  const auto* control = penumbra::desktop::GetDesktopWindowControl(*port_);
+  ASSERT_NE(control, nullptr);
+  const auto statistics = control->GetPresenterStatistics();
+  ASSERT_TRUE(statistics.has_value());
+  const penumbra::desktop::OverlayGamut offered =
+      statistics->capabilities.overlay_gamut;
+  EXPECT_TRUE(offered == penumbra::desktop::OverlayGamut::kSrgb ||
+              offered ==
+                  penumbra::desktop::ReadWindowDisplayGamut(OnlyWindow()));
+  EXPECT_EQ(internal::DesktopWindowAccess::Theme(*window_).palette,
+            penumbra::desktop::OverlayGamutName(offered));
 }
 
 TEST_F(DesktopWindowDisplayLinkTest, AnEventAsksForOneMoreRefresh) {

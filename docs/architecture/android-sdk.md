@@ -71,9 +71,15 @@ active, and both flows complete when the player closes.
 ## Lifecycle
 
 `LuxLifecycleObserver` is optional. Add it to a `LifecycleOwner` to pause at `onStop`, subject to
-`playback.lifecycle.pause_on_stop` (default true), and to close the player at `onDestroy`. A rotation destroys an
+`playback.lifecycle.pause_on_stop` (default true) and `playback.background.enabled` (default false), and to close
+the player at `onDestroy`. A rotation destroys an
 activity, so keep a player that must survive it in a `ViewModel` and leave the observer out. `LuxPlayer` is also
 `AutoCloseable`.
+
+## System media integration
+
+The media session, audio focus and picture-in-picture are in the optional `:session` module; see
+[Android system media integration](android-media-session.md).
 
 ## Settings
 
@@ -147,6 +153,32 @@ is missing, or when the report is out of date. After adding the binding or the e
 ```sh
 python3 tools/android/kotlin_coverage.py --output
 ```
+
+## API reference
+
+[ADR-0022](../adr/0022-documentation-site-and-api-reference.md) keeps the descriptions out of the sources.
+[`docs/api/kotlin/sdk.md`](../api/kotlin/sdk.md) holds one entry for each public declaration that is written by hand.
+The declarations in `antumbra/generated` take their text from the settings schema, the error catalogue, the ABI
+schema and the [C API reference sidecar](../api/cpp/lux/c_api.md). `tools/android/kotlin_reference.py` adds the text
+as KDoc to a copy of the sources under `core/build`, which Dokka reads with undocumented declarations and warnings
+treated as failures. The `cat.lux.port` package is the platform port and is left out.
+
+The `kotlin_reference_test` CTest fails, without an Android toolchain, when a public declaration has no description,
+when an entry names no declaration or appears twice, and when an entry repeats a generated description. After adding
+a public declaration, add its entry:
+
+```sh
+python3 tools/android/kotlin_reference.py --check
+```
+
+With an Android toolchain, build the pages into `core/build/dokka/html`:
+
+```sh
+cd antumbra/android
+./gradlew :core:dokkaGeneratePublicationHtml
+```
+
+The Android workflow builds them and uploads the `kotlin-api-reference` artefact. They are not on the site yet.
 
 ## Tests
 
