@@ -55,9 +55,12 @@
 #include "umbra/drm/license_exchange.h"
 #include "umbra/drm/managed_clear_key.h"
 #include "umbra/fetch/backoff.h"
+#include "umbra/observability/category.h"
 #include "umbra/observability/evidence_format.h"
 #include "umbra/observability/evidence_log.h"
+#include "umbra/observability/log.h"
 #include "umbra/observability/metrics.h"
+#include "umbra/observability/port_sink.h"
 #include "umbra/observability/statistics_model.h"
 #include "umbra/observability/trace.h"
 #include "umbra/pipeline/buffer_manager.h"
@@ -899,6 +902,14 @@ LogLevel ParseLogLevel(std::string_view name) {
   return LogLevel::kInfo;
 }
 
+observability::Level ToEngineLevel(LogLevel level) {
+  static_assert(static_cast<int>(LogLevel::kVerbose) ==
+                static_cast<int>(observability::Level::kVerbose));
+  static_assert(static_cast<int>(LogLevel::kError) ==
+                static_cast<int>(observability::Level::kError));
+  return static_cast<observability::Level>(level);
+}
+
 LogLevel ReadLogLevel(const Settings& settings) {
   const auto value = settings.Get("observability.log.level");
   if (!value.has_value() || !std::holds_alternative<std::string>(*value)) {
@@ -1016,7 +1027,7 @@ class Player::Impl {
         log_level_(ReadLogLevel(settings_)),
         log_category_mask_(ReadCategoryMask(settings_,
                                             "observability.log.categories",
-                                            (std::uint32_t{1} << 14) - 1)),
+                                            observability::kAllCategories)),
         trace_category_mask_(
             ReadCategoryMask(settings_, "observability.trace.categories", 0)),
         cue_budget_kb_(options.text_cue_memory_budget_kb),
@@ -1029,6 +1040,11 @@ class Player::Impl {
             trace_category_mask_.load(std::memory_order_relaxed);
         mask != 0) {
       observability::SetTraceCategoryMask(mask);
+    }
+    if (port_ != nullptr) {
+      log_output_.emplace(
+          std::make_shared<observability::PortSink>(port_, control_),
+          EngineLogFilter());
     }
     ScheduleEvidenceDrain(absl::ZeroDuration());
     settings_.SetChangeHandler(
@@ -2810,6 +2826,15 @@ class Player::Impl {
     return VideoOutputResult::kRejected;
   }
 
+  [[nodiscard]] observability::LogFilter EngineLogFilter() const {
+    return {.level = ToEngineLevel(log_level_.load(std::memory_order_relaxed)),
+            .categories = log_category_mask_.load(std::memory_order_relaxed)};
+  }
+  void UpdateLogOutput() {
+    if (log_output_.has_value()) {
+      log_output_->SetFilter(EngineLogFilter());
+    }
+  }
   void DetachVideoOutput() {
     if (video_output_attached_) {
       static_cast<void>(SetVideoOutput(nullptr));
@@ -3021,6 +3046,7 @@ class Player::Impl {
         std::holds_alternative<std::string>(value)) {
       log_level_.store(ParseLogLevel(std::get<std::string>(value)),
                        std::memory_order_relaxed);
+      UpdateLogOutput();
       return;
     }
     if ((key == "observability.log.categories" ||
@@ -3034,11 +3060,12 @@ class Player::Impl {
         }
       }
       if (key == "observability.log.categories") {
-        log_category_mask_.store(
+        const std::uint32_t admitted =
             mask == 0 && std::get<std::vector<std::string>>(value).empty()
-                ? (std::uint32_t{1} << 14) - 1
-                : mask,
-            std::memory_order_relaxed);
+                ? observability::kAllCategories
+                : mask;
+        log_category_mask_.store(admitted, std::memory_order_relaxed);
+        UpdateLogOutput();
       } else {
         trace_category_mask_.store(mask, std::memory_order_relaxed);
         observability::SetTraceCategoryMask(mask);
@@ -3191,6 +3218,7 @@ class Player::Impl {
   std::shared_ptr<penumbra::PlayerFactory> factory_;
   std::shared_ptr<penumbra::CapabilityProvider> capabilities_;
   std::shared_ptr<penumbra::Port> port_;
+  std::optional<observability::ScopedLogOutput> log_output_;
   bool video_output_attached_ = false;
   std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter_;
   internal::SourceResolver resolve_source_;

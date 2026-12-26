@@ -27,9 +27,12 @@ deferred. Relative base URLs resolve against the manifest URL for static and
 dynamic MPDs; without a manifest URL, relative base paths retain unresolved
 parent segments. When the resolved base URL is absolute, SegmentTemplate and
 SegmentList indexes keep their references relative to it, so their identity does
-not change when the base URL does. A SegmentList entry or `Initialization` that
-names the base URL itself, by omitting the reference or leaving it empty, stores
-the base URL. Event stream URLs resolve against the manifest URL only in static
+not change when the base URL does. SegmentBase keeps a relative
+`Initialization@sourceURL` in the same way. A SegmentBase representation, or a
+SegmentList entry or `Initialization` that omits its reference or leaves it
+empty, names the base URL itself. An absolute base URL is then stored as the
+same-document reference `#`, so no server is written into the index. Without an
+absolute base URL the relative base path is stored. Event stream URLs resolve against the manifest URL only in static
 MPDs. Base URL inheritance preserves authorities in absolute and
 network-path references. SegmentTimeline runs remain compact, including
 bounded negative repeats. For a dynamic MPD, a template index is bounded by `publishTime`

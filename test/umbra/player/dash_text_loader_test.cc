@@ -223,6 +223,22 @@ TEST_F(DashTextLoaderTest, ResolvesSegmentsAgainstTheFirstAbsoluteBaseUrl) {
             (std::vector<std::string>{"https://text.test/subs/s-0.vtt"}));
 }
 
+TEST_F(DashTextLoaderTest, ASegmentListNamingItsBaseUrlRequestsThatUrl) {
+  const std::string mpd =
+      "<MPD type=\"static\" mediaPresentationDuration=\"PT2S\">"
+      "<Period id=\"p\"><AdaptationSet id=\"text\" contentType=\"text\" "
+      "mimeType=\"text/vtt\" lang=\"en\"><Representation id=\"en\">"
+      "<BaseURL>https://text.test/all.vtt?token=1</BaseURL>"
+      "<SegmentList duration=\"2\"><SegmentURL/></SegmentList>"
+      "</Representation></AdaptationSet></Period></MPD>";
+  SetMode(TextTrackMode::kShowing);
+
+  Publish(mpd, false);
+
+  EXPECT_EQ(requests_,
+            (std::vector<std::string>{"https://text.test/all.vtt?token=1"}));
+}
+
 TEST_F(DashTextLoaderTest, LoadsNothingWhileTheLiveTrackIsDisabled) {
   Vtt(0, "one");
   Vtt(2, "two");
