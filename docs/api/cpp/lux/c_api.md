@@ -1235,6 +1235,10 @@ Select the size section: whether the preferred aspect ratio applies, the sizing 
 picture, and the ratio as two integers. It follows the progress section so that the numbers of the earlier sections stay
 as they were.
 
+\def LUX_UI_SECTION_ANIMATION
+The `animation` section of the view model: the slot animations that have started and the loops that are running. The
+tracks of each slot are in the theme animations section.
+
 \def LUX_UI_GAMUT_SRGB
 The renderer shows sRGB only.
 
@@ -2066,7 +2070,8 @@ for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's
 Reports what the renderer shows.
 
 The theme sections resolve again with the overlays of the reported contexts, so take a frame after the call. A report
-made while the UI has no theme applies when the theme attaches.
+made while the UI has no theme applies when the theme attaches. The `motion` member is the preference of the platform:
+later slot starts and running loops of the animation section follow it unless `ui.motion.reduce` overrides it.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or short structure or a value outside its set. Returns
 `LUX_STATUS_UNSUPPORTED` when the attached theme cannot be resolved for the contexts, which keeps the previous ones.
@@ -2195,7 +2200,8 @@ A selection happens in `lux_ui_create` and whenever `ui.theme.id`, `ui.theme.opt
 while the player has a UI. The report is an object with `operation` (`registration` or `selection`), `applied` (whether
 this operation attached the theme to the UI), `id` and `diagnostics`, an array of objects with `severity`, `rule`,
 `file`, `member` and `message`. A registration adds `registered` and `version`. A selection that fails keeps the
-previous theme.
+previous theme. A bundle that is refused for its version or its publisher still gives its `id` and `version`, and a
+bundle that is refused before its manifest is read gives neither.
 
 `json_size` holds the capacity on entry and receives the number of bytes of the report, which is zero before the first
 registration or selection. The text is not null-terminated. Returns `LUX_STATUS_BUFFER_TOO_SMALL` when the capacity is

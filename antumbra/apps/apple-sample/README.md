@@ -60,8 +60,9 @@ The app reads these launch arguments. The conformance runs use them to open a st
 
 The app writes the report to `Documents/lux-result.json` each time it changes, with or without `-lux-report`. It
 holds `stream`, `state` (`loading`, `paused`, `playing`, `ended` or `failed`), `position` and `duration` in seconds,
-the `audio` and `captions` languages and `error`. A launch with `-lux-setting` or `-lux-report` neither reads nor
-changes the stored settings.
+the `audio` and `captions` languages, whether a `video` track is selected and `error`. The `seeking` field is true
+while a seek is in progress. A launch with `-lux-setting` or `-lux-report` neither reads nor changes the stored
+settings.
 
 ```sh
 xcrun simctl launch booted cat.lux.sample -lux-autoplay -lux-stream apple-bipbop-advanced-hls
@@ -84,16 +85,20 @@ The UI tests serve [the test stream](../../../test/fixtures/apple_sample) from t
 they go from the catalogue to playback, seek, change the audio language, enable captions, show the statistics, leave
 the player and open the log. On Apple TV they play a stream and return with the remote.
 
+The conformance tests in the same target play the remote streams of the manifest and need the network. Add
+`-skip-testing:LuxSampleUITests/ConformanceTests` to leave them out, or see
+[Stream conformance on the simulators](../../../docs/architecture/apple-packaging.md#stream-conformance-on-the-simulators).
+
 ## Not there yet
 
 These need work in the SDK, not in the app.
 
 - Picture in Picture, Now Playing and the AirPlay route picker are not reachable from the Swift SDK
-  ([#212](https://github.com/LuisAhumadaMartens/lux/issues/212)), so the app has no switch for them and the UI tests
+  ([#212](https://github.com/LuisAhumadaMartens/Lux/issues/212)), so the app has no switch for them and the UI tests
   do not cover Picture in Picture.
 - A caption track can be selected, but the SwiftUI layer does not draw its cues yet
-  ([#210](https://github.com/LuisAhumadaMartens/lux/issues/210)).
-- There is no IMA product ([#214](https://github.com/LuisAhumadaMartens/lux/issues/214)), so the app has no
+  ([#210](https://github.com/LuisAhumadaMartens/Lux/issues/210)).
+- There is no IMA product ([#214](https://github.com/LuisAhumadaMartens/Lux/issues/214)), so the app has no
   advertising tags.
-- There is no release pipeline ([#273](https://github.com/LuisAhumadaMartens/lux/issues/273)). Apple CI keeps the
+- There is no release pipeline ([#273](https://github.com/LuisAhumadaMartens/Lux/issues/273)). Apple CI keeps the
   simulator builds as workflow artefacts.

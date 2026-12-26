@@ -241,7 +241,7 @@ in `UiConfig::size`. In `fixed` mode the preferred ratio is `ui.size.aspect_rati
 
 In `dynamic` mode the state keeps a **latch** for the content item and another for the current ad.
 The `PictureChanged` event carries the picture's display size, sample aspect ratio, rotation and a period number.
-The driver sends it when the sampled geometry changes, or when an ad break has no picture latched yet, and marks
+The driver sends it when the sampled geometry changes, or when an ad break is waiting for a picture, and marks
 it `new_period` when the period number differs from the last one it sent.
 
 - The latch is empty until the first usable picture. Before then the preferred ratio is `ui.size.aspect_ratio`
@@ -249,9 +249,14 @@ it `new_period` when the period number differs from the last one it sent.
 - A picture in a rendition switch, which keeps the period number, never changes a latch that is set.
 - A new period replaces the latch only when its ratio differs by more than 1%, so renditions of one item that
   differ by less are the same ratio and publish nothing.
-- `LoadStarted` and `SourceCleared` clear both latches. An `AdBreakStarted` or `AdBreakEnded` clears the ad latch.
+- `LoadStarted` and `SourceCleared` clear both latches. `AdBreakEnded` clears the ad latch.
+- `AdBreakStarted` is dispatched for each ad of a pod. It keeps the ad latch until the next picture, which
+  replaces it, so the ratio does not return to the content's between two ads.
 - A picture that arrives during an ad break updates the ad latch. The content latch is untouched, and the ad
   latch affects the preferred ratio only when `ui.size.dynamic.follow_ads` is set.
+- A client-side ad plays in its own pipeline, which raises no player signal, so the desktop ad session calls
+  `UiDriver::RefreshPicture` as the ad progresses. A provider that draws the ad itself, such as IMA on the web,
+  reports no picture geometry, and the ratio stays the content's.
 - The driver sends the picture again on the first time update after an ad break, so a content picture that was
   sampled during a preroll still sets the content latch.
 - The bounds clamp the latch when the ViewModel is built, so a change of bound applies at once. A minimum wider
@@ -441,7 +446,8 @@ and is not yet one of the sections the C ABI projects.
 
 `UiConfig::animated_slots` is a bit set of the slots the active theme assigns an animation to (ADR-0069, "Animation").
 The bit for a slot is `AnimationSlotBit(slot)`. It is empty by default, so a theme with no animations publishes no slot
-starts and no loops. The theme layer fills it from the resolved theme; the player never names a preset.
+starts and no loops. The theme layer fills it from the resolved theme; the player never names a preset. The C ABI fills
+it, and `reduced_animation_slots`, from the `slots` and `reduced_slots` of the attached theme.
 
 When a reduction changes what a slot reflects, the machine appends an `AnimationStart` to `UiState::animations`. A start
 holds a sequence number, the slot, the direction, whether horizontal offsets are mirrored, the UI clock time, the control
@@ -474,19 +480,19 @@ uses the system preference the renderer last reported with `SystemMotionChanged`
 is the bit set of the slots whose theme animation has a `reduced` variant. While motion is reduced, a start or loop
 for one of those slots carries `reduced`, which asks the renderer to play the variant. Any other start carries
 `at_end`, and any other loop `static_icon`. A change applies to the next slot start; a loop that is already running
-changes at once. The announcements and the spinner state are the same with and without reduced motion.
+changes at once. The announcements and the spinner state are the same with and without reduced motion. Loading and
+buffering have no spoken phrase of their own. The desktop accessibility tree records the busy state on its root
+element and the web spinner exposes it through `aria-busy`.
 
-The desktop window reports the macOS preference while the setting is `platform`. The C ABI projects neither the
-animation section nor a way to report the system preference yet, so a player that uses it honours `always` and
-`never` only.
+The desktop window reports the macOS preference while the setting is `platform`. A renderer on the C ABI reports the
+preference of its platform in the `motion` member of `lux_ui_report_contexts`.
 
 The section's `give_way` flag is set under low memory, power saving or thermal pressure
 (`AnimationEnvironmentChanged`), and for two seconds after each `FrameLate`. While it is set, every start carries
 `at_end`, which asks the renderer to jump to the end state, and every loop carries `static_icon`, which asks for the
 static icon.
 
-The animation section is not yet one of the sections the C ABI projects; the projection belongs to the theming
-programme's C ABI issue.
+The C ABI publishes the starts and loops as the [`animation` section](ui-projection.md#animation).
 
 ### Right-to-left controls
 
