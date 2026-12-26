@@ -104,7 +104,7 @@ public final class LuxUIModel {
         pictureInPicture = adapter
         connect(adapter)
         if adapter.isActive {
-            notifyPresentation(.pictureInPicture)
+            reconcilePictureInPictureAfterViewUpdate()
         }
     }
 
@@ -113,7 +113,18 @@ public final class LuxUIModel {
         pictureInPicture = nil
         adapter.activeDidChange = nil
         if viewModel.modes.presentation == LuxUIModel.pictureInPicturePresentation {
-            notifyPresentation(.inline)
+            reconcilePictureInPictureAfterViewUpdate()
+        }
+    }
+
+    private func reconcilePictureInPictureAfterViewUpdate() {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let wasInPictureInPicture = viewModel.modes.presentation == Self.pictureInPicturePresentation
+            let isInPictureInPicture = pictureInPicture?.isActive == true
+            if wasInPictureInPicture != isInPictureInPicture {
+                notifyPresentation(isInPictureInPicture ? .pictureInPicture : .inline)
+            }
         }
     }
 

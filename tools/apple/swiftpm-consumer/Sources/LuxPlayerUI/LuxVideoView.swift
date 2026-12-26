@@ -132,9 +132,9 @@ public final class LuxVideoUIView: UIView {
 
     private func discardPictureInPicture() {
         guard let adapter = pictureInPicture else { return }
-        adapter.invalidate()
         pictureInPicture = nil
         presentationModel?.detach(adapter)
+        adapter.invalidate()
     }
 
     private func attach() {

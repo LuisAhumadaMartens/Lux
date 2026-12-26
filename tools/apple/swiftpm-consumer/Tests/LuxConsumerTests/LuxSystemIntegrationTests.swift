@@ -540,7 +540,7 @@ final class LuxPictureInPictureTests: XCTestCase {
         pictureInPicture.invalidate()
     }
 
-    func testAModelSwapDuringPictureInPictureMovesThePresentation() throws {
+    func testAModelSwapDuringPictureInPictureMovesThePresentation() async throws {
         let player = try LuxPlayer()
         defer { try? player.close() }
         let otherPlayer = try LuxPlayer()
@@ -557,8 +557,14 @@ final class LuxPictureInPictureTests: XCTestCase {
         XCTAssertEqual(first.viewModel.modes.presentation, "picture_in_picture")
 
         first.detach(pictureInPicture)
-        XCTAssertEqual(first.viewModel.modes.presentation, "inline")
         second.attach(pictureInPicture)
+        XCTAssertEqual(first.viewModel.modes.presentation, "picture_in_picture")
+        XCTAssertEqual(second.viewModel.modes.presentation, "inline")
+        for _ in 0..<100 where first.viewModel.modes.presentation != "inline"
+            || second.viewModel.modes.presentation != "picture_in_picture" {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(first.viewModel.modes.presentation, "inline")
         XCTAssertEqual(second.viewModel.modes.presentation, "picture_in_picture")
 
         var received: [LuxUIEffect] = []
