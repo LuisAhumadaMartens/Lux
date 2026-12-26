@@ -518,11 +518,16 @@ absl::StatusOr<DecodeOutput> DecodeWithPixelLimit(
 struct PixelLimitFixture {
   std::string_view file;
   AVCodecID codec;
+  bool configured;
 };
 
 const std::array<PixelLimitFixture, 2> kPixelLimitFixtures = {{
-    {.file = "h264_baseline.h264", .codec = AV_CODEC_ID_H264},
-    {.file = "hevc_main_bframes.mp4", .codec = AV_CODEC_ID_HEVC},
+    {.file = "h264_baseline.h264",
+     .codec = AV_CODEC_ID_H264,
+     .configured = false},
+    {.file = "hevc_main_bframes.mp4",
+     .codec = AV_CODEC_ID_HEVC,
+     .configured = true},
 }};
 
 ClipStream UnderstatingItsSize(ClipStream stream) {
@@ -546,18 +551,41 @@ TEST(VideoPixelLimitTest, RefusesToOpenAStreamDeclaredLargerThanTheLimit) {
   }
 }
 
-TEST(VideoPixelLimitTest, DecodesNothingWhenTheContainerUnderstatesTheSize) {
+void ExpectRefusedAtCreation(const absl::StatusOr<DecodeOutput>& limited) {
+  ASSERT_FALSE(limited.ok());
+  EXPECT_EQ(limited.status().code(), absl::StatusCode::kUnimplemented);
+  EXPECT_THAT(limited.status().message(), HasSubstr("LUX-4001"));
+}
+
+void ExpectRefusedAtItsParameterSets(
+    const absl::StatusOr<DecodeOutput>& limited) {
+  ASSERT_TRUE(limited.ok()) << limited.status();
+  EXPECT_THAT(limited->video, IsEmpty());
+  ASSERT_FALSE(limited->errors.empty());
+  EXPECT_THAT(limited->errors.front().status.message(), HasSubstr("LUX-4001"));
+  EXPECT_EQ(limited->errors.front().recovery, RecoveryHint::kFatal);
+}
+
+void ExpectDecoded(const absl::StatusOr<DecodeOutput>& exact) {
+  ASSERT_TRUE(exact.ok()) << exact.status();
+  EXPECT_THAT(exact->errors, IsEmpty());
+  EXPECT_FALSE(exact->video.empty());
+}
+
+TEST(VideoPixelLimitTest, RefusesAStreamWhoseContainerUnderstatesTheSize) {
   for (const PixelLimitFixture& fixture : kPixelLimitFixtures) {
     SCOPED_TRACE(fixture.file);
     const ClipStream stream =
         UnderstatingItsSize(Load(fixture.file, StreamType::kVideo));
+    ASSERT_EQ(stream.info.codec_config.empty(), !fixture.configured);
     const auto limited =
         DecodeWithPixelLimit(stream, kClipPixels - 1, fixture.codec);
-    ASSERT_TRUE(limited.ok()) << limited.status();
-    EXPECT_THAT(limited->video, IsEmpty());
-    const auto exact = DecodeWithPixelLimit(stream, kClipPixels, fixture.codec);
-    ASSERT_TRUE(exact.ok()) << exact.status();
-    EXPECT_FALSE(exact->video.empty());
+    if (fixture.configured) {
+      ExpectRefusedAtCreation(limited);
+    } else {
+      ExpectRefusedAtItsParameterSets(limited);
+    }
+    ExpectDecoded(DecodeWithPixelLimit(stream, kClipPixels, fixture.codec));
   }
 }
 
@@ -591,7 +619,11 @@ TEST(VideoPixelLimitTest, RefusesAnH264StreamThatDeclaresAHugePicture) {
       DecodeWithPixelLimit(stream, kDefaultMaxVideoPixels, AV_CODEC_ID_H264);
   ASSERT_TRUE(refused.ok()) << refused.status();
   EXPECT_THAT(refused->video, IsEmpty());
-  EXPECT_FALSE(refused->errors.empty());
+  ASSERT_EQ(refused->errors.size(), 1U);
+  EXPECT_THAT(refused->errors.front().status.message(), HasSubstr("LUX-4001"));
+  EXPECT_THAT(refused->errors.front().status.message(),
+              HasSubstr("16240 by 16240"));
+  EXPECT_EQ(refused->errors.front().recovery, RecoveryHint::kFatal);
 }
 
 TEST(VideoPixelLimitTest, RefusesAnHevcStreamThatDeclaresAHugePicture) {
@@ -600,6 +632,11 @@ TEST(VideoPixelLimitTest, RefusesAnHevcStreamThatDeclaresAHugePicture) {
       DecodeWithPixelLimit(stream, kDefaultMaxVideoPixels, AV_CODEC_ID_HEVC);
   ASSERT_TRUE(refused.ok()) << refused.status();
   EXPECT_THAT(refused->video, IsEmpty());
+  ASSERT_EQ(refused->errors.size(), 1U);
+  EXPECT_THAT(refused->errors.front().status.message(), HasSubstr("LUX-4001"));
+  EXPECT_THAT(refused->errors.front().status.message(),
+              HasSubstr("16248 by 16248"));
+  EXPECT_EQ(refused->errors.front().recovery, RecoveryHint::kFatal);
 }
 
 TEST(VideoPixelLimitTest, RejectsALimitOutsideTheRange) {
@@ -648,9 +685,13 @@ TEST(VideoPixelLimitTest, DecodesNothingFromAPictureWiderThanTheLimit) {
   const auto refused = DecodeWithPixelLimit(stream, kWideStripPixels);
   ASSERT_TRUE(refused.ok()) << refused.status();
   EXPECT_THAT(refused->video, IsEmpty());
+  ASSERT_EQ(refused->errors.size(), 1U);
+  EXPECT_THAT(refused->errors.front().status.message(), HasSubstr("LUX-4001"));
   const auto narrower = DecodeWithPixelLimit(stream, kWideStripLimit - 1);
   ASSERT_TRUE(narrower.ok()) << narrower.status();
   EXPECT_THAT(narrower->video, IsEmpty());
+  ASSERT_EQ(narrower->errors.size(), 1U);
+  EXPECT_THAT(narrower->errors.front().status.message(), HasSubstr("LUX-4001"));
   const auto accepted = DecodeWithPixelLimit(stream, kWideStripLimit);
   ASSERT_TRUE(accepted.ok()) << accepted.status();
   EXPECT_THAT(accepted->errors, IsEmpty());
@@ -779,28 +820,47 @@ TEST_P(VideoFramingTest, PreservesConfigurationAfterMalformedSample) {
   EXPECT_EQ(Digests(output.video), expected);
 }
 
-TEST_P(VideoFramingTest, RejectsInvalidNalLengthSizeWithConfiguration) {
+TEST_P(VideoFramingTest, IgnoresTheNalLengthSizeOfAnAnnexBStream) {
   const VideoFramingFixture fixture = GetParam();
   const ClipStream stream = Load(fixture.file, StreamType::kVideo);
   const auto length_size = NalLengthSizeOf(stream.info);
   ASSERT_TRUE(length_size.ok()) << length_size.status();
   auto annex_b = AnnexBOf(stream, *length_size);
   ASSERT_TRUE(annex_b.ok()) << annex_b.status();
-  ASSERT_FALSE(annex_b->samples.empty());
-  for (const uint8_t invalid_size : {uint8_t{0}, uint8_t{5}}) {
-    annex_b->info.nal_length_size = invalid_size;
+  const auto expected =
+      decode_test::ReadFrameMd5(absl::StrCat(fixture.file, ".framemd5"));
+  ASSERT_FALSE(expected.empty());
+  for (const uint8_t unused_size : {uint8_t{0}, uint8_t{1}, uint8_t{5}}) {
+    SCOPED_TRACE(int{unused_size});
+    annex_b->info.nal_length_size = unused_size;
     const Session session(fixture.decoder, *annex_b, Threads(1));
     ASSERT_TRUE(session.Status().ok()) << session.Status();
-    const DecodeOutput output =
-        session.Run(std::span<const EncodedSample>(annex_b->samples).first(1));
+    const DecodeOutput output = session.Run(annex_b->samples);
     EXPECT_FALSE(output.timed_out);
-    ASSERT_EQ(output.errors.size(), 1U);
-    EXPECT_EQ(output.errors.front().status.code(), absl::StatusCode::kDataLoss);
-    EXPECT_EQ(output.errors.front().recovery, RecoveryHint::kTransient);
+    EXPECT_THAT(output.errors, IsEmpty());
+    EXPECT_EQ(Digests(output.video), expected);
   }
 }
 
-TEST_P(VideoFramingTest, RetainsSizeValidationAfterEmptyConfigChange) {
+TEST_P(VideoFramingTest, RefusesLengthPrefixedSamplesThatDoNotFitTheirLengths) {
+  const VideoFramingFixture fixture = GetParam();
+  ClipStream stream = Load(fixture.file, StreamType::kVideo);
+  ASSERT_GT(stream.samples.size(), 1U);
+  const std::span<const uint8_t> whole = stream.samples.front().data.span();
+  stream.samples.front().data =
+      SharedBytes::Copy(std::vector<uint8_t>(whole.begin(), whole.end() - 1));
+  const Session session(fixture.decoder, stream, Threads(1));
+  ASSERT_TRUE(session.Status().ok()) << session.Status();
+  const DecodeOutput output =
+      session.Run(std::span<const EncodedSample>(stream.samples).first(1));
+  EXPECT_FALSE(output.timed_out);
+  EXPECT_THAT(output.video, IsEmpty());
+  ASSERT_EQ(output.errors.size(), 1U);
+  EXPECT_EQ(output.errors.front().status.code(), absl::StatusCode::kDataLoss);
+  EXPECT_EQ(output.errors.front().recovery, RecoveryHint::kTransient);
+}
+
+TEST_P(VideoFramingTest, KeepsItsParameterSetsAfterAnEmptyConfigChange) {
   const VideoFramingFixture fixture = GetParam();
   const ClipStream stream = Load(fixture.file, StreamType::kVideo);
   const auto length_size = NalLengthSizeOf(stream.info);
@@ -813,14 +873,15 @@ TEST_P(VideoFramingTest, RetainsSizeValidationAfterEmptyConfigChange) {
   StreamInfo changed = annex_b->info;
   changed.codec_config = {};
   changed.nal_length_size = 0;
-  EncodedSample sample = annex_b->samples.front();
-  sample.config_change = std::make_shared<StreamInfo>(changed);
-  const std::array samples = {sample};
+  std::vector<EncodedSample> samples = annex_b->samples;
+  samples.front().config_change = std::make_shared<StreamInfo>(changed);
   const DecodeOutput output = session.Run(samples);
   EXPECT_FALSE(output.timed_out);
-  ASSERT_EQ(output.errors.size(), 1U);
-  EXPECT_EQ(output.errors.front().status.code(), absl::StatusCode::kDataLoss);
-  EXPECT_EQ(output.errors.front().recovery, RecoveryHint::kTransient);
+  EXPECT_THAT(output.errors, IsEmpty());
+  const auto expected =
+      decode_test::ReadFrameMd5(absl::StrCat(fixture.file, ".framemd5"));
+  ASSERT_FALSE(expected.empty());
+  EXPECT_EQ(Digests(output.video), expected);
 }
 
 INSTANTIATE_TEST_SUITE_P(Codecs, VideoFramingTest,
@@ -1243,6 +1304,34 @@ TEST(ConfigChangeTest, DecodesAForcedTsSwitchAtEverySegmentBoundary) {
   EXPECT_TRUE(output.end_of_stream);
   EXPECT_THAT(output.errors, IsEmpty());
   EXPECT_EQ(Digests(output.video), expected);
+}
+
+TEST(ConfigChangeTest, RefusesASwitchWhoseParameterSetsExceedThePixelLimit) {
+  std::array<LadderRung, 2> rungs;
+  LoadLadderRung("abr_ts_baseline_160x90", rungs.at(0));
+  LoadLadderRung("abr_ts_high_320x180", rungs.at(1));
+  ASSERT_FALSE(HasFatalFailure());
+
+  const StreamInfo& smaller = rungs.at(0).stream.info;
+  const auto& video = std::get<VideoInfo>(smaller.format);
+  DesktopDecoderOptions options = Threads(1);
+  options.max_video_pixels = int64_t{video.coded_width} * video.coded_height;
+  const Session session("ffmpeg.h264", rungs.at(0).stream, options);
+  ASSERT_TRUE(session.Status().ok()) << session.Status();
+
+  StreamInfo understated = rungs.at(1).stream.info;
+  understated.track_id = smaller.track_id;
+  understated.format = smaller.format;
+  EncodedSample sample = rungs.at(1).stream.samples.front();
+  sample.track_id = smaller.track_id;
+  sample.config_change = std::make_shared<StreamInfo>(understated);
+  const DecodeOutput refused = session.Run(std::span(&sample, 1), 1, false);
+  EXPECT_THAT(refused.video, IsEmpty());
+  ASSERT_EQ(refused.errors.size(), 1U);
+  EXPECT_EQ(refused.errors.front().status.code(),
+            absl::StatusCode::kUnimplemented);
+  EXPECT_THAT(refused.errors.front().status.message(), HasSubstr("LUX-4001"));
+  EXPECT_EQ(refused.errors.front().recovery, RecoveryHint::kFatal);
 }
 
 EncodedSample SelfDescribedSample(const LadderRung& rung, size_t index,
