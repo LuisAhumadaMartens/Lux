@@ -45,9 +45,9 @@ content errors, and the player resumes the content at the saved position with th
 |---|---|---|
 | Desktop player window | Lux shows a countdown in the ad band, Skip once the creative allows it, and Learn more when there is a click-through. The ad band follows the window into fullscreen | The desktop player window has no PiP mode |
 | Web browsers | IMA shows Skip and click-through controls when the creative offers them. Lux shows the countdown in its ad band. Inline, element fullscreen and pseudo-fullscreen keep those controls available. iPhone custom playback can limit which controls IMA offers | Lux hides its PiP control during a client-side break. A request through Lux waits until the break ends |
-| iOS and iPadOS apps | The SwiftUI host handles fullscreen requests. Native IMA remains in development | On supported devices the system presents the video layer. The Apple integration can defer PiP entry during an ad break |
+| iOS and iPadOS apps | The app must handle fullscreen requests from the SwiftUI controls. Native IMA remains in development | On supported devices the system presents the video layer. The Apple integration can defer PiP entry during an ad break |
 | tvOS apps | TV ad controls and remote focus are part of the planned native IMA integration | Automatic PiP entry through Lux is limited to iOS and iPadOS |
-| Android and Google TV apps | The Compose host handles fullscreen requests. Native IMA remains in development | On Android phones and tablets, the Activity integration can hold a PiP request while the app reports an active break |
+| Android and Google TV apps | The app must handle fullscreen requests from the Compose UI. Native IMA remains in development | On Android phones and tablets, the Activity integration can hold a PiP request while the app reports an active break |
 
 See the [web IMA fullscreen and ad controls](ima-ads-web.md), the [Apple system integration](../architecture/apple-system-integration.md)
 and the [Android media session integration](../architecture/android-media-session.md) for details.
