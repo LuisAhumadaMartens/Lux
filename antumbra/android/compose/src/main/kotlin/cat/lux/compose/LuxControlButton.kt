@@ -26,7 +26,9 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
 import cat.lux.LuxUiIntent
 import cat.lux.core.LuxUiControl
@@ -98,6 +100,18 @@ internal fun LuxControlButton(
                 .semantics(mergeDescendants = true) {
                     if (!showLabel) {
                         contentDescription = label
+                    }
+                    val expanded = control.expanded
+                    if (expanded != null && control.enabled) {
+                        val flip = {
+                            activate()
+                            true
+                        }
+                        if (expanded) {
+                            collapse(action = flip)
+                        } else {
+                            expand(action = flip)
+                        }
                     }
                 }
                 .padding(style.tight),

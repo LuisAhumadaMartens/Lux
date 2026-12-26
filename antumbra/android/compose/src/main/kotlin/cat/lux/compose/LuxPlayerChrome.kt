@@ -19,6 +19,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -308,6 +310,7 @@ private fun LuxTimeText(
     BasicText(text = text, style = style.caption, modifier = Modifier.testTag("time"))
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LuxAdBand(
     state: LuxChromeState,
@@ -337,10 +340,14 @@ private fun LuxAdBand(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(style.small),
     ) {
-        for (entry in entries) {
-            BasicText(text = entry, style = style.body)
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(style.small),
+        ) {
+            for (entry in entries) {
+                BasicText(text = entry, style = style.body)
+            }
         }
-        Spacer(modifier = Modifier.weight(1f))
         for (control in controls) {
             LuxControlButton(state, style, strings, control, target == control.name)
         }
