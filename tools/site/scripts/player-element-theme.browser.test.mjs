@@ -565,9 +565,12 @@ test("follows the page font and releases its bundled font with the element", { s
 });
 
 async function assertSameSizeFontChange(tab) {
-  const ending = (family) => tab.waitForFunction(
-    (suffix) => getComputedStyle(globalThis.fixture.element.shadowRoot.querySelector(".time")).fontFamily.endsWith(suffix),
-    `, serif, "${family}", system-ui`);
+  const ending = (family) => tab.waitForFunction((expectedFamily) => {
+    const element = globalThis.fixture.element;
+    const host = getComputedStyle(element).fontFamily;
+    const time = getComputedStyle(element.shadowRoot.querySelector(".time")).fontFamily;
+    return host.includes(expectedFamily) && time.endsWith(`, ${host}, system-ui`);
+  }, family);
   const probeSize = (family) => tab.evaluate((value) => {
     const element = globalThis.fixture.element;
     element.style.fontFamily = `serif, "${value}"`;
