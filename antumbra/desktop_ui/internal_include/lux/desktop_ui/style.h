@@ -51,10 +51,13 @@ struct Style {
   CubicBezier easing;
 };
 
-[[nodiscard]] Style StyleOf(const umbra::theme::TokenMap& tokens);
+[[nodiscard]] Style StyleOf(
+    const umbra::theme::TokenMap& tokens,
+    umbra::theme::Palette palette = umbra::theme::Palette::kSrgb);
 
 [[nodiscard]] absl::StatusOr<Style> StyleOf(
-    const umbra::theme::ThemeFeed& feed);
+    const umbra::theme::ThemeFeed& feed,
+    umbra::theme::Palette palette = umbra::theme::Palette::kSrgb);
 
 [[nodiscard]] Style WithColoursOf(Style geometry, const Style& colours);
 

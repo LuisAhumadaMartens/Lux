@@ -1,30 +1,40 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import {
   AMBIENT_FRAME_EVENT, AMBIENT_NOISE_TILE, AMBIENT_SETTLE_MS, AmbientFill, AmbientRenderer, AmbientSchedule,
-  ambientBlurRadius, ambientCrop, ambientExposed, ambientFilterStack, ambientNoiseTile, ambientWorkingSize,
+  ambientBlurPlan, ambientBlurRadius, ambientCrop, ambientExposed, ambientFilterStack, ambientNoiseTile,
+  ambientWorkingSize,
 } from "./ambient_fill.mjs";
+
+const vectors = JSON.parse(await readFile(new URL("../test/fixtures/ambient_fill_vectors.json", import.meta.url)));
 
 const landscape = { width: 1920, height: 1080 };
 
-test("the working image keeps a long edge of at most 256 pixels", () => {
-  const cases = [
-    [1920, 1080, 256, 144],
-    [1080, 1920, 144, 256],
-    [1, 8192, 1, 256],
-    [8192, 1, 256, 1],
-    [200, 100, 200, 100],
-    [256, 256, 256, 256],
-    [3840, 2160, 256, 144],
-    [2147483647, 2147483647, 256, 256],
-    [0, 1080, 0, 0],
-    [1920, 0, 0, 0],
-    [-1, 5, 0, 0],
-    [Number.NaN, 5, 0, 0],
-  ];
-  for (const [width, height, workingWidth, workingHeight] of cases) {
-    assert.deepEqual(ambientWorkingSize({ width, height }), { width: workingWidth, height: workingHeight },
+test("the working image keeps a long edge of at most 256 pixels, as on desktop", () => {
+  assert.ok(vectors.working_size.length > 0);
+  for (const { box: [width, height], working } of vectors.working_size) {
+    assert.deepEqual(ambientWorkingSize({ width, height }), { width: working[0], height: working[1] },
       `${width}x${height}`);
+  }
+  assert.deepEqual(ambientWorkingSize({ width: Number.NaN, height: 5 }), { width: 0, height: 0 });
+});
+
+test("a blur is halved and drawn in the same working pixels as on desktop", () => {
+  assert.ok(vectors.blur.length > 0);
+  const close = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < 1e-5,
+    `${label}: ${actual} against ${expected}`);
+  for (const { box: [width, height], percent, radius, levels, sigma } of vectors.blur) {
+    const label = `${width}x${height} at ${percent}%`;
+    const box = { width, height };
+    const working = ambientWorkingSize(box);
+    const blur = ambientBlurRadius(box, working, percent);
+    close(blur.x, radius[0], label);
+    close(blur.y, radius[1], label);
+    const plan = ambientBlurPlan(working, blur);
+    assert.deepEqual(plan.sizes.map((size) => [size.width, size.height]), levels, label);
+    close(plan.sigma.x, sigma[0], label);
+    close(plan.sigma.y, sigma[1], label);
   }
 });
 

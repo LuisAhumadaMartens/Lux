@@ -122,12 +122,20 @@ public class LuxUi internal constructor(
 
     @JvmOverloads
     public fun send(intent: LuxUiIntent, argument: Int = 0, value: Double = 0.0) {
+        val wasPlaying = !player.paused
         bindings.dispatch(live(), intent.value.toInt(), argument, value)
+        if (intent == LuxUiIntent.Pause || wasPlaying && player.paused) {
+            player.countPauseRequest()
+        }
         update()
     }
 
     public fun dispatchKey(key: String): Boolean {
+        val wasPlaying = !player.paused
         val handled = bindings.dispatchKey(live(), key.utf8())
+        if (handled && (key == PAUSE_KEY || wasPlaying && player.paused)) {
+            player.countPauseRequest()
+        }
         update()
         return handled
     }
@@ -288,5 +296,6 @@ public class LuxUi internal constructor(
         private const val FRAME_LONG_COUNT = 8
         private const val EFFECT_LONG_COUNT = 4
         private const val NANOS_PER_MICRO = 1000L
+        private const val PAUSE_KEY = "MediaPause"
     }
 }

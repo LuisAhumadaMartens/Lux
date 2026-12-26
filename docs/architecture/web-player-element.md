@@ -129,6 +129,10 @@ error panel, statistics and captions, the time, the buffered range and markers, 
 focus ring. The settings menu follows the scheme. In the dark scheme the properties are unset, so a page that overrides a
 token changes what is drawn over the video too. In the light scheme a page overrides the `--lux-on-media-*` property.
 
+A button has its own fill, so its label follows the selected scheme with that fill and does not read the
+`--lux-on-media-*` value of the secondary text colour. The live button shows that colour only at rest, while playback is
+behind the live edge. Hovered and pressed, it takes the button foreground of that state.
+
 ## Themes
 
 The machine resolves the theme, as [UI projection](ui-projection.md) describes, and the element draws the result. It
@@ -140,7 +144,7 @@ written as text, so a page can use `style-src 'self'`. A page that runs the Wasm
 | --- | --- |
 | `theme_tokens` | One `--lux-*` custom property per token, in a constructed style sheet adopted by the shadow root, under `:host`. |
 | `theme_icons` | SVG elements built from the drawing. Only listed element and attribute names are copied, and token paints become `var(--lux-…)` references. An icon the theme does not draw keeps the shared image. |
-| `theme_surfaces` | The background of each region that names a surface. A glass surface is painted with its fallback colour. A decoration that the surface names is stretched along the top of the region, at the height of its view box. |
+| `theme_surfaces` | The background of each region that names a surface. A glass surface is drawn as [Glass surfaces](#glass-surfaces) describes. A decoration that the surface names is stretched along the top of the region, at the height of its view box. |
 | `layout` | A `.region` per region and a flex row per row, with one growing item. Controls go into the slots the layout lists them in. |
 | `progress` | The time mode. A layout with both time items splits the two clocks. |
 
@@ -210,6 +214,43 @@ The fill colour shows instead, from the next presentation and with every sample 
 
 A failed sample, such as a cross-origin picture, keeps the load solid. So does a dropped frame while the copy runs.
 Frames dropped within a second of the start, a seek or a change of page visibility are not counted.
+
+## Glass surfaces
+
+A region whose surface is `glass` blurs and colours what is behind it, which on the player is the picture
+([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
+"Filters"). `web/glass_surface.mjs` owns it. The layer is the first child of the region, behind its controls and its
+decoration, and needs no WebGL, script for each frame or copy of the picture.
+
+- `blur`, `brightness`, `contrast`, `saturate` and `opacity` are written as one `backdrop-filter`, in list order. A
+  percentage blur is a share of the shorter side of the region and follows its size.
+- `tint`, `vignette` and `noise` are layers over the filtered backdrop, in list order, followed by the `tint` of the
+  surface. A stack with one of the five functions after a layer cannot keep its order in CSS, so the region takes the
+  fallback colour.
+- Noise is the tile of the [port contract](port-contract.md#filter-stacks), drawn into a canvas. CSS can only composite
+  it over the backdrop, so each pixel is made lighter or darker by `2 |2n - 1|` times the amount as coverage. That adds
+  exactly `k (2n - 1)` at mid grey and is off by at most the amount elsewhere.
+- A stack with a registered effect draws its built-in fallback. A stack that the theme does not define, or one with an
+  unknown operation, takes the fallback colour.
+
+`ui.surface.glass.enabled` is `false` by default. The web player does not yet apply the `settings` block of a theme, so
+until it does ([#1764](https://github.com/LuisAhumadaMartens/lux/issues/1764)) an app turns glass on itself.
+
+The fallback colour shows instead when any of these holds:
+
+- the media is protected: the video has media keys or has reported `encrypted` or `webkitneedkey` since it was last
+  emptied;
+- `ui.surface.glass.enabled` is `false`;
+- the profile is `low_memory`, or it is `auto` and the device reports 1 GiB of memory or less;
+- the browser asks for reduced transparency, more contrast or forced colours, or the `contrast` context is `high`;
+- the browser has no `backdrop-filter`.
+
+Media queries, the contrast attribute and the video's events switch at once. A change of setting applies at the
+element's next update, such as the next player event. `page-tokens` leaves glass off, because the page
+then owns the surface colours.
+
+The browser takes the backdrop from the nearest ancestor that is composited as one picture. While the controls fade in
+or out, their opacity makes them that ancestor, so the blur appears when the fade ends.
 
 ## Fonts and the time display
 
@@ -418,7 +459,11 @@ The shared Settings menu provides the Captions and Speed submenus. Captions appe
 is present. The shared keyboard map handles `c`, so turning captions back on restores the last selected track.
 The statistics and picture-in-picture buttons sit before the machine's trailing controls. Tab reaches those buttons
 when they are visible. On the TV layout, Left and Right include the visible buttons in the toolbar's focus order,
-Up moves from either button to the enabled seek bar, and Enter activates the focused button.
+Up moves from either button to the enabled seek bar, and Enter activates the focused button. The statistics button
+has its own Lux drawing, which a theme cannot replace.
+
+The volume slider draws its own track in the colours of the seek bar, filled up to the set level from the side that
+the control bar starts on.
 
 An application adds its own buttons with `registerControl({name, labelKey, iconToken, slot})`, which returns the
 control identifier, and changes them with `updateControl(name, {visible, enabled, pressed})`. The machine draws each
@@ -469,6 +514,11 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   operation against `test/fixtures/video_filter_parity.json`, which the desktop presenters are held to as well
   (`AmbientFilterParityTest`). The box in that file equals the working image, so the vignette and the noise land on the
   same pixels in both.
+- `web/glass_surface.test.mjs` (CTest `web_glass_surface_test`) covers the reading of a glass stack, the blur radius,
+  the noise layer and every reason to be solid, with a fake document.
+- `tools/site/scripts/glass-surface.browser.test.mjs` draws every case of `test/fixtures/video_filter_parity.json` as
+  glass in Chromium and reads the pixels, so glass and the desktop presenters are held to the same values. `opacity`
+  is the exception: on glass it lets the unfiltered backdrop through.
 - `web/presentation.test.mjs` (CTest `web_presentation_test`) drives `PresentationController` against a fake document,
   frame and video: mode selection, scroll lock and restore, the orientation lock for each value and for phones and
   other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.
@@ -476,7 +526,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   gamut choice, the clock texts, the growing item of a row and the elements an icon may contain.
 - `tools/site/scripts/player-element-theme.browser.test.mjs` runs the element on the real `wasm-release` module. It
   compares the rows of each official layout, the default theme's colours with the generated token stylesheet, a strict
-  content security policy, a Display P3 screen, page overrides and `page-tokens`.
+  content security policy, a Display P3 screen, page overrides and `page-tokens`. It also checks that the glass dock of
+  the edge theme blurs the picture and turns solid for high contrast, reduced transparency and protected media.
 - `tools/site/scripts/player-element-theme-a11y.browser.test.mjs` audits every official theme and every layout of each
   class on the real `wasm-release` module while it plays a stream with two audio and two subtitle tracks: desktop,
   phones 360 and 412 CSS pixels wide, and TV. In the dark and light schemes axe finds no serious or critical

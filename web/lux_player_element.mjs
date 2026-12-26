@@ -1,4 +1,5 @@
 import { AmbientFill } from "./ambient_fill.mjs";
+import { GLASS_STYLE, GlassSurfaces, glassRecipe } from "./glass_surface.mjs";
 import { CaptionLayer } from "./caption_layer.mjs";
 import { CaptionMirror } from "./caption_mirror.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
@@ -97,6 +98,7 @@ const ICON_FILES = Object.freeze({
   "icon.pip": "pip.svg",
   "icon.captions": "captions.svg",
   "icon.spinner": "spinner.svg",
+  "icon.stats": "stats.svg",
 });
 
 const MENU_LABEL_OVERRIDES = Object.freeze({
@@ -106,7 +108,7 @@ const MENU_LABEL_OVERRIDES = Object.freeze({
 });
 
 const CHROME_ICONS = Object.freeze({
-  stats: "icon.settings",
+  stats: "icon.stats",
   pictureInPicture: "icon.pip",
 });
 
@@ -444,6 +446,7 @@ video, canvas, .poster {
 .region[data-decorated]:is([data-region="bottom"], [data-region="edge"]) {
   position: relative;
 }
+${GLASS_STYLE}
 .decoration {
   position: absolute;
   top: 0;
@@ -596,6 +599,8 @@ button:focus-visible, input:focus-visible {
 }
 button[data-control="live"] {
   padding: 0 var(--lux-spacing-medium);
+}
+button[data-control="live"]:not(:hover, :active) {
   color: var(--lux-color-text-secondary);
 }
 button[data-control="live"][data-live-edge="true"] {
@@ -685,6 +690,12 @@ input[type="range"]::-moz-range-track {
 }
 .volume {
   width: calc(var(--lux-target-minimum) * 2);
+}
+input.volume {
+  background: linear-gradient(to right, var(--lux-player-seekbar-played) var(--lux-volume-level, 0%), var(--lux-player-seekbar-track) var(--lux-volume-level, 0%)) center / 100% var(--lux-spacing-small) no-repeat;
+}
+:is(.controls, .region-host)[dir="rtl"] input.volume {
+  background-image: linear-gradient(to left, var(--lux-player-seekbar-played) var(--lux-volume-level, 0%), var(--lux-player-seekbar-track) var(--lux-volume-level, 0%));
 }
 .root[data-layout="mobile"] :is(.bar, .leading, .trailing),
 .root[data-layout="tv"] .bar {
@@ -846,6 +857,11 @@ function percent(value, total) {
   return total > 0 ? clamp((value / total) * 100, 0, 100) : 0;
 }
 
+function showLevel(input) {
+  const low = Number(input.min);
+  input.style.setProperty("--lux-volume-level", `${percent(Number(input.value) - low, Number(input.max) - low)}%`);
+}
+
 function defaultUiFactory(player, options) {
   return LuxUi.create(player, options);
 }
@@ -874,6 +890,7 @@ export class LuxPlayerElement extends HTMLElement {
   #sizeRatio = null;
   #sizeSuspended = false;
   #ambient = null;
+  #glass = null;
   #root = null;
   #parts = {};
   #controlNodes = new Map();
@@ -909,7 +926,10 @@ export class LuxPlayerElement extends HTMLElement {
   #drawnIcons = new WeakMap();
   #secondaryTimeText = null;
   #environmentWatch = null;
-  #environmentListener = () => this.#reportEnvironment();
+  #environmentListener = () => {
+    this.#reportEnvironment();
+    this.#glass?.refresh();
+  };
   #frameListener = (event) => this.#applyFrame(event.detail);
   #effectListener = (event) => this.#onEffect(event.detail);
   #tick = () => {
@@ -935,6 +955,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#reportEnvironment();
     }
     this.#presentationController.refresh();
+    this.#glass?.resume();
     this.#applyLanguage();
     this.#syncPlayheadLoop();
     this.#render();
@@ -954,6 +975,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncCaptions();
     this.#setCaptionMirroring(false);
     this.#ambient?.setRequested(false);
+    this.#glass?.suspend();
   }
 
   attributeChangedCallback(name, previous, value) {
@@ -1418,10 +1440,12 @@ export class LuxPlayerElement extends HTMLElement {
   #applySurfaces() {
     const layout = this.#sections.layout;
     if (!this.#themeLayout.active || layout === undefined) {
+      this.#glass.show([]);
       return;
     }
     const surfaces = this.#sections.theme_surfaces?.surfaces ?? {};
     const pageTokens = this.hasAttribute("page-tokens");
+    const glass = [];
     for (const { region, surface } of layout.regions) {
       const node = this.#themeLayout.region(region);
       if (node === null) {
@@ -1437,7 +1461,13 @@ export class LuxPlayerElement extends HTMLElement {
       } else {
         node.style.setProperty("background-color", colour);
       }
+      const recipe = surface === null || pageTokens
+        ? null : glassRecipe(surfaces[surface], this.#sections.theme_surfaces?.filters);
+      if (recipe !== null) {
+        glass.push({ node, recipe, fallback: colour });
+      }
     }
+    this.#glass.show(glass);
   }
 
   #decorateRegion(region, name) {
@@ -1506,19 +1536,23 @@ export class LuxPlayerElement extends HTMLElement {
     watch.observer?.disconnect();
   }
 
+  #contexts() {
+    const root = this.ownerDocument.documentElement;
+    return themeContexts({
+      attribute: (name) => this.getAttribute(name) ?? root.getAttribute(name),
+      matches: (query) => globalThis.matchMedia?.(query).matches === true,
+      motion: motionContext(this.#setting("ui.motion.reduce")),
+    });
+  }
+
   #reportEnvironment() {
     const ui = this.#ui;
     if (ui === null) {
       return;
     }
     const matches = (query) => globalThis.matchMedia?.(query).matches === true;
-    const root = this.ownerDocument.documentElement;
     try {
-      ui.reportContexts?.(themeContexts({
-        attribute: (name) => this.getAttribute(name) ?? root.getAttribute(name),
-        matches,
-        motion: motionContext(this.#setting("ui.motion.reduce")),
-      }));
+      ui.reportContexts?.(this.#contexts());
       ui.reportGamut?.(preferredGamut(matches, (property, value) => globalThis.CSS?.supports(property, value) === true));
     } catch (error) {
       this.#reportUiError(error);
@@ -1797,6 +1831,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#controlNodes.clear();
     this.#applyThemeLayout();
     this.#applyThemeTokens();
+    this.#applySurfaces();
     this.#redrawIcons();
     this.#menuKey = "";
     this.#menuHighlight = -1;
@@ -1966,6 +2001,11 @@ export class LuxPlayerElement extends HTMLElement {
       droppedFrames: () => this.#droppedFrames(),
       fit: () => this.#root.getAttribute("data-fit") ?? "contain",
     });
+    this.#glass = new GlassSurfaces({
+      video,
+      setting: (key) => this.#setting(key),
+      highContrast: () => this.#contexts().contrast === "high",
+    });
     pipButton.addEventListener("click", () => this.#send("TOGGLE_PIP"));
     statsButton.addEventListener("click", () => {
       this.#statsOn = !this.#statsOn;
@@ -1979,6 +2019,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onPlayerEvent(type, event) {
+    this.#glass.refresh();
     if (type === "error" && this.#player?.faulted === true) {
       this.#fault = event.detail.error;
       this.#render();
@@ -2081,6 +2122,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#renderStats();
     this.#syncPlayheadLoop();
+    this.#glass.refresh();
   }
 
   #applySize() {
@@ -2214,6 +2256,7 @@ export class LuxPlayerElement extends HTMLElement {
         part: partName, class: "volume", type: "range", min: "0", max: "1", step: "any", "data-control": item.name, tabindex: "0",
       });
       input.addEventListener("input", () => {
+        showLevel(input);
         this.#send("SET_VOLUME", { value: clamp(Number(input.value), 0, 1) });
       });
       return { node: input, input, kind: "slider" };
@@ -2272,6 +2315,7 @@ export class LuxPlayerElement extends HTMLElement {
       entry.input.min = String(item.value_min ?? 0);
       entry.input.max = String(item.value_max ?? 1);
       entry.input.value = String(item.value_now ?? 0);
+      showLevel(entry.input);
     }
     if (item.value_text === undefined) {
       entry.input.removeAttribute("aria-valuetext");
@@ -3072,6 +3116,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#renderChrome();
     this.#renderModes();
     this.#renderStats();
+    this.#glass.refresh();
   }
 
   #applyMotion() {
