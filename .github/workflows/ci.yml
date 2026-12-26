@@ -52,6 +52,7 @@ jobs:
       shaders: ${{ steps.classify.outputs.shaders }}
       parser_perf: ${{ steps.classify.outputs.parser_perf }}
       gcc: ${{ steps.classify.outputs.gcc }}
+      desktop_pressure: ${{ steps.classify.outputs.desktop_pressure }}
       llvm_major: ${{ steps.llvm.outputs.major }}
     steps:
       - name: Check out
@@ -1300,6 +1301,9 @@ jobs:
         run: cmake --preset debug
       - name: Build debug
         run: cmake --build --preset debug -- -k 0
+      - name: Check the desktop pressure reader
+        if: needs.changes.outputs.desktop_pressure == 'true'
+        run: ctest --preset debug -R '^desktop_pressure_reader_test\.' --no-tests=error
       - name: Check generated shaders
         run: ctest --preset debug -R '^shader_outputs_match_sources$' --no-tests=error --output-on-failure
       - name: Upload regenerated shaders
@@ -1880,7 +1884,9 @@ jobs:
   windows:
     name: Windows x64 clang-cl 22 MSVC STL
     needs: changes
-    if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
+    if: |
+      (needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true') ||
+      needs.changes.outputs.desktop_pressure == 'true'
     runs-on: windows-2025-vs2026
     timeout-minutes: 180
     env:
@@ -1950,24 +1956,37 @@ jobs:
       - name: Bootstrap vcpkg
         run: ../vcpkg/bootstrap-vcpkg.bat -disableMetrics
       - name: Install every manifest feature for the Windows triplet
+        if: needs.changes.outputs.full_ci == 'true'
         run: |
           ../vcpkg/vcpkg install --triplet="$TRIPLET" \
             --overlay-triplets=cmake/triplets \
             --x-feature=desktop --x-feature=tests --x-no-default-features \
             --x-install-root=build/vcpkg-all --no-print-usage
       - name: Verify the dav1d Meson compiler
+        if: needs.changes.outputs.full_ci == 'true'
         run: grep -E "^c = .*clang-cl[.]exe" "../vcpkg/buildtrees/dav1d/meson-$TRIPLET-rel.log"
       - name: Configure debug
         run: cmake --preset windows-debug
+      - name: Build and test the desktop pressure reader
+        if: needs.changes.outputs.full_ci == 'false'
+        run: |
+          cmake --build --preset windows-debug --target desktop_pressure_reader_test
+          ctest --preset windows-debug -R '^desktop_pressure_reader_test\.' \
+            --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
       - name: Build debug
+        if: needs.changes.outputs.full_ci == 'true'
         run: cmake --build --preset windows-debug
       - name: Test debug
+        if: needs.changes.outputs.full_ci == 'true'
         run: ctest --preset windows-debug --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
       - name: Configure release
+        if: needs.changes.outputs.full_ci == 'true'
         run: cmake --preset windows-release
       - name: Build release
+        if: needs.changes.outputs.full_ci == 'true'
         run: cmake --build --preset windows-release
       - name: Test release
+        if: needs.changes.outputs.full_ci == 'true'
         run: ctest --preset windows-release --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
       - name: Summarize
         if: always()
