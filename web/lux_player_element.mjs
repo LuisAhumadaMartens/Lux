@@ -1932,7 +1932,7 @@ export class LuxPlayerElement extends HTMLElement {
     const rotateHint = element("div", { part: "rotate-hint", class: "rotate-hint", role: "status", hidden: "" });
     const topRegions = element("div", { class: "region-host", dir: "ltr" });
     const centreRegions = element("div", { class: "region-host", dir: "ltr" });
-    const root = element("div", { part: "root", class: "root", tabindex: "0", role: "group", "data-controls": "visible" }, [
+    const root = element("div", { id: "root", part: "root", class: "root", tabindex: "0", role: "group", "data-controls": "visible" }, [
       surface, captions, overlay, spinnerIcon, error, adBand, stats, rotateHint, topRegions, centreRegions, controls, menu,
       adContainer, politeLive, assertiveLive,
     ]);
@@ -1976,6 +1976,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#presentationController = new PresentationController({
       host: this,
       frame,
+      frameLabelledBy: root.id,
       video,
       canvas,
       setting: (key) => this.#setting(key),
