@@ -382,11 +382,7 @@ absl::StatusOr<std::string> ResolveUrl(const std::string& base,
     }
     return parsed->ToString();
   }
-  auto resolved = source::ResolveReference(base, reference);
-  if (!resolved.ok()) {
-    return resolved.status();
-  }
-  return resolved->ToString();
+  return manifest::ResolveSegmentReference(base, reference);
 }
 
 std::optional<std::int64_t> CmcdDuration(penumbra::TimeDelta duration) {
@@ -1418,7 +1414,8 @@ absl::Status SegmentFetcher::Impl::DeliverIndex(StreamKind kind, Stream& stream,
   if (!item.location.init_section.has_value() &&
       (*parsed)->InitSections().size() == 1) {
     const auto& init = (*parsed)->InitSections().front();
-    if (init.uri == item.url && init.byte_range.has_value() &&
+    const auto init_url = ResolveUrl(stream.selection.base_url, init.uri);
+    if (init_url.ok() && *init_url == item.url && init.byte_range.has_value() &&
         !init.key_index.has_value() &&
         std::in_range<std::int64_t>(item.bytes.size())) {
       const auto response_range = item.range.value_or(manifest::ByteRange{
@@ -2110,6 +2107,9 @@ absl::Status SegmentFetcher::Impl::QueueMedia(
   media.required_key_cache_key = media_target->cache_key;
   if (segment.key_index.has_value()) {
     media.key_reference = index.KeyReferences()[*segment.key_index];
+  }
+  if (segment.uri == manifest::kBaseUrlReference) {
+    media.segment.uri = *url;
   }
   media.url = *std::move(url);
   media.range = segment.byte_range;
