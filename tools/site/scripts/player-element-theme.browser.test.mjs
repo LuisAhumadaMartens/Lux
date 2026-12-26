@@ -15,10 +15,18 @@ const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_
 const skip = process.env.LUX_TEST_WASM_BINDINGS !== "1" && "needs the wasm-release module; set LUX_TEST_WASM_BINDINGS=1";
 
 const types = new Map([[".mjs", "text/javascript"], [".css", "text/css"], [".svg", "image/svg+xml"], [".wasm", "application/wasm"]]);
-const routes = [["/web/", resolve(repositoryRoot, "web")], ["/engine/", bindingsDirectory]];
+const routes = [
+  ["/web/", resolve(repositoryRoot, "web")],
+  ["/engine/", bindingsDirectory],
+  ["/scripts/", resolve(repositoryRoot, "tools/site/scripts")],
+];
 const designTokens = resolve(repositoryRoot, "antumbra/generated/design-tokens.css");
 const contentSecurityPolicy = "default-src 'self'; style-src 'self'; img-src 'self'; script-src 'self' 'wasm-unsafe-eval'";
 
+const fontFile = resolve(repositoryRoot, "antumbra/desktop_ui/fonts/Inter-Regular.ttf");
+const fontlessPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'";
+
+const CLASSIC = "cat.lux.theme.classic";
 const INLINE = "cat.lux.theme.inline";
 const EDGE = "cat.lux.theme.edge";
 
@@ -36,10 +44,12 @@ before(async () => {
   }
   server = createServer(async (request, response) => {
     const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
-    if (path === "/" || path === "/strict") {
+    if (path === "/" || path === "/strict" || path === "/fontless") {
       const headers = { "content-type": "text/html" };
       if (path === "/strict") {
         headers["content-security-policy"] = contentSecurityPolicy;
+      } else if (path === "/fontless") {
+        headers["content-security-policy"] = fontlessPolicy;
       }
       response.writeHead(200, headers).end(page("<link rel=\"icon\" href=\"/web/generated/icons/play.svg\">"));
       return;
@@ -82,7 +92,8 @@ after(async () => {
 });
 
 async function withPlayer(options, body) {
-  const { path = "/", settings = {}, context: contextOptions = {}, emulate = null, attributes = {} } = options;
+  const { path = "/", settings = {}, context: contextOptions = {}, emulate = null, attributes = {},
+    size = { width: 800, height: 450 }, playback = null, font = null, discreteFontTransition = true } = options;
   const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 1000, height: 700 }, ...contextOptions });
   try {
     const tab = await context.newPage();
@@ -92,6 +103,12 @@ async function withPlayer(options, body) {
     }
     const problems = [];
     tab.on("pageerror", (error) => problems.push(String(error)));
+    if (!discreteFontTransition) {
+      await tab.addInitScript(() => {
+        const supports = CSS.supports.bind(CSS);
+        CSS.supports = (...args) => args[0] === "transition-behavior" ? false : supports(...args);
+      });
+    }
     await tab.addInitScript(() => {
       globalThis.violations = [];
       document.addEventListener("securitypolicyviolation", (event) => {
@@ -99,28 +116,98 @@ async function withPlayer(options, body) {
       });
     });
     await tab.goto(`${origin}${path}`);
-    await tab.evaluate(async ({ values, hostAttributes }) => {
+    await tab.evaluate(async ({ values, hostAttributes, hostSize, shared, bundled }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
       const { default: create } = await import("/engine/lux_web_bindings.mjs");
       const module = await create();
       const element = document.querySelector("lux-player");
       element.style.display = "block";
-      element.style.width = "800px";
-      element.style.height = "450px";
+      element.style.width = `${hostSize.width}px`;
+      element.style.height = `${hostSize.height}px`;
       for (const [name, value] of Object.entries(hostAttributes)) {
         element.setAttribute(name, value);
       }
       defineLuxPlayer();
       const errors = [];
       element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
+      if (bundled !== null) {
+        const create = element.uiFactory;
+        element.uiFactory = (target, uiOptions) => {
+          const ui = create(target, uiOptions);
+          const read = ui.section.bind(ui);
+          ui.section = (name) => {
+            const section = read(name);
+            if (name === "theme_fonts") {
+              return { fonts: { ui: { family: "Bundled", faces: [{ data: bundled, style: "normal", weight: [400, 400] }] } } };
+            }
+            if (name !== "theme_tokens") {
+              return section;
+            }
+            const tokens = structuredClone(section);
+            tokens.tokens["typography.font_family.ui"].value = ["ui", "inherit", "system"];
+            return tokens;
+          };
+          return ui;
+        };
+      }
       const player = LuxPlayer.create(module, { video: element.videoElement });
       for (const [key, value] of Object.entries(values)) {
         player.setSetting(key, value);
       }
-      element.player = player;
+      if (shared === null) {
+        element.player = player;
+      } else {
+        const { LuxUi } = await import("/web/lux_ui.mjs");
+        const { FakeMediaPlayer } = await import("/scripts/fake-media-player.mjs");
+        const { FakeLuxUi, defaultSections } = await import("/scripts/fake-ui.mjs");
+        const microseconds = (seconds) => seconds * 1_000_000;
+        const sections = defaultSections({
+          layout: shared.layout, duration: microseconds(shared.duration), position: microseconds(shared.position),
+          fraction: shared.position / shared.duration, elapsed: shared.position, total: shared.duration,
+        });
+        const fixedNames = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
+        class SharedStateUi extends FakeLuxUi {
+          constructor(media, uiOptions) {
+            super(media, uiOptions, sections);
+            this.engineUi = LuxUi.create(player, uiOptions);
+            this.engineUi.addEventListener("frame", (event) => {
+              this.dispatchEvent(new CustomEvent("frame", { detail: event.detail }));
+            });
+          }
+
+          takeFrame() {
+            const fixed = super.takeFrame();
+            const themed = this.engineUi.takeFrame();
+            return { ...themed, changed: themed.changed | fixed.changed };
+          }
+
+          section(name) {
+            return fixedNames.includes(name) ? super.section(name) : this.engineUi.section(name);
+          }
+
+          reportContexts(contexts) {
+            this.engineUi.reportContexts(contexts);
+          }
+
+          reportGamut(gamut) {
+            this.engineUi.reportGamut(gamut);
+          }
+
+          dispose() {
+            this.engineUi.dispose();
+            super.dispose();
+          }
+        }
+        const media = new FakeMediaPlayer();
+        media.getSetting = (key) => player.getSetting(key);
+        media.duration = shared.duration;
+        media.currentTime = shared.position;
+        element.uiFactory = (source, uiOptions) => new SharedStateUi(source, uiOptions);
+        element.player = media;
+      }
       globalThis.fixture = { element, player, errors };
-    }, { values: settings, hostAttributes: attributes });
+    }, { values: settings, hostAttributes: attributes, hostSize: size, shared: playback, bundled: font });
     await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".region") !== null);
     await body(tab);
     assert.deepEqual(await tab.evaluate(() => globalThis.fixture.errors), []);
@@ -167,7 +254,7 @@ const layouts = [
     expected: {
       bottom: [
         ["progress*(seek_bar)"],
-        ["leading(play_pause mute volume)", "time", "spacer*", "chrome", "trailing(settings fullscreen)"],
+        ["leading(play_pause mute volume)", "time", "spacer*", "chrome", "trailing(settings pip fullscreen)"],
       ],
     },
   },
@@ -178,7 +265,7 @@ const layouts = [
       top: [["title"]],
       bottom: [
         ["progress*(seek_bar)"],
-        ["leading(play_pause)", "time", "spacer*", "chrome", "trailing(settings mute volume fullscreen)"],
+        ["leading(play_pause)", "time", "spacer*", "chrome", "trailing(settings mute volume pip fullscreen)"],
       ],
     },
   },
@@ -188,7 +275,7 @@ const layouts = [
     expected: {
       bottom: [
         ["leading(play_pause mute volume)", "time", "progress*(seek_bar)", "time time-secondary", "chrome",
-          "trailing(settings fullscreen)"],
+          "trailing(settings pip fullscreen)"],
       ],
     },
   },
@@ -196,7 +283,7 @@ const layouts = [
     name: "edge",
     settings: { "ui.theme.id": EDGE },
     expected: {
-      bottom: [["leading(play_pause mute volume)", "spacer*", "time time-secondary", "chrome", "trailing(settings fullscreen)"]],
+      bottom: [["leading(play_pause mute volume)", "spacer*", "time time-secondary", "chrome", "trailing(settings pip fullscreen)"]],
       edge: [["progress*(seek_bar)"]],
     },
   },
@@ -207,7 +294,7 @@ const layouts = [
     expected: {
       top: [["title", "spacer*", "top_trailing(settings volume)"]],
       centre: [["centre(play_pause)"]],
-      bottom: [["leading()", "spacer*", "time time-secondary", "chrome", "trailing(mute fullscreen)"]],
+      bottom: [["leading()", "spacer*", "time time-secondary", "chrome", "trailing(mute pip fullscreen)"]],
       edge: [["progress*(seek_bar)"]],
     },
   },
@@ -392,6 +479,405 @@ test("goes back to the built-in structure when the player is removed", { skip },
       };
     });
     assert.deepEqual(state, { regions: 0, bar: 1, accent: "" });
+  });
+});
+
+function fontState(tab) {
+  return tab.evaluate(async () => {
+    const element = globalThis.fixture.element;
+    await document.fonts.ready;
+    const shadow = element.shadowRoot;
+    const family = (selector) => getComputedStyle(shadow.querySelector(selector)).fontFamily;
+    return {
+      faces: [...document.fonts].filter((face) => face.family.includes("lux-theme-font-")).map((face) => face.status),
+      host: getComputedStyle(element).fontFamily,
+      time: family(".time"),
+      menu: family(".menu"),
+      captions: family(".captions"),
+      overlay: family(".overlay"),
+    };
+  });
+}
+
+async function timeFonts(tab) {
+  const session = await tab.context().newCDPSession(tab);
+  await session.send("DOM.enable");
+  await session.send("CSS.enable");
+  const { root } = await session.send("DOM.getDocument", { depth: -1, pierce: true });
+  const pending = [root];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    const attributes = node.attributes ?? [];
+    if (attributes[attributes.indexOf("part") + 1] === "time" && attributes.includes("part")) {
+      const { fonts } = await session.send("CSS.getPlatformFontsForNode", { nodeId: node.nodeId });
+      return fonts.map(({ isCustomFont }) => isCustomFont);
+    }
+    pending.push(...node.children ?? [], ...node.shadowRoots ?? []);
+  }
+  return [];
+}
+
+test("draws interface text in a bundled font under a policy with no font-src", { skip }, async () => {
+  const font = (await readFile(fontFile)).toString("base64");
+  await withPlayer({ path: "/fontless", font }, async (tab) => {
+    const state = await fontState(tab);
+    assert.deepEqual(state.faces, ["loaded"]);
+    assert.match(state.time, /^"?lux-theme-font-[0-9a-z]+-\d+-0"?, /);
+    assert.ok(state.time.endsWith(`, ${state.host}, system-ui`), state.time);
+    assert.equal(state.menu, state.time);
+    assert.equal(state.captions, state.host);
+    assert.equal(state.overlay, state.host);
+    assert.deepEqual(await timeFonts(tab), [true]);
+  });
+});
+
+test("falls back to the page font when the browser cannot read a bundled font", { skip }, async () => {
+  const font = Buffer.from("not a font").toString("base64");
+  await withPlayer({ path: "/fontless", font }, async (tab) => {
+    await tab.waitForFunction(() => ![...document.fonts].some((face) => face.family.includes("lux-theme-font-")));
+    assert.deepEqual(await timeFonts(tab), [false]);
+  });
+});
+
+test("follows the page font and releases its bundled font with the element", { skip }, async () => {
+  const font = (await readFile(fontFile)).toString("base64");
+  await withPlayer({ font }, async (tab) => {
+    await tab.evaluate(() => {
+      globalThis.fixture.element.style.fontFamily = "monospace";
+    });
+    await tab.waitForFunction(() => getComputedStyle(globalThis.fixture.element.shadowRoot.querySelector(".time"))
+      .fontFamily.endsWith(", monospace, system-ui"));
+    const counts = await tab.evaluate(() => {
+      const element = globalThis.fixture.element;
+      const count = () => [...document.fonts].filter((face) => face.family.includes("lux-theme-font-")).length;
+      const parent = element.parentNode;
+      const seen = [count()];
+      element.remove();
+      seen.push(count());
+      parent.append(element);
+      seen.push(count());
+      element.player = null;
+      seen.push(count());
+      return seen;
+    });
+    assert.deepEqual(counts, [1, 0, 1, 0]);
+  });
+});
+
+async function assertSameSizeFontChange(tab, changeAncestor = false) {
+  const ending = (family) => tab.waitForFunction((expectedFamily) => {
+    const element = globalThis.fixture.element;
+    const host = getComputedStyle(element).fontFamily;
+    const time = getComputedStyle(element.shadowRoot.querySelector(".time")).fontFamily;
+    return host.includes(expectedFamily) && time.endsWith(`, ${host}, system-ui`);
+  }, family);
+  const probeSize = (family) => tab.evaluate(({ value, ancestor }) => {
+    const element = globalThis.fixture.element;
+    const target = ancestor ? element.parentElement : element;
+    target.style.fontFamily = `serif, "${value}"`;
+    const box = element.shadowRoot.querySelector(".inherited-probe").getBoundingClientRect();
+    return [box.width, box.height];
+  }, { value: family, ancestor: changeAncestor });
+  const first = await probeSize("Lux Absent First");
+  await ending("Lux Absent First");
+  const second = await probeSize("Lux Absent Second");
+  assert.deepEqual(second, first);
+  await ending("Lux Absent Second");
+}
+
+test("follows a page font change that keeps the size of the probe", { skip }, async () => {
+  const font = (await readFile(fontFile)).toString("base64");
+  await withPlayer({ font }, assertSameSizeFontChange);
+});
+
+test("follows a same-size page font change without discrete transitions", { skip }, async () => {
+  const font = (await readFile(fontFile)).toString("base64");
+  await withPlayer({ font, discreteFontTransition: false }, async (tab) => {
+    await tab.evaluate(() => {
+      globalThis.fixture.element.shadowRoot.querySelector(".inherited-probe").style.transition = "none";
+    });
+    await assertSameSizeFontChange(tab, true);
+    await assertSameSizeFontChange(tab);
+  });
+});
+
+test("moves its bundled font into the document that adopts the element", { skip }, async () => {
+  const font = (await readFile(fontFile)).toString("base64");
+  await withPlayer({ font }, async (tab) => {
+    const seen = await tab.evaluate(async () => {
+      const element = globalThis.fixture.element;
+      const count = (target) => [...target.fonts].filter((face) => face.family.includes("lux-theme-font-")).length;
+      const counts = () => [count(document), count(frame.contentDocument)];
+      const family = () => element.ownerDocument.defaultView
+        .getComputedStyle(element.shadowRoot.querySelector(".time")).fontFamily;
+      const parent = element.parentNode;
+      const frame = document.createElement("iframe");
+      parent.append(frame);
+      const steps = [[...counts(), family()]];
+      frame.contentDocument.body.append(element);
+      await frame.contentDocument.fonts.ready;
+      steps.push([...counts(), family()]);
+      parent.append(element);
+      await document.fonts.ready;
+      steps.push([...counts(), family()]);
+      frame.remove();
+      return steps;
+    });
+    assert.deepEqual(seen.map(([outer, inner]) => [outer, inner]), [[1, 0], [0, 1], [1, 0]]);
+    const names = seen.map(([, , family]) => /^"?(lux-theme-font-[0-9a-z]+-\d+-0)"?, /.exec(family)?.[1]);
+    assert.equal(new Set(names).size, 3, JSON.stringify(seen));
+    assert.ok(!names.includes(undefined), JSON.stringify(seen));
+  });
+});
+
+test("leaves interface text alone for a theme with no bundled font", { skip }, async () => {
+  await withPlayer({}, async (tab) => {
+    const state = await fontState(tab);
+    assert.deepEqual(state.faces, []);
+    assert.equal(state.time, state.host);
+    assert.equal(state.menu, state.host);
+  });
+});
+
+const frames = [
+  {
+    name: "desktop", size: { width: 640, height: 360 }, density: "desktop", settings: {},
+    context: { viewport: { width: 640, height: 360 } },
+  },
+  {
+    name: "mobile", size: { width: 384, height: 216 }, density: "phone", settings: {},
+    context: { hasTouch: true, isMobile: true, viewport: { width: 384, height: 216 } },
+  },
+  {
+    name: "tv", size: { width: 960, height: 540 }, density: "tv", settings: { "ui.spatial_navigation": "on" },
+    context: { viewport: { width: 960, height: 540 } },
+  },
+];
+
+function inFrame(frame, theme, duration = 600) {
+  return {
+    settings: { "ui.theme.id": theme, ...frame.settings },
+    context: frame.context,
+    size: frame.size,
+    attributes: { "data-lux-density": frame.density },
+    playback: { layout: frame.name, duration, position: duration / 2 },
+  };
+}
+
+function geometry(tab) {
+  return tab.evaluate(async () => {
+    const settle = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await settle();
+    await settle();
+    const element = globalThis.fixture.element;
+    const shadow = element.shadowRoot;
+    const host = element.getBoundingClientRect();
+    const shown = [...shadow.querySelectorAll("button, input.volume, .time, .seekbar")]
+      .filter((node) => node.getClientRects().length > 0 && node.getBoundingClientRect().width > 0
+        && getComputedStyle(node).visibility !== "hidden")
+      .map((node) => ({ name: node.dataset.control ?? node.dataset.chrome ?? node.className, box: node.getBoundingClientRect() }));
+    const clipped = shown.filter(({ box }) => box.left < host.left - 0.5 || box.right > host.right + 0.5
+      || box.top < host.top - 0.5 || box.bottom > host.bottom + 0.5).map(({ name }) => name);
+    const overlaps = shown.flatMap((first, index) => shown.slice(index + 1)
+      .filter((second) => Math.min(first.box.right, second.box.right) - Math.max(first.box.left, second.box.left) > 0.5
+        && Math.min(first.box.bottom, second.box.bottom) - Math.max(first.box.top, second.box.top) > 0.5)
+      .map((second) => `${first.name}+${second.name}`));
+    const centre = (node) => {
+      const box = node.getBoundingClientRect();
+      return (box.top + box.bottom) / 2;
+    };
+    const seek = shadow.querySelector(".seekbar input");
+    const seekBox = seek.getBoundingClientRect();
+    const thumbCentre = (seekBox.top + Number.parseFloat(getComputedStyle(seek).paddingTop) + seekBox.bottom) / 2;
+    return {
+      clipped,
+      overlaps,
+      seekWidth: shadow.querySelector(".seekbar").getBoundingClientRect().width,
+      thumbOffset: Math.abs(thumbCentre - centre(shadow.querySelector(".seekbar .track"))),
+      thumbRoom: host.bottom - thumbCentre,
+    };
+  });
+}
+
+function drawnTheme(tab) {
+  return tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const tokens = shadow.adoptedStyleSheets[1].cssRules[0].style;
+    return {
+      tokens: [...tokens].sort().map((name) => [name, tokens.getPropertyValue(name)]),
+      regions: [...shadow.querySelectorAll(".region")].map((region) => [region.dataset.region, region.style.backgroundColor]),
+      decorations: [...shadow.querySelectorAll(".decoration")].map((node) => node.parentElement.dataset.region),
+      icons: [...shadow.querySelectorAll(".controls [data-control]:not([hidden]) [data-icon]")]
+        .map((node) => [node.dataset.icon, node.innerHTML.replaceAll(/lux-icon-\d+-/g, "")]),
+    };
+  });
+}
+
+for (const theme of [CLASSIC, INLINE, EDGE]) {
+  for (const frame of frames) {
+    test(`keeps every ${frame.name} control of ${theme} usable`, { skip }, async () => {
+      for (const duration of [600, 9000]) {
+        await withPlayer(inFrame(frame, theme, duration), async (tab) => {
+          const measured = await geometry(tab);
+          assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
+          assert.ok(measured.seekWidth >= 132, `the seek bar is ${measured.seekWidth}px wide`);
+          assert.ok(measured.thumbOffset <= 0.5, `the thumb is ${measured.thumbOffset}px off its track`);
+          assert.ok(measured.thumbRoom >= 8, `the thumb has ${measured.thumbRoom}px below its centre`);
+        });
+      }
+    });
+  }
+}
+
+test("folds the centre controls of a short player into the bottom row and restores them", { skip }, async () => {
+  const [, mobile] = frames;
+  await withPlayer(inFrame(mobile, EDGE), async (tab) => {
+    const place = () => tab.evaluate(async () => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const shadow = globalThis.fixture.element.shadowRoot;
+      const button = shadow.querySelector('[data-control="play_pause"]');
+      return { region: button.closest(".region").dataset.region, focused: shadow.activeElement === button };
+    });
+    const resize = (width, height) => tab.evaluate((size) => {
+      globalThis.fixture.element.style.width = `${size.width}px`;
+      globalThis.fixture.element.style.height = `${size.height}px`;
+    }, { width, height });
+    await tab.evaluate(() => globalThis.fixture.element.shadowRoot.querySelector('[data-control="play_pause"]').focus());
+    assert.deepEqual(await place(), { region: "bottom", focused: true });
+    await tab.setViewportSize({ width: 800, height: 450 });
+    await resize(800, 450);
+    assert.deepEqual(await place(), { region: "centre", focused: true });
+    await tab.setViewportSize({ width: 384, height: 216 });
+    await resize(384, 216);
+    assert.deepEqual(await place(), { region: "bottom", focused: true });
+    await tab.evaluate(() => {
+      const style = document.createElement("style");
+      style.textContent = '.region[data-region="bottom"] [data-control="play_pause"] { flex: 0 0 100%; }';
+      globalThis.fixture.element.shadowRoot.append(style);
+    });
+    const heights = [240, 256, 272, 288, 304, 320, 336, 352, 368, 384];
+    const growing = new Map();
+    for (const height of heights) {
+      await resize(384, height);
+      growing.set(height, await place());
+    }
+    assert.deepEqual(growing.get(heights.at(-1)), { region: "centre", focused: true });
+    for (const height of heights.toReversed()) {
+      await resize(384, height);
+      assert.deepEqual(await place(), growing.get(height), `at ${height}px`);
+    }
+  });
+});
+
+test("moves the progress bar to its own row when the other controls leave it no room", { skip }, async () => {
+  const [desktop] = frames;
+  const narrow = {
+    ...inFrame(desktop, INLINE),
+    size: { width: 480, height: 270 },
+    context: { viewport: { width: 480, height: 270 } },
+  };
+  await withPlayer(narrow, async (tab) => {
+    const measured = await geometry(tab);
+    assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
+    assert.equal(measured.seekWidth, 448);
+    const above = await tab.evaluate(() => {
+      const shadow = globalThis.fixture.element.shadowRoot;
+      return shadow.querySelector(".seekbar").getBoundingClientRect().bottom
+        <= shadow.querySelector('[data-control="play_pause"]').getBoundingClientRect().top;
+    });
+    assert.ok(above);
+  });
+});
+
+test("follows a live theme switch while idle without rebuilding the controls", { skip }, async () => {
+  const choose = (id, options = []) => ({ "ui.theme.id": id, "ui.theme.options": options });
+  const sequence = [
+    choose(CLASSIC), choose(INLINE), choose(EDGE), choose(CLASSIC), choose(EDGE), choose(INLINE), choose(CLASSIC),
+    choose(EDGE, ["accent=amber"]), choose(EDGE), choose(EDGE, ["accent=amber"]), choose(CLASSIC),
+  ];
+  const fresh = new Map();
+  for (const settings of sequence) {
+    const key = JSON.stringify(settings);
+    if (!fresh.has(key)) {
+      await withPlayer({ settings }, async (tab) => {
+        fresh.set(key, { layout: await layoutSnapshot(tab), drawn: await drawnTheme(tab) });
+      });
+    }
+  }
+  const newlyDrawn = (settings) => fresh.get(JSON.stringify(settings));
+  assert.notDeepEqual(newlyDrawn(choose(CLASSIC)).layout, newlyDrawn(choose(EDGE)).layout);
+  assert.notDeepEqual(newlyDrawn(choose(EDGE)).drawn.tokens, newlyDrawn(choose(EDGE, ["accent=amber"])).drawn.tokens);
+  await withPlayer({ settings: sequence[0] }, async (tab) => {
+    await tab.evaluate(() => {
+      const { element, player } = globalThis.fixture;
+      globalThis.kept = { ui: player.ui, play: element.shadowRoot.querySelector('[data-control="play_pause"]') };
+    });
+    for (const settings of sequence.slice(1)) {
+      await tab.evaluate((values) => {
+        for (const [key, value] of Object.entries(values)) {
+          globalThis.fixture.player.setSetting(key, value);
+        }
+      }, settings);
+      await tab.evaluate(() => new Promise((settled) => requestAnimationFrame(
+        () => requestAnimationFrame(() => settled()))));
+      assert.deepEqual({ layout: await layoutSnapshot(tab), drawn: await drawnTheme(tab) }, newlyDrawn(settings),
+        JSON.stringify(settings));
+    }
+    assert.deepEqual(await tab.evaluate(() => {
+      const { element, player } = globalThis.fixture;
+      return {
+        ui: player.ui === globalThis.kept.ui,
+        play: element.shadowRoot.querySelector('[data-control="play_pause"]') === globalThis.kept.play,
+      };
+    }), { ui: true, play: true });
+  });
+});
+
+test("applies 400 theme properties within the switch budget", { skip }, async (t) => {
+  const budget = process.env.LUX_THEME_SWITCH_STRICT === "1" ? 1 : 8;
+  await withPlayer({}, async (tab) => {
+    const measured = await tab.evaluate(async () => {
+      const { element, player } = globalThis.fixture;
+      const { LuxUiThemeSection } = await import("/web/lux_ui.mjs");
+      const shadow = element.shadowRoot;
+      const names = Array.from({ length: 400 }, (_, index) => `budget.colour_${index}`);
+      const themes = [0, 1].map((variant) => ({
+        tokens: Object.fromEntries(names.map((name, index) => [name, {
+          type: "color",
+          value: { space: "srgb", red: (index % 100) / 100, green: variant, blue: 0.5, alpha: 1 },
+        }])),
+      }));
+      const probes = Array.from({ length: 200 }, (_, index) => {
+        const probe = document.createElement("span");
+        probe.style.color = `var(--lux-budget-colour_${index})`;
+        shadow.append(probe);
+        return probe;
+      });
+      const ui = player.ui;
+      const section = ui.section.bind(ui);
+      let variant = 0;
+      ui.section = (name) => (name === "theme_tokens" ? themes[variant] : section(name));
+      const frame = { changed: 1 << LuxUiThemeSection.THEME_TOKENS };
+      const apply = () => {
+        variant = 1 - variant;
+        ui.dispatchEvent(new CustomEvent("frame", { detail: frame }));
+        return probes.map((probe) => getComputedStyle(probe).color);
+      };
+      apply();
+      const switches = 50;
+      const startedAt = performance.now();
+      for (let index = 0; index < switches; index += 1) {
+        apply();
+      }
+      const milliseconds = (performance.now() - startedAt) / switches;
+      const colours = [apply()[1], apply()[1]];
+      ui.section = section;
+      return { milliseconds, colours };
+    });
+    assert.notEqual(measured.colours[0], measured.colours[1]);
+    t.diagnostic(`${measured.milliseconds.toFixed(3)} ms a switch of 400 properties and 200 elements`);
+    assert.ok(measured.milliseconds <= budget, `${measured.milliseconds} ms is over ${budget} ms`);
   });
 });
 

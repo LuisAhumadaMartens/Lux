@@ -4,8 +4,8 @@
 IMA requests the ad tag, plays the ads in its own element, fires its own tracking beacons and reports back with events.
 `LuxImaAds` wraps that SDK, keeps the content playhead and the break hand-over in step with it, and turns IMA's events
 into the vocabulary of Umbra's `ProviderLifecycle` ([ADR-0043](../adr/0043-normalise-ads-in-one-ad-manager-with-capability-negotiating-providers.md)).
-This module is part of [#173](https://github.com/LuisAhumadaMartens/lux/issues/173) and
-[#174](https://github.com/LuisAhumadaMartens/lux/issues/174). `attachImaAds` creates the provider for a player once the
+This module is part of [#173](https://github.com/LuisAhumadaMartens/Lux/issues/173) and
+[#174](https://github.com/LuisAhumadaMartens/Lux/issues/174). `attachImaAds` creates the provider for a player once the
 engine has committed to MSE, and `bridgeImaAds` keeps the player's client-side break model in step with it.
 
 ## Attaching to a player
@@ -40,6 +40,13 @@ The session never loads the SDK until the engine has committed to an output:
 forwards every provider event listed under [Events](#events), and the same `aderror` for a load or request failure,
 once. A new source (`emptied`) destroys the provider and starts the session again. `destroy()` removes every listener
 and the provider.
+
+The session keeps the SDK's `AdsLoader` and display container from one source to the next, and destroys them in
+`destroy()`. A change to the locale, identifier, VPAID mode, redirect limit or custom playback setting replaces both.
+The IMA SDK adds `mousedown`, `mousemove`, `touchmove`, `keydown` and `scroll` listeners to the page for each
+`AdsLoader` and does not remove them when the loader is destroyed. Attach one session for each player and change the
+player's source, rather than attaching a new session for each item. The SDK also adds one `message` listener for each
+ad request, which destroying the session releases.
 
 ### Ad mode in the player
 
@@ -324,6 +331,10 @@ The [Web ad matrix workflow](../process.md#continuous-integration) runs
 The same file also checks the loader against the real SDK in the desktop profile: the settings above reach
 `google.ima.settings` and change on the next load, the Skip control follows the browser language and `ads.ima.locale`,
 a blocked or silent SDK gives one `aderror` and the content starts, and tearing a break down leaves no SDK frame.
+It follows `addEventListener` and `removeEventListener` in the page to check that destroying the session leaves no
+listener of the adapter anywhere and no listener of the SDK on the player, that further sources add no lasting SDK
+listener to the page, and that the ad answer for a replaced source is dropped. Handler properties such as `onmessage`
+and listeners inside the SDK's own frames are outside that check.
 
 It also compares each sample tag with a golden recording in `tools/site/scripts/ad-matrix-golden.json`, in every
 profile of the browser:
@@ -357,7 +368,7 @@ LUX_TEST_WASM_BINDINGS=1 LUX_BROWSER=chromium node --test scripts/ad-matrix.brow
 
 The iPhone profile is emulation, not evidence about an iPhone. With `ads.ima.custom_playback.enabled` on, IMA raises
 `Illegal constructor` inside its own script there and the content element keeps playing during the break, so that path
-has no passing evidence yet ([#174](https://github.com/LuisAhumadaMartens/lux/issues/174)).
+has no passing evidence yet ([#174](https://github.com/LuisAhumadaMartens/Lux/issues/174)).
 
 Chrome and Edge send a click to IMA's frame past an overlay that paints nothing, so for an invisible overlay the
 layering probe, not the click, is what fails the run.
@@ -377,7 +388,7 @@ the MSE source after IMA has used the content element matters only with `ads.ima
 not covered. The matrix samples hit tests and reads the access mode in Playwright builds, Chrome and Edge against
 fixture tags, and the run against Google's live sample tag only skips one pre-roll. The sample-tag clicks in mobile
 emulation and the check that the access mode reaches a live request URL need hosted browser runs against IMA itself
-([#175](https://github.com/LuisAhumadaMartens/lux/issues/175)).
+([#175](https://github.com/LuisAhumadaMartens/Lux/issues/175)).
 
 Both iPhone custom-playback modes need a physical device, because emulation has neither Safari's element behaviour nor
 its safe areas. Run this checklist for an iPhone in Safari with `ads.ima.custom_playback.enabled` off and then on:

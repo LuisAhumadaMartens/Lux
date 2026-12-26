@@ -99,6 +99,12 @@ CodecId CodecOf(AVCodecID id) {
       return CodecId::kFlac;
     case AV_CODEC_ID_MP3:
       return CodecId::kMp3;
+    case AV_CODEC_ID_VP8:
+      return CodecId::kVp8;
+    case AV_CODEC_ID_VORBIS:
+      return CodecId::kVorbis;
+    case AV_CODEC_ID_THEORA:
+      return CodecId::kTheora;
     default:
       return CodecId::kUnknown;
   }
@@ -260,6 +266,7 @@ void ApplySkipSamples(const AVPacket& packet, const StreamInfo& info,
 struct TrackState {
   StreamInfo info;
   std::deque<EncodedSample> queue;
+  bool dropped = false;
 };
 
 struct Work {
@@ -309,6 +316,7 @@ class Session final : public FallbackDemuxer {
       return absl::FailedPreconditionError("the track has an open grant");
     }
     grants_[track_id] = max_samples;
+    requested_.insert(track_id);
     wake_.notify_all();
     return absl::OkStatus();
   }
@@ -587,7 +595,7 @@ class Session final : public FallbackDemuxer {
 
   absl::Status Serve(const Work& work) {
     TrackState& track = tracks_.at(work.track_id);
-    while (track.queue.empty() && !end_of_file_) {
+    while (track.queue.empty() && !track.dropped && !end_of_file_) {
       if (interrupt_.load() || seek_flag_.load()) {
         return absl::OkStatus();
       }
@@ -647,6 +655,10 @@ class Session final : public FallbackDemuxer {
       av_packet_unref(packet_.get());
       return absl::OkStatus();
     }
+    if (found->second.dropped) {
+      av_packet_unref(packet_.get());
+      return absl::OkStatus();
+    }
     auto sample = MapPacket(*packet_, found->second);
     av_packet_unref(packet_.get());
     if (!sample.ok()) {
@@ -654,9 +666,21 @@ class Session final : public FallbackDemuxer {
     }
     found->second.queue.push_back(*std::move(sample));
     if (found->second.queue.size() > kMaxQueuedPackets) {
-      return absl::ResourceExhaustedError(
-          "the container interleaves its streams too far apart");
+      return DropIfNeverRequested(found->first, found->second);
     }
+    return absl::OkStatus();
+  }
+
+  absl::Status DropIfNeverRequested(uint32_t track_id, TrackState& track) {
+    {
+      const std::scoped_lock lock(mutex_);
+      if (requested_.contains(track_id)) {
+        return absl::ResourceExhaustedError(
+            "the container interleaves its streams too far apart");
+      }
+    }
+    track.dropped = true;
+    track.queue.clear();
     return absl::OkStatus();
   }
 
@@ -698,6 +722,7 @@ class Session final : public FallbackDemuxer {
   std::map<uint32_t, size_t> grants_;
   std::set<uint32_t> ended_;
   std::set<uint32_t> track_ids_;
+  std::set<uint32_t> requested_;
   std::optional<MediaTime> pending_seek_;
   bool opened_ = false;
   bool seekable_ = false;

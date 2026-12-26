@@ -52,13 +52,15 @@ thread per demuxer.
 - A stream with an encrypted packet or an encryption initialisation record fails the demuxer with `kUnimplemented`,
   so `EncryptionInfo` comes only from own parsers.
 - A codec that `CodecId` does not name, such as MPEG-4 Part 2, is reported with `CodecId::kUnknown`; Umbra drops such
-  a track, and #437 adds codec ids later.
-- Each track queues at most 1024 packets while another track is being served. A file that interleaves further apart
-  fails with `kResourceExhausted`.
+  a track, and #437 adds codec ids later. VP8, Vorbis and Theora have ids and are reported with them.
+- Each track queues at most 1024 packets while another track is being served. A track that was never granted a
+  delivery is then discarded, so a video track that Umbra dropped or a second audio track cannot stop playback, and
+  a later grant for a discarded track answers with the end of the stream. A
+  track that was granted one and falls further behind fails the demuxer with `kResourceExhausted`.
 
 `components.txt` enables the demuxers `mov`, `matroska`, `ogg`, `avi`, `flv`, `mpegts`, `flac`, `mp3`, `ac3`, `eac3`,
 `aac`, `ivf`, `h264` and `hevc`. `mov`, `matroska`, `mpegts` and `flv` cover the own-parser containers, so that the retry has a
-second parser. WAV is not enabled because the build has no PCM decoder.
+second parser. WAV is not enabled because the build has no PCM decoder, and the build has no ALAC decoder either.
 
 ## Selection and retry in Umbra
 
@@ -72,10 +74,22 @@ second parser. WAV is not enabled because the build has no PCM decoder.
 | `off` | The own parser. | None. |
 
 A rejection after the first sample never switches parsers. A retry is logged in the `demux` category at warning level
-with the container and the own parser's status, and `FallbackStats::retries` counts it. The hook belongs where the
-progressive demuxer registry of container probing (#76) reports that no own parser takes the source: it asks the
-policy with `ChooseFirst` and, after an own parser fails, `ChooseAfterOwnRejection`. Exposing the counter in the
-debug statistics extension of ADR-0020 is part of that wiring.
+with the container and the own parser's status, and `FallbackStats::retries` counts it.
+
+`umbra/player/source_router.cc` asks the policy:
+
+- A file that the type detector does not know goes to the slot when the slot's probe accepts it.
+- `ProgressiveSource` offers a rejection that arrives before `OnOpened` to the router, which opens the source again
+  and hands it to the slot.
+- In `prefer` mode, a rejection by the slot before `OnOpened` opens the source again with the own parser.
+
+`umbra/pipeline/fallback_source.cc` is the `SampleSource` over the slot. Its `FallbackByteSource` moves each read from
+the demuxer's worker to the control sequence, and closing the source cancels a blocked read so that `Stop` can finish.
+It plays the first audio track and the first video track whose codec has an id, and offers no track switching. When the
+container states no duration, the duration and the seekable range are announced once every track has ended.
+
+The source is built for desktop targets only. Web, Android, iOS and tvOS builds link a stub that creates no slot, so
+they behave as `off`.
 
 ## Tests
 
@@ -83,7 +97,10 @@ debug statistics extension of ADR-0020 is part of that wiring.
 |------|--------|
 | `penumbra_port_test` (`FallbackDemuxerContractTest`) | The fake port answers `kUnimplemented` to both calls and retains no recipient. |
 | `umbra_demux_unittests` (`FallbackPolicyTest`) | Every mode, a port without the slot, the retry rules, the log record and the counter, with the MP4 demuxer's rejection of a file that has no playable track. |
-| `ffmpeg_fallback_demuxer_test` | Probing, AVI, Ogg Opus, FLV and MP4 playback through the slot with partial reads, grants, seeks, a source that cannot seek, `Stop` with a blocked source, a source failure, an encrypted file, and an MP4 that the own parser rejects and the slot plays. |
+| `umbra_pipeline_unittests` (`FallbackSourceTest`) | Stream choice, grants, seek tickets, end of stream and late duration, errors before and after `OnOpened`, and reads and cancellation across threads, over a fake slot. Desktop builds only. |
+| `umbra_player_unittests` (`SourceRouterFallbackTest`) | Each mode, the single retry, both directions of rejection and an unknown file, over a fake slot. |
+| `lux_cli_headless_fallback_*` | `lux-cli` plays the Ogg Opus, Ogg Vorbis and VP8 AVI clips to the end. |
+| `ffmpeg_fallback_demuxer_test` | Probing, AVI, Ogg Opus, FLV and MP4 playback through the slot with partial reads, grants, seeks, codec ids, a track that is never granted, a source that cannot seek, `Stop` with a blocked source, a source failure, an encrypted file, and an MP4 that the own parser rejects and the slot plays. |
 | `ffmpeg_components_test` | The demuxer list of `components.txt` against the built libraries. |
 | `penumbra_fake_port_conformance_test` and `penumbra_desktop_conformance_test` (`FallbackDemuxerConformance`) | Both answers of the slot in the [port conformance kit](porting-guide.md): `kUnimplemented` without retained recipients on the fake port, and probing, opening, grants, ticket rules, end of stream, an unknown file and the `Stop` barrier on the desktop port with the AVI clip. |
 | `layering_include_test` and `layering_target_graph_test` fixtures | libavformat headers and libraries are rejected in Umbra and accepted in a port. |
@@ -93,6 +110,6 @@ few kilobytes each. Nothing in the tests uses the network or sleeps.
 
 ## Follow-ups
 
-- Umbra's `FallbackByteSource` over the data source, with the cancellation that lets `Stop` finish.
-- The hook in the progressive demuxer registry of #76, and the statistics counter.
+- Expose `FallbackStats` in the debug statistics extension of ADR-0020.
 - A libFuzzer target that drives the enabled demuxers through the bridge (ADR-0025).
+- Track switching for files with several audio or video tracks.

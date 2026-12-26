@@ -194,6 +194,12 @@ function createModule({ withUi = true } = {}) {
     this.HEAPU8[handled] = this.keys.has(name) ? 1 : 0;
     return 0;
   };
+  module._lux_ui_report_presentation_available = function (ui, presentation, available) {
+    if (!this.uis.has(ui)) return 2;
+    if (presentation < 1 || presentation > 2) return 1;
+    this.log.push({ presentation, available });
+    return 0;
+  };
   module._lux_ui_notify_presentation = function (ui, presentation) {
     if (!this.uis.has(ui)) return 2;
     if (presentation > 2) return 1;
@@ -433,13 +439,16 @@ test("the widest gamut is reported by name or number", () => {
   teardown(context);
 });
 
-test("the layout and progress sections are read by name or number", () => {
+test("the layout, progress and animation sections are read by name or number", () => {
   const sections = abiConstants("LUX_UI_SECTION_");
-  assert.deepEqual({ ...LuxUiViewSection }, { LAYOUT: sections.LAYOUT, PROGRESS: sections.PROGRESS });
+  assert.deepEqual({ ...LuxUiViewSection }, {
+    LAYOUT: sections.LAYOUT, PROGRESS: sections.PROGRESS, ANIMATION: sections.ANIMATION
+  });
   const context = setup();
   context.ui.takeFrame();
   assert.equal(context.ui.section("layout").name, "LAYOUT");
   assert.equal(context.ui.section(LuxUiViewSection.PROGRESS).name, "PROGRESS");
+  assert.equal(context.ui.section("animation").name, "ANIMATION");
   assert.deepEqual(
     Object.keys(LuxUiThemeSection).map((name) => name.toLowerCase()),
     ["theme_palette", "theme_tokens", "theme_icons", "theme_animations", "theme_surfaces", "theme_fonts"]);
@@ -655,6 +664,27 @@ test("a key dispatch also delivers effects", () => {
   teardown(context);
 });
 
+test("the host reports which presentation modes it can enter", () => {
+  const context = setup();
+  const { module, ui } = context;
+  ui.reportPresentationAvailable("PICTURE_IN_PICTURE", true);
+  ui.reportPresentationAvailable(LuxUiPresentation.FULLSCREEN, false);
+  assert.deepEqual(module.log, [{ presentation: 2, available: 1 }, { presentation: 1, available: 0 }]);
+  assert.throws(() => ui.reportPresentationAvailable("windowed", true), TypeError);
+  assert.throws(() => ui.reportPresentationAvailable("FULLSCREEN", 1), TypeError);
+  teardown(context);
+});
+
+test("a presentation availability report names a module built without it", () => {
+  const module = createModule();
+  delete module._lux_ui_report_presentation_available;
+  const player = LuxPlayer.create(module);
+  const ui = LuxUi.create(player, { requestFrame: null });
+  assert.throws(() => ui.reportPresentationAvailable("FULLSCREEN", true),
+    (error) => error instanceof LuxBindingError && error.status === 3);
+  teardown({ player, ui });
+});
+
 test("the platform's presentation changes are reported by name or number", () => {
   const context = setup();
   const { module, ui } = context;
@@ -722,7 +752,7 @@ test("the first frame marks all six sections and carries the machine clock", () 
   const context = setup();
   const frame = context.ui.takeFrame();
   assert.equal(frame.changed, 0b111111);
-  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2, 0, 0]);
+  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2, 0, 0, 3]);
   assert.equal(frame.now, 1000000);
   assert.ok(Object.isFrozen(frame));
   assert.equal(context.ui.takeFrame().changed, 0);

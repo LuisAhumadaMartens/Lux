@@ -426,7 +426,7 @@ Pose ThemeAnimator::Target(AnimationSlot slot, std::string_view target,
     const double position =
         TrackPosition(*playback->animation, track.stagger_ms, index,
                       playback->elapsed_us, playback->backwards);
-    Apply(pose, track, SampleTrack(track, position), playback->mirrored);
+    Apply(pose, track, Shown(SampleTrack(track, position)), playback->mirrored);
   }
   return pose;
 }
@@ -459,10 +459,23 @@ Pose ThemeAnimator::Track(std::int64_t now_us) const {
 }
 
 TrackValue ThemeAnimator::Value(const Playback& playback,
-                                const ResolvedTrack& track) {
-  return SampleTrack(track,
-                     TrackPosition(*playback.animation, track.stagger_ms, 0,
-                                   playback.elapsed_us, playback.backwards));
+                                const ResolvedTrack& track) const {
+  return Shown(SampleTrack(
+      track, TrackPosition(*playback.animation, track.stagger_ms, 0,
+                           playback.elapsed_us, playback.backwards)));
+}
+
+TrackValue ThemeAnimator::Shown(TrackValue value) const {
+  const umbra::theme::Rgba shown = umbra::theme::ToExtendedSrgb(
+      umbra::theme::Rgba{.red = value.colour.red,
+                         .green = value.colour.green,
+                         .blue = value.colour.blue,
+                         .alpha = value.colour.alpha},
+      theme_->palette);
+  value.colour =
+      Rgba{static_cast<float>(shown.red), static_cast<float>(shown.green),
+           static_cast<float>(shown.blue), static_cast<float>(shown.alpha)};
+  return value;
 }
 
 const umbra::theme::SvgIcon* ThemeAnimator::Source(

@@ -22,6 +22,8 @@ class WindowPresenter : public Presenter {
 
 [[nodiscard]] RefreshRate ReadWindowRefreshRate(SDL_Window* window);
 
+[[nodiscard]] OverlayGamut ReadWindowDisplayGamut(SDL_Window* window);
+
 [[nodiscard]] bool IsDisplayStateEvent(const SDL_Event& event);
 
 [[nodiscard]] bool IsWindowOnScreen(SDL_Window* window);

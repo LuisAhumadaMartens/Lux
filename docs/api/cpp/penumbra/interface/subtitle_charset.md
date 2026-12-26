@@ -1,5 +1,5 @@
 \file penumbra/interface/subtitle_charset.h
-Platform capability for converting legacy multibyte subtitle bytes to UTF-8. A port offers it through `Port::GetSubtitleCharsetConverter`, and the [port contract](https://github.com/LuisAhumadaMartens/lux/blob/main/docs/architecture/port-contract.md#subtitle-character-conversion) states the rules.
+Platform capability for converting legacy multibyte subtitle bytes to UTF-8. A port offers it through `Port::GetSubtitleCharsetConverter`, and the [port contract](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/port-contract.md#subtitle-character-conversion) states the rules.
 
 \enum penumbra::SubtitleCharset
 Multibyte encodings a converter decodes. Umbra decodes UTF-8, UTF-16 and the single-byte encodings itself.

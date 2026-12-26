@@ -41,6 +41,7 @@ ui.dispose();
 | `dispatchKey(event)` | Maps `KeyboardEvent.key` to the shared key names (`" "` becomes `Space`, Shift with Tab becomes `Shift+Tab`) and returns whether the map handled the key. An event with Control, Alt or Meta held is not passed on and returns `false`, so browser shortcuts keep working. A renderer calls `preventDefault()` when the result is `true`. |
 | `notifyPresentation(mode)` | Reports the mode the platform is in, by `LuxUiPresentation` name or value. A renderer calls it for every change, including one the user caused with Escape. |
 | `reportAdEvent(event)` | Reports one ad provider event: `type` is `adbreakstart`, `adstart`, `adprogress`, `adskippablestatechange`, `adpause`, `adresume`, `adbreakend` or `alladscompleted`, with `currentTime`, `skipOffset`, `podPosition`, `podSize`, `skippable`, `providerRendersUi` and `providerOwnsSkip`. A module built without `lux_ui_report_ad_event` throws status 3. |
+| `reportPresentationAvailable(mode, available)` | Reports whether the host can enter one presentation mode, by `LuxUiPresentation` name (`FULLSCREEN` or `PICTURE_IN_PICTURE`) or value. The `pip` control is shown only after a report of `true`, and the `fullscreen` control is hidden after a report of `false`. A module built without `lux_ui_report_presentation_available` throws status 3. |
 | `reportGamut(gamut)` | Reports the widest colour gamut that the display and the renderer show, by `LuxUiGamut` name (`SRGB`, `DISPLAY_P3` or `REC2020`) or value. A renderer calls it again when the display changes. A module built without `lux_ui_report_gamut` throws status 3. |
 
 Every one of them first lets the machine run, then drains the host effects, then schedules a frame.
@@ -64,8 +65,8 @@ calls `takeFrame()`, and when at least one section changed it raises one `frame`
 returned `{ changed, versions, now }`.
 
 - `changed` is the bit mask of `lux_ui_frame.changed_sections`. Bit `LuxUiSection.MODES` is set when the modes
-  section changed. The first frame sets the bits of the six view model sections, of the `layout` and `progress`
-  sections (`LuxUiViewSection`) and of the size section (`LuxUiSizeSection.SIZE`).
+  section changed. The first frame sets the bits of the six view model sections, of the `layout`, `progress` and
+  `animation` sections (`LuxUiViewSection`) and of the size section (`LuxUiSizeSection.SIZE`).
 - `versions` holds one version for each section number and `now` the machine clock at the take, in microseconds. The
   theme sections (`LuxUiThemeSection`) stay at version zero until a theme is attached. A binding built against fewer
   sections works unchanged: the C ABI writes only the versions that fit.
@@ -79,9 +80,9 @@ returned `{ changed, versions, now }`.
 `lux_ui_report_contexts`. A member that is left out takes its zero value: dark, standard, desktop, full and SDR.
 
 `section(name)` returns the parsed section of the last taken frame, for the six view model names, `layout`,
-`progress`, `size` and the theme section names, such as `theme_tokens`. The result is cached per version, so a section
-that did not change is not read or parsed again, and the same object comes back. Treat it as read-only. A read
-before the first `takeFrame` throws with status 1. `section("size")` reads the preferred aspect ratio of the
+`progress`, `animation`, `size` and the theme section names, such as `theme_tokens`. The result is cached per version,
+so a section that did not change is not read or parsed again, and the same object comes back. Treat it as read-only. A
+read before the first `takeFrame` throws with status 1. `section("size")` reads the preferred aspect ratio of the
 [size section](ui-projection.md#size-section).
 
 `now()` returns the machine's clock in microseconds without calling the module. The UI reads `lux_ui_get_time` once

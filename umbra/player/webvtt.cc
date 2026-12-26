@@ -10,6 +10,7 @@
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <memory>
 #include <ranges>
 #include <string>
@@ -1195,6 +1196,20 @@ WebVttResult ParseWvttCue(const WvttCueBox& cue, double start_time,
   return WebVttParser::Parse(document, options);
 }
 
+void KeyWvttCues(const WvttCueBox& box,
+                 std::map<uint64_t, uint32_t>* occurrences,
+                 std::vector<TextCue>* cues) {
+  const uint64_t contents =
+      StableHash(box.identifier + '\n' + box.settings + '\n' + box.payload);
+  for (TextCue& cue : *cues) {
+    const std::string fields = std::to_string(contents) + '\n' +
+                               std::to_string(cue.start_time) + '\n' +
+                               std::to_string(cue.end_time);
+    const uint32_t occurrence = (*occurrences)[StableHash(fields)]++;
+    cue.id = StableHash(fields + '\n' + std::to_string(occurrence));
+  }
+}
+
 std::string NormaliseBlockText(std::string_view bytes) {
   std::string text;
   text.reserve(bytes.size());
@@ -1230,7 +1245,8 @@ WebVttResult WebVttParser::ParseMatroskaBlock(std::string_view header,
   Impl& impl = *parser.impl_;
   if (block.size() >
           impl.options.max_cue_text_bytes + (2 * impl.options.max_line_bytes) ||
-      header.size() > impl.options.max_cue_text_bytes) {
+      header.size() > std::max(impl.options.max_cue_text_bytes,
+                               impl.options.max_line_bytes)) {
     result.warnings.push_back({0, "block exceeds configured limit"});
     return result;
   }
@@ -1286,6 +1302,7 @@ WebVttResult WebVttParser::ParseWvttSample(std::string_view bytes,
     return result;
   }
   bool empty_sample = false;
+  std::map<uint64_t, uint32_t> occurrences;
   size_t offset = 0;
   while (offset < bytes.size()) {
     if (bytes.size() - offset < 8) {
@@ -1308,7 +1325,9 @@ WebVttResult WebVttParser::ParseWvttSample(std::string_view bytes,
       if (!ParseCueBox(body, &cue)) {
         result.warnings.push_back({0, "invalid child box in vttc"});
       } else if (cue.has_payload) {
-        MergeParsed(ParseWvttCue(cue, start_time, end_time, options), &result);
+        WebVttResult parsed = ParseWvttCue(cue, start_time, end_time, options);
+        KeyWvttCues(cue, &occurrences, &parsed.cues);
+        MergeParsed(std::move(parsed), &result);
       }
     }
     offset += size;

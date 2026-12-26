@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { extname, resolve } from "node:path";
+import { extname, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { contrastRatio } from "../playground/theme.mjs";
 import { decodePng } from "./png-pixels.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
@@ -28,6 +29,8 @@ const routes = [
   ["/fake.mjs", "tools/site/scripts/fake-media-player.mjs"],
   ["/fake-ui.mjs", "tools/site/scripts/fake-ui.mjs"],
   ["/tokens.css", "antumbra/generated/design-tokens.css"],
+  ["/site.css", "tools/site/public/site.css"],
+  ["/home.css", "tools/site/public/home.css"],
 ];
 
 function withoutTables(font, tags) {
@@ -71,9 +74,10 @@ before(async () => {
   server = createServer(async (request, response) => {
     const path = request.url.split("?")[0];
     for (const [prefix, target] of routes) {
-      if (path === prefix || (prefix.endsWith("/") && path.startsWith(prefix))) {
-        const file = resolve(repositoryRoot, target + (prefix.endsWith("/") ? path.slice(prefix.length) : ""));
-        if (file.startsWith(resolve(repositoryRoot, "web")) || file.startsWith(resolve(repositoryRoot, "antumbra")) || file.startsWith(resolve(repositoryRoot, "tools/site/scripts"))) {
+      const directory = prefix.endsWith("/");
+      if (path === prefix || (directory && path.startsWith(prefix))) {
+        const file = resolve(repositoryRoot, target + (directory ? path.slice(prefix.length) : ""));
+        if (!directory || file.startsWith(resolve(repositoryRoot, target) + sep)) {
           try {
             response.writeHead(200, { "content-type": types.get(extname(file)) ?? "application/octet-stream" }).end(await readFile(file));
             return;
@@ -543,7 +547,7 @@ test("controls come from the controls section and follow its state", async () =>
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const names = () => page.evaluate(() => [...globalThis.fixture.element.shadowRoot.querySelectorAll(".leading > *, .trailing > *")]
       .filter((node) => !node.hidden).map((node) => node.getAttribute("data-control")));
-    assert.deepEqual(await names(), ["play_pause", "mute", "volume", "settings", "fullscreen"]);
+    assert.deepEqual(await names(), ["play_pause", "mute", "volume", "settings", "pip", "fullscreen"]);
     assert.equal(await page.locator("lux-player [part~=settings-button]").getAttribute("aria-haspopup"), "menu");
     assert.equal(await page.locator("lux-player [part~=settings-button]").getAttribute("aria-expanded"), "false");
     assert.equal(await page.getByRole("button", { name: "Mute" }).getAttribute("aria-pressed"), "false");
@@ -581,6 +585,25 @@ test("a custom control is shown with its label and activates through ACTIVATE_CU
     assert.equal(await share.isVisible(), true);
     await share.click();
     assert.deepEqual(await intents(page), [["ACTIVATE_CUSTOM", { argument: 64 }]]);
+  });
+});
+
+test("the element registers a video effect and says why it refuses one", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    assert.deepEqual(await fixture(page, ({ element }) => {
+      const fragment = "#version 300 es\nprecision highp float;\nout vec4 colour;\nvoid main() { colour = vec4(1.0); }";
+      const effect = { name: "cat.lux.effect.glow", fragment, parameters: [{ name: "strength", value: 0.5 }] };
+      return [
+        element.registerVideoEffect(effect),
+        element.registerVideoEffect({ ...effect, blur: true }),
+        element.registerVideoEffect({ ...effect, name: "glow" }),
+        element.registerVideoEffect({ ...effect, parameters: [{ name: "strength" }, { name: "strength" }] }),
+        element.registerVideoEffect({ ...effect, passes: 2 }),
+        element.registerVideoEffect({ ...effect, fragment: "" }),
+        element.registerVideoEffect(null),
+      ];
+    }), ["registered", "registered", "invalid_name", "invalid_parameters", "unsupported_passes", "missing_shader",
+      "invalid_name"]);
   });
 });
 
@@ -1386,6 +1409,41 @@ test("the statistics overlay lists engine statistics and integrator extras", asy
   });
 });
 
+test("loading and buffering are spoken the same with reduced motion", async () => {
+  await withPlayer({ reducedMotion: "no-preference" }, { settings: defaults, state: playing }, async (page) => {
+    await fixture(page, ({ ui }) => {
+      ui.reportContexts = (contexts) => ui.calls.push(["contexts", contexts.motion]);
+    });
+    const listen = async (first) => {
+      await fixture(page, ({ element }) => {
+        for (const region of element.shadowRoot.querySelectorAll("[aria-live]")) region.textContent = "";
+      });
+      const heard = [];
+      const steps = [["loading", true], ["playing", false], ["buffering", true], ["playing", false]];
+      for (const [index, [phase, spinner]] of steps.entries()) {
+        const queue = index === 1 ? [{ sequence: first, key: "announce.play", args: {}, politeness: "polite" }] : [];
+        await update(page, { modes: { phase, spinner }, announcements: { queue } });
+        const indicator = page.locator("lux-player [part=spinner]");
+        heard.push({
+          tree: await page.locator("lux-player").ariaSnapshot(),
+          indicated: await indicator.isVisible(),
+          busy: await indicator.getAttribute("aria-busy"),
+          polite: await text(page, "[aria-live=polite]"),
+          assertive: await text(page, "[aria-live=assertive]"),
+        });
+      }
+      return heard;
+    };
+    const full = await listen(1);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "contexts" && call[1] === "reduced"));
+    const reduced = await listen(2);
+    assert.deepEqual(full.map((step) => [step.indicated, step.busy]), [[true, "true"], [false, "false"], [true, "true"], [false, "false"]]);
+    assert.equal(full[1].polite, "Playing");
+    assert.deepEqual(reduced, full);
+  });
+});
+
 test("the spinner and the error panel come from the modes section", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const spinner = page.locator("lux-player [part=spinner]");
@@ -1408,10 +1466,80 @@ test("the spinner and the error panel come from the modes section", async () => 
   });
 });
 
+for (const viewport of [{ width: 402, height: 874 }, { width: 1280, height: 800 }]) {
+  for (const theme of ["default", "site dark", "site light"]) {
+    test(`the error panel is readable at ${viewport.width}px with the ${theme} theme`, async () => {
+      const colorScheme = theme === "site dark" ? "dark" : "light";
+      await withPlayer({ viewport, colorScheme }, { settings: defaults, state: playing }, async (page) => {
+        if (theme !== "default") {
+          await page.addStyleTag({ url: `${origin}/site.css` });
+          await page.addStyleTag({ url: `${origin}/home.css` });
+          await fixture(page, ({ element }, light) => {
+            document.documentElement.classList.toggle("light", light);
+            document.body.classList.add("home");
+            const stage = document.createElement("section");
+            stage.className = "stage wrap";
+            const frame = document.createElement("div");
+            frame.className = "frame";
+            const screen = document.createElement("div");
+            screen.className = "screen";
+            frame.append(screen);
+            stage.append(frame);
+            document.body.append(stage);
+            element.id = "player";
+            element.removeAttribute("style");
+            screen.append(element);
+          }, theme === "site light");
+        }
+        const controls = page.locator("lux-player [part=controls]");
+        const panel = page.getByRole("alert");
+        assert.equal(await controls.isVisible(), true);
+        await update(page, { modes: { phase: "error", error: { code: 4001, retryable: false } } });
+        assert.equal(await controls.isVisible(), false);
+        assert.match(await panel.innerText(), /Playback error\s+Decoder error 4001\./);
+        const { background, text } = await panel.evaluate((error) => {
+          const canvas = document.createElement("canvas");
+          const context = canvas.getContext("2d");
+          const rgba = (colour) => {
+            context.clearRect(0, 0, 1, 1);
+            context.fillStyle = colour;
+            context.fillRect(0, 0, 1, 1);
+            return Array.from(context.getImageData(0, 0, 1, 1).data, (value) => value / 255);
+          };
+          const bounds = error.getBoundingClientRect();
+          return {
+            background: rgba(getComputedStyle(error).backgroundColor),
+            text: [...error.children].map((node) => {
+              const box = node.getBoundingClientRect();
+              const topmost = error.getRootNode().elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+              const contained = box.left >= bounds.left && box.right <= bounds.right &&
+                box.top >= bounds.top && box.bottom <= bounds.bottom;
+              return { colour: rgba(getComputedStyle(node).color), contained, unoccluded: node.contains(topmost) };
+            }),
+          };
+        });
+        assert.equal(background[3], 1, "the video cannot affect the panel contrast");
+        assert.equal(text.length, 2);
+        for (const { colour, contained, unoccluded } of text) {
+          assert.equal(contained, true);
+          assert.equal(unoccluded, true);
+          const ratio = contrastRatio(colour, background.slice(0, 3));
+          assert.ok(ratio >= 4.5, `contrast ${ratio.toFixed(2)}:1 is below 4.5:1`);
+        }
+        await update(page, { modes: { phase: "paused", error: null } });
+        assert.equal(await panel.isVisible(), false);
+        assert.equal(await controls.isVisible(), true);
+      });
+    });
+  }
+}
+
 test("an engine fault shows the error panel and survives a stale modes section", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const panel = page.locator("lux-player [part=error]");
+    const controls = page.locator("lux-player [part=controls]");
     assert.equal(await panel.isVisible(), false);
+    assert.equal(await controls.isVisible(), true);
     await fixture(page, ({ player }) => {
       player.faulted = true;
       player.dispatchEvent(new CustomEvent("error", {
@@ -1419,8 +1547,10 @@ test("an engine fault shows the error panel and survives a stale modes section",
       }));
     });
     assert.match(await panel.innerText(), /Playback stopped\. Error 8003\./);
-    await update(page, { modes: { phase: "playing", spinner: true, error: null } });
+    assert.equal(await controls.isVisible(), false);
+    await update(page, { modes: { phase: "playing", chrome_visible: true, spinner: true, error: null } });
     assert.match(await panel.innerText(), /Playback stopped\. Error 8003\./);
+    assert.equal(await controls.isVisible(), false);
     assert.equal(await page.locator("lux-player [part=spinner]").isVisible(), false);
   });
 });
@@ -1500,6 +1630,119 @@ test("a click on the surface toggles playback with a fine pointer and the contro
     assert.deepEqual(await intents(page), [["TOGGLE_CONTROLS", {}]]);
     const box = await play.boundingBox();
     assert.ok(box.width >= 47.9 && box.height >= 47.9, JSON.stringify(box));
+  });
+});
+
+for (const [device, pointer, width, height, setting, input, expected] of [
+  ["phone", "coarse", 390, 844, ["phone"], "touch", -1],
+  ["tablet", "coarse", 820, 1180, ["tablet"], "touch", -1],
+  ["tablet with phone-only setting", "coarse", 820, 1180, ["phone"], "touch", null],
+  ["desktop", "fine", 1440, 900, ["desktop"], "mouse", -1],
+  ["TV", "none", 1920, 1080, ["tv"], "mouse", -1],
+  ["touchscreen laptop with default settings", "fine", 1440, 900, undefined, "touch", -1],
+  ["touchscreen laptop using its mouse", "fine", 1440, 900, undefined, "mouse", null],
+  ["phone with seeking disabled", "coarse", 390, 844, [], "touch", null],
+]) {
+  test(`surface double tap uses the configured device classes on a ${device}`, async () => {
+    await withPlayer({}, {
+      settings: { ...defaults, "ui.double_tap_seek.devices": setting },
+      state: playing,
+    }, async (page) => {
+      await page.evaluate(({ pointer, width, height }) => {
+        const matchMedia = window.matchMedia.bind(window);
+        window.matchMedia = (query) => {
+          if (query === "(pointer: coarse)") {
+            return { matches: pointer === "coarse" };
+          }
+          if (query === "(any-pointer: none)") {
+            return { matches: pointer === "none" };
+          }
+          return matchMedia(query);
+        };
+        Object.defineProperties(screen, { width: { value: width }, height: { value: height } });
+        const { element, player } = globalThis.fixture;
+        element.player = null;
+        element.player = player;
+      }, { pointer, width, height });
+      await page.evaluate((pointerType) => {
+        const surface = globalThis.fixture.element.shadowRoot.querySelector("[part=surface]");
+        const rect = surface.getBoundingClientRect();
+        for (const timeStamp of [100, 200]) {
+          const tap = new PointerEvent("click", {
+            bubbles: true, pointerType, detail: 1, clientX: rect.x + 16, clientY: rect.y + 16,
+          });
+          Object.defineProperty(tap, "timeStamp", { value: timeStamp });
+          surface.dispatchEvent(tap);
+        }
+      }, input);
+      assert.deepEqual((await intents(page)).filter(([kind]) => kind === "SEEK_STEPS"),
+        expected === null ? [] : [["SEEK_STEPS", { argument: expected }]]);
+    });
+  });
+}
+
+test("touchscreen double tap on the right seeks forward with real pointer events", async () => {
+  await withPlayer({ viewport: { width: 390, height: 844 }, hasTouch: true }, { settings: defaults, state: playing }, async (page) => {
+    const node = page.locator("lux-player [part=surface]");
+    await node.evaluate((surface) => {
+      globalThis.surfaceEvents = [];
+      for (const kind of ["pointerup", "touchend", "click"]) {
+        surface.addEventListener(kind, (event) => globalThis.surfaceEvents.push({
+          kind, pointerType: event.pointerType, detail: event.detail, time: event.timeStamp,
+        }));
+      }
+    });
+    const surface = await node.boundingBox();
+    await page.touchscreen.tap(surface.x + surface.width * 0.75, surface.y + 24);
+    await page.touchscreen.tap(surface.x + surface.width * 0.75, surface.y + 24);
+    assert.deepEqual(await intents(page), [["TOGGLE_CONTROLS", {}], ["SEEK_STEPS", { argument: 1 }]],
+      JSON.stringify(await page.evaluate(() => globalThis.surfaceEvents)));
+  });
+});
+
+for (const eventType of ["loadstart", "emptied"]) {
+  test(`surface seeking starts a new tap pair after ${eventType}`, async () => {
+    await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+      await fixture(page, ({ element, player }, type) => {
+        const surface = element.shadowRoot.querySelector("[part=surface]");
+        const rect = surface.getBoundingClientRect();
+        const tap = (timeStamp) => {
+          const event = new PointerEvent("click", {
+            bubbles: true, pointerType: "touch", detail: 1, clientX: rect.x + 16, clientY: rect.y + 16,
+          });
+          Object.defineProperty(event, "timeStamp", { value: timeStamp });
+          surface.dispatchEvent(event);
+        };
+        tap(100);
+        player.emit(type);
+        tap(200);
+        tap(250);
+      }, eventType);
+      assert.deepEqual(await intents(page), [
+        ["TOGGLE_CONTROLS", {}], ["TOGGLE_CONTROLS", {}], ["SEEK_STEPS", { argument: -1 }],
+      ]);
+    });
+  });
+}
+
+test("surface seeking drops a tap pair when a press is cancelled or settings change", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await page.locator("lux-player [part=surface]").evaluate((surface) => {
+      const rect = surface.getBoundingClientRect();
+      const tap = (timeStamp) => {
+        const event = new PointerEvent("click", {
+          bubbles: true, pointerType: "touch", detail: 1, clientX: rect.x + 16, clientY: rect.y + 16,
+        });
+        Object.defineProperty(event, "timeStamp", { value: timeStamp });
+        surface.dispatchEvent(event);
+      };
+      tap(100);
+      surface.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerType: "touch" }));
+      tap(200);
+      globalThis.fixture.player.settings["ui.double_tap_seek.devices"] = [];
+      tap(250);
+    });
+    assert.deepEqual(await intents(page), Array.from({ length: 3 }, () => ["TOGGLE_CONTROLS", {}]));
   });
 });
 
@@ -1758,6 +2001,9 @@ test("pseudo-fullscreen covers the viewport in the top layer, keeps the controls
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), true);
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").matches(":modal")), true);
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").getAttribute("role")), "dialog");
+    const label = await fixture(page, ({ element }) => element.shadowRoot.querySelector('[part="root"]').getAttribute("aria-label"));
+    assert.ok(label);
+    assert.equal(await page.getByRole("dialog", { name: label, exact: true }).count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "hidden");
     assert.deepEqual(await frameBox(page), { x: 0, y: 0, ...(await viewportSize(page)) });
     const resize = (await page.evaluate(() => globalThis.resizes))[0];
@@ -1773,6 +2019,7 @@ test("pseudo-fullscreen covers the viewport in the top layer, keeps the controls
     assert.equal((await page.evaluate(() => globalThis.resizes))[1].width, 640);
     assert.deepEqual(await reported(page), ["FULLSCREEN", "INLINE"]);
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").getAttribute("role")), "presentation");
+    assert.equal(await page.getByRole("dialog").count(), 0);
   });
 });
 
@@ -1785,6 +2032,23 @@ test("pseudo-fullscreen ends when the browser closes the dialog on its own", asy
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "INLINE"));
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), false);
     assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
+  });
+});
+
+test("a playback error keeps the exit control reachable in pseudo-fullscreen", async () => {
+  const config = { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing };
+  await withPlayer({ viewport: { width: 402, height: 874 } }, config, async (page) => {
+    await emitPresentation(page, 1, 1);
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".frame").open);
+    const error = { code: 4001, retryable: false };
+    await update(page, { modes: { phase: "error", error, presentation: "fullscreen", chrome_visible: true } });
+    assert.equal(await page.getByRole("alert").isVisible(), true);
+    await page.getByRole("button", { name: "Full screen" }).click();
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 6 }]]);
+    await emitPresentation(page, 0, 2);
+    await page.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector(".frame").open);
+    await update(page, { modes: { phase: "error", error, presentation: "inline", chrome_visible: true } });
+    await page.locator("lux-player [part=controls]").waitFor({ state: "hidden" });
   });
 });
 
@@ -2020,15 +2284,13 @@ test("the picture-in-picture button enters and leaves picture-in-picture on the 
     assert.equal(await button.getAttribute("aria-pressed"), "false");
     await clearCalls(page);
     await button.click();
-    assert.deepEqual(await intents(page), [["TOGGLE_PIP", {}]]);
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 10 }]]);
     await emitPresentation(page, 2, 1);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.pictureInPictureElement === globalThis.fixture.element.videoElement);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "PICTURE_IN_PICTURE"));
-    assert.equal(await button.getAttribute("aria-pressed"), "true");
     await emitPresentation(page, 0, 2);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.pictureInPictureElement === null);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.filter((call) => call[0] === "presentation").at(-1)[1] === "INLINE");
-    assert.equal(await button.getAttribute("aria-pressed"), "false");
   });
 });
 
@@ -2041,6 +2303,13 @@ test("picture-in-picture entered from fullscreen is reported once and a fullscre
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.pictureInPictureElement === null);
     await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
     assert.equal((await reported(page)).at(-1), "FULLSCREEN");
+  });
+});
+
+test("the picture-in-picture label an application sets replaces the catalogue one", async () => {
+  await withPlayer({}, { settings: defaults, state: playing, init: streamVideo }, async (page) => {
+    await fixture(page, ({ element }) => { element.labels = { pictureInPicture: "Float" }; });
+    assert.equal(await page.locator("lux-player [part~=pip-button]").getAttribute("aria-label"), "Float");
   });
 });
 

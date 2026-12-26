@@ -60,6 +60,9 @@ constexpr int32_t kMaxAudioOffsetMs = 10'000;
 constexpr int64_t kPollIntervalMilliseconds = 10;
 constexpr int64_t kRingSeconds = 6;
 constexpr int64_t kSinkSilenceMicros = 2'000'000;
+constexpr int64_t kMaxLeadInMicroseconds = 60'000'000;
+constexpr size_t kLeadInBlockFrames = 1024;
+constexpr int64_t kLeadInQueuesPerSecond = 2;
 constexpr int64_t kUnknownFrameDurationMicros = 100'000;
 
 int64_t MonotonicMicros() {
@@ -588,6 +591,10 @@ class PlayerCore final : public Player,
     MediaTime output_end = MediaTime::Unknown();
     MediaTime discard_before = MediaTime::Unknown();
     std::optional<DecodedVideoFrame> current_frame;
+    MediaTime first_presentation = MediaTime::Unknown();
+    bool lead_in_planned = false;
+    MediaTime lead_in_next = MediaTime::Unknown();
+    MediaTime lead_in_end = MediaTime::Unknown();
   };
 
   class DecoderReceiver final : public DecoderCallbacks {
@@ -623,7 +630,9 @@ class PlayerCore final : public Player,
                   const AudioSpan& span, size_t channels) const;
   void FlushStaging(Track& track) const;
   void FlushVideoStaging(Track& track) const;
-  static void FlushAudioStaging(Track& track);
+  void FlushAudioStaging(Track& track) const;
+  [[nodiscard]] bool PlanLeadIn(Track& track) const;
+  [[nodiscard]] bool FlushLeadIn(Track& track) const;
   [[nodiscard]] static bool HasStagedOutput(const Track& track);
   [[nodiscard]] StreamOutputLevel LevelFor(const Track& track, MediaTime now,
                                            bool audible) const;
@@ -670,6 +679,7 @@ class PlayerCore final : public Player,
   std::function<int64_t()> monotonic_micros_;
   ReferencePlayerOptions options_;
   double rate_ = 1.0;
+  MediaTime generation_position_ = MediaTime::Unknown();
   double volume_ = 1.0;
   bool stopped_ = false;
   std::optional<PresentationController> controller_;
@@ -810,7 +820,84 @@ void PlayerCore::FlushVideoStaging(Track& track) const {
   }
 }
 
-void PlayerCore::FlushAudioStaging(Track& track) {
+bool PlayerCore::PlanLeadIn(Track& track) const {
+  const auto video = std::ranges::find_if(tracks_, [](const Track& other) {
+    return other.frames != nullptr && other.decoder != nullptr;
+  });
+  if (video == tracks_.end()) {
+    return true;
+  }
+  MediaTime from = video->first_presentation;
+  if (!from.is_finite()) {
+    return video->drained;
+  }
+  if (generation_position_.is_finite()) {
+    from = std::max(from, generation_position_);
+  }
+  const MediaTime until = track.staged_audio.front().start;
+  if (!until.is_finite()) {
+    return true;
+  }
+  const int64_t gap_us = (until - from).InMicroseconds();
+  if (gap_us > AudioContinuity::kToleranceMicroseconds &&
+      gap_us <= kMaxLeadInMicroseconds) {
+    track.lead_in_next = from;
+    track.lead_in_end = until;
+  }
+  return true;
+}
+
+bool PlayerCore::FlushLeadIn(Track& track) const {
+  if (!track.lead_in_planned) {
+    if (!PlanLeadIn(track)) {
+      return false;
+    }
+    track.lead_in_planned = true;
+  }
+  const StagedAudio& first = track.staged_audio.front();
+  const int32_t sample_rate = track.audio->SampleRate();
+  const double microseconds_per_frame =
+      RateIsAudible() && sample_rate > 0
+          ? rate_ * 1'000'000.0 / static_cast<double>(sample_rate)
+          : first.microseconds_per_frame;
+  while (track.lead_in_next.is_finite() && microseconds_per_frame > 0.0) {
+    const double remaining = std::round(
+        static_cast<double>(
+            (track.lead_in_end - track.lead_in_next).InMicroseconds()) /
+        microseconds_per_frame);
+    if (!(remaining > 0.0)) {
+      break;
+    }
+    const size_t buffered = track.audio->BufferedFrames();
+    const size_t limit =
+        std::min(track.audio->CapacityFrames(),
+                 static_cast<size_t>(sample_rate / kLeadInQueuesPerSecond));
+    const size_t room = limit > buffered ? limit - buffered : 0;
+    const auto wanted = static_cast<size_t>(std::min(
+        remaining, static_cast<double>(std::min(room, kLeadInBlockFrames))));
+    if (wanted == 0) {
+      return false;
+    }
+    const std::vector<float> silence(wanted * first.channels, 0.0F);
+    const size_t accepted =
+        track.audio->Push(silence, track.lead_in_next, microseconds_per_frame,
+                          first.ticket, true);
+    if (accepted == 0) {
+      return false;
+    }
+    track.lead_in_next =
+        track.lead_in_next +
+        TimeDelta::FromMicroseconds(static_cast<int64_t>(std::llround(
+            static_cast<double>(accepted) * microseconds_per_frame)));
+  }
+  track.lead_in_next = MediaTime::Unknown();
+  return true;
+}
+
+void PlayerCore::FlushAudioStaging(Track& track) const {
+  if (track.staged_audio.empty() || !FlushLeadIn(track)) {
+    return;
+  }
   while (!track.staged_audio.empty()) {
     StagedAudio& block = track.staged_audio.front();
     const size_t frames = block.samples.size() / block.channels;
@@ -1159,6 +1246,9 @@ void PlayerCore::HandleVideoFrame(Track& track, DecodedVideoFrame frame) {
           ? frame.duration
           : TimeDelta::Zero();
   if (frame.presentation_time.is_finite()) {
+    if (!track.first_presentation.is_finite()) {
+      track.first_presentation = frame.presentation_time;
+    }
     const MediaTime end = frame.presentation_time + duration;
     if (!track.output_end.is_finite() || end > track.output_end) {
       track.output_end = end;
@@ -1678,6 +1768,7 @@ absl::Status PlayerCore::EndOfStream(SeekTicket ticket, uint32_t track_id) {
 void PlayerCore::ResetGeneration(SeekTicket ticket, MediaTime position,
                                  bool is_seek) {
   ticket_ = ticket;
+  generation_position_ = position;
   audio_engaged_ = false;
   audio_stalled_ = false;
   audio_start_held_ = false;
@@ -1707,6 +1798,10 @@ void PlayerCore::ResetGeneration(SeekTicket ticket, MediaTime position,
     track.discard_before =
         track.frames != nullptr ? position : MediaTime::Unknown();
     track.current_frame.reset();
+    track.first_presentation = MediaTime::Unknown();
+    track.lead_in_planned = false;
+    track.lead_in_next = MediaTime::Unknown();
+    track.lead_in_end = MediaTime::Unknown();
     if (track.frames != nullptr) {
       track.frames->Clear(is_seek ? position : MediaTime::Unknown());
     }

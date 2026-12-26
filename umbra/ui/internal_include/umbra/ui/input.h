@@ -104,8 +104,12 @@ struct KeyboardInput {
   Intent intent;
 };
 
-struct LoadStarted {};
-struct SourceCleared {};
+struct LoadStarted {
+  bool paused = true;
+};
+struct SourceCleared {
+  bool paused = true;
+};
 struct CanPlay {};
 struct PlaybackStarted {};
 struct PlaybackPaused {};
@@ -147,6 +151,10 @@ struct PlaybackFailed {
 struct PlayRejected {};
 struct PresentationChanged {
   PresentationMode mode = PresentationMode::kInline;
+};
+struct PresentationAvailabilityChanged {
+  PresentationMode mode = PresentationMode::kInline;
+  bool available = false;
 };
 struct AdBreakStarted {
   AdInputOwner owner = AdInputOwner::kUi;
@@ -198,7 +206,8 @@ using EngineEvent = std::variant<
     AdPlaybackPaused, AdPlaybackResumed, AdBufferingStarted, AdBufferingEnded,
     AdCountdownChanged, AdSkipAvailable, AdBreakEnded, LiveEdgeChanged,
     AdMarkersChanged, PictureChanged, CaptionsChanged, FrameLate,
-    AnimationEnvironmentChanged, SystemMotionChanged>;
+    AnimationEnvironmentChanged, SystemMotionChanged,
+    PresentationAvailabilityChanged>;
 
 struct RegisterControl {
   std::string name;

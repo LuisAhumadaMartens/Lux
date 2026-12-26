@@ -8,8 +8,10 @@
 
 _Static_assert(LUX_UI_VIEW_MODEL_SECTION_COUNT == LUX_UI_SECTION_MODES + 1,
                "one slot per view model section");
-_Static_assert(LUX_UI_SECTION_COUNT == LUX_UI_SECTION_THEME_FONTS + 1,
+_Static_assert(LUX_UI_SECTION_COUNT == LUX_UI_SECTION_ANIMATION + 1,
                "one slot per section");
+_Static_assert(LUX_UI_SECTION_ANIMATION == LUX_UI_SECTION_THEME_FONTS + 1,
+               "the animation section follows the theme fonts section");
 _Static_assert(LUX_UI_SECTION_SIZE == LUX_UI_SECTION_PROGRESS + 1,
                "the size section follows the progress section");
 _Static_assert(sizeof(lux_ui_intent) == 24, "intent layout");
@@ -174,6 +176,14 @@ int RunCUiConsumer(lux_handle player) {
   ad_event.type = LUX_UI_AD_EVENT_BREAK_END;
   if (lux_ui_report_ad_event(ui, &ad_event) != LUX_STATUS_OK) {
     return 24;
+  }
+  if (lux_ui_report_presentation_available(
+          ui, LUX_UI_PRESENTATION_PICTURE_IN_PICTURE, 1) != LUX_STATUS_OK ||
+      lux_ui_report_presentation_available(ui, LUX_UI_PRESENTATION_FULLSCREEN,
+                                           0) != LUX_STATUS_OK ||
+      lux_ui_report_presentation_available(ui, LUX_UI_PRESENTATION_INLINE, 1) !=
+          LUX_STATUS_INVALID_ARGUMENT) {
+    return 26;
   }
   if (lux_ui_report_gamut(ui, LUX_UI_GAMUT_DISPLAY_P3) != LUX_STATUS_OK ||
       lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020 + 1) !=

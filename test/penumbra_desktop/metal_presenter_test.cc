@@ -15,7 +15,9 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "gpu_test_environment.h"
+#include "overlay_quads.h"
 #include "penumbra/desktop/video/color_conversion.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/plane_layout.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/video_geometry.h"
@@ -27,6 +29,7 @@ namespace penumbra::desktop {
 namespace {
 
 using testing::MakeColourBarFrame;
+using testing::OverlayQuads;
 using testing::TestFrame;
 
 constexpr int kSolidTolerance = 3;
@@ -221,6 +224,109 @@ TEST(MetalPresenterTest, ShowsBlackBeforeAnyFrame) {
     EXPECT_EQ(image->pixels.at(index + 3), 255);
   }
   EXPECT_EQ(presenter->VideoRect(), testing::Rect(0, 0, 0, 0));
+}
+
+constexpr std::array<double, 3> kDisplayP3Red = {1.0931, -0.2266, -0.1504};
+constexpr double kExtendedTolerance = 2.0 / 510.0;
+constexpr uint16_t kMidGreyLuma = 128;
+
+std::unique_ptr<MetalPresenter> CreateExtendedMetal(OverlayGamut display) {
+  MetalPresenterOptions options;
+  options.offscreen_logical_size = testing::Size(128, 32);
+  options.offscreen_display_gamut = display;
+  absl::StatusOr<std::unique_ptr<MetalPresenter>> presenter =
+      MetalPresenter::Create(options);
+  return presenter.ok() ? *std::move(presenter) : nullptr;
+}
+
+std::array<float, 3> ExtendedAt(const ExtendedRgbaImage& image, int32_t x,
+                                int32_t y) {
+  const size_t offset =
+      ((static_cast<size_t>(y) * static_cast<size_t>(image.size.width)) +
+       static_cast<size_t>(x)) *
+      4;
+  return {image.pixels.at(offset), image.pixels.at(offset + 1),
+          image.pixels.at(offset + 2)};
+}
+
+TEST(MetalPresenterTest, AnEightBitTargetOffersOnlySrgbToTheOverlay) {
+  auto presenter = CreateMetal(testing::Size(128, 32));
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "No Metal device";
+  }
+  auto overlay = std::make_shared<OverlayQuads>();
+  presenter->SetOverlaySource(overlay);
+  const TestFrame frame =
+      MakeSolidFrame(PixelFormat::kI420, 128, 32, kMidGreyLuma);
+  const RgbaImage image = Show(*presenter, frame.Frame());
+  EXPECT_EQ(overlay->last_target.gamut, OverlayGamut::kSrgb);
+  EXPECT_EQ(presenter->Capabilities().overlay_gamut, OverlayGamut::kSrgb);
+  EXPECT_NEAR(PixelAt(image, 32, 16).green, 255, kSolidTolerance);
+  EXPECT_EQ(presenter->ReadbackExtendedTarget().status().code(),
+            absl::StatusCode::kFailedPrecondition);
+}
+
+TEST(MetalPresenterTest, AnExtendedTargetKeepsOverlayColoursOutsideSrgb) {
+  auto presenter = CreateExtendedMetal(OverlayGamut::kDisplayP3);
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "No extended-range Metal target";
+  }
+  auto overlay = std::make_shared<OverlayQuads>(1.0F, false, kDisplayP3Red);
+  presenter->SetOverlaySource(overlay);
+  const TestFrame frame =
+      MakeSolidFrame(PixelFormat::kI420, 128, 32, kMidGreyLuma);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  EXPECT_EQ(overlay->last_target.gamut, OverlayGamut::kDisplayP3);
+  EXPECT_EQ(presenter->Capabilities().overlay_gamut, OverlayGamut::kDisplayP3);
+  EXPECT_EQ(presenter->ReadbackTarget().status().code(),
+            absl::StatusCode::kFailedPrecondition);
+  const absl::StatusOr<ExtendedRgbaImage> image =
+      presenter->ReadbackExtendedTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  const std::array<float, 3> wide = ExtendedAt(*image, 32, 16);
+  const std::array<float, 3> grey = ExtendedAt(*image, 96, 16);
+  for (size_t channel = 0; channel < 3; ++channel) {
+    EXPECT_NEAR(wide.at(channel), kDisplayP3Red.at(channel), kExtendedTolerance)
+        << "channel " << channel;
+    EXPECT_NEAR(grey.at(channel), 0.5, kExtendedTolerance)
+        << "channel " << channel;
+  }
+}
+
+TEST(MetalPresenterTest, AnExtendedTargetBlendsWideColoursOverTheVideo) {
+  constexpr float kAlpha = 0.5F;
+  auto presenter = CreateExtendedMetal(OverlayGamut::kDisplayP3);
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "No extended-range Metal target";
+  }
+  presenter->SetOverlaySource(
+      std::make_shared<OverlayQuads>(kAlpha, false, kDisplayP3Red));
+  const TestFrame frame =
+      MakeSolidFrame(PixelFormat::kI420, 128, 32, kMidGreyLuma);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  ASSERT_TRUE(presenter->Present(request).ok());
+  const absl::StatusOr<ExtendedRgbaImage> image =
+      presenter->ReadbackExtendedTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  const double video = static_cast<double>(kMidGreyLuma) / 255.0;
+  const std::array<float, 3> blended = ExtendedAt(*image, 32, 16);
+  for (size_t channel = 0; channel < 3; ++channel) {
+    EXPECT_NEAR(blended.at(channel),
+                (kAlpha * kDisplayP3Red.at(channel)) + ((1.0 - kAlpha) * video),
+                2.0 * kExtendedTolerance)
+        << "channel " << channel;
+  }
+}
+
+TEST(MetalPresenterTest, AnExtendedTargetStopsAtDisplayP3) {
+  auto presenter = CreateExtendedMetal(OverlayGamut::kRec2020);
+  if (presenter == nullptr) {
+    GTEST_SKIP() << "No extended-range Metal target";
+  }
+  EXPECT_EQ(presenter->Capabilities().overlay_gamut, OverlayGamut::kDisplayP3);
 }
 
 class PaddingTest : public ::testing::TestWithParam<PixelFormat> {};

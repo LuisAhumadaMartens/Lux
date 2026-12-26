@@ -4,7 +4,7 @@ Esta guía te muestra cómo pasar de una copia local del repositorio a una pági
 
 ## Compila el motor y prepara el SDK
 
-Instala los [requisitos de compilación](https://github.com/LuisAhumadaMartens/lux/blob/main/CONTRIBUTING.md) y la versión del SDK de Emscripten que indica el repositorio. Estos comandos compilan el motor de un solo hilo en modo de producción y reúnen los archivos necesarios en una carpeta.
+Instala los [requisitos de compilación](https://github.com/LuisAhumadaMartens/Lux/blob/main/CONTRIBUTING.md) y la versión del SDK de Emscripten que indica el repositorio. Estos comandos compilan el motor de un solo hilo en modo de producción y reúnen los archivos necesarios en una carpeta.
 
 {{sh}}
 

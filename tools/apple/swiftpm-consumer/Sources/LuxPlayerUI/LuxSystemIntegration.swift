@@ -5,6 +5,14 @@ import UIKit
 
 extension LuxUIModel {
     public func connect(_ pictureInPicture: LuxPictureInPicture) {
+        bindPictureInPicture(pictureInPicture)
+        reportPresentationAvailable(.pictureInPicture, pictureInPicture.isAvailable)
+    }
+
+    func bindPictureInPicture(_ pictureInPicture: LuxPictureInPicture) {
+        pictureInPicture.availabilityDidChange = { [weak self] available in
+            self?.reportPresentationAvailable(.pictureInPicture, available)
+        }
         pictureInPicture.activeDidChange = { [weak self] active in
             guard let self else { return }
             if active {
@@ -27,7 +35,7 @@ extension LuxUIModel {
         return presentation == .inline
     }
 
-    private static let pictureInPicturePresentation = "picture_in_picture"
+    static let pictureInPicturePresentation = "picture_in_picture"
 }
 
 public struct LuxRoutePickerView: UIViewRepresentable {

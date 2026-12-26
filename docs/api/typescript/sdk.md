@@ -1038,7 +1038,8 @@ Removes a previously registered listener for the selected event name.
 
 ## `LuxPlayer.src`
 
-URL of the current media resource. Assign a URL to select a new resource.
+URL of the current media resource. Assign a URL to select a new resource. A relative URL is resolved against the
+document base URL, as `<video>` does, and reading the property returns the absolute URL.
 
 ## `LuxPlayer.currentTime`
 
@@ -1074,11 +1075,13 @@ Whether the playhead is at the live edge. False when the presentation is not liv
 
 ## `LuxPlayer.liveLatency`
 
-Distance in seconds from the playhead to the live edge. `NaN` when the presentation is not live.
+Distance in seconds from the playhead to the live edge. For a DASH stream whose segments can be fetched before they
+are complete, the distance is measured from the synchronised wall clock. `NaN` when the presentation is not live.
 
 ## `LuxPlayer.targetLatency`
 
-Distance in seconds from the live position to the live edge. `NaN` when the presentation is not live. Read-only; the
+Distance in seconds from the live position to the live edge, or to the synchronised wall clock where `liveLatency` is
+measured from it. `NaN` when the presentation is not live. Read-only; the
 `live.target_latency_ms` setting changes it for the next load.
 
 ## `LuxPlayer.contentTime`

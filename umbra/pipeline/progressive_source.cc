@@ -33,6 +33,7 @@
 #include "umbra/demux/demuxer.h"
 #include "umbra/demux/progressive_demuxer_registry.h"
 #include "umbra/observability/trace.h"
+#include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/stream_configuration.h"
 #include "umbra/player/tracks.h"
@@ -172,6 +173,10 @@ class ProgressiveSource::Impl final
         text_observer_(std::move(text_observer)),
         capabilities_(std::move(capabilities)) {}
 
+  void SetOpenRejectionHandler(OpenRejectionHandler handler) {
+    on_rejected_ = std::move(handler);
+  }
+
   void Open(std::shared_ptr<SampleSink> sink) {
     sink_ = std::move(sink);
     const std::weak_ptr<Impl> weak = shared_from_this();
@@ -207,7 +212,7 @@ class ProgressiveSource::Impl final
         text_observer_);
     auto created = demux::CreateProgressiveDemuxer(result->type, *output_);
     if (!created.ok()) {
-      Fail(created.status());
+      Reject(created.status());
       return;
     }
     demuxer_ = std::move(*created);
@@ -732,7 +737,7 @@ class ProgressiveSource::Impl final
 
   void StepFailed(const absl::Status& status) {
     if (!ResourceEndsShort(status)) {
-      Fail(status);
+      Reject(status);
       return;
     }
     if (!short_reported_ && !scan_.has_value() && sink_ != nullptr) {
@@ -766,7 +771,7 @@ class ProgressiveSource::Impl final
         } else {
           const absl::Status status = self->demuxer_->Append(offset, *result);
           if (!status.ok()) {
-            self->Fail(status);
+            self->Reject(status);
             return;
           }
         }
@@ -985,6 +990,16 @@ class ProgressiveSource::Impl final
     }
   }
 
+  void Reject(const absl::Status& status) {
+    const auto keep_alive = shared_from_this();
+    if (!opened_ && !closed_ && on_rejected_ &&
+        on_rejected_(status, ErrorFor(status))) {
+      Close();
+      return;
+    }
+    Fail(status);
+  }
+
   void Fail(const absl::Status& status) {
     const auto keep_alive = shared_from_this();
     if (sink_ != nullptr && !closed_) {
@@ -1025,6 +1040,7 @@ class ProgressiveSource::Impl final
   std::unique_ptr<source::SourceTypeDetector> detector_;
   source::SniffHints hints_;
   std::shared_ptr<SampleSink> sink_;
+  OpenRejectionHandler on_rejected_;
   std::unique_ptr<StreamOutput> output_;
   std::unique_ptr<demux::Demuxer> demuxer_;
   std::shared_ptr<const demux::SeekMap> seek_map_;
@@ -1099,6 +1115,9 @@ absl::StatusOr<std::unique_ptr<ProgressiveSource>> ProgressiveSource::Create(
 ProgressiveSource::ProgressiveSource(std::shared_ptr<Impl> impl)
     : impl_(std::move(impl)) {}
 ProgressiveSource::~ProgressiveSource() { Close(); }
+void ProgressiveSource::SetOpenRejectionHandler(OpenRejectionHandler handler) {
+  impl_->SetOpenRejectionHandler(std::move(handler));
+}
 void ProgressiveSource::Open(std::shared_ptr<SampleSink> sink) {
   impl_->Open(std::move(sink));
 }

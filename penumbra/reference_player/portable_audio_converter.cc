@@ -17,6 +17,7 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/reference_player/audio_channel_mixer.h"
+#include "penumbra/reference_player/audio_converter_provider.h"
 #include "penumbra/reference_player/audio_rate_gain.h"
 
 namespace penumbra {
@@ -25,6 +26,15 @@ namespace {
 int64_t FramesToMicroseconds(int64_t frames, int32_t sample_rate) {
   const auto rate = static_cast<int64_t>(sample_rate);
   return ((frames * 1'000'000) + (rate / 2)) / rate;
+}
+
+ConvertedAudioBlock ToBlock(PortableConvertedAudio converted) {
+  const bool covered = converted.content_duration > TimeDelta::Zero();
+  return ConvertedAudioBlock{.samples = std::move(converted.samples),
+                             .content_start = covered
+                                                  ? converted.presentation_time
+                                                  : MediaTime::Unknown(),
+                             .content_duration = converted.content_duration};
 }
 
 }
@@ -134,10 +144,31 @@ absl::StatusOr<PortableConvertedAudio> PortableAudioConverter::Convert(
     output.samples = std::move(interleaved);
   }
   output.frame_count = input.frame_count;
-  rate_gain_.Process(output.samples, output.frame_count, output.channel_count,
-                     output.sample_rate);
-  total_output_frames_ += output.frame_count;
+  sample_rate_ = input.sample_rate;
+  Stream(output, input.presentation_time, false);
   return output;
+}
+
+PortableConvertedAudio PortableAudioConverter::Drain() {
+  PortableConvertedAudio output;
+  output.sample_rate = sample_rate_;
+  output.channel_count = config_.output_channel_count;
+  if (rate_gain_.HoldsAudio()) {
+    Stream(output, MediaTime::Unknown(), true);
+  }
+  return output;
+}
+
+void PortableAudioConverter::Stream(PortableConvertedAudio& output,
+                                    MediaTime input_time, bool end_of_stream) {
+  const AudioCoverage coverage = rate_gain_.ProcessStream(
+      output.samples, output.frame_count, output.channel_count,
+      output.sample_rate, input_time, end_of_stream);
+  total_output_frames_ += output.frame_count;
+  if (coverage.duration > TimeDelta::Zero()) {
+    output.presentation_time = coverage.start;
+    output.content_duration = coverage.duration;
+  }
 }
 
 absl::Status PortableAudioConverter::SetVolume(float volume) {
@@ -167,6 +198,16 @@ void PortableAudioConverter::Reset() {
 }
 
 absl::StatusOr<std::vector<float>> PortableAudioConverterProvider::ConvertAudio(
+    const StreamConfig& stream, const DecodedAudioBuffer& buffer) {
+  auto block = ConvertAudioBlock(stream, buffer);
+  if (!block.ok()) {
+    return block.status();
+  }
+  return std::move(block->samples);
+}
+
+absl::StatusOr<ConvertedAudioBlock>
+PortableAudioConverterProvider::ConvertAudioBlock(
     const StreamConfig& stream, const DecodedAudioBuffer& buffer) {
   const auto* format = std::get_if<AudioInfo>(&stream.info.format);
   if (format == nullptr) {
@@ -198,7 +239,20 @@ absl::StatusOr<std::vector<float>> PortableAudioConverterProvider::ConvertAudio(
   if (!converted.ok()) {
     return converted.status();
   }
-  return std::move(converted->samples);
+  return ToBlock(std::move(*converted));
+}
+
+absl::StatusOr<ConvertedAudioBlock> PortableAudioConverterProvider::DrainAudio(
+    const StreamConfig& stream, AudioDrainMode mode) {
+  const auto found = converters_.find(stream.info.track_id);
+  if (found == converters_.end()) {
+    return ToBlock({});
+  }
+  PortableConvertedAudio drained = found->second->Drain();
+  if (mode == AudioDrainMode::kDiscontinuity) {
+    found->second->Reset();
+  }
+  return ToBlock(std::move(drained));
 }
 
 absl::Status PortableAudioConverterProvider::SetAudioVolume(double volume) {

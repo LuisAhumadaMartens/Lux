@@ -41,9 +41,6 @@ class AudioRateGain final {
   absl::Status SetDisplayResampleRatio(double ratio);
   void Reset();
 
-  void Process(std::vector<float>& samples, int32_t& frame_count,
-               int32_t channel_count, int32_t sample_rate);
-
   AudioCoverage ProcessStream(std::vector<float>& samples, int32_t& frame_count,
                               int32_t channel_count, int32_t sample_rate,
                               MediaTime input_time, bool end_of_stream);
@@ -53,8 +50,6 @@ class AudioRateGain final {
   [[nodiscard]] double TimeStretchRatio() const { return time_stretch_ratio_; }
 
  private:
-  void ApplyRate(std::vector<float>& samples, int32_t& frame_count,
-                 int32_t channel_count, int32_t sample_rate) const;
   AudioCoverage ApplyStreamRate(std::vector<float>& samples,
                                 int32_t& frame_count, int32_t channel_count,
                                 int32_t sample_rate, MediaTime input_time,

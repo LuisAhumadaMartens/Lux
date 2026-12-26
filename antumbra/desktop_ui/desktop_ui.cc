@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -28,6 +29,7 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/theme_animator.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/port_types.h"
@@ -48,6 +50,18 @@
 namespace lux::desktop_ui {
 namespace {
 
+umbra::theme::Palette PaletteFor(penumbra::desktop::OverlayGamut gamut) {
+  switch (gamut) {
+    case penumbra::desktop::OverlayGamut::kDisplayP3:
+      return umbra::theme::Palette::kDisplayP3;
+    case penumbra::desktop::OverlayGamut::kRec2020:
+      return umbra::theme::Palette::kRec2020;
+    case penumbra::desktop::OverlayGamut::kSrgb:
+      break;
+  }
+  return umbra::theme::Palette::kSrgb;
+}
+
 std::uint16_t SlotBits(const umbra::theme::AnimationMap& animations) {
   std::uint16_t bits = 0;
   for (std::size_t index = 0; index < umbra::ui::kAnimationSlotCount; ++index) {
@@ -67,7 +81,7 @@ absl::StatusOr<umbra::theme::AnimationMap> AnimationsOf(
 
 absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
     const std::string& icons, umbra::theme::AnimationMap animations,
-    std::uint16_t slots, bool reduced_motion) {
+    std::uint16_t slots, bool reduced_motion, umbra::theme::Palette palette) {
   if (slots == 0) {
     return std::shared_ptr<const ThemeSources>();
   }
@@ -92,6 +106,7 @@ absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
   }
   sources->animations = std::move(animations);
   sources->reduced_motion = reduced_motion;
+  sources->palette = palette;
   return std::shared_ptr<const ThemeSources>(std::move(sources));
 }
 
@@ -126,12 +141,10 @@ absl::StatusOr<std::unique_ptr<DesktopUi>> DesktopUi::Create(
       !themed.ok()) {
     return themed;
   }
-  ui->overlay_->SetBeforeBuild([view = ui.get()] {
-    const PresentationGeometry geometry = view->Geometry();
-    if (view->snapshot_ != nullptr && geometry != view->geometry_) {
-      view->ComposeFrame(geometry);
-    }
-  });
+  ui->overlay_->SetBeforeBuild(
+      [view = ui.get()](const penumbra::desktop::OverlayTargetInfo& target) {
+        view->FollowTarget(target);
+      });
   presenter.SetOverlaySource(ui->overlay_);
   return ui;
 }
@@ -160,7 +173,7 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   umbra::theme::Contexts opposite = contexts;
   opposite.reduced_motion = !contexts.reduced_motion;
   umbra::theme::AnimationMap other_motion;
-  if (theme->Select(umbra::theme::Palette::kSrgb, opposite, diagnostics)) {
+  if (theme->Select(palette_, opposite, diagnostics)) {
     absl::StatusOr<umbra::theme::AnimationMap> decoded = AnimationsOf(*theme);
     if (!decoded.ok()) {
       return decoded.status();
@@ -168,7 +181,7 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     other_motion = *std::move(decoded);
   }
   diagnostics.clear();
-  if (!theme->Select(umbra::theme::Palette::kSrgb, contexts, diagnostics)) {
+  if (!theme->Select(palette_, contexts, diagnostics)) {
     return absl::InvalidArgumentError(
         diagnostics.empty() ? std::string("The theme cannot be resolved")
                             : diagnostics.front().message);
@@ -183,7 +196,7 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   if (!id.ok()) {
     return id.status();
   }
-  const absl::StatusOr<Style> style = StyleOf(*theme);
+  const absl::StatusOr<Style> style = StyleOf(*theme, palette_);
   if (!style.ok()) {
     return style.status();
   }
@@ -194,8 +207,9 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   const std::string& icons = body(umbra::theme::ThemeSection::kIcons);
   const std::uint16_t current = SlotBits(*animations);
   const std::uint16_t other = SlotBits(other_motion);
-  absl::StatusOr<std::shared_ptr<const ThemeSources>> sources = SourcesOf(
-      icons, *std::move(animations), current | other, contexts.reduced_motion);
+  absl::StatusOr<std::shared_ptr<const ThemeSources>> sources =
+      SourcesOf(icons, *std::move(animations), current | other,
+                contexts.reduced_motion, palette_);
   if (!sources.ok()) {
     return sources.status();
   }
@@ -219,6 +233,33 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   reduced_animation_slots_ = contexts.reduced_motion ? current : other;
   ReportAnimatedSlots();
   return absl::OkStatus();
+}
+
+void DesktopUi::FollowTarget(
+    const penumbra::desktop::OverlayTargetInfo& target) {
+  const bool restyled = FollowGamut(target.gamut);
+  const PresentationGeometry geometry = Geometry();
+  if (snapshot_ != nullptr && (restyled || geometry != geometry_)) {
+    ComposeFrame(geometry);
+  }
+}
+
+bool DesktopUi::FollowGamut(penumbra::desktop::OverlayGamut gamut) {
+  if (gamut == gamut_) {
+    return false;
+  }
+  gamut_ = gamut;
+  const umbra::theme::Palette previous =
+      std::exchange(palette_, PaletteFor(gamut));
+  if (palette_ == previous) {
+    return false;
+  }
+  if (SetTheme(options_.theme, options_.contexts).ok()) {
+    return true;
+  }
+  palette_ = previous;
+  static_cast<void>(SetTheme(options_.theme, options_.contexts));
+  return true;
 }
 
 void DesktopUi::ReportAnimatedSlots() {
@@ -329,14 +370,18 @@ bool DesktopUi::HandleAccessibilityRequest(
   return true;
 }
 
-bool DesktopUi::HandleEvent(const SDL_Event& event) {
+bool DesktopUi::HandleEvent(const SDL_Event& event,
+                            std::span<const std::string> seek_devices) {
   const bool chrome_visible =
       snapshot_ != nullptr && snapshot_->modes.chrome_visible;
   const bool fullscreen =
       std::holds_alternative<umbra::ui::presentation::Fullscreen>(
           driver_.State().presentation);
-  std::vector<umbra::ui::Input> inputs =
-      translator_.Translate(event, layout_, chrome_visible, fullscreen);
+  if (std::holds_alternative<umbra::ui::ad::Break>(driver_.State().ad)) {
+    seek_devices = {};
+  }
+  std::vector<umbra::ui::Input> inputs = translator_.Translate(
+      event, layout_, chrome_visible, fullscreen, seek_devices);
   const bool handled = !inputs.empty();
   for (umbra::ui::Input& input : inputs) {
     driver_.Dispatch(std::move(input));

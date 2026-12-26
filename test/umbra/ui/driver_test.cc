@@ -298,6 +298,36 @@ TEST_F(UiDriverTest, PlayerSignalsMoveThePlaybackPhase) {
   EXPECT_EQ(Phase(), PlaybackPhase::kIdle);
 }
 
+TEST_F(UiDriverTest, ASourceChangeDuringPlaybackOffersPlayAgain) {
+  Create();
+  StartPlaying();
+  player_.sample = PlayerSample{};
+  player_.sample.has_source = true;
+  player_.Emit(PlayerSignal::kEmptied);
+  player_.Emit(PlayerSignal::kLoadStart);
+  EXPECT_EQ(Phase(), PlaybackPhase::kLoading);
+  EXPECT_TRUE(driver_->State().media.paused);
+  player_.sample.can_play = true;
+  player_.Emit(PlayerSignal::kCanPlay);
+  EXPECT_EQ(Phase(), PlaybackPhase::kPaused);
+  player_.calls.clear();
+  driver_->Dispatch(Intent{TogglePlay{}});
+  ASSERT_EQ(player_.calls.size(), 1U);
+  EXPECT_EQ(player_.calls.front(), "play");
+}
+
+TEST_F(UiDriverTest, APlayRequestedBeforeTheLoadEventsArriveIsKept) {
+  Create();
+  player_.sample.has_source = true;
+  player_.sample.paused = false;
+  player_.Emit(PlayerSignal::kEmptied);
+  player_.Emit(PlayerSignal::kLoadStart);
+  EXPECT_FALSE(driver_->State().media.paused);
+  player_.sample.can_play = true;
+  player_.Emit(PlayerSignal::kCanPlay);
+  EXPECT_EQ(Phase(), PlaybackPhase::kPlaying);
+}
+
 TEST_F(UiDriverTest, ErrorSignalCarriesTheCatalogueCode) {
   Create();
   Load();

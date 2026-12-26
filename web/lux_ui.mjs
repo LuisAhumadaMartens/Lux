@@ -20,7 +20,7 @@ export const LuxUiThemeSection = Object.freeze({
   THEME_FONTS: 14
 });
 
-export const LuxUiViewSection = Object.freeze({ LAYOUT: 11, PROGRESS: 12 });
+export const LuxUiViewSection = Object.freeze({ LAYOUT: 11, PROGRESS: 12, ANIMATION: 15 });
 export const LuxUiSizeSection = Object.freeze({ SIZE: 13 });
 
 export const LuxUiScheme = Object.freeze({ DARK: 0, LIGHT: 1 });
@@ -129,6 +129,7 @@ const sectionIds = new Map([
   ...Object.entries(LuxUiThemeSection).map(([name, index]) => [name.toLowerCase(), index]),
   ["layout", LuxUiViewSection.LAYOUT],
   ["progress", LuxUiViewSection.PROGRESS],
+  ["animation", LuxUiViewSection.ANIMATION],
   ["size", LuxUiSizeSection.SIZE]
 ]);
 
@@ -140,7 +141,7 @@ const contextFields = Object.freeze([
   ["dynamicRange", LuxUiDynamicRange]
 ]);
 
-const sectionCount = 15;
+const sectionCount = 16;
 const contextsSize = 4 + contextFields.length * 4;
 
 const statusInvalidArgument = 1;
@@ -443,6 +444,19 @@ export class LuxUi extends EventTarget {
     this.ensureLive();
     const resolved = resolveName(LuxUiPresentation, mode, "presentation mode");
     this.finish(this.module._lux_ui_notify_presentation(this.handle, resolved), "UI presentation");
+  }
+
+  reportPresentationAvailable(mode, available) {
+    this.ensureLive();
+    const resolved = resolveName(LuxUiPresentation, mode, "presentation mode");
+    if (typeof available !== "boolean") {
+      throw new TypeError("Presentation availability must be a boolean");
+    }
+    const module = this.module;
+    if (typeof module._lux_ui_report_presentation_available !== "function") {
+      throw new LuxBindingError(statusUnsupported, "UI presentation availability");
+    }
+    this.finish(module._lux_ui_report_presentation_available(this.handle, resolved, available ? 1 : 0), "UI presentation availability");
   }
 
   reportGamut(gamut) {

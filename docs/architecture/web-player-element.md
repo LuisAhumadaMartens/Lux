@@ -39,7 +39,7 @@ running. The element never creates or disposes a player.
 | `lang` | Selects the interface language from the shared UI string catalogue. The requested locale determines direction even when strings fall back to English. Right-to-left locales mirror menus and the control bar. Set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right. Changing the locale direction creates a new UI. |
 | `cueMarkers` | Times in seconds drawn as markers on the seek bar. |
 | `statsExtras` | Extra rows for the statistics overlay, such as the output path and WASM variant. |
-| `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics and picture-in-picture controls and the rotate hint. |
+| `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics button, the picture-in-picture control and the rotate hint. |
 | `fullscreenMode`, `requestFullscreen()`, `exitFullscreen()` | The fullscreen mode in use or about to be used, and the calls that enter and leave it. See Fullscreen and picture-in-picture below. |
 | `videoElement`, `canvasElement` | The media surfaces for an output path to attach to. |
 | `adContainer` | The element an ad SDK draws in, above the controls. It takes pointer events only while it has the `data-active` attribute, and while an ad break is active it ends above the ad band and the control bar. See [IMA client-side ads on the web](../guides/ima-ads-web.md). |
@@ -70,10 +70,19 @@ grows in height when the wrapped controls need more space. The mobile player lea
 playback surface at least as tall as a control button. Tap it to hide or show the controls. Long settings menus
 scroll within the player on both layouts. As focus moves, the menu scrolls to keep the highlighted entry in view.
 
-In a themed `mobile` or `tv` layout the progress bar keeps at least two targets of width and takes a row of its own
-when the other items leave less. The `centre` region is centred horizontally. On `mobile`, a layout with a `centre`
-region makes the player at least five targets high, so on a narrow phone it is taller than 16:9 and the picture has
-bars above and below it. The centre controls move up from the middle when the bottom region needs the space.
+A themed row that is too narrow for its items gives way in a fixed order, and no control is removed:
+
+1. The volume slider narrows, down to one target, and the time takes only the width of its text.
+2. The progress bar moves to a row of its own above the others. It is never narrower than three targets.
+3. The other items wrap onto further rows, in focus order.
+
+The `centre` region is centred horizontally and vertically. When the player is too short to keep it there with room
+for a line of captions between it and the other regions, its controls move to the start of the bottom row. When the
+regions are too tall for the player, their padding and gaps shrink. The `edge` seek bar sits just above the bottom of
+the player, so that its thumb is centred on the track and stays inside the player.
+
+The rows still overflow a phone player smaller than 384 by 216 pixels. At that size, a live `edge` stream also needs
+four rows, so captions cover its top row.
 
 ## Preferred aspect ratio
 
@@ -121,6 +130,9 @@ Each frame the UI reports which sections changed. The element reads only those a
 
 It also reads the theme sections that the next part describes, and the `layout` and `progress` sections.
 
+The playback error panel uses the selected scheme's primary text and opaque overlay surface.
+In inline playback, the panel hides the control rows, menus, and statistics while it displays an error.
+
 ## Themes
 
 The machine resolves the theme, as [UI projection](ui-projection.md) describes, and the element draws the result. It
@@ -152,7 +164,7 @@ The `title` item of a layout is a `title` slot for the application's own content
 picture-in-picture buttons sit before the last `trailing` slot, or at the end of the last row when the layout has
 none. A control that the layout does not place is kept out of sight.
 
-The element does not yet play theme animations, and the time display has no click that changes the time mode.
+The time display has no click that changes the time mode.
 
 Captions are not a section. The element creates a [caption layer](web-caption-layer.md) over the `captions` part when
 it creates the UI, with a `LuxCaptions` source from `captionsFactory` (a seam like `uiFactory`; a player without the
@@ -163,6 +175,49 @@ captions.
 
 The element has no timer. The auto-hide, the spinner delay and the value-text sampling are timers inside the
 machine, and the element only draws what the next frame says.
+
+### Switching themes
+
+Setting `ui.theme.id` or `ui.theme.options` on the player is a live change. The next frame marks the theme sections
+and the layout that differ, and the element applies them to the controls it already has. It does not create a new UI,
+so focus and custom controls stay, and playback is not touched. A live switch draws what a new element would draw
+with the same settings.
+
+## Theme animations
+
+The element plays the animations of the `theme_animations` section when the `animation` section says that a slot
+starts or loops. It decides nothing about timing: `umbra::ui` publishes the starts, and under reduced motion the theme
+section holds only the reduced variants. A slot plays with the Web Animations API, which needs no style sheet or
+`style` attribute and so works under `style-src 'self'`.
+
+- `theme_motion.mjs` holds the arithmetic of the resolved form: easing, keyframe values and outlines. A sampled spring
+  becomes linear keyframes, and every path is written as cubic segments so that two outlines interpolate.
+- `theme_animator.mjs` turns tracks into animations. Where the engine has no CSS `d` property, which is WebKit, it
+  morphs outlines in script on each frame. It reads the progress from an animation on the same element, so delay,
+  stagger, direction and looping behave as they do elsewhere. A gradient stop offset is scripted in every engine.
+- `theme_stage.mjs` finds what a target names in the element.
+
+In a `path` track, `from` and `to` are the slot's first and last icons, so a reversible slot draws the right outline in
+both directions. For `volume` they are the icons the control changes between, and for `seek` both are the icon on show.
+
+The element skips the starts it did not show while it was disconnected, and stops a `controls.hide` animation as soon
+as the controls are visible again. When the animation definitions change, the element stops the previous animations
+and applies the new definitions to subsequent starts and active loops.
+
+A transition never moves a hit target or a focus ring. For `translate`, `scale` and `rotate` on a region, the element
+moves what the region draws: its surface, its decoration and the icons, labels and tracks of its items. The surface is
+drawn by a temporary layer while the animation runs. The buttons, the seek input and the volume slider stay where they
+are.
+
+| Slot | What the element animates |
+|------|---------------------------|
+| `controls.show`, `controls.hide` | The layout regions and their items. A theme with either slot replaces the element's own fade for it, and hiding controls stay visible until the animation ends. |
+| `loading`, `buffering` | The spinner icon, with any decoration of the slot behind it |
+| `playPause`, `volume`, `fullscreenToggle` | The icon of the play, mute or full screen button |
+| `seek` | A `seek_back` or `seek_forward` icon and the slot's decorations, shown over the left or right of the picture for the length of the animation |
+| `scrub` | The `track` target. The element draws no knob or time preview of its own, so those targets have nothing to move. |
+| `error` | An `error` icon above the error text, and `region.<name>` targets. The icon shows for as long as the error does, whether or not the animation plays. |
+| `captionsToggle` | Nothing: the element has no captions button |
 
 ## Ambient fill
 
@@ -183,10 +238,12 @@ picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-an
 - The `ui.video.fill.filter` stack is applied in the working image: first a `blur` with `radius_percent`, then every
   other operation in list order in one final pass, with the rules of the
   [port contract](port-contract.md#filter-stacks). The vignette and the noise are measured on the working image, and the
-  noise is a tile the element uploads once. A tint from a wider palette is converted to sRGB and clipped. A stack with a
-  registered effect draws its built-in fallback. A stack that is missing from the theme, has a blur in pixels or after
+  noise is a tile the element uploads once. A tint from a wider palette is converted to sRGB and clipped. A stack that
+  names a [registered effect](#registered-effects) draws the effect when the application registered it on this
+  element, and its built-in fallback otherwise. A stack that is missing from the theme, has a blur in pixels or after
   another operation, or holds an unknown operation draws the fill colour.
-- A new stack filters the last sample again and cross-fades to it, also while the picture is paused.
+- A new stack filters the last sample again and cross-fades to it, also while the picture is paused. So does a newly
+  registered effect.
 
 The fill colour shows instead, from the next presentation and with every sample discarded, when any of these holds:
 
@@ -199,6 +256,77 @@ The fill colour shows instead, from the next presentation and with every sample 
 
 A failed sample, such as a cross-origin picture, keeps the load solid. So does a dropped frame while the copy runs.
 Frames dropped within a second of the start, a seek or a change of page visibility are not counted.
+
+### Registered effects
+
+`registerVideoEffect(effect)` is `experimental`: its shape may change in any release before 1.0. It gives the element a
+WebGL fragment shader for a named effect, the extension point of
+[ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)
+("Filters") with the interface of
+[ADR-0083](../adr/0083-register-native-video-effects-per-renderer-and-draw-them-as-the-final-pass.md). A theme refers to the effect by name and never carries the code. The registration belongs to the one
+element, lasts as long as the element does, and a later registration of the same name replaces the earlier one. It
+can be made before or after the element is connected.
+
+| Member | Type and default | Meaning |
+|--------|------------------|---------|
+| `name` | string, required | The name a theme uses: three to eight lower-case segments separated by dots, at most 128 characters |
+| `fragment` | string, required | The source of a GLSL ES 3.00 fragment shader, starting with `#version 300 es` |
+| `parameters` | list of `{name, value}`, empty | Up to 16 numbers in slot order. `value` is the default and is 0 when left out. A name is `[a-z][a-z0-9_]{0,31}` and appears once |
+| `blur` | boolean, `false` | Whether the shader samples the picture after the leading blur of the stack |
+| `passes` | number, 1 | The passes the effect needs after the blur. Only 1 can be drawn |
+
+The method returns one of these strings and never throws for a refused effect:
+
+| Result | Meaning |
+|--------|---------|
+| `registered` | The element keeps the effect |
+| `invalid_name` | The descriptor is not an object, or the name does not have the form above |
+| `invalid_parameters` | More than 16 parameters, a repeated or malformed name, a value that is not a finite number, or a `blur` that is not a boolean |
+| `unsupported_passes` | `passes` is not 1. The effect is not kept, so its stacks draw their fallback |
+| `missing_shader` | `fragment` is not a string with content |
+
+The element links the shader with its own vertex shader and draws it as the single final pass of the stack, in place
+of the built-in operations, into the working image. The shader may declare any of these, and what it leaves out is
+not set:
+
+| Declaration | Value |
+|-------------|-------|
+| `uniform sampler2D image` | The working image, with linear filtering and clamped edges |
+| `uniform vec2 extent` | The size of the working image in pixels |
+| `uniform vec4 parameters[4]` | The 16 slots. Slot `i` is `parameters[i / 4][i % 4]`. The theme's values replace the defaults by name |
+| `in vec2 position` | The place of the pixel in the working image, from 0 to 1 on each axis |
+| one `out vec4` | The result as non-linear sRGB with straight alpha |
+
+The names `crop` and `flipped` belong to the vertex shader. Where the result's alpha is below 1, the fill colour shows
+through, as it does for a built-in stack. With `blur` set, the input is the picture after the `blur` at the head of the
+stack's fallback, so a stack has one leading blur whichever of the two draws the final pass. Without it the shader
+receives the unblurred copy.
+
+The fallback of the stack draws instead whenever the effect cannot: no effect of that name is registered on the
+element, the theme passes a parameter that the registration does not declare, the shader does not compile or link, or
+it declares one of the uniforms above with another type or a longer array. A shader that fails is not compiled again
+until the effect is registered again or the WebGL context is restored.
+
+```js
+const status = document.querySelector("lux-player").registerVideoEffect({
+  name: "com.example.effect.warmth",
+  parameters: [{ name: "amount", value: 0.2 }],
+  blur: true,
+  fragment: `#version 300 es
+precision highp float;
+uniform sampler2D image;
+uniform vec4 parameters[4];
+in vec2 position;
+out vec4 colour;
+void main() {
+  vec4 pixel = texture(image, position);
+  colour = vec4(pixel.r + parameters[0].x, pixel.g, pixel.b - parameters[0].x, pixel.a);
+}`,
+});
+```
+
+A theme then names it as
+`{"op": "effect", "name": "com.example.effect.warmth", "parameters": {"amount": 0.3}, "fallback": [...]}`.
 
 ## Glass surfaces
 
@@ -239,14 +367,46 @@ or out, their opacity makes them that ancestor, so the blur appears when the fad
 
 ## Fonts and the time display
 
-The element sets no `font-family`, so its text uses the font of the host page, which is the inherited font of
+For a theme with no bundled font the element sets no `font-family`, so its text uses the font of the host page,
+which is the inherited font of
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md); characters the page font lacks fall through to the browser's
 system fonts. The time display always requests tabular figures. A hidden probe made of the ten digits sits in the
 shadow root and a `ResizeObserver` watches it, so a change of font, whether the page font loads late or the page
 changes it, measures the digits again. When their widths differ with tabular figures on, the font has none, and
 `web/timecode.mjs` writes each digit of the time into an inline box as wide as the widest digit, in `em`. The time
-display then keeps its width from `0:00` to `9:59` and from `10:00` to `59:59`. A theme's bundled font arrives with the
-font sanitiser and is not used on the web yet.
+display then keeps its width from `0:00` to `9:59` and from `10:00` to `59:59`.
+
+### Bundled theme fonts
+
+`web/theme_fonts.mjs` turns the [`theme_fonts` section](ui-projection.md#theme_fonts) into one `FontFace` for each
+face, built from the bytes in memory, so no request is made and a policy of `default-src 'none'` needs no `font-src`.
+The bytes are the sanitiser's output, and the element hands them to the browser unchanged. Each element names its
+families `lux-theme-font-…`, so that a theme's font cannot collide with a font of the page or of another player. The
+name holds a random part that each loaded copy of the module draws once, then a count of that copy's registrations
+and the position of the family. Two copies of the SDK in one document, or an element that a document adopts from an
+inline frame with its own copy, therefore never share a name. When a document adopts the element, the element builds
+its faces again with that document's `FontFace` and registers them in that document's `document.fonts`.
+
+A `fontFamily` token is written as the bundled families it names, the host element's computed `font-family` for
+`inherit`, and `system-ui` for `system`. A key with no accepted font is left out, so it can never select an installed
+font of the same name. While a font is bundled, the controls, title, menu, statistics, error, ad band, spinner and
+rotate hint take `--lux-typography-font_family-ui`. Captions, the `overlay` slot and the ad container keep the page
+font.
+
+CSS cannot write `inherit` inside a list of families, so the element copies the host's computed `font-family` into
+the token and has to copy it again whenever the page changes it. A second hidden probe in the shadow root keeps the
+page font and tells the element when to do so, in two ways:
+
+- The probe has a discrete transition on `font-family` that lasts one millisecond. Its `transitionrun` event reports
+  every change of the inherited list, including one that leaves the first font alone and changes a later one, or
+  that swaps a font for another with the same metrics.
+- In browsers without discrete transitions (`transition-behavior: allow-discrete`), the element checks the host's
+  computed font when attributes on the host or its ancestors change, or when the probe changes size. It rewrites
+  the tokens only when the host's font list changes.
+
+The faces are in `document.fonts` only while the element is connected and has a player. A face the browser cannot
+read is removed and its text falls to the next font. With `page-tokens` the element writes no token and applies no
+bundled font by itself.
 
 ## Input
 
@@ -386,11 +546,12 @@ requests `SKIP_AD`, `AD_PAUSE` and `AD_RESUME` to that provider.
 
 ### Picture-in-picture
 
-The picture-in-picture button, `pip-button`, is custom chrome that sends `TOGGLE_PIP`. On the MSE path, where the
-`<video>` element is the output, it is shown when `ui.pip.enabled` is on and `document.pictureInPictureEnabled` is
-true. The video element's `disablePictureInPicture` follows the same test, so the browser's own button is available
-only when the setting is on. On the WebCodecs path, where the canvas is the output, it is shown when `ui.pip.enabled`
-is on and the browser has
+The picture-in-picture button, `pip-button`, is the built-in `pip` control. The element reports whether the browser can
+enter picture-in-picture with `reportPresentationAvailable`, and the control is hidden during an ad break. On the MSE path,
+where the `<video>` element is the output, the answer is yes when `ui.pip.enabled` is on and
+`document.pictureInPictureEnabled` is true. The video element's `disablePictureInPicture` follows the same test, so the browser's own button is available
+only when the setting is on. On the WebCodecs path, where the canvas is the output, the answer is yes when
+`ui.pip.enabled` is on and the browser has
 [Document Picture-in-Picture](https://wicg.github.io/document-picture-in-picture/), as
 [ADR-0040](../adr/0040-fullscreen-and-picture-in-picture.md) decides.
 
@@ -442,10 +603,9 @@ The real-device check belongs to the checklist in #22.
 
 The shared Settings menu provides the Captions and Speed submenus. Captions appears when a subtitle or caption track
 is present. The shared keyboard map handles `c`, so turning captions back on restores the last selected track.
-The statistics and picture-in-picture buttons sit before the machine's trailing controls. Tab reaches those buttons
-when they are visible. On the TV layout, Left and Right include the visible buttons in the toolbar's focus order,
-Up moves from either button to the enabled seek bar, and Enter activates the focused button. The statistics button
-has its own Lux drawing, which a theme cannot replace.
+The statistics button sits before the machine's trailing controls. Tab reaches it when it is visible. On the TV
+layout, Left and Right include it in the toolbar's focus order, Up moves from it to the enabled seek bar, and Enter
+activates it. It has its own Lux drawing, which a theme cannot replace.
 
 The volume slider draws its own track in the colours of the seek bar, filled up to the set level from the side that
 the control bar starts on.
@@ -478,6 +638,14 @@ follows the page's own motion context, so a page that wants motion under a reduc
 `data-lux-motion="full"` on `:root`. The element reads the setting each time the machine's modes change, which
 includes every time the controls show or hide.
 
+The player frame is a `<dialog>` in every mode, so that pseudo-fullscreen can open it without moving the video. While
+the player is inline the frame carries `role="presentation"`, so assistive technology does not report the page's
+player as a dialog. In pseudo-fullscreen it is a modal dialog named by the player root, whose label comes from the
+shared catalogue, and both the name and `aria-modal` are removed on exit. ARIA in HTML does not list `presentation`
+among the roles a `<dialog>` may take, so axe reports `aria-allowed-role`, a best-practice finding of minor impact.
+The audit accepts that rule on that element alone: without the role the inline player would be announced as an unnamed
+dialog, and replacing the `<dialog>` would give up the browser's modality in pseudo-fullscreen.
+
 ## Interface strings
 
 `web/ui_format.mjs` formats the shared catalogue's ICU subset (`plural` and `select`, with `#`) with `Intl.PluralRules`.
@@ -490,15 +658,25 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   colour or length, that every `var(--lux-…)` it uses is a generated token, that the icons are the shared icons, that
   every setting it reads is in the schema, that the element creates no timer and that it reads playback state only for
   the statistics overlay and its public getters.
+- `web/theme_motion.test.mjs` (CTest `web_theme_motion_test`) checks easing, keyframe values, outlines and the CSS
+  written for each property.
+- `tools/site/scripts/theme-animation.browser.test.mjs` samples every primitive at fixed times in Chromium and WebKit
+  under a strict content security policy, against values computed from the resolved form. It also measures twelve
+  icons animating over a redrawn 1920 by 1080 canvas and the cost of the script morph, and plays the Edge theme on
+  the built engine.
 - `web/ambient_fill.test.mjs` (CTest `web_ambient_fill_test`) covers the working size and blur radius, the reading of
   a filter stack, the sampling and fading schedule, every fallback condition and a protected load between clear ones,
-  with a fake clock and a fake renderer.
+  with a fake clock and a fake renderer. It also covers each result of an effect registration, the parameter slots,
+  and, against a recording WebGL context, the single blended pass of an effect, its program cache and the fallback for
+  a shader that does not build or declares the uniforms differently.
 - `tools/site/scripts/ambient-fill.browser.test.mjs` draws the fill with real WebGL over both outputs under
   `default-src 'self'` and reads the composited pixels, in Chromium and WebKit in CI. `LUX_BROWSER` selects the engine.
   It runs the colour pass against `test/fixtures/video_filter_vectors.json`, and it draws the letterbox of every
   operation against `test/fixtures/video_filter_parity.json`, which the desktop presenters are held to as well
   (`AmbientFilterParityTest`). The box in that file equals the working image, so the vignette and the noise land on the
-  same pixels in both.
+  same pixels in both. For registered effects it reads the letterbox with the effect registered, with a translucent
+  result, and with the fallback drawn because the effect is unregistered, asks for a second pass, lacks a theme
+  parameter or does not compile. It also checks that registering an effect filters a paused picture again.
 - `web/glass_surface.test.mjs` (CTest `web_glass_surface_test`) covers the reading of a glass stack, the blur radius,
   the noise layer and every reason to be solid, with a fake document.
 - `tools/site/scripts/glass-surface.browser.test.mjs` draws every case of `test/fixtures/video_filter_parity.json` as
@@ -511,18 +689,31 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   gamut choice, the clock texts, the growing item of a row and the elements an icon may contain.
 - `tools/site/scripts/player-element-theme.browser.test.mjs` runs the element on the real `wasm-release` module. It
   compares the rows of each official layout, the default theme's colours with the generated token stylesheet, a strict
-<<<<<<< HEAD
-  content security policy, a Display P3 screen, page overrides and `page-tokens`. It also checks that the glass dock of
-  the edge theme blurs the picture and turns solid for high contrast, reduced transparency and protected media.
-=======
-  content security policy, a Display P3 screen, page overrides and `page-tokens`.
+  content security policy, a Display P3 screen, page overrides and `page-tokens`. It checks that the edge theme's
+  glass dock blurs the picture and turns solid for high contrast, reduced transparency and protected media. It
+  checks that controls fit at desktop, phone and TV sizes and that the centre controls move as the player resizes.
+  It also switches an idle player between every ordered pair of official themes, compares each result with a newly
+  loaded player, and times a switch of 400 properties with 200 elements. The limit is 8 ms on a shared runner, and
+  `LUX_THEME_SWITCH_STRICT=1` applies the budget of 1 ms on a reference machine. For bundled fonts it
+  replaces the `theme_fonts` section with a real font and checks, under `default-src 'none'`, that Chromium draws
+  the time with it. It changes a later family of the page font, which leaves the probe's size alone, and moves the
+  element into an inline frame's document and back.
+- The `switching themes during WebCodecs playback` case of
+  `tools/site/scripts/player-element-engine.browser.test.mjs` switches three times while a stamped clip plays and
+  gives the [evidence log](playback-evidence.md) to the checker: no seek, no restart of the source, no waiting or
+  stall, and `currentTime` never goes back. `LUX_THEME_SWITCH_STRICT=1` also requires all 50 frames once and in order
+  with none dropped.
 - `tools/site/scripts/player-element-theme-a11y.browser.test.mjs` audits every official theme and every layout of each
   class on the real `wasm-release` module while it plays a stream with two audio and two subtitle tracks: desktop,
-  phones 360 and 412 CSS pixels wide, and TV. In the dark and light schemes axe finds no serious or critical
-  violation. Every control and settings entry has a name, is at least `target.minimum` wide and high for the density,
-  stays inside the player and is not covered. `Tab` reaches every enabled control and shows a focus outline, and on
-  TV the arrow keys reach every control. Live streams and ad breaks are not part of this audit.
->>>>>>> origin/main
+  phones 360 and 412 CSS pixels wide, and TV. In the dark and light schemes axe finds no violation of any impact
+  while playing, in the settings menu and its submenus, with the statistics shown, in and after pseudo-fullscreen and
+  after a load error. It accepts one finding, `aria-allowed-role` on the inline frame, as
+  [Accessibility](#accessibility) explains. Every control and settings entry has a name, is at least `target.minimum`
+  wide and high for the density, stays inside the player and is not covered. `Tab` reaches every enabled control and
+  shows a focus outline, and on TV the arrow keys reach every control. Live streams and ad breaks are not part of this
+  audit.
+- `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled
+  font faces, and the different names that two copies of the module give.
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
   time with and without cells.
 - `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,
@@ -601,6 +792,7 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 
 ## Not yet covered
 
+- Theme animations of a captions button, a seek knob and a time preview, none of which the element draws.
 - Visual snapshots and a style linter for the stylesheet beyond the token test.
 - Document Picture-in-Picture for the WebCodecs path, and real-device checks of pseudo-fullscreen and automatic picture-in-picture.
 - Cue markers from loaded caption tracks.

@@ -54,7 +54,9 @@ When supplied, these flags override `--set` assignments for their corresponding 
 
 `--evidence <path>` writes the playback evidence log to a file, one JSON line per line, with the header first
 (see [playback evidence](../architecture/playback-evidence.md)). A windowed run also writes one `theme` line that
-names the theme and the layout in use, such as `{"kind":"theme","theme":"cat.lux.theme.classic","layout":"two_row"}`.
+names the theme and the layout in use, such as `{"kind":"theme","theme":"cat.lux.theme.classic","layout":"two_row"}`,
+and, when playback ends, one `palette` line that names the palette of the last frame the window drew (`srgb`,
+`display-p3` or `rec2020`), such as `{"kind":"palette","palette":"display-p3"}`.
 The file is created before the player, so a path that
 cannot be written is a usage error (exit 2) and playback never starts. The player drains its log every 100 ms and once
 more when it is destroyed, and the tool flushes each line as it writes it, so a run that is killed or crashes keeps

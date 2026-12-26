@@ -23,11 +23,11 @@ static const float3x3 kBt709ToBt2020 = float3x3(
     0.06909729, 0.91954040, 0.01136232,
     0.01639144, 0.08801331, 0.89559525);
 
-float3 SrgbToLinear(float3 encoded) {
-  float3 clamped = saturate(encoded);
-  float3 low = clamped / 12.92;
-  float3 high = pow((clamped + 0.055) / 1.055, 2.4);
-  return lerp(high, low, step(clamped, 0.04045));
+float3 ExtendedSrgbToLinear(float3 encoded) {
+  float3 magnitude = abs(encoded);
+  float3 low = magnitude / 12.92;
+  float3 high = pow((magnitude + 0.055) / 1.055, 2.4);
+  return sign(encoded) * lerp(high, low, step(magnitude, 0.04045));
 }
 
 float3 EncodeForTarget(float3 color) {
@@ -35,9 +35,9 @@ float3 EncodeForTarget(float3 color) {
     return color;
   }
   if (output_encoding.x > 1.5) {
-    return SrgbToLinear(color) * output_encoding.y;
+    return ExtendedSrgbToLinear(color) * output_encoding.y;
   }
-  float3 wide = max(mul(kBt709ToBt2020, SrgbToLinear(color)), 0.0);
+  float3 wide = max(mul(kBt709ToBt2020, ExtendedSrgbToLinear(color)), 0.0);
   return wide * output_encoding.y;
 }
 

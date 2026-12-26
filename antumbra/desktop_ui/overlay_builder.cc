@@ -637,7 +637,7 @@ void UiOverlayBuilder::DiscardOverlay() {
 absl::StatusOr<OverlayFrame> UiOverlayBuilder::BuildOverlay(
     const OverlayTargetInfo& target) {
   if (before_build_) {
-    before_build_();
+    before_build_(target);
   }
   if (absl::Status status = EnsureIcons(target.pixel_density); !status.ok()) {
     return status;

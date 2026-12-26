@@ -15,6 +15,10 @@ namespace umbra::base {
 class TickClock;
 }
 
+namespace umbra::theme {
+class ThemeStore;
+}
+
 namespace lux::desktop_ui {
 
 class DesktopUi;
@@ -25,11 +29,14 @@ namespace internal {
 struct ActiveTheme {
   std::string theme;
   std::string layout;
+  std::string palette;
 };
 
 class DesktopWindowAccess {
  public:
   [[nodiscard]] static ActiveTheme Theme(const DesktopWindow& window);
+  static void InstallThemeStore(
+      DesktopWindow& window, std::unique_ptr<umbra::theme::ThemeStore> store);
   [[nodiscard]] static bool PlayVast(
       DesktopWindow& window, std::string_view response,
       std::function<void(const std::string&)> open_click_through);

@@ -20,7 +20,7 @@ and a video sink pulls the one that is due, but a surface decoder never exposes 
 buffers until they are released to the surface.
 
 Both questions cross the C ABI, the public C++ API or the port contract, so they have to be settled before
-[#185](https://github.com/LuisAhumadaMartens/lux/issues/185) builds the decoder.
+[#185](https://github.com/LuisAhumadaMartens/Lux/issues/185) builds the decoder.
 
 Facts that shape it:
 

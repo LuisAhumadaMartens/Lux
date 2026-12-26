@@ -27,7 +27,8 @@ constexpr std::int64_t kSpinnerDurations = 3;
 
 class Reader {
  public:
-  explicit Reader(const umbra::theme::TokenMap& tokens) : tokens_(&tokens) {}
+  Reader(const umbra::theme::TokenMap& tokens, umbra::theme::Palette palette)
+      : tokens_(&tokens), palette_(palette) {}
 
   [[nodiscard]] float Pixels(TokenId id) const {
     const umbra::theme::ResolvedToken* token = Find(id);
@@ -55,7 +56,8 @@ class Reader {
     if (token == nullptr || token->colours.empty()) {
       return {};
     }
-    const umbra::theme::Rgba& colour = token->colours.front();
+    const umbra::theme::Rgba colour =
+        umbra::theme::ToExtendedSrgb(token->colours.front(), palette_);
     return Rgba{
         static_cast<float>(colour.red), static_cast<float>(colour.green),
         static_cast<float>(colour.blue), static_cast<float>(colour.alpha)};
@@ -95,12 +97,14 @@ class Reader {
   }
 
   const umbra::theme::TokenMap* tokens_;
+  umbra::theme::Palette palette_;
 };
 
 }
 
-Style StyleOf(const umbra::theme::TokenMap& tokens) {
-  const Reader read(tokens);
+Style StyleOf(const umbra::theme::TokenMap& tokens,
+              umbra::theme::Palette palette) {
+  const Reader read(tokens, palette);
   Style style;
   style.tight = read.Pixels(TokenId::kSpacingTight);
   style.small = read.Pixels(TokenId::kSpacingSmall);
@@ -148,14 +152,15 @@ Style StyleOf(const umbra::theme::TokenMap& tokens) {
   return style;
 }
 
-absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed) {
+absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed,
+                              umbra::theme::Palette palette) {
   const absl::StatusOr<umbra::theme::TokenMap> tokens =
       umbra::theme::DecodeTokensSection(feed.Bodies().at(
           static_cast<std::size_t>(umbra::theme::ThemeSection::kTokens)));
   if (!tokens.ok()) {
     return tokens.status();
   }
-  return StyleOf(*tokens);
+  return StyleOf(*tokens, palette);
 }
 
 }
