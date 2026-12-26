@@ -321,7 +321,7 @@ externally supplied PNG and confirms that its alternative text stays out of the 
 when both are visible and the boundaries set by the shorter region timing.
 The W3C `aspectRatio3`, `aspectRatio4` and `aspectRatio6` vectors, and the IMSC 1.1 `displayAspectRatio003` and
 `displayAspectRatio004` vectors, check images that fill a root container given in pixels, with and without an
-aspect ratio parameter. Their PNGs are under `test/umbra/text/png`, and the two IMSC 1.1 vectors reuse the
+aspect ratio parameter. Their PNG files are under `test/umbra/text/png`, and the two IMSC 1.1 vectors reuse the
 `aspectRatio3` and `aspectRatio4` pictures, which are the same files upstream.
 The upstream sources are the
 [W3C IMSC1 altText vector](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml/altText),
