@@ -35,6 +35,7 @@
 #include "umbra/player/webvtt_parser.h"
 #include "umbra/text/cea_decoder.h"
 #include "umbra/text/ttml_parser.h"
+#include "umbra/text/ttml_sample.h"
 
 namespace umbra::player::internal {
 namespace {
@@ -865,9 +866,11 @@ bool AddStppCue(TextTrack& track, Cue cue,
 }
 
 bool LoadStppCues(TextTrack& track, std::string_view bytes,
-                  const text::TtmlParserOptions& options, double start = 0,
+                  text::TtmlParserOptions options, double start = 0,
                   double presentation_start = 0) {
-  auto parsed = text::ParseTtml(bytes, options);
+  text::TtmlSample sample = text::SplitTtmlSample(bytes, options.max_cues);
+  options.images = std::move(sample.images);
+  auto parsed = text::ParseTtml(sample.document, options);
   if (!parsed.ok()) {
     return false;
   }
