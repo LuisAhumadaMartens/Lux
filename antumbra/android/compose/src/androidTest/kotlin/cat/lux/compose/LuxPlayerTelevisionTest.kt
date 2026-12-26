@@ -17,6 +17,9 @@ import cat.lux.core.LuxPlayer
 import cat.lux.core.LuxUi
 import cat.lux.core.LuxUiEffectListener
 import cat.lux.core.LuxUiHostEffect
+import cat.lux.settings.LuxSettings
+import cat.lux.testing.LuxMediaServer
+import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -30,6 +33,7 @@ import org.junit.runner.RunWith
 private const val CUSTOM = "bookmark"
 private const val TIMEOUT_MILLIS = 10_000L
 private const val ROW_PRESSES = 8
+private const val SEEK_TOLERANCE_SECONDS = 0.15
 
 private val ROW =
     List(ROW_PRESSES) { KeyEvent.KEYCODE_DPAD_LEFT } + List(ROW_PRESSES) { KeyEvent.KEYCODE_DPAD_RIGHT }
@@ -111,6 +115,40 @@ class LuxPlayerTelevisionTest {
     }
 
     @Test
+    fun directionalPadSeeksAndTogglesPlaybackWithLoadedMedia() = withLoadedMedia {
+        compose.waitUntil(TIMEOUT_MILLIS) { ui.focus.value.target == "play_pause" }
+
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals("seek_bar", ui.focus.value.target)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        awaitPosition(1.0)
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        awaitPosition(0.0)
+
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        focusOn("play_pause")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        awaitPaused(false)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        awaitPaused(true)
+    }
+
+    @Test
+    fun mediaKeysSeekAndTogglePlaybackStartingWithTheOverlayHidden() = withLoadedMedia {
+        pressMediaKeyWithHiddenControls(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
+        awaitPosition(1.0)
+        pressMediaKeyWithHiddenControls(KeyEvent.KEYCODE_MEDIA_REWIND)
+        awaitPosition(0.0)
+
+        pressMediaKeyWithHiddenControls(KeyEvent.KEYCODE_MEDIA_PLAY)
+        awaitPaused(false)
+        pressMediaKeyWithHiddenControls(KeyEvent.KEYCODE_MEDIA_PAUSE)
+        awaitPaused(true)
+        pressMediaKeyWithHiddenControls(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        awaitPaused(false)
+    }
+
+    @Test
     fun backClosesTheMenuThenHidesTheControlsThenReachesTheApp() {
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         focusOn("settings")
@@ -152,6 +190,56 @@ class LuxPlayerTelevisionTest {
     private fun press(key: Int) {
         instrumentation.sendKeyDownUpSync(key)
         compose.waitForIdle()
+    }
+
+    private fun withLoadedMedia(test: () -> Unit) {
+        val audio = instrumentation.context.assets.open("audio-aac.mp4").use { it.readBytes() }
+        val path = "/audio.mp4"
+        LuxMediaServer(mapOf(path to audio)).use { server ->
+            compose.runOnUiThread {
+                player.setSetting(LuxSettings.UI_CONTROLS_AUTO_HIDE_MS, 60_000L)
+                player.setSetting(LuxSettings.UI_CONTROLS_SEEK_STEP_MS, 1_000L)
+                player.loop = true
+                player.source = server.url(path)
+                player.load()
+                ui.send(LuxUiIntent.ShowControls)
+            }
+            compose.waitUntil(TIMEOUT_MILLIS) {
+                assertNull(player.playbackState.value.error)
+                ui.controls.value["seek_bar"]?.focusable == true &&
+                    ui.controls.value["play_pause"]?.focusable == true
+            }
+            try {
+                test()
+            } finally {
+                compose.runOnUiThread { player.pause() }
+            }
+        }
+    }
+
+    private fun pressMediaKeyWithHiddenControls(key: Int) {
+        if (ui.modes.value.chromeVisible) {
+            press(KeyEvent.KEYCODE_BACK)
+        }
+        compose.waitUntil(TIMEOUT_MILLIS) { !ui.modes.value.chromeVisible }
+        assertNull(ui.focus.value.target)
+        press(key)
+    }
+
+    private fun awaitPosition(expected: Double) {
+        compose.waitUntil(TIMEOUT_MILLIS) {
+            val state = player.playbackState.value
+            assertNull(state.error)
+            state.paused && !state.seeking && abs(player.timeline.value.currentTime - expected) < SEEK_TOLERANCE_SECONDS
+        }
+    }
+
+    private fun awaitPaused(paused: Boolean) {
+        compose.waitUntil(TIMEOUT_MILLIS) {
+            val state = player.playbackState.value
+            assertNull(state.error)
+            state.paused == paused && !state.ended
+        }
     }
 
     private fun focusOn(name: String) {

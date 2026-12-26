@@ -93,6 +93,7 @@ android {
     }
 
     sourceSets.named("androidTest") {
+        kotlin.directories.add(rootDir.resolve("test-support").path)
         assets.directories.add(repositoryRoot.resolve("test/fixtures/decode").path)
     }
 

@@ -31,6 +31,7 @@ class ClassifyAndroidTest(unittest.TestCase):
                      "test/penumbra_desktop/http_test_server.cc",
                      "perf/budgets.yaml", "tools/perf/budgets.py",
                      "test/fixtures/media_error_codes.txt",
+                     "test/fixtures/web/mse_conformance/audio-aac.mp4",
                      "docs/architecture/android-packaging.md"):
             with self.subTest(path=path):
                 self.assertTrue(is_android_input(path))

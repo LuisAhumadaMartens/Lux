@@ -73,8 +73,9 @@ In the TV layout the renderer asks the machine to focus the controls each time t
 machine returns to the control that had focus before they hid. The first time, it takes the play button, which the
 renderer waits for while it cannot yet be pressed. A direction or select key focuses a control sooner.
 
-`LuxPlayerTelevisionTest` drives the native state machine with directional pad events. It has no media, so the seek
-bar, play, live and ad controls are covered by the traversal tests of the state machine.
+`LuxPlayerTelevisionTest` drives the native state machine with key events. It loads an AAC fixture over loopback
+HTTP to check playback and seeking with the directional pad, and play, pause, fast-forward and rewind keys when
+the overlay starts hidden. The state machine's traversal tests cover live and ad controls.
 
 ## Redraws
 
