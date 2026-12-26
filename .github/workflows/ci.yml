@@ -623,6 +623,8 @@ jobs:
           persist-credentials: false
       - name: Reject AI attribution in commits and the pull request text
         run: python3 tools/ci/check_ai_attribution.py
+      - name: Reject the old repository casing in added lines
+        run: python3 tools/ci/check_repository_casing.py
   conformance:
     name: Validate conformance manifest
     runs-on: ubuntu-26.04
