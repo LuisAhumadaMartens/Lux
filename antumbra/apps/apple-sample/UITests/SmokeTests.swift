@@ -158,8 +158,9 @@ final class SmokeTests: XCTestCase {
 
         tap(app, "lux.control.fullscreen")
         XCTAssertTrue(fullscreen.waitForNonExistence(timeout: 10))
-        device.orientation = .portrait
-        waitForWindow(window, "portrait") { $0.width < $0.height }
+        if phone {
+            waitForWindow(window, "portrait") { $0.width < $0.height }
+        }
         let left = try XCTUnwrap(report(in: app))
         XCTAssertEqual(left.captions, "en")
         XCTAssertEqual(left.audio, "es")

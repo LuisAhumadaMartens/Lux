@@ -103,6 +103,7 @@ struct LuxPlayerStage<AdLayer: View>: View {
             adLayer
                 .allowsHitTesting(model.viewModel.modes.ad.active)
             LuxPlayerControls(model: model, icons: icons, density: density, overrides: overrides, remote: remote)
+                .id(ObjectIdentifier(model))
         }
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.safeAreaInsets.bottom

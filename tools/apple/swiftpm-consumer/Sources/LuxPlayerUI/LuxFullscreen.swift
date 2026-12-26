@@ -13,9 +13,10 @@ final class LuxPlayerStageController<Content: View>: UIViewController, LuxPresen
     private var orientation = LuxFullscreenOrientation.landscape
     private var wantsFullscreen = false
     private var transitioning = false
-    var presentFullscreen: (UIViewController, UIViewController, @escaping () -> Void) -> Void = {
+    var presentFullscreen: (UIViewController, UIViewController, @escaping () -> Void) -> Bool = {
         presenter, controller, completion in
         presenter.present(controller, animated: true, completion: completion)
+        return controller.presentingViewController != nil
     }
     private(set) var fullscreen: LuxFullscreenController?
 
@@ -112,7 +113,7 @@ final class LuxPlayerStageController<Content: View>: UIViewController, LuxPresen
         transitioning = true
         controller.loadViewIfNeeded()
         adoptStage(into: controller)
-        presentFullscreen(self, controller) {
+        let presented = presentFullscreen(self, controller) {
             self.transitioning = false
             guard self.fullscreen === controller else {
                 controller.presentingViewController?.dismiss(animated: false)
@@ -120,6 +121,9 @@ final class LuxPlayerStageController<Content: View>: UIViewController, LuxPresen
             }
             controller.rotate()
             self.reconcile()
+        }
+        if !presented {
+            fullscreenWasDismissed()
         }
     }
 
@@ -142,6 +146,7 @@ final class LuxPlayerStageController<Content: View>: UIViewController, LuxPresen
     }
 
     private func fullscreenWasDismissed() {
+        fullscreen?.restoreOrientation()
         fullscreen = nil
         transitioning = false
         wantsFullscreen = false
