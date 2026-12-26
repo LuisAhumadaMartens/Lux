@@ -102,6 +102,7 @@ class KnownFailureTest(unittest.TestCase):
         missing = known()
         del missing["os"]
         for entry in (missing, known(stream="nothing"), known(issue=0), known(issue="12"),
+                      known(device=""), known(device=17), known(system=26), known(system="26.4"),
                       known(intermittent="yes")):
             with self.subTest(entry=entry), self.assertRaises(ValueError):
                 self.load([entry])

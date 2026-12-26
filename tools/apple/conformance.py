@@ -74,6 +74,11 @@ def known_failures(path, streams):
             raise ValueError(f"{path}: unknown stream {entry['stream']}")
         if type(entry["issue"]) is not int or entry["issue"] < 1:
             raise ValueError(f"{path}: {entry['stream']} needs a tracking issue number")
+        if entry["device"] not in ("iPhone", "iPad"):
+            raise ValueError(f"{path}: {entry['stream']}: device must be iPhone or iPad")
+        os_version = entry["os"]
+        if not isinstance(os_version, str) or not re.fullmatch(r"[1-9][0-9]*", os_version):
+            raise ValueError(f"{path}: {entry['stream']}: os must be a major version string")
         if type(entry["intermittent"]) is not bool:
             raise ValueError(f"{path}: {entry['stream']}: intermittent must be true or false")
     return entries
