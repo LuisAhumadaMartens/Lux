@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { extname, resolve } from "node:path";
+import { extname, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { contrastRatio } from "../playground/theme.mjs";
 import { decodePng } from "./png-pixels.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
@@ -28,6 +29,8 @@ const routes = [
   ["/fake.mjs", "tools/site/scripts/fake-media-player.mjs"],
   ["/fake-ui.mjs", "tools/site/scripts/fake-ui.mjs"],
   ["/tokens.css", "antumbra/generated/design-tokens.css"],
+  ["/site.css", "tools/site/public/site.css"],
+  ["/home.css", "tools/site/public/home.css"],
 ];
 
 function withoutTables(font, tags) {
@@ -71,9 +74,10 @@ before(async () => {
   server = createServer(async (request, response) => {
     const path = request.url.split("?")[0];
     for (const [prefix, target] of routes) {
-      if (path === prefix || (prefix.endsWith("/") && path.startsWith(prefix))) {
-        const file = resolve(repositoryRoot, target + (prefix.endsWith("/") ? path.slice(prefix.length) : ""));
-        if (file.startsWith(resolve(repositoryRoot, "web")) || file.startsWith(resolve(repositoryRoot, "antumbra")) || file.startsWith(resolve(repositoryRoot, "tools/site/scripts"))) {
+      const directory = prefix.endsWith("/");
+      if (path === prefix || (directory && path.startsWith(prefix))) {
+        const file = resolve(repositoryRoot, target + (directory ? path.slice(prefix.length) : ""));
+        if (!directory || file.startsWith(resolve(repositoryRoot, target) + sep)) {
           try {
             response.writeHead(200, { "content-type": types.get(extname(file)) ?? "application/octet-stream" }).end(await readFile(file));
             return;
@@ -481,6 +485,64 @@ test("player events are re-dispatched and a control click sends its intent", asy
   });
 });
 
+test("the statistics button does not share the settings drawing", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const mask = (part) => page.locator(`lux-player [part~=${part}] .icon`)
+      .evaluate((node) => getComputedStyle(node).maskImage);
+    const statistics = await mask("stats-button");
+    assert.match(statistics, /stats\.svg/);
+    assert.notEqual(statistics, await mask("settings-button"));
+    const drawing = await page.evaluate(async () => {
+      const { iconUrl } = await import("/web/lux_player_element.mjs");
+      return (await fetch(iconUrl("stats"))).ok;
+    });
+    assert.ok(drawing);
+  });
+});
+
+for (const [language, mirror] of [["en", false], ["ar", true]]) {
+  test(`the ${language} volume slider shows its track filled to the set level`, async () => {
+    const attributes = `controls lang="${language}"`;
+    await withPlayer({ deviceScaleFactor: 1 }, { settings: defaults, attributes, sections: { volume: 0.25 } }, async (page) => {
+      await update(page, { modes: { control_bar_rtl: mirror } });
+      const slider = page.locator("lux-player input.volume");
+      const colours = async () => {
+        const shot = (await slider.screenshot()).toString("base64");
+        return page.evaluate(async (data) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${data}`;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext("2d");
+          context.drawImage(image, 0, 0);
+          const pixel = (x, y) => [...context.getImageData(Math.floor(x), Math.floor(y), 1, 1).data];
+          const at = (fraction) => pixel(image.width * fraction, image.height / 2);
+          const above = pixel(image.width / 2, 0);
+          return { start: at(0.05), middle: at(0.6), end: at(0.95), above };
+        }, shot);
+      };
+      const painted = async () => {
+        const { start, middle, end, above } = await colours();
+        return mirror ? { filled: end, empty: middle, far: start, above } : { filled: start, empty: middle, far: end, above };
+      };
+      const same = (first, second) => first.every((channel, index) => Math.abs(channel - second[index]) <= 4);
+      const low = await painted();
+      assert.equal(same(low.filled, low.empty), false, JSON.stringify(low));
+      assert.equal(same(low.far, low.empty), true, JSON.stringify(low));
+      assert.equal(same(low.empty, low.above), false, JSON.stringify(low));
+      await slider.evaluate((node) => {
+        node.value = "0.8";
+        node.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const high = await painted();
+      assert.equal(same(high.empty, high.filled), true, JSON.stringify(high));
+      assert.equal(same(high.far, high.filled), false, JSON.stringify(high));
+    });
+  });
+}
+
 test("controls come from the controls section and follow its state", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const names = () => page.evaluate(() => [...globalThis.fixture.element.shadowRoot.querySelectorAll(".leading > *, .trailing > *")]
@@ -523,6 +585,25 @@ test("a custom control is shown with its label and activates through ACTIVATE_CU
     assert.equal(await share.isVisible(), true);
     await share.click();
     assert.deepEqual(await intents(page), [["ACTIVATE_CUSTOM", { argument: 64 }]]);
+  });
+});
+
+test("the element registers a video effect and says why it refuses one", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    assert.deepEqual(await fixture(page, ({ element }) => {
+      const fragment = "#version 300 es\nprecision highp float;\nout vec4 colour;\nvoid main() { colour = vec4(1.0); }";
+      const effect = { name: "cat.lux.effect.glow", fragment, parameters: [{ name: "strength", value: 0.5 }] };
+      return [
+        element.registerVideoEffect(effect),
+        element.registerVideoEffect({ ...effect, blur: true }),
+        element.registerVideoEffect({ ...effect, name: "glow" }),
+        element.registerVideoEffect({ ...effect, parameters: [{ name: "strength" }, { name: "strength" }] }),
+        element.registerVideoEffect({ ...effect, passes: 2 }),
+        element.registerVideoEffect({ ...effect, fragment: "" }),
+        element.registerVideoEffect(null),
+      ];
+    }), ["registered", "registered", "invalid_name", "invalid_parameters", "unsupported_passes", "missing_shader",
+      "invalid_name"]);
   });
 });
 
@@ -1328,6 +1409,41 @@ test("the statistics overlay lists engine statistics and integrator extras", asy
   });
 });
 
+test("loading and buffering are spoken the same with reduced motion", async () => {
+  await withPlayer({ reducedMotion: "no-preference" }, { settings: defaults, state: playing }, async (page) => {
+    await fixture(page, ({ ui }) => {
+      ui.reportContexts = (contexts) => ui.calls.push(["contexts", contexts.motion]);
+    });
+    const listen = async (first) => {
+      await fixture(page, ({ element }) => {
+        for (const region of element.shadowRoot.querySelectorAll("[aria-live]")) region.textContent = "";
+      });
+      const heard = [];
+      const steps = [["loading", true], ["playing", false], ["buffering", true], ["playing", false]];
+      for (const [index, [phase, spinner]] of steps.entries()) {
+        const queue = index === 1 ? [{ sequence: first, key: "announce.play", args: {}, politeness: "polite" }] : [];
+        await update(page, { modes: { phase, spinner }, announcements: { queue } });
+        const indicator = page.locator("lux-player [part=spinner]");
+        heard.push({
+          tree: await page.locator("lux-player").ariaSnapshot(),
+          indicated: await indicator.isVisible(),
+          busy: await indicator.getAttribute("aria-busy"),
+          polite: await text(page, "[aria-live=polite]"),
+          assertive: await text(page, "[aria-live=assertive]"),
+        });
+      }
+      return heard;
+    };
+    const full = await listen(1);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "contexts" && call[1] === "reduced"));
+    const reduced = await listen(2);
+    assert.deepEqual(full.map((step) => [step.indicated, step.busy]), [[true, "true"], [false, "false"], [true, "true"], [false, "false"]]);
+    assert.equal(full[1].polite, "Playing");
+    assert.deepEqual(reduced, full);
+  });
+});
+
 test("the spinner and the error panel come from the modes section", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const spinner = page.locator("lux-player [part=spinner]");
@@ -1350,10 +1466,80 @@ test("the spinner and the error panel come from the modes section", async () => 
   });
 });
 
+for (const viewport of [{ width: 402, height: 874 }, { width: 1280, height: 800 }]) {
+  for (const theme of ["default", "site dark", "site light"]) {
+    test(`the error panel is readable at ${viewport.width}px with the ${theme} theme`, async () => {
+      const colorScheme = theme === "site dark" ? "dark" : "light";
+      await withPlayer({ viewport, colorScheme }, { settings: defaults, state: playing }, async (page) => {
+        if (theme !== "default") {
+          await page.addStyleTag({ url: `${origin}/site.css` });
+          await page.addStyleTag({ url: `${origin}/home.css` });
+          await fixture(page, ({ element }, light) => {
+            document.documentElement.classList.toggle("light", light);
+            document.body.classList.add("home");
+            const stage = document.createElement("section");
+            stage.className = "stage wrap";
+            const frame = document.createElement("div");
+            frame.className = "frame";
+            const screen = document.createElement("div");
+            screen.className = "screen";
+            frame.append(screen);
+            stage.append(frame);
+            document.body.append(stage);
+            element.id = "player";
+            element.removeAttribute("style");
+            screen.append(element);
+          }, theme === "site light");
+        }
+        const controls = page.locator("lux-player [part=controls]");
+        const panel = page.getByRole("alert");
+        assert.equal(await controls.isVisible(), true);
+        await update(page, { modes: { phase: "error", error: { code: 4001, retryable: false } } });
+        assert.equal(await controls.isVisible(), false);
+        assert.match(await panel.innerText(), /Playback error\s+Decoder error 4001\./);
+        const { background, text } = await panel.evaluate((error) => {
+          const canvas = document.createElement("canvas");
+          const context = canvas.getContext("2d");
+          const rgba = (colour) => {
+            context.clearRect(0, 0, 1, 1);
+            context.fillStyle = colour;
+            context.fillRect(0, 0, 1, 1);
+            return Array.from(context.getImageData(0, 0, 1, 1).data, (value) => value / 255);
+          };
+          const bounds = error.getBoundingClientRect();
+          return {
+            background: rgba(getComputedStyle(error).backgroundColor),
+            text: [...error.children].map((node) => {
+              const box = node.getBoundingClientRect();
+              const topmost = error.getRootNode().elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+              const contained = box.left >= bounds.left && box.right <= bounds.right &&
+                box.top >= bounds.top && box.bottom <= bounds.bottom;
+              return { colour: rgba(getComputedStyle(node).color), contained, unoccluded: node.contains(topmost) };
+            }),
+          };
+        });
+        assert.equal(background[3], 1, "the video cannot affect the panel contrast");
+        assert.equal(text.length, 2);
+        for (const { colour, contained, unoccluded } of text) {
+          assert.equal(contained, true);
+          assert.equal(unoccluded, true);
+          const ratio = contrastRatio(colour, background.slice(0, 3));
+          assert.ok(ratio >= 4.5, `contrast ${ratio.toFixed(2)}:1 is below 4.5:1`);
+        }
+        await update(page, { modes: { phase: "paused", error: null } });
+        assert.equal(await panel.isVisible(), false);
+        assert.equal(await controls.isVisible(), true);
+      });
+    });
+  }
+}
+
 test("an engine fault shows the error panel and survives a stale modes section", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const panel = page.locator("lux-player [part=error]");
+    const controls = page.locator("lux-player [part=controls]");
     assert.equal(await panel.isVisible(), false);
+    assert.equal(await controls.isVisible(), true);
     await fixture(page, ({ player }) => {
       player.faulted = true;
       player.dispatchEvent(new CustomEvent("error", {
@@ -1361,8 +1547,10 @@ test("an engine fault shows the error panel and survives a stale modes section",
       }));
     });
     assert.match(await panel.innerText(), /Playback stopped\. Error 8003\./);
-    await update(page, { modes: { phase: "playing", spinner: true, error: null } });
+    assert.equal(await controls.isVisible(), false);
+    await update(page, { modes: { phase: "playing", chrome_visible: true, spinner: true, error: null } });
     assert.match(await panel.innerText(), /Playback stopped\. Error 8003\./);
+    assert.equal(await controls.isVisible(), false);
     assert.equal(await page.locator("lux-player [part=spinner]").isVisible(), false);
   });
 });
@@ -1700,6 +1888,9 @@ test("pseudo-fullscreen covers the viewport in the top layer, keeps the controls
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), true);
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").matches(":modal")), true);
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").getAttribute("role")), "dialog");
+    const label = await fixture(page, ({ element }) => element.shadowRoot.querySelector('[part="root"]').getAttribute("aria-label"));
+    assert.ok(label);
+    assert.equal(await page.getByRole("dialog", { name: label, exact: true }).count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "hidden");
     assert.deepEqual(await frameBox(page), { x: 0, y: 0, ...(await viewportSize(page)) });
     const resize = (await page.evaluate(() => globalThis.resizes))[0];
@@ -1715,6 +1906,7 @@ test("pseudo-fullscreen covers the viewport in the top layer, keeps the controls
     assert.equal((await page.evaluate(() => globalThis.resizes))[1].width, 640);
     assert.deepEqual(await reported(page), ["FULLSCREEN", "INLINE"]);
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").getAttribute("role")), "presentation");
+    assert.equal(await page.getByRole("dialog").count(), 0);
   });
 });
 
@@ -1727,6 +1919,23 @@ test("pseudo-fullscreen ends when the browser closes the dialog on its own", asy
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "INLINE"));
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), false);
     assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
+  });
+});
+
+test("a playback error keeps the exit control reachable in pseudo-fullscreen", async () => {
+  const config = { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing };
+  await withPlayer({ viewport: { width: 402, height: 874 } }, config, async (page) => {
+    await emitPresentation(page, 1, 1);
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".frame").open);
+    const error = { code: 4001, retryable: false };
+    await update(page, { modes: { phase: "error", error, presentation: "fullscreen", chrome_visible: true } });
+    assert.equal(await page.getByRole("alert").isVisible(), true);
+    await page.getByRole("button", { name: "Full screen" }).click();
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 6 }]]);
+    await emitPresentation(page, 0, 2);
+    await page.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector(".frame").open);
+    await update(page, { modes: { phase: "error", error, presentation: "inline", chrome_visible: true } });
+    assert.equal(await page.locator("lux-player [part=controls]").isVisible(), false);
   });
 });
 

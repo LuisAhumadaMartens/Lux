@@ -23,6 +23,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/pipeline/cmcd_options.h"
+#include "umbra/pipeline/fallback_source.h"
 #include "umbra/player/default_player.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
@@ -195,7 +196,10 @@ std::unique_ptr<Player> PlayerAccess::CreateWithPort(
           std::static_pointer_cast<base::SequencedTaskRunner>(control),
           (*idle_read)->Wrap(std::move(*http)), redactor, text_track_loader,
           dependencies.capabilities, std::move(bandwidth),
-          port->GetCryptoProvider()));
+          port->GetCryptoProvider(),
+          pipeline::CreateFallbackSlot(
+              port,
+              std::static_pointer_cast<base::SequencedTaskRunner>(control))));
   dependencies.load_text_track = std::move(text_track_loader);
   return PlayerAccess::Create(std::move(options), std::move(control),
                               std::move(dependencies));

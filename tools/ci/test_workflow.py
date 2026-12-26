@@ -129,6 +129,10 @@ class WorkflowTest(unittest.TestCase):
                 condition = f"{prefix}needs.changes.outputs.{flag} == 'true'"
                 conditions.update(dict.fromkeys(names, condition))
         conditions["wasm"] = f"github.event_name == 'pull_request' || ({conditions['wasm']})"
+        pressure = "needs.changes.outputs.desktop_pressure == 'true'"
+        self.assertEqual(jobs["changes"]["outputs"]["desktop_pressure"],
+                         "${{ steps.classify.outputs.desktop_pressure }}")
+        conditions["windows"] = f"({conditions['windows']}) ||\n{pressure}\n"
         for flag, names in REDUCED_PULL_REQUEST_JOBS.items():
             self.assertEqual(jobs["changes"]["outputs"][flag],
                              f"${{{{ steps.classify.outputs.{flag} }}}}")
@@ -243,9 +247,11 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn("permissions", job)
         checkout = job["steps"][0]
         self.assertEqual(checkout["with"]["fetch-depth"], "0")
-        step = job["steps"][-1]
-        self.assertEqual(step["run"], "python3 tools/ci/check_ai_attribution.py")
-        self.assertNotIn("env", step)
+        self.assertEqual([step["run"] for step in job["steps"][1:]],
+                         ["python3 tools/ci/check_ai_attribution.py",
+                          "python3 tools/ci/check_repository_casing.py"])
+        for step in job["steps"][1:]:
+            self.assertNotIn("env", step)
 
     def test_compatibility_matrix_validation_is_mandatory(self):
         job = self.workflow["jobs"]["compatibility"]
@@ -390,6 +396,21 @@ class WorkflowTest(unittest.TestCase):
         upload = next(step for step in steps if step["name"] == "Upload reports")
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/reports")
+
+    def test_ffmpeg_multicast_playback_must_run_where_ffmpeg_is_installed(self):
+        steps = self.workflow["jobs"]["build"]["steps"]
+        names = [step.get("name") for step in steps]
+        installed = names.index("Check playback evidence")
+        played = names.index("Play FFmpeg multicast MPEG-TS")
+        self.assertLess(installed, played)
+        self.assertEqual(steps[played]["if"], steps[installed]["if"])
+        self.assertEqual(steps[played]["env"]["LUX_RUN_FFMPEG_MULTICAST"], "1")
+        self.assertIn("sudo ip route add 239.255.42.0/24 dev lo src 127.0.0.1\n", steps[played]["run"])
+        self.assertIn("sudo route -n add -net 239.255.42.0/24 -interface lo0\n", steps[played]["run"])
+        self.assertIn(r"ctest --preset debug -R '^lux_cli_udp_ffmpeg_multicast$' --no-tests=error",
+                      steps[played]["run"])
+        self.assertIn('check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/ffmpeg-multicast.xml"',
+                      steps[played]["run"])
 
     def test_only_the_pinned_clang_build_is_instrumented_for_coverage(self):
         build = self.workflow["jobs"]["build"]
@@ -731,15 +752,27 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("--x-no-default-features", commands[install])
         configure = commands.index("cmake --preset windows-debug")
         self.assertLess(install, configure)
+        full = "needs.changes.outputs.full_ci == 'true'"
+        self.assertEqual(steps[install]["if"], full)
         self.assertEqual(
-            [command for command in commands
-             if command.startswith(("cmake --build", "ctest"))],
+            [step["run"] for step in steps
+             if step.get("if") == full and step.get("run", "").startswith(
+                 ("cmake --build", "ctest"))],
             ["cmake --build --preset windows-debug",
              'ctest --preset windows-debug --output-junit '
              '"$RUNNER_TEMP/reports/junit/debug.xml"',
              "cmake --build --preset windows-release",
              'ctest --preset windows-release --output-junit '
              '"$RUNNER_TEMP/reports/junit/release.xml"'])
+        pressure = next(step for step in steps
+                        if step["name"] == "Build and test the desktop pressure reader")
+        self.assertEqual(pressure["if"], "needs.changes.outputs.full_ci == 'false'")
+        self.assertIn("--target desktop_pressure_reader_test", pressure["run"])
+        self.assertIn("ctest --preset windows-debug -R", pressure["run"])
+        linux_pressure = next(step for step in jobs["gcc-pull-request"]["steps"]
+                              if step["name"] == "Check the desktop pressure reader")
+        self.assertEqual(linux_pressure["if"], "needs.changes.outputs.desktop_pressure == 'true'")
+        self.assertIn("ctest --preset debug -R", linux_pressure["run"])
         self.assertFalse(any(step.get("uses", "").startswith("actions/cache/")
                              for step in steps))
 
@@ -1135,6 +1168,19 @@ class AndroidWorkflowTest(unittest.TestCase):
         self.assertEqual(upload["if"], "failure()")
         self.assertEqual(upload["with"]["path"], "reports")
 
+    def test_media_session_module_is_built_unit_tested_and_run_on_emulators(self):
+        jobs = self.workflow["jobs"]
+        commands = {name: "\n".join(step.get("run", "") for step in jobs[name]["steps"])
+                    for name in ("android-aar", "android-test-build", "android-emulator")}
+        self.assertIn(":session:testDebugUnitTest", commands["android-aar"])
+        self.assertIn("core compose ima session", commands["android-aar"])
+        self.assertIn(":session:assembleDebugAndroidTest", commands["android-test-build"])
+        self.assertIn("lux-session-debug-androidTest.apk", commands["android-test-build"])
+        step = next(step for step in jobs["android-emulator"]["steps"]
+                    if step.get("name") == "Run the media session instrumented tests")
+        self.assertIn("cat.lux.session.test/androidx.test.runner.AndroidJUnitRunner", step["run"])
+        self.assertEqual(step["if"], "!cancelled() && steps.page-size.outcome == 'success'")
+
     def test_instrumented_tests_run_even_when_a_native_test_failed(self):
         steps = self.workflow["jobs"]["android-emulator"]["steps"]
         page_size = next(step for step in steps if step.get("name") == "Check the page size")
@@ -1224,7 +1270,8 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                                   ("web-conformance.yml", "browsers")})
     label_aware_workflows = frozenset({
         "ad-matrix.yml", "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
-        "fuzz-continuous.yml", "live-acceptance.yml", "release-themes.yml", "web-conformance.yml"})
+        "fuzz-continuous.yml", "live-acceptance.yml", "release-themes.yml", "vast-corpus.yml",
+        "web-conformance.yml"})
     per_commit_workflows = frozenset({"codeql.yml"})
     pull_request_only_workflows = frozenset({"cancel-closed-pr.yml"})
 
@@ -1937,6 +1984,12 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         self.assertIn("$RUNNER_TEMP/live-acceptance/ll-dash-frame-latency", dash["run"])
         self.assertIn("--protocol ll-dash", dash["run"])
         self.assertEqual(dash["if"],
+                         self.steps["Measure latency at the desktop HLS video sink"]["if"])
+        convergence = self.steps[
+            "Check that off-target live playback converges on the target latency"]
+        self.assertIn("tools/live_acceptance/live_convergence.py", convergence["run"])
+        self.assertIn("$RUNNER_TEMP/live-acceptance/convergence", convergence["run"])
+        self.assertEqual(convergence["if"],
                          self.steps["Measure latency at the desktop HLS video sink"]["if"])
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")

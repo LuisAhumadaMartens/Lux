@@ -38,6 +38,9 @@ decoder error. Pass the `videoElement` of `<lux-player>` to offer both its video
 shows the canvas and hides the video while its frame loop runs. Closing the canvas presenter restores the video for
 the next load.
 
+A relative `src` is resolved against the document base URL, as `<video>` does, and `<lux-player>` resolves its `src`
+attribute against its own `baseURI`. `player.src` then reports the absolute URL.
+
 `player.setSetting`, `setAppSetting` and `resetUserSetting` forward `engine.output_path`, `engine.mse.managed_media_source` and
 `engine.mse.airplay_alternate_source.enabled` to the output. These settings take effect on the next load.
 
@@ -50,6 +53,10 @@ and Theora) cannot. A stream that WebCodecs decodes can use texture output when 
 not HDR and the device does not require `ManagedMediaSource`. `output_modes` reports both answers, and
 `preferred_output_mode` names the one that `engine.output_path` chooses for the stream on its own. A key system, an
 encryption scheme or a text stream is unsupported.
+
+Browsers disagree on the name of Opus in MP4. The media output asks about `opus` first. When the browser rejects it,
+as WebKit does, it asks about `Opus`, the name of the MP4 sample entry, and gives the source buffer whichever name was
+accepted.
 
 `CanChangeType` follows the current player. On MSE, it is true for an identical type, and otherwise needs
 `SourceBuffer.prototype.changeType` and support for the new type. On WebCodecs, it checks support for the new codec.
