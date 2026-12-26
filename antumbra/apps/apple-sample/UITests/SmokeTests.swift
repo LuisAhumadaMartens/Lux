@@ -4,6 +4,7 @@ private struct Report: Decodable {
     let state: String
     let position: Double
     let seeking: Bool
+    let scrubPreview: Bool
     let duration: Double
     let audio: String
     let captions: String
@@ -196,7 +197,7 @@ final class SmokeTests: XCTestCase {
         for (button, offset): (XCUIRemote.Button, Double) in [(.right, 5), (.right, 10), (.left, 5)] {
             remote.press(button)
             waitForPlayback(app, "seek to \(start + offset) seconds") {
-                $0.state == "paused" && !$0.seeking && abs($0.position - start - offset) < 0.25
+                $0.state == "paused" && !$0.seeking && !$0.scrubPreview && abs($0.position - start - offset) < 0.25
             }
             XCTAssertTrue(seek.hasFocus)
         }
