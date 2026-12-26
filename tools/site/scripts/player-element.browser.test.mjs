@@ -1386,6 +1386,41 @@ test("the statistics overlay lists engine statistics and integrator extras", asy
   });
 });
 
+test("loading and buffering are spoken the same with reduced motion", async () => {
+  await withPlayer({ reducedMotion: "no-preference" }, { settings: defaults, state: playing }, async (page) => {
+    await fixture(page, ({ ui }) => {
+      ui.reportContexts = (contexts) => ui.calls.push(["contexts", contexts.motion]);
+    });
+    const listen = async (first) => {
+      await fixture(page, ({ element }) => {
+        for (const region of element.shadowRoot.querySelectorAll("[aria-live]")) region.textContent = "";
+      });
+      const heard = [];
+      const steps = [["loading", true], ["playing", false], ["buffering", true], ["playing", false]];
+      for (const [index, [phase, spinner]] of steps.entries()) {
+        const queue = index === 1 ? [{ sequence: first, key: "announce.play", args: {}, politeness: "polite" }] : [];
+        await update(page, { modes: { phase, spinner }, announcements: { queue } });
+        const indicator = page.locator("lux-player [part=spinner]");
+        heard.push({
+          tree: await page.locator("lux-player").ariaSnapshot(),
+          indicated: await indicator.isVisible(),
+          busy: await indicator.getAttribute("aria-busy"),
+          polite: await text(page, "[aria-live=polite]"),
+          assertive: await text(page, "[aria-live=assertive]"),
+        });
+      }
+      return heard;
+    };
+    const full = await listen(1);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "contexts" && call[1] === "reduced"));
+    const reduced = await listen(2);
+    assert.deepEqual(full.map((step) => [step.indicated, step.busy]), [[true, "true"], [false, "false"], [true, "true"], [false, "false"]]);
+    assert.equal(full[1].polite, "Playing");
+    assert.deepEqual(reduced, full);
+  });
+});
+
 test("the spinner and the error panel come from the modes section", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const spinner = page.locator("lux-player [part=spinner]");
