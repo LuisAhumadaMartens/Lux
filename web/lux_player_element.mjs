@@ -7,8 +7,10 @@ import { LuxUi, LuxUiEffect, LuxUiSizeSection, LuxUiThemeSection, LuxUiViewSecti
 import { resolveSourceUrl } from "./media_output.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
 import { SwipeGesture } from "./swipe_gesture.mjs";
+import { ThemeAnimator } from "./theme_animator.mjs";
 import { themeIcon } from "./theme_icons.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
+import { ThemeStage } from "./theme_stage.mjs";
 import {
   clockTexts, CONTEXT_ATTRIBUTES, CONTEXT_QUERIES, preferredGamut, surfaceColor, themeContexts, tokenProperties,
 } from "./theme_values.mjs";
@@ -66,6 +68,8 @@ const SECTION_INDICES = Object.freeze([
   ["theme_tokens", LuxUiThemeSection.THEME_TOKENS],
   ["theme_icons", LuxUiThemeSection.THEME_ICONS],
   ["theme_surfaces", LuxUiThemeSection.THEME_SURFACES],
+  ["theme_animations", LuxUiThemeSection.THEME_ANIMATIONS],
+  ["animation", LuxUiViewSection.ANIMATION],
   ["layout", LuxUiViewSection.LAYOUT],
   ["progress", LuxUiViewSection.PROGRESS],
   ["size", LuxUiSizeSection.SIZE],
@@ -489,6 +493,62 @@ ${GLASS_STYLE}
   width: 100%;
   height: 100%;
   fill: currentcolor;
+}
+.root[data-controls="visible"][data-theme-show] :is(.controls, .region),
+.root[data-controls="hidden"][data-theme-hide] :is(.controls, .region) {
+  transition: none;
+}
+.region[data-backdrop] {
+  isolation: isolate;
+  background-color: transparent !important;
+}
+.region[data-backdrop]:is([data-region="bottom"], [data-region="edge"]) {
+  position: relative;
+}
+.region-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.region:not([data-glass]) > .region-backdrop {
+  background-color: var(--region-surface-colour);
+}
+.seek-feedback {
+  position: absolute;
+  top: 50%;
+  left: 75%;
+  width: var(--lux-spacing-extra_large);
+  height: var(--lux-spacing-extra_large);
+  margin: calc(var(--lux-spacing-large) * -1) 0 0 calc(var(--lux-spacing-large) * -1);
+  color: var(--lux-player-button-foreground);
+  z-index: var(--lux-layer-controls);
+  pointer-events: none;
+}
+.seek-feedback[data-side="back"] {
+  left: 25%;
+}
+.seek-feedback svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: currentcolor;
+}
+.decoration-layer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.decoration-layer svg {
+  flex: none;
+}
+.error-icon {
+  justify-self: center;
 }
 .root[data-ad] .region:is([data-region="top"], [data-region="centre"]) {
   display: none;
@@ -946,6 +1006,8 @@ export class LuxPlayerElement extends HTMLElement {
   #timeObserver = null;
   #themeLayout = null;
   #themeSheet = null;
+  #themeStage = null;
+  #themeAnimator = null;
   #drawnIcons = new WeakMap();
   #secondaryTimeText = null;
   #environmentWatch = null;
@@ -978,6 +1040,13 @@ export class LuxPlayerElement extends HTMLElement {
       this.#reportEnvironment();
     }
     this.#presentationController.refresh();
+    if (this.#ui !== null && this.#sections.animation !== undefined) {
+      if (this.#themeAnimator === null) {
+        this.#createAnimator();
+      }
+      this.#themeAnimator.skip(this.#sections.animation);
+    }
+    this.#applyAnimations();
     this.#glass?.resume();
     this.#applyLanguage();
     this.#syncPlayheadLoop();
@@ -992,6 +1061,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#timeObserver?.disconnect();
     this.#timeObserver = null;
     this.#unwatchEnvironment();
+    this.#themeAnimator?.stop();
     this.#cancelSeek();
     this.#presentationController.release();
     this.#syncPlayheadLoop();
@@ -1490,8 +1560,10 @@ export class LuxPlayerElement extends HTMLElement {
       }
       if (colour === null) {
         node.style.removeProperty("background-color");
+        node.style.removeProperty("--region-surface-colour");
       } else {
         node.style.setProperty("background-color", colour);
+        node.style.setProperty("--region-surface-colour", colour);
       }
       const recipe = surface === null || pageTokens
         ? null : glassRecipe(surfaces[surface], this.#sections.theme_surfaces?.filters);
@@ -1514,6 +1586,52 @@ export class LuxPlayerElement extends HTMLElement {
     picture.style.setProperty("height", `${drawing.view_box[3]}px`);
     region.setAttribute("data-decorated", "");
     region.prepend(element("div", { class: "decoration", "aria-hidden": "true" }, [picture]));
+  }
+
+  #createAnimator() {
+    this.#themeStage = new ThemeStage({
+      document: this.ownerDocument,
+      root: this.#root,
+      parts: this.#parts,
+      controlIcon: (name) => this.#controlNodes.get(name)?.icon ?? null,
+      region: (name) => this.#themeLayout.region(name),
+      holds: () => [this.#parts.controls, ...this.#root.querySelectorAll(".region")],
+      icon: (name) => this.#sections.theme_icons?.icons?.[name],
+      decoration: (name) => this.#sections.theme_icons?.decorations?.[name],
+      iconName: (token) => ICON_FILES[token]?.slice(0, -".svg".length),
+    });
+    this.#themeAnimator = new ThemeAnimator({ view: this.ownerDocument.defaultView, stage: this.#themeStage });
+  }
+
+  #markThemeMotion() {
+    const animations = this.#sections.theme_animations?.animations ?? {};
+    const supported = typeof this.#root.animate === "function";
+    this.#root.toggleAttribute("data-theme-show", supported && Object.hasOwn(animations, "controls.show"));
+    this.#root.toggleAttribute("data-theme-hide", supported && Object.hasOwn(animations, "controls.hide"));
+  }
+
+  #syncErrorIcon() {
+    const shown = !this.#parts.error.hidden && this.#sections.theme_animations?.slots?.includes("error") === true;
+    if (shown && this.#themeStage === null) {
+      this.#createAnimator();
+    }
+    this.#themeStage?.showError(shown);
+  }
+
+  #applyAnimations() {
+    if (this.#ui === null || !this.#connected || this.#sections.animation === undefined
+      || typeof this.#root.animate !== "function") {
+      return;
+    }
+    if (this.#themeAnimator === null) {
+      this.#createAnimator();
+    }
+    try {
+      this.#themeAnimator.update(this.#sections.animation, this.#sections.theme_animations?.animations,
+        this.#sections.modes?.chrome_visible);
+    } catch (error) {
+      this.#reportUiError(error);
+    }
   }
 
   #applyThemeLayout() {
@@ -1843,6 +1961,11 @@ export class LuxPlayerElement extends HTMLElement {
     this.#ui = null;
     this.#mirrorWanted = false;
     this.#unwatchEnvironment();
+    this.#themeAnimator?.reset();
+    this.#themeStage?.showError(false);
+    delete this.#sections.animation;
+    delete this.#sections.theme_animations;
+    this.#markThemeMotion();
     this.#disposeCaptionLayer();
     ui.removeEventListener("frame", this.#frameListener);
     ui.removeEventListener("effect", this.#effectListener);
@@ -2115,6 +2238,9 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.size === 0) {
       return;
     }
+    if (dirty.has("theme_animations")) {
+      this.#themeAnimator?.stop();
+    }
     const tabbingFromMenu = this.#parts.menu.inert;
     if (dirty.has("size")) {
       this.#applySize();
@@ -2126,6 +2252,12 @@ export class LuxPlayerElement extends HTMLElement {
       this.#redrawIcons();
     }
     const focused = this.#root.getRootNode().activeElement;
+    if (dirty.has("theme_animations")) {
+      this.#markThemeMotion();
+    }
+    if (dirty.has("theme_animations") || dirty.has("theme_icons")) {
+      this.#syncErrorIcon();
+    }
     if (dirty.has("layout")) {
       this.#applyThemeLayout();
     }
@@ -2168,6 +2300,9 @@ export class LuxPlayerElement extends HTMLElement {
     this.#renderStats();
     this.#syncPlayheadLoop();
     this.#glass.refresh();
+    if (["animation", "theme_animations", "theme_icons", "layout", "controls", "modes"].some((name) => dirty.has(name))) {
+      this.#applyAnimations();
+    }
   }
 
   #applySize() {
@@ -2303,6 +2438,7 @@ export class LuxPlayerElement extends HTMLElement {
         category: errorCategory(failure.code), code: failure.code,
       });
     }
+    this.#syncErrorIcon();
   }
 
   #renderAdBand(ad) {

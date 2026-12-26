@@ -164,7 +164,7 @@ The `title` item of a layout is a `title` slot for the application's own content
 picture-in-picture buttons sit before the last `trailing` slot, or at the end of the last row when the layout has
 none. A control that the layout does not place is kept out of sight.
 
-The element does not yet play theme animations, and the time display has no click that changes the time mode.
+The time display has no click that changes the time mode.
 
 Captions are not a section. The element creates a [caption layer](web-caption-layer.md) over the `captions` part when
 it creates the UI, with a `LuxCaptions` source from `captionsFactory` (a seam like `uiFactory`; a player without the
@@ -182,6 +182,42 @@ Setting `ui.theme.id` or `ui.theme.options` on the player is a live change. The 
 and the layout that differ, and the element applies them to the controls it already has. It does not create a new UI,
 so focus and custom controls stay, and playback is not touched. A live switch draws what a new element would draw
 with the same settings.
+
+## Theme animations
+
+The element plays the animations of the `theme_animations` section when the `animation` section says that a slot
+starts or loops. It decides nothing about timing: `umbra::ui` publishes the starts, and under reduced motion the theme
+section holds only the reduced variants. A slot plays with the Web Animations API, which needs no style sheet or
+`style` attribute and so works under `style-src 'self'`.
+
+- `theme_motion.mjs` holds the arithmetic of the resolved form: easing, keyframe values and outlines. A sampled spring
+  becomes linear keyframes, and every path is written as cubic segments so that two outlines interpolate.
+- `theme_animator.mjs` turns tracks into animations. Where the engine has no CSS `d` property, which is WebKit, it
+  morphs outlines in script on each frame. It reads the progress from an animation on the same element, so delay,
+  stagger, direction and looping behave as they do elsewhere. A gradient stop offset is scripted in every engine.
+- `theme_stage.mjs` finds what a target names in the element.
+
+In a `path` track, `from` and `to` are the slot's first and last icons, so a reversible slot draws the right outline in
+both directions. For `volume` they are the icons the control changes between, and for `seek` both are the icon on show.
+
+The element skips the starts it did not show while it was disconnected, and stops a `controls.hide` animation as soon
+as the controls are visible again. When the animation definitions change, the element stops the previous animations
+and applies the new definitions to subsequent starts and active loops.
+
+A transition never moves a hit target or a focus ring. For `translate`, `scale` and `rotate` on a region, the element
+moves what the region draws: its surface, its decoration and the icons, labels and tracks of its items. The surface is
+drawn by a temporary layer while the animation runs. The buttons, the seek input and the volume slider stay where they
+are.
+
+| Slot | What the element animates |
+|------|---------------------------|
+| `controls.show`, `controls.hide` | The layout regions and their items. A theme with either slot replaces the element's own fade for it, and hiding controls stay visible until the animation ends. |
+| `loading`, `buffering` | The spinner icon, with any decoration of the slot behind it |
+| `playPause`, `volume`, `fullscreenToggle` | The icon of the play, mute or full screen button |
+| `seek` | A `seek_back` or `seek_forward` icon and the slot's decorations, shown over the left or right of the picture for the length of the animation |
+| `scrub` | The `track` target. The element draws no knob or time preview of its own, so those targets have nothing to move. |
+| `error` | An `error` icon above the error text, and `region.<name>` targets. The icon shows for as long as the error does, whether or not the animation plays. |
+| `captionsToggle` | Nothing: the element has no captions button |
 
 ## Ambient fill
 
@@ -590,6 +626,12 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   colour or length, that every `var(--lux-…)` it uses is a generated token, that the icons are the shared icons, that
   every setting it reads is in the schema, that the element creates no timer and that it reads playback state only for
   the statistics overlay and its public getters.
+- `web/theme_motion.test.mjs` (CTest `web_theme_motion_test`) checks easing, keyframe values, outlines and the CSS
+  written for each property.
+- `tools/site/scripts/theme-animation.browser.test.mjs` samples every primitive at fixed times in Chromium and WebKit
+  under a strict content security policy, against values computed from the resolved form. It also measures twelve
+  icons animating over a redrawn 1920 by 1080 canvas and the cost of the script morph, and plays the Edge theme on
+  the built engine.
 - `web/ambient_fill.test.mjs` (CTest `web_ambient_fill_test`) covers the working size and blur radius, the reading of
   a filter stack, the sampling and fading schedule, every fallback condition and a protected load between clear ones,
   with a fake clock and a fake renderer. It also covers each result of an effect registration, the parameter slots,
@@ -713,6 +755,7 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 
 ## Not yet covered
 
+- Theme animations of a captions button, a seek knob and a time preview, none of which the element draws.
 - Visual snapshots and a style linter for the stylesheet beyond the token test.
 - Document Picture-in-Picture for the WebCodecs path, and real-device checks of pseudo-fullscreen and automatic picture-in-picture.
 - Cue markers from loaded caption tracks.

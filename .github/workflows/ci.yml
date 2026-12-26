@@ -535,6 +535,19 @@ jobs:
         env:
           LUX_TEST_WASM_BINDINGS: "1"
         run: node scripts/player-element-theme-a11y.browser.test.mjs
+      - name: Test theme animations in Chromium and WebKit
+        if: env.WASM_CONFORMANCE == 'true'
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+        run: |
+          status=0
+          for browser in chromium webkit; do
+            echo "::group::Theme animations in $browser"
+            LUX_BROWSER="$browser" node --test scripts/theme-animation.browser.test.mjs || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
       - name: Test the demo with the built engine in headless Chromium
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
