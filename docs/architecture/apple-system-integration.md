@@ -84,9 +84,22 @@ model.effectHandler = { effect in
 follows leaving Picture in Picture.
 
 `LuxPlayerView` does this itself when the app passes `allowsPictureInPicture: true`: it creates the adapter for its own
-video layer, connects the model and replaces the adapter when the player changes. It is off by default, because the app
-decides whether it takes part in system playback, and because Picture in Picture also needs the background mode
-[below](#background-audio).
+video layer, connects the model and replaces the adapter when the player changes. The view is the only owner of that
+layer, so an app that uses it has no layer to give an adapter of its own. It is off by default, because the app decides
+whether it takes part in system playback
+([ADR-0079](../adr/0079-integrate-apple-system-playback-in-the-swift-sdk.md)), and because Picture in Picture also
+needs the background mode [below](#background-audio), which only the app can declare.
+
+The adapter the view owns lives as long as the view shows that player:
+
+- The window closes when the view goes away, when the player changes or when the app passes `false` again.
+- A model swapped in while the window is open learns that the player is in Picture in Picture, and the model it
+  replaces returns to inline.
+- The view answers the system's request to restore the interface at once, because its interface is still there.
+
+An app that keeps the window open after its player screen has gone, or that rebuilds the screen when the user returns
+from the window, needs `restoreUserInterface` and an adapter that outlives the view. It hosts `LuxVideoUIView` itself
+and creates `LuxPictureInPicture` for that view's layer, as above.
 
 The system puts a hidden window of zero size ahead of the app's own window once the controller exists. Code and UI
 tests that take the first window of a scene or an app as the main one pick the wrong one.

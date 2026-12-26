@@ -82,8 +82,8 @@ public final class LuxVideoUIView: UIView {
 
     weak var presentationModel: LuxUIModel? {
         didSet {
-            guard presentationModel !== oldValue else { return }
-            oldValue?.attach(nil)
+            guard presentationModel !== oldValue, let pictureInPicture else { return }
+            oldValue?.detach(pictureInPicture)
             presentationModel?.attach(pictureInPicture)
         }
     }
@@ -134,7 +134,7 @@ public final class LuxVideoUIView: UIView {
         guard let adapter = pictureInPicture else { return }
         adapter.invalidate()
         pictureInPicture = nil
-        presentationModel?.attach(nil)
+        presentationModel?.detach(adapter)
     }
 
     private func attach() {

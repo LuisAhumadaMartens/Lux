@@ -100,14 +100,25 @@ public final class LuxUIModel {
         }
     }
 
-    func attach(_ adapter: LuxPictureInPicture?) {
+    func attach(_ adapter: LuxPictureInPicture) {
         pictureInPicture = adapter
-        if let adapter {
-            connect(adapter)
+        connect(adapter)
+        if adapter.isActive {
+            notifyPresentation(.pictureInPicture)
+        }
+    }
+
+    func detach(_ adapter: LuxPictureInPicture) {
+        guard pictureInPicture === adapter else { return }
+        pictureInPicture = nil
+        adapter.activeDidChange = nil
+        if viewModel.modes.presentation == LuxUIModel.pictureInPicturePresentation {
+            notifyPresentation(.inline)
         }
     }
 
     func deliver(_ effect: LuxUIEffect) {
+        let ownsPictureInPicture = pictureInPicture != nil
         if let pictureInPicture, perform(effect, with: pictureInPicture) {
             return
         }
@@ -119,7 +130,7 @@ public final class LuxUIModel {
                     break
                 }
                 presentationHost.present(presentation)
-                if !inPictureInPicture {
+                if !inPictureInPicture || ownsPictureInPicture {
                     return
                 }
             case .backToApp where presentationHost.isFullscreen:

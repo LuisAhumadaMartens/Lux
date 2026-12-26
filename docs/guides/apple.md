@@ -244,6 +244,8 @@ controls.send(.togglePictureInPicture)
 ```
 
 The built-in controls have no Picture in Picture button. `LuxPictureInPicture.isSupported` says whether to show yours.
+The window closes when the view goes away. To keep it open after your player screen has gone, host `LuxVideoUIView`
+yourself and create the adapter for its layer, as in the first example.
 
 `LuxNowPlaying` fills the lock screen and Control Centre and answers headphones and the Siri Remote.
 `LuxPictureInPicture` takes the layer you gave to `setVideoOutput(_:)`, which for `LuxVideoUIView` is the view's own

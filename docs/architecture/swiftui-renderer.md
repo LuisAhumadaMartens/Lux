@@ -67,7 +67,8 @@ already presented, is answered with `inline`.
 - The VoiceOver escape gesture leaves fullscreen.
 - With `allowsPictureInPicture`, the view owns a
   [`LuxPictureInPicture`](apple-system-integration.md#picture-in-picture) for its video layer and carries out the
-  Picture in Picture requests itself, so `effectHandler` does not receive them.
+  Picture in Picture requests itself, so `effectHandler` does not receive them. That includes a request to leave
+  Picture in Picture for fullscreen or inline. The window closes when the view goes away.
 - Without it, Picture in Picture requests still reach `effectHandler`. A request to leave it for fullscreen or inline
   also reaches the app, which has to stop its own Picture in Picture controller.
 - While the model is in Picture in Picture, the controls and the captions are hidden, and both return with the
