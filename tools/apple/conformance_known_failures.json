@@ -1,0 +1,8 @@
+{
+  "failures": [
+    {"stream": "apple-bipbop-advanced-hls", "issue": 2028, "device": "iPhone", "os": "26", "intermittent": true},
+    {"stream": "dashif-livesim2-testpic-2s-multi-period-live", "issue": 1990, "device": "iPhone", "os": "26", "intermittent": true},
+    {"stream": "dashif-livesim2-testpic-2s-multi-period-live", "issue": 1990, "device": "iPad", "os": "26", "intermittent": true},
+    {"stream": "dashif-livesim2-testpic-2s-multi-period-live", "issue": 1990, "device": "iPhone", "os": "27", "intermittent": true}
+  ]
+}
