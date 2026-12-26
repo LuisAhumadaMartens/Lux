@@ -664,30 +664,35 @@ def dash_split_paced_test(executable, fixtures):
         return 0
 
 
+def write_adaptive_fixture(fixtures, root, kind):
+    if kind == "hls":
+        shutil.copyfile(fixtures / "h264_aac.ts", root / "segment.ts")
+        manifest = (
+            "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+            "#EXTINF:4,\nsegment.ts\n#EXT-X-ENDLIST\n"
+        )
+        expected = {"/manifest", "/segment.ts"}
+    else:
+        init, media = split_at_moof((fixtures / "fragmented_sidx.mp4").read_bytes())
+        (root / "init.mp4").write_bytes(init)
+        (root / "segment.m4s").write_bytes(media)
+        manifest = (
+            "<MPD type='static' mediaPresentationDuration='PT4S'>"
+            "<Period id='p' duration='PT4S'><AdaptationSet id='v' "
+            "mimeType='video/mp4'><Representation id='r' bandwidth='1000'>"
+            "<SegmentList duration='4'><Initialization sourceURL='init.mp4'/>"
+            "<SegmentURL media='segment.m4s'/></SegmentList>"
+            "</Representation></AdaptationSet></Period></MPD>"
+        )
+        expected = {"/manifest", "/init.mp4", "/segment.m4s"}
+    (root / "manifest").write_text(manifest, encoding="utf-8")
+    return expected
+
+
 def adaptive_plain_test(executable, fixtures, kind, windowed=False):
     with tempfile.TemporaryDirectory(prefix="cli-adaptive-", dir=".") as directory:
         root = pathlib.Path(directory)
-        if kind == "hls":
-            shutil.copyfile(fixtures / "h264_aac.ts", root / "segment.ts")
-            manifest = (
-                "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
-                "#EXTINF:4,\nsegment.ts\n#EXT-X-ENDLIST\n"
-            )
-            expected = {"/manifest", "/segment.ts"}
-        else:
-            init, media = split_at_moof((fixtures / "fragmented_sidx.mp4").read_bytes())
-            (root / "init.mp4").write_bytes(init)
-            (root / "segment.m4s").write_bytes(media)
-            manifest = (
-                "<MPD type='static' mediaPresentationDuration='PT4S'>"
-                "<Period id='p' duration='PT4S'><AdaptationSet id='v' "
-                "mimeType='video/mp4'><Representation id='r' bandwidth='1000'>"
-                "<SegmentList duration='4'><Initialization sourceURL='init.mp4'/>"
-                "<SegmentURL media='segment.m4s'/></SegmentList>"
-                "</Representation></AdaptationSet></Period></MPD>"
-            )
-            expected = {"/manifest", "/init.mp4", "/segment.m4s"}
-        (root / "manifest").write_text(manifest, encoding="utf-8")
+        expected = write_adaptive_fixture(fixtures, root, kind)
         handler = functools.partial(RangeHandler, directory=directory)
         server = LoopbackServer(("127.0.0.1", 0), handler)
         server.daemon_threads = False
@@ -708,6 +713,14 @@ def adaptive_plain_test(executable, fixtures, kind, windowed=False):
             sys.stderr.write(f"Missing adaptive requests: {server.request_paths}\n")
             return 1
         return 0
+
+
+def adaptive_file_test(executable, fixtures, kind):
+    with tempfile.TemporaryDirectory(prefix="cli-adaptive-file-", dir=".") as directory:
+        root = pathlib.Path(directory)
+        write_adaptive_fixture(fixtures, root, kind)
+        manifest = root / "manifest"
+        return play(executable, (str(manifest), manifest.resolve().as_uri()))
 
 
 def check_media_requests(server, names):
@@ -749,6 +762,8 @@ def main():
         return plain_manifest_test(
             executable, fixtures, "cli_plain_dash.mpd", "fragmented_sidx.mp4"
         )
+    if mode in ("hls-file", "dash-file"):
+        return adaptive_file_test(executable, fixtures, mode.split("-")[0])
     if mode in ("hls-plain", "dash-plain"):
         return adaptive_plain_test(executable, fixtures, mode.split("-")[0])
     if mode in ("hls-plain-windowed", "dash-plain-windowed"):
