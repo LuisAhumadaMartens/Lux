@@ -23,6 +23,7 @@
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "umbra/base/status.h"
+#include "umbra/codec/pcm.h"
 #include "umbra/codec/reader_util.h"
 #include "umbra/demux/byte_queue.h"
 #include "umbra/demux/caption_extractor.h"
@@ -33,6 +34,7 @@
 #include "umbra/demux/mp4_seek_map.h"
 #include "umbra/demux/mp4_tables.h"
 #include "umbra/demux/mp4_types.h"
+#include "umbra/observability/log.h"
 
 namespace umbra::demux {
 namespace {
@@ -62,6 +64,53 @@ const penumbra::StreamInfo* PrimaryStream(const TrackDef& def) {
     }
   }
   return nullptr;
+}
+
+constexpr uint32_t kHandlerSound = FourCc('s', 'o', 'u', 'n');
+constexpr uint32_t kHandlerVideo = FourCc('v', 'i', 'd', 'e');
+
+std::string PrintableFourCc(uint32_t fourcc) {
+  std::string text(4, '?');
+  for (size_t index = 0; index < 4; ++index) {
+    const auto byte = static_cast<char>((fourcc >> (24 - 8 * index)) & 0xFF);
+    if (byte >= ' ' && byte <= '~') {
+      text[index] = byte;
+    }
+  }
+  return text;
+}
+
+void WarnSkippedTrack(const TrackDef& def, std::string_view reason) {
+  if (def.handler != kHandlerSound && def.handler != kHandlerVideo) {
+    return;
+  }
+  const uint32_t format = def.entries.empty() ? 0 : def.entries.front().format;
+  LUX_LOG(kDemux, kWarning)
+          .Field("track", def.track_id)
+          .Field("type", def.handler == kHandlerSound ? "audio" : "video")
+          .Field("format", PrintableFourCc(format))
+          .Field("reason", reason)
+      << "skipping a track that cannot be played";
+}
+
+std::string_view SkipReason(const TrackDef& def) {
+  for (const SampleEntryInfo& entry : def.entries) {
+    if (!entry.skip_reason.empty()) {
+      return entry.skip_reason;
+    }
+  }
+  return "the sample entry format is not supported";
+}
+
+std::vector<uint32_t> PcmFrameBytes(const TrackDef& def) {
+  std::vector<uint32_t> bytes;
+  for (const SampleEntryInfo& entry : def.entries) {
+    if (!entry.pcm.has_value()) {
+      return {};
+    }
+    bytes.push_back(entry.pcm->frame_bytes);
+  }
+  return bytes;
 }
 
 std::optional<int64_t> ToMicros(uint64_t value, uint32_t timescale) {
@@ -351,6 +400,10 @@ absl::Status Mp4Demuxer::EmitSample(Track& track, const SampleRef& ref,
   }
   const TrackDef& def = movie_.tracks[track.def_index];
   const penumbra::Rational base = entry->stream->time_base;
+  if (entry->pcm.has_value() && !codec::IsCanonicalPcm(entry->pcm->layout)) {
+    data = penumbra::SharedBytes::Adopt(
+        codec::ToCanonicalPcm(entry->pcm->layout, data.span()));
+  }
   penumbra::EncodedSample sample;
   sample.track_id = def.track_id;
   sample.data = std::move(data);
@@ -498,6 +551,7 @@ absl::Status Mp4Demuxer::BuildTracks(Movie movie) {
         [](const SampleEntryInfo& entry) { return entry.stream.has_value(); });
     if (!playable) {
       ++stats_.skipped_tracks;
+      WarnSkippedTrack(def, SkipReason(def));
       continue;
     }
     if (def.timescale == 0) {
@@ -505,7 +559,20 @@ absl::Status Mp4Demuxer::BuildTracks(Movie movie) {
     }
     Track track;
     track.def_index = index;
-    LUX_ASSIGN_OR_RETURN(track.samples, BuildSampleList(def.table, budget));
+    const std::vector<uint32_t> pcm = PcmFrameBytes(def);
+    absl::StatusOr<std::shared_ptr<const SampleList>> samples =
+        StoresSinglePcmFrames(def.table, pcm)
+            ? BuildPcmSampleList(def.table, pcm, budget)
+            : BuildSampleList(def.table, budget);
+    if (!samples.ok() && !pcm.empty()) {
+      ++stats_.skipped_tracks;
+      WarnSkippedTrack(def, samples.status().message());
+      continue;
+    }
+    if (!samples.ok()) {
+      return samples.status();
+    }
+    track.samples = *std::move(samples);
     budget -= track.samples->size();
     any_samples = any_samples || !track.samples->empty();
     track.timing =

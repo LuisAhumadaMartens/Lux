@@ -37,6 +37,11 @@ Bytes FullBox(std::string_view type, uint8_t version, uint32_t flags,
               const Bytes& payload);
 Bytes Concat(const std::vector<Bytes>& parts);
 Bytes FromHex(std::string_view hex);
+Bytes SoundSampleEntryPayload(uint16_t channels, uint16_t bits,
+                              uint32_t sample_rate,
+                              const std::vector<Bytes>& boxes);
+Bytes LpcmSampleEntryPayload(uint32_t channels, uint32_t bits, uint32_t flags,
+                             double sample_rate);
 
 enum class TestCodec : uint8_t {
   kAvc,
@@ -85,6 +90,9 @@ struct TrackSpec {
   bool stz2 = false;
   std::map<size_t, Bytes> data_override;
   std::vector<Bytes> extra_video_boxes;
+  Bytes sample_entry;
+  uint32_t constant_sample_size = 0;
+  bool quicktime_data_handler = false;
 };
 
 struct ExpectedSample {
