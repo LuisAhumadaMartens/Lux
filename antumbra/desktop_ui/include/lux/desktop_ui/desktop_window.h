@@ -4,8 +4,10 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "umbra/player/player.h"
 
@@ -26,6 +28,28 @@ struct DesktopWindowOptions {
   bool fullscreen = false;
 };
 
+struct VideoEffectParameter {
+  std::string name;
+  float value = 0.0F;
+};
+
+struct VideoEffect {
+  std::string name;
+  std::vector<VideoEffectParameter> parameters;
+  bool blur = false;
+  std::uint32_t passes = 1;
+  std::span<const std::uint8_t> spirv;
+  std::span<const std::uint8_t> msl;
+};
+
+enum class VideoEffectStatus : std::uint8_t {
+  kRegistered,
+  kInvalidName,
+  kInvalidParameters,
+  kUnsupportedPasses,
+  kMissingShader,
+};
+
 class DesktopWindow {
  public:
   [[nodiscard]] static std::unique_ptr<DesktopWindow> Create(
@@ -41,6 +65,8 @@ class DesktopWindow {
       std::string_view response,
       std::function<void(std::string_view)> on_error = {});
   void ResumeAd();
+  [[nodiscard]] VideoEffectStatus RegisterVideoEffect(
+      const VideoEffect& effect);
 
  private:
   friend class internal::DesktopWindowAccess;
