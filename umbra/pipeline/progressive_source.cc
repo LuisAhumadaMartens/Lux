@@ -283,7 +283,7 @@ class ProgressiveSource::Impl final
       track_ids_.push_back(stream.track_id);
       const penumbra::OutputMode output_mode =
           SampleOutputMode(capabilities_.get(), stream);
-      stream_configs_.push_back({.info = std::move(stream),
+      stream_configs_.push_back({.info = stream,
                                  .encryption_scheme = std::nullopt,
                                  .output_mode = output_mode});
     }
