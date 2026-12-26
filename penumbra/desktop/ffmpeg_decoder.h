@@ -80,7 +80,6 @@ class FfmpegDecoder final : public WorkerDecoder {
   AvFramePtr scratch_;
   StreamType type_ = StreamType::kVideo;
   Rational time_base_;
-  Rational frame_rate_;
   std::vector<uint8_t> extradata_;
   size_t nal_length_size_ = 0;
   StreamInfo info_;

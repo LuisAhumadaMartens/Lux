@@ -11,6 +11,7 @@
 #include <optional>
 #include <ranges>
 #include <span>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -186,8 +187,8 @@ absl::Status FfmpegDecoder::Open(const AVCodec& codec,
     context_->extradata = buffer;
     context_->extradata_size = static_cast<int>(extradata_.size());
   }
-  if (const auto* video = std::get_if<VideoInfo>(&info.format)) {
-    frame_rate_ = video->frame_rate;
+  if (std::holds_alternative<VideoInfo>(info.format)) {
+    context_->flags |= AV_CODEC_FLAG_COPY_OPAQUE;
     context_->thread_count = options.video_threads;
     context_->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
     context_->max_pixels =
@@ -281,9 +282,6 @@ absl::Status FfmpegDecoder::ApplyConfigChange(
     std::vector<uint8_t>& parameter_sets) {
   if (!config_pending_) {
     return absl::OkStatus();
-  }
-  if (const auto* video = std::get_if<VideoInfo>(&info_.format)) {
-    frame_rate_ = video->frame_rate;
   }
   if (!CarriesNalUnits(info_.codec)) {
     return absl::OkStatus();
@@ -405,6 +403,14 @@ absl::Status FfmpegDecoder::Decode(const EncodedSample& sample) {
     return StatusFromAvError(allocated, "av_new_packet");
   }
   std::memcpy(packet->data, data.data(), data.size());
+  if (const auto* video = std::get_if<VideoInfo>(&info_.format)) {
+    static_assert(std::is_trivially_copyable_v<VideoInfo>);
+    packet->opaque_ref = av_buffer_alloc(sizeof(VideoInfo));
+    if (packet->opaque_ref == nullptr) {
+      return StatusFromAvError(AVERROR(ENOMEM), "av_buffer_alloc");
+    }
+    std::memcpy(packet->opaque_ref->data, video, sizeof(VideoInfo));
+  }
   packet->pts = ToStreamTicks(sample.pts);
   packet->dts = ToStreamTicks(sample.dts);
   const int64_t duration = ToStreamTicks(sample.duration);
@@ -485,14 +491,21 @@ absl::Status FfmpegDecoder::ReceiveFrames() {
 
 absl::Status FfmpegDecoder::Output(AvFramePtr frame) {
   if (type_ == StreamType::kVideo) {
+    if (frame->opaque_ref == nullptr ||
+        frame->opaque_ref->size != sizeof(VideoInfo)) {
+      return DecodeFailedError("missing video packet configuration");
+    }
+    VideoInfo video;
+    std::memcpy(&video, frame->opaque_ref->data, sizeof(video));
     auto wrapped =
         frame->format == AV_PIX_FMT_VIDEOTOOLBOX
-            ? WrapVideoToolboxFrame(std::move(frame), time_base_, frame_rate_,
-                                    hardware_frame_wrapper_)
-            : WrapVideoFrame(std::move(frame), time_base_, frame_rate_);
+            ? WrapVideoToolboxFrame(std::move(frame), time_base_,
+                                    video.frame_rate, hardware_frame_wrapper_)
+            : WrapVideoFrame(std::move(frame), time_base_, video.frame_rate);
     if (!wrapped.ok()) {
       return wrapped.status();
     }
+    wrapped->video_info = video;
     return Emit(*std::move(wrapped));
   }
   auto wrapped = WrapAudioFrame(std::move(frame), time_base_, next_audio_time_);

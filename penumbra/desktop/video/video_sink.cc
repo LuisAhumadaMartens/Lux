@@ -110,11 +110,7 @@ void DesktopVideoSink::SetVideoInfo(const VideoInfo& info) {
   if (presenter_ == nullptr) {
     return;
   }
-  sample_aspect_ratio_ = info.sample_aspect_ratio.is_positive()
-                             ? info.sample_aspect_ratio
-                             : Rational::Of(1, 1);
-  rotation_ = info.rotation;
-  hdr_static_metadata_ = info.hdr_static_metadata;
+  stream_info_ = info;
   presenter_->SetContentFrameRate(info.frame_rate);
 }
 
@@ -159,9 +155,12 @@ absl::Status DesktopVideoSink::RunFrame(MediaTime media_time) {
   }
   paths_->Record(prepared->path);
   request.frame = &prepared->frame;
-  request.sample_aspect_ratio = sample_aspect_ratio_;
-  request.rotation = rotation_;
-  request.hdr_static_metadata = hdr_static_metadata_;
+  const VideoInfo& info = due->video_info ? *due->video_info : stream_info_;
+  request.sample_aspect_ratio = info.sample_aspect_ratio.is_positive()
+                                    ? info.sample_aspect_ratio
+                                    : Rational::Of(1, 1);
+  request.rotation = info.rotation;
+  request.hdr_static_metadata = info.hdr_static_metadata;
   const uint64_t dropped_before = presenter_->Stats().dropped_frames;
   const absl::Status presented = presenter_->Present(request);
   if (!presented.ok() || presenter_->Stats().dropped_frames > dropped_before) {

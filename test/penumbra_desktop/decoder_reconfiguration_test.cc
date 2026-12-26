@@ -24,8 +24,10 @@
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/encoded_sample.h"
+#include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/reference_player/decoder_chain.h"
@@ -115,6 +117,7 @@ struct ChainOutput {
   size_t video_frames = 0;
   size_t audio_frames = 0;
   std::vector<int32_t> widths;
+  std::vector<std::pair<MediaTime, VideoRotation>> rotations;
   size_t recreations = 0;
   std::string decoder_name;
   bool ended = false;
@@ -170,6 +173,10 @@ ChainOutput Decode(ComponentFactory& factory,
     } else if (const auto* frame =
                    std::get_if<DecodedVideoFrame>(&event.detail)) {
       ++output.video_frames;
+      if (frame->video_info.has_value()) {
+        output.rotations.emplace_back(frame->presentation_time,
+                                      frame->video_info->rotation);
+      }
       if (output.widths.empty() || output.widths.back() != frame->width) {
         output.widths.push_back(frame->width);
       }
@@ -229,6 +236,35 @@ void ExpectChangeAllowed(const StreamInfo& from, const StreamInfo& to) {
   const auto allowed = capabilities.CanChangeType(before, after);
   ASSERT_TRUE(allowed.ok()) << allowed.status();
   EXPECT_TRUE(*allowed);
+}
+
+void ExpectPacketRotation(std::string_view fixture) {
+  ClipStream stream = Load(fixture, StreamType::kVideo);
+  constexpr size_t kChange = 3;
+  ASSERT_GT(stream.samples.size(), kChange);
+  auto changed = std::make_shared<StreamInfo>(stream.info);
+  std::get<VideoInfo>(changed->format).rotation = VideoRotation::k90;
+  stream.samples[kChange].config_change = changed;
+  std::vector<std::pair<MediaTime, VideoRotation>> expected;
+  for (size_t i = 0; i < stream.samples.size(); ++i) {
+    const auto pts = ToMediaTime(stream.samples[i].pts, Rounding::kNearest);
+    ASSERT_TRUE(pts.has_value());
+    expected.emplace_back(
+        pts.value_or(MediaTime::Unknown()),
+        i < kChange ? VideoRotation::kNone : VideoRotation::k90);
+  }
+  std::ranges::sort(expected);
+  const ChainOutput output = Decode(stream.samples, stream.info);
+  ASSERT_TRUE(output.ended);
+  EXPECT_EQ(output.rotations, expected);
+}
+
+TEST(DecoderReconfigurationTest, H264BFramesCarryTheirInputPacketRotation) {
+  ExpectPacketRotation("h264_high_bframes.mp4");
+}
+
+TEST(DecoderReconfigurationTest, Av1PicturesCarryTheirInputPacketRotation) {
+  ExpectPacketRotation("av1_main.mp4");
 }
 
 TEST(DecoderReconfigurationTest, DecodesAVp9PictureSizeChangeInBothDirections) {

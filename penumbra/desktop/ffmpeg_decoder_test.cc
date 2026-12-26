@@ -135,6 +135,11 @@ class GatedDecodeDecoder final : public WorkerDecoder {
     (void)Stop();
   }
 
+  std::shared_ptr<const StreamInfo> LastConfig() {
+    const std::scoped_lock lock(mutex_);
+    return last_config_;
+  }
+
   bool WaitForDecode() {
     std::unique_lock lock(mutex_);
     return condition_.wait_for(lock, std::chrono::seconds(5),
@@ -148,8 +153,9 @@ class GatedDecodeDecoder final : public WorkerDecoder {
   }
 
  private:
-  absl::Status Decode([[maybe_unused]] const EncodedSample& sample) override {
+  absl::Status Decode(const EncodedSample& sample) override {
     std::unique_lock lock(mutex_);
+    last_config_ = sample.config_change;
     decoding_ = true;
     condition_.notify_all();
     condition_.wait(lock, [this] { return released_; });
@@ -168,6 +174,7 @@ class GatedDecodeDecoder final : public WorkerDecoder {
 
   std::mutex mutex_;
   std::condition_variable condition_;
+  std::shared_ptr<const StreamInfo> last_config_;
   bool decoding_ = false;
   bool released_ = false;
 };
@@ -203,6 +210,43 @@ TEST(WorkerDecoderTest, RejectsAWriteOnceTheGrantIsConsumed) {
   EXPECT_TRUE(decoder.WriteSamples(1, std::span(samples).first(1)).ok());
 }
 
+absl::Status WaitForFlush(WorkerDecoder& decoder, SeekTicket ticket) {
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  absl::Status probe;
+  do {
+    probe = decoder.EndOfStream(ticket);
+    if (probe.code() != absl::StatusCode::kInvalidArgument) {
+      break;
+    }
+    std::this_thread::yield();
+  } while (std::chrono::steady_clock::now() < deadline);
+  return probe;
+}
+
+TEST(WorkerDecoderTest, FlushPreservesTheConfigurationOfADiscardedPacket) {
+  auto events = std::make_shared<EventCollector>();
+  GatedDecodeDecoder decoder(events);
+  ASSERT_TRUE(NextIsGrant(*events, 1));
+  auto change = std::make_shared<StreamInfo>();
+  std::vector<EncodedSample> samples(2);
+  samples.back().config_change = change;
+  ASSERT_TRUE(decoder.WriteSamples(1, samples).ok());
+  ASSERT_TRUE(decoder.WaitForDecode());
+
+  absl::Status flush_status;
+  std::thread flush([&] { flush_status = decoder.Flush(2); });
+  const absl::Status probe = WaitForFlush(decoder, 2);
+  decoder.ReleaseDecode();
+  flush.join();
+  ASSERT_EQ(probe.code(), absl::StatusCode::kFailedPrecondition);
+  ASSERT_TRUE(flush_status.ok());
+  ASSERT_TRUE(NextIsGrant(*events, 2));
+  ASSERT_TRUE(decoder.WriteSamples(2, std::span(samples).first(1)).ok());
+  ASSERT_TRUE(NextIsGrant(*events, 2));
+  EXPECT_EQ(decoder.LastConfig(), change);
+}
+
 TEST(WorkerDecoderTest, FlushDuringDrainDoesNotSuppressNewEndOfStream) {
   auto events = std::make_shared<EventCollector>();
   BlockingDrainDecoder decoder(events);
@@ -212,16 +256,7 @@ TEST(WorkerDecoderTest, FlushDuringDrainDoesNotSuppressNewEndOfStream) {
 
   absl::Status flush_status;
   std::thread flush([&] { flush_status = decoder.Flush(2); });
-  const auto deadline =
-      std::chrono::steady_clock::now() + std::chrono::seconds(5);
-  absl::Status probe;
-  do {
-    probe = decoder.EndOfStream(2);
-    if (probe.code() != absl::StatusCode::kInvalidArgument) {
-      break;
-    }
-    std::this_thread::yield();
-  } while (std::chrono::steady_clock::now() < deadline);
+  const absl::Status probe = WaitForFlush(decoder, 2);
   decoder.ReleaseDrain();
   flush.join();
   ASSERT_EQ(probe.code(), absl::StatusCode::kFailedPrecondition);

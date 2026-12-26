@@ -168,8 +168,10 @@ overwrites it. Both the SDL_GPU and the Metal presenter honour the alpha of the 
 
 ### Rotation
 
-`DesktopVideoSink` copies the [stream rotation](port-contract.md#video-rotation) from `VideoSink::SetVideoInfo`
-to `PresentRequest::rotation` when it supplies a frame. Both presenters keep the rotation, sample aspect ratio,
+`DesktopVideoSink` reads the [stream rotation](port-contract.md#video-rotation) from the selected picture. FFmpeg and dav1d
+carry the packet configuration through decoder reordering into `DecodedVideoFrame::video_info`. A refresh may select
+a picture ahead of the media clock. Its rotation, sample aspect ratio and HDR metadata therefore travel together
+to the presenter. A source that omits the frame configuration uses the stream information supplied to the sink. Both presenters keep the rotation, sample aspect ratio,
 and HDR metadata with the bound planes. If a replacement is delayed or refused, the retained picture keeps its
 geometry on each refresh. When a replacement changes the rotation, the ambient fill discards samples taken in the
 previous orientation.

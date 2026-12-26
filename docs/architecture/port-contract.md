@@ -54,7 +54,7 @@ of the key, and refuses a value it cannot honour with `kInvalidArgument`, so a v
 fails a load. A port that schedules decoded frames itself ignores the field. The conformance kit creates a player at
 both ends of the range.
 
-Version 41 (#2237) adds `VideoRotation` and `VideoInfo::rotation`, the quarter turn that a container asks for when it stores the picture on its side ([video rotation](#video-rotation)); the field defaults to no rotation, so a stream without one is drawn as before, and a sink that draws its own picture reads the rotation from `VideoSink::SetVideoInfo`.
+Version 41 (#2237) adds `VideoRotation` and `VideoInfo::rotation`, the quarter turn that a container asks for when it stores the picture on its side ([video rotation](#video-rotation)); the field defaults to no rotation, so a stream without one is drawn as before, and `DecodedVideoFrame::video_info` can carry the configuration of the packet that produced the picture.
 
 ## Common call contract
 
@@ -251,8 +251,9 @@ request as a `VideoRotation`: none, or 90, 180 or 270 degrees clockwise.
   stream is rotated.
 - **The sink turns the picture.** It places the upright shape, which has the display width and height exchanged for
   90 and 270 degrees, and draws the frame turned clockwise: the top edge of the frame lies on the right after 90
-  degrees, at the bottom after 180 and on the left after 270. The rotation arrives with the rest of the `VideoInfo`
-  ([display settings](#display-settings)), so a change of rotation takes effect at the sample that carries it. A sink that
+  degrees, at the bottom after 180 and on the left after 270. Desktop decoders attach the packet configuration to each picture
+  in `DecodedVideoFrame::video_info`. This makes a rotation change effective on the sample that carries it,
+  including when the sink selects a frame ahead of the media clock. A sink that
   repeats a retained frame keeps its rotation until it replaces that frame.
 - **Umbra reports the upright size.** `UprightWidth` and `UprightHeight` give it. The playback state machine uses
   them for the picture size that the user interface lays out and that `resize` announces, and for the height of a
@@ -457,7 +458,8 @@ The reference player passes both the policy and the stream to the video sink, wh
 - `VideoSink::SetDisplaySettings` receives `PlayerConfig::display` before `Start`, and every later value at once.
 - `VideoSink::SetVideoInfo` receives the `VideoInfo` of the stream before `Start`. After a configuration change
   it receives the new `VideoInfo` when the media clock reaches the presentation time of the sample that carried
-  the change, so frames still queued in the old configuration keep its frame rate, sample aspect ratio and rotation. A seek
+  the change. Desktop display rate matching follows this notification. Per-picture geometry and HDR metadata
+  come from the selected frame, including during the refresh lead. A seek
   or a flush discards a change that playback never reached; the sink then receives the configuration in force
   with the first samples of the new generation.
 - The frame rate may be unknown (not positive). The desktop presenter then makes no rate-match request and says
@@ -655,7 +657,7 @@ presentation. Direct players are allowed to return `kUnimplemented` from all com
 | `VideoFrameSource::TakeDueFrameAtCurrentTime` | Optional, presentation thread, `noexcept`. A pull with the ownership and return value of `TakeDueFrame`, for a sink that presents at once on a thread of its own. A source with a playback clock samples it while it holds the queue, so the frames and the time belong to the same seek, and ignores the fallback. The reference source reads rate, pause and audio corrections without advancing the published player position. The default forwards the sink's fallback media time to `TakeDueFrame`, so a source and a sink that do not use it need no change, and the contract version stays the same. It is the immediate case of the refresh deadline pull that ADR-0024 assigns to #90. |
 | `VideoFrameSource::TakeDueFrameAhead` | Optional, presentation thread, `noexcept`. `TakeDueFrameAtCurrentTime` for a sink that hands the frame to the platform a lead before it is shown: the source selects for its clock at now plus the lead and does not move the published position. The default ignores the lead. |
 | `VideoFrameSource::OnFrameRefused` | Optional, platform vsync thread, `noexcept`. A sink calls it for a frame that it took with `TakeDueFrame` and then could not present. The reference player's source records the frame as dropped (`refused`) for [playback evidence](playback-evidence.md) and otherwise ignores it. The default does nothing, so a source and a sink that do not record need no change, and the contract version stays the same. |
-| `VideoSink::SetVideoInfo` | Optional, defaulted to nothing. Control; the `VideoInfo` of the stream by value, before `Start` and again when a configuration change reaches presentation ([display settings](#display-settings)). The sink uses the frame rate for display rate matching, and the sample aspect ratio and the [rotation](#video-rotation) for its geometry. No return value: a sink that cannot use a value ignores it. Has no effect after `Stop`. |
+| `VideoSink::SetVideoInfo` | Optional, defaulted to nothing. Control; the `VideoInfo` of the stream by value, before `Start` and again when a configuration change reaches presentation ([display settings](#display-settings)). The sink uses the frame rate for display rate matching. A frame with its own configuration supplies its sample aspect ratio and [rotation](#video-rotation). No return value: a sink that cannot use a value ignores it. Has no effect after `Stop`. |
 | `VideoSink::SetDisplaySettings` | Optional, defaulted to nothing. Control; a `DisplaySettings` by value, before `Start` and at every later change. No return value: the sink reports what it could honour with its display state. Has no effect after `Stop`. |
 | `VideoSink::SetBounds` | Control; value bounds/z-order applied in presentation order, nonnegative extent. Same extent errors as Player; composition policy is D-19/D-23. |
 | `VideoSink::GetFrameSampling` | Optional, defaulted to `kNone`. Control; answered from atomics and never blocks. Whether the picture that the sink presents can be read back for the current load ([frame sampling](#frame-sampling)). The reference player copies it into `PlaybackSnapshot::frame_sampling` unless a stream is protected. |
