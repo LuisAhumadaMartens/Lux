@@ -1816,7 +1816,7 @@ TEST_F(CApiUiThemeTest,
 TEST_F(CApiUiThemeTest, ThePipControlFollowsTheHostReport) {
   const lux_ui_handle ui = CreateUi();
   Take(ui);
-  const auto pip_visible = [this, ui] {
+  const auto pip_visible = [ui] {
     const Json controls = Parsed(Read(ui, LUX_UI_SECTION_CONTROLS));
     const Json* items = controls.Find("items");
     const auto* list =
