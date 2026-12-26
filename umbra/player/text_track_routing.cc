@@ -911,6 +911,15 @@ bool LoadDashStppSample(TextTrack& track, const penumbra::EncodedSample& sample,
 
 namespace {
 
+bool AddKeyedCues(TextTrack& track, std::vector<TextCue> cues) {
+  for (TextCue& cue : cues) {
+    if (!TextTrackCueIdAllocator::AddKeyedSample(track, std::move(cue))) {
+      return false;
+    }
+  }
+  return !cues.empty();
+}
+
 bool LoadMatroskaWebVttSample(TextTrack& track,
                               const penumbra::StreamInfo& stream,
                               std::string_view block, double start, double end,
@@ -923,12 +932,7 @@ bool LoadMatroskaWebVttSample(TextTrack& track,
   options.parse_cue_text = stream.codec_string != demux::kWebVttMetadataCodec;
   WebVttResult parsed =
       WebVttParser::ParseMatroskaBlock(header, block, start, end, options);
-  for (TextCue& cue : parsed.cues) {
-    if (!TextTrackCueIdAllocator::AddKeyedSample(track, std::move(cue))) {
-      return false;
-    }
-  }
-  return !parsed.cues.empty();
+  return AddKeyedCues(track, std::move(parsed.cues));
 }
 
 }
@@ -936,7 +940,6 @@ bool LoadMatroskaWebVttSample(TextTrack& track,
 void LoadDashWvttSamples(TextTrack& track,
                          std::span<const penumbra::EncodedSample> samples,
                          DashTextTiming timing) {
-  std::vector<TextCue> cues;
   for (const penumbra::EncodedSample& sample : samples) {
     const std::optional<DashSampleSpan> span = PlaceDashSample(sample, timing);
     if (!span.has_value()) {
@@ -946,10 +949,10 @@ void LoadDashWvttSamples(TextTrack& track,
         reinterpret_cast<const char*>(sample.data.data()), sample.data.size());
     WebVttResult parsed = WebVttParser::ParseWvttSample(
         bytes, span->start / 1e6, (span->start + span->length) / 1e6);
-    std::ranges::move(parsed.cues, std::back_inserter(cues));
-  }
-  if (!cues.empty()) {
-    AddSegmentCues(track, std::move(cues), track.cues(), &TextTrack::AddCue);
+    for (TextCue& cue : parsed.cues) {
+      static_cast<void>(
+          TextTrackCueIdAllocator::AddKeyedSample(track, std::move(cue)));
+    }
   }
 }
 
@@ -980,13 +983,7 @@ bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,
   const double end = start + (duration_micros / 1e6);
   if (stream.codec_string == "wvtt") {
     WebVttResult parsed = WebVttParser::ParseWvttSample(bytes, start, end);
-    const bool has_cues = !parsed.cues.empty();
-    for (TextCue& cue : parsed.cues) {
-      if (!track.AddCue(std::move(cue))) {
-        return false;
-      }
-    }
-    return has_cues;
+    return AddKeyedCues(track, std::move(parsed.cues));
   }
   if (demux::IsWebVttCodec(stream.codec_string)) {
     return LoadMatroskaWebVttSample(track, stream, bytes, start, end,
