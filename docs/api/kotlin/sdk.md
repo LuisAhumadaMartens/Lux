@@ -212,6 +212,18 @@ Sets a value in the application layer of the settings, which the user layer over
 
 Removes a setting from the user layer, so the layer below it applies again.
 
+## `core.LuxPlayer.registerTheme`
+
+Adds a `.lux` theme bundle to the themes of this player and returns the report of the registration. `digest` is the
+expected SHA-256 digest of the bundle, as 64 hexadecimal digits. `allowDowngrade` replaces a registered theme of a
+higher version, and `allowPublisherChange` replaces a theme of the build. A refused bundle is a report whose
+`registered` is `false`, not an exception. Throws `LuxException` with `LuxStatus.Unsupported` when the library has no
+theme registration and writes no report.
+
+## `core.LuxPlayer.themeReport`
+
+Report of the latest theme registration or selection of this player, or `null` when there is none.
+
 ## `core.LuxPlayer.audioTracks`
 
 A snapshot of the audio tracks.
@@ -2089,3 +2101,79 @@ What fills the bars around the picture.
 ## `core.LuxUiModes.videoFillColor`
 
 Colour of a solid fill, possibly empty.
+
+## `core.LuxThemeSeverity`
+
+How serious a theme diagnostic is.
+
+## `core.LuxThemeSeverity.Warning`
+
+A problem that does not refuse the theme.
+
+## `core.LuxThemeSeverity.Error`
+
+A problem that refuses the theme.
+
+## `core.LuxThemeOperation`
+
+The operation that a theme report describes.
+
+## `core.LuxThemeOperation.Registration`
+
+`LuxPlayer.registerTheme` added a bundle or refused it.
+
+## `core.LuxThemeOperation.Selection`
+
+A UI selected a theme from the theme settings or refused it.
+
+## `core.LuxThemeDiagnostic`
+
+One finding about a theme.
+
+## `core.LuxThemeDiagnostic.severity`
+
+Whether the finding is a warning or an error.
+
+## `core.LuxThemeDiagnostic.rule`
+
+Identifier of the rule that found it, such as `theme.registry.publisher`.
+
+## `core.LuxThemeDiagnostic.file`
+
+File of the bundle that the finding concerns.
+
+## `core.LuxThemeDiagnostic.member`
+
+Member within that file that the finding concerns.
+
+## `core.LuxThemeDiagnostic.message`
+
+Description of the finding in English.
+
+## `core.LuxThemeReport`
+
+Outcome of a theme registration or selection.
+
+## `core.LuxThemeReport.operation`
+
+Whether the report describes a registration or a selection.
+
+## `core.LuxThemeReport.registered`
+
+Whether the player holds the bundle, or `null` for a selection.
+
+## `core.LuxThemeReport.version`
+
+Version of the registered bundle, empty when it was not read, or `null` for a selection.
+
+## `core.LuxThemeReport.applied`
+
+Whether this operation attached the theme named by `id` to the UI.
+
+## `core.LuxThemeReport.id`
+
+Identifier of the bundle or of the selected theme.
+
+## `core.LuxThemeReport.diagnostics`
+
+Findings of the operation.
