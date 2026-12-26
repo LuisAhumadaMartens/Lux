@@ -5,6 +5,10 @@ import UIKit
 
 extension LuxUIModel {
     public func connect(_ pictureInPicture: LuxPictureInPicture) {
+        pictureInPicture.availabilityDidChange = { [weak self] available in
+            self?.reportPictureInPicture(available)
+        }
+        reportPictureInPicture(pictureInPicture.isAvailable)
         pictureInPicture.activeDidChange = { [weak self] active in
             guard let self else { return }
             if active {

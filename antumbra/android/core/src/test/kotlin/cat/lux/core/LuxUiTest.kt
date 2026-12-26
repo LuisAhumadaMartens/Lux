@@ -63,6 +63,10 @@ private class FakeUiBindings : LuxUiBindings {
         calls.add("presentation $presentation")
     }
 
+    override fun reportPictureInPicture(ui: Long, available: Boolean) {
+        calls.add("pip $available")
+    }
+
     override fun reportGamut(ui: Long, gamut: Int) {
         calls.add("gamut $gamut")
     }
@@ -196,6 +200,8 @@ class LuxUiTest {
         val ui = ui()
         bindings.calls.clear()
 
+        ui.reportPictureInPicture(true)
+        ui.reportPictureInPicture(false)
         ui.reportGamut(LuxUiGamut.DisplayP3)
         ui.reportContexts(LuxUiContexts())
         ui.reportContexts(
@@ -221,6 +227,8 @@ class LuxUiTest {
 
         assertEquals(
             listOf(
+                "pip true",
+                "pip false",
                 "gamut 1",
                 "contexts 0 0 1 0 0",
                 "contexts 1 1 3 1 1",
@@ -243,6 +251,7 @@ class LuxUiTest {
             ui.reportAdEvent(LuxUiProviderAdEvent(LuxUiAdEvent.AdStart, podSize = -1))
         }
         ui.close()
+        assertThrows(IllegalStateException::class.java) { ui.reportPictureInPicture(true) }
         assertThrows(IllegalStateException::class.java) { ui.reportGamut(LuxUiGamut.Srgb) }
         assertThrows(IllegalStateException::class.java) { ui.reportContexts(LuxUiContexts()) }
         assertThrows(IllegalStateException::class.java) {

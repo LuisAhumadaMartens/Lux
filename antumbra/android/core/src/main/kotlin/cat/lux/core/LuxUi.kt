@@ -145,6 +145,11 @@ public class LuxUi internal constructor(
         update()
     }
 
+    public fun reportPictureInPicture(available: Boolean) {
+        bindings.reportPictureInPicture(live(), available)
+        update()
+    }
+
     public fun reportGamut(gamut: LuxUiGamut) {
         bindings.reportGamut(live(), gamut.value.toInt())
         update()

@@ -90,6 +90,9 @@ class LuxUiBindingsTest {
                     for (gamut in LuxUiGamut.entries) {
                         ui.reportGamut(gamut)
                     }
+                    assertEquals(false, requireNotNull(ui.controls.value["pip"]).visible)
+                    ui.reportPictureInPicture(true)
+                    assertEquals(true, requireNotNull(ui.controls.value["pip"]).visible)
                     ui.reportContexts(
                         LuxUiContexts(
                             scheme = LuxUiScheme.Light,

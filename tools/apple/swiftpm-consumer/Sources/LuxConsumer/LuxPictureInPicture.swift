@@ -81,6 +81,8 @@ public final class LuxPictureInPicture {
     public private(set) var isActive = false
     public var activeDidChange: (@MainActor (Bool) -> Void)?
     public var restoreUserInterface: (@MainActor (@escaping (Bool) -> Void) -> Void)?
+    package var availabilityDidChange: (@MainActor (Bool) -> Void)?
+    package var isAvailable: Bool { window != nil }
 
     public var isPossible: Bool {
         refresh()
@@ -96,6 +98,7 @@ public final class LuxPictureInPicture {
     private var owner: Owner?
     private var observation: Task<Void, Never>?
     private var invalidated = false
+    private var reportedAvailable = false
     private var shown: (paused: Bool, range: LuxPictureInPictureTimeRange)?
 
     public convenience init(player: LuxPlayer, layer: CALayer) {
@@ -153,6 +156,7 @@ public final class LuxPictureInPicture {
         invalidated = true
         observation?.cancel()
         observation = nil
+        publishAvailability()
     }
 
     private var mayStart: Bool {
@@ -162,6 +166,7 @@ public final class LuxPictureInPicture {
 
     package func refresh() {
         guard !invalidated else { return }
+        defer { publishAvailability() }
         let current = options()
         let picture = current.enabled
             ? layer.sublayers?.first { $0 is AVSampleBufferDisplayLayer || $0 is AVPlayerLayer }
@@ -187,6 +192,12 @@ public final class LuxPictureInPicture {
             shown = (paused, range)
             window.invalidatePlaybackState()
         }
+    }
+
+    private func publishAvailability() {
+        guard isAvailable != reportedAvailable else { return }
+        reportedAvailable = isAvailable
+        availabilityDidChange?(isAvailable)
     }
 
     private func discardWindow() {

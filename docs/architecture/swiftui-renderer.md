@@ -36,7 +36,9 @@ enter or leave fullscreen or Picture in Picture. The app performs the change, th
 `customAction`, `menuChoice`, `skipAd`, `setCaptionMirroring`, `adClickThrough`, `adPause` and `adResume` follow the same path.
 
 For Picture in Picture the package does the work: `LuxUIModel.connect(_:)` and `perform(_:with:)` join the model to
-`LuxPictureInPicture`, as [Apple system integration](apple-system-integration.md) describes.
+`LuxPictureInPicture`, as [Apple system integration](apple-system-integration.md) describes. `connect(_:)` also tells
+the UI when a system window exists, so the built-in `pip` control appears only then. A host that drives Picture in
+Picture itself reports this with `LuxUIModel.reportPictureInPicture(_:)`.
 
 ## Taps
 
