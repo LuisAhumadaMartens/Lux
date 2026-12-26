@@ -173,10 +173,13 @@ export class ThemeLayout {
 
   fit(root, controls, height) {
     root.removeAttribute("data-tight");
+    if (this.#folded) {
+      this.#folded = false;
+      this.place(this.#section, this.#nodes);
+    }
     this.#wrapRows();
-    const folded = this.#crowded(height, controls);
-    if (folded !== this.#folded) {
-      this.#folded = folded;
+    if (this.#crowded(height, controls)) {
+      this.#folded = true;
       this.place(this.#section, this.#nodes);
       this.#wrapRows();
     }
@@ -196,15 +199,16 @@ export class ThemeLayout {
   }
 
   #crowded(height, controls) {
-    const centre = this.#regions.get("centre");
-    if (centre === undefined || this.#section === null) {
+    if (this.#section === null || centreNames(this.#section).length === 0) {
       return false;
     }
-    const heights = centreNames(this.#section).map((name) => this.#nodes.get(name)?.offsetHeight ?? 0);
+    const rows = this.#rows.filter(({ region, node }) => region === "centre" && node.offsetHeight > 0);
+    const first = rows[0]?.node;
+    const last = rows.at(-1)?.node;
     return crowdsCentre({
       height,
       band: controls.offsetHeight,
-      centre: Math.max(0, ...heights),
+      centre: first === undefined ? 0 : last.offsetTop + last.offsetHeight - first.offsetTop,
       above: this.#heightAbove(),
     });
   }

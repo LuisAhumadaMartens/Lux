@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 
@@ -74,10 +75,10 @@ LinearRgb Multiply(const std::array<std::array<double, 3>, 3>& matrix,
   return result;
 }
 
-LinearRgb DecodeSrgb(const LinearRgb& srgb) {
+LinearRgb DecodeExtendedSrgb(const LinearRgb& srgb) {
   LinearRgb linear{};
   for (size_t channel = 0; channel < 3; ++channel) {
-    linear.at(channel) = SrgbToLinear(srgb.at(channel));
+    linear.at(channel) = ExtendedSrgbToLinear(srgb.at(channel));
   }
   return linear;
 }
@@ -142,6 +143,12 @@ HdrOutput ChooseHdrOutput(HdrTransfer transfer, DisplayHdrSupport display,
     return HdrOutput::kExtendedLinear;
   }
   return HdrOutput::kToneMapped;
+}
+
+OverlayGamut OverlayGamutFor(OverlayGamut display, HdrOutput output) {
+  const bool holds_wide_colours =
+      output == HdrOutput::kHdr10 || output == HdrOutput::kExtendedLinear;
+  return holds_wide_colours ? display : OverlayGamut::kSrgb;
 }
 
 double PqToNits(double signal) {
@@ -357,8 +364,18 @@ double SrgbToLinear(double encoded) {
   return std::pow((clamped + kSrgbOffset) / (1.0 + kSrgbOffset), kSrgbGamma);
 }
 
+double ExtendedSrgbToLinear(double encoded) {
+  const double magnitude = std::abs(encoded);
+  const double linear =
+      magnitude <= kSrgbLinearLimit
+          ? magnitude / kSrgbLinearSlope
+          : std::pow((magnitude + kSrgbOffset) / (1.0 + kSrgbOffset),
+                     kSrgbGamma);
+  return std::copysign(linear, encoded);
+}
+
 LinearRgb UiColorToHdr10(const LinearRgb& srgb) {
-  const LinearRgb wide = Bt709ToBt2020(DecodeSrgb(srgb));
+  const LinearRgb wide = Bt709ToBt2020(DecodeExtendedSrgb(srgb));
   LinearRgb encoded{};
   for (size_t channel = 0; channel < 3; ++channel) {
     encoded.at(channel) = NitsToPq(wide.at(channel) * kReferenceWhiteNits);
@@ -394,7 +411,7 @@ ToneMapParams ComputeHdr10SceneParams(HdrTransfer transfer) {
 
 LinearRgb UiColorToExtendedLinear(const LinearRgb& srgb,
                                   double sdr_white_level) {
-  LinearRgb linear = DecodeSrgb(srgb);
+  LinearRgb linear = DecodeExtendedSrgb(srgb);
   for (double& value : linear) {
     value *= sdr_white_level;
   }

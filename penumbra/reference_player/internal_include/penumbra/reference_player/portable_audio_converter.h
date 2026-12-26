@@ -36,6 +36,7 @@ struct PortableConvertedAudio {
   int32_t sample_rate = 0;
   int32_t channel_count = 0;
   std::vector<float> samples;
+  TimeDelta content_duration = TimeDelta::Zero();
 };
 
 class PortableAudioConverter final {
@@ -49,6 +50,7 @@ class PortableAudioConverter final {
 
   absl::StatusOr<PortableConvertedAudio> Convert(
       const DecodedAudioBuffer& input, uint64_t channel_mask);
+  [[nodiscard]] PortableConvertedAudio Drain();
   absl::Status SetVolume(float volume);
   void SetMuted(bool muted);
   absl::Status SetTimeStretchRatio(double ratio);
@@ -65,17 +67,24 @@ class PortableAudioConverter final {
 
   static absl::Status Interleave(const DecodedAudioBuffer& input,
                                  std::vector<float>& samples);
+  void Stream(PortableConvertedAudio& output, MediaTime input_time,
+              bool end_of_stream);
 
   PortableAudioConverterConfig config_;
   AudioRateGain rate_gain_;
   MediaTime time_anchor_ = MediaTime::Unknown();
   int64_t total_output_frames_ = 0;
+  int32_t sample_rate_ = 0;
 };
 
 class PortableAudioConverterProvider : public ReferenceAudioConverterProvider {
  public:
   absl::StatusOr<std::vector<float>> ConvertAudio(
       const StreamConfig& stream, const DecodedAudioBuffer& buffer) override;
+  absl::StatusOr<ConvertedAudioBlock> ConvertAudioBlock(
+      const StreamConfig& stream, const DecodedAudioBuffer& buffer) override;
+  absl::StatusOr<ConvertedAudioBlock> DrainAudio(const StreamConfig& stream,
+                                                 AudioDrainMode mode) override;
   absl::Status SetAudioVolume(double volume) override;
   absl::Status SetAudioRate(double rate) override;
   absl::Status SetAudioPreservesPitch(bool preserves_pitch) override;

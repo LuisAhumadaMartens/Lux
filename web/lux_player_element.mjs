@@ -1829,6 +1829,10 @@ export class LuxPlayerElement extends HTMLElement {
     this.#presentationController.detach();
     this.#layoutObserver?.disconnect();
     this.#layoutObserver = null;
+    if (this.#fitFrame !== null) {
+      globalThis.cancelAnimationFrame?.(this.#fitFrame);
+      this.#fitFrame = null;
+    }
     if (this.#playheadFrame !== null) {
       globalThis.cancelAnimationFrame?.(this.#playheadFrame);
       this.#playheadFrame = null;

@@ -22,6 +22,7 @@
 
 #ifdef __APPLE__
 #include "penumbra/desktop/video/metal_presenter.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #endif
 
 namespace penumbra::desktop::testing {
@@ -96,6 +97,7 @@ std::unique_ptr<OffscreenPresenter> CreateSdlGpu(
   gpu_options.offscreen_logical_size = options.logical_size;
   gpu_options.offscreen_pixel_density = options.pixel_density;
   gpu_options.scaling_filter = options.scaling_filter;
+  gpu_options.offscreen_display_gamut = options.display_gamut;
   gpu_options.ambient = options.ambient;
   absl::StatusOr<std::unique_ptr<GpuPresenter>> presenter =
       GpuPresenter::Create(gpu_options);
@@ -128,6 +130,16 @@ class MetalOffscreen final : public OffscreenPresenter {
     return presenter_->ReadbackTarget();
   }
 
+  absl::StatusOr<ExtendedPixels> ReadbackExtendedTarget() override {
+    absl::StatusOr<ExtendedRgbaImage> image =
+        presenter_->ReadbackExtendedTarget();
+    if (!image.ok()) {
+      return image.status();
+    }
+    return ExtendedPixels{.size = image->size,
+                          .rgba = std::move(image->pixels)};
+  }
+
   absl::StatusOr<std::shared_ptr<const GpuSurfaceHandle>> CreateTestSurface(
       const DecodedVideoFrame& frame) override {
     return presenter_->CreateTestSurface(frame);
@@ -158,11 +170,12 @@ std::unique_ptr<OffscreenPresenter> CreateMetal(
   metal_options.offscreen_logical_size = options.logical_size;
   metal_options.offscreen_pixel_density = options.pixel_density;
   metal_options.scaling_filter = options.scaling_filter;
+  metal_options.offscreen_display_gamut = options.display_gamut;
   metal_options.ambient = options.ambient;
   absl::StatusOr<std::unique_ptr<MetalPresenter>> presenter =
       MetalPresenter::Create(metal_options);
   if (!presenter.ok()) {
-    if (GpuRequired()) {
+    if (GpuRequired() && options.display_gamut == OverlayGamut::kSrgb) {
       ADD_FAILURE() << "A Metal device is required: " << presenter.status();
     }
     return nullptr;

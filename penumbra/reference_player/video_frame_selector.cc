@@ -26,9 +26,7 @@ VideoFrameSelection VideoFrameSelector::Select(
     return result;
   }
   const int64_t now_us = media_time.InMicroseconds();
-  uint64_t late_frames = 0;
   uint64_t late_prefix = 0;
-  uint64_t late_before_selection = 0;
   bool prefix_is_late = true;
   for (size_t index = 0; index < frames.size(); ++index) {
     const DecodedVideoFrame& frame = frames[index];
@@ -42,7 +40,6 @@ VideoFrameSelection VideoFrameSelector::Select(
       continue;
     }
     if (IsLate(frame, media_time, lateness_percent_)) {
-      ++late_frames;
       if (prefix_is_late) {
         ++late_prefix;
       }
@@ -53,11 +50,10 @@ VideoFrameSelection VideoFrameSelector::Select(
         frames[*result.frame_index].presentation_time <
             frame.presentation_time) {
       result.frame_index = index;
-      late_before_selection = late_frames;
     }
   }
   result.dropped_frames =
-      result.frame_index.has_value() ? late_before_selection : late_prefix;
+      result.frame_index.has_value() ? *result.frame_index : late_prefix;
   dropped_frames_ += result.dropped_frames;
   return result;
 }
