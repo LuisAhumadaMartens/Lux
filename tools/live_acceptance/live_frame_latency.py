@@ -356,13 +356,33 @@ def rtmp_publisher(directory, url):
 
 
 @contextlib.contextmanager
-def republished_origin(directory, url):
-    with rtmp_publisher(directory, RTMP_LATENCY_URL):
-        yield url
-
-
 def rtmp_origin(directory, _ca_bundle=None):
-    return republished_origin(directory, RTMP_LATENCY_URL)
+    with rtmp_publisher(directory, RTMP_LATENCY_URL):
+        yield RTMP_LATENCY_URL
+
+
+def wait_for_rtsp_stream(url, stop):
+    server = urllib.parse.urlsplit(url)
+    request = f"DESCRIBE {url} RTSP/1.0\r\nCSeq: 1\r\nAccept: application/sdp\r\n\r\n".encode()
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection((server.hostname, server.port), timeout=2) as connection:
+                connection.sendall(request)
+                with connection.makefile("rb") as reply:
+                    if reply.readline().startswith(b"RTSP/1.0 200 "):
+                        return
+        except OSError:
+            pass
+        stop.wait(0.1)
+    raise CheckFailed(f"no stream at {url} within 10 s")
+
+
+@contextlib.contextmanager
+def republished_origin(directory, url):
+    with rtmp_publisher(directory, RTMP_LATENCY_URL) as stop:
+        wait_for_rtsp_stream(RTSP_LATENCY_URL, stop)
+        yield url
 
 
 def srt_origin(directory, _ca_bundle=None):

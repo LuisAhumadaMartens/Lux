@@ -153,7 +153,8 @@ The RTMP case runs on the hosted Linux runner with the pinned MediaMTX instance.
 AAC to its dedicated `live/frame-latency` path. The harness waits for the encoder to report output before opening
 that path in Lux and requires audio and video playback to continue without a stall after startup. The SRT and RTSP
 cases publish the same stream to that path and play it back from MediaMTX over the protocol under test, with the same
-checks. MediaMTX offers RTSP only over TCP, so Lux's automatic transport selection falls back from UDP after the server
+checks. FFmpeg reports its first frame before MediaMTX has the stream, so these two cases open Lux only after MediaMTX
+describes the path over RTSP. MediaMTX offers RTSP only over TCP, so Lux's automatic transport selection falls back from UDP after the server
 refuses it.
 
 The UDP and RTP cases need no media server. FFmpeg sends an MPEG transport stream straight to the port Lux listens on,

@@ -4,6 +4,7 @@ import functools
 import http.client
 import http.server
 import pathlib
+import socketserver
 import subprocess
 import tempfile
 import threading
@@ -19,7 +20,7 @@ from live_frame_latency import (HEIGHT, LL_HLS_LATENCY_URL, LL_HLS_PUBLISH_URL, 
                                 check_low_latency_playback, check_udp_playback, find_segment,
                                 frame_latencies, growing_file, ll_dash_output, ll_hls_origin,
                                 rtmp_origin, rtp_origin, rtsp_origin, srt_origin, stamped_frame,
-                                udp_origin, wait_for_playlist)
+                                udp_origin, wait_for_playlist, wait_for_rtsp_stream)
 
 
 def presented(frame, time):
@@ -367,6 +368,40 @@ class RtmpOriginTest(unittest.TestCase):
         stop.wait.assert_called_once()
 
 
+class RtspStreamWaitTest(unittest.TestCase):
+    def test_retries_until_the_media_server_describes_the_stream(self):
+        replies = [b"RTSP/1.0 404 Not Found\r\n\r\n", b"RTSP/1.0 200 OK\r\n\r\n"]
+        requests = []
+
+        class DescribeHandler(socketserver.StreamRequestHandler):
+            def handle(self):
+                requests.append(self.rfile.readline())
+                while self.rfile.readline() not in (b"\r\n", b""):
+                    pass
+                self.wfile.write(replies.pop(0))
+
+        with socketserver.TCPServer(("127.0.0.1", 0), DescribeHandler) as server:
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            url = f"rtsp://127.0.0.1:{server.server_address[1]}/live/frame-latency"
+            stop = Mock()
+            try:
+                wait_for_rtsp_stream(url, stop)
+            finally:
+                server.shutdown()
+                thread.join()
+        self.assertEqual(requests, [f"DESCRIBE {url} RTSP/1.0\r\n".encode()] * 2)
+        stop.wait.assert_called_once()
+
+    def test_bounds_the_wait_for_a_stream(self):
+        stop = Mock()
+        with patch("live_frame_latency.time.monotonic", side_effect=[0, 0, 11]), \
+                patch("live_frame_latency.socket.create_connection", side_effect=OSError), \
+                self.assertRaisesRegex(CheckFailed, "no stream at"):
+            wait_for_rtsp_stream(RTSP_LATENCY_URL, stop)
+        stop.wait.assert_called_once()
+
+
 class DatagramOriginTest(unittest.TestCase):
     def test_publishes_to_the_port_that_the_player_listens_on(self):
         for origin, scheme, muxer, packet_bytes in ((udp_origin, "udp", "mpegts", 1316),
@@ -390,20 +425,23 @@ class DatagramOriginTest(unittest.TestCase):
 class RepublishedOriginTest(unittest.TestCase):
     directory = pathlib.Path(__file__).parent
 
-    def test_publishes_over_rtmp_and_plays_over_the_measured_protocol(self):
+    def test_publishes_over_rtmp_and_plays_once_the_media_server_has_the_stream(self):
         for origin, expected in ((srt_origin, SRT_LATENCY_URL), (rtsp_origin, RTSP_LATENCY_URL)):
             published = []
+            stop = Mock()
 
             @contextlib.contextmanager
             def publisher(_directory, url):
                 published.append(url)
-                yield Mock()
+                yield stop
 
             with self.subTest(url=expected), \
                     patch("live_frame_latency.rtmp_publisher", publisher), \
+                    patch("live_frame_latency.wait_for_rtsp_stream") as wait, \
                     origin(pathlib.Path("unused")) as url:
                 self.assertEqual(url, expected)
                 self.assertEqual(published, [RTMP_LATENCY_URL])
+                wait.assert_called_once_with(RTSP_LATENCY_URL, stop)
 
     def test_the_media_server_serves_every_measured_url(self):
         configuration = (self.directory / "mediamtx.yml").read_text(encoding="utf-8")
