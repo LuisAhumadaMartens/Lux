@@ -1,6 +1,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -223,6 +224,28 @@ TEST(WebVttTest, DecodesWvttCueSample) {
   EXPECT_EQ(result.cues[0].position, 20.0);
   ASSERT_EQ(result.cues[0].runs.size(), 1);
   EXPECT_EQ(result.cues[0].runs[0].text, "caption");
+}
+
+TEST(WebVttTest, GivesEveryWvttCueBoxItsOwnStableId) {
+  const std::string plain = Box("vttc", Box("payl", "plain"));
+  const std::string named =
+      Box("vttc", Box("iden", "shared") + Box("payl", "one"));
+  const std::string namesake =
+      Box("vttc", Box("iden", "shared") + Box("payl", "two"));
+  const std::string sample = named + namesake + plain + plain;
+  const WebVttResult first = WebVttParser::ParseWvttSample(sample, 1.0, 2.0);
+  const WebVttResult again = WebVttParser::ParseWvttSample(sample, 1.0, 2.0);
+  ASSERT_EQ(first.cues.size(), 4U);
+  ASSERT_EQ(again.cues.size(), 4U);
+  std::set<uint64_t> ids;
+  for (size_t index = 0; index < first.cues.size(); ++index) {
+    EXPECT_EQ(first.cues[index].id, again.cues[index].id);
+    ids.insert(first.cues[index].id);
+  }
+  EXPECT_EQ(ids.size(), 4U);
+  const WebVttResult later = WebVttParser::ParseWvttSample(plain, 2.0, 3.0);
+  ASSERT_EQ(later.cues.size(), 1U);
+  EXPECT_FALSE(ids.contains(later.cues.front().id));
 }
 
 TEST(WebVttTest, EmptyWvttSampleProducesNoCue) {
