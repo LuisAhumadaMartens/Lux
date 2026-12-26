@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -353,6 +354,36 @@ TEST_F(DesktopWindowLifetimeTest, DetachKeepsLiveSinkWindowAndIgnoresOldSink) {
   static_cast<void>(window_->RenderFrame());
   EXPECT_TRUE(new_sink->Stop().ok());
   EXPECT_FALSE(window_->RenderFrame());
+}
+
+TEST_F(DesktopWindowLifetimeTest, RegistersVideoEffectsAroundThePresenter) {
+  constexpr std::array<std::uint8_t, 4> kCode = {1, 2, 3, 4};
+  VideoEffect effect{.name = "cat.lux.effect.sample",
+                     .parameters = {{.name = "strength", .value = 0.5F}},
+                     .blur = false,
+                     .passes = 1,
+                     .spirv = kCode,
+                     .msl = kCode};
+  EXPECT_EQ(window_->RegisterVideoEffect(effect),
+            VideoEffectStatus::kRegistered);
+  VideoEffect two_passes = effect;
+  two_passes.name = "cat.lux.effect.heavy";
+  two_passes.passes = 2;
+  EXPECT_EQ(window_->RegisterVideoEffect(two_passes),
+            VideoEffectStatus::kUnsupportedPasses);
+
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  effect.blur = true;
+  EXPECT_EQ(window_->RegisterVideoEffect(effect),
+            VideoEffectStatus::kRegistered);
+  effect.name = "not a name";
+  EXPECT_EQ(window_->RegisterVideoEffect(effect),
+            VideoEffectStatus::kInvalidName);
+  static_cast<void>(window_->RenderFrame());
+  ASSERT_TRUE(sink->Stop().ok());
 }
 
 TEST_F(DesktopWindowLifetimeTest, SinkReleaseNotifiesAndDetachRetainsWindow) {

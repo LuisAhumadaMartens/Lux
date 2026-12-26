@@ -163,6 +163,15 @@ export class ThemeAnimator {
       trimmed: new Set(),
     };
     this.#runs.set(slot, run);
+    try {
+      this.#startRun(slot, definition, start, run);
+    } catch (error) {
+      this.cancel(slot);
+      throw error;
+    }
+  }
+
+  #startRun(slot, definition, start, run) {
     const timing = {
       duration: definition.duration_ms,
       iterations: definition.loop ? Infinity : 1,
