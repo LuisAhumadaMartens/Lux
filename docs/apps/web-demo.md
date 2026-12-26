@@ -29,7 +29,7 @@ The web demo is a static page that runs the Lux engine in the browser. It is pub
   and applies the settings but does not start playback, because browsers refuse unattended playback.
 - **Theme switcher.** A list below the player offers every official theme in `themes/index.json`, by the name
   in its `theme.json`; the demo build writes that list to `themes.json`. Choosing one sets `ui.theme.id`, and
-  the page rebuilds the player's controls so that the theme takes effect while the stream keeps playing. The
+  the player's controls follow it live, without being rebuilt, while the stream keeps playing. The
   settings panel and a permalink can set `ui.theme.id` and `ui.theme.options` too. The first theme in the index
   is the default, so choosing it removes `ui.theme.id` from the permalink. The themes themselves are compiled
   into the engine, so a demo built without the engine still records the choice but cannot draw it.
@@ -42,6 +42,18 @@ The web demo is a static page that runs the Lux engine in the browser. It is pub
 
 The page is responsive and every control is a native button or input, so it is usable on phones and operable
 with the arrow keys on television browsers. Arrow keys move between presets.
+
+## The homepage player
+
+The player at the top of [lux.cat](https://lux.cat/) loops a two-second test pattern with a tone. It ships in
+two encodings, both at `demo/media/hero/`, so that every browser shows the same picture:
+
+- A browser with `MediaSource` loads `hero.webm` (VP8 and Opus) and plays it on the WebCodecs path. The sound
+  is Opus because WebKit's `AudioDecoder` does not decode Vorbis.
+- A browser with only `ManagedMediaSource`, such as Safari on iPhone, loads `index.m3u8`, fragmented MP4 with
+  H.264 and AAC. The engine plays it through Media Source Extensions, which cannot take WebM there.
+
+The files are committed, and `tools/site/demo/media/generate_hero.sh` makes them again with FFmpeg.
 
 ## Threading and isolation
 
