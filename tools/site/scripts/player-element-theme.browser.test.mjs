@@ -541,6 +541,118 @@ for (const theme of [CLASSIC, INLINE, EDGE]) {
   }
 }
 
+function linkDesignTokens(tab) {
+  return tab.evaluate(() => new Promise((loaded, failed) => {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "/design-tokens.css";
+    link.addEventListener("load", () => loaded());
+    link.addEventListener("error", () => failed(new Error("design-tokens.css did not load")));
+    document.head.append(link);
+  }));
+}
+
+function overVideoColours(tab) {
+  return tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const root = shadow.querySelector(".root");
+    root.focus({ focusVisible: true });
+    const probes = ["seek-feedback", "spinner"].map((name) => {
+      const probe = document.createElement("div");
+      probe.className = name;
+      probe.setAttribute("data-drawn", "");
+      root.append(probe);
+      return probe;
+    });
+    const styleOf = (node) => node === null ? null : getComputedStyle(node);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const painter = canvas.getContext("2d", { willReadFrequently: true });
+    const pixels = (value) => value === undefined ? null : value.match(/(?:rgba?|oklch|color)\([^)]*\)/g).map((colour) => {
+      painter.clearRect(0, 0, 1, 1);
+      painter.fillStyle = colour;
+      painter.fillRect(0, 0, 1, 1);
+      return painter.getImageData(0, 0, 1, 1).data.join(" ");
+    });
+    const colours = {
+      seekFeedback: pixels(styleOf(probes[0]).color),
+      spinner: pixels(styleOf(probes[1]).color),
+      focusRing: pixels(styleOf(root).outlineColor),
+      volume: pixels(styleOf(shadow.querySelector(".controls input.volume"))?.backgroundImage),
+      topRegion: pixels(styleOf(shadow.querySelector(".region[data-region=\"top\"]"))?.color),
+    };
+    for (const probe of probes) {
+      probe.remove();
+    }
+    return colours;
+  });
+}
+
+for (const [frame, theme, part] of [[frames[0], CLASSIC, "volume"], [frames[1], EDGE, "topRegion"]]) {
+  test(`draws over the video in the same ${frame.name} colours in both schemes`, { skip }, async () => {
+    const drawn = {};
+    for (const colorScheme of ["dark", "light"]) {
+      const options = inFrame(frame, theme);
+      await withPlayer({ ...options, context: { ...options.context, colorScheme } }, async (tab) => {
+        await linkDesignTokens(tab);
+        drawn[colorScheme] = await overVideoColours(tab);
+      });
+    }
+    assert.notEqual(drawn.dark[part], null, `${frame.name} shows no ${part}`);
+    assert.deepEqual(drawn.light, drawn.dark);
+  });
+}
+
+function timeContrasts(tab) {
+  return tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const painter = canvas.getContext("2d", { willReadFrequently: true });
+    const stacked = (colours) => {
+      painter.clearRect(0, 0, 1, 1);
+      for (const colour of colours) {
+        painter.fillStyle = colour;
+        painter.fillRect(0, 0, 1, 1);
+      }
+      return Array.from(painter.getImageData(0, 0, 1, 1).data.slice(0, 3), (channel) => channel / 255);
+    };
+    const luminance = (rgb) => {
+      const [red, green, blue] = rgb.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+      return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+    };
+    return [...shadow.querySelectorAll(".time")].filter((time) => time.getClientRects().length > 0).map((time) => {
+      const backgrounds = [];
+      for (let node = time; node instanceof Element; node = node.parentElement) {
+        const surfaces = node.querySelectorAll(":scope > .region-backdrop, :scope > .glass > .glass-tint");
+        backgrounds.unshift(getComputedStyle(node).backgroundColor,
+          ...[...surfaces].map((surface) => getComputedStyle(surface).backgroundColor));
+      }
+      return Math.min(...["#000000", "#ffffff"].map((picture) => {
+        const under = [picture, ...backgrounds];
+        const [text, behind] = [stacked([...under, getComputedStyle(time).color]), stacked(under)].map(luminance);
+        return (Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05);
+      }));
+    });
+  });
+}
+
+for (const theme of [CLASSIC, INLINE, EDGE]) {
+  for (const colorScheme of ["dark", "light"]) {
+    test(`keeps the time readable on the surfaces of ${theme} in the ${colorScheme} scheme`, { skip }, async () => {
+      for (const frame of frames.slice(0, 2)) {
+        const options = inFrame(frame, theme);
+        await withPlayer({ ...options, context: { ...options.context, colorScheme } }, async (tab) => {
+          await linkDesignTokens(tab);
+          const ratios = await timeContrasts(tab);
+          assert.ok(ratios.length > 0, `${frame.name} shows no time`);
+          assert.ok(Math.min(...ratios) >= 4.5, `${frame.name} time is ${Math.min(...ratios).toFixed(2)}:1`);
+        });
+      }
+    });
+  }
+}
+
 test("folds the centre controls of a short player into the bottom row and restores them", { skip }, async () => {
   const [, mobile] = frames;
   await withPlayer(inFrame(mobile, EDGE), async (tab) => {
