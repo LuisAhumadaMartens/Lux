@@ -86,6 +86,9 @@ struct LuxUIDigitText: View {
         .monospacedDigit()
         .fixedSize()
         .environment(\.layoutDirection, .leftToRight)
+        .accessibilityRepresentation {
+            Text(verbatim: text)
+        }
     }
 
     @ViewBuilder
