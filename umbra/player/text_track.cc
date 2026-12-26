@@ -145,6 +145,11 @@ class TextTrack::Impl {
     return true;
   }
 
+  void TrimPlayedCuesToBudget() {
+    while (bytes > budget_bytes && EvictPlayedCue()) {
+    }
+  }
+
   TextTrackKind kind;
   std::string label;
   std::string language;
@@ -214,11 +219,7 @@ void TextTrack::set_mode(TextTrackMode mode) {
 void internal::TextTrackBudget::Set(TextTrack& track,
                                     std::size_t memory_budget_bytes) {
   track.impl_->budget_bytes = memory_budget_bytes;
-  while (track.impl_->bytes > memory_budget_bytes) {
-    if (!track.impl_->EvictPlayedCue()) {
-      break;
-    }
-  }
+  track.impl_->TrimPlayedCuesToBudget();
 }
 
 void internal::TextTrackModeObserver::Set(TextTrack& track,
@@ -351,7 +352,7 @@ bool TextTrack::Impl::AddCue(TextTrack& track, StoredTextCue cue) {
   if (cue_bytes > budget_bytes) {
     return false;
   }
-  while (bytes + cue_bytes > budget_bytes) {
+  while (bytes > budget_bytes - cue_bytes) {
     if (!EvictPlayedCue()) {
       return false;
     }
@@ -538,7 +539,7 @@ bool TextTrack::AddBitmapCue(BitmapCue cue) {
   if (bytes > impl_->budget_bytes) {
     return false;
   }
-  while (impl_->bytes + bytes > impl_->budget_bytes) {
+  while (impl_->bytes > impl_->budget_bytes - bytes) {
     if (!impl_->EvictPlayedCue()) {
       return false;
     }
@@ -578,6 +579,7 @@ void TextTrack::Update(double media_time) {
     return;
   }
   impl_->playhead = media_time;
+  impl_->TrimPlayedCuesToBudget();
   const std::vector<uint64_t> old = impl_->active_ids;
   impl_->active_ids.clear();
   if (impl_->mode != TextTrackMode::kDisabled) {

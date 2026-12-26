@@ -1210,6 +1210,11 @@ TEST(TextTrackRoutingTest, LoweringABudgetDropsOnlyPlayedCues) {
   refused.end_time = 6.0;
   EXPECT_FALSE(track.AddCue(refused));
   EXPECT_EQ(track.cues().size(), 2U);
+  track.Update(3.5);
+  ASSERT_EQ(track.CueCount(), 1U);
+  EXPECT_EQ(track.CueAt(0)->id, 3U);
+  track.Update(4.0);
+  EXPECT_EQ(track.CueCount(), 0U);
 }
 
 TEST(TextTrackRoutingTest, SharesActiveBitmapCuesWithoutCopyingPixels) {

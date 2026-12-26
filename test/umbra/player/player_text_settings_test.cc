@@ -1,8 +1,6 @@
-#include <cstddef>
+#include <cstdint>
 #include <memory>
-#include <optional>
 #include <string>
-#include <vector>
 
 #include "gtest/gtest.h"
 #include "player_fixture.h"
