@@ -505,6 +505,7 @@ test("fullscreen diagnostics can be reached on a narrow player", async () => {
     await page.evaluate(() => { document.getElementById("player").statsVisible = true; });
     const panel = page.locator("#player dl");
     const label = panel.locator("dt", { hasText: "video.webkitEnterFullscreen" });
+    assert.match(await panel.evaluate((element) => getComputedStyle(element).overflowY), /^(auto|scroll)$/);
     await label.scrollIntoViewIfNeeded();
     const reachable = await label.evaluate((row) => {
       const panel = row.parentElement;

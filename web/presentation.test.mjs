@@ -806,6 +806,23 @@ test("an enabled flag needs its matching element method and canvas cannot enter 
   assert.equal(t.controller.fullscreenMode, "element");
 });
 
+test("prefixed fullscreen events and exit work when the standard API is also present", async () => {
+  const t = setup({ doc: {
+    fullscreenEnabled: false,
+    webkitFullscreenEnabled: true,
+    webkitExitFullscreen() {
+      this.webkitFullscreenElement = null;
+      this.dispatchEvent(new Event("webkitfullscreenchange"));
+    },
+  } });
+  t.controller.attach();
+  t.document.webkitFullscreenElement = t.host;
+  t.document.dispatchEvent(new Event("webkitfullscreenchange"));
+  assert.deepEqual(t.reports, ["fullscreen"]);
+  await t.controller.exitFullscreen();
+  assert.deepEqual(t.reports, ["fullscreen", "inline"]);
+});
+
 test("a phone falls back to its dialog if native fullscreen refuses the request", async () => {
   const t = setup({ doc: { fullscreenEnabled: false } });
   t.video.webkitEnterFullscreen = () => { throw new DOMException("gesture", "NotAllowedError"); };
@@ -999,4 +1016,18 @@ test("a late native confirmation respects a user who has already closed the ad d
   t.video.dispatchEvent(new Event("webkitbeginfullscreen"));
   assert.equal(t.controller.fullscreen, false);
   assert.deepEqual(t.reports, ["fullscreen", "inline"]);
+});
+
+test("a detached ad handoff does not cancel native entry after reattachment", async () => {
+  const t = setup({ doc: { fullscreenEnabled: false } });
+  t.controller.attach();
+  await t.controller.enterFullscreen();
+  t.setAd(true);
+  t.video.webkitEnterFullscreen = () => {};
+  t.setAd(false);
+  await t.controller.exitFullscreen();
+  t.controller.detach();
+  t.controller.attach();
+  t.video.dispatchEvent(new Event("webkitbeginfullscreen"));
+  assert.equal(t.controller.fullscreenMode, "native-video");
 });

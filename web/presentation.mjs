@@ -133,7 +133,8 @@ export class PresentationController {
     this.#presentation = "inline";
     const doc = this.#document;
     const video = this.#video;
-    this.#listen(doc, "onfullscreenchange" in doc ? "fullscreenchange" : "webkitfullscreenchange", () => this.#onChange());
+    this.#listen(doc, "fullscreenchange", () => this.#onChange());
+    this.#listen(doc, "webkitfullscreenchange", () => this.#onChange());
     this.#listen(doc, "visibilitychange", () => this.#onVisibility());
     this.#listen(this.#frame, "close", () => this.#onFrameClose());
     this.#listen(video, "enterpictureinpicture", () => this.#onPictureInPicture(true));
@@ -158,7 +159,8 @@ export class PresentationController {
     this.#closeDocumentWindow();
     this.#nativeVideo = false;
     this.#overlayBreak = false;
-    this.#cancelAdHandoff();
+    this.#clearAdExitTimer();
+    this.#adHandoff = null;
     this.#pictureInPicture = false;
   }
 
@@ -273,8 +275,12 @@ export class PresentationController {
     if (this.#nativeVideo) {
       this.#video.webkitExitFullscreen?.();
     } else if (!pseudo) {
-      const exit = this.#document.exitFullscreen ?? this.#document.webkitExitFullscreen;
-      await exit.call(this.#document);
+      const doc = this.#document;
+      const scope = this.#host.getRootNode?.() ?? doc;
+      const exit = scope.fullscreenElement == null && scope.webkitFullscreenElement === this.#host
+        ? doc.webkitExitFullscreen ?? doc.exitFullscreen
+        : doc.exitFullscreen ?? doc.webkitExitFullscreen;
+      await exit.call(doc);
     }
     this.#settle(token);
   }
