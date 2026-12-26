@@ -1,6 +1,7 @@
 #include "penumbra/desktop/ffmpeg_fallback_demuxer.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
@@ -18,6 +19,7 @@
 #include <string_view>
 #include <thread>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "absl/status/status.h"
@@ -522,6 +524,55 @@ TEST(FfmpegFallbackOpenTest, ReportsACodecWithoutAnIdAsUnknown) {
   EXPECT_THAT(drained.samples.at(opened.info.streams.front().track_id),
               SizeIs(10));
   StopAndJoin(*opened.demuxer);
+}
+
+std::vector<uint8_t> WithTrackMatrix(std::vector<uint8_t> bytes,
+                                     const std::array<int32_t, 4>& terms) {
+  constexpr std::array<uint8_t, 4> kTkhd = {'t', 'k', 'h', 'd'};
+  constexpr size_t kMatrixOffset = 44;
+  constexpr std::array<size_t, 4> kTermOffsets = {0, 4, 12, 16};
+  const auto found = std::ranges::search(bytes, kTkhd);
+  const size_t start =
+      static_cast<size_t>(found.begin() - bytes.begin()) + kMatrixOffset;
+  if (found.empty() || bytes.size() < start + 36) {
+    ADD_FAILURE() << "the fixture has no whole tkhd box";
+    return bytes;
+  }
+  for (size_t term = 0; term < terms.size(); ++term) {
+    const auto value = static_cast<uint32_t>(terms.at(term));
+    const size_t at = start + kTermOffsets.at(term);
+    bytes.at(at) = static_cast<uint8_t>(value >> 24);
+    bytes.at(at + 1) = static_cast<uint8_t>(value >> 16);
+    bytes.at(at + 2) = static_cast<uint8_t>(value >> 8);
+    bytes.at(at + 3) = static_cast<uint8_t>(value);
+  }
+  return bytes;
+}
+
+TEST(FfmpegFallbackOpenTest, ReportsTheRotationOfTheDisplayMatrix) {
+  constexpr int32_t kOne = 0x00010000;
+  struct Case {
+    std::array<int32_t, 4> terms;
+    VideoRotation rotation;
+  };
+  for (const Case& test :
+       {Case{.terms = {kOne, 0, 0, kOne}, .rotation = VideoRotation::kNone},
+        Case{.terms = {0, kOne, -kOne, 0}, .rotation = VideoRotation::k90},
+        Case{.terms = {-kOne, 0, 0, -kOne}, .rotation = VideoRotation::k180},
+        Case{.terms = {0, -kOne, kOne, 0}, .rotation = VideoRotation::k270},
+        Case{.terms = {-kOne, 0, 0, kOne}, .rotation = VideoRotation::kNone}}) {
+    SCOPED_TRACE(VideoRotationDegrees(test.rotation));
+    auto opened = Open(std::make_shared<MemorySource>(
+        WithTrackMatrix(Fixture("mpeg4_part2.mp4"), test.terms)));
+    ASSERT_NE(opened.demuxer, nullptr);
+    const StreamInfo* video = Find(opened.info, StreamType::kVideo);
+    ASSERT_NE(video, nullptr);
+    const auto& info = std::get<VideoInfo>(video->format);
+    EXPECT_EQ(info.rotation, test.rotation);
+    EXPECT_EQ(info.display_width, 96);
+    EXPECT_EQ(info.display_height, 64);
+    StopAndJoin(*opened.demuxer);
+  }
 }
 
 TEST(FfmpegFallbackOpenTest, RejectsBytesThatAreNotAContainer) {

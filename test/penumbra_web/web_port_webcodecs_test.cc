@@ -143,7 +143,8 @@ StreamConfig H264Video(uint32_t id = kVideoTrack) {
                                  .frame_rate = Rational::Of(30, 1),
                                  .color = {},
                                  .hdr_static_metadata = {},
-                                 .dolby_vision = std::nullopt};
+                                 .dolby_vision = std::nullopt,
+                                 .rotation = VideoRotation::kNone};
   config.output_mode = OutputMode::kPunchOut;
   return config;
 }
@@ -178,7 +179,8 @@ StreamConfig Vp8Video(uint32_t id = kVideoTrack) {
                                  .frame_rate = Rational::Of(30, 1),
                                  .color = {},
                                  .hdr_static_metadata = {},
-                                 .dolby_vision = std::nullopt};
+                                 .dolby_vision = std::nullopt,
+                                 .rotation = VideoRotation::kNone};
   return config;
 }
 
