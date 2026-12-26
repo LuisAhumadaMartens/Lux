@@ -272,7 +272,7 @@ class PlaybackStateMachine {
   struct LiveCatchUp {
     std::optional<LiveLatencyController> controller;
     std::optional<LiveLatencyConfig> config;
-    base::TimeTicks edge_seen_at;
+    base::TimeTicks origin_seen_at;
     double rate = 1.0;
     int rebuffers = 0;
     bool following = false;
