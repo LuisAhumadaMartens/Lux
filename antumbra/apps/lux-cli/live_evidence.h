@@ -102,6 +102,14 @@ template <typename Player>
   return line;
 }
 
+[[nodiscard]] inline std::string FormatPaletteEvidence(
+    std::string_view palette) {
+  std::string line = R"({"kind":"palette","palette":)";
+  AppendEvidenceText(line, palette);
+  line.push_back('}');
+  return line;
+}
+
 [[nodiscard]] inline std::string FormatWarningEvidence(
     const umbra::base::ErrorDetail& detail, std::int64_t elapsed_ms) {
   std::string line = R"({"kind":"warning")";

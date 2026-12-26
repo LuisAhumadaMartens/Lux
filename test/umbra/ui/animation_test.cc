@@ -381,7 +381,7 @@ TEST_F(AnimationSlots, ABackgroundedPlayerDoesNotAnimateExceptTheAlwaysSlots) {
   ASSERT_EQ(starts.size(), 1U);
   EXPECT_EQ(starts[0].slot, AnimationSlot::kError);
   harness_.Send(AnimationEnvironmentChanged{.visible = true});
-  harness_.Send(LoadStarted{});
+  harness_.Send(LoadStarted{.paused = false});
   harness_.Send(ToggleMute{});
   EXPECT_EQ(Starts(harness_).size(), 1U);
 }
