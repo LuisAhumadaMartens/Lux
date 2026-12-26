@@ -150,6 +150,11 @@ declares the size unknown. Later chunks are appended and stepped, so the samples
 of a CMAF chunk are queued before the request completes. The end of the segment
 marks the end of the demuxer input.
 
+The live acceptance workflow checks this end to end on the desktop: against
+livesim2 with 500 ms chunks, the first frame of a segment is shown before the
+request for that segment ends, as
+[the testing guide](../testing.md#live-acceptance) describes.
+
 A chunk is accounted when its samples are queued. The delivery report for it
 carries the bytes of every chunk since the previous report and the summed
 duration of those samples, so the bitrate sample keeps its meaning. Bytes after
