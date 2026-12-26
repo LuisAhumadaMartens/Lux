@@ -9,6 +9,7 @@ on:
       - .github/workflows/apple.yml
       - CMakeLists.txt
       - CMakePresets.json
+      - antumbra/apps/apple-sample/**
       - antumbra/generated/apple/**
       - antumbra/generated/*.swift
       - cmake/**
@@ -24,7 +25,9 @@ on:
       - penumbra/interface/**
       - test/api_conformance/ad_timelines/**
       - test/api_conformance/traces/**
+      - test/conformance/manifest.yaml
       - test/conformance_driver/**
+      - test/fixtures/apple_sample/**
       - test/penumbra_conformance/**
       - test/umbra/player_ui/caption_golden/**
       - umbra/**
@@ -208,6 +211,14 @@ jobs:
         run: python3 -m unittest discover -s tools/apple -p 'test_simulator_ci.py'
       - name: Check XCTest JUnit conversion
         run: python3 -m unittest discover -s tools/apple -p 'test_xcresult_junit.py'
+      - name: Check that the sample app uses only the public SDK
+        run: |
+          python3 tools/apple/sample_app.py check
+          python3 -m unittest discover -s tools/apple -p 'test_sample_app.py'
+      - name: Check the Apple conformance set
+        run: |
+          python3 tools/apple/conformance.py check
+          python3 -m unittest discover -s tools/apple -p 'test_conformance.py'
 
   simulator:
     needs: [gate, apple-xcframework, simulator-matrix]
@@ -271,6 +282,63 @@ jobs:
             xcrun xcresulttool get test-results summary --path "$GITHUB_WORKSPACE/build/apple/results/Remote.xcresult" |
               python3 -c 'import json, sys; data = json.load(sys.stdin); print("Passed UI tests:", data["passedTests"]); sys.exit(0 if data["passedTests"] > 0 and data["failedTests"] == 0 else 1)'
           fi
+      - name: Build and test the sample app
+        if: >-
+          !cancelled() && steps.select.outcome == 'success' &&
+          matrix.sanitizer == 'none' && matrix.runtime == 'latest'
+        env:
+          RUNTIME_ID: ${{ steps.select.outputs.runtime_id }}
+          DEVICE_TYPE: ${{ steps.select.outputs.device_type }}
+        run: |
+          set -euo pipefail
+          python3 tools/apple/sample_app.py prepare
+          udid=$(xcrun simctl create "Lux sample" "$DEVICE_TYPE" "$RUNTIME_ID")
+          trap 'xcrun simctl delete "$udid" || true' EXIT
+          xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj -scheme LuxSample \
+            -destination "platform=${{ matrix.platform }},id=$udid" -parallel-testing-enabled NO \
+            ARCHS=arm64 -skip-testing:LuxSampleUITests/ConformanceTests \
+            -resultBundlePath "$GITHUB_WORKSPACE/build/apple/results/Sample.xcresult" \
+            -derivedDataPath "$GITHUB_WORKSPACE/build/apple/DerivedData-Sample" \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
+            -maximum-test-execution-time-allowance 300
+          xcrun xcresulttool get test-results summary --path "$GITHUB_WORKSPACE/build/apple/results/Sample.xcresult" |
+            python3 -c 'import json, sys; data = json.load(sys.stdin); print("Passed sample tests:", data["passedTests"]); sys.exit(0 if data["passedTests"] > 0 and data["failedTests"] == 0 else 1)'
+          cd build/apple/DerivedData-Sample/Build/Products
+          ditto -c -k --keepParent Debug-*simulator/LuxSample.app "$GITHUB_WORKSPACE/build/apple/results/LuxSample.app.zip"
+      - name: Upload the sample app
+        if: matrix.sanitizer == 'none' && matrix.runtime == 'latest'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lux-sample-${{ matrix.device }}-simulator
+          path: build/apple/results/LuxSample.app.zip
+          retention-days: 14
+          if-no-files-found: error
+      - name: Run the Apple conformance set
+        if: >-
+          !cancelled() && steps.select.outcome == 'success' && matrix.sanitizer == 'none' &&
+          matrix.runtime == 'latest' && matrix.device != 'Apple TV'
+        env:
+          RUNTIME_ID: ${{ steps.select.outputs.runtime_id }}
+          DEVICE_TYPE: ${{ steps.select.outputs.device_type }}
+        run: |
+          set -euo pipefail
+          python3 tools/apple/sample_app.py prepare
+          udid=$(xcrun simctl create "Lux conformance" "$DEVICE_TYPE" "$RUNTIME_ID")
+          trap 'xcrun simctl delete "$udid" || true' EXIT
+          mkdir -p build/apple/results
+          xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj -scheme LuxSample \
+            -destination "platform=${{ matrix.platform }},id=$udid" -parallel-testing-enabled NO \
+            ARCHS=arm64 -only-testing:LuxSampleUITests/ConformanceTests \
+            -resultBundlePath "$GITHUB_WORKSPACE/build/apple/results/Conformance.xcresult" \
+            -derivedDataPath "$GITHUB_WORKSPACE/build/apple/DerivedData-Sample" \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
+            -maximum-test-execution-time-allowance 180 || echo "::warning::xcodebuild reported failures."
+          python3 tools/apple/conformance.py report \
+            --xcresult build/apple/results/Conformance.xcresult \
+            --output build/apple/results/conformance.json \
+            --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --toolchain "$(xcodebuild -version | head -n 1)" \
+            --artefact "apple-results-$DEVICE-$RUNTIME-$SANITIZER"
       - name: Convert XCTest results to JUnit
         if: always()
         run: |
@@ -282,6 +350,9 @@ jobs:
           if [[ -d build/apple/results/Remote.xcresult ]]; then
             python3 tools/apple/xcresult_junit.py build/apple/results/Remote.xcresult build/apple/results/remote-junit.xml
           fi
+          if [[ -d build/apple/results/Sample.xcresult ]]; then
+            python3 tools/apple/xcresult_junit.py build/apple/results/Sample.xcresult build/apple/results/sample-junit.xml
+          fi
       - name: Upload XCTest results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -290,6 +361,8 @@ jobs:
           path: |
             build/apple/results/*.xcresult
             build/apple/results/junit.xml
+            build/apple/results/sample-junit.xml
+            build/apple/results/conformance.json
           if-no-files-found: error
           retention-days: 14
 

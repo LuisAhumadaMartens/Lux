@@ -201,6 +201,30 @@ byte outside the RFC 3986 unreserved set and `/`. The CLI makes a plain path abs
 function and hands the URL to the resolver, so `lux-cli movie.mkv` and `lux-cli file:///…/movie.mkv`
 take the same route.
 
+### HLS and DASH from local files
+
+Adaptive loading asks an `HttpTransport` for playlists, keys and segments. When the source itself is a `file` URL,
+the source router gives that load a `LocalFileTransport` (`umbra/source/local_file_transport.h`). It serves `GET`
+requests for `file` URLs through the port's `file` `ByteStreamProvider` and passes every other request to the
+network transport, so a local playlist can still name `http` segments.
+
+| File result | Response |
+|-------------|----------|
+| Whole file | `200` with `Content-Length` |
+| Byte range | `206` with `Content-Range`, cut at the end of the file |
+| Range that starts at or past the end | `416` |
+| Missing file, or not a regular file | `404` |
+| File that the user cannot read | `403` |
+| Read failure after the response started | Transport error with the provider's status |
+
+Callbacks arrive on the sequence that runs the load, never on the provider's worker thread. Destroying a request
+joins that thread, so a consumer must not be able to do it from the thread itself. A cancelled or destroyed request
+delivers nothing further.
+
+A source that is not a `file` URL never gets this transport. A local source can also lead to network playlists, so
+the parsers refuse an `http` or `https` HLS playlist that names a `file` URL, and an `http` or `https` MPD that holds
+one in any element or attribute.
+
 ## HTTP sources
 
 `HttpByteStreamProvider` is the `http` and `https` `ByteStreamProvider`. Umbra builds it on `HttpTransport`, so it
@@ -386,10 +410,15 @@ options above still win over it.
   a restart.
 - **Statistics.** `UdpByteStream::Statistics` reports received, filtered and malformed datagrams, delivered bytes,
   lost, reordered and late packets, resynchronisations and source changes.
-- **Tests.** `lux_cli_udp_playback` plays a paced MPEG-TS stream through `lux-cli` over unicast UDP, RTP with
-  reordered and missing packets, and loopback multicast. A fourth run drops five datagrams of a plain UDP stream once
-  playback has started, and passes only when playback carries on for 12 s of media past the start, with no `waiting`
-  after `playing`, no error and at least 200 presented frames.
+- **Tests.** `lux_cli_udp_playback` plays a paced MPEG-TS stream through `lux-cli` over unicast UDP, RTP with reordered
+  and missing packets, and loopback multicast. A fourth run drops five datagrams of a plain UDP stream once playback has
+  started, and passes only when playback carries on for 12 s of media past the start, with no `waiting` after `playing`,
+  no error and at least 200 presented frames. `lux_cli_udp_ffmpeg_multicast` has FFmpeg remux the fixture in a loop and
+  send it at its natural rate to a multicast group, with a time to live of 0, and joins on the interface that the system
+  routes the group to. CI first routes the group to the loopback interface. The test passes when playback advances 6 s,
+  three times the length of the clip. The scheduled and manually started CI runs on Linux and macOS set
+  `LUX_RUN_FFMPEG_MULTICAST=1` and require the test to pass. For a local run, set the same variable and put
+  `ffmpeg` on the path.
 
 Not covered yet: the Android `WifiManager.MulticastLock` and the Apple multicast entitlement (the provider only
 runs in the desktop port), RTCP, FEC, and the Windows desktop port (Windows builds the engine only). iOS and tvOS

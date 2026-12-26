@@ -186,9 +186,10 @@ class SourceRouterTest : public ::testing::Test {
     std::shared_ptr<RecordingSink> sink;
   };
 
-  ManifestLoad OpenManifest(const std::string& manifest, const std::string& url,
-                            const std::string& scheme,
-                            const pipeline::CmcdOptions& options) {
+  ManifestLoad OpenManifest(
+      const std::string& manifest, const std::string& url,
+      const std::string& scheme, const pipeline::CmcdOptions& options,
+      const std::optional<settings::Snapshot>& snapshot = std::nullopt) {
     provider_ = std::make_shared<source::test::FakeStreamProvider>(
         std::vector<uint8_t>(manifest.begin(), manifest.end()), true, true,
         4096);
@@ -202,7 +203,7 @@ class SourceRouterTest : public ::testing::Test {
         CreateSourceResolver(resolver, runner_, transport_, redactor_);
     ManifestLoad load;
     load.source = create(url, nullptr, DefaultTextOptions(), {}, false, options,
-                         manifest::kDefaultDashMpdMaxBytes, {});
+                         manifest::kDefaultDashMpdMaxBytes, snapshot);
     EXPECT_NE(load.source, nullptr);
     load.sink = std::make_shared<RecordingSink>();
     EXPECT_TRUE(runner_->PostTask([source = load.source.get(),
@@ -1406,6 +1407,60 @@ TEST_F(SourceRouterTest, InitialHlsManifestCarriesCmcdHeaders) {
   CloseManifest(load);
 }
 
+TEST_F(SourceRouterTest, TheDashLiveStartDelaySettingPlacesTheJoin) {
+  for (const auto& [delay_ms, first_segment] :
+       {std::pair<std::int64_t, std::string_view>{-1, "3.m4s"},
+        std::pair<std::int64_t, std::string_view>{10000, "1.m4s"}}) {
+    SCOPED_TRACE(delay_ms);
+    settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+    ASSERT_TRUE(store
+                    .Set(settings::Layer::kIntegrator,
+                         settings::kDashLiveStartDelayMs, delay_ms)
+                    .ok());
+    auto load = OpenManifest(LiveMpd(), "https://example.test/live.mpd",
+                             "https", {}, store.TakeSnapshot());
+    std::vector<std::string> media;
+    for (const auto& started : transport_->Requests()) {
+      if (started->request.url.ends_with(".m4s")) {
+        media.push_back(started->request.url);
+      }
+    }
+    ASSERT_FALSE(media.empty());
+    EXPECT_EQ(media.front(),
+              absl::StrCat("https://example.test/", first_segment));
+    CloseManifest(load);
+  }
+}
+
+TEST_F(SourceRouterTest, TheDefaultDashUtcTimingUrlSettingSuppliesTheClock) {
+  settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+  ASSERT_TRUE(store
+                  .Set(settings::Layer::kIntegrator,
+                       settings::kDashLiveDefaultUtcTimingUrl,
+                       std::string("https://time.example.test/now"))
+                  .ok());
+  auto load = OpenManifest(LiveMpd(), "https://example.test/live.mpd", "https",
+                           {}, store.TakeSnapshot());
+  ASSERT_FALSE(load.sink->error.has_value());
+  ASSERT_EQ(transport_->Requests().size(), 1U);
+  EXPECT_EQ(transport_->Requests().front()->request.url,
+            "https://time.example.test/now");
+  const std::string time = "1970-01-01T00:00:09Z";
+  transport_->Respond(0, 200, {});
+  transport_->Chunk(0, std::vector<uint8_t>(time.begin(), time.end()));
+  transport_->Complete(0, 200, time.size());
+  environment_.RunUntilIdle();
+
+  ASSERT_FALSE(load.sink->error.has_value());
+  const auto& requests = transport_->Requests();
+  const auto first_media = std::ranges::find_if(
+      requests,
+      [](const auto& entry) { return entry->request.url.ends_with(".m4s"); });
+  ASSERT_NE(first_media, requests.end());
+  EXPECT_EQ((*first_media)->request.url, "https://example.test/2.m4s");
+  CloseManifest(load);
+}
+
 TEST_F(SourceRouterTest,
        InitialDashManifestCarriesCmcdQueryAndSharesTheSession) {
   auto load = OpenManifest(
@@ -1695,6 +1750,72 @@ TEST_F(SourceRouterTest, DiscoversSiblingSubtitleFilesWhenEnabled) {
   EXPECT_EQ(tracks.item(0)->kind(), TextTrackKind::kSubtitles);
   EXPECT_EQ(tracks.item(1)->kind(), TextTrackKind::kSubtitles);
   EXPECT_EQ(tracks.item(0)->language() + tracks.item(1)->language(), "eng");
+  ASSERT_TRUE(runner_->PostTask([source = routed.get()] { source->Close(); }));
+  environment_.RunUntilIdle();
+}
+
+TEST_F(SourceRouterTest, ShowsTheWebVttTrackOfAWebMFile) {
+  std::ifstream input(
+      std::string(LUX_PROGRESSIVE_FIXTURE_DIR) + "/webm_webvtt.webm",
+      std::ios::binary);
+  std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(input),
+                             std::istreambuf_iterator<char>()};
+  ASSERT_FALSE(bytes.empty());
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(
+      std::move(bytes), true, true, 4096);
+  transport_ = std::make_shared<source::test::FakeHttpTransport>();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  auto loader = CreateTextTrackUrlLoader(resolver, runner_, redactor_);
+  auto create = CreateSourceResolver(
+      resolver, runner_,
+      std::static_pointer_cast<penumbra::HttpTransport>(transport_), redactor_,
+      loader);
+  TextTrackList tracks;
+  TextTrackRoutingOptions options;
+  options.cue_memory_budget_bytes = size_t{1024} * 1024;
+  options.max_payload_bytes = 1024;
+  auto routed = create("file:///media/movie.webm", &tracks, options, {}, false,
+                       {}, manifest::kDefaultDashMpdMaxBytes, {});
+  ASSERT_NE(routed, nullptr);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = routed.get(), sink] { source->Open(sink); }));
+  const auto serve = [this] {
+    for (size_t attempt = 0; attempt < 20; ++attempt) {
+      environment_.RunUntilIdle();
+      provider_->StepAll();
+    }
+  };
+  serve();
+  ASSERT_TRUE(sink->description.has_value());
+  ASSERT_EQ(sink->description->streams.size(), 1U);
+  ASSERT_TRUE(
+      runner_->PostTask([source = routed.get(),
+                         id = sink->description->streams[0].info.track_id] {
+        source->RequestSamples(0, id, 100);
+      }));
+  serve();
+  ASSERT_EQ(tracks.length(), 1U);
+  const auto track = tracks.item(0);
+  EXPECT_EQ(track->kind(), TextTrackKind::kSubtitles);
+  EXPECT_EQ(track->label(), "webvtt");
+  EXPECT_EQ(track->language(), "cat");
+  const auto cues = track->cues();
+  ASSERT_EQ(cues.size(), 2U);
+  EXPECT_DOUBLE_EQ(cues[0].start_time, 0.1);
+  EXPECT_DOUBLE_EQ(cues[0].end_time, 0.6);
+  EXPECT_EQ(cues[0].alignment, "start");
+  EXPECT_DOUBLE_EQ(cues[0].line, 10.0);
+  EXPECT_FALSE(cues[0].line_auto);
+  ASSERT_EQ(cues[0].runs.size(), 3U);
+  EXPECT_EQ(cues[0].runs[0].text, "Italic");
+  EXPECT_TRUE(cues[0].runs[0].italic);
+  EXPECT_EQ(cues[0].runs[1].text, " & ");
+  EXPECT_TRUE(cues[0].runs[2].bold);
+  ASSERT_EQ(cues[1].runs.size(), 1U);
+  EXPECT_EQ(cues[1].runs[0].text, "Plain\nsecond line");
   ASSERT_TRUE(runner_->PostTask([source = routed.get()] { source->Close(); }));
   environment_.RunUntilIdle();
 }

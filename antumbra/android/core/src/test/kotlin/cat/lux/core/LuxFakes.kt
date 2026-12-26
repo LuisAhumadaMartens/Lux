@@ -28,7 +28,8 @@ internal class FakeBindings(
 ) : LuxBindings, LuxMediaBindings by media, LuxThemeBindings by themes {
     val calls = mutableListOf<String>()
     val queue = ArrayDeque<FakeEntry>()
-    val settings = mutableMapOf("playback.lifecycle.pause_on_stop" to "true")
+    val settings =
+        mutableMapOf("playback.lifecycle.pause_on_stop" to "true", "playback.background.enabled" to "false")
     var source = ""
     var autoplay = false
     var loop = false

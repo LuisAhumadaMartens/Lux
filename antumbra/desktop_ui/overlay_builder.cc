@@ -22,6 +22,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/glyph_atlas.h"
 #include "lux/desktop_ui/icons.h"
+#include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "penumbra/desktop/video/overlay_frame.h"
@@ -126,7 +127,7 @@ absl::Status UiOverlayBuilder::EnsureIcons(float density) {
     return absl::OkStatus();
   }
   absl::StatusOr<IconCoverageAtlas> atlas =
-      IconCoverageAtlas::Create(icon_set_, scale);
+      IconCoverageAtlas::Create(icon_set_, scale, kAnimationCells);
   if (!atlas.ok()) {
     return atlas.status();
   }
@@ -139,7 +140,7 @@ absl::Status UiOverlayBuilder::SetIcons(IconSet icons) {
   const int scale =
       icons_.has_value() ? icons_->PixelsPerUnit() : IconPixelsPerUnit(1.0F);
   absl::StatusOr<IconCoverageAtlas> atlas =
-      IconCoverageAtlas::Create(icons, scale);
+      IconCoverageAtlas::Create(icons, scale, kAnimationCells);
   if (!atlas.ok()) {
     return atlas.status();
   }
@@ -185,8 +186,15 @@ void UiOverlayBuilder::AppendQuad(const Quad& quad,
   for (const std::size_t index : kOrder) {
     const Corner& corner = corners.at(index);
     OverlayVertex vertex = prototype;
-    vertex.x = corner.x;
-    vertex.y = corner.y;
+    Point at{corner.x, corner.y};
+    if (!motions_.empty()) {
+      const Motion& motion = motions_.back();
+      at = motion.transform.Apply(at);
+      vertex.alpha *= motion.opacity;
+      vertex.border_alpha *= motion.opacity;
+    }
+    vertex.x = at.x;
+    vertex.y = at.y;
     vertex.u = corner.u;
     vertex.v = corner.v;
     vertex.local_x = corner.x - quad.centre_x;
@@ -252,7 +260,19 @@ void UiOverlayBuilder::AppendIcon(const IconCommand& icon, float density) {
   }
   const float scale = icons_->CellScale();
   const Point centre = icon.rect.Centre();
-  const IconAtlasCell cell = icons_->Cell(icon.icon);
+  IconAtlasCell cell = icons_->Cell(icon.icon);
+  if (icon.shape != nullptr) {
+    if (icon.cells.needed > 0) {
+      short_of_cells_ = icon.cells.needed > icons_->SpareCells() - spare_used_;
+    }
+    if (!short_of_cells_ &&
+        icons_->RedrawSpare(spare_used_, *icon.shape).ok()) {
+      cell = icons_->SpareCell(spare_used_);
+      ++spare_used_;
+    } else if (!icon.cells.stands_in) {
+      return;
+    }
+  }
   OverlayVertex prototype;
   prototype.red = icon.color.red;
   prototype.green = icon.color.green;
@@ -269,6 +289,48 @@ void UiOverlayBuilder::AppendIcon(const IconCommand& icon, float density) {
   quad.u1 = cell.u1;
   quad.v1 = cell.v1;
   AppendQuad(quad, prototype);
+}
+
+void UiOverlayBuilder::PushMotion(const PushMotionCommand& command,
+                                  float density) {
+  Affine transform = command.transform;
+  transform.e *= density;
+  transform.f *= density;
+  float opacity = command.opacity;
+  if (!motions_.empty()) {
+    transform = motions_.back().transform.After(transform);
+    opacity *= motions_.back().opacity;
+  }
+  motions_.push_back(Motion{.transform = transform, .opacity = opacity});
+}
+
+Rect UiOverlayBuilder::Moved(const Rect& rect, float density) const {
+  if (motions_.empty()) {
+    return rect;
+  }
+  const Affine& t = motions_.back().transform;
+  const Affine linear{.a = t.a,
+                      .b = t.b,
+                      .c = t.c,
+                      .d = t.d,
+                      .e = t.e / density,
+                      .f = t.f / density};
+  const std::array<Point, 4> corners = {
+      linear.Apply(Point{rect.x, rect.y}),
+      linear.Apply(Point{rect.Right(), rect.y}),
+      linear.Apply(Point{rect.x, rect.Bottom()}),
+      linear.Apply(Point{rect.Right(), rect.Bottom()})};
+  float left = corners[0].x;
+  float top = corners[0].y;
+  float right = left;
+  float bottom = top;
+  for (const Point& corner : corners) {
+    left = std::min(left, corner.x);
+    top = std::min(top, corner.y);
+    right = std::max(right, corner.x);
+    bottom = std::max(bottom, corner.y);
+  }
+  return Rect{left, top, right - left, bottom - top};
 }
 
 void UiOverlayBuilder::SelectImage(std::uint64_t key,
@@ -459,6 +521,9 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
                        .width = target.pixels.width,
                        .height = target.pixels.height};
   std::vector<PixelRect> clips;
+  motions_.clear();
+  spare_used_ = 0;
+  short_of_cells_ = false;
   const auto current = [&]() -> PixelRect {
     return clips.empty() ? full : clips.back();
   };
@@ -482,11 +547,18 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
       }
     } else if (const auto* push = std::get_if<PushClipCommand>(&command)) {
       CloseBatch(current());
-      clips.push_back(Intersect(current(), DeviceClip(push->rect, density)));
+      clips.push_back(Intersect(
+          current(), DeviceClip(Moved(push->rect, density), density)));
     } else if (std::holds_alternative<PopClipCommand>(command)) {
       CloseBatch(current());
       if (!clips.empty()) {
         clips.pop_back();
+      }
+    } else if (const auto* motion = std::get_if<PushMotionCommand>(&command)) {
+      PushMotion(*motion, density);
+    } else if (std::holds_alternative<PopMotionCommand>(command)) {
+      if (!motions_.empty()) {
+        motions_.pop_back();
       }
     }
   }
@@ -565,7 +637,7 @@ void UiOverlayBuilder::DiscardOverlay() {
 absl::StatusOr<OverlayFrame> UiOverlayBuilder::BuildOverlay(
     const OverlayTargetInfo& target) {
   if (before_build_) {
-    before_build_();
+    before_build_(target);
   }
   if (absl::Status status = EnsureIcons(target.pixel_density); !status.ok()) {
     return status;

@@ -7,12 +7,15 @@ APPLE_FILES = frozenset({
     ".github/workflows/apple.yml",
     "docs/architecture/apple-packaging.md",
     "perf/budgets.yaml",
+    "test/conformance/manifest.yaml",
     "tools/perf/budgets.py",
     "tools/ci/classify_apple.py",
     "tools/ci/require_apple_jobs.py",
     "tools/settings/emitters/swift_settings.py",
 })
 APPLE_PREFIXES = (
+    "antumbra/apps/apple-sample/",
+    "test/fixtures/apple_sample/",
     "tools/apple/",
     "penumbra/apple/",
     "antumbra/generated/apple/",

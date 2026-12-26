@@ -1,8 +1,10 @@
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -702,6 +704,91 @@ TEST_F(WebCodecsPortTest, ResumesAudioWhenTheRateFirstTurnsPositive) {
   EXPECT_FALSE(audio->paused);
   Run([&] { EXPECT_TRUE((*player)->SetPlaybackRate(2.0).ok()); });
   EXPECT_EQ(audio->resumes, 1U);
+}
+
+TEST_F(WebCodecsPortTest, HalfRateAudioKeepsItsLevelAcrossDecoderBuffers) {
+  auto player = CreatePlayer({VorbisAudio()}, std::nullopt, true);
+  ASSERT_TRUE(player.ok()) << player.status();
+  const auto codec = Codec(StreamType::kAudio);
+  const auto audio = frame_output_->Audio().front();
+  Run([&] {
+    codec->sink->OnConfigured(codec->configuration);
+    EXPECT_TRUE((*player)->SetPlaybackRate(0.5).ok());
+  });
+
+  const auto demand = [&] {
+    audio->context_time_s = absl::ToDoubleSeconds(clock_);
+    Run([&] {
+      audio->sink->OnDemand({.epoch = audio->epoch,
+                             .frames_wanted = kAudioPacketFrames,
+                             .frames_queued = 0,
+                             .context_time_s = audio->context_time_s,
+                             .output_delay_s = 0});
+    });
+    clock_ += absl::Microseconds(kPacketMicros);
+    environment_.FastForwardBy(absl::Microseconds(kPacketMicros));
+  };
+
+  constexpr int kPackets = 12;
+  constexpr double kAmplitude = 0.4;
+  constexpr double kRadiansPerFrame =
+      2.0 * std::numbers::pi * 440.0 / kSampleRate;
+  for (int i = 0; i < kPackets; ++i) {
+    std::vector<float> pcm(static_cast<size_t>(kAudioPacketFrames) * 2);
+    for (int frame = 0; frame < kAudioPacketFrames; ++frame) {
+      const auto value = static_cast<float>(
+          kAmplitude *
+          std::sin(kRadiansPerFrame * ((i * kAudioPacketFrames) + frame)));
+      pcm[static_cast<size_t>(frame)] = value;
+      pcm[static_cast<size_t>(kAudioPacketFrames) +
+          static_cast<size_t>(frame)] = value;
+    }
+    const int64_t timestamp = i * kPacketMicros;
+    const auto packet = Packet(kAudioTrack, timestamp);
+    Run([&] {
+      ASSERT_TRUE(
+          (*player)
+              ->WriteSamples(kTicket, kAudioTrack, std::span(&packet, 1))
+              .ok());
+    });
+    Run([&] {
+      codec->sink->OnAudioData({
+          .configuration = codec->configuration,
+          .timestamp_us = timestamp,
+          .frame_count = kAudioPacketFrames,
+          .sample_rate = kSampleRate,
+          .channel_count = 2,
+          .planes = pcm,
+      });
+      codec->decode_queue_size = 0;
+      codec->sink->OnDequeue(codec->configuration, 0);
+    });
+    demand();
+  }
+  for (int i = 0; i < kPackets * 2; ++i) {
+    demand();
+  }
+
+  std::vector<float> left;
+  for (const auto& [epoch, samples] : audio->writes) {
+    for (size_t index = 0; index < samples.size(); index += 2U) {
+      left.push_back(samples[index]);
+    }
+  }
+  ASSERT_GT(left.size(), static_cast<size_t>(kPackets * kAudioPacketFrames));
+  constexpr size_t kSettle = 2000;
+  constexpr size_t kWindow = 218;
+  double quietest = kAmplitude;
+  for (size_t start = kSettle; start + kWindow + kSettle < left.size();
+       start += kWindow / 2) {
+    double energy = 0.0;
+    for (size_t index = start; index < start + kWindow; ++index) {
+      const double sample = left[index];
+      energy += sample * sample;
+    }
+    quietest = std::min(quietest, std::sqrt(energy / kWindow));
+  }
+  EXPECT_GT(quietest, 0.9 * kAmplitude / std::numbers::sqrt2);
 }
 
 TEST_F(WebCodecsPortTest, ReportsARefusedAudioStartWithTheCurrentTicket) {

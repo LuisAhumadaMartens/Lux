@@ -3,12 +3,16 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/time/time.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/callback_dispatcher.h"
 #include "penumbra/interface/log_sink.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/task_runner.h"
 #include "umbra/observability/category.h"
 #include "umbra/observability/log.h"
 
@@ -26,6 +30,32 @@ class RecordingPort final : public penumbra::LogSink {
 
   std::vector<penumbra::LogLevel> levels;
   std::vector<std::string> lines;
+  bool reject = false;
+};
+
+class QueuedRunner final : public penumbra::ControlTaskRunner {
+ public:
+  absl::Status PostTask(Task task, absl::Duration delay) override {
+    static_cast<void>(delay);
+    if (reject) {
+      return absl::UnavailableError("shut down");
+    }
+    tasks.push_back(std::move(task));
+    return absl::OkStatus();
+  }
+
+  [[nodiscard]] bool RunsTasksInCurrentSequence() const override {
+    return true;
+  }
+
+  void RunAll() {
+    for (Task& task : tasks) {
+      std::move(task)();
+    }
+    tasks.clear();
+  }
+
+  std::vector<Task> tasks;
   bool reject = false;
 };
 
@@ -84,6 +114,49 @@ TEST_F(PortSinkTest, CountsMessagesTheSinkRejects) {
   port_->reject = true;
   LUX_LOG(kPort, kError) << "dropped";
   EXPECT_EQ(sink->Rejected(), 1U);
+}
+
+TEST_F(PortSinkTest, ARecordLoggedInsideAPortCallbackReachesThePortLater) {
+  auto runner = std::make_shared<QueuedRunner>();
+  auto sink = std::make_shared<PortSink>(port_, runner);
+  SetSink(sink);
+  {
+    const penumbra::CallbackScope callback;
+    LUX_LOG(kPort, kWarning) << "from a callback";
+  }
+  EXPECT_TRUE(port_->lines.empty());
+  runner->RunAll();
+  EXPECT_EQ(port_->lines, std::vector<std::string>{"[port] from a callback"});
+  EXPECT_EQ(sink->Rejected(), 0U);
+  LUX_LOG(kPort, kWarning) << "outside";
+  EXPECT_TRUE(runner->tasks.empty());
+  EXPECT_EQ(port_->lines.size(), 2U);
+}
+
+TEST_F(PortSinkTest, CountsDeferredRecordsThatCannotBeDelivered) {
+  auto runner = std::make_shared<QueuedRunner>();
+  auto sink = std::make_shared<PortSink>(port_, runner);
+  SetSink(sink);
+  const penumbra::CallbackScope callback;
+  LUX_LOG(kPort, kWarning) << "port released first";
+  port_.reset();
+  runner->RunAll();
+  EXPECT_EQ(sink->Rejected(), 1U);
+  runner->reject = true;
+  LUX_LOG(kPort, kWarning) << "runner shut down";
+  EXPECT_EQ(sink->Rejected(), 2U);
+}
+
+TEST_F(PortSinkTest, ADeferredRecordIsNotWrittenAfterTheSinkIsGone) {
+  auto runner = std::make_shared<QueuedRunner>();
+  SetSink(std::make_shared<PortSink>(port_, runner));
+  {
+    const penumbra::CallbackScope callback;
+    LUX_LOG(kPort, kWarning) << "queued";
+  }
+  SetSink(nullptr);
+  runner->RunAll();
+  EXPECT_TRUE(port_->lines.empty());
 }
 
 }

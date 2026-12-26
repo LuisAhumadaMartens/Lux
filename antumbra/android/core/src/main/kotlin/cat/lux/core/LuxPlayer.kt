@@ -64,6 +64,9 @@ public class LuxPlayer internal constructor(
 
     public var listener: LuxPlayerListener? = null
 
+    public var pauseRequestCount: Long = 0
+        private set
+
     internal var ui: LuxUi? = null
 
     internal val nativeHandle: Long
@@ -113,6 +116,7 @@ public class LuxPlayer internal constructor(
         get() = bindings.getSource(live()).text()
         set(value) {
             bindings.setSource(live(), value.utf8())
+            pauseRequestCount++
             supersedePreparation()
             refreshWithTracks()
         }
@@ -209,6 +213,7 @@ public class LuxPlayer internal constructor(
 
     public fun load() {
         bindings.load(live())
+        pauseRequestCount++
         supersedePreparation()
         refreshWithTracks()
     }
@@ -220,7 +225,14 @@ public class LuxPlayer internal constructor(
         submitPlay(requestId)
     }
 
-    public fun pause(): Unit = update { bindings.pause(live()) }
+    public fun pause(): Unit = update {
+        bindings.pause(live())
+        countPauseRequest()
+    }
+
+    internal fun countPauseRequest() {
+        pauseRequestCount++
+    }
 
     public fun fastSeek(seconds: Double): Unit = update { bindings.fastSeek(live(), seconds) }
 

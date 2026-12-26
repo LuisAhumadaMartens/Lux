@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
-import { setFlagsFromString } from "node:v8";
+import { getHeapSpaceStatistics, setFlagsFromString } from "node:v8";
 
 import { LuxPlayer } from "./lux.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
-import { LuxUi, LuxUiEffect, LuxUiPresentation, luxUiSectionNames } from "./lux_ui.mjs";
+import { LuxUi, LuxUiEffect, LuxUiPresentation, LuxUiSizeSection, luxUiSectionNames } from "./lux_ui.mjs";
 import { validateSection } from "./lux_ui_schema.mjs";
 
 const { default: createModule } = await import(pathToFileURL(process.argv[2]));
@@ -203,11 +203,15 @@ function heapInUse() {
 setFlagsFromString("--expose-gc");
 const collectGarbage = runInNewContext("gc");
 
+function youngGenerationBytes() {
+  return getHeapSpaceStatistics().find((space) => space.space_name === "new_space").space_used_size;
+}
+
 function allocatedBytes(work) {
   collectGarbage();
-  const before = process.memoryUsage().heapUsed;
+  const before = youngGenerationBytes();
   work();
-  return process.memoryUsage().heapUsed - before;
+  return youngGenerationBytes() - before;
 }
 
 const allocationRounds = 11;
@@ -373,8 +377,8 @@ assert.equal(LuxPlayer.instances.size, baseline);
   const player = LuxPlayer.create(module);
   const ui = LuxUi.create(player, { layout: "desktop", requestFrame: null });
   const frame = ui.takeFrame();
-  assert.equal(frame.changed, 0b111111111111111);
-  assert.equal(frame.versions.length, 15);
+  assert.equal(frame.changed, 0b1111111111111111);
+  assert.equal(frame.versions.length, 16);
   for (const name of luxUiSectionNames) {
     assert.deepEqual(validateSection(name, ui.section(name)), [], name);
   }
@@ -396,6 +400,23 @@ assert.equal(LuxPlayer.instances.size, baseline);
   assert.equal(ui.dispatchKey({ key: "f" }), true);
   assert.equal(ui.dispatchKey({ key: "F13" }), false);
   assert.throws(() => LuxUi.create(player), { status: 1 });
+  ui.dispose();
+  player.dispose();
+}
+
+{
+  const player = LuxPlayer.create(module);
+  player.setSetting("ui.size.mode", "dynamic");
+  player.setSetting("ui.size.aspect_ratio", "4:3");
+  const ui = LuxUi.create(player, { requestFrame: null });
+  ui.takeFrame();
+  const { version, ...size } = ui.section("size");
+  assert.deepEqual(size, { active: true, mode: "dynamic", latched: false, aspect_ratio: { width: 4, height: 3 } });
+  ui.notifyPresentation("FULLSCREEN");
+  const bit = 1 << LuxUiSizeSection.SIZE;
+  assert.equal(ui.takeFrame().changed & bit, bit);
+  assert.equal(ui.section("size").active, false);
+  assert.ok(ui.section("size").version > version);
   ui.dispose();
   player.dispose();
 }

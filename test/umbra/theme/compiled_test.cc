@@ -16,6 +16,7 @@
 #include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "manifest_test_support.h"
+#include "penumbra/interface/port_types.h"
 #include "theme_test_support.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/compiler.h"
@@ -139,9 +140,11 @@ class CompiledThemeTest : public testing::Test {
         ReadText(absl::StrCat(LUX_THEME_FIXTURES, "/harbour.theme.json")));
   }
 
+  std::map<std::string, std::string> authored_ = PassingColours();
+
   [[nodiscard]] std::unique_ptr<ThemeResolver> Resolver() {
     std::unique_ptr<ThemeResolver> resolver = ThemeResolver::Create(
-        FilesFor(Serialise(manifest_), EmbeddedContract(), PassingColours()),
+        FilesFor(Serialise(manifest_), EmbeddedContract(), authored_),
         EmbeddedContract(), diagnostics_);
     EXPECT_NE(resolver, nullptr) << Describe(diagnostics_);
     return resolver;
@@ -234,6 +237,35 @@ TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {
   }
 }
 
+TEST_F(CompiledThemeTest, AnAmbientEffectSurvivesCompilation) {
+  Edit(manifest_, "set", "/filters/ambient",
+       Parse(R"([{"op":"effect","name":"cat.lux.effect.glow",)"
+             R"("parameters":{"spread":2,"amount":0.5},)"
+             R"("fallback":[{"op":"blur","radius_percent":6},)"
+             R"({"op":"saturate","amount":1.4}]}])"));
+  const std::string data = Compiled();
+  const std::unique_ptr<ThemeFeed> feed = Open(data, {});
+  ASSERT_NE(feed, nullptr) << Describe(diagnostics_);
+  const auto ambient = feed->AmbientFilters().find("ambient");
+  ASSERT_NE(ambient, feed->AmbientFilters().end());
+  EXPECT_FLOAT_EQ(ambient->second.blur_percent, 6.0F);
+  EXPECT_EQ(ambient->second.operation_count, 1);
+  EXPECT_EQ(ambient->second.effect,
+            (penumbra::VideoFilterEffect{
+                .name = "cat.lux.effect.glow",
+                .parameters = {{.name = "amount", .value = 0.5F},
+                               {.name = "spread", .value = 2.0F}}}));
+
+  const std::unique_ptr<ThemeResolver> resolver = Resolver();
+  ASSERT_NE(resolver, nullptr);
+  const std::shared_ptr<const ResolvedTheme> resolved =
+      resolver->Resolve(Selection{}, diagnostics_);
+  ASSERT_NE(resolved, nullptr) << Describe(diagnostics_);
+  EXPECT_EQ(ToVideoFilterStack(resolved->filters.at("ambient"), Palette::kSrgb)
+                .filter,
+            ambient->second);
+}
+
 TEST_F(CompiledThemeTest, EveryContextMatchesTheResolver) {
   const std::string data = Compiled();
   const std::unique_ptr<ThemeResolver> resolver = Resolver();
@@ -315,6 +347,42 @@ TEST_F(CompiledThemeTest, ChangingThePaletteKeepsTheChosenOptions) {
   ASSERT_TRUE(
       feed->Select(Palette::kDisplayP3, feed->DefaultContexts(), diagnostics_));
   EXPECT_EQ(feed->Bodies(), expected->Bodies());
+}
+
+TEST_F(CompiledThemeTest, BothFeedsKeepTheSrgbPaletteUnderAWiderOne) {
+  authored_["color.focus.ring"] =
+      R"({"colorSpace":"display-p3","components":[0.2,1,0.2]})";
+  Edit(manifest_, "set", "/filters/wash",
+       Parse(R"([{"op":"tint","color":"{color.focus.ring}","amount":0.5}])"));
+  Selection selection;
+  selection.palette = Palette::kDisplayP3;
+  const std::shared_ptr<const ResolvedTheme> wide =
+      Resolver()->Resolve(selection, diagnostics_);
+  ASSERT_NE(wide, nullptr) << Describe(diagnostics_);
+  const Rgba authored = wide->tokens.at("color.focus.ring").colours.front();
+  ASSERT_LT(ToExtendedSrgb(authored, Palette::kDisplayP3).red, 0.0);
+
+  const std::unique_ptr<ThemeFeed> compiled =
+      Open(Compiled(), {}, selection.palette);
+  const std::unique_ptr<ThemeFeed> runtime =
+      MakeThemeFeed(Resolver(), selection, diagnostics_);
+  ASSERT_NE(compiled, nullptr) << Describe(diagnostics_);
+  ASSERT_NE(runtime, nullptr) << Describe(diagnostics_);
+  ASSERT_TRUE(compiled->AmbientFilters().contains("wash"));
+
+  for (const Palette palette :
+       {Palette::kDisplayP3, Palette::kRec2020, Palette::kSrgb}) {
+    ASSERT_TRUE(
+        compiled->Select(palette, compiled->DefaultContexts(), diagnostics_));
+    ASSERT_TRUE(
+        runtime->Select(palette, runtime->DefaultContexts(), diagnostics_));
+    EXPECT_EQ(runtime->Bodies(), compiled->Bodies())
+        << PaletteIdentifier(palette);
+    EXPECT_EQ(runtime->SrgbColours(), compiled->SrgbColours())
+        << PaletteIdentifier(palette);
+    EXPECT_EQ(runtime->AmbientFilters(), compiled->AmbientFilters())
+        << PaletteIdentifier(palette);
+  }
 }
 
 TEST_F(CompiledThemeTest, OptionEntriesAreRefusedAsTheResolverRefusesThem) {

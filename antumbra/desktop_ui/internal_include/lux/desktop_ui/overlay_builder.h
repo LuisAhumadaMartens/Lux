@@ -41,7 +41,10 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
       std::shared_ptr<const FontFace> primary,
       std::shared_ptr<const FontFace> system,
       std::shared_ptr<const SystemFallback> fallback = nullptr);
-  void SetBeforeBuild(std::function<void()> before_build) {
+  using BeforeBuild =
+      std::function<void(const penumbra::desktop::OverlayTargetInfo&)>;
+
+  void SetBeforeBuild(BeforeBuild before_build) {
     before_build_ = std::move(before_build);
   }
 
@@ -82,6 +85,11 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
     bool used = false;
   };
 
+  struct Motion {
+    Affine transform;
+    float opacity = 1.0F;
+  };
+
   UiOverlayBuilder(std::shared_ptr<const FontFace> font, int glyph_atlas_size,
                    IconSet icons);
 
@@ -89,6 +97,8 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
              bool allow_failure);
   void AppendBox(const RoundedRectCommand& box, float density);
   void AppendIcon(const IconCommand& icon, float density);
+  void PushMotion(const PushMotionCommand& command, float density);
+  [[nodiscard]] Rect Moved(const Rect& rect, float density) const;
   bool AppendGlyph(const GlyphCommand& glyph, float density,
                    bool allow_failure);
   void AppendQuad(const Quad& quad,
@@ -111,7 +121,10 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   IconSet icon_set_;
   std::optional<IconCoverageAtlas> icons_;
   DrawList draw_list_;
-  std::function<void()> before_build_;
+  std::vector<Motion> motions_;
+  std::size_t spare_used_ = 0;
+  bool short_of_cells_ = false;
+  BeforeBuild before_build_;
   std::vector<penumbra::desktop::OverlayVertex> vertices_;
   std::vector<penumbra::desktop::OverlayBatch> batches_;
   std::vector<penumbra::desktop::OverlayAtlasUpdate> updates_;
