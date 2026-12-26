@@ -368,6 +368,9 @@ laptops as well as phones and tablets. An empty list disables seeking. Menus, co
 keep ownership of their input. When double-click seeking is enabled for a mouse, a standalone click
 on the video surface toggles the controls.
 
+With `lux-cli`, pass a comma-separated list such as `--set ui.double_tap_seek.devices=touch,desktop`.
+`--list-settings` displays list defaults as JSON arrays.
+
 - The web uses pointer capabilities and the existing spatial navigation mode. With a coarse primary pointer,
   a screen shorter than 600 CSS pixels on its shortest edge is classified as a phone and a larger one as a
   tablet. The TV layout selects `tv`. A touchscreen laptop with a fine primary pointer is a desktop, and

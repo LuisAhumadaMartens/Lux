@@ -1700,6 +1700,31 @@ test("touchscreen double tap on the right seeks forward with real pointer events
   });
 });
 
+for (const eventType of ["loadstart", "emptied"]) {
+  test(`surface seeking starts a new tap pair after ${eventType}`, async () => {
+    await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+      await fixture(page, ({ element, player }, type) => {
+        const surface = element.shadowRoot.querySelector("[part=surface]");
+        const rect = surface.getBoundingClientRect();
+        const tap = (timeStamp) => {
+          const event = new PointerEvent("click", {
+            bubbles: true, pointerType: "touch", detail: 1, clientX: rect.x + 16, clientY: rect.y + 16,
+          });
+          Object.defineProperty(event, "timeStamp", { value: timeStamp });
+          surface.dispatchEvent(event);
+        };
+        tap(100);
+        player.emit(type);
+        tap(200);
+        tap(250);
+      }, eventType);
+      assert.deepEqual(await intents(page), [
+        ["TOGGLE_CONTROLS", {}], ["TOGGLE_CONTROLS", {}], ["SEEK_STEPS", { argument: -1 }],
+      ]);
+    });
+  });
+}
+
 test("surface seeking drops a tap pair when a press is cancelled or settings change", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await page.locator("lux-player [part=surface]").evaluate((surface) => {

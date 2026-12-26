@@ -2218,6 +2218,8 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     if (type === "loadstart" || type === "emptied") {
+      this.#surfaceTap = null;
+      this.#surfacePointer = null;
       this.#ambient.newLoad();
     }
     this.#renderChrome();
