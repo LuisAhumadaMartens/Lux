@@ -1,6 +1,7 @@
 #include "mp4_builder.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -162,6 +163,26 @@ Bytes QuickTimeSampleEntryPayload(const std::vector<Bytes>& wave_boxes) {
   return entry.Data();
 }
 
+Bytes SoundSampleEntryPayload(uint16_t channels, uint16_t bits,
+                              uint32_t sample_rate,
+                              const std::vector<Bytes>& boxes) {
+  Writer entry;
+  entry.Zeros(6).U16(1).U16(0).U16(0).U32(0).U16(channels).U16(bits);
+  entry.U16(0).U16(0).U32(sample_rate << 16);
+  entry.Add(Concat(boxes));
+  return entry.Data();
+}
+
+Bytes LpcmSampleEntryPayload(uint32_t channels, uint32_t bits, uint32_t flags,
+                             double sample_rate) {
+  Writer entry;
+  entry.Zeros(6).U16(1).U16(2).U16(0).U32(0).U16(3).U16(16).U16(0xFFFE).U16(0);
+  entry.U32(0x00010000).U32(72).U64(std::bit_cast<uint64_t>(sample_rate));
+  entry.U32(channels).U32(0x7F000000).U32(bits).U32(flags);
+  entry.U32(channels * bits / 8).U32(1);
+  return entry.Data();
+}
+
 Bytes QuickTimeAacSampleEntryPayload() {
   return QuickTimeSampleEntryPayload({Box("frma", Writer().Text("mp4a").Data()),
                                       Box("mp4a", Bytes(4, 0)), AacEsdsBox()});
@@ -219,6 +240,9 @@ Bytes AacSampleEntryPayload() {
 }
 
 Bytes SampleEntry(const TrackSpec& track) {
+  if (!track.sample_entry.empty()) {
+    return track.sample_entry;
+  }
   if (track.codec == TestCodec::kAvc) {
     return Box("avc1", AvcSampleEntryPayload(track.extra_video_boxes));
   }
@@ -301,6 +325,11 @@ Bytes Stsz(const TrackSpec& track) {
       writer.U16(sample.size);
     }
     return FullBox("stz2", 0, 0, writer.Data());
+  }
+  if (track.constant_sample_size != 0) {
+    writer.U32(track.constant_sample_size)
+        .U32(static_cast<uint32_t>(track.samples.size()));
+    return FullBox("stsz", 0, 0, writer.Data());
   }
   writer.U32(0).U32(static_cast<uint32_t>(track.samples.size()));
   for (const SampleSpec& sample : track.samples) {
@@ -431,6 +460,11 @@ Bytes Trak(const TrackSpec& track, const std::vector<uint64_t>& offsets,
   std::vector<Bytes> media_info;
   if (track.codec == TestCodec::kStpp) {
     media_info.push_back(FullBox("sthd", 0, 0, {}));
+  }
+  if (track.quicktime_data_handler) {
+    media_info.push_back(
+        FullBox("hdlr", 0, 0,
+                Writer().Text("dhlr").Text("alis").Zeros(12).U8(0).Data()));
   }
   media_info.push_back(Box("stbl", Concat(stbl)));
   const Bytes minf = Box("minf", Concat(media_info));

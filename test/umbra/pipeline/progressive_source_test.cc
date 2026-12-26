@@ -39,6 +39,8 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/base/url_redactor.h"
+#include "umbra/observability/category.h"
+#include "umbra/observability/log.h"
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
@@ -819,6 +821,93 @@ class AnsweringCapabilities final : public penumbra::CapabilityProvider {
  private:
   bool supported_;
 };
+
+class RefusingCodec final : public penumbra::CapabilityProvider {
+ public:
+  explicit RefusingCodec(penumbra::CodecId codec) : codec_(codec) {}
+
+  absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
+      const penumbra::CapabilityRequest& request) const override {
+    penumbra::DecodingCapability capability;
+    capability.supported = request.stream.codec != codec_;
+    return capability;
+  }
+
+  absl::StatusOr<bool> CanChangeType(
+      const penumbra::StreamConfig& from,
+      const penumbra::StreamConfig& to) const override {
+    static_cast<void>(from);
+    static_cast<void>(to);
+    return false;
+  }
+
+ private:
+  penumbra::CodecId codec_;
+};
+
+class WarningRecorder final : public observability::Sink {
+ public:
+  void Write(const observability::LogRecord& record) override {
+    if (record.level == observability::Level::kWarning) {
+      messages.push_back(record.message);
+    }
+  }
+
+  std::vector<std::string> messages;
+};
+
+TEST_F(ProgressiveSeekResolutionTest, SkipsATrackThePortCannotDecode) {
+  auto warnings = std::make_shared<WarningRecorder>();
+  observability::SetSink(warnings);
+  auto source =
+      OpenBytes(Fixture("h264_aac_rebased.flv"), 1000, true,
+                std::make_shared<RefusingCodec>(penumbra::CodecId::kAac));
+  observability::SetSink(nullptr);
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+  const SourceDescription& description = *sink_->description;
+  ASSERT_EQ(description.streams.size(), 1U);
+  EXPECT_EQ(description.streams[0].info.codec, penumbra::CodecId::kH264);
+  EXPECT_TRUE(description.audio_tracks.empty());
+  ASSERT_EQ(description.video_tracks.size(), 1U);
+  EXPECT_EQ(source->SelectedAudioTrackId(), "");
+  ASSERT_EQ(sink_->delivered.size(), 1U);
+  EXPECT_GT(sink_->delivered.begin()->second, 0U);
+  ASSERT_EQ(warnings->messages.size(), 1U);
+  EXPECT_EQ(warnings->messages[0],
+            "skipping a track this device cannot decode");
+  ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+  Run();
+}
+
+TEST_F(ProgressiveSeekResolutionTest, SkipsVideoThePortCannotDecode) {
+  auto source =
+      OpenBytes(Fixture("h264_aac_rebased.flv"), 1000, true,
+                std::make_shared<RefusingCodec>(penumbra::CodecId::kH264));
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+  const SourceDescription& description = *sink_->description;
+  ASSERT_EQ(description.streams.size(), 1U);
+  EXPECT_EQ(description.streams[0].info.codec, penumbra::CodecId::kAac);
+  EXPECT_TRUE(description.video_tracks.empty());
+  ASSERT_EQ(description.audio_tracks.size(), 1U);
+  ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+  Run();
+}
+
+TEST_F(ProgressiveSeekResolutionTest, KeepsEveryTrackWhenThePortDecodesNone) {
+  auto warnings = std::make_shared<WarningRecorder>();
+  observability::SetSink(warnings);
+  auto source = OpenBytes(Fixture("h264_aac_rebased.flv"), 1000, true,
+                          std::make_shared<AnsweringCapabilities>(false));
+  observability::SetSink(nullptr);
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+  EXPECT_EQ(sink_->description->streams.size(), 2U);
+  EXPECT_TRUE(warnings->messages.empty());
+  ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+  Run();
+}
 
 TEST_F(ProgressiveSeekResolutionTest, ALateStartingFlvCountsFromPositionZero) {
   auto source = OpenBytes(Fixture("h264_aac_rebased.flv"));

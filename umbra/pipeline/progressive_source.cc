@@ -32,6 +32,7 @@
 #include "umbra/base/url_redactor.h"
 #include "umbra/demux/demuxer.h"
 #include "umbra/demux/progressive_demuxer_registry.h"
+#include "umbra/observability/log.h"
 #include "umbra/observability/trace.h"
 #include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/sample_source.h"
@@ -239,9 +240,25 @@ class ProgressiveSource::Impl final
     if (text_observer_ != nullptr) {
       text_observer_->OnTextStreams(streams);
     }
+    const bool keep_undecodable = std::ranges::none_of(
+        streams, [this](const penumbra::StreamInfo& stream) {
+          return stream.type() != penumbra::StreamType::kText &&
+                 PortDecodes(stream);
+        });
     for (penumbra::StreamInfo& stream : streams) {
       if (stream.type() == penumbra::StreamType::kText) {
         text_streams_.emplace(stream.track_id, stream);
+        continue;
+      }
+      if (!keep_undecodable && !PortDecodes(stream)) {
+        if (!opened_) {
+          LUX_LOG(kDecode, kWarning)
+                  .Field("track", stream.track_id)
+                  .Field("type", penumbra::StreamTypeName(stream.type()))
+                  .Field("codec", penumbra::CodecName(stream.codec))
+                  .Field("codec_string", stream.codec_string)
+              << "skipping a track this device cannot decode";
+        }
         continue;
       }
       if (!opened_) {
@@ -401,6 +418,23 @@ class ProgressiveSource::Impl final
       }
     }
     return std::nullopt;
+  }
+
+  bool PortDecodes(const penumbra::StreamInfo& stream) const {
+    if (capabilities_ == nullptr) {
+      return true;
+    }
+    penumbra::CapabilityRequest request;
+    request.stream = stream;
+    if (stream.type() == penumbra::StreamType::kVideo) {
+      request.mime_type = "video/mp4";
+    } else if (stream.codec == penumbra::CodecId::kMp3) {
+      request.mime_type = "audio/mpeg";
+    } else {
+      request.mime_type = "audio/mp4";
+    }
+    const auto answer = capabilities_->QueryDecoding(request);
+    return !answer.ok() || answer->supported;
   }
 
   bool Decodes(uint32_t input, uint32_t playing) const {

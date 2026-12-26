@@ -149,7 +149,7 @@ is the trigger for the desktop libavformat fallback ([fallback demuxer](fallback
 |------|-----------|
 | Boxes | Compact, `largesize` and `uuid` headers. A box of size zero extends to the end of the file. `moov`, `moof`, `sidx`, `emsg` and `prft` are buffered whole (at most 256 MiB) and parsed through the bounds-checked reader; `mdat` and unknown boxes are skipped by size. The first box must be a known top-level type. |
 | Limits | Nesting depth 16, 32 tracks, 64 sample entries per track, 4 Mi samples per track and 8 Mi per movie, 256 MiB per sample. A count that cannot fit in its box fails before anything is allocated. |
-| Sample entries | `avc1`, `avc3`, `hvc1`, `hev1`, `vp09`, `av01`, `mp4a`, `Opus`, `ac-3`, `ec-3` and `fLaC`, with `avcC`, `hvcC`, `vpcC`, `av1C`, `esds`, `dOps`, `dac3`, `dec3` and `dfLa` parsed by `umbra::codec`, plus `pasp`, `colr` (`nclx`), `mdcv`, `clli`, `dvcC` and `dvvC`. Colour and HDR values are reported in `VideoInfo`; malformed optional metadata boxes are ignored. `mp4a` with object type `0x6B` or `0x69` is MP3, as is the QuickTime `.mp3` entry. QuickTime sound entry versions 0, 1 and 2 are read, and codec configuration nested in their `wave` box (`esds`, `dac3`, `dec3`) counts as part of the entry. A track with another entry (text, timed metadata) is skipped and counted, and a file with no playable track is rejected. |
+| Sample entries | `avc1`, `avc3`, `hvc1`, `hev1`, `vp09`, `av01`, `mp4a`, `Opus`, `ac-3`, `ec-3`, `fLaC` and `alac`, with `avcC`, `hvcC`, `vpcC`, `av1C`, `esds`, `dOps`, `dac3`, `dec3`, `dfLa` and the `alac` box parsed by `umbra::codec`, plus `pasp`, `colr` (`nclx`), `mdcv`, `clli`, `dvcC` and `dvvC`. Colour and HDR values are reported in `VideoInfo`; malformed optional metadata boxes are ignored. `mp4a` with object type `0x6B` or `0x69` is MP3, as is the QuickTime `.mp3` entry. QuickTime sound entry versions 0, 1 and 2 are read, and codec configuration nested in their `wave` box (`esds`, `dac3`, `dec3`) counts as part of the entry. Linear PCM is read from `sowt`, `twos`, `raw `, `in24`, `in32`, `fl32`, `fl64`, `lpcm` (sound description version 2), `ipcm` and `fpcm` (with `pcmC`); see [PCM tracks](#pcm-tracks). A track with another entry (text, timed metadata) is skipped and counted, and a file with no playable track is rejected. Skipping an audio or video track logs a `demux` warning with the track, its type, its four-character code and the reason; a PCM or ALAC entry that cannot be read skips its track in the same way and never fails the file. |
 | Sample tables | `stts`, `ctts` (versions 0 and 1), `stsc`, `stsz`, `stz2`, `stco`, `co64` and `stss`, expanded once into a compact list of offset, size, duration, decode time, composition offset, description and sync flag. Offsets are 64-bit throughout, and an offset sum that overflows is an error. |
 
 ### Opening a file
@@ -245,6 +245,35 @@ every track at the sync sample at or before the time, so audio starts slightly e
 drops what it does not need. For a fragmented file the point is a fragment start from the `sidx` or from the
 fragments already read, and `Seek` returns that offset.
 
+
+### PCM tracks
+
+Umbra hands a port PCM in one layout only ([ADR-0085](../adr/0085-carry-pcm-across-the-port-boundary-in-one-layout.md)):
+interleaved little-endian samples in `kU8`, `kS16`, `kS32` or `kF32`. `umbra::codec::PcmLayout` records how the file
+stores the samples, and `ToCanonicalPcm` rewrites each sample as it leaves the demuxer.
+
+| Stored layout | Delivered as | Conversion |
+|---------------|--------------|------------|
+| 8-bit unsigned | `kU8`, `pcm-u8` | none |
+| 8-bit signed | `kU8`, `pcm-u8` | the sign bit is flipped |
+| 16-bit signed | `kS16`, `pcm-s16` | byte swap when big-endian |
+| 24-bit signed | `kS32`, `pcm-s32` | widened with eight zero low bits |
+| 32-bit signed | `kS32`, `pcm-s32` | byte swap when big-endian |
+| 32-bit float | `kF32`, `pcm-f32` | byte swap when big-endian |
+| 64-bit float | `kF32`, `pcm-f32` | narrowed to 32 bits |
+
+Any other layout (unsigned samples wider than 8 bits, or another width) skips the track, as do more than eight
+channels and a missing sample rate. `twos`, `in24`, `in32`, `fl32` and `fl64` are big-endian unless an `enda` box in
+the `wave` box says otherwise; `sowt` is little-endian; `raw ` is unsigned at 8 bits and big-endian signed at 16;
+`lpcm` reads its layout from the format flags of the version 2 sound description, whose sample rate and channel count
+replace the 16-bit fields; `ipcm` and `fpcm` read `pcmC`. A sample rate of zero falls back to the media timescale.
+
+A QuickTime sample table counts one PCM frame as one sample (`stsz` gives a constant size of 1 or of one frame). For
+such a table `BuildPcmSampleList` indexes blocks of at most 1024 frames that never cross a chunk, each a key frame
+with the summed `stts` duration, so an hour of audio needs about 170,000 index entries and not 172.8 million. A table
+whose samples already hold several frames is indexed as written. A PCM track whose table cannot be indexed is skipped
+with the warning, not treated as a corrupt file.
+
 ## ADTS, MPEG audio and ID3
 
 `AdtsDemuxer`, `Mp3Demuxer`, `Ac3Demuxer` and `Eac3Demuxer` implement the
@@ -310,6 +339,7 @@ unknown.
 |------|----------------|
 | `caption_reorder_test` | Presentation-order release, the decode-time watermark, equal times, discontinuity drains and the bounded backlog. |
 | `mp4_demuxer_test`, `mp4_fragment_test` | Exact timing, edit lists, signed composition offsets, `co64`, `stz2`, chunk runs, key frames, seeking, `sidx`, `emsg`, `prft`, captions, segments after an initialisation segment, one-byte feeding, zero-copy slices, the step budget, and that every truncation and every corrupted byte gives samples or `DataLoss`. |
+| `mp4_lossless_audio_test` | PCM from every supported sample entry, conversion of big-endian and 24-bit samples, block grouping across chunks and an hour-long table, ALAC with its configuration in the entry or in a `wave` box, and the warning and skip for audio that cannot be played, including a PCM track with a broken table. |
 | `mp4_box_test` | Header forms, size and nesting limits, `esds` forms and the malformed-file cases: truncated or oversized boxes, size overflow, children larger than their parent, excessive nesting, impossible counts, zero timescale. |
 | `mp4_source_test` | The demuxer behind the real `BufferedReader` and the fake data source: `moov` at the end opens with at most three range requests. |
 | `mp4_golden_test` | Generated clips (`test/umbra/demux/fixtures/generate.sh`, FFmpeg `lavfi`, bit-exact) compared with `ffprobe -show_packets`: `pts`, `dts`, duration, size and key flag of every packet of a progressive file with `moov` last, a fast-start file, a fragmented file with `sidx`, an AAC file with priming and a six-codec file. |
