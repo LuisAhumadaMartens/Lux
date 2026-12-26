@@ -41,7 +41,19 @@ audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Pauses playback when the lifecycle that the Kotlin SDK observes stops."
+description = "Pauses playback when the lifecycle that the Kotlin SDK observes stops, unless `playback.background.enabled` is true."
+
+[[settings]]
+key = "playback.background.enabled"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["android", "google_tv"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Keeps playback running after the application leaves the foreground, for applications that host a playback service."
 
 [[settings]]
 key = "playback.video.surface_type"

@@ -44,6 +44,8 @@ If your theme leaves one out, the player uses the Lux artwork for it, and `lux-t
 `theme.icon.omitted`. With `--strict`, which official themes must pass, the warning is an error. A name that is not in
 the table is `theme.icon.unknown`.
 
+The statistics button that the web element adds has no name in the table and always shows the Lux drawing.
+
 ## The SVG you can use
 
 An icon is one SVG file with a `viewBox`. Draw it on a 24 by 24 grid so that it lines up with the icons you do not

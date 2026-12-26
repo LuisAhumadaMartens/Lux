@@ -71,9 +71,15 @@ active, and both flows complete when the player closes.
 ## Lifecycle
 
 `LuxLifecycleObserver` is optional. Add it to a `LifecycleOwner` to pause at `onStop`, subject to
-`playback.lifecycle.pause_on_stop` (default true), and to close the player at `onDestroy`. A rotation destroys an
+`playback.lifecycle.pause_on_stop` (default true) and `playback.background.enabled` (default false), and to close
+the player at `onDestroy`. A rotation destroys an
 activity, so keep a player that must survive it in a `ViewModel` and leave the observer out. `LuxPlayer` is also
 `AutoCloseable`.
+
+## System media integration
+
+The media session, audio focus and picture-in-picture are in the optional `:session` module; see
+[Android system media integration](android-media-session.md).
 
 ## Settings
 
