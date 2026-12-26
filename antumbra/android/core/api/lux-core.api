@@ -769,6 +769,15 @@ public final class cat/lux/LuxTextTracksChangeEvent : cat/lux/LuxEvent {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class cat/lux/LuxThemeRegistrationFlag : java/lang/Enum {
+	public static final field AllowDowngrade Lcat/lux/LuxThemeRegistrationFlag;
+	public static final field AllowPublisherChange Lcat/lux/LuxThemeRegistrationFlag;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getValue-pVg5ArA ()I
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxThemeRegistrationFlag;
+	public static fun values ()[Lcat/lux/LuxThemeRegistrationFlag;
+}
+
 public final class cat/lux/LuxTimeRangeKind : java/lang/Enum {
 	public static final field Buffered Lcat/lux/LuxTimeRangeKind;
 	public static final field Seekable Lcat/lux/LuxTimeRangeKind;
@@ -1426,6 +1435,7 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public final fun getLoop ()Z
 	public final fun getMuted ()Z
 	public final fun getNetworkState ()I
+	public final fun getPauseRequestCount ()J
 	public final fun getPaused ()Z
 	public final fun getPlaybackRate ()D
 	public final fun getPlaybackState ()Lkotlinx/coroutines/flow/StateFlow;
