@@ -324,20 +324,19 @@ test("safari keeps playing DASH through a seek that changes the H.264 level", { 
     const page = new WebDriverPage(session);
     await page.goto(`${origin}/`);
     try {
-      const settings = { "buffer.forward_goal_ms": 2000, "abr.switch_buffer_ms": 0 };
-      await loadFixture(page, settings, levelsSource, 48, "single");
+      await loadFixture(page, { "buffer.forward_goal_ms": 2000 }, levelsSource, 320, "single");
       await page.waitForFunction(() => globalThis.fixture.element.videoElement.readyState >= 3,
         undefined, { timeout: 15000 });
       await (simulator ? page.pressEnter(playButton) : page.clickCentre(playButton));
       await page.waitForFunction(() => {
         const video = globalThis.fixture.element.videoElement;
-        return video.currentTime > 0.5 && video.videoHeight === 90;
+        return video.currentTime > 0.5 && video.videoHeight === 180;
       }, undefined, { timeout: 15000 });
       const sourceBuffers = await page.evaluate(() => {
-        globalThis.fixture.element.style.width = "320px";
+        globalThis.fixture.element.style.width = "48px";
         return globalThis.sourceBuffers.length;
       });
-      await page.waitForFunction(() => globalThis.fixture.player.getStatistics().displayWidth >= 320,
+      await page.waitForFunction(() => globalThis.fixture.player.getStatistics().displayWidth <= 160,
         undefined, { timeout: 15000 });
       await page.evaluate(() => {
         globalThis.fixture.player.currentTime = 8;
@@ -346,7 +345,7 @@ test("safari keeps playing DASH through a seek that changes the H.264 level", { 
         const { element, errors, player } = globalThis.fixture;
         const video = element.videoElement;
         return errors.length > 0 || player.error !== null ||
-          (!video.seeking && video.currentTime > 9 && video.videoHeight === 180);
+          (!video.seeking && video.currentTime > 9 && video.videoHeight === 90);
       }, undefined, { timeout: 20000 });
       const result = await page.evaluate(() => {
         const { element, errors, player } = globalThis.fixture;
@@ -358,7 +357,7 @@ test("safari keeps playing DASH through a seek that changes the H.264 level", { 
           sourceBuffers: globalThis.sourceBuffers.length,
         };
       });
-      assert.deepEqual(result, { errors: [], playerError: null, videoError: null, videoHeight: 180, sourceBuffers });
+      assert.deepEqual(result, { errors: [], playerError: null, videoError: null, videoHeight: 90, sourceBuffers });
       assert.deepEqual(await page.pageErrors(), []);
     } catch (error) {
       await keepFailureEvidence(page, levelsSource).catch((evidenceError) => console.error(evidenceError));

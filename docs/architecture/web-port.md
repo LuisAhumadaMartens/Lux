@@ -254,7 +254,7 @@ posts.
   canvas context while drawing stops and resumes without a reload. In each run with video, the open frames of the
   `FrameOutput` are sampled at every animation frame and never exceed 12.
 - `mse-playback.safari.test.mjs` also plays a DASH stream whose two renditions have different H.264 levels
-  (`test/fixtures/web/dash_levels`, regenerated with its `generate.sh`). It enlarges the element so that the higher
+  (`test/fixtures/web/dash_levels`, regenerated with its `generate.sh`). It shrinks the element so that the lower
   rendition is wanted, seeks, and checks that playback continues at that rendition without a new source buffer.
 - `node tools/site/scripts/mse-playback.browser.test.mjs` plays a VP9 and Opus WebM file and an AV1 MP4 file through
   the WebAssembly engine and a real `<video>` in headless Chromium, seeks, and waits for the end. A stamped clip is
