@@ -64,9 +64,18 @@ struct Track {
   std::deque<Staged> staged;
   std::vector<MediaTime> ahead;
   MediaTime horizon = MediaTime::Unknown();
+  MediaTime released = MediaTime::Unknown();
   TimeDelta last_duration = TimeDelta::Unknown();
 
   [[nodiscard]] uint32_t Id() const { return config.info.track_id; }
+
+  void ReleaseFront() {
+    const MediaTime end = staged.front().end;
+    if (!released.is_finite() || end > released) {
+      released = end;
+    }
+    staged.pop_front();
+  }
 };
 
 struct PreparedWrite {
@@ -534,6 +543,7 @@ class Core final : public std::enable_shared_from_this<Core> {
       track.input_ended = false;
       track.wake_armed = false;
       track.horizon = MediaTime::Unknown();
+      track.released = MediaTime::Unknown();
     }
     controller_.Reset();
     session_->Hold(position);
@@ -585,7 +595,7 @@ class Core final : public std::enable_shared_from_this<Core> {
       }
       if (status.code() == absl::StatusCode::kFailedPrecondition) {
         ++corrupted_;
-        track.staged.pop_front();
+        track.ReleaseFront();
         continue;
       }
       if (!status.ok()) {
@@ -596,7 +606,7 @@ class Core final : public std::enable_shared_from_this<Core> {
         ignored_late_ += feed_->Stats().late - late_before;
       }
       track.ahead.push_back(next.end);
-      track.staged.pop_front();
+      track.ReleaseFront();
     }
   }
 
@@ -605,7 +615,7 @@ class Core final : public std::enable_shared_from_this<Core> {
     while (!track.staged.empty()) {
       const Staged& next = track.staged.front();
       if (next.end <= generation_start_) {
-        track.staged.pop_front();
+        track.ReleaseFront();
         continue;
       }
       if (!audio->ReadyForMoreMediaData()) {
@@ -617,7 +627,7 @@ class Core final : public std::enable_shared_from_this<Core> {
         return;
       }
       track.ahead.push_back(next.end);
-      track.staged.pop_front();
+      track.ReleaseFront();
     }
   }
 
@@ -633,15 +643,21 @@ class Core final : public std::enable_shared_from_this<Core> {
     return absl::OkStatus();
   }
 
-  [[nodiscard]] MediaTime Clock() const {
+  [[nodiscard]] MediaTime Clock() const { return ClockAt(session_->Now()); }
+
+  [[nodiscard]] bool ClockOverran() const {
     const MediaTime now = session_->Now();
+    return now.is_finite() && now > ClockAt(now);
+  }
+
+  [[nodiscard]] MediaTime ClockAt(MediaTime now) const {
     if (!now.is_finite()) {
       return position_;
     }
     const auto master = controller_.MasterTrack();
     for (const Track& track : tracks_) {
-      if (track.Id() == master && track.horizon.is_finite()) {
-        return std::min(now, std::max(position_, track.horizon));
+      if (track.Id() == master && track.released.is_finite()) {
+        return std::min(now, std::max(position_, track.released));
       }
     }
     return position_;
@@ -702,6 +718,13 @@ class Core final : public std::enable_shared_from_this<Core> {
     }
   }
 
+  void Rewind() {
+    if (session_->Audio() != nullptr) {
+      session_->Audio()->Flush();
+    }
+    ApplyClock(false);
+  }
+
   void PostUpdate() {
     static_cast<void>(control_->PostTask(
         [weak = weak_from_this()] {
@@ -724,6 +747,9 @@ class Core final : public std::enable_shared_from_this<Core> {
     if (failed_) {
       ApplyClock(false);
       return;
+    }
+    if (clock_started_ && ClockOverran()) {
+      Rewind();
     }
     const MediaTime now = Clock();
     if (feed_ != nullptr) {
@@ -817,16 +843,12 @@ class Core final : public std::enable_shared_from_this<Core> {
     if (!clock_started_) {
       return;
     }
-    MediaTime end = MediaTime::Unknown();
-    for (const Track& track : tracks_) {
-      if (!track.input_ended || !track.staged.empty()) {
-        return;
-      }
-      if (track.horizon.is_finite() &&
-          (!end.is_finite() || track.horizon > end)) {
-        end = track.horizon;
-      }
+    const auto master = controller_.MasterTrack();
+    const Track* track = master.has_value() ? Find(*master) : nullptr;
+    if (track == nullptr || !track->input_ended || !track->staged.empty()) {
+      return;
     }
+    const MediaTime end = track->horizon;
     if (!end.is_finite() || end == eos_wake_) {
       return;
     }
