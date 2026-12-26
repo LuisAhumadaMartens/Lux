@@ -58,6 +58,28 @@ class LuxLifecycleObserverTest {
     }
 
     @Test
+    fun backgroundPlaybackKeepsPlayingThroughStop() {
+        start()
+        player.setSetting("playback.background.enabled", "true")
+
+        owner.move(Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP)
+
+        assertEquals(emptyList<String>(), bindings.calls)
+    }
+
+    @Test
+    fun aPauseOnAPausedPlayerIsStillCounted() {
+        val before = player.pauseRequestCount
+
+        player.pause()
+        player.pause()
+        player.source = "https://example.test/video.mp4"
+        player.load()
+
+        assertEquals(before + 4, player.pauseRequestCount)
+    }
+
+    @Test
     fun destroyingReleasesThePlayerAndTheObserver() {
         start()
         player.listener = LuxPlayerListener {}

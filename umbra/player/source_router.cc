@@ -21,6 +21,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/encoded_sample.h"
@@ -39,6 +40,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/demux/demuxer.h"
+#include "umbra/demux/fallback_policy.h"
 #include "umbra/fetch/backoff.h"
 #include "umbra/fetch/error_classifier.h"
 #include "umbra/manifest/dash_mpd_parser.h"
@@ -50,6 +52,8 @@
 #include "umbra/pipeline/adaptive_source.h"
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/pipeline/elementary_stream_source.h"
+#include "umbra/pipeline/fallback_source.h"
+#include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/progressive_source.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/dash_text_loader.h"
@@ -64,6 +68,7 @@
 #include "umbra/source/byte_stream_data_source.h"
 #include "umbra/source/cmcd.h"
 #include "umbra/source/data_source.h"
+#include "umbra/source/local_file_transport.h"
 #include "umbra/source/protocol_options.h"
 #include "umbra/source/read_request.h"
 #include "umbra/source/scheme_registry.h"
@@ -162,7 +167,8 @@ class RoutedSource final : public pipeline::SampleSource {
                std::optional<settings::Snapshot> load_settings,
                std::shared_ptr<const penumbra::CapabilityProvider> capabilities,
                std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator,
-               std::shared_ptr<penumbra::CryptoProvider> crypto)
+               std::shared_ptr<penumbra::CryptoProvider> crypto,
+               std::shared_ptr<pipeline::FallbackSlot> fallback)
       : impl_(std::make_shared<Impl>(
             std::move(resolved), text_tracks, std::move(text_options),
             std::move(text_track_loader), std::move(runner),
@@ -170,7 +176,7 @@ class RoutedSource final : public pipeline::SampleSource {
             std::move(preferred_languages), prefer_descriptions,
             std::move(cmcd), max_mpd_bytes, std::move(load_settings),
             std::move(capabilities), std::move(bandwidth_estimator),
-            std::move(crypto))) {}
+            std::move(crypto), std::move(fallback))) {}
 
   ~RoutedSource() override { Close(); }
   RoutedSource(const RoutedSource&) = delete;
@@ -255,7 +261,8 @@ class RoutedSource final : public pipeline::SampleSource {
          std::optional<settings::Snapshot> load_settings,
          std::shared_ptr<const penumbra::CapabilityProvider> capabilities,
          std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator,
-         std::shared_ptr<penumbra::CryptoProvider> crypto)
+         std::shared_ptr<penumbra::CryptoProvider> crypto,
+         std::shared_ptr<pipeline::FallbackSlot> fallback)
         : resolved_(std::move(resolved)),
           text_tracks_(text_tracks),
           text_options_(std::move(text_options)),
@@ -272,7 +279,17 @@ class RoutedSource final : public pipeline::SampleSource {
           load_settings_(std::move(load_settings)),
           capabilities_(std::move(capabilities)),
           bandwidth_estimator_(std::move(bandwidth_estimator)),
-          crypto_(std::move(crypto)) {
+          crypto_(std::move(crypto)),
+          fallback_(std::move(fallback)),
+          fallback_policy_(load_settings_.has_value()
+                               ? load_settings_->Get(settings::kDemuxFfmpegMode)
+                               : settings::DemuxFfmpegMode::kFallback,
+                           fallback_ != nullptr) {
+      if (resolved_.url.scheme == "file" && resolved_.byte_stream != nullptr &&
+          transport_ != nullptr) {
+        transport_ = std::make_shared<source::LocalFileTransport>(
+            resolved_.byte_stream, std::move(transport_), runner_);
+      }
       if (load_settings_.has_value()) {
         fetch::BackoffPolicy policy;
         policy.max_attempts = static_cast<int>(
@@ -520,6 +537,20 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       if (!detected.ok()) {
+        if (detected.status().code() == absl::StatusCode::kUnimplemented &&
+            FallbackUsable()) {
+          ProbeFallback([this, status = detected.status()](bool accepted) {
+            if (fallback_policy_.ChooseFirst({.has_own_parser = false,
+                                              .slot_accepts = accepted,
+                                              .progressive = true}) ==
+                demux::ParserChoice::kFallback) {
+              OpenFallback(false);
+              return;
+            }
+            FailOrRetryOpen(status);
+          });
+          return;
+        }
         FailOrRetryOpen(detected.status());
         return;
       }
@@ -528,16 +559,136 @@ class RoutedSource final : public pipeline::SampleSource {
         ReadManifest(detected->type);
         return;
       }
-      std::shared_ptr<source::BufferedReader> shared_reader;
+      const source::SourceType type = detected->type;
+      if (own_rejection_.has_value()) {
+        ProbeFallback(
+            [this, type](bool accepted) { RetryWithFallback(type, accepted); });
+        return;
+      }
+      if (FallbackUsable() && !slot_rejected_ &&
+          fallback_policy_.Mode() == settings::DemuxFfmpegMode::kPrefer) {
+        ProbeFallback([this](bool accepted) {
+          if (fallback_policy_.ChooseFirst({.has_own_parser = true,
+                                            .slot_accepts = accepted,
+                                            .progressive = true}) ==
+              demux::ParserChoice::kFallback) {
+            OpenFallback(true);
+            return;
+          }
+          OpenProgressive();
+        });
+        return;
+      }
+      OpenProgressive();
+    }
+
+    [[nodiscard]] bool FallbackUsable() const {
+      return fallback_ != nullptr &&
+             fallback_policy_.Mode() != settings::DemuxFfmpegMode::kOff;
+    }
+
+    [[nodiscard]] std::string FallbackNameHint() const {
+      const std::string extension = resolved_.url.PathExtension();
+      return extension.empty() ? std::string()
+                               : absl::StrCat("source.", extension);
+    }
+
+    void ProbeFallback(std::function<void(bool)> decided) {
+      const std::weak_ptr<Impl> weak = shared_from_this();
+      read_request_ =
+          reader_->Read(0, source::kSniffBytes,
+                        [weak, decided = std::move(decided)](
+                            absl::StatusOr<penumbra::SharedBytes> window) {
+                          const auto self = weak.lock();
+                          if (!self || self->closed_) {
+                            return;
+                          }
+                          self->read_request_.reset();
+                          if (!window.ok()) {
+                            self->FailOrRetryOpen(window.status());
+                            return;
+                          }
+                          decided(self->fallback_->Accepts(
+                              window->span(), self->FallbackNameHint()));
+                        });
+    }
+
+    void RetryWithFallback(source::SourceType type, bool accepted) {
+      if (!own_rejection_.has_value()) {
+        return;
+      }
+      if (fallback_policy_.ChooseAfterOwnRejection(
+              own_rejection_->first, false, source::SourceTypeName(type),
+              {.has_own_parser = true,
+               .slot_accepts = accepted,
+               .progressive = true}) == demux::ParserChoice::kFallback) {
+        OpenFallback(false);
+        return;
+      }
+      if (sink_ != nullptr) {
+        sink_->OnOpenFailed(own_rejection_->second);
+      }
+      Close();
+    }
+
+    std::shared_ptr<source::BufferedReader> HandOverReader() {
       if (data_source_->Info().seekable) {
         reader_->Release();
-        DiscoverSiblings();
-      } else {
-        shared_reader = reader_;
-        if (data_source_->Info().partial_reads) {
-          shared_reader->DeliverAvailableBytes();
+        if (!siblings_discovered_) {
+          siblings_discovered_ = true;
+          DiscoverSiblings();
         }
+        return nullptr;
       }
+      if (data_source_->Info().partial_reads) {
+        reader_->DeliverAvailableBytes();
+      }
+      return reader_;
+    }
+
+    void Reopen() {
+      const std::weak_ptr<Impl> weak = shared_from_this();
+      runner_->PostTask([weak] {
+        const auto self = weak.lock();
+        if (!self || self->closed_) {
+          return;
+        }
+        if (self->active_ != nullptr) {
+          self->active_->Close();
+          self->active_.reset();
+        }
+        self->DiscardOpenAttempt();
+        self->StartOpen();
+      });
+    }
+
+    void OpenFallback(bool own_parser_available) {
+      const std::weak_ptr<Impl> weak = shared_from_this();
+      pipeline::OpenRejectionHandler on_rejected;
+      if (own_parser_available) {
+        on_rejected = [weak](const absl::Status&, const base::ErrorDetail&) {
+          const auto self = weak.lock();
+          if (!self || self->closed_) {
+            return false;
+          }
+          self->slot_rejected_ = true;
+          static_cast<void>(self->fallback_policy_.ChooseAfterSlotRejection(
+              {.has_own_parser = true,
+               .slot_accepts = false,
+               .progressive = true}));
+          self->Reopen();
+          return true;
+        };
+      }
+      auto shared_reader = HandOverReader();
+      active_ =
+          fallback_->CreateSource(data_source_, std::move(shared_reader),
+                                  FallbackNameHint(), std::move(on_rejected));
+      active_->Open(sink_);
+    }
+
+    void OpenProgressive() {
+      auto shared_reader = HandOverReader();
       auto created = pipeline::ProgressiveSource::Create(
           data_source_, runner_, redactor_,
           {.extension = resolved_.url.PathExtension(),
@@ -546,6 +697,20 @@ class RoutedSource final : public pipeline::SampleSource {
       if (!created.ok()) {
         Fail(created.status());
         return;
+      }
+      if (FallbackUsable() && !slot_rejected_) {
+        const std::weak_ptr<Impl> weak = shared_from_this();
+        (*created)->SetOpenRejectionHandler(
+            [weak](const absl::Status& status,
+                   const base::ErrorDetail& detail) {
+              const auto self = weak.lock();
+              if (!self || self->closed_ || self->own_rejection_.has_value()) {
+                return false;
+              }
+              self->own_rejection_.emplace(status, detail);
+              self->Reopen();
+              return true;
+            });
       }
       active_ = std::move(*created);
       active_->Open(sink_);
@@ -573,10 +738,10 @@ class RoutedSource final : public pipeline::SampleSource {
           source_languages_[stream.track_id] = stream.language;
           continue;
         }
-        std::string label =
-            stream.codec_string.empty() ? "Subtitles" : stream.codec_string;
+        TextTrackMetadata metadata = MetadataForContainerTextTrack(stream);
         auto track = std::make_shared<TextTrack>(
-            TextTrackKind::kSubtitles, std::move(label), stream.language,
+            metadata.kind, std::move(metadata.label),
+            std::move(metadata.language),
             text_options_.cue_memory_budget_bytes);
         inband_tracks_[stream.track_id] = std::move(track);
         AddSourceTextTrack(inband_tracks_.at(stream.track_id));
@@ -590,8 +755,9 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       TextTrackWarnings warnings;
-      static_cast<void>(
-          LoadTextTrackSample(*found->second, stream, sample, 0.0, &warnings));
+      static_cast<void>(LoadTextTrackSample(*found->second, stream, sample, 0.0,
+                                            &warnings,
+                                            text_options_.webvtt_style_blocks));
       ReportTextWarnings(*found->second, warnings);
     }
 
@@ -1066,7 +1232,7 @@ class RoutedSource final : public pipeline::SampleSource {
       config.cmcd = cmcd_;
       config.cmcd_session_id = cmcd_session_id_;
       config.max_mpd_bytes = max_mpd_bytes_;
-      config.settings = load_settings_;
+      UseLoadSettings(config);
       config.capabilities = capabilities_;
       config.bandwidth_estimator = bandwidth_estimator_;
       config.text_observer = shared_from_this();
@@ -1360,6 +1526,16 @@ class RoutedSource final : public pipeline::SampleSource {
               self->DeliverTextSegment(*track, payload, timing);
             }
           }});
+    }
+
+    void UseLoadSettings(pipeline::AdaptiveSourceConfig& config) const {
+      config.settings = load_settings_;
+      if (load_settings_.has_value()) {
+        config.dash_start_delay_ms =
+            load_settings_->Get(settings::kDashLiveStartDelayMs);
+        config.dash_default_utc_timing_url =
+            load_settings_->Get(settings::kDashLiveDefaultUtcTimingUrl);
+      }
     }
 
     void ObserveDashPresentation(pipeline::AdaptiveSourceConfig& config) {
@@ -1790,6 +1966,11 @@ class RoutedSource final : public pipeline::SampleSource {
     std::shared_ptr<source::BufferedReader> reader_;
     std::unique_ptr<source::SourceTypeDetector> detector_;
     std::unique_ptr<pipeline::SampleSource> active_;
+    std::shared_ptr<pipeline::FallbackSlot> fallback_;
+    demux::FallbackPolicy fallback_policy_;
+    std::optional<std::pair<absl::Status, base::ErrorDetail>> own_rejection_;
+    bool slot_rejected_ = false;
+    bool siblings_discovered_ = false;
     struct HlsSubtitle {
       std::string uri;
       std::shared_ptr<TextTrack> track;
@@ -1931,7 +2112,8 @@ SourceResolverCallback CreateSourceResolver(
     TextTrackUrlLoader text_track_loader,
     std::shared_ptr<const penumbra::CapabilityProvider> capabilities,
     std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator,
-    std::shared_ptr<penumbra::CryptoProvider> crypto) {
+    std::shared_ptr<penumbra::CryptoProvider> crypto,
+    std::shared_ptr<pipeline::FallbackSlot> fallback) {
   if (bandwidth_estimator == nullptr) {
     bandwidth_estimator = abr::CreateBandwidthEstimator();
   }
@@ -1940,7 +2122,7 @@ SourceResolverCallback CreateSourceResolver(
           text_track_loader = std::move(text_track_loader),
           capabilities = std::move(capabilities),
           bandwidth_estimator = std::move(bandwidth_estimator),
-          crypto = std::move(crypto)](
+          crypto = std::move(crypto), fallback = std::move(fallback)](
              std::string_view url, TextTrackList* text_tracks,
              TextTrackRoutingOptions text_options,
              const std::vector<std::string>& preferred_languages,
@@ -1956,7 +2138,7 @@ SourceResolverCallback CreateSourceResolver(
         std::move(*result), text_tracks, std::move(text_options),
         text_track_loader, runner, transport, redactor, preferred_languages,
         prefer_descriptions, cmcd, max_mpd_bytes, load_settings, capabilities,
-        bandwidth_estimator, crypto);
+        bandwidth_estimator, crypto, fallback);
   };
 }
 

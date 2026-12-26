@@ -40,6 +40,7 @@
 #include "lux/desktop_ui/text_shaper.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/desktop_port.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/decoded_frame.h"
@@ -54,6 +55,7 @@
 #include "umbra/player/player_access.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
+#include "umbra/theme/colour.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
@@ -597,6 +599,66 @@ TEST_P(DesktopUiGoldenTest, TokenOverrideChangesTheImageWithoutCodeChanges) {
   EXPECT_NEAR(pixel.at(0), Channel(1.0), 2);
   EXPECT_NEAR(pixel.at(1), Channel(0.5), 2);
   EXPECT_NEAR(pixel.at(2), Channel(0.0), 2);
+}
+
+TEST_P(DesktopUiGoldenTest, DrawsThePaletteOfTheGamutTheTargetOffers) {
+  using penumbra::desktop::OverlayGamut;
+  RigOptions options;
+  options.display_gamut = OverlayGamut::kDisplayP3;
+  umbra::theme::Selection selection;
+  selection.token_overrides["player.seekbar.played"] =
+      R"({"colorSpace":"display-p3","components":[1,0.5,0]})";
+  options.ui.theme = testing::LoadedTheme(selection);
+  std::unique_ptr<Rig> rig = MakeRig(options);
+  if (rig == nullptr) {
+    return;
+  }
+  testing::Playing(rig->harness);
+  EXPECT_EQ(rig->ui->ThemePalette(), umbra::theme::Palette::kSrgb);
+  const Rgba mapped = rig->ui->CurrentStyle().played;
+  rig->ui->Frame(rig->harness.NowMicros());
+  penumbra::desktop::PresentRequest request;
+  request.frame = &rig->backdrop.Frame();
+  ASSERT_TRUE(rig->presenter->Get().Present(request).ok());
+  const ControlLayout* seek =
+      rig->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  const int x = static_cast<int>(seek->track.x + (seek->track.width / 10));
+  const int y = static_cast<int>(seek->track.Centre().y);
+  const OverlayGamut offered =
+      rig->presenter->Get().Capabilities().overlay_gamut;
+  if (offered == OverlayGamut::kSrgb) {
+    EXPECT_EQ(rig->ui->ThemePalette(), umbra::theme::Palette::kSrgb);
+    EXPECT_EQ(rig->ui->CurrentStyle().played, mapped);
+    const absl::StatusOr<RgbaImage> image = rig->presenter->ReadbackTarget();
+    ASSERT_TRUE(image.ok()) << image.status();
+    const std::vector<std::uint8_t> pixel = Pixel(*image, x, y);
+    EXPECT_NEAR(pixel.at(0), Channel(mapped.red), 2);
+    EXPECT_NEAR(pixel.at(1), Channel(mapped.green), 2);
+    EXPECT_NEAR(pixel.at(2), Channel(mapped.blue), 2);
+    return;
+  }
+  ASSERT_EQ(offered, OverlayGamut::kDisplayP3);
+  EXPECT_EQ(rig->ui->ThemePalette(), umbra::theme::Palette::kDisplayP3);
+  const umbra::theme::Rgba expected = umbra::theme::ToExtendedSrgb(
+      umbra::theme::Rgba{.red = 1, .green = 0.5, .blue = 0, .alpha = 1},
+      umbra::theme::Palette::kDisplayP3);
+  const Rgba played = rig->ui->CurrentStyle().played;
+  EXPECT_NEAR(played.red, expected.red, 1e-4);
+  EXPECT_NEAR(played.blue, expected.blue, 1e-4);
+  const absl::StatusOr<penumbra::desktop::testing::ExtendedPixels> image =
+      rig->presenter->ReadbackExtendedTarget();
+  ASSERT_TRUE(image.ok()) << image.status();
+  const std::size_t offset = ((static_cast<std::size_t>(y) *
+                               static_cast<std::size_t>(image->size.width)) +
+                              static_cast<std::size_t>(x)) *
+                             4;
+  constexpr double kTolerance = 2.0 / 510.0;
+  EXPECT_NEAR(image->rgba.at(offset), expected.red, kTolerance);
+  EXPECT_NEAR(image->rgba.at(offset + 1), expected.green, kTolerance);
+  EXPECT_NEAR(image->rgba.at(offset + 2), expected.blue, kTolerance);
+  EXPECT_GT(image->rgba.at(offset), 1.0F);
+  EXPECT_LT(image->rgba.at(offset + 2), 0.0F);
 }
 
 TEST_P(DesktopUiGoldenTest, ReducedMotionKeepsTheSpinnerStill) {

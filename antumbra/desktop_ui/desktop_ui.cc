@@ -28,6 +28,7 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/theme_animator.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/port_types.h"
@@ -49,6 +50,7 @@ namespace lux::desktop_ui {
 namespace {
 
 absl::StatusOr<Style> MediaStyleOf(umbra::theme::ThemeFeed& theme,
+                                   umbra::theme::Palette palette,
                                    const umbra::theme::Contexts& contexts,
                                    const Style& selected) {
   umbra::theme::Contexts media = contexts;
@@ -57,20 +59,32 @@ absl::StatusOr<Style> MediaStyleOf(umbra::theme::ThemeFeed& theme,
   if (media == contexts) {
     return selected;
   }
-  if (!theme.Select(umbra::theme::Palette::kSrgb, media, diagnostics)) {
+  if (!theme.Select(palette, media, diagnostics)) {
     return absl::InvalidArgumentError(
         diagnostics.empty()
             ? std::string("The media colours cannot be resolved")
             : diagnostics.front().message);
   }
-  const absl::StatusOr<Style> colours = StyleOf(theme);
-  if (!theme.Select(umbra::theme::Palette::kSrgb, contexts, diagnostics)) {
+  const absl::StatusOr<Style> colours = StyleOf(theme, palette);
+  if (!theme.Select(palette, contexts, diagnostics)) {
     return absl::InternalError("The theme cannot be resolved again");
   }
   if (!colours.ok()) {
     return colours.status();
   }
   return WithColoursOf(selected, *colours);
+}
+
+umbra::theme::Palette PaletteFor(penumbra::desktop::OverlayGamut gamut) {
+  switch (gamut) {
+    case penumbra::desktop::OverlayGamut::kDisplayP3:
+      return umbra::theme::Palette::kDisplayP3;
+    case penumbra::desktop::OverlayGamut::kRec2020:
+      return umbra::theme::Palette::kRec2020;
+    case penumbra::desktop::OverlayGamut::kSrgb:
+      break;
+  }
+  return umbra::theme::Palette::kSrgb;
 }
 
 std::uint16_t SlotBits(const umbra::theme::AnimationMap& animations) {
@@ -92,7 +106,7 @@ absl::StatusOr<umbra::theme::AnimationMap> AnimationsOf(
 
 absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
     const std::string& icons, umbra::theme::AnimationMap animations,
-    std::uint16_t slots, bool reduced_motion) {
+    std::uint16_t slots, bool reduced_motion, umbra::theme::Palette palette) {
   if (slots == 0) {
     return std::shared_ptr<const ThemeSources>();
   }
@@ -117,6 +131,7 @@ absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
   }
   sources->animations = std::move(animations);
   sources->reduced_motion = reduced_motion;
+  sources->palette = palette;
   return std::shared_ptr<const ThemeSources>(std::move(sources));
 }
 
@@ -151,12 +166,10 @@ absl::StatusOr<std::unique_ptr<DesktopUi>> DesktopUi::Create(
       !themed.ok()) {
     return themed;
   }
-  ui->overlay_->SetBeforeBuild([view = ui.get()] {
-    const PresentationGeometry geometry = view->Geometry();
-    if (view->snapshot_ != nullptr && geometry != view->geometry_) {
-      view->ComposeFrame(geometry);
-    }
-  });
+  ui->overlay_->SetBeforeBuild(
+      [view = ui.get()](const penumbra::desktop::OverlayTargetInfo& target) {
+        view->FollowTarget(target);
+      });
   presenter.SetOverlaySource(ui->overlay_);
   return ui;
 }
@@ -185,7 +198,7 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   umbra::theme::Contexts opposite = contexts;
   opposite.reduced_motion = !contexts.reduced_motion;
   umbra::theme::AnimationMap other_motion;
-  if (theme->Select(umbra::theme::Palette::kSrgb, opposite, diagnostics)) {
+  if (theme->Select(palette_, opposite, diagnostics)) {
     absl::StatusOr<umbra::theme::AnimationMap> decoded = AnimationsOf(*theme);
     if (!decoded.ok()) {
       return decoded.status();
@@ -193,7 +206,7 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     other_motion = *std::move(decoded);
   }
   diagnostics.clear();
-  if (!theme->Select(umbra::theme::Palette::kSrgb, contexts, diagnostics)) {
+  if (!theme->Select(palette_, contexts, diagnostics)) {
     return absl::InvalidArgumentError(
         diagnostics.empty() ? std::string("The theme cannot be resolved")
                             : diagnostics.front().message);
@@ -208,9 +221,14 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   if (!id.ok()) {
     return id.status();
   }
-  const absl::StatusOr<Style> style = StyleOf(*theme);
+  const absl::StatusOr<Style> style = StyleOf(*theme, palette_);
   if (!style.ok()) {
     return style.status();
+  }
+  const absl::StatusOr<Style> media_style =
+      MediaStyleOf(*theme, palette_, contexts, *style);
+  if (!media_style.ok()) {
+    return media_style.status();
   }
   absl::StatusOr<umbra::theme::AnimationMap> animations = AnimationsOf(*theme);
   if (!animations.ok()) {
@@ -219,8 +237,9 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   const std::string& icons = body(umbra::theme::ThemeSection::kIcons);
   const std::uint16_t current = SlotBits(*animations);
   const std::uint16_t other = SlotBits(other_motion);
-  absl::StatusOr<std::shared_ptr<const ThemeSources>> sources = SourcesOf(
-      icons, *std::move(animations), current | other, contexts.reduced_motion);
+  absl::StatusOr<std::shared_ptr<const ThemeSources>> sources =
+      SourcesOf(icons, *std::move(animations), current | other,
+                contexts.reduced_motion, palette_);
   if (!sources.ok()) {
     return sources.status();
   }
@@ -235,11 +254,6 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     }
     icons_body_ = icons;
   }
-  const absl::StatusOr<Style> media_style =
-      MediaStyleOf(*theme, contexts, *style);
-  if (!media_style.ok()) {
-    return media_style.status();
-  }
   options_.theme = std::move(theme);
   options_.contexts = contexts;
   theme_id_ = *std::move(id);
@@ -250,6 +264,33 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   reduced_animation_slots_ = contexts.reduced_motion ? current : other;
   ReportAnimatedSlots();
   return absl::OkStatus();
+}
+
+void DesktopUi::FollowTarget(
+    const penumbra::desktop::OverlayTargetInfo& target) {
+  const bool restyled = FollowGamut(target.gamut);
+  const PresentationGeometry geometry = Geometry();
+  if (snapshot_ != nullptr && (restyled || geometry != geometry_)) {
+    ComposeFrame(geometry);
+  }
+}
+
+bool DesktopUi::FollowGamut(penumbra::desktop::OverlayGamut gamut) {
+  if (gamut == gamut_) {
+    return false;
+  }
+  gamut_ = gamut;
+  const umbra::theme::Palette previous =
+      std::exchange(palette_, PaletteFor(gamut));
+  if (palette_ == previous) {
+    return false;
+  }
+  if (SetTheme(options_.theme, options_.contexts).ok()) {
+    return true;
+  }
+  palette_ = previous;
+  static_cast<void>(SetTheme(options_.theme, options_.contexts));
+  return true;
 }
 
 void DesktopUi::ReportAnimatedSlots() {

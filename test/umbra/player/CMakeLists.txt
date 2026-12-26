@@ -60,6 +60,7 @@ add_executable(umbra_player_unittests
   output_limits_statistics_player_test.cc
   player_evidence_test.cc
   player_caption_preferences_test.cc
+  player_log_output_test.cc
   player_test.cc
   player_url_test.cc
   single_byte_encoding_test.cc
@@ -68,6 +69,8 @@ add_executable(umbra_player_unittests
   dash_text_loader_test.cc
   source_router_capabilities_test.cc
   source_router_elementary_test.cc
+  source_router_fallback_test.cc
+  source_router_local_file_test.cc
   source_router_open_retry_test.cc
   source_router_test.cc
   text_track_test.cc
@@ -89,6 +92,7 @@ target_compile_definitions(umbra_player_unittests PRIVATE
   LUX_ROUTER_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/manifest/fixtures"
   LUX_ADAPTIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
   LUX_PROGRESSIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
+  LUX_FALLBACK_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/fixtures/fallback_demux"
   LUX_MEDIA_ERROR_CODES="${PROJECT_SOURCE_DIR}/test/fixtures/media_error_codes.txt")
 if(LUX_PORT STREQUAL "desktop")
   target_compile_definitions(umbra_player_unittests PRIVATE

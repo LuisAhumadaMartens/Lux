@@ -16,6 +16,7 @@
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/vector_pose.h"
 #include "umbra/theme/animation.h"
+#include "umbra/theme/colour.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
@@ -57,6 +58,7 @@ struct ThemeSources {
   IconSet icons;
   IconSet decorations;
   bool reduced_motion = false;
+  umbra::theme::Palette palette = umbra::theme::Palette::kSrgb;
 };
 
 struct TrackValue {
@@ -125,8 +127,9 @@ class ThemeAnimator {
                                 std::string_view icon) const;
   [[nodiscard]] std::vector<DecorationMotion> Decorations(
       const Playback& playback) const;
-  [[nodiscard]] static TrackValue Value(
-      const Playback& playback, const umbra::theme::ResolvedTrack& track);
+  [[nodiscard]] TrackValue Value(
+      const Playback& playback, const umbra::theme::ResolvedTrack& track) const;
+  [[nodiscard]] TrackValue Shown(TrackValue value) const;
   [[nodiscard]] ShapeEdit Edit(const Playback& playback,
                                const umbra::theme::ResolvedTrack& track,
                                const TrackValue& value,
