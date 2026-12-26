@@ -321,7 +321,7 @@ EMSCRIPTEN_KEEPALIVE void lux_web_mse_element(
     uintptr_t core, double epoch, double observed_at, double current_time,
     int ready_state, int advancing, int seeking, int ended, double total_frames,
     double dropped_frames, double corrupted_frames, int display_width,
-    int display_height, int video_height) {
+    int display_height, int video_height, int seek_pending) {
   Driver* driver = DriverFor(core);
   const auto position = FromSeconds(current_time);
   if (driver == nullptr || driver->client() == nullptr ||
@@ -336,6 +336,7 @@ EMSCRIPTEN_KEEPALIVE void lux_web_mse_element(
        .ready_state = static_cast<ElementReadyState>(ready_state),
        .advancing = advancing != 0,
        .seeking = seeking != 0,
+       .seek_pending = seek_pending != 0,
        .ended = ended != 0,
        .total_video_frames = static_cast<uint64_t>(total_frames),
        .dropped_video_frames = static_cast<uint64_t>(dropped_frames),

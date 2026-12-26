@@ -718,6 +718,7 @@ test("element events produce snapshots with the frame counters and clock", () =>
     readyState: 4,
     advancing: true,
     seeking: false,
+    seekPending: false,
     ended: false,
     totalVideoFrames: 10,
     droppedVideoFrames: 1,
@@ -1263,6 +1264,8 @@ test("a managed source without its own buffer class falls back to SourceBuffer",
   assert.equal(environment.controller.supportsChangeType(), true);
 });
 
+const errorEvents = (environment) => environment.events.filter(([name]) => name === "error");
+
 const startPositionElement = (environment) => {
   const element = environment.element;
   const assignments = [];
@@ -1309,16 +1312,102 @@ test("a start position the element drops after loading metadata is assigned agai
   assert.deepEqual(assignments, [50, 50]);
 });
 
-test("a start position the element never takes is retried a bounded number of times", async () => {
+test("a start position the element never takes fails the element after a bounded number of retries", async () => {
   const environment = makeEnvironment({ managed: true, standard: false });
   opened(environment);
   const { assignments, fire } = startPositionElement(environment);
   environment.controller.reset(2, 50);
   await tick();
-  for (let attempt = 0; attempt < 8; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     fire("seeked", { readyState: 1, seeking: false, position: 0 });
   }
+  await tick();
   assert.deepEqual(assignments, [50, 50, 50, 50, 50]);
+  assert.deepEqual(errorEvents(environment), []);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    fire("seeked", { seeking: false, position: 0 });
+  }
+  await tick();
+  assert.deepEqual(assignments, [50, 50, 50, 50, 50]);
+  assert.deepEqual(errorEvents(environment),
+    [["error", ElementErrorKind.sourceClosed, "the media element did not take the seek position"]]);
+  assert.equal(elementEvents(environment).at(-1).seekPending, true);
+});
+
+test("a position dropped at loadedmetadata is assigned again without a seeked event", async () => {
+  const environment = makeEnvironment({ managed: true, standard: false });
+  opened(environment);
+  const { assignments, fire } = startPositionElement(environment);
+  environment.controller.reset(2, 50);
+  await tick();
+  fire("loadedmetadata", { readyState: 1, seeking: false, position: 0 });
+  assert.deepEqual(assignments, [50, 50]);
+});
+
+test("the snapshot timer assigns a dropped position again when no event follows", async () => {
+  const environment = makeEnvironment({ managed: true, standard: false });
+  opened(environment);
+  const { assignments } = startPositionElement(environment);
+  environment.controller.reset(2, 50);
+  await tick();
+  environment.element.readyState = 1;
+  environment.element.currentTime = 0;
+  environment.element.seeking = false;
+  assignments.length = 0;
+  environment.intervals.at(-1).callback();
+  assert.deepEqual(assignments, [50]);
+});
+
+test("a backward seek stays pending while the element falls back to where it was", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 100;
+  source.buffers[0].ranges = [[60, 72]];
+  source.buffers[1].ranges = [[60, 71]];
+  const assignments = seekingElement(environment);
+  environment.element.readyState = 4;
+  await tick();
+  environment.controller.reset(2, 50);
+  await tick();
+  await settleAll(source);
+  assert.equal(elementEvents(environment).at(-1).seekPending, true);
+  assignments.advance(69);
+  environment.element.seeking = false;
+  environment.element.dispatchEvent(new Event("seeked"));
+  const fallback = elementEvents(environment).at(-1);
+  assert.deepEqual([fallback.currentTime, fallback.seekPending], [69, true]);
+  assert.deepEqual(assignments, [50, 50]);
+  environment.element.seeking = false;
+  environment.element.dispatchEvent(new Event("seeked"));
+  assert.equal(elementEvents(environment).at(-1).seekPending, false);
+  assignments.advance(55);
+  environment.element.dispatchEvent(new Event("timeupdate"));
+  const played = elementEvents(environment).at(-1);
+  assert.deepEqual([played.currentTime, played.seekPending], [55, false]);
+  assert.deepEqual(assignments, [50, 50]);
+});
+
+test("a seek beyond the end completes when the element ends there", async () => {
+  const environment = makeEnvironment();
+  const source = opened(environment);
+  source.durationValue = 40;
+  const element = environment.element;
+  Object.assign(element, { readyState: 4, duration: 40 });
+  let position = 10;
+  Object.defineProperty(element, "currentTime", {
+    get: () => position,
+    set: (value) => {
+      position = Math.min(value, 40);
+    },
+  });
+  environment.controller.reset(2, 42);
+  await tick();
+  await settleAll(source);
+  element.dispatchEvent(new Event("timeupdate"));
+  assert.equal(elementEvents(environment).at(-1).seekPending, true);
+  element.ended = true;
+  element.dispatchEvent(new Event("ended"));
+  assert.equal(elementEvents(environment).at(-1).seekPending, false);
 });
 
 const seekingElement = (environment, {

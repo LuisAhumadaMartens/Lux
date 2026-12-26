@@ -90,10 +90,14 @@ One `MediaSourceController` serves one engine player.
 - **Reset.** A seek or flush aborts an updating buffer, disposes the queue, creates a new one, and queues a removal of
   the whole buffer. It sets the element time when every removal has settled, and not before, because a browser that
   seeks into media that is still buffered completes the seek against it and then loses that media to the removal.
-  Completions of the old epoch are dropped, and so is the element time of a reset that a newer one replaced. A
-  position set after the removals stays pending until the element has metadata, is not seeking and stands within half
-  a second of it. Until then a `seeked` event or a settled operation assigns it again, at most four times. iPhone
-  Safari needs this: it reports a position set before metadata as its own, then starts from zero.
+  Completions of the old epoch are dropped, and so is the element time of a reset that a newer one replaced.
+- **Seek completion.** The controller alone decides that a seek has completed. A position assigned by a reset stays
+  pending until the element has metadata, is not seeking and stands within half a second of it, or has ended at the end
+  of media short of it. Every snapshot says whether a seek is pending, and the MSE player follows that. While pending,
+  an element event, the snapshot timer or a settled operation assigns the position again if the element is not
+  seeking and stands elsewhere, at most four times. A further refusal is an element error, which makes the engine
+  rebuild the player. iPhone Safari needs the retry: it reports a position set before metadata as its own, then starts
+  from zero.
 - **Duration.** A timeline is applied while every queue is idle, after removing any media beyond a shorter duration.
   Some browsers, Chrome 133 on Android among them, still start an asynchronous removal when the duration shortens,
   including from unknown to a finite value. That update is not one the queue began, so each queue waits for it before it
