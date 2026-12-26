@@ -31,6 +31,7 @@
 #include "lux/desktop_ui/text_shaper.h"
 #include "scenarios.h"
 #include "umbra/base/json.h"
+#include "umbra/player/text_track.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contexts.h"
 #include "umbra/theme/contract.h"
@@ -296,6 +297,50 @@ class ThemeAuditTest : public ::testing::Test {
     }
   }
 
+  std::vector<Rect> Boxes(const Layout& layout,
+                          const std::vector<umbra::player::TextCue>& cues) {
+    FrameInput input;
+    input.view_model = snapshot_.get();
+    input.layout = &layout;
+    input.style = &style_;
+    input.shaper = shaper_.get();
+    input.catalogue = &catalogue_;
+    input.chrome_alpha = 1.0F;
+    input.viewport = layout.viewport;
+    input.captions = &cues;
+    input.media_time_us = 500000;
+    std::vector<Rect> boxes;
+    const DrawList painted = Compose(input);
+    for (const DrawCommand& command : painted.Commands()) {
+      if (const auto* box = std::get_if<RoundedRectCommand>(&command)) {
+        boxes.push_back(box->rect);
+      }
+    }
+    return boxes;
+  }
+
+  void ExpectCaptionClearOfControls(Size window, const std::string& text) {
+    const Layout layout = Place(window);
+    umbra::player::TextCue cue;
+    cue.start_time = 0;
+    cue.end_time = 1;
+    umbra::player::StyledTextRun run;
+    run.text = text;
+    cue.runs.push_back(std::move(run));
+    std::vector<Rect> added = Boxes(layout, {cue});
+    for (const Rect& box : Boxes(layout, {})) {
+      const auto match = std::ranges::find(added, box);
+      if (match != added.end()) {
+        added.erase(match);
+      }
+    }
+    ASSERT_EQ(added.size(), 1U);
+    for (const ControlLayout& control : layout.controls) {
+      SCOPED_TRACE(static_cast<int>(control.id));
+      EXPECT_TRUE(added.front().Intersected(control.hit).Empty());
+    }
+  }
+
   void ExpectNames(Size window) {
     const Layout layout = Place(window);
     const AccessibilityTree tree = Tree(layout);
@@ -428,6 +473,20 @@ TEST_F(ThemeAuditTest, TabReachesEveryControlAndEachOneIsAFullSizeTarget) {
       Enter(state, locale);
       ExpectTraversalReachesEveryControl();
       ExpectFullSizeTargets(window);
+    }
+  }
+}
+
+TEST_F(ThemeAuditTest, ACaptionNeverCoversAControlWhileTheControlsShow) {
+  for (const Audited& audited : DesktopLayouts()) {
+    Open(audited);
+    for (const State& state : kStates) {
+      for (const Size window : kWindows) {
+        SCOPED_TRACE(Where(audited, state, window, Locale::kEnglish));
+        Enter(state, Locale::kEnglish);
+        ExpectCaptionClearOfControls(window,
+                                     "Captions stay on over the picture");
+      }
     }
   }
 }

@@ -894,6 +894,26 @@ TEST(AnimationTest, ReducedMotionTurnsFadesAndSpinnersOff) {
   EXPECT_FLOAT_EQ(SpinnerPhase(123456, style.spinner_period_us), 0.0F);
 }
 
+TEST(StyleTest, TakingMediaColoursKeepsTheSelectedGeometryAndMotion) {
+  Style selected = testing::ThemeStyle();
+  selected.medium += 1;
+  selected.radius_large += 1;
+  selected.font_body += 1;
+  selected.fade_us += 1;
+  Style media = testing::ThemeStyle();
+  media.text_primary = Rgba(0.25F, 0.5F, 0.75F, 1.0F);
+  media.hover.foreground = media.text_primary;
+
+  const Style style = WithColoursOf(selected, media);
+
+  EXPECT_EQ(style.medium, selected.medium);
+  EXPECT_EQ(style.radius_large, selected.radius_large);
+  EXPECT_EQ(style.font_body, selected.font_body);
+  EXPECT_EQ(style.fade_us, selected.fade_us);
+  EXPECT_EQ(style.text_primary.blue, 0.75F);
+  EXPECT_EQ(style.hover.foreground.blue, 0.75F);
+}
+
 TEST(MotionTest, TheSettingDecidesUnlessItFollowsThePlatform) {
   using umbra::settings::UiMotionReduce;
   EXPECT_TRUE(ReducesMotion(UiMotionReduce::kAlways, false));
@@ -3463,6 +3483,73 @@ TEST_F(CaptionControlsTest, PositionOffsetCannotPushCaptionsIntoTheControls) {
   EXPECT_GT(OnlyBox(cues, 1, options, preferences).Bottom(), layout_.band.y);
 }
 
+TEST_F(CaptionControlsTest, VisibleControlsKeepCaptionsOffTheCentreControls) {
+  theme_layout_ = testing::ExampleLayout("harbour", "hybrid");
+  const std::vector cues = {BottomCue("A")};
+  const Rect hidden = OnlyBox(cues, 0);
+  const Rect shown = OnlyBox(cues, 1);
+  ASSERT_EQ(layout_.centre_controls.size(), 1U);
+  const Rect play = layout_.centre_controls.front();
+  const Rect above_band{hidden.x, layout_.band.y - hidden.height, hidden.width,
+                        hidden.height};
+  ASSERT_FALSE(above_band.Intersected(play).Empty());
+  EXPECT_TRUE(shown.Intersected(play).Empty());
+  EXPECT_LE(shown.Bottom(), play.y + 0.001F);
+  EXPECT_EQ(OnlyBox(cues, 0), hidden);
+
+  CaptionLayoutOptions options;
+  options.avoid_controls = false;
+  EXPECT_EQ(OnlyBox(cues, 1, options), hidden);
+}
+
+TEST_F(CaptionControlsTest,
+       PositionOffsetCannotPushCaptionsOverCentreControls) {
+  theme_layout_ = testing::ExampleLayout("harbour", "hybrid");
+  penumbra::CaptionPreferences preferences;
+  preferences.position_offset_percent = 50;
+  const std::vector cues = {BottomCue("A")};
+  const Rect shown = OnlyBox(cues, 1, {}, preferences);
+  ASSERT_EQ(layout_.centre_controls.size(), 1U);
+  EXPECT_TRUE(shown.Intersected(layout_.centre_controls.front()).Empty());
+
+  preferences.position_offset_percent = -10;
+  EXPECT_LT(OnlyBox(cues, 1, {}, preferences).y, shown.y);
+}
+
+TEST_F(CaptionControlsTest, VisibleControlsMoveImageCuesOffTheCentreControls) {
+  theme_layout_ = testing::ExampleLayout("harbour", "hybrid");
+  const auto image_at = [&](double region_y, double region_height,
+                            float alpha) {
+    const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps =
+        {TestBitmap(160, 24, true, 25, region_y, 50, region_height)};
+    const auto images =
+        ImagesOf(RunBitmaps(bitmaps, 500000, kViewport, Rect{}, alpha, {}, {}));
+    EXPECT_EQ(images.size(), 1U);
+    return images.empty() ? Rect{} : images.front().rect;
+  };
+
+  const Rect high = image_at(40, 10, 0);
+  const Rect high_shown = image_at(40, 10, 1);
+  ASSERT_EQ(layout_.centre_controls.size(), 1U);
+  const Rect play = layout_.centre_controls.front();
+  ASSERT_FALSE(high.Intersected(play).Empty());
+  EXPECT_FLOAT_EQ(high_shown.Bottom(), play.y);
+  EXPECT_FLOAT_EQ(high_shown.x, high.x);
+
+  const Rect thin = image_at(55, 3, 0);
+  const Rect thin_shown = image_at(55, 3, 1);
+  ASSERT_FALSE(thin.Intersected(play).Empty());
+  EXPECT_FLOAT_EQ(thin_shown.y, play.Bottom());
+  EXPECT_LE(thin_shown.Bottom(), layout_.band.y);
+
+  const Rect tall = image_at(52, 10, 0);
+  const Rect tall_shown = image_at(52, 10, 1);
+  ASSERT_GT(play.Bottom() + tall.height, layout_.band.y);
+  EXPECT_FLOAT_EQ(tall_shown.Bottom(), play.y);
+
+  EXPECT_EQ(image_at(10, 10, 1), image_at(10, 10, 0));
+}
+
 TEST_F(CaptionControlsTest, PositionedCaptionsAvoidTheBandInsideTheVideoRect) {
   const auto parsed = umbra::player::AssParser::Parse(
       "[Script Info]\nPlayResX: 480\nPlayResY: 270\n"
@@ -4174,6 +4261,38 @@ TEST_F(LayoutTest, TheHybridLayoutSpreadsControlsOverFourRegions) {
   EXPECT_GT(settings->hit.x, 240.0F);
   EXPECT_GT(mute->hit.y, play->hit.Bottom());
   EXPECT_LE(mute->hit.Bottom(), seek->hit.y);
+}
+
+TEST_F(LayoutTest, AShortWindowMovesTheCentreControlsIntoTheBottomRow) {
+  theme_layout_ = testing::ExampleLayout("harbour", "hybrid");
+  const Layout layout = Compute(WithSettings, Size{480, 200});
+  const ControlLayout* play = layout.Find(umbra::ui::ControlId::kPlayPause);
+  const ControlLayout* mute = layout.Find(umbra::ui::ControlId::kMute);
+  const ControlLayout* settings = layout.Find(umbra::ui::ControlId::kSettings);
+  ASSERT_NE(play, nullptr);
+  ASSERT_NE(mute, nullptr);
+  ASSERT_NE(settings, nullptr);
+  EXPECT_FLOAT_EQ(play->hit.y, mute->hit.y);
+  EXPECT_FLOAT_EQ(play->hit.x, style_.medium);
+  EXPECT_LT(settings->hit.Bottom(), play->hit.y);
+  EXPECT_TRUE(layout.InBand(play->hit.Centre()));
+  EXPECT_TRUE(layout.centre_controls.empty());
+  for (const ControlLayout& left : layout.controls) {
+    for (const ControlLayout& right : layout.controls) {
+      if (left.id != right.id) {
+        EXPECT_TRUE(left.hit.Intersected(right.hit).Empty());
+      }
+    }
+  }
+}
+
+TEST_F(LayoutTest, ATallWindowKeepsTheCentreControlsAndReportsThem) {
+  theme_layout_ = testing::ExampleLayout("harbour", "hybrid");
+  const Layout layout = Compute(WithSettings, Size{480, 270});
+  const ControlLayout* play = layout.Find(umbra::ui::ControlId::kPlayPause);
+  ASSERT_NE(play, nullptr);
+  ASSERT_EQ(layout.centre_controls.size(), 1U);
+  EXPECT_EQ(layout.centre_controls.front(), play->hit);
 }
 
 void SkippableAdInPod(umbra::ui::Harness& harness) {

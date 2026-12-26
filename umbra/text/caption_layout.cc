@@ -198,10 +198,16 @@ InitialPlacement InitialRect(const CaptionCueLayout& cue,
   return {.rect = rect, .box = rect, .requested = rect};
 }
 
+bool CoversAny(const CaptionRect& box, std::span<const CaptionRect> areas) {
+  return std::ranges::any_of(
+      areas, [&](const CaptionRect& area) { return Intersects(box, area); });
+}
+
 struct OverlapSearch {
   int region_id;
   std::span<const PositionedCaption> placed;
   std::span<const CaptionCueLayout> cues;
+  std::span<const CaptionRect> keep_clear;
   bool vertical;
   float low;
   float high;
@@ -218,6 +224,9 @@ struct OverlapSearch {
 
   [[nodiscard]] bool Collides(const CaptionRect& candidate) const {
     const CaptionRect box = BoxAt(candidate);
+    if (CoversAny(box, keep_clear)) {
+      return true;
+    }
     return std::ranges::any_of(placed, [&](const PositionedCaption& item) {
       const CaptionCueLayout& other = cues[item.cue_index];
       return (region_id == 0 || other.region_id == 0 ||
@@ -286,13 +295,17 @@ std::optional<CaptionRect> NearestClearPosition(
     const CaptionRect& requested, std::span<const PositionedCaption> placed) {
   std::vector<float> xs = {requested.x};
   std::vector<float> ys = {requested.y};
+  const auto add_edges = [&](const CaptionRect& other) {
+    AddCandidates(xs, bounds.x, bounds.x + bounds.width, box.width, other.x,
+                  other.width);
+    AddCandidates(ys, bounds.y, bounds.y + bounds.height, box.height, other.y,
+                  other.height);
+  };
   for (const PositionedCaption& item : placed) {
-    AddCandidates(xs, bounds.x, bounds.x + bounds.width, box.width, item.box.x,
-                  item.box.width);
-    AddCandidates(ys, bounds.y, bounds.y + bounds.height, box.height,
-                  item.box.y, item.box.height);
+    add_edges(item.box);
   }
-  if (placed.empty()) {
+  std::ranges::for_each(search.keep_clear, add_edges);
+  if (placed.empty() && search.keep_clear.empty()) {
     return std::nullopt;
   }
   std::optional<CaptionRect> best;
@@ -325,7 +338,8 @@ std::optional<CaptionRect> AvoidOverlaps(
     const InitialPlacement& initial, const CaptionCueLayout& cue,
     const CaptionRect& safe, std::optional<float> controls_top,
     const std::vector<PositionedCaption>& placed,
-    std::span<const CaptionCueLayout> cues) {
+    std::span<const CaptionCueLayout> cues,
+    std::span<const CaptionRect> keep_clear) {
   const CaptionRect rect = initial.rect;
   if (cue.fixed_position || cue.grid_positioned || cue.width <= 0 ||
       cue.height <= 0) {
@@ -348,6 +362,7 @@ std::optional<CaptionRect> AvoidOverlaps(
       .region_id = cue.region_id,
       .placed = placed,
       .cues = cues,
+      .keep_clear = keep_clear,
       .vertical = vertical,
       .low = low,
       .high = high,
@@ -385,6 +400,27 @@ std::optional<CaptionRect> AvoidOverlaps(
     return std::nullopt;
   }
   return rect;
+}
+
+std::optional<CaptionRect> Position(
+    const InitialPlacement& initial, const CaptionCueLayout& cue,
+    const CaptionRect& safe, std::optional<float> controls_top,
+    const std::vector<PositionedCaption>& placed,
+    std::span<const CaptionCueLayout> cues,
+    std::span<const CaptionRect> keep_clear) {
+  if (!keep_clear.empty()) {
+    const auto clear = AvoidOverlaps(initial, cue, safe, controls_top, placed,
+                                     cues, keep_clear);
+    if (clear.has_value() &&
+        !CoversAny({.x = initial.box.x + (clear->x - initial.rect.x),
+                    .y = initial.box.y + (clear->y - initial.rect.y),
+                    .width = initial.box.width,
+                    .height = initial.box.height},
+                   keep_clear)) {
+      return clear;
+    }
+  }
+  return AvoidOverlaps(initial, cue, safe, controls_top, placed, cues, {});
 }
 
 std::optional<float> ControlsTop(const CaptionLayoutInput& input) {
@@ -435,22 +471,20 @@ std::vector<InitialPlacement> InitialRects(const CaptionLayoutInput& input,
   return placements;
 }
 
-}
-
-std::vector<PositionedCaption> LayoutCaptions(const CaptionLayoutInput& input) {
+std::vector<PositionedCaption> PlaceCues(
+    const CaptionLayoutInput& input, const CaptionRect& safe,
+    std::optional<float> controls_top,
+    const std::vector<InitialPlacement>& initial,
+    std::span<const CaptionRect> keep_clear) {
   std::vector<PositionedCaption> result;
   result.reserve(input.cues.size());
-  const CaptionRect safe = SafeRect(input);
-  const std::optional<float> controls_top = ControlsTop(input);
-  const std::vector<InitialPlacement> initial =
-      InitialRects(input, safe, controls_top);
   for (std::size_t index = 0; index < input.cues.size(); ++index) {
     const CaptionCueLayout& cue = input.cues[index];
     if (!FitsSnapGrid(cue, safe)) {
       continue;
     }
-    if (const auto rect = AvoidOverlaps(initial[index], cue, safe, controls_top,
-                                        result, input.cues)) {
+    if (const auto rect = Position(initial[index], cue, safe, controls_top,
+                                   result, input.cues, keep_clear)) {
       const InitialPlacement& origin = initial[index];
       result.push_back({.rect = *rect,
                         .box = {.x = origin.box.x + (rect->x - origin.rect.x),
@@ -458,6 +492,25 @@ std::vector<PositionedCaption> LayoutCaptions(const CaptionLayoutInput& input) {
                                 .width = origin.box.width,
                                 .height = origin.box.height},
                         .cue_index = index});
+    }
+  }
+  return result;
+}
+
+}
+
+std::vector<PositionedCaption> LayoutCaptions(const CaptionLayoutInput& input) {
+  const CaptionRect safe = SafeRect(input);
+  const std::optional<float> controls_top = ControlsTop(input);
+  const std::vector<InitialPlacement> initial =
+      InitialRects(input, safe, controls_top);
+  std::vector<PositionedCaption> result =
+      PlaceCues(input, safe, controls_top, initial, input.keep_clear);
+  if (!input.keep_clear.empty() && result.size() < input.cues.size()) {
+    std::vector<PositionedCaption> uncleared =
+        PlaceCues(input, safe, controls_top, initial, {});
+    if (uncleared.size() > result.size()) {
+      return uncleared;
     }
   }
   return result;

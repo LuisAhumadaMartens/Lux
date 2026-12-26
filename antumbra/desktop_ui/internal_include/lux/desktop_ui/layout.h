@@ -77,6 +77,7 @@ struct Layout {
   std::vector<Rect> surfaces;
   std::vector<std::string_view> surface_regions;
   std::vector<Rect> areas;
+  std::vector<Rect> centre_controls;
   std::vector<ControlLayout> controls;
   std::optional<Rect> time_box;
   std::optional<Rect> secondary_time_box;

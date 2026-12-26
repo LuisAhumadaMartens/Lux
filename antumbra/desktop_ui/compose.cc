@@ -983,9 +983,13 @@ void PaintCaptionText(DrawList* list, const CaptionItem& item,
   }
 }
 
+bool AvoidsControls(const FrameInput& input) {
+  return input.caption_layout.avoid_controls && input.layout != nullptr &&
+         input.chrome_alpha > 0;
+}
+
 float ControlsInset(const FrameInput& input, const Rect& area) {
-  if (!input.caption_layout.avoid_controls || input.layout == nullptr ||
-      !(input.chrome_alpha > 0) || input.layout->band.Empty()) {
+  if (!AvoidsControls(input) || input.layout->band.Empty()) {
     return 0;
   }
   const float overlap =
@@ -1026,6 +1030,16 @@ std::vector<PlacedBox> PlaceBoxes(
   if (inset > 0) {
     layout_input.controls_top = area.height - inset;
   }
+  std::vector<umbra::text::CaptionRect> keep_clear;
+  if (avoid_controls && AvoidsControls(input)) {
+    for (const Rect& control : input.layout->centre_controls) {
+      keep_clear.push_back({.x = control.x - area.x,
+                            .y = control.y - area.y,
+                            .width = control.width,
+                            .height = control.height});
+    }
+  }
+  layout_input.keep_clear = keep_clear;
   layout_input.cues = layouts;
   std::vector<PlacedBox> boxes;
   for (const umbra::text::PositionedCaption& positioned :
@@ -1047,6 +1061,28 @@ void PlaceCaptions(std::vector<CaptionItem>& items, const Rect& area,
     items[placed.item].box = placed.box;
     items[placed.item].placed = true;
   }
+}
+
+float StopShortOfCentreControls(const FrameInput& input,
+                                const std::vector<const CaptionItem*>& to_paint,
+                                float delta) {
+  if (!AvoidsControls(input)) {
+    return delta;
+  }
+  for (const Rect& control : input.layout->centre_controls) {
+    for (const CaptionItem* item : to_paint) {
+      const Rect& box = item->box;
+      if (box.x >= control.Right() || control.x >= box.Right()) {
+        continue;
+      }
+      if (box.y >= control.Bottom()) {
+        delta = std::max(delta, control.Bottom() - box.y);
+      } else if (box.Bottom() <= control.y) {
+        delta = std::min(delta, control.y - box.Bottom());
+      }
+    }
+  }
+  return delta;
 }
 
 float CaptionOffsetDelta(const FrameInput& input,
@@ -1348,7 +1384,8 @@ void PaintCaptions(DrawList* list, const FrameInput& input,
       to_paint.push_back(&item);
     }
   }
-  const float delta = CaptionOffsetDelta(input, to_paint);
+  const float delta = StopShortOfCentreControls(
+      input, to_paint, CaptionOffsetDelta(input, to_paint));
   for (CaptionItem& item : items) {
     item.box.y += delta;
     if (item.clip.has_value()) {
@@ -1428,6 +1465,36 @@ Rect KeepInside(Rect rect, const Rect& safe, float bottom_limit) {
   return rect;
 }
 
+Rect ClearOfCentreControls(const FrameInput& input, Rect placed, float low,
+                           float high) {
+  if (!AvoidsControls(input)) {
+    return placed;
+  }
+  float top = std::numeric_limits<float>::infinity();
+  float bottom = -std::numeric_limits<float>::infinity();
+  bool covered = false;
+  for (const Rect& control : input.layout->centre_controls) {
+    if (placed.x >= control.Right() || control.x >= placed.Right()) {
+      continue;
+    }
+    top = std::min(top, control.y);
+    bottom = std::max(bottom, control.Bottom());
+    covered = covered || !placed.Intersected(control).Empty();
+  }
+  if (!covered) {
+    return placed;
+  }
+  const float above = top - placed.height;
+  const bool fits_above = above >= low;
+  const bool fits_below = bottom + placed.height <= high;
+  if (fits_above && (!fits_below || placed.y - above <= bottom - placed.y)) {
+    placed.y = above;
+  } else if (fits_below) {
+    placed.y = bottom;
+  }
+  return placed;
+}
+
 void PaintBitmapCaptions(DrawList* list, const FrameInput& input) {
   if (!input.caption_preferences.enabled.value_or(true) ||
       input.caption_bitmaps == nullptr || input.caption_bitmaps->empty()) {
@@ -1455,7 +1522,10 @@ void PaintBitmapCaptions(DrawList* list, const FrameInput& input) {
     }
     const Rect placed = BitmapRegionOf(*cue, area, safe, density);
     if (!placed.Empty()) {
-      placements.emplace_back(KeepInside(placed, safe, bottom_limit), cue);
+      placements.emplace_back(
+          ClearOfCentreControls(input, KeepInside(placed, safe, bottom_limit),
+                                safe.y, std::min(safe.Bottom(), bottom_limit)),
+          cue);
     }
   }
   if (placements.empty()) {
@@ -1491,6 +1561,8 @@ class Painter {
   explicit Painter(const FrameInput& input)
       : input_(input),
         style_(*input.style),
+        panel_style_(input.panel_style == nullptr ? *input.style
+                                                  : *input.panel_style),
         view_model_(input.view_model),
         layout_(input.layout),
         list_(input.caption_fonts == nullptr
@@ -1519,7 +1591,7 @@ class Painter {
         list_.PopClip();
       }
       if (layout_->menu.has_value()) {
-        PaintMenu(list_, *layout_->menu, style_, input_.interaction,
+        PaintMenu(list_, *layout_->menu, panel_style_, input_.interaction,
                   input_.chrome_alpha);
       }
     } else {
@@ -1997,25 +2069,28 @@ class Painter {
   }
 
   void PaintErrorPanel(const ErrorLayout& error) {
-    list_.FillAndStrokeRoundedRect(error.panel, style_.radius_large,
-                                   style_.elevated, 1, style_.border);
+    list_.FillAndStrokeRoundedRect(error.panel, panel_style_.radius_large,
+                                   panel_style_.elevated, 1,
+                                   panel_style_.border);
     list_.PushClip(error.panel);
-    PaintIcon(error.icon, IconId::kError, style_.text_primary, 1,
+    PaintIcon(error.icon, IconId::kError, panel_style_.text_primary, 1,
               input_.animator == nullptr
                   ? std::nullopt
                   : input_.animator->Error(input_.now_us));
     for (const TextBlock& line : error.title) {
-      PaintText(line.shaped, line.origin, line.font_size, style_.text_primary);
+      PaintText(line.shaped, line.origin, line.font_size,
+                panel_style_.text_primary);
     }
     for (const TextBlock& line : error.message) {
       PaintText(line.shaped, line.origin, line.font_size,
-                style_.text_secondary);
+                panel_style_.text_secondary);
     }
     list_.PopClip();
   }
 
   FrameInput input_;
   Style style_;
+  Style panel_style_;
   const umbra::ui::ViewModel* view_model_;
   const Layout* layout_;
   DrawList list_;
