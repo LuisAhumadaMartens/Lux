@@ -46,8 +46,9 @@ TEST(ProbeReportTest, RejectsMalformedDecoderLines) {
        {"name\tvideo/avc\t1\t0\t", "\tvideo/avc\t1\t0\t\t", "name\t\t1\t0\t\t",
         "name\tvideo/avc\tx\t0\t\t", "name\tvideo/avc\t1\tx\t\t",
         "name\tvideo/avc\t1\t0\t1\t", "name\tvideo/avc\t1\t0\t1:x\t",
-        "name\taudio/opus\t1\t2\t\t48000",
-        "name\taudio/opus\t1\t2\t\t8000:x"}) {
+        "name\taudio/opus\t1\t2\t\t48000", "name\taudio/opus\t1\t2\t\t8000:x",
+        "name\taudio/opus\t1\t2\t\t0:8000",
+        "name\taudio/opus\t1\t2\t\t48000:8000"}) {
     EXPECT_EQ(ParseDecoderReport(report).status().code(),
               absl::StatusCode::kDataLoss)
         << report;

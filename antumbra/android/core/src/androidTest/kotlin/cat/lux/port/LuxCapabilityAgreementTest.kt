@@ -232,6 +232,13 @@ class LuxCapabilityAgreementTest {
     private fun align(value: Int, alignment: Int): Int =
         if (alignment <= 1) value else (value + alignment - 1) / alignment * alignment
 
+    private fun isHardwareAccelerated(info: MediaCodecInfo): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            info.isHardwareAccelerated
+        } else {
+            !isSoftwareDecoder(info)
+        }
+
     private fun decodes(info: MediaCodecInfo, codec: VideoCodec, width: Int, height: Int): Boolean {
         val capabilities = info.getCapabilitiesForType(codec.mime)
         val video = capabilities.videoCapabilities
@@ -263,7 +270,7 @@ class LuxCapabilityAgreementTest {
         val alignedHeight = align(height, video.heightAlignment)
         val samples =
             width.toDouble() * height * (if (frameRate > 0) frameRate else ASSUMED_FRAME_RATE)
-        if (isSoftwareDecoder(info) && samples > SOFTWARE_SMOOTH_SAMPLES_PER_SECOND) {
+        if (!isHardwareAccelerated(info) && samples > SOFTWARE_SMOOTH_SAMPLES_PER_SECOND) {
             return false
         }
         if (frameRate == 0) {
@@ -304,7 +311,7 @@ class LuxCapabilityAgreementTest {
         val best = smooth.ifEmpty { able }
         return SUPPORTED or
             (if (smooth.isEmpty()) 0 else SMOOTH) or
-            (if (best.any { !isSoftwareDecoder(it) }) POWER_EFFICIENT else 0)
+            (if (best.any(::isHardwareAccelerated)) POWER_EFFICIENT else 0)
     }
 
     private fun platformAudioAnswer(codec: AudioCodec, channels: Int, sampleRate: Int): Int {

@@ -82,7 +82,8 @@ absl::StatusOr<std::vector<DecoderDescription>> ParseDecoderReport(
       const std::vector<std::string_view> parts = absl::StrSplit(pair, ':');
       SampleRateRange range;
       if (parts.size() != 2 || !absl::SimpleAtoi(parts[0], &range.minimum_hz) ||
-          !absl::SimpleAtoi(parts[1], &range.maximum_hz)) {
+          !absl::SimpleAtoi(parts[1], &range.maximum_hz) ||
+          range.minimum_hz <= 0 || range.maximum_hz < range.minimum_hz) {
         return Malformed("sample rate range");
       }
       decoder.sample_rates.push_back(range);

@@ -2,7 +2,7 @@
 
 #include <array>
 #include <atomic>
-#include <cstdint>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <utility>
@@ -28,7 +28,7 @@ struct Session {
 };
 
 std::string ToString(JNIEnv* env, jbyteArray bytes) {
-  std::string text(static_cast<size_t>(env->GetArrayLength(bytes)), '\0');
+  std::string text(static_cast<std::size_t>(env->GetArrayLength(bytes)), '\0');
   env->GetByteArrayRegion(bytes, 0, static_cast<jsize>(text.size()),
                           reinterpret_cast<jbyte*>(text.data()));
   return text;
@@ -54,9 +54,9 @@ jlong Create(JNIEnv* env, jobject, jobject probe, jboolean allow_software) {
   return reinterpret_cast<jlong>(session.release());
 }
 
-jint Query(JNIEnv* env, jobject, jlong handle, jbyteArray codec_string,
-           jint width, jint height, jint frame_rate, jint channels,
-           jint sample_rate, jbyteArray hdr_format) {
+jint Query(JNIEnv* env, [[maybe_unused]] jobject receiver, jlong handle,
+           jbyteArray codec_string, jint width, jint height, jint frame_rate,
+           jint channels, jint sample_rate, jbyteArray hdr_format) {
   penumbra::CapabilityRequest request;
   request.stream.codec_string = ToString(env, codec_string);
   request.hdr_format = ToString(env, hdr_format);
@@ -86,7 +86,7 @@ jint Changes(JNIEnv*, jobject, jlong handle) {
   return FromHandle(handle)->changes.load();
 }
 
-jintArray Output(JNIEnv* env, jobject, jlong handle) {
+jintArray Output(JNIEnv* env, [[maybe_unused]] jobject receiver, jlong handle) {
   const auto output = FromHandle(handle)->provider->QueryOutput();
   if (!output.ok()) {
     return env->NewIntArray(0);
@@ -104,6 +104,9 @@ jintArray Output(JNIEnv* env, jobject, jlong handle) {
   values.insert(values.end(), output->audio.encodings.begin(),
                 output->audio.encodings.end());
   jintArray array = env->NewIntArray(static_cast<jsize>(values.size()));
+  if (array == nullptr) {
+    return nullptr;
+  }
   env->SetIntArrayRegion(array, 0, static_cast<jsize>(values.size()),
                          values.data());
   return array;

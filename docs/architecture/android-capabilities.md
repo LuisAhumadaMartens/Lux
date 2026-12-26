@@ -21,7 +21,7 @@ A decoder matches a stream when all of the following hold:
 - it lists the stream's profile at the stream's level or higher, when the codec string carries them: AVC constraint
   flags pick the constrained profiles, a high-tier HEVC stream needs a high-tier decoder and AAC compares the audio
   object type;
-- `VideoCapabilities` accepts the size, after rounding up to the decoder's alignment;
+- for video, `VideoCapabilities` accepts the size after rounding up to the decoder's alignment;
 - for audio, the channel count is within the decoder's limit and the sample rate, when the stream gives one, falls in
   a range that `AudioCapabilities` lists;
 - it does not require secure or tunnelled playback;
