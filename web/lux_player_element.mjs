@@ -559,7 +559,7 @@ ${GLASS_STYLE}
   flex: none;
 }
 .error-icon {
-  flex: none;
+  justify-self: center;
 }
 .root[data-ad] .region:is([data-region="top"], [data-region="centre"]) {
   display: none;

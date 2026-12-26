@@ -684,7 +684,7 @@ async function checkSeekFeedback(switchTheme) {
   });
 }
 
-test("draws the error icon even when its animation is skipped", { skip: skipEngine }, async () => {
+test("centres the error icon even when its animation is skipped", { skip: skipEngine }, async () => {
   await withEdgePlayer({ reducedMotion: "reduce" }, async (tab) => {
     const shown = await tab.evaluate(async () => {
       const { element } = globalThis.fixture;
@@ -694,15 +694,21 @@ test("draws the error icon even when its animation is skipped", { skip: skipEngi
         await new Promise((resolveFrame) => requestAnimationFrame(resolveFrame));
       }
       const during = shadow.querySelectorAll(".error-icon svg").length;
+      const panel = shadow.querySelector(".error");
+      const iconBox = panel.querySelector(".error-icon")?.getBoundingClientRect();
+      const panelBox = panel.getBoundingClientRect();
+      const iconOffset = iconBox === undefined ? null
+        : iconBox.x + iconBox.width / 2 - (panelBox.x + panelBox.width / 2);
       element.removeAttribute("src");
       element.ui.dispatch("SHOW_CONTROLS");
       for (let frame = 0; frame < 30; frame += 1) {
         await new Promise((resolveFrame) => requestAnimationFrame(resolveFrame));
       }
-      return { during, hidden: shadow.querySelector('[part~="error"], .error').hidden,
-        after: shadow.querySelectorAll(".error-icon").length };
+      return { during, iconOffset, hidden: panel.hidden, after: shadow.querySelectorAll(".error-icon").length };
     });
     assert.equal(shown.during, 1);
+    assert.ok(shown.iconOffset !== null && Math.abs(shown.iconOffset) < 1,
+      `error icon is offset by ${shown.iconOffset}px`);
     assert.equal(shown.after, shown.hidden ? 0 : 1);
   });
 });
