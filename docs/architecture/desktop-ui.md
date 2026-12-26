@@ -391,6 +391,9 @@ right phase for a player that was already loading or playing when the window was
   Windows and Linux have no thermal signal that the port reads. Linux has no live memory signal, and firmware without
   an ACPI platform profile reports no power saving there. The desktop port raises no memory pressure events, so the
   player's own pressure level only changes on a port that does.
+  The desktop pressure reader test calls the system reader on Linux and Windows and checks that unavailable signals
+  remain clear. Changes to the reader or its test run this check on both CI platforms. The Windows engine-only build
+  compiles the reader into the test executable so it can exercise the system calls without a Windows playback port.
 - **Tests.** The golden rig drives a `UiDriver` over a fake `UiPlayer` and a fake clock. The window tests use the
   player fixture's mock clock and control runner, so timers are delivered by the runner and a test advances time with
   the task environment.

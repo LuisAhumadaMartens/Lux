@@ -14,6 +14,7 @@ struct PlaybackReport: Codable, Equatable {
     var duration = 0.0
     var audio = ""
     var captions = ""
+    var video = false
     var error = ""
 
     @MainActor
@@ -24,6 +25,7 @@ struct PlaybackReport: Codable, Equatable {
         duration = length.isFinite ? length : 0
         audio = (try? player.audioTracks)?.first(where: \.isEnabled)?.language ?? ""
         captions = (try? player.textTracks)?.first(where: { $0.mode == .showing })?.language ?? ""
+        video = (try? player.videoTracks)?.contains(where: \.isSelected) ?? false
         if let failure = try? player.mediaError() {
             error = "\(failure.code): \(failure.message)"
         }
