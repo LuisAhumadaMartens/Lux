@@ -281,7 +281,7 @@ colour syntax and inheritance, background colours on spans, paragraphs, division
 
 The upstream inputs under `test/umbra/text/imsc` are
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
-from the `backgroundColor`, `br`, `color`, `direction`, `display`, `displayAlign`, `div`, `document`, `extent`, `fontFamily`, `fontSize`, `fontStyle`, `fontWeight`, `misc`,
+from the `aspectRatio`, `backgroundColor`, `br`, `color`, `direction`, `display`, `displayAlign`, `div`, `document`, `extent`, `fontFamily`, `fontSize`, `fontStyle`, `fontWeight`, `misc`,
 `opacity`, `origin`, `p`, `padding`, `region`, `space`, `span`, `structure`, `styling`, `textAlign`, `textDecoration`, `timing`, `tt`,
 `visibility` and `writingMode` directories. The adjacent W3C licence and original notices accompany the fixtures. The vectors whose
 headers carry Apache 2.0 notices keep them. The
@@ -319,4 +319,11 @@ The test identifies each Lux bitmap by its decoded RGBA bytes. The W3C `altText1
 externally supplied PNG and confirms that its alternative text stays out of the cue timeline. Lux's
 `image-overlap` vector checks an embedded PNG and an external PNG in overlapping regions, including the interval
 when both are visible and the boundaries set by the shorter region timing.
-[W3C IMSC1 altText vector](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml/altText)
+The W3C `aspectRatio3`, `aspectRatio4` and `aspectRatio6` vectors, and the IMSC 1.1 `displayAspectRatio003` and
+`displayAspectRatio004` vectors, check images that fill a root container given in pixels, with and without an
+aspect ratio parameter. Their PNGs are under `test/umbra/text/png`, and the two IMSC 1.1 vectors reuse the
+`aspectRatio3` and `aspectRatio4` pictures, which are the same files upstream.
+The upstream sources are the
+[W3C IMSC1 altText vector](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml/altText),
+the [W3C IMSC1 aspectRatio vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml/aspectRatio)
+and the [W3C IMSC 1.1 displayAspectRatio vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1_1/ttml/displayAspectRatio).
