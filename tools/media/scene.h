@@ -16,7 +16,7 @@ class Scene {
  public:
   Scene(int width, int height, int frames_per_second);
 
-  [[nodiscard]] std::size_t samples_per_frame() const;
+  [[nodiscard]] std::size_t SamplesPerFrame() const;
   void Render(std::int64_t frame, unsigned threads,
               std::span<std::uint16_t> rgb) const;
 

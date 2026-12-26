@@ -17,7 +17,7 @@ constexpr int kFps = 120;
 
 std::vector<std::uint16_t> Draw(const Scene& scene, std::int64_t frame,
                                 unsigned threads = 2) {
-  std::vector<std::uint16_t> pixels(scene.samples_per_frame());
+  std::vector<std::uint16_t> pixels(scene.SamplesPerFrame());
   scene.Render(frame, threads, pixels);
   return pixels;
 }

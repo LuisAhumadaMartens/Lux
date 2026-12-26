@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
 #endif
   try {
     const lux::media::Scene scene(options.width, options.height, options.fps);
-    std::vector<std::uint16_t> frame(scene.samples_per_frame());
+    std::vector<std::uint16_t> frame(scene.SamplesPerFrame());
     const unsigned threads = std::max(std::thread::hardware_concurrency(), 1U);
     const std::int64_t frames =
         std::int64_t{options.fps} * std::int64_t{options.seconds};

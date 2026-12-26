@@ -506,14 +506,14 @@ Scene::Scene(int width, int height, int frames_per_second)
   }
 }
 
-std::size_t Scene::samples_per_frame() const {
+std::size_t Scene::SamplesPerFrame() const {
   return static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_) *
          std::size_t{3};
 }
 
 void Scene::Render(std::int64_t frame_index, unsigned threads,
                    std::span<std::uint16_t> rgb) const {
-  if (rgb.size() != samples_per_frame()) {
+  if (rgb.size() != SamplesPerFrame()) {
     throw std::invalid_argument("frame buffer has the wrong size");
   }
   const float pixel = kReferenceHeight / static_cast<float>(height_);
