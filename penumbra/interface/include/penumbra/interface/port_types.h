@@ -116,9 +116,36 @@ struct StreamConfig {
   OutputMode output_mode = OutputMode::kTexture;
 };
 
+enum class SyncMode : uint8_t {
+  kAudio,
+  kDisplayResample,
+};
+
+enum class SyncFallbackReason : uint8_t {
+  kNone,
+  kNoDisplayTiming,
+  kInvalidDisplayTiming,
+  kVariableFrameRate,
+  kNoCadenceWithinLimit,
+};
+
 struct SyncSettings {
   int32_t frame_drop_lateness_percent = 100;
   int32_t audio_offset_ms = 0;
+  SyncMode mode = SyncMode::kAudio;
+  double resample_max_change_percent = 1.0;
+};
+
+struct SyncStatus {
+  SyncMode requested = SyncMode::kAudio;
+  SyncMode active = SyncMode::kAudio;
+  SyncFallbackReason reason = SyncFallbackReason::kNone;
+  double resample_ratio = 1.0;
+  uint32_t cadence_frames = 0;
+  uint32_t cadence_refreshes = 0;
+
+  friend constexpr bool operator==(const SyncStatus&,
+                                   const SyncStatus&) = default;
 };
 
 enum class DisplayRateMatch : uint8_t {
@@ -361,6 +388,7 @@ struct PlaybackSnapshot {
   FrameCounters frames;
   OutputConditions output;
   FrameSampling frame_sampling = FrameSampling::kNone;
+  SyncStatus sync;
 };
 
 }

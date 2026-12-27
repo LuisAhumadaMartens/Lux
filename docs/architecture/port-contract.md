@@ -63,6 +63,17 @@ the write of the first marked sample ([frame sampling](#frame-sampling)). The re
 port built on it, and the conformance kit writes a marked sample to every port with a texture output and expects
 `kNone` from then on.
 
+Version 44 (#2361, ADR-0024) adds `SyncMode`, `SyncFallbackReason`, `SyncSettings::mode`,
+`SyncSettings::resample_max_change_percent`, `SyncStatus`, `PlaybackSnapshot::sync` and, among the reference-player
+components, `DisplayTiming` with `VideoSink::GetDisplayTiming`. Umbra fills the two settings from `playback.sync.mode`
+and `playback.sync.resample_max_change_percent`. A player asked for display resample fits the content frame rate,
+times the playback rate, to the measured refresh rate of its video output and applies one ratio, within the limit, to
+the media clock and the audio converter, while the requested playback rate stays as set. Missing or unstable timing,
+content without a constant frame rate or no cadence within the limit returns it to audio master; the reason is in
+`PlaybackSnapshot::sync` and the port log, and the next eligible timing restores display resample
+([media clock](media-clock.md#display-resample)). The mode defaults to `kAudio` and the timing call reports no timing
+by default, so a port without measured display timing needs no code beyond following the wider structures.
+
 ## Common call contract
 
 Unless a table overrides it:
@@ -638,6 +649,7 @@ presentation. Direct players are allowed to return `kUnimplemented` from all com
 | `VideoFrameSource::OnFrameRefused` | Optional, platform vsync thread, `noexcept`. A sink calls it for a frame that it took with `TakeDueFrame` and then could not present. The reference player's source records the frame as dropped (`refused`) for [playback evidence](playback-evidence.md) and otherwise ignores it. The default does nothing, so a source and a sink that do not record need no change, and the contract version stays the same. |
 | `VideoSink::SetVideoInfo` | Optional, defaulted to nothing. Control; the `VideoInfo` of the stream by value, before `Start` and again when a configuration change reaches presentation ([display settings](#display-settings)). The sink uses the frame rate for display rate matching and the sample aspect ratio for its geometry. No return value: a sink that cannot use a value ignores it. Has no effect after `Stop`. |
 | `VideoSink::SetDisplaySettings` | Optional, defaulted to nothing. Control; a `DisplaySettings` by value, before `Start` and at every later change. No return value: the sink reports what it could honour with its display state. Has no effect after `Stop`. |
+| `VideoSink::GetDisplayTiming` | Optional, defaulted to no timing. Control; returns a `DisplayTiming` by value: the measured refresh rate of the display the sink presents on, as a rational, and whether that measurement is stable. A zero rate means no timing. The reference player reads it on every update of a session asked for display resample ([media clock](media-clock.md#display-resample)). A sink reports only measured timing, never a nominal mode rate. |
 | `VideoSink::SetBounds` | Control; value bounds/z-order applied in presentation order, nonnegative extent. Same extent errors as Player; composition policy is D-19/D-23. |
 | `VideoSink::GetFrameSampling` | Optional, defaulted to `kNone`. Control; answered from atomics and never blocks. Whether the picture that the sink presents can be read back for the current load ([frame sampling](#frame-sampling)). The reference player copies it into `PlaybackSnapshot::frame_sampling` unless a stream is protected. |
 | `VideoSink::GetDisplayBox` | Optional, defaulted to a zero box, so the contract version stays the same. Control; answered from atomics and never blocks. The box in pixels that the sink's video is fitted into (the drawable or the bounds of `SetBounds`, not the letterboxed rectangle), or zero by zero while unknown. The reference player copies it into `OutputConditions::display_width` and `display_height`. |

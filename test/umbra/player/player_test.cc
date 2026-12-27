@@ -211,6 +211,8 @@ TEST_F(PlayerTest, SyncSettingsApplyOnNextLoad) {
   ASSERT_NE(Fake(), nullptr);
   EXPECT_EQ(Fake()->GetSyncSettings().frame_drop_lateness_percent, 100);
   EXPECT_EQ(Fake()->GetSyncSettings().audio_offset_ms, 0);
+  EXPECT_EQ(Fake()->GetSyncSettings().mode, penumbra::SyncMode::kAudio);
+  EXPECT_DOUBLE_EQ(Fake()->GetSyncSettings().resample_max_change_percent, 1.0);
 
   Do([&] {
     ASSERT_FALSE(
@@ -220,6 +222,12 @@ TEST_F(PlayerTest, SyncSettingsApplyOnNextLoad) {
     ASSERT_FALSE(player_->settings()
                      .Set("playback.sync.audio_offset_ms", std::int64_t{-80})
                      .has_value());
+    ASSERT_FALSE(player_->settings()
+                     .Set("playback.sync.mode", std::string("display_resample"))
+                     .has_value());
+    ASSERT_FALSE(player_->settings()
+                     .Set("playback.sync.resample_max_change_percent", 2.5)
+                     .has_value());
   });
   EXPECT_EQ(Fake()->GetSyncSettings().audio_offset_ms, 0);
   SetSrc("https://example.test/b.mp4");
@@ -227,6 +235,9 @@ TEST_F(PlayerTest, SyncSettingsApplyOnNextLoad) {
   ASSERT_NE(Fake(), nullptr);
   EXPECT_EQ(Fake()->GetSyncSettings().frame_drop_lateness_percent, 250);
   EXPECT_EQ(Fake()->GetSyncSettings().audio_offset_ms, -80);
+  EXPECT_EQ(Fake()->GetSyncSettings().mode,
+            penumbra::SyncMode::kDisplayResample);
+  EXPECT_DOUBLE_EQ(Fake()->GetSyncSettings().resample_max_change_percent, 2.5);
 }
 
 TEST_F(PlayerTest, DisplayRateMatchingAppliesAtLoadAndWhilePlaying) {
