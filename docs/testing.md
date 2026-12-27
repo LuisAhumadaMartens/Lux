@@ -89,6 +89,12 @@ stalls the presenter for up to 650 ms. The workflow uploads the reports those ce
 captures must contain steady-state markers. A separate step per container plays a ten-minute clip at 25 frames per second and 48 kHz through
 the desktop port's offscreen GPU and paced audio sinks. The step allows 15 minutes for playback, requires all 600
 flash and beep pairs, and enforces the same tolerance and steady-state requirement on the whole capture.
+On macOS, the desktop capture integration harness runs the capture process under `taskpolicy -a -l 0 -t 0`, which
+applies the resource policy of an app and the lowest latency and throughput tiers. A process started by a `launchd`
+job of type `Background` otherwise inherits a low priority. Its presents then take several times longer and its
+timers fire late, so on a busy machine both captioned and uncaptioned captures miss presentations. Fixture
+generation and offline analysis keep the caller's policy. A capture runner started by hand needs the same prefix
+to measure presentation cadence.
 The generated 640 × 360 clips use full-frame white flashes as markers. The offscreen GPU renders to a 160 × 90
 target for the luminance check, reducing the number of pixels transferred and scanned per observation by a factor of 16.
 Clip verification compares the reported frame rates with the exact intended rational rate, allowing a relative

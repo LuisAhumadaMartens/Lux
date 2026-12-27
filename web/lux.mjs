@@ -1335,6 +1335,7 @@ export class LuxPlayer extends EventTarget {
       this.module._free(keyBytes.pointer);
     }
     this.applyEffectiveSetting(key);
+    this.#notifyFullscreenModeChange(key);
   }
   writeSetting(name, key, value) {
     const text = encodeSetting(key, value);
@@ -1348,6 +1349,12 @@ export class LuxPlayer extends EventTarget {
       if (valueBytes !== null) {
         this.module._free(valueBytes.pointer);
       }
+    }
+    this.#notifyFullscreenModeChange(key);
+  }
+  #notifyFullscreenModeChange(key) {
+    if (key === "ui.fullscreen.mode") {
+      this.ui?.dispatchEvent(new Event("fullscreenmodechange"));
     }
   }
   applyEffectiveSetting(key) {
