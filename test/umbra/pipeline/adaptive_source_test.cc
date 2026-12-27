@@ -31,11 +31,14 @@
 #include "gtest/gtest.h"
 #include "mkv_builder.h"
 #include "mp4_builder.h"
+#include "penumbra/interface/components.h"
 #include "penumbra/interface/crypto_provider.h"
+#include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
@@ -16479,7 +16482,7 @@ std::string DescribeVideo(const penumbra::StreamInfo& info) {
 
 class TracingDecoder final : public penumbra::Decoder {
  public:
-  TracingDecoder(std::unique_ptr<penumbra::Decoder> decoder,
+  TracingDecoder(std::unique_ptr<penumbra::test::FakeDecoder> decoder,
                  DecoderTrace& trace, std::set<TracingDecoder*>& live)
       : decoder_(std::move(decoder)), trace_(trace), live_(live) {
     live_.insert(this);
@@ -16515,13 +16518,11 @@ class TracingDecoder final : public penumbra::Decoder {
   }
 
   void RequestData(size_t count) {
-    static_cast<void>(
-        static_cast<penumbra::test::FakeDecoder&>(*decoder_).RequestData(
-            count));
+    static_cast<void>(decoder_->RequestData(count));
   }
 
  private:
-  std::unique_ptr<penumbra::Decoder> decoder_;
+  std::unique_ptr<penumbra::test::FakeDecoder> decoder_;
   DecoderTrace& trace_;
   std::set<TracingDecoder*>& live_;
 };
@@ -16569,17 +16570,16 @@ class DecoderTracePort final : public penumbra::test::FakePort {
       const penumbra::DecoderCandidate& candidate,
       penumbra::StreamConfig config, penumbra::SeekTicket ticket,
       std::shared_ptr<penumbra::DecoderCallbacks> callbacks) override {
+    static_cast<void>(candidate);
     trace.Note("create " + DescribeVideo(config.info));
-    auto decoder = FakePort::CreateDecoder(candidate, std::move(config), ticket,
-                                           std::move(callbacks));
-    if (!decoder.ok()) {
-      return decoder.status();
-    }
-    return std::make_unique<TracingDecoder>(std::move(*decoder), trace,
-                                            decoders_);
+    return std::make_unique<TracingDecoder>(
+        std::make_unique<penumbra::test::FakeDecoder>(std::move(config), ticket,
+                                                      std::move(callbacks)),
+        trace, decoders_);
   }
   absl::StatusOr<std::unique_ptr<penumbra::VideoSink>> CreateVideoSink(
-      penumbra::OutputMode) override {
+      penumbra::OutputMode mode) override {
+    static_cast<void>(mode);
     return std::make_unique<DrainingVideoSink>(sinks_);
   }
 
