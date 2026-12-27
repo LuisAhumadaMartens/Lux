@@ -11082,6 +11082,66 @@ TEST(AdaptiveSourceTest, Primary503WalksRedundantCopiesWithoutPathwayIds) {
   EXPECT_FALSE(sink->error.has_value());
 }
 
+TEST(AdaptiveSourceTest, Primary503SkipsACopyOfTheSamePlaylist) {
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  manifest::Presentation presentation = *config.presentation;
+  presentation.protocol = manifest::Protocol::kHls;
+  manifest::SwitchingSet set;
+  set.id = manifest::SwitchingSetId("video");
+  set.type = penumbra::StreamType::kVideo;
+  const auto listed = [](const std::string& id, const std::string& origin) {
+    manifest::Track track =
+        *MakeHlsTrack(id, origin + "segment.ts", std::nullopt);
+    manifest::IndexLocation location;
+    location.uri = origin + "video.m3u8";
+    track.segments =
+        manifest::SegmentIndexProvider::Deferred(std::move(location))
+            .WithIndex(track.segments.SharedIndex());
+    return manifest::Freeze(std::move(track));
+  };
+  set.tracks.push_back(listed("first", "https://primary.example/"));
+  set.tracks.push_back(listed("again", "https://primary.example/"));
+  set.tracks.push_back(listed("backup", "https://alternative.example/"));
+  manifest::Period period;
+  period.id = manifest::PeriodId("period");
+  period.start = penumbra::MediaTime::Zero();
+  period.duration = presentation.duration;
+  period.switching_sets.push_back(manifest::Freeze(std::move(set)));
+  presentation.periods.clear();
+  presentation.periods.push_back(manifest::Freeze(std::move(period)));
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(presentation));
+  config.recovery.backoff.max_attempts = 0;
+
+  auto transport = std::make_shared<RoutedTransport>();
+  transport->primary = std::make_shared<penumbra::test::FakeHttpTransport>();
+  transport->alternative =
+      std::make_shared<penumbra::test::FakeHttpTransport>();
+  penumbra::test::HttpScript failed;
+  failed.status = 503;
+  ASSERT_TRUE(transport->primary->SetScript(std::move(failed)).ok());
+  ASSERT_TRUE(
+      transport->alternative->SetScript(penumbra::test::HttpScript{}).ok());
+  config.transport = transport;
+  auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    transport->primary->Pump();
+    environment.RunUntilIdle();
+  }
+
+  EXPECT_EQ(transport->urls, (std::vector<std::string>{
+                                 "https://primary.example/segment.ts",
+                                 "https://alternative.example/segment.ts"}));
+  EXPECT_FALSE(sink->error.has_value());
+}
+
 TEST(AdaptiveSourceTest, HlsAudioSelectionDoesNotSubstituteAnotherLanguage) {
   base::TestTaskEnvironment environment;
   const auto english = MakeHlsAudioRendition(

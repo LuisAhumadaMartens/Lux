@@ -893,7 +893,7 @@ class PresentationRecovery final : public fetch::RedundancyProvider,
       const manifest::HlsTrackExtension& primary,
       const std::shared_ptr<const manifest::Track>& primary_track) const {
     std::vector<fetch::RedundantSource> sources;
-    std::vector<manifest::TrackId> unnamed;
+    std::vector<std::string> unnamed;
     if (primary_track->type() == penumbra::StreamType::kAudio) {
       sources.push_back({.pathway_id = primary.pathway_id.value_or(""),
                          .track = primary_track,
@@ -909,13 +909,12 @@ class PresentationRecovery final : public fetch::RedundancyProvider,
           if (!IsHlsRedundant(primary, *track, extension, *primary_track)) {
             continue;
           }
-          sources.push_back(
-              {.pathway_id = extension->pathway_id.has_value()
-                                 ? *extension->pathway_id
-                                 : CopyPathway(unnamed, track->id),
-               .track = track,
-               .base_url = base_url_,
-               .cloned = false});
+          sources.push_back({.pathway_id = extension->pathway_id.has_value()
+                                               ? *extension->pathway_id
+                                               : CopyPathway(unnamed, *track),
+                             .track = track,
+                             .base_url = base_url_,
+                             .cloned = false});
           AddClones(track, *extension, sources);
         }
       }
@@ -923,13 +922,17 @@ class PresentationRecovery final : public fetch::RedundancyProvider,
     return sources;
   }
 
-  [[nodiscard]] static std::string CopyPathway(
-      std::vector<manifest::TrackId>& copies, const manifest::TrackId& id) {
-    auto found = std::ranges::find(copies, id);
+  [[nodiscard]] static std::string CopyPathway(std::vector<std::string>& copies,
+                                               const manifest::Track& track) {
+    const auto& location = track.segments.Location();
+    const std::string key =
+        location.has_value() ? location->uri : std::string(track.id.Value());
+    auto found = std::ranges::find(copies, key);
     if (found == copies.end()) {
-      found = copies.insert(found, id);
+      found = copies.insert(found, key);
     }
-    return std::string(static_cast<size_t>(found - copies.begin()) + 1, '.');
+    std::string pathway(static_cast<size_t>(found - copies.begin()) + 1, '.');
+    return pathway;
   }
 
   void AddClones(const std::shared_ptr<const manifest::Track>& track,
