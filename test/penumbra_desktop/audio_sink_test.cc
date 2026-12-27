@@ -238,7 +238,7 @@ TEST_F(DesktopAudioSinkTest, CapturesTheSourceContiguouslyAndTracksPosition) {
         << "at captured frame " << frame;
   }
 
-  const int64_t captured_media_frames =
+  const auto captured_media_frames =
       static_cast<int64_t>(end_media_frame - first_media_frame);
   for (const Observation& observation : observations) {
     ASSERT_LE(observation.completed_media_frames, captured_media_frames);
