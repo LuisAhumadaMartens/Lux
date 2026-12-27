@@ -274,8 +274,8 @@ def check_full_playback(log, asset_id, expectation, checks):
         raise assets.AssetError("expected a single timed ended event and no seeks")
     end_us = ended[0].get("current_time_us")
     duration_us = BASIC_DURATION_US if asset_id == SWITCH_MASTER else ADVANCED_DURATION_US
-    if end_us < duration_us - 1_000_000:
-        raise assets.AssetError(f"ended at {end_us} µs before the expected {duration_us} µs duration")
+    if abs(end_us - duration_us) > 1_000_000:
+        raise assets.AssetError(f"ended at {end_us} µs outside the expected {duration_us} µs duration")
     video = timed_output(log, "video_presented")
     audio = timed_output(log, "audio_rendered")
     audio_tail_us = 11_000_000 if asset_id == SWITCH_MASTER else 2_000_000

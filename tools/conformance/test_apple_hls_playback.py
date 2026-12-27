@@ -215,8 +215,8 @@ class ExitStatus(unittest.TestCase):
 
 class FullPlayback(unittest.TestCase):
     @staticmethod
-    def log(*, ended=True, switch=True, alternate=True, early_tail=False, short=False):
-        end_us = 20_000_000 if short else apple_hls_playback.BASIC_DURATION_US
+    def log(*, ended=True, switch=True, alternate=True, early_tail=False,
+            end_us=apple_hls_playback.BASIC_DURATION_US):
         rows = [
             ("port_attached", {"port_api": 1}),
             ("media_event", {"event": "playing", "current_time_us": 0}),
@@ -257,7 +257,8 @@ class FullPlayback(unittest.TestCase):
 
     def test_rejects_incomplete_playback_and_unobserved_switches(self):
         for options, message in (({"ended": False}, "never reaches ended"),
-                                 ({"short": True}, "before the expected"),
+                                 ({"end_us": 20_000_000}, "outside the expected"),
+                                 ({"end_us": 1_802_000_000}, "outside the expected"),
                                  ({"switch": False}, "no automatic video rendition change"),
                                  ({"alternate": False}, "no alternate audio reached"),
                                  ({"early_tail": True}, "video output stopped")):
