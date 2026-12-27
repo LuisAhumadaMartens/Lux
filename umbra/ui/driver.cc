@@ -170,6 +170,12 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
           EngineEvent{PlaybackFailed{.code = player_.Sample().error.value_or(
                                          base::ErrorCode::kPlayerInternal)}});
       break;
+    case PlayerSignal::kWarning:
+      if (const std::optional<base::ErrorCode> warning =
+              player_.Sample().warning) {
+        Dispatch(EngineEvent{PlaybackWarned{.code = *warning}});
+      }
+      break;
     case PlayerSignal::kTracksChanged:
       RefreshMenu();
       break;
@@ -192,6 +198,9 @@ void UiDriver::Attach() {
   if (sample.error) {
     Dispatch(EngineEvent{PlaybackFailed{.code = *sample.error}});
     return;
+  }
+  if (sample.warning) {
+    Dispatch(EngineEvent{PlaybackWarned{.code = *sample.warning}});
   }
   if (sample.can_play) {
     Dispatch(EngineEvent{CanPlay{}});

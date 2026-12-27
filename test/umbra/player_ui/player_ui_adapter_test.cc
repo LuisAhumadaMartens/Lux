@@ -119,6 +119,7 @@ class EventProbe {
     Listen<player::ResizeEvent>(player, "resize", PlayerSignal::kResize);
     Listen<player::EndedEvent>(player, "ended", PlayerSignal::kEnded);
     Listen<player::ErrorEvent>(player, "error", PlayerSignal::kError);
+    Listen<player::WarningEvent>(player, "warning", PlayerSignal::kWarning);
     Listen<player::AudioTrackAddEvent>(player, "audio addtrack",
                                        PlayerSignal::kTracksChanged);
     Listen<player::AudioTrackRemoveEvent>(player, "audio removetrack",
@@ -389,6 +390,35 @@ TEST_F(PlayerUiAdapterSignalTest, ErrorReachesTheObserver) {
         player::test::DetailFor(base::ErrorCode::kNetworkAccessDenied));
   });
   ExpectForwarded("error", PlayerSignal::kError);
+}
+
+TEST_F(PlayerUiAdapterSignalTest, AWarningReachesTheObserverWithItsCode) {
+  Observe();
+  ToPlaying();
+  Settle();
+  EXPECT_FALSE(Sample().warning.has_value());
+  Do([this] {
+    source_->sink->OnSourceError(
+        player::test::DetailFor(base::ErrorCode::kDecoderFallback));
+  });
+  ExpectForwarded("warning", PlayerSignal::kWarning);
+  EXPECT_EQ(Sample().warning, base::ErrorCode::kDecoderFallback);
+  EXPECT_FALSE(Sample().error.has_value());
+}
+
+TEST_F(PlayerUiAdapterSignalTest, ANewLoadForgetsTheWarning) {
+  Observe();
+  ToPlaying();
+  Settle();
+  Do([this] {
+    source_->sink->OnSourceError(
+        player::test::DetailFor(base::ErrorCode::kDecoderFallback));
+  });
+  Dispatch();
+  ASSERT_TRUE(Sample().warning.has_value());
+  Do([this] { player_->Load(); });
+  Dispatch();
+  EXPECT_FALSE(Sample().warning.has_value());
 }
 
 TEST_F(PlayerUiAdapterSignalTest, EmptiedReachesTheObserver) {

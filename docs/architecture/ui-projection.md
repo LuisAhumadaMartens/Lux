@@ -46,7 +46,8 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
   the other is `fastSeek`.
 - **State:** `Sample()` returns a `PlayerSample`: whether a source is set, whether playback can start, paused,
   ended, seeking, the position, the duration and whether it is known or live, whether a live presentation is at its live edge, the seekable window, the buffered
-  ranges, volume, muted, rate, resample ratio, the catalogue code of the current error and, when the player reports it, the picture's display size,
+  ranges, volume, muted, rate, resample ratio, the catalogue code of the current error, the catalogue code of the latest warning of
+  the current load and, when the player reports it, the picture's display size,
   sample aspect ratio, rotation and period number. `Tracks()` returns the
   audio and quality options, the subtitle and caption options (identifier, label, language, kind and whether it
   is showing) and the current playback rate.
@@ -57,7 +58,8 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
 rejected as not allowed or not supported raises `kPlayRejected`; an aborted one raises nothing, because the pause
 that aborted it raises `kPause`. `Player` does not expose a resample ratio, so the adapter reports 1. The adapter fills
 the sample's picture from the player's internal accessor, and forwards the `resize` event as `kResize` so that the
-driver samples it when the size changes.
+driver samples it when the size changes. It forwards the `warning` event as `kWarning` and keeps the warning's catalogue
+code for the sample until the next `loadstart` or `emptied`.
 
 ### Picture geometry
 
@@ -106,6 +108,7 @@ The driver turns a signal into engine events for the machine.
 | `kProgress` | Changed ranges |
 | `kEnded` | `PlaybackEnded` |
 | `kError` | `PlaybackFailed{code}` |
+| `kWarning` | `PlaybackWarned{code}`, when the sample carries a warning |
 | `kTracksChanged` | `SetMenu`, when the menu differs |
 | `kPlayRejected` | `PlayRejected` |
 
@@ -124,7 +127,7 @@ sent; an ad's picture is sent again when a new break has cleared its latch). The
 
 A driver can be created over a player in any state. It reads one sample and dispatches, in order: `LoadStarted`
 when a source is set; the media events and ranges; the menu; then `PlaybackFailed` when there is an error, or
-otherwise `CanPlay` when playback can start, `PlaybackStarted` when it can start and is not paused, `Seeking` or
+otherwise `PlaybackWarned{code}` when the sample carries a warning, `CanPlay` when playback can start, `PlaybackStarted` when it can start and is not paused, `Seeking` or
 `Seeked{position}`, and `PlaybackEnded` when ended. A player that is not paused but cannot play yet shows as
 loading until its `canplay` or `playing` event arrives.
 
@@ -437,13 +440,19 @@ the argument `text`.
 ### `modes`
 
 `phase` (`idle`, `loading`, `playing`, `paused`, `buffering`, `ended` or `error`), `spinner`, `error` (`null` or
-`{code, retryable}` with the catalogue code), `chrome_visible`, `ad` (`{active, owner, skip, phase,
+`{code, retryable}` with the catalogue code), `warning`, `chrome_visible`, `ad` (`{active, owner, skip, phase,
 provider_owns_skip, show_countdown, show_pod_position, countdown_seconds, pod_index, pod_size}`), `presentation`
 (`inline`, `fullscreen` or `picture_in_picture`), `pip` (`{suspended, held, restore, captions_mirrored}`), `layout`
 (`desktop`, `mobile` or `tv`), `rtl` (locale and menu direction), `control_bar_rtl` (control and timeline
 direction) and `video_fit` (`contain`, `cover` or `stretch`, the value of `ui.video.fit`). Both direction fields are
 booleans. A true value means right to left. A renderer that draws the picture itself applies `video_fit`; the layout
 of captions and controls does not depend on it, because they sit in the player box and not in the cropped picture.
+`warning` is present only while a warning notice stands: `{code, severity, retryable, sequence}`, where
+`severity` is the catalogue severity (`recoverable`, `degraded` or `fatal`) and `sequence` grows by one for every
+warning, so a renderer can tell a repeated warning from the one it already presented. The notice holds the latest
+warning of the current load. It appears only while a source is loaded and playback has not failed, and a new load, a
+cleared source or a fatal error removes it. Whether and how a warning is shown is left to the renderer and its theme
+(#2322).
 `video_fit` is absent from sections written before the key existed, and a renderer then takes `contain`.
 `video_fill_mode` (`solid` or `ambient`) and `video_fill_color` are the values of `ui.video.fill.mode` and
 `ui.video.fill.color`, and they are absent from older sections too. The colour is the setting as written, a token

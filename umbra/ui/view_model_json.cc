@@ -122,6 +122,8 @@ constexpr std::array<std::string_view, 4> kAdPhases{"loading", "playing",
                                                     "paused", "buffering"};
 constexpr std::array<std::string_view, 3> kPresentations{"inline", "fullscreen",
                                                          "picture_in_picture"};
+constexpr std::array<std::string_view, 3> kSeverities{"recoverable", "degraded",
+                                                      "fatal"};
 constexpr std::array<std::string_view, 7> kPhases{
     "idle", "loading", "playing", "paused", "buffering", "ended", "error"};
 constexpr std::array<std::string_view, 3> kMenuKinds{"submenu", "choice",
@@ -465,6 +467,19 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
     out.End('}');
   } else {
     out.Null();
+  }
+  if (modes.warning) {
+    out.Key("warning");
+    out.Begin('{');
+    out.Key("code");
+    out.Int(static_cast<std::int64_t>(modes.warning->code));
+    out.Key("severity");
+    out.String(Name(kSeverities, modes.warning->severity));
+    out.Key("retryable");
+    out.Bool(modes.warning->retryable);
+    out.Key("sequence");
+    out.Int(static_cast<std::int64_t>(modes.warning->sequence));
+    out.End('}');
   }
   out.Key("chrome_visible");
   out.Bool(modes.chrome_visible);

@@ -1426,6 +1426,19 @@ void ReduceAnimationState(UiState& next, const Input& input, Fx& fx) {
   }
 }
 
+void ReduceWarning(UiState& next, const Input& input) {
+  if (As<LoadStarted>(input) != nullptr ||
+      As<SourceCleared>(input) != nullptr ||
+      As<PlaybackFailed>(input) != nullptr) {
+    next.warning.reset();
+  } else if (const auto* warned = As<PlaybackWarned>(input);
+             warned != nullptr && !Is<playback::Idle>(next.playback) &&
+             !Is<playback::Error>(next.playback)) {
+    next.warning =
+        PlaybackWarning{.code = warned->code, .sequence = next.next_warning++};
+  }
+}
+
 void EmitActionEffects(const UiState& next, const Input& input, Fx& fx) {
   if (As<PassBack>(input) != nullptr) {
     fx.Emit(BackToApp{});
@@ -1489,6 +1502,7 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   next.playback = ReducePlayback(previous.playback, view, in, fx);
   next.ad = ReduceAd(previous.ad, in);
   ReducePicture(next, in);
+  ReduceWarning(next, in);
   ReducePresentationAvailability(next, in);
   next.scrub = ReduceScrub(previous.scrub, view, in, fx);
   next.menu =

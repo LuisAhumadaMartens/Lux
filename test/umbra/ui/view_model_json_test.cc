@@ -7,6 +7,7 @@
 
 #include "gtest/gtest.h"
 #include "harness.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -126,6 +127,26 @@ TEST(SectionJsonTest, ModesReportThePresentationByName) {
   EXPECT_NE(json.find(R"("phase":"playing")"), std::string::npos);
   EXPECT_EQ(PresentationName(PresentationMode::kPictureInPicture),
             "picture_in_picture");
+}
+
+TEST(SectionJsonTest, ModesCarryAWarningOnlyWhileItStands) {
+  Harness harness;
+  harness.Prepare(true);
+  EXPECT_EQ(
+      SectionToJson(*harness.Snapshot(), Section::kModes).find(R"("warning")"),
+      std::string::npos);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kCapabilityChanged});
+  const std::string json = SectionToJson(*harness.Snapshot(), Section::kModes);
+  const std::string expected =
+      R"("warning":{"code":4004,"severity":"degraded","retryable":true,)"
+      R"("sequence":)" +
+      std::to_string(harness.Snapshot()->modes.warning->sequence) + "}";
+  EXPECT_NE(json.find(expected), std::string::npos) << json;
+  EXPECT_NE(json.find(R"("error":null)"), std::string::npos);
+  harness.Send(LoadStarted{});
+  EXPECT_EQ(
+      SectionToJson(*harness.Snapshot(), Section::kModes).find(R"("warning")"),
+      std::string::npos);
 }
 
 TEST(SectionJsonTest, SeekBarListsAdMarkersInTimelineOrder) {

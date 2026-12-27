@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "penumbra/interface/crypto_provider.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/player/events.h"
 #include "umbra/player/player.h"
 #include "umbra/ui/types.h"
@@ -68,6 +69,7 @@ class PlayerUiAdapter final : public ui::UiPlayer {
 
   player::Player& player_;
   Observer* observer_ = nullptr;
+  std::optional<base::ErrorCode> warning_;
   std::vector<player::Subscription> subscriptions_;
   std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 };

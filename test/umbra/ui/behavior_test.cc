@@ -211,6 +211,59 @@ TEST(ErrorPanel, ShowsTheCatalogueCodeAndAnnouncesAssertively) {
   EXPECT_TRUE(ChromeShown(harness));
 }
 
+TEST(WarningNotice, CarriesTheCatalogueEntryAndANewSequenceForEachWarning) {
+  Harness harness;
+  harness.Prepare(true);
+  EXPECT_FALSE(harness.Snapshot()->modes.warning.has_value());
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback});
+  const auto first = harness.Snapshot();
+  ASSERT_TRUE(first->modes.warning.has_value());
+  EXPECT_EQ(first->modes.warning->code, base::ErrorCode::kDecoderFallback);
+  EXPECT_EQ(first->modes.warning->severity, base::ErrorSeverity::kDegraded);
+  EXPECT_FALSE(first->modes.warning->retryable);
+  EXPECT_EQ(first->modes.phase, PlaybackPhase::kPlaying);
+  EXPECT_FALSE(first->modes.error.has_value());
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback});
+  const auto repeated = harness.Snapshot();
+  ASSERT_TRUE(repeated->modes.warning.has_value());
+  EXPECT_GT(repeated->modes.warning->sequence, first->modes.warning->sequence);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kCapabilityChanged});
+  const auto changed = harness.Snapshot();
+  ASSERT_TRUE(changed->modes.warning.has_value());
+  EXPECT_EQ(changed->modes.warning->code, base::ErrorCode::kCapabilityChanged);
+  EXPECT_TRUE(changed->modes.warning->retryable);
+}
+
+TEST(WarningNotice, ANewLoadOrAClearedSourceEndsTheNotice) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback});
+  harness.Send(LoadStarted{});
+  EXPECT_FALSE(harness.Snapshot()->modes.warning.has_value());
+  harness.Prepare(true);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback});
+  harness.Send(SourceCleared{});
+  EXPECT_FALSE(harness.Snapshot()->modes.warning.has_value());
+}
+
+TEST(WarningNotice, AFatalErrorReplacesTheNoticeAndLaterWarningsWaitForALoad) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback});
+  harness.Send(PlaybackFailed{.code = base::ErrorCode::kNetworkTimeout});
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kCapabilityChanged});
+  const auto failed = harness.Snapshot();
+  EXPECT_EQ(failed->modes.phase, PlaybackPhase::kError);
+  EXPECT_TRUE(failed->modes.error.has_value());
+  EXPECT_FALSE(failed->modes.warning.has_value());
+}
+
+TEST(WarningNotice, AWarningWithoutASourceIsIgnored) {
+  Harness harness;
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback});
+  EXPECT_FALSE(harness.Snapshot()->modes.warning.has_value());
+}
+
 TEST(Scrubbing, PreviewFollowsTheThumbWithOneSeekOutstanding) {
   Harness harness;
   harness.Prepare(true);

@@ -148,6 +148,9 @@ struct PlaybackEnded {};
 struct PlaybackFailed {
   base::ErrorCode code = base::ErrorCode::kPlayerInternal;
 };
+struct PlaybackWarned {
+  base::ErrorCode code = base::ErrorCode::kPlayerInternal;
+};
 struct PlayRejected {};
 struct PresentationChanged {
   PresentationMode mode = PresentationMode::kInline;
@@ -207,7 +210,7 @@ using EngineEvent = std::variant<
     AdCountdownChanged, AdSkipAvailable, AdBreakEnded, LiveEdgeChanged,
     AdMarkersChanged, PictureChanged, CaptionsChanged, FrameLate,
     AnimationEnvironmentChanged, SystemMotionChanged,
-    PresentationAvailabilityChanged>;
+    PresentationAvailabilityChanged, PlaybackWarned>;
 
 struct RegisterControl {
   std::string name;
