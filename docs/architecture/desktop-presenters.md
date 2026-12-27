@@ -59,7 +59,7 @@ ADR-0031. The rows below are what the published interfaces allow, not results.
 The interface failure is the same on every platform, so the recommendation is the one ADR-0050 already made for
 macOS: hardware frames stay on the GPU only through a native presenter that owns its device. On Linux and Windows
 the SDL_GPU presenter stays, hardware decoding stays off by default, and a hardware frame there takes the `mapped`
-path. Linux remains #917. Windows joins the Windows playback milestone.
+path. Linux remains #917 and Windows #2486, which waits for the Windows playback milestone.
 
 ## Pieces
 
