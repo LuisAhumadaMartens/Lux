@@ -43,6 +43,7 @@ export interface LuxSettingValues {
   "ads.ui.keyboard_shortcuts_during_ads": "none" | "media_keys_only" | "all";
   "ads.ui.show_countdown": boolean;
   "ads.ui.show_pod_position": boolean;
+  "ads.unsupported_model": "play_content" | "fail";
   "ads.vast.max_response_bytes": number;
   "ads.vast.max_wrapper_depth": number;
   "ads.vast.request_timeout_ms": number;

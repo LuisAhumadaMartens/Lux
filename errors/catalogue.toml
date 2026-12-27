@@ -211,6 +211,16 @@ canonical = "Unavailable"
 description = "Ad source is unavailable"
 
 [[error]]
+code = 7002
+name = "AdModelUnavailable"
+category = "ads"
+severity = "fatal"
+retryable = false
+media_error = 4
+canonical = "FailedPrecondition"
+description = "No offered or signalled ad model can be presented"
+
+[[error]]
 code = 8001
 name = "SettingsInvalid"
 category = "player"

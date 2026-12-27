@@ -38,6 +38,11 @@ public enum class AdsUiKeyboardShortcutsDuringAds(override val value: String) : 
   All("all"),
 }
 
+public enum class AdsUnsupportedModel(override val value: String) : LuxSettingValue {
+  PlayContent("play_content"),
+  Fail("fail"),
+}
+
 public enum class DecodePreferHardware(override val value: String) : LuxSettingValue {
   Auto("auto"),
   Always("always"),
@@ -327,6 +332,8 @@ public object LuxSettings {
   public val ADS_UI_SHOW_COUNTDOWN: LuxSettingKey<Boolean> = booleanSetting("ads.ui.show_countdown")
   @JvmField
   public val ADS_UI_SHOW_POD_POSITION: LuxSettingKey<Boolean> = booleanSetting("ads.ui.show_pod_position")
+  @JvmField
+  public val ADS_UNSUPPORTED_MODEL: LuxSettingKey<AdsUnsupportedModel> = enumSetting("ads.unsupported_model", AdsUnsupportedModel.entries)
   @JvmField
   public val ADS_VAST_MAX_RESPONSE_BYTES: LuxSettingKey<Long> = longSetting("ads.vast.max_response_bytes")
   @JvmField
@@ -741,6 +748,7 @@ public object LuxSettings {
       ADS_UI_KEYBOARD_SHORTCUTS_DURING_ADS,
       ADS_UI_SHOW_COUNTDOWN,
       ADS_UI_SHOW_POD_POSITION,
+      ADS_UNSUPPORTED_MODEL,
       ADS_VAST_MAX_RESPONSE_BYTES,
       ADS_VAST_MAX_WRAPPER_DEPTH,
       ADS_VAST_REQUEST_TIMEOUT_MS,
