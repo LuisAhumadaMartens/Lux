@@ -1457,6 +1457,13 @@ absl::Status PlaybackStateMachine::SeekInternal(
   return absl::OkStatus();
 }
 
+void PlaybackStateMachine::ClearDefaultStartPosition() {
+  assert(sequence_.CalledOnValidSequence());
+  default_start_position_.reset();
+  default_start_position_seconds_.reset();
+  default_start_mode_ = SeekMode::kAccurate;
+}
+
 void PlaybackStateMachine::RunSeek(penumbra::MediaTime target, SeekMode mode) {
   target = std::max(target, penumbra::MediaTime::Zero());
   if (const std::optional<SeekableRange> range = GetSeekableRange();
@@ -3009,32 +3016,30 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
   duration_ = description.duration;
   live_ = description.live;
   ReportLiveBounds(live_);
+  absl::Status status = CreatePort();
+  if (!status.ok()) {
+    FailFatal(DetailForCreateFailure(status));
+    return;
+  }
+  source_ticket_ = ticket_;
+  if (!NotifyOutputSelection(true)) {
+    return;
+  }
   live_catchup_.following =
       live_.has_value() && !default_start_position_.has_value();
   live_catchup_.origin_seen_at =
       config_.clock != nullptr ? config_.clock->NowTicks() : base::TimeTicks();
-  std::optional<penumbra::MediaTime> join_position;
   if (live_.has_value() && description.start_position.has_value() &&
       description.start_position->is_finite() &&
       !default_start_position_.has_value()) {
     const penumbra::TimeRange range = LiveSeekableRange(*live_, live_policy_);
     position_ = std::clamp(*description.start_position, range.start, range.end);
-    join_position = position_;
     live_join_unstarted_ = true;
-  }
-  absl::Status status = CreatePort();
-  if (status.ok()) {
-    source_ticket_ = ticket_;
-    if (join_position.has_value()) {
-      status = SeekPortToJoin(*join_position);
+    status = SeekPortToJoin(position_);
+    if (!status.ok()) {
+      FailFatal(DetailForCreateFailure(status));
+      return;
     }
-  }
-  if (!status.ok()) {
-    FailFatal(DetailForCreateFailure(status));
-    return;
-  }
-  if (!NotifyOutputSelection(true)) {
-    return;
   }
   store_.SetTracks(description_.streams);
   for (const auto& stream : description_.streams) {

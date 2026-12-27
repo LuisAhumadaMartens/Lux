@@ -165,6 +165,21 @@ TEST_F(ServerGuidedPlayerTest, SeeksTakeContentTime) {
   EXPECT_DOUBLE_EQ(Now(), 70.0);
 }
 
+TEST_F(ServerGuidedPlayerTest, AStartupSeekTakesContentTime) {
+  Create();
+  SetSrc("https://example.test/interstitials.m3u8", 120000);
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ads.seek.play_skipped_breaks", std::string("none"))
+                     .has_value());
+    ASSERT_TRUE(player_->SetServerGuidedAdBreaks(Breaks()));
+    EXPECT_TRUE(player_->set_current_time(70.0));
+  });
+  Open();
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{90}));
+  EXPECT_DOUBLE_EQ(Now(), 70.0);
+}
+
 TEST_F(ServerGuidedPlayerTest, ForwardSeekPlaysTheCrossedBreakFirst) {
   StartGuided("last");
   PlayTo(10);

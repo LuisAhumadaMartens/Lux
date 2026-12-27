@@ -178,13 +178,36 @@ turns into a `ContentBreak` (an absent offset replaces the break's own length
 of content, and 0 inserts it). The player builds the table with
 `FromContentBreaks` and an `AdClock` with `kServerGuided`, so `currentTime`,
 `duration`, `seekable` and the state on each event are content time, and a
-seek converts the content target to stream time with `kAfterBreak`. Before
-output selection, valid break lists and mappings return true. If the load fails
-while waiting for output, the player releases those submissions. The first
-non-empty list or non-null mapping determines the model once the output is
-ready (ADR-0086). After commitment, a non-empty list or mapping for another
-model returns false. An empty list or null mapping always clears its own data
-and returns true. The player fires `durationchange` when the content duration changes.
+seek converts the content target to stream time with `kAfterBreak`. The player
+fires `durationchange` when the content duration changes.
+
+A load commits to one ad model (ADR-0086). While the load is still waiting for
+its output, valid break lists and mappings return true provisionally, and the
+player holds them. If the load fails while waiting, the player releases those
+submissions, and from then until the next load a non-empty list or a non-null
+mapping returns false. Once the output is ready, the first non-empty list or
+non-null mapping decides the load. If its model can be presented there, the
+load commits to it. If it cannot, for example a client-side list with
+`ads.enabled` off, or a server-guided or client-side list on a platform URL
+player, the outcome follows `ads.unsupported_model`: under `play_content`, the
+default, the load commits to no ads and plays its content, and under `fail` it
+ends with `AdModelUnavailable`. In both cases the held data is dropped. After
+the commitment, a non-empty list or mapping of any model other than the
+committed one returns false, which includes every model once the load has
+committed to no ads. An empty list or null mapping always clears its own data
+and returns true.
+
+A seek made while the load is waiting for its output is held in the same way.
+The player keeps what the caller asked for, a `currentTime` or a content time,
+and `currentTime` reads back that value. Once the first signal has been
+decided, the player resolves the request through the selected clock and its
+restrictions before the source starts, exactly as a seek made after the
+commitment would be: a content time maps through the provider mapping or the
+break table, crossed breaks follow `ads.seek.play_skipped_breaks`, a break
+that restricts jumping plays first, and a break that restricts skipping at
+the start refuses the seek and reports the restriction. The order of the seek
+and the signal within that period does not matter, and the last seek wins.
+Loading another source discards the held seek with the held signals.
 The C ABI exposes the server-guided setter as
 `lux_player_set_server_guided_ad_breaks()` and JavaScript as
 `setServerGuidedAdBreaks()`, and Swift as `setServerGuidedAdBreaks(_:)` with

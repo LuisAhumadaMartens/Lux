@@ -1139,6 +1139,7 @@ class Player::Impl {
     ad_decision_.reset();
     ad_output_ = src_set_ ? AdOutput::kPending : AdOutput::kReady;
     const auto previous_signals = std::exchange(pending_ad_signals_, {});
+    startup_seek_.reset();
     RestoreRestrictedRate();
     machine_.HoldLiveCatchUp(false);
     played_breaks_.clear();
@@ -1213,6 +1214,7 @@ class Player::Impl {
     ad_output_ = selected ? AdOutput::kReady : AdOutput::kFailed;
     PendingAdSignals pending = std::exchange(pending_ad_signals_, {});
     if (!selected || !pending.first.has_value()) {
+      startup_seek_.reset();
       return;
     }
     const auto generation = load_generation_;
@@ -1227,6 +1229,32 @@ class Player::Impl {
         pending.mapping();
       }
     });
+    if (alive.expired() || generation != load_generation_) {
+      return;
+    }
+    const std::optional<StartupSeek> seek =
+        std::exchange(startup_seek_, std::nullopt);
+    if (!seek.has_value() || machine_.GetError().has_value() ||
+        !machine_.DefaultStartPositionSeconds().has_value()) {
+      return;
+    }
+    machine_.ClearDefaultStartPosition();
+    static_cast<void>(seek->content_time ? SeekToContentTime(seek->seconds)
+                                         : UserSeek(seek->seconds, seek->fast));
+  }
+
+  struct StartupSeek {
+    double seconds = 0.0;
+    bool content_time = false;
+    bool fast = false;
+  };
+
+  bool HoldStartupSeek(StartupSeek seek) {
+    if (ad_machine_ || !SeekTo(seek.seconds, seek.fast)) {
+      return false;
+    }
+    startup_seek_ = seek;
+    return true;
   }
 
   enum class AdUpdate { kBreaks, kMapping };
@@ -1716,6 +1744,10 @@ class Player::Impl {
     if (!std::isfinite(seconds)) {
       return false;
     }
+    if (ad_output_ == AdOutput::kPending) {
+      return HoldStartupSeek(
+          {.seconds = seconds, .content_time = false, .fast = fast});
+    }
     const ads::AdClock clock = AdClockNow();
     const penumbra::MediaTime target =
         clock.Model() == ads::AdModel::kServerGuided
@@ -1727,6 +1759,10 @@ class Player::Impl {
   bool SeekToContentTime(double seconds) {
     if (!std::isfinite(seconds)) {
       return false;
+    }
+    if (ad_output_ == AdOutput::kPending) {
+      return HoldStartupSeek(
+          {.seconds = seconds, .content_time = true, .fast = false});
     }
     const ads::AdClock clock = AdClockNow();
     const penumbra::MediaTime target =
@@ -2034,6 +2070,7 @@ class Player::Impl {
       return false;
     }
     const double reported = requested.value_or(seconds);
+    startup_seek_.reset();
     Trace(TraceCategory::kPlayer, fast ? "player.fast_seek" : "player.seek");
     if (fast) {
       if (const auto snap = settings_.Get("playback.seek.fast_mode_snap");
@@ -3458,6 +3495,7 @@ class Player::Impl {
   std::optional<PublicTimeMapping> provider_mapping_;
   std::optional<ads::AdModelDecision> ad_decision_;
   PendingAdSignals pending_ad_signals_;
+  std::optional<StartupSeek> startup_seek_;
   std::optional<pipeline::PlaybackPathChoice> load_path_;
   ads::AdModelSwitches ad_switches_;
   AdOutput ad_output_ = AdOutput::kReady;

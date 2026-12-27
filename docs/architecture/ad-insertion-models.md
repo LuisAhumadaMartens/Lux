@@ -112,9 +112,13 @@ candidates, the settings that switch a model off and one support answer per cand
 offers, the function considers only those offers and reports the chosen offer's zero-based position among them.
 Without offers it considers only the first signal. The decision includes the model, the reason and every
 abandoned candidate with its cause. The first valid non-empty break list or mapping decides the model.
-On the pipeline, setters called before output selection return true for valid input. Their data takes effect only
-if it belongs to the first signalled model and that model is supported. Once the model is committed, setters for
-another model return false until the next load. Empty lists and null mappings still clear their own data. Offers and the
+On the pipeline, setters called while the load is waiting for its output return true for valid input. Their data takes
+effect only if it belongs to the first signalled model and that model is supported. An unsupported first signal commits
+the load to no ads under `ads.unsupported_model = play_content` and fails it with `AdModelUnavailable` under `fail`.
+Once the load is committed, setters for another model return false until the next load, and so do non-empty setters
+after a load that failed while waiting. Empty lists and null mappings still clear their own data. A seek made while the
+load is waiting is resolved through the selected clock and restrictions once the first signal is decided, as the
+[ad timeline](ad-timeline.md) describes. Offers and the
 report of the decision follow in [#2300](https://github.com/LuisAhumadaMartens/Lux/issues/2300).
 
 The [ads guide](../guides/ads.md) describes what an integrator can use, and the [ad timeline](ad-timeline.md)

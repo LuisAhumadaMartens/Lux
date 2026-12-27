@@ -289,6 +289,11 @@ watched, whatever the setting says and also when the seek starts inside another 
 skipping plays, as `restrict_skip` marks it, a forward seek returns false and does nothing, and a listener added with
 Player::AddAdRestrictionListener() hears about it. A backward seek still works.
 
+While a load is still waiting for its output, no ad model is selected yet. A seek made then returns true and
+current_time() reads back the value, but the player keeps the request and applies the rules above once the first ad
+signal of the load is decided, before the source starts. A seek the rules refuse at that point is dropped: playback
+starts at the beginning and the restriction listener hears about it. Loading another source discards the request.
+
 \fn bool umbra::player::Player::FastSeek(double seconds)
 Seeks to a position in seconds, favouring speed over accuracy.
 
@@ -368,7 +373,10 @@ Player::SetAdTimeMapping() when it has one, otherwise the ad breaks. A content t
 the break. The seek then follows the same rules as an assignment to `currentTime`, so crossed breaks play first as
 `ads.seek.play_skipped_breaks` decides and a break that restricts skipping stops it. Returns false, and does nothing,
 when the time is not finite or the seek is refused. Without ad breaks it is the same as an assignment to
-`currentTime`. It is an experimental extension with no HTML counterpart.
+`currentTime`. While a load is still waiting for its output the call returns true and the player keeps the content
+time, then maps it through the clock of the first ad signal once that is decided and before the source starts, so a
+resume position can be set before or after the mapping or the breaks. It is an experimental extension with no HTML
+counterpart.
 
 \fn bool umbra::player::Player::SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks)
 Sets the ad breaks stitched into the current stream.
