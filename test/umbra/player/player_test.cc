@@ -1432,8 +1432,11 @@ TEST_F(PlayerTest, AMappingIsRefusedOnALoadCommittedToAnotherModel) {
     ASSERT_FALSE(player_->settings()
                      .Set("ads.seek.play_skipped_breaks", std::string("none"))
                      .has_value());
-    ASSERT_TRUE(player_->SetServerGuidedAdBreaks(
-        {{.id = "guided", .content_start = 10.0, .duration = 20.0}}));
+    ASSERT_TRUE(
+        player_->SetServerGuidedAdBreaks({{.id = "guided",
+                                           .content_start = 10.0,
+                                           .duration = 20.0,
+                                           .resume_offset = std::nullopt}}));
     EXPECT_FALSE(
         player_->SetAdTimeMapping(std::make_shared<FixedOffsetMapping>()));
     EXPECT_TRUE(player_->set_current_time(5.0));
@@ -1445,8 +1448,11 @@ TEST_F(PlayerTest, AMappingIsRefusedOnALoadCommittedToAnotherModel) {
   Do([&] {
     EXPECT_TRUE(
         player_->SetAdTimeMapping(std::make_shared<FixedOffsetMapping>()));
-    EXPECT_FALSE(player_->SetServerGuidedAdBreaks(
-        {{.id = "guided", .content_start = 10.0, .duration = 20.0}}));
+    EXPECT_FALSE(
+        player_->SetServerGuidedAdBreaks({{.id = "guided",
+                                           .content_start = 10.0,
+                                           .duration = 20.0,
+                                           .resume_offset = std::nullopt}}));
     EXPECT_TRUE(player_->SetStitchedAdBreaks(
         {{.id = "table", .start = 10.0, .duration = 5.0}}));
   });

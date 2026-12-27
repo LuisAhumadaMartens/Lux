@@ -587,8 +587,11 @@ TEST_F(PlayerUrlTest, TheUrlPlayerRefusesServerGuidedAndClientSideBreaks) {
   Load(std::string(kHlsUrl));
   ASSERT_EQ(port_.UrlPlayers().Created(), 1U);
   Do([this] {
-    EXPECT_FALSE(player_->SetServerGuidedAdBreaks(
-        {{.id = "guided", .content_start = 10.0, .duration = 5.0}}));
+    EXPECT_FALSE(
+        player_->SetServerGuidedAdBreaks({{.id = "guided",
+                                           .content_start = 10.0,
+                                           .duration = 5.0,
+                                           .resume_offset = std::nullopt}}));
     EXPECT_FALSE(
         player_->SetClientSideAdBreaks({{.id = "pre", .content_start = 0.0}}));
     EXPECT_FALSE(player_->SetStitchedAdBreaks(
@@ -609,8 +612,11 @@ TEST_F(PlayerUrlTest, StitchedBreaksPlayOnTheUrlPlayer) {
   Do([this] {
     EXPECT_TRUE(player_->SetStitchedAdBreaks(
         {{.id = "table", .start = 10.0, .duration = 5.0}}));
-    EXPECT_FALSE(player_->SetServerGuidedAdBreaks(
-        {{.id = "guided", .content_start = 10.0, .duration = 5.0}}));
+    EXPECT_FALSE(
+        player_->SetServerGuidedAdBreaks({{.id = "guided",
+                                           .content_start = 10.0,
+                                           .duration = 5.0,
+                                           .resume_offset = std::nullopt}}));
     EXPECT_EQ(player_->ad_breaks().size(), 1U);
   });
 }
@@ -625,8 +631,11 @@ TEST_F(PlayerUrlTest, ServerGuidedBreaksOnTheUrlPlayerFailTheLoadUnderFail) {
   Load(std::string(kHlsUrl));
   ASSERT_EQ(port_.UrlPlayers().Created(), 1U);
   Do([this] {
-    EXPECT_FALSE(player_->SetServerGuidedAdBreaks(
-        {{.id = "guided", .content_start = 10.0, .duration = 5.0}}));
+    EXPECT_FALSE(
+        player_->SetServerGuidedAdBreaks({{.id = "guided",
+                                           .content_start = 10.0,
+                                           .duration = 5.0,
+                                           .resume_offset = std::nullopt}}));
   });
   Dispatch();
   ASSERT_TRUE(player_->error().has_value());
