@@ -354,6 +354,7 @@ jobs:
             python3 tools/apple/xcresult_junit.py build/apple/results/Sample.xcresult build/apple/results/sample-junit.xml
           fi
       - name: Upload XCTest results
+        id: xctest-results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -365,6 +366,16 @@ jobs:
             build/apple/results/conformance.json
           if-no-files-found: error
           retention-days: 14
+      - name: Link the conformance result bundle
+        if: >-
+          !cancelled() && steps.xctest-results.outcome == 'success' &&
+          steps.xctest-results.outputs.artifact-url != ''
+        env:
+          XCTEST_ARTIFACT_URL: ${{ steps.xctest-results.outputs.artifact-url }}
+        run: |
+          if [[ -d build/apple/results/Conformance.xcresult ]]; then
+            printf '[Download the Apple conformance XCTest results](%s)\n' "$XCTEST_ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   port-tests:
     needs: gate

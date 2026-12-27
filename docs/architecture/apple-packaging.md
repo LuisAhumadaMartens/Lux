@@ -114,7 +114,8 @@ reach the screen.
 [shared result format](../../tools/compatibility/README.md#conformance-results), with the platform
 `iOS, iPadOS, tvOS`. The job fails when a stream fails or does not run. A failed stream that the runner itself cannot
 fetch is recorded as `unavailable` instead, and the run still fails if no stream passes. The job summary lists every
-stream and names the artefact that holds `Conformance.xcresult`.
+stream. When Xcode produces `Conformance.xcresult` and the upload succeeds, the summary links directly to the
+artefact containing the bundle, including when conformance fails.
 
 A known failure is an entry in `tools/apple/conformance_known_failures.json` with the stream ID, the tracking issue,
 the device family (`iPhone` or `iPad`), the major OS version and whether the failure is intermittent. The stream still
