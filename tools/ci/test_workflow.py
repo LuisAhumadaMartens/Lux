@@ -932,6 +932,23 @@ class WorkflowTest(unittest.TestCase):
             if name not in (ambient, animation):
                 self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
 
+    def test_web_av_sync_is_enforced_on_web_port_changes_without_full_ci(self):
+        steps = {step["name"]: step for step in self.workflow["jobs"]["wasm"]["steps"]}
+        step = steps["Enforce WebCodecs A/V sync in headless Chromium"]
+        self.assertEqual(step["if"], "${{ !cancelled() && steps.chromium.outcome == 'success' && "
+                         "steps.wasm_build.outcome == 'success' && "
+                         "needs.changes.outputs.wasm == 'true' }}")
+        self.assertNotIn("continue-on-error", step)
+        self.assertEqual(step["env"], {"LUX_TEST_WASM_BINDINGS": "1",
+                                       "LUX_AV_SYNC_REPORT": "${{ runner.temp }}/web-av-sync.json"})
+        script = "tools/site/scripts/player-element-engine.browser.test.mjs"
+        source = (WORKFLOWS.parents[1] / script).read_text(encoding="utf-8")
+        pattern = re.search(r'--test-name-pattern="([^"]+)"', step["run"]).group(1)
+        self.assertEqual(len(re.findall(rf'^test\("[^"]*{re.escape(pattern)}', source, re.MULTILINE)), 1)
+        self.assertIn("process.env.LUX_AV_SYNC_REPORT", source)
+        self.assertIn('if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then', step["run"])
+        self.assertIn("exit 1", step["run"])
+
     def test_pages_workflow_is_called_with_only_the_tokens_it_needs(self):
         jobs = self.workflow["jobs"]
         self.assertEqual(jobs["site"]["uses"], "./.github/workflows/pages.yml")

@@ -406,6 +406,20 @@ jobs:
           name: web-sdk
           path: ${{ runner.temp }}/web-sdk/*.tgz
           if-no-files-found: error
+      - name: Enforce WebCodecs A/V sync in headless Chromium
+        if: >-
+          ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.wasm_build.outcome == 'success' &&
+          needs.changes.outputs.wasm == 'true' }}
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+          LUX_AV_SYNC_REPORT: ${{ runner.temp }}/web-av-sync.json
+        run: |
+          node --test --test-name-pattern="passes the A/V sync analyser" scripts/player-element-engine.browser.test.mjs
+          if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then
+            echo "::error::The A/V sync analyser did not run"
+            exit 1
+          fi
       - name: Prepare WebKit and FFmpeg for the cadence checks
         id: browser_cadence
         if: >-
