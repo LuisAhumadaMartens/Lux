@@ -834,6 +834,7 @@ class MetalPresenter::Impl {
   void SetWindowLifetime(std::shared_ptr<void> lifetime) { window_lifetime_ = std::move(lifetime); }
   bool HandleEvent(const SDL_Event& event);
   [[nodiscard]] RefreshRate CurrentRefreshRate() const { return refresh_rate_; }
+  [[nodiscard]] DisplayTiming MeasuredDisplayTiming() const { return refresh_intervals_.Timing(); }
   [[nodiscard]] PresenterStats Stats() const;
   [[nodiscard]] PresenterCapabilities Capabilities() const;
 
@@ -1018,6 +1019,7 @@ class MetalPresenter::Impl {
   int64_t last_link_target_ns_ = 0;
   int64_t interval_sum_ns_ = 0;
   int interval_samples_ = 0;
+  RefreshIntervalEstimator refresh_intervals_;
   bool rate_match_effective_ = false;
   bool screen_variable_ = false;
 };
@@ -1286,6 +1288,7 @@ void MetalPresenter::Impl::ApplyRateMatch() {
     return;
   }
   requested_hertz_ = hertz;
+  refresh_intervals_.Reset();
   last_link_target_ns_ = 0;
   interval_sum_ns_ = 0;
   interval_samples_ = 0;
@@ -1466,6 +1469,7 @@ void MetalPresenter::Impl::OnLinkUpdate(CAMetalDisplayLinkUpdate* update) {
     }
     const int64_t target_ns = SecondsToNanoseconds(update.targetPresentationTimestamp);
     NoteLinkInterval(target_ns);
+    refresh_intervals_.AddRefresh(target_ns);
     DeliverFeedback();
     open_drawable_ = update.drawable;
     open_deadline_ = RefreshDeadline{
@@ -1507,6 +1511,7 @@ void MetalPresenter::Impl::RefreshWindowState() {
   const RefreshRate rate = ReadWindowRefreshRate(options_.window);
   if (rate.hertz != refresh_rate_.hertz) {
     refresh_rate_ = rate;
+    refresh_intervals_.Reset();
     if (observer_ != nullptr) {
       observer_->OnRefreshRateChanged(refresh_rate_);
     }
@@ -2709,6 +2714,10 @@ void MetalPresenter::SetAmbientEffects(const AmbientEffects& effects) {
 }
 
 RefreshRate MetalPresenter::CurrentRefreshRate() const { return impl_->CurrentRefreshRate(); }
+
+DisplayTiming MetalPresenter::MeasuredDisplayTiming() const {
+  return impl_->MeasuredDisplayTiming();
+}
 
 PresenterStats MetalPresenter::Stats() const { return impl_->Stats(); }
 
