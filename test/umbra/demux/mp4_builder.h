@@ -85,6 +85,7 @@ struct TrackSpec {
   bool stz2 = false;
   std::map<size_t, Bytes> data_override;
   std::vector<Bytes> extra_video_boxes;
+  std::string wvtt_header = "WEBVTT\n";
 };
 
 struct ExpectedSample {

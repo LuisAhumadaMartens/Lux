@@ -9,6 +9,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -34,6 +35,7 @@ void LogEncoding(const internal::SrtParseResult& parsed) {
 struct StoredTextCue : TextCue {
   bool is_subrip_sample = false;
   std::optional<uint64_t> sample_key;
+  std::optional<uint64_t> split_key;
 };
 
 std::vector<StoredTextCue> ConvertCues(
@@ -124,6 +126,16 @@ class TextTrack::Impl {
   }
 
   bool AddCue(TextTrack& track, StoredTextCue cue);
+
+  void SortText() {
+    std::ranges::stable_sort(text,
+                             [](const TextCue& left, const TextCue& right) {
+                               if (left.start_time != right.start_time) {
+                                 return left.start_time < right.start_time;
+                               }
+                               return left.id < right.id;
+                             });
+  }
 
   bool EvictPlayedCue() {
     const auto old = std::ranges::find_if(text, [this](const TextCue& item) {
@@ -334,7 +346,8 @@ double TextTrack::TextEncodingConfidence() const {
 }
 
 bool TextTrack::AddCue(TextCue cue) {
-  return impl_->AddCue(*this, {std::move(cue), false, std::nullopt});
+  return impl_->AddCue(*this,
+                       {std::move(cue), false, std::nullopt, std::nullopt});
 }
 
 bool TextTrack::Impl::AddCue(TextTrack& track, StoredTextCue cue) {
@@ -359,12 +372,7 @@ bool TextTrack::Impl::AddCue(TextTrack& track, StoredTextCue cue) {
   }
   bytes += cue_bytes;
   text.push_back(std::move(cue));
-  std::ranges::stable_sort(text, [](const TextCue& left, const TextCue& right) {
-    if (left.start_time != right.start_time) {
-      return left.start_time < right.start_time;
-    }
-    return left.id < right.id;
-  });
+  SortText();
   track.Update(playhead);
   return true;
 }
@@ -422,8 +430,8 @@ bool internal::TextTrackCueIdAllocator::AddWithOrigin(
     return false;
   }
   cue.id = *id;
-  if (!track.impl_->AddCue(track,
-                           {std::move(cue), is_subrip_sample, sample_key})) {
+  if (!track.impl_->AddCue(track, {std::move(cue), is_subrip_sample, sample_key,
+                                   std::nullopt})) {
     return false;
   }
   if (assigned_id != nullptr) {
@@ -440,6 +448,49 @@ bool internal::TextTrackCueIdAllocator::AddKeyedSample(TextTrack& track,
     return true;
   }
   return AddWithOrigin(track, std::move(cue), nullptr, false, key);
+}
+
+bool internal::TextTrackCueIdAllocator::AddSplitSample(TextTrack& track,
+                                                       TextCue cue,
+                                                       uint64_t split_key) {
+  constexpr double kSampleBoundaryTolerance = 0.0005;
+  double start = cue.start_time;
+  double end = cue.end_time;
+  std::vector<uint64_t> parts;
+  for (const StoredTextCue& stored : track.impl_->text) {
+    if (stored.split_key == split_key &&
+        stored.start_time <= cue.end_time + kSampleBoundaryTolerance &&
+        cue.start_time <= stored.end_time + kSampleBoundaryTolerance) {
+      start = std::min(start, stored.start_time);
+      end = std::max(end, stored.end_time);
+      parts.push_back(stored.id);
+    }
+  }
+  if (parts.empty()) {
+    const uint64_t key = cue.id;
+    uint64_t id = 0;
+    if (!AddWithOrigin(track, std::move(cue), &id, false, key)) {
+      return false;
+    }
+    const auto added = std::ranges::find(track.impl_->text, id, &TextCue::id);
+    if (added != track.impl_->text.end()) {
+      added->split_key = split_key;
+    }
+    return true;
+  }
+  for (const uint64_t part : std::span(parts).subspan(1)) {
+    track.RemoveCue(part);
+  }
+  const auto whole =
+      std::ranges::find(track.impl_->text, parts.front(), &TextCue::id);
+  if (whole == track.impl_->text.end()) {
+    return false;
+  }
+  whole->start_time = start;
+  whole->end_time = end;
+  track.impl_->SortText();
+  track.Update(track.impl_->playhead);
+  return true;
 }
 
 bool internal::TextTrackCueIdAllocator::AddSubRipSample(TextTrack& track,

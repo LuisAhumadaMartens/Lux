@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -756,7 +757,10 @@ bool LoadTextTrackPayload(
     return false;
   }
   for (TextCue& cue : payload->cues) {
-    if (!track.AddCue(std::move(cue))) {
+    const bool added = *format == TextFormat::kWebVtt
+                           ? TextTrackCueIdAllocator::Add(track, std::move(cue))
+                           : track.AddCue(std::move(cue));
+    if (!added) {
       return false;
     }
   }
@@ -920,13 +924,23 @@ bool LoadDashStppSample(TextTrack& track, const penumbra::EncodedSample& sample,
 
 namespace {
 
-bool AddKeyedCues(TextTrack& track, std::vector<TextCue> cues) {
-  for (TextCue& cue : cues) {
-    if (!TextTrackCueIdAllocator::AddKeyedSample(track, std::move(cue))) {
+bool AddKeyedCue(TextTrack& track, TextCue cue,
+                 const std::map<uint64_t, uint64_t>& split_keys) {
+  const auto split = split_keys.find(cue.id);
+  if (split == split_keys.end()) {
+    return TextTrackCueIdAllocator::AddKeyedSample(track, std::move(cue));
+  }
+  return TextTrackCueIdAllocator::AddSplitSample(track, std::move(cue),
+                                                 split->second);
+}
+
+bool AddKeyedCues(TextTrack& track, WebVttResult parsed) {
+  for (TextCue& cue : parsed.cues) {
+    if (!AddKeyedCue(track, std::move(cue), parsed.split_keys)) {
       return false;
     }
   }
-  return !cues.empty();
+  return !parsed.cues.empty();
 }
 
 bool LoadMatroskaWebVttSample(TextTrack& track,
@@ -940,14 +954,15 @@ bool LoadMatroskaWebVttSample(TextTrack& track,
   options.parse_cue_text = stream.codec_string != demux::kWebVttMetadataCodec;
   WebVttResult parsed =
       WebVttParser::ParseMatroskaBlock(header, block, start, end, options);
-  return AddKeyedCues(track, std::move(parsed.cues));
+  return AddKeyedCues(track, std::move(parsed));
 }
 
 }
 
 void LoadDashWvttSamples(TextTrack& track,
                          std::span<const penumbra::EncodedSample> samples,
-                         DashTextTiming timing, const TextParseOptions& parse) {
+                         DashTextTiming timing, const TextParseOptions& parse,
+                         std::string_view header) {
   for (const penumbra::EncodedSample& sample : samples) {
     const std::optional<DashSampleSpan> span = PlaceDashSample(sample, timing);
     if (!span.has_value()) {
@@ -957,10 +972,9 @@ void LoadDashWvttSamples(TextTrack& track,
         reinterpret_cast<const char*>(sample.data.data()), sample.data.size());
     WebVttResult parsed = WebVttParser::ParseWvttSample(
         bytes, span->start / 1e6, (span->start + span->length) / 1e6,
-        MakeWebVttOptions(parse));
+        MakeWebVttOptions(parse), header);
     for (TextCue& cue : parsed.cues) {
-      static_cast<void>(
-          TextTrackCueIdAllocator::AddKeyedSample(track, std::move(cue)));
+      static_cast<void>(AddKeyedCue(track, std::move(cue), parsed.split_keys));
     }
   }
 }
@@ -992,9 +1006,12 @@ bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,
   }
   const double end = start + (duration_micros / 1e6);
   if (stream.codec_string == "wvtt") {
+    const std::string_view header(
+        reinterpret_cast<const char*>(stream.codec_config.data()),
+        stream.codec_config.size());
     WebVttResult parsed = WebVttParser::ParseWvttSample(
-        bytes, start, end, MakeWebVttOptions(parse));
-    return AddKeyedCues(track, std::move(parsed.cues));
+        bytes, start, end, MakeWebVttOptions(parse), header);
+    return AddKeyedCues(track, std::move(parsed));
   }
   if (demux::IsWebVttCodec(stream.codec_string)) {
     return LoadMatroskaWebVttSample(track, stream, bytes, start, end, parse);

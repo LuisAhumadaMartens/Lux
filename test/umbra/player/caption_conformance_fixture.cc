@@ -521,6 +521,23 @@ std::map<std::string, std::vector<TextCue>> DecodeMp4WebVtt(
   return TextCuesByLabel(DecodeMp4TextTrack(container, text));
 }
 
+std::vector<TextCue> DecodeMp4WebVttSamples(
+    Container container, std::string_view header,
+    const std::vector<WvttSample>& samples) {
+  constexpr uint32_t kTextTrack = 2;
+  demux::test::TrackSpec text;
+  text.id = kTextTrack;
+  text.codec = demux::test::TestCodec::kWvtt;
+  text.wvtt_header = std::string(header);
+  for (const WvttSample& sample : samples) {
+    text.data_override[text.samples.size()] = sample.data;
+    text.samples.push_back(
+        demux::test::MakeSample(static_cast<uint32_t>(sample.data.size()),
+                                sample.duration_milliseconds, 0, true));
+  }
+  return TextCuesByLabel(DecodeMp4TextTrack(container, text))["wvtt"];
+}
+
 std::vector<TextCue> DecodeHlsWebVtt(std::string_view segment) {
   constexpr std::string_view kMaster =
       "#EXTM3U\n"

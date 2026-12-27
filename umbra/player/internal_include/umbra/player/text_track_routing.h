@@ -162,7 +162,8 @@ struct TextSegmentTiming {
 void LoadDashWvttSamples(TextTrack& track,
                          std::span<const penumbra::EncodedSample> samples,
                          DashTextTiming timing,
-                         const TextParseOptions& parse = {});
+                         const TextParseOptions& parse = {},
+                         std::string_view header = {});
 [[nodiscard]] TextTrackMetadata MetadataForContainerTextTrack(
     const penumbra::StreamInfo& stream);
 [[nodiscard]] TextTrackMetadata MetadataForManifestTextTrack(

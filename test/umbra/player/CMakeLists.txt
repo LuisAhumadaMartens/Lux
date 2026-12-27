@@ -80,6 +80,7 @@ add_executable(umbra_player_unittests
   webvtt_cue_style_test.cc
   webvtt_test.cc
   webvtt_wpt_test.cc
+  webvtt_mp4_sidecar_test.cc
   value_types_test.cc)
 target_link_libraries(umbra_player_unittests PRIVATE
   lux_test::player_fixture umbra_caption_conformance_fixture

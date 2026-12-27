@@ -233,7 +233,8 @@ Bytes SampleEntry(const TrackSpec& track) {
   }
   if (track.codec == TestCodec::kWvtt) {
     Writer entry;
-    entry.Zeros(6).U16(1).Add(Box("vttC", Writer().Text("WEBVTT\n").Data()));
+    entry.Zeros(6).U16(1).Add(
+        Box("vttC", Writer().Text(track.wvtt_header).Data()));
     return Box("wvtt", entry.Data());
   }
   if (track.codec == TestCodec::kStpp) {

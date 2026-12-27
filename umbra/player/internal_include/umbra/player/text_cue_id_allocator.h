@@ -18,6 +18,8 @@ class TextTrackCueIdAllocator {
   [[nodiscard]] static bool AddSubRipSample(TextTrack& track, double start,
                                             double end, std::string_view text);
   [[nodiscard]] static bool AddKeyedSample(TextTrack& track, TextCue cue);
+  [[nodiscard]] static bool AddSplitSample(TextTrack& track, TextCue cue,
+                                           uint64_t split_key);
   static void End(TextTrack& track, uint64_t id, double time);
   static void BeginBatch(TextTrack& track);
   static void EndBatch(TextTrack& track);

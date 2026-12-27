@@ -323,6 +323,7 @@ void DashTextLoader::DeliverMp4(const Request& request,
     }
   }
   std::vector<penumbra::EncodedSample> wvtt;
+  std::string_view wvtt_header;
   for (const penumbra::EncodedSample& sample : output.samples) {
     const auto stream = std::ranges::find_if(
         output.streams, [&sample](const penumbra::StreamInfo& candidate) {
@@ -338,10 +339,14 @@ void DashTextLoader::DeliverMp4(const Request& request,
           demuxer.ContainerTimestamp(sample.track_id, sample.pts),
           request.timing, config_.parse));
     } else if (stream->codec_string == "wvtt") {
+      wvtt_header = std::string_view(
+          reinterpret_cast<const char*>(stream->codec_config.data()),
+          stream->codec_config.size());
       wvtt.push_back(sample);
     }
   }
-  LoadDashWvttSamples(*config_.track, wvtt, request.timing, config_.parse);
+  LoadDashWvttSamples(*config_.track, wvtt, request.timing, config_.parse,
+                      wvtt_header);
 }
 
 bool DashTextLoader::Paused() const {
