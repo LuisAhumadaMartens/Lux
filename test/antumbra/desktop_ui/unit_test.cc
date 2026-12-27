@@ -1736,7 +1736,24 @@ class ComposeTest : public LayoutTest {
     input.catalogue = &catalogue_;
     input.chrome_alpha = chrome_alpha;
     input.glass_surfaces = glass_surfaces_;
+    Style selected;
+    if (selected_.has_value()) {
+      selected = *selected_;
+      selected.surfaces = style_.surfaces;
+      input.panel_style = &selected;
+    }
     return Compose(input);
+  }
+
+  static std::size_t Glyphs(const DrawList& list, const Rgba& colour) {
+    std::size_t count = 0;
+    for (const DrawCommand& command : list.Commands()) {
+      const auto* glyph = std::get_if<GlyphCommand>(&command);
+      if (glyph != nullptr && glyph->color == colour) {
+        ++count;
+      }
+    }
+    return count;
   }
 
   static SurfaceStyle Surface(umbra::theme::SurfaceKind kind,
@@ -1837,6 +1854,7 @@ class ComposeTest : public LayoutTest {
 
   const ThemeAnimator* animator_ = nullptr;
   bool glass_surfaces_ = false;
+  std::optional<Style> selected_;
   Layout layout_;
 };
 
@@ -1871,6 +1889,30 @@ TEST_F(ComposeTest, PaintsSolidAndScrimSurfacesInTheirOwnColour) {
        {umbra::theme::SurfaceKind::kSolid, umbra::theme::SurfaceKind::kScrim}) {
     const DrawList list = RunSurfaces(Surface(kind, colour));
     EXPECT_EQ(Fills(list, colour), layout_.surfaces.size());
+  }
+}
+
+TEST_F(ComposeTest, ARegionOnAPanelOfItsOwnDrawsInTheSelectedScheme) {
+  selected_ = style_;
+  selected_->text_primary = Rgba{1, 0, 1, 1};
+  const Rgba colour{0, 0, 1, 1};
+  for (const umbra::theme::SurfaceKind kind :
+       {umbra::theme::SurfaceKind::kSolid, umbra::theme::SurfaceKind::kGlass}) {
+    const DrawList list = RunSurfaces(Surface(kind, colour));
+    EXPECT_GT(Glyphs(list, selected_->text_primary), 0U);
+    EXPECT_EQ(Glyphs(list, style_.text_primary), 0U);
+  }
+}
+
+TEST_F(ComposeTest, ARegionOverTheVideoKeepsTheOnVideoColours) {
+  selected_ = style_;
+  selected_->text_primary = Rgba{1, 0, 1, 1};
+  const Rgba colour{0, 0, 1, 1};
+  for (const umbra::theme::SurfaceKind kind :
+       {umbra::theme::SurfaceKind::kScrim, umbra::theme::SurfaceKind::kNone}) {
+    const DrawList list = RunSurfaces(Surface(kind, colour));
+    EXPECT_GT(Glyphs(list, style_.text_primary), 0U);
+    EXPECT_EQ(Glyphs(list, selected_->text_primary), 0U);
   }
 }
 

@@ -333,9 +333,11 @@ sRGB, and a target that stores values outside 0 to 1 can show more than sRGB.
 
 The picture behind the controls can be any colour, so everything drawn over the video takes its colours from the
 dark scheme, whichever scheme is selected: captions, the control bar and its buttons, the time, the ad band and the
-focus ring. The settings menu and the error panel are opaque surfaces of their own and follow the selected scheme. The
-dark scheme is also what the SwiftUI player draws over the video. A theme without a dark scheme is drawn in the scheme it
-has. The theme check holds the colours to this: a
+focus ring. The settings menu and the error panel are opaque surfaces of their own and follow the selected scheme. So
+does a region whose theme surface is a panel of its own colour, `solid` or `glass`, such as the Edge dock: its buttons,
+time, focus ring and ad text take the selected scheme's colours. A `scrim` surface, a surface of kind `none` and a region
+with no surface keep the dark ones. The dark scheme is also what the SwiftUI player draws over the video. A theme without
+a dark scheme is drawn in the scheme it has. The theme check holds the colours over the video to this: a
 [`media_text` pair](../../design/contract/README.md) must pass over a black picture and over a white one.
 
 `DesktopWindow` also installs the theme's settings as the player's

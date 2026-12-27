@@ -22,6 +22,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1793,13 +1794,17 @@ class Painter {
 
   void PaintRing(const Rect& around, float radius) {
     if (moving_ > 0) {
-      rings_.emplace_back(around, radius);
+      rings_.emplace_back(around, radius, style_.focus_ring);
       return;
     }
+    StrokeRing(around, radius, style_.focus_ring);
+  }
+
+  void StrokeRing(const Rect& around, float radius, const Rgba& colour) {
     const float gap = style_.tight / 2;
-    Occupy(around.Inflated(gap * 2), style_.focus_ring.alpha);
+    Occupy(around.Inflated(gap * 2), colour.alpha);
     list_.StrokeRoundedRect(around.Inflated(gap * 2), radius + (gap * 2), gap,
-                            Scaled(style_.focus_ring, input_.chrome_alpha));
+                            Scaled(colour, input_.chrome_alpha));
   }
 
   void PaintText(const ShapedText& shaped, Point origin, float size,
@@ -2060,8 +2065,22 @@ class Painter {
     return box.value_or(Rect{});
   }
 
+  [[nodiscard]] bool IsPanel(const SurfaceArea& surface) const {
+    const auto found = style_.surfaces.find(surface.surface);
+    return found != style_.surfaces.end() &&
+           (found->second.kind == umbra::theme::SurfaceKind::kSolid ||
+            found->second.kind == umbra::theme::SurfaceKind::kGlass);
+  }
+
   template <typename Paint>
   void InRegion(std::string_view region, Paint paint) {
+    const bool panel =
+        std::ranges::any_of(layout_->surfaces, [&](const SurfaceArea& surface) {
+          return surface.region == region && IsPanel(surface);
+        });
+    if (panel) {
+      std::swap(style_, panel_style_);
+    }
     const std::size_t index = RegionIndex(region);
     Rect* const outer = group_;
     if (index < region_bounds_.size()) {
@@ -2078,6 +2097,9 @@ class Painter {
       }
     }
     group_ = outer;
+    if (panel) {
+      std::swap(style_, panel_style_);
+    }
   }
 
   template <typename Paint>
@@ -2155,20 +2177,26 @@ class Painter {
     for (const Rect& region : region_bounds_) {
       AddOccupied(region);
     }
-    for (const auto& [around, radius] : rings_) {
-      PaintRing(around, radius);
+    for (const auto& [around, radius, colour] : rings_) {
+      StrokeRing(around, radius, colour);
     }
     rings_.clear();
     if (layout_->ad_position.has_value()) {
-      const TextBlock& block = *layout_->ad_position;
-      PaintText(block.shaped, block.origin, block.font_size,
-                Scaled(style_.text_primary, input_.chrome_alpha));
+      PaintAdText(*layout_->ad_position);
     }
     if (layout_->ad_countdown.has_value()) {
-      const TextBlock& block = *layout_->ad_countdown;
-      PaintText(block.shaped, block.origin, block.font_size,
-                Scaled(style_.text_primary, input_.chrome_alpha));
+      PaintAdText(*layout_->ad_countdown);
     }
+  }
+
+  void PaintAdText(const TextBlock& block) {
+    const bool panel =
+        std::ranges::any_of(layout_->surfaces, [&](const SurfaceArea& surface) {
+          return IsPanel(surface) && surface.area.Contains(block.origin);
+        });
+    PaintText(block.shaped, block.origin, block.font_size,
+              Scaled((panel ? panel_style_ : style_).text_primary,
+                     input_.chrome_alpha));
   }
 
   void PaintSeekFeedback() {
@@ -2262,7 +2290,7 @@ class Painter {
   float opacity_ = 1;
   bool collect_occupied_ = false;
   int moving_ = 0;
-  std::vector<std::pair<Rect, float>> rings_;
+  std::vector<std::tuple<Rect, float, Rgba>> rings_;
 };
 
 }
