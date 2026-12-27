@@ -1,6 +1,6 @@
 import unittest
 
-from main_failures import failed_job_ids, job_names, job_prefixes
+from main_failures import job_patterns, shared_failures
 from require_ci_jobs import validation_error
 
 WORKFLOW = """on: push
@@ -16,23 +16,47 @@ jobs:
     name: Linux x64 GCC 15 (pull request)
   format:
     runs-on: ubuntu-26.04
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      matrix:
+        include:
+          - name: Linux x64 GCC 15
+          - name: Linux x64 Clang ${{ needs.changes.outputs.llvm_major }}
+  fuzz:
+    name: Linux x64 Clang ${{ needs.changes.outputs.llvm_major }} libFuzzer smoke
 """
 
 
 class MainFailuresTest(unittest.TestCase):
-    def test_maps_failed_job_names_to_job_ids(self):
-        prefixes = job_prefixes(job_names(WORKFLOW))
-        failed = ["WebAssembly builds and loader smoke",
-                  "Check C++ lint and feature policy (2)",
-                  "Documentation site / Build and check the site",
-                  "Linux x64 GCC 15"]
-        self.assertEqual(failed_job_ids(prefixes, failed),
-                         ["gcc-pull-request", "site", "tidy", "wasm"])
+    def job(self, name, conclusion="failure"):
+        return {"name": name, "conclusion": conclusion}
 
-    def test_ignores_unrelated_and_similar_names(self):
-        prefixes = job_prefixes(job_names(WORKFLOW))
-        self.assertEqual(failed_job_ids(prefixes, ["WebAssembly", "format check"]), [])
-        self.assertEqual(failed_job_ids(prefixes, ["format"]), ["format"])
+    def test_maps_shared_failures_to_job_ids(self):
+        shared = [self.job("WebAssembly builds and loader smoke"),
+                  self.job("Check C++ lint and feature policy (2)"),
+                  self.job("Documentation site / Build and check the site"),
+                  self.job("format"),
+                  self.job("Linux x64 Clang 21")]
+        main = shared + [self.job("Linux x64 GCC 15")]
+        pr = shared + [self.job("Linux x64 GCC 15 (pull request)")]
+        self.assertEqual(shared_failures(job_patterns(WORKFLOW), main, pr),
+                         ["build", "format", "gcc-pull-request", "site", "tidy", "wasm"])
+
+    def test_new_matrix_and_reusable_jobs_remain_blocking(self):
+        known = [self.job("Check C++ lint and feature policy (2)"),
+                 self.job("Documentation site / Build and check the site")]
+        pr = known + [self.job("Check C++ lint and feature policy (1)"),
+                      self.job("Documentation site / Build the playback engine")]
+        self.assertEqual(shared_failures(job_patterns(WORKFLOW), known, pr), [])
+    def test_cancelled_reusable_jobs_remain_blocking(self):
+        known = [self.job("Documentation site / Build and check the site")]
+        pr = known + [self.job("Documentation site / Build the playback engine", "cancelled")]
+        self.assertEqual(shared_failures(job_patterns(WORKFLOW), known, pr), [])
+
+    def test_build_and_fuzz_jobs_do_not_overlap(self):
+        jobs = [self.job("Linux x64 Clang 21 libFuzzer smoke")]
+        self.assertEqual(shared_failures(job_patterns(WORKFLOW), jobs, jobs), ["fuzz"])
 
 
 class KnownMainFailureTest(unittest.TestCase):

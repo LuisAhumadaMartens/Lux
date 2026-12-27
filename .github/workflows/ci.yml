@@ -2229,12 +2229,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Read the jobs that fail on main
+      - name: Find failed jobs shared with main
         id: main
         if: github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: echo "failures=$(python3 tools/ci/main_failures.py)" >> "$GITHUB_OUTPUT"
+        run: |
+          failures=$(python3 tools/ci/main_failures.py)
+          echo "failures=$failures" >> "$GITHUB_OUTPUT"
       - name: Check job results against the CI policy
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
