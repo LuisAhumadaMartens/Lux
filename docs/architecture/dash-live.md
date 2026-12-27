@@ -92,13 +92,32 @@ source also wakes 50 ms after the next segment becomes available, as
 `NextDashEarlyAvailability` computes it, so the request reaches a segment that is
 still being written. Tracks without an offset keep the once-per-segment tick.
 
-The early wake only makes the segment requestable. It does not publish the live
-timeline: the published edge still moves on the once-per-segment tick and on MPD
-refresh. The latency controller adds the time since the edge last moved to its
-estimate, so an edge that moved as soon as a segment opened would read as drift
-on a stream playing at its target and start a catch-up.
+The early wake also publishes the live timeline, so the published edge and the
+end of `seekable` follow the segment that has just become requestable.
+
+### The edge and the clock
+
+The edge answers what may be requested, so it counts `availabilityTimeOffset`.
+It does not answer how far behind the encoder playback is: with an offset the
+edge leads the synchronised clock by up to the offset. For a track with a
+positive or unbounded offset, `DashAvailableWindow` therefore also reports the
+position of the corrected clock on the presentation timeline, which is the
+corrected time minus `availabilityStartTime`, and the source publishes it as the
+clock position of the [live timeline](live-timeline.md#the-value). The live
+position and the latency are then measured from the clock position, as
+[ADR-0084](../adr/0084-measure-dash-latency-from-the-clock-when-segments-are-available-early.md) decides, and the edge keeps bounding requests and `seekable`.
+
+| Stream | Edge | Latency and live position measured from |
+|---|---|---|
+| No offset, or `dash.ll.enabled` false | End of the last complete segment | The edge |
+| Positive or unbounded offset | End of the last segment that may be requested | The clock position |
+
+The clock position is published whether the time came from `UTCTiming` or from
+the device clock, because the edge comes from the same clock.
 
 `DashLiveStartPosition` uses `dash.live.start_delay_ms` when it is non-negative.
+That delay is a distance behind the edge, so with an offset it starts playback
+up to the offset closer to the clock than the same value given as a target.
 Otherwise the source starts at the live position of the
 [live timeline](live-timeline.md), which also reads `ServiceDescription` and
 `live.target_latency_ms`. Without a timeline it falls back to
@@ -130,6 +149,12 @@ source runs the usual segment set-up, resets the demuxer for the track and
 declares the size unknown. Later chunks are appended and stepped, so the samples
 of a CMAF chunk are queued before the request completes. The end of the segment
 marks the end of the demuxer input.
+
+The live acceptance workflow checks this end to end on the desktop: against
+livesim2 with 500 ms chunks, the first presented frame reaches the desktop
+player's presentation sink before the
+request for that segment ends, as
+[the testing guide](../testing.md#live-acceptance) describes.
 
 A chunk is accounted when its samples are queued. The delivery report for it
 carries the bytes of every chunk since the previous report and the summed
@@ -223,8 +248,8 @@ same producer clock.
 The playback state machine keeps the latest reference in a `ProducerClock`. For
 a live presentation, `ProducerLatency(now)` returns the wall-clock time now
 minus the producer wall-clock time of the current position. This is the latency
-as the producer sees it and does not depend on the edge that the manifest
-declares. The caller supplies a synchronised wall clock; the clock itself is not
+as the producer sees it and does not depend on the edge or the
+`availabilityStartTime` that the manifest declares. The caller supplies a synchronised wall clock; the clock itself is not
 read here. A new load clears the reference. The latency controller does not
 consume this value yet.
 

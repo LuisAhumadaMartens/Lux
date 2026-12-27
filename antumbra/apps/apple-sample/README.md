@@ -16,6 +16,8 @@ published to the App Store.
 - Generates its settings screen from the [settings schema](../../../settings/schema) with the same descriptors as the
   web settings panel. A value applies to the next stream opened. The app stores the values, and never stores the SRT
   stream ID.
+- Offers Picture in Picture and the AirPlay route button, and publishes the stream to Now Playing. The settings screen
+  switches Picture in Picture (`ui.pip.enabled`, `ui.pip.auto_enter`) and Now Playing (`ui.now_playing.enabled`).
 - Shows playback statistics over the video and keeps a playback log, which iPhone and iPad can share.
 
 ## Build and run
@@ -55,12 +57,13 @@ The app reads these launch arguments. The conformance runs use them to open a st
 | `-lux-stream <id>` | Open the manifest entry with this ID. |
 | `-lux-url <address>` | Open this address. It takes precedence over `-lux-stream`. |
 | `-lux-autoplay` | Start playback once the stream has loaded. |
+| `-lux-loop` | Repeat the stream when playback reaches the end. |
 | `-lux-setting <key>=<value>` | Set a setting for this launch. May be repeated. |
 | `-lux-report` | Show the playback report on screen. |
 
 The app writes the report to `Documents/lux-result.json` each time it changes, with or without `-lux-report`. It
 holds `stream`, `state` (`loading`, `paused`, `playing`, `ended` or `failed`), `position` and `duration` in seconds,
-the `audio` and `captions` languages, whether a `video` track is selected and `error`. The `seeking` field is true
+the numeric media `readyState`, the `audio` and `captions` languages, whether a `video` track is selected and `error`. The `seeking` field is true
 while a seek is in progress. A launch with `-lux-setting` or `-lux-report` neither reads nor changes the stored
 settings.
 
@@ -83,8 +86,10 @@ network or advertising type, calls the C ABI, links a binary, or depends on anot
 
 The UI tests serve [the test stream](../../../test/fixtures/apple_sample) from the test runner. On iPhone and iPad
 they go from the catalogue to playback, seek, change the audio language, enable captions, show the statistics, leave
-the player and open the log. They also enter fullscreen, rotate and leave it, and check that playback, the captions and
-the audio language carry over. On Apple TV they play a stream and return with the remote.
+the player and open the log. On iPad the same flow enters Picture in Picture from the built-in control and leaves the
+player while the window is open; the iPhone simulator has none.
+They also enter fullscreen, rotate and leave it, and check that playback, the captions and the audio language carry
+over. On Apple TV they play a stream and return with the remote.
 
 The conformance tests in the same target play the remote streams of the manifest and need the network. Add
 `-skip-testing:LuxSampleUITests/ConformanceTests` to leave them out, or see
@@ -94,9 +99,7 @@ The conformance tests in the same target play the remote streams of the manifest
 
 These need work in the SDK, not in the app.
 
-- Picture in Picture, Now Playing and the AirPlay route picker are not reachable from the Swift SDK
-  ([#212](https://github.com/LuisAhumadaMartens/Lux/issues/212)), so the app has no switch for them and the UI tests
-  do not cover Picture in Picture.
+- Now Playing, automatic Picture in Picture and AirPlay have not been checked on a device.
 - There is no IMA product ([#214](https://github.com/LuisAhumadaMartens/Lux/issues/214)), so the app has no
   advertising tags.
 - There is no release pipeline ([#273](https://github.com/LuisAhumadaMartens/Lux/issues/273)). Apple CI keeps the

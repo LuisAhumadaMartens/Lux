@@ -4290,6 +4290,49 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ui.double_tap_seek.devices",
+    "group": "ui",
+    "kind": "string_list",
+    "control": "list",
+    "default": [
+      "touch"
+    ],
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "touch",
+        "description": "Touch input on any device, including a touchscreen desktop."
+      },
+      {
+        "value": "phone",
+        "description": "A phone."
+      },
+      {
+        "value": "tablet",
+        "description": "A tablet."
+      },
+      {
+        "value": "desktop",
+        "description": "A desktop or laptop."
+      },
+      {
+        "value": "tv",
+        "description": "A television with positional input."
+      }
+    ],
+    "description": "Enable a one-step seek on a double tap or click on either half of the video surface for the selected device classes. An empty list disables the gesture.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ui.fullscreen.lock_orientation",
     "group": "ui",
     "kind": "enum",
@@ -4351,7 +4394,7 @@ export const settingsPanelDescriptors = [
         "description": "Prefer native video fullscreen where allowed."
       }
     ],
-    "description": "Fullscreen presentation preference. Auto selects pseudo-fullscreen on iPhone and element fullscreen where supported. Native video fullscreen is not permitted during an ad break.",
+    "description": "Fullscreen presentation preference. Auto prefers element fullscreen, then native video on phones, then pseudo-fullscreen where supported. Client-side ad controls require a page-owned surface.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

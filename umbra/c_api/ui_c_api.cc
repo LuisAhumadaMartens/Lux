@@ -1182,6 +1182,22 @@ lux_status lux_ui_notify_presentation(lux_ui_handle ui, uint32_t presentation) {
   return umbra::c_api::internal::PumpPlayer(resolved.ui->player);
 }
 
+lux_status lux_ui_report_presentation_available(lux_ui_handle ui,
+                                                uint32_t presentation,
+                                                uint32_t available) {
+  const Resolved resolved = Resolve(ui);
+  if (resolved.status != LUX_STATUS_OK) {
+    return resolved.status;
+  }
+  const std::optional<umbra::ui::PresentationMode> mode =
+      ToPresentation(presentation);
+  if (!mode || *mode == umbra::ui::PresentationMode::kInline || available > 1) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  resolved.ui->driver->NotifyPresentationAvailable(*mode, available == 1);
+  return umbra::c_api::internal::PumpPlayer(resolved.ui->player);
+}
+
 lux_status lux_ui_report_gamut(lux_ui_handle ui, uint32_t gamut) {
   const Resolved resolved = Resolve(ui);
   if (resolved.status != LUX_STATUS_OK) {
@@ -1483,8 +1499,8 @@ lux_status lux_theme_register(lux_handle player,
               sizeof(registration->expected_digest_size) ||
       (registration->flags & ~kKnownFlags) != 0 ||
       registration->bundle == nullptr || registration->bundle_size == 0 ||
-      (registration->expected_digest == nullptr &&
-       registration->expected_digest_size != 0)) {
+      (registration->expected_digest == nullptr) !=
+          (registration->expected_digest_size == 0)) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   const std::shared_ptr<PlayerThemes> themes = ThemesOf(player, *bridge.player);

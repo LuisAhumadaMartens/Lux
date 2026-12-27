@@ -373,12 +373,12 @@ when the time is not finite or the seek is refused. Without ad breaks it is the 
 \fn bool umbra::player::Player::SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks)
 Sets the ad breaks stitched into the current stream.
 
-The breaks are in stream time, from a DAI provider or the app's own cue points, in any order. Returns false, and
+The breaks are in stream time, from an SSAI provider such as IMA DAI or the app's own cue points, in any order. Returns false, and
 keeps the previous breaks, when a break has a negative or non-finite start or duration, or when two breaks overlap.
 An empty list clears the breaks. Loading a new source clears them too. It is an experimental extension with no HTML
 counterpart.
 
-\fn bool umbra::player::Player::SetServerGuidedAdBreaks(const std::vector<InterstitialAdBreak>& breaks)
+\fn bool umbra::player::Player::SetServerGuidedAdBreaks(const std::vector<ServerGuidedAdBreak>& breaks)
 Sets the server-guided breaks that the current stream plays in place.
 
 The breaks are in content time, as the interstitials of an HLS playlist place them, in any order. While they are set,
@@ -483,11 +483,14 @@ the value changes. It is an experimental extension with no HTML counterpart.
 Returns the distance from the playhead to the live edge in seconds.
 
 The live edge is the end of the last segment that the source can fetch, so the value falls while playback advances
-and rises each time a new segment becomes available. Empty when the presentation is not live. It is an experimental
+and rises each time a new segment becomes available. For a DASH stream whose segments can be fetched before they are
+complete, the distance is measured from the synchronised wall clock instead, because that edge runs ahead of the
+clock. Empty when the presentation is not live. It is an experimental
 extension with no HTML counterpart.
 
 \fn std::optional<double> umbra::player::Player::target_latency() const
-Returns the distance from the live position to the live edge in seconds.
+Returns the distance from the live position to the live edge in seconds, or to the synchronised wall clock where
+Player::live_latency() is measured from it.
 
 It is the latency that Player::SeekToLive() and the initial join aim for. The `live.target_latency_ms` setting takes
 precedence when it differs from its default, then the manifest (`ServiceDescription`, `HOLD-BACK`,

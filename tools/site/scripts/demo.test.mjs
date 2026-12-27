@@ -194,6 +194,8 @@ test("the build copies the demo, the SDK and the tokens, and every relative impo
     for (const file of demoFiles) {
       assert.ok(existsSync(join(target, file)), file);
     }
+    const html = readFileSync(join(target, "index.html"), "utf8");
+    assert.doesNotMatch(html, /<link\b[^>]*\srel\s*=\s*(?:"manifest"|'manifest'|manifest(?=[\s>]))/i);
     assert.ok(existsSync(join(target, "design-tokens.css")));
     for (const { source, name } of demoMedia) {
       assert.deepEqual(readFileSync(join(target, "media", name)), readFileSync(join(repositoryRoot, source)), name);

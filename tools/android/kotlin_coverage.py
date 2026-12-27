@@ -136,7 +136,7 @@ PUBLIC_TYPES = {
     "ElementState": (["LuxEvent.currentTime", "LuxEvent.duration"], "Bound on every event; the other members are player properties."),
     "EventType": (["LuxEventType"], "Bound."),
     "FastSeekSnap": (None, "Excluded because the C ABI does not expose a fast-seek snap configuration."),
-    "InterstitialAdBreak": (["LuxServerGuidedAdBreak"], "Bound."),
+    "ServerGuidedAdBreak": (["LuxServerGuidedAdBreak"], "Bound."),
     "KeyStatus": (["LuxQueueEntry$Event.detail"], "Bound as JSON in the event detail."),
     "KeyStatusEntry": (["LuxQueueEntry$Event.detail"], "Bound as JSON in the event detail."),
     "LogLevel": (None, "Excluded because the C ABI does not carry engine logs."),
@@ -185,7 +185,6 @@ PUBLIC_TYPES = {
 }
 
 HTTP_EXCLUSION = "Excluded until Android networking supplies the HTTP transport (#189)."
-THEME_EXCLUSION = "Excluded until the Kotlin theme wrappers of #1764 bind it."
 C_API_EXCLUSIONS = {
     "lux_http_request_fail": HTTP_EXCLUSION,
     "lux_http_request_finish": HTTP_EXCLUSION,
@@ -194,8 +193,6 @@ C_API_EXCLUSIONS = {
     "lux_player_poll_entry": "Superseded by lux_player_poll_entry_with_detail, which the bindings call.",
     "lux_player_poll_event": "Superseded by lux_player_poll_entry_with_detail, which the bindings call.",
     "lux_player_set_video_output": "Excluded until the Android Penumbra port can take a Surface (#185).",
-    "lux_theme_read_report": THEME_EXCLUSION,
-    "lux_theme_register": THEME_EXCLUSION,
 }
 
 

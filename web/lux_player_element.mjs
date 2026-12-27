@@ -7,6 +7,7 @@ import { LuxUi, LuxUiEffect, LuxUiSizeSection, LuxUiThemeSection, LuxUiViewSecti
 import { resolveSourceUrl } from "./media_output.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
 import { SwipeGesture } from "./swipe_gesture.mjs";
+import { ThemeFonts } from "./theme_fonts.mjs";
 import { ThemeAnimator } from "./theme_animator.mjs";
 import { themeIcon } from "./theme_icons.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
@@ -50,6 +51,7 @@ export const DEFAULT_LABELS = Object.freeze({
 
 const SETTING_DEFAULTS = Object.freeze({
   "ui.keyboard_shortcuts.enabled": true,
+  "ui.double_tap_seek.devices": Object.freeze(["touch"]),
   "ui.spatial_navigation": "auto",
   "ui.fullscreen.mode": "auto",
   "ui.fullscreen.lock_orientation": "landscape",
@@ -68,6 +70,7 @@ const SECTION_INDICES = Object.freeze([
   ["theme_tokens", LuxUiThemeSection.THEME_TOKENS],
   ["theme_icons", LuxUiThemeSection.THEME_ICONS],
   ["theme_surfaces", LuxUiThemeSection.THEME_SURFACES],
+  ["theme_fonts", LuxUiThemeSection.THEME_FONTS],
   ["theme_animations", LuxUiThemeSection.THEME_ANIMATIONS],
   ["animation", LuxUiViewSection.ANIMATION],
   ["layout", LuxUiViewSection.LAYOUT],
@@ -76,6 +79,9 @@ const SECTION_INDICES = Object.freeze([
 ]);
 
 const MOTION_CONTEXTS = Object.freeze({ always: "reduced", never: "full" });
+const DOUBLE_TAP_INTERVAL_MS = 300;
+const DOUBLE_TAP_DISTANCE_PX = 48;
+const PHONE_SHORT_EDGE_PX = 600;
 
 export function motionContext(preference) {
   return MOTION_CONTEXTS[preference] ?? null;
@@ -106,7 +112,8 @@ const ICON_FILES = Object.freeze({
   "icon.stats": "stats.svg",
 });
 
-const MENU_LABEL_OVERRIDES = Object.freeze({
+const LABEL_OVERRIDES = Object.freeze({
+  "control.pip": "pictureInPicture",
   "menu.captions": "captions",
   "menu.captions.off": "captionsOff",
   "menu.speed": "speed",
@@ -114,7 +121,6 @@ const MENU_LABEL_OVERRIDES = Object.freeze({
 
 const CHROME_ICONS = Object.freeze({
   stats: "icon.stats",
-  pictureInPicture: "icon.pip",
 });
 
 const PRESENTATION_NAMES = Object.freeze({
@@ -142,6 +148,16 @@ const PART_NAMES = Object.freeze({
   live: "live-button",
   ad_learn_more: "ad-learn-more-button",
 });
+
+function visibleColour(colour) {
+  return colour !== "transparent" && !/^(?:rgba|hsla)\(.*?,\s*0(?:\.0+)?\)$|\/\s*0(?:\.0+)?%?\)$/.test(colour);
+}
+
+function paintsSurface(style) {
+  return visibleColour(style.backgroundColor) || style.backgroundImage !== "none" ||
+    style.boxShadow !== "none" || ["Top", "Right", "Bottom", "Left"].some((side) =>
+      Number.parseFloat(style[`border${side}Width`]) > 0 && visibleColour(style[`border${side}Color`]));
+}
 
 const ARROW_DIRECTIONS = new Map([["ArrowUp", 0], ["ArrowDown", 1], ["ArrowLeft", 2], ["ArrowRight", 3]]);
 const SCRUB_THRESHOLD_PX = 3;
@@ -181,11 +197,17 @@ const STYLE = `
   inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100svh;
   height: 100dvh;
   box-sizing: border-box;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--lux-color-surface-base);
   overflow: hidden;
+}
+:host(:is(:fullscreen, :-webkit-full-screen)) {
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--lux-player-video-backdrop);
 }
 .frame::backdrop {
   background: var(--lux-color-surface-base);
@@ -681,12 +703,19 @@ button[data-control="live"][data-live-edge="true"] .icon {
   display: inline-block;
   text-align: center;
 }
-.time-probe {
+.time-probe,
+.inherited-probe {
   position: absolute;
   visibility: hidden;
   pointer-events: none;
   white-space: pre;
   font-variant-numeric: tabular-nums;
+}
+.inherited-probe {
+  transition: font-family 1ms step-start allow-discrete;
+}
+.root[data-lux-fonts] :is(.region-host, .controls, .menu, .stats, .error, .ad-band, .rotate-hint, .spinner, .time-probe) {
+  font-family: var(--lux-typography-font_family-ui);
 }
 .seekbar {
   position: relative;
@@ -881,6 +910,12 @@ input.volume {
   position: absolute;
   top: var(--lux-spacing-medium);
   left: var(--lux-spacing-medium);
+  box-sizing: border-box;
+  max-width: calc(100% - var(--lux-spacing-medium) * 2);
+  max-height: calc(100% - var(--lux-spacing-medium) * 2 - var(--lux-target-minimum) * 2);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
   z-index: var(--lux-layer-controls);
   margin: 0;
   padding: var(--lux-spacing-small) var(--lux-spacing-medium);
@@ -891,7 +926,6 @@ input.volume {
   color: var(--lux-on-media-color-text-primary, var(--lux-color-text-primary));
   background: var(--lux-color-surface-scrim);
   font-size: var(--lux-typography-font_size-caption);
-  pointer-events: none;
 }
 .stats dt {
   color: var(--lux-on-media-color-text-secondary, var(--lux-color-text-secondary));
@@ -1001,10 +1035,13 @@ export class LuxPlayerElement extends HTMLElement {
   #statsExtras = {};
   #labels = { ...DEFAULT_LABELS };
   #configuredLabels = new Set();
+  #reportedPictureInPicture = false;
   #statsOn = false;
   #announced = 0;
   #playheadFrame = null;
   #pointer = null;
+  #surfaceTap = null;
+  #surfacePointer = null;
   #swipe = new SwipeGesture();
   #swipedAt = Number.NEGATIVE_INFINITY;
   #lastActivity = Number.NEGATIVE_INFINITY;
@@ -1025,6 +1062,10 @@ export class LuxPlayerElement extends HTMLElement {
   #timeObserver = null;
   #themeLayout = null;
   #themeSheet = null;
+  #themeFonts = new ThemeFonts();
+  #inheritedFontProbe = null;
+  #inheritedFont = "";
+  #stopInheritedFontWatch = null;
   #themeStage = null;
   #themeAnimator = null;
   #drawnIcons = new WeakMap();
@@ -1049,7 +1090,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   adoptedCallback() {
     this.#adoptStyles();
-    this.#applyThemeTokens();
+    this.#loadThemeFonts();
   }
 
   connectedCallback() {
@@ -1068,6 +1109,8 @@ export class LuxPlayerElement extends HTMLElement {
     this.#applyAnimations();
     this.#glass?.resume();
     this.#applyLanguage();
+    this.#themeFonts.resume();
+    this.#applyThemeTokens();
     this.#syncPlayheadLoop();
     this.#render();
     this.#remeasureTimeCells();
@@ -1079,6 +1122,8 @@ export class LuxPlayerElement extends HTMLElement {
     this.#connected = false;
     this.#timeObserver?.disconnect();
     this.#timeObserver = null;
+    this.#syncInheritedFontWatch();
+    this.#themeFonts.suspend();
     this.#unwatchEnvironment();
     this.#themeAnimator?.stop();
     this.#cancelSeek();
@@ -1386,7 +1431,9 @@ export class LuxPlayerElement extends HTMLElement {
 
   reportAdEvent(event) {
     this.#rememberAdEvent(event);
-    return this.#forwardAdEvent(this.#ui, event);
+    const forwarded = this.#forwardAdEvent(this.#ui, event);
+    this.#presentationController.updateAdBreak();
+    return forwarded;
   }
 
   setAdRestrictionListener(listener) {
@@ -1430,6 +1477,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#labels = { ...DEFAULT_LABELS, ...(value ?? {}) };
     this.#render();
     if (this.#root !== null) {
+      this.#renderControls();
       this.#renderMenu();
     }
   }
@@ -1547,14 +1595,55 @@ export class LuxPlayerElement extends HTMLElement {
     ];
   }
 
+  #loadThemeFonts() {
+    this.#themeFonts.load(this.ownerDocument, this.#sections.theme_fonts?.fonts);
+    if (!this.#connected) {
+      this.#themeFonts.suspend();
+    }
+    this.#applyThemeTokens();
+  }
+
   #applyThemeTokens() {
     const style = this.#themeSheet.cssRules[0].style;
     style.cssText = "";
-    if (this.hasAttribute("page-tokens")) {
+    const families = this.#themeFonts.families;
+    const themed = !this.hasAttribute("page-tokens");
+    this.#root.toggleAttribute("data-lux-fonts", themed && families.size > 0);
+    this.#syncInheritedFontWatch();
+    if (!themed) {
       return;
     }
-    for (const [name, value] of tokenProperties(this.#sections.theme_tokens?.tokens)) {
+    this.#inheritedFont = families.size > 0 && this.isConnected
+      ? this.ownerDocument.defaultView?.getComputedStyle(this).fontFamily ?? "" : "";
+    const fontOptions = { families, inherited: this.#inheritedFont };
+    for (const [name, value] of tokenProperties(this.#sections.theme_tokens?.tokens, fontOptions)) {
       style.setProperty(name, value);
+    }
+  }
+
+  #syncInheritedFontWatch() {
+    const view = this.ownerDocument.defaultView;
+    const needed = this.#connected && this.#root.hasAttribute("data-lux-fonts")
+      && view !== null && !view.CSS.supports("transition-behavior", "allow-discrete");
+    if (!needed) {
+      this.#stopInheritedFontWatch?.();
+      this.#stopInheritedFontWatch = null;
+    } else if (this.#stopInheritedFontWatch === null) {
+      const update = () => {
+        if (view.getComputedStyle(this).fontFamily !== this.#inheritedFont) {
+          this.#applyThemeTokens();
+        }
+      };
+      const mutations = new view.MutationObserver(update);
+      for (let node = this; node !== null; node = node.assignedSlot ?? node.parentElement ?? node.getRootNode().host ?? null) {
+        mutations.observe(node, { attributes: true });
+      }
+      const resize = new view.ResizeObserver(update);
+      resize.observe(this.#inheritedFontProbe);
+      this.#stopInheritedFontWatch = () => {
+        mutations.disconnect();
+        resize.disconnect();
+      };
     }
   }
 
@@ -1759,6 +1848,19 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #label(key, args = {}) {
+    const override = LABEL_OVERRIDES[key];
+    if (override !== undefined &&
+        (this.#configuredLabels.has(override) || this.#labels[override] !== DEFAULT_LABELS[override])) {
+      return this.#labels[override];
+    }
+    return this.#text(key, args);
+  }
+
+  #nodeLabel(node) {
+    return this.#label(node.label_key, node.label_args ?? {});
+  }
+
   #applyLanguage() {
     if (this.#root !== null) {
       this.#root.setAttribute("dir", uiDirection(this.#locale()));
@@ -1831,6 +1933,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#ui = ui;
+    this.#reportedPictureInPicture = false;
     this.#layout = layout;
     this.#uiRtl = rtl;
     this.#sections = {};
@@ -1918,7 +2021,9 @@ export class LuxPlayerElement extends HTMLElement {
     if (source === null || source === undefined) {
       return;
     }
-    this.#captionLayer = new CaptionLayer(this.#parts.captions, { source });
+    this.#captionLayer = new CaptionLayer(this.#parts.captions, {
+      source, occupiedRects: () => this.#captionObstacles(), reduceMotion: () => this.#reducesMotion(),
+    });
     this.#syncCaptions();
     this.#syncCaptionMirror();
   }
@@ -1963,17 +2068,89 @@ export class LuxPlayerElement extends HTMLElement {
     const suspended = modes !== undefined && modes.pip.suspended;
     const showing = this.#connected && !suspended && this.#textTracks().some(isShowing);
     layer.setShowing(showing);
-    if (!showing) {
-      return;
+  }
+
+  #captionObstacles() {
+    const parts = this.#parts;
+    const frame = parts.captions.getBoundingClientRect();
+    if (frame.width <= 0 || frame.height <= 0) return [];
+    const sx = parts.captions.clientWidth / frame.width;
+    const sy = parts.captions.clientHeight / frame.height;
+    const rectangles = [];
+    const view = this.ownerDocument.defaultView;
+    const addBox = (box) => {
+      if (box.width > 0 && box.height > 0) {
+        rectangles.push({ x: (box.left - frame.left) * sx, y: (box.top - frame.top) * sy,
+          width: box.width * sx, height: box.height * sy });
+      }
+    };
+    const visible = (node) => {
+      if (node.hidden) return false;
+      if (node.checkVisibility) return node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+      if (view.getComputedStyle(node).visibility !== "visible") return false;
+      for (let parent = node; parent; parent = parent.assignedSlot ?? parent.parentElement) {
+        if (view.getComputedStyle(parent).opacity === "0") return false;
+      }
+      return true;
+    };
+    const publish = (node) => {
+      if (visible(node)) addBox(node.getBoundingClientRect());
+    };
+    for (const node of [parts.adBand, parts.spinner, parts.stats, parts.error, parts.menu, parts.rotateHint]) {
+      publish(node);
     }
-    const chrome = modes !== undefined && modes.chrome_visible && !this.#parts.controls.hidden;
-    const top = chrome
-      ? this.#parts.controls.getBoundingClientRect().top - this.#parts.captions.getBoundingClientRect().top
-      : null;
-    layer.setControlsTop(top);
+    const publishGroup = (group, selector) => {
+      const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+      const include = (node) => {
+        if (!visible(node)) return;
+        const box = node.getBoundingClientRect();
+        if (box.width <= 0 || box.height <= 0) return;
+        bounds.left = Math.min(bounds.left, box.left);
+        bounds.top = Math.min(bounds.top, box.top);
+        bounds.right = Math.max(bounds.right, box.right);
+        bounds.bottom = Math.max(bounds.bottom, box.bottom);
+      };
+      if (paintsSurface(view.getComputedStyle(group))) include(group);
+      for (const node of group.querySelectorAll(selector)) include(node);
+      const backdrop = group.querySelector(".region-backdrop");
+      if (backdrop && paintsSurface(view.getComputedStyle(backdrop))) include(backdrop);
+      addBox({ left: bounds.left, top: bounds.top, width: bounds.right - bounds.left,
+        height: bounds.bottom - bounds.top });
+    };
+    if (!this.#themeLayout.active) {
+      publishGroup(parts.controls, "button, .seekbar, .volume, .time");
+    } else {
+      for (const region of this.#root.querySelectorAll(".region")) {
+        publishGroup(region, ".glass, .decoration svg, button, .seekbar, .volume, .time, .title");
+      }
+    }
+    for (const node of this.#root.querySelectorAll(".seek-feedback > svg, .decoration-layer > svg")) publish(node);
+    const publishOverlay = (node) => {
+      const css = view.getComputedStyle(node);
+      if (css.display === "none" || css.opacity === "0") return;
+      const replaced = node.matches("img,svg,video,canvas,iframe,object,embed,input,select,textarea,meter,progress");
+      const control = node.matches("button,a[href],summary,[role=button],[role=link]");
+      if (replaced || control || paintsSurface(css)) {
+        publish(node);
+      } else if (css.visibility === "visible") {
+        for (const child of node.childNodes) {
+          if (child.nodeType !== 3 || !child.textContent.trim()) continue;
+          const range = this.ownerDocument.createRange();
+          range.selectNodeContents(child);
+          for (const box of range.getClientRects()) addBox(box);
+        }
+      }
+      if (!replaced) {
+        for (const child of node.children) publishOverlay(child);
+      }
+    };
+    for (const node of parts.overlaySlot.assignedElements({ flatten: true })) publishOverlay(node);
+    return rectangles;
   }
 
   #disposeUi() {
+    this.#surfaceTap = null;
+    this.#surfacePointer = null;
     const ui = this.#ui;
     if (ui === null) {
       return;
@@ -2013,7 +2190,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#controlNodes.clear();
     this.#applyThemeLayout();
-    this.#applyThemeTokens();
+    this.#loadThemeFonts();
     this.#applySurfaces();
     this.#redrawIcons();
     this.#menuKey = "";
@@ -2073,7 +2250,8 @@ export class LuxPlayerElement extends HTMLElement {
     const poster = element("img", { part: "poster", class: "poster", alt: "", hidden: "" });
     const surface = element("div", { part: "surface", class: "surface" }, [video, canvas, poster]);
     const captions = element("div", { part: "captions", class: "captions" }, [element("slot", { name: "captions" })]);
-    const overlay = element("div", { part: "overlay", class: "overlay" }, [element("slot", { name: "overlay" })]);
+    const overlaySlot = element("slot", { name: "overlay" });
+    const overlay = element("div", { part: "overlay", class: "overlay" }, [overlaySlot]);
     const spinnerIcon = element("div", { part: "spinner", class: "spinner", role: "status", hidden: "" });
     const errorTitle = element("div", { class: "error-title" });
     const errorMessage = element("div", { class: "error-message" });
@@ -2087,10 +2265,7 @@ export class LuxPlayerElement extends HTMLElement {
     const statsButton = element("button", {
       part: "button stats-button", type: "button", "data-chrome": "stats", "aria-pressed": "false",
     }, [iconNode()]);
-    const pipButton = element("button", {
-      part: "button pip-button", type: "button", "data-chrome": "pip", "aria-pressed": "false", hidden: "",
-    }, [iconNode()]);
-    const custom = element("div", { class: "custom" }, [statsButton, pipButton]);
+    const custom = element("div", { class: "custom" }, [statsButton]);
 
     const buffered = element("div", { class: "buffers" });
     const played = element("div", { part: "seekbar-played", class: "played" });
@@ -2125,9 +2300,15 @@ export class LuxPlayerElement extends HTMLElement {
     this.#frame = frame;
     this.#timeProbe = element("span", { class: "time-probe", "aria-hidden": "true" },
       [..."0123456789"].map((digit) => element("span", {}, [digit])));
-    root.append(this.#timeProbe);
+    this.#inheritedFontProbe = element("span", { class: "inherited-probe", "aria-hidden": "true" }, ["mmmmmmmmlli0123456789"]);
+    this.#inheritedFontProbe.addEventListener("transitionrun", (event) => {
+      if (event.propertyName === "font-family" && this.#root.hasAttribute("data-lux-fonts")) {
+        this.#applyThemeTokens();
+      }
+    });
+    root.append(this.#timeProbe, this.#inheritedFontProbe);
     this.#parts = {
-      video, canvas, poster, captions, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton, pipButton,
+      video, canvas, poster, captions, overlaySlot, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton,
       rotateHint, buffered, played, markers, seek, seekbar, track, controls, menu, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, custom, spacer, topRegions, centreRegions,
     };
@@ -2146,9 +2327,22 @@ export class LuxPlayerElement extends HTMLElement {
     root.addEventListener("keydown", (event) => this.#onKeyDown(event));
     root.addEventListener("keyup", (event) => this.#onKeyUp(event));
     root.addEventListener("focusin", (event) => this.#onFocusIn(event));
+    root.addEventListener("pointerdown", (event) => {
+      if (!surface.contains(event.target)) {
+        this.#surfaceTap = null;
+        this.#surfacePointer = null;
+      }
+    });
+    root.addEventListener("pointercancel", () => {
+      this.#surfaceTap = null;
+      this.#surfacePointer = null;
+    });
     surface.addEventListener("click", (event) => this.#onSurfaceClick(event));
     surface.addEventListener("pointerdown", (event) => this.#onSurfacePointerDown(event));
-    surface.addEventListener("pointerup", (event) => this.#onSurfacePointerUp(event));
+    surface.addEventListener("pointerup", (event) => {
+      this.#surfacePointer = event.pointerType;
+      this.#onSurfacePointerUp(event);
+    });
     surface.addEventListener("pointercancel", () => this.#swipe.cancel());
     seekbar.addEventListener("pointerdown", (event) => this.#onSeekPointerDown(event));
     seekbar.addEventListener("pointermove", (event) => this.#onSeekPointerMove(event));
@@ -2163,7 +2357,7 @@ export class LuxPlayerElement extends HTMLElement {
       video,
       canvas,
       setting: (key) => this.#setting(key),
-      adActive: () => this.#sections.modes?.ad.active === true,
+      adActive: () => this.#adBreak !== null || this.#sections.modes?.ad.active === true,
       videoVisible: () => !video.hidden,
       requestElement: (options) => this.#requestNativeFullscreen(options),
       report: (presentation) => this.#reportPresentation(presentation),
@@ -2171,8 +2365,9 @@ export class LuxPlayerElement extends HTMLElement {
       intent: (kind) => this.#send(kind),
       phone: () => isPhone(),
       hint: (visible) => {
-        rotateHint.hidden = !visible;
-        rotateHint.textContent = visible ? this.#labels.rotateHint : "";
+        const show = visible && error.hidden;
+        rotateHint.hidden = !show;
+        rotateHint.textContent = show ? this.#labels.rotateHint : "";
       },
     });
     this.#ambient = new AmbientFill({
@@ -2191,7 +2386,6 @@ export class LuxPlayerElement extends HTMLElement {
       setting: (key) => this.#setting(key),
       highContrast: () => this.#contexts().contrast === "high",
     });
-    pipButton.addEventListener("click", () => this.#send("TOGGLE_PIP"));
     statsButton.addEventListener("click", () => {
       this.#statsOn = !this.#statsOn;
       this.#renderStats();
@@ -2217,6 +2411,8 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     if (type === "loadstart" || type === "emptied") {
+      this.#surfaceTap = null;
+      this.#surfacePointer = null;
       this.#ambient.newLoad();
     }
     this.#renderChrome();
@@ -2265,7 +2461,9 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("size")) {
       this.#applySize();
     }
-    if (dirty.has("theme_tokens")) {
+    if (dirty.has("theme_fonts")) {
+      this.#loadThemeFonts();
+    } else if (dirty.has("theme_tokens")) {
       this.#applyThemeTokens();
     }
     if (dirty.has("theme_icons")) {
@@ -2362,6 +2560,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #renderModes() {
+    this.#presentationController.updateAdBreak();
     const parts = this.#parts;
     const modes = this.#sections.modes;
     if (modes === undefined || this.#fault !== null) {
@@ -2420,7 +2619,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#layoutObserver?.disconnect();
     this.#layoutObserver = new globalThis.ResizeObserver(() => this.#scheduleFit());
     for (const node of [this, this.#parts.controls, this.#root, this.#parts.time, this.#parts.timeSecondary,
-      this.#parts.statsButton, this.#parts.pipButton]) {
+      this.#parts.statsButton]) {
       this.#layoutObserver.observe(node);
     }
   }
@@ -2453,6 +2652,7 @@ export class LuxPlayerElement extends HTMLElement {
     const parts = this.#parts;
     parts.error.hidden = failure === null;
     if (failure !== null) {
+      this.#presentationController.dismissHint();
       parts.errorTitle.textContent = this.#text("error.title");
       parts.errorMessage.textContent = this.#text("error.message", {
         category: errorCategory(failure.code), code: failure.code,
@@ -2514,7 +2714,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #updateControl(entry, item) {
     const node = entry.node;
-    const label = this.#text(item.label_key);
+    const label = this.#label(item.label_key);
     node.hidden = !item.visible || (item.name === "fullscreen" && this.#presentationController.fullscreenMode === null);
     node.setAttribute("data-control-id", String(item.control_id));
     const labelled = entry.input ?? node;
@@ -2797,18 +2997,10 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     container.inert = false;
-    const labelOf = (node) => {
-      const override = MENU_LABEL_OVERRIDES[node.label_key];
-      if (override !== undefined &&
-          (this.#configuredLabels.has(override) || this.#labels[override] !== DEFAULT_LABELS[override])) {
-        return this.#labels[override];
-      }
-      return this.#text(node.label_key, node.label_args ?? {});
-    };
     const entries = level.node.children.map((child) => ({
-      kind: child.kind, label: labelOf(child), selected: child.selected,
+      kind: child.kind, label: this.#nodeLabel(child), selected: child.selected,
     }));
-    const title = level.trail.length > 0 ? labelOf(level.trail[level.trail.length - 1]) : this.#text("control.settings");
+    const title = level.trail.length > 0 ? this.#nodeLabel(level.trail.at(-1)) : this.#text("control.settings");
     const key = JSON.stringify([this.#sections.menu.path, title, entries]);
     container.hidden = false;
     list.setAttribute("aria-label", title);
@@ -2938,11 +3130,24 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #requestNativeFullscreen(options) {
-    const request = super.requestFullscreen ?? super.webkitRequestFullscreen;
+    const request = this.ownerDocument.fullscreenEnabled && super.requestFullscreen
+      ? super.requestFullscreen : super.webkitRequestFullscreen;
     if (request === undefined) {
       return Promise.reject(new DOMException("Fullscreen is not available", "NotSupportedError"));
     }
     return Promise.resolve(request.call(this, options));
+  }
+
+  #reportPictureInPicture(available) {
+    if (this.#ui === null || this.#reportedPictureInPicture === available) {
+      return;
+    }
+    this.#reportedPictureInPicture = available;
+    try {
+      this.#ui.reportPresentationAvailable?.("PICTURE_IN_PICTURE", available);
+    } catch (error) {
+      this.#reportUiError(error);
+    }
   }
 
   #reportPresentation(presentation) {
@@ -2971,7 +3176,22 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #surfaceDeviceClass() {
+    if (this.#layout === "tv") {
+      return "tv";
+    }
+    if (!globalThis.matchMedia?.("(pointer: coarse)").matches) {
+      return "desktop";
+    }
+    const shortEdge = Math.min(globalThis.screen.width, globalThis.screen.height);
+    return shortEdge < PHONE_SHORT_EDGE_PX ? "phone" : "tablet";
+  }
+
   #onSurfaceClick(event) {
+    const previous = this.#surfaceTap;
+    const pointerType = this.#surfacePointer ?? event.pointerType;
+    this.#surfaceTap = null;
+    this.#surfacePointer = null;
     if (this.#ui === null || event.timeStamp - this.#swipedAt < SWIPE_CLICK_GUARD_MS) {
       return;
     }
@@ -2979,7 +3199,24 @@ export class LuxPlayerElement extends HTMLElement {
       this.#send("BACK");
       return;
     }
-    this.#send(this.#layout === "mobile" ? "TOGGLE_CONTROLS" : "TOGGLE_PLAY");
+    const isTouch = pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents === true;
+    const devices = this.#setting("ui.double_tap_seek.devices");
+    if (event.detail > 0 && !this.#sections.modes?.ad.active
+        && (devices.includes(this.#surfaceDeviceClass()) || (isTouch && devices.includes("touch")))) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const step = event.clientX < rect.left + rect.width / 2 ? -1 : 1;
+      const tap = { step, isTouch, x: event.clientX, y: event.clientY, time: event.timeStamp };
+      if (previous?.step === step && previous.isTouch === isTouch
+          && tap.time - previous.time <= DOUBLE_TAP_INTERVAL_MS
+          && Math.hypot(tap.x - previous.x, tap.y - previous.y) <= DOUBLE_TAP_DISTANCE_PX) {
+        this.#send("SEEK_STEPS", { argument: step });
+        return;
+      }
+      this.#surfaceTap = tap;
+      this.#send("TOGGLE_CONTROLS");
+      return;
+    }
+    this.#send(isTouch || this.#layout === "mobile" ? "TOGGLE_CONTROLS" : "TOGGLE_PLAY");
   }
 
   #onSurfacePointerDown(event) {
@@ -3292,10 +3529,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.setAttribute("aria-label", this.#labels.player);
     const presentation = this.#presentationController;
     presentation.refresh();
-    parts.pipButton.hidden = player === null || !presentation.pictureInPictureAvailable;
-    parts.pipButton.setAttribute("aria-label", this.#labels.pictureInPicture);
-    parts.pipButton.setAttribute("aria-pressed", String(presentation.pictureInPicture));
-    this.#setIcon(parts.pipButton.firstChild, CHROME_ICONS.pictureInPicture);
+    this.#reportPictureInPicture(player !== null && presentation.pictureInPictureAvailable);
     parts.statsButton.setAttribute("aria-label", this.#labels.stats);
     parts.statsButton.setAttribute("aria-pressed", String(this.#statsOn));
     this.#setIcon(parts.statsButton.firstChild, CHROME_ICONS.stats);

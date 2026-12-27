@@ -16,6 +16,7 @@ public struct LuxPlayerView<AdLayer: View>: UIViewControllerRepresentable {
     private let overrides: DesignTokens.Overrides
     private let remote: LuxRemoteController?
     private let fullscreenOrientation: LuxFullscreenOrientation
+    private let allowsPictureInPicture: Bool
     private let adLayer: AdLayer
 
     public init(
@@ -26,6 +27,7 @@ public struct LuxPlayerView<AdLayer: View>: UIViewControllerRepresentable {
         overrides: DesignTokens.Overrides = DesignTokens.Overrides(),
         remote: LuxRemoteController? = nil,
         fullscreenOrientation: LuxFullscreenOrientation = .landscape,
+        allowsPictureInPicture: Bool = false,
         @ViewBuilder adLayer: () -> AdLayer
     ) {
         self.player = player
@@ -35,6 +37,7 @@ public struct LuxPlayerView<AdLayer: View>: UIViewControllerRepresentable {
         self.overrides = overrides
         self.remote = remote
         self.fullscreenOrientation = fullscreenOrientation
+        self.allowsPictureInPicture = allowsPictureInPicture
         self.adLayer = adLayer()
     }
 
@@ -57,7 +60,7 @@ public struct LuxPlayerView<AdLayer: View>: UIViewControllerRepresentable {
     private var stage: LuxPlayerStage<AdLayer> {
         LuxPlayerStage(
             player: player, model: model, icons: icons, density: density, overrides: overrides, remote: remote,
-            adLayer: adLayer)
+            allowsPictureInPicture: allowsPictureInPicture, adLayer: adLayer)
     }
 }
 
@@ -69,13 +72,32 @@ extension LuxPlayerView where AdLayer == EmptyView {
         density: DesignTokens.Density = .phone,
         overrides: DesignTokens.Overrides = DesignTokens.Overrides(),
         remote: LuxRemoteController? = nil,
-        fullscreenOrientation: LuxFullscreenOrientation = .landscape
+        fullscreenOrientation: LuxFullscreenOrientation = .landscape,
+        allowsPictureInPicture: Bool = false
     ) {
         self.init(
             player: player, model: model, icons: icons, density: density, overrides: overrides, remote: remote,
-            fullscreenOrientation: fullscreenOrientation
+            fullscreenOrientation: fullscreenOrientation, allowsPictureInPicture: allowsPictureInPicture
         ) {
             EmptyView()
+        }
+    }
+}
+
+private struct LuxCaptionObstacles: PreferenceKey {
+    static let defaultValue: [CGRect] = []
+
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) {
+        value += nextValue()
+    }
+}
+
+extension View {
+    public func luxCaptionObstacle() -> some View {
+        background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: LuxCaptionObstacles.self, value: [proxy.frame(in: .global)])
+            }
         }
     }
 }
@@ -87,28 +109,30 @@ struct LuxPlayerStage<AdLayer: View>: View {
     let density: DesignTokens.Density
     let overrides: DesignTokens.Overrides
     let remote: LuxRemoteController?
+    var allowsPictureInPicture = false
     let adLayer: AdLayer
 
-    @State private var bottomSafeArea: CGFloat = 0
+    @State private var videoBounds = CGRect.zero
+    @State private var occupied: [CGRect] = []
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             LuxVideoView(
                 player: player,
-                captionBottomInset: model.controlBarHeight > 0 ? model.controlBarHeight + bottomSafeArea : 0,
                 captionOverrides: overrides
             )
+            .avoidingCaptionObstacles(occupied.map { $0.offsetBy(dx: -videoBounds.minX, dy: -videoBounds.minY) })
+            .presented(
+                by: model, allowsPictureInPicture: allowsPictureInPicture,
+                inPictureInPicture: model.viewModel.modes.pip.suspended)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { videoBounds = $0 }
             .ignoresSafeArea()
             adLayer
                 .allowsHitTesting(model.viewModel.modes.ad.active)
             LuxPlayerControls(model: model, icons: icons, density: density, overrides: overrides, remote: remote)
                 .id(ObjectIdentifier(model))
         }
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.safeAreaInsets.bottom
-        } action: { inset in
-            bottomSafeArea = inset
-        }
+        .onPreferenceChange(LuxCaptionObstacles.self) { occupied = $0 }
     }
 }

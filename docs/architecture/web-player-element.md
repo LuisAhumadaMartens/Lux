@@ -39,7 +39,7 @@ running. The element never creates or disposes a player.
 | `lang` | Selects the interface language from the shared UI string catalogue. The requested locale determines direction even when strings fall back to English. Right-to-left locales mirror menus and the control bar. Set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right. Changing the locale direction creates a new UI. |
 | `cueMarkers` | Times in seconds drawn as markers on the seek bar. |
 | `statsExtras` | Extra rows for the statistics overlay, such as the output path and WASM variant. |
-| `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics and picture-in-picture controls and the rotate hint. |
+| `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics button, the picture-in-picture control and the rotate hint. |
 | `fullscreenMode`, `requestFullscreen()`, `exitFullscreen()` | The fullscreen mode in use or about to be used, and the calls that enter and leave it. See Fullscreen and picture-in-picture below. |
 | `videoElement`, `canvasElement` | The media surfaces for an output path to attach to. |
 | `adContainer` | The element an ad SDK draws in, above the controls. It takes pointer events only while it has the `data-active` attribute, and while an ad break is active it ends above the ad band and the control bar. See [IMA client-side ads on the web](../guides/ima-ads-web.md). |
@@ -244,7 +244,8 @@ picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-an
 "Fill"). `web/ambient_fill.mjs` owns it. The default mode is `solid`, and then nothing is created and nothing runs.
 
 - The copy is a WebGL 2 canvas, the `ambient` part, whose longer side is at most 256 pixels. CSS scales it to the box.
-  Every intermediate texture fits in that working image.
+  Every intermediate texture fits in that working image. A reusable canvas crops and scales larger pictures before
+  the WebGL upload. The blur and filter passes use the resulting texture, including when a paused picture needs a new filter.
 - The canvas has the standard sRGB range, so the copy is never brighter than SDR reference white, also for HDR
   pictures.
 - A new sample is taken at most every 100 ms and cross-fades from the last one over 100 ms. The first sample fades in
@@ -385,14 +386,46 @@ or out, their opacity makes them that ancestor, so the blur appears when the fad
 
 ## Fonts and the time display
 
-The element sets no `font-family`, so its text uses the font of the host page, which is the inherited font of
+For a theme with no bundled font the element sets no `font-family`, so its text uses the font of the host page,
+which is the inherited font of
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md); characters the page font lacks fall through to the browser's
 system fonts. The time display always requests tabular figures. A hidden probe made of the ten digits sits in the
 shadow root and a `ResizeObserver` watches it, so a change of font, whether the page font loads late or the page
 changes it, measures the digits again. When their widths differ with tabular figures on, the font has none, and
 `web/timecode.mjs` writes each digit of the time into an inline box as wide as the widest digit, in `em`. The time
-display then keeps its width from `0:00` to `9:59` and from `10:00` to `59:59`. A theme's bundled font arrives with the
-font sanitiser and is not used on the web yet.
+display then keeps its width from `0:00` to `9:59` and from `10:00` to `59:59`.
+
+### Bundled theme fonts
+
+`web/theme_fonts.mjs` turns the [`theme_fonts` section](ui-projection.md#theme_fonts) into one `FontFace` for each
+face, built from the bytes in memory, so no request is made and a policy of `default-src 'none'` needs no `font-src`.
+The bytes are the sanitiser's output, and the element hands them to the browser unchanged. Each element names its
+families `lux-theme-font-…`, so that a theme's font cannot collide with a font of the page or of another player. The
+name holds a random part that each loaded copy of the module draws once, then a count of that copy's registrations
+and the position of the family. Two copies of the SDK in one document, or an element that a document adopts from an
+inline frame with its own copy, therefore never share a name. When a document adopts the element, the element builds
+its faces again with that document's `FontFace` and registers them in that document's `document.fonts`.
+
+A `fontFamily` token is written as the bundled families it names, the host element's computed `font-family` for
+`inherit`, and `system-ui` for `system`. A key with no accepted font is left out, so it can never select an installed
+font of the same name. While a font is bundled, the controls, title, menu, statistics, error, ad band, spinner and
+rotate hint take `--lux-typography-font_family-ui`. Captions, the `overlay` slot and the ad container keep the page
+font.
+
+CSS cannot write `inherit` inside a list of families, so the element copies the host's computed `font-family` into
+the token and has to copy it again whenever the page changes it. A second hidden probe in the shadow root keeps the
+page font and tells the element when to do so, in two ways:
+
+- The probe has a discrete transition on `font-family` that lasts one millisecond. Its `transitionrun` event reports
+  every change of the inherited list, including one that leaves the first font alone and changes a later one, or
+  that swaps a font for another with the same metrics.
+- In browsers without discrete transitions (`transition-behavior: allow-discrete`), the element checks the host's
+  computed font when attributes on the host or its ancestors change, or when the probe changes size. It rewrites
+  the tokens only when the host's font list changes.
+
+The faces are in `document.fonts` only while the element is connected and has a player. A face the browser cannot
+read is removed and its text falls to the next font. With `page-tokens` the element writes no token and applies no
+bundled font by itself.
 
 ## Input
 
@@ -434,8 +467,8 @@ button. At the end of the row, focus stays on the current control.
 ## Fullscreen and picture-in-picture
 
 `web/presentation.mjs` (`PresentationController`) carries out the machine's `REQUEST_PRESENTATION` effect, which
-reaches the element inside the user's gesture, and reports what the browser did with `notifyPresentation`. ADR-0040
-chooses the modes. The element owns no mode logic of its own.
+reaches the element inside the user's gesture, and reports what the browser did with `notifyPresentation`. [ADR-0088](../adr/0088-prefer-native-video-fullscreen-on-phones-without-element-fullscreen.md)
+chooses the web fullscreen mode. The element owns no mode logic of its own.
 
 ### Fullscreen modes
 
@@ -444,16 +477,16 @@ the browser cannot honour falls back to `auto`.
 
 | Mode (`fullscreenMode`) | Used when | How |
 |-------------------------|-----------|-----|
-| `element` | `auto` and `document.fullscreenEnabled` (or the `webkit` prefix) is true; `element` | `requestFullscreen()` on the `<lux-player>` element, so the controls, captions and ad container stay in the fullscreen subtree |
-| `pseudo` | `auto` where there is no element fullscreen but `<video>` has `webkitEnterFullscreen`, which is iPhone Safari; `pseudo` | The player frame, a `<dialog>` that wraps the player root, opens with `showModal()` and so enters the top layer. The video element is not moved, so playback is not interrupted |
-| `native-video` | `native_video`, never during an ad break | `webkitEnterFullscreen()` on the video. The page's own controls and captions are not visible in this mode |
+| `element` | `auto` and the document enables the matching standard or prefixed element method; `element` | `requestFullscreen()` on the `<lux-player>` element, so the controls, captions and ad container stay in the fullscreen subtree |
+| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for canvas output, unavailable native entry, or ads that need page controls. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The player frame, a `<dialog>` that wraps the player root, opens with `showModal()` and so enters the top layer. The video element is not moved, so playback is not interrupted |
+| `native-video` | Visible video on a phone without element fullscreen, or `native_video`, outside a client-side break | `webkitEnterFullscreen()` on the video. The page's own controls and captions are not visible in this mode |
 | `null` | No mode is possible, as on a TV browser with no fullscreen | The fullscreen control is hidden and `requestFullscreen()` rejects with `NotSupportedError` |
 
 `fullscreenMode` reports the active mode while the player is fullscreen, and otherwise the mode the next request
 would use. `requestFullscreen(options)` and `exitFullscreen()` apply the same selection. A `fullscreenchange` event
 bubbles from the element in every mode, including `pseudo` and `native-video`.
 
-Pseudo-fullscreen fixes the frame to the viewport with `100dvh` (and `100vh` as the fallback) and pads it with
+Pseudo-fullscreen sizes the frame to `100dvh`, falling back to `100svh` or `100vh`, and pads it with
 `env(safe-area-inset-*)`. The host page needs `viewport-fit=cover` in its viewport meta tag for the insets to be
 non-zero, and the demo sets it. The player locks scrolling on the document element and restores the previous
 `overflow` and `overscroll-behavior` on both axes, including inline declaration priorities. Closing the dialog
@@ -478,9 +511,9 @@ video therefore stays portrait. `unlock()` runs on exit.
 
 Platform limits:
 
-- **iOS Safari and every iOS browser.** `screen.orientation.lock` does not exist, so nothing is locked. The player is
-  in pseudo-fullscreen, and when the device is in portrait with a landscape video the `rotate-hint` part shows the
-  `rotateHint` label until the device turns.
+- **iPhone Safari.** In pseudo-fullscreen, a portrait phone with a landscape video shows the `rotate-hint`
+  part when orientation is unlocked. The hint clears after 3.5 seconds, when the phone turns, or when an error
+  appears. Native video fullscreen uses system controls.
 - **Chrome for Android.** Only a page that is fullscreen may lock the orientation, so the lock follows entry into
   element fullscreen and is dropped on exit. In pseudo-fullscreen the request is refused and the hint shows.
 - **Firefox for Android** and other browsers without the API behave like iOS Safari.
@@ -532,11 +565,12 @@ requests `SKIP_AD`, `AD_PAUSE` and `AD_RESUME` to that provider.
 
 ### Picture-in-picture
 
-The picture-in-picture button, `pip-button`, is custom chrome that sends `TOGGLE_PIP`. On the MSE path, where the
-`<video>` element is the output, it is shown when `ui.pip.enabled` is on and `document.pictureInPictureEnabled` is
-true. The video element's `disablePictureInPicture` follows the same test, so the browser's own button is available
-only when the setting is on. On the WebCodecs path, where the canvas is the output, it is shown when `ui.pip.enabled`
-is on and the browser has
+The picture-in-picture button, `pip-button`, is the built-in `pip` control. The element reports whether the browser can
+enter picture-in-picture with `reportPresentationAvailable`, and the control is hidden during an ad break. On the MSE path,
+where the `<video>` element is the output, the answer is yes when `ui.pip.enabled` is on and
+`document.pictureInPictureEnabled` is true. The video element's `disablePictureInPicture` follows the same test, so the browser's own button is available
+only when the setting is on. On the WebCodecs path, where the canvas is the output, the answer is yes when
+`ui.pip.enabled` is on and the browser has
 [Document Picture-in-Picture](https://wicg.github.io/document-picture-in-picture/), as
 [ADR-0040](../adr/0040-fullscreen-and-picture-in-picture.md) decides.
 
@@ -588,10 +622,9 @@ The real-device check belongs to the checklist in #22.
 
 The shared Settings menu provides the Captions and Speed submenus. Captions appears when a subtitle or caption track
 is present. The shared keyboard map handles `c`, so turning captions back on restores the last selected track.
-The statistics and picture-in-picture buttons sit before the machine's trailing controls. Tab reaches those buttons
-when they are visible. On the TV layout, Left and Right include the visible buttons in the toolbar's focus order,
-Up moves from either button to the enabled seek bar, and Enter activates the focused button. The statistics button
-has its own Lux drawing, which a theme cannot replace.
+The statistics button sits before the machine's trailing controls. Tab reaches it when it is visible. On the TV
+layout, Left and Right include it in the toolbar's focus order, Up moves from it to the enabled seek bar, and Enter
+activates it. It has its own Lux drawing, which a theme cannot replace.
 
 The volume slider draws its own track in the colours of the seek bar, filled up to the set level from the side that
 the control bar starts on.
@@ -680,7 +713,10 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   checks that controls fit at desktop, phone and TV sizes and that the centre controls move as the player resizes.
   It also switches an idle player between every ordered pair of official themes, compares each result with a newly
   loaded player, and times a switch of 400 properties with 200 elements. The limit is 8 ms on a shared runner, and
-  `LUX_THEME_SWITCH_STRICT=1` applies the budget of 1 ms on a reference machine.
+  `LUX_THEME_SWITCH_STRICT=1` applies the budget of 1 ms on a reference machine. For bundled fonts it
+  replaces the `theme_fonts` section with a real font and checks, under `default-src 'none'`, that Chromium draws
+  the time with it. It changes a later family of the page font, which leaves the probe's size alone, and moves the
+  element into an inline frame's document and back.
 - The `switching themes during WebCodecs playback` case of
   `tools/site/scripts/player-element-engine.browser.test.mjs` switches three times while a stamped clip plays and
   gives the [evidence log](playback-evidence.md) to the checker: no seek, no restart of the source, no waiting or
@@ -695,6 +731,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   wide and high for the density, stays inside the player and is not covered. `Tab` reaches every enabled control and
   shows a focus outline, and on TV the arrow keys reach every control. Live streams and ad breaks are not part of this
   audit.
+- `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled
+  font faces, and the different names that two copies of the module give.
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
   time with and without cells.
 - `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,
