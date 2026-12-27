@@ -107,10 +107,13 @@ final class LuxPresentationRoutingTests: XCTestCase {
 final class LuxPlayerStageTests: XCTestCase {
     @MainActor
     private func makeStage(
-        allowsPictureInPicture: Bool = false
+        allowsPictureInPicture: Bool = false, theme: String? = nil, layout: LuxUILayout = .mobile
     ) throws -> (LuxPlayer, LuxUIModel, LuxPlayerStage<AdProbe>) {
         let player = try LuxPlayer()
-        let ui = try LuxUI(player: player, layout: .mobile)
+        if let theme {
+            try player.setSetting(theme, for: "ui.theme.id")
+        }
+        let ui = try LuxUI(player: player, layout: layout)
         let model = LuxUIModel(ui: ui, messages: LuxUIMessages(locale: Locale(identifier: "en")))
         model.send(.showControls)
         let stage = LuxPlayerStage(
@@ -178,6 +181,73 @@ final class LuxPlayerStageTests: XCTestCase {
         model.notifyPresentation(.inline)
         settle(controller.view)
         XCTAssertFalse(view.captionsSuspended)
+        withExtendedLifetime(player) {}
+    }
+
+    @MainActor
+    func testStageMeasuresVisibleChromeAndThePaintedBadgeInsideItsOverlaySlot() throws {
+        let (player, model, _) = try makeStage()
+        let stage = LuxPlayerStage(
+            player: player, model: model, icons: nil, density: .phone, overrides: DesignTokens.Overrides(),
+            remote: nil, adLayer: VStack {
+                Color.white.frame(width: 37, height: 19).luxCaptionObstacle()
+                Spacer()
+            })
+        let controller = LuxPlayerStageController(rootView: stage)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 480))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        settle(controller.view)
+        let view = try video(in: controller.view)
+        assertMeasuresTheControlBar(model)
+        let badge = try XCTUnwrap(view.captionObstacles.first { $0.size == CGSize(width: 37, height: 19) })
+        XCTAssertTrue(view.bounds.contains(badge))
+        XCTAssertTrue(view.captionObstacles.contains { abs($0.height - model.controlBarHeight) < 1 })
+        model.send(.hideControls)
+        settle(controller.view)
+        XCTAssertEqual(view.captionObstacles.count, 1)
+        let remaining = try XCTUnwrap(view.captionObstacles.first)
+        XCTAssertEqual(remaining.size, badge.size)
+        XCTAssertEqual(remaining.minX, badge.minX, accuracy: 0.001)
+        XCTAssertEqual(remaining.minY, badge.minY, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testEveryThemedRegionKeepsCaptionsClear() throws {
+        let (player, model, stage) = try makeStage(theme: "cat.lux.theme.edge")
+        let controller = LuxPlayerStageController(rootView: stage)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        settle(controller.view)
+        let view = try video(in: controller.view)
+        assertMeasuresTheControlBar(model)
+        XCTAssertNotNil(model.viewModel.layout.region("centre"))
+        let middle = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        XCTAssertTrue(view.captionObstacles.contains { $0.contains(middle) })
+        XCTAssertTrue(view.captionObstacles.contains { abs($0.height - model.controlBarHeight) < 1 })
+        model.send(.hideControls)
+        settle(controller.view)
+        XCTAssertEqual(view.captionObstacles, [])
+        withExtendedLifetime(player) {}
+    }
+
+    @MainActor
+    func testAThemedRegionThatDrawsNothingLeavesCaptionsAlone() throws {
+        let (player, model, stage) = try makeStage(layout: .tv)
+        let controller = LuxPlayerStageController(rootView: stage)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 844, height: 390))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        settle(controller.view)
+        let view = try video(in: controller.view)
+        assertMeasuresTheControlBar(model)
+        XCTAssertNotNil(model.viewModel.layout.region("top"))
+        XCTAssertFalse(view.captionObstacles.isEmpty)
+        XCTAssertTrue(view.captionObstacles.allSatisfy { $0.minY > view.bounds.midY })
         withExtendedLifetime(player) {}
     }
 

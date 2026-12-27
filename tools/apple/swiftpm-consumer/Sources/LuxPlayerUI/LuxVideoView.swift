@@ -8,6 +8,7 @@ public struct LuxVideoView: UIViewRepresentable {
     private let captionBottomInset: CGFloat
     private let captionOverrides: DesignTokens.Overrides
     private let presentation: LuxVideoPresentation
+    private var occupied: [CGRect] = []
     private var allowsPictureInPicture = false
     private var captionsSuspended = false
     private var presentationModel: LuxUIModel?
@@ -22,6 +23,12 @@ public struct LuxVideoView: UIViewRepresentable {
         self.player = player
         self.captionBottomInset = captionBottomInset
         self.captionOverrides = captionOverrides
+    }
+
+    public func avoidingCaptionObstacles(_ occupied: [CGRect]) -> LuxVideoView {
+        var view = self
+        view.occupied = occupied
+        return view
     }
 
     func presented(by model: LuxUIModel, allowsPictureInPicture: Bool, inPictureInPicture: Bool) -> LuxVideoView {
@@ -44,6 +51,7 @@ public struct LuxVideoView: UIViewRepresentable {
     }
 
     private func update(_ view: LuxVideoUIView) {
+        view.captionObstacles = occupied
         view.captionBottomInset = captionBottomInset
         view.captionOverrides = captionOverrides
         view.presentation = presentation
@@ -98,6 +106,10 @@ public final class LuxVideoUIView: UIView {
     }
 
     private(set) var pictureInPicture: LuxPictureInPicture?
+
+    public var captionObstacles: [CGRect] = [] {
+        didSet { captions?.occupied = captionObstacles }
+    }
 
     public var captionBottomInset: CGFloat = 0 {
         didSet { captions?.bottomInset = captionBottomInset }
@@ -189,6 +201,7 @@ public final class LuxVideoUIView: UIView {
         }
         if captions == nil {
             let driver = LuxCaptionDriver(player: player, host: self)
+            driver.occupied = captionObstacles
             driver.bottomInset = captionBottomInset
             driver.overrides = captionOverrides
             driver.suspended = captionsSuspended

@@ -2,6 +2,7 @@ import XCTest
 
 private struct Report: Decodable {
     let state: String
+    let readyState: UInt32
     let position: Double
     let seeking: Bool
     let scrubPreview: Bool
@@ -160,7 +161,7 @@ final class SmokeTests: XCTestCase {
         device.orientation = .portrait
         addTeardownBlock { @MainActor in device.orientation = .portrait }
         let stream = try await startServer()
-        let app = launch(["-lux-url", stream, "-lux-setting", "ui.controls.auto_hide_ms=60000"])
+        let app = launch(["-lux-url", stream, "-lux-loop", "-lux-setting", "ui.controls.auto_hide_ms=300000"])
         waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
         choose(app, submenu: "audio", itemPrefix: "audio:", label: "Espanol")
         closeMenu(app)
@@ -195,7 +196,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(left.audio, "es")
         XCTAssertEqual(left.error, "")
         waitForPlayback(app, "playback after leaving fullscreen") {
-            $0.state == "playing" && $0.position > left.position + 1
+            $0.state == "playing" && abs($0.position - left.position) > 1
         }
     }
 
@@ -217,21 +218,32 @@ final class SmokeTests: XCTestCase {
         _ app: XCUIApplication, _ description: String, file: StaticString = #filePath, line: UInt = #line
     ) {
         let bar = element(app, "lux.control.seek_bar")
-        XCTAssertTrue(bar.waitForExistence(timeout: 10), description, file: file, line: line)
-        let start = bar.value as? String
+        let before = report(in: app)
+        guard bar.waitForExistence(timeout: 10), let start = bar.value as? String else {
+            XCTFail("\(description): seek bar unavailable, playback \(String(describing: before))", file: file, line: line)
+            return
+        }
         let moved = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "value != %@", start ?? ""), object: bar)
-        XCTAssertEqual(
-            XCTWaiter.wait(for: [moved], timeout: 10), .completed, "\(description): \(start ?? "no value")",
-            file: file, line: line)
+            predicate: NSPredicate(format: "value != nil AND value != %@", start), object: bar)
+        if XCTWaiter.wait(for: [moved], timeout: 10) != .completed {
+            let after = report(in: app)
+            XCTFail(
+                "\(description): seek bar stayed at \(start); playback before \(String(describing: before)), " +
+                    "after \(String(describing: after))", file: file, line: line)
+        }
     }
 
     func testATapBringsHiddenControlsBack() async throws {
         let stream = try await startServer()
-        let app = launch(["-lux-url", stream, "-lux-autoplay", "-lux-setting", "ui.controls.auto_hide_ms=5000"])
+        let app = launch(["-lux-url", stream, "-lux-loop", "-lux-setting", "ui.controls.auto_hide_ms=5000"])
+        waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
+        tap(app, "lux.control.play_pause")
         waitForPlayback(app, "playback") { $0.state == "playing" }
         let controls = element(app, "lux.controls")
-        XCTAssertTrue(controls.waitForNonExistence(timeout: 20))
+        guard controls.waitForNonExistence(timeout: 20) else {
+            XCTFail("Controls stayed visible during playback: \(String(describing: report(in: app)))")
+            return
+        }
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
 

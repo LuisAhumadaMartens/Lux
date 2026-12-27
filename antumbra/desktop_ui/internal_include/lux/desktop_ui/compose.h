@@ -36,6 +36,8 @@ struct CaptionLayoutOptions {
   int safe_area_percent = 100;
 };
 
+struct CaptionMotions;
+
 struct FrameInput {
   const umbra::ui::ViewModel* view_model = nullptr;
   const Layout* layout = nullptr;
@@ -45,6 +47,7 @@ struct FrameInput {
   std::int64_t now_us = 0;
   Interaction interaction;
   float chrome_alpha = 0;
+  bool glass_surfaces = false;
   Size viewport;
   Rect video_rect;
   float pixel_density = 1;
@@ -56,6 +59,9 @@ struct FrameInput {
   std::int64_t media_time_us = 0;
   penumbra::CaptionPreferences caption_preferences;
   CaptionLayoutOptions caption_layout;
+  CaptionMotions* caption_motions = nullptr;
+  std::span<const std::string> caption_tracks;
+  bool reduced_motion = false;
   const ThemeAnimator* animator = nullptr;
 };
 

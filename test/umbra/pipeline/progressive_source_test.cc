@@ -549,6 +549,123 @@ TEST_F(ShortResourceTest, SeeksPastTheCutToTheEndAndBackToTheStart) {
   EXPECT_FALSE(source_data_->Closed());
 }
 
+TEST_F(ShortResourceTest, TheDurationFollowsThePlayablePartOfEveryContainer) {
+  for (const std::string_view name :
+       {"progressive_faststart.mp4", "webm_vp8_vorbis.webm",
+        "matroska_multi_codec.mkv"}) {
+    SCOPED_TRACE(name);
+    Play(CutShort(std::string(name)));
+    ASSERT_TRUE(sink_->description.has_value());
+    ASSERT_TRUE(sink_->duration.is_finite());
+    EXPECT_GT(sink_->duration, penumbra::MediaTime::Zero());
+    if (sink_->description->duration.is_finite()) {
+      EXPECT_LT(sink_->duration, sink_->description->duration);
+    }
+    if (sink_->seekable_range.has_value()) {
+      EXPECT_EQ(sink_->seekable_range->end, sink_->duration);
+    }
+  }
+}
+
+TEST_F(ShortResourceTest, TheWarningStatesTheOriginalAndPlayableDurations) {
+  Play(CutShort("progressive_faststart.mp4"));
+  ASSERT_TRUE(sink_->description.has_value());
+  ASSERT_TRUE(sink_->error.has_value());
+  const auto& context = sink_->error->context;
+  ASSERT_TRUE(context.contains("original_duration_ms"));
+  ASSERT_TRUE(context.contains("playable_duration_ms"));
+  EXPECT_EQ(
+      context.at("original_duration_ms"),
+      std::to_string(sink_->description->duration.InMicroseconds() / 1000));
+  EXPECT_EQ(context.at("playable_duration_ms"),
+            std::to_string(sink_->duration.InMicroseconds() / 1000));
+}
+
+TEST_F(ShortResourceTest, ASeekPastTheCutLandsAtItWithoutReading) {
+  Play(CutShort("progressive_faststart.mp4"));
+  ASSERT_TRUE(sink_->description.has_value());
+  const penumbra::MediaTime cut = sink_->duration;
+  const size_t streams = sink_->description->streams.size();
+  const SeekPoint point =
+      source_->ResolveSeek(sink_->description->duration, SeekMode::kAccurate,
+                           FastSeekSnap::kPrevious);
+  EXPECT_EQ(point.presentation_time, cut);
+  EXPECT_EQ(point.decode_time, cut);
+  const size_t reads = source_data_->Log().size();
+  const size_t samples = sink_->samples;
+  SeekTo(2, sink_->description->duration);
+  SeekTo(3, cut);
+  EXPECT_EQ(source_data_->Log().size(), reads);
+  EXPECT_EQ(sink_->samples, samples);
+  EXPECT_EQ(sink_->eos, streams * 3);
+  EXPECT_EQ(sink_->duration, cut);
+  EXPECT_EQ(errors_, 1U);
+}
+
+TEST_F(ShortResourceTest, ThePlayableEndIncludesCompleteAlternateSamples) {
+  demux::test::TrackSpec main;
+  main.samples.resize(1);
+  demux::test::TrackSpec alternate;
+  alternate.id = 2;
+  alternate.samples.resize(4);
+  demux::test::ProgressiveSpec spec;
+  spec.tracks = {main, alternate};
+  auto bytes = demux::test::BuildProgressive(spec).Flatten();
+  bytes.resize(bytes.size() - 50);
+  Play(std::move(bytes));
+  ASSERT_EQ(sink_->duration, penumbra::MediaTime::FromMilliseconds(3000));
+  ASSERT_TRUE(runner_->PostTask(
+      [this] { EXPECT_TRUE(source_->SelectAudioTrack("2")); }));
+  Run();
+  const size_t samples = sink_->samples;
+  SeekTo(2, penumbra::MediaTime::FromMilliseconds(2000));
+  EXPECT_GT(sink_->samples, samples);
+  EXPECT_EQ(errors_, 1U);
+}
+
+TEST_F(ShortResourceTest, ATrackRestartCannotLeaveATerminalSeekWaiting) {
+  Play(CutShort("progressive_faststart.mp4"));
+  ASSERT_TRUE(sink_->description.has_value());
+  ASSERT_FALSE(sink_->description->streams.empty());
+  const uint32_t track_id = sink_->description->streams.front().info.track_id;
+  const penumbra::MediaTime cut = sink_->duration;
+  const size_t reads = source_data_->Log().size();
+  const size_t first_pass_eos = sink_->eos;
+  ASSERT_TRUE(runner_->PostTask([this, cut, track_id] {
+    source_->Seek(2, cut);
+    EXPECT_FALSE(source_->RestartTrack(
+        2, track_id, {.earliest = penumbra::MediaTime::Zero(), .latest = cut}));
+  }));
+  Run();
+  Request(2);
+  EXPECT_EQ(sink_->eos, first_pass_eos * 2);
+  EXPECT_EQ(source_data_->Log().size(), reads);
+}
+
+TEST_F(ShortResourceTest, ANearestFastSeekSkipsTheMissingKeyFrame) {
+  demux::test::TrackSpec video;
+  video.codec = demux::test::TestCodec::kAvc;
+  for (size_t index = 0; index < 4; ++index) {
+    demux::test::SampleSpec sample;
+    sample.size = 200;
+    sample.duration = 500;
+    sample.sync = index == 0 || index == 3;
+    video.samples.push_back(sample);
+  }
+  demux::test::ProgressiveSpec spec;
+  spec.tracks = {video};
+  const auto file = demux::test::BuildProgressive(spec);
+  auto bytes = file.Flatten();
+  bytes.resize(bytes.size() - 100);
+  Play(std::move(bytes));
+  ASSERT_EQ(sink_->duration, penumbra::MediaTime::FromMilliseconds(1500));
+  const SeekPoint point =
+      source_->ResolveSeek(penumbra::MediaTime::FromMilliseconds(1400),
+                           SeekMode::kFast, FastSeekSnap::kNearest);
+  EXPECT_EQ(point.presentation_time, penumbra::MediaTime::Zero());
+  EXPECT_EQ(point.decode_time, penumbra::MediaTime::Zero());
+}
+
 TEST_F(ShortResourceTest, FailsWhenNoCompleteSampleIsThere) {
   std::vector<uint8_t> bytes = Fixture("progressive_faststart.mp4");
   constexpr std::array<uint8_t, 4> kMdat = {'m', 'd', 'a', 't'};

@@ -25,10 +25,12 @@ struct LuxUIThemedControls: View {
         return ZStack {
             if let top = layout.region("top") {
                 region(top)
+                    .background { captionObstacle(for: top) }
                     .frame(maxHeight: .infinity, alignment: .top)
             }
             if let centre = layout.region("centre") {
                 region(centre)
+                    .background { captionObstacle(for: centre) }
             }
             VStack(spacing: 0) {
                 adBand
@@ -47,7 +49,24 @@ struct LuxUIThemedControls: View {
             .onDisappear {
                 model.controlBarHeight = 0
             }
+            .luxCaptionObstacle()
             .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+    }
+
+    @ViewBuilder
+    private func captionObstacle(for region: LuxUILayoutRegion) -> some View {
+        if region.rows.joined().contains(where: draws) {
+            Color.clear.luxCaptionObstacle()
+        }
+    }
+
+    private func draws(_ item: LuxUILayoutItem) -> Bool {
+        switch item.item {
+        case "slot", "progress": !visible(item.controls).isEmpty
+        case "time_primary", "time_secondary": showsTime
+        case "title": title != nil
+        default: false
         }
     }
 

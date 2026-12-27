@@ -165,6 +165,13 @@ jobs:
           test -n "$lux_cli"
           python3 tools/live_acceptance/live_frame_latency.py "$lux_cli" \
             "$RUNNER_TEMP/live-acceptance/ll-dash-frame-latency" --protocol ll-dash
+      - name: Show chunked LL-DASH frames before their segment request ends
+        if: ${{ !cancelled() && steps.live-origins.outcome == 'success' }}
+        run: |
+          lux_cli=$(find build/debug -type f -name lux-cli -perm -u+x | head -n 1)
+          test -n "$lux_cli"
+          python3 tools/live_acceptance/live_chunked_dash.py "$lux_cli" \
+            "$RUNNER_TEMP/live-acceptance/dash-chunked-early-frames"
       - name: Check that off-target live playback converges on the target latency
         if: ${{ !cancelled() && steps.build-cli.outcome == 'success' }}
         run: |

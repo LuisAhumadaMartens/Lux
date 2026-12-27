@@ -149,6 +149,16 @@ const PART_NAMES = Object.freeze({
   ad_learn_more: "ad-learn-more-button",
 });
 
+function visibleColour(colour) {
+  return colour !== "transparent" && !/^(?:rgba|hsla)\(.*?,\s*0(?:\.0+)?\)$|\/\s*0(?:\.0+)?%?\)$/.test(colour);
+}
+
+function paintsSurface(style) {
+  return visibleColour(style.backgroundColor) || style.backgroundImage !== "none" ||
+    style.boxShadow !== "none" || ["Top", "Right", "Bottom", "Left"].some((side) =>
+      Number.parseFloat(style[`border${side}Width`]) > 0 && visibleColour(style[`border${side}Color`]));
+}
+
 const ARROW_DIRECTIONS = new Map([["ArrowUp", 0], ["ArrowDown", 1], ["ArrowLeft", 2], ["ArrowRight", 3]]);
 const SCRUB_THRESHOLD_PX = 3;
 const ACTIVITY_INTERVAL_MS = 100;
@@ -187,11 +197,17 @@ const STYLE = `
   inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100svh;
   height: 100dvh;
   box-sizing: border-box;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--lux-color-surface-base);
   overflow: hidden;
+}
+:host(:is(:fullscreen, :-webkit-full-screen)) {
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--lux-player-video-backdrop);
 }
 .frame::backdrop {
   background: var(--lux-color-surface-base);
@@ -876,6 +892,12 @@ input.volume {
   position: absolute;
   top: var(--lux-spacing-medium);
   left: var(--lux-spacing-medium);
+  box-sizing: border-box;
+  max-width: calc(100% - var(--lux-spacing-medium) * 2);
+  max-height: calc(100% - var(--lux-spacing-medium) * 2 - var(--lux-target-minimum) * 2);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
   z-index: var(--lux-layer-controls);
   margin: 0;
   padding: var(--lux-spacing-small) var(--lux-spacing-medium);
@@ -885,7 +907,6 @@ input.volume {
   border-radius: var(--lux-radius-medium);
   background: var(--lux-color-surface-scrim);
   font-size: var(--lux-typography-font_size-caption);
-  pointer-events: none;
 }
 .stats dt {
   color: var(--lux-color-text-secondary);
@@ -1391,7 +1412,9 @@ export class LuxPlayerElement extends HTMLElement {
 
   reportAdEvent(event) {
     this.#rememberAdEvent(event);
-    return this.#forwardAdEvent(this.#ui, event);
+    const forwarded = this.#forwardAdEvent(this.#ui, event);
+    this.#presentationController.updateAdBreak();
+    return forwarded;
   }
 
   setAdRestrictionListener(listener) {
@@ -1978,7 +2001,9 @@ export class LuxPlayerElement extends HTMLElement {
     if (source === null || source === undefined) {
       return;
     }
-    this.#captionLayer = new CaptionLayer(this.#parts.captions, { source });
+    this.#captionLayer = new CaptionLayer(this.#parts.captions, {
+      source, occupiedRects: () => this.#captionObstacles(), reduceMotion: () => this.#reducesMotion(),
+    });
     this.#syncCaptions();
     this.#syncCaptionMirror();
   }
@@ -2023,14 +2048,84 @@ export class LuxPlayerElement extends HTMLElement {
     const suspended = modes !== undefined && modes.pip.suspended;
     const showing = this.#connected && !suspended && this.#textTracks().some(isShowing);
     layer.setShowing(showing);
-    if (!showing) {
-      return;
+  }
+
+  #captionObstacles() {
+    const parts = this.#parts;
+    const frame = parts.captions.getBoundingClientRect();
+    if (frame.width <= 0 || frame.height <= 0) return [];
+    const sx = parts.captions.clientWidth / frame.width;
+    const sy = parts.captions.clientHeight / frame.height;
+    const rectangles = [];
+    const view = this.ownerDocument.defaultView;
+    const addBox = (box) => {
+      if (box.width > 0 && box.height > 0) {
+        rectangles.push({ x: (box.left - frame.left) * sx, y: (box.top - frame.top) * sy,
+          width: box.width * sx, height: box.height * sy });
+      }
+    };
+    const visible = (node) => {
+      if (node.hidden) return false;
+      if (node.checkVisibility) return node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+      if (view.getComputedStyle(node).visibility !== "visible") return false;
+      for (let parent = node; parent; parent = parent.assignedSlot ?? parent.parentElement) {
+        if (view.getComputedStyle(parent).opacity === "0") return false;
+      }
+      return true;
+    };
+    const publish = (node) => {
+      if (visible(node)) addBox(node.getBoundingClientRect());
+    };
+    for (const node of [parts.adBand, parts.spinner, parts.stats, parts.error, parts.menu, parts.rotateHint]) {
+      publish(node);
     }
-    const chrome = modes !== undefined && modes.chrome_visible && !this.#parts.controls.hidden;
-    const top = chrome
-      ? this.#parts.controls.getBoundingClientRect().top - this.#parts.captions.getBoundingClientRect().top
-      : null;
-    layer.setControlsTop(top);
+    const publishGroup = (group, selector) => {
+      const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+      const include = (node) => {
+        if (!visible(node)) return;
+        const box = node.getBoundingClientRect();
+        if (box.width <= 0 || box.height <= 0) return;
+        bounds.left = Math.min(bounds.left, box.left);
+        bounds.top = Math.min(bounds.top, box.top);
+        bounds.right = Math.max(bounds.right, box.right);
+        bounds.bottom = Math.max(bounds.bottom, box.bottom);
+      };
+      if (paintsSurface(view.getComputedStyle(group))) include(group);
+      for (const node of group.querySelectorAll(selector)) include(node);
+      const backdrop = group.querySelector(".region-backdrop");
+      if (backdrop && paintsSurface(view.getComputedStyle(backdrop))) include(backdrop);
+      addBox({ left: bounds.left, top: bounds.top, width: bounds.right - bounds.left,
+        height: bounds.bottom - bounds.top });
+    };
+    if (!this.#themeLayout.active) {
+      publishGroup(parts.controls, "button, .seekbar, .volume, .time");
+    } else {
+      for (const region of this.#root.querySelectorAll(".region")) {
+        publishGroup(region, ".glass, .decoration svg, button, .seekbar, .volume, .time, .title");
+      }
+    }
+    for (const node of this.#root.querySelectorAll(".seek-feedback > svg, .decoration-layer > svg")) publish(node);
+    const publishOverlay = (node) => {
+      const css = view.getComputedStyle(node);
+      if (css.display === "none" || css.opacity === "0") return;
+      const replaced = node.matches("img,svg,video,canvas,iframe,object,embed,input,select,textarea,meter,progress");
+      const control = node.matches("button,a[href],summary,[role=button],[role=link]");
+      if (replaced || control || paintsSurface(css)) {
+        publish(node);
+      } else if (css.visibility === "visible") {
+        for (const child of node.childNodes) {
+          if (child.nodeType !== 3 || !child.textContent.trim()) continue;
+          const range = this.ownerDocument.createRange();
+          range.selectNodeContents(child);
+          for (const box of range.getClientRects()) addBox(box);
+        }
+      }
+      if (!replaced) {
+        for (const child of node.children) publishOverlay(child);
+      }
+    };
+    for (const node of parts.overlaySlot.assignedElements({ flatten: true })) publishOverlay(node);
+    return rectangles;
   }
 
   #disposeUi() {
@@ -2135,7 +2230,8 @@ export class LuxPlayerElement extends HTMLElement {
     const poster = element("img", { part: "poster", class: "poster", alt: "", hidden: "" });
     const surface = element("div", { part: "surface", class: "surface" }, [video, canvas, poster]);
     const captions = element("div", { part: "captions", class: "captions" }, [element("slot", { name: "captions" })]);
-    const overlay = element("div", { part: "overlay", class: "overlay" }, [element("slot", { name: "overlay" })]);
+    const overlaySlot = element("slot", { name: "overlay" });
+    const overlay = element("div", { part: "overlay", class: "overlay" }, [overlaySlot]);
     const spinnerIcon = element("div", { part: "spinner", class: "spinner", role: "status", hidden: "" });
     const errorTitle = element("div", { class: "error-title" });
     const errorMessage = element("div", { class: "error-message" });
@@ -2192,7 +2288,7 @@ export class LuxPlayerElement extends HTMLElement {
     });
     root.append(this.#timeProbe, this.#inheritedFontProbe);
     this.#parts = {
-      video, canvas, poster, captions, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton,
+      video, canvas, poster, captions, overlaySlot, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton,
       rotateHint, buffered, played, markers, seek, seekbar, track, controls, menu, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, custom, spacer, topRegions, centreRegions,
     };
@@ -2241,7 +2337,7 @@ export class LuxPlayerElement extends HTMLElement {
       video,
       canvas,
       setting: (key) => this.#setting(key),
-      adActive: () => this.#sections.modes?.ad.active === true,
+      adActive: () => this.#adBreak !== null || this.#sections.modes?.ad.active === true,
       videoVisible: () => !video.hidden,
       requestElement: (options) => this.#requestNativeFullscreen(options),
       report: (presentation) => this.#reportPresentation(presentation),
@@ -2249,8 +2345,9 @@ export class LuxPlayerElement extends HTMLElement {
       intent: (kind) => this.#send(kind),
       phone: () => isPhone(),
       hint: (visible) => {
-        rotateHint.hidden = !visible;
-        rotateHint.textContent = visible ? this.#labels.rotateHint : "";
+        const show = visible && error.hidden;
+        rotateHint.hidden = !show;
+        rotateHint.textContent = show ? this.#labels.rotateHint : "";
       },
     });
     this.#ambient = new AmbientFill({
@@ -2443,6 +2540,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #renderModes() {
+    this.#presentationController.updateAdBreak();
     const parts = this.#parts;
     const modes = this.#sections.modes;
     if (modes === undefined || this.#fault !== null) {
@@ -2534,6 +2632,7 @@ export class LuxPlayerElement extends HTMLElement {
     const parts = this.#parts;
     parts.error.hidden = failure === null;
     if (failure !== null) {
+      this.#presentationController.dismissHint();
       parts.errorTitle.textContent = this.#text("error.title");
       parts.errorMessage.textContent = this.#text("error.message", {
         category: errorCategory(failure.code), code: failure.code,
@@ -3011,7 +3110,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #requestNativeFullscreen(options) {
-    const request = super.requestFullscreen ?? super.webkitRequestFullscreen;
+    const request = this.ownerDocument.fullscreenEnabled && super.requestFullscreen
+      ? super.requestFullscreen : super.webkitRequestFullscreen;
     if (request === undefined) {
       return Promise.reject(new DOMException("Fullscreen is not available", "NotSupportedError"));
     }
