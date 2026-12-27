@@ -283,7 +283,7 @@ One test per addressing scheme runs offline:
 | --- | --- | --- |
 | `conformance.dash_playback.dash-generated-segment-template` | FFmpeg `dash` muxer, one-second segments | `SegmentTemplate` with `$Number$` |
 | `conformance.dash_playback.dash-generated-segment-timeline` | FFmpeg `dash` muxer, 2.1-second segments | `SegmentTemplate` with `$Time$` and `SegmentTimeline` |
-| `conformance.dash_playback.dash-generated-segment-list` | The muxer output rewritten to the on-demand profile | `SegmentList` |
+| `conformance.dash_playback.dash-generated-segment-list` | The muxer output rewritten to the full profile | `SegmentList` |
 | `conformance.dash_playback.dash-generated-segment-base` | One fragmented MP4 file per track with a global `sidx` | `SegmentBase` with `indexRange` and `indexRangeExact` |
 
 The generated presentations are served from a loopback server that answers range requests. The published DASH-IF
@@ -307,6 +307,58 @@ subtitle fragments and bounds the manifest to six seconds. The desktop player
 must complete playback and present video and the authored caption for each
 second at its corresponding media time. The test uses the same network
 opt-in as the other published DASH vectors and requires a desktop display.
+
+## DASH-IF validation
+
+The four generated DASH presentations are checked by the
+[DASH-IF conformance software](https://github.com/Dash-Industry-Forum/DASH-IF-Conformance), release v2.4.1 (commit
+`4f818a06ea10861e33e2f42ec24ce4026e4d938f`). The [`dash_validator`](dash_validator/Dockerfile) image pins that commit,
+the Ubuntu 26.04 base image and the Java 8 runtime by digest. The validator is GPL-3.0 software. It runs only as a test
+tool in the container, and nothing from it is part of Lux. The 3.x releases are not used because their segment checks
+are incomplete.
+
+To reproduce the run on a machine with Docker, from the repository root:
+
+```sh
+docker build --tag lux-dash-validator test/conformance/dash_validator
+docker run --rm --volume "$PWD:/src:ro" lux-dash-validator \
+  python3 -I /src/test/conformance/dash_validator/validate.py
+```
+
+The script generates the fixtures with [`dash_muxer.sh`](generators/dash_muxer.sh) and the FFmpeg of the image
+(8.0.1), serves them over loopback and exits with a failure on any error. Add `--output <directory>` to keep the JSON
+reports. The `DASH-IF validation` workflow runs it when the generator, the script, or the image changes.
+
+Every MPD is checked against the DASH schema, XLink resolution, and Schematron rules. Media is checked against the
+profile the MPD declares. The validator's own driver does not fetch `SegmentList` or `SegmentBase` media, so the script
+passes those segments to the validator's `ValidateMP4` checker with the arguments the driver would use. It also fails
+if a generated file was never checked.
+
+| Fixture | Declared profile | Media checks | Result |
+| --- | --- | --- | --- |
+| `dash-generated-segment-template` | `isoff-live:2011` | Initialisation and all four media segments, against the MPD timing | No errors |
+| `dash-generated-segment-timeline` | `isoff-live:2011` | Initialisation and both media segments, against the timeline | No errors |
+| `dash-generated-segment-list` | `full:2011` | Initialisation and all four media segments | No errors |
+| `dash-generated-segment-base` | `isoff-on-demand:2011` | Both files, split at the `Initialization` range, with the `sidx` box inside `@indexRange` | No errors |
+
+For `SegmentBase`, the script also requires `@indexRange` to be exactly the `sidx` box and the `Initialization` range
+to be exactly the `ftyp` and `moov` boxes before it.
+
+All four report these warnings, which come from the boxes FFmpeg writes and do not fail the run:
+
+- `udta` holds a `meta` box;
+- the audio `tkhd` has `alternate_group` 1;
+- the audio `ES_Descriptor` has `ES_ID` 1;
+- the audio sample entry holds a `btrt` box.
+
+The first validation found errors that the generator now avoids:
+
+- AAC priming was hidden by an edit list, so the first audio `sidx` did not describe its segment. The generator now
+  starts the audio timestamps at zero and keeps the priming samples in the timeline.
+- The audio ran past the two-second presentation into a third segment. The generator trims its input to 93 AAC frames,
+  which with the priming frame fill two segments.
+- The `SegmentList` presentation claimed the on-demand profile, which allows one segment per representation. The main
+  profile does not fit either, because FFmpeg leaves `SAP_type` unset in `sidx`. It declares the full profile.
 
 ## Apple HLS examples
 
