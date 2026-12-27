@@ -181,7 +181,8 @@ class ConvergenceTest(unittest.TestCase):
         playlist = "\n".join([
             "#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXT-X-GAP", "#EXTINF:2.00000,", "gap.mp4",
             "#EXTINF:2.00000,", "seg7.mp4", "#EXTINF:2.00000,", "seg8.mp4",
-            "#EXT-X-PART:DURATION=0.20000,URI=\"part40.mp4\""])
+            "#EXTINF:2.00000,", "#EXT-X-GAP", "gap2.mp4",
+            "#EXT-X-PART:DURATION=0.20000,URI=\"part40.mp4\"", "#EXTINF:2.00000,"])
         self.assertEqual(published_segments(playlist), 2)
 
     def test_each_start_has_the_history_it_reaches_back_to(self):

@@ -145,12 +145,17 @@ def check_convergence(scenario, records, samples):
 def published_segments(playlist):
     count = 0
     gap = False
+    segment = False
     for line in playlist.splitlines():
-        if line.startswith("#EXT-X-GAP"):
+        line = line.strip()
+        if line == "#EXT-X-GAP":
             gap = True
-        elif line.startswith("#EXTINF"):
+        elif line.startswith("#EXTINF:"):
+            segment = True
+        elif segment and line and not line.startswith("#"):
             count += 0 if gap else 1
             gap = False
+            segment = False
     return count
 
 
